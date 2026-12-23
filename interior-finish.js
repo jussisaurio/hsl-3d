@@ -63,6 +63,14 @@ const axes = `
 const shared = `
  varying vec3 cabinX,cabinZ;
  uniform float roadFilm;
+ // Backlit pictogram on a moulded cap. The whole part of U picks it.
+ vec3 switchCap(vec3 c){
+   vec2 q=vec2(fract(mapUV.x)-.5,mapUV.y-.5),a=abs(q);
+   float id=floor(mapUV.x),px=length(fwidth(mapUV));
+   float d=id<1.?abs(length(q)-.2):id<2.?abs(max(a.x,a.y)-.17):id<3.?max(a.x-.04,a.y-.22):max(a.y-.04,a.x-.22);
+   float mark=1.-smoothstep(.035,.05+px,d);
+   return c*(.75+.5*smoothstep(.5,.36,max(a.x,a.y)))+mark*(daylight?vec3(.4,.43,.42):vec3(.3,.37,.3));
+ }
  vec3 toCabin(vec3 d){return vec3(dot(d,cabinX),d.y,dot(d,cabinZ));}
  vec3 hash3(vec2 p){
    return fract(sin(vec3(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)),dot(p,vec2(419.2,371.9))))*43758.5453);
@@ -175,11 +183,45 @@ const saloon = `
 const cabinLight = `
    vec3 cn=normalize(coachNormal);
    vec3 rl=toCabin(r);
+   float nail=0.;
+   if(finish==${coachFinish.hand}.){
+     // U runs across the part and V along it. A palm starts at two.
+     float across=mapUV.x*2.-1.,t=mapUV.y;
+     if(t<1.01){
+       // Two creased joints, a flushed tip and a nail set into it.
+       float mid=(t-.43)*30.,far=(t-.72)*38.;
+       float crease=(.55+.45*cos(mid*7.))*exp(-mid*mid)+.7*(.5+.5*cos(far*7.))*exp(-far*far);
+       albedo*=mix(vec3(1.),vec3(1.07,.83,.8),.75*exp(-mid*mid*.12)+.7*smoothstep(.72,.95,t));
+       albedo*=1.-.2*crease;
+       vec2 q=vec2(across/.7,(t-.905)/.068);
+       float d=dot(q*q,q*q),aa=fwidth(d)+.05;
+       nail=1.-smoothstep(1.-aa,1.+aa,d);
+       float rim=nail*smoothstep(.35,1.,d);
+       albedo=mix(albedo,mix(albedo,vec3(.62,.42,.37),.55),nail)*(1.-.28*rim);
+       albedo=mix(albedo,vec3(.68,.6,.53),nail*smoothstep(.55,.8,q.y)*.7);
+     }else{
+       // Tendons fan out to the knuckles, with a little shade between them.
+       float k=smoothstep(2.35,2.95,t),lane=across*2.35;
+       float ridge=cos(6.2832*lane)*k;
+       albedo*=(1.+.07*ridge)*mix(vec3(1.),vec3(1.05,.88,.85),k*.7);
+     }
+     // Fine pores break up the highlight on the back of the hand.
+     vec2 pore=local.xz*1700.+local.y*900.;
+     albedo*=1.+.045*sin(pore.x)*sin(pore.y)*(1.-smoothstep(.7,2.4,length(fwidth(pore))));
+   }
    vec3 fill=saloonLight(cameraPosition-V,local,cn,key);
    c=albedo*fill;
    if(finish==${headFinish.skin}.||finish==${headFinish.ear}.||finish==${coachFinish.hand}.)
      c*=vec3(1.1,1.05,1.);
-   c=insideLight(c,albedo,local,n,v,key,finish);`;
+   c=insideLight(c,albedo,local,n,v,key,finish);
+   if(finish==${coachFinish.hand}.){
+     // Oily sheen towards the sky, tighter on the nails. Light bleeds red
+     // around the thin edge of a finger.
+     float gloss=pow(max(0.,rl.y),mix(5.,26.,nail))*smoothstep(.15,-.5,rl.z);
+     c+=(daylight?vec3(.75,.85,.95)*skyLight:vec3(.1,.1,.12))*gloss*mix(.045,.2,nail);
+     float edge=1.-abs(dot(v,n));
+     c+=albedo*vec3(.13,.028,.012)*edge*edge*(daylight?1.:.25);
+   }`;
 
 const cabinFinish = `
    if(finish==${coachFinish.diffuser}.){
@@ -267,17 +309,7 @@ const cabinFinish = `
    }else if(${is("gloss")}){
      c=c*.35+(.045+.7*fres)*cabinMirror(local,rl,70.);
    }else if(${is("key")}){
-     // Backlit pictogram on a moulded cap.
-     // The whole part of U picks the symbol.
-     vec2 q=vec2(fract(mapUV.x)-.5,mapUV.y-.5);
-     float id=floor(mapUV.x),px=length(fwidth(mapUV));
-     vec2 a=abs(q);
-     float d=id<1.?abs(length(q)-.2):id<2.?abs(max(a.x,a.y)-.17):id<3.?max(a.x-.04,a.y-.22):max(a.y-.04,a.x-.22);
-     float mark=1.-smoothstep(.035,.05+px,d);
-     if(coachNormal.y>.3||coachNormal.z>.5){
-       c*=.75+.5*smoothstep(.5,.36,max(a.x,a.y));
-       c+=mark*(daylight?vec3(.4,.43,.42):vec3(.5,.62,.5));
-     }
+     if(coachNormal.y>.3||coachNormal.z>.5)c=switchCap(c);
      c+=.06*stripShine(local,rl,12.);
    }else if(${is("dash", "hide")}){
      // Leather-grain skin over foam, with a broad sheen from the screen.
@@ -325,7 +357,8 @@ const cabinFinish = `
      vec2 g=floor((abs(cn.y)>.6?local.xz:abs(cn.x)>.6?local.zy:local.xy)*720.);
      float fine=1.-smoothstep(.35,1.,length(fwidth(local))*720.);
      c*=1.+fine*.13*(fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453)-.5);
-     c+=(.02+.2*fres)*cabinMirror(local,rl,9.);
+     // The largest surface of all, so it mirrors the lamps without tracing panes.
+     c+=(.02+.2*fres)*((daylight?.4*skyLight:.12)+(daylight?.5:1.25)*vec3(1.,.87,.66)*stripShine(local,rl,9.));
    }`;
 
 const carriageLight = `
@@ -436,7 +469,19 @@ const carriageLight = `
      float holes=step(.73,fract(p.z*7.))*step(.59,fract(x*84.));
      surface*=1.-.62*holes*(1.-smoothstep(.22,.69,fwidth(x*84.)));
    }
-   if(finish==${railFinish.rack}. && abs(n.y)>.3 && abs(fract(p.z*${rackSlots.frequency.toFixed(6)})-.5)<${rackSlots.halfGap} && x<${rackSlots.edge})discard;
+   if(finish==${railFinish.rack}.){
+     // A grid of round rods over two runners. Gaps close with distance
+     // before they turn to noise.
+     float u=p.z*${rackSlots.frequency.toFixed(6)},wide=fwidth(u);
+     float gap=${rackSlots.halfGap}*(1.-smoothstep(.22,.6,wide));
+     float off=abs(fract(u)-.5);
+     float runner=min(abs(x-1.13),abs(x-1.33));
+     if(off<gap&&runner>.006&&x<${rackSlots.edge})discard;
+     float turn=runner<.006&&off<gap?runner/.006:clamp((.5-off)/(.5-gap),0.,1.);
+     float round_=sqrt(max(0.,1.-turn*turn));
+     surface*=mix(.42+.62*round_,.5,smoothstep(.22,.6,wide));
+     coat_=(daylight?vec3(.3,.33,.37)*skyLight:vec3(.3,.25,.19))*pow(round_,9.)*(1.-smoothstep(.2,.5,wide))*.6;
+   }
    if(finish==${railFinish.bellows}.)surface*=.78+.22*cos(p.z*56.);
    if(daylight){
      // Ray to the sun meets the side glazing or the solid roof.
@@ -458,36 +503,71 @@ const carriageFinish = `
      c=${sign.active} && riding?screen*screen*(daylight?1.:.76):vec3(.012,.026,.034);
      c+=.02*fres+.05*pane*opening(p,rl,.03);
    }
+   if(finish>=${railFinish.desk}.&&finish<=${railFinish.toggle}.){
+     // The desk belongs to the driver's camera. Nobody else sees it.
+     if(!riding||!${sign.active}||length(V)>3.2)discard;
+     vec2 g=(abs(cn.y)>.6?p.xz:p.xy)*1500.;
+     float grain=sin(g.x+1.7*sin(g.y*.7))*sin(g.y+1.3*sin(g.x*.6))*(1.-smoothstep(.8,2.6,length(fwidth(g))));
+     float up=.5+.5*cn.y,rim=pow(1.-abs(dot(v,n)),3.);
+     vec3 sky=daylight?vec3(.62,.74,.9)*skyLight:vec3(.05,.06,.085);
+     c=albedo*(sky*(.35+.75*up)+(daylight?vec3(1.,.87,.68)*key*.8:vec3(0.)))*(1.+.13*grain);
+     c+=sky*(.035*rim+.03*smoothstep(.55,1.,cn.y)*(1.+.3*grain));
+     if(finish==${railFinish.toggle}.)c=switchCap(c);
+     if(finish==${railFinish.gauge}.){
+       vec3 lcd=texture2D(instruments,mapUV).rgb;
+       c=lcd*lcd*(daylight?.8:.42)+.03*sky;
+     }
+   }
    if(finish==${railFinish.destination}.)c=${sign.active}?texture2D(trainDisplay,mapUV).rgb*1.48:vec3(.008);`;
 
-// Beads that stay put and drops that gather, slide and leave a trail.
-// Each cell carries at most one. Offset and coverage come back together.
+// Water on the outside of a pane. Beads of every size cling in uneven
+// patches and join where they touch. A few heavy drops creep down and wipe a
+// path. Returns the slope of the surface and its coverage.
 const water = `
- vec3 waterDrops(vec2 g,float amount){
-   vec2 q=g*62.;
-   float aa=length(fwidth(q));
-   if(aa>1.1)return vec3(0.);
+ vec3 beads(vec2 q,float px,float amount,float cut){
    vec2 id=floor(q),f=fract(q)-.5;
-   vec3 h=hash3(id);
-   vec2 d=f-(h.xy-.5)*.55;
-   float size=(.08+.24*h.z*h.z)*step(h.x*.62+.38*h.y,.2+.55*amount);
-   float bead=1.-smoothstep(size-.07-.3*aa,size+.01+.3*aa,length(d));
-   vec3 drop=vec3(d/max(.05,size)*bead,bead*step(.01,size));
-   vec2 lane=g*vec2(21.,5.2);
-   float k=floor(lane.x);
-   vec3 s=hash3(vec2(k,7.));
-   float fall=waveTime*(.12+.3*s.x)+s.y*9.;
-   float row=floor(lane.y+fall);
-   vec3 e=hash3(vec2(k,row));
-   vec2 w=vec2(fract(lane.x)-.5-.22*sin(lane.y*2.6+s.z*6.)*(.4+e.y),fract(lane.y+fall)-.24-.3*e.x);
-   vec2 metres=w/vec2(21.,5.2);
-   float r=.0044+.0034*e.z;
-   float live=step(e.y,.12+.62*amount);
-   float head=(1.-smoothstep(r-.0012,r+.0008,length(metres*vec2(1.,.82))))*live;
-   float trail=(1.-smoothstep(.2*r,.7*r,abs(metres.x)))*smoothstep(0.,.01,metres.y)*(1.-smoothstep(.02,.13,metres.y))*live;
-   drop.xy=mix(drop.xy*(1.-trail),metres/r,head);
-   drop.z=max(max(drop.z*(1.-trail),head),.42*trail);
-   return drop*(1.-smoothstep(.5,1.1,aa));
+   vec3 h=hash3(id),k=hash3(id+31.);
+   // Patches a hand wide hold more water than their surroundings.
+   float patch_=.5+.5*sin(id.x*cut+2.*sin(id.y*cut*.7))*sin(id.y*cut*1.3+1.7*sin(id.x*cut*.6));
+   float live=step(h.z,(.2+.75*amount)*(.25+.95*patch_));
+   if(live<.5)return vec3(0.);
+   // A main drop and a smaller one. Their fields add up, so close
+   // neighbours flow together into one odd shape.
+   vec2 a=f-(h.xy-.5)*.42,b=a-(k.xy-.5)*.5;
+   a+=.035*sin(a.yx*17.+h.xy*6.);
+   a.y*=a.y>0.?.82:1.12;
+   float r=.09+.23*k.z*k.z,s=r*(.4+.45*h.x);
+   float u=max(0.,1.-dot(a,a)/(r*r)),w=max(0.,1.-dot(b,b)/(s*s));
+   float body=u+w,soft=min(1.,px/r);
+   return vec3((u*a/r+w*b/s)/max(.02,body),smoothstep(.02,.1+soft,body))*(1.-smoothstep(.45,1.1,soft));
+ }
+ vec3 waterDrops(vec2 g,float px,float amount){
+   vec3 drop=beads(g*vec2(118.,109.)+3.7,px*114.,amount,.31);
+   drop.z*=.7;
+   vec3 large=beads(mat2(.96,-.28,.28,.96)*g*33.,px*33.,amount*.8,.67);
+   drop=mix(drop,large,step(.02,large.z));
+   vec2 lane=g*vec2(8.5,2.1);
+   vec3 s=hash3(vec2(floor(lane.x),7.));
+   // Creep, hang on for a moment, then let go. Never upwards.
+   float t=waveTime*(.05+.17*s.x)+s.y*9.;
+   float fall=t+.13*sin(6.2832*t);
+   vec3 e=hash3(vec2(floor(lane.x),floor(lane.y+fall)));
+   float live=step(e.y,.1+.6*amount);
+   if(live>.5){
+     float bend=.16*sin(g.y*7.+s.z*6.)+.07*sin(g.y*23.+s.x*9.);
+     vec2 m=vec2(fract(lane.x)-.5-bend-.3*(s.z-.5),fract(lane.y+fall)-.14-.2*e.x)/vec2(8.5,2.1);
+     float r=.0024+.0026*e.z*e.z;
+     vec2 q=vec2(m.x,m.y*(m.y>0.?.55:1.))/r;
+     float head=1.-smoothstep(.75-px/r,1.+px/r,length(q));
+     // The wet path thins out and breaks into beads.
+     float up=smoothstep(0.,.006,m.y)*(1.-smoothstep(.04,.27,m.y));
+     float path=(1.-smoothstep(.45*r,.95*r+px,abs(m.x)))*up;
+     float pearl=smoothstep(.25,.8,sin(g.y*310.+4.*sin(g.y*83.)))*smoothstep(.05,.12,m.y);
+     drop.z*=1.-.95*path;
+     drop=mix(drop,vec3(m.x/r,.25,.16+.5*pearl),path);
+     drop=mix(drop,vec3(q,1.),head);
+   }
+   return drop;
  }`;
 
 const windowDeclare = shared + `
@@ -531,10 +611,10 @@ const windowFinish = `
    // Fingerprints and dried spray. Only a passing light reveals them.
    float smudge=onboard?.5+.5*sin(pane.x*7.+3.1*sin(pane.y*5.3))*sin(pane.y*11.+2.3*sin(pane.x*4.1)):0.;
    #ifdef HALF_WIDTH
-   if(onboard&&!rear&&side>.5)film=mirroredCabin(local,rl);
+   if(onboard&&!daylight&&!rear&&side>.5)film=mirroredCabin(local,rl);
    #endif
    #ifdef EMU
-   if(onboard){
+   if(onboard&&!daylight){
      // Ceiling lamps, luggage shelves and red headrests in the inner pane.
      float across=max(.05,abs(rl.x));
      float slope=rl.y/across;
@@ -549,14 +629,15 @@ const windowFinish = `
    }
    #endif
    if(onboard){
-     float mirror=(daylight?.02:.17)+(daylight?.22:.7)*edgeFade;
-     film*=mirror*(1.+.3*smudge);
-     float bright=max(film.r,max(film.g,film.b));
-     // Blending happens in display space. Encode less than a full gamma
-     // because the street behind the glass is rarely black.
-     float cover=clamp(pow(bright,daylight?.95:.72),0.,.8);
-     coated=mix(coated,film/max(.001,bright),cover/(alpha+cover+.0001));
-     alpha+=cover*(1.-alpha);
+     if(!daylight){
+       film*=(.17+.7*edgeFade)*(1.+.3*smudge);
+       float bright=max(film.r,max(film.g,film.b));
+       // Blending happens in display space. Encode less than a full gamma
+       // because the street behind the glass is rarely black.
+       float cover=clamp(pow(bright,.72),0.,.8);
+       coated=mix(coated,film/max(.001,bright),cover/(alpha+cover+.0001));
+       alpha+=cover*(1.-alpha);
+     }
      float glint=daylight?pow(max(0.,dot(-v,sun)),6.)*beam:.12;
      coated+=vec3(.3,.29,.26)*smudge*glint*.4;
      alpha+=.06*smudge*glint;
@@ -566,27 +647,33 @@ const windowFinish = `
    #else
    float swept=0.;
    #endif
-   if(roadFilm>.02&&${sign.active}&&!gl_FrontFacing&&length(V)<5.){
-     // Each drop is a small lens. It shows the bright sky at its foot and
-     // the dark street at its crown, with a glint from the lamps.
-     vec3 drop=waterDrops(pane,roadFilm*(1.-.75*swept));
-     if(drop.z>.003){
-       vec3 through=normalize(-v+vec3(0.,-drop.y*1.15,0.)-cabinZ*drop.x*.8*side);
-       float lift=smoothstep(-.55,.5,through.y);
-       vec3 seen=daylight?mix(vec3(.05,.055,.055),.85*skyAway*skyAway+.1,lift)
-                         :mix(vec3(.012,.012,.02),vec3(.1,.085,.09),lift);
-       #ifndef PREVIEW
-       if(probeWeight>0.){
-         vec4 street=textureCube(streetscape,through);
-         seen=mix(seen,mix(seen,street.rgb*street.rgb*(daylight?1.:3.4),street.a),probeWeight);
+   // Uniform branch: a dry city never runs any of this.
+   if(roadFilm>.02){
+     float px=length(fwidth(pane));
+     if(${sign.active}&&!gl_FrontFacing&&length(V)<5.&&px<.012){
+       vec3 drop=waterDrops(pane,px,roadFilm*(1.-.75*swept));
+       if(drop.z>.004){
+         // Each drop is a clear lens. It turns the street upside down: pale
+         // sky low in the drop, dark ground in a thin line along its top.
+         float bend=min(1.,length(drop.xy));
+         vec3 through=normalize(-v*vec3(1.,.4,1.)+vec3(0.,-drop.y*1.1,0.)-cabinZ*drop.x*.7*side);
+         vec3 seen=daylight?mix(vec3(.1,.105,.105),.6*skyAway*skyAway+.12,smoothstep(-.6,.5,through.y))
+                           :mix(vec3(.012,.012,.02),vec3(.07,.062,.07),smoothstep(-.6,.5,through.y));
+         #ifndef PREVIEW
+         if(probeWeight>0.){
+           vec4 street=textureCube(streetscape,through);
+           seen=mix(seen,mix(seen,street.rgb*street.rgb*(daylight?1.:3.4),street.a),probeWeight);
+         }
+         #endif
+         float shade=smoothstep(.55,1.,bend)*smoothstep(-.1,.75,drop.y);
+         seen*=1.-.65*shade;
+         float shine=1.-smoothstep(.06,.2,length(drop.xy-vec2(-.28,.42)));
+         seen+=(daylight?vec3(.5)*skyLight:vec3(.42,.32,.2))*shine;
+         // Mostly transparent. The outline and the glint carry the shape.
+         float wet=drop.z*clamp(.2+.16*bend*bend+.34*shade+.4*shine,0.,.8);
+         coated=mix(coated,seen,wet/(alpha+wet));
+         alpha+=wet*(1.-alpha);
        }
-       #endif
-       float shine=smoothstep(.45,.0,length(drop.xy-vec2(-.35,.45)));
-       seen+=(daylight?vec3(.7):vec3(.75,.55,.33))*shine;
-       seen*=1.-.6*smoothstep(.6,1.,length(drop.xy));
-       float wet=.86*drop.z;
-       coated=mix(coated,seen,wet/(alpha+wet));
-       alpha+=wet*(1.-alpha);
      }
    }`;
 

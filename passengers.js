@@ -83,117 +83,6 @@ function loft(rows, count, point, openBase = false) {
   return g;
 }
 
-// Tube rings follow each knuckle. Keep one transverse axis along
-// the handle so a bent finger does not twist at the fingertip.
-function grip(emit, skin, side, operator) {
-  const pitch = operator.columnPitch;
-  const tram = operator.control === "lever";
-  function finger(rows, axis) {
-    const points = rows.map(([x, y, z]) => new T.Vector3(side * x, y, z));
-    const sections = points.map((p, i) => {
-      const path = points[Math.min(points.length - 1, i + 1)]
-        .clone()
-        .sub(points[Math.max(0, i - 1)])
-        .normalize();
-      const b = new T.Vector3().crossVectors(axis, path).normalize();
-      const a = new T.Vector3().crossVectors(path, b).normalize();
-      return { p, a, b, r: rows[i][3] };
-    });
-    emit(
-      loft(sections, 5, ({ p, a, b, r }, s, c) =>
-        p
-          .clone()
-          .addScaledVector(a, r * s)
-          .addScaledVector(b, r * c)
-          .toArray(),
-      ),
-      skin,
-      coachFinish.hand,
-    );
-  }
-  const palm = tram
-    ? [
-        [0.216, 0.422, 0.243, 0.029, 0.026],
-        [0.231, 0.439, 0.28, 0.039, 0.023],
-        [0.241, 0.444, 0.324, 0.044, 0.023],
-        [0.245, 0.439, 0.35, 0.041, 0.018],
-        [0.245, 0.433, 0.36, 0.033, 0.011],
-      ]
-    : [
-        [0.191, 0.315, 0.333, 0.028, 0.026],
-        [0.202, 0.325, 0.364, 0.034, 0.033],
-        [0.213, 0.33, 0.392, 0.032, 0.042],
-        [0.218, 0.327, 0.416, 0.023, 0.04],
-        [0.212, 0.32, 0.428, 0.016, 0.034],
-      ];
-  emit(
-    loft(palm, 8, ([x, y, z, w, h], s, c) => [side * x + w * s, y - h * c, z]),
-    skin,
-    coachFinish.hand,
-  );
-  for (let i = 0; i < 4; i++) {
-    const f = i - 1.5,
-      r = i === 3 ? 0.0092 : 0.0108;
-    if (tram) {
-      const x = 0.244 + f * 0.0208,
-        d = [0.005, 0.009, 0.006, -0.003][i];
-      finger(
-        [
-          [x, 0.444, 0.34, r],
-          [x, 0.433, 0.37 + d, r],
-          [x, 0.413, 0.382 + d, r * 0.9],
-          [x, 0.394, 0.371 + d, r * 0.74],
-        ],
-        new T.Vector3(1, 0, 0),
-      );
-    } else {
-      // At three and nine o'clock the fingers follow the rim tangent.
-      const spacing = f * 0.0208;
-      const y = 0.324 - spacing * Math.cos(pitch),
-        z = 0.417 - spacing * Math.sin(pitch);
-      finger(
-        [
-          [0.219, y + 0.004, z - 0.012, r],
-          [0.207, y - 0.012, z + 0.018, r],
-          [0.179, y - 0.018, z + 0.021, r * 0.92],
-          [0.165, y - 0.01, z + 0.007, r * 0.72],
-        ],
-        new T.Vector3(0, Math.cos(pitch), Math.sin(pitch)),
-      );
-    }
-  }
-  finger(
-    tram
-      ? [
-          [0.216, 0.434, 0.29, 0.016],
-          [0.196, 0.427, 0.314, 0.015],
-          [0.187, 0.411, 0.332, 0.013],
-          [0.189, 0.394, 0.342, 0.01],
-        ]
-      : [
-          [0.193, 0.342, 0.368, 0.017],
-          [0.17, 0.348, 0.383, 0.016],
-          [0.162, 0.343, 0.408, 0.013],
-          [0.168, 0.348, 0.436, 0.009],
-        ],
-    new T.Vector3(0, 1, 0),
-  );
-  // A short shirt cuff projects just beyond the jacket sleeve.
-  const [x, y, z] = palm[0];
-  emit(
-    loft(
-      [
-        [z - 0.011, 0.036],
-        [z + 0.011, 0.033],
-      ],
-      6,
-      ([a, r], s, c) => [x * side + r * s, y - r * c, a],
-    ),
-    "#a3b8c5",
-    vehicleFinish.matte,
-  );
-}
-
 // Seated adult, relative to the cushion surface. All parts stay in the
 // same local coach frame so they follow the same articulated transforms.
 export function rider(
@@ -203,7 +92,7 @@ export function rider(
   z,
   facing,
   index,
-  { operator, close = false } = {},
+  { operator, close = false, hands } = {},
 ) {
   const driver = !!operator;
   const tram = operator?.control === "lever";
@@ -483,7 +372,7 @@ export function rider(
     emit(
       loft(
         sections,
-        close && !driver ? 4 : 5,
+        close ? (driver ? 6 : 4) : 5,
         ([[px, py, pz], r, a, b], s, c) => {
           const dy = a[1] - b[1],
             dz = a[2] - b[2],
@@ -495,7 +384,7 @@ export function rider(
       driver && close && !tram ? coachFinish.sleeve : vehicleFinish.matte,
     );
     if (driver && close) {
-      grip(emit, skin, side, operator);
+      hands(emit, { skin, coat, side, operator, elbow, wrist });
       continue;
     }
     if (close) {

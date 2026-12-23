@@ -120,10 +120,6 @@ export function cabin({ part, box, layout, car, bus }) {
   }
   if (car.joint != null) gangway(part, layout, car.joint);
 
-  // These fixtures are flush against a solid surface.
-  function mount(x, y, t, width, height, depth, colour) {
-    panel(x, y, t, width, height, depth, colour, "XxZ");
-  }
   function button(x, y, t, a, b, c, faces) {
     panel(x, y, t, a, b, c, signal, faces, coachFinish.signal);
   }
@@ -201,7 +197,7 @@ export function cabin({ part, box, layout, car, bus }) {
       if (rise > 0)
         panel(s * (side - 0.51), floor + rise / 2, t, 0.915, rise, step - 0.003, "#69747b", inner(s) + "YzZ");
       for (const { t: a, banks } of rows) {
-        mount(s * (side - 0.51), plinth - 0.18, a, 0.83, 0.36, 0.276, "#2b343b");
+        panel(s * (side - 0.51), plinth - 0.18, a, 0.83, 0.36, 0.276, "#2b343b", inner(s) + "Z");
         for (const place of banks[s]) seat(place);
       }
     }
