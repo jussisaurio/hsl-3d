@@ -1443,16 +1443,23 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   display: none;
 }
 
-/* The opening: the tram network draws itself, then the city is under it. */
+/* A first visit opens on the tram network drawing itself, then the city is
+   under it. index.html drops .first on any input, and that ends all of it. */
 #title {
   position: absolute;
   inset: 0;
-  z-index: 9;
+  z-index: 1;
   overflow: hidden;
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0s 0.2s;
+}
+.first #title {
+  opacity: 1;
+  visibility: visible;
   /* Never strand the map behind the card if the app cannot start. */
-  animation: lift 1s 12s forwards;
-  transition: visibility 0s 2.6s;
+  animation: lift 1s 9s forwards;
 }
 #title:before {
   content: "";
@@ -1500,36 +1507,20 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   color: var(--fg-2);
   font-size: clamp(15px, 1.5cqw, 20px);
 }
-body.open #title {
-  visibility: hidden;
-}
-body.open #title:before,
-body.open #title > * {
+.open #title:before,
+.open #title > * {
   opacity: 0;
 }
-body.here #title * {
-  transition-delay: 0s;
+/* The controls lie over the title and work from the start. */
+.first :is(header, #top, #camera-tools, nav, #trips, footer) {
+  animation: arrive 0.8s 0.5s backwards;
 }
-/* A shared link opens somewhere else, so the network would not line up. */
-body.linked #title svg,
-body.still #title {
-  display: none;
+/* These need the map. */
+.first:not(.open) :is(#overlay, #hop, #station-board) {
+  animation: appear 1s 9s backwards;
 }
-body:not(.open) :is(header, #top, #camera-tools, nav, #trips, footer, #overlay, #hop, #station-board) {
-  animation: appear 1s 12s backwards;
-}
-body.open:not(.still) :is(header, #top, #camera-tools, nav, #trips, footer) {
+.first.open :is(#overlay, #hop, #station-board) {
   animation: arrive 0.9s 1.9s backwards;
-}
-body.open:not(.still, .here) #hop {
-  animation: arrive 0.9s 2.2s backwards;
-}
-/* Services light up while the camera settles, or at once if you take over. */
-body.open:not(.still) #overlay {
-  animation: arrive 1.4s 5.4s backwards;
-}
-body.open:is(.linked, .here) #overlay {
-  animation-delay: 0.9s;
 }
 /* Two names: an animation that keeps its name would not start again. */
 @keyframes appear { from { opacity: 0 } }
@@ -1541,8 +1532,5 @@ body.open:is(.linked, .here) #overlay {
   *, ::before, ::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
-  }
-  body.open * {
-    animation-delay: 0s !important;
   }
 }
