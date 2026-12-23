@@ -75,7 +75,7 @@ export const portraitVertex = `
   float timer=shoes.w*(.51+.27*gait.z)+gait.w*21.31;
   float blink=1.-smoothstep(.007,.045,abs(fract(timer)-.5));
   identity=vec2(id,blink);
-  if(traits.x==${hairTone.dark}.)hair*=vec3(.39,.412,.45);
+  if(traits.x==${hairTone.dark}.)hair*=vec3(.52,.53,.56);
   if(traits.x==${hairTone.silver}.)hair=mix(hair,vec3(.388,.375,.354),.79);
   if(traits.x==${hairTone.auburn}.)hair=mix(hair,vec3(.484,.346,.229),.38);
   if(faceReady){
@@ -102,8 +102,9 @@ export const portraitFragment = `
    float dx=abs(x);
    float lift=y-1.665;
    float skinMask=smoothstep(.045,.085,coord.z)*smoothstep(1.548,1.58,y)*(1.-smoothstep(1.703,1.724,y));
-   // The jaw on the sheet is narrower than the cheeks.
-   skinMask*=1.-smoothstep(.0,.021,dx-mix(.036,.057,smoothstep(1.575,1.625,y)));
+   // Leave out the sheet's own jaw line and the hair at its temples.
+   skinMask*=1.-smoothstep(.0,.021,dx-mix(.036,.057,smoothstep(1.575,1.625,y))
+     +.021*smoothstep(1.684,1.7,y));
    // Compress the chin projection to preserve the lower lip and crease.
    float vertical=lift+.44*max(0.,1.60-y);
    float eye=1.-smoothstep(.010,.021,abs(dx-.032));

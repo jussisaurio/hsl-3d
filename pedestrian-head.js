@@ -179,7 +179,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
   );
   // Hairline: a high forehead with temples, sideburns ahead of the ears and
   // a nape. The driver keeps the lower fringe that the windscreen bake has.
-  const line = [1734, 1735, 1737, 1738, 1736, 1728, 1712, 1690, 1652, 1648, 1612, 1590, 1584];
+  const line = [1735, 1736, 1738, 1740, 1740, 1737, 1729, 1713, 1668, 1648, 1612, 1590, 1584];
   const edge = angles.map((a) => {
     if (indexed) return line[meridians.indexOf(Math.min(a, 360 - a))];
     const c = Math.cos((a * Math.PI) / 180);

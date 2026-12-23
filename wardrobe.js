@@ -48,8 +48,8 @@ export function wardrobe({ rings, add }) {
         [0.156 * s, 0.97, 0.076],
       ],
       4,
-      0.009,
-      1.5,
+      0.006,
+      1.6,
     );
     // Hood cords and metal tips.
     piping(

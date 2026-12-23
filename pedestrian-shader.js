@@ -21,13 +21,13 @@ const headPaint = `
      p.x*=1.+jaw*((shape-.5)*.12-.075*woman+.03);
      if(${is("scalp")}){
        p.x*=1.+(1.-smoothstep(1.52,1.57,y))*(.05-.2*woman);
-       shade=.52+.48*smoothstep(1.515,1.578,y);
+       shade=.68+.32*smoothstep(1.515,1.578,y);
        // The skull stays inside every haircut above a soft hairline.
        float line=mix(1.6,bald?1.68:1.735,smoothstep(-.05,.1,position.z));
        float top=smoothstep(line,line+.022,y)*(bald?1.-smoothstep(1.69,1.71,y):1.);
        p.xz*=1.-.07*top-.08*smoothstep(1.74,1.77,y)*(bald?0.:1.);
        p.y-=bald?0.:.012*smoothstep(1.74,1.77,y);
-       pigment=mix(skin,hair,top);
+       pigment=mix(skin,hat&&y>1.69?wool:hair,top);
      }
      if(${is("shadow")})pigment=mix(vec3(.051,.041,.039),skin,y<1.64?.4:.0);
      if(${is("brow")})pigment=hair*.65;
@@ -92,7 +92,7 @@ const headPaint = `
        vec3 q=position-vec3(0.,1.62,-.122);
        pigment=hair;
        if(hat){
-         pigment=wool*1.2+.04;garment.x=16.;
+         pigment=wool*1.2+.04;garment.x=31.;
          q.z-=.034*smoothstep(1.68,1.738,y);
          p=vec3(q.x*1.05,1.845+q.y*.3,.012+q.z*1.05);
        }else if(cut<.45)p=vec3(q.x*1.15,1.715+(q.y-.02)*.3,-.098+q.z*1.1);
@@ -129,7 +129,7 @@ const wardrobePaint = `
     }
     if(kind==22.||kind==32.){
       visible=kind==22.?top<.5:overcoat&&!fabricReady;
-      pigment=kind==32.?mix(webbing,brass,.21):jacket*.54;
+      pigment=kind==32.?mix(webbing,brass,.21):jacket*.72;
     }
     if(kind==23.||kind==24.||kind==26.){
       visible=hood;
@@ -194,7 +194,7 @@ export const walkerVertex = `
    ${portraitVertex}
    vec4 role=faceCast[int(id)];
    float woman=step(1.,role.w),age=fract(role.w);
-   vec3 skin=role.rgb*vec3(.97,.955,.9);bare=skin;
+   vec3 skin=role.rgb;bare=skin;
    hair=mix(hair,vec3(.43,.42,.41),smoothstep(.55,.95,age)*.75);
    // Everyone feels the cold a little differently.
    float cold=chill+.3*(dice2.x-.5);
@@ -293,7 +293,9 @@ export const walkerVertex = `
      vec2 angles=side>0.?legs.xy:legs.zw;
      float hem=.852-max(0.,drop);
      if(kind==4.){
-       p.x=side*.088+(p.x-side*.088)*(.93+.13*heft-slim);
+       // The waist stays inside even a thin shirt.
+       slim+=.2*smoothstep(.8,.88,y);
+       p.x=side*(.088-.014*smoothstep(.8,.88,y))+(p.x-side*.088)*(.93+.13*heft-slim);
        p.z*=.94+.11*heft-slim;
        p.x*=mix(1.,build.z,smoothstep(.5,.85,y));
        shade=mix(.42,1.,smoothstep(-.02,.2,hem-y))*(1.-.4*max(0.,-n.x*side)*smoothstep(.3,.75,y));
@@ -314,8 +316,8 @@ export const walkerVertex = `
    }else{
      if(arm){
        float thick=(kind==7.?padding*(style<.27&&top<.5?1.08:.98):1.)*(.93+.12*heft)*(1.-.08*woman);
-       float sx=side*.19*build.x,y=position.y;
-       if(top>1.5&&kind==7.)thick*=mix(.78,1.,smoothstep(1.2,1.26,y));
+       float sx=side*.181*build.x,y=position.y;
+       if(top>1.5&&kind==7.)thick*=mix(mix(.58,.8,smoothstep(.9,1.06,y)),1.,smoothstep(1.2,1.26,y));
        p=vec3(sx+(p.x-side*.19)*thick,p.y,p.z*thick);
        vec3 src=p;
        float fore=kind==7.?1.-smoothstep(1.08,1.24,y):1.;
@@ -413,7 +415,9 @@ export const walkerSurface = `
    vec3 u=dFdx(wPos),v=dFdy(wPos);
    vec3 r=cross(v,n),s=cross(n,u);
    float det=dot(u,r);
-   return normalize(abs(det)*n-sign(det)*(dFdx(h)*r+dFdy(h)*s));
+   vec3 tilt=(dFdx(h)*r+dFdy(h)*s)*sign(det)/max(abs(det),1e-9);
+   // Edge-on pixels would otherwise tilt without limit and sparkle.
+   return normalize(n-tilt*min(1.,.7/(length(tilt)+.001)));
  }
  float outerwear(bool sleeve,float style){
    float cell=garment.z>.5?2.:style<.27?0.:style<.48?1.:style<.61?2.:3.;
@@ -433,10 +437,11 @@ export const walkerSurface = `
    }
    vec2 uv=.5*(panel+clamp(vec2(u,t),.019,.981));
    // A softer level leaves folds without the weave's noise.
-   return texture2D(fabricSheet,uv,1.4).r-(cell==2.?.491:cell==3.?.437:.399);
+   return texture2D(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
  }
  // Share of the pixel that the surface covers.
  float opacity=1.;
+ bool flesh=false;
  // Returns the specular strength of the surface.
  float dress(inout vec3 dye,inout vec3 n,vec3 v,float range){
    float kind=garment.x,h=cloth.y,x=abs(cloth.x),relief=0.,gloss=0.;
@@ -448,11 +453,11 @@ export const walkerSurface = `
    }
    if(kind==0.||kind==7.||kind==25.||kind==26.){
      bool sleeve=kind==7.;
-     if(garment.z>1.5&&sleeve&&h<1.238){dye=bare;return .04;}
+     if(garment.z>1.5&&sleeve&&h<1.238){dye=bare;flesh=true;return .04;}
      bool down=garment.y<.27&&garment.z<.5;
      if(fabricReady){
        float weave=outerwear(sleeve,garment.y);
-       relief=weave*(down?.016:garment.y>.61&&garment.z<.5?.002:.011);
+       relief=weave*(down?.016:garment.y>.61&&garment.z<.5?.002:garment.y<.48&&garment.z<.5?.01:.006);
        dye*=1.+.75*weave*focus;
      }else if(down)relief=.004*abs(sin(h*31.4+cloth.x*cloth.x*6.));
      // Creases gather inside the elbow and above the hem.
@@ -480,7 +485,7 @@ export const walkerSurface = `
      dye+=(dye+.03)*pow(max(0.,1.-s*s),18.)*.55;
      if(kind==15.)opacity=1.-smoothstep(.0,.3,-.8-sin(flow*2.7)-.6*sin(flow*7.))*smoothstep(1.51,1.49,h);
    }else if(kind==4.){
-     if(garment.w==2.&&h<.565){dye=bare;return .04;}
+     if(garment.w==2.&&h<.565){dye=bare;flesh=true;return .04;}
      float bunch=exp(-pow((h-.5)*9.,2.))+.9*exp(-pow((h-.13)*15.,2.))+.5*smoothstep(.68,.85,h);
      relief=.003*bunch*sin(h*64.+cloth.z*(h>.3?38.:9.)+2.*sin(cloth.x*31.+h*17.))*step(garment.w,1.5);
      relief+=.0016*sin(cloth.z*22.+h*5.)*step(garment.w,1.5);

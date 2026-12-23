@@ -53,11 +53,12 @@ ${bookshopFrame}
   float range=length(eye),gloss=0.;
   if(range<52.)gloss=dress(dye,n,eye/range,range);
   coverage*=opacity;
-  bool flesh=garment.x==1.||garment.x==19.5;
+  flesh=flesh||garment.x==1.||garment.x==19.5;
+  if(flesh)dye*=vec3(1.,.955,.89);
   float lit=exposureAt(wPos,n,1.);
   float slope=dot(n,sunVector);
   // Light bleeds past the terminator on skin, and turns red there.
-  vec3 sun=lit*(flesh?smoothstep(vec3(-.2,-.1,-.07),vec3(1.1),vec3(slope))*.88:vec3(max(slope,0.)));
+  vec3 sun=lit*(flesh?smoothstep(vec3(-.2,-.1,-.07),vec3(1.1),vec3(slope))*.72:vec3(max(slope,0.)));
   vec3 key=daylight?vec3(.56,.64,.745)*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*vec3(1.02,.87,.61)*(.6+.4*shading.x):
     (vec3(.44,.397,.38)+n.y*.18)*shading.x;
   if(gloss>0.&&daylight){
@@ -92,12 +93,12 @@ ${bookshopFrame}
     key=mix(key,vec3(1.06,.852,.647)*(.76+.26*n.y+.09*cos(d*5.37)),lit);
   }
   if(flesh){
-    vec3 fill=daylight?vec3(.12,.095,.08):vec3(.162,.143,.126);
+    vec3 fill=daylight?vec3(.2,.15,.115):vec3(.162,.143,.126);
     key+=fill*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
   }
   if(garment.x==41.)key=vec3(1.);
   gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),
-   coverage<1.?coverage+.22*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5):1.);
+   coverage);
  }`,
 });
 const shade = new T.ShaderMaterial({
