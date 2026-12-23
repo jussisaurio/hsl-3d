@@ -292,6 +292,10 @@ float person(vec2 p){
  float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
  return max(smoothstep(.06,-.06,body),smoothstep(.12,-.12,head));
 }
+float kindle(float h,bool shop){
+ float from=(shop?.12:.86)*fract(h*37.)+.03;
+ return kindled=step(shop?.12:.50,h)*smoothstep(from,from+.08,lampMix)*(shop?1.:step(asleep,fract(h*53.)));
+}
 // A furnished box behind each pane. Returns light leaving the glass.
 vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  bool shop=o.kind==2;
@@ -336,7 +340,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    }
  }else if(hit==t.y)c=d.y>0.?vec3(.86,.84,.79):vec3(.37,.25,.16)*(.86+.2*step(.5,fract(r.x*4.)));
  else c=paper*.86;
- float lit=step(shop?.12:.50,h);
+ float lit=daylight?step(shop?.12:.50,h):kindle(h,shop);
  vec3 bulb=mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
  if(h2>.93)bulb=vec3(.72,.84,1.);
  vec3 lamp=vec3(shop?(floor(r.x/1.3)+.5)*1.3:mix(lo.x,hi.x,.5),shop?hi.y-.95:hi.y-.45,-deep*(shop?.35:.5));
@@ -427,7 +431,11 @@ vec3 distantRoom(vec3 id,bool shop){
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
  vec3 bulb=h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
- return paper*(step(shop?.12:.50,h)*bulb*(shop?1.3:.95)+vec3(.010,.014,.022));
+ return paper*(kindle(h,shop)*bulb*(shop?1.3:.95)+vec3(.010,.014,.022));
+}
+vec3 sunFlash(vec3 n,vec3 toEye){
+ float c=max(0.,dot(reflect(-toEye,n),sunVector));
+ return vec3(1.,.86,.62)*sunLight*(3.*pow(c,420.)+.8*skyParams.y*pow(c,30.));
 }
 vec3 paneSky(vec3 world,vec3 n,vec3 toEye,vec3 id){
  // Old glass is never quite flat.
@@ -507,13 +515,15 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    if(daylight){
      float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
      glass=mix(glass,paneSky(world,n,toEye,vec3(1.)),min(1.,(polished?.62:.34)+.6*fresnel));
+     if(skyParams.y>0.)glass+=sunFlash(n,toEye)*exposure;
    }else if(panes<1.){
      float warm=wallHash(vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.));
-     glass=mix(vec3(.92,.56,.26)*(.10+.50*warm*warm),glass,panes);
+     glass=mix(vec3(.92,.56,.26)*(.10+.50*warm*warm)*(1.-.8*asleep),glass,panes);
    }
    // Sashes cover about a fifth of an older window.
    if(!polished)glass=mix(glass,joineryPaint(w,1)*(daylight?vec3(.5,.55,.62)*ambient:vec3(.16,.19,.27)),.20);
    c=mix(c,glass,open);
+   kindled*=open*panes;
  }
  // Balcony fronts. Close up they are real geometry.
  if(w.rail>.5&&panes>0.&&!street){
@@ -779,9 +789,10 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        }
        float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
        vec3 sky=paneSky(world,n,toEye,o.id);
+       kindled*=1.-frame;
        float mirrored=daylight?(polished?.62:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
        glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
-       if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
+       if(daylight)glass+=sunFlash(n,toEye)*exposure;
      }else glass=joinery;
      glazed=mix(glass,joinery,frame);
      // A name board above the shop window.

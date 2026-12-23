@@ -5,7 +5,7 @@ import { ShaderMaterial } from "three";
 import { overcast } from "../weather-sky.mjs";
 import { coverFor, followSnow, loadSnow, setSnow, snowing, snowCover, snowMoving } from "../snow.js";
 import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, setWeatherAir, sky, skyEpoch, daylight } from "../lighting.js";
-import { dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
+import { asleepShare, dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
 import { parseHelsinki } from "../domain/helsinki-day.js";
 
 test("unlit shaders pass through untouched", () => {
@@ -123,6 +123,27 @@ test("palette and lamp weights are continuous and ordered through dusk", () => {
     assert(dayShare(e) + lampShare(e) >= 1, "the scene always has a light rig");
     last = next;
   }
+});
+
+test("June keeps the evening sky all night and December does not", () => {
+  const share = (text) => {
+    setSkyTime(parseHelsinki(text));
+    return [sky.dayMix.value, sky.lampMix.value, sky.asleep.value];
+  };
+  assert(share("2026-06-22T01:20")[0] > 0.85);
+  assert.deepEqual(share("2026-12-24T20:00"), [0, 1, 0]);
+  const lamps = ["15:15", "15:35", "15:55", "16:15"].map((t) => share("2026-12-24T" + t)[1]);
+  assert(lamps[0] < 0.1 && lamps[3] === 1);
+  assert(lamps[1] - lamps[0] > 0.1 && lamps[2] - lamps[1] > 0.1, "lamps take an hour to come on");
+  setFixedLight(false);
+  assert.equal(sky.asleep.value, 0);
+});
+
+test("homes go dark and wake without a jump at midnight", () => {
+  for (let h = 0; h < 24; h += 0.05)
+    assert(Math.abs(asleepShare(h) - asleepShare((h + 0.05) % 24)) < 0.04, String(h));
+  assert(asleepShare(3) > 0.75);
+  for (const h of [9, 12, 18, 21]) assert.equal(asleepShare(h), 0);
 });
 
 test("snow has its own variant, only for materials that carry it", async () => {

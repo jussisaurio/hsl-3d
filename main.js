@@ -284,7 +284,7 @@ const linkedLight = rideId
   : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
 const linkedSky = query.has("sunset")
   ? parseHelsinki("2026-06-21T21:50")
-  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
+  : parseHelsinki(query.get("sky") ?? query.get("time") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
 if (linkedSky !== null) skyClock.set(linkedSky);
 else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
