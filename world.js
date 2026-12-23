@@ -895,7 +895,7 @@ const backdrop = regionalBackdrop({
   layer: terrainLayer, imagery: openingStream.imagery, invalidate: invalidateAerial,
   material: map => new T.ShaderMaterial({
     vertexShader,
-    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField, winterSea:wakeUniforms.winterSea },
+    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
     fragmentShader:
       common +
       `

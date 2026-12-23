@@ -1,4 +1,4 @@
-import { winterSea } from "./sea-winter.js";
+import { seaIce } from "./sea-winter.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
@@ -15,13 +15,12 @@ export { skyUniforms, waveTime };
 export const atmosphereGLSL = `
 vec3 horizonColor(vec3 ray) {
  if(!daylight) {
-   float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
-   float lobe = facing*facing;
-   // Low cloud and falling snow send the street light back down.
-   return mix(mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe),vec3(.268,.222,.236),.75*weatherAir.x);
+   // The built-up side lies north. Nothing lights the open sea.
+   float city = .5-.5*ray.z;
+   return mix(mix(vec3(.092,.142,.242),vec3(.205,.182,.186),city*city),vec3(.215,.196,.200),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
- float lobe = facing*facing*(1.-.75*(1.-skyParams.x)*smoothstep(.04,.45,-ray.y));
+ float lobe = facing*facing*(1.-.85*smoothstep(0.,.30,-ray.y));
  // Low light spreads further around the horizon than a midday glow.
  return mix(skyAway,skyGlow,mix(lobe*lobe,lobe,skyParams.y));
 }
@@ -39,10 +38,10 @@ vec3 airlight(vec3 eye, vec3 color) {
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
  // A shallow view traverses far more of the marine boundary layer than
  // an aerial view. Vertical zooming should never wash out the whole map.
- float haze=1.-exp2(-rangeXZ*(.000235+.00022*(1.-abs(ray.y))));
+ float haze=1.-exp2(-rangeXZ*(.00010+.00017*(1.-abs(ray.y))));
  float aerial=smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,cameraPosition.y);
  haze=mix(haze, haze*.28,aerial);
- haze=mix(haze,1.,smoothstep(3500.,9400.,rangeXZ)*(1.-aerial));
+ haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
    // From the street, set the far end of a block apart from its corner.
    haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
@@ -78,7 +77,7 @@ vec3 airlight(vec3 eye, vec3 color) {
 // Position and direction are shared across water tiles, including at the seam.
 export const wakeCapacity = 4;
 export const wakeUniforms = {
-  winterSea,
+  seaIce,
   waveField: { value: null },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
   bends: { value:new Float32Array(wakeCapacity) },
@@ -134,7 +133,7 @@ vec3 photographedSky(vec3 ray,float lod){
   }
   if(!daylight){
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
-    vec3 bounce=mix(vec3(.265,.215,.215),vec3(.066,.080,.140),smoothstep(.0,.40,at.y));
+    vec3 bounce=mix(mix(vec3(.108,.132,.192),vec3(.235,.188,.150),.5-.5*at.z),vec3(.060,.076,.128),smoothstep(.0,.40,at.y));
     float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
     float moon=max(0.,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
     float near=pow(max(0.,dot(ray,moonRay)),12.);

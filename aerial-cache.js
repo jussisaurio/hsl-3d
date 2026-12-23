@@ -65,8 +65,11 @@ let cache;
 const cleared = new T.Color(), rim = new T.Color(), warm = new T.Color(), side = new T.Vector3();
 // horizonColor() of the atmosphere along the middle of the view.
 function haze(camera) {
-  if (!daylight.value) return rim.setRGB(0.13, 0.198, 0.318);
   camera.getWorldDirection(side).setY(0).normalize();
+  if (!daylight.value) {
+    const city = (0.5 - 0.5 * side.z) ** 2;
+    return rim.setRGB(0.092 + 0.113 * city, 0.142 + 0.04 * city, 0.242 - 0.056 * city);
+  }
   const [x, z] = sky.sunSide.value;
   const facing = Math.max(0, side.x * x + side.z * z), lobe = facing * facing;
   const glow = lobe * lobe + (lobe - lobe * lobe) * sky.skyParams.value[1];
