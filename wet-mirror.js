@@ -46,8 +46,9 @@ void main(){
  float d=texelFetch(depths,ivec2(uv*vec2(textureSize(depths,0))),0).r;
  float away=d>=1.?6e4:min(5e4,1./(depthScale.x*(d*2.-1.)+depthScale.y));
  // Lit glass and lenses end at white in the picture, but not in the street.
+ // Far off, where the street itself shines white, that would feed on itself.
  float peak=max(c.r,max(c.g,c.b));
- gl_FragColor=vec4(c*c*(1.+lamps*6.*smoothstep(.86,1.,peak)),away);
+ gl_FragColor=vec4(c*c*(1.+lamps*6.*smoothstep(.86,1.,peak)*(1.-smoothstep(20.,80.,away))),away);
 }`;
 const steps = 16;
 const trace = `
@@ -126,7 +127,7 @@ void main(){
     float gap=1./(k+turn*hi)-awayAt(from+path*hi);
     // The street further up a hill is no mirror image, and would feed itself.
     float run=(1./(k+turn*hi)-away)/max(.001,-ray.z);
-    if(gap<.5+.03*away+.02/(k+turn*hi)&&climb*run>.12+.003*away){found=hi;break;}
+    if(gap<.5+.03*away+.02/(k+turn*hi)&&climb*run>.12+.008*away){found=hi;break;}
    }
    clear=false;
   }else clear=true;

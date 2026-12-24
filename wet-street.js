@@ -83,7 +83,7 @@ vec3 mirrored(vec3 c,vec3 eye,Wet wet){
   vec2 flat_=normalize(view.xz);
   vec2 lean=vec2(dot(wet.slope,vec2(-flat_.y,flat_.x)),dot(wet.slope,flat_));
   float far=clamp((textureLod(wetImage,uv,2.).a-.25)/.75,0.,1.);
-  uv+=lean*vec2(.10,.34)*(.12+far);
+  uv+=lean*vec2(.10,.34)*(.12+far)*mix(.3,1.,graze);
   float tall=rough*(.05+.55*far),wide=.0012+tall*.075;
   vec4 image=textureGrad(wetImage,uv,vec2(wide,0.),vec2(0.,tall));
   float known=smoothstep(.02,.2,image.a)*step(0.,at.w);
