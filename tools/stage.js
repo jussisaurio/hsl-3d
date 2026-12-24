@@ -175,9 +175,11 @@ function prepare({ view, vehicle }) {
   const began = [];
   // Who somebody is gets settled after they are made, so only undo their steps.
   const steps = "gaze run haste chase glance checked blocked time dt vx vz px pz lastX lastZ lastAx lastAz avoidX avoidZ lean walk shuffle phase".split(" ");
-  lab.remember = (list, walker) => { for (const one of list) began.push([one, walker ? Object.fromEntries(steps.map((key) => [key, one[key]])) : { ...one }, walker]); };
+  lab.remember = (list, walker) => { for (const one of list) began.push([new WeakRef(one), walker ? Object.fromEntries(steps.map((key) => [key, one[key]])) : { ...one }, walker]); };
   lab.restart = () => {
-    for (const [one, first, walker] of began) {
+    for (const [held, first, walker] of began) {
+      const one = held.deref();
+      if (!one) continue;
       if (!walker) for (const key of Object.keys(one)) if (!(key in first)) delete one[key];
       Object.assign(one, first);
     }
