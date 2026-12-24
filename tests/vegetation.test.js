@@ -21,13 +21,15 @@ const group = new T.Group();
 const update = vegetation(group, key, points, new Uint8Array(n),
   new Uint8Array(n).fill(255), new Uint16Array(n));
 const [lod] = group.children;
-const [planted, far, mirror, partial] = lod.children;
+const [planted, far, mirror, partial, shade] = lod.children;
 const [near, roots] = planted.children;
 // The branches arrive after the tile, in the meshes that it already draws.
 assert.equal(near.geometry.index, null);
 await trees.crowns;
 assert(near.geometry.index.count > 0);
 assert(far.id < near.id && partial.id < near.id);
+assert(shade.instanceMatrix === far.instanceMatrix && shade.count === far.count);
+assert(!shade.layers.test(new T.Layers()), "only the light map sees the shade of crowns");
 assert(partial.instanceMatrix === near.instanceMatrix);
 assert(partial.instanceColor === near.instanceColor);
 const camera = new T.PerspectiveCamera();

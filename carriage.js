@@ -90,8 +90,10 @@ export function carriage({ box, part, car }) {
     slab(s * 1.508, 2.922, center, 0.148, 0.35, len, stone);
     slab(s * 1.546, 1.228, center, 0.085, 0.735, len, stone);
     slab(s * 1.495, 1.549, center, 0.175, 0.064, len, inox);
-    slab(s * 1.59, 1.108, center, 0.018, 0.76, len, "#8147af", 0);
-    slab(s * 1.59, 1.51, center, 0.018, 0.056, len, "#ebedf4", 0);
+    // These three meet edge to edge. Seen from a distance, overlapping skins
+    // of one shell fray, because no depth buffer tells them apart.
+    slab(s * 1.59, 1.105, center, 0.018, 0.754, len, "#8147af", 0);
+    slab(s * 1.59, 1.5095, center, 0.018, 0.055, len, "#ebedf4", 0);
     slab(s * 1.59, 2.922, center, 0.02, 0.376, len, rubber, 0);
     slab(s * 1.59, 1.592, center, 0.02, 0.11, len, rubber, 0);
     for (const opening of doors) {

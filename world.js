@@ -306,6 +306,7 @@ function groundMaterial(key, market, tex, sun) {
  // Where the modelled streets end, the lamp map takes over with its amber roads.
  c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
+ sunTrees=0.;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
