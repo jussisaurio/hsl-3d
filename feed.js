@@ -1,3 +1,4 @@
+import { wallClock } from "./wall-clock.js";
 import { loadPackedReplay } from "./infrastructure/packed-replay.js";
 import { liveSubscription } from "./infrastructure/live-subscription.js";
 import { createReplay } from "./application/replay.js";
@@ -81,6 +82,7 @@ export async function connect(crossing = false, ride = null, chapter) {
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
 const sampleFleet = createFleetSampler(observe);
+const wallTime = wallClock();
 export const replayWindow = replay.window;
 export const canReplayIntro = replay.canReplayIntro;
 export const replayIntro = replay.replayIntro;
@@ -93,7 +95,7 @@ export function read(now, view) {
   // can contain the very same fleet number on a completely different trip.
   // On some devices performance.now() pauses during system sleep.
   // Poses expire against wall time, so reports must be fresh in both clocks.
-  const seconds = Date.now() / 1000;
+  const seconds = wallTime(now) / 1000;
   const connected = now - last < 12000 && live.size > 2 && Math.abs(seconds - receivedAt) < 12;
   const online = rideSource ?? connected;
   const time = online
