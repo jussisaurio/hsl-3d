@@ -196,6 +196,7 @@ export const track = {
           open += seen;
           n++;
           least = Math.min(least, seen);
+          if (height < 6 && screened(eye, { x: p.x + p.dx * half, z: p.z + p.dz * half }, 40)) least = 0;
           if (least < 0.62) break;
         }
         yield;

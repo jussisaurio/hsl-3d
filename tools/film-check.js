@@ -47,7 +47,7 @@ async function watch({ seconds, speed, width, height, seed }) {
   const shots = [], steps = 1000 / 30, start = LAB.real();
   while (!LAB.film()) { await frame(); LAB.tick(steps); if (LAB.real() - start > 20000) throw Error("The film did not begin"); }
   const from = LAB.now, eye = { x: 0, y: 0, z: 0 };
-  let now, last, crossed = [], wait = LAB.now, first;
+  let now, last, clock = 0, wait = LAB.now, first;
   const keep = () => {
     const small = document.createElement("canvas");
     small.width = width;
@@ -80,7 +80,10 @@ async function watch({ seconds, speed, width, height, seed }) {
       LAB.tick(steps);
       const film = LAB.film();
       if (!film) throw Error("The film ended by itself");
-      const { shot, lens } = film;
+      const { shot, lens } = film, time = LAB.time();
+      // The recording begins again and everything jumps. A live feed never does.
+      if (now && time < clock - 5) now.seam = true;
+      clock = time;
       if (!shot) { first = LAB.now - from; continue; }
       const { director } = film, held = `${director.plan?.name ?? "-"}|${director.armed ? director.armed.wait().toFixed(1) : "-"}`;
       if (now && held !== now.held) (now.trace ??= []).push(`${film.age.toFixed(1)} ${now.held = held}`);
@@ -205,7 +208,7 @@ function report(name, { shots, first, counts, took }) {
   }
   const live = shots.filter((s) => s.subject);
   if (live.length) console.log(`  subject in the picture: ${live.map((s) => `${s.shot} ${Math.round(100 * s.seen / s.n)} %`).join(", ")}`);
-  for (const s of live) if (s.seen < (s.kind === "kerb" ? 0.25 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
-  for (const s of whole) if (s.seconds < 3) faults.push(`${name}: ${s.shot} lasts only ${s.seconds.toFixed(1)} s`);
+  for (const s of live) if (!s.seam && s.seen < (s.kind === "kerb" ? 0.25 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
+  for (const s of whole) if (!s.seam && s.seconds < 3) faults.push(`${name}: ${s.shot} lasts only ${s.seconds.toFixed(1)} s`);
   for (const s of shots) if (!s.standing) faults.push(`${name}: cut to ${s.shot} before its streets stood`);
 }
