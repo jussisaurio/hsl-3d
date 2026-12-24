@@ -47,11 +47,13 @@ Wet damp(inout vec3 base,vec3 eye,sampler2D noise,vec2 slope,inout float gloss,f
  wet.film=roadFilm*amount;
  // Large hollows, and a ragged edge that a pixel can still show.
  float bed=.62*hollow(noise,p,4.6)+.38*hollow(noise,p.yx+37.,1.7)+.10*grit+low;
- float line=1.02-.40*puddles,soft=.02+.12*min(1.,foot);
+ float line=1.02-.44*puddles,soft=.02+.12*min(1.,foot);
  wet.water=puddles<=0.?0.:smoothstep(line,line+soft,bed)*min(1.,2.*amount);
  // Soaked stone around a puddle is darker still.
- float soaked=wet.film*(.75+.25*smoothstep(line-.16,line,bed));
- base*=1.-.50*soaked-.12*wet.water;
+ float soaked=wet.film*(.80+.20*smoothstep(line-.16,line,bed));
+ base*=1.-.50*soaked;
+ // The highest grains stand out of the film.
+ wet.film*=clamp(1.-1.6*grit,.25,1.);
  wet.slope=slope*mix(1.,.55,wet.film)*(1.-wet.water);
  if(away<34.&&rainClock>=0.){
   vec2 drops=rings(p,.31,1.7)+rings(p.yx+7.3,.47,1.2);

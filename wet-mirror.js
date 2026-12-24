@@ -46,7 +46,9 @@ vec3 placeOf(ivec2 p){
  return (rayOrigin+vec3(rayScale*(uv*2.-1.),0.))/(depthScale.x*(d*2.-1.)+depthScale.y);
 }
 vec3 leaning(vec3 a,vec3 b){return dot(a,a)<dot(b,b)?a:-b;}
-float awayAt(vec2 uv){return texelFetch(scene,ivec2(uv*size),0).a;}
+// Rays that leave sideways go on along the edge of the picture.
+vec2 within(vec2 uv){return clamp(uv,.5/size,1.-.5/size);}
+float awayAt(vec2 uv){return texelFetch(scene,ivec2(within(uv)*size),0).a;}
 // The street lamp that the ray passes, from the field that holds where the
 // strongest one near each spot hangs. It also knows those outside the picture.
 vec3 lampAlong(vec3 p,vec3 ray){
@@ -70,8 +72,8 @@ vec3 lampAlong(vec3 p,vec3 ray){
   vec2 uv=at.xy/at.w*.5+.5;
   if(all(lessThan(abs(uv-.5),vec2(.5)))&&awayAt(uv)<at.w-2.)return vec3(0.);
  }
- float wide=max(.26,.0022*(far+length(p-eyeAt)));
- return lamps*vec3(1.,.60,.27)*7.*(.26*.26)/(wide*wide)*exp(-dot(miss,miss)/(wide*wide))*(1.-smoothstep(90.,150.,far));
+ float wide=max(.4,.0022*(far+length(p-eyeAt)));
+ return lamps*vec3(1.,.60,.27)*9.*(.3*.3)/(wide*wide)*exp(-dot(miss,miss)/(wide*wide))*(1.-smoothstep(90.,150.,far));
 }
 void main(){
  gl_FragColor=vec4(0.);
@@ -88,9 +90,8 @@ void main(){
  vec4 a=lens*vec4(p,1.),b=lens*vec4(p+ray*reach,1.);
  vec2 from=a.xy/a.w*.5+.5,path=b.xy/b.w*.5+.5-from;
  float k=1./a.w,turn=1./b.w-k,end=1.;
- // Stay in the picture.
  if(path.y>0.)end=min(end,(1.-from.y)/path.y);
- if(abs(path.x)>1e-6)end=min(end,((path.x>0.?1.:0.)-from.x)/path.x);
+ float climb=dot(ray,up);
  float before=0.,found=-1.,at=0.;
  bool clear=true;
  for(int i=1;i<=${steps};i++){
@@ -106,7 +107,9 @@ void main(){
      if(1./(k+turn*mid)>awayAt(from+path*mid))hi=mid;else lo=mid;
     }
     float gap=1./(k+turn*hi)-awayAt(from+path*hi);
-    if(gap<.5+.03*away+.02/(k+turn*hi)){found=hi;break;}
+    // The street further up a hill is no mirror image, and would feed itself.
+    float run=(1./(k+turn*hi)-away)/max(.001,-ray.z);
+    if(gap<.5+.03*away+.02/(k+turn*hi)&&climb*run>.12+.003*away){found=hi;break;}
    }
    clear=false;
   }else clear=true;
@@ -115,11 +118,11 @@ void main(){
  vec3 light;
  float reached;
  if(found>=0.){
-  light=textureLod(scene,from+path*found,.5).rgb;
+  light=textureLod(scene,within(from+path*found),.5).rgb;
   reached=length(path*found);
  }else{
-  vec2 uv=from+path*end*.999;
-  float climb=dot(ray,up),there=awayAt(uv);
+  vec2 uv=within(from+path*end*.999);
+  float there=awayAt(uv);
   vec3 air=mix(skyLow,skyHigh,smoothstep(0.,.75,climb));
   reached=length(path*end);
   light=air;

@@ -436,7 +436,7 @@ export function mountStreetSurface(entry, data, common) {
  if(rained){
    // Water gathers under the kerb and in the wheel tracks, and leaves the pavement.
    float low=road||mouth?.30*(1.-smoothstep(.0,.8,edge))+.22*(gloss-.21):marking?0.:-.10;
-   wet=damp(c,eyeVector,grain,ripple,gloss,wear,low,road||mouth?1.:marking?.72:.9);
+   wet=damp(c,eyeVector,grain,ripple,gloss,.5*wear+2.2*mineral.x,low,road||mouth?1.:marking?.72:.9);
  }
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
    c+=dryLamps(eyeVector,mineral)*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
