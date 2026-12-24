@@ -16,4 +16,6 @@ Tile edges. The cut in the critic's picture (#264) lies 280 m from the nearest e
 
 Tried and dropped: cells of 4 m and a fourth kind for deep shade (2.5 KB per tile, over the limit of the tile package). Guessed lawns in closed yards where the photograph shows hard ground.
 
+Not measured: the time per drawing. The coordinator times every merge (#404).
+
 Weak: 277 junction ends still cut a dash, mostly on stretches under 22 m or between a junction and a tile edge. The tone of the asphalt changes at a tile edge, as at any seam. Drives, terraces, hedges and paths in gardens are missing, because no source in the repository names them. 147 flatter pieces between two walls (41 to 53 degrees) are still roof.
