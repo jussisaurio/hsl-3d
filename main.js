@@ -486,7 +486,7 @@ function toggleTour() {
     leaveShip();
     mapFocus.show(openFilm({
       viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
-      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, standing: raceStreetReady, stops: streetRegister,
+      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
       drawn: (run) => { afterRender = run; wake(); }, compact,
     }));
   }, () => popup("The film is unavailable. Try again."));
@@ -1468,6 +1468,7 @@ function startMap(restore) {
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
+  if (query.has("film") && !startTour && !launch) toggleTour();
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU. Behind
   // the title firstMinute does so, in a better order.

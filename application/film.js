@@ -5,12 +5,15 @@ import { createDirector } from "../simulation/film-director.js";
 // be seen: its streets stand, nothing is in the way of the camera and its
 // subject is on its mark. The camera belongs to the film between show() and
 // end(), and ends where it stands.
-export function createFilm({ world, stand, cut, title, still, compact, random = Math.random }) {
+// Without motion each shot is one still picture in which only the city moves,
+// and `dissolve` fades it into the next one. It calls back once it has a copy
+// of the picture that is about to go.
+export function createFilm({ world, stand, cut, title, still, dissolve, compact, random = Math.random }) {
   const director = createDirector({ world, still, compact, random });
   const pose = { eye: { x: 0, y: 0, z: 0 }, aim: { x: 0, y: 0, z: -1 }, fov: 45 };
   const view = { x: 0, z: 0, distance: 0, elevation: 0, yaw: 0 };
   const log = [];
-  let shot, last, started, over = false;
+  let shot, last, started, coming, shape, over = false;
 
   function frame(width, height) {
     const { eye, aim } = pose, focus = shot.focus?.() ?? aim;
@@ -28,7 +31,15 @@ export function createFilm({ world, stand, cut, title, still, compact, random = 
     const dt = last === undefined ? 0 : clamp((now - last) / 1000, 0, 0.1);
     last = now;
     const aspect = width / height;
-    const next = director.step({ dt, now, feed, aspect, night: world.night(), shot, age: shot ? (now - started) / 1000 : 0, pose: shot && pose });
+    let next = coming?.copied ? coming.shot : undefined;
+    if (next) coming = undefined;
+    else if (!coming) next = director.step({ dt, now, feed, aspect, night: world.night(), shot, age: shot ? (now - started) / 1000 : 0, pose: shot && pose });
+    if (next && still && shot && !next.shown) {
+      const waiting = coming = { shot: next, copied: false };
+      next.shown = true;
+      next = undefined;
+      dissolve(() => { waiting.copied = true; });
+    }
     if (next) {
       shot = next;
       started = now;
@@ -37,7 +48,9 @@ export function createFilm({ world, stand, cut, title, still, compact, random = 
       log.push({ kind: shot.kind, name: shot.name, at: now });
     }
     if (!shot) return;
-    shot.pose(pose, (now - started) / 1000, next ? 0 : dt, feed, aspect, now);
+    if (!still) shot.pose(pose, (now - started) / 1000, next ? 0 : dt, feed, aspect, now);
+    else if (next || aspect !== shape) shot.pose(pose, shot.seconds * 0.55, 0, feed, aspect, now);
+    shape = aspect;
     return frame(width, height);
   }
   // Leaves the map with the same eye. Returns what it looks at above the ground.

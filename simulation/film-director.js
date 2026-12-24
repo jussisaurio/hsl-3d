@@ -7,7 +7,7 @@ import { locate, measure } from "./film-route.js";
 // this, and for its contrast with the shot before. The best one is built. If
 // something is in its way, the next best has its turn.
 const slice = 1.2; // milliseconds for each frame
-const later = { long: 5, kerb: 4, track: 4, glide: 5, above: 7, hold: 5, ferry: 6, place: 1, window: 7 };
+const later = { long: 5, kerb: 4, track: 4, glide: 5, above: 7, hold: 5, flank: 6, ferry: 6, place: 1, window: 7 };
 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
@@ -50,26 +50,27 @@ export function createDirector({ world, still, compact, random }) {
     return score;
   }
 
-  function ideas({ feed, now, night, shot, left }) {
+  function ideas({ feed, now, night }, places) {
     const list = [], sun = world.sun(), last = past.at(-1);
     for (const place of sets) {
       const idea = stage(place);
       idea.weight *= place.best?.(light(sun, night, place.from.eye, place.from.aim)) ?? 1;
+      if (place.wants && !busy(place.wants, feed)) continue;
       list.push(idea);
     }
     // A sample of the fleet is enough and keeps this short.
-    const start = Math.floor(random() * feed.vehicles.length), wanted = still ? 0 : 26;
+    const start = Math.floor(random() * feed.vehicles.length), wanted = places ? 0 : 26, kinds = still ? live.filter((kind) => kind.steady) : live;
     for (let i = 0, seen = 0; i < feed.vehicles.length && seen < wanted; i++) {
       const v = feed.vehicles[(start + i * 7) % feed.vehicles.length];
-      if (!v.line || !live.some((kind) => kind.modes.includes(v.mode)) || feed.time - v.time > 8) continue;
+      if (!v.line || !kinds.some((kind) => kind.modes.includes(v.mode)) || feed.time - v.time > 8) continue;
       const range = Math.hypot(v.x - 250, v.z - 350);
       if (range > (v.mode === "ferry" ? 5200 : 3400)) continue;
       seen++;
       const path = v.mode === "ferry" ? null : routeOf(v, now), where = path && locate(path.line, measure(path.line), v);
       if (v.mode !== "ferry" && (!where || where.off > 9)) continue;
       // Buses fill the streets. Trams are the face of this city.
-      const share = { tram: 1.25, bus: 0.62, train: 1, ferry: 1.6 }[v.mode] * (range < 1700 ? 1 : 0.75);
-      for (const kind of live) {
+      const share = { tram: 1.25, bus: 0.62, train: 1, ferry: 1.6 }[v.mode] * (range < 1700 ? 1 : 0.6);
+      for (const kind of kinds) {
         if (!kind.modes.includes(v.mode)) continue;
         list.push({ ...kind, weight: kind.weight * share, subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
       }
@@ -78,6 +79,13 @@ export function createDirector({ world, still, compact, random }) {
     counts.ideas += list.length;
     return list.sort((a, b) => b.score - a.score).slice(0, 14);
   }
+
+  // A picture of a railway yard needs trains in it.
+  const busy = ({ mode, x, z, range, count }, feed) => {
+    let n = 0;
+    for (const v of feed.vehicles) if (v.mode === mode && Math.hypot(v.x - x, v.z - z) < range) n++;
+    return n >= count;
+  };
 
   const sees = (idea) => {
     const [ax, , az] = idea.aim ?? [idea.x, 0, idea.z], dx = ax - idea.x, dz = az - idea.z, n = Math.hypot(dx, dz);
@@ -88,9 +96,9 @@ export function createDirector({ world, still, compact, random }) {
   // One idea after another, a little on every frame. An understudy is a place
   // whose streets stand already, for when a subject does not come in time.
   function* prepare(understudy) {
-    for (const idea of ideas(context)) {
+    for (const idea of ideas(context, understudy)) {
       if (!(idea.score > 0)) break;
-      if (understudy && (idea.kind !== "place" || !stands(idea))) continue;
+      if (understudy && !stands(idea)) continue;
       if (!understudy) plan = idea;
       since = context.now;
       while (!stands(idea)) {
@@ -135,11 +143,12 @@ export function createDirector({ world, still, compact, random }) {
       ready = undefined;
     }
     if (!ready) work = labour(work ?? prepare(), (made) => { ready = made; });
-    else if (ready.subject && !spare && shot && context.left < 4) help = labour(help ?? prepare(true), (made) => { spare = made; });
+    // One is at hand before the present shot ends, whatever happens to the plan.
+    if (shot && !spare && context.left < 4 && (!ready || ready.subject)) help = labour(help ?? prepare(true), (made) => { spare = made; });
     // A subject on its mark does not wait for the end of a long hold.
     const mark = ready?.ready(feed, now);
     let next;
-    if (mark && (over || (ready.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
+    if (mark && (over || (ready.subject && !shot.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
     else if (over && spare && (!ready || ready.wait() > 0.8 || overdue > 1.2)) { next = spare; counts.understudy++; }
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;

@@ -46,9 +46,27 @@ export function openFilm({ viewport, stand, cut, night, names, colors, compact, 
     }, 900);
   }
 
+  // The last picture stays on top as a copy and fades. The copy has to be taken
+  // right after the drawing, while the canvas still holds it.
+  function dissolve(copied) {
+    const city = viewport.querySelector("#city");
+    drawn(() => {
+      const old = document.createElement("canvas");
+      old.width = city.width;
+      old.height = city.height;
+      old.getContext("2d").drawImage(city, 0, 0);
+      root.prepend(old);
+      copied();
+      // One picture of the new place first, then the fade.
+      drawn(() => drawn(() => {
+        old.animate({ opacity: [1, 0] }, { duration: 1800, easing: "ease-in-out", fill: "forwards" }).finished.then(() => old.remove(), () => old.remove());
+      }));
+    });
+  }
+
   const film = createFilm({
     world: { ...world, night, sun: () => sky.sunRay.value, clock: () => performance.now() },
-    stand, title, still, compact, cut: () => cut(),
+    stand, title, still, dissolve, compact, cut: () => cut(),
   });
   return Object.defineProperties({}, {
     ...Object.getOwnPropertyDescriptors(film),
