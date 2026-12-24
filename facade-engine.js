@@ -780,7 +780,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
  #ifdef AERIAL_ATLAS
  return farFacade(w,world,n,toEye,exposure,ambient);
  #else
- float far=smoothstep(.21,.27,w.foot),hit=sunHit,used=sunUsed;
+ float far=smoothstep(.155,.20,w.foot),hit=sunHit,used=sunUsed;
  vec3 c=vec3(0.);
  if(far<1.)c=(1.-far)*middleFacade(w,world,n,toEye,exposure,ambient);
  if(far>0.){sunHit=hit;sunUsed=used;c+=far*farFacade(w,world,n,toEye,exposure,ambient);}
