@@ -20,3 +20,4 @@ Done when: cyclists and scooter riders wear the head of the street (`tests/face-
 - Resting on one leg bent both knees by 30 degrees while changing over, which looked like a crouch. Both legs are straight in between now.
 - `drawCrowd` once added the riders to the list of the simulation, which may be read-only. It uses a list of its own.
 - Nobody has carried an umbrella in the rain since 7c20e685: `carry` read `p.lift`, which had moved to the pose, and placed every canopy at NaN. The old test passed because it gave its walker a `lift`. The draw call was there all the time.
+- Riders in cabins wore a helmet: a flat crown, strands straight down, a level rim. The shell has the same triangles (456 at most), a rounder crown and a lower front edge, and the shader combs the locks over from a parting and frays the rim by a centimetre. With the edge at 1,737 mm the frayed rim looked into the open skull, whose skin ends at 1,742. It is at 1,726 now.

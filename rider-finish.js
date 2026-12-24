@@ -170,7 +170,8 @@ export const riderDeclare = `
    c*=1.-shut*vec3(.85,1.,1.05);
    vec2 cheek=vec2((x-.05)*27.,(q.y-1.632)*30.);
    c*=1.-vec3(0.,.08,.07)*exp(-dot(cheek,cheek));
-   float line=mix(1.724,1.7,smoothstep(44.,62.,angle));
+   // The hair springs a little higher over the temples than in the middle.
+   float line=mix(1.726+.007*smoothstep(12.,32.,angle),1.7,smoothstep(42.,62.,angle));
    line=mix(line,1.648,smoothstep(66.,79.,angle));
    line=mix(line,1.6,smoothstep(97.,116.,angle));
    float stray=(.0026*sin(angle*2.9+3.*sin(angle*1.1))+.0018*sin(angle*8.3))*(1.-smoothstep(.0012,.004,fine));
@@ -196,11 +197,19 @@ export const riderDeclare = `
  // frequency fades as its period drops below two pixels.
  vec3 strands(vec3 c,vec3 q){
    float a=atan(q.x,q.z),wide=length(fwidth(q.xz))/max(.04,length(q.xz));
+   // It is combed over from a parting on one side, more so over the forehead,
+   // and lies darker at the parting, at the roots and between the locks.
+   float comb=person.w*13.-floor(person.w*13.)>.5?1.:-1.,ahead=smoothstep(-.3,.5,q.z);
+   float part=abs(a*comb-.62+.1*sin(q.y*19.))*length(q.xz);
+   float shade=1.-.5*ahead*smoothstep(.2,.45,q.y)*(1.-smoothstep(.01,.06+wide*.05,part));
+   shade*=mix(.6,1.,smoothstep(.02,.3,mapUV.y));
+   a+=comb*ahead*1.5*q.y;
    float phase=31.*a+1.6*sin(7.*a+local.y*23.)+.8*sin(17.*a);
    float locks=sin(phase)*(1.-smoothstep(.9,3.2,38.*wide));
    float fibre=sin(173.*a+2.*sin(phase))*(1.-smoothstep(.9,3.2,190.*wide));
    float satin=pow(1.-abs(q.y-.42),9.);
-   return c*(.8+.11*locks+.12*fibre+.22*max(0.,q.y))+(c*.5+.004)*satin*(1.+.44*locks+.57*fibre);
+   float mass=sin(9.*a+2.1*sin(4.*a+person.w*40.))*(1.-smoothstep(.9,3.2,12.*wide));
+   return shade*(c*(.8+.1*mass+.13*locks+.13*fibre+.22*max(0.,q.y))+(c*.5+.004)*satin*(1.+.44*locks+.57*fibre));
  }
  float wearing(){return floor(mapUV.y);}
  vec3 garment(vec3 dye,vec3 m){
@@ -271,7 +280,7 @@ export const riderSurface = `
  if(finish==${headFinish.hair}.&&mapUV.y<.2){
    // The tips end lock by lock instead of along one cut.
    float turn=atan(worn.x,worn.z);
-   if(mapUV.y<.07+.04*sin(turn*23.)+.03*sin(turn*61.+2.*sin(turn*9.))+.03*sin(turn*190.)*(1.-smoothstep(.004,.016,fwidth(turn))))discard;
+   if(mapUV.y<.08+.05*sin(turn*7.+person.w*50.)+.04*sin(turn*23.)+.03*sin(turn*61.+2.*sin(turn*9.))+.03*sin(turn*190.)*(1.-smoothstep(.004,.016,fwidth(turn))))discard;
  }`;
 
 // And after it, for whatever shines by itself or in strands.
