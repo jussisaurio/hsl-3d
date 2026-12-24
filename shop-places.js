@@ -1,6 +1,6 @@
 import { mapped } from "./domain/shop-kinds.js";
 import { tileSize as size, roofStep } from "./domain/grid.js";
-import { recordFloats, signRow } from "./wall-record.js";
+import { recordFloats, shopStep, signRow } from "./wall-record.js";
 
 // Shop windows stand only where the map has a shop. Each place goes to the
 // street wall next to it and takes the bays around its own point.
@@ -101,7 +101,7 @@ export function placeShops(places, sets, roads, heights) {
         if (next >= 0) owner[next] = p;
       }
     if (!owner.some(Boolean)) continue;
-    r[o + 11] += 16 * (cells.length / 4 + 1);
+    r[o + 11] += shopStep * (cells.length / 4 + 1);
     for (let c = 0; c < count; c++) {
       const p = owner[c];
       if (!p) { cells.push(0, 0, 0, 0); continue; }

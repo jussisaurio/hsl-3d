@@ -1,4 +1,5 @@
 import { replaced } from "./domain/monuments.js";
+import { uses } from "./building-kind.js";
 import { hash } from "./wall-frames.js";
 import { edges, kinds, kitTexels, parts } from "./roof-kinds.js";
 
@@ -16,6 +17,9 @@ const listed = [
 ];
 export const excluded = (x, z) => listed.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 
+// Nobody cooks, bathes or sunbathes below these.
+const bare = new Set([uses.church, uses.shed, uses.store, uses.garage, uses.glasshouse, uses.blank]);
+
 export function roofKit(planes, { vertices: v, indices }) {
   const items = [];
   const metal = [0.52, 0.54, 0.55], dark = [0.20, 0.21, 0.225], pale = [0.69, 0.70, 0.69];
@@ -23,7 +27,7 @@ export function roofKit(planes, { vertices: v, indices }) {
     const { width, length, cos, tx, tz, dx, dz, nx, ny, nz, seed, kind } = plane;
     if (plane.area < 14 || kind === kinds.glass || cos < 0.4 || plane.y0 < 4) continue;
     const centre = [plane.x + (width / 2) * tx + (length / 2) * cos * dx, plane.z + (width / 2) * tz + (length / 2) * cos * dz];
-    if (excluded(...centre) || replaced(...centre)) continue;
+    if (excluded(...centre) || replaced(...centre) || bare.has(plane.use)) continue;
     const o = indices[plane.members[0] * 3] * 5, sin = Math.sqrt(1 - cos * cos);
     const at = (u, w) => {
       const x = plane.x + u * tx + w * cos * dx, z = plane.z + u * tz + w * cos * dz;

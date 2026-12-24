@@ -1,5 +1,6 @@
 import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
-import { houseStyle, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
+import { houseStyle, kindDress, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
+import { uses } from "./building-kind.js";
 import { outlook } from "./building-register.js";
 import { plainWall } from "./domain/monuments.js";
 
@@ -29,9 +30,9 @@ function footing(v) {
   };
 }
 
-function triangles({ vertices: v, indices }) {
-  const count = indices.length / 3, grounded = footing(v), lean = new Uint8Array(count);
-  const normal = new Float32Array(count * 3), area = new Float32Array(count);
+function triangles({ vertices: v, indices }, kindAt) {
+  const count = indices.length / 3, spires = new Uint8Array(count), grounded = footing(v), lean = new Uint8Array(count);
+  const normal = new Float32Array(count * 3), area = new Float32Array(count), steep = [];
   for (let i = 0; i < count; i++) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
     const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
@@ -48,19 +49,39 @@ function triangles({ vertices: v, indices }) {
     const foot = Math.min(v[a + 1], v[b + 1], v[c + 1]), rise = Math.max(v[a + 1], v[b + 1], v[c + 1]) - foot;
     const longest = Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), Math.hypot(ux - wx, uy - wy, uz - wz));
     const tilt = Math.abs(y) / l, level = Math.hypot(x, z);
-    if (rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && grounded(v[a], foot, v[a + 2]))) {
+    // On a church a steep facet belongs to a spire, or closes a crack, however broad.
+    const church = kindAt && y > 0.1 * l && tilt < 0.6 && rise > 4 &&
+      kindAt((v[a] + v[b] + v[c]) / 3, (v[a + 2] + v[b + 2] + v[c + 2]) / 3)?.use === uses.church;
+    if (church) steep.push([i, [a, b, c].reduce((p, q) => v[q + 1] > v[p + 1] ? q : p)]);
+    if (church && tilt >= 0.15 && tilt < 0.4 || rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && grounded(v[a], foot, v[a + 2]))) {
       lean[i] = 1;
       normal.set([x / level, 0, z / level], i * 3);
     }
   }
-  return { count, normal, area, lean };
+  markSpires(steep, v, normal, area, lean, spires);
+  return { count, normal, area, lean, spires };
+}
+
+// The facets of a spire meet in its point and look to every side, so that their
+// horizontal directions cancel. What closes a crack looks to one.
+function markSpires(steep, v, normal, area, lean, spires) {
+  const peaks = new Map();
+  for (const [i, o] of steep) {
+    const key = Math.round(v[o] * 4) + "," + Math.round(v[o + 1] * 4) + "," + Math.round(v[o + 2] * 4);
+    const peak = peaks.get(key) ?? { x: 0, z: 0, all: 0, facets: [] }, x = normal[i * 3], z = normal[i * 3 + 2], w = area[i] / Math.hypot(x, z);
+    peak.x += x * w; peak.z += z * w; peak.all += area[i];
+    peak.facets.push(i);
+    peaks.set(key, peak);
+  }
+  for (const { x, z, all, facets } of peaks.values())
+    if (facets.length > 2 && Math.hypot(x, z) < 0.35 * all) for (const i of facets) { spires[i] = 1; lean[i] = 0; }
 }
 
 // Flood fill across shared edges, always comparing with the first normal,
 // so a curved front becomes facets instead of one distorted plane.
-export function segmentWalls(mesh) {
+export function segmentWalls(mesh, kindAt) {
   const { vertices: v, indices } = mesh;
-  const { count, normal, area, lean } = triangles(mesh);
+  const { count, normal, area, lean, spires } = triangles(mesh, kindAt);
   const points = new Map(), point = new Int32Array(indices.length);
   for (let i = 0; i < indices.length; i++) {
     const o = indices[i] * 5;
@@ -69,7 +90,7 @@ export function segmentWalls(mesh) {
     if (id === undefined) points.set(key, (id = points.size));
     point[i] = id;
   }
-  const edges = new Map(), upright = (i) => area[i] > 0 && Math.abs(normal[i * 3 + 1]) < 0.15;
+  const edges = new Map(), upright = (i) => area[i] > 0 && !spires[i] && Math.abs(normal[i * 3 + 1]) < 0.15;
   const edge = (i, k) => {
     const a = point[i * 3 + k], b = point[i * 3 + ((k + 1) % 3)];
     return a < b ? a * points.size + b : b * points.size + a;
@@ -107,7 +128,7 @@ export function segmentWalls(mesh) {
     wall.z = wall.u0 * tz + (w * nz) / l;
     walls.push(wall);
   }
-  return joinFronts(owner, walls);
+  return { ...joinFronts(owner, walls), spires };
 }
 
 // The survey also cuts fronts where a corner of one triangle meets the middle
@@ -144,7 +165,7 @@ function joinFronts(owner, walls) {
   return { owner, walls: kept };
 }
 
-function survey(wall, { vertices: v, indices }, image) {
+export function wallLook(wall, { vertices: v, indices }, image) {
   const samples = [];
   if (image) for (const i of wall.members) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
@@ -175,6 +196,7 @@ function survey(wall, { vertices: v, indices }, image) {
 // its tradition, which removes the blue afternoon shade and compression noise
 // they contain.
 function dress(wall, look, seed, house) {
+  if (house?.kind?.one) return kindDress(house.kind);
   const width = wall.u1 - wall.u0, height = wall.y1 - wall.y0;
   const mean = look?.mean, level = Math.max(0.05, look?.level ?? 0.5);
   const warmth = mean ? (mean[0] - mean[2]) / level : 0.3;
@@ -213,7 +235,8 @@ function pickPaint(set, look, level, seed) {
   return color;
 }
 
-// Walls on one mapped footprint belong to one house. Elsewhere corners join
+// Walls on one mapped footprint belong to one house. A church or a hall is
+// several footprints of different height. Elsewhere corners join
 // them. Give those a single paint and style.
 // Compare the eaves where the walls meet, so a gable joins its long sides.
 function households(walls, { vertices: v, indices }, houses) {
@@ -221,8 +244,10 @@ function households(walls, { vertices: v, indices }, houses) {
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   const first = new Map();
   for (const [i, house] of houses.entries())
-    if (house && first.has(house.id)) parent[i] = first.get(house.id);
-    else if (house) first.set(house.id, i);
+    if (house) {
+      const key = house.kind?.one ? house.kind : house.id;
+      if (first.has(key)) parent[i] = first.get(key); else first.set(key, i);
+    }
   for (const [i, w] of walls.entries()) {
     if (houses[i]) continue;
     const ends = [-Infinity, -Infinity];
@@ -241,8 +266,40 @@ function households(walls, { vertices: v, indices }, houses) {
   return walls.map((_, i) => find(i));
 }
 
+// The map draws a church smaller than the survey, or leaves the part beyond the
+// edge of the tile out. Walls without a house that touch it are its own.
+function adopt(walls, { vertices: v, indices }, houses) {
+  const open = [], owners = new Map(), key = (o) => Math.round(v[o] * 4) + "," + Math.round(v[o + 1] * 4) + "," + Math.round(v[o + 2] * 4);
+  const corners = (w) => w.members.flatMap((m) => [0, 1, 2].map((k) => key(indices[m * 3 + k] * 5)));
+  for (const [i, w] of walls.entries())
+    if (!houses[i]) open.push(i);
+    else if (houses[i].kind?.one) for (const c of corners(w)) owners.set(c, houses[i]);
+  for (let grown = owners.size > 0; grown;) {
+    grown = false;
+    for (const i of open) {
+      const at = houses[i] ? [] : corners(walls[i]), touched = at.find((c) => owners.has(c));
+      if (!touched) continue;
+      houses[i] = owners.get(touched);
+      for (const c of at) owners.set(c, houses[i]);
+      grown = true;
+    }
+  }
+}
+
+// How high a wall is at its lower end, for a window must not reach through the
+// slope of a gable.
+function eavesOf(w, { vertices: v, indices }) {
+  const ends = [w.y0, w.y0], reach = Math.min(1, (w.u1 - w.u0) * 0.25);
+  for (const m of w.members) for (let k = 0; k < 3; k++) {
+    const o = indices[m * 3 + k] * 5, u = v[o] * w.tx + v[o + 2] * w.tz;
+    if (u < w.u0 + reach) ends[0] = Math.max(ends[0], v[o + 1]);
+    if (u > w.u1 - reach) ends[1] = Math.max(ends[1], v[o + 1]);
+  }
+  return Math.min(...ends);
+}
+
 // The mapped house behind a wall. Survey and map differ by up to a metre.
-function houseBehind(w, find) {
+export function houseBehind(w, find) {
   const wide = w.u1 - w.u0;
   for (const deep of [1.2, 0.3, 3, -0.8])
     for (const t of [0.5, 0.25, 0.75]) {
@@ -253,8 +310,9 @@ function houseBehind(w, find) {
 
 // `find` gives the mapped house at a place in the scene, if there is one.
 export function wallFrames(mesh, image, find) {
-  const { owner, walls } = segmentWalls(mesh);
+  const { owner, walls, spires } = segmentWalls(mesh, find && ((x, z) => find(x, z)?.kind));
   const houses = walls.map((w) => find && houseBehind(w, find));
+  adopt(walls, mesh, houses);
   const home = households(walls, mesh, houses), leaders = new Map();
   for (const [i, wall] of walls.entries()) {
     const best = leaders.get(home[i]);
@@ -263,7 +321,8 @@ export function wallFrames(mesh, image, find) {
   const dressed = new Map();
   for (const [house, i] of leaders) {
     const w = walls[i];
-    dressed.set(house, { ...dress(w, survey(w, mesh, image), hash(w.x, w.z), houses[i]), seed: hash(w.x, w.z) });
+    const seed = houses[i]?.kind?.one ? houses[i].kind.tone : hash(w.x, w.z);
+    dressed.set(house, { ...dress(w, wallLook(w, mesh, image), hash(w.x, w.z), houses[i]), seed });
   }
   const height = Math.max(1, Math.ceil(walls.length / 256));
   const records = new Float32Array(256 * recordFloats * height);
@@ -271,12 +330,13 @@ export function wallFrames(mesh, image, find) {
     const { color, style, seed } = dressed.get(home[i]);
     const width = w.u1 - w.u0, tall = w.y1 - w.y0;
     const plain = plainWall(w.x, w.z, tall);
-    const own = tall < 2.6 || plain || w.lean ? styles.blank : style;
+    const own = plain || !houses[i]?.kind?.one && (tall < 2.6 || w.lean) ? styles.blank : style;
     records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...(plain ?? color), own],
       i * recordFloats);
   }
   const whole = Uint8Array.from(walls, (w) => w.area > 0.93 * (w.u1 - w.u0) * (w.y1 - w.y0));
-  return { ...splitVertices(mesh, owner), records, recordRows: height, whole };
+  return { ...splitVertices(mesh, owner), records, recordRows: height, whole, spires,
+    kinds: houses.map((house) => house?.kind), eaves: Float32Array.from(walls, (w, i) => !houses[i]?.kind?.one ? 0 : w.lean ? -1 : eavesOf(w, mesh) - w.y0) };
 }
 
 // The Palace hotel has its own ribbon glass in front of this wall. Balconies
@@ -286,7 +346,7 @@ const behindPalace = (x, z) => Math.abs(x - 743.07 - (z - 1004.25) * 0.06035) < 
 // Foundations reach below the street. Storeys start at the pavement, and
 // penthouses keep their height above it.
 // `facing` tells what lies in front of a wall, see wallOutlook.
-export function groundWalls({ records, whole }, heightAt, facing) {
+export function groundWalls({ records, whole, kinds, eaves }, heightAt, facing) {
   for (let i = 0; i < whole.length; i++) {
     const o = i * recordFloats, width = records[o + 6];
     const x = records[o] + records[o + 4] * width * 0.5, z = records[o + 1] + records[o + 5] * width * 0.5;
@@ -295,8 +355,8 @@ export function groundWalls({ records, whole }, heightAt, facing) {
     records[o + 2] += rise;
     records[o + 7] -= rise;
     const seen = facing?.(records[o], records[o + 1], records[o + 4], records[o + 5], width, records[o + 2] + records[o + 7]) ?? outlook.street;
-    layoutWall(records, o, Math.max(0, -above), whole[i] === 1, seen);
-    if (behindPalace(x, z)) records[o + 23] -= records[o + 23] % 2048;
+    layoutWall(records, o, Math.max(0, -above), whole[i] === 1, seen, kinds?.[i], eaves && (eaves[i] > 0 ? Math.max(0.01, eaves[i] - rise) : eaves[i]));
+    if (behindPalace(x, z) && records[o + 23] % 2048 >= 512) records[o + 23] -= records[o + 23] % 2048;
   }
 }
 

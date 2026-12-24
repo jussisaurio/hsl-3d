@@ -1,4 +1,4 @@
-import { bayPeriod, kitBits, recordTexels, signRow } from "./wall-record.js";
+import { bayPeriod, kitBits, recordTexels, shopStep, signRow } from "./wall-record.js";
 import { openKinds } from "./domain/shop-kinds.js";
 import { localHour } from "./helsinki-time.js";
 import { tileSize } from "./domain/grid.js";
@@ -42,7 +42,7 @@ void placeWall(float id,vec3 at){
  vec4 a=texelFetch(wallRecords,o,0);
  wallA=texelFetch(wallRecords,o+ivec2(1,0),0);
  wallB=texelFetch(wallRecords,o+ivec2(2,0),0);
- wallShops=floor(wallB.w/16.)-1.;wallB.w=a.w;
+ wallShops=floor(wallB.w/${shopStep}.)-1.;wallB.w=a.w;
  wallC=texelFetch(wallRecords,o+ivec2(3,0),0);
  wallD=texelFetch(wallRecords,o+ivec2(4,0),0);
  wallE=texelFetch(wallRecords,o+ivec2(5,0),0);
@@ -79,6 +79,7 @@ struct Wall{
  float sill,lift,margin;
  int kit;
  float first,every,top,rail,oriel,wide;
+ int room;           // what lies behind the windows, see wall-kinds.js
 };
 float wallHash(vec3 p){
  p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);
@@ -95,6 +96,7 @@ Wall readWall(vec3 n,vec3 toEye){
  w.sill=wallE.x;w.lift=wallE.y;w.kit=int(wallE.z);
  float rails=mod(wallE.w,2048.),bow=floor(wallE.w/2048.);
  w.first=mod(rails,16.);w.every=mod(floor(rails/16.),16.);w.top=mod(floor(rails/256.),2.);w.rail=floor(rails/512.);
+ w.room=w.rail<.5?int(w.first):0;
  w.oriel=mod(bow,32.);w.wide=floor(bow/32.);
  w.margin=.5*(w.size.x-w.bays*w.bay);
  w.sun=vec3(dot(sunVector,t),sunVector.y,dot(sunVector,out3));
@@ -137,9 +139,11 @@ vec3 awning(Wall w,float x){
  float from=col-float((cell>>4)&15),pick=wallHash(vec3(from,w.seed*17.,4.));
  return vec3(kind>0&&kind<3&&pick>.6?(pick-.6)*2.5:-1.,x-(from+.5*float(cell>>8))*w.bay,.5*float(cell>>8)*w.bay-.2);
 }
-// Openings. Kinds: 1 window, 2 shop, 3 street door, 4 balcony door.
-// Behind a shop window, the kind of shop and whether it is open now.
+// Openings. Kinds: 1 window, 2 shop, 3 street door, 4 balcony door, 5 gate.
+// Behind a shop window, the kind of shop and whether it is open now. Behind the
+// others the kind of room, below zero: 0 is a home.
 struct Hole{vec2 d,h;vec3 id;float clear;int kind,head,shop;bool open;};
+bool great(Hole o){return o.shop<0&&o.shop>-4;}
 // Distance from a point to the edge of an opening, below its kind of arch.
 float clearance(vec2 d,vec2 h,int head){
  float c=min(h.x-abs(d.x),h.y-abs(d.y));
@@ -155,7 +159,7 @@ float clearance(vec2 d,vec2 h,int head){
 }
 Hole holeAt(Wall w,vec2 p){
  Hole o;
- o.kind=1;o.head=0;o.shop=0;o.open=false;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
+ o.kind=1;o.head=0;o.shop=-w.room;o.open=false;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
  bool street=p.y<w.street&&w.street>0.;
  float unit=w.bay,count=w.bays;
  float col=clamp(floor(p.x/unit),0.,count-1.),row=street?-1.:floor((p.y-w.street)/w.floorH);
@@ -172,8 +176,8 @@ Hole holeAt(Wall w,vec2 p){
    if(door){h=vec2(min(unit*.5-(${part("sash")}==3?.08:.45),.82),arch?1.55:1.42);mid=.2+h.y;o.kind=3;head=arch?2:0;}
    else{
      int cell=int(shopAt(col).x);
-     o.shop=cell&15;
-     if(o.shop>0){
+     if((cell&15)>0){
+       o.shop=cell&15;
        // The middle bay has the door, so its glass reaches the ground.
        bool way=((cell>>4)&15)==(cell>>8)/2;
        float low=way?.10:.55;
@@ -187,7 +191,9 @@ Hole holeAt(Wall w,vec2 p){
    }
  }else{
    if(row<.5&&w.street<=0.&&${has("door")}&&door){
-     h=vec2(min(unit*.5-.3,.62),1.2);mid=1.32;o.kind=3;
+     bool gate=w.room==1&&w.bay>3.6&&w.floorH>3.4;
+     h=vec2(min(unit*.5-.3,gate?1.8:.62),min(gate?1.7:1.2,w.floorH*.35));
+     mid=h.y+.12;o.kind=gate?5:3;
    }else{
      int beat=${part("rhythm")};
      float k=min(col,count-1.-col);
@@ -206,7 +212,9 @@ Hole holeAt(Wall w,vec2 p){
      if(balcony(w,vec2(col,row))){float up=mid+h.y;h.y=.5*(up-.14);mid=.14+h.y;o.kind=4;}
    }
  }
- o.d=vec2(x,y-mid);o.h=h;o.head=head;
+ // One great room has all its windows, and one light.
+ if(great(o))o.id.xy=vec2(0.);
+ o.d=vec2(x,y-mid);o.h=h;o.head=o.kind==1||street?head:0;
  o.clear=clearance(o.d,h,head);
  return o;
 }
@@ -390,7 +398,8 @@ vec3 bulbOf(Hole o,float h2){
  if(o.shop>3)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
  return h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
 }
-float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):step(h,rooms.y);}
+// Decks are lit all night, all else but homes empties before the homes do.
+float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:step(h,o.shop<0?rooms.z:rooms.y)*(great(o)?.5:1.);}
 float person(vec2 p){
  float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
  return max(smoothstep(.06,-.06,body),smoothstep(.12,-.12,head));
@@ -419,6 +428,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  float back=clamp(-r.z/deep,0.,1.);
  vec3 paper=mix(vec3(.74,.68,.58),mix(vec3(.47,.55,.55),vec3(.70,.48,.38),h2),step(.55,h3)*.8);
  if(shop)paper=cafe?mix(vec3(.50,.35,.27),vec3(.34,.40,.36),step(.5,h2)):mix(vec3(.82,.79,.72),vec3(.55,.60,.58),h2);
+ if(o.shop==-3)paper=vec3(.30,.44,.20);
  vec3 c=paper;
  if(hit==t.z){
    if(shop){
@@ -436,7 +446,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
        c=mix(paper*dim,goods,step(f.y,tall)*step(.12,f.x));
        if(f.y>.92)c=cafe?vec3(.30,.18,.10):vec3(.58,.46,.32);
      }else if(cafe&&r.y<1.12)c=r.y>1.04?vec3(.72,.62,.48):vec3(.26,.15,.09)*(.8+.4*step(.5,fract(r.x*1.6)));
-   }else{
+   }else if(o.shop==0){
      vec2 a=abs(g-vec2(.32+.36*h2,.56));
      if(a.x<.11&&a.y<.10)c=a.x>.10||a.y>.085?vec3(.16,.12,.08):mix(vec3(.24,.32,.36),vec3(.75,.50,.25),h3);
      if(abs(g.x-.82)<.09&&g.y<.66)c*=.62;
@@ -451,7 +461,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  else c=paper*.86;
  float lit=litRoom(o,h);
  vec3 bulb=bulbOf(o,h2);
- vec3 lamp=vec3(shop?(floor(r.x/1.3)+.5)*1.3:mix(lo.x,hi.x,.5),shop?hi.y-.95:hi.y-.45,-deep*(shop?.35:.5));
+ vec3 lamp=vec3(shop?(floor(r.x/1.3)+.5)*1.3:great(o)?(floor(r.x/5.)+.5)*5.:mix(lo.x,hi.x,.5),shop?hi.y-.95:hi.y-.45,-deep*(shop?.35:.5));
  vec3 gap=r-lamp;
  float fall=1.6/(1.+.55*dot(gap,gap));
  vec3 light;
@@ -505,7 +515,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      c=mix(c,prop*near,min(1.,item));
      if(at.y<plinth)c=vec3(.42,.37,.31)*near*(at.y>plinth-.04?1.3:.8);
    }
- }else{
+ }else if(o.shop==0){
    // Someone at home, now and then.
    if(lit>.5&&h3>.52&&h3<.64){
      float who=person(vec2(q.x+drift.x*1.1-mix(lo.x,hi.x,.35+.3*h2),q.y+drift.y*1.1-lo.y+.12));
@@ -568,6 +578,7 @@ vec3 trimPaint(Wall w){return mix(w.paint,vec3(.95,.93,.88),${part("material")}=
 vec3 joineryPaint(Wall w,int kind){
  float pick=fract(w.seed*13.);
  if(kind==2)return mix(vec3(.13,.17,.16),vec3(.27,.16,.10),step(.6,fract(w.seed*5.)));
+ if(kind==5)return mix(vec3(.40,.43,.44),vec3(.30,.20,.15),step(.7,pick));
  if(kind==3)return pick<.5?vec3(.40,.23,.12):pick<.75?vec3(.16,.25,.20):vec3(.28,.13,.10);
  if(sheer(w)||${has("stagger")})return vec3(.20,.21,.22);
  return pick>.62?vec3(.33,.22,.14):vec3(.87,.86,.81);
@@ -663,7 +674,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
      if(!polished)glass=mix(vec3(.19,.19,.18),glass,panes);
-     glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
+     if(o.shop!=-2)glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
    }else if(panes<1.){
      // One light stands for a group of rooms at least a pixel wide. A few
      // bright ones carry a front across the city, where a mean would be mud.
@@ -671,14 +682,15 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
      cell*=exp2(max(vec2(0.),ceil(log2(1.4*px/cell))));
      vec3 id=vec3(floor(p/cell),w.seed*77.);
      float bright=wallHash(id);
-     glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+rooms.y)),glass,panes);
+     glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+(w.room>0?rooms.z:rooms.y))),glass,panes);
    }
    // Frames and sashes cover about a quarter of an older window.
    float sashes=polished?.06:.26;
    if(panes>0.){
      float rim=polished?.03:.065;
      float bars=1.-min(1.,boxed(d.x,o.h.x-rim,px.x)*boxed(d.y,o.h.y-rim,px.y)/max(.001,open));
-     if(o.kind==3&&d.y<-.12)bars=1.;
+     if(o.kind==3&&d.y<-.12||o.kind==5)bars=1.;
+     else if(o.shop==-2)bars=0.;
      else if(${part("sash")}<2&&o.kind!=2)bars=max(bars,sashBars(d,o.h,px));
      sashes=mix(sashes,bars,panes);
    }
@@ -787,7 +799,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    }else if(stuff==6)albedo*=1.+.06*mottled;
    else albedo*=1.+.10*grit*fine;
    // Fresh air comes in through a small vent above some windows.
-   if(fine>0.&&o.kind==1&&stuff<3&&!street&&s.h<.05&&o.d.y>o.h.y+.1&&fract(o.id.x*.5)<.25){
+   if(fine>0.&&o.kind==1&&o.shop==0&&stuff<3&&!street&&s.h<.05&&o.d.y>o.h.y+.1&&fract(o.id.x*.5)<.25){
      vec2 v=o.d-vec2(o.h.x*.6,o.h.y+.26);
      albedo*=1.-fine*.62*cover(v.x,.07,w.px.x)*cover(v.y,.07,w.px.y)*(.7+.3*step(.5,fract(v.y/.035)));
    }
@@ -891,6 +903,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float rim=o.kind==2?.07:o.kind==3?.09:.065,bar=0.;
      vec3 paintwork=joineryPaint(w,o.kind);
      bool leafy=o.kind==3||o.kind==4;
+     if(o.kind==5)paintwork*=.8+.2*step(.1,fract(local.y*2.));
      float solid=0.;
      if(o.kind==2){
        float n=max(1.,floor(h.x/.72+.5)),leaf=2.*h.x/n;
@@ -905,7 +918,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        vec2 e=abs(vec2(abs(local.x)-.5*h.x,local.y-.5*(foot2-h.y)))-vec2(.5*h.x-.15,.5*(foot2+h.y)-.12);
        if(solid>0.)paintwork*=1.-.35*cover(max(e.x,e.y),.018,aa.x);
        bar=max(bar,cover(abs(local.x)-h.x+.08,.06,aa.x)*step(local.y,up));
-     }else if(sash==3){
+     }else if(o.kind==5)solid=1.;
+     else if(sash==3){
        if(h.x>1.)bar=cover(local.x,.03,aa.x);
      }else if(sash==2)bar=h.x>.6?cover(local.x-h.x*(fract(o.id.z)>.5?.38:-.38),.032,aa.x):0.;
      else{
@@ -914,7 +928,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        // Small lights above the transom.
        if(sash==1&&local.y>transom)bar=max(bar,max(cover((fract(local.x/.24)-.5)*.24,.011,aa.x),cover((fract((local.y-transom)/.24)-.5)*.24,.011,aa.y)));
      }
-     float frame=max(max(bar,solid),1.-smoothstep(rim-.5*foot,rim+.5*foot,clear));
+     float frame=o.shop==-2?0.:max(max(bar,solid),1.-smoothstep(rim-.5*foot,rim+.5*foot,clear));
      // Shadow the wall throws on its own glass.
      float sunny=0.;
      if(w.lit){
@@ -931,13 +945,14 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
          vec2 centre=q-local;
          vec2 lo=street?vec2(centre.x-h.x-.2,.05):vec2(centre.x-w.bay*.5+.06,w.street+o.id.y*w.floorH+.12);
          vec2 hi=street?vec2(centre.x+h.x+.2,w.street-.2):vec2(centre.x+w.bay*.5-.06,w.street+(o.id.y+1.)*w.floorH-.16);
+         if(great(o)){lo.x=-w.margin-.1;hi.x=w.bays*w.bay+w.margin+.1;}
          lo.x=min(lo.x,centre.x-h.x-.05);hi.x=max(hi.x,centre.x+h.x+.05);
          Hole seen=o;seen.d=local;
          room=mix(room,wallRoom(w,q,lo,hi,street?5.5:4.4,seen),close);
        }
        float fresnel=glint(w);
        vec3 sky=paneSky(world,n,toEye,o.id);
-       float mirrored=daylight?(polished?.5:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
+       float mirrored=o.shop==-2?0.:daylight?(polished?.5:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
        glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
      }else glass=joinery;

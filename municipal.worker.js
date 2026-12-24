@@ -54,8 +54,8 @@ export async function municipal(key, compact, progress, register) {
       thumb.drawImage(bitmap, 0, 0);
       bitmap.close();
       const image = thumb.getImageData(0, 0, size, size);
-      const framed = { ...sheet, ...wallFrames(sheet, image, await register) };
-      parts[i] = { ...framed, ...roofFrames(framed, image), small: !!(compact && files) };
+      const houseAt = await register, framed = { ...sheet, ...wallFrames(sheet, image, houseAt) };
+      parts[i] = { ...framed, ...roofFrames(framed, image, houseAt), small: !!(compact && files) };
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.

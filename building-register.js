@@ -3,20 +3,21 @@ import { tileSize as size, roofStep } from "./domain/grid.js";
 import { streetMap, onStreet } from "./shop-places.js";
 
 // The mapped footprints of a tile, by place. Each carries what the city
-// register says about the house: its age, material and use, as one finish.
+// register says about the house: its age, material and use, as one finish, and
+// what it is for if nobody lives there.
 const cell = 64, across = Math.ceil(size / cell) + 2;
 const slot = (x, z) => (Math.floor(z / cell) + 1) * across + Math.floor(x / cell) + 1;
 
-export function buildingRegister(layer, finishes) {
+export function buildingRegister(layer, finishes, kinds) {
   const cells = new Map();
-  for (const { id, feature, rings, finish } of buildingFootprints(layer, { finishes })) {
+  for (const { id, feature, rings, finish, kind } of buildingFootprints(layer, { finishes, kinds })) {
     const k = size / feature.extent;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const { x, y } of rings[0]) {
       x0 = Math.min(x0, x * k); x1 = Math.max(x1, x * k);
       z0 = Math.min(z0, y * k); z1 = Math.max(z1, y * k);
     }
-    const house = { id, finish, rings, k, x0, x1, z0, z1 };
+    const house = { id, finish, kind, rings, k, x0, x1, z0, z1 };
     for (let z = Math.max(-1, Math.floor(z0 / cell)); z <= Math.min(across - 2, Math.floor(z1 / cell)); z++)
       for (let x = Math.max(-1, Math.floor(x0 / cell)); x <= Math.min(across - 2, Math.floor(x1 / cell)); x++) {
         const at = slot(x * cell, z * cell);
@@ -47,7 +48,7 @@ export function wallOutlook(roads, heights, find) {
     heights[Math.min(side - 1, Math.floor(z / roofStep)) * side + Math.min(side - 1, Math.floor(x / roofStep))];
   function look(x, z, nx, nz, top) {
     const beside = find(x + nx * 0.9, z + nz * 0.9), own = beside && find(x - nx * 0.9, z - nz * 0.9);
-    if (own && beside.id !== own.id && beside.finish?.code !== own.finish?.code && roof(x + nx * 2.4, z + nz * 2.4) > top - 9) return outlook.party;
+    if (own && beside.id !== own.id && !(own.kind?.one && own.kind === beside.kind) && beside.finish?.code !== own.finish?.code && roof(x + nx * 2.4, z + nz * 2.4) > top - 9) return outlook.party;
     return enclosed(x, z, nx, nz) ? outlook.yard : outlook.street;
   }
   // Another wing before any street.

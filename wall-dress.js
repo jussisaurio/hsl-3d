@@ -1,5 +1,7 @@
 import { styles } from "./wall-layout.js";
 import { facade } from "./building-style.js";
+import { uses } from "./building-kind.js";
+import { kindPaints } from "./wall-kinds.js";
 
 // Which building traditions meet in each quarter, as an illustrative mix.
 // Letters repeat to weight a style. Centres and radii in scene metres.
@@ -86,10 +88,19 @@ export const palettes = {
 const names = Object.keys(styles);
 export const paintsOf = (style) => palettes[names[style]] ?? render;
 
+// A building of one kind has one front and one paint, wherever it is drawn. The
+// bake has already looked at its photographs.
+const kindNames = Object.keys(uses);
+export function kindDress(kind) {
+  const name = kindNames[kind.use], set = kindPaints(kind);
+  return { style: styles[name === "works" ? "factory" : name], color: weathered(set[Math.floor(kind.tone * set.length)], kind.tone) };
+}
+
 // A mapped house has a register entry or nothing at all.
-export function registered(finish, tone, height, x, z) {
+export function registered(finish, tone, height, x, z, kind) {
+  if (kind?.one) return { ...kindDress(kind), kind };
   const style = houseStyle(finish, x, z, height, frac(tone * 13.7)), set = paintsOf(style);
-  return { style, color: weathered(set[Math.floor(tone * 7.31 * set.length) % set.length], tone) };
+  return { style, color: weathered(set[Math.floor(tone * 7.31 * set.length) % set.length], tone), kind };
 }
 const frac = (x) => x - Math.floor(x);
 // Two houses of one paint were never painted in the same year.

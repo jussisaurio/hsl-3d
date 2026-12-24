@@ -1,4 +1,6 @@
-import { bayPeriod, clearWall, kitBits, railPeriod, recordFloats } from "./wall-record.js";
+import { uses } from "./building-kind.js";
+import { bayPeriod, clearWall, kitBits, railPeriod, recordFloats, shopStep } from "./wall-record.js";
+import { closed, kindPlan, rooms } from "./wall-kinds.js";
 
 // Only workers and what loads beside a street need the plans. The first page
 // needs the record alone.
@@ -7,6 +9,7 @@ export * from "./wall-record.js";
 export const styles = Object.freeze({
   classic: 0, empire: 1, jugend: 2, granite: 3, stucco: 4, funkis: 5, brick: 6,
   panel: 7, ribbon: 8, glass: 9, timber: 10, modern: 11, factory: 12, blank: 13,
+  church: 14, hall: 15, store: 16, garage: 17, shed: 18, glasshouse: 19, pavilion: 20,
 });
 export const material = Object.freeze({ plaster: 0, rubble: 1, brick: 2, panel: 3, boards: 4, slats: 5, metal: 6, blank: 7 });
 const pack = (kit) => {
@@ -16,6 +19,7 @@ const pack = (kit) => {
 };
 export const unpack = (kit, name) => Math.floor(kit / 2 ** kitBits[name][0]) % kitBits[name][1];
 
+export { rooms };
 const { plaster, rubble, brick, panel, boards, slats, metal, blank } = material;
 // unit, storey, street, crown, sill, half pane, pane height, then parts that every house of the style shares.
 const plans = {
@@ -37,7 +41,7 @@ const names = Object.keys(styles);
 // Bays of a wall that belong to a shop: column, kind, bay within the shop and
 // how many it has. Cells follow the walls in the same buffer, see withShops.
 export function shopBays(r, o, visit) {
-  const first = Math.floor(r[o + 11] / 16) - 1;
+  const first = Math.floor(r[o + 11] / shopStep) - 1;
   if (first < 0) return;
   const all = new Float32Array(r.buffer);
   for (let col = 0; col < r[o + 16]; col++) {
@@ -52,9 +56,15 @@ const yards = [[.90, .84, .70], [.88, .75, .50], [.80, .77, .70], [.92, .89, .82
 // `lift` is the height of the foot of the wall above the pavement. Gables and
 // walls cut by a roof are not `whole`: nothing may project from them. `seen`
 // says what lies in front: a street, 0, a courtyard, 1, or a neighbour, 2.
-export function layoutWall(r, o, lift = 0, whole = true, seen = 0) {
-  const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11] & 15];
+// `kind` tells what the building is for, if it is not a home, and `eaves` how
+// high the wall is at its lower end, below zero if it must stay closed.
+export function layoutWall(r, o, lift = 0, whole = true, seen = 0, kind = undefined, eaves = 0) {
+  const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11] % shopStep];
   r[o + 21] = lift;
+  if (kind?.one && name in uses) {
+    const own = seen !== 2 && eaves >= 0 && kindPlan(name, kind, width, height, eaves, lift) || closed(kind);
+    return r.set([0, own.floors, own.half ? own.floorH : height, whole ? own.crown : 0, own.bays, own.bay, own.half, own.tall / 2, own.sill, lift, pack(own.kit), own.room], o + 12);
+  }
   const plan = plans[name];
   // A party wall was built to stand against the next house, and has no windows.
   if (!plan || height < 2.6 || seen === 2) return clearWall(r, o);
@@ -192,7 +202,9 @@ export function layoutWall(r, o, lift = 0, whole = true, seen = 0) {
       if (first >= Math.min(bays, 16)) rail = 0;
     }
   } else rail = 0;
-  const rails = rail && first + 16 * step + 256 * top + 512 * rail;
+  // Nobody has a balcony at the office or at school.
+  if (kind) rail = 0;
+  const rails = rail ? first + 16 * step + 256 * top + 512 * rail : kind ? rooms.office : rooms.home;
   r.set([street, floors, floorH, crown, bays, bay, half, tall / 2, sill, lift, pack(kit), rails + 2048 * oriel], o + 12);
 }
 

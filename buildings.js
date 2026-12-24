@@ -6,7 +6,7 @@ import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
-import { facadeVariant } from "./building-style.js";
+import { facade, facadeVariant } from "./building-style.js";
 import { layoutWall, recordFloats } from "./wall-layout.js";
 import { registered } from "./wall-dress.js";
 import earcut from "earcut";
@@ -94,7 +94,8 @@ export function openRoof(points, canopies) {
   );
 }
 // `town` holds the corner of the tile in the scene, and tells from the roof
-// raster what lies in front of a wall.
+// raster what lies in front of a wall. Its `kinds` tell what buildings are for, and `owners` receives the
+// footprint of each wall record.
 export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = { x: 0, z: 0 }) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
@@ -129,10 +130,11 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
       frames = next;
     }
     const o = framed * recordFloats;
+    town.owners?.push(dress.id);
     frames.set([a.x, a.y, min, dress.seed, (b.x - a.x) / d, (b.y - a.y) / d, d, h - min, ...dress.color, dress.style], o);
     // Every roof stands in the raster by the time the walls go up.
     facing ??= town.outlook?.(heights);
-    layoutWall(frames, o, lift, whole, facing?.(a.x, a.y, frames[o + 4], frames[o + 5], d, h));
+    layoutWall(frames, o, lift, whole, facing?.(a.x, a.y, frames[o + 4], frames[o + 5], d, h), dress.kind);
     return framed++;
   }
   function column(x, y, radius, base, min, h) {
@@ -157,8 +159,8 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
     }
   }
   for (const {
-    feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge,
-  } of buildingFootprints(l, { key, finishes, ridges })) {
+    id, feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge, kind,
+  } of buildingFootprints(l, { key, finishes, ridges, kinds: town.kinds })) {
     if (replacesBuilding(key, f.id)) continue;
     const station = key === pasilaTile
       ? pasilaPart(f.id, rings, size / f.extent)
@@ -183,8 +185,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
       Math.abs(
         Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
       ) % 1;
-    const variant = facadeVariant(finish, height, seed), family = Math.floor(variant);
-    const dress = { ...registered(finish ?? { family }, variant - family, height, town.x + points[0].x, town.z + points[0].y), seed };
+    // One roof colour as well, where the map cuts a building into parts.
+    const variant = kind?.one ? facade.plaster + kind.tone : facadeVariant(finish, height, seed), family = Math.floor(variant);
+    const dress = { ...registered(finish ?? { family }, variant - family, height, town.x + points[0].x, town.z + points[0].y, kind), id, seed: kind?.one ? kind.tone : seed };
     owner = -1 - variant;
     // The short station entrance overhangs are open copper canopies.
     if (

@@ -1,4 +1,5 @@
 import { hash } from "./wall-frames.js";
+import { uses } from "./building-kind.js";
 import { roofKit } from "./roof-kit.js";
 import { edges, kinds, roofRow, roofTexels } from "./roof-kinds.js";
 
@@ -43,7 +44,7 @@ function weldPoints({ vertices: v, indices }, count) {
 }
 
 export function segmentRoofs(mesh) {
-  const { vertices: v, indices, wall } = mesh, count = indices.length / 3;
+  const { vertices: v, indices, wall, spires } = mesh, count = indices.length / 3;
   const normal = new Float32Array(count * 3), area = new Float32Array(count);
   const roofs = [];
   for (let i = 0; i < count; i++) {
@@ -54,7 +55,7 @@ export function segmentRoofs(mesh) {
     if (l < 1e-6) continue;
     area[i] = l / 2;
     normal.set([x / l, y / l, z / l], i * 3);
-    if (wall[indices[i * 3]] < 0 && y / l > 0.14) roofs.push(i);
+    if (wall[indices[i * 3]] < 0 && (y / l > 0.14 || spires?.[i])) roofs.push(i);
   }
   const links = weldPoints(mesh, count), { next } = links;
   const owner = new Int32Array(count).fill(-1), planes = [];
@@ -275,7 +276,16 @@ function verdigris({ x, z, tx, tz, width, flat, area }) {
   return !flat && Math.abs(u) < 64 && w < 8 && w > -66;
 }
 
-export function dressRoofs(planes, mesh, image) {
+export function dressRoofs(planes, mesh, image, houseAt) {
+  // A church or a hall has one covering on its slopes and one on its flat roofs.
+  const parts = new Map();
+  if (houseAt) for (const plane of planes) {
+    const kind = houseAt(...middle(plane))?.kind;
+    if (!kind?.one) continue;
+    plane.use = kind.use;
+    if (!parts.has(kind)) parts.set(kind, {});
+    plane.with = parts.get(kind)[plane.flat ? "flat" : "slope"] ??= plane.id;
+  }
   const parent = planes.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   for (const plane of planes) {
@@ -294,6 +304,7 @@ export function dressRoofs(planes, mesh, image) {
         ridge > 0.55 * Math.max(plane.width, other.width) ||
         (!plane.tone === !other.tone && family(plane) === family(other)))) parent[find(plane.id)] = find(j);
   }
+  for (const plane of planes) if (plane.with !== undefined) parent[find(plane.id)] = find(plane.with);
   const houses = new Map();
   for (const plane of planes) {
     const id = find(plane.id);
@@ -309,9 +320,10 @@ export function dressRoofs(planes, mesh, image) {
     const { lead, votes, area } = house, seed = house.seed = hash(lead.x, lead.z);
     const tone = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
     Object.assign(house, cover(tone, lead.flat, Math.acos(Math.min(1, lead.ny)), area, seed,
-      lead.edges.some((e) => e.type === edges.wall), enclosed(lead)));
+      lead.use === undefined && lead.edges.some((e) => e.type === edges.wall), lead.use === undefined && enclosed(lead)));
     const tint = 0.93 + 0.14 * (seed * 13.7 % 1);
     house.color = house.color.map((c) => c * tint);
+    if (lead.use === uses.glasshouse) Object.assign(house, { kind: kinds.glass });
     if (house.listed) Object.assign(house, { kind: kinds.copper, color: patina[1] });
   }
   for (const plane of planes) {
@@ -367,9 +379,12 @@ function number({ vertices, normals, indices, wall }, owner) {
   return { vertices: v, normals: n, wall: Float32Array.from(ids) };
 }
 
-export function roofFrames(mesh, image) {
+const middle = ({ x, z, tx, tz, dx, dz, width, length, cos }) =>
+  [x + (width * tx + length * cos * dx) / 2, z + (width * tz + length * cos * dz) / 2];
+
+export function roofFrames(mesh, image, houseAt) {
   const { owner, planes } = segmentRoofs(mesh);
-  dressRoofs(planes, mesh, image);
+  dressRoofs(planes, mesh, image, houseAt);
   const kit = roofKit(planes, mesh);
   // Splitting corners renumbers the triangles in place.
   return { ...number(mesh, owner), ...pack(planes), kit };

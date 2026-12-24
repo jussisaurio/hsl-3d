@@ -276,7 +276,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : null]).then(([bytes, streetProps]) => {
       const { vector, props, trees } = packed ? unpackTile(bytes) : { vector: new Uint8Array(bytes), props: streetProps };
       const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
-      return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes) };
+      return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes, props?.kinds) };
     });
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
     const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([
@@ -295,13 +295,15 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
       ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges,
-        { x: column * size, z: row * size, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
+        { x: column * size, z: row * size, kinds: props?.kinds, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
       : {};
     const parts = city?.parts || [];
     if (parts.length) {
       const facing = geometry.heights && wallOutlook(layers.transportation, geometry.heights, houseAt);
       for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size),
         facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
+      // The plans hold all that the page needs.
+      for (const part of parts) delete part.kinds, delete part.eaves, delete part.whole, delete part.spires;
     }
     const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);
