@@ -45,7 +45,7 @@ float cloud(vec3 p,float lod){
  // Wisps hang below, heaps swell above.
  fine=mix(1.-fine,fine,smoothstep(.0,.22,b.y));
  float d=b.x-(1.-b.x)*(1.-fine)*mix(.42,.30,deck.w);
- d=max(d,1.7*(deck.z-1.)*smoothstep(.30,.6,b.y)*smoothstep(1.,.6,b.y));
+ d=max(d,1.7*(deck.z-1.)*smoothstep(.12,.55,b.y)*smoothstep(1.,.6,b.y));
  return smoothstep(0.,mix(.32,.9,deck.w),d)*matter.x;
 }
 `;
@@ -118,11 +118,18 @@ void main(){
   left*=pass;
   t+=pace;
   // Deep inside nothing changes much.
-  pace=min(pace*1.3,fine);
+  pace=min(pace*(1.1+.4*noisy),fine);
   if(left<.012){left=0.;break;}
  }
  // A closed deck has no gap, wherever the steps ran out.
  if(deck.z>1.){light=left<.9?light/(1.-left):vec3(.12,.62,.5);left=0.;}
+ // Seen from below, a sheet is a pattern of thick and thin.
+ if(deck.w>0.){
+  vec2 q=(start+ray*from).xz-drift;
+  float lod=max(0.,log2(from*.05));
+  float relief=.62*textureLod(noise,vec3(q.x/5.3,.13+matter.z*.09,q.y/3.9),lod).r+.38*textureLod(noise,vec3(q.y/1.7,.57+matter.z*.15,q.x/2.3),lod).r;
+  light*=1.+deck.w*.62*(smoothstep(.1,.9,relief)-.5);
+ }
  // Ice, eight kilometres up: combed by the wind, thin enough to see through.
  if(matter.w>0.&&left>0.){
   vec2 q=(start+ray*reach(ray.y,8.)).xz-eye-(drift-eye)*8./deck.x;
