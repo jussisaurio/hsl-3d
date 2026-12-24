@@ -272,15 +272,24 @@ function drawCrowns(renderer, scene) {
 // A wider field from higher up, with some slack so that a small zoom does not
 // solve the city again.
 function fieldSizeFor(range) {
-  const now = fieldSizes.indexOf(size), up = [900, 2000];
-  if (now < 2 && range > up[now] * 1.1) return fieldSizes[now + 1];
-  if (now && range < up[now - 1] * .9) return fieldSizes[now - 1];
-  return size;
+  const up = [900, 2000];
+  let i = fieldSizes.indexOf(size);
+  while (i < up.length && range > up[i] * 1.1) i++;
+  while (i && range < up[i - 1] * .9) i--;
+  return fieldSizes[i];
 }
 
-// Called once a frame before the city is drawn. Every call does at most one
-// slice of the work, about a millisecond.
+// Called once a frame before the city is drawn. Every call does one slice of
+// the work, about a millisecond. A new size takes three, to arrive while the
+// camera still moves: a view at rest draws few frames and would show the step.
 export function updateCityLight(renderer, scene, x, z, range, busy) {
+  if (stage && fieldSizeFor(range) !== size) stage = plot = 0;
+  for (let i = 0; i < 3; i++) {
+    advance(renderer, scene, x, z, range, busy);
+    if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
+  }
+}
+function advance(renderer, scene, x, z, range, busy) {
   if ((!sky.dayMix.value && !ahead) || !terrainReady(x, z)) return;
   if (!made) create(renderer);
   if (!linked) return;

@@ -73,14 +73,18 @@ test("the field follows the view in steps", () => {
 });
 
 test("the field grows with the height of the view, during the zoom", () => {
-  const size = () => 1 / lightField.cityFrame.value.w, all = houses + fieldLevels + 1;
+  const size = () => 1 / lightField.cityFrame.value.w, hurried = Math.ceil((houses + fieldLevels + 1) / 3);
   assert.equal(steps(300, 0, true, 950), 0, "some slack before it changes");
-  assert.equal(steps(300, 0, true, 1200), all);
+  assert.equal(steps(300, 0, true, 1200), hurried);
   assert.equal(size(), fieldSizes[1]);
   assert.equal(steps(300, 0, false, 950), 0, "and before it changes back");
-  assert.equal(steps(300, 0, true, 3000), all);
-  assert.equal(size(), fieldSizes[2]);
   steps(300, 0, true, 500);
+  assert.equal(size(), fieldSize);
+  // A zoom that goes on past the next size does not finish that one first.
+  for (let i = 0; i < 4; i++) updateCityLight(renderer, scene, 300, 0, 1200, true);
+  assert.equal(size(), fieldSize, "the old field stays meanwhile");
+  assert.equal(steps(300, 0, true, 3000), hurried);
+  assert.equal(size(), fieldSizes[2]);
   steps(300, 0, true, 500);
   assert.equal(size(), fieldSize);
 });
