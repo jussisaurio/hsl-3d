@@ -1314,7 +1314,7 @@ function frame(now, elapsed, targetRate, rate) {
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && v, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
-    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
   // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);

@@ -13,7 +13,7 @@ export function installAmbience() {
     suspendTimer,
     street,
     active = false;
-  let last = -Infinity;
+  let last = -Infinity, scene;
   function fail(error) {
     if (failed) return;
     failed = true;
@@ -99,6 +99,12 @@ export function installAmbience() {
   return function update(now, camera, frame) {
     if (!active || now - last < 100 || document.hidden) return;
     last = now;
+    // A cut in a film: step back while the voices move to the new place.
+    if (frame.scene !== scene && scene && ctx.state === "running") {
+      master.gain.setTargetAtTime(0.2, ctx.currentTime, 0.04);
+      master.gain.setTargetAtTime(1, ctx.currentTime + 0.2, 0.4);
+    }
+    scene = frame.scene;
     street?.update(camera, frame);
   };
 }
