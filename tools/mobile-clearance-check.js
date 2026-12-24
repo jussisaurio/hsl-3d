@@ -82,8 +82,9 @@ try {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(url + "?recording");
   await page.tap("#mode-walk");
-  await page.tap("#walk-hud");
-  await page.waitForSelector('#walk-hud canvas[width="260"]');
+  await page.waitForSelector("#walk-hud", { state: "hidden" });
+  await page.tap("#mode-walk");
+  await page.waitForSelector("#walk-hud:visible");
   await check(
     ["#camera-tools", "#walk-stick", "nav", "#trips"].map((s) => [
       "#walk-hud",
@@ -92,7 +93,7 @@ try {
     ["#walk-hud", "#region"],
   );
   await page.tap("#walk-hud");
-  await page.waitForSelector('#walk-hud canvas[width="40"]');
+  await page.waitForSelector("#walk-hud", { state: "hidden" });
   console.log("Clear walking dashboard", 375, 667);
   assert.deepEqual(errors, []);
 } finally {
