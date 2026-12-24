@@ -7,6 +7,13 @@ import { atlas } from "./domain/foliage-atlas.js";
 // and colours are those of the cards.
 export const pointsFrom = 1180, pointsTo = 5200;
 const reach = `${pointsFrom}.,${pointsFrom + 130}.`;
+// The cached view of the city divides by its alpha, which tells how much of a
+// pixel the map covers. A thin edge of a crown must cover fewer samples and yet
+// leave that alpha alone, or every tree gets a bright rim.
+export const keepAlpha = {
+  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor,
+  blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+};
 let material;
 const size = new T.Vector4();
 const vertex = new T.BufferGeometry();
@@ -16,6 +23,7 @@ function crownMaterial(species, uniforms) {
   return new T.ShaderMaterial({
     uniforms: { ...uniforms, pixels: { value: 1 } },
     alphaToCoverage: true,
+    ...keepAlpha,
     vertexShader: `
     uniform float pixels;
     ${species}

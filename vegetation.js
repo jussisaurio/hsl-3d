@@ -6,7 +6,7 @@ import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
-import { crownsAfar, pointMaterial, pointsFrom, pointsTo } from "./crowns-afar.js";
+import { crownsAfar, keepAlpha, pointMaterial, pointsFrom, pointsTo } from "./crowns-afar.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -416,6 +416,7 @@ const farMaterial = new T.ShaderMaterial({
     bough: foliage,
   },
   alphaToCoverage: true,
+  ...keepAlpha,
   vertexShader: `
     ${speciesGLSL}
     varying vec4 st;
