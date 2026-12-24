@@ -4,6 +4,9 @@ import { readFile } from "node:fs/promises";
 import { loadTerrain, heightAt } from "../terrain.js";
 import { shoreMeshes, paint } from "../shore-meshes.js";
 import { berths, afloat } from "../moorings.js";
+import { harborMeshes } from "../harbor-meshes.js";
+import { perches } from "../gulls.js";
+import * as T from "three";
 const original = globalThis.fetch;
 globalThis.fetch = async (p) => new Response(await readFile("public" + p));
 await loadTerrain();
@@ -54,5 +57,19 @@ test("few boats winter afloat, and none blocks a ferry or another boat", () => {
     assert(Math.hypot(x - 2493, z - 2786) > 80);
     assert(!(x > 770 && x < 1060 && z > 700 && z < 950));
     for (let j = 0; j < i; j++) assert(Math.hypot(x - summer[j][0], z - summer[j][1]) >= 4.4);
+  }
+});
+test("resting gulls stand on a bollard or on rock", () => {
+  const solid = [...harborMeshes(piers, heightAt), ...parts].filter(Boolean).map(({ xyz, index }) => {
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(xyz, 3));
+    g.setIndex(new T.BufferAttribute(index, 1));
+    return new T.Mesh(g, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  });
+  const ray = new T.Raycaster();
+  for (const [x, z, y] of perches) {
+    ray.set(new T.Vector3(x + 0.03, 50, z + 0.03), new T.Vector3(0, -1, 0));
+    const [hit] = ray.intersectObjects(solid);
+    assert(hit && Math.abs(hit.point.y - y) < 0.06, [x, z, hit?.point.y].join());
   }
 });

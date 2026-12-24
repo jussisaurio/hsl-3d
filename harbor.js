@@ -57,9 +57,9 @@ const surface = new T.ShaderMaterial({
         close=1.-smoothstep(.03,.13,aa);
         fine=.5+close*(cloud(q*6.+p.y*5.)*.6+cloud(q.yx*17.)*.4-.5);
         // Two sets of joints, a few metres apart and never quite straight.
-        float bend=.55*broad+.10*mid;
+        float bend=.30*broad+.02*mid;
         crack=max(joint(q.x*.13+bend,.002+.006*mid*mid),.7*joint(q.y*.21-bend,.006*mid*mid))*(1.-smoothstep(.10,.45,aa));
-        n=normalize(n+vec3(mid-.5,0.,broad-.5)*.42+(fine-.5)*vec3(1.1,0.,-.8));
+        n=normalize(n+vec3(mid-.5,0.,broad-.5)*.42+(fine-.5)*vec3(.6,0.,-.45));
         broad=broad*.6+mid*.4;
       }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
@@ -87,8 +87,8 @@ const surface = new T.ShaderMaterial({
         float crust=smoothstep(.50,.85,fine*.5+(1.-broad)*.6)*smoothstep(.5,1.3,wet);
         c=mix(c,vec3(.37,.38,.345),.55*crust);
         // Speckled with feldspar and mica, and streaked along the grain.
-        c*=(.93+.55*(fine-.5)+.34*grit)*(1.-.42*crack);
-        c=mix(c,vec3(.24,.25,.20),.5*close*smoothstep(.60,.78,cloud(q*2.3+7.))*smoothstep(.45,.9,wet));
+        c*=(.93+.32*(fine-.5)+.34*grit)*(1.-.34*crack);
+        c=mix(c,vec3(.24,.25,.20),.26*close*smoothstep(.50,.95,cloud(q*2.3+7.))*smoothstep(.45,.9,wet));
       }else if(kind>239.5){
         c=kind<240.5?vec3(.68,.09,.06):kind<241.5?vec3(.05,.36,.18):kind<242.5?vec3(.86,.64,.07):kind<243.5?vec3(.07,.075,.08):
           kind<245.5?vec3(.47,.50,.49):kind<246.5?vec3(.7,.1,.07):kind<247.5?vec3(.36,.25,.19):vec3(.74,.73,.68);

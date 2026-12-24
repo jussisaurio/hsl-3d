@@ -29,9 +29,10 @@ for (const [k, [x, z, height, birds]] of [
     const turn = i % 3 ? 1 : -1, size = 17 + ((i * 7 + k * 5) % 6) * 6;
     patrols.push([x + 13 * Math.sin(i * 2.4 + k), z + 13 * Math.cos(i * 2.4 + k), height + 2.6 * i, size, size * (0.72 + 0.09 * (i % 4)), turn * (8.6 + (i % 4) * 0.8), i * 1.9 + k]);
   }
-// Birds that rest on bollards and coping, facing the wind.
-const perches = [
-  [868, 768, 0.9], [871.5, 767.6, 0.9], [902, 766, 0.9], [838, 936, 1.5], [839, 957, 1.5], [1966, 1893, 1.9], [1962, 1905, 1.8], [1973, 1899, 1.9],
+// Birds at rest: [east, south, height of the bollard cap or rock below].
+export const perches = [
+  [838.9, 794.6, 1.38], [859.2, 808.4, 1.39], [886.8, 806.8, 1.5], [928.9, 798.1, 1.38], [823.8, 954.4, 1.38], [822.6, 852.7, 1.52],
+  [1966, 1893, 2.67], [1962, 1905, 1.58], [1973, 1899, 3.19], [1950, 1900, 0.93],
 ];
 const flockSize = 40, trail = 5;
 
@@ -254,7 +255,7 @@ export function installGulls(scene) {
     }
     for (let i = 0; i < perches.length; i++) {
       const [x, z, y] = perches[i];
-      bird.position.set(x, y, z);
+      bird.position.set(x, y + 0.09, z);
       if (!seen(eye)) continue;
       // Wings shut against the body, chest up, with a look around.
       bird.rotation.set(0.3, 2.2 + 0.5 * Math.sin(Math.floor(t * 0.4 + i * 1.7) * 2.1) + 0.3 * i, 0, "YXZ");
