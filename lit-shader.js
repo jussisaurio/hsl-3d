@@ -175,9 +175,22 @@ export function litKey() {
   return this.onBeforeCompile.toString() + (affected && dusk ? "dusk" : "") +
     (snow && known.get(this) ? "snow" : "");
 }
+// A set of programs the city has never used would stop the map for seconds.
+// Until `ask` has had it built, the present one stays: the settled programs
+// show the light that dominates, those for twilight show any.
+const built = new Set();
+let ask;
+export const holdVariants = (callback) => { ask = callback; built.clear(); };
+export const markBuilt = (value) => { built.add(value); };
+export const isBuilt = (value) => built.has(value);
 // Call before drawing. Three finds earlier variants without relinking.
 export function followVariants() {
-  const nextDusk = inTwilight(), nextSnow = snowing();
+  let nextDusk = inTwilight();
+  const nextSnow = snowing();
+  if (ask && built.size && !built.has(nextDusk)) {
+    ask(nextDusk);
+    nextDusk = dusk;
+  } else built.add(nextDusk);
   if (dusk === nextDusk && snow === nextSnow) return;
   for (const [material, carries] of known)
     if (dusk !== nextDusk || carries) material.needsUpdate = true;

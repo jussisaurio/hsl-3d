@@ -110,6 +110,13 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
   return true;
 }
 
+// The light of the Day view, for whatever is prepared before it shows.
+export function dayRig() {
+  const colors = skyPalette(90), gloom = sky.weatherAir.value[0];
+  if (gloom) overcast?.(colors, gloom);
+  return { ray: new Float32Array(daySun), sun: new Float32Array(colors.sun), air: new Float32Array(colors.ambient) };
+}
+
 // The two fixed rigs. Links, replays and the toggle keep using them.
 export function setFixedLight(day, ms) {
   season.value.set(ms ? seasonAt(ms) : [1, 0]);

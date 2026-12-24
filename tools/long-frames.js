@@ -12,7 +12,7 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow] [--root=another/checkout]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night] [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
 // visit down, but shows which draw cost what.
@@ -199,6 +199,38 @@ function watch({ cold, night, exact }) {
     });
 }
 
+async function climb(page, size, way, count) {
+  await page.mouse.move(size.width * .5, size.height * .55);
+  // Plain wheel steps pan. Control turns them into a pinch.
+  await page.keyboard.down("Control");
+  for (let i = 0; i < count; i++) {
+    await page.mouse.wheel(0, way * 20);
+    await page.waitForTimeout(16);
+  }
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(4000);
+}
+async function press(page, day) {
+  const now = await page.evaluate(() => document.body.classList.contains("day"));
+  assert.notEqual(now, day, "The map already shows " + (day ? "day" : "night"));
+  // Reduced motion changes the light at once.
+  if (has("still")) await page.emulateMedia({ reducedMotion: "reduce" });
+  // The profiler can hold up a throttled page for a moment when it starts.
+  await page.waitForTimeout(700);
+  await page.evaluate(() => { window.frameLog.gaps.length = 0; });
+  await page.evaluate(() => {
+    const { classList } = document.body, was = classList.contains("day"), start = window.pressedAt = performance.now();
+    new MutationObserver((_, seen) => {
+      if (classList.contains("day") === was) return;
+      window.lightShown = performance.now() - start;
+      seen.disconnect();
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  });
+  await page.click("#lighting");
+  await page.waitForTimeout(14000);
+  assert.equal(await page.evaluate(() => document.body.classList.contains("day")), day);
+}
+
 const steps = {
   async open(page, url) {
     await page.goto(url);
@@ -221,6 +253,17 @@ const steps = {
       await page.waitForTimeout(700);
     }
   },
+  // Where the light is switched: just above the roofs, on foot, or high up.
+  async low(page, _, size) { await climb(page, size, -1, 23); },
+  async street(page) {
+    // A narrow page hides the button.
+    await page.evaluate(() => document.querySelector("#mode-walk").click());
+    await page.waitForTimeout(6000);
+  },
+  async high(page, _, size) { await climb(page, size, 1, 4); },
+  // Press the switch and look on until the new light has settled.
+  day: (page) => press(page, true),
+  night: (page) => press(page, false),
   async pan(page, _, size) {
     for (let k = 0; k < 6; k++) {
       const x = size.width * (k % 2 ? .3 : .7), y = size.height * .6;
@@ -321,7 +364,7 @@ try {
     page.setDefaultTimeout(15000);
     await page.route(/digitraffic\.fi/, route => route.abort());
     await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());
-    page.on("pageerror", error => faults.add(error.message));
+    page.on("pageerror", error => faults.add(error.stack ?? error.message));
     page.on("console", message => {
       if (/Shader Error|VALIDATE_STATUS|WebGL: INVALID|GL_INVALID/.test(message.text())) faults.add(message.text().slice(0, 300));
     });
@@ -343,12 +386,14 @@ try {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
       if (value("trace")) await writeFile(`${value("trace")}-${scene}-${k}.json`, JSON.stringify(trace));
+      if (value("shots")) await page.screenshot({ path: `${value("shots")}-${scene}-${k}.png` });
       const frames = blame(trace, limit);
       report.push({ run: k, scene, ...frames });
       console.log(summarise(scene, frames));
       if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
       const gaps = frames.late.map(f => f.gap);
-      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms` +
+      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms` +
+        (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
         (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
     }
     await browser.close();

@@ -42,7 +42,7 @@ ground.minFilter = ground.magFilter = T.LinearFilter;
 const u = {
   city: { value: null }, shade: { value: null }, ground: { value: ground },
   leap: { value: new T.Vector3() }, level: { value: 0 }, base: { value: 0 },
-  ray: sky.sunRay, power: { value: new T.Vector3() }, air: { value: new T.Vector3() },
+  ray: { value: sky.sunRay.value }, power: { value: new T.Vector3() }, air: { value: new T.Vector3() },
 };
 // Each pass doubles the distance over which roofs have cast their shadow.
 const sweep = pass(`
@@ -118,7 +118,7 @@ void main(){
 const erode = open("min"), dilate = open("max");
 const camera = new T.Camera();
 
-let made, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
+let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 export function invalidateCity() {
   dirty = true;
   since = performance.now();
@@ -135,12 +135,41 @@ function create(renderer) {
     lightField.cityFrame.value.w = 0;
     stage = plot = 0;
     solved = -1;
+    early = undefined;
     invalidateCity();
   });
-  linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
+  linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
     .then(() => { linked = true; });
 }
+
+// What light-change.js has to build before the field can be solved at once.
+export function cityPrograms(renderer) {
+  if (!made) create(renderer);
+  return {
+    linked: linking, camera, casters: { material: heights, camera: above, target: made.city },
+    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses], [gather, made.glow[0]]],
+  };
+}
+// Solve the field for a light that is about to show, while it is still night.
+// Resolves once the field is there, or gives up when the view keeps moving.
+let ahead, reached, early;
+const alike = (a, b) => a.every((v, i) => v === b[i]);
+export function solveAhead(rig, patience = 2500) {
+  reached?.();
+  ahead = rig;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => reached?.(), patience);
+    reached = () => {
+      clearTimeout(timer);
+      ahead = reached = undefined;
+      resolve();
+    };
+  });
+}
+// The light that was solved ahead has arrived.
+const foreseen = () => early && sky.dayMix.value === 1 && alike(early.ray, sky.sunRay.value) &&
+  alike(early.sun, sky.sunLight.value) && alike(early.air, sky.skyLight.value);
 
 // A few houses at a time. Most have never been drawn before, and the first
 // draw is what uploads their geometry. The camera looks down with north up,
@@ -212,7 +241,7 @@ function sweepShade(renderer) {
 // Called once a frame before the city is drawn. Every call does at most one
 // slice of the work, about a millisecond.
 export function updateCityLight(renderer, scene, x, z, range, busy) {
-  if (!sky.dayMix.value || !terrainReady(x, z)) return;
+  if ((!sky.dayMix.value && !ahead) || !terrainReady(x, z)) return;
   if (!made) create(renderer);
   if (!linked) return;
   const previous = renderer.getRenderTarget();
@@ -225,8 +254,10 @@ export function updateCityLight(renderer, scene, x, z, range, busy) {
       if (moved) { centerX = nx; centerZ = nz; }
       dirty = false;
       stage = 1;
-    } else if (solved !== skyEpoch()) stage = 2;
-    else return;
+    } else if (ahead ? early !== ahead : solved !== skyEpoch()) {
+      if (!ahead && foreseen()) return void (solved = skyEpoch());
+      stage = 2;
+    } else return void reached?.();
   }
   if (stage === 1) {
     if (!plot) survey(centerX, centerZ);
@@ -234,11 +265,13 @@ export function updateCityLight(renderer, scene, x, z, range, busy) {
     if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = 2; }
   }
   else if (stage === 2) {
-    solved = skyEpoch();
+    solved = ahead ? -1 : skyEpoch();
+    early = ahead;
+    const light = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
+    u.ray.value = light.ray;
     u.city.value = made.houses.texture;
-    const sun = sky.sunLight.value, air = sky.skyLight.value;
-    u.power.value.set(...sun).multiplyScalar(sky.sunRay.value[1] > 0 ? .5 : 0);
-    u.air.value.set(...air).multiplyScalar(.34);
+    u.power.value.set(...light.sun).multiplyScalar(light.ray[1] > 0 ? .5 : 0);
+    u.air.value.set(...light.air).multiplyScalar(.34);
     u.base.value = frame.base;
     sweepShade(renderer);
     stage = 3;

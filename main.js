@@ -65,7 +65,7 @@ import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { isChristmas } from "./domain/christmas.js";
 import { onDemand } from "./application/on-demand.js";
-import { followVariants, variantNow } from "./lit-shader.js";
+import { followVariants, holdVariants, isBuilt, markBuilt, variantNow } from "./lit-shader.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
@@ -252,8 +252,7 @@ function saveLight(mode) {
   } catch {}
 }
 let dial;
-// Prepare twilight before anything can lead there. Resolves early enough
-// for a tap, even if a slow driver is still linking.
+// Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 const mapQuiet = () => twilightSoon || (!document.hidden && !session.follow && !navigating() &&
   clockRate.rate(performance.now(), false, dist) <= idleRate);
@@ -276,9 +275,10 @@ const prepareTwilight = () => prepareTurn(true);
 function prepareTurn(soon, dusk = soon || !inTwilight()) {
   twilightSoon ||= soon;
   twilight ??= warm(mapQuiet, { ...variantNow(), dusk })
-    .finally(() => { twilight = undefined; twilightSoon = false; });
-  return Promise.race([twilight, new Promise(resolve => setTimeout(resolve, 1200))]);
+    .finally(() => { markBuilt(dusk); twilight = undefined; twilightSoon = false; });
 }
+// Image checks wait for the exact light instead.
+if (!navigator.webdriver) holdVariants((dusk) => prepareTurn(false, dusk));
 const query = new URLSearchParams(location.search);
 let monitor;
 if(query.has("perf"))
@@ -319,17 +319,35 @@ else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
 const linkedAurora = query.has("aurora"), linkedSnow = linkedAurora || query.has("snow");
 if (linkedSnow) { winter = 1; setSnow(1, true); loadSnow(); }
-switchLight.addEventListener("pointerenter", () => prepareTwilight());
+// The present light stays until the other can show without a long frame.
+let turning, afterRender;
+const lightChange = () => import("./light-change.js");
+switchLight.addEventListener("pointerenter", () => {
+  if (!daylight.value && !navigator.webdriver) lightChange().then(m => m.prepareDay(renderer, scene)).catch(() => {});
+});
 switchLight.onclick = () => {
-  const day = !document.body.classList.contains("day");
-  // Image checks and reduced motion switch at once.
-  if (navigator.webdriver || matchMedia("(prefers-reduced-motion: reduce)").matches) skyClock.fixed(day);
-  else prepareTwilight().then(() => {
-    skyClock.cross(day, performance.now());
-    wake();
+  const day = !document.body.classList.contains("day"), { mode } = skyClock;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fixed = () => { skyClock.fixed(day); wake(); };
+  // A second press takes the first one back.
+  const own = turning = turning ? undefined : {};
+  switchLight.ariaBusy = !!own;
+  if (own) saveLight(day ? "day" : "night");
+  else if (mode !== "set") saveLight(mode);
+  // Image checks switch at once.
+  if (navigator.webdriver) { turning = undefined; switchLight.ariaBusy = false; fixed(); }
+  else if (own) lightChange().then(m => m.changeLight({
+    renderer, scene, day, fixed,
+    wanted: () => turning === own && skyClock.mode === mode,
+    rendered: (run) => { afterRender = () => run(calm); wake(); },
+    crossing: () => !calm && isBuilt(true),
+    cross: () => { skyClock.cross(day, performance.now()); wake(); },
+  })).catch(() => { if (turning === own) fixed(); }).finally(() => {
+    if (turning !== own) return;
+    turning = undefined;
+    switchLight.ariaBusy = false;
   });
   wake();
-  saveLight(day ? "day" : "night");
 };
 const recordingReady = connect(replayCrossing, ridePlan, query.get("from"));
 const canvas = $("#overlay"),
@@ -1090,7 +1108,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -1359,6 +1377,9 @@ function frame(now, elapsed, targetRate, rate) {
       activeWeather?.hide();
     }
   }
+  const rendered = afterRender;
+  afterRender = undefined;
+  rendered?.();
   cameraInput.endFrame();
   // @ride rendered
   monitor?.mark('render');
