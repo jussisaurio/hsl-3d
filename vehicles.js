@@ -29,7 +29,7 @@ import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { bodyLean } from "./simulation/body-lean.js";
-import { waveTime } from "./look.js";
+import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
@@ -346,6 +346,7 @@ const paintShader = new T.ShaderMaterial({
  flat varying vec4 service;
  ${sunlightGLSL}
  ${lampGLSL}
+ ${atmosphereGLSL}
  varying vec3 tint,N,V,local;
  varying vec2 mapUV;
  varying float lateralView;
@@ -385,6 +386,8 @@ const paintShader = new T.ShaderMaterial({
  // street: pavement, a row of frontages 13 m away in map axes, open sky.
  // Being pinned to the map it slides along a moving body, and having no
  // fine detail it neither shimmers nor smears around a curved pillar.
+ // Sun on the fronts across the street, from the light they throw back.
+ float wallSun=1.;
  vec3 surroundings(vec3 r,vec3 p,float soft){
    vec2 a=abs(r.xz);
    vec2 hit=(p.zx+r.zx*13./max(vec2(.2),a))*.16;
@@ -394,8 +397,18 @@ const paintShader = new T.ShaderMaterial({
    vec3 ground=vec3(.006,.007,.01),wall=vec3(.02,.016,.016)+vec3(.07,.036,.015)*exp(-26.*abs(r.y-.04)),sky=vec3(.032,.065,.114);
    if(daylight){
      vec2 lit=max(vec2(0.),-sign(r.xz)*sunRay.xz);
-     wall=mix(vec3(.17,.165,.165),vec3(.23,.215,.195),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.2*sunLight*mix(lit.y,lit.x,turn));
+     wall=mix(vec3(.17,.165,.165),vec3(.23,.215,.195),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.2*wallSun*sunLight*mix(lit.y,lit.x,turn));
      ground=vec3(.11,.11,.105)*skyLight;
+     #ifndef PREVIEW
+     // The paving a low glance would meet, in the sun or in the shade of
+     // the houses and of this body.
+     if(r.y<soft&&wallSun>0.){
+       vec2 out_=r.xz*min(9.,max(.2,local.y)/max(.05,-r.y)),fall=sunThrow()*3.27;
+       float along=dot(out_,fall)/max(.1,dot(fall,fall));
+       float own=smoothstep(-.2,.3,along)*(1.-smoothstep(.75,1.,along));
+       ground+=vec3(.27,.25,.22)*sunLight*min(1.,1.6*sunRay.y)*(1.-own)*citySun(vec3(p.x+out_.x,p.y-local.y+.3,p.z+out_.y),vec3(0.,.01,0.),.6);
+     }
+     #endif
      sky=mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y));
    }
    vec3 env=mix(ground,wall,smoothstep(-soft,soft,r.y+.02));
@@ -577,8 +590,7 @@ const paintShader = new T.ShaderMaterial({
    albedo=mix(albedo,vec3(.11,.1,.088),.42*grime)*(1.-.8*gap);
  }
  #endif
- vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
- vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
+ vec3 ambient=vec3(.19,.28,.46),direct=vec3(.43,.36,.25);
  #ifdef PREVIEW
  // The card is a studio. It keeps one key light by day and by night.
  sun=normalize(vec3(sign(cameraPosition.x)*.62,.72,-.52));
@@ -643,7 +655,9 @@ const paintShader = new T.ShaderMaterial({
  vec2 underBridge=BRIDGE_EDGE-side+vec2(-.01,.13);
  float ceiling=clamp(min(underDeck.x,underDeck.y)*2.,0.,1.)*smoothstep(LOWER_DECK,DECK_HEIGHT-.25,h)*(1.-step(DECK_HEIGHT-.2,h));
  float bridge=clamp(min(underBridge.x,underBridge.y),0.,1.)*smoothstep(DECK_HEIGHT-.05,BRIDGE_BASE-.04,h)*(1.-step(BRIDGE_BASE-.04,h));
- ambient*=1.-.53*ceiling-.45*bridge;
+ float covered=1.-.53*ceiling-.45*bridge;
+ ambient*=covered;
+ ao*=daylight?covered:1.;
  if(!daylight){
    float glow=length(vec3(side.x,h,side.y)-DECK_LAMP);
    ambient+=vec3(.82,.53,.23)*exp(-1.28*glow);
@@ -658,7 +672,24 @@ const paintShader = new T.ShaderMaterial({
  #elif defined(CARRIAGE)
  saloon=finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.);
  #endif
- vec3 c=albedo*(ambient*(.87+.28*n.y)+direct*key)*ao;
+ vec3 light=(ambient*(.87+.28*n.y)+direct*key)*ao,graded=vec3(1.);
+ #ifndef PREVIEW
+ if(daylight){
+   // The same fill, key and grade as the cars and the fronts beside them.
+   // Those work in display colour, this one adds its reflections as light.
+   vec3 at=cameraPosition-V;
+   sunHit=sunUsed=key;
+   vec4 city=cityLight(at,n);
+   wallSun=smoothstep(.09,.30,dot(city.rgb,vec3(.333)));
+   graded=streetLight(at,city);
+   vec3 fill=mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y);
+   light=(fill*pow(ao,.6)+vec3(.70,.60,.52)*key*mix(1.,ao,.4))*graded;
+   // Full sun would wash a deep livery out. Roll the light off, not the paint.
+   float peak=max(light.r,max(light.g,light.b));
+   light=pow(light*(peak>1.?(.55+.45*peak)/peak:1.),vec3(2.2));
+ }
+ #endif
+ vec3 c=albedo*light;
  #if !defined(PREVIEW) && !defined(DECK) && !defined(GLAZING)
  if(!daylight&&!saloon)c+=localLamp(cameraPosition-V,n,v,.92)*(albedo*.87+.04)*ao;
  #endif
@@ -827,14 +858,6 @@ const paintShader = new T.ShaderMaterial({
    CARRIAGE_FINISH;
  }
  #endif
- #ifndef PREVIEW
- // Blend distant silhouettes into the same marine haze as the streets.
- float airDistance=length(V.xz);
- float mist=(1.-exp2(-.00042*airDistance))*smoothstep(165.,550.,airDistance);
- mist=1.-(1.-mist)*exp2(-airDistance*weatherAir.y);
- vec3 horizon=daylight?skyAway*mix(vec3(1.),skyAway,skyParams.y):vec3(.122,.196,.321);
- c=mix(c,horizon,mist*(1.-.72*smoothstep(.45,.94,v.y)));
- #endif
  gl_FragColor=vec4(c,1.);
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
  #ifdef SNOW
@@ -844,19 +867,11 @@ const paintShader = new T.ShaderMaterial({
  #else
  if(h>2.55&&!saloon)
  #endif
- gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb,n,V),.86);
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb/graded,n,V)*graded,.86);
  #endif
  #endif
  #ifndef PREVIEW
- gl_FragColor.rgb=shown(gl_FragColor.rgb);
- if(daylight&&skyParams.y>0.){
-   // Match the low-sun veil that airlight lays over the street.
-   float facing=pow(max(0.,dot(-v,sun)),6.);
-   float level=1.-smoothstep(.2,.8,abs(v.y));
-   float veil=1.-exp2(-airDistance*skyParams.y*level*(.0006+.0036*facing));
-   float toward=max(0.,dot(normalize(-v.xz),normalize(sunRay.xz)));
-   gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(skyAway,skyGlow,toward*toward),veil);
- }
+ gl_FragColor.rgb=inAir(V,shown(gl_FragColor.rgb));
  #endif
  #else
    // Keep the synthetic fallback diffuse while the four horizontal
@@ -946,6 +961,7 @@ function roadLight(scene) {
   varying float halfLength, lightWeight;
   varying vec2 contactProfile;
   varying vec2 sunCast;
+  varying vec3 ground;
   void main(){
    float depth=length(instanceMatrix[2].xyz);
    halfLength=depth*.5-12.;
@@ -955,13 +971,19 @@ function roadLight(scene) {
    sunCast=vec2(dot(shadow,instanceMatrix[0].xyz)/12.,dot(shadow,instanceMatrix[2].xyz)/depth);
    vec3 p=position;
    contactProfile=footprint;
+   // Room for the lamps after dark, and for the whole shadow by day.
+   vec2 body=vec2(footprint.x,halfLength)+1.1,low=-body,high=body;
+   if(lampMix>0.){low=vec2(-6.,-halfLength-12.);high=-low;}
+   if(dayMix>0.){low=min(low,sunCast-body);high=max(high,sunCast+body);}
+   p.x=mix(low.x,high.x,position.x+.5)/12.;
+   p.z=abs(position.z)<.49?position.z*3.*halfLength/depth:(position.z<0.?low.y:high.y)/depth;
    if(footprint.y>.5){
-     if(abs(p.z)<.49)p.z*=3.*halfLength/depth;
      float z=p.z*depth;
      p.x+=railShift(railPair(offsets,z),z)/12.;
      p.y+=railShift(railPair(grades,z),z);
    }
-   offset=vec2(position.x*12.,p.z*depth);
+   offset=vec2(mix(low.x,high.x,position.x+.5),p.z*depth);
+   ground=(instanceMatrix*vec4(p,1.)).xyz;
    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
   }`,
     fragmentShader: `
@@ -970,6 +992,7 @@ function roadLight(scene) {
   varying float halfLength, lightWeight;
   varying vec2 contactProfile;
   varying vec2 sunCast;
+  varying vec3 ground;
   void main(){
    float x=abs(offset.x),z=offset.y;
    float rail=contactProfile.y;
@@ -988,7 +1011,8 @@ function roadLight(scene) {
      vec2 axis=vec2(-sunCast.y,sunCast.x)/max(.001,length(sunCast));
      float diagonal=abs(dot(q,axis))-dot(abs(axis),halfBody);
      float edge=max(diagonal,max(boxDist.x,boxDist.y));
-     float shadeCoverage=(1.-smoothstep(-.19,.25,edge))*min(1.,sunLight.r);
+     float shadeCoverage=(1.-smoothstep(-.19,.25,edge))*min(1.,sunLight.r)*sunThrown();
+     if(shadeCoverage>0.)shadeCoverage*=citySun(ground,vec3(0.,1.,0.),1.);
      gl_FragColor=vec4(.055,.105,.17,lightWeight*(.48*shadeCoverage+ao*(.76-.38*shadeCoverage)));
      return;
    }

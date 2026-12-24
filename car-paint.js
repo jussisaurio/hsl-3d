@@ -432,6 +432,7 @@ attribute float part;
 ${instance}${outlines([...carDesigns, ...footings])}
 uniform float roadFilm;
 varying vec3 at;
+varying vec2 where;
 flat varying float kind;
 flat varying vec4 body,state,lens;
 flat varying vec3 foot,tint,viewer;
@@ -448,6 +449,7 @@ void main(){
    throwing=lean;tint=vec3(roof,CABIN[k].y,smoothstep(110.,380.,length(cameraPosition-foot)));
    vec2 low=vec2(-body.y-.6,-body.x-.7),high=-low;
    // In twilight the card has to hold both the shadow and the beams.
+   vec2 box=high;
    if(dayMix>0.){low+=min(vec2(0.),lean*roof);high+=max(vec2(0.),lean*roof);}
    if(lampMix>0.&&(lamps||style.z>=6.)){low=min(low,vec2(-body.y-2.5,-body.x-2.3));high=max(high,vec2(body.y+2.5,body.x+14.));}
    // On a wet road the lamps at this end streak towards the eye. The mirror
@@ -466,8 +468,16 @@ void main(){
      low=min(low,end-vec2(body.y+.4,.4));high=max(high,end+vec2(body.y+.4,.4));
    }
    vec2 q=mix(low,high,position.xz);
+   if(lampMix<=0.){
+     // Lay the card along a long shadow where that covers less ground.
+     float reach=length(lean)*roof;
+     vec2 dir=normalize(lean+1e-5),side=vec2(-dir.y,dir.x),half_=vec2(dot(abs(dir),box),dot(abs(side),box));
+     if(2.*half_.y*(2.*half_.x+reach)<(high.x-low.x)*(high.y-low.y))
+       q=dir*mix(-half_.x,half_.x+reach,position.x)+side*mix(-half_.y,half_.y,position.z);
+   }
    at=vec3(q.x,0.,q.y);
    float lift=.045+.004*max(0.,q.y-3.);
+   where=(turn*at).xz+foot.xz;
    gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(q.x,lift,q.y,1.);
    return;
  }
@@ -497,13 +507,14 @@ void main(){
  vec4 v=viewMatrix*vec4(w.xyz+eye/range*.22,1.);
  vec2 c=position.xz*2.-1.;
  v.xy+=c*size*(power>.004?1.:0.);
- at=vec3(c,0.);throwing=vec2(0.);
+ at=vec3(c,0.);throwing=where=vec2(0.);
  gl_Position=projectionMatrix*v;
 }`,
   fragmentShader: `
 uniform bool daylight;
 uniform float roadFilm,waveTime;
 varying vec3 at;
+varying vec2 where;
 flat varying float kind;
 flat varying vec4 body,state,lens;
 flat varying vec3 foot,tint,viewer;
@@ -533,7 +544,9 @@ void main(){
  float dark=max(under*.80,(1.-smoothstep(.10,.42,wheel))*.85);
  vec3 glow=vec3(0.);
  if(daylight){
-   float sun=exposureAt(foot+vec3(0.,1.4,0.),vec3(0.,1.,0.),1.)*min(1.,sunLight.r);
+   // Only sunlit paving can show the shadow. A long one may reach into that
+   // of a house.
+   float sun=exposureAt(vec3(where.x,foot.y+.4,where.y),vec3(0.,1.,0.),1.)*min(1.,sunLight.r)*sunThrown();
    vec2 low=vec2(body.y-.04,body.x-.06);
    float thrown=max(sweep(q,low,throwing*tint.y,.05),
      sweep(q-vec2(0.,-.22)-throwing*tint.y*.9,vec2(body.y-.26,body.x*.52),throwing*(tint.x-tint.y*.9),.07));

@@ -531,6 +531,9 @@ export function checkSamples(renderer) {
 // Ground contact and broken shadows. Projected onto the pavement just
 // above the draped road layer. Fade before distant shadows become subpixel.
 const rootGeometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+// A crown is as tall as it is wide, so a low sun draws its shadow out.
+const crownLength = `
+float crownLength(vec2 crown){return length(vec2(crown.x,.7*length(sunThrow())*crown.y));}`;
 const rootShade = new T.ShaderMaterial({
   uniforms: { daylight, ...sunUniforms, foliage, waveTime, season },
   transparent: true,
@@ -540,6 +543,7 @@ const rootShade = new T.ShaderMaterial({
  varying float street;
  varying vec3 origin;
  varying vec2 crown;
+ ${crownLength}
  void main(){
   street=instanceColor.z;
   crown=vec2(length(instanceMatrix[0].xyz),instanceMatrix[1].y);
@@ -548,9 +552,13 @@ const rootShade = new T.ShaderMaterial({
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
   // Cover the crown's shadow wherever this sun throws it.
-  vec2 away=1.14*sunThrow()*crown.y;
-  delta=position.xz*(abs(away)+2.65*crown.x)+.5*away;
+  vec2 away=1.14*sunThrow()*crown.y,dir=normalize(away);
+  float reach=length(away)+1.21*crownLength(crown);
+  delta=dir*(position.x*(reach+1.33*crown.x)+.5*(reach-1.33*crown.x))+vec2(-dir.y,dir.x)*position.z*2.66*crown.x;
   vec3 p=origin+vec3(delta.x,.049+dot(delta,instanceColor.xy),delta.y);
+  // The street bends away from this plane further out. Pull that end along
+  // the view ray, which does not move it on the screen.
+  p+=normalize(cameraPosition-p)*.012*length(delta);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
   fragmentShader: `
@@ -562,6 +570,7 @@ const rootShade = new T.ShaderMaterial({
  varying vec2 delta,crown;
  varying vec3 origin;
  ${sunlightGLSL}
+ ${crownLength}
  // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
  // cells, so their leaves never lie twice.
  vec4 fallen(vec2 p,float dense){
@@ -586,13 +595,13 @@ const rootShade = new T.ShaderMaterial({
    float t=clamp(dot(delta,fall),0.,crown.y*length(away));
    float trunk=1.-smoothstep(.05,.17,length(delta-t*fall));
    q+=vec2(.036,.024)*sin(dot(origin.xz,vec2(.34,.23))-waveTime*1.52);
-   vec2 st=q/crown.x;
+   vec2 st=vec2(dot(q,fall)/crownLength(crown),dot(q,vec2(-fall.y,fall.x))/crown.x);
    // Broken light under leaves, or the lace of a bare crown.
    vec2 sheet=season.x>.5?vec2(0.,.5):vec2(.25,0.);
    float mottling=texture2D(foliage,clamp(st*.42+.5,.03,.97)*vec2(.25,.5)+sheet).a;
    mottling+=texture2D(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5,.03,.97)*vec2(.25,.5)+sheet).a;
    float leaves=(.38+.53*mottling)*(1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.)));
-   shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(0.,1.,0.),vec3(0.,1.,0.),1.)*min(1.,sunLight.r));
+   shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(delta.x,.4,delta.y),vec3(0.,1.,0.),1.)*min(1.,sunLight.r)*sunThrown());
  }
  // Street register entries get a ventilated iron collar. Filter the
  // concentric slots by pixel footprint at shallow viewing angles.

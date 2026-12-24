@@ -206,3 +206,17 @@ test("a live sky asks for its other programs only shortly before it needs them",
   // Once into twilight and once out of it.
   assert(turns.length >= 2 && turns.length <= 4, turns.join());
 });
+
+test("a vertex shader without a rig of its own is not dissolved at dusk", () => {
+  // Varyings behind #ifdef do not exist in every variant of the program.
+  const source = `
+ #ifdef CABIN
+ varying vec3 room;
+ #endif
+ varying vec2 cast_;
+ void main(){cast_=sunThrow();gl_Position=vec4(0.);}`;
+  const dusk = litSource(source, "vertex", true);
+  assert.equal(dusk, litSource(source, "vertex", false));
+  assert.doesNotMatch(dusk, /litMain|room=/);
+  assert.match(litSource(source.replace("sunThrow()", "daylight?sunThrow():vec2(0.)"), "vertex", true), /litMain/);
+});
