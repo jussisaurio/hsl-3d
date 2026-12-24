@@ -37,7 +37,9 @@ test("the register and then the map say what a building is for", () => {
   assert.equal(mapUse([church], [], 900, 20), uses.church);
   assert.equal(mapUse([{ ...church, name: "Siiloan-seurakunta" }], [], 900, 20), undefined, "a congregation may meet in a flat");
   assert.equal(mapUse([], ["industrial"], 900, 20), uses.public);
+  assert.equal(mapUse([], ["industrial"], 139, 150), uses.blank, "a chimney has no windows");
   assert.equal(mapUse([], ["residential"], 900, 20), undefined);
+  assert.equal(mapUse([], ["residential"], 139, 150), undefined);
 });
 
 test("small low buildings without a known use are sheds, known homes are not", () => {

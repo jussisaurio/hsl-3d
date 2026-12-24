@@ -68,6 +68,9 @@ export const isChurchPlace = ({ type, name }) => type.startsWith("place_of_worsh
 export function mapUse(places, grounds, area, height) {
   if (places.some(isChurchPlace)) return uses.church;
   if (height < 7.5 && places.some(({ type }) => own.some(([like, most]) => area < most && like.test(type)))) return uses.pavilion;
+  // Chimneys, silos and tanks: more than twice as high as broad, on industrial
+  // land. Sixteen have no record. Of the four that do none is a home, one an office.
+  if (grounds.includes("industrial") && height > 20 && height > 2 * Math.sqrt(area)) return uses.blank;
   if (places.some(({ type }) => telling.has(type)) || grounds.some((g) => land.has(g))) return uses.public;
 }
 export const isOld = early;
