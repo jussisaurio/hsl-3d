@@ -11,14 +11,14 @@ const surface = new T.ShaderMaterial({
   side: T.DoubleSide,
   vertexShader: `
     attribute float finish;
-    flat varying float kind;
+    flat varying float code;
     varying vec3 p;
     varying vec2 grain;
     varying float wet;
     void main(){
       p=(modelMatrix*vec4(position,1.)).xyz;
       grain=uv;
-      kind=finish;
+      code=finish;
       // Rock keeps its height over the sea beside it in the same byte.
       wet=(finish-200.)*.06-.3;
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -27,7 +27,7 @@ const surface = new T.ShaderMaterial({
     uniform bool daylight;
     ${atmosphereGLSL}
     ${sunlightGLSL}
-    flat varying float kind;
+    flat varying float code;
     varying vec3 p;
     varying vec2 grain;
     varying float wet;
@@ -42,7 +42,9 @@ const surface = new T.ShaderMaterial({
       return (1.-smoothstep(w-.5*a,w+.5*a,abs(fract(u+.5)-.5)))*(1.-smoothstep(.15,.83,a));
     }
     void main(){
-      bool rock=kind>199.5&&kind<239.5;
+      // Codes from 200 stand on shores that no street lamp reaches.
+      bool wild=code>199.5, rock=wild&&code<239.5;
+      float kind=code>248.5?code-249.:code;
       vec3 n=rock?vec3(grain.x,sqrt(max(.04,1.-dot(grain,grain))),grain.y):normalize(cross(dFdx(p),dFdy(p)));
       float aa=length(fwidth(p.xz))+.001;
       float broad=0.,fine=0.,crack=0.;
@@ -60,7 +62,7 @@ const surface = new T.ShaderMaterial({
       }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
-        vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
+        wild?vec3(.125,.165,.235)*(.8+.35*n.y):vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
       vec3 c=vec3(.23,.245,.253);
       float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
       float wear=sin(p.x*.61+p.z*.37)*sin(p.x*.23-p.z*.71+1.3);
@@ -167,8 +169,9 @@ async function prepare(bytes) {
 }
 
 export async function harbor(scene) {
-  await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);
+  const piers = await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);
   await furnish(scene, "/shore.json", async () => (await import("./shore-meshes.js")).shoreMeshes);
+  if (piers) (await import("./moorings.js")).mountBoats(scene, piers, heightAt);
 }
 
 async function furnish(scene, path, builder) {
@@ -176,11 +179,12 @@ async function furnish(scene, path, builder) {
     const response = await fetch(path);
     if (!response.ok) throw Error(response.status);
     const [bytes] = await Promise.all([response.arrayBuffer(), loadCentre()]);
+    const data = JSON.parse(new TextDecoder().decode(bytes));
     let parts;
     try {
       parts = await prepare(bytes);
     } catch {
-      parts = (await builder())(JSON.parse(new TextDecoder().decode(bytes)), heightAt);
+      parts = (await builder())(data, heightAt);
     }
     let start = performance.now();
     for (const part of parts) {
@@ -191,6 +195,7 @@ async function furnish(scene, path, builder) {
     }
     invalidateSun();
     performance.mark("hsl-harbor", { detail: Array.isArray(parts) ? "worker" : "fallback" });
+    return data;
   } catch (error) {
     console.warn("Harbour unavailable", error);
   }

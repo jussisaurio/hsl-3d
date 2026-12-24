@@ -4,7 +4,7 @@ import { meshSphere } from "./mesh-sphere.js";
 // Everything along the water that is not a surveyed quay: bare rock, rubble
 // banks, plain walls, breakwaters, the fortress, sea marks and yard cranes.
 // shore.json holds mapped lines. Heights and stone shapes are illustrative.
-export const paint = { rock: 200, red: 240, green: 241, yellow: 242, black: 243, flash: 244, steel: 245, warning: 246, rust: 247, white: 248 };
+export const paint = { rock: 200, red: 240, green: 241, yellow: 242, black: 243, flash: 244, steel: 245, warning: 246, rust: 247, white: 248, wall: 249, coping: 250 };
 const cellSize = 960;
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -319,9 +319,9 @@ function embank(cell, line, heightAt) {
   for (let i = 1; i < fine.length; i++) {
     const m = cell(...fine[i - 1]).stone, d = Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]);
     const [a, b] = [i - 1, i], h = top(a), g = top(b);
-    m.quad(up(at(a, 1.2), -0.2), up(at(b, 1.2), -0.2), up(at(b, 1.2), g), up(at(a, 1.2), h), 0, l, l + d, h + 0.2);
-    m.quad(up(at(a, 1.2), h), up(at(b, 1.2), g), up(at(b, 0.3), g), up(at(a, 0.3), h), 1, l, l + d);
-    m.quad(up(at(a, 0.3), h), up(at(b, 0.3), g), up(at(b, -0.5), heightAt(...at(b, -0.5)) - 0.05), up(at(a, -0.5), heightAt(...at(a, -0.5)) - 0.05), 1, l, l + d);
+    m.quad(up(at(a, 1.2), -0.2), up(at(b, 1.2), -0.2), up(at(b, 1.2), g), up(at(a, 1.2), h), paint.wall, l, l + d, h + 0.2);
+    m.quad(up(at(a, 1.2), h), up(at(b, 1.2), g), up(at(b, 0.3), g), up(at(a, 0.3), h), paint.coping, l, l + d);
+    m.quad(up(at(a, 0.3), h), up(at(b, 0.3), g), up(at(b, -0.5), heightAt(...at(b, -0.5)) - 0.05), up(at(a, -0.5), heightAt(...at(a, -0.5)) - 0.05), paint.coping, l, l + d);
     l += d;
   }
 }
@@ -345,10 +345,10 @@ function rampart(cell, line, heightAt) {
     const m = cell(...fine[i - 1]).stone, d = Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]);
     const [a, b] = [i - 1, i], low = [span[a][0] - 0.4, span[b][0] - 0.4], high = [crest[a], crest[b]];
     for (const s of [1, -1])
-      m.quad(up(at(a, s * 0.95), low[0]), up(at(b, s * 0.95), low[1]), up(at(b, s * 0.6), high[1]), up(at(a, s * 0.6), high[0]), 0, l, l + d, high[0] - low[0]);
-    m.quad(up(at(a, 0.6), high[0]), up(at(b, 0.6), high[1]), up(at(b, -0.6), high[1]), up(at(a, -0.6), high[0]), 1, l, l + d);
+      m.quad(up(at(a, s * 0.95), low[0]), up(at(b, s * 0.95), low[1]), up(at(b, s * 0.6), high[1]), up(at(a, s * 0.6), high[0]), paint.wall, l, l + d, high[0] - low[0]);
+    m.quad(up(at(a, 0.6), high[0]), up(at(b, 0.6), high[1]), up(at(b, -0.6), high[1]), up(at(a, -0.6), high[0]), paint.coping, l, l + d);
     for (const [j, end] of [[a, i === 1], [b, i === fine.length - 1]])
-      if (end) m.quad(up(at(j, 0.95), low[j - a]), up(at(j, -0.95), low[j - a]), up(at(j, -0.6), high[j - a]), up(at(j, 0.6), high[j - a]), 0, 0, 1.9, high[j - a] - low[j - a]);
+      if (end) m.quad(up(at(j, 0.95), low[j - a]), up(at(j, -0.95), low[j - a]), up(at(j, -0.6), high[j - a]), up(at(j, 0.6), high[j - a]), paint.wall, 0, 1.9, high[j - a] - low[j - a]);
     l += d;
   }
 }
@@ -359,7 +359,7 @@ function seaMark(cell, [x, z, code, fixed, lit]) {
   const { red, green, yellow, black } = paint;
   const bands = [[red], [green], [yellow, black], [black, yellow, black], [black, yellow], [yellow, black, yellow], [yellow]][code] ?? [red];
   const r = fixed ? 0.2 : 0.24, tall = fixed ? 4.6 : 3.1, base = fixed ? -0.6 : -0.5;
-  if (fixed) m.post(p, 0, [[1.5, -0.6], [1.2, 0.85, 1], [0, 0.95, 1]]);
+  if (fixed) m.post(p, 0, [[1.5, -0.6], [1.2, 0.85, paint.coping], [0, 0.95, paint.coping]]);
   const rows = [[r, base]];
   bands.forEach((k, i) => {
     const top = base + ((tall - base) * (i + 1)) / bands.length;
@@ -403,7 +403,7 @@ function crane(m, [x, z], yard, heightAt) {
   const slew = track + 0.5 + 2.2 * hash(Math.round(x), Math.round(z)), co = Math.cos(slew), si = Math.sin(slew);
   const on = (i, h, j) => [x + i * co - j * si, y + h, z + i * si + j * co];
   m.box(on(-1.6, 13.8, 0), 7, 3.6, 3.8, slew, white);
-  m.box(on(2.8, 13.8, 1.1), 1.8, 2.6, 1.5, slew, 1);
+  m.box(on(2.8, 13.8, 1.1), 1.8, 2.6, 1.5, slew, paint.black);
   m.box(on(-6, 13.6, 0), 2.4, 2.6, 3.4, slew, rust);
   const tip = on(23, 33, 0), root = 15.2, top = on(-1.5, 24, 0);
   for (const j of [-1, 1]) {
@@ -416,9 +416,9 @@ function crane(m, [x, z], yard, heightAt) {
       m.beam(e(p, 0, 1.3), e(q, 1.9, 1.1), 0.07, steel);
     }
   }
-  m.beam(top, tip, 0.05, 4);
-  m.beam(top, on(-6.4, 16.2, 0), 0.08, 4);
-  m.beam(tip, on(23, 9, 0), 0.05, 4);
-  m.box(on(23, 8, 0), 0.7, 1.1, 0.7, slew, 5);
+  m.beam(top, tip, 0.05, paint.black);
+  m.beam(top, on(-6.4, 16.2, 0), 0.08, paint.black);
+  m.beam(tip, on(23, 9, 0), 0.05, paint.black);
+  m.box(on(23, 8, 0), 0.7, 1.1, 0.7, slew, paint.yellow);
   m.box(tip, 0.5, 0.5, 0.5, slew, warning);
 }

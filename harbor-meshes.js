@@ -6,7 +6,7 @@ const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const up = (a, h) => [a[0], h, a[1]];
 
-// Count only topology. Repeated post segments have eight sides, and each
+// Count only topology. Repeated post segments have eight sides or four, and each
 // one uses unit UVs regardless of its world position or ground height.
 class Layout {
   vertices = 0;
@@ -23,11 +23,11 @@ class Layout {
     this.corners += 6;
     if (!Object.is(u, 0) || v !== 1 || h !== 1) this.unit = false;
   }
-  post(p, y, profile) {
+  post(p, y, profile, step = 1) {
     for (let j = 1; j < profile.length; j++) {
       const cap = profile[j][0] === 0;
-      this.vertices += cap ? 24 : 32;
-      this.corners += cap ? 24 : 48;
+      this.vertices += (cap ? 24 : 32) / step;
+      this.corners += (cap ? 24 : 48) / step;
     }
   }
 }
@@ -85,17 +85,18 @@ export class Batch {
     this.put(d, u, h, k);
   }
   // A lathed profile merges the dark iron barrel and its contrasting lip.
-  post([x, z], y, profile) {
+  // Square timbers skip every other side.
+  post([x, z], y, profile, step = 1) {
     const [a, b, c, d] = this.scratch ??= [[], [], [], []];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 8; i += step) {
       for (let j = 1; j < profile.length; j++) {
         const lo = profile[j - 1], hi = profile[j];
         radial(a, x, y, z, directions[i], lo);
-        radial(b, x, y, z, directions[i + 1], lo);
+        radial(b, x, y, z, directions[i + step], lo);
         radial(d, x, y, z, directions[i], hi);
         if (hi[0] === 0) this.triangle(a, b, d, hi[2], capUV);
         else {
-          radial(c, x, y, z, directions[i + 1], hi);
+          radial(c, x, y, z, directions[i + step], hi);
           this.quad(a, b, c, d, hi[2]);
         }
       }
@@ -112,7 +113,7 @@ export class Batch {
 // The drawn shoreline runs up to a metre outside the surveyed one. The wall
 // stands clear of it, so no strip of dry ground shows at its foot.
 const face = 1.3;
-function quay(batch, detail, path, index, landing) {
+function quay(batch, detail, path, index, landing, port) {
   const a = path[index - 1],
     b = path[index];
   const d = length(a, b);
@@ -166,6 +167,7 @@ function quay(batch, detail, path, index, landing) {
       batch.quad(Q, R, up(side(q, -0.95), -0.15), up(side(q, face), -0.15), 0);
     l += d / n;
   }
+  if (port) return berthing(batch, detail, path, a, b, d, side, top);
   for (let s = 7, i = 0; s < d - 3; s += 20, i++) {
     const p = lerp(a, b, s / d),
       h = top(p);
@@ -187,6 +189,40 @@ function quay(batch, detail, path, index, landing) {
     detail.quad(at(-0.05, -1.55, h + 0.12), at(0.05, -1.55, h + 0.12), at(0.05, 0.03, h + 0.03), at(-0.05, 0.03, h + 0.03), 9);
     detail.quad(at(-0.05, 0.03, h + 0.03), at(0.05, 0.03, h + 0.03), at(0.6, 0.09, h - 0.12), at(0.5, 0.09, h - 0.12), 9);
     if (i % 3 === 1) ladder(detail, at, h);
+  }
+}
+
+// Where the big ferries lie: a steel kerb along the edge, twin bollards on
+// their plinths, and panel fenders that stand clear of the wall.
+function berthing(batch, detail, path, a, b, d, side, top) {
+  const at = (s, out, y) => up(side(lerp(a, b, Math.min(1, Math.max(0, s / d))), face + out), y);
+  const box = (into, s, wide, near, far, low, high, k, cap = k) => {
+    const [l, r] = [s - wide / 2, s + wide / 2];
+    into.quad(at(l, far, low), at(r, far, low), at(r, far, high), at(l, far, high), k, 0, wide, high - low);
+    into.quad(at(l, far, high), at(r, far, high), at(r, near, high), at(l, near, high), cap, 0, wide, far - near);
+    into.quad(at(l, near, low), at(l, far, low), at(l, far, high), at(l, near, high), k);
+    into.quad(at(r, far, low), at(r, near, low), at(r, near, high), at(r, far, high), k);
+  };
+  const n = Math.ceil(d / 12);
+  for (let i = 0; i < n; i++) {
+    const [s, e] = [(d * i) / n, (d * (i + 1)) / n - 0.35], h = top(lerp(a, b, s / d)), g = top(lerp(a, b, e / d));
+    batch.quad(at(s, -0.2, h), at(e, -0.2, g), at(e, -0.2, g + 0.26), at(s, -0.2, h + 0.26), 5, s, e);
+    batch.quad(at(s, -0.2, h + 0.26), at(e, -0.2, g + 0.26), at(e, -0.52, g + 0.26), at(s, -0.52, h + 0.26), 5, s, e);
+    batch.quad(at(s, -0.52, h + 0.26), at(e, -0.52, g + 0.26), at(e, -0.52, g), at(s, -0.52, h), 5, s, e);
+  }
+  for (let s = 8, i = 0; s < d - 5; s += 16, i++) {
+    const h = top(lerp(a, b, s / d));
+    // Rubber cones behind a dark facing panel with a pale rubbing strip.
+    box(batch, s, 2.6, 0, 0.75, -0.25, h - 0.1, 4);
+    box(detail, s - 0.7, 0.5, 0.75, 0.84, -0.1, h - 0.25, 1);
+    box(detail, s + 0.7, 0.5, 0.75, 0.84, -0.1, h - 0.25, 1);
+    if (i % 2) ladder(detail, (u, out, y) => at(s + 3 + u, out, y), h);
+    const where = side(lerp(a, b, (s + 5) / d), face - 1.6);
+    box(batch, s + 5, 2.4, -2.4, -0.9, h, h + 0.22, 1);
+    for (const u of [-0.6, 0.6])
+      detail.post([where[0] + ((b[0] - a[0]) * u) / d, where[1] + ((b[1] - a[1]) * u) / d], h + 0.2, [
+        [0.3, 0], [0.21, 0.08, 4], [0.2, 0.55, 4], [0.36, 0.6, 5], [0.36, 0.72, 5], [0, 0.76, 5],
+      ]);
   }
 }
 
@@ -264,10 +300,10 @@ function deck(batch, detail, points, stone, level, apron = false) {
     for (let i = 3; i < d - 1; i += 12) {
       const p = lerp(a, b, i / d);
       detail.post(p, 0, [
-        [0.12, -0.1],
-        [0.12, y(a) + ((y(b) - y(a)) * i) / d + 0.24, 3],
+        [0.15, -0.1],
+        [0.15, y(a) + ((y(b) - y(a)) * i) / d + 0.24, 3],
         [0, y(a) + ((y(b) - y(a)) * i) / d + 0.24, 7],
-      ]);
+      ], 2);
     }
   }
 }
@@ -288,17 +324,17 @@ function lifering(batch, p) {
     v[1] = y + 1.23 + offset[1];
     v[2] = p[1] + 0.125 + offset[2];
   }
-  for (let i = 0; i < 20; i++)
-    for (let j = 0; j < 6; j++) {
-      const k = 7 * i + j;
-      batch.quad(vertices[k], vertices[k + 7], vertices[k + 8], vertices[k + 1],
-        i % 5 === 0 ? 7 : 6);
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 4; j++) {
+      const k = 5 * i + j;
+      batch.quad(vertices[k], vertices[k + 5], vertices[k + 6], vertices[k + 1],
+        i % 4 === 0 ? 7 : 6);
     }
 }
 
-const ringOffsets = Array.from({ length: 21 * 7 }, (_, k) => {
-  const a = (Math.floor(k / 7) * Math.PI) / 10;
-  const b = ((k % 7) * Math.PI) / 3;
+const ringOffsets = Array.from({ length: 17 * 5 }, (_, k) => {
+  const a = (Math.floor(k / 5) * Math.PI) / 8;
+  const b = ((k % 5) * Math.PI) / 2;
   const r = 0.31 + 0.061 * Math.cos(b);
   return [r * Math.cos(a), r * Math.sin(a), 0.061 * Math.sin(b)];
 });
@@ -319,6 +355,8 @@ function rail(path, i, offset) {
   return [b[0] + (u[0] + v[0]) * m, b[1] + (u[1] + v[1]) * m];
 }
 
+// Ways of the ferry quays: Katajanokka, Olympia and West Terminal 2.
+const berthed = new Set([123367030, 499729192, 499729196, 653692302, 1136150350]);
 function* populate(data, heightAt, cells, create) {
   function cell([x, z]) {
     const key = Math.floor(x / 960) + ":" + Math.floor(z / 960);
@@ -347,6 +385,7 @@ function* populate(data, heightAt, cells, create) {
   // The elevation grid averages water into both Suomenlinna ferry platforms.
   // Level the pavement slightly below the coping and keep the ramp sloped.
   const quayStart = data.walls.find(([id]) => id === 117426265)?.[1][0];
+  const terminals = new Set(data.walls.filter(([id]) => berthed.has(id)).flatMap(([, path]) => path.map((p) => p.join())));
   for (const path of chains) {
     const landing = path[0] === quayStart;
     if (landing) {
@@ -361,7 +400,7 @@ function* populate(data, heightAt, cells, create) {
       );
     }
     for (let i = 1; i < path.length; i++) {
-      quay(...cell(path[i]), path, i, landing);
+      quay(...cell(path[i]), path, i, landing, terminals.has(path[i - 1].join()) && terminals.has(path[i].join()));
       yield;
     }
   }

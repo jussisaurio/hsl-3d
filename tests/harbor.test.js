@@ -42,7 +42,7 @@ for (const part of parts) {
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
-assert.equal(hash.digest("hex"), "d00c9c31b40f1bd55343f571e0dfe72c7a7bd3de721ef12f573360cd8124b851");
+assert.equal(hash.digest("hex"), "4a19b77e48f16dbc03d9c8a12e665c5c340810091adf4e0b5bd1eb3c1f94cc97");
 // If module workers are unavailable the same mesh builder yields to frames.
 const fallback = new T.Scene();
 const Worker = globalThis.Worker;
@@ -50,7 +50,7 @@ const raf = globalThis.requestAnimationFrame;
 try {
   globalThis.Worker = undefined;
   globalThis.requestAnimationFrame = (fn) => setImmediate(fn);
-  globalThis.fetch = async () => new Response(bytes);
+  globalThis.fetch = async (path) => new Response(path === "/harbor.json" ? bytes : await readFile("public" + path));
   await harbor(fallback);
 } finally {
   globalThis.fetch = original;
@@ -58,8 +58,9 @@ try {
   globalThis.requestAnimationFrame = raf;
 }
 assert.equal(performance.getEntriesByName("hsl-harbor").at(-1).detail, "fallback");
-assert.equal(fallback.children.length, parts.length);
-fallback.children.forEach((lod, i) => {
+// The shorelines and the boats at the piers follow the quays.
+assert(fallback.children.length > parts.length + 100);
+fallback.children.slice(0, parts.length).forEach((lod, i) => {
   const g = lod.children[0].geometry;
   assert.deepEqual(g.attributes.position.array, parts[i].xyz);
   assert.deepEqual(g.attributes.uv.array, parts[i].uv);

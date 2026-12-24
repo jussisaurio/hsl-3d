@@ -1300,7 +1300,7 @@ function frame(now, elapsed, targetRate, rate) {
   else {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
-    updateGulls(camera, now * 0.001);
+    updateGulls(camera, now * 0.001, inRange);
     updateChristmas(camera, skyClock.time, renderer);
     // @ride reflection
     updateReflection(

@@ -25,6 +25,11 @@ const fix = {
 const project = (lat, lon) => [lon, -lat];
 test("large ferry, cargo, tanker, tug, launch, sailing and utility profiles have bounded LOD geometry", () => {
   for (const kind of [
+    "ropax",
+    "coaster",
+    "boat",
+    "pilot",
+    "fast",
     "liner",
     "cargo",
     "tanker",
@@ -73,7 +78,11 @@ test("large ferry, cargo, tanker, tug, launch, sailing and utility profiles have
   }
 });
 test("reject missing dimensions, unreliable orientation, and duplicate ferries", () => {
-  assert.equal(shipClass(meta), "liner");
+  assert.equal(shipClass(meta), "ropax");
+  for (const [type, length, width, kind] of [
+    [60, 294, 32, "liner"], [60, 30, 8, "boat"], [70, 160, 25, "cargo"], [70, 89, 13, "coaster"], [80, 140, 22, "tanker"],
+    [40, 42, 11, "fast"], [50, 15, 5, "pilot"], [52, 28, 10, "tug"], [36, 14, 4, "sail"], [37, 12, 4, "launch"], [90, 98, 24, "utility"],
+  ]) assert.equal(shipClass({ ...meta, name: "", type, length, width }), kind);
   assert.equal(shipClass(meta, 230985490), undefined);
   assert.equal(shipClass({ ...meta, width: null }), undefined);
   for (const name of [
