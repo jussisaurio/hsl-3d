@@ -68,13 +68,16 @@ function harborViews(w, h) {
     place(
       "waterline",
       "South Harbour · Waterline",
-      745,
-      927,
+      w < h ? 790 : 745,
+      w < h ? 867 : 927,
       256,
-      1.074,
+      w < h ? 0.78 : 1.074,
       0.036,
       10,
     ),
+    // The brightest curtain hangs to the right, where an upright screen looks.
+    w < h ? place("northward", "South Harbour · Looking north", 890, 763, 230, -0.4, 0.01, 18)
+      : place("northward", "South Harbour · Looking north", 800, 745, 230, 0, 0.025, 15),
     place("windows", "Eteläranta 10 · Windows", 743, 1003, 19, 1.08, 0.54, 14),
     place(
       "quay",
@@ -90,6 +93,7 @@ function harborViews(w, h) {
 }
 function districtViews(w, h) {
   return [
+    place("senaatintori", "Senaatintori", 730, 480, 100, -0.18, 0.04, 7),
     place(
       "kasarmitori",
       "Kaartinkaupunki · Kasarmitori",

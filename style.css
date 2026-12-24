@@ -1448,10 +1448,9 @@ body.chasing #info.ride-pocket #ride-leave {
   @container (max-width: 659px) and (max-height: 500px) {
     body.chasing #viewport #info:has(#ride-stops) { max-height: calc(100cqh - 178px) }
   }
-  /* The expanded Walk dashboard shares the right edge with the map tools.
-     Leave the folded portrait centred. */
+  /* The Walk dashboard shares the right edge with the map tools. */
   @container (max-width: 460px) and (min-height: 641px) {
-    #viewport #walk-hud:has(canvas[width="260"]) {
+    #viewport #walk-hud {
       left: calc(50% - 26px) !important;
       max-width: min(332px, 100cqw - 84px);
     }

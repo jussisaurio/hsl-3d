@@ -3,10 +3,14 @@ import { guideStep } from "./application/travel.js";
 import { streetOffer, matchesStreetOffer } from "./domain/street-boarding.js";
 import { supportsRide } from "./domain/fleet-assets.js";
 import { arrivalMetres } from "./domain/footpath.js";
-// Original low-resolution commuter portrait. Only loaded on foot.
+import { Coffee, createElement } from "lucide";
+// Original low-resolution commuter portrait. A secret: Walk opens with a free
+// view, and pressing Walk again brings the dashboard out. Whoever strolls for
+// a while gets a coffee cup on the button as a hint. Leaving Walk forgets it.
 const hud = document.createElement("button");
 hud.id = "walk-hud";
-hud.title = "Fold or expand the walking dashboard";
+hud.title = "Back to the view";
+hud.hidden = true;
 hud.style.cssText =
   "position:absolute;height:auto;z-index:2;background:#171420;bottom:110px;left:50%;transform:translateX(-50%);padding:0;box-shadow:0 8px 30px #02060f59;border-radius:8px;overflow:hidden";
 const canvas = document.createElement("canvas");
@@ -17,8 +21,7 @@ hud.append(canvas);
 const ctx = canvas.getContext("2d");
 const dark = "#171420",
   light = "#f4e3ba";
-let folded = matchMedia("(pointer: coarse)").matches,
-  sisu = false,
+let sisu = false,
   pass = false,
   active = false;
 let last,
@@ -174,58 +177,77 @@ function face(x, blink) {
   }
 }
 function draw(blink) {
-  const small = folded && !message;
-  const w = small ? 40 : 260;
-  if (canvas.width !== w) {
-    canvas.width = w;
-    hud.style.width = small
-      ? "54px"
-      : // Beside the camera rail, unless a phone is too narrow for that.
-        "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh, max(100vw - 128px, 331px))";
+  if (canvas.width !== 260) {
+    canvas.width = 260;
+    // Beside the camera rail, unless a phone is too narrow for that.
+    hud.style.width = "min(780px, 85vw, 91vh, max(100vw - 128px, 331px))";
   }
-  if (!small) {
-    panel(0, 55);
-    panel(55, 55);
-    panel(150, 55);
-    panel(205, 55);
-    number(27, "6X");
-    label(27, "KAHVI");
-    if (sisu) label(82, "INF", 18, "#ffe065");
-    else number(82, "100%");
-    label(82, "SISU");
-    number(177, "90°", true);
-    label(177, "SAUNA");
-    if (pass) {
-      number(232, "365", true);
-      label(232, "HSL*");
-    } else {
-      number(232, String(speed));
-      label(232, "KM/H");
-    }
-    if (message) {
-      box(2, 2, 106, 36, dark);
-      box(152, 2, 106, 36, dark);
-      label(55, message, 17, "#ffda56");
-      label(
-        55,
-        message === "HSL 365"
-          ? "ABCD"
-          : message === "PASS RETURNED"
-            ? "KIITOS"
-            : "SISU",
-        29,
-      );
-      label(205, message === "HSL 365" ? "GAME ONLY" : "PERKELE", 17);
-      label(205, message === "HSL 365" ? "NOT A TICKET" : "", 29);
-    }
+  panel(0, 55);
+  panel(55, 55);
+  panel(150, 55);
+  panel(205, 55);
+  number(27, "6X");
+  label(27, "KAHVI");
+  if (sisu) label(82, "INF", 18, "#ffe065");
+  else number(82, "100%");
+  label(82, "SISU");
+  number(177, "90°", true);
+  label(177, "SAUNA");
+  if (pass) {
+    number(232, "365", true);
+    label(232, "HSL*");
+  } else {
+    number(232, String(speed));
+    label(232, "KM/H");
   }
-  face(small ? 0 : 110, blink);
+  if (message) {
+    box(2, 2, 106, 36, dark);
+    box(152, 2, 106, 36, dark);
+    label(55, message, 17, "#ffda56");
+    label(
+      55,
+      message === "HSL 365"
+        ? "ABCD"
+        : message === "PASS RETURNED"
+          ? "KIITOS"
+          : "SISU",
+      29,
+    );
+    label(205, message === "HSL 365" ? "GAME ONLY" : "PERKELE", 17);
+    label(205, message === "HSL 365" ? "NOT A TICKET" : "", 29);
+  }
+  face(110, blink);
 }
-hud.onclick = () => {
-  folded = !folded;
+function show(on) {
+  offerCoffee(false);
+  hud.hidden = !on;
+  hud.style.display = on ? "flex" : "none";
   message = "";
   dirty = true;
+}
+export function toggleDashboard() {
+  if (active) show(hud.hidden);
+}
+hud.onclick = () => {
+  show(false);
+  walkButton?.focus({ preventScroll: true });
 };
+// The hint comes once in a walk, after this many metres.
+const stroll = 250;
+let walked = 0, walkButton, cup, plainTitle;
+function offerCoffee(on) {
+  if (!!cup === on || !walkButton) return;
+  if (on) {
+    plainTitle = walkButton.title;
+    walkButton.title = "Coffee break?";
+    cup = createElement(Coffee, { width: 15, height: 15, style: "margin-left:6px;color:var(--accent)" });
+    walkButton.append(cup);
+  } else {
+    walkButton.title = plainTitle;
+    cup.remove();
+    cup = undefined;
+  }
+}
 const walkCodes = new Map([
   ["iddqd", () => {
     sisu = !sisu;
@@ -245,6 +267,7 @@ export function enterCode(key) {
   expiry = now + 1800;
   const run = walkCodes.get(next);
   if (run) {
+    show(true);
     message = run();
     until = now + 3000;
     dirty = true;
@@ -416,6 +439,8 @@ let world,
   walkYaw;
 export function mountWalkHud(viewport, { scene, ground, roof }) {
   viewport.append(prompt, sign, hud);
+  walkButton = viewport.querySelector("#mode-walk");
+  walked = 0;
   world = { scene, ground, roof };
   return close;
 }
@@ -743,9 +768,9 @@ function close() {
   target = current = null;
   clearOptions();
   active = false;
-  hud.hidden = true;
-  hud.style.display = "none";
-  code = message = "";
+  show(false);
+  walkButton = undefined;
+  code = "";
   trails?.close();
   trails = world = faceGuide = undefined;
   prompt.remove();
@@ -830,20 +855,16 @@ export function update(
   }
   if (!active) {
     active = dirty = true;
-    hud.hidden = false;
-    hud.style.display = "flex";
     prevX = x;
     prevZ = z;
     angle = yaw;
     last = now;
     gaze = 0;
   }
-  const kmh = Math.min(
-    18,
-    Math.round(
-      (3600 * Math.hypot(x - prevX, z - prevZ)) / Math.max(1, now - last),
-    ),
-  );
+  const step = Math.hypot(x - prevX, z - prevZ);
+  // A jump to another place is no walk.
+  if (step < 2 && walked < stroll && (walked += step) >= stroll && hud.hidden) offerCoffee(true);
+  const kmh = Math.min(18, Math.round((3600 * step) / Math.max(1, now - last)));
   const blink = !reduced.matches && now % 4900 < 135;
   const look = reduced.matches
     ? 0
@@ -857,7 +878,7 @@ export function update(
     message = "";
     dirty = true;
   }
-  if (dirty || kmh !== speed || look !== gaze || blink !== closed) {
+  if (!hud.hidden && (dirty || kmh !== speed || look !== gaze || blink !== closed)) {
     speed = kmh;
     gaze = look;
     closed = blink;
@@ -868,7 +889,7 @@ export function update(
           (sisu ? "infinite" : "100 percent") +
           " sisu. " +
           (pass ? "Fictional annual HSL pass. Not a ticket. " : "") +
-          (folded ? "Expand" : "Fold"),
+          "Back to the view",
       );
     draw(blink);
     dirty = false;
