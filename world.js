@@ -16,6 +16,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { showLight, showMoment } from "./crowd-hours.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -54,18 +55,16 @@ import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
 import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
-import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
-import { walkers } from "./street-population.js";
-import { prepareWalkers } from "./simulation/foot-traffic.js";
+import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
-import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
+import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
 import { heightAt, surfaceAt, terrainReady, useDecks } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -446,7 +445,7 @@ function groundMaterial(key, market, tex, sun) {
  bool rained=roadFilm>0.&&water<.01;
  if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
- if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss);
  #endif
  #ifndef AERIAL_ATLAS
  c=mix(lampSpill(c),c,water);
@@ -514,7 +513,7 @@ function assembleTile(entry, data, tex) {
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
-    mountRoofs(entry);
+    fittings?.mountRoofs(entry);
     if (data.landmarks) {
       if (tracks && !entry.concourse) concourse(entry, tracks, data.station, data.extras);
     }
@@ -587,6 +586,25 @@ const { active, publish, evict } = createTileResidency({
   signalTile: trafficSignals.register,
 });
 let scene;
+// Equipment on the roofs starts to show on the way down from the opening
+// view. Its code follows the first tile, and the camera waits for it. Tiles
+// that already stand get theirs one by one.
+let fittings, fitting;
+function fitRoofs() {
+  fitting ??= import("./roofs.js").then((roofs) => warmup.follow(async () => {
+    bringLattice(roofs.kaivokatu);
+    fittings = roofs;
+    for (const entry of [...active.values()]) {
+      await uploadSlot();
+      if (active.get(entry.key) !== entry || !entry.city) continue;
+      mountLandmarks(entry);
+      roofs.mountRoofs(entry);
+    }
+  })).catch((error) => {
+    console.warn("Roof equipment unavailable", error);
+    setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
+  });
+}
 const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
@@ -790,7 +808,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
 function disposeTile(entry, packet) {
   drainTile(entry.x, entry.y, entry.wet);
   nightGround.release(entry);
-  disposeRoofs(entry);
+  fittings?.disposeRoofs(entry);
   disposeMunicipal(entry);
   entry.retired = true;
   showCover(entry, false);
@@ -897,6 +915,7 @@ async function stageTile(entry, data, renderer, camera) {
       invalidateReflection();
     }
     retireOpening(entry.key);
+    fitRoofs();
     if (entry.key === stationTile)
       performance.mark("hsl-station", { detail: data.parts.length });
   } finally {
@@ -1067,7 +1086,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     }
     s.updateGrove?.(camera);
     s.updateLawn(camera);
-    trimRoofs(s, camera);
+    fittings?.trimRoofs(s, camera);
     // Continue streaming base tiles through intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
@@ -1117,6 +1136,7 @@ function relight() {
 export function setDaylight(day, ms) {
   setFixedLight(day, ms);
   followRooms(Date.now(), day ? 13 : 19);
+  showLight(day);
   relight();
 }
 export function crossCity(day) {
@@ -1131,6 +1151,7 @@ export function crossCity(day) {
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
   followRooms(ms);
+  showMoment(ms);
   if (changed) relight();
   return changed;
 }

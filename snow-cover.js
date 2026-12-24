@@ -76,9 +76,9 @@ vec3 snowTone(vec3 below,float sun){
  // is about to add, or dusk turns it electric.
  if(daylight)return mix(vec3(.69,.785,.93),vec3(1.02,1.05,1.12),sun)*mix(vec3(1.),dot(skyLight,vec3(.3333))/skyLight,.55);
  // White ground under a lit city sky. Whatever warm light the paving shows,
- // snow returns several times over.
+ // snow returns several times over, but never so much that its form is lost.
  float glow=max(0.,dot(below,vec3(.55,.40,.05))-.075);
- return vec3(.340,.355,.445)+vec3(.060,.032,.016)*weatherAir.x+glow/(.30+glow)*vec3(.58,.375,.09);
+ return vec3(.215,.230,.305)+vec3(.045,.024,.012)*weatherAir.x+glow/(.30+glow)*vec3(.40,.27,.085);
 }
 vec3 snowLit(vec3 c,vec3 p,vec3 eye,float sun,float clean){
  vec3 s=snowTone(c,sun);
@@ -86,9 +86,11 @@ vec3 snowLit(vec3 c,vec3 p,vec3 eye,float sun,float clean){
  if(daylight)return s+glint*sun*vec3(.95,.90,.80);
  // Within the lamp field the pools have their full shape.
  // Compress the strength, not the channels, so the pools stay amber.
+ // The surface below knows part of the same light: take the stronger.
  float lamp=snowLamp(p);
  lamp/=.85+lamp;
- return s+lamp*vec3(1.15,.76,.20)+glint*(vec3(.16,.17,.22)+lamp*vec3(4.2,3.4,2.4));
+ s=max(s,vec3(.215,.230,.305)+lamp*vec3(.78,.53,.17));
+ return s+glint*(vec3(.16,.17,.22)+lamp*vec3(4.2,3.4,2.4));
 }
 // Upward faces of anything standing outdoors.
 vec3 snowOn(vec3 c,vec3 n,vec3 eye){
@@ -148,7 +150,7 @@ vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slo
  // Wind lays soft drifts across its path.
  vec3 wide=mid>0.?snowDrift(mat2(.82,.57,-.57,.82)*p.xz*vec2(.085,.21)):vec3(.5,0.,0.);
  vec3 fine=near>0.?snowDrift(p.xz*3.1):vec3(.5,0.,0.);
- slope+=mid*.13*(wide.yz*mat2(.82,.57,-.57,.82))*deep+near*(.10+.24*worn)*fine.yz;
+ slope+=mid*.13*(wide.yz*mat2(.82,.57,-.57,.82))*deep+near*(foot>0.?.10+.24*worn:.10*deep)*fine.yz;
  float dent=0.;
  if(foot>.01&&range<60.){
    vec3 steps=snowSteps(way,foot,length(fwidth(way)));
@@ -157,7 +159,7 @@ vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slo
  }
  vec3 s=snowLit(c,p,eye,1.,deep*(1.-dirt)*(1.-dent));
  vec2 key=daylight?sunVector.xz:vec2(.5,.3);
- s*=clamp(1.+dot(slope,key)*(daylight?.2+.7*min(1.,sunLight.r):.4),.55,1.22);
+ s*=clamp(1.+dot(slope,key)*(daylight?.2+.7*min(1.,sunLight.r):.85),.55,1.22);
  s*=1.-dent*vec3(.23,.20,.15);
  // Grit, sand and salt turn trampled snow grey, then brown.
  s*=mix(vec3(1.),vec3(.60,.575,.55),clamp(dirt+.10*(1.-wide.x)*worn,0.,1.));
@@ -213,25 +215,37 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
  float foot=0.;
  float deep,worn,dirt;
  vec2 slope=vec2(0.);
- if(kind==${strip.road}.){
+ if(kind==${strip.road}.||kind==${strip.junction}.){
    // Main streets are salted down to wet asphalt in the tracks. Side
    // streets keep a packed, sanded crust.
    float quiet=1.-smoothstep(3.2,5.4,halfWidth);
-   float wander=.13*sin(st.y*.21)+.08*sin(st.y*.57+x);
-   float lane=abs(x-halfWidth*.5+wander);
-   float track=1.-smoothstep(.13,.46,abs(lane-.78)+wear*.14);
-   float ridge=smoothstep(.30,.46,abs(lane-.78))*(1.-smoothstep(.46,.80,abs(lane-.78)));
-   float gutter=1.-smoothstep(.25,1.25,edge+wear*.6);
-   float crust=clamp(mix(.44,.80,quiet)+.9*patches+.5*wear,0.,1.);
-   worn=max(crust*(1.-track*mix(1.,.62,quiet)),.86*gutter);
-   worn=max(worn,.62*ridge*(.6+wear));
-   deep=.55*gutter;
-   dirt=mix(.74,.46,quiet)-.30*gutter+.3*wear+.12*track;
+   float wander=.12*sin(st.y*.13)+.04*sin(st.y*.41+x);
+   // Wheels draw everything out along the street: strands of some metres,
+   // and close up the frayed rim of each track.
+   vec3 drag=far<1.?snowDrift(vec2(st.x*1.7,st.y*.11)+7.):vec3(.5,0.,0.);
+   vec3 fray=near>0.?snowDrift(vec2(st.x*7.,st.y*.8)):vec3(.5,0.,0.);
+   float strand=(drag.x-.5)*(1.-far),torn=(fray.x-.5)*near;
+   // Two wheels to a lane, and one lane where only one car fits.
+   float wide=halfWidth/max(1.,floor(halfWidth/3.3+.4)),across=halfWidth<2.7?st.x+wander:mod(x,wide)-wide*.5+wander;
+   float lane=abs(across),off=lane-.78,t=abs(off)+.09*strand+.10*torn;
+   float track=1.-smoothstep(.15,.34,t);
+   float ridge=smoothstep(.22,.36,t)*(1.-smoothstep(.40,.74,t));
+   // Across a junction nobody has a kerb to push slush against.
+   float gutter=kind==${strip.road}.?1.-smoothstep(.35,1.15,edge+.5*strand+.35*torn):0.;
+   float crust=clamp(mix(.40,.86,quiet)+.55*strand+.25*torn,0.,1.);
+   worn=crust*(1.-track*mix(.92,.55,quiet));
+   worn=max(worn,(.66+.5*torn)*ridge);
+   // Slush lies at the kerb, brown at its foot.
+   worn=max(worn,.90*gutter);
+   deep=.35*gutter;
+   dirt=mix(.70,.42,quiet)-.16*gutter-.12*ridge+.12*track-.3*strand;
    // Tyre treads press ribs into whatever stays in the tracks.
    float rib=sin(st.y*52.+sign(lane-.78)*abs(fract((lane-.6)*9.)-.5)*9.);
    worn*=1.+.30*near*track*rib;
    c*=mix(1.,.70,track*cover);
-   slope=vec2(0.);
+   // The rim of a track and the slush have a lit and a shaded side.
+   float rim=smoothstep(.10,.24,t)*(1.-smoothstep(.30,.50,t))*sign(off)*sign(across)*(halfWidth<2.7?1.:sign(st.x));
+   slope=near*vec2(dir.y,-dir.x)*(-.55*rim-.10*fray.y*(.4+gutter));
    worn*=mix(1.,.72,far);
  }else if(kind==${strip.pavement}.){
    float in_=x-halfWidth;

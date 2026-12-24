@@ -240,7 +240,8 @@ void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
    s.h=mix(s.h,deep,on);s.tilt=mix(s.tilt,bevel,on);s.trim=mix(s.trim,trim,on);
  }
  #ifdef SNOW
- // A cushion stands on each ledge and drapes over its lip.
+ // A cushion stands on each ledge and drapes over its lip. Snow needs some
+ // width: on the few centimetres of a plinth it showed as a pale ribbon.
  float pile=.055+.035*sin(w.p.x*3.1+w.seed*40.)*sin(w.p.x*1.3);
  s.snow=max(s.snow,smoothstep(.07,.10,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
  #endif

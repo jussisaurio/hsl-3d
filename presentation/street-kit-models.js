@@ -208,6 +208,9 @@ function bollard(m, v, fine) {
 // How far a planter has come, from the season (domain/season.js). Nobody
 // publishes what the city plants, so in winter it holds earth and cut stalks.
 export const growthAt = ([leaves]) => leaves < 0.15 ? 0 : leaves < 0.7 ? 1 : 2;
+// Tables and parasols come out with the leaves and go in with them, or with
+// the first snow that lies.
+export const standsOut = (kind, growth, snowy) => kind !== kit.terrace || (growth > 0 && !snowy);
 function planter(m, look, fine) {
   const v = look & 15, growth = look >> 4;
   const next = random(v + 3);

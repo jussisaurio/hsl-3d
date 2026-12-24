@@ -73,10 +73,8 @@ import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
 import { renderCity, compileCity, linkReady, prepareMotion } from "./optics.js";
-import { sampleCrowd } from "./street-population.js";
-import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
+import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
@@ -179,10 +177,19 @@ const drawRoute = onDemand(async () => {
   return linked(installRoute);
 }, { needed: Boolean, ready: () => wake() });
 streetRegister.load();
-installStops(terrainLayer);
-const installWalkers = installCrowd(scene);
+// Stops show within 540 m. Their code follows the first picture, or a camera
+// that is on its way down.
+let stops;
+const updateStops = onDemand(async () => {
+  stops = await import("./stops.js");
+  stops.installStops(terrainLayer);
+  return stops.updateStops;
+}, { needed: (x, z, range) => range < 900, ready: () => wake() });
+shaders.opened.then(updateStops.prepare);
 async function receiveCrowd({ near, far }) {
-  const batches = installWalkers(near, far);
+  await shaders.opened;
+  const { installCrowd, paintCrowd } = await peopleReady();
+  const batches = installCrowd(scene)(near, far);
   await paintCrowd();
   warmup.crowd(batches);
 }
@@ -440,7 +447,7 @@ const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
 const warmup = navigationWarmup({
   renderer, scene, camera, compact, atlas, signals: trafficSignals,
-  template: windowTemplate, field: primeStreetField, stops: primeStops,
+  template: windowTemplate, field: primeStreetField, stops: (...view) => stops?.primeStops(...view),
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
   allowed: () => shaders.complete && !document.hidden && !regional && !navigating() &&
@@ -882,7 +889,7 @@ const mapLoop = mountMapLoop({
   idle() { if (!regional) bindTile(renderer, camera, true); },
   pause() {
     warmup.cancel();
-    cancelStopLabels();
+    stops?.cancelStopLabels();
     movement.suspend(true);
     resetCameraInput();
     sprint?.pause();
@@ -1225,7 +1232,7 @@ function frame(now, elapsed, targetRate, rate) {
   const enabled = atlas.update(x, z, yaw, w, h, idleLocal);
   if (enabled !== regional) {
     regional = enabled;
-    if (regional) cancelStopLabels();
+    if (regional) stops?.cancelStopLabels();
     document.body.classList.toggle("regional", regional);
   }
   // Compose above the vehicle panel without moving the tracked ground point.
@@ -1302,7 +1309,7 @@ function frame(now, elapsed, targetRate, rate) {
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
       fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
-      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible, date: skyClock.time,
+      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible: (row) => stops?.benchVisible(row), date: skyClock.time,
       riders: traffic.riders(camera.position),
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });

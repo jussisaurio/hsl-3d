@@ -1,4 +1,5 @@
 import { Vector4 } from "three";
+import { waveTime } from "./sky-uniforms.js";
 
 // Light of the whole city, solved on the GPU from a height map drawn from
 // above. city-light.js fills these; until then every lookup is neutral.
@@ -21,10 +22,13 @@ export const lightField = {
   // West and north edge, height of the lowest level, one over the size. A
   // field that is not solved yet has a zero there.
   cityFrame: { value: new Vector4(0, 0, 0, 0) },
+  // The clock that also moves the trees.
+  leafClock: waveTime,
 };
 export const lightFieldGLSL = `
 uniform sampler2D cityShade,cityGlow;
 uniform vec4 cityFrame;
+uniform float leafClock;
 float cityEdge(vec2 uv){
  vec2 e=abs(uv-.5);
  return cityFrame.w>0.?1.-smoothstep(.42,.495,max(e.x,e.y)):0.;
@@ -42,7 +46,9 @@ float citySun(vec3 p,vec3 n,float outside){
  if(shade.g>.01){
   float off=abs(p.y*shade.g-shade.b)/(shade.a+.5*shade.g);
   // The map has one density for a whole wall. Break it up with the height.
-  float spots=sin(p.y*2.1+2.4*sin(dot(p.xz,vec2(.83,.61))))*sin(p.y*.9-dot(p.xz,vec2(1.13,-1.37)));
+  // The pattern gives way by a hand with the gust that bends the trees.
+  float gust=sin(leafClock*1.25-dot(p.xz,vec2(.047,.031)));
+  float spots=sin(p.y*2.1+.22*gust+2.4*sin(dot(p.xz,vec2(.83,.61))))*sin(p.y*.9-.16*gust-dot(p.xz,vec2(1.13,-1.37)));
   treeSun=exp(-shade.g*inside*(1.+.6*spots)*(1.-smoothstep(.55,1.3,off)));
  }
  return mix(outside,smoothstep(-1.3,-.1,p.y+n.y-shade.r),inside);
