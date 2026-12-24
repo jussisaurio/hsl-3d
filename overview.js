@@ -4,6 +4,7 @@ import { metresPerPixel } from "./domain/projection.js";
 import { overviewSource } from "./domain/map-source.js";
 import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
 import { routeData } from "./route-data.js";
+import { linkAhead } from "./overview-programs.js";
 import { scheduleOverview } from "./overview-schedule.js";
 import { assetURL } from "./asset-url.js";
 import { Map as VectorMap } from "maplibre-gl";
@@ -78,6 +79,7 @@ export async function loadOverview(container, needed, idle) {
         return { url };
       },
     });
+    linkAhead(map);
     const repaint = scheduleOverview(map, needed, idle);
     let lastX, lastZ, scale, bearing, width, height, shown;
     function update(x, z, dist, yaw, w, h, visible) {

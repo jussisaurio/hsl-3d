@@ -15,3 +15,4 @@ Notes:
 - x -1413, z 2869 (West Harbour) stays 5.5 m up: the map too gives its underside as 5 m. What carries it is unknown, nothing is drawn.
 - `node bake-survey-feet.js --list` shows what still hangs. Run the script again after a change to `terrain.bin` or `public/city`.
 - Failed first: corners rounded to centimetres, some of which no longer matched, and feet set before `fitWalls`, which counts the walls to colour them.
+- Running `node bake-survey-feet.js` again drops the entry `9327-4740-1`, a flat roof at 75,-1498 (found by bridges). Since the houses have measured heights the hall below reaches up to it, so it no longer hangs. Pictures of both: the roof lies on the hall either way. The stored entry sinks it into the hall, which also hides its brown patches, so it stays.
