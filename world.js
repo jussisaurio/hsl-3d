@@ -421,7 +421,7 @@ function groundMaterial(key, market, tex, sun) {
    if(!daylight&&skin>.01)c+=wetLamps(eyeVector,bump)*skin;
  }
  c+=lamplight;
- if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss);
  #endif
  #ifndef AERIAL_ATLAS
  c=mix(lampSpill(c),c,water);

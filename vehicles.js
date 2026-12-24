@@ -24,7 +24,8 @@ import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits } from "./portrait.js";
-import { selectCoaches, projectCoach } from "./road-light.js";
+import { selectCoaches, projectCoach, coachShare } from "./road-light.js";
+import { castCoach, clearCasts } from "./coach-shade.js";
 import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
@@ -1005,7 +1006,7 @@ function roadLight(scene) {
   varying vec3 ground;
   void main(){
    float x=abs(offset.x),z=offset.y;
-   float rail=contactProfile.y;
+   float rail=max(0.,contactProfile.y),taken=max(0.,-contactProfile.y);
    float width=contactProfile.x-rail*.26*smoothstep(halfLength-2.,halfLength,abs(z));
    float ao=1.-smoothstep(.0,1.05,length(max(vec2(x-width+.17,abs(z)-halfLength+.25),vec2(0.))));
    float f=-z-halfLength;
@@ -1156,9 +1157,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     obj.rotation.set(0, yaw, 0);
     cast("train", x, y, z, offsets);
   }
-  function cast(mode, x, y, z, offsets) {
+  function cast(mode, x, y, z, offsets, taken = 0) {
     const { width, length } = fleetBodies[mode];
-    effects.geometry.attributes.footprint.setXY(effects.count, width / 2, offsets ? 1 : 0);
+    effects.geometry.attributes.footprint.setXY(effects.count, width / 2, offsets ? 1 : -taken);
     lightTransform.position.set(x, y + 0.12, z);
     lightTransform.rotation.copy(obj.rotation);
     lightTransform.scale.set(12, 1, 24 + length);
@@ -1192,6 +1193,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     let instrumentVehicle = null;
     const lensScale = lens ? verticalSpan(lens.fov) / mapSpan : 1;
     const nearby = selectCoaches(vehicles, selected, x, z, dist, eye);
+    clearCasts();
     effects.count = 0;
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
@@ -1278,9 +1280,13 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       )
         shadeDeck(renderer, mesh.geometry, obj);
       const braking = slowing(v);
-      if (nearby.includes(v))
-        projectCoach(v, yaw, level, slope, bank, coaches[v.mode], braking);
-      else if (d < 850 && profile.surface !== "water" && effects.count < effects.instanceMatrix.count) {
+      if (nearby.includes(v)) {
+        const layout = coaches[v.mode], strength = coachShare(v);
+        projectCoach(v, yaw, level, slope, bank, layout, braking);
+        castCoach({ x: v.x, z: v.z, yaw, level, slope, hinges: v.hinges, layout, strength });
+        // The card takes over what the boxes leave.
+        if (strength < 1) cast(v.mode, v.x, level, v.z, undefined, strength);
+      } else if (d < 850 && profile.surface !== "water" && effects.count < effects.instanceMatrix.count) {
         cast(v.mode, v.x, level, v.z, rail && offsets);
         if (rail) trainEffects = effects.count;
       }

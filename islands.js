@@ -80,7 +80,7 @@ const material = new T.ShaderMaterial({
       vec2 bump=vec2(dirt,graininess)*.086;
       float gloss=.16;
       if(roadFilm>0.)damp(c,eye,bump,gloss,dirt+.36*graininess,0.,exposure,.64);
-      if(coachCount>0)c=roadResponse(c,eye,bump,gloss,exposure);
+      if(coachCount>0)c=roadResponse(c,eye,bump,gloss);
       gl_FragColor=vec4(airlight(eye,c),1.);
     }`,
 });

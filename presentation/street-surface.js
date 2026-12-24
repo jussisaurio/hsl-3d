@@ -446,7 +446,7 @@ export function mountStreetSurface(entry, data, common) {
  }
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
    c+=dryLamps(eyeVector,mineral)*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
- if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss);
  gl_FragColor=atmosphere(lampSpill(c));
  }`,
   });
