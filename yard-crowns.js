@@ -9,7 +9,7 @@ import { tileKeys, tileLayers } from "./building-survey.js";
 import { tileProps } from "./tile-props.js";
 import { tileSize as n } from "./domain/grid.js";
 
-const crownWeights = [2.721, -1.164, -0.104, 1.006, 0.927, 1.402, -1.257, 0.221];
+const crownWeights = [3.179, -1.203, 0.055, 1.184, 0.856, 1.43, -1.493, 0.112];
 const coniferWeights = [-1.034, 9.304, 0.184, 0.452, 1.425, -0.561, -4.15, -1.315];
 const coniferMeans = [0, 1.27, 2.196, 0.41, 0.782, 0.33, 1.651, 2.881];
 const { max, min, floor, sqrt } = Math;
