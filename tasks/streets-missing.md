@@ -1,5 +1,5 @@
 # Streets are always there
-status: review
+status: done
 priority: medium
 area: streets
 branch: r7/hunts
