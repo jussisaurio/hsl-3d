@@ -47,9 +47,11 @@ assert(!modestGPU("Apple M2"));
 for (const compact of [true, false]) {
   for (const hz of [60, 120]) {
     for (const [moving, range, wanted] of [
-      [false, 1400, compact ? 10 : 12],
+      // Vehicles glide past a view that nobody touches.
+      [false, 1400, compact ? 30 : 60],
       [false, 50, compact ? 30 : 60],
-      [false, 390, 30],
+      [false, 390, compact ? 30 : 60],
+      [false, 2600, compact ? 15 : 30],
       [true, 1400, compact ? 60 : hz],
       [false, 5000, 8],
     ]) {
@@ -65,10 +67,11 @@ for (const compact of [true, false]) {
     }
   }
   const limiter = cadence(compact);
-  assert(limiter.ready(0, 10));
+  assert(limiter.ready(0, 8));
   limiter.wake(1);
   assert(limiter.ready(2, limiter.rate(2, false, 1400)));
-  assert.equal(limiter.rate(1400, false, 1400), compact ? 10 : 12);
+  assert(!limiter.rests(1300) && !limiter.rests(1400, true) && limiter.rests(1400));
+  assert.equal(limiter.rate(1400, false, 1400), compact ? 30 : 60);
 }
 
 // A 16,666 microsecond refresh arrives 2/3 microsecond earlier per tick

@@ -93,7 +93,7 @@ test("only settled local frames borrow the prior frustum", () => {
     streetSampling({
       distance: 1000,
       elevation: 0.54,
-      targetRate: 12,
+      resting: true,
       planes,
       ...options,
     });
@@ -102,7 +102,7 @@ test("only settled local frames borrow the prior frustum", () => {
     { distance: 850 },
     { distance: 1550 },
     { elevation: 0.53 },
-    { targetRate: 30 },
+    { resting: false },
   ])
     assert.equal(sample(options).planes, null);
   for (const options of [
@@ -124,7 +124,7 @@ test("city cache uses the submitted camera and keeps near or multisampled street
     cityCache({
       now: 6000,
       distance: 1000,
-      targetRate: 60,
+      resting: false,
       samples: 0,
       tracking: false,
       pan: false,
@@ -132,18 +132,23 @@ test("city cache uses the submitted camera and keeps near or multisampled street
       gesturing: false,
       ...options,
     });
-  assert.deepEqual(plan({ targetRate: 12 }), {
+  assert.deepEqual(plan({ resting: true }), {
     parked: true,
     panning: false,
     settling: false,
     settleAge: 100,
   });
-  assert.equal(plan({ distance: 850, targetRate: 12 }).parked, false);
+  assert.equal(plan({ distance: 850, resting: true }).parked, false);
   assert.equal(plan({ now: 5500 }).settling, false);
   assert.equal(plan({ distance: 21 }).settling, false);
   assert.equal(plan({ distance: 22, samples: 4 }).settling, false);
-  assert.equal(plan({ distance: 22, targetRate: 29 }).settling, false);
-  assert.deepEqual(plan({ distance: 22, targetRate: 30 }), {
+  // Above the roofs a view at rest takes its scenery from the cache, and only
+  // the traffic is drawn 60 times a second.
+  assert.equal(plan({ distance: 109, samples: 4, resting: true }).settling, false);
+  assert.equal(plan({ distance: 260, samples: 4 }).settling, false);
+  assert.equal(plan({ distance: 260, samples: 4, resting: true }).settling, true);
+  assert.equal(plan({ distance: 700, samples: 4, resting: true }).settleAge, 100);
+  assert.deepEqual(plan({ distance: 22 }), {
     parked: false,
     panning: false,
     settling: true,
