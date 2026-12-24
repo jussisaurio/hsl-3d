@@ -23,6 +23,7 @@
     "bake:register": "node bake-register-extract.js",
     "bake:kinds": "node bake-building-kinds.js",
     "bake:heights": "uv run bake-ridges.py",
+    "bake:soil": "node bake-soil.js",
     "audit:heights": "node tools/building-heights.js",
     "audit:kinds": "node tools/building-kinds.js --register --list",
     "test:fallback": "node tests/finishes.test.js && node tests/buildings.test.js && node tests/building-mesh.test.js && node tests/tile-package.test.js && node tools/fallback-check.js",

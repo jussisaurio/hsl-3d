@@ -179,7 +179,7 @@ Visit [the Academic Bookstore](http://localhost:5173/?esplanadi=day&view=kirjata
 
 The scene opens with the current light over Helsinki. The sun, moon and bright stars follow their computed positions, so shadows move and the lamps come on at dusk. Select the clock to open the sky dial. On a phone, open **Side trips**, **Weather room**, then **Sun, moon & time of day**. Drag through the day, pick a season or play 24 hours in one sweep. The dial changes only the light. Vehicles stay live. The Day and Night button sets or raises the sun, then holds one of the two fixed looks. On desktop, a low sun casts shafts past buildings and the final image gets a light colour grade.
 
-Link to a moment with `?sky=`: [today at 16:00](http://localhost:5173/?sky=16:00), [midsummer sunset over the harbour](http://localhost:5173/?harbor=day&view=waterline&sky=2026-06-21T22:35) or `?sky=live`. Times are Helsinki time.
+Link to a moment with `?sky=`: [today at 16:00](http://localhost:5173/?sky=16:00), [midsummer sunset over the harbour](http://localhost:5173/?harbor=day&view=waterline&sky=2026-06-21T22:35) or `?sky=live`. Times are Helsinki time. `?aurora`, `?sunset`, `?christmas` and `?rain` open where their subject shows, unless the link names a place.
 
 Trees follow the date of the sky: leaves open in May, turn in September and fall by November, while pines and spruces stay green. Each genus turns its own colour, and some fallen leaves lie under the crowns until the new year. The dates are typical for Helsinki, not observed. The fixed Day and Night looks have a midsummer sun and keep summer foliage. Lying snow bares the broadleaf trees. Clouds and sky colours are artistic and do not follow the observed weather. Bright star positions are approximate, the faint stars are invented and the moon is drawn 1.7 times its true size.
 
@@ -291,7 +291,7 @@ Boarding starts in **Passenger**. Switch to **Driver** (or **Captain** on a ferr
 
 From a seat or the ferry deck, press **E** or tap **Get off** when the named stop appears. You return to Walk facing the service. This requires a recent stationary report and a clear landing beside a registered road stop, on a Helsinki Central platform or on a mapped ferry pier at Kauppatori or Suomenlinna. A GTFS point alone may be in the road or water, so some stops have no exit prompt.
 
-Click the Walk dashboard to fold it down to the portrait. Type **IDDQD** for infinite sisu or **IDKFA** for a fictional 365-day pass. Repeat a code to undo it. These are cosmetic and the pass is never valid for travel.
+Walk starts with a free view. Press **Walk** again for the commuter's dashboard, and again or on the dashboard itself to put it away. After a stroll, a coffee cup on the button hints at it. Nothing about it is saved. On foot, type **IDDQD** for infinite sisu or **IDKFA** for a fictional 365-day pass. Repeat a code to undo it. These are cosmetic and the pass is never valid for travel.
 
 On a Mac trackpad, use two fingers to pan and pinch to zoom around the pointer. Twist two fingers in opposite directions to rotate when the browser supplies rotation events. Hold Option and scroll horizontally to rotate or vertically to tilt. Panning releases follow mode. Pinching while following keeps the vehicle centered.
 
@@ -338,7 +338,7 @@ The lawn uses a bit mask derived from the daytime land cover before shadows are 
 
 In Chase the camera checks for nearby trees and biases the viewing angle toward open sight lines. Side also checks rooftops, lamp posts and tram wire supports. On narrow displays it keeps the cab in frame.
 
-Open [bus 67 in daylight](http://localhost:5173/?ride=bus&light=day) or [tram 12 at night](http://localhost:5173/?ride=tram&line=12&light=night) to follow a recorded journey with its surrounding fleet. Change `light` to `day` or `night` to compare. Add `&view=front` for the exterior view from ahead. Try [tram 12 from ahead](http://localhost:5173/?ride=tram&line=12&light=night&view=front) and [bus 67 from ahead](http://localhost:5173/?ride=bus&light=day&view=front). Open the [normal map](http://localhost:5173/) to reconnect to live service.
+Open [bus 67 in daylight](http://localhost:5173/?ride=bus&light=day) or [tram 12 at night](http://localhost:5173/?ride=tram&line=12&light=night) to follow a recorded journey with its surrounding fleet. Without `light` a ride runs in the light of its own hour, 21:35 on 13 December 2026. Change `light` to `day` or `night` to compare. The clock then marks the light as simulated. Add `&view=front` for the exterior view from ahead. Try [tram 12 from ahead](http://localhost:5173/?ride=tram&line=12&light=night&view=front) and [bus 67 from ahead](http://localhost:5173/?ride=bus&light=day&view=front). Open the [normal map](http://localhost:5173/) to reconnect to live service.
 
 Select a bus or tram on the live map and choose **Cab** to look in through the windscreen. The camera moves with the front section through curves and changes in grade. Choose **Side**, **Chase** or **Orbit** to leave the close-up. Compare [bus 67 in daylight](http://localhost:5173/?ride=bus&light=day&view=driver) and [tram 12 at night](http://localhost:5173/?ride=tram&line=12&light=night&view=driver). These links use recorded positions. Drivers and passengers are fictional, with synthetic faces and simulated movement. The furnishings and controls approximate each vehicle type. In the Cab view the reflection camera tracks the leading section through turns. Compact devices capture four 96 × 96 horizontal views within 105 metres, one face at most every 25 ms. Below 0.72 adaptive quality they use a softer panorama. Neither crew identity nor passenger counts come from live data.
 
@@ -390,7 +390,7 @@ Simulated cars use the nearby crowd’s positions and walking directions to slow
 
 ## Performance check
 
-The regular map targets 60 FPS during navigation, flyovers and vehicle tracking. After 1.3 seconds without interaction, the aerial map updates at 12 FPS (10 on compact hardware) and the regional view at 8 FPS. Closer views keep 30 FPS or up to 60 FPS near street level. Input restores the active target on the next animation tick. The live feed stays connected.
+The regular map targets 60 FPS during navigation, flyovers and vehicle tracking. After 1.3 seconds without interaction, the scenery of a view from 110 m or more comes from a cache, and only vehicles and people are drawn 60 times a second (30 on compact hardware). Beyond 1,550 m the rate is half of that, and the regional view updates at 8 FPS. Input restores the active target on the next animation tick. The live feed stays connected.
 
 Run `npm run build` and `node tools/power-check.js` with Chrome installed to measure the opening map, idle updates and a pan using the same replay. The second pass reports four CPU cores to Chrome on the same GPU. Frame timings measure renderer work. They cannot measure the laptop's power consumption or fan speed.
 

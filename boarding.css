@@ -2,7 +2,7 @@
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: calc(122px + min(120px, 14vh));
+  bottom: 100px;
   transform: translateX(-50%);
   width: min(348px, calc(100% - 104px));
   max-height: min(180px, 31vh);
@@ -13,6 +13,11 @@
   box-shadow:
     0 5px 22px #0005,
     inset 0 0 0 1px #ffffff38;
+}
+@media not (pointer: coarse) {
+  #viewport:has(#walk-hud:not([hidden])) :is(#boarding, #walk-sign) {
+    bottom: calc(122px + min(120px, 14vh));
+  }
 }
 #boarding:empty,
 .on-trip #boarding {
@@ -88,7 +93,7 @@
 #walk-sign {
   position: absolute;
   z-index: 2;
-  bottom: calc(122px + min(120px, 14vh));
+  bottom: 100px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;

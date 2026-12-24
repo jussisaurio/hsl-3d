@@ -1,6 +1,6 @@
 import * as T from "three";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { daylight } from "./lighting.js";
+import { daylight, season } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
 export { balconyPage } from "./domain/survey-sites.js";
@@ -82,8 +82,8 @@ export function balconies(grain) {
             1.71,
             1.75,
             flower
-              ? [0.83, 0.21, 0.157]
-              : [0.16 + 0.065 * Math.sin(t), 0.32 + 0.11 * Math.cos(t), 0.109],
+              ? [0.83, 0.21, -0.157]
+              : [0.16 + 0.065 * Math.sin(t), 0.32 + 0.11 * Math.cos(t), -0.109],
           );
           parts.at(-1).tilt = t;
         }
@@ -98,14 +98,16 @@ export function balconies(grain) {
       box(x - 0.18, x + 1.78, y, y + 1, 0.012, 0.15, cap);
   }
   const mat = new T.ShaderMaterial({
-    uniforms: { daylight, ...sunUniforms, grain },
+    uniforms: { daylight, season, ...sunUniforms, grain },
     vertexShader: `
+ uniform vec2 season;
  varying vec3 pos,N,tint;
  void main(){
-   vec4 p=instanceMatrix*vec4(position,1.);
+   // Plants in the boxes have a negative blue. They wither with the trees.
+   vec4 p=instanceMatrix*vec4(position*(instanceColor.b<0.?smoothstep(.0,.7,season.x):1.),1.);
    pos=p.xyz;
    N=normalize(mat3(instanceMatrix)*normal);
-   tint=instanceColor;
+   tint=abs(instanceColor);
    gl_Position=projectionMatrix*viewMatrix*p;
  }`,
     fragmentShader: `

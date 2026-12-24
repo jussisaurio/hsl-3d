@@ -40,7 +40,7 @@ try {
   await page.waitForFunction(() => window.boardZ?.());
   await page.waitForSelector("#alight:visible", { timeout: 12000 });
   await page.keyboard.press("e");
-  await page.waitForSelector("#walk-hud:visible");
+  await page.waitForSelector("#walk-hud", { state: "attached" });
   await page.waitForTimeout(500);
   const start = await page.evaluate(() => window.faceAlongside());
   assert(Math.abs(start) > 1.9);
@@ -57,6 +57,7 @@ try {
     end * Math.sign(start) >= 1.9 && Math.abs(end) < Math.abs(start),
     "walk stopped at train flank",
   );
+  await page.click("#mode-walk");
   const boxes = await page.evaluate(() =>
     ["#walk-hud", "nav"].map((q) =>
       document.querySelector(q).getBoundingClientRect().toJSON(),

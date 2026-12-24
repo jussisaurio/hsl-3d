@@ -162,19 +162,26 @@ export const riderDeclare = `
      vec3 neutral=pow(skin,vec3(1./2.2));
      c*=pow(clamp(complexion(q,neutral,person.xy)/neutral,vec3(.07),vec3(1.6)),vec3(2.));
    }
+   // Sockets, the sides of the nose and the line of the mouth see less of the
+   // lamps. Written out, because the relief of the street figures would be the
+   // seventeenth texture of a cabin in snow.
+   vec2 socket=vec2((x-.024)*48.,(q.y-1.669)*95.),wing=vec2((x-.017)*150.,(q.y-1.634)*70.),mouth=vec2(x*38.,(q.y-1.6035)*330.),lip=vec2(x*50.,(q.y-1.589)*140.);
+   float shut=(.42*exp(-dot(socket,socket))+.3*exp(-dot(wing,wing))+.25*exp(-dot(mouth,mouth))+.2*exp(-dot(lip,lip)))*smoothstep(.05,.08,q.z);
+   c*=1.-shut*vec3(.85,1.,1.05);
    vec2 cheek=vec2((x-.05)*27.,(q.y-1.632)*30.);
    c*=1.-vec3(0.,.08,.07)*exp(-dot(cheek,cheek));
-   float line=mix(1.733,1.704,smoothstep(44.,62.,angle));
+   float line=mix(1.724,1.7,smoothstep(44.,62.,angle));
    line=mix(line,1.648,smoothstep(66.,79.,angle));
    line=mix(line,1.6,smoothstep(97.,116.,angle));
    float stray=(.0026*sin(angle*2.9+3.*sin(angle*1.1))+.0018*sin(angle*8.3))*(1.-smoothstep(.0012,.004,fine));
-   float cover=smoothstep(line-.004,line+.013+fine,q.y+stray);
-   float grain=.8+.2*sin(angle*3.7+2.*sin(angle*1.3))*(1.-smoothstep(.0008,.003,fine));
+   float cover=smoothstep(line-.004,line+.008+fine,q.y+stray);
+   float grain=.87+.1*sin(angle*3.7+2.*sin(angle*1.3))*(1.-smoothstep(.0008,.003,fine));
    float beard=beards[int(person.x)]*smoothstep(47.,60.,angle)*(1.-smoothstep(94.,106.,angle))
      *(1.-smoothstep(-.012,.012,q.y+stray-mix(1.606,1.652,smoothstep(50.,86.,angle))))*smoothstep(1.553,1.572,q.y);
-   c=mix(c,mane*grain,max(cover,.8*beard));
    // Cheeks and temples turn away from the lamps above.
    c*=1.-.24*smoothstep(38.,84.,angle)*(1.-.5*smoothstep(1.66,1.7,q.y));
+   c=mix(c,mix(skin*.6,mane,.55),.7*beard);
+   c=mix(c,mane*grain,cover);
    // Below the jaw the light of the cabin does not reach.
    return c*mix(.62,1.,smoothstep(1.54,1.58,q.y));
  }
@@ -260,7 +267,12 @@ export const riderSurface = `
  vec3 worn=vec3(dot(n,cabinX),n.y,dot(n,cabinZ));
  bool dressed=finish==RIDER;
  if(dressed)albedo=garment(albedo,worn);
- if(finish==${headFinish.skin}.)albedo=visage(albedo);`;
+ if(finish==${headFinish.skin}.)albedo=visage(albedo);
+ if(finish==${headFinish.hair}.&&mapUV.y<.2){
+   // The tips end lock by lock instead of along one cut.
+   float turn=atan(worn.x,worn.z);
+   if(mapUV.y<.07+.04*sin(turn*23.)+.03*sin(turn*61.+2.*sin(turn*9.))+.03*sin(turn*190.)*(1.-smoothstep(.004,.016,fwidth(turn))))discard;
+ }`;
 
 // And after it, for whatever shines by itself or in strands.
 export const riderShine = `

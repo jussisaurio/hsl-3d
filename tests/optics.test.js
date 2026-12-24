@@ -89,7 +89,8 @@ const { compileCity } = await import("../optics.js");
 for (const [cores, quality, maxSamples, offscreen] of [
   [8, 1, 4, true],
   [8, 0.8, 4, true],
-  [8, 0.79, 4, false],
+  // Quality takes pixels, not passes.
+  [8, 0.55, 4, true],
   [8, 1, 2, false],
   [4, 1, 4, false],
 ]) {
@@ -149,6 +150,7 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   let bound = null, finish, warmed, disposed = 0;
   const renderer = {
     sceneSamples: entry.compact ? 0 : 4,
+    capabilities: { maxSamples: entry.compact ? 0 : 4 },
     extensions: { has: () => scenario !== "no-extension" },
     getRenderTarget: () => bound,
     setRenderTarget(target) { bound = target; },
@@ -235,7 +237,9 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   let warmed, disposed = 0;
   const renderer = {
     extensions: { has: () => true },
+    capabilities: { maxSamples: 4 },
     getRenderTarget: () => null,
+    setRenderTarget() {},
     async compileAsync(mesh) {
       warmed = mesh.material.customProgramCacheKey();
       mesh.material.addEventListener("dispose", () => disposed++);
@@ -281,3 +285,11 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   assert.equal(disposed, 1);
 }
 delete globalThis.requestIdleCallback;
+// The shade multiplies a finished picture, haze included. It may only take
+// from what shows through, by the same formula as every colour, and has to
+// end softly before the pass stops looking.
+{
+  const source = readFileSync("optics.js", "utf8"), look = readFileSync("look.js", "utf8");
+  assert.match(source, /return min\(\.7,ao\*\.36\)\*\(1\.-haze\)\*smoothstep\(-2300\.,-1700\.,p\.z\);/);
+  for (const text of [source, look]) assert.match(text, /\$\{hazeGLSL\}[^]*hazeShare\(/);
+}

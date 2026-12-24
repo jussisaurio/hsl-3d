@@ -109,7 +109,7 @@ try {
         await page.waitForFunction(() => window.walkHudLoaded);
         assert.equal(await page.locator("#walk-hud, #walk-sign, #boarding").count(), 0);
         await tap("#mode-walk");
-        await page.waitForSelector("#walk-hud");
+        await page.waitForSelector("#walk-hud", { state: "attached" });
         assert.equal(await page.locator("#walk-stick").count(),1);
         await shot("walk");
         await tap("#mode-fly");
@@ -123,7 +123,7 @@ try {
       if (!live) {
         assert.equal(await page.locator("#walk-stick, #walk-hud, #walk-sign, #boarding").count(), 0);
         await tap("#mode-walk");
-        await page.waitForSelector("#walk-hud");
+        await page.waitForSelector("#walk-hud", { state: "attached" });
         assert.equal(await page.locator("#walk-stick, #walk-hud, #walk-sign, #boarding").count(), 4);
         await tap("#mode-pan");
         assert.equal(await page.locator("#walk-stick, #walk-hud, #walk-sign, #boarding").count(), 0);

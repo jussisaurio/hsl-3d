@@ -23,6 +23,11 @@ class Layout {
     this.corners += 6;
     if (!Object.is(u, 0) || v !== 1 || h !== 1) this.unit = false;
   }
+  course() {
+    this.vertices += 4;
+    this.corners += 6;
+    this.unit = false;
+  }
   post(p, y, profile, step = 1) {
     for (let j = 1; j < profile.length; j++) {
       const cap = profile[j][0] === 0;
@@ -72,6 +77,10 @@ export class Batch {
     this.put(c, uv[4], uv[5], k);
   }
   quad(a, b, c, d, k, u = 0, v = 1, h = 1) {
+    this.course(a, b, c, d, k, [u, v, v, u], h);
+  }
+  // Stones laid in a course, with the place of each corner along it.
+  course(a, b, c, d, k, along, h = 1) {
     const i = this.vertex;
     this.index[this.corner++] = i;
     this.index[this.corner++] = i + 1;
@@ -79,10 +88,10 @@ export class Batch {
     this.index[this.corner++] = i + 2;
     this.index[this.corner++] = i + 3;
     this.index[this.corner++] = i;
-    this.put(a, u, 0, k);
-    this.put(b, v, 0, k);
-    this.put(c, v, h, k);
-    this.put(d, u, h, k);
+    this.put(a, along[0], 0, k);
+    this.put(b, along[1], 0, k);
+    this.put(c, along[2], h, k);
+    this.put(d, along[3], h, k);
   }
   // A lathed profile merges the dark iron barrel and its contrasting lip.
   // Square timbers skip every other side.
@@ -125,7 +134,10 @@ function quay(batch, detail, path, index, landing, port) {
     return [p[0] - ((b[1] - a[1]) * s) / d, p[1] + ((b[0] - a[0]) * s) / d];
   };
   const n = Math.ceil(d / 6);
-  let l = 0;
+  // Joints run square to the edge. At a corner the stones are cut along the
+  // mitre, so its two ends lie at different places along the wall.
+  const along = (...corners) => corners.map(([x, , z]) => index * 41 + ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / d);
+  const course = (p, q, r, s, k, h) => batch.course(p, q, r, s, k, along(p, q, r, s), h);
   const top = (p) =>
     Math.max(
       landing && p[0] < 2582 ? 2.2 : 0.88,
@@ -141,31 +153,19 @@ function quay(batch, detail, path, index, landing, port) {
       Q = up(side(q, face), g);
     const L = up(side(p, -0.95), h),
       R = up(side(q, -0.95), g);
-    batch.quad(
-      up(side(p, face), -0.16),
-      up(side(q, face), -0.16),
-      Q,
-      P,
-      0,
-      l,
-      l + d / n,
-      h + 0.16,
-    );
-    batch.quad(P, Q, R, L, 1, l, l + d / n);
-    batch.quad(
+    course(up(side(p, face), -0.16), up(side(q, face), -0.16), Q, P, 0, h + 0.16);
+    course(P, Q, R, L, 1);
+    course(
       L,
       R,
       up(side(q, -1.68), batch.ground(side(q, -1.68)) - 0.06),
       up(side(p, -1.68), batch.ground(side(p, -1.68)) - 0.06),
       0,
-      l,
-      l + d / n,
     );
     if (i === 0 && index === 1)
       batch.quad(P, L, up(side(p, -0.95), -0.15), up(side(p, face), -0.15), 0);
     if (i === n - 1 && index === path.length - 1)
       batch.quad(Q, R, up(side(q, -0.95), -0.15), up(side(q, face), -0.15), 0);
-    l += d / n;
   }
   if (port) return berthing(batch, detail, path, a, b, d, side, top);
   for (let s = 7, i = 0; s < d - 3; s += 20, i++) {

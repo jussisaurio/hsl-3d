@@ -13,7 +13,7 @@ export const airUniforms = {
   airSun: { value: new Vector3() },
   airLamp: { value: new Vector3() },
 };
-export const clearAir = () => { airUniforms.air.value = still; };
+export const clearAir = () => { airUniforms.air.value = still; airUniforms.airSun.value.setScalar(0); airUniforms.airLamp.value.setScalar(0); };
 
 // Only light sources and glints spill over their edges.
 export const glowGLSL = `
@@ -38,23 +38,13 @@ vec4 nearby(sampler2D glow,vec2 uv,vec2 pixel){
  uv=floor(uv/a+.5)*a;
  return .25*(texture2D(glow,uv+a)+texture2D(glow,uv-a)+texture2D(glow,uv+b)+texture2D(glow,uv-b));
 }
-// The march uses four phases in a 2x2 pattern. This 3x3 tent gives each phase
-// exactly a quarter wherever the pixel lies, so no pattern remains. Prefer
-// samples that ended about as far away, or haze bleeds over the edge of a wall.
+// The haze in front of a point. A sample may have ended nearer or further
+// away than the point, at the edge of a wall for one. Haze grows with the way
+// through it, so correct by the ratio.
 vec3 airAt(vec2 uv,float away){
- vec2 size=vec2(textureSize(air,0));
- if(size.x<2.)return vec3(0.);
- vec2 p=uv*size,f=fract(p);
- ivec2 at=ivec2(floor(p)),most=ivec2(size)-1;
- float here=log2(max(1.,away))/16.;
- vec3 across=vec3(1.-f.x,1.,f.x),up=vec3(1.-f.y,1.,f.y),sum=vec3(0.);
- for(int i=0;i<9;i++){
-  ivec2 o=ivec2(i%3,i/3);
-  vec4 s=texelFetch(air,clamp(at+o-1,ivec2(0),most),0);
-  sum+=vec3(s.rg,1.)*(across[o.x]*up[o.y]+.001)/(.02+abs(s.a-here));
- }
- vec2 light=sum.rg/sum.b;
- light*=light;
+ if(airSun.r+airLamp.r==0.)return vec3(0.);
+ vec4 s=texture2D(air,uv);
+ vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
  return airSun*light.x+airLamp*light.y;
 }
 vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){

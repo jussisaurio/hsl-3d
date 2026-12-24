@@ -377,7 +377,7 @@ export function updateStops(x, z, dist, warm=false) {
   // @ride islands
   updateIslands(x, z, dist);
   const visible = withinDetail(dist, stopRadius, group.visible, 55);
-  if (group.visible !== visible) invalidateSun();
+  if (group.visible !== visible) invalidateSun(true);
   group.visible = visible;
   if (!requestedMap) preparePoster(dist);
   if (!group.visible && !warm) return;
@@ -436,7 +436,7 @@ export function updateStops(x, z, dist, warm=false) {
     if (row.shelter?.bench) furnished.add(row.code);
   }
   preparePoster(dist);
-  invalidateSun();
+  invalidateSun(true);
   // @ride atlas
   if (changed) atlas.needsUpdate = true;
   for (const mesh of group.children) {

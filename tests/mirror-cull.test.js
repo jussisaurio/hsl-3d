@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BoxGeometry, Mesh } from "three";
+import { BoxGeometry, InstancedMesh, Mesh } from "three";
 import { drawWater, skipInWater } from "../mirror-cull.js";
 
 test("a mirror of water leaves out the inland list and puts it back", () => {
@@ -14,4 +14,13 @@ test("a mirror of water leaves out the inland list and puts it back", () => {
   assert(inland.visible, "a failed capture must not lose the station");
   inland.geometry.dispose();
   drawWater(() => assert(inland.visible, "a released tile leaves the list"));
+});
+
+test("a mesh that shares its geometry leaves the list by itself, and the geometry forgets it", () => {
+  const shell = new BoxGeometry(), stacks = new InstancedMesh(shell, undefined, 1);
+  skipInWater(stacks);
+  drawWater(() => assert(!stacks.visible));
+  stacks.dispose();
+  drawWater(() => assert(stacks.visible));
+  assert.deepEqual(shell._listeners.dispose, [], "nothing holds the released tile");
 });

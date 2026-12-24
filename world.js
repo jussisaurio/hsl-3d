@@ -48,7 +48,6 @@ import {
   pavingGLSL,
   forecourtGLSL,
   layerGLSL,
-  wetLampGLSL,
   dryLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
@@ -263,7 +262,6 @@ function groundMaterial(key, market, tex, sun) {
  ${groundToneGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
- ${wetLampGLSL}
  ${dryLampGLSL}
  ${groundDeclarations}
  #endif
@@ -306,16 +304,17 @@ function groundMaterial(key, market, tex, sun) {
  // Where the modelled streets end, the lamp map takes over with its amber roads.
  c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
+ sunTrees=0.;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
- float pores=.9*field;
+ float grit=.3*soil;
  vec3 lamplight=vec3(0.);
  if(dist<150.&&water<.01&&classes.a>.5){
    Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
-   pores=close.pores;
+   grit+=1.6*close.stone.x;
    if(!daylight&&dist<110.&&roadFilm<=0.)
      lamplight=dryLamps(eyeVector,close.stone)*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
@@ -415,10 +414,9 @@ function groundMaterial(key, market, tex, sun) {
  if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
- if(roadFilm>0.&&water<.01&&dist<160.){
-   float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
-   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,bump)*skin;
- }
+ Wet wet=Wet(0.,0.,vec2(0.));
+ bool rained=roadFilm>0.&&water<.01;
+ if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
@@ -426,6 +424,9 @@ function groundMaterial(key, market, tex, sun) {
  c=mix(lampSpill(c),c,water);
  #endif
  gl_FragColor=atmosphere(c);
+ #ifndef AERIAL_ATLAS
+ if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
+ #endif
  }`,
     });
 }
@@ -687,7 +688,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.trees && data.grove.length) plant(entry,data);
         if (phase.bind) {
           pendingTile = entry;
-          entry.staging = cityCompileTarget(renderer, entry.quality);
+          entry.staging = cityCompileTarget(renderer);
           entry.linear = !!entry.staging;
           entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
         }

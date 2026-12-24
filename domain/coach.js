@@ -16,6 +16,11 @@ const slotsPerBay = rowOffsets.length * sides.length * bankInsets.length;
 function passengerPresent(slot, window) {
   return (slot * 37 + 3) % 17 < (window ? 9 : 4);
 }
+// The next seat on the same side that somebody in this one looks towards.
+export function seatAhead(seats, { x, z, facing }) {
+  return seats.filter((s) => Math.abs(s.x - x) < 0.1 && (s.z - z) * facing > 0.1)
+    .sort((a, b) => Math.abs(a.z - z) - Math.abs(b.z - z))[0];
+}
 // Both the camera and footprint use the rigid section at a longitudinal
 // station. The centre section follows the vehicle pose without a bend.
 export function coachJoint(rail, z) {
@@ -227,10 +232,9 @@ export function compileCoach(design) {
   );
   if (!windowSeat) throw Error("No passenger window matches the coach layout");
   windowSeat.occupied = false;
-  // Company in the row ahead, where a seated camera sees it, in exchange for
-  // the seat behind.
-  const [ahead, behind] = [-1, 1].map((k) => seats.find((s) => s.slot === windowSeat.slot + 4 * k));
-  if (ahead && behind) [ahead.occupied, behind.occupied] = [true, false];
+  // Nobody sits between the visitor and the view ahead.
+  const ahead = seatAhead(seats, windowSeat);
+  if (ahead) ahead.occupied = false;
   const driver = {
     ...operator,
     y: 1.263,

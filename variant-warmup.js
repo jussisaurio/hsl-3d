@@ -1,7 +1,9 @@
 import { WebGLRenderTarget } from "three";
-import { asVariant, litMaterials } from "./lit-shader.js";
+import { asVariant, litMaterials, markReady } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
+import { drawOne, kindOf, layoutOf } from "./presentation/pipelines.js";
 import { programReady } from "./presentation/program-ready.js";
+import { unseen } from "./presentation/unseen.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const idle = () => new Promise((resolve) =>
@@ -23,22 +25,31 @@ async function driverIdle(renderer, alive, ready = () => true) {
 // switching only has to look them up. Browsers link on other threads but leave the last step,
 // building the GPU pipeline, to the first draw. Do that off screen as well.
 // Later calls only prepare materials that arrived since.
-const visited = new Map(), drawn = new WeakSet();
-export async function warmVariant(renderer, scene, camera, quality, quiet, variant) {
+const visited = new Map(), drawn = new Set();
+export async function warmVariant(renderer, scene, camera, quiet, variant) {
   const name = JSON.stringify(variant);
-  if (!visited.has(name)) visited.set(name, new WeakSet());
+  if (!visited.has(name)) visited.set(name, new WeakMap());
   const seen = visited.get(name);
-  const queue = [];
+  const queue = [], left = new Map();
   scene.traverse((object) => {
     const material = object.material;
-    if (!material || Array.isArray(material) || seen.has(material) || !litMaterials.has(material)) return;
-    seen.add(material);
+    if (!material || Array.isArray(material) || !object.geometry || !litMaterials.has(material)) return;
+    // One material can serve several vertex layouts, and instances as well.
+    const layout = !!object.isInstancedMesh + layoutOf(object.geometry);
+    if (!seen.has(material)) seen.set(material, new Set());
+    if (seen.get(material).has(layout)) return;
+    seen.get(material).add(layout);
+    left.set(material, (left.get(material) ?? 0) + 1);
     queue.push(object);
   });
   if (!queue.length) return;
   // Pipelines depend on the attachments. Match the target the city uses.
-  const direct = !cityCompileTarget(renderer, quality);
+  const direct = !cityCompileTarget(renderer);
   const target = direct ? null : new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
+  const finish = ({ material }) => {
+    left.set(material, left.get(material) - 1);
+    if (!left.get(material)) markReady(variant, material);
+  };
   function submit(draw) {
     const previous = renderer.getRenderTarget(), clear = renderer.autoClear;
     try {
@@ -54,7 +65,7 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
     while (queue.length) {
       await turn(quiet);
       const start = performance.now();
-      let program, object;
+      let program, object, kind;
       submit(() => {
         while (queue.length && performance.now() - start < 4) {
           object = queue.pop();
@@ -63,48 +74,35 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
           program = renderer.properties.get(material).currentProgram;
           // Return to the current program before the next frame.
           material.needsUpdate = true;
-          if (!drawn.has(program)) break;
+          kind = kindOf(program, material, object.geometry);
+          if (!drawn.has(kind)) break;
+          finish(object);
           program = undefined;
         }
       });
       if (!program) continue;
-      drawn.add(program);
+      drawn.add(kind);
       // A tile can leave while its programs link.
       const alive = () => renderer.info.programs.includes(program);
       renderer.hold?.();
       await driverIdle(renderer, alive, () => program.isReady());
       await programReady(renderer, program);
-      // Drawing to the canvas would show. Compact devices build on demand.
-      if (!target || !alive() || !object.material || !object.geometry) continue;
+      if (!alive() || !object.material || !object.geometry) {
+        finish(object);
+        continue;
+      }
       await turn(quiet);
-      submit(() => drawOnce(renderer, object, camera));
+      const draw = () => alive() && object.material && submit(() => {
+        object.material.needsUpdate = true;
+        drawOne(renderer, object, camera, target);
+        object.material.needsUpdate = true;
+      });
+      await (direct ? unseen(draw) : draw());
       renderer.hold?.();
       await driverIdle(renderer, alive);
+      finish(object);
     }
   } finally {
     target?.dispose();
-  }
-}
-
-function drawOnce(renderer, object, camera) {
-  const { visible, frustumCulled, children, onBeforeRender, material } = object;
-  const mask = object.layers.mask, { count } = object;
-  try {
-    // Three skips an instanced mesh that is still empty.
-    if (count === 0) object.count = 1;
-    object.visible = true;
-    object.frustumCulled = false;
-    object.children = [];
-    object.layers.mask = camera.layers.mask;
-    // Hooks prepare uploads for the visible frame. One stale draw is enough.
-    object.onBeforeRender = () => {};
-    material.needsUpdate = true;
-    renderer.render(object, camera);
-  } finally {
-    Object.assign(object, { visible, frustumCulled, children });
-    if (Object.hasOwn(object, "onBeforeRender")) object.onBeforeRender = onBeforeRender;
-    object.layers.mask = mask;
-    if (count === 0) object.count = 0;
-    material.needsUpdate = true;
   }
 }

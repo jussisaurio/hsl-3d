@@ -5,7 +5,6 @@ import { head } from "../pedestrian-head.js";
 import {
   commuterSheet,
   compilePortraits,
-  hairTone,
   compileCast,
 } from "../domain/portrait-sheet.js";
 import { portraits, loadPortraits } from "../portrait.js";
@@ -30,7 +29,7 @@ assert(bytes <= 640 * 1024);
 const { width, height, rows, columns, faces } = commuterSheet;
 const features = portraits.landmarks.value;
 assert.equal(features.length, faces.length * 4);
-assert.equal(portraits.faceTraits.value.length, faces.length * 3);
+assert.equal(portraits.faceHairline.value.length, faces.length);
 assert.equal(commuterSheet.cast.length, faces.length);
 for (const [i, face] of faces.entries()) {
   const [x, y, spacing, lip] = features.slice(i * 4, i * 4 + 4);
@@ -49,42 +48,29 @@ const silver = {
   eyes: [250, 45],
   spacing: 42,
   lip: 83,
-  tone: "silver",
   recessed: true,
 };
 const warm = {
   eyes: [50, 45],
   spacing: 32,
   lip: 72,
-  cheek: "warm",
-  tone: "dark",
 };
 const compile = (...faces) =>
   compilePortraits({ width: 300, height: 120, rows: 1, columns: 3, faces });
 const cast = compile(silver, warm);
+assert.deepEqual(cast.hairlines, new Float32Array([0.015, 0.004]));
 assert.deepEqual(
-  cast.traits,
-  new Float32Array([
-    hairTone.silver,
-    0.015,
-    0,
-    hairTone.dark,
-    0.004,
-    1,
-  ]),
+  compile({ ...silver, eyes: [150, 45] }, warm).hairlines,
+  cast.hairlines,
 );
 assert.deepEqual(
-  compile({ ...silver, eyes: [150, 45] }, warm).traits,
-  cast.traits,
-);
-assert.deepEqual(
-  compile(warm, silver).traits.slice(3),
-  cast.traits.slice(0, 3),
+  compile(warm, silver).hairlines.slice(1),
+  cast.hairlines.slice(0, 1),
 );
 assert.throws(() => compile(silver, silver), /registration/);
 assert.throws(() => compile({ ...warm, lip: 121 }), /registration/);
 assert.throws(() => compile({ ...silver, spacing: 105 }), /registration/);
-assert.throws(() => compile({ ...silver, tone: "unknown" }), /styling/);
+assert.throws(() => compile({ ...silver, recessed: 1 }), /styling/);
 // A figure takes its skin, build and age from the face it wears.
 const older = compileCast([["#8040c0", 1, 0.75]]);
 assert.deepEqual([...older].map((v) => Math.round(v * 255)), [128, 64, 192, 446]);
@@ -94,7 +80,6 @@ function meshes(indexed) {
   const shapes = [];
   head({
     indexed,
-    oval() {},
     add(g, x, y, z, kind) {
       const { position, normal } = g.attributes;
       assert.equal(normal.count, position.count);
@@ -120,7 +105,6 @@ const fallback = new Set(
 );
 for (const part of Object.values(headParts))
   assert.equal(fallback.has(part.joint), part.finish === headFinish.fallback);
-assert.equal(headParts.innerEar.finish, headFinish.ear);
 const detailed = meshes(true);
 assert.deepEqual(
   detailed.filter(([k]) => ![15, 17, 19].includes(k)).map(([k, n]) => [k, n]),

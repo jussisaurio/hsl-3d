@@ -12,8 +12,8 @@ const mesh = person(true);
 const { position, normal, joint } = mesh.attributes;
 const source = mesh.index.array;
 const result = [];
-// Hair, collars and straps store their row in the side slot. Each is one part.
-const rows = new Set([headParts.hair.joint, 10, 20, 28]);
+// Hair, ears, collars and straps store their row in the side slot. Each is one part.
+const rows = new Set([headParts.hair.joint, headParts.ear.joint, 10, 20, 28]);
 const part = (i) => joint.getX(i) * 3 + (rows.has(joint.getX(i)) ? 0 : joint.getY(i));
 // The shader closes these two sleeve rings into the hem of a short sleeve,
 // and turns each strap into two legs of a dog.

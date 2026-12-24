@@ -1,30 +1,12 @@
 import { headParts as parts } from "./domain/head-parts.js";
+import { around, ear, normalAt } from "./domain/face-shape.js";
 import * as T from "three";
 
-// Head sections in millimetres. Concentrate meridians around the eyes and
-// nose. The nose, cheeks, chin and forehead share one continuous surface.
-// Each row gives height, half-width, back, front, nasal relief, orbit depth.
-const skull = [
-  [1450, 57, -55, 66],
-  [1527, 59, -48, 71],
-  [1556, 50, -39, 85],
-  [1561, 32, -32, 111],
-  [1574, 49, -37, 122],
-  [1590, 60, -53, 121],
-  [1604, 65, -68, 125],
-  [1618, 73, -77, 123, 2],
-  [1627, 75, -80, 120, 17],
-  [1636, 78, -82, 119, 28],
-  [1648, 80, -83, 120, 20, 2],
-  [1665, 80, -83, 120, 11, 8],
-  [1676, 80, -82, 123, 4, 3],
-  [1684, 81, -81, 125, 1],
-  [1702, 81, -79, 123],
-  [1729, 79, -74, 119],
-  [1750, 74, -64, 108],
-  [1773, 54, -44, 87],
-  [1787, 30, -15, 58],
-  [1790, 1, 22, 24],
+// Heights in millimetres at which the head is cut. They crowd around the
+// nose, the mouth and the eyes, and so do the angles.
+const heights = [
+  1450, 1530, 1549, 1558, 1567, 1580, 1593, 1604, 1612, 1620, 1626, 1631, 1638,
+  1648, 1657, 1666, 1675, 1684, 1697, 1715, 1738, 1760, 1776, 1786, 1790,
 ];
 const meridians = [0, 5, 10, 15, 23, 32, 44, 58, 74, 90, 116, 146, 180];
 const angles = [
@@ -35,21 +17,9 @@ const angles = [
     .map((v) => 360 - v),
 ];
 
-function section([y, w, back, front, nose = 0, socket = 0], angle) {
-  const a = (angle * Math.PI) / 180;
-  const x = Math.sin(a) * w;
-  const c = Math.cos(a);
-  const z =
-    (front + back) / 2 + ((front - back) / 2) * (c > 0 ? Math.pow(c, 0.67) : c);
-  const r = Math.abs(x);
-  const relief =
-    c < 0
-      ? 0
-      : nose * Math.exp(-((r / 12) ** 2)) -
-        socket * Math.exp(-(((r - 32) / 16) ** 2));
-  return [x, y, z + relief];
-}
-const profile = skull.map((row) => angles.map((a) => section(row, a)));
+const radians = angles.map((a) => (a * Math.PI) / 180);
+const profile = heights.map((y) => radians.map((a) => around(y, a)));
+const normals = heights.map((y) => radians.map((a) => (y > 1789 ? [0, 1, 0] : normalAt(y, a))));
 // Match creases and eyelids to the same faceted geometry as the face.
 function surface(x, y) {
   const i = profile.findIndex((row) => row[0][1] >= y);
@@ -69,8 +39,21 @@ function surface(x, y) {
   );
 }
 
-export function head({ oval, add, indexed = false, comb = 0 }) {
-  function patch(kind, rows, loop = false) {
+// Normals of a closed shell without its first row. That row turns back under
+// the skin and would tip the edge of the hair towards the ground.
+function outward(rows) {
+  const at = (i, j) => rows[i][(j + rows[i].length) % rows[i].length];
+  const u = new T.Vector3(), v = new T.Vector3();
+  return rows.map((row, k) => row.map((_, j) => {
+    const i = Math.max(1, k), up = Math.min(rows.length - 1, i + 1), down = Math.max(1, i - 1);
+    u.set(...at(i, j + 1)).sub(v.set(...at(i, j - 1)));
+    v.set(...at(up, j)).sub(new T.Vector3(...at(down, j)));
+    return u.cross(v).normalize().toArray();
+  }));
+}
+
+export function head({ add, indexed = false, comb = 0 }) {
+  function patch(kind, rows, loop = false, facing) {
     const g = new T.BufferGeometry(),
       indices = [];
     const count = rows[0].length;
@@ -89,33 +72,24 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     g.setAttribute(
       "position",
       new T.Float32BufferAttribute(
-        rows.flat(2).map((v) => v * 0.001),
+        rows.flat().flatMap(([x, y, z]) => [x * 0.001, y * 0.001, z * 0.001]),
         3,
       ),
     );
     g.setIndex(indices);
-    g.computeVertexNormals();
+    if (facing) g.setAttribute("normal", new T.Float32BufferAttribute(facing.flat(2), 3));
+    else g.computeVertexNormals();
     add(indexed ? g : g.toNonIndexed(), 0, 0, 0, kind,
-      rows.flatMap((row, i) => row.map(() => i / (rows.length - 1))));
+      rows.flatMap((row, i) => row.map((point) => point[3] ?? i / (rows.length - 1))));
   }
-  patch(parts.scalp, profile, true);
+  patch(parts.scalp, profile, true, normals);
   function strip(kind, points, lift = 2) {
     const row = (t) =>
       points.map(([x, y, h]) => [x, y + t * h, surface(x, y + t * h) + lift]);
     patch(kind, [row(-1), row(1)]);
   }
   for (const s of [-1, 1]) {
-    add(
-      new T.SphereGeometry(1, 10, 7)
-        .scale(0.012, 0.031, 0.019)
-        .rotateX(-0.14)
-        .toNonIndexed(),
-      s * 0.079,
-      1.644,
-      0.011,
-      parts.ear,
-    );
-    oval(s * 0.087, 1.645, 0.015, 0.008, 0.02, 0.012, parts.innerEar);
+    patch(parts.ear, ear().map((row) => (s > 0 ? row.toReversed() : row).map(([x, y, z, open]) => [s * x, y, z, open])), true);
     const side = (pts) =>
       s > 0 ? pts : pts.map(([x, y, h]) => [-x, y, h]).reverse();
     strip(
@@ -179,7 +153,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
   );
   // Hairline: a high forehead with temples, sideburns ahead of the ears and
   // a nape. The driver keeps the lower fringe that the windscreen bake has.
-  const line = [1735, 1736, 1738, 1740, 1740, 1737, 1729, 1713, 1668, 1648, 1612, 1590, 1584];
+  const line = [1728, 1729, 1731, 1733, 1734, 1732, 1725, 1710, 1668, 1648, 1612, 1590, 1584];
   const edge = angles.map((a) => {
     if (indexed) return line[meridians.indexOf(Math.min(a, 360 - a))];
     const c = Math.cos((a * Math.PI) / 180);
@@ -194,7 +168,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       angles.map((a, i) => {
         const y =
           edge[i] + t * (1797 - edge[i]) + (1 - t) * 3.1 * Math.sin(a * 1.17);
-        const j = skull.findIndex((row) => row[0] >= Math.min(1789, y - 7));
+        const j = heights.findIndex((height) => height >= Math.min(1789, y - 7));
         const last = profile[j - 1][i],
           next = profile[j][i];
         const f = (Math.min(1789, y - 7) - last[1]) / (next[1] - last[1]);
@@ -202,9 +176,9 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
           t === 1
             ? 0.06
             : t === 0
-              ? 1.013
+              ? (indexed ? 1.004 : 1.013)
               : indexed
-                ? 1.012 + 0.058 * T.MathUtils.smoothstep(t, 0, 0.3) + 0.026 * t
+                ? 1.01 + 0.05 * T.MathUtils.smoothstep(t, 0, 0.55) + 0.03 * t
                 : 1.101 + 0.035 * Math.sin(a * 0.12 + t);
         return [
           (last[0] + f * (next[0] - last[0])) * r,
@@ -253,7 +227,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       hair[j] = refined;
     }
   }
-  patch(parts.hair, hair, true);
+  patch(parts.hair, hair, true, indexed && outward(hair));
   // Back and sides of a shoulder-length haircut. The inner return
   // closes the ends of the locks at the nape for upward-looking cameras.
   if (indexed) {
@@ -323,7 +297,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
           new T.Vector3(
             s * x,
             1.664 + 0.018 * shape(Math.sin(angle)),
-            0.14 - 0.012 * (x / 0.062) ** 2,
+            0.129 - 0.015 * (x / 0.062) ** 2,
           ),
         );
       }
@@ -332,8 +306,8 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       add(
         new T.TubeGeometry(
           new T.CatmullRomCurve3([
-            new T.Vector3(0.061 * s, 1.671, 0.128),
-            new T.Vector3(0.074 * s, 1.672, 0.122),
+            new T.Vector3(0.061 * s, 1.671, 0.114),
+            new T.Vector3(0.075 * s, 1.672, 0.102),
             new T.Vector3(0.084 * s, 1.677, 0.026),
             new T.Vector3(0.082 * s, 1.667, -0.01),
           ]),
@@ -350,9 +324,9 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     add(
       new T.TubeGeometry(
         new T.CatmullRomCurve3([
-          new T.Vector3(-0.011, 1.67, 0.139),
-          new T.Vector3(0, 1.674, 0.142),
-          new T.Vector3(0.011, 1.67, 0.139),
+          new T.Vector3(-0.011, 1.67, 0.128),
+          new T.Vector3(0, 1.674, 0.131),
+          new T.Vector3(0.011, 1.67, 0.128),
         ]),
         3,
         0.002,
@@ -365,15 +339,17 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     );
   }
   // Turned wool cuff. The vertex shader tucks it away for other styles.
-  const cuff = [
-    [1684, 91, -90, 132],
-    [1687, 96, -93, 137],
-    [1714, 96, -94, 135],
-    [1718, 88, -84, 127],
-  ];
   patch(
     parts.cuff,
-    cuff.map((r) => angles.map((a) => section(r, a))),
+    [
+      [1684, 87, -94, 126],
+      [1687, 92, -98, 131],
+      [1714, 92, -99, 130],
+      [1718, 84, -90, 122],
+    ].map(([y, w, back, front]) => radians.map((a) => {
+      const c = Math.cos(a);
+      return [Math.sin(a) * w, y, (front + back) / 2 + ((front - back) / 2) * (c > 0 ? c ** 0.75 : c)];
+    })),
     true,
   );
 }

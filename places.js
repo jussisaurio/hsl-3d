@@ -68,13 +68,16 @@ function harborViews(w, h) {
     place(
       "waterline",
       "South Harbour · Waterline",
-      745,
-      927,
+      w < h ? 790 : 745,
+      w < h ? 867 : 927,
       256,
-      1.074,
+      w < h ? 0.78 : 1.074,
       0.036,
       10,
     ),
+    // The brightest curtain hangs to the right, where an upright screen looks.
+    w < h ? place("northward", "South Harbour · Looking north", 890, 763, 230, -0.4, 0.01, 18)
+      : place("northward", "South Harbour · Looking north", 800, 745, 230, 0, 0.025, 15),
     place("windows", "Eteläranta 10 · Windows", 743, 1003, 19, 1.08, 0.54, 14),
     place(
       "quay",
@@ -90,6 +93,7 @@ function harborViews(w, h) {
 }
 function districtViews(w, h) {
   return [
+    place("senaatintori", "Senaatintori", 730, 480, 100, -0.18, 0.04, 7),
     place(
       "kasarmitori",
       "Kaartinkaupunki · Kasarmitori",
@@ -387,13 +391,15 @@ function districtViews(w, h) {
     ),
   ];
 }
-function streetViews() {
+function streetViews(w, h) {
   return [
     place("west", "Esplanadi · West", 351, 723, 19, -0.06, 0.12, 11),
     place("south", "Esplanadi · South", 449, 801, 18, 3.2, 0.12, 10),
     place("north", "Esplanadi · North", 423, 719, 18, 0.05, 0.13, 9),
     place("east", "Esplanadi · East", 525, 717, 21, 0.06, 0.12, 9),
     place("oblique", "Esplanadi · Oblique", 419, 720, 19, 0.89, 0.12, 8),
+    // A tall screen shows less to the sides, so it looks along the paving.
+    place("promenade", "Esplanadi · Promenade", 470, w < h ? 757 : 748, 60, w < h ? -1.55 : -1.45, 0.07, 5),
     place("park", "Esplanadi · Park", 461, 739, 14, 0.18, 0.21, 9),
     place(
       "bookhouse",
@@ -667,7 +673,7 @@ export const tours = {
   station: { fallback: "entrance", views: stationViews },
   harbor: { fallback: "palace", views: harborViews },
   district: { fallback: "kasarmitori", views: districtViews },
-  esplanadi: { fallback: "west", views: streetViews },
+  esplanadi: { fallback: "promenade", views: streetViews },
 };
 
 export function preset({ tour, id }, w, h) {
@@ -692,7 +698,7 @@ export function searchablePlaces(w, h, cities) {
     place("esplanadi", "Esplanadi", 460, 740, 368, 1.48),
     ...harborViews(w, h),
     ...districtViews(w, h),
-    ...streetViews(),
+    ...streetViews(w, h),
     ...cities.map(([name, x, z]) => place(name, name, x, z)),
   ];
 }

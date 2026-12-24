@@ -79,9 +79,11 @@ const material = new T.ShaderMaterial({
       vec3 c=stone*light;
       vec2 bump=vec2(dirt,graininess)*.086;
       float gloss=.16;
-      if(roadFilm>0.)damp(c,eye,bump,gloss,dirt+.36*graininess,0.,exposure,.64);
+      Wet wet=Wet(0.,0.,vec2(0.));
+      if(roadFilm>0.)wet=damp(c,eye,grain,bump+slope*.5,gloss,graininess,-.12,.85);
       if(coachCount>0)c=roadResponse(c,eye,bump,gloss,exposure);
       gl_FragColor=vec4(airlight(eye,c),1.);
+      if(roadFilm>0.)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eye,wet);
     }`,
 });
 export async function installIslands(scene, polygons) {

@@ -71,7 +71,7 @@ export function readSheet(buffer) {
     const style = finish ? packedFinish(finish - 1, height) : undefined;
     for (let j = from * 15; j < end * 15; j += 5) {
       vertices[j + 3] = -1 - (style ?? vertices[j + 3]);
-      vertices[j + 4] = (vertices[j + 1] - low) / height;
+      vertices[j + 4] = Math.max(0, (vertices[j + 1] - low) / height);
     }
     last = end;
   }

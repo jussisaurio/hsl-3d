@@ -4,18 +4,24 @@ import { heightAt, terrainReady } from "./terrain.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
-import { fieldColumns, fieldLevels, fieldRise, fieldSize, lightField } from "./light-field.js";
+import { crownLayer, crownRay, crownSample } from "./crown-shade.js";
+import { fieldColumns, fieldLevels, fieldRise, fieldSizes, lightField } from "./light-field.js";
 
 // Three steps, spread over frames: draw the city from above, sweep the
 // shadow of every roof along the sun, then gather sky and bounced light for
 // each cell of the volume. The last two repeat when the sun has moved.
-const snap = 128, grid = 65;
+const grid = 65;
+// Metres across. It grows with the height of the view.
+let size = fieldSizes[0];
 // A phone solves the same area at half the resolution.
 let fieldTexels = 2048, fieldCells = 512;
 // Mirrored, so that rows count from north to south like the world's z.
-const above = new T.OrthographicCamera(-fieldSize / 2, fieldSize / 2, -fieldSize / 2, fieldSize / 2, 1, 600);
+const above = new T.OrthographicCamera(-1, 1, -1, 1, 1, 600);
 above.layers.set(1);
 above.up.set(0, 0, -1);
+// The shadows of crowns, which vegetation.js puts on a layer of their own.
+const crowns = above.clone();
+crowns.layers.set(crownLayer);
 const heights = new T.MeshBasicMaterial({ side: T.DoubleSide });
 heights.onBeforeCompile = (shader) => {
   shader.vertexShader = shader.vertexShader.replace("void main() {", "varying float altitude;\nvoid main() {")
@@ -42,7 +48,7 @@ ground.minFilter = ground.magFilter = T.LinearFilter;
 const u = {
   city: { value: null }, shade: { value: null }, ground: { value: ground },
   leap: { value: new T.Vector3() }, level: { value: 0 }, base: { value: 0 },
-  ray: { value: sky.sunRay.value }, power: { value: new T.Vector3() }, air: { value: new T.Vector3() },
+  metre: { value: 1 / size }, ray: { value: sky.sunRay.value }, power: { value: new T.Vector3() }, air: { value: new T.Vector3() },
 };
 // Each pass doubles the distance over which roofs have cast their shadow.
 const sweep = pass(`
@@ -56,12 +62,11 @@ void main(){
 const gather = pass(`
 varying vec2 st;
 uniform sampler2D city,shade,ground;
-uniform float level,base;
+uniform float level,base,metre;
 uniform vec3 ray,power,air;
 float roof(vec2 q){return textureLod(city,q,0.).r;}
 float land(vec2 q){return textureLod(ground,q*${(grid - 1) / grid}+${0.5 / grid},0.).r;}
 float sunAt(vec2 q,float y){return smoothstep(-1.,.4,y-textureLod(shade,q,0.).r);}
-const float metre=1./${fieldSize}.;
 void main(){
  vec2 at=st;
  float floorY=land(at),y=max(base+level*${fieldRise}.,floorY+1.2);
@@ -105,18 +110,23 @@ void main(){
 // Lamp posts, kiosks and wires are too thin for this lattice. Take the lowest
 // roof around each point, then the highest of those, so only houses remain.
 const open = (pick) => pass(`
-varying vec2 st;uniform sampler2D shade;
+varying vec2 st;uniform sampler2D shade;uniform float metre;
 void main(){
- vec2 m=vec2(1.5/${fieldSize}.,0.);
+ vec2 m=vec2(1.5*metre,0.);
  float a=textureLod(shade,st,0.).r;
  a=${pick}(a,${pick}(textureLod(shade,st+m.xx,0.).r,textureLod(shade,st-m.xx,0.).r));
  a=${pick}(a,${pick}(textureLod(shade,st+m*vec2(1.,-1.).xy+m.yx*-1.,0.).r,textureLod(shade,st-m+m.yx,0.).r));
  a=${pick}(a,${pick}(textureLod(shade,st+m,0.).r,textureLod(shade,st-m,0.).r));
  a=${pick}(a,${pick}(textureLod(shade,st+m.yx,0.).r,textureLod(shade,st-m.yx,0.).r));
  gl_FragColor=vec4(a,0.,0.,1.);
-}`, { shade: u.shade });
+}`, { shade: u.shade, metre: u.metre });
 const erode = open("min"), dilate = open("max");
 const camera = new T.Camera();
+// Houses first, then every crown adds to the other three channels.
+const roofline = pass(`
+varying vec2 st;uniform sampler2D shade;
+void main(){gl_FragColor=vec4(textureLod(shade,st,0.).r,0.,0.,0.);}`, { shade: u.shade });
+const oneCrown = crownSample();
 
 let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 export function invalidateCity() {
@@ -129,7 +139,7 @@ function create(renderer) {
     depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
   });
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
-    shades: [half(), half(), half()], houses: half(), glow: [atlas(), atlas()] };
+    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [atlas(), atlas()] };
   // The maps come back empty after a lost context. Do without until then.
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     lightField.cityFrame.value.w = 0;
@@ -140,6 +150,7 @@ function create(renderer) {
   });
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
+    .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
     .then(() => { linked = true; });
 }
 
@@ -148,7 +159,8 @@ export function cityPrograms(renderer) {
   if (!made) create(renderer);
   return {
     linked: linking, camera, casters: { material: heights, camera: above, target: made.city },
-    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses], [gather, made.glow[0]]],
+    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses], [gather, made.glow[0]],
+      [roofline, made.shown], [oneCrown, made.shown]],
   };
 }
 // Solve the field for a light that is about to show, while it is still night.
@@ -175,21 +187,22 @@ const foreseen = () => early && sky.dayMix.value === 1 && alike(early.ray, sky.s
 // draw is what uploads their geometry. The camera looks down with north up,
 // so a row further south has a smaller y and the frustum stands on its head.
 const plots = 4;
-export function plotFrustum(plot) {
-  const column = plot % plots, row = Math.floor(plot / plots), side = fieldSize / plots;
-  const left = column * side - fieldSize / 2, bottom = fieldSize / 2 - row * side;
+export function plotFrustum(plot, across = size) {
+  const column = plot % plots, row = Math.floor(plot / plots), side = across / plots;
+  const left = column * side - across / 2, bottom = across / 2 - row * side;
   return { column, row, left, right: left + side, bottom, top: bottom - side };
 }
 function survey(x, z) {
   const base = Math.floor(heightAt(x, z) / 5) * 5 - 5;
-  frame = { x: x - fieldSize / 2, z: z - fieldSize / 2, base: Math.max(-4, Math.min(base, 0)) };
+  frame = { x: x - size / 2, z: z - size / 2, size, base: Math.max(-4, Math.min(base, 0)) };
   for (let j = 0, i = 0; j < grid; j++)
     for (let k = 0; k < grid; k++, i++)
-      ground.image.data[i] = T.DataUtils.toHalfFloat(heightAt(frame.x + k * fieldSize / (grid - 1), frame.z + j * fieldSize / (grid - 1)));
+      ground.image.data[i] = T.DataUtils.toHalfFloat(heightAt(frame.x + k * size / (grid - 1), frame.z + j * size / (grid - 1)));
   ground.needsUpdate = true;
   above.position.set(x, 400, z);
   above.lookAt(x, 0, z);
   above.updateMatrixWorld();
+  u.metre.value = 1 / size;
 }
 function drawCity(renderer, scene, plot) {
   const { column, row, left, right, bottom, top } = plotFrustum(plot), texels = fieldTexels / plots;
@@ -220,38 +233,99 @@ function openCity(renderer) {
   }
 }
 
+function aimLight() {
+  solved = ahead ? -1 : skyEpoch();
+  early = ahead;
+  const light = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
+  u.ray.value = [...light.ray];
+  u.city.value = made.houses.texture;
+  u.power.value.set(...light.sun).multiplyScalar(light.ray[1] > 0 ? .5 : 0);
+  u.air.value.set(...light.air).multiplyScalar(.34);
+  u.base.value = frame.base;
+}
+// Two sweeps a frame, eleven at once would hold up a slow card. Returns
+// whether the last one is done.
 function sweepShade(renderer) {
   const [x, y, z] = u.ray.value, level = Math.max(1e-3, Math.hypot(x, z)), slope = Math.max(0.02, y) / level;
-  const steps = Math.min(11, Math.ceil(Math.log2(90 / slope)));
-  let from = made.houses.texture;
-  // The last one is on screen until the gather has finished.
-  const [spare, done, shown] = made.shades;
-  for (let k = 0; k < steps; k++) {
-    const to = steps - 1 - k & 1 ? spare : done, reach = 2 ** k;
+  const texel = frame.size / fieldSizes[0], steps = Math.min(11, Math.ceil(Math.log2(90 / slope / texel)));
+  let from = plot ? u.shade.value : made.houses.texture;
+  const [spare, done] = made.shades;
+  for (const last = Math.min(steps, plot + 2); plot < last; plot++) {
+    const k = plot;
+    const to = steps - 1 - k & 1 ? spare : done, reach = texel * 2 ** k;
     u.shade.value = from;
-    u.leap.value.set(x / level * reach / fieldSize, z / level * reach / fieldSize, reach * slope);
+    u.leap.value.set(x / level * reach / frame.size, z / level * reach / frame.size, reach * slope);
     renderer.setRenderTarget(to);
     renderer.render(sweep, camera);
     from = to.texture;
   }
-  made.shades = [spare, shown, done];
   u.shade.value = from;
+  if (plot < steps) return false;
+  plot = 0;
+  return true;
+}
+// Trees shade walls and people through the map that already holds the houses.
+function drawCrowns(renderer, scene) {
+  const { autoClear } = renderer, { background } = scene, { size } = frame;
+  Object.assign(crowns, { left: -size / 2, right: size / 2, bottom: size / 2, top: -size / 2 });
+  crowns.position.copy(above.position);
+  crowns.quaternion.copy(above.quaternion);
+  crowns.updateMatrixWorld();
+  crowns.updateProjectionMatrix();
+  crownRay.value = u.ray.value;
+  renderer.setRenderTarget(made.shown);
+  renderer.render(roofline, camera);
+  renderer.autoClear = false;
+  scene.background = null;
+  try {
+    renderer.render(scene, crowns);
+  } finally {
+    renderer.autoClear = autoClear;
+    scene.background = background;
+  }
 }
 
-// Called once a frame before the city is drawn. Every call does at most one
-// slice of the work, about a millisecond.
+// A wider field from higher up, with some slack so that a small zoom does not
+// solve the city again.
+function fieldSizeFor(range) {
+  const up = [900, 2000];
+  let i = fieldSizes.indexOf(size);
+  while (i < up.length && range > up[i] * 1.1) i++;
+  while (i && range < up[i - 1] * .9) i--;
+  return fieldSizes[i];
+}
+
+// Put the field ahead of a view that travels, so that it lasts nearly twice as
+// far. The quarter that is left keeps a view that turns back from solving anew.
+export function fieldCentre(at, before, snap) {
+  const gone = at - before, lead = Math.abs(gone) < 1.5 * snap ? .75 * gone : 0;
+  return Math.round((at + lead) / snap * 4) * snap / 4;
+}
+
+// Called once a frame before the city is drawn. Every call does one slice of
+// the work, about a millisecond. A new size takes three, to arrive while the
+// camera still moves: a view at rest draws few frames and would show the step.
 export function updateCityLight(renderer, scene, x, z, range, busy) {
+  if (stage && fieldSizeFor(range) !== size) stage = plot = 0;
+  for (let i = 0; i < 3; i++) {
+    advance(renderer, scene, x, z, range, busy);
+    if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
+  }
+}
+function advance(renderer, scene, x, z, range, busy) {
   if ((!sky.dayMix.value && !ahead) || !terrainReady(x, z)) return;
   if (!made) create(renderer);
   if (!linked) return;
   const previous = renderer.getRenderTarget();
   if (!stage) {
-    const nx = Math.round(x / snap) * snap, nz = Math.round(z / snap) * snap;
-    const moved = centerX === undefined || Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > snap;
+    const across = fieldSizeFor(range), snap = across / 16;
+    const moved = centerX === undefined || across !== size || Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > snap;
     const settled = performance.now() - since > (frame ? 400 : 0);
-    if (busy && frame) return;
+    // A zoom is not interrupted, except to change the size: nobody sees that
+    // while everything moves.
+    if (busy && frame && across === size) return;
     if ((dirty && settled) || moved) {
-      if (moved) { centerX = nx; centerZ = nz; }
+      if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; }
       dirty = false;
       stage = 1;
     } else if (ahead ? early !== ahead : solved !== skyEpoch()) {
@@ -265,16 +339,8 @@ export function updateCityLight(renderer, scene, x, z, range, busy) {
     if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = 2; }
   }
   else if (stage === 2) {
-    solved = ahead ? -1 : skyEpoch();
-    early = ahead;
-    const light = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
-    u.ray.value = light.ray;
-    u.city.value = made.houses.texture;
-    u.power.value.set(...light.sun).multiplyScalar(light.ray[1] > 0 ? .5 : 0);
-    u.air.value.set(...light.air).multiplyScalar(.34);
-    u.base.value = frame.base;
-    sweepShade(renderer);
-    stage = 3;
+    if (!plot) aimLight();
+    if (sweepShade(renderer)) stage = 3;
   } else {
     const level = stage - 3, target = made.glow[1];
     u.level.value = level;
@@ -289,8 +355,9 @@ export function updateCityLight(renderer, scene, x, z, range, busy) {
       stage = 0;
       made.glow.reverse();
       lightField.cityGlow.value = target.texture;
-      lightField.cityShade.value = u.shade.value;
-      lightField.cityFrame.value.set(frame.x, frame.z, frame.base, 1);
+      drawCrowns(renderer, scene);
+      lightField.cityShade.value = made.shown.texture;
+      lightField.cityFrame.value.set(frame.x, frame.z, frame.base, 1 / frame.size);
       invalidateAerial();
     }
   }

@@ -12,7 +12,8 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night] [--root=another/checkout]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board]
+//     [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
 // visit down, but shows which draw cost what.
@@ -210,6 +211,34 @@ async function climb(page, size, way, count) {
   await page.keyboard.up("Control");
   await page.waitForTimeout(4000);
 }
+// A button may be folded away on a narrow page.
+const tap = async (page, name) => {
+  await page.waitForSelector(name, { state: "attached" });
+  await page.evaluate((name) => document.querySelector(name).click(), name);
+};
+// Where the opening view shows the station square.
+const station = ({ width, height }) => width > height ? [.407, .539] : [.33, .545];
+async function pinch(page, size, [u, v], way, count) {
+  await page.mouse.move(size.width * u, size.height * v);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < count; i++) {
+    await page.mouse.wheel(0, way * 20);
+    await page.waitForTimeout(24);
+  }
+  await page.keyboard.up("Control");
+}
+async function hail(page, seed) {
+  await page.evaluate(seed => {
+    // Seed only the synchronous choice of mode and vehicle.
+    window.addEventListener("keydown", () => {
+      const random = Math.random;
+      let left = 2;
+      Math.random = () => { if (!--left) Math.random = random; return seed; };
+      setTimeout(() => { Math.random = random; }, 0);
+    }, { capture: true, once: true });
+  }, seed);
+  await page.keyboard.press("r");
+}
 async function press(page, day) {
   const now = await page.evaluate(() => document.body.classList.contains("day"));
   assert.notEqual(now, day, "The map already shows " + (day ? "day" : "night"));
@@ -296,17 +325,57 @@ const steps = {
   },
   async ride(page) {
     for (const seed of [.48, 0, .95]) {
-      await page.evaluate(seed => {
-        // Seed only the synchronous choice of mode and vehicle.
-        window.addEventListener("keydown", () => {
-          const random = Math.random;
-          let left = 2;
-          Math.random = () => { if (!--left) Math.random = random; return seed; };
-          setTimeout(() => { Math.random = random; }, 0);
-        }, { capture: true, once: true });
-      }, seed);
-      await page.keyboard.press("r");
+      await hail(page, seed);
       await page.waitForTimeout(2800);
+    }
+  },
+  // Board a tram, look on, and leave it again.
+  async board(page) {
+    await tap(page, "#home");
+    await page.waitForTimeout(3000);
+    await hail(page, .48);
+    await page.waitForTimeout(7000);
+    await tap(page, "#ride-leave");
+    await page.waitForTimeout(6000);
+  },
+  // From the opening view down to the station square in one pinch.
+  async dive(page, _, size) {
+    await tap(page, "#home");
+    await page.waitForTimeout(3000);
+    await pinch(page, size, station(size), -1, 58);
+    await page.waitForTimeout(5000);
+  },
+  // Over the city to a district that nobody has looked at yet, and down.
+  async away(page, _, size) {
+    await tap(page, "#home");
+    await page.waitForTimeout(2000);
+    await tap(page, "#search");
+    await page.waitForSelector("#finder:not([hidden]) input");
+    await page.fill("#finder input", value("place", "Pasila"));
+    await page.waitForTimeout(900);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(7000);
+    await pinch(page, size, [.5, .5], -1, 30);
+    await page.waitForTimeout(5000);
+  },
+  // Through all lights of a day with the sky dial.
+  async twilight(page) {
+    await tap(page, "#clock");
+    await page.waitForSelector("#sky-dial .sky-presets button");
+    await page.waitForTimeout(2500);
+    for (const name of ["Golden hour", "Blue hour", "Night", "Noon"]) {
+      await page.evaluate((name) => [...document.querySelectorAll("#sky-dial .sky-presets button")].find((b) => b.textContent === name).click(), name);
+      await page.waitForTimeout(7000);
+    }
+    await tap(page, "#clock");
+  },
+  async rain(page) {
+    await tap(page, "#trips");
+    await tap(page, '#excursion [data-go="weather"]');
+    await page.waitForSelector("#excursion.wx");
+    for (const mode of ["rain", "off"]) {
+      await tap(page, `#excursion [data-go="${mode}"]`);
+      await page.waitForTimeout(6000);
     }
   },
   async snow(page) {
@@ -330,7 +399,8 @@ async function traced(session, page, run) {
       "disabled-by-default-v8.cpu_profiler", "disabled-by-default-gpu.angle"],
   } });
   // Drop what happened between two scenes, and the start of the profiler.
-  await page.waitForTimeout(300);
+  // It can stop a throttled page for a third of a second.
+  await page.waitForTimeout(phone || has("slow") ? 1200 : 300);
   await page.evaluate(() => { if (window.frameLog) window.frameLog.gaps.length = window.frameLog.calls.length = 0; });
   let failure;
   try { await run(); } catch (error) { failure = error; }
