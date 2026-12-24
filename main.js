@@ -1378,9 +1378,6 @@ function frame(now, elapsed, targetRate, rate) {
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
     });
-    // A kept overview moves with the camera, divided by its alpha. There trees
-    // must leave the alpha alone.
-    camera.userData.cached = dist > aerialRange && (parked || panning || settling);
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
       cabin: mount?.sheltered ? v : null,

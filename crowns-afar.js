@@ -8,27 +8,13 @@ import { atlas } from "./domain/foliage-atlas.js";
 // card far longer than as many vertices.
 export const pointsFrom = 950, pointsTo = 5200;
 const reach = `${pointsFrom}.,${pointsFrom + 130}.`;
-// The cached view of the city divides by its alpha, which tells how much of a
-// pixel the map covers. A thin edge of a crown must cover fewer samples and yet
-// leave that alpha at one, or every tree gets a bright rim. So trees come after
-// the ground (afterGround) and only fill up what is missing.
-export const afterGround = 0.75;
-export const keepAlpha = {
-  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor,
-  blendSrcAlpha: T.OneMinusDstAlphaFactor, blendDstAlpha: T.OneFactor,
-};
 let material;
 const size = new T.Vector4();
 
 function crownMaterial(species, uniforms) {
   return new T.ShaderMaterial({
-    uniforms: { ...uniforms, pixels: { value: 1 } },
+    uniforms: { ...uniforms, pixels: { value: 1 }, single: { value: false } },
     alphaToCoverage: true,
-    // Blended as well as covering fewer samples, each by the root of the share.
-    // Beside the map's edge there is no ground, and a cached view that moves
-    // has one sample only: both then still get the right colour.
-    blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
     vertexShader: `
     uniform float pixels;
     // Two turned radii and the height.
@@ -79,7 +65,7 @@ function crownMaterial(species, uniforms) {
     varying vec4 shade,sunny;
     varying vec3 toSun;
     varying vec4 ball;
-    uniform bool daylight;
+    uniform bool daylight,single;
     void main(){
       vec2 q=(gl_PointCoord*2.-1.)*vec2(1.,-1.)*ball.xy;
       // Boughs stand out while they are wider than a pixel.
@@ -95,11 +81,13 @@ function crownMaterial(species, uniforms) {
       // on the shade would also brighten the haze in front of it.
       if(daylight)sun+=.06+.16*n.y;
       vec3 c=mix(shade.rgb,sunny.rgb,sun);
-      gl_FragColor=vec4(c,sqrt(cover*shade.a));
-      #ifdef CUTOUT
-      if(gl_FragColor.a<.63)discard;
-      gl_FragColor.a=1.;
-      #endif
+      // Coverage only. Blending took two thirds of the time of all crowns.
+      gl_FragColor=vec4(c,cover*shade.a);
+      // A cached view that moves has one sample for each pixel.
+      if(single){
+        if(gl_FragColor.a<.4)discard;
+        gl_FragColor.a=1.;
+      }
     }`,
   });
 }
@@ -118,18 +106,17 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
   list.boundingSphere = boundingSphere;
   return list;
 }
-export function crownsAfar(cards, species, uniforms, checkSamples) {
+export function crownsAfar(cards, species, uniforms) {
   material ??= crownMaterial(species, uniforms);
   const points = new T.Points(listOf(cards), material);
   points.name = "Crowns from afar";
-  points.renderOrder = afterGround;
   points.visible = false;
   points.raycast = () => {};
   points.onBeforeRender = (renderer, _, camera) => {
-    checkSamples(renderer);
+    const target = renderer.getRenderTarget();
+    material.uniforms.single.value = target ? !target.samples : !renderer.getContext().getContextAttributes()?.antialias;
     material.uniforms.pixels.value = .5 * renderer.getCurrentViewport(size).w * camera.projectionMatrix.elements[5];
     material.uniformsNeedUpdate = true;
   };
   return points;
 }
-export const pointMaterial = () => material;

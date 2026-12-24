@@ -6,7 +6,7 @@ import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
-import { afterGround, crownsAfar, keepAlpha, pointMaterial, pointsFrom, pointsTo } from "./crowns-afar.js";
+import { crownsAfar, pointsFrom, pointsTo } from "./crowns-afar.js";
 import { crownShade } from "./crown-shade.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
@@ -417,7 +417,6 @@ const farMaterial = new T.ShaderMaterial({
     bough: foliage,
   },
   alphaToCoverage: true,
-  ...keepAlpha,
   vertexShader: `
     ${speciesGLSL}
     varying vec4 st;
@@ -526,8 +525,7 @@ export function checkSamples(renderer) {
   if (renderer.sceneSamples || renderer.getContext().getContextAttributes()?.antialias) return;
   // Thousands of crossing sprays cannot be sorted. Use a cutout with a
   // stable depth buffer if the canvas has no MSAA.
-  for (const material of [treeMaterial, farMaterial, pointMaterial()]) {
-    if (!material) continue;
+  for (const material of [treeMaterial, farMaterial]) {
     material.alphaToCoverage = false;
     material.defines = { CUTOUT: 1 };
     material.needsUpdate = true;
@@ -792,7 +790,7 @@ export function vegetation(
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);
   const canopyView = groveView(far, lod.position, near, partial);
-  const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms, checkSamples);
+  const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms);
   lod.add(canopyView.partial, crownShade(far), dots);
   const middle = far.boundingSphere.center.clone().add(lod.position);
   let primary;
@@ -806,9 +804,6 @@ export function vegetation(
     planted.visible = distance < branchRange + 1;
     far.visible = distance < cardRange + 1;
     dots.visible = distance < pointsTo && camera.position.distanceTo(middle) + far.boundingSphere.radius > pointsFrom;
-    // Only the cached view of the city needs its alpha. Elsewhere trees come
-    // first and spare the ground behind them.
-    far.renderOrder = canopyView.partial.renderOrder = camera.userData.cached ? afterGround : 0;
     // Secondary passes retain the complete source in its original order.
     canopyView.partial.visible = false;
     // Only rides benefited from packing the two levels simultaneously.

@@ -279,18 +279,9 @@ assert.deepEqual(snapshot(near), branches);
   }
   assert(both > 3);
 }
-camera.userData.cached = false;
-lod.update(camera);
-assert.equal(far.renderOrder, 0, "spares the ground behind it");
-camera.userData.cached = true;
-lod.update(camera);
-// The cached view of the city divides by alpha. Over the ground an edge must
-// leave it at one, whatever share of the pixel it covers.
+// Trees write what they cover and nothing else. Blended, crowns seen from afar
+// took three times as long, and after the ground they could not spare it.
 for (const { material, renderOrder } of [far, partial, lod.children.find(({ name }) => name === "Crowns from afar")]) {
-  assert(!material.transparent && renderOrder > 0.5, "after the ground, which is at 0.5");
-  assert.equal(material.blending, T.CustomBlending);
-  const share = (factor, src, dst) => ({ [T.OneFactor]: 1, [T.ZeroFactor]: 0,
-    [T.OneMinusDstAlphaFactor]: 1 - dst, [T.OneMinusSrcAlphaFactor]: 1 - src })[factor];
-  for (const a of [0.25, 0.5, 1])
-    assert.equal(a * share(material.blendSrcAlpha, a, 1) + share(material.blendDstAlpha, a, 1), 1);
+  assert(!material.transparent && material.blending === T.NormalBlending);
+  assert(renderOrder < 0.5, "before the ground, which is at 0.5");
 }
