@@ -53,6 +53,23 @@ test("an object waits outside the picture until its program has linked", () => {
   assert.deepEqual(missed, []);
 });
 
+test("the renderer tells how much of the city its last picture went without", () => {
+  const { renderer, city, pass, mesh, draw } = fake();
+  const street = mesh("street", false);
+  city.objects.push(mesh("ground"), street);
+  draw(city);
+  draw(city);
+  assert.equal(draw(city), "ground");
+  assert.equal(renderer.absent(), 1);
+  draw(pass);
+  assert.equal(renderer.absent(), 1);
+  street.program.ready = true;
+  draw(city);
+  draw(city);
+  assert.equal(draw(city), "ground,street");
+  assert.equal(renderer.absent(), 0);
+});
+
 test("nobody asks a driver that still builds pipelines", () => {
   const { renderer, driver, city, mesh, draw } = fake();
   city.objects.push(mesh("ground"));

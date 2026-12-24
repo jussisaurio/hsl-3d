@@ -34,7 +34,8 @@ if (window.LAB) Object.assign(window.LAB, {
     dist = targetDist = view.distance;
     el = view.elevation;
   },
-  state: () => [streetPending(x, z), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
+  // A program that takes long to link changes no count, but its objects are missing.
+  state: () => [streetPending(x, z) || renderer.absent?.() > 0, renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
   compile: () => compileCity(renderer, scene, camera, mapView.quality),
   work() {
     const { info, domElement: { width, height } } = renderer;
