@@ -53,7 +53,7 @@ Wet damp(inout vec3 base,vec3 eye,sampler2D noise,vec2 slope,inout float gloss,f
  wet.water=puddles<=0.?0.:smoothstep(line,line+soft,bed)*min(1.,2.*amount);
  // Soaked stone around a puddle is darker still.
  float soaked=wet.film*(.80+.20*smoothstep(line-.16,line,bed));
- base*=1.-.42*soaked;
+ base*=1.-(daylight?.42:.54)*soaked;
  // The highest grains stand out of the film.
  wet.film*=clamp(1.-1.6*grit,.25,1.);
  wet.slope=slope*mix(1.,.55,wet.film)*(1.-wet.water);
@@ -69,7 +69,7 @@ vec3 mirrored(vec3 c,vec3 eye,Wet wet){
  float away=length(eye);
  vec3 view=eye/away;
  float cosine=clamp(view.y-dot(wet.slope,view.xz)*.5,.01,1.),graze=1.-cosine;
- float fresnel=.022+.978*graze*graze*graze*graze*graze;
+ float fresnel=.030+.970*graze*graze*graze*graze*graze;
  // Pores that stay open break the film, less so at a flat angle.
  float cover=max(wet.film*mix(.50,.86,graze*graze),wet.water);
  vec3 open=daylight?mix(vec3(.17),skyAway*skyAway,smoothstep(.04,.40,cosine)):vec3(.022,.021,.028);
@@ -84,7 +84,7 @@ vec3 mirrored(vec3 c,vec3 eye,Wet wet){
   vec2 lean=vec2(dot(wet.slope,vec2(-flat_.y,flat_.x)),dot(wet.slope,flat_));
   float far=clamp((textureLod(wetImage,uv,2.).a-.25)/.75,0.,1.);
   uv+=lean*vec2(.10,.34)*(.12+far);
-  float tall=rough*(.05+.55*far),wide=.0012+tall*.055;
+  float tall=rough*(.05+.55*far),wide=.0012+tall*.075;
   vec4 image=textureGrad(wetImage,uv,vec2(wide,0.),vec2(0.,tall));
   float known=smoothstep(.02,.2,image.a)*step(0.,at.w);
   vec2 edge=abs(uv-.5);
