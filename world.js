@@ -139,6 +139,30 @@ flat varying float skin;
 flat varying vec3 face;
 ${clothGLSL}
 ${facadeEngine}
+// The covering of a level roof, as a factor on its photographed tone. Brown
+// and sand coloured ones are gravel, the others felt in rolls a metre wide.
+// Rolls, patches and outlets are illustrative: the photograph is too coarse.
+float levelRoof(vec2 at,float run,bool gravel,float blot){
+ vec2 way=vec2(cos(run*3.14159),sin(run*3.14159));
+ vec2 p=vec2(dot(at,way),dot(at,vec2(-way.y,way.x))),wide=fwidth(p);
+ float foot=max(wide.x,wide.y),tone=1.,fine=1.-smoothstep(.10,.45,foot);
+ if(gravel)tone+=fine*.5*cloth(p*9.,vec2(foot*9.,0.),vec2(0.,foot*9.))+.10*blot;
+ else{
+  float roll=floor(p.y),end=fract(p.x/9.4+wallHash(vec3(roll,run*61.,3.)))*9.4;
+  tone+=fine*.10*(wallHash(vec3(roll,run*37.,7.))-.5)+.12*blot;
+  tone*=1.-.32*fine*max(cover(fract(p.y)-.5,.016,wide.y),cover(end-.1,.016,wide.x));
+  vec2 q=p/vec2(13.7,9.1),spot=fract(q)*vec2(13.7,9.1);
+  float mended=wallHash(vec3(floor(q),run*83.));
+  if(mended>.66){
+   vec2 reach=vec2(1.+2.5*fract(mended*37.),.5+floor(2.9*fract(mended*71.)));
+   tone*=1.+(fract(mended*13.)>.6?.12:-.12)*cover(spot.x-5.,reach.x,wide.x)*cover(spot.y-4.5,reach.y,wide.y);
+  }
+ }
+ // An outlet in every field, in the damp ring where the water gathers.
+ float drain=length((fract(p/vec2(17.,12.)+.31)-.5)*vec2(17.,12.));
+ tone*=1.-.16*(1.-smoothstep(.3,1.7,drain));
+ return tone*(1.-.6*cover(drain,.14,foot));
+}
 void main(){
  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  vec3 n=normalize(face),world=cameraPosition-eyeVector;
@@ -171,7 +195,7 @@ void main(){
    col*=1.-.24*(band-.06)*(1.-smoothstep(.12,.6,width));
    if(width<2.)col*=1.+.14*(1.-smoothstep(.8,2.,width))*cloth(p*vec2(1.9,.055)+r*97.,vec2(foot*1.9,0.),vec2(0.,foot*.055));
  }
- col*=1.+.24*blot;
+ col*=n.y<.999?1.+.24*blot:levelRoof(world.xz,r,kin>2.5,blot);
  if(daylight){
  vec3 skyFill=vec3(.64,.72,.83);
  vec3 direct=vec3(1.04,.897,.746)*sunlight;

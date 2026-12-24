@@ -168,14 +168,16 @@ export function crownMesh(fine = true, g = new T.BufferGeometry()) {
         const axis = ahead.clone().multiplyScalar(0.8).addScaledVector(outward, 0.45)
           .addScaledVector(side, last ? 0 : s * (0.65 + 0.5 * hash(n, 3)));
         axis.y += habit === 3 ? 0.35 : 0.2 + 0.25 * hash(n, 4);
-        if (habit === 1) axis.multiplyScalar(0.42).add(V(0, t > 0.6 && last ? 0.1 : -1.05, 0));
+        // The twigs of a birch arch out before they hang. Hung straight from the
+        // boughs they would leave gaps between them, like the fronds of a palm.
+        if (habit === 1) axis.multiplyScalar(0.7).add(V(0, t > 0.6 && last ? 0.1 : -0.3 - 0.35 * hash(n, 7), 0));
         if (habit === 3) axis.y *= 0.7;
         axis.normalize();
-        const length = [0.46, t > 0.6 && last ? 0.45 : 0.72, 0, 0.37][habit] * (0.82 + 0.36 * hash(n, 5)) * (fine ? 1 : 1.34);
+        const length = [0.46, t > 0.6 && last ? 0.45 : 0.6, 0, 0.37][habit] * (0.82 + 0.36 * hash(n, 5)) * (fine ? 1 : 1.34);
         // Start inside the fork, not on its bark. The larger sprays of the
         // coarse crown start further back and end at the same outline.
         root.addScaledVector(axis, (fine ? -0.06 : -0.24) * length);
-        spray(root, axis, length, length * [0.98, 0.7, 0, 1.25][habit], hash(n, 6) * PI, (habit === 1 ? 0.1 : -0.06) * length, (p) => {
+        spray(root, axis, length, length * [0.98, 0.95, 0, 1.25][habit], hash(n, 6) * PI, (habit === 1 ? 0.1 : -0.06) * length, (p) => {
           const n = p.clone().sub(heart);
           n.y /= form.half / form.wide;
           const depth = min(1, n.length() / form.wide);
