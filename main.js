@@ -1490,7 +1490,7 @@ function startMap(restore) {
   if (renderer.extensions.has("KHR_parallel_shader_compile") && !covered())
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
-  landmarks(terrainLayer, models.openingLandmarks);
+  landmarks(terrainLayer, shaders.opened).catch((error) => console.warn("Landmarks unavailable", error));
   import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({

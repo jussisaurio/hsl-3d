@@ -168,7 +168,7 @@ const sharedCabin = {
   },
   load(id) {
     if (!id.endsWith("/cabin-loader.js")) return;
-    return ["exterior", "cabin"].map(role => {
+    return ["exterior", "late", "cabin"].map(role => {
       const name = role + ".worker";
       const worker = this.emitFile({
         type: "chunk", id: id.replace("cabin-loader.js", name + ".js"), name,
@@ -211,7 +211,7 @@ function fleetEntry(role) {
   return entries[0];
 }
 const shellWorker = fleetEntry("exterior");
-const cabinWorker = fleetEntry("cabin");
+const cabinWorker = fleetEntry("cabin"), lateWorker = fleetEntry("late");
 const tileWorker = fleetEntry("tile");
 // Follow static imports so the cache and byte budget include new shared
 // chunks even when Rollup renames them. Dynamic trips stay on demand.
@@ -230,7 +230,7 @@ function dependencies(entry) {
 const workerScripts = dependencies("assets/" + shellWorker);
 const pageScripts = dependencies(bundle.find(file => file.facadeModuleId?.endsWith("/index.html")).fileName);
 const cabinScripts = dependencies("assets/" + cabinWorker);
-for (const group of [workerScripts, cabinScripts])
+for (const group of [workerScripts, cabinScripts, dependencies("assets/" + lateWorker)])
   if (group.has("assets/" + engine)) throw Error("DOM renderer imported in fleet worker");
 const harborWorker = chunks.find(f => f.startsWith("harbor.worker-") && f.endsWith(".js"));
 if (!harborWorker) throw Error("Missing harbour worker");

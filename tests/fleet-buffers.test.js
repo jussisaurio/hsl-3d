@@ -1,11 +1,10 @@
 import { coaches } from "../domain/coach.js";
 import { leafMotion } from "../domain/coach-doors.js";
 import { mirrorRadius } from "../fleet-envelope.js";
-import { openingRequest, shellRequest, cabinGroups } from "../domain/fleet-assets.js";
+import { openingRequest, shellRequest, lateRequest, cabinGroups } from "../domain/fleet-assets.js";
 import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
-import { sampleTile } from "../surface.js";
 import { carLevels } from "../car-model.js";
 import { assemblePerson, person } from "../pedestrian-model.js";
 import assert from "node:assert/strict";
@@ -62,34 +61,9 @@ const verify = (expected, actual) => {
 
 // Exercise the real worker message and transfer contracts in Node.
 const snapshots = {};
-let landmarksChecked = false;
 globalThis.self = {
   postMessage(message, transfer) {
     const result = structuredClone(message, { transfer });
-    if (result.kind === "landmarks") {
-      const { mesh, finishes: { palette } } = result;
-      let bytes = palette.byteLength;
-      {
-        const { finish, ...rest } = mesh.attributes;
-        assert(finish.array instanceof Uint8Array && finish.itemSize === 4);
-        const count = finish.array.length / 4;
-        for (let i = 0; i < count; i++) assert(finish.array[i * 4] * 4 < palette.length);
-        for (const { array, itemSize } of Object.values(rest)) {
-          assert.equal(array.length, count * itemSize);
-          assert(array.every(Number.isFinite));
-          bytes += array.byteLength;
-        }
-        for (const i of mesh.index) assert(i < count);
-        // Fine mouldings follow the coarse range on whole triangles.
-        for (const { far, near, coarse } of mesh.parts)
-          assert(far[1] > 0 && far[1] < coarse && coarse < near[1] && coarse % 3 === 0);
-        bytes += finish.array.byteLength + mesh.index.byteLength;
-      }
-      assert(bytes <= 5.8e6, "landmark packet " + bytes);
-      landmarksChecked = true;
-      console.log("Landmark packet bytes", bytes);
-      return;
-    }
     const { mode, parts, layout, kind } = result;
     for (const part of Object.values(parts)) {
       const geometry = unpackVehicle(part);
@@ -179,13 +153,15 @@ async function loadWorker(role) {
 }
 const exterior = await loadWorker("exterior");
 const cabin = await loadWorker("cabin");
+const late = await loadWorker("late");
 const interiors = {kind:"cabin", modes:Object.values(cabinGroups).flat()};
 assert.throws(() => exterior({ data: interiors }), /Unexpected exterior/);
 assert.throws(() => cabin({ data: shellRequest }), /Unexpected cabin/);
 exterior({ data: openingRequest });
 exterior({ data: shellRequest });
+assert.throws(() => exterior({ data: lateRequest }), /Unexpected shell mode/);
+late({ data: lateRequest });
 cabin({ data: interiors });
-exterior({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
   "bus/cabin": "cba86810e740d03d9aa6250c51842878cc1d239841932cb9325b705149b6d852",
@@ -200,7 +176,6 @@ assert.deepEqual(snapshots, {
   "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
   "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"
 });
-assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {
   const far = model(mode, false);

@@ -36,7 +36,6 @@ test("worker requests and ride options agree with the vehicle profile", () => {
     "bus",
     "ferry",
     "cars",
-    "pedestrians",
   ]);
   assert.deepEqual(cabinGroups, { street: ["bus", "tram"], rail: ["train"] });
   for (const [mode, profile] of Object.entries(vehicleProfiles)) {

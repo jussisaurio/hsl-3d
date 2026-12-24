@@ -376,7 +376,7 @@ export function monumentKit(lookup, plain = false) {
     return out;
   }
 
-  function finishMesh(site, lamps = [], extra) {
+  function finishMesh(site, lamps = []) {
     const at = site.survey, packed = bake(lamps);
     const points = new Float32Array(position);
     const box3 = new T.Box3().setFromArray(points), sphere = box3.getBoundingSphere(new T.Sphere());
@@ -401,7 +401,7 @@ export function monumentKit(lookup, plain = false) {
         uv: { array: Uint16Array.from(uv, T.DataUtils.toHalfFloat), itemSize: 2, half: true },
         finish: { array: packed, itemSize: 4 },
       },
-      center: centre, radius: sphere.radius, ...extra,
+      center: centre, radius: sphere.radius,
     };
   }
   return { at, detail, add, box, lathe, sweep, skin, prism, rod, sheet, finish: finishMesh, get size() { return (coarse.length + fine.length) / 3; } };

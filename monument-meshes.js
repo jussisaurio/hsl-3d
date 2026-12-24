@@ -4,6 +4,9 @@ import { localHeight } from "./surface.js";
 import { monumentKit } from "./monument-kit.js";
 import { joinSites } from "./monument-parts.js";
 import { classical } from "./classical.js";
+import { clockTower } from "./domain/landmarks.js";
+import { cathedralModel, cathedralLamps } from "./cathedral.js";
+import { clockTowerModel, clockTowerLamps } from "./station-tower.js";
 import * as uspenski from "./uspenski.js";
 import * as hall from "./market-hall.js";
 import * as palaces from "./esplanade-palaces.js";
@@ -21,6 +24,8 @@ import * as ateneum from "./ateneum.js";
 import * as chapel from "./kamppi-chapel.js";
 
 const models = {
+  "helsinki-cathedral": [cathedralModel, cathedralLamps],
+  "central-station-clock": [clockTowerModel, clockTowerLamps],
   uspenski: [uspenski.uspenskiModel, uspenski.uspenskiLamps],
   "market-hall": [hall.marketHallModel, hall.marketHallLamps],
   palace: [palaces.palaceModel, palaces.palaceLamps],
@@ -38,9 +43,9 @@ const models = {
   "kamppi-chapel": [chapel.kamppiChapelModel, chapel.kamppiChapelLamps],
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
-// Every monument of a tile in one draw. All share the palette of the opening
-// landmarks, so one texture and one material serve every model. The page
-// passes the palette so far, since the worker retires between tiles.
+// Every monument of a tile in one draw. All share one palette, so one texture
+// and one material serve every model. The page passes the palette so far,
+// since the worker retires between tiles.
 export function monumentTile(sites, grid, finishes, plain) {
   const colours = surfacePalette(256, finishes?.palette, finishes?.used);
   const meshes = sites.map((site) => {
@@ -52,5 +57,5 @@ export function monumentTile(sites, grid, finishes, plain) {
     model(classical(kit), surface);
     return kit.finish(site, lamps(surface));
   });
-  return { mesh: joinSites(meshes), finishes: { palette: colours.palette, used: colours.used } };
+  return { mesh: { ...joinSites(meshes), clock: sites.some(({ id }) => id === clockTower.id) }, finishes: { palette: colours.palette, used: colours.used } };
 }

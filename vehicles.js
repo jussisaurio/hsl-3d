@@ -14,10 +14,10 @@ import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
-import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
+import { cabinWorker, exteriorWorker, lateWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
-import { vehicleProfiles, vehicleFamilies, cabinGroups, streetOpening, deferredOpening, fleetHorizon } from "./domain/fleet-assets.js";
+import { vehicleProfiles, vehicleFamilies, cabinGroups, streetOpening, deferredOpening, fleetHorizon, lateRequest } from "./domain/fleet-assets.js";
 import { fleetCapacity, uploadVehicle, lightInstances, uploadLights } from "./fleet-instances.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
@@ -1046,6 +1046,8 @@ function roadLight(scene) {
   return mesh;
 }
 
+const unpackParts = ({ parts }) => Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
+
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
@@ -1100,16 +1102,17 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     spawn: exteriorWorker,
     preloaded: globalThis.__hslShell,
     receive(data) {
-      const { mode, parts } = data;
-      if (mode !== "cars" && mode !== "pedestrians") return batches.offerShell(data);
-      const models = Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
-      if (mode === "cars") receiveCars(models);
-      else {
-        receiveCrowd(models);
-        performance.mark("hsl-crowd");
-      }
+      if (data.mode === "cars") receiveCars(unpackParts(data));
+      else batches.offerShell(data);
     },
   });
+  warmup.opened.then(() => exteriorStream({
+    spawn: lateWorker, parts: lateRequest,
+    receive(data) {
+      receiveCrowd(unpackParts(data));
+      performance.mark("hsl-crowd");
+    },
+  }));
   globalThis.__hslShell = null;
   const prepareCabins = cabinStream({
     spawn: cabinWorker,
@@ -1377,7 +1380,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);
     },
-    openingLandmarks: exteriors.landmarks,
     warmCabins() {
       for (const group of Object.keys(cabinGroups)) prepareCabins(group);
     },
