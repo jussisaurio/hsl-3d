@@ -307,6 +307,8 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
   scene.add(...parts);
   const { center, radius } = cloud.boundingSphere, mesh = index.length ? parts[0] : null;
   return {
+    // All but the carousel stands still.
+    fixed: mesh && !motion.some(Boolean) ? [mesh] : [],
     show(eye, on) {
       const range = Math.max(0, eye.distanceTo(center) - radius);
       points.visible = on && range < 5200 && (lampsLit() || range < 60);
@@ -413,7 +415,8 @@ export async function christmas(scene, wanted) {
     lens.value = renderer.getDrawingBufferSize(pixels).y * 0.5 * camera.projectionMatrix.elements[5];
     for (const row of sites) row.show(camera.position, on);
     ground.visible = on && lampsLit();
-    // Light on the ground belongs under the bare trees in a cached view.
-    if (ground.parent !== terrainLayer) terrainLayer.add(ground);
+    // Light on the ground belongs under the bare trees in a cached view, and
+    // over the foot of the spruce, as in any other.
+    if (ground.parent !== terrainLayer) terrainLayer.add(ground, ...sites.flatMap((row) => row.fixed));
   };
 }
