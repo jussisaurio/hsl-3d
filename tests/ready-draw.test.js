@@ -13,8 +13,9 @@ function fake({ hurry, minor } = {}) {
   };
   const renderer = {
     info: { programs: [] }, getContext: () => gl,
+    properties: { get: ({ program }) => ({ currentProgram: program }) },
     render(root) {
-      for (const object of root.objects) this.renderBufferDirect(null, null, null, object.material, object, null);
+      for (const object of root.objects) this.renderBufferDirect(null, null, object.geometry ?? null, object.material, object, null);
     },
     renderBufferDirect(camera, scene, geometry, material, object) {
       material.program.getUniforms();
@@ -131,4 +132,17 @@ test("what waits for its turn is left out of the city, but never out of a pass",
   early = false;
   draw(city);
   assert.equal(draw(city), "house,tram");
+});
+
+test("one linked program does not bring all its vertex layouts into one frame", () => {
+  const { city, mesh, draw } = fake();
+  const layout = (stride) => ({ attributes: { position: { itemSize: 3, normalized: false, array: new Float32Array(3), stride } } });
+  const first = mesh("body");
+  first.geometry = layout(1);
+  city.objects.push(first);
+  draw(city);
+  assert.equal(draw(city), "body");
+  for (let i = 2; i < 6; i++) city.objects.push({ ...first, name: "part" + i, geometry: layout(i) });
+  const count = () => draw(city).split(",").length;
+  assert.deepEqual([count(), count(), count()], [3, 5, 5]);
 });

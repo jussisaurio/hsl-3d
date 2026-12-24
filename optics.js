@@ -1,8 +1,9 @@
-import {prepareAerial, renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
+import {prepareAerial, renderAerial, releaseAerial, desktopPad, terrainLayer} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
 import { cut, detailScale } from "./lit-shader.js";
+import { movingLayerReady } from "./presentation/moving-layer.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
@@ -340,7 +341,8 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   const { width, height } = renderer.domElement;
   const moving = pan && !nativePan && camera.position.y >= 500 &&
     !camera.view?.enabled && delta > 0 &&
-    delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150);
+    delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150) &&
+    movingLayerReady(renderer, scene, terrainLayer);
   if (reducing && effects) prepareUpscale(renderer);
   if (temporal && effects && !idle && !still && !moving && held < 6)
     return temporal(pipeline, renderer, scene, camera, width, height);
