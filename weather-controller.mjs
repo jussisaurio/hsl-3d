@@ -3,6 +3,7 @@ import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
 import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
+import { wetStreet } from "./wet-street.js";
 import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
 import { bumpSky, setWeatherAir } from "./lighting.js";
@@ -55,10 +56,15 @@ export function createWeather(
     listener;
   const opts = {};
   let audible = 0;
-  let film = surfaceRain(),
-    strength = 0;
+  // Puddles fill after the stone is wet, and outlast it.
+  const freshStreet = () => ({ film: surfaceRain(), pools: surfaceRain(6000, 26000) });
+  let street = freshStreet(),
+    strength = 0,
+    soaked = 0,
+    mirror;
   function pause() {
-    film = surfaceRain();
+    street = freshStreet();
+    soaked = 0;
     audible = 0;
     feed.pause();
     last = -Infinity;
@@ -72,6 +78,8 @@ export function createWeather(
   function select(key) {
     if (!["off", "rain", "snow", "frost", "live"].includes(key)) return;
     if (mode !== key) {
+      // Rain that is switched off leaves a street that still has to dry.
+      const drying = soaked > 0.02 && !doc.hidden && street;
       pause();
       if (mode === "off") doc.addEventListener("visibilitychange", visibility);
       mode = key;
@@ -88,8 +96,12 @@ export function createWeather(
         rain = null;
         sky = null;
         snowfall?.(0);
+        if (drying) street = drying;
+        else mirror?.dispose();
+        soaked = drying ? 1 : 0;
       }
-      attach(mode === "off" ? null : controller);
+      if (soaked) strength = 0;
+      attach(mode === "off" && !soaked ? null : controller);
     }
     refresh(live());
     wake();
@@ -121,6 +133,7 @@ export function createWeather(
         .then((module) => {
           precipitation = module;
           last = -Infinity;
+          if (!compact && renderer.extensions) reflect(module);
           wake();
         })
         .catch(() => {
@@ -136,6 +149,30 @@ export function createWeather(
       snowfall?.(mode === "snow" || mode === "frost" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
+  }
+  // Links its programs first, so the mirror appears without a pause.
+  function reflect({ wetMirror }) {
+    wetMirror(renderer).then((ready) => {
+      mirror = ready;
+      wetStreet.mirror = mode === "off" && !soaked ? null : mirror;
+    }).catch(console.warn);
+  }
+  // Water on the street for this frame, as long as there is any.
+  function soak(now, target, p) {
+    soaked = street.film(now, target, p);
+    roadUniforms.roadFilm.value = soaked;
+    roadUniforms.puddles.value = street.pools(now, target, p);
+    // Whole turns of every ring, so that none jumps.
+    roadUniforms.rainClock.value = strength > 0 ? (now * 0.001) % 600 : -1;
+    wetStreet.mirror = mirror ?? null;
+    mirror?.expire(performance.now());
+  }
+  function dryUp(now) {
+    const p = camera.position;
+    soak(now, 0, p);
+    if (soaked) return;
+    wetStreet.mirror = null;
+    attach(null);
   }
   function sync(now, online) {
     const p = camera.position;
@@ -166,7 +203,8 @@ export function createWeather(
     const { cabin, online, regional, view, cars, actors } = frame;
     audible = 0;
     roadUniforms.roadFilm.value = 0;
-    if (doc.hidden || mode === "off") return;
+    if (doc.hidden) return;
+    if (mode === "off") return regional ? undefined : dryUp(now);
     sync(now, online);
     const p = camera.position;
     if (
@@ -181,10 +219,7 @@ export function createWeather(
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
     if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
     if (sky) sky.update(now, snapshot, altitude);
-    if (!indoor && altitude < 180) {
-      const current = film(now, strength, p);
-      if (snapshot.demo || snapshot.grid) roadUniforms.roadFilm.value = current;
-    }
+    if (!indoor && altitude < 700 && (snapshot.demo || snapshot.grid)) soak(now, strength, p);
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {
       rain = precipitation.precipitation({ compact });

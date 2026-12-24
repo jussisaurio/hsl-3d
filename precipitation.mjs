@@ -309,3 +309,4 @@ export function precipitation({ compact = false } = {}) {
 
 export { tyreSpray } from "./tyre-spray.mjs";
 export { umbrellas } from "./umbrellas.mjs";
+export { wetMirror } from "./wet-mirror.js";

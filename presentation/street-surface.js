@@ -11,7 +11,7 @@ import {
 } from "../domain/street-strips.js";
 import { clipSurvey } from "../survey-view.js";
 import { spanDeclarations, spanWater } from "../island-spans.js";
-import { pavingGLSL, layerGLSL, metresGLSL, wetLampGLSL, dryLampGLSL } from "../paving.js";
+import { pavingGLSL, layerGLSL, metresGLSL, dryLampGLSL } from "../paving.js";
 import { coachGLSL } from "../road-light.js";
 import { groundToneGLSL } from "./ground-tone.js";
 import { cover, tones } from "../domain/paving-layers.js";
@@ -61,7 +61,6 @@ export function mountStreetSurface(entry, data, common) {
  uniform sampler2D grain;
  ${spanDeclarations}
  ${pavingGLSL}
- ${wetLampGLSL}
  ${dryLampGLSL}
  ${coachGLSL}
  ${groundToneGLSL}
@@ -432,16 +431,18 @@ export function mountStreetSurface(entry, data, common) {
  c=shopLight(arcadeLight(c,pos.xz,grit),pos.xz,grit);
  #endif
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
- if(roadFilm>0. && dist<160. && !railway){
-   float pool=road||mouth?.20*(1.-smoothstep(.15,.9,edge))+.12*gloss:.05;
-   float amount=road||mouth?1.:marking?.6:.85;
-   float skin=damp(c,eyeVector,ripple,gloss,pores,pool,exposure,amount);
-   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,ripple)*skin;
+ Wet wet=Wet(0.,0.,vec2(0.));
+ bool rained=roadFilm>0.&&!railway;
+ if(rained){
+   // Water gathers under the kerb and in the wheel tracks, and leaves the pavement.
+   float low=road||mouth?.30*(1.-smoothstep(.0,.8,edge))+.22*(gloss-.21):marking?0.:-.10;
+   wet=damp(c,eyeVector,grain,ripple,gloss,wear,low,road||mouth?1.:marking?.72:.9);
  }
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
    c+=dryLamps(eyeVector,mineral)*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
  if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
  gl_FragColor=atmosphere(lampSpill(c));
+ if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
  }`,
   });
   const mesh = new T.Mesh(geometry, material);

@@ -48,7 +48,6 @@ import {
   pavingGLSL,
   forecourtGLSL,
   layerGLSL,
-  wetLampGLSL,
   dryLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
@@ -263,7 +262,6 @@ function groundMaterial(key, market, tex, sun) {
  ${groundToneGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
- ${wetLampGLSL}
  ${dryLampGLSL}
  ${groundDeclarations}
  #endif
@@ -415,10 +413,9 @@ function groundMaterial(key, market, tex, sun) {
  if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
- if(roadFilm>0.&&water<.01&&dist<160.){
-   float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
-   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,bump)*skin;
- }
+ Wet wet=Wet(0.,0.,vec2(0.));
+ bool rained=roadFilm>0.&&water<.01;
+ if(rained)wet=damp(c,eyeVector,grain,bump,gloss,2.*soil,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
@@ -426,6 +423,9 @@ function groundMaterial(key, market, tex, sun) {
  c=mix(lampSpill(c),c,water);
  #endif
  gl_FragColor=atmosphere(c);
+ #ifndef AERIAL_ATLAS
+ if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
+ #endif
  }`,
     });
 }

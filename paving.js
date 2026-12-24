@@ -120,23 +120,6 @@ vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec2 slope){
 }
 `;
 
-// Street lamps mirrored in standing water. The night map already holds a
-// bright spot below every lamp, so look it up where the reflected ray
-// reaches lamp height. Three heights draw the streak towards the viewer.
-export const wetLampGLSL = `
-vec3 wetLamps(vec3 eye,vec2 slope){
- vec3 ray=reflect(-normalize(eye),normalize(vec3(slope.x*.45,1.,slope.y*.45)));
- vec2 step=ray.xz/max(ray.y,.09),at=pos.xz;
- vec3 sum=vec3(0.);
- for(int i=0;i<3;i++){
-   vec2 q=(at+step*(4.6+2.4*float(i)))/${tileSize}.;
-   vec3 pool=textureLod(base,vec2(q.x,1.-q.y),0.).rgb;
-   sum+=pool*max(0.,dot(pool,vec3(.3,.59,.11))-.40);
- }
- return sum*vec3(1.35,1.12,.80);
-}
-`;
-
 // Dry ground under the same lamps. Rough stone scatters light forwards, so
 // a pool stretches towards the viewer, and a few crystals catch it.
 export const dryLampGLSL = `

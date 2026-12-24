@@ -5,6 +5,7 @@ import { daylight, sky } from "./lighting.js";
 import { cut, detailScale } from "./lit-shader.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
+import { wetStreet } from "./wet-street.js";
 import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -196,6 +197,7 @@ function createPipeline(samples, portrait = false) {
     if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge);
     else renderer.render(scene, view);
     detailScale.value = 1;
+    if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {
