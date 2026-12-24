@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { facts } from "../tools/shader-scope.js";
+import { compare, facts } from "../tools/shader-scope.js";
 
 const remark = (name, args) => `--- !Missed\nPass:            inline\nName:            ${name}\nFunction:        agc.main\nArgs:\n${args}...\n`;
 const weighed = (callee, cost) => `  - Callee:          ${callee}\n  - Cost:            '${cost}'\n  - Threshold:       '744'\n`;
@@ -22,4 +22,11 @@ test("loops that the compiler unrolled are counted apart", () => {
 test("a program without calls has none to report", () => {
   assert.deepEqual(facts({ Remarks: counted("agc.main") }).calls, {});
   assert.deepEqual(facts(undefined), {});
+});
+
+test("the second version says what changed in the same program of the first", () => {
+  const row = (i, name, size, loops = 0, calls = {}) => ({ i, name, size, loops, calls });
+  const now = [row(9, "walls.js", 90), row(4, "walls.js", 100), row(5, "sea.js", 7), row(6, "snow.js", 3)];
+  compare(now, [row(1, "walls.js", 100, 1), row(3, "walls.js", 90), row(2, "sea.js", 7)]);
+  assert.deepEqual(now.map((r) => r.change), [undefined, "was 100  LOOPS 1", undefined, "NEW"]);
 });

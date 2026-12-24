@@ -10,7 +10,8 @@ Done when: one command prints for each program and variant what the compiler mad
 
 Notes (24 December):
 
-- `node tools/shader-scope.js . main --views rooftop,street --time` prints the table. `PERFORMANCE.md`, "Calls and loops in large shaders", has the proof. The step was a function that was no longer inlined. A loop is as bad.
-- `--check` fails on a call, and on a loop in a program above 6,000 instructions. It needs macOS and Chrome, so it is not part of the offline tests.
+- `node tools/shader-scope.js . main --views rooftop,street --time` prints the table. `PERFORMANCE.md`, "Calls and loops in large shaders", has the proof. The step was a function that was no longer inlined. With two versions the second says what changed.
+- `--check` fails on a call. It needs macOS and Chrome, so it is not part of the offline tests.
+- Failed: the rule "loops are slow", taken from one case. It held for `roofing()` only. Coaches written out cost the street 24 %, sun taps gained nothing, boats cost 3 %. No number of the compiler tells these apart, so the tool cannot see every step.
 - Failed: registers, spills and instruction counts as an explanation. Few long readings or minima as a timing method on a busy machine: only pairs in one page held. `getTranslatedShaderSource` is empty for programs from Chrome's cache, so they are translated again in a blank page.
-- What comes next: a column that names the change against the other version, and a ride view (`cabinMirror()` is called, not inlined, in two programs of the interior).
+- What comes next: find out what makes some loops dear, and a ride view (`cabinMirror()` is called, not inlined, in two programs of the interior).

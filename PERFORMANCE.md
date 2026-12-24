@@ -12,7 +12,7 @@ Use the same display and power settings for comparisons. The throttled preset re
 | --- | --- |
 | Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
 | Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
-| Which shader costs what, and does one have a call or a loop that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
+| Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
 | May it be released? | `npm run perf:gate` |
@@ -88,9 +88,10 @@ The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with pos
 `tools/shader-scope.js` hands the Metal text of every program to the compiler of macOS and reads its statistics, through an option of Xcode that Apple does not document. Measured on one M4, so other cards may differ:
 
 - **A function that is not inlined** slows down the whole program. `distantRoom()` runs at night only. It crossed the limit of the compiler (cost 760, limit 744, six callers), and roofs by day took 30 % longer. The tool predicted which variants would be slow before they were timed: +30, 0 and 0 %, measured +29.6, +0.4 and +1.6 %.
-- **A loop that stays a loop** does the same, also where it never runs. The edges of a roof written out instead of looped: rooftops 10.9 to 7.3 ms, street 8.4 to 6.4, aerial 7.9 to 7.1 (quiet machine, one page, median of about 300 pairs, readings include JavaScript). Running the old loop less often gained 1 %.
+- **One loop** did the same, also where it never ran: the edges of a roof in `roofing()`. Written out, rooftops went from 10.9 to 7.3 ms, the street from 8.4 to 6.4, the aerial view from 7.9 to 7.1 (quiet machine, one page, median of about 300 pairs, readings include JavaScript). Running that loop less often gained 1 %.
+- **That is not a rule about loops.** Tried the same way: the 12 taps of the sun changed nothing in three views. The three coaches in `road-light.js` written out made the street 24 % slower and changed nothing from the air. The boats written out cost 3 % from the air. Why the loop of the roofs was dear and these are not is unknown, so time each case before you change it.
 - The compiler unrolls short loops itself if their count is constant and nothing leaves them early. `break`, or a count from a uniform, keeps them. `continue` in place of `break` was not enough for bodies of 30 lines.
-- Size, registers and spilled bytes explained neither step. A program that returned early with all its code left was as quick as one without the code.
+- Size, registers and spilled bytes explained none of this. A program that returned early with all its code left was as quick as one without the code.
 
 The tool says what to look at, not how many milliseconds it costs. `--time` turns one program off at a time for that. On a busy machine its ratios were good to about 3 %.
 

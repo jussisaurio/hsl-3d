@@ -1,18 +1,19 @@
 // What the compiler of this Mac makes of every shader in a view, and what each costs there.
 //   node tools/shader-scope.js <version> [other] --views street,rooftop [--sky day|lowsun|dusk|night] [--weather snow|rain]
+//                     With two versions, the second says what changed from the first.
 //   --only facade     programs whose file or functions have this in their name
 //   --time            also turns off one program at a time and reads what the picture
 //                     then saves, for --seconds 30
-//   --check           fails when a program calls a function that is not inlined,
-//                     and when one above 6,000 instructions has a loop
+//   --check           fails when a program calls a function that is not inlined
 //   --keep <folder>   builds stay there, as in tools/compare.js
 // A version is a folder with a checkout or anything git knows. Chrome hands each
 // shader to Metal as text. The tool compiles that same text and asks the driver
 // for its statistics, with an option of Xcode that is not in Apple's headers.
 // Needs macOS with the command line tools and Chrome with the real graphics card.
-// Look for CALLS and LOOPS first. A function that is not inlined and a loop of
-// unknown length each made every pixel of the largest program some 30 % slower,
-// even where they never ran. Size, registers and spills explained neither.
+// Look for CALLS first: a function that was not inlined made every pixel of the
+// largest program 30 % slower, even where it never ran. LOOPS are only a place
+// to look. One cost as much, others nothing, and one was quicker than the same
+// lines written out, so time it. Size, registers and spills explained nothing.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -175,6 +176,18 @@ export async function translate(browser, rows) {
   return texts.map(([vertex, fragment]) => { let n = 0; return { fragment, vertex: vertex.replace(/@@XFB-Bindings@@|ANGLE_@@XFB-OUT@@/g, "").replace(/__unassigned_attribute__/g, () => `[[attribute(${n++})]]`) }; });
 }
 
+const marks = (row) => (row.loops ? "  LOOPS " + row.loops : "") + Object.entries(row.calls ?? {}).map(([f, why]) => `  CALLS ${f}() ${why}`).join("");
+// Adds to each row what it was in the other version: the program with the same
+// file and the same place among the programs of that file.
+export function compare(rows, was) {
+  const places = (list) => { const seen = {}; return new Map([...list].sort((a, b) => a.i - b.i).map((row) => [row.name + " " + (seen[row.name] = (seen[row.name] ?? 0) + 1), row])); }, old = places(was);
+  for (const [key, row] of places(rows)) {
+    const before = old.get(key);
+    if (!before) row.change = "NEW";
+    else if (before.size !== row.size || marks(before) !== marks(row)) row.change = `was ${before.size}${marks(before) || "  no calls or loops"}`;
+  }
+}
+
 // The file whose text has the end of the shader. Programs of Three.js have none.
 function origin(root) {
   const files = ["", "presentation", "application", "simulation"].flatMap((folder) => existsSync(join(root, folder)) ? readdirSync(join(root, folder)).filter((f) => /\.m?js$/.test(f)).map((f) => join(folder, f)) : []);
@@ -229,16 +242,17 @@ if (process.argv[1] === import.meta.filename) {
     for (const name of say.views.split(",")) for (const version of versions) {
       if (!(name in views)) throw Error(`No view ${name}. There are ${Object.keys(views).join(", ")}`);
       const rows = await look(browser, version, views[name], say);
+      const first = all.find((entry) => entry.view === name);
+      if (first) compare(rows, first.rows);
       all.push({ version: version.label, view: name, rows });
       console.log(`\n${name}, ${say.sky}, ${nameOf(version)}\n${say.time ? "   saved" : ""}    size  regs spill reads  near  draws`);
       for (const row of rows.sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0) || b.size - a.size)) {
-        const calls = Object.entries(row.calls ?? {}).map(([f, why]) => `${f}() is called, weight ${why}`).join(", ");
-        if (row.error || calls || row.loops && row.size > 6000) bad++;
-        console.log((say.time ? row.ms.toFixed(2).padStart(8) : "") + [row.size, row.registers, row.spilled, row.reads].map((n, i) => String(n ?? "?").padStart(i ? 6 : 8)).join("") + (row.near ?? 0).toFixed(2).padStart(6) + String(row.draws).padStart(7) + "  " + row.name + (row.loops ? "  LOOPS " + row.loops : "") + (calls && "  CALLS " + calls) + (row.error ? "  FAILED " + row.error.slice(0, 200) : ""));
+        if (row.error || Object.keys(row.calls ?? {}).length) bad++;
+        console.log((say.time ? row.ms.toFixed(2).padStart(8) : "") + [row.size, row.registers, row.spilled, row.reads].map((n, i) => String(n ?? "?").padStart(i ? 6 : 8)).join("") + (row.near ?? 0).toFixed(2).padStart(6) + String(row.draws).padStart(7) + "  " + row.name + marks(row) + (row.change ? "  (" + row.change + ")" : "") + (row.error ? "  FAILED " + row.error.slice(0, 200) : ""));
       }
       if (say.time) console.log(rows.took);
     }
   } finally { await browser.close(); }
   if (say.json) writeFileSync(say.json, JSON.stringify(all));
-  if (say.check && bad) { console.error(`FAILED ${bad} programs with calls, with loops above 6,000 instructions, or that do not compile`); process.exit(1); }
+  if (say.check && bad) { console.error(`FAILED ${bad} programs with calls, or that do not compile`); process.exit(1); }
 }
