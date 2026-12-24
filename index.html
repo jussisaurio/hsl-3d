@@ -128,16 +128,16 @@
       @keyframes name { from { opacity: 0; transform: scale(0.6) } 50% { opacity: 1; transform: scale(1.25) } }
       @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
     </style>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-ov7ZI8WT.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-CxO6wZ7a.js"></script>
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-C88uaX3u.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-ov7ZI8WT.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-CdNYCweY.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/surface-CQFneis5.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-DnicIz2W.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/landmarks-CO9RNgx-.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-BuzigU6f.js">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-f916e04ce999b1c3684597c8.js">
+    <script type="module" crossorigin src="/hsl-3d/assets/three-HoNuNNXC.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-CxG4D8Si.js"></script>
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-C_w0crWR.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-HoNuNNXC.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-DlZxEpdy.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/surface-DOSZVC3J.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-BCimmEFt.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/landmarks-CJTgqJ01.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-mGIbAFnD.js">
+  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-51dd6ba9511be68c851ffe4d.js">
     <script>
     const openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
     if(location.search) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
@@ -155,7 +155,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-DEQGSn3f.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-IuOn1xLI.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -173,7 +173,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "9b342dce";
+        const shaders = "6314dc5e";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -223,6 +223,7 @@
           let all, last;
           globalThis.hslTitle = part => {
             all ??= net.getAnimations({ subtree: true });
+            if (!all.length) return;
             const end = a => a.effect.getComputedTiming().endTime;
             last ??= all.reduce((a, b) => (end(b) > end(a) ? b : a));
             const now = last.currentTime ?? 0;

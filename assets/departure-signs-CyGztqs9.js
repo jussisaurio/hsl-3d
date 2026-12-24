@@ -1,0 +1,1 @@
+import{s as c}from"./stop-reference-4g8QcdtJ.js";function g(){const t=new Map;function o(e,r,u){var s;if(!r)return t.delete(e);const n=(s=t.get(e))==null?void 0:s.lines;return t.set(e,{lines:r,next:u}),!n||n.length!==r.length||r.some((a,p)=>a!==n[p])}return{update:o,read(e){return t.get(c(e))}}}const d=g();export{d};
