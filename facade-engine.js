@@ -90,7 +90,9 @@ float cover(float x,float radius,float w){w=max(w,.002);return clamp((radius-abs
 Wall readWall(vec3 n,vec3 toEye){
  Wall w;
  vec3 t=vec3(wallA.x,0.,wallA.y),out3=normalize(vec3(n.x,0.,n.z));
- w.size=wallA.zw;w.paint=wallB.rgb;w.seed=wallB.w;
+ w.size=wallA.zw;w.seed=wallB.w;
+ // Plaster in the sun must stay below white, or every stain on it drowns.
+ w.paint=wallB.rgb*(1.-.17*smoothstep(.50,.92,dot(wallB.rgb,vec3(.3,.59,.11))));
  w.street=wallC.x;w.floors=wallC.y;w.floorH=wallC.z;w.crown=wallC.w;
  w.bays=wallD.x;w.bay=wallD.y;w.pane=wallD.zw;
  w.sill=wallE.x;w.lift=wallE.y;w.kit=int(wallE.z);
@@ -553,7 +555,16 @@ vec3 distantRoom(Hole o){
  float h=wallHash(o.id),h2=wallHash(o.id+17.);
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
- return paper*(litRoom(o,h)*bulbOf(o,h2)*(shop?1.3:.95)+vec3(.010,.014,.022));
+ // The lamp hangs high, so the upper half of a window is the brighter one,
+ // and a blind or a drape closes a part of many.
+ float up=clamp(o.d.y/max(.1,o.h.y),-1.,1.),along=abs(o.d.x)/max(.1,o.h.x);
+ float glow=shop?1.3:(.62+.75*fract(h2*7.))*(1.+.34*up);
+ if(o.shop==0){
+   float kind=fract(h2*17.);
+   if(kind<.40)glow*=mix(.34,1.,smoothstep(.10,.0,along-.52-.3*h));
+   else if(kind<.62)glow*=mix(1.,.52,smoothstep(-.06,.06,up-.2-.5*h));
+ }
+ return paper*(litRoom(o,h)*bulbOf(o,h2)*glow+vec3(.010,.014,.022));
 }
 vec3 paneHeaven(vec3 ray){
  return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
@@ -587,6 +598,21 @@ vec3 railPaint(Wall w){
  return w.rail<1.5?vec3(.06,.065,.07):w.rail>2.5?vec3(.42,.52,.56):fract(w.seed*47.)>.5?mix(w.paint,vec3(.93,.92,.88),.7):fract(w.seed*47.)>.25?vec3(.52,.62,.66):vec3(.72,.56,.40);
 }
 float footShade(Wall w,float y){return mix(.80,1.,smoothstep(0.,1.1,y+w.lift))*mix(.74,1.,smoothstep(0.,4.5,y+w.lift*.5));}
+// What years of weather leave on a wall: streaks that start below the eaves,
+// a darker foot, and on blank gables patches of newer plaster.
+float weathered(Wall w,float rain,bool blank){
+ float top=w.size.y-w.p.y,run=clamp(rain+.12,-.25,.6);
+ float c=1.-run*(blank?.07+.26*exp(-max(0.,top)*.45):.10+.20*exp(-max(0.,top)*.30))-.07*exp(-max(0.,top)*1.1);
+ if(blank){
+   vec2 at=w.p/vec2(5.3,3.1)+w.seed*vec2(37.,91.),cell=floor(at),e=(.5-abs(fract(at)-.5))*vec2(5.3,3.1);
+   float h=wallHash(vec3(cell,w.seed*7.));
+   c*=1.+(h>.78?.10*(h-.86)/.14:0.)*clamp(min(e.x,e.y)/max(.05,w.foot),0.,1.);
+   // Clouds of damp and old paint, larger than the streaks.
+   vec2 q=(w.p+w.seed*53.)/vec2(23.,17.);
+   c*=1.+.34*(textureGrad(grain,q,vec2(w.px.x/23.,0.),vec2(0.,w.px.y/17.)).r-.5);
+ }
+ return c;
+}
 // The stuff of the wall itself. Slats and metal cover any paint.
 vec3 wallPaint(Wall w){
  int stuff=${part("material")};
@@ -616,6 +642,7 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
  }else if(stuff==3){
    albedo*=panels(w,p);
  }else if(stuff==5)albedo*=.80;
+ albedo*=weathered(w,textureGrad(grain,p*vec2(.045,.005),vec2(px.x*.045,0.),vec2(0.,px.y*.005)).r-.5,blank);
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
    albedo=mix(albedo,trim,s.trim*.94);
@@ -725,7 +752,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  #endif
  if(blank)return c;
  float panes=1.-smoothstep(.45,1.25,foot),open=0.;
- Hole o;o.shop=-w.room;o.open=false;o.kind=0;
+ Hole o;o.shop=-w.room;o.open=false;o.kind=0;o.d=vec2(0.);o.h=vec2(1.);
  if(panes>0.){
    o=holeAt(w,p);
    open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
@@ -897,7 +924,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float below=-o.d.y-o.h.y;
      albedo*=1.-(.05+.22*max(0.,rain+.25))*exp(-below*1.5)*smoothstep(.45,.06,abs(abs(o.d.x)-o.h.x+.04));
    }
-   albedo*=1.+.07*rain;
+   albedo*=weathered(w,rain,blank);
    albedo*=mix(.80,1.,smoothstep(0.,1.1,height));
    m=normalize(m);
    float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5))*s.sky;
