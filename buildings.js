@@ -93,7 +93,9 @@ export function openRoof(points, canopies) {
       Math.abs(v - d) < 0.63,
   );
 }
-export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
+// `town` holds the corner of the tile in the scene, and tells from the roof
+// raster what lies in front of a wall.
+export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = { x: 0, z: 0 }) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
   const shelters = [], supports = [];
@@ -119,6 +121,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     );
   }
   // Every edge of a footprint is one wall. Its plan is worked out here.
+  let facing;
   function frame({ a, b, d, min, h, dress, lift }, whole) {
     if ((framed + 1) * recordFloats > frames.length) {
       const next = new Float32Array(frames.length * 2);
@@ -127,7 +130,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
     const o = framed * recordFloats;
     frames.set([a.x, a.y, min, dress.seed, (b.x - a.x) / d, (b.y - a.y) / d, d, h - min, ...dress.color, dress.style], o);
-    layoutWall(frames, o, lift, whole);
+    // Every roof stands in the raster by the time the walls go up.
+    facing ??= town.outlook?.(heights);
+    layoutWall(frames, o, lift, whole, facing?.(a.x, a.y, frames[o + 4], frames[o + 5], d, h));
     return framed++;
   }
   function column(x, y, radius, base, min, h) {
@@ -179,7 +184,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
       ) % 1;
     const variant = facadeVariant(finish, height, seed), family = Math.floor(variant);
-    const dress = { ...registered(family, variant - family, height), seed };
+    const dress = { ...registered(finish ?? { family }, variant - family, height, town.x + points[0].x, town.z + points[0].y), seed };
     owner = -1 - variant;
     // The short station entrance overhangs are open copper canopies.
     if (

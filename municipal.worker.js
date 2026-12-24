@@ -20,7 +20,7 @@ export async function unpackBlock(response) {
   if (head[0] !== 31 || head[1] !== 139 || head[2] !== 8) return blob.arrayBuffer();
   return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
-export async function municipal(key, compact, progress) {
+export async function municipal(key, compact, progress, register) {
   const parts = [];
   try {
     // The Pages lookup already enumerates contiguous sheet numbers.
@@ -54,7 +54,7 @@ export async function municipal(key, compact, progress) {
       thumb.drawImage(bitmap, 0, 0);
       bitmap.close();
       const image = thumb.getImageData(0, 0, size, size);
-      const framed = { ...sheet, ...wallFrames(sheet, image) };
+      const framed = { ...sheet, ...wallFrames(sheet, image, await register) };
       parts[i] = { ...framed, ...roofFrames(framed, image), small: !!(compact && files) };
     }
     // Queue all eight small station sheets before the next tile can
