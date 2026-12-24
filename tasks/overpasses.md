@@ -19,3 +19,5 @@ Notes:
 - Check of 212,087 recorded vehicle positions: the 2 m jumps of buses 55 and 56 at Itäväylä are gone. Left are bus 59 at Kulosaari (4 m, was there before) and one train at the edge of the Nordenskiöldinkatu bridge (1.9 m).
 - Failed: draping strips that overhang a deck down to the ground. At the Hakamäentie ramp that hung a wall across the tracks. They are cut off now.
 - Weak: streets are drawn at a typical width, so asphalt sticks out up to 3 m below the railing of the narrow Hakamäentie ramp. The earth beside some ramps is one plain slope, bushes grow through the bank at Nordenskiöldinkatu, and columns are typical, not observed.
+- Cost, 3bb19c23 against 7bed71fe, by day, three times each: Porkkalankatu 3.36 to 3.47 ms per drawing (+2.8 % ± 0.8, 14 more draws), the railway over Teollisuuskatu 2.58 to 2.63 ms (+2.0 % ± 0.5, 11 more draws). In the second view some streets were missing in both versions, because the tool ran without a network. `decks.json` grows from 12.2 to 24.2 KB compressed.
+- Next: decks for the small bridges without an outline, and narrower asphalt on narrow ramps.
