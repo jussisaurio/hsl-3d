@@ -19,7 +19,7 @@ const kindsAtOnce = 4;
 export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
   const gl = renderer.getContext();
   const shown = new WeakMap(), waiting = new Set(), linked = new WeakSet();
-  let programs, material, vital, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = 0, room = Infinity, drawnAt = -Infinity, kinds = 1;
+  let programs, vital, known, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = 0, room = Infinity, drawnAt = -Infinity, kinds = 1;
 
   function guard(program) {
     const uniforms = program.getUniforms, { destroy } = program;
@@ -31,8 +31,9 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     };
     program.getUniforms = function () {
       // A change of light swaps the programs of objects in view. Wait for
-      // those, or the street would vanish for a moment.
-      if (depth && !(patient && !vital && !shown.has(material)))
+      // those, or the street would vanish for a moment. The shadow maps draw
+      // all with one material, so a kind it has not met yet can wait as well.
+      if (depth && !(patient && !vital && !known))
         return (program.getUniforms = uniforms).call(program);
       waiting.add(program);
       if (depth) throw later;
@@ -97,7 +98,6 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
 
   const { render, renderBufferDirect } = renderer;
   renderer.renderBufferDirect = function (camera, scene, geometry, next, object, group) {
-    material = next;
     // The stored city, for one, stands in for everything else.
     vital = object.userData.vital;
     // Meshes that finish their own draw afterwards look at this first.
@@ -106,7 +106,8 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       renderer.missed = true;
       return;
     }
-    const layout = geometry ? layoutOf(geometry) : "", seen = shown.get(next), known = seen?.has(layout);
+    const layout = (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
+    const seen = shown.get(next), before = known = !!seen?.has(layout);
     // One that has not linked goes on and gets in line for that.
     if (city && !vital && !known && fresh >= room && linked.has(renderer.properties.get(next).currentProgram)) {
       skipped++;
@@ -115,7 +116,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     }
     try {
       renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
-      if (known) return;
+      if (before) return;
       if (seen) seen.add(layout); else shown.set(next, new Set([layout]));
       fresh++;
     } catch (reason) {

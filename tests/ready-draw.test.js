@@ -146,3 +146,17 @@ test("one linked program does not bring all its vertex layouts into one frame", 
   const count = () => draw(city).split(",").length;
   assert.deepEqual([count(), count(), count()], [3, 5, 5]);
 });
+
+test("a shadow pass does not wait for a kind of object that is new to its material", () => {
+  const { driver, renderer, city, mesh, draw, missed } = fake();
+  const wall = mesh("wall"), cars = mesh("cars", false);
+  city.objects.push(wall);
+  draw(city);
+  assert.equal(draw(city), "wall");
+  city.objects.push({ ...cars, isInstancedMesh: true });
+  driver.busy = true;
+  renderer.hold();
+  assert.equal(draw(city), "wall");
+  assert.equal(cars.program.asked, 0);
+  assert.deepEqual(missed, [city]);
+});
