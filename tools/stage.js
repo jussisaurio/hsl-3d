@@ -95,7 +95,9 @@ export function versionOf(name) {
   const root = folder ? resolve(name) : here;
   const hash = words(root, "rev-parse", "--short=8", folder ? "HEAD" : name + "^{commit}");
   if (!folder) return { name, root, hash, label: hash, commit: hash };
-  const edits = words(root, "ls-files", "-mo", "--exclude-standard").split("\n").filter((file) => file && !/^(tools|tests|tasks|\.crew)\/|\.md$/.test(file));
+  // The second list has what is staged, the first has new files.
+  const changed = words(root, "ls-files", "-mo", "--exclude-standard") + "\n" + words(root, "diff", "--name-only", "HEAD");
+  const edits = [...new Set(changed.split("\n"))].sort().filter((file) => file && !/^(tools|tests|tasks|\.crew)\/|\.md$/.test(file));
   if (!edits.length) return { name, root, hash, label: hash };
   const mark = createHash("sha256");
   for (const file of edits) mark.update(file).update(existsSync(join(root, file)) ? readFileSync(join(root, file)) : "gone");
