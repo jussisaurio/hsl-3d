@@ -190,9 +190,9 @@ const deckApart = (a, b) => Math.abs(a.share - b.share) > .1 || Math.abs(a.sheet
 // would still show their different pasts.
 const turning = 1.6, turningBack = .7;
 // Where the wind starts, in kilometres. From here the usual sky of an opening
-// shades 38 % of the centre in June, 29 % on a December noon and 17 % in
-// February, the best of 169 places. At zero no shadow comes for an hour.
-const origin = new T.Vector2(-4, -14);
+// shades 29 % of the centre in June, 22 % on a December noon and 11 % in
+// February. At zero no shadow comes for an hour.
+const origin = new T.Vector2(-14, -34);
 export async function createClouds(renderer) {
   const compact = compactDevice();
   const wide = compact ? 1728 : 3456, tall = compact ? 384 : 768;
