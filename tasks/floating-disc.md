@@ -1,5 +1,6 @@
 # Walls under the round roof in Hakaniemi
-status: ready
+status: active
+branch: r6/horizon
 priority: medium
 area: city
 

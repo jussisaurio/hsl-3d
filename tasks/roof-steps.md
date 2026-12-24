@@ -1,5 +1,6 @@
 # Roofs that meet at tile edges
-status: ready
+status: active
+branch: r6/horizon
 priority: low
 area: city
 

@@ -1,5 +1,6 @@
 # Real building heights outside the survey
-status: ready
+status: active
+branch: r6/suburbs
 priority: medium
 area: city
 

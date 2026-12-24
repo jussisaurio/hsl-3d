@@ -1,5 +1,6 @@
 # Trees that shade walls, cars and people
-status: idea
+status: active
+branch: r6/shade
 priority: medium
 area: light
 
