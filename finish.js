@@ -39,8 +39,9 @@ vec4 nearby(sampler2D glow,vec2 uv,vec2 pixel){
  return .25*(texture2D(glow,uv+a)+texture2D(glow,uv-a)+texture2D(glow,uv+b)+texture2D(glow,uv-b));
 }
 // The sky is painted with the light that the air scatters, down to the glow
-// around a low sun. Haze and beams on top of it would drown its clouds.
-float beforeSky(float away){return 1.-smoothstep(5000.,14000.,away);}
+// around a low sun. Haze and beams on top of it would drown its clouds. They
+// leave the far city early, or it would stand paler than the sky behind it.
+float beforeSky(float away){return 1.-smoothstep(500.,2800.,away);}
 vec4 farGlow(sampler2D wide,vec2 uv,float away){
  vec4 far=texture2D(wide,uv);
  far.a*=beforeSky(away);
@@ -50,7 +51,7 @@ vec4 farGlow(sampler2D wide,vec2 uv,float away){
 // away than the point, on a thin post for one. Haze grows with the way
 // through it, so correct by the ratio.
 vec3 airAt(vec2 uv,float away){
- if(airSun.r+airLamp.r==0.||away>14000.)return vec3(0.);
+ if(airSun.r+airLamp.r==0.||away>2800.)return vec3(0.);
  vec4 s=texture2D(air,uv);
  float here=log2(max(1.,away))/16.;
  // At an edge take the neighbours that ended where this point is.
