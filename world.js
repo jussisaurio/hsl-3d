@@ -888,7 +888,7 @@ function drop(entry, range = 0) {
 }
 const backdrop = regionalBackdrop({
   layer: terrainLayer, imagery: openingStream.imagery, invalidate: invalidateAerial,
-  settled: () => active.size > 0 && tilesReady(1300),
+  settled: () => warmup.complete && active.size > 0 && tilesReady(1300),
   material: map => new T.ShaderMaterial({
     vertexShader,
     uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },

@@ -19,8 +19,9 @@ export const edgeRange = ({ dx, dz }, x, z) => Math.hypot(
   Math.max(dx * tileSize - x, 0, x - dx * tileSize - regionSpan),
   Math.max(dz * tileSize - z, 0, z - dz * tileSize - regionSpan),
 );
-// These load at once. The rest waits until the streets stand, then comes one
-// by one, nearest first.
+// These load at once. The rest waits for the streets and for the programs of
+// the first minute, which each new material would join, then comes one by one,
+// nearest first.
 const near = 3000, pace = 200;
 const ahead = 600, behind = 3000;
 // Far patches lie flat behind haze. Half the resolution looks the same there
@@ -85,7 +86,7 @@ export function regionalBackdrop({
   boot = takeBoot,
   partial = terrainPending,
   settled = () => true,
-  patience = 12000,
+  patience = 20000,
   failed = (key, error) =>
     console.warn("Regional photo unavailable", key, error),
   now = () => performance.now(),
