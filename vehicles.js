@@ -35,7 +35,7 @@ import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
 import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { heightAt } from "./terrain.js";
+import { heightAt, roadAlong } from "./terrain.js";
 import { daylight, skyEpoch } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
@@ -1180,7 +1180,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         profile.surface !== "water" && !nearby.includes(v);
       if (cull && horizontal2 > 85 * 85 &&
           outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) return;
-      const base = heightAt(v.x, v.z);
+      const heading = v.angle * Math.PI / 180;
+      // Trains and ferries keep to levels of their own.
+      const surface = profile.family === "coach" ? roadAlong(-Math.sin(heading), Math.cos(heading)) : heightAt;
+      const base = surface(v.x, v.z);
       const d = Math.sqrt(horizontal2 + ((eye?.y ?? base + dist) - base - 2) ** 2);
       if (cull && d > 85) {
         reach.center.set(v.x, base + 2, v.z);
@@ -1217,7 +1220,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           v,
           yaw,
           fleetBodies[v.mode].length,
-          heightAt,
+          surface,
           level,
           grade,
         ));

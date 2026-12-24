@@ -68,7 +68,7 @@ import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
-import { heightAt, terrainReady } from "./terrain.js";
+import { heightAt, surfaceAt, terrainReady, useDecks } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
 import {
@@ -832,9 +832,17 @@ async function linkTile({ group, quality, signs }, renderer, camera) {
   if (signs) renderer.initTexture(signs);
 }
 
+// The first tiles bring the bridges. Lamps and traffic follow them later.
+async function layDecks(list) {
+  const { addDecks, deckHeight } = await import("./deck-height.js");
+  addDecks(list);
+  useDecks(deckHeight);
+}
+
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
+    if (data.decks) await layDecks(data.decks);
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
@@ -930,9 +938,11 @@ export function entranceFloor(x, z) {
   return lift && active.get(stationTile)?.concourse
     ? heightAt(x, z) + lift + 1.4 : -Infinity;
 }
-export function freeCameraGround(x, z) {
+// `from` is the height of the viewer. A bridge overhead is not the ground.
+export function freeCameraGround(x, z, from) {
+  const y = surfaceAt(x, z);
   return (
-    heightAt(x, z) + (active.get(stationTile)?.concourse ? entryLift(x, z) : 0)
+    (y <= from + 1 ? y : heightAt(x, z)) + (active.get(stationTile)?.concourse ? entryLift(x, z) : 0)
   );
 }
 // Camera and label rays advance in small steps within a 1,216 m tile.

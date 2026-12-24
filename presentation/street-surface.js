@@ -99,6 +99,8 @@ export function mountStreetSurface(entry, data, common) {
  vec3 light=daylight?vec3(.5):texture2D(base,lightUV).rgb;
  bool road=kind==${strip.road}.;
  bool mouth=kind==${strip.junction}.;
+ // Below a bridge the map holds water. Its lanes get the tone of any street.
+ if(!daylight)light=mix(light,road||mouth?vec3(.404,.29,.255):vec3(.263,.255,.318),smoothstep(.115,.173,light.b-light.r));
  bool tactile=kind==${strip.tactile}.;
  bool pavement=kind==${strip.pavement}.;
  bool mapped=kind==${strip.kerb}.;

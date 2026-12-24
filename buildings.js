@@ -1,6 +1,6 @@
 import { buildingFootprints, defaultBuildingHeight } from "./building-footprints.js";
 import { replacesBuilding } from "./domain/landmarks.js";
-import { modelled } from "./domain/monuments.js";
+import { bridgePart, modelled } from "./domain/monuments.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
@@ -177,7 +177,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
         flat.push(p.x, p.y);
       }
     }
-    if (station?.skip) continue;
+    if (station?.skip || bridgePart(town.x, town.z, points)) continue;
     const bottom = station?.bottom ?? sourceBase,
       height = station?.height ?? sourceHeight;
     const seed =
