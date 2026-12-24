@@ -245,3 +245,31 @@ lod.update(camera);
 assert.deepEqual(snapshot(partial), coarse);
 lod.update(secondary);
 assert.deepEqual(snapshot(near), branches);
+
+// Seen from higher and higher, the tile always has its trees: cards first, then
+// points, and both while one hands over to the other.
+{
+  const dots = lod.children.find(({ name }) => name === "Crowns from afar");
+  assert(dots.isPoints && dots.count === n);
+  assert(dots.instanceMatrix === far.instanceMatrix && dots.instanceColor === far.instanceColor, "no second copy of the trees");
+  camera.userData.riding = false;
+  let both = 0;
+  for (let height = 200; height < 4900; height += 50) {
+    camera.position.set(608, height, 608);
+    camera.lookAt(608, 0, 600);
+    camera.updateMatrixWorld();
+    update(camera);
+    lod.update(camera);
+    const cards = far.visible || partial.visible;
+    assert(cards || dots.visible, `no trees from ${height} m`);
+    if (height < 300) assert(!dots.visible);
+    if (height > 1900) assert(!cards);
+    both += cards && dots.visible;
+  }
+  assert(both > 3);
+  // The tile disposes of everything that is instanced.
+  let gone = false;
+  dots.addEventListener("dispose", () => { gone = true; });
+  dots.dispose();
+  assert(gone);
+}

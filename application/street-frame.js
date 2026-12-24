@@ -1,7 +1,7 @@
 // Camera distance is the orbit radius in metres. Traffic simulation uses
 // the same thresholds with the resolved street focus instead.
 export const aerialRange = 850;
-export const trafficRange = 1550;
+export const trafficRange = 2300;
 export const idleRate = 12;
 const cacheWarmup = 5500;
 
