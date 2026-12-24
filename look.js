@@ -35,8 +35,8 @@ vec3 relight(vec4 city) {
 }
 // What the light of this place and hour makes of a colour calibrated for midday.
 vec3 streetLight(vec3 p, vec4 city) {
- float under=1.-cloudSun(p);
- sunHit*=1.-under;
+ float taken=sunHit*(1.-cloudSun(p));
+ sunHit-=taken;
  // Sunlight sets the exposure, so shade falls to a clear step below it.
  // Without a sun, cloud spreads the light and the eye opens up instead.
  float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
@@ -45,8 +45,8 @@ vec3 streetLight(vec3 p, vec4 city) {
  // The eye opens up under a low sun, whose long shadows fill the streets.
  grade*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
  // The cloud that takes the sun away is bright itself: its shade is lighter
- // than that of a house, and hardly blue.
- grade*=1.+under*(1.-weatherAir.x)*vec3(.34,.22,.04);
+ // than that of a house, and hardly blue. Where no sun was, nothing changes.
+ grade*=1.+smoothstep(.2,.7,taken)*(1.-weatherAir.x)*vec3(.26,.14,0.);
  return grade*vec3(1.02,1.,.968);
 }
 ${hazeGLSL}
@@ -135,7 +135,7 @@ vec3 clouded(vec3 clear,vec3 ray,vec4 cloud){
     above=mix(vec3(dot(above,vec3(.3,.55,.15))),above,.48);
     // Under a high sun, streets and sea throw much light back at the bases.
     vec3 back=skyFire*vec3(.27,.29,.35)*skyParams.x*(1.-.75*weatherAir.x);
-    color=skyFire*sun*.62+above*(.88+.38*weatherAir.x)*(cloud.g+.26*cloud.b)+back*cloud.b;
+    color=skyFire*sun*vec3(.635,.62,.60)+above*(.88+.38*weatherAir.x)*(cloud.g+.26*cloud.b)+back*cloud.b;
   }else{
     // Contrast stays low: the eye sees little more than shapes.
     cloud*=.25+.75*cloud.a;
