@@ -117,7 +117,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const rest = hi - lo < slack && roof > 0 ? roof + 0.1 : undefined;
     for (const sheet of new Set(points.map((p) => p[3]))) {
       const corners = new Map();
-      for (const p of points) if (p[3] === sheet && p[1] < lo + slack) corners.set(Math.round(p[0] * 50) + "," + Math.round(p[2] * 50), [+p[0].toFixed(2), +p[2].toFixed(2), +(rest ?? heightAt(p[0], p[2]) - 1).toFixed(1)]);
+      for (const p of points) if (p[3] === sheet && p[1] < lo + slack) corners.set(Math.round(p[0] * 50) + "," + Math.round(p[2] * 50), [Math.round(p[0] * 50) / 50, Math.round(p[2] * 50) / 50, +(rest ?? heightAt(p[0], p[2]) - 1).toFixed(1)]);
       if (corners.size) (feet[`${key}-${sheet}`] ??= []).push({ below: +(lo + slack).toFixed(1), corners: [...corners.values()].flat() });
     }
   }

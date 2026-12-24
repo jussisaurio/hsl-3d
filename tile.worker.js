@@ -305,7 +305,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
       ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
-        { x: column * size, z: row * size, kinds: props?.kinds, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
+        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
       : {};
     const parts = city?.parts || [];
     if (parts.length) {

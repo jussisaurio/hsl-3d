@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { surveySheet } from "../building-survey.js";
+import { unpackSurvey } from "../survey-codec.js";
 import { survey } from "../bake-survey-feet.js";
 import { heightAt } from "../terrain.js";
 import { compileSheet } from "../compile-sheet.js";
@@ -37,14 +41,25 @@ test("only the lowest corners move, and only once", () => {
   assert.equal(footSurvey(v, "", list), 0);
 });
 
-test("the packed sheet has the same feet", async () => {
-  const { readFileSync } = await import("node:fs"), { gunzipSync } = await import("node:zlib");
-  const { unpackSurvey } = await import("../survey-codec.js");
-  let bytes = readFileSync("public/city/9327-4741-0.bin");
-  if (bytes[0] === 31) bytes = gunzipSync(bytes);
-  const raw = Buffer.from(Float32Array.from(new Float32Array(unpackSurvey(Uint8Array.from(bytes).buffer))).buffer);
-  const packed = compileSheet(raw, "9327-4741", "9327-4741-0"), sheet = unpack(Uint8Array.from(packed).buffer);
-  const lowest = (x, z) => { let y = Infinity; for (let i = 0; i < sheet.vertices.length; i += 5) if (Math.hypot(sheet.vertices[i] - x, sheet.vertices[i + 2] - z) < 0.05) y = Math.min(y, sheet.vertices[i + 1]); return y; };
-  const [x, z, y] = feet["9327-4741-0"][0].corners;
-  assert(Math.abs(lowest(x, z) - y) < 0.05);
+const lowest = (vertices) => {
+  const low = new Map();
+  for (let i = 0; i < vertices.length; i += 5) {
+    const at = Math.round(vertices[i] * 50) + "," + Math.round(vertices[i + 2] * 50);
+    low.set(at, Math.min(low.get(at) ?? Infinity, vertices[i + 1]));
+  }
+  return low;
+};
+test("every corner is found again, in the sheet as it came and as the site packs it", () => {
+  for (const [path, parts] of Object.entries(feet)) {
+    const key = path.slice(0, 9);
+    let bytes = readFileSync(`public/city/${path}.bin`);
+    if (bytes[0] === 31) bytes = gunzipSync(bytes);
+    const raw = new Float32Array(unpackSurvey(Uint8Array.from(bytes).buffer)).slice();
+    const packed = compileSheet(Buffer.from(raw.buffer), key, path);
+    for (const { vertices } of [surveySheet(key, Number(path.slice(10))), unpack(Uint8Array.from(packed).buffer)]) {
+      const low = lowest(vertices);
+      for (const { corners } of parts) for (let i = 0; i < corners.length; i += 3)
+        assert(Math.abs(low.get(Math.round(corners[i] * 50) + "," + Math.round(corners[i + 1] * 50)) - corners[i + 2]) < 0.05, path);
+    }
+  }
 });
