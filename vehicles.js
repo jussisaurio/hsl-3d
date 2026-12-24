@@ -203,6 +203,9 @@ const paintShader = new T.ShaderMaterial({
  varying vec3 tint,N,V,local;
  varying vec2 mapUV;
  varying float lateralView;
+ #ifdef CLOUD_ABOVE
+ varying float cloudAbove;
+ #endif
  #ifdef EMU
  flat varying vec2 roofCast;
  #endif
@@ -310,6 +313,9 @@ const paintShader = new T.ShaderMaterial({
  #endif
  #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
  if(coat.a>=${finishStride}.)finish=mod(coat.a,${finishStride}.);
+ #endif
+ #ifdef CLOUD_ABOVE
+ cloudAbove=cloudSun(wp);
  #endif
  gl_Position=projectionMatrix*seen;
  }`,
@@ -1042,7 +1048,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   for (const [mode, layout] of Object.entries(coaches)) {
     const paint = paintShader.clone();
     paint.uniforms = paintShader.uniforms;
-    paint.defines = coachDefines(layout);
+    paint.defines = { ...coachDefines(layout), CLOUD_ABOVE: 1 };
     // Distant models share the program but have no movable leaves.
     paint.defaultAttributeValues.doorSlide = [0];
     paints[mode] = paint;

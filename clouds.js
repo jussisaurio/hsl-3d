@@ -44,7 +44,7 @@ float cloud(vec3 p,float lod){
  // Wisps hang below, heaps swell above.
  fine=mix(1.-fine,fine,smoothstep(.0,.22,b.y));
  float d=b.x-(1.-b.x)*(1.-fine)*mix(.42,.30,deck.w);
- d=max(d,(deck.z-1.)*smoothstep(.30,.6,b.y)*smoothstep(1.,.6,b.y));
+ d=max(d,1.7*(deck.z-1.)*smoothstep(.30,.6,b.y)*smoothstep(1.,.6,b.y));
  return smoothstep(0.,mix(.32,.9,deck.w),d)*matter.x;
 }
 `;
@@ -156,6 +156,8 @@ function pass(fragmentShader, uniforms) {
   return mesh;
 }
 
+// Whether two readings would give skies that differ at a glance.
+const deckApart = (a, b) => Math.abs(a.share - b.share) > .1 || Math.abs(a.sheet - b.sheet) > .2 || Math.abs(a.low - b.low) > .2;
 // Seconds for the next sky to fade in.
 const turning = 1.6;
 export async function createClouds(renderer) {
@@ -188,28 +190,47 @@ export async function createClouds(renderer) {
   const maps = [sheet(), sheet()];
   await linkPasses(renderer, [view, shade], camera, maps[0]);
 
-  // How far the wind has carried everything, in kilometres.
-  const wind = new T.Vector2(), here = new T.Vector2();
+  // How far the wind has carried everything, in kilometres. The clock alone
+  // decides it, so the same instant always has the same clouds.
+  const wind = new T.Vector2(), here = new T.Vector2(), speed = new T.Vector2(), offset = new T.Vector2();
   // When and where each map saw the sky. The first is on show.
   let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, now = 0;
   const count = columns * rows, shades = 4;
-  renderer.domElement.addEventListener("webglcontextrestored", () => { restart(); });
-  function restart() {
+  // The maps come back empty after a lost context.
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
     marks = [];
-    step = 0;
+    step = shown = 0;
     turn = 1;
-    shown = 0;
     hurry = true;
+  });
+  function blow(jumped) {
+    const before = wind.clone(), { windX, windZ } = deck.asked;
+    if (jumped) offset.set(0, 0);
+    // A new wind takes over where the last one left the clouds.
+    else if (speed.x !== windX || speed.y !== windZ) offset.x += (speed.x - windX) * now, offset.y += (speed.y - windZ) * now;
+    speed.set(windX, windZ);
+    wind.copy(speed).multiplyScalar(now).add(offset).multiplyScalar(.001);
+    // What is on show stays where it is.
+    if (jumped) marks[0]?.wind.add(wind).sub(before);
   }
+  // Another sky than the one on show, or on its way, was asked for.
+  function outdated() {
+    const mark = step ? marks[1] : marks[0];
+    if (!mark) return false;
+    const [x, y, z] = lamp();
+    return mark.deck !== deck.asked && deckApart(mark.deck, deck.asked) || mark.eye.distanceTo(here) > 2 ||
+      mark.lamp[0] * x + mark.lamp[1] * y + mark.lamp[2] * z < .985;
+  }
+  const lamp = () => sky.sunRay.value[1] > -.07 ? sky.sunRay.value : celestial.moonRay.value;
   function begin() {
     const { share, sheet: even, low, high, thick, groups, ice } = deck.asked;
     u.deck.value.set(low, high, share, even);
     u.matter.value.set(thick, groups, now / 330, ice);
     u.eye.value.copy(here);
     u.drift.value.copy(wind);
-    const { sunRay } = sky, { moonRay } = celestial, [x, y, z] = sunRay.value[1] > -.07 ? sunRay.value : moonRay.value;
-    u.lamp.value.set(x, y, z);
-    marks[1] = { eye: here.clone(), wind: wind.clone(), low: low + .15 };
+    const light = lamp();
+    u.lamp.value.set(...light);
+    marks[1] = { eye: here.clone(), wind: wind.clone(), low: low + .15, deck: deck.asked, lamp: [...light] };
     const before = marks[0] ?? marks[1];
     u.last.value = maps[0].texture;
     u.shift.value.copy(before.wind).sub(wind).add(here).sub(before.eye).divideScalar(side);
@@ -243,6 +264,7 @@ export async function createClouds(renderer) {
     }
     if (++step < count + shades) return;
     step = 0;
+    hurry = false;
     turn = 0;
     cloudSky.cloudNow.value = maps[0].texture;
     cloudSky.cloudNext.value = maps[1].texture;
@@ -258,17 +280,20 @@ export async function createClouds(renderer) {
     const gone = last === undefined ? 0 : (at - last) / 1000;
     last = at;
     now = at / 1000;
-    // After a jump of the clock, a tab that slept for example, start afresh.
-    if (gone < 0 || gone > 3) restart();
-    const dt = Math.min(Math.max(gone, 0), .5);
-    wind.x += deck.asked.windX * dt * .001;
-    wind.y += deck.asked.windZ * dt * .001;
+    // The clock jumps when a tab has slept, for example.
+    const jumped = gone < 0 || gone > 3, dt = Math.min(Math.max(gone, 0), .5);
+    if (jumped && turn < 1) { turn = 1; settle(); }
+    blow(jumped);
     here.set(position.x, position.z).multiplyScalar(.001);
     if (turn < 1) {
       turn = Math.min(1, turn + dt / turning);
       if (turn === 1) settle();
-    } else for (let i = hurry ? 3 : 1; i > 0 && turn === 1; i--) work();
-    if (marks[0]) { hurry = false; shown = Math.min(1, shown + dt / 1.2); }
+    } else {
+      // One that is late already may finish first, or none ever would.
+      if (jumped || !hurry && outdated()) { step = 0; hurry = true; }
+      for (let i = hurry ? 4 : 1; i > 0 && turn === 1; i--) work();
+    }
+    if (marks[0]) shown = Math.min(1, shown + dt / .8);
     const [a, b = a] = turn < 1 ? marks : [marks[0]];
     const height = b?.low;
     if (!a) { cloudSky.cloudBlend.value.y = cloudGround.cloudFrame.value.w = 0; return; }

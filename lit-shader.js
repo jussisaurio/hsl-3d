@@ -96,7 +96,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
   const body = source
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
-  const rig = declarations + cloudSunGLSL + facing[stage] + extra;
+  const rig = declarations + cloudSunGLSL(stage) + facing[stage] + extra;
   // A vertex program that never asks which rig is on has nothing to dissolve.
   if (!dusk || (stage === "vertex" && !/\b(?:daylight|sunVector)\b/.test(source)))
     return "uniform bool daylight;" + rig + body;

@@ -83,7 +83,14 @@ vec4 cloudsAt(vec3 ray,float lod){
 // Share of the sun that gets through the clouds to any point, on the ground or
 // in the air. streetLight() in look.js applies it to everything that is lit
 // there. Only light that goes round it asks for itself.
-export const cloudSunGLSL = `
+//
+// A material without a texture to spare defines CLOUD_ABOVE and asks in its
+// vertex program, for a varying of that name.
+export const cloudSunGLSL = (stage) => `
+${stage === "fragment" ? `#ifdef CLOUD_ABOVE
+varying float cloudAbove;
+float cloudSun(vec3 p){return cloudAbove;}
+#else` : "#if 1"}
 #ifndef CLOUD_NEXT
 #define CLOUD_NEXT
 uniform sampler2D cloudNext;
@@ -97,4 +104,5 @@ float cloudSun(vec3 p){
  vec2 share=textureLod(cloudNext,vec2(mix(${skyShare.toFixed(8)},1.,at.x),at.y),0.).rg;
  return mix(1.,mix(share.r,share.g,cloudTurn),cloudFrame.w);
 }
+#endif
 `;

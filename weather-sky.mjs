@@ -38,7 +38,7 @@ export function deckOf({ cloud, cover, mist, rate, windX, windZ }) {
 }
 // Goes to the one sky that everything mirrors.
 export function skyLayer() {
-  let prev, seen = { cover: 0, mist: 0 };
+  let prev, last, clouds, seen = { cover: 0, mist: 0 };
   function update(now, state, altitude) {
     const dt = prev == null ? 0 : Math.min(1, Math.max(0, now - prev) / 1000);
     prev = now;
@@ -52,7 +52,8 @@ export function skyLayer() {
     // Contrast falls to a twentieth at the measured visibility.
     const vis = 7500 - 7000 * seen.mist;
     setWeatherAir(t * t * (3 - 2 * t), seen.mist ? (4.3 / vis - 4.3 / 7500) * (0.2 + 0.8 * Math.max(0, 1 - altitude / 700)) : 0, overcast);
-    setClouds(deckOf(state), seen.mist);
+    if (last !== state) clouds = deckOf(last = state);
+    setClouds(clouds, seen.mist);
   }
   function dispose() {
     setWeatherAir(0, 0);
