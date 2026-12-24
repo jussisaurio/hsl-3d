@@ -250,11 +250,20 @@ assert.deepEqual(snapshot(near), branches);
 // points, and both while one hands over to the other.
 {
   const dots = lod.children.find(({ name }) => name === "Crowns from afar");
-  assert(dots.isPoints && dots.count === n);
-  assert(dots.instanceMatrix === far.instanceMatrix && dots.instanceColor === far.instanceColor, "no second copy of the trees");
+  // The same trees in the same place, but for those sunk in the sea.
+  const { position, build, tint } = dots.geometry.attributes, at = new T.Matrix4(), dry = [];
+  for (let i = 0; i < n; i++) if (far.instanceMatrix.array[i * 16 + 13] > -50) dry.push(i);
+  assert(dots.isPoints && dry.length > 100);
+  assert.deepEqual([position.count, build.count, tint.count], [dry.length, dry.length, dry.length]);
+  for (const [k, i] of dry.entries()) {
+    far.getMatrixAt(i, at);
+    const m = at.elements;
+    assert.deepEqual([...position.array.slice(k * 3, k * 3 + 3)], m.slice(12, 15));
+    assert.deepEqual([...build.array.slice(k * 3, k * 3 + 3)], [m[0], m[8], m[5]]);
+  }
   camera.userData.riding = false;
   let both = 0;
-  for (let height = 200; height < 4900; height += 50) {
+  for (let height = 20; height < 4900; height += 50) {
     camera.position.set(608, height, 608);
     camera.lookAt(608, 0, 600);
     camera.updateMatrixWorld();
@@ -262,16 +271,11 @@ assert.deepEqual(snapshot(near), branches);
     lod.update(camera);
     const cards = far.visible || partial.visible;
     assert(cards || dots.visible, `no trees from ${height} m`);
-    if (height < 300) assert(!dots.visible);
+    if (height < 50) assert(!dots.visible);
     if (height > 1900) assert(!cards);
     both += cards && dots.visible;
   }
   assert(both > 3);
-  // The tile disposes of everything that is instanced.
-  let gone = false;
-  dots.addEventListener("dispose", () => { gone = true; });
-  dots.dispose();
-  assert(gone);
 }
 // The cached view of the city divides by alpha. Over the ground an edge must
 // leave it at one, whatever share of the pixel it covers.

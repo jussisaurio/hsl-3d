@@ -3,9 +3,10 @@ import { atlas } from "./domain/foliage-atlas.js";
 
 // Trees from high above, where a crown is ten pixels wide or less: one point
 // each, lit as a ball with a dark side. A point takes one vertex where a card
-// takes seven, so all the parks of the city can keep their trees. Transforms
-// and colours are those of the cards.
-export const pointsFrom = 1180, pointsTo = 5200;
+// takes seven, so all the parks of the city can keep their trees. They are the
+// trees of the cards, in a plain list: instances of one vertex took the graphics
+// card far longer than as many vertices.
+export const pointsFrom = 950, pointsTo = 5200;
 const reach = `${pointsFrom}.,${pointsFrom + 130}.`;
 // The cached view of the city divides by its alpha, which tells how much of a
 // pixel the map covers. A thin edge of a crown must cover fewer samples and yet
@@ -18,8 +19,6 @@ export const keepAlpha = {
 };
 let material;
 const size = new T.Vector4();
-const vertex = new T.BufferGeometry();
-vertex.setAttribute("position", new T.Float32BufferAttribute(3, 3));
 
 function crownMaterial(species, uniforms) {
   return new T.ShaderMaterial({
@@ -32,18 +31,22 @@ function crownMaterial(species, uniforms) {
     blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
     vertexShader: `
     uniform float pixels;
+    // Two turned radii and the height.
+    attribute vec3 build,tint;
+    #define instanceColor tint
+    #define instanceMatrix mat4(vec4(build.x,0.,0.,0.),vec4(0.,build.z,0.,0.),vec4(build.y,0.,0.,0.),vec4(position,1.))
     ${species}
     varying vec4 shade,sunny;
     varying vec3 toSun;
     varying vec4 ball;
     void main(){
-      vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
-      float r=length(instanceMatrix[0].xyz),h=instanceMatrix[1].y;
+      vec3 center=(modelMatrix*vec4(position,1.)).xyz;
+      float r=length(build.xy),h=build.z;
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
       float range=length(eye),far=range*(isShrub?2.:1.);
       float keep=smoothstep(${reach},far)*(1.-smoothstep(${pointsTo - 900}.,${pointsTo}.,far));
-      if(keep<.02||center.y<-50.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
+      if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
       sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
@@ -91,26 +94,28 @@ function crownMaterial(species, uniforms) {
     }`,
   });
 }
-// Three draws anything with these fields once for each transform.
-class Crowns extends T.Points {
-  isInstancedMesh = true;
-  morphTexture = null;
-  constructor(cards) {
-    super(vertex, material);
-    this.name = "Crowns from afar";
-    this.renderOrder = afterGround;
-    this.count = cards.count;
-    this.instanceMatrix = cards.instanceMatrix;
-    this.instanceColor = cards.instanceColor;
-    this.boundingSphere = cards.boundingSphere;
+function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c }, boundingSphere }) {
+  const position = [], build = [], tint = [];
+  for (let i = 0; i < count; i++) {
+    const at = i * 16;
+    // Estimated trees in the sea are sunk below it.
+    if (m[at + 13] < -50) continue;
+    position.push(m[at + 12], m[at + 13], m[at + 14]);
+    build.push(m[at], m[at + 8], m[at + 5]);
+    tint.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]);
   }
-  dispose() { this.dispatchEvent({ type: "dispose" }); }
-  raycast() {}
+  const list = new T.BufferGeometry();
+  for (const [name, values] of Object.entries({ position, build, tint })) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
+  list.boundingSphere = boundingSphere;
+  return list;
 }
 export function crownsAfar(cards, species, uniforms, checkSamples) {
   material ??= crownMaterial(species, uniforms);
-  const points = new Crowns(cards);
+  const points = new T.Points(listOf(cards), material);
+  points.name = "Crowns from afar";
+  points.renderOrder = afterGround;
   points.visible = false;
+  points.raycast = () => {};
   points.onBeforeRender = (renderer, _, camera) => {
     checkSamples(renderer);
     material.uniforms.pixels.value = .5 * renderer.getCurrentViewport(size).w * camera.projectionMatrix.elements[5];

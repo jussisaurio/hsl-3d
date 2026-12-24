@@ -766,7 +766,8 @@ function disposeTile(entry, packet) {
   disposeMunicipal(entry);
   entry.retired = true;
   showCover(entry, false);
-  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+  // Trees seen from afar are a list of points of their own.
+  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isPoints) o.geometry.dispose(); });
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
