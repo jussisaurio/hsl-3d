@@ -435,11 +435,7 @@ function leaveShip() {
 function home() {
   cutCamera();
   mapFocus.clear();
-  x = homeView.x;
-  z = homeView.z;
-  targetDist = dist = homeView.distance;
-  el = homeView.elevation;
-  yaw = homeView.yaw;
+  stand(homeView);
   session.releaseFollow();
 }
 home();
@@ -665,8 +661,11 @@ $("#home").onclick = () => {
 function travelTo(view) {
   if (motion?.voyage(view)) return;
   cutCamera();
-  ({ x, z, elevation: el, yaw } = view);
-  targetDist = dist = view.distance;
+  stand(view);
+}
+function stand(view) {
+  ({ x, z, elevation: el, yaw, distance: dist } = view);
+  targetDist = dist;
 }
 const cameraControls = installCameraControls($, {
   input: cameraInput, steer: descend,
@@ -744,10 +743,7 @@ function getOn(offer) {
 }
 // From above, Walk first comes down to the pavement.
 function descend(mode) {
-  if (mode !== "walk" || regional || !motion?.descend(walkRoof, (spot) => {
-    steer(mode);
-    ({ x, z, yaw } = spot);
-  })) steer(mode);
+  if (mode !== "walk" || regional || !motion?.descend(walkRoof, steer)) steer(mode);
 }
 function takeOver() {
   if (motion?.flying) leaveShip();
@@ -1130,10 +1126,7 @@ function frame(now, elapsed, targetRate, rate) {
   else if (mapFocus.playing) {
     const shot = mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h);
     // Fly to the first picture. The tour waits until the camera is there.
-    if (shot && !(mapFocus.fresh && motion?.voyage(shot))) {
-      ({ x, z, distance: dist, elevation: el, yaw } = shot);
-      targetDist = dist;
-    }
+    if (shot && !(mapFocus.fresh && motion?.voyage(shot))) stand(shot);
   } else if (motion) motion.step(elapsed);
   else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
@@ -1460,10 +1453,9 @@ function startMap(restore) {
     if (!navigator.webdriver || query.has("motion"))
       import("./presentation/camera-motion.js").then(({ cameraMotion }) => {
         motion = cameraMotion({
-          camera, canvas, orbit, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround,
-          held: () => gestures.held, tracked: () => mapFocus.tracking,
+          camera, canvas, orbit, gestures, mapFocus, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround,
         });
-      }).catch(error => console.warn("Camera motion unavailable", error));
+      }).catch(console.warn);
     prepareAssets();
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it

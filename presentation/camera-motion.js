@@ -10,6 +10,7 @@ export function cameraMotion(options) {
   const blend = createCameraBlend(camera, options.roof);
   const motion = createCameraMotion({
     ...options, still, now: () => performance.now(),
+    held: () => options.gestures.held, tracked: () => options.mapFocus.tracking,
   });
   canvas.addEventListener("dblclick", (e) => {
     if (session.view === "pan") input.glide(0.45, e.clientX, e.clientY);

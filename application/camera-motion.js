@@ -267,13 +267,17 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
     down.value += b;
   }
   // From above, Walk first comes down to the pavement and carries on from there.
-  function descend(walkRoof, arrive) {
+  function descend(walkRoof, steer) {
     if (session.view !== "pan" || orbit.distance < 50) return false;
     const { x, z } = orbit;
     const spot = walkLanding(x, z, walkRoof, ground);
     if (spot === false) return false;
     const down = landing(spot ?? { x, z }, orbit.yaw);
-    return start(down.view, () => arrive(down), 0.68);
+    return start(down.view, () => {
+      steer("walk");
+      orbit.shift(down.x - orbit.x, down.z - orbit.z);
+      orbit.yaw = down.yaw;
+    }, 0.68);
   }
   const ride = createRideMotion(roof);
   return {
