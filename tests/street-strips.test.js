@@ -91,6 +91,40 @@ test("kerbs stand where paving meets asphalt and nowhere else", () => {
   assert(spans[strip.tram][0][4] > 1.5, "setts reach past the rails in a street");
 });
 
+test("nobody sets a kerb of a few metres", () => {
+  const line = (properties, ...points) => ({
+    type: 2, properties, extent: 1216, loadGeometry: () => [points.map(([x, y]) => ({ x, y }))],
+  });
+  const area = (...points) => ({ ...line({ class: "path", subclass: "pedestrian" }, ...points, points[0]), type: 3 });
+  const kerbs = (raised, ...features) => {
+    const { road } = roads({ length: features.length, feature: (i) => features[i] }, [], "9327-4742", undefined, { raised, paved: () => false });
+    const found = [];
+    for (let i = 0; i < road.length; i += 36) {
+      const kind = stripType(road[i + 5]);
+      if (kind === strip.kerb || kind === strip.pavement) found.push({ kind, x: [road[i], road[i + 6]].sort((a, b) => a - b), z: road[i + 2] });
+    }
+    return found;
+  };
+  // A speck of asphalt inside a square.
+  const square = area([100, 100], [200, 100], [200, 200], [100, 200]);
+  assert.equal(kerbs((x, z) => !(z < 100 && x > 140 && x < 143), square).length, 0);
+  // A crumb of paving beside a street.
+  const street = line({ class: "secondary" }, [100, 300], [300, 300]);
+  assert.equal(kerbs((x, z) => z > 300 && x > 200 && x < 203, street).length, 0);
+  // The same length counts when it goes round a corner of the outline.
+  const corner = kerbs((x, z) => x > 100 && z > 100 && x < 200 && z < 200 && x + z < 206, square);
+  assert.equal(corner.length, 2);
+  // The outline of a square behind the kerb of a street is not a second kerb.
+  const beside = area([100, 305.6], [300, 305.6], [300, 340], [100, 340]);
+  const near = kerbs((x, z) => z > 305.6 && z < 340, street, beside);
+  assert(near.some(({ kind }) => kind === strip.pavement));
+  assert(!near.some(({ kind, z }) => kind === strip.kerb && z < 320), "one kerb along the street");
+  // Pavement that a crossing street covers leaves no crumb between two roads.
+  const crossing = [line({ class: "secondary" }, [200, 100], [200, 500]), line({ class: "secondary" }, [212, 100], [212, 500])];
+  for (const { kind, x } of kerbs(() => true, street, ...crossing))
+    if (kind === strip.pavement && x[1] - x[0] > 1.5) assert(x[0] < 196 || x[1] > 216, "no crumb between two streets");
+});
+
 test("surface and millimetre dimensions survive float vertex transport", () => {
   for (const kind of Object.values(strip))
     for (const width of [0, 0.83, 1.55, 4.1, 65.535]) {

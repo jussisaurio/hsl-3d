@@ -12,16 +12,10 @@ for (const rows of Object.values(data))
       point.length === 2 &&
         point.every((n) => Number.isFinite(n) && n >= -8 && n <= 1224),
     );
-const raw = new Float32Array(
-  [
-    [15, 12],
-    [80, 12],
-    [80, 20],
-    [80, 20],
-    [15, 20],
-    [15, 12],
-  ].flatMap(([x, z]) => [x, 0, z, z - 16, x - 15, stripCode(kind.road, 4)]),
-);
+// A street along x with its pavements.
+const lying = (type, low, high) => [[15, low], [80, low], [80, high], [80, high], [15, high], [15, low]]
+  .flatMap(([x, z]) => [x, 0, z, z - 16, x - 15, stripCode(type, 4)]);
+const raw = new Float32Array([...lying(kind.pavement, 10.7, 12), ...lying(kind.pavement, 20, 21.3), ...lying(kind.road, 12, 20)]);
 const marked = markCrossings(raw, [
   [32, 16],
   [32.5, 16],
@@ -55,7 +49,10 @@ for (let i = 0; i < strip.length; i += 6) {
       1e-5,
   );
 }
-const railway = raw.slice();
+// Where no pavement is drawn, no lowered kerb lies on the asphalt.
+const bare = new Float32Array(lying(kind.road, 12, 20));
+assert.equal(markCrossings(bare, [[32, 16]]).length, bare.length + 36);
+const railway = bare.slice();
 for (let i = 5; i < railway.length; i += 6) railway[i] = stripCode(kind.tram, 0.83);
 assert.equal(markCrossings(railway, [[32, 16]]), railway);
 console.log("Crossing footprint, rail exclusion and terrain draping passed");
