@@ -22,7 +22,6 @@ function crownMaterial(species, uniforms) {
     varying vec4 shade,sunny;
     varying vec3 toSun;
     varying vec4 ball;
-    varying float clear;
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
       float r=length(instanceMatrix[0].xyz),h=instanceMatrix[1].y;
@@ -41,8 +40,6 @@ function crownMaterial(species, uniforms) {
       leaf=mix(leaf,vec3(.70,.74,.79),snowCover*(bare>.5?.5:.85));
       #endif
       expose(leaf,eye*range,shade.rgb,sunny.rgb);
-      // What haze puts in front of the crown has no lit and no dark side.
-      clear=exp2(-.00025*length(eye.xz)*range);
       gl_Position=projectionMatrix*viewMatrix*vec4(center,1.);
       // Seen from the side a crown is as tall as its height, from above as wide.
       vec2 half_=vec2(1.02*r,sqrt(r*r*eye.y*eye.y+.80*h*h*(1.-eye.y*eye.y)))*pixels/gl_Position.w;
@@ -56,7 +53,6 @@ function crownMaterial(species, uniforms) {
     varying vec4 shade,sunny;
     varying vec3 toSun;
     varying vec4 ball;
-    varying float clear;
     uniform bool daylight;
     void main(){
       vec2 q=(gl_PointCoord*2.-1.)*vec2(1.,-1.)*ball.xy;
@@ -69,7 +65,10 @@ function crownMaterial(species, uniforms) {
       vec2 n=q+.22*rough*lump;
       float ndl=dot(vec3(n,sqrt(max(0.,1.-dot(n,n)))),toSun);
       float sun=sunny.a*mix(.03,.97,smoothstep(-.25,.9,ndl))*(.90+.10*rough*lump.y);
-      vec3 c=mix(shade.rgb*(daylight?1.+clear*(.1+.28*n.y):1.),sunny.rgb,sun);
+      // The sky lights the top of the dark side. Mix that too, for a factor
+      // on the shade would also brighten the haze in front of it.
+      if(daylight)sun+=.06+.16*n.y;
+      vec3 c=mix(shade.rgb,sunny.rgb,sun);
       gl_FragColor=vec4(c,cover*shade.a);
       #ifdef CUTOUT
       if(gl_FragColor.a<.4)discard;
