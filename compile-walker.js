@@ -3,7 +3,7 @@ import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.j
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { person } from "./pedestrian-model.js";
-import { headParts } from "./domain/head-parts.js";
+import { curtainPoint, headParts } from "./domain/head-parts.js";
 
 // Keep the close mesh's exact vertex attributes. Collapse edges offline
 // within one articulated part at a time, never across animation boundaries.
@@ -12,8 +12,13 @@ const mesh = person(true);
 const { position, normal, joint } = mesh.attributes;
 const source = mesh.index.array;
 const result = [];
-// Hair, ears, collars and straps store their row in the side slot. Each is one part.
-const rows = new Set([headParts.hair.joint, headParts.ear.joint, 10, 20, 28]);
+// Long hair is judged where the shader hangs it. At rest it is a film of
+// strands on the crown, too thin to see from this far.
+const shape = position.array.slice();
+for (let i = 0; i < position.count; i++)
+  if (joint.getX(i) === headParts.locks.joint && joint.getY(i) > 0.5) shape.set(curtainPoint(joint.getY(i)), i * 3);
+// Hair, long hair, ears, collars and straps store their row in the side slot. Each is one part.
+const rows = new Set([headParts.hair.joint, headParts.ear.joint, headParts.locks.joint, 10, 20, 28]);
 const part = (i) => joint.getX(i) * 3 + (rows.has(joint.getX(i)) ? 0 : joint.getY(i));
 // The shader closes these two sleeve rings into the hem of a short sleeve,
 // and turns each strap into two legs of a dog.
@@ -26,7 +31,7 @@ for (let start = 0, end; start < source.length; start = end) {
   assert.equal((end - start) % 3, 0);
   const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
     source.subarray(start, end),
-    position.array,
+    shape,
     3,
     normal.array,
     3,

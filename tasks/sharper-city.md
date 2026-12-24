@@ -1,8 +1,8 @@
 # The city in the screen's own resolution
-status: active
+status: review
 priority: high
 area: image
-branch: r5/sharp
+branch: r7/sharp
 
 `presentation/map-viewport.js:3-4` caps the city at 1.95 million pixels and 1.6 per CSS pixel. A 1440x900 window on a Retina screen is drawn at 1766x1103 of 2880x1800 (38 %), a 2560x1440 window at 1862x1047. The browser stretches that, and while moving `temporal.js` draws only three quarters of it per axis. Nothing else costs the picture as much.
 
@@ -20,3 +20,13 @@ Direction: temporal super-resolution. The scene is drawn with about as many samp
 Done when: on a 1440x900 window with two pixels per CSS pixel a resting view matches a native drawing closely (give the difference, and pictures side by side of wires, a facade, trees and the skyline), a moving view is sharper than today and free of ghosts, the time per drawing is at most 5 % above today's on the street, rooftop and aerial views, and all tests pass.
 
 Notes:
+- Two commits: the resting view, then the moving view. Figures are in `PERFORMANCE.md` under "The image in the resolution of the screen".
+- The limit of 5 % more time does not hold: at rest a drawing takes about 40 % longer on the street and the rooftop and 5 % from high up, moving 20 to 35 %, a sideways sweep twice as long. It was agreed to pay for that with the time that came free in the shaders.
+- An image that feeds on itself went soft, so a view at rest is a plain average.
+- Vehicles in the collected image left ghosts. Everything that moves by itself stays out, marked with `MOVES`. A new moving material without the mark leaves a trail.
+- The shadow of a passing car has the colours of rough asphalt and was collected with it. A comparison of whole neighbourhoods finds it.
+- Dotted wires while moving were no fault of the collecting. They took their width from the canvas instead of the smaller drawing.
+- Reading the range of allowed colours for each sample alone put fine beads along moving edges. It is interpolated now.
+- 65 % of the pixels in each direction while moving, with weaker sharpening, was nearly as clean and about 14 % faster on the street. 75 % was chosen for the sharper picture.
+- Two samples per pixel save about 10 % at rest. The picture has not been judged.
+- Phones are unchanged.

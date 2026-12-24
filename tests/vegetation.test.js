@@ -247,3 +247,41 @@ lod.update(camera);
 assert.deepEqual(snapshot(partial), coarse);
 lod.update(secondary);
 assert.deepEqual(snapshot(near), branches);
+
+// Seen from higher and higher, the tile always has its trees: cards first, then
+// points, and both while one hands over to the other.
+{
+  const dots = lod.children.find(({ name }) => name === "Crowns from afar");
+  // The same trees in the same place, but for those sunk in the sea.
+  const { position, build, tint } = dots.geometry.attributes, at = new T.Matrix4(), dry = [];
+  for (let i = 0; i < n; i++) if (far.instanceMatrix.array[i * 16 + 13] > -50) dry.push(i);
+  assert(dots.isPoints && dry.length > 100);
+  assert.deepEqual([position.count, build.count, tint.count], [dry.length, dry.length, dry.length]);
+  for (const [k, i] of dry.entries()) {
+    far.getMatrixAt(i, at);
+    const m = at.elements;
+    assert.deepEqual([...position.array.slice(k * 3, k * 3 + 3)], m.slice(12, 15));
+    assert.deepEqual([...build.array.slice(k * 3, k * 3 + 3)], [m[0], m[8], m[5]]);
+  }
+  camera.userData.riding = false;
+  let both = 0;
+  for (let height = 20; height < 4900; height += 50) {
+    camera.position.set(608, height, 608);
+    camera.lookAt(608, 0, 600);
+    camera.updateMatrixWorld();
+    update(camera);
+    lod.update(camera);
+    const cards = far.visible || partial.visible;
+    assert(cards || dots.visible, `no trees from ${height} m`);
+    if (height < 50) assert(!dots.visible);
+    if (height > 1900) assert(!cards);
+    both += cards && dots.visible;
+  }
+  assert(both > 3);
+}
+// Trees write what they cover and nothing else. Blended, crowns seen from afar
+// took three times as long, and after the ground they could not spare it.
+for (const { material, renderOrder } of [far, partial, lod.children.find(({ name }) => name === "Crowns from afar")]) {
+  assert(!material.transparent && material.blending === T.NormalBlending);
+  assert(renderOrder < 0.5, "before the ground, which is at 0.5");
+}

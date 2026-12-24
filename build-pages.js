@@ -1,5 +1,6 @@
 import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
 import { openingRequest } from "./domain/fleet-assets.js";
+import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
 import { packWindows } from "./window-records.js";
@@ -211,6 +212,7 @@ function fleetEntry(role) {
 }
 const shellWorker = fleetEntry("exterior");
 const cabinWorker = fleetEntry("cabin");
+const tileWorker = fleetEntry("tile");
 // Follow static imports so the cache and byte budget include new shared
 // chunks even when Rollup renames them. Dynamic trips stay on demand.
 const modules = new Map(bundle.filter(file => file.type === "chunk")
@@ -282,6 +284,12 @@ for (const page of ["index.html","credits.html"]) {
       worker.addEventListener("messageerror",worker.onerror);
       worker.postMessage(${JSON.stringify(openingRequest)});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
+    if(!location.search)try {
+      const worker=globalThis.__hslTile=new Worker(${JSON.stringify(base+"assets/"+tileWorker)},{type:"module"});
+      worker.onerror=()=>{worker.terminate();worker.dead=true};
+      worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
+      worker.postMessage({early:${JSON.stringify(stationTile)}});
+    } catch {globalThis.__hslTile=null}
     </script>`
   ];
   const renderer = `<script type="module" crossorigin src="${base}assets/${engine}"></script>`;

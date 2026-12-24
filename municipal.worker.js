@@ -4,7 +4,7 @@ import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
 import { wallFrames } from "./wall-frames.js";
 import { roofFrames } from "./roof-frames.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { tileFetch as fetch } from "./early-tile.js";
 let manifest;
 async function get(path) {
   const r = await fetch("/city/" + path, {
@@ -58,8 +58,8 @@ export async function municipal(key, compact, progress, register) {
       parts[i] = { ...framed, ...roofFrames(framed, image, houseAt), small: !!(compact && files) };
     }
     // Queue all eight small station sheets before the next tile can
-    // saturate the link. Retain the decode cap for larger desktop photos.
-    const limit = compact && files && key === stationTile ? 8 : 4;
+    // saturate the link.
+    const limit = files && key === stationTile ? 8 : 4;
     for(let i=0;i<count;i+=limit){
       const batch=Array.from({length:Math.min(limit,count-i)},(_,n)=>readPart(i+n));
       if (i===0) batch.push(readMask());

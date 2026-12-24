@@ -2,8 +2,7 @@ import {prepareAerial, renderAerial, releaseAerial, desktopPad, terrainLayer} fr
 import { compactDevice, smoothTouch } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
-import { cut, detailScale } from "./lit-shader.js";
-import { movingLayerReady } from "./presentation/moving-layer.js";
+import { cut, setDetail } from "./lit-shader.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
@@ -48,7 +47,7 @@ uniform vec3 rayOrigin,sunAt;
 uniform mat4 eyeToWorld;
 uniform vec4 dusk;
 uniform vec2 damp;
-uniform float dayShare;
+uniform float dayShare,turn;
 ${hazeGLSL}
 // The inverse perspective matrix is sparse, even with a shifted
 // principal point. Share its centre ray across all nine depth reads.
@@ -70,10 +69,11 @@ float contact(){
  float radius=min(14.,max(.085,-p.z*mix(.075,.036,smoothstep(8.,65.,-p.z))));
  float pixels=clamp(radius/(-p.z*pixel.y*.8284),3.,46.);
  // Interleave angle and distance over adjacent half-resolution texels.
- // The composite gathers all phases and the sequence stays fixed in time.
+ // The composite gathers all phases. Where drawings are collected, the turn
+ // changes the sequence each time, and they add up to a smooth shade.
  vec2 tile=mod(floor(gl_FragCoord.xy),4.);
- float phase=3.1415927*fract(dot(tile,vec2(.25,.5625)));
- float jitter=.35+.65*fract(dot(tile,vec2(.5625,.25)));
+ float phase=3.1415927*fract(dot(tile,vec2(.25,.5625))+turn*.7548777);
+ float jitter=.35+.65*fract(dot(tile,vec2(.5625,.25))+turn*.5698403);
  vec2 direction=vec2(cos(phase),sin(phase));
  float ao=0.;
  for(int i=0;i<4;i++){
@@ -127,7 +127,7 @@ void main(){
  vec2 at=sourceUV(st);
  vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
  float away=length(ray/(depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y));
- gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),texture2D(wide,st),airAt(st,away)),1.);
+ gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -163,6 +163,7 @@ function createPipeline(samples, portrait = false) {
     depthScale: { value: new T.Vector2() },
     eyeToWorld: { value: null },
     sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir,
+    turn: { value: 0 },
     glow: { value: null },
     wide: { value: null },
     ...shaftUniforms,
@@ -206,7 +207,7 @@ function createPipeline(samples, portrait = false) {
     // Keep storage stable across gestures. Direct draws occupy the
     // lower-left viewport. Only moving terrain consumes the guard band.
     const extra = portrait ? 0 : 2 * desktopPad();
-    const room = reconstruct ? renderer.domElement : { width: w, height: h };
+    const room = reconstruct || { width: w, height: h };
     full.setSize(room.width + extra, room.height + extra);
     full.viewport.set(0, 0, moving ? full.width : w, moving ? full.height : h);
     // Only the passes, a cached view and wet ground ask for the depth.
@@ -214,10 +215,11 @@ function createPipeline(samples, portrait = false) {
     renderer.setRenderTarget(full);
     if (!moving) releaseAerial(full);
     let source = full;
-    detailScale.value = reconstruct ? w / room.width : 1;
-    if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge);
+    uniforms.turn.value = reconstruct?.turn ?? 0;
+    if (reconstruct) setDetail(w / renderer.domElement.width * room.detail, w / room.width);
+    if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { width: w, height: h });
     else renderer.render(scene, view);
-    detailScale.value = 1;
+    setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
@@ -280,6 +282,11 @@ function createPipeline(samples, portrait = false) {
     renderer.render(compose, camera);
   }
 }
+// The drawing has fewer pixels than the canvas, which has those of the screen.
+export function sceneSize(renderer) {
+  const { width, height } = renderer.domElement, share = renderer.sceneShare || 1;
+  return { width: Math.round(width * share), height: Math.round(height * share) };
+}
 let pipeline, portraitPipeline, temporal, linking = false;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
@@ -293,6 +300,11 @@ function prepareUpscale(renderer) {
   reducing = false;
   return import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
     .then(render => { temporal = render; }).catch(console.warn);
+}
+// Until this is there, a sweep over the city is drawn like any other view.
+let layer;
+export async function loadMovingLayer() {
+  return layer = await import("./presentation/moving-layer.js");
 }
 // The passes of a moving and of a resting map.
 export function prepareMotion(renderer, scene, camera) {
@@ -384,14 +396,17 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   }
   // Nothing is on screen yet, so a frame without its last pass can wait.
   if (linking) return;
-  const { width, height } = renderer.domElement;
+  const { width, height } = sceneSize(renderer);
+  // Lines that must cover a pixel need to know how large it is just now.
+  renderer.drawnShare = renderer.sceneShare;
   const moving = pan && !nativePan && camera.position.y >= 500 &&
     !camera.view?.enabled && delta > 0 &&
     delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150) &&
-    movingLayerReady(renderer, scene, terrainLayer);
+    layer?.movingLayerReady(renderer, scene, terrainLayer);
   if (reducing && effects) prepareUpscale(renderer);
-  if (temporal && effects && !idle && !still && !moving && held < 6)
-    return temporal(pipeline, renderer, scene, camera, width, height);
+  if (temporal && effects)
+    return temporal(pipeline, renderer, scene, camera,
+      { width, height, held, pan: moving ? pan : 0, idle: still ? settling : idle, maxAge: still ? settleAge : undefined });
   temporal?.reset();
   if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);
   pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);

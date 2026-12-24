@@ -492,7 +492,7 @@ try {
   if (process.argv.includes("--gate")) {
     assert(!profile, "Sampling overhead invalidates the production budget");
     assert(
-      rows.every((r) => +r.targetFPS === 60 && +r.width >= (desktop ? 1766 : 1131)),
+      rows.every((r) => +r.targetFPS === 60 && +r.width >= (desktop ? 2160 : 1131)),
       "Reduced render target",
     );
     assert(

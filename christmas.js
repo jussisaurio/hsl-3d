@@ -416,7 +416,7 @@ export async function christmas(scene, wanted) {
     set(on);
     // The fixed day and night have no date of their own and stay in leaf.
     if (on && season.value[0]) season.value.set([0, 0]);
-    lens.value = renderer.getDrawingBufferSize(pixels).y * 0.5 * camera.projectionMatrix.elements[5];
+    lens.value = renderer.getDrawingBufferSize(pixels).y * (renderer.drawnShare || 1) * 0.5 * camera.projectionMatrix.elements[5];
     for (const row of sites) row.show(camera.position, on);
     ground.visible = on && lampsLit();
     // Light on the ground belongs under the bare trees in a cached view, and

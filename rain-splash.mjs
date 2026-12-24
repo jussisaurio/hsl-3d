@@ -127,6 +127,7 @@ export function rainSplash(compact, cover, viewport) {
     eaveTurn: { value: new T.Vector2(1, 0) },
   };
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     uniforms, vertexShader, fragmentShader,
     transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
   });

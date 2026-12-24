@@ -1,4 +1,4 @@
-import { ShaderMaterial } from "three";
+import { ShaderMaterial, Vector3, CustomBlending, OneFactor } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
@@ -15,7 +15,41 @@ export const cut = (part) => globalThis.location?.search.includes("no-" + part);
 // by that share, so filters and level of detail follow the shown pixel and
 // a facade does not change when the view settles.
 export const detailScale = { value: 1 };
-const shared = { daylight, ...sky, ...celestial, ...lightField, ...cloudGround, snowCover, detailScale };
+// The same as a bias for mipmaps. Moving things are not collected over many
+// drawings, so they keep a scale of their own.
+const detailBias = { value: 0 }, ownScale = { value: 1 }, ownBias = { value: 0 };
+export function setDetail(scale, own = scale) {
+  detailScale.value = scale;
+  detailBias.value = Math.log2(scale);
+  ownScale.value = own;
+  ownBias.value = Math.log2(own);
+}
+
+// The city is drawn with a small shift that changes every time, and collected
+// over many drawings. A material with `defines: { MOVES: 1 }` belongs to
+// something that moves by itself: it takes the shift back (x and y, in clip
+// space) and leaves no alpha (z is 0) to say so. See temporal.js.
+export const ownMotion = { value: new Vector3(0, 0, 1) };
+// A shader cannot do that where alpha means coverage. temporal.js blends these.
+export const coverage = new Set();
+export function moving(shader, material) {
+  const covers = material?.transparent || material?.alphaToCoverage;
+  if (covers) coverage.add(material);
+  if (!shader.defines?.MOVES) return;
+  const wrap = (source, line) =>
+    "uniform vec3 ownMotion;\n" + source.replace(entry, "void ownMain()") + `\nvoid main(){ownMain();${line}}`;
+  shader.vertexShader = wrap(shader.vertexShader, "gl_Position.xy-=ownMotion.xy*gl_Position.w;");
+  if (!covers) shader.fragmentShader = wrap(shader.fragmentShader, "gl_FragColor.a*=ownMotion.z;");
+  // Light that is only added covers nothing. A trace of cover makes it known.
+  else if (material.blending === CustomBlending && material.blendSrc === OneFactor)
+    shader.fragmentShader = wrap(shader.fragmentShader,
+      "gl_FragColor.a=max(gl_FragColor.a,(1.-ownMotion.z)*.07*smoothstep(.002,.02,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b))));");
+  shader.uniforms.ownMotion = ownMotion;
+  shader.uniforms.detailScale = ownScale;
+  shader.uniforms.detailBias = ownBias;
+}
+
+const shared = { daylight, ...sky, ...celestial, ...lightField, ...cloudGround, snowCover, detailScale, detailBias };
 const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
@@ -71,7 +105,9 @@ vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
  return n*(dot(n,eye)<0.?-1.:1.)/max(1e-9,length(n));
 }
 ${lightFieldGLSL}
-uniform float detailScale;
+uniform float detailScale,detailBias;
+#undef texture2D
+#define texture2D(image,at) texture(image,at,detailBias)
 #define dFdx(x) (detailScale*dFdx(x))
 #define dFdy(x) (detailScale*dFdy(x))
 #define fwidth(x) (detailScale*fwidth(x))
@@ -161,11 +197,12 @@ export function litCompile(shader) {
   const vertex = translate(shader.vertexShader, "vertex", dusk);
   const fragment = translate(shader.fragmentShader, "fragment", dusk,
     white && snowKit && /\bsnow[A-Z]/.test(shader.fragmentShader) ? snowKit.snowLibrary : "");
-  if (vertex === shader.vertexShader && fragment === shader.fragmentShader) return;
+  if (vertex === shader.vertexShader && fragment === shader.fragmentShader) return moving(shader, this);
   const prefix = white ? winter : "";
   shader.vertexShader = prefix + vertex;
   shader.fragmentShader = prefix + fragment;
   Object.assign(shader.uniforms, shared, white && snowKit?.snowUniforms);
+  moving(shader, this);
 }
 
 // Materials with a program and whether they carry snow, so a change of light can reach the ones that

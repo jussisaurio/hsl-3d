@@ -398,10 +398,13 @@ ${hallLighting}
   // comes beside the first tile, and the camera waits for both.
   const add = (again) => import("./concourse-details.js").then(({ trackEnds, mountEntries }) => warmup.follow(() => {
     if (entry.retired) return;
-    ends = trackEnds(tracks, entry.ground.material.uniforms.grain, unpackSection(extras.ends));
-    entry.concourse.push(ends);
-    skipInWater(ends);
-    entry.group.add(ends);
+    // A second attempt after a failure finds them there.
+    if (!ends) {
+      ends = trackEnds(tracks, entry.ground.material.uniforms.grain, unpackSection(extras.ends));
+      entry.concourse.push(ends);
+      skipInWater(ends);
+      entry.group.add(ends);
+    }
     mountEntries(entry, heightAt, extras.entries, unpackSection);
     invalidateSun();
   })).catch((error) => {

@@ -1,7 +1,10 @@
 // Camera distance is the orbit radius in metres. Traffic simulation uses
 // the same thresholds with the resolved street focus instead.
 export const aerialRange = 850;
-export const trafficRange = 1550;
+export const trafficRange = 2300;
+// Beyond this a car moves by about a quarter of a pixel in a 60th of a second,
+// so a view at rest needs only half as many draws.
+export const glideRange = 1550;
 // A view at rest from here on is an overview: idle work may run, and still
 // scenery can keep for longer.
 export const overviewRange = 500;

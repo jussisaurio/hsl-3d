@@ -33,7 +33,7 @@ import { bodyLean } from "./simulation/body-lean.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
-import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
+import { onDemand } from "./application/on-demand.js";
 import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt, roadAlong } from "./terrain.js";
@@ -150,6 +150,7 @@ const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
 const paintShader = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms: {
     daylight,
     ...lampUniforms, ...sunUniforms,
@@ -968,6 +969,7 @@ function roadLight(scene) {
   const geometry = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2);
 
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     uniforms: { daylight },
     transparent: true,
     depthWrite: false,
@@ -1046,14 +1048,14 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality }) {
+export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   const paints = {};
   for (const [mode, layout] of Object.entries(coaches)) {
     const paint = paintShader.clone();
     paint.uniforms = paintShader.uniforms;
-    paint.defines = { ...coachDefines(layout), CLOUD_ABOVE: 1 };
+    paint.defines = { MOVES: 1, ...coachDefines(layout), CLOUD_ABOVE: 1 };
     // Distant models share the program but have no movable leaves.
     paint.defaultAttributeValues.doorSlide = [0];
     paints[mode] = paint;
@@ -1064,12 +1066,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     trainDisplay: { value: null },
   };
   trainPaint.defines = {
-    EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
+    MOVES: 1, EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
   };
   const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };
-  vesselPaint.defines = ferryDefines(ferryLayout);
+  vesselPaint.defines = { MOVES: 1, ...ferryDefines(ferryLayout) };
   const obj = new T.Object3D();
   // Build once off the animation thread. Until a pair is ready the
   // existing closed model keeps the whole fleet visible and selectable.
@@ -1119,10 +1121,17 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     },
   });
   const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
-  const show = vehiclePortrait({
-    renderer, card, paintShader,
-    geometry: mode => batch(mode, detail.exterior)?.geometry,
-  });
+  // It draws on the map's own canvas, so only ever within a frame.
+  let show;
+  const portrait = onDemand(async () => {
+    const { vehiclePortrait } = await import("./presentation/vehicle-portrait.js");
+    show = vehiclePortrait({
+      renderer, card, paintShader,
+      geometry: mode => batch(mode, detail.exterior)?.geometry,
+    });
+    return () => {};
+  }, { needed: Boolean, ready });
+  warmup.opened.then(portrait.prepare);
   const zero = trainLayout.rail.stations.map(() => 0), grades = zero.slice();
   function fit(mesh, offsets) {
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
@@ -1189,7 +1198,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     if (selectedGroup && selectedGroup !== streetGroup) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;
     const display = syncDisplay(selected, family);
-    show(selected, family, display, daylight.value, hidePreview);
+    if (show) show(selected, family, display, daylight.value, hidePreview);
+    else portrait(selected);
     if (regional) return interior?.instruments(null);
     signs.begin();
     const eye = lens?.position;

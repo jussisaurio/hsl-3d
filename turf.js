@@ -20,8 +20,8 @@ export function lawn(entry, mask) {
 export const turfGLSL = `
 uniform vec2 season;
 float strands(vec2 q){
- return .85*max(texture2D(grain,vec2(dot(q,vec2(.8,.6))*.31,dot(q,vec2(-.6,.8))*1.9),-.7).r,
-  texture2D(grain,vec2(dot(q,vec2(.34,-.94))*.37,dot(q,vec2(.94,.34))*1.7),-.7).r)-.55;
+ return .85*max(texture(grain,vec2(dot(q,vec2(.8,.6))*.31,dot(q,vec2(-.6,.8))*1.9),-.7).r,
+  texture(grain,vec2(dot(q,vec2(.34,-.94))*.37,dot(q,vec2(.94,.34))*1.7),-.7).r)-.55;
 }
 vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
  float light=dot(c,vec3(.27,.62,.11));
@@ -40,6 +40,9 @@ vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
  float band=smoothstep(-.4,.4,sin(dot(p,way)*2.9))-.5;
  band*=(1.-smoothstep(.18,.6,pixel))*smoothstep(.2,.36,light)*season.x;
  c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.05*band,cover);
+ // From above, soil and dry stalks between the blades take the green down. The
+ // orthophotos (public/ortho) show lawns far greyer than these are close up.
+ c=mix(c,vec3(1.06,.99,.90)*dot(c,vec3(.27,.62,.11)),.32*cover*season.x*smoothstep(.15,.7,pixel));
  float chill=cover*(1.-season.x);
  if(chill<=0.)return c;
  // The painted map holds summer crowns in a stronger green. Bare ones let the

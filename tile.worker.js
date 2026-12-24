@@ -17,7 +17,7 @@ import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
 import { meshSphere, roadMesh } from "./tile-bounds.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { fetchEarly, tileFetch as fetch } from "./early-tile.js";
 import {signalVertices} from "./signal-geometry.js";
 import { stationMeshes, stationExtras } from "./station-meshes.js";
 import { bakeMarketLight } from "./market-light.js";
@@ -285,7 +285,11 @@ async function groundImage(key) {
   });
 }
 
-self.onmessage = async ({ data: { key, local, url, grid, compact, opening, generation } }) => {
+self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
+  if (early) {
+    fetchEarly(early);
+    return self.postMessage({ early });
+  }
   const images = tileImages();
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
@@ -395,7 +399,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const streets = markedStrips(raw, key, points), marked = new Float32Array(streets.length + beds.length);
     marked.set(streets);
     marked.set(beds, streets.length);
-    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid,
+    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
@@ -432,7 +436,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, roadLines.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
@@ -441,7 +445,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         grid,
         buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadBoxes, terrain,
+        roadIndex, roadBounds, roadBoxes, roadLines, terrain,
         tracks,
         station, extras,
         poles,
