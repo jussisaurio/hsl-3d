@@ -2,7 +2,7 @@
 // Cells of five metres, row by row, as runs of one kind: a letter for each
 // stretch of up to 21 cells. Unseen stands for no photograph and is not stored.
 export const soil = Object.freeze({ hard: 0, lawn: 1, sand: 2, unseen: 3 });
-export const soilSide = 232;
+export const soilSide = 224;
 const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", longest = 21;
 
 export function packSoil(cells) {
