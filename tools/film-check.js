@@ -87,7 +87,7 @@ async function watch({ seconds, speed, width, height, seed }) {
       now.n++;
       if (now.fov.at(-1) !== Math.round(lens.fov)) now.fov.push(Math.round(lens.fov));
       const age = (LAB.now - now.at) / 1000;
-      if (age > 0.12 && age - now.drawn > 0.6 || !now.pictures.length && age > 0.12) { now.pictures.push(keep()); now.drawn = age; }
+      if (age - now.drawn > 0.6 || !now.pictures.length) { now.pictures.push(keep()); now.drawn = age; }
     }
     await frame();
   }

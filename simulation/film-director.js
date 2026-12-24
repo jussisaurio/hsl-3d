@@ -12,8 +12,8 @@ const later = { long: 5, kerb: 4, track: 4, glide: 5, above: 7, hold: 5, ferry: 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
   const context = {};
-  let plan, work, ready, since = 0, askedAt = 0, overdue = 0;
-  const counts = { ideas: 0, built: 0, blocked: 0, missed: 0, late: 0 };
+  let plan, work, ready, spare, help, since = 0, askedAt = 0, overdue = 0;
+  const counts = { ideas: 0, built: 0, blocked: 0, missed: 0, late: 0, understudy: 0 };
 
   // Lines come one at a time, so that the film does not cost a burst of requests.
   function routeOf(v, now) {
@@ -85,11 +85,13 @@ export function createDirector({ world, still, compact, random }) {
   };
   const stands = ({ x, z, aim }) => world.standing(x, z) && (!aim || (world.standing(aim[0], aim[2]) && world.standing((x + aim[0]) / 2, (z + aim[2]) / 2)));
 
-  // One idea after another, a little on every frame.
-  function* prepare() {
+  // One idea after another, a little on every frame. An understudy is a place
+  // whose streets stand already, for when a subject does not come in time.
+  function* prepare(understudy) {
     for (const idea of ideas(context)) {
       if (!(idea.score > 0)) break;
-      plan = idea;
+      if (understudy && (idea.kind !== "place" || !stands(idea))) continue;
+      if (!understudy) plan = idea;
       since = context.now;
       while (!stands(idea)) {
         if (context.now - since > (idea.kind === "place" ? 9000 : 5000)) { counts.late++; break; }
@@ -110,6 +112,15 @@ export function createDirector({ world, still, compact, random }) {
     }
   }
 
+  function labour(job, done) {
+    const until = world.clock() + slice;
+    do {
+      const next = job.next();
+      if (next.done) { done(next.value); return; }
+      if (next.value) break;
+    } while (world.clock() < until);
+    return job;
+  }
   // The next shot, on the frame it begins.
   function step(given) {
     Object.assign(context, given);
@@ -117,26 +128,23 @@ export function createDirector({ world, still, compact, random }) {
     context.left = shot ? shot.seconds - age : 0;
     const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age));
     overdue = over && shot ? overdue + given.dt : 0;
-    context.hurry = !shot || overdue > 1.5;
-    if (ready && (ready.lost(feed, now) || (overdue > 2.5 && ready.wait() > 2.5))) {
+    context.hurry = !shot || overdue > 0.8;
+    if (ready && ready.lost(feed, now)) {
       counts.missed++;
       banned.set(plan.name + (plan.subject ?? ""), now + 20000);
       ready = undefined;
     }
-    if (!ready) {
-      const until = world.clock() + slice;
-      work ??= prepare();
-      do {
-        const { value, done } = work.next();
-        if (done) { ready = value; work = undefined; break; }
-        if (value) break;
-      } while (world.clock() < until);
-    }
-    if (!ready || !ready.ready(feed, now)) return;
+    if (!ready) work = labour(work ?? prepare(), (made) => { ready = made; });
+    else if (ready.subject && !spare && shot && context.left < 4) help = labour(help ?? prepare(true), (made) => { spare = made; });
     // A subject on its mark does not wait for the end of a long hold.
-    if (!over && !(ready.subject && age >= shot.min + 2 && ready.wait() < -2)) return;
-    const next = ready;
-    ready = plan = undefined;
+    const mark = ready?.ready(feed, now);
+    let next;
+    if (mark && (over || (ready.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
+    else if (over && spare && (!ready || ready.wait() > 0.8 || overdue > 1.2)) { next = spare; counts.understudy++; }
+    if (!next) return;
+    if (next === ready || ready?.wait() < 7) ready = undefined;
+    if (!ready) plan = undefined;
+    spare = help = undefined;
     overdue = 0;
     past.push({ kind: next.kind, name: next.name, subject: next.subject, x: next.x, z: next.z, height: next.height, lens: next.lens, pace: next.pace });
     return next;

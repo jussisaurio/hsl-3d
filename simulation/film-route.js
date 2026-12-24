@@ -36,6 +36,20 @@ export function locate(line, m, v, hint) {
   }
   return best < 30 ? { at, off } : undefined;
 }
+// The stops of the line between two of its metres. A vehicle that halts there
+// spoils a shot that needs it to pass.
+export function stopsBetween(path, m, from, to) {
+  const found = [];
+  for (const [x, z] of path.stops ?? []) {
+    let best = 14, at;
+    for (let s = from; s <= to; s += 6) {
+      const p = pointAt(path.line, m, s), d = Math.hypot(p.x - x, p.z - z);
+      if (d < best) { best = d; at = s; }
+    }
+    if (at !== undefined) found.push(at);
+  }
+  return found;
+}
 // Metres per second to expect over the next hundred metres.
 export const pace = { tram: 6.5, bus: 7.5, train: 13, ferry: 4.5 };
 export const expected = (v) => Math.max(0.55 * pace[v.mode], 0.5 * pace[v.mode] + 0.5 * (v.speed || 0));

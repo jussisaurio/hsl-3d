@@ -55,6 +55,8 @@ export function createFilm({ world, stand, cut, title, still, compact, random = 
     get lens() { return shot && !over ? pose : undefined; },
     get shot() { return shot; },
     get age() { return (last - started) / 1000; },
+    // What the light of the next shot is solved for.
+    get next() { return over ? undefined : director.armed?.first; },
     get ahead() { return over ? undefined : director.ahead; },
   };
 }

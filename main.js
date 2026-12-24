@@ -1320,7 +1320,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";

@@ -1,3 +1,5 @@
+import { footprintBlocked } from "../domain/footprints.js";
+
 // What is in the way of a camera, and of what it looks at. Roofs come from a
 // grid of two metres, trees as the size of their crowns.
 
@@ -66,11 +68,20 @@ export function sight(world, trees, eye, x, y, z, skip = 3) {
 
 // Lamp posts, masts and shelters close to a low camera.
 export function crowded(world, { x, z }, room = 1.3) {
+  if (footprintBlocked(x, z, room * 0.6)) return true;
   const near = world.posts(x, z, 9, true);
   for (let i = 0; i < near.length; i += 3) if (near[i + 2] < 0.15 && Math.hypot(near[i], near[i + 1]) < room) return true;
   for (const stop of world.stops.nearest(x, z)) {
     const at = stop.shelter ?? stop;
     if (Math.hypot(at.x - x, at.z - z) < (stop.shelter ? 4.2 : 1.6)) return true;
   }
+  return false;
+}
+
+// Planters, bins and parked cars right in front of a lens near the ground.
+export function cluttered({ x, z }, to, reach = 11, spread = 0.42) {
+  const way = Math.atan2(to.x - x, to.z - z);
+  for (let r = 1; r <= reach; r += 0.8) for (let a = -spread; a <= spread; a += spread / 3)
+    if (footprintBlocked(x + r * Math.sin(way + a), z + r * Math.cos(way + a), 0.15)) return true;
   return false;
 }
