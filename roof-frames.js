@@ -1,7 +1,7 @@
 import { hash } from "./wall-frames.js";
 import { uses } from "./building-kind.js";
 import { roofKit } from "./roof-kit.js";
-import { edges, kinds, roofRow, roofTexels } from "./roof-kinds.js";
+import { edges, kinds, roofCells, roofNear, roofRow, roofTexels } from "./roof-kinds.js";
 
 // Split the upward faces of a surveyed sheet into roof planes. Each plane
 // gets a record that the roof shader lays its covering out on, in metres
@@ -11,7 +11,8 @@ import { edges, kinds, roofRow, roofTexels } from "./roof-kinds.js";
 //     slope falls to the left of the eaves), kind + seed
 //  2: colour, first edge * 32 + edge count
 // Edges follow the records: u and v of both ends, with the edge type in
-// the thousands of the first number.
+// the thousands of the first number. A plane of more than one cell then has a
+// number for each cell, four to a texel, with a bit for each edge near it.
 const weld = 50, maxEdges = 24;
 
 function weldPoints({ vertices: v, indices }, count) {
@@ -334,10 +335,40 @@ export function dressRoofs(planes, mesh, image, houseAt) {
   }
 }
 
+// How far from an edge its metal, its shade or its shadow still shows. The
+// shader stops at pixels of 1.1 m, which adds half of that to thin lines.
+const reach = { [edges.eave]: 2.2, [edges.verge]: 0.8, [edges.ridge]: 0.8, [edges.valley]: 2.4, [edges.wall]: 3.4 }, parapet = 3.8;
+
+// How far a segment is from a box, at most. Beyond a corner of the box it can be
+// further, so a few edges count that are only nearly close enough.
+function apart([ax, ay], [bx, by], x0, y0, x1, y1) {
+  const beside = (r) => {
+    let from = 0, to = 1;
+    for (const [a, d, low, high] of [[ax, bx - ax, x0 - r, x1 + r], [ay, by - ay, y0 - r, y1 + r]]) {
+      if (Math.abs(d) < 1e-9) { if (a < low || a > high) return false; continue; }
+      const s = (low - a) / d, t = (high - a) / d;
+      from = Math.max(from, Math.min(s, t));
+      to = Math.min(to, Math.max(s, t));
+    }
+    return from <= to;
+  };
+  return [0, 0.4, 0.8, 1.2, 1.7, 2.2, 2.4, 3, 3.4, 3.8].find(beside) ?? Infinity;
+}
+export function nearEdges({ width, length, flat, edges: sides }) {
+  const across = roofCells(width), down = roofCells(length), w = width / across, h = length / down;
+  if (across * down < 2 && sides.length <= roofNear) return [];
+  return Array.from({ length: across * down }, (_, k) => {
+    const x = (k % across) * w, y = Math.floor(k / across) * h;
+    return sides.map(({ p, q, type }, i) => ({ i, away: apart(p, q, x, y, x + w, y + h) / (flat && type === edges.verge ? parapet : reach[type]) }))
+      .filter(({ away }) => away <= 1).sort((a, b) => a.away - b.away).slice(0, roofNear).reduce((bits, { i }) => bits + 2 ** i, 0);
+  });
+}
+
 // Records and edges of every plane, as rows of a float texture.
 function pack(planes) {
   let at = planes.length * roofTexels;
-  const total = at + planes.reduce((sum, p) => sum + p.edges.length, 0);
+  const cells = planes.map(nearEdges);
+  const total = at + planes.reduce((sum, p, i) => sum + p.edges.length + Math.ceil(cells[i].length / 4), 0);
   // The sheets of a tile are joined at a multiple of the record size.
   const rows = Math.ceil((total + roofTexels) / roofRow), texels = new Float32Array(rows * roofRow * 4);
   for (const [i, p] of planes.entries()) {
@@ -345,6 +376,8 @@ function pack(planes) {
       ...p.color, at * 32 + p.edges.length], i * roofTexels * 4);
     for (const { p: a, q: b, type } of p.edges)
       texels.set([type * 1000 + Math.max(0, a[0]), a[1], Math.max(0, b[0]), b[1]], at++ * 4);
+    texels.set(cells[i], at * 4);
+    at += Math.ceil(cells[i].length / 4);
   }
   return { roofs: texels, roofRows: rows, planes: planes.length };
 }
