@@ -17,7 +17,7 @@ import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
 import { meshSphere, roadMesh } from "./tile-bounds.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { fetchEarly, tileFetch as fetch } from "./early-tile.js";
 import {signalVertices} from "./signal-geometry.js";
 import { stationMeshes, stationExtras } from "./station-meshes.js";
 import { bakeMarketLight } from "./market-light.js";
@@ -285,7 +285,11 @@ async function groundImage(key) {
   });
 }
 
-self.onmessage = async ({ data: { key, local, url, grid, compact, opening, generation } }) => {
+self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
+  if (early) {
+    fetchEarly(early);
+    return self.postMessage({ early });
+  }
   const images = tileImages();
   try {
     const packed = local && files?.[url]?.endsWith(".pack");

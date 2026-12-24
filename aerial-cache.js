@@ -184,14 +184,15 @@ function createCache() {
     remaining: 0,
   };
 }
-// Pan and rest both start with this pass. Link it before either.
+// Pan and rest both start with this pass. Link it before either. Phones draw
+// it straight to the canvas, where `full` is null.
 export async function prepareAerial(renderer, scene, camera, full) {
   if (!cache) {
     cache = createCache();
     scene.add(cache.copy);
   }
-  await linkPasses(renderer, [cache.copy], camera, cache.target);
-  if (full) await linkPasses(renderer, [cache.copy], camera, full);
+  if (full !== null) await linkPasses(renderer, [cache.copy], camera, cache.target);
+  if (full !== undefined) await linkPasses(renderer, [cache.copy], camera, full);
 }
 // During desktop motion the multisample target retains the scenery.
 // Any other use of that target invalidates the borrowed capture.

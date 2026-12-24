@@ -10,6 +10,7 @@ import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
+import { earlyWorker } from "./infrastructure/early-worker.js";
 import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
@@ -863,11 +864,14 @@ export function build(root, renderer, camera) {
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
-  tiles.start(concurrency, {
-    spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
+  const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
+  const adapters = {
+    spawn: early.spawn,
     sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
-  });
+  };
+  tiles.start(early.here ? 1 : concurrency, adapters);
+  early.here?.then(() => tiles.start(concurrency - 1, adapters));
 }
 
 // The tile replaces a simpler picture of the same streets, so it cannot leave
@@ -1040,7 +1044,7 @@ export const tilesReady = (within) => tiles.ready(within);
 export function atCentralStation() {
   return active.has(stationTile);
 }
-let overviewSince;
+let overviewSince, around = false;
 const streetGraceMs = () => compactDevice() ? 4000 : 8000;
 export function suspendStreet(renderer, now) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
@@ -1074,8 +1078,12 @@ export function detail(x, z, quality, dist, camera, renderer) {
     ),
   );
   const footprint = new T.Sphere(new T.Vector3(), 960);
+  // The relief of the whole region is as large as five blocks. It waits until
+  // the blocks around the camera stand.
+  around ||= (active.size > 0 && tiles.ready(1300)) || performance.now() > 20000;
   tiles.plan(streetRequests({
-    x, z, radius, quality, compact, terrainReady,
+    x, z, radius, quality, compact,
+    terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300),
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);

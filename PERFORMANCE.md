@@ -15,6 +15,7 @@ Use the same display and power settings for comparisons. The throttled preset re
 | Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
+| What does a first visitor on a slow link wait for? | `node tools/first-visit.js <build> <other build>` with folders from `node build-pages.js` |
 | May it be released? | `npm run perf:gate` |
 
 `tools/compare.js` takes two versions, each a folder with a checkout or anything git knows, and never uses a development server. It makes a production build of both with a handle for the tool, which exists only in these temporary builds. A build takes about 20 MB, because the city data comes from `public/` or straight from git. The head of the file lists the flags.

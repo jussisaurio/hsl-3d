@@ -33,7 +33,7 @@ import { bodyLean } from "./simulation/body-lean.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
-import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
+import { onDemand } from "./application/on-demand.js";
 import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt, roadAlong } from "./terrain.js";
@@ -1046,7 +1046,7 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality }) {
+export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   const paints = {};
@@ -1119,10 +1119,17 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     },
   });
   const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
-  const show = vehiclePortrait({
-    renderer, card, paintShader,
-    geometry: mode => batch(mode, detail.exterior)?.geometry,
-  });
+  // It draws on the map's own canvas, so only ever within a frame.
+  let show;
+  const portrait = onDemand(async () => {
+    const { vehiclePortrait } = await import("./presentation/vehicle-portrait.js");
+    show = vehiclePortrait({
+      renderer, card, paintShader,
+      geometry: mode => batch(mode, detail.exterior)?.geometry,
+    });
+    return () => {};
+  }, { needed: Boolean, ready });
+  warmup.opened.then(portrait.prepare);
   const zero = trainLayout.rail.stations.map(() => 0), grades = zero.slice();
   function fit(mesh, offsets) {
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
@@ -1189,7 +1196,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     if (selectedGroup && selectedGroup !== streetGroup) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;
     const display = syncDisplay(selected, family);
-    show(selected, family, display, daylight.value, hidePreview);
+    if (show) show(selected, family, display, daylight.value, hidePreview);
+    else portrait(selected);
     if (regional) return interior?.instruments(null);
     signs.begin();
     const eye = lens?.position;

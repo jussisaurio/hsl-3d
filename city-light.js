@@ -1,6 +1,7 @@
 import * as T from "three";
 import { sky, skyEpoch } from "./lighting.js";
 import { heightAt, terrainReady } from "./terrain.js";
+import { tileSize } from "./domain/grid.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
@@ -317,8 +318,13 @@ export function updateCityLight(renderer, scene, x, z, range, busy) {
     if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
   }
 }
+// Heights are needed as far as the field reaches. Tiles count from the station.
+function groundKnown(x, z, across) {
+  const reach = across / 2 / tileSize, column = x / tileSize, row = z / tileSize;
+  return terrainReady(column - reach, row - reach) && terrainReady(column + reach, row + reach);
+}
 function advance(renderer, scene, x, z, range, busy) {
-  if ((!sky.dayMix.value && !ahead) || !terrainReady(x, z)) return;
+  if ((!sky.dayMix.value && !ahead) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
   if (!made) create(renderer);
   if (!linked) return;
   const previous = renderer.getRenderTarget();
