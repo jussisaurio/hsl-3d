@@ -21,7 +21,7 @@ import { outline } from "../yard-crowns.js";
 
 const file = readFileSync("public/yards.bin"), stored = openYards(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 const treeRows = ({ trees }) => Array.from({ length: trees.byteLength / 6 }, (_, i) =>
-  ({ x: trees.getUint16(6 * i, true) / 50, z: trees.getUint16(6 * i + 2, true) / 50, genus: trees.getUint8(6 * i + 4), size: trees.getUint8(6 * i + 5) }));
+  ({ x: trees.getUint16(6 * i, true) / 50, z: trees.getUint16(6 * i + 2, true) / 50, genus: trees.getUint8(6 * i + 4), size: trees.getUint8(6 * i + 5) & 7 }));
 
 test("the yard file round trips behind the register", () => {
   const yard = {
@@ -76,6 +76,13 @@ for (const key of ["9323-4739", "9324-4743"]) test("yards keep off ways, walls a
   const fresh = openYards(packYards([[key, yardsOf(key)]]).buffer).tile(key);
   assert.deepEqual(fresh.pieces, yard.pieces);
   assert.deepEqual(new Uint8Array(fresh.trees.buffer), new Uint8Array(yard.trees.buffer));
+});
+
+test("yard trees push no other tree out", () => {
+  for (const key of ["9323-4739", "9323-4742"]) {
+    const { grove } = tileProps(key), { trees } = stored.tile(key), alone = plantTrees(undefined, grove), together = plantTrees(trees, grove);
+    assert.equal(together.length, alone.length + 5 * trees.byteLength / 6, key);
+  }
 });
 
 test("no tree of a mapped wood stands in the water", () => {

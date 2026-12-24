@@ -1,7 +1,7 @@
 import { roofCell } from "./domain/roof-grid.js";
 import { tileSize } from "./domain/grid.js";
 import { shrub } from "./domain/foliage-atlas.js";
-import { openYards } from "./domain/yards.js";
+import { openYards, yardTree } from "./domain/yards.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let index;
@@ -86,9 +86,12 @@ export function plantTrees(
         widths[size] * (slender ? 0.74 : fruit ? 0.85 : 1) * (1 + 0.065 * t);
       const h =
         heights[size] * (fruit ? 0.77 : slender ? 1.18 : 1) * (1 + 0.075 * t);
-      const k = code(Math.floor(x / 9), Math.floor(z / 9));
-      if (!bins.has(k)) bins.set(k, []);
-      bins.get(k).push([x, z, (r + 3.45) ** 2]);
+      // Scattered trees give way to registered ones, not to those of the yards.
+      if (!(info & yardTree)) {
+        const k = code(Math.floor(x / 9), Math.floor(z / 9));
+        if (!bins.has(k)) bins.set(k, []);
+        bins.get(k).push([x, z, (r + 3.45) ** 2]);
+      }
       if (streetMask) streetMask[records.length / 5] = (info >> 3) & 1;
       records.push(x, z, r, h, genus);
     }

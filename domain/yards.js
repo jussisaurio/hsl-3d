@@ -9,6 +9,8 @@ import { kit } from "./street-kit.js";
 // kit (street-kit.js). Both are stored in planes, sorted by x, on a grid of
 // half a metre for trees and 1/50 m for pieces.
 const unit = 50, turn = 256, coarse = 25;
+// Set beside the size of a tree. The bake has already kept it clear of the others.
+export const yardTree = 16;
 export const treeBytes = 6, pieceBytes = 7, hedgeStep = 2;
 
 function planes(count, widths) {
@@ -76,7 +78,7 @@ export function openYards(buffer) {
         trees.setUint16(o, x * coarse, true);
         trees.setUint16(o + 2, (bytes[2 * count + i] | bytes[3 * count + i] << 8) * coarse, true);
         trees.setUint8(o + 4, bytes[4 * count + i]);
-        trees.setUint8(o + 5, bytes[5 * count + i]);
+        trees.setUint8(o + 5, bytes[5 * count + i] | yardTree);
       }
       return { trees, pieces: new Uint8Array(buffer.slice(start + bytes.length, start + bytes.length + pieces * pieceBytes)) };
     },
