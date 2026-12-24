@@ -215,6 +215,9 @@ async function press(page, day) {
   assert.notEqual(now, day, "The map already shows " + (day ? "day" : "night"));
   // Reduced motion changes the light at once.
   if (has("still")) await page.emulateMedia({ reducedMotion: "reduce" });
+  // The profiler can hold up a throttled page for a moment when it starts.
+  await page.waitForTimeout(700);
+  await page.evaluate(() => { window.frameLog.gaps.length = 0; });
   await page.evaluate(() => {
     const { classList } = document.body, was = classList.contains("day"), start = window.pressedAt = performance.now();
     new MutationObserver((_, seen) => {
