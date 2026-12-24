@@ -34,10 +34,12 @@ export function createRideMotion(roof) {
   let nearing, range, zooming = 0;
   function foresee(clearance, offset, y, distance) {
     if (Math.abs(zooming) < 0.05) return 0;
+    // A wheel that turns fast will turn on, past the notches known so far.
+    const end = (nearing / distance) * Math.exp(zooming * 0.35);
     let lift = 0;
     for (let i = 1; i <= 10; i++) {
       const k = Math.exp((zooming * warning * i) / 10);
-      if (zooming < 0 ? k < nearing / distance : k > nearing / distance) break;
+      if (zooming < 0 ? k < end : k > end) break;
       const due = Math.min(1, 2 * (1 - i / 11));
       lift = Math.max(lift, (clearance(offset * k) - y * k) * due);
     }
