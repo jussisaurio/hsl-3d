@@ -14,7 +14,7 @@ What there is now:
 - Share, height, thickness, wind and mist follow the observations (`deckOf()` in `weather-sky.mjs`). Without them it is a quiet day, as before. Without a map the sky is clear.
 - The photograph, its bake script and 287 KB of downloads are gone.
 
-Checked: 1205 offline tests on b53f9e7d, all programs linked by day, at dusk and at night, in the street, on board and in snow. Shown with four eighths of cloud, 47 % of the ground is in shadow. Over a minute of 600 pictures the change from one to the next stays even. A version compared with itself gives identical pictures.
+Checked: 1205 offline tests on b53f9e7d, all programs linked by day, at dusk and at night, in the street, on board and in snow. Over a minute of 600 pictures the change from one to the next stays even. A version compared with itself differs by at most one step of 255.
 
 What failed:
 - Two textures for the sky and one for the ground: 18 in some materials, 16 are allowed. The shadows are a strip of the sky map now, only the sky itself blends two maps, and buses, trams and their cabins ask in the vertex stage (`CLOUD_ABOVE`). It shows only with snow on them, so only the link check finds it.
@@ -34,6 +34,7 @@ Weak:
 - In a closed deck, straight up, a hollow can show a faint edge.
 - The sea mirrors about 8 % of the sky even from above, so water that mirrors a white cloud can be lighter than the photograph made it.
 - An overcast sky was seen only in the test page of the sky, not over the city: the app shows one only when the observations say so.
+- Looking into the sunset from the Market Square, the glare of the finished picture washes most of the clouds out, as it did with the photograph.
 - Mirrors take the next map at once, without the fade.
 - Without weather data a low winter sun meets much more cloud than a high one, so the centre can lose its sun for a while under a sky that is mostly blue.
 - One deck for the whole city: a shower on the radar does not darken only its own part of the sky.
