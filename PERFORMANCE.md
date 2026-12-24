@@ -3069,14 +3069,15 @@ a cause or estimate the false rejection rate of release checks.
 
 ## Clouds with volume
 
-The sky is not marched where it is seen. A map of 3072 by 576 texels (1536
-by 288 on compact devices) is marched in 148 pieces of one frame each, 76 on
-compact devices, and every sky pixel costs two lookups while two maps blend
-and one otherwise. Four pieces go into a frame only until the first sky
-stands, after a jump of the clock and when the weather or the light has
-changed visibly.
+The sky is not marched where it is seen. A map of 3456 by 768 texels (1728
+by 384 on compact devices) is marched in 244 pieces of one frame each, 68 on
+compact devices. The lowest 15 degrees, where everybody looks, get two rows of
+their own. The sky reads a map with four lookups, which hides its texels, and
+two maps while they blend. Mirrors read it once. More pieces go into a frame
+only in three cases: four until the first sky stands and when the weather or
+the light has changed visibly, seven after a jump of the clock.
 
-The two maps with their mipmaps take 19 MB and the noise 0.6 MB. The
+The two maps with their mipmaps take 28 MB and the noise 0.6 MB. The
 photograph they replace took about 22 MB at 4096 by 1024, and 287 KB of
 downloads are gone. The noise is made in a worker.
 
