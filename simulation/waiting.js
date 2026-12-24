@@ -59,6 +59,7 @@ export function waiters(row, person) {
     };
     people.push(p);
   }
+  for (const p of people) p.watch.others = people;
   // The other half of a pair may have had no room.
   for (const p of people) if (p.watch.talks && people.filter((q) => q.watch.talks).length < 2) {
     p.watch.talks = false;
@@ -68,18 +69,33 @@ export function waiters(row, person) {
   return people;
 }
 
-// Beside a door, or in front of it, on the pavement side of a stopped coach.
-export function doorSpot(v, x, z, rank, front, layout = coaches[v.mode]) {
+// Where somebody who waits at x, z stands on the pavement side of a stopped
+// coach: how far from its flank, at which door, and how far along from that.
+function doorway(v, x, z, layout) {
   const angle = (v.angle * Math.PI) / 180, c = Math.cos(angle), s = Math.sin(angle);
   const out = (x - v.x) * c + (z - v.z) * s, along = -(x - v.x) * s + (z - v.z) * c, { flank } = layout.entrance;
   if (!Number.isFinite(angle) || out < flank + 0.4 || out > flank + 6) return null;
   const bay = layout.doors.reduce((a, b) => (Math.abs(b - along) < Math.abs(a - along) ? b : a));
-  if (Math.abs(bay - along) > 9) return null;
-  const side = rank % 2 ? 1 : -1, row = rank >> 1;
-  const u = front ? flank + 1.05 : flank + 0.82 + 0.34 * row, w = bay + (front ? 0 : side * (1.02 + 0.5 * row));
+  return Math.abs(bay - along) > 9 ? null : { c, s, flank, bay, off: along - bay };
+}
+// A place beside the nearest door, on the side they come from, so that nobody
+// crosses another. The nearest goes first, once everybody has got out.
+export function doorSpot(v, p, others, open, layout = coaches[v.mode]) {
+  const place = (q) => doorway(v, q.watch.home.x, q.watch.home.z, layout);
+  const own = place(p);
+  if (!own) return null;
+  const { c, s, flank, bay } = own, side = own.off < 0 ? -1 : 1, gap = Math.abs(own.off);
+  let row = 0, first = open;
+  for (const q of others) {
+    const at = q === p ? null : place(q);
+    if (at?.bay !== bay) continue;
+    const less = Math.abs(at.off) < gap || (Math.abs(at.off) === gap && q.watch.rank < p.watch.rank);
+    if (less) first = false;
+    if (less && (at.off < 0 ? -1 : 1) === side) row++;
+  }
+  const u = first ? flank + 1.05 : flank + 0.82 + 0.3 * row, w = bay + (first ? 0 : side * (1.02 + 0.55 * row));
   // Towards the door, a little across it.
-  const dir = Math.atan2(-c, -s) + (front ? 0 : side * 0.5);
-  return { x: v.x + u * c - w * s, z: v.z + u * s + w * c, dir, aside: !front };
+  return { x: v.x + u * c - w * s, z: v.z + u * s + w * c, dir: Math.atan2(-c, -s) + (first ? 0 : side * 0.5), aside: !first };
 }
 function reachable(p, goal, platform) {
   const { row } = p.watch;
@@ -90,7 +106,7 @@ function reachable(p, goal, platform) {
   }
   return true;
 }
-function decide(p, platform, time) {
+function decide(p, platform, time, level) {
   const { watch } = p, v = watch.target;
   const stopped = v && isCoach(v.mode) && v.speed >= 0 && v.speed < 0.6 && watch.pose.focus > 0.3;
   if (!stopped) {
@@ -103,13 +119,13 @@ function decide(p, platform, time) {
     watch.opened = Infinity;
   }
   if (v.doors === 1) watch.opened = Math.min(watch.opened, time);
-  const front = time - watch.opened > 4 + 2.6 * watch.rank;
-  const goal = doorSpot(v, watch.home.x, watch.home.z, watch.rank, front, (v.mode === "bus" && platform.busLayout) || undefined);
+  const others = watch.others.filter((q) => q.attendance < level && !platform.transfers?.used?.has(q));
+  const goal = doorSpot(v, p, others, time - watch.opened > 4, (v.mode === "bus" && platform.busLayout) || undefined);
   watch.goal = goal && reachable(p, goal, platform) ? goal : null;
 }
 
 // Traffic on the near side comes from the left of someone facing the street.
-export function wait(p, platform, time) {
+export function wait(p, platform, time, level = 1) {
   const { watch } = p, { pose, home } = watch;
   observeArrival(watch, p, platform, time);
   const dt = time - p.time;
@@ -117,7 +133,7 @@ export function wait(p, platform, time) {
   p.time = time;
   if (time >= watch.asked || time < watch.asked - 1) {
     watch.asked = time + 0.35;
-    decide(p, platform, time);
+    decide(p, platform, time, level);
   }
   const goal = watch.goal ?? home, dx = goal.x - p.ax, dz = goal.z - p.az, d = Math.hypot(dx, dz);
   if (!p.dt) {

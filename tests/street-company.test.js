@@ -12,6 +12,7 @@ import { tileKey, tileSize } from "../domain/grid.js";
 import { appendFootway } from "../domain/footway.js";
 import { createFootTraffic } from "../simulation/foot-traffic.js";
 import { pose } from "../simulation/walk-cycle.js";
+import { candidate } from "../simulation/bus-transfer.js";
 import { createCompany, crossings, followCrossing, mayWalk } from "../street-company.js";
 
 globalThis.fetch = async () => new Response(await readFile("public/terrain.bin"));
@@ -84,7 +85,7 @@ test("waiting people gather beside the door, let others out and go back", () => 
   const trams = rows.map((row, i) => ({ id: "t" + i, mode: "tram", line: "4", angle: 90 + (row.angle * 180) / Math.PI,
     x: row.x + (flank + 1.2) * Math.sin(row.angle), z: row.z - (flank + 1.2) * Math.cos(row.angle), speed: 0, doors: 0, time: 0 }));
   const company = createCompany(), platform = world({ stops: rows }), actors = [];
-  let home, beside = 0, before = 0, opened = 0, fastest = 0;
+  let home, least = 9, beside = 0, before = 0, opened = 0, fastest = 0;
   for (let f = 0; f < 60 * 60; f++) {
     const t = 100 + f / 60, last = new Map(actors.map((p) => [p, [p.px, p.pz]]));
     platform.vehicles = t > 103 && t < 135 ? trams : [];
@@ -103,13 +104,42 @@ test("waiting people gather beside the door, let others out and go back", () => 
       if (t > 112 && t < 112.02 && gap > 0.9 && gap < 1.7 && out < flank + 1.3) beside++;
       if (t > 110 && t < 112.5 && p.boards) before++;
       if (t > 125 && p.boards) opened++;
+      for (const q of actors) if (q !== p && q.watch.row === p.watch.row) least = Math.min(least, Math.hypot(q.px - p.px, q.pz - p.pz));
     }
   }
+  assert(least > 0.4, "Nobody walks through somebody else: " + least);
   assert(beside > 12, beside + " beside a door");
   assert.equal(before, 0, "Nobody pushes in while others get off");
   assert(opened > 0, "Then the first steps in front");
   assert(fastest < 1.3, "speed " + fastest);
   for (const [p, x, z] of home) assert(Math.hypot(p.px - x, p.pz - z) < 0.05);
+});
+
+test("whoever waits at an open door is let into the bus and is gone from the stop", () => {
+  const { flank } = coaches.bus.entrance, used = new WeakSet();
+  const rows = Array.from({ length: 60 }, (_, i) => stop(i, { mode: "bus", shelter: null }));
+  const buses = rows.map((row, i) => ({ id: "b" + i, mode: "bus", line: "4", angle: 90 + (row.angle * 180) / Math.PI,
+    x: row.x + (flank + 1.2) * Math.sin(row.angle), z: row.z - (flank + 1.2) * Math.cos(row.angle), speed: 0, doors: 1, time: 0 }));
+  const platform = world({ stops: rows, vehicles: buses, cars: [], obstacles: () => [], transfers: { used } });
+  const company = createCompany(), actors = [];
+  let boarded = 0;
+  for (let t = 100; t < 125; t += 1 / 30) {
+    platform.time = platform.clock = t;
+    for (const v of buses) v.time = t;
+    actors.length = 0;
+    company.collect(actors, coats, 6800, 5000, 4000, t, 1, platform);
+    assert(actors.every((p) => !used.has(p)));
+    if (t < 110) continue;
+    for (const v of buses) {
+      const near = actors.filter((p) => Math.hypot(p.px - v.x, p.pz - v.z) < 15);
+      const found = candidate(v, near, platform, used, []);
+      if (!found) continue;
+      assert(found.p.boards);
+      used.add(found.p);
+      boarded++;
+    }
+  }
+  assert(boarded > 5, boarded + " boarded");
 });
 
 test("a walker runs for a tram, keeps the feet planted and slows down at the stop", () => {

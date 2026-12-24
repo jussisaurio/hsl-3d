@@ -248,8 +248,8 @@ export function createCompany({ warmth = () => 1 } = {}) {
       for (const code of stops.keys()) if (!current.has(code)) stops.delete(code);
     }
     for (const p of listed) {
-      if (p.attendance >= level || !near(p, x, z, radius) || !clear(p, platform, time)) continue;
-      wait(p, platform, time);
+      if (p.attendance >= level || platform.transfers?.used?.has(p) || !near(p, x, z, radius) || !clear(p, platform, time)) continue;
+      wait(p, platform, time, level);
       actors.push(p);
     }
     // The lights of Kaivokatu are the only ones with surveyed lamps.
