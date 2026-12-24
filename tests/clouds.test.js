@@ -111,6 +111,22 @@ test("one tile a frame once a sky stands, and the same clouds at the same time",
   assert.deepEqual(one.drawn[from].drift, two.drawn[0].drift);
 });
 
+test("pages with different pasts show one sky ninety frames after the clock is set", async () => {
+  setSkyTime(parseHelsinki("2026-06-21T14:00"));
+  setClouds(null);
+  const seen = [];
+  for (const seconds of [4, 7.3]) {
+    const gpu = bench(), update = await createClouds(gpu);
+    run(update, 1000, seconds);
+    for (let i = 0; i < 90; i++) update(600_000 + i * 1000 / 60, { x: 0, z: 0 });
+    const from = gpu.drawn.map(({ tile }, i) => tile[0] === 0 && tile[1] === 0 && tile[3] < .2 ? i : -1).filter((i) => i >= 0);
+    seen.push([cloudSky.cloudBlend.value.toArray(), cloudSky.cloudDrift.value.toArray(), cloudGround.cloudFrame.value.toArray(),
+      cloudGround.cloudTurn.value, from.slice(-2).map((i) => gpu.drawn[i].drift)]);
+    assert.ok(cloudSky.cloudBlend.value.x === 1, "nothing of the past is left");
+  }
+  assert.deepEqual(seen[0], seen[1]);
+});
+
 test("a change of the weather never leaves the sky without an end", async () => {
   setSkyTime(parseHelsinki("2026-06-21T14:00"));
   setClouds(null);

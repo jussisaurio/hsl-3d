@@ -178,8 +178,14 @@ function pass(fragmentShader, uniforms) {
 
 // Whether two readings would give skies that differ at a glance.
 const deckApart = (a, b) => Math.abs(a.share - b.share) > .1 || Math.abs(a.sheet - b.sheet) > .2 || Math.abs(a.low - b.low) > .2;
-// Seconds for the next sky to fade in.
-const turning = 1.6;
+// Seconds for the next sky to fade in. After a jump of the clock it is over
+// within the 90 frames that tools/stage.js waits, or two pages at one instant
+// would still show their different pasts.
+const turning = 1.6, turningBack = .7;
+// Where the wind starts, in kilometres. From here the usual sky of an opening
+// shades 38 % of the centre in June, 29 % on a December noon and 17 % in
+// February, the best of 169 places. At zero no shadow comes for an hour.
+const origin = new T.Vector2(-4, -14);
 export async function createClouds(renderer) {
   const compact = compactDevice();
   const wide = compact ? 1536 : 3072, tall = compact ? 288 : 576;
@@ -214,7 +220,7 @@ export async function createClouds(renderer) {
   // decides it, so the same instant always has the same clouds.
   const wind = new T.Vector2(), here = new T.Vector2(), speed = new T.Vector2(), offset = new T.Vector2();
   // When and where each map saw the sky. The first is on show.
-  let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, now = 0;
+  let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = true, now = 0;
   const count = columns * rows, shades = 4;
   // The maps come back empty after a lost context.
   renderer.domElement.addEventListener("webglcontextrestored", () => {
@@ -229,7 +235,7 @@ export async function createClouds(renderer) {
     // A new wind takes over where the last one left the clouds.
     else if (speed.x !== windX || speed.y !== windZ) offset.x += (speed.x - windX) * now, offset.y += (speed.y - windZ) * now;
     speed.set(windX, windZ);
-    wind.copy(speed).multiplyScalar(now).add(offset).multiplyScalar(.001);
+    wind.copy(speed).multiplyScalar(now).add(offset).multiplyScalar(.001).add(origin);
     // What is on show stays where it is.
     if (jumped) marks[0]?.wind.add(wind).sub(before);
   }
@@ -250,7 +256,8 @@ export async function createClouds(renderer) {
     u.drift.value.copy(wind);
     const light = lamp();
     u.lamp.value.set(...light);
-    marks[1] = { eye: here.clone(), wind: wind.clone(), low: low + .15, deck: deck.asked, lamp: [...light] };
+    marks[1] = { back, eye: here.clone(), wind: wind.clone(), low: low + .15, deck: deck.asked, lamp: [...light] };
+    back = false;
     const before = marks[0] ?? marks[1];
     u.last.value = maps[0].texture;
     u.shift.value.copy(before.wind).sub(wind).add(here).sub(before.eye).divideScalar(side);
@@ -306,11 +313,11 @@ export async function createClouds(renderer) {
     blow(jumped);
     here.set(position.x, position.z).multiplyScalar(.001);
     if (turn < 1) {
-      turn = Math.min(1, turn + dt / turning);
+      turn = Math.min(1, turn + dt / (marks[1].back ? turningBack : turning));
       if (turn === 1) settle();
     } else {
       // One that is late already may finish first, or none ever would.
-      if (jumped || !hurry && outdated()) { step = 0; hurry = true; }
+      if (jumped || !hurry && outdated()) { step = 0; hurry = true; back ||= jumped; }
       for (let i = hurry ? 4 : 1; i > 0 && turn === 1; i--) work();
     }
     if (marks[0]) shown = Math.min(1, shown + dt / .8);
