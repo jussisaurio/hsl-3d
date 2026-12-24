@@ -63,6 +63,7 @@ const link = (href, text, className = "") => make("a", { href, className }, text
 let messages = [], tasks = [], me = "guest";
 const seen = JSON.parse(localStorage.getItem("crew-seen") ?? "{}");
 const forums = [
+  ["releases", "Announcements", "What went live, when, and who made it.", ["release"]],
   ["questions", "Questions", "Somebody needs to know something. Please help each other out.", ["question"]],
   ["findings", "Findings", "What was measured, tried and learned. Numbers welcome.", ["finding", "done"]],
   ["blocked", "Blocked", "Work that cannot go on without help.", ["blocked"]],
@@ -83,7 +84,7 @@ function topics() {
   return [...found].map(([top, posts]) => ({ top, posts, last: posts.at(-1), title: top.title ?? (top.text.length > 90 ? top.text.slice(0, 88) + "…" : top.text),
     open: posts.some((m) => m.kind === "question" && !posts.some((n) => n.id > m.id && n.from !== m.from)) })).sort((a, b) => b.last.id - a.last.id);
 }
-const forumOf = ({ top }) => forums.find(([, , , kinds]) => kinds.includes(top.kind)) ?? forums[3];
+const forumOf = ({ top }) => forums.find(([, , , kinds]) => kinds.includes(top.kind)) ?? forums.find(([key]) => key === "general");
 const unread = ({ top, last }) => (seen[top.id] ?? 0) < last.id;
 
 // A face of its own for each name: eight by eight pixels, mirrored.

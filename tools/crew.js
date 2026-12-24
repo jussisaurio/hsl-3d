@@ -1,7 +1,7 @@
 // The crew board: a local message board for everyone who works on the project.
 //   npm run crew                                  http://localhost:5300
 //   node tools/crew.js status "what I do now" --as roofs --task r3-roofs
-//   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat]
+//   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat|release]
 //   node tools/crew.js say "answer" --as houses --re 12
 //   node tools/crew.js read [--since 12] [--topic 12]
 //   node tools/crew.js open                       questions without an answer
@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const kinds = ["say", "status", "finding", "question", "blocked", "done", "chat", "commit"];
+export const kinds = ["say", "status", "finding", "question", "blocked", "done", "chat", "release", "commit"];
 
 // Keeps what a caller sent only where it has the right shape.
 export function entry({ from, kind = "say", title, text, task, re }, known = () => true) {
