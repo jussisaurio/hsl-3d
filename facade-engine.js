@@ -584,28 +584,17 @@ vec3 wallPaint(Wall w){
 // The same wall once its pixels are too coarse for stone, glass and rooms one
 // by one. Mouldings, bay windows, arches, sashes and curtains stay, each as
 // the share of the pixel that it covers, until they are finer than a pixel.
-vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
+vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  vec2 p=w.p,px=max(w.px,vec2(.05));
  float foot=w.foot;
  int stuff=${part("material")};
  bool blank=stuff==7,polished=sheer(w);
- Bow box=Bow(0.,1.,1.,1.,false);
  Skin s=bareSkin;
- float panes=blank?0.:1.-smoothstep(.45,1.25,foot);
- #ifndef AERIAL_ATLAS
- if(foot<.8)box=stepOut(w,p);
- #endif
+ Bow box=stepOut(w,p);
  bool street=p.y<w.street&&w.street>0.;
- // Nothing opens below the ground, which ends the search at once.
- Hole o=holeAt(w,panes>0.?p:vec2(-1.));
- if(panes<=0.)o.id=vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.);
- #ifndef AERIAL_ATLAS
- float drawn=blank||box.flank!=0.?0.:1.-smoothstep(.34,.6,foot);
- if(drawn>0.){
-   s=wallSkin(w,p,o,polished);
-   s.sun=mix(1.,s.sun,drawn);s.sky=mix(1.,s.sky,drawn);s.trim*=drawn;
- }
- #endif
+ Hole o=holeAt(w,p);
+ // Panes have no mouldings.
+ if(!blank&&box.flank==0.&&o.clear<foot)s=wallSkin(w,p,o,polished);
  float top=w.size.y-p.y,slab=w.crown<=0.?0.:.2;
  vec3 albedo=street||p.y<.35-w.lift?granitePaint(w):wallPaint(w),trim=trimPaint(w);
  if(stuff==1||street){
@@ -642,28 +631,113 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
  c=snowLedge(c,1.-smoothstep(.16-foot,.16+foot,top),w.sun.z*exposure,world);
  #endif
  if(blank||box.flank!=0.)return c;
- float open=0.;
- if(panes>0.){
-   open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
-   if(o.head>0)open=min(open,clamp(o.clear/foot+.5,0.,1.));
- }
- if(panes<1.){
-   float share=street?.5:p.y<w.street+w.floors*w.floorH&&p.y>0.?min(.8,4.*w.pane.x*w.pane.y/(w.bay*w.floorH)):0.;
-   open=mix(share,open,panes);
- }
+ float open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
+ if(o.head>0)open=min(open,clamp(o.clear/foot+.5,0.,1.));
  if(open>0.){
    vec3 glass=distantRoom(o);
    // The glass sits behind the wall, so a slanting view shows the reveal.
    vec2 d=o.d-w.eye.xy/max(.14,w.eye.z)*(polished?.06:.19);
    if(daylight){
      float fresnel=glint(w);
-     if(o.shop==0&&!polished&&panes>0.){
+     if(o.shop==0&&!polished){
        Hole seen=o;seen.d=d;
        vec4 cloth=curtain(seen,wallHash(o.id),wallHash(o.id+17.),wallHash(o.id+31.),0.);
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
-     if(!polished)glass=mix(vec3(.19,.19,.18),glass,panes);
      glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
+   }
+   // Frames and sashes cover about a quarter of an older window.
+   float sashes;
+   {
+     float rim=polished?.03:.065;
+     float bars=1.-min(1.,boxed(d.x,o.h.x-rim,px.x)*boxed(d.y,o.h.y-rim,px.y)/max(.001,open));
+     if(o.kind==3&&d.y<-.12)bars=1.;
+     else if(${part("sash")}<2&&o.kind!=2)bars=max(bars,sashBars(d,o.h,px));
+     sashes=bars;
+   }
+   glass=mix(glass,joineryPaint(w,o.kind)*(daylight?light*.85:vec3(.16,.19,.27)),sashes);
+   c=mix(c,glass,open);
+ }
+ // Balcony fronts. Close up they are real geometry.
+ if(w.rail>.5&&!street){
+   vec2 cell=vec2(floor(p.x/w.bay),floor((p.y-w.street+.1)/w.floorH));
+   if(balcony(w,cell)){
+     float y=p.y-w.street-cell.y*w.floorH,broad=deckHalf(w);
+     float at=boxed(p.x-(cell.x+.5)*w.bay,broad,px.x);
+     c=mix(c,railPaint(w)*light,at*boxed(y-.5,.5,px.y)*(w.rail<1.5?.30:w.rail>2.5?.6:1.));
+     c*=1.-.45*at*boxed(y+.22,.16,px.y);
+   }
+ }
+ return c;
+}
+// Further away a pixel covers more than any moulding. What is left is paint, box
+// filtered windows, balcony fronts and the shadow of the cornice.
+vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
+ vec2 p=w.p,px=max(w.px,vec2(.05));
+ float foot=w.foot;
+ int stuff=${part("material")};
+ bool blank=stuff==7,street=p.y<w.street&&w.street>0.;
+ int eaves=${part("cornice")};
+ float top=w.size.y-p.y,slab=eaves==0?.18:eaves==2?.24:.20;
+ if(w.crown<=0.)slab=0.;
+ vec3 albedo=street||p.y<.35-w.lift?granitePaint(w):wallPaint(w);
+ if(stuff==1||street){
+   // Blocks still show while a few pixels cover each.
+   float shown=1.-smoothstep(.16,.34,foot),row=floor(p.y/.52);
+   if(shown>0.)albedo*=mix(.93,.82+.22*wallHash(vec3(floor(p.x/.86+.5*mod(row,2.)),row,w.seed*50.)),shown);
+   else albedo*=.93;
+ }else if(stuff==5)albedo*=.80;
+ if(!blank)albedo=mix(albedo,trimPaint(w),.5*clamp((slab+.2-top)/foot+.5,0.,1.));
+ vec3 c,light;
+ float height=p.y+w.lift,shade=footShade(w,p.y);
+ if(daylight){
+   float sunny=0.;
+   if(w.sun.z>0.&&exposure>0.){
+     float reach=slab+(eaves==0?.10:eaves==1?.38:.58)*max(0.,w.slope.y);
+     sunny=blank?1.:mix(1.-step(slab,top)*(1.-smoothstep(reach-foot,reach+foot,top)),1.,smoothstep(.3,.6,foot));
+     sunHit*=sunny;sunUsed*=sunny;
+     sunny*=w.sun.z*exposure;
+   }
+   light=vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny;
+   c=albedo*light;
+ }else{
+   light=vec3(.092,.125,.215)*ambient;
+   vec3 spill=lampSpill(height,world);
+   c=(albedo+.03)*light+albedo*spill;
+   light+=spill;
+   vec2 away=world.xz-cameraPosition.xz;
+   if(dot(away,away)<9216.)c+=albedo*localLamp(world,n,toEye,.05);
+ }
+ #ifdef SNOW
+ c=snowLedge(c,1.-smoothstep(.16-foot,.16+foot,top),w.sun.z*exposure,world);
+ #endif
+ if(blank)return c;
+ float panes=1.-smoothstep(.45,1.25,foot),open=0.;
+ Hole o;o.shop=0;o.open=false;o.kind=0;
+ if(panes>0.){
+   o=holeAt(w,p);
+   open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
+ }else o.id=vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.);
+ if(panes<1.){
+   float share=street?.5:p.y<w.street+w.floors*w.floorH&&p.y>0.?min(.8,4.*w.pane.x*w.pane.y/(w.bay*w.floorH)):0.;
+   open=mix(share,open,panes);
+ }
+ // Surrounds keep a pale edge round the panes.
+ if(panes>0.&&${part("surround")}>0&&!street&&w.pane.x>0.){
+   float rim=boxed(o.d.x,o.h.x+.15,px.x)*boxed(o.d.y,o.h.y+.15,px.y);
+   c=mix(c,trimPaint(w)*light,.8*panes*max(0.,rim-open)/max(.001,1.-open));
+ }
+ if(open>0.){
+   bool polished=sheer(w);
+   vec3 glass=distantRoom(o);
+   if(daylight){
+     float fresnel=glint(w);
+     // Assume the houses opposite are about as tall as this one. A view
+     // along the street reflects the sky at its end. Curtains are a mean.
+     vec3 ray=reflect(-toEye,n);
+     if(!polished)glass=mix(vec3(.19,.19,.18),glass,.4*panes);
+     vec3 mirror=mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z));
+     glass=mix(glass*.92,mirror,min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
    }else if(panes<1.){
      // One light stands for a group of rooms at least a pixel wide. A few
      // bright ones carry a front across the city, where a mean would be mud.
@@ -674,15 +748,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
      glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+rooms.y)),glass,panes);
    }
    // Frames and sashes cover about a quarter of an older window.
-   float sashes=polished?.06:.26;
-   if(panes>0.){
-     float rim=polished?.03:.065;
-     float bars=1.-min(1.,boxed(d.x,o.h.x-rim,px.x)*boxed(d.y,o.h.y-rim,px.y)/max(.001,open));
-     if(o.kind==3&&d.y<-.12)bars=1.;
-     else if(${part("sash")}<2&&o.kind!=2)bars=max(bars,sashBars(d,o.h,px));
-     sashes=mix(sashes,bars,panes);
-   }
-   glass=mix(glass,joineryPaint(w,o.kind)*(daylight?light*.85:vec3(.16,.19,.27)),sashes);
+   glass=mix(glass,joineryPaint(w,1)*(daylight?light*.85:vec3(.16,.19,.27)),polished?.06:.26);
    c=mix(c,glass,open);
  }
  // Balcony fronts. Close up they are real geometry.
@@ -696,6 +762,18 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    }
  }
  return c;
+}
+// Both have the same paints, so that a short stretch hides the change.
+vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
+ #ifdef AERIAL_ATLAS
+ return farFacade(w,world,n,toEye,exposure,ambient);
+ #else
+ float far=smoothstep(.21,.27,w.foot),hit=sunHit,used=sunUsed;
+ vec3 c=vec3(0.);
+ if(far<1.)c=(1.-far)*middleFacade(w,world,n,toEye,exposure,ambient);
+ if(far>0.){sunHit=hit;sunUsed=used;c+=far*farFacade(w,world,n,toEye,exposure,ambient);}
+ return c;
+ #endif
 }
 #ifdef AERIAL_ATLAS
 // Sheets drawn by this program are at least 600 m away.
