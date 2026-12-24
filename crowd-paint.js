@@ -113,8 +113,9 @@ ${bookshopFrame}
     if(daylight){
       // Paving and clothes send warm light back up under brow and chin.
       key+=vec3(.15,.105,.07)*(.6-.4*n.y);
-      // Without the sun the eye opens up to a face.
-      key*=mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit);
+      // Without the sun the eye opens up to a face. The light itself jumps where
+      // a surface turns away, so the change follows the slope and draws no line.
+      key*=mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit*smoothstep(-.24,.35,slope));
     }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
   }
   if(garment.x==41.)key=vec3(1.);
