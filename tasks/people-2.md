@@ -1,5 +1,5 @@
 # People with one head, solid at talking distance, and something to do
-status: review
+status: done
 priority: high
 area: people
 branch: r7/people2
