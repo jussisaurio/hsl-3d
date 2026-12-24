@@ -71,7 +71,12 @@ void main(){
  vec2 at=st;
  float floorY=land(at),y=max(base+level*${fieldRise}.,floorY+1.2);
  float own=roof(at);
- if(own>y){
+ if(level>${fieldLevels - 1.5}){
+  // The top level serves every roof above the field, up to its rim: there it
+  // is the air over the highest roof within a cell or two.
+  for(int i=0;i<8;i++)own=max(own,roof(st+vec2(cos(float(i)*.785398),sin(float(i)*.785398))*.0029));
+  y=max(y,own+1.);
+ }else if(own>y){
   // A wall reads the street beside it, a roof the air above it.
   bool found=false;
   for(int i=0;i<16&&!found;i++){

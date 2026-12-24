@@ -113,3 +113,27 @@ test("without a photograph only residential land turns green", () => {
   assert.equal(kind(1090, 950), cover.yard);
   assert.equal(kind(700, 950), cover.yard);
 });
+
+test("the edge of a pavement crosses from one tile to the next without a step", () => {
+  // A street that leaves the first tile in the south and enters the second in
+  // the north, not quite along the grid.
+  const slope = 0.21, from = 300.3;
+  const part = (z) => ({ ...layers, landuse: layer(), building: layer(), road: undefined, transportation: layer([2, { class: "minor" },
+    [-40, tileSize + 40].map((y) => ({ x: from + slope * (y + z), y }))]) });
+  const grass = packSoil(new Uint8Array(soilSide ** 2).fill(soil.lawn));
+  const scale = (coverSide - 1) / tileSize;
+  // The eastern edge of the pavement, read as the shader does.
+  const edge = (map, x0, z) => {
+    const green = (x) => {
+      const u = x * scale, w = z * scale, i = Math.floor(u), j = Math.min(coverSide - 2, Math.floor(w)), a = u - i, b = w - j;
+      const at = (i, j) => ((map[j * coverSide + i] >> 6) & 31) / 31;
+      return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+    };
+    for (let x = x0 + 14; x > x0; x -= 0.02) if (Math.abs(green(x) - green(x0 + 14)) > 0.5) return x;
+  };
+  const north = paintCover(part(0), grass).cover, south = paintCover(part(tileSize), grass).cover;
+  const x = from + slope * tileSize;
+  const a = edge(north, x, tileSize), b = edge(south, x, 0);
+  assert(a && b, "both tiles have the edge");
+  assert(Math.abs(a - b) < 0.15, `${a} against ${b}`);
+});

@@ -4,7 +4,7 @@ import { bridgePart, modelled } from "./domain/monuments.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
-import { roofTone } from "./roof-tones.js";
+import { roofRun, roofTone } from "./roof-tones.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
 import { facadeVariant } from "./building-style.js";
@@ -199,7 +199,8 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
     // The parts of a church or a hall wear the roof of the first one photographed.
     let letter = roofs?.[id];
     if (kind?.one) coverings.set(kind, letter = coverings.get(kind) ?? (letter === "-" ? undefined : letter));
-    const tone = owner = -1 - roofTone(letter, dress.seed);
+    const outer = holes.length ? points.slice(0, holes[0]) : points;
+    const tone = owner = -1 - roofTone(letter, dress.seed, roofRun(outer));
     // The short station entrance overhangs are open copper canopies.
     if (
       mask &&

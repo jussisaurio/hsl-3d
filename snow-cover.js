@@ -245,6 +245,13 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
    deep=0.;
    worn=(kind==${strip.tram}.?.70+.6*patches:.34)*(1.-rail);
    dirt=.52;
+ }else if(kind==${strip.garden}.){
+   // Nobody clears the gravel along a house. The way to its door is trodden.
+   float path=halfWidth<.6?0.:1.-smoothstep(.30,.62,x+.2*wear);
+   foot=.7*path;
+   deep=.95*(1.-path)+.2*wear*path;
+   worn=.9*path;
+   dirt=.14*path;
  }else if(kind==${strip.railway}.||kind==${strip.terminal}.){
    float rail=1.-smoothstep(.045,.09,abs(x-${tracks.railway.gauge / 2}));
    float tie=abs(fract(st.y/.62)-.5);

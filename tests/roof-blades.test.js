@@ -34,7 +34,7 @@ test("no surveyed roof hangs down between two walls", () => {
     for (let i = 0; i < owner.length; i++) {
       if (owner[i] >= 0 || spires[i]) continue;
       const p = [0, 1, 2].map((k) => at(i, k)).sort((a, b) => a[1] - b[1]), tilt = slope(p);
-      if (!(tilt < 0.6) || p[2][1] - p[0][1] < 1 || p[1][1] - p[0][1] < 0.4 * (p[2][1] - p[0][1])) continue;
+      if (!(tilt < (p[2][1] - p[0][1] < 8 ? 0.6 : 0.75)) || p[2][1] - p[0][1] < 1 || p[1][1] - p[0][1] < 0.4 * (p[2][1] - p[0][1])) continue;
       pieces++;
       assert(!edges.has(edge(p[0], p[1])) || !edges.has(edge(p[0], p[2])), `${path} triangle ${i} at ${p[0].map(Math.round)}`);
     }

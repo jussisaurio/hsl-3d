@@ -105,6 +105,7 @@ function places({ vertices: v, indices }) {
   } };
 }
 
+const tallRoof = 8;
 // Where the survey cuts the corner of a house, the eaves run straight on and
 // the foot comes to a point. That piece leans, so it passed for a roof and hung
 // down the front as a slate blade. No roof ends in a point between two walls.
@@ -113,9 +114,12 @@ function closeCorners({ vertices: v, indices }, { count, normal, area, lean, spi
   const height = (i, k) => v[indices[i * 3 + (k % 3)] * 5 + 1], open = [], walls = new Set();
   for (let i = 0; i < count; i++) {
     if (upright(i)) { for (let k = 0; k < 3; k++) walls.add(edge(i, k)); continue; }
-    if (spires[i] || !area[i] || Math.abs(normal[i * 3 + 1]) > 0.6) continue;
+    if (spires[i] || !area[i] || Math.abs(normal[i * 3 + 1]) > 0.76) continue;
     const tip = [0, 1, 2].reduce((a, k) => (height(i, k) < height(i, a) ? k : a), 0);
     const low = height(i, tip), next = height(i, tip + 1) - low, last = height(i, tip + 2) - low;
+    // Between two walls a flatter piece can be a small roof, unless it falls
+    // through several floors.
+    if (Math.max(next, last) < tallRoof && Math.abs(normal[i * 3 + 1]) > 0.6) continue;
     if (Math.max(next, last) > 0.5 && Math.min(next, last) > 0.35 * Math.max(next, last)) open.push([i, edge(i, tip), edge(i, (tip + 2) % 3)]);
   }
   // Two pieces can close one corner, and the second one touches the first.
