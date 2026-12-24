@@ -198,7 +198,7 @@ export async function wetMirror(renderer) {
   let stamp = 0;
   function draw(gl, view, source, w, h) {
     if (!(roadUniforms.roadFilm.value > 0) || !source.depthTexture) return;
-    const share = Math.min(0.5, mirrorWidth / w), width = Math.ceil(w * share), height = Math.ceil(h * share);
+    const share = Math.min(0.75, mirrorWidth / w), width = Math.ceil(w * share), height = Math.ceil(h * share);
     scene.setSize(width, height);
     image.setSize(width, height);
     if (sky.lampMix.value > 0) hang();
