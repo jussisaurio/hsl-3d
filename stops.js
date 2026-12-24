@@ -20,7 +20,7 @@ import {streetPhoto} from "./street-photo.js";
 import { boardUniforms, updateGuides } from "./boards.js";
 import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
-import { heightAt, loadCentre } from "./terrain.js";
+import { surfaceAt, loadCentre } from "./terrain.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -318,7 +318,7 @@ function furniture(row, slot, near) {
 }
 
 function place(parts, { x: ox, z: oz }, slot, a, c, s, near) {
-  const ground = heightAt(ox, oz) + stopLift(ox, oz);
+  const ground = surfaceAt(ox, oz) + stopLift(ox, oz);
   // Prints follow the place, so a returning visitor meets the same poster.
   const print = Math.abs(Math.round(ox * 7 + oz * 13)) % 15;
   for (const { batch, x, y, z, w, h, d, hex, kind, turn, fine } of parts) {
@@ -414,7 +414,7 @@ export function updateStops(x, z, dist, warm=false) {
     if (!shelter) continue;
     const { x: sx, z: sz } = shelter;
     const c = Math.cos(angle), s = Math.sin(angle);
-    const ground = heightAt(sx, sz) + stopLift(sx, sz);
+    const ground = surfaceAt(sx, sz) + stopLift(sx, sz);
     for (const dir of [-1, 1])
       for (const pane of glass.panes) if (!pane.poster)
         mirrors.push(facade(

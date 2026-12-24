@@ -41,6 +41,11 @@ export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
   const west = Math.floor(m.survey.x / tileSize) * tileSize, north = Math.floor(m.survey.z / tileSize) * tileSize;
   return points.every((p) => within(m, p.x + west, p.y + north));
 });
+// The city map lists the pylon of Kruunuvuorensilta as three buildings. It
+// comes with the bridge, and must not lift a camera that rides past it.
+const pylon = { x: 3480.6, z: 5.9, reach: 16 };
+export const bridgePart = (tile, points) => tile === keyAt(pylon.x, pylon.z) && points.every((p) =>
+  Math.hypot(p.x + Math.floor(pylon.x / tileSize) * tileSize - pylon.x, p.y + Math.floor(pylon.z / tileSize) * tileSize - pylon.z) < pylon.reach);
 
 // Surveyed walls without house windows, as [x, z, radius, paint, greatest
 // height]: the white stands of the stadium, the granite podium of Parliament and the quarried

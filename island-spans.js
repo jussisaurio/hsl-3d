@@ -1,6 +1,6 @@
 import { Vector4 } from "three";
 import { keyAt } from "./domain/grid.js";
-import { heightAt, cellFooting } from "./terrain.js";
+import { heightAt, surfaceAt, cellFooting } from "./terrain.js";
 
 import { spans, profile } from "./bridge-model.js";
 export { spans };
@@ -41,7 +41,8 @@ export function walkingSurface(x, z, out) {
 }
 
 export function walkingHeight(x, z) {
-  const y = heightAt(x, z);
+  // Someone below a bridge stays below it.
+  const y = surfaceAt(x, z, 0, 0);
   if (x < 2168 || x > 2700 || z < 2768 || z > 3296) return y;
   for (const s of spans) {
     const t = (x - s.x) * s.u + (z - s.z) * s.v;

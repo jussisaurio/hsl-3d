@@ -7,7 +7,7 @@ import { uploadInstances } from "./fleet-buffers.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { outsideView } from "./visibility.js";
-import { heightAt } from "./terrain.js";
+import { roadAlong } from "./terrain.js";
 
 // New registrations in Finland are mostly grey, black and white, followed by
 // blue and red. Display-referred colour, metallic flake, share of the fleet.
@@ -92,12 +92,16 @@ export function carFleet(group, models, compact) {
   };
   const unseen = () => frustum && !frustum.intersectsSphere(bounds) && !mirror?.intersectsSphere(bounds);
   function settle(car, x, z) {
-    const front = heightAt(x + longitudinal * car.dx, z + longitudinal * car.dz),
-      rear = heightAt(x - longitudinal * car.dx, z - longitudinal * car.dz);
+    const level = roadAlong(car.dx, car.dz);
+    const front = level(x + longitudinal * car.dx, z + longitudinal * car.dz),
+      rear = level(x - longitudinal * car.dx, z - longitudinal * car.dz);
     position.set(x, (front + rear) / 2 + 0.018, z);
     return rear - front;
   }
-  const bank = (car, x, z) => heightAt(x + lateral * car.dz, z - lateral * car.dx) - heightAt(x - lateral * car.dz, z + lateral * car.dx);
+  const bank = (car, x, z) => {
+    const level = roadAlong(car.dx, car.dz);
+    return level(x + lateral * car.dz, z - lateral * car.dx) - level(x - lateral * car.dz, z + lateral * car.dx);
+  };
   function write(mesh, n, rgb) {
     const { style: s, motion: m } = mesh.geometry.attributes, at = n * 16, k = n * 4;
     const out = mesh.instanceMatrix.array;

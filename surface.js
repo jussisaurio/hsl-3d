@@ -1,4 +1,4 @@
-import { vertexStride, stripStride } from "./domain/street-strips.js";
+import { vertexStride, stripStride, stripAxis } from "./domain/street-strips.js";
 import { tileSize as span, terrainStep as step } from "./domain/grid.js";
 // The ground, road mesh and moving objects use the same diagonal in each cell.
 // A bilinear lookup here would float above or cut into the rendered triangles.
@@ -49,11 +49,14 @@ export function surfaceHeight(read, x, z) {
 
 // Split each road strip along terrain edges, interpolating lane coordinates
 // through the cuts. The original drawing order also defines junction priority.
-export function drape(road, grid, indexed = false) {
+// `surface` gives the height where a bridge can carry the strip. It also gets
+// the direction of the strip, because streets pass under bridges.
+export function drape(road, grid, indexed = false, surface = (x, z) => localHeight(grid, x, z)) {
   // Recycle points per strip and partition lists per recursion depth. Keep
   // intersections in double precision until the final terrain sample.
   const points = [], partitions = [];
   let used = 0, end = 0;
+  const axis = {};
   let output = new Float32Array(Math.ceil(road.length * 1.5));
   let words = new Uint32Array(output.buffer);
   const recent = indexed && new Uint32Array(512);
@@ -96,7 +99,7 @@ export function drape(road, grid, indexed = false) {
       words = new Uint32Array(output.buffer);
     }
     output[end] = p.x;
-    output[end + 1] = localHeight(grid, p.x, p.z) + 0.018;
+    output[end + 1] = surface(p.x, p.z, axis.dx, axis.dz) + 0.018;
     output[end + 2] = p.z;
     output[end + 3] = p.s;
     output[end + 4] = p.t;
@@ -174,6 +177,7 @@ export function drape(road, grid, indexed = false) {
   const poly = [];
   for (let i = 0; i < road.length; i += stripStride) {
     used = 0;
+    if (!stripAxis(road, i, axis)) axis.dx = axis.dz = undefined;
     const a = poly[0] = corner(i);
     const b = poly[1] = corner(i + vertexStride);
     const c = poly[2] = corner(i + 2 * vertexStride);

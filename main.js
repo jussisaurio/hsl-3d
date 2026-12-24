@@ -83,7 +83,7 @@ import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
-import { loadTerrain, heightAt } from "./terrain.js";
+import { loadTerrain, heightAt, surfaceAt } from "./terrain.js";
 import {
   hiddenByBuilding,
   slideEye,
@@ -410,7 +410,7 @@ const toggleDial = onDemand(async () => {
 $("#clock").onclick = () => toggleDial();
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
-  terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
+  terrain: surfaceAt, bare: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
 };
 const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
@@ -560,7 +560,7 @@ function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
 }
 const overlay = createMapOverlay({
   ctx, screen, stopLift,
-  obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
+  obscured: v => hiddenByBuilding(camera.position, v.x, surfaceAt(v.x,v.z)+4, v.z, roofAt),
 });
 const entry = createRideEntry(navigation, replayIntro, launch);
 const transit = createTransitFrame({
@@ -970,7 +970,7 @@ function enterRide(v, options) {
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
 const weather = create => weatherTool ??= create({
-  skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
+  skyNoise, scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
   shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
@@ -1069,7 +1069,7 @@ installMapKeyboard(window, {
 });
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
-  vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);
+  vector.set(x, regional ? 0 : surfaceAt(x, z) + y, z).project(camera);
   out.x = ((1 + vector.x) * mapView.width) / 2;
   out.y = ((1 - vector.y) * mapView.height) / 2;
   out.visible = vector.z < 1 && vector.z > 0;
@@ -1077,8 +1077,8 @@ function screen(x, z, y = 4, out = {}) {
 }
 const platform = createStreetPlatform({
   sampleCars: traffic.sample,
-  history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt,
-  shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
+  history, height: surfaceAt, obstacles: nearbyObstacles, roof: roofAt,
+  shelterHeight: (x, z) => surfaceAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))
   import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));

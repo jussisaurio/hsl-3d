@@ -248,7 +248,10 @@ def level(fact, at, p, ends):
         middle = at[np.argmin(np.hypot(*(p - fact["pylon"]["at"]).T))]
         d, span = np.abs(at - middle), fact["spans"]
         drop = (fact["crown"] - fact["side"]) * np.minimum(d, span) ** 2 / span ** 2
-        return fact["crown"] - drop - np.maximum(0, d - span) * fact["grade"]
+        # The eastern shore is higher than that grade would reach, so there it only falls to the ground.
+        land = np.where(at < middle, ends[0], ends[1])
+        run = np.where(at < middle, middle, length - middle) - span
+        return fact["crown"] - drop - np.maximum(0, d - span) * np.minimum(fact["grade"], (fact["side"] - land) / run)
     # The published clearance holds in the middle, over the fairway. From there a crest curve leads into a
     # straight grade, no steeper than light rail climbs. Where the ground is lower still, the ramp goes on.
     crown, half = fact["clearance"] + fact["depth"], length / 2
@@ -395,7 +398,8 @@ def build():
                 "fill": [len(before), len(after)], "under": under,
                 "line": [round(100 * float(v)) for row in line for v in row]}
         if "pylon" in fact:
-            deck["pylon"] = {**fact["pylon"], "at": round(station(fact["pylon"]["at"]), 1)}
+            foot = station(fact["pylon"]["at"])
+            deck["pylon"] = {**fact["pylon"], "at": round(foot, 1), "median": median(outline, at, p, u, foot, fact["spans"])}
         if "mast" in fact:
             deck["mast"] = mast(fact, outline, at, p)
         if "ribs" in fact:
@@ -417,6 +421,25 @@ def rectangle(outline):
     edges = corners[1:] - corners[:-1]
     longest = np.argmax(np.hypot(*edges.T))
     return np.array(outline.centroid.coords[0]), edges[longest] / np.hypot(*edges[longest])
+
+
+def median(outline, at, p, u, foot, span):
+    """Side offset of the gap between the tracks and the paths, where the cables come down."""
+    out = []
+    for t in np.linspace(foot - span, foot + span, 11):
+        q, d = (np.array([np.interp(t, at, v[:, k]) for k in (0, 1)]) for v in (p, u))
+        n = np.array([-d[1], d[0]])
+        cut, sides = LineString([q - 15 * n, q + 15 * n]), {"transit": [], "path": []}
+        for way, line in WAYS:
+            if way.get("brunnel") == "bridge" and way.get("class") in sides and line.distance(outline) < 1:
+                for hit in getattr(where := line.intersection(cut), "geoms", [where]):
+                    if hit.geom_type == "Point":
+                        sides[way["class"]].append(float((np.array(hit.coords[0]) - q) @ n))
+        rail, path = sides["transit"], sides["path"]
+        if rail and path:
+            gap = (max(rail), min(path)) if np.mean(rail) < np.mean(path) else (max(path), min(rail))
+            out.append([round(t, 1), round(sum(gap) / 2, 2)])
+    return out
 
 
 def mast(fact, outline, at, p):

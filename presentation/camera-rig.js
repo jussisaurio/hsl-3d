@@ -1,6 +1,7 @@
 import { Euler, Vector3 } from "three";
 import { projectLens } from "../application/camera-lens.js";
 import { clearView, landmarkAim, slideEye } from "../domain/camera.js";
+import { isCoach } from "../domain/fleet-assets.js";
 import { walkingProfile } from "../domain/street.js";
 import { mountView, rideAim, rideAimHeight } from "../ride-framing.js";
 
@@ -45,12 +46,17 @@ export function sightline(camera) {
 
 // Only poses on one continuous camera path may share a collision sweep,
 // easing or an elevated sightline. The output is borrowed for this frame.
-export function cameraRig(camera, { terrain, ground, roof, entrance }) {
+export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entrance }) {
   const gaze = new Euler(0, 0, 0, "YXZ");
   const frame = {};
   // Where the eye belongs, without a change of view that is still under way.
   const eye = new Vector3();
   let previous, aimHeight, freeEye, owner, mode, lastMount;
+  // A tram or bus rides on the bridge that runs its way. Trains and ferries
+  // have levels of their own.
+  let dx, dz;
+  const road = (a, b) => terrain(a, b, dx, dz, 4);
+  let lift;
   function cut() {
     previous = aimHeight = undefined;
     freeEye = false;
@@ -108,12 +114,24 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
     }
     // A destination can spend many frames approaching its final zoom.
     freeEye = free && (freeEye || Math.abs(targetDistance - distance) < 0.01);
-    const surface = regional ? 0 : terrain(x, z);
-    const cab = mountView(mount, vehicle, terrain, portrait, time, surface);
+    const riding = session.follow && vehicle;
+    const heading = riding ? (vehicle.angle * Math.PI) / 180 : 0;
+    const follows = riding && !isCoach(vehicle.mode) ? bare : road;
+    dx = riding ? -Math.sin(heading) : undefined;
+    dz = riding ? Math.cos(heading) : undefined;
+    let surface = regional ? 0 : follows(x, z);
+    // The view glides up to a bridge that comes under its centre.
+    const raised = regional || riding ? 0 : surface - bare(x, z);
+    if (lift === undefined || changed || Math.abs(raised - lift) < 0.01) lift = raised;
+    else {
+      lift += (raised - lift) * -Math.expm1(-5 * Math.min(0.09, elapsed));
+      surface += lift - raised;
+    }
+    const cab = mountView(mount, vehicle, follows, portrait, time, surface);
     if (cab) yaw = cab.yaw;
     const ride = session.request;
     if (session.walking) {
-      camera.position.set(x, ground(x, z) + walkingProfile.eyeHeight, z);
+      camera.position.set(x, ground(x, z, eye.y) + walkingProfile.eyeHeight, z);
       camera.rotation.set(targets.walk.pitch, yaw, 0, "YXZ");
       motion?.walk(camera, yaw, elapsed);
     } else if (session.view === "fly") {
@@ -136,7 +154,7 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
             (a, b) => Math.max(0, roof(a, b, follow) - surface),
             previous ?? {},
             elapsed,
-            (a, b) => (follow ? terrain : ground)(a, b) - surface,
+            (a, b) => (follow ? follows(a, b) : ground(a, b, surface)) - surface,
             free,
             motion?.clearance(ride, distance, targetDistance, elapsed),
           );

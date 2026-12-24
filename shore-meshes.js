@@ -234,7 +234,7 @@ function mound(cell, line) {
 }
 
 // Grows with the features in its cell, unlike the counted quay batches.
-class Masonry {
+export class Masonry {
   constructor(heightAt) {
     this.ground = ([x, z]) => heightAt(x, z);
     this.vertex = 0;

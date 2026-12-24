@@ -6,7 +6,10 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { parseRouteFile } from "./domain/route-assets.js";
 import { roadWidths } from "./domain/street-strips.js";
+import { addDecks, deckHeight } from "./deck-height.js";
 import { filletCorner, laneOffset, turnable } from "./domain/lane-layout.js";
+// Cars cross the bridges that stand above the water, see bake-decks.py.
+addDecks(JSON.parse(await readFile("public/decks.json")));
 const grades = { trunk: 5, primary: 4, secondary: 3, tertiary: 2, minor: 1 };
 const nodes = new Map(),
   edges = new Map(),
@@ -79,9 +82,9 @@ for (let tx = -2; tx < 2; tx++)
       if (
         !grades[p.class] ||
         f.type !== 2 ||
-        p.brunnel ||
+        (p.brunnel && p.brunnel !== "bridge") ||
         p.access ||
-        p.layer ||
+        (p.layer && !p.brunnel) ||
         p.ramp ||
         p.service ||
         p.surface === "unpaved"
@@ -101,6 +104,7 @@ for (let tx = -2; tx < 2; tx++)
             a.y + b.y >= 2 * f.extent
           )
             continue;
+          if (p.brunnel && !deckHeight((u[0] + v[0]) / 2, (u[1] + v[1]) / 2, 0, undefined, undefined, 0)) continue;
           if (p.oneway !== -1) link(u, v, grades[p.class], p.oneway, roadWidths[p.class] / 2);
           if (!p.oneway || p.oneway === -1)
             link(v, u, grades[p.class], p.oneway, roadWidths[p.class] / 2);

@@ -38,7 +38,7 @@
     { "name": "Kulosaaren puistotie", "at": [4335, -1800], "structure": "beam", "finish": "concrete", "heights": "nls2008", "sources": ["nls2008", "osm"] },
     { "name": "Kaskisaarentie", "at": [-4496, 32], "structure": "beam", "finish": "concrete", "heights": "city2021", "sources": ["city2021", "osm"] },
     { "name": "Meilahdentie", "at": [-3074, -2034], "structure": "beam", "finish": "concrete", "heights": "city2021", "sources": ["city2021", "osm"] },
-    { "name": "Länsiväylä, Katajaharju", "at": [-4747, 1131], "structure": "beam", "finish": "concrete", "clearance": 4.6, "depth": 1, "estimated": "depth", "heights": "nls2008", "sources": ["nls2008", "osm"] },
+    { "name": "Länsiväylä, Katajaharju", "at": [-4747, 1131], "structure": "beam", "finish": "concrete", "depth": 1, "estimated": "depth", "note": "The mapped clearance of 4.6 m contradicts the scanned deck at 3.6 m and is not used.", "heights": "nls2008", "sources": ["nls2008", "osm"] },
     { "name": "Hiekkasilta", "at": [2111, -512], "structure": "beam", "finish": "concrete", "heights": "city2021", "sources": ["city2021", "osm"] },
     { "name": "Seurasaaren silta", "at": [-3007, -1390], "structure": "beam", "finish": "timber", "heights": "city2021", "every": 9, "sources": ["city2021", "osm"] },
     { "name": "Sompasilta", "at": [1888, -660], "structure": "beam", "finish": "concrete", "heights": "city2021", "sources": ["city2021", "osm"] },

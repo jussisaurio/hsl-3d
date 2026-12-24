@@ -7,7 +7,8 @@ const ink = (kind) => "rgb(" + tones[kind].map((v) => Math.round(v * 255)) + ")"
 // Bridges carry the outline of their whole deck in the map. Lay it over the
 // water before the streets, or the narrow ways beside a carriageway float
 // there as separate strips. The metro's own bridges are models.
-export function paintDecks({ c, paths, day = false }) {
+// `raised` tells which decks stand above the water as models. Those leave it open.
+export function paintDecks({ c, paths, day = false, raised = () => false }) {
   const water = [], decks = [], metro = [];
   paths("water", (p) => water.push(p));
   if (!water.length) return;
@@ -20,7 +21,7 @@ export function paintDecks({ c, paths, day = false }) {
     const b = line[i + 1];
     return b && [0.25, 0.5, 0.75].some((t) => inside(ring, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
   }));
-  const shown = decks.filter((ring) => !over(ring));
+  const shown = decks.filter((ring) => !over(ring) && !ring.some((v) => raised(v.x, v.y)));
   if (!shown.length) return;
   for (const p of water) {
     c.save();
@@ -51,6 +52,7 @@ export function paintStreets({
   lamps,
   rand,
   highlight,
+  raised = () => false,
 }) {
   const roads = [];
   paths("transportation", (p, s, a) => {
@@ -58,6 +60,8 @@ export function paintStreets({
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
+    const line = a[0], m = line.length >> 1, b = line[m], from = line[m - 1];
+    if (s.brunnel === "bridge" && from && raised((from.x + b.x) / 2, (from.y + b.y) / 2)) return;
     if (w) roads.push({ p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
   });
   c.lineJoin = c.lineCap = "round";
