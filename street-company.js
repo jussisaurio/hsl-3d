@@ -253,7 +253,7 @@ function sitters(bench, coats) {
 
 export function createCompany({ warmth = () => 1 } = {}) {
   const stops = new Map(), benches = new Map(), last = new Map(), crossing = new Map(), pedestrians = [];
-  let lanesAt = -Infinity, rows, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity, seatsUntil = -Infinity;
+  let lanesAt = -Infinity, asked = 0, rows, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity, seatsUntil = -Infinity;
   // Furniture and roofs arrive after the street. Ask again now and then.
   function clear(p, platform, time) {
     if (!(time < p.checked && time > p.checked - 4)) {
@@ -290,14 +290,20 @@ export function createCompany({ warmth = () => 1 } = {}) {
     // The lights of Kaivokatu are the only ones with surveyed lamps.
     // They wait until the pavement on both sides is there to walk on.
     if (crossing.size < crossings.length && !(time < lanesAt && time > lanesAt - 4)) {
-      lanesAt = time + 3;
-      for (const c of crossings) {
+      // One crossing at a time: a search for free pavement takes a while.
+      while (asked < crossings.length) {
+        const c = crossings[asked++];
         if (crossing.has(c) || (c.a.x - x) ** 2 + (c.a.z - z) ** 2 > radius * radius) continue;
         const people = crossers(c, coats, lanes, (u, v) => Number.isFinite(platform.roof?.(u, v)) || footprintBlocked(u, v, 0.3));
         if (people.length) {
           crossing.set(c, people);
           pedestrians.push(...people);
         }
+        break;
+      }
+      if (asked === crossings.length) {
+        asked = 0;
+        lanesAt = time + 3;
       }
     }
     for (const p of pedestrians) {
@@ -311,11 +317,13 @@ export function createCompany({ warmth = () => 1 } = {}) {
       seatsUntil = time + 5;
       seatX = x;
       seatZ = z;
-      seats = [];
-      benchesNear(x, z, radius, (bench) => {
+      const found = [];
+      const all = benchesNear(x, z, radius, (bench) => {
         if (!benches.has(bench)) benches.set(bench, sitters(bench, coats));
-        seats.push(...benches.get(bench));
+        found.push(...benches.get(bench));
       });
+      if (all) seats = found;
+      else seatX = Infinity;
     }
     const outside = level * warmth();
     for (const p of seats) if (p.attendance < outside && near(p, x, z, radius)) actors.push(p);
