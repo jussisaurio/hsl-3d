@@ -6,6 +6,7 @@ import { streetAudio } from "../simulation/street-audio.js";
 import { announcements } from "../presentation/announcements.js";
 import { soundLayers } from "../presentation/sound-layers.js";
 import {
+  beds,
   sampleCount,
   sampleRate,
   soundGroups,
@@ -130,6 +131,7 @@ function fixture() {
   function node() {
     const result = {
       gain: {},
+      playbackRate: {},
       connect: (target) => target,
       disconnect() {
         this.disconnected = true;
@@ -146,12 +148,13 @@ function fixture() {
     return result;
   }
   const ctx = {
-    createBuffer: () => ({ copyToChannel() {} }),
+    createBuffer: () => ({ duration: 1, copyToChannel() {} }),
+    createChannelMerger: node,
     createBufferSource: node,
     createGain: node,
     createStereoPanner: node,
   };
-  const bank = soundLayers(ctx, {}, () => {
+  const bank = soundLayers(ctx, () => ({}), () => {
     const worker = Object.assign(new EventTarget(), {
       terminate() {
         this.stopped = true;
@@ -186,18 +189,21 @@ test("unreadable rain fails independently and stale replies cannot publish on re
   names.forEach((name) => city.send(name));
   const rain = load("rain");
   rain.send("rain");
-  assert.deepEqual([...bank.layers.keys()], names);
+  assert.deepEqual([...bank.layers.keys()], names.filter((name) => beds.has(name)));
+  assert.deepEqual([...bank.buffers.keys()], names);
+  const settled = bank.layers.size;
   rain.dispatchEvent(new Event("messageerror"));
   assert(rain.stopped);
-  assert(nodes.slice(-3).every((n) => n.disconnected));
+  assert(nodes.slice(-5).every((n) => n.disconnected));
   const retry = load("rain");
   rain.send("patter");
   rain.onerror(Error("late"));
   assert.equal(errors.length, 1);
   retry.send("patter");
   retry.send("rain");
-  assert.equal(bank.layers.size, names.length + 2);
-  assert([...bank.layers.values()].every((layer) => layer.source.running));
+  assert.equal(bank.layers.size, settled + 2);
+  assert.equal(bank.buffers.size, names.length + 2);
+  assert([...bank.layers.values()].every((layer) => layer.sources.every((s) => s.running)));
   bank.dispose();
   bank.dispose();
   assert(nodes.every((n) => n.disconnected && !n.running));
@@ -211,9 +217,33 @@ test("duplicate packets and a partial start failure roll back all nodes", () => 
   assert.equal(errors.length, 1);
   const retry = load("rain");
   retry.send("rain");
-  failStart(2);
+  failStart(4);
   retry.send("patter");
   assert.equal(errors.length, 2);
   assert.equal(bank.layers.size, 0);
+  assert.equal(bank.buffers.size, 0);
   assert(nodes.every((n) => n.disconnected && !n.running));
+});
+
+test("a passing vehicle closes in, bends and is measured from its bodywork", () => {
+  const scene = streetAudio();
+  const train = { ...bus, mode: "train", x: 6, z: 30, angle: 0, speed: 10 };
+  const [first] = scene.sample(0, listener, [train]).rails;
+  // The train is 75 m long and stands alongside, 6 m away.
+  assert(Math.abs(first.range - Math.hypot(6, 1)) < 0.01);
+  assert.equal(first.closing, 0);
+  const tram = { ...bus, mode: "tram", x: 0, z: 60, angle: 0, speed: 8 };
+  let heard;
+  for (let i = 0; i < 20; i++) {
+    tram.z -= 0.8;
+    tram.angle += 1.5;
+    tram.time = 10 + i / 10;
+    [heard] = scene.sample(0.1 * (i + 1), listener, [tram]).rails;
+    if (i === 5) assert(heard.closing > 6 && heard.closing < 10);
+  }
+  // 15 degrees a second at 8 m/s is a bend of some 30 m.
+  assert(Math.abs(1 / heard.turn - 30.6) < 4);
+  // A jump across town is not an approach at the speed of sound.
+  tram.x = 90;
+  assert.equal(scene.sample(2.1, listener, [tram]).rails[0].closing, 0);
 });

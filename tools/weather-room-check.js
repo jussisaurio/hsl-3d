@@ -57,12 +57,10 @@ try {
               connect.call(mute, target);
               return connect.call(this, mute);
             }
-            if (
-              this instanceof AudioBufferSourceNode &&
-              this.buffer &&
-              target.gain
-            )
-              window.beds[this.buffer.duration.toFixed(2)] = target.gain;
+            if (this instanceof AudioBufferSourceNode && this.buffer)
+              target.bed = this.buffer.duration.toFixed(2);
+            if (this instanceof ChannelMergerNode && target.gain)
+              window.beds[this.bed] = target.gain;
             return connect.call(this, target, ...args);
           };
         });
@@ -153,7 +151,7 @@ try {
         }
         if (shelter) {
           const gains = await page.evaluate(() =>
-            ["6.73", "5.57"].map((k) => window.beds[k]?.value),
+            ["8.30", "7.10"].map((k) => window.beds[k]?.value),
           );
           console.log("Rain and shelter gains", gains);
           assert(gains.every((g) => (key === "rain" ? g > 0.01 : g < 0.001)));

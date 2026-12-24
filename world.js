@@ -958,6 +958,14 @@ export function roofAt(x, z, includeEntries = true, pedestrian = false, centre =
     height,
   );
 }
+// The painted ground class at a point, one of `cover`, for the sound of steps.
+export function underfoot(x, z) {
+  const a = Math.floor(x / size), b = Math.floor(z / size), map = active.get(tileKey(a, b))?.cover;
+  if (!map) return;
+  const side = Math.sqrt(map.length), at = (v) => Math.floor((v / size) * side);
+  const p = map[at(x - a * size) + side * at(z - b * size)];
+  return (p >> 15) | ((p >> 9) & 2) | ((p >> 3) & 4);
+}
 // Do not cut into a blank street while its base sheet is already in
 // flight. A distant ride outside this queue still needs the cut to load.
 export function raceStreetReady(x, z) {

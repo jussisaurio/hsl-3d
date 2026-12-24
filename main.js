@@ -121,6 +121,7 @@ import {
   detail,
   suspendStreet,
   roofAt,
+  underfoot,
   raceStreetReady,
   freeCameraGround,
   entranceFloor,
@@ -1258,7 +1259,8 @@ function frame(now, elapsed, targetRate, rate) {
   }
   // @ride sound
   updateAmbience(now, camera, {
-    vehicles: feed.actors, cars, pedestrians, regional, seated,
+    vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && v, roofAt, underfoot,
+    walking: session.walking, clock: platform.clock,
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
   });
   // @frame lights
