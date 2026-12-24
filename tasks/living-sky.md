@@ -9,12 +9,12 @@ The sky fills a third of every view at street level, and its clouds are a flat p
 Done when: the sky holds up in still pictures and in a minute of motion at noon, sunset, night, snow and rain, its clouds and the shadows on the ground agree, the weather data decides how much cloud there is, and the time per drawing stays within 3 % of today's with no frame that is longer because of it.
 
 What there is now:
-- A block of noise, made in a worker, is marched into a map of the sky, one tile a frame. The map fades in over the last one every four seconds. Sky, sea, windows and car paint look the same map up, stars, moon and aurora stand behind it.
+- A block of noise, made in a worker, is marched into a map of the sky, one tile a frame. The map fades in over the last one about every six seconds. Sky, sea, windows and car paint look the same map up, stars, moon and aurora stand behind it.
 - The shadows on the ground come from the same deck. `streetLight()` applies them once for every material through `cloudSun(p)`.
 - Share, height, thickness, wind and mist follow the observations (`deckOf()` in `weather-sky.mjs`). Without them it is a quiet day, as before. Without a map the sky is clear.
 - The photograph, its bake script and 287 KB of downloads are gone.
 
-Checked: 1159 offline tests, all programs linked by day, at dusk and at night, in the street, on board and in snow. Shown with four eighths of cloud, 47 % of the ground is in shadow. Over a minute of 600 pictures the change from one to the next stays even. A version compared with itself gives identical pictures.
+Checked: 1205 offline tests on b53f9e7d, all programs linked by day, at dusk and at night, in the street, on board and in snow. Shown with four eighths of cloud, 47 % of the ground is in shadow. Over a minute of 600 pictures the change from one to the next stays even. A version compared with itself gives identical pictures.
 
 What failed:
 - Two textures for the sky and one for the ground: 18 in some materials, 16 are allowed. The shadows are a strip of the sky map now, only the sky itself blends two maps, and buses, trams and their cabins ask in the vertex stage (`CLOUD_ABOVE`). It shows only with snow on them, so only the link check finds it.
@@ -25,12 +25,15 @@ What failed:
 - The first version of the look was too dark and too hard: storm grey undersides at noon, outlines cut into the night. More light scattered through, light thrown back by the ground and a density that rises slowly at the rim cured it.
 - Rims looked like a comb. A texel was eight pixels wide on the screen and only two high, and the lookup was linear. Two rows for the lowest 15 degrees and a cubic lookup removed it, fraying the lookup only hid it.
 - Eroding the base of a heap like its top made cotton balls. The base is left alone now.
+- The shade of a cloud was lightened everywhere, also where no sun had been: water rose above its sunlit tone and a street in the shade of a house got brighter when a cloud came. It follows the sunlight that was taken away now. By the formula a roof keeps 60 to 66 % at noon and water 71 to 82 %.
 - A page that had just been opened started its wind at zero, so the same instant had two skies. A test holds it now.
 
 Weak:
-- Time per drawing has not been measured (forum #404). The first sky takes four tiles a frame, look at that with `tools/long-frames.js`.
+- Time per drawing has not been measured (forum #404). The first sky takes four tiles a frame and a jump of the clock seven, look at that with `tools/long-frames.js`.
 - Phones run the small map. It was looked at in a phone sized window with the small map, not on a real phone.
 - In a closed deck, straight up, a hollow can show a faint edge.
+- The sea mirrors about 8 % of the sky even from above, so water that mirrors a white cloud can be lighter than the photograph made it.
+- An overcast sky was seen only in the test page of the sky, not over the city: the app shows one only when the observations say so.
 - Mirrors take the next map at once, without the fade.
 - Without weather data a low winter sun meets much more cloud than a high one, so the centre can lose its sun for a while under a sky that is mostly blue.
 - One deck for the whole city: a shower on the radar does not darken only its own part of the sky.
