@@ -1022,7 +1022,7 @@ export const walkerSurface = `
          vec3 root=mane,lie=n;
          strands(root,lie,v,h);
          // The hair above throws its shade on the roots along the line.
-         float deep=mix(.62,1.,smoothstep(line,line+.04,h));
+         float deep=mix(.9,1.,smoothstep(line,line+.03,h));
          if(garment.z<.5){root*=deep;shine*=deep*deep;}
          dye=mix(dye,root,cover);n=normalize(mix(n,lie,cover));shine*=cover;flesh=cover<.98;rooted=cover;
        }else flesh=true;

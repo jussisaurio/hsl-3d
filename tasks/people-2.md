@@ -1,5 +1,5 @@
 # People with one head, solid at talking distance, and something to do
-status: active
+status: review
 priority: high
 area: people
 branch: r7/people2
@@ -21,3 +21,5 @@ Done when: cyclists and scooter riders wear the head of the street (`tests/face-
 - `drawCrowd` once added the riders to the list of the simulation, which may be read-only. It uses a list of its own.
 - Nobody has carried an umbrella in the rain since 7c20e685: `carry` read `p.lift`, which had moved to the pose, and placed every canopy at NaN. The old test passed because it gave its walker a `lift`. The draw call was there all the time.
 - Riders in cabins wore a helmet: a flat crown, strands straight down, a level rim. The shell has the same triangles (456 at most), a rounder crown and a lower front edge, and the shader combs the locks over from a parting and frays the rim by a centimetre. With the edge at 1,737 mm the frayed rim looked into the open skull, whose skin ends at 1,742. It is at 1,726 now.
+- Checked in pictures: riders, line-ups, hands and heads by day, at dusk, at night and in snow, seats in bus and tram, people at 75 and 50 cm. `tools/link-check.js` finds no shader error, in snow either. Not timed: that is for the merge.
+- Not seen in a picture: a boarding from the live feed, and children with the new skull. Car drivers were not found in the code and not looked for on screen.
