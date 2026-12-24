@@ -1366,6 +1366,8 @@ function frame(now, elapsed, targetRate, rate) {
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
     });
+    // Trees must leave the alpha of a view that is kept alone.
+    camera.userData.cached = parked || panning || settling;
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
       cabin: mount?.sheltered ? v : null,

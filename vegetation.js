@@ -793,7 +793,6 @@ export function vegetation(
   lod.add(canopyView.partial);
   const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms, checkSamples);
   lod.add(dots);
-  far.renderOrder = canopyView.partial.renderOrder = afterGround;
   const middle = far.boundingSphere.center.clone().add(lod.position);
   let primary;
   const close=closeGrove(planted, far, x, z);
@@ -806,6 +805,9 @@ export function vegetation(
     planted.visible = distance < branchRange + 1;
     far.visible = distance < cardRange + 1;
     dots.visible = distance < pointsTo && camera.position.distanceTo(middle) + far.boundingSphere.radius > pointsFrom;
+    // Only the cached view of the city needs its alpha. Elsewhere trees come
+    // first and spare the ground behind them.
+    far.renderOrder = canopyView.partial.renderOrder = camera.userData.cached ? afterGround : 0;
     // Secondary passes retain the complete source in its original order.
     canopyView.partial.visible = false;
     // Only rides benefited from packing the two levels simultaneously.

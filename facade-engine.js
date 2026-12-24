@@ -759,7 +759,14 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  Hole o;o.shop=-w.room;o.open=false;o.kind=0;o.d=vec2(0.);o.h=vec2(1.);
  bool glazed=p.y>0.&&p.y<w.street+w.floors*w.floorH&&w.pane.x>0.;
  if(max(share.x,share.y)>0.){
-   o=holeAt(w,p);
+   // Doors, shops and odd bays are smaller than a pixel first.
+   if(foot<.9)o=holeAt(w,p);
+   else{
+     vec2 cell=vec2(clamp(floor(p.x/w.bay),0.,w.bays-1.),floor((p.y-w.street)/w.floorH));
+     o.id=vec3(cell,w.seed*211.);o.h=w.pane;
+     o.d=vec2(p.x-(cell.x+.5)*w.bay,p.y-w.street-cell.y*w.floorH-w.sill-w.pane.y);
+     if(street)share=vec2(0.);
+   }
    if(glazed){
      vec2 cover=mix(street?vec2(.71):min(vec2(.9),2.*w.pane/vec2(w.bay,w.floorH)),
        vec2(boxed(o.d.x,o.h.x,px.x),boxed(o.d.y,o.h.y,px.y)),share);

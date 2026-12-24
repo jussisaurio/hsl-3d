@@ -277,6 +277,11 @@ assert.deepEqual(snapshot(near), branches);
   }
   assert(both > 3);
 }
+camera.userData.cached = false;
+lod.update(camera);
+assert.equal(far.renderOrder, 0, "spares the ground behind it");
+camera.userData.cached = true;
+lod.update(camera);
 // The cached view of the city divides by alpha. Over the ground an edge must
 // leave it at one, whatever share of the pixel it covers.
 for (const { material, renderOrder } of [far, partial, lod.children.find(({ name }) => name === "Crowns from afar")]) {

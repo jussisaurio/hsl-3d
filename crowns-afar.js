@@ -56,7 +56,16 @@ function crownMaterial(species, uniforms) {
       #ifdef SNOW
       leaf=mix(leaf,vec3(.70,.74,.79),snowCover*(bare>.5?.5:.85));
       #endif
-      expose(leaf,eye*range,shade.rgb,sunny.rgb);
+      // As expose() does it, but looking up the light of the place once.
+      vec3 way=eye*range,at=center;
+      vec4 city=daylight?cityLight(at,facingOf(way)):vec4(0.);
+      sunHit=sunUsed=0.;
+      shade.rgb=inAir(way,shown(leaf*(daylight?vec3(.84,.86,.98)*streetLight(at,city):vec3(.31,.38,.66))));
+      sunny.rgb=shade.rgb;
+      if(daylight){
+        sunHit=sunUsed=1.;
+        sunny.rgb=inAir(way,shown(leaf*vec3(1.42,1.36,1.22)*streetLight(at,city)));
+      }
       gl_Position=projectionMatrix*viewMatrix*vec4(center,1.);
       // Seen from the side a crown is as tall as its height, from above as wide.
       vec2 half_=vec2(1.02*r,sqrt(r*r*eye.y*eye.y+.80*h*h*(1.-eye.y*eye.y)))*pixels/gl_Position.w;
