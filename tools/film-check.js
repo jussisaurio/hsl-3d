@@ -208,8 +208,9 @@ function report(name, { shots, first, counts, took }) {
   }
   const live = shots.filter((s) => s.subject);
   if (live.length) console.log(`  subject in the picture: ${live.map((s) => `${s.shot} ${Math.round(100 * s.seen / s.n)} %`).join(", ")}`);
-  // A hold is about the people at the stop. Its tram may come late.
-  for (const s of live) if (!s.seam && s.kind !== "hold" && s.seen < (s.kind === "kerb" ? 0.25 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
+  // A hold is about the people at the stop. Its tram may come late. The last
+  // shot is cut short by the end of the watch.
+  for (const s of live) if (!s.seam && s !== shots.at(-1) && s.kind !== "hold" && s.seen < (s.kind === "kerb" ? 0.25 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
   for (const s of whole) if (!s.seam && s.seconds < 3) faults.push(`${name}: ${s.shot} lasts only ${s.seconds.toFixed(1)} s`);
   for (const s of shots) if (!s.standing) faults.push(`${name}: cut to ${s.shot} before its streets stood`);
 }
