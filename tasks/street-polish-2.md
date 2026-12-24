@@ -13,3 +13,13 @@ Found by critic on the live site after release 2e766b41 (forum #540, items 2, 3,
 5. Terraces stand outside in December and snow.
 
 Done when: each has a picture before and after from the same camera, the number of junctions with splinters is counted before and after, and a test fails if a splinter, a winter terrace or an empty station by day comes back.
+
+## Notes
+
+Items 1 and 3 (kerbs, pits, shore, market square):
+- Causes: the plan of the ground has 1.58 m pixels, and every speck of asphalt or paving in it got its own kerb; kerbs were decided piece by piece without a least length; the outline of a square repeated the kerb of the street beside it; pavement between two carriageways stayed as crumbs; lowered kerbs at crossings lay where no pavement is.
+- Junctions with splinters, 25 central tiles, 1,487 junctions: 314 before, 35 after. Loose bits under 9 square metres: 2,426 before, 172 after.
+- Parking aisles inside a square now lie on its stones. The orthophoto shows the same ground there.
+- 707 m of rubble bank beside mapped squares is now a plain wall (`bake-shore-edges.js`).
+- A flowerbed on paving too narrow for the plan is left out. Before, it showed as a plate of asphalt.
+- Cost in the tile worker, median of three central tiles on a loaded machine: about 110 ms before, 137 to 154 ms after for the ground, 9.5 and 14 to 16 ms for the streets. Nothing is added to a frame.
