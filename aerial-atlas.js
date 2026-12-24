@@ -41,9 +41,14 @@ function highGround(view, source) {
     !u.coachCount.value && !u.shoreStrength.value;
 }
 
+// The program saves a tenth of a millisecond a frame but takes the driver two
+// tenths of a second. That is worth it behind the title, not on a live map
+// whose light has just changed.
+let spared = false;
+export const spareTerrainShader = () => { spared = true; };
 export function prepareTerrainShader(entry, renderer, camera) {
   const source = entry.ground;
-  if (entry.compact || entry.groundPending || !source || !globalThis.requestIdleCallback ||
+  if (spared || entry.compact || entry.groundPending || !source || !globalThis.requestIdleCallback ||
       !renderer?.extensions?.has("KHR_parallel_shader_compile") ||
       !highGround(camera, source)) return;
   entry.groundPending = true;

@@ -13,7 +13,13 @@ async function turn(quiet) {
   while (!quiet()) await pause(200);
 }
 
-// Prepare a variant, twilight or snow, a few programs at a time, so that
+// Any question to the driver waits for all it still has to build. So hand it
+// one program at a time, and ask nothing until it is done.
+async function driverIdle(renderer, alive, ready = () => true) {
+  do await pause(16); while (alive() && !((renderer.settled?.() ?? true) && ready()));
+}
+
+// Prepare a variant, twilight or snow, one program at a time, so that
 // switching only has to look them up. Browsers link on other threads but leave the last step,
 // building the GPU pipeline, to the first draw. Do that off screen as well.
 // Later calls only prepare materials that arrived since.
@@ -22,7 +28,7 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
   const name = JSON.stringify(variant);
   if (!visited.has(name)) visited.set(name, new WeakSet());
   const seen = visited.get(name);
-  const queue = [], programs = new Map();
+  const queue = [];
   scene.traverse((object) => {
     const material = object.material;
     if (!material || Array.isArray(material) || seen.has(material) || !litMaterials.has(material)) return;
@@ -48,28 +54,32 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
     while (queue.length) {
       await turn(quiet);
       const start = performance.now();
+      let program, object;
       submit(() => {
         while (queue.length && performance.now() - start < 4) {
-          const object = queue.pop(), material = object.material;
+          object = queue.pop();
+          const { material } = object;
           renderer.compile({ traverse: (visit) => visit(object), traverseVisible() {} }, camera, scene);
-          const program = renderer.properties.get(material).currentProgram;
-          if (!drawn.has(program)) programs.set(program, object);
-          drawn.add(program);
+          program = renderer.properties.get(material).currentProgram;
           // Return to the current program before the next frame.
           material.needsUpdate = true;
+          if (!drawn.has(program)) break;
+          program = undefined;
         }
       });
-    }
-    for (const [program, object] of programs) {
+      if (!program) continue;
+      drawn.add(program);
       // A tile can leave while its programs link.
       const alive = () => renderer.info.programs.includes(program);
-      while (alive() && !program.isReady()) await pause(16);
+      renderer.hold?.();
+      await driverIdle(renderer, alive, () => program.isReady());
       await programReady(renderer, program);
       // Drawing to the canvas would show. Compact devices build on demand.
       if (!target || !alive() || !object.material || !object.geometry) continue;
       await turn(quiet);
       submit(() => drawOnce(renderer, object, camera));
       renderer.hold?.();
+      await driverIdle(renderer, alive);
     }
   } finally {
     target?.dispose();

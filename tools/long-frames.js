@@ -201,10 +201,13 @@ function watch({ cold, night, exact }) {
 
 async function climb(page, size, way, count) {
   await page.mouse.move(size.width * .5, size.height * .55);
+  // Plain wheel steps pan. Control turns them into a pinch.
+  await page.keyboard.down("Control");
   for (let i = 0; i < count; i++) {
-    await page.mouse.wheel(0, way * 45);
+    await page.mouse.wheel(0, way * 20);
     await page.waitForTimeout(16);
   }
+  await page.keyboard.up("Control");
   await page.waitForTimeout(4000);
 }
 async function press(page, day) {
@@ -212,6 +215,14 @@ async function press(page, day) {
   assert.notEqual(now, day, "The map already shows " + (day ? "day" : "night"));
   // Reduced motion changes the light at once.
   if (has("still")) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    const { classList } = document.body, was = classList.contains("day"), start = window.pressedAt = performance.now();
+    new MutationObserver((_, seen) => {
+      if (classList.contains("day") === was) return;
+      window.lightShown = performance.now() - start;
+      seen.disconnect();
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  });
   await page.click("#lighting");
   await page.waitForTimeout(14000);
   assert.equal(await page.evaluate(() => document.body.classList.contains("day")), day);
@@ -240,8 +251,8 @@ const steps = {
     }
   },
   // Go to street level or 1,800 m up, for the switch of light below.
-  async street(page, _, size) { await climb(page, size, -1, 110); },
-  async high(page, _, size) { await climb(page, size, 1, 28); },
+  async street(page, _, size) { await climb(page, size, -1, 23); },
+  async high(page, _, size) { await climb(page, size, 1, 4); },
   // Press the switch and look on until the new light has settled.
   day: (page) => press(page, true),
   night: (page) => press(page, false),
@@ -373,7 +384,8 @@ try {
       console.log(summarise(scene, frames));
       if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
       const gaps = frames.late.map(f => f.gap);
-      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms` +
+      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms` +
+        (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
         (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
     }
     await browser.close();

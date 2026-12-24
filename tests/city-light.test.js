@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { Color, Scene } from "three";
 
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
-const { setFixedLight, setSkyTime } = await import("../lighting.js");
-const { invalidateCity, updateCityLight } = await import("../city-light.js");
+const { dayRig, setFixedLight, setSkyTime } = await import("../lighting.js");
+const { invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
 const { lightField, lightFieldGLSL, fieldLevels, fieldSize } = await import("../light-field.js");
 
 // The height map is drawn in sixteen plots.
@@ -104,4 +104,21 @@ test("a restored context solves the field again before it is used", () => {
   clock += 1000;
   steps(300, 500);
   assert.equal(lightField.cityFrame.value.w, 1);
+});
+
+test("a night can solve the day that comes next, which then costs nothing", async () => {
+  setFixedLight(false);
+  assert.equal(steps(300, 500), 0);
+  let done = false;
+  solveAhead(dayRig()).then(() => { done = true; });
+  assert.equal(steps(300, 500), fieldLevels + 1, "the houses are known");
+  await new Promise(setImmediate);
+  assert(done);
+  assert.equal(steps(300, 500), 0);
+  setFixedLight(true);
+  assert.equal(steps(300, 500), 0, "the light that shows is the one solved");
+  setSkyTime(Date.parse("2026-12-23T10:30:00Z"));
+  assert.equal(steps(300, 500), fieldLevels + 1, "any other sun is solved as before");
+  setFixedLight(true);
+  assert.equal(steps(300, 500), fieldLevels + 1);
 });
