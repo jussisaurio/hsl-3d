@@ -9,7 +9,7 @@ import { roofStep, tileSize } from "../domain/grid.js";
 
 // Two houses side by side along a street in the north, a wing behind them
 // across a courtyard.
-const plots = [[100, 100, 130, 115], [130, 100, 160, 115], [100, 140, 160, 152]];
+const plots = [[100, 100, 130, 115], [130, 100, 160, 115], [60, 140, 200, 152]];
 const ring = ([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d], [a, b]].map(([x, y]) => ({ x, y }));
 const layer = { length: 3, feature: (i) => ({ id: i, extent: tileSize, properties: { render_height: 20 }, loadGeometry: () => [ring(plots[i])] }) };
 const roads = { length: 1, feature: () => ({ extent: tileSize, properties: { class: "minor" }, loadGeometry: () => [[{ x: 40, y: 88 }, { x: 220, y: 88 }]] }) };

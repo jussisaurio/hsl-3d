@@ -48,17 +48,26 @@ export function wallOutlook(roads, heights, find) {
   function look(x, z, nx, nz, top) {
     const beside = find(x + nx * 0.9, z + nz * 0.9), own = beside && find(x - nx * 0.9, z - nz * 0.9);
     if (own && beside.id !== own.id && beside.finish?.code !== own.finish?.code && roof(x + nx * 2.4, z + nz * 2.4) > top - 9) return outlook.party;
-    for (let d = 4; d <= 34; d += 2) {
+    return enclosed(x, z, nx, nz) ? outlook.yard : outlook.street;
+  }
+  // Another wing before any street.
+  function enclosed(x, z, nx, nz, reach = 34) {
+    for (let d = 4; d <= reach; d += 2) {
       const a = x + nx * d, b = z + nz * d, h = roof(a, b);
-      if (h < 0 || onStreet(streets, a, b)) return outlook.street;
-      if (h > 3) return outlook.yard;
+      if (h < 0 || onStreet(streets, a, b)) return false;
+      if (h > 3) return true;
     }
-    return outlook.street;
+    return false;
   }
   // Start and direction of the wall, its length and its top, all in the tile.
   return (x, z, tx, tz, width, top) => {
     const seen = [0, 0, 0];
     for (const t of [0.2, 0.5, 0.8]) seen[look(x + tx * width * t, z + tz * width * t, tz, -tx, top)]++;
-    return seen[outlook.party] > 1 ? outlook.party : seen[outlook.street] ? outlook.street : outlook.yard;
+    if (seen[outlook.party] > 1) return outlook.party;
+    if (seen[outlook.street]) return outlook.street;
+    // A villa in its garden has houses across from it too, but the street
+    // shows between them on one side or the other.
+    const cx = x + tx * width * 0.5, cz = z + tz * width * 0.5, k = Math.SQRT1_2;
+    return enclosed(cx, cz, (tz + tx) * k, (tz - tx) * k, 48) && enclosed(cx, cz, (tz - tx) * k, (-tx - tz) * k, 48) ? outlook.yard : outlook.street;
   };
 }

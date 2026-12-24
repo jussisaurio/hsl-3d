@@ -12,8 +12,21 @@ export function hash(x, z) {
   return s - Math.floor(s);
 }
 
+// Height of the ground around a place, from the lowest survey points near it.
+function footing(v) {
+  const low = new Map(), key = (x, z) => x * 65536 + z;
+  for (let i = 0; i < v.length; i += 5) {
+    const x = Math.floor(v[i] / 16), z = Math.floor(v[i + 2] / 16);
+    for (let a = x - 1; a <= x + 1; a++) for (let b = z - 1; b <= z + 1; b++) {
+      const at = key(a, b);
+      if (!(low.get(at) <= v[i + 1])) low.set(at, v[i + 1]);
+    }
+  }
+  return (x, z) => low.get(key(Math.floor(x / 16), Math.floor(z / 16)));
+}
+
 function triangles({ vertices: v, indices }) {
-  const count = indices.length / 3;
+  const count = indices.length / 3, ground = footing(v), lean = new Uint8Array(count);
   const normal = new Float32Array(count * 3), area = new Float32Array(count), sliver = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
@@ -32,16 +45,22 @@ function triangles({ vertices: v, indices }) {
     if (tilt >= 0.15 && tilt < 0.5 && rise > 5 && l < 3 * longest) {
       sliver[i] = 1;
       normal.set([x / level, 0, z / level], i * 3);
+    } else if (tilt >= 0.15 && tilt < 0.5 && rise > 5 &&
+      Math.min(v[a + 1], v[b + 1], v[c + 1]) < ground(v[a], v[a + 2]) + 3) {
+      // No roof is this steep and comes down to the pavement. The survey
+      // closed a corner with it, so it is a plain piece of the wall.
+      lean[i] = 1;
+      normal.set([x / level, 0, z / level], i * 3);
     }
   }
-  return { count, normal, area, sliver };
+  return { count, normal, area, sliver, lean };
 }
 
 // Flood fill across shared edges, always comparing with the first normal,
 // so a curved front becomes facets instead of one distorted plane.
 export function segmentWalls(mesh) {
   const { vertices: v, indices } = mesh;
-  const { count, normal, area, sliver } = triangles(mesh);
+  const { count, normal, area, sliver, lean } = triangles(mesh);
   const points = new Map(), point = new Int32Array(indices.length);
   for (let i = 0; i < indices.length; i++) {
     const o = indices[i] * 5;
@@ -60,14 +79,14 @@ export function segmentWalls(mesh) {
     if (list) list.push(i); else edges.set(key, [i]);
   }
   const owner = new Int32Array(count).fill(-1), walls = [];
-  const order = Array.from({ length: count }, (_, i) => i).filter((i) => upright(i) && !sliver[i]).sort((a, b) => area[b] - area[a]);
+  const order = Array.from({ length: count }, (_, i) => i).filter((i) => upright(i) && !sliver[i]).sort((a, b) => lean[a] - lean[b] || area[b] - area[a]);
   for (const first of order) {
     if (owner[first] >= 0) continue;
     const id = walls.length, members = [first];
     const nx = normal[first * 3], nz = normal[first * 3 + 2], l = Math.hypot(nx, nz);
     const tx = -nz / l, tz = nx / l;
     owner[first] = id;
-    const wall = { members, tx, tz, u0: Infinity, u1: -Infinity, y0: Infinity, y1: -Infinity, area: 0 };
+    const wall = { members, tx, tz, u0: Infinity, u1: -Infinity, y0: Infinity, y1: -Infinity, area: 0, lean: lean[first] === 1 };
     for (let m = 0; m < members.length; m++) {
       const i = members[m];
       wall.area += area[i];
@@ -252,7 +271,7 @@ export function wallFrames(mesh, image, find) {
     const { color, style, seed } = dressed.get(home[i]);
     const width = w.u1 - w.u0, tall = w.y1 - w.y0;
     const plain = plainWall(w.x, w.z, tall);
-    const own = tall < 2.6 || plain ? styles.blank : style;
+    const own = tall < 2.6 || plain || w.lean ? styles.blank : style;
     records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...(plain ?? color), own],
       i * recordFloats);
   }
