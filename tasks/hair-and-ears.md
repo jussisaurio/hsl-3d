@@ -23,5 +23,5 @@ What failed:
 
 Still weak:
 - At 3 m black hair at dusk is a dark shape with few visible strands, and curly hair of women looks a little like fur. For these two "cannot be mistaken for a cap" is not fully met.
-- In a cabin the edge of the hair still stands a few millimetres off the forehead, and ears let no light through there. On the street they do so in sunlight only, not in front of a lamp.
+- Nor is it for riders in a cabin: the hairline thins out now, but the shell stands about 6 mm off the head with a smooth crown, so short grey hair on the next seat still looks a little like a cap. That needs layers of strands as on the street, and a close rider has 456 triangles at most. Ears let no light through there. On the street they do so in sunlight only, not in front of a lamp.
 - At 50 cm the background shines faintly through a face, before and after this round. At 1 m a test picture showed none. The likely cause is the fade in front of the lens (`lensFade`), not verified.
