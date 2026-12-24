@@ -53,13 +53,13 @@ Wet damp(inout vec3 base,vec3 eye,sampler2D noise,vec2 slope,inout float gloss,f
  wet.water=puddles<=0.?0.:smoothstep(line,line+soft,bed)*min(1.,2.*amount);
  // Soaked stone around a puddle is darker still.
  float soaked=wet.film*(.80+.20*smoothstep(line-.16,line,bed));
- base*=1.-.50*soaked;
+ base*=1.-.42*soaked;
  // The highest grains stand out of the film.
  wet.film*=clamp(1.-1.6*grit,.25,1.);
  wet.slope=slope*mix(1.,.55,wet.film)*(1.-wet.water);
- if(away<34.&&rainClock>=0.){
+ if(foot<.08&&rainClock>=0.){
   vec2 drops=rings(p,.31,1.7)+rings(p.yx+7.3,.47,1.2);
-  wet.slope+=drops*(.05+.22*wet.water)*roadFilm*(1.-smoothstep(14.,34.,away));
+  wet.slope+=drops*(.05+.22*wet.water)*roadFilm*(1.-smoothstep(.02,.08,foot));
  }
  gloss=mix(gloss,1.,max(.6*wet.film,wet.water));
  return wet;
