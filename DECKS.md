@@ -32,7 +32,7 @@
 
 ## Two levels at one place
 
-A segment is marked when a mapped street or path passes below it. There the direction of the caller decides: only what runs along the deck is on it. `turn` says how closely, as a cosine. It lies halfway between the deck and the ways for vehicles that pass far below, because a tram crosses under Auroransilta at a shallow angle. People and parked things stay below. Trains use the railway decks. Metro and ferries never use a deck. A street strip is only on a deck where its own axis is, because side streets reach below the edge of some bridges. Strips also carry the bridge mark of their way. Without it they stay down on a land deck, except for the approach at its end and tracks on a railway deck.
+A segment is marked when a mapped street or path passes below it. There the direction of the caller decides: only what runs along the deck is on it. `turn` says how closely, as a cosine. It lies halfway between the deck and the ways for vehicles that pass far below, because a tram crosses under Auroransilta at a shallow angle. People and parked things stay below. Trains use the railway decks. Metro and ferries never use a deck. A street strip is only on a deck where its own axis is, because side streets reach below the edge of some bridges. Strips also carry the bridge mark of their way. Without it they stay down on a land deck, except for the approach at its end and tracks on a railway deck. `open` lists the edges that lie on another deck, where the railing and the kerb are left out.
 
 ## Not covered
 

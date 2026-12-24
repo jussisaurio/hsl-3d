@@ -213,3 +213,12 @@ test("strips remember which ways the map marks as bridges", () => {
   (x, z, dx, dz, ax, az, part) => { if (seen.at(-1) !== part) seen.push(part); assert.equal(az, 0); return 0; });
   assert.deepEqual(seen, ["bridge", "street", "rail", "kerb"]);
 });
+
+test("a street wider than its bridge is cut off, not draped to the ground", () => {
+  const n = middle("Porkkalankatu"), p = middle("Porkkalankatu", n.hi + 4);
+  assert.equal(stripHeight(p.x, p.z, 0, n.u, n.v, p.x, p.z, "bridge"), undefined);
+  assert.equal(stripHeight(p.x, p.z, 0, n.u, n.v, p.x, p.z, "street"), 0);
+  const quad = new Float32Array([[0, 0], [4, 0], [4, 2], [4, 2], [0, 2], [0, 0]].flatMap(([x, z]) => [x, bridgeMark, z, z, x, stripCode(strip.road, 2)]));
+  assert.equal(drape(quad, null, true, () => undefined).index.length, 0);
+  assert.equal(drape(quad, null, true, () => 5).index.length, 6);
+});

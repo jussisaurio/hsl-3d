@@ -64,5 +64,7 @@ export function deckHeight(x, z, ground, dx, dz, reach = 1, part) {
 // edge, so a corner is only on the deck where the axis of its strip is.
 export function stripHeight(x, z, ground, dx, dz, ax, az, part) {
   const height = deckHeight(x, z, ground, dx, dz, 3, part);
-  return height > ground && !Number.isNaN(ax) && deckHeight(ax, az, ground, dx, dz, 0.5, part) <= ground ? ground : height;
+  const lies = height > ground && !Number.isNaN(ax) && deckHeight(ax, az, ground, dx, dz, 0.5, part) <= ground ? ground : height;
+  // Undefined where a street of a bridge is drawn wider than its deck. It would hang down to the ground.
+  return part === "bridge" && lies <= ground && deckHeight(x, z, ground, dx, dz, 8, part) > ground + 2.5 ? undefined : lies;
 }

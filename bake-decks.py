@@ -473,6 +473,29 @@ def lower_ground():
     print(len(points), "points lowered")
 
 
+def mouths(decks):
+    """Edges that lie on another deck at the same height carry no railing: segment times two, plus one for `hi`."""
+    rows = [np.array(d["line"], float).reshape(-1, 5) / 100 for d in decks]
+    quads = []
+    for k, n in enumerate(rows):
+        for a, b in zip(n, n[1:]):
+            e = (b - a)[:2] / np.hypot(*(b - a)[:2])
+            m = np.array([-e[1], e[0]])
+            quads.append((k, Polygon([a[:2] + (a[3] + 1) * m, a[:2] + (a[4] - 1) * m, b[:2] + (b[4] - 1) * m, b[:2] + (b[3] + 1) * m]), (a[2] + b[2]) / 2))
+    for k, (deck, n) in enumerate(zip(decks, rows)):
+        out = []
+        for i in range(deck["fill"][0], len(n) - 1 - deck["fill"][1]):
+            a, b = n[i], n[i + 1]
+            e = (b - a)[:2] / np.hypot(*(b - a)[:2])
+            q, y = (a + b)[:2] / 2, (a[2] + b[2]) / 2
+            for side in (0, 1):
+                edge = Point(q + (a[3 + side] + b[3 + side]) / 2 * np.array([-e[1], e[0]]))
+                if any(o != k and abs(h - y) < 0.8 and quad.contains(edge) for o, quad, h in quads):
+                    out.append(2 * i + side)
+        if out:
+            deck["open"] = out
+
+
 def build():
     ground = terrain()
     measured = json.loads(SURVEY.read_text())["decks"]
@@ -617,6 +640,7 @@ def build():
               f" ground {edge[0]:.1f}/{edge[1]:.1f} fill {len(before)} {len(after)} depth {depth} piers {len(piers)} under {len(under)}/{len(p) - 1}")
     align(decks)
     target = ROOT / "public/decks.json"
+    mouths(decks)
     target.write_text(json.dumps(decks, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(target, target.stat().st_size, "bytes", len(gzip.compress(target.read_bytes())), "gzip")
 

@@ -66,10 +66,12 @@ function section(n, deck) {
   ];
 }
 
-function span(out, a, b, deck, from = 0, to = 12) {
+function span(out, a, b, deck, open = []) {
   const girder = girders[deck.finish], p = section(a, deck), q = section(b, deck);
   const top = deck.finish === "timber" ? paint.planks : bed(deck);
-  for (let i = from; i < to; i++) {
+  for (let i = 0; i < 12; i++) {
+    // Where another deck joins there is no kerb.
+    if (open.includes("lo") && i < 3 || open.includes("hi") && i > 7 && i < 11) continue;
     const j = (i + 1) % 12, edge = i < 3 || i > 7 && i < 11;
     const kind = i === 11 ? top : edge ? (deck.finish === "timber" ? girder : paint.coping) : girder;
     // Joints every few metres, as in formwork and girders.
@@ -78,8 +80,9 @@ function span(out, a, b, deck, from = 0, to = 12) {
   }
 }
 
-function railing(out, posts, a, b) {
+function railing(out, posts, a, b, open) {
   for (const side of ["lo", "hi"]) {
+    if (open.includes(side)) continue;
     const s = side === "lo" ? 0.17 : -0.17;
     const bar = (to, y, tall) => to.quad(spot(a, a[side] + s, a.h + y), spot(b, b[side] + s, b.h + y),
       spot(b, b[side] + s, b.h + y + tall), spot(a, a[side] + s, a.h + y + tall), paint.steel);
@@ -251,8 +254,9 @@ export function deckMeshes(list, ground) {
         const a = nodes[i - 1], b = nodes[i];
         if (i <= first || i > last) ramp(body, a, b, safe, deck);
         else {
-          span(body, a, b, stone ? { ...deck, depth: 0.8 } : deck);
-          railing(rails, posts, a, b);
+          const open = ["lo", "hi"].filter((_, side) => deck.open?.includes(2 * (i - 1) + side));
+          span(body, a, b, stone ? { ...deck, depth: 0.8 } : deck, open);
+          railing(rails, posts, a, b, open);
         }
       }
       for (const i of [first, last]) if (!deck.joined?.includes(i === first ? 0 : 1) && i >= from && (i < end || i === nodes.length - 1)) abutment(body, nodes[i], deck, safe);
