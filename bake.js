@@ -113,10 +113,10 @@ for (let file of fs.readdirSync("public/tiles")) {
 
 for (const key of Object.keys(trees)) {
   const path = "public/props/" + key + ".json";
-  // Later bakes add yards and measured ridges to the same file.
-  const { yards, ridges } = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path)) : {};
+  // Later bakes add yards, measured ridges and roof tones to the same file.
+  const { yards, ridges, roofs } = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path)) : {};
   fs.writeFileSync(
     path,
-    JSON.stringify({ grove: trees[key], lamps: lights[key], finishes: finishes[key], yards, ridges }),
+    JSON.stringify({ grove: trees[key], lamps: lights[key], finishes: finishes[key], yards, ridges, roofs }),
   );
 }

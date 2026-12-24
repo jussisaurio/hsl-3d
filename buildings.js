@@ -4,6 +4,7 @@ import { modelled } from "./domain/monuments.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
+import { roofTone } from "./roof-tones.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
 import { facadeVariant } from "./building-style.js";
@@ -93,7 +94,7 @@ export function openRoof(points, canopies) {
       Math.abs(v - d) < 0.63,
   );
 }
-export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
+export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
   const shelters = [], supports = [];
@@ -152,7 +153,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
   }
   for (const {
-    feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge,
+    id: ordinal, feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge,
   } of buildingFootprints(l, { key, finishes, ridges })) {
     if (replacesBuilding(key, f.id)) continue;
     const station = key === pasilaTile
@@ -180,7 +181,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       ) % 1;
     const variant = facadeVariant(finish, height, seed), family = Math.floor(variant);
     const dress = { ...registered(family, variant - family, height), seed };
-    owner = -1 - variant;
+    const tone = owner = -1 - roofTone(roofs?.[ordinal], seed);
     // The short station entrance overhangs are open copper canopies.
     if (
       mask &&
@@ -271,7 +272,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
           min,
           h: roof ? h - roof.rise : h,
           roof,
-          variant, dress, lift: bottom,
+          tone, dress, lift: bottom,
           open: open || station?.fascia,
           foundation:
             !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
@@ -367,7 +368,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       const wall = owners[0];
       if (!wall || owners.some((w) => w.forward !== wall.forward)) continue;
       const { a, b, d, h, min } = wall;
-      owner = -1 - wall.variant;
+      owner = wall.tone;
       ny = 0;
       nx = (b.y - a.y) / d;
       nz = (a.x - b.x) / d;

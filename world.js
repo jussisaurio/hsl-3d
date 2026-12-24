@@ -53,6 +53,8 @@ import {
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
+import { clothGLSL } from "./roof-engine.js";
+import { hues, shades } from "./roof-tones.js";
 import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
@@ -120,6 +122,7 @@ vec4 atmosphere(vec3 c){
  float rim=max(max(${regionEdge.west}.-at.x,at.x-${regionEdge.east}.),${regionEdge.north}.-at.y);
  return vec4(mix(airlight(eyeVector,c),horizonColor(-normalize(eyeVector)),smoothstep(-3200.,-100.,rim)),1.);
 }`;
+const tint = (k) => `vec3(${hues[k].map((v) => v.toFixed(3))})`;
 const buildings = new T.ShaderMaterial({
   vertexShader: tileVertex({
     declarations: "attribute float wall;flat varying float skin;flat varying vec3 face;" + wallVertex,
@@ -134,6 +137,7 @@ uniform sampler2D grain,horizon;
 uniform vec2 origin;
 flat varying float skin;
 flat varying vec3 face;
+${clothGLSL}
 ${facadeEngine}
 void main(){
  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
@@ -152,23 +156,22 @@ void main(){
  }
  float variant=-1.-skin;
  if(skin>-50.){
- float r=fract(variant*37.31);
- // The coverings of the surveyed roofs, dealt out by building.
- col=mix(vec3(.15,.158,.17),vec3(.37,.38,.39),r);
- if(n.y>.999)col=mix(vec3(.17,.178,.195),vec3(.35,.352,.36),fract(r*7.));
- else if(r<.10)col=vec3(.31,.41,.365);
- else if(r<.19)col=vec3(.25,.335,.295);
- else if(r>.80)col=vec3(.325,.19,.165);
- // Filter narrow standing seams down to their average at distance.
- vec2 axis=normalize(vec2(cos(variant*15.),sin(variant*15.)));
- if(n.y>.5&&n.y<.999)axis=normalize(vec2(-n.z,n.x));
- float u=dot(pos.xz,axis)*1.48;
- float width=max(.004,fwidth(u));
- float seam=abs(fract(u)-.5);
- float band=1.-smoothstep(.032-width*.5,.032+width*.5,seam);
- col*=1.-.33*(band-.064)*(1.-smoothstep(.12,.75,width));
- col+=.014*sin(u*1.43)*(1.-smoothstep(.25,2.,width));
- col+=.022*sin(pos.x*.31+pos.z*.61)*sin(pos.z*.37);
+ // The covering seen in the aerial photograph of this building.
+ float code=floor(variant),r=fract(variant)/.98,kin=floor(code/${shades}.);
+ col=(kin<.5?${tint(0)}:kin<1.5?${tint(1)}:kin<2.5?${tint(2)}:${tint(3)})*(.105+.030*(code-kin*${shades}.));
+ vec2 wide=fwidth(world.xz);
+ float foot=max(wide.x,wide.y);
+ float blot=.62*cloth(world.xz/9.,vec2(wide.x,0.)/9.,vec2(0.,wide.y)/9.)+.38*cloth(world.zx/3.1,vec2(wide.y,0.)/3.1,vec2(0.,wide.x)/3.1);
+ if(n.y>.5&&n.y<.999){
+   // Standing seams run down the slope and settle to their mean from afar.
+   vec2 axis=normalize(vec2(-n.z,n.x));
+   vec2 p=vec2(dot(world.xz,axis),dot(world.xz,vec2(-axis.y,axis.x)));
+   float u=p.x*1.64,width=max(.004,fwidth(u)),seam=abs(fract(u)-.5);
+   float band=1.-smoothstep(.03-width*.5,.03+width*.5,seam);
+   col*=1.-.24*(band-.06)*(1.-smoothstep(.12,.6,width));
+   if(width<2.)col*=1.+.14*(1.-smoothstep(.8,2.,width))*cloth(p*vec2(1.9,.055)+r*97.,vec2(foot*1.9,0.),vec2(0.,foot*.055));
+ }
+ col*=1.+.24*blot;
  if(daylight){
  vec3 skyFill=vec3(.64,.72,.83);
  vec3 direct=vec3(1.04,.897,.746)*sunlight;
@@ -574,7 +577,7 @@ async function firstBlocks(){
       vec3 c;
       if(daylight){
         vec3 wall=mix(vec3(.65,.55,.44),vec3(.85,.82,.75),paint);
-        c=mix(wall,vec3(.25,.30,.34)+.11*paint,roof);
+        c=mix(wall,vec3(.21,.215,.225)+.15*paint,roof);
         c*=.64+.57*max(0.,dot(n,sunVector));
         #ifdef SNOW
         c=mix(c,snowTone(c,dot(n,sunVector)),roof*.9*snowCover);

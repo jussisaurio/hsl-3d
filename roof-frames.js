@@ -175,7 +175,7 @@ function frame(plane, v, indices, runs) {
 // Colours a covering may take when no photograph shows the roof: charcoal
 // steel and felt, the middle of what the aerial photographs of Helsinki hold.
 const unseen = [[0.215, 0.222, 0.235], [0.26, 0.267, 0.28], [0.30, 0.305, 0.315]];
-const patina = [0.33, 0.445, 0.40];
+const patina = [0.31, 0.42, 0.395], pale = [0.355, 0.465, 0.445];
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 
 // Mean of the photographed covering, without the darkest shadows and
@@ -313,7 +313,7 @@ export function dressRoofs(planes, mesh, image) {
       lead.edges.some((e) => e.type === edges.wall), enclosed(lead));
     const tint = 0.93 + 0.14 * (seed * 13.7 % 1);
     house.color = (house.kind === kinds.glass ? [0.30, 0.34, 0.35] :
-      house.listed && tone !== "copper" ? patina :
+      house.listed ? pale :
       tone ? paintOf(from.sum.map((c) => c / from.seen), tone) : unseen[seed * 7.13 % 1 * 3 | 0]).map((c) => c * tint);
   }
   for (const plane of planes) {

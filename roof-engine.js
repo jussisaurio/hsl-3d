@@ -2,6 +2,12 @@ import { edges, kinds, roofRow, roofTexels } from "./roof-kinds.js";
 
 const is = (kind) => `abs(kind-${kinds[kind]}.)<.5`;
 const edge = (name) => `e.x<${edges[name]}500.`;
+// Smooth noise around zero with one lattice point per metre of p.
+export const clothGLSL = `float cloth(vec2 p,vec2 gx,vec2 gy){
+ vec2 i=floor(p),f=p-i;
+ return textureGrad(grain,(i+f*f*(3.-2.*f)+.5)/256.,gx/256.,gy/256.).r-.5;
+}
+`;
 // The covering of one measured roof plane, laid out in metres along the
 // eaves and down the slope. Seams and laps are thin ribs with an analytic
 // shadow, filtered over the pixel, so they settle to their mean tone from
@@ -13,12 +19,7 @@ float roofHash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);
  return fract((q.x+q.y)*q.z);
 }
-// Smooth noise around zero with one lattice point per metre of p.
-float cloth(vec2 p,vec2 gx,vec2 gy){
- vec2 i=floor(p),f=p-i;
- return textureGrad(grain,(i+f*f*(3.-2.*f)+.5)/256.,gx/256.,gy/256.).r-.5;
-}
-// Share of a pixel at x, w wide, between a and b.
+${clothGLSL}// Share of a pixel at x, w wide, between a and b.
 float within(float x,float a,float b,float w){return clamp((min(x+.5*w,b)-max(x-.5*w,a))/w,0.,1.);}
 vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  int row=int(id+.5)*${roofTexels};
@@ -99,7 +100,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      float bare=smoothstep(.02,.42,.9*tails+.35*blot+.30*down-.10);
      albedo*=1.+.30*blot+.22*tails+.09*fresh;
      albedo=mix(albedo,albedo*vec3(1.13,1.10,1.12)+.02,smoothstep(.05,.35,-tails-.3*blot));
-     albedo=mix(albedo,vec3(.205,.195,.16),.52*bare);
+     albedo=mix(albedo,vec3(.14,.18,.175),.46*bare);
      gloss=.08;
    }else{
      // Paint fades unevenly and dust gathers in the runs.
@@ -132,7 +133,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      float path=within(p.y-b.y*.5,-.5,.5,px.y);
      vec2 slab=fract(p*2.);
      float joint=max(within(slab.x*.5,0.,.02,px.x),within(slab.y*.5,0.,.02,px.y));
-     albedo=mix(albedo,vec3(.60,.59,.57)*(1.+.12*(roofHash(floor(p*2.))-.5)-.35*joint*(1.-smoothstep(.1,.3,foot))),path);
+     albedo=mix(albedo,(c.rgb*.6+.17)*(1.+.12*(roofHash(floor(p*2.))-.5)-.35*joint*(1.-smoothstep(.1,.3,foot))),path);
    }
  }else if(${is("sedum")}){
    // Stonecrop turns red in dry spots and yellow where it flowers.
@@ -159,11 +160,11 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    vec3 frame=vec3(.62,.64,.65)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*s.z*exposure:vec3(.17,.23,.37));
    return mix(pane,frame,bar);
  }else{
-   // Bitumen felt in rolls a metre wide, with repairs. Water stands in
-   // shallow hollows and leaves a pale rim of silt around a dark bed.
+   // Bitumen felt in rolls a metre wide, with repairs. Water stands
+   // in shallow hollows and leaves a dark, smoother bed.
    float roll=floor(p.y),end=fract(p.x/9.4+roofHash(vec2(roll,seed*61.)))*9.4;
    float near=1.-smoothstep(.08,.3,foot);
-   albedo*=1.+.22*blot+.09*(roofHash(vec2(roll,seed*37.))-.5)*near+.9*grit;
+   albedo*=1.+.17*blot+.09*(roofHash(vec2(roll,seed*37.))-.5)*near+.9*grit;
    float lap=max(within(fract(p.y),0.,.025,px.y),within(end,0.,.025,px.x));
    albedo*=1.-.30*near*lap;
    vec2 q=p/vec2(13.7,9.1)+seed*7.,at=fract(q)*vec2(13.7,9.1);
@@ -173,7 +174,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      albedo*=1.+(fract(mended*13.)>.6?.13:-.13)*within(at.x,2.,2.+size.x,px.x)*within(at.y,1.5,1.5+size.y,px.y);
    }
    float pond=smoothstep(.08,.24,blot);
-   albedo*=1.-.16*pond+.10*smoothstep(.0,.09,blot)*(1.-pond);
+   albedo*=1.-.09*pond;
    gloss=.05+.20*pond;power=14.;
  }
  // Folded metal along the edges.
