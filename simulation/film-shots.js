@@ -315,17 +315,20 @@ export const glide = {
     let best;
     for (const facing of sides) for (const away of [30, 44]) for (const height of [7.6, 11, 17]) {
       const gap = half + away;
-      let free = 6, open = 0, n = 0;
+      let free = 6, open = 0, n = 0, hidden = 0;
       if (bend(line, m, at - (facing > 0 ? gap : 0), at + span + (facing < 0 ? gap : 0)) > 0.5) continue;
       for (let s = at; s <= at + span + 10; s += 10) {
         const p = pointAt(line, m, s), q = pointAt(line, m, s - facing * gap), eye = { x: q.x, y: world.ground(q.x, q.z) + height, z: q.z };
         free = Math.min(free, freedom(world, trees, eye, 6));
         if (free < 3.9) break;
-        open += sight(world, trees, eye, p.x, world.ground(p.x, p.z) + 2.5, p.z, 4);
+        const seen = sight(world, trees, eye, p.x, world.ground(p.x, p.z) + 2.5, p.z, 4);
+        open += seen;
         n++;
+        // Behind a crown for a moment is depth, for longer it is a fault.
+        if (seen < 0.5 && (s === at || ++hidden > 2)) break;
       }
       yield;
-      if (free < 3.9 || open / n < 0.7) continue;
+      if (free < 3.9 || n < span / 10 + 2 || open / n < 0.7) continue;
       const score = open / n + (facing < 0 ? 0.15 : 0) + random() * 0.4 - height * 0.012;
       if (!(score <= best?.score)) best = { score, gap, height, facing };
     }
