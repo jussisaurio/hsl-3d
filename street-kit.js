@@ -4,7 +4,7 @@ import { kit, openKit } from "./domain/street-kit.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { workerJob } from "./infrastructure/worker-job.js";
-import { growthAt, lookOf, modelKey, surface } from "./presentation/street-kit-models.js";
+import { growthAt, lookOf, modelKey, standsOut, surface } from "./presentation/street-kit-models.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
 import { boardUniforms, guideContext } from "./boards.js";
 import { uploadSlot } from "./uploads.js";
@@ -13,6 +13,7 @@ import { compactDevice } from "./device.js";
 import { publishPavement } from "./simulation/pavement.js";
 import { heightAt } from "./terrain.js";
 import { daylight, season } from "./lighting.js";
+import { snowCover } from "./snow.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -296,7 +297,7 @@ export async function streetKit(scene, resident, simple, link) {
 
   // A phone keeps the same street with a shorter reach.
   const reach = compactDevice() ? 0.62 : 1;
-  let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0;
+  let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0, snowy = false;
   // Live minutes for the departure display closest to the eye.
   const here = { x: 0, z: 0 };
   let eye = null, looked = 0, boards;
@@ -308,7 +309,7 @@ export async function streetKit(scene, resident, simple, link) {
       if (x < ox - tallRange || z < oz - tallRange || x > ox + tileSize + tallRange || z > oz + tileSize + tallRange || !resident(key)) continue;
       for (const piece of pieces.get(key)) {
         const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
-        if (d > spans[piece.kind][1] * reach) continue;
+        if (d > spans[piece.kind][1] * reach || !standsOut(piece.kind, growth, snowy)) continue;
         piece.y ??= heightAt(piece.x + ox, piece.z + oz) + (piece.raise ?? 0);
         near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
       }
@@ -349,10 +350,12 @@ export async function streetKit(scene, resident, simple, link) {
       looked = performance.now();
       if (eye) boards ??= import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
         .catch((error) => console.warn("Live displays unavailable", error));
-      const grown = growthAt(season.value);
-      if (visible && (seen !== revision || growth !== grown || Math.hypot(x - lastX, z - lastZ) > step)) {
-        const fresh = seen !== revision || growth !== grown || !mesh.visible;
+      const grown = growthAt(season.value), white = snowCover.value >= 0.1;
+      const turned = growth !== grown || snowy !== white;
+      if (visible && (seen !== revision || turned || Math.hypot(x - lastX, z - lastZ) > step)) {
+        const fresh = seen !== revision || turned || !mesh.visible;
         growth = grown;
+        snowy = white;
         lastX = x;
         lastZ = z;
         seen = revision;

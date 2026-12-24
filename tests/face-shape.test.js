@@ -7,6 +7,9 @@ import { headParts } from "../domain/head-parts.js";
 import { ahead, normalAt, reliefMap } from "../domain/face-shape.js";
 import { faceRelief, walkerSurface } from "../pedestrian-shader.js";
 import { riderDeclare, riderSurface } from "../rider-finish.js";
+import { bicycle, scooter } from "../cycle-model.js";
+import { seatRider } from "../street-cycles.js";
+import { props } from "../domain/street-life.js";
 
 test("the baked relief belongs to the present shape", () => {
   execFileSync(process.execPath, ["bake-face.js"]);
@@ -54,4 +57,30 @@ test("a cabin takes no texture for the shape of a face", () => {
   // In snow its program already fills the sixteen that every browser grants.
   const names = [...(riderDeclare + riderSurface).matchAll(/uniform (?:\w+ )?sampler2D (\w+)/g)].map((m) => m[1]);
   assert.deepEqual(names.sort(), ["fabricSheet", "faceSheet"]);
+});
+
+test("whoever rides a bicycle or a scooter wears the head of the street", () => {
+  // The cycles bring no body of their own: nothing reaches a chin.
+  for (const g of [bicycle(true), bicycle(false), scooter()]) {
+    g.computeBoundingBox();
+    assert(g.boundingBox.max.y < 1.3, "up to " + g.boundingBox.max.y);
+  }
+  for (const kick of [false, true]) {
+    const p = seatRider({ px: 0, pz: 0, dx: 0, dz: 1, lean: 0, steer: 0, alpha: 1, look: 0.4, pace: 5, phase: 0, scooter: kick, matrix: null, body: null });
+    assert.equal(p.prop, kick ? props.scooter : props.bicycle);
+    assert(p.skin >= 0 && p.skin < 1, "A face from the cast");
+  }
+});
+
+test("a near hand has four fingers and a thumb, a far one a mitten", () => {
+  const digits = (close) => {
+    const { joint } = person(close).attributes, seen = new Set();
+    for (let i = 0; i < joint.count; i++) if (joint.getX(i) === 9) {
+      const digit = Math.round((Math.abs(joint.getY(i)) - 1) * 10);
+      if (digit > 0) seen.add(Math.sign(joint.getY(i)) * digit);
+    }
+    return seen.size;
+  };
+  assert.equal(digits(true), 10);
+  assert(digits(false) < 3);
 });

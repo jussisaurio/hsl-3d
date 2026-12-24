@@ -32,11 +32,11 @@ try {
       )
         errors.push(m.text().slice(0, 1000));
       if (
-        /Using a cloudless sky|Using plain ferry benches/.test(m.text())
+        /Using plain ferry benches/.test(m.text())
       )
         warnings.push(m.text());
     });
-    const files = /\/(sky-\d+.webp|ferry-wood.jpg)$/;
+    const files = /\/ferry-wood.jpg$/;
     if (fallback) await page.route(files, (r) => r.abort());
     page.on("response", (r) => {
       if (files.test(r.url()) && r.ok()) assets.push(new URL(r.url()).pathname);
@@ -50,9 +50,9 @@ try {
       assets.sort(),
       fallback
         ? []
-        : ["/ferry-wood.jpg", mobile ? "/sky-2048.webp" : "/sky-4096.webp"],
+        : ["/ferry-wood.jpg"],
     );
-    assert.equal(warnings.length, fallback ? 2 : 0);
+    assert.equal(warnings.length, fallback ? 1 : 0);
     assert.equal(await page.locator("#status").textContent(), "Replay");
     for (const light of ["day", "night"]) {
       if (!functional) {

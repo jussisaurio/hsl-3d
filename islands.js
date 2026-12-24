@@ -81,7 +81,7 @@ const material = new T.ShaderMaterial({
       float gloss=.16;
       Wet wet=Wet(0.,0.,vec2(0.));
       if(roadFilm>0.)wet=damp(c,eye,grain,bump+slope*.5,gloss,graininess,-.12,.85);
-      if(coachCount>0)c=roadResponse(c,eye,bump,gloss,exposure);
+      if(coachCount>0)c=roadResponse(c,eye,bump,gloss);
       gl_FragColor=vec4(airlight(eye,c),1.);
       if(roadFilm>0.)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eye,wet);
     }`,

@@ -89,7 +89,7 @@ export function aimAir(view) {
   const low = Math.max(0, 1 - y / 260);
   own.thick.value.set(
     sunny * (0.0012 + 0.00345 * veil + 1.2 * fog) * (0.35 + 0.65 * Math.max(0, 1 - y / 900)),
-    lamps * low * (0.018 + 12 * fog + 0.012 * snowCover.value), 150, 0);
+    lamps * low * (0.018 + 12 * fog + 0.008 * snowCover.value), 150, 0);
   own.toWorld.value.setFromMatrix4(view.matrixWorld);
   own.eyeAt.value.setFromMatrixPosition(view.matrixWorld);
   const [r, g, b] = sky.sunLight.value;

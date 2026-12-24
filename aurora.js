@@ -1,5 +1,5 @@
 import * as T from "three";
-import { sky } from "./lighting.js";
+import { cloudMapGLSL } from "./cloud-sky.js";
 import { skyUniforms, waveTime } from "./sky-uniforms.js";
 
 // Northern lights for the simulated clear winter night. Three folded
@@ -27,6 +27,7 @@ const fragmentShader = `
 uniform float waveTime,strength;
 varying vec3 at;
 varying vec3 ray;
+${cloudMapGLSL}
 float hash(float n){return fract(sin(n*91.17)*43758.5453);}
 float ripple(float x){float i=floor(x),f=x-i;return mix(hash(i),hash(i+1.),f*f*(3.-2.*f));}
 void main(){
@@ -43,7 +44,8 @@ void main(){
  float ends=1.-smoothstep(.55,1.,abs(at.x));
  vec3 color=mix(vec3(.10,.86,.46),vec3(.20,.62,.55),smoothstep(.10,.34,y));
  color=mix(color,vec3(.56,.30,.86),smoothstep(.22,.62,y));
- float clear=smoothstep(.02,.14,ray.y);
+ vec3 way=normalize(ray);
+ float clear=smoothstep(.02,.14,ray.y)*(1.-cloudsAt(way,0.).a);
  float dim=1.-.27*at.z;
  gl_FragColor=vec4(color*rays*bands*fall*ends*clear*dim*strength,0.);
 }`;
@@ -61,7 +63,7 @@ export function aurora(scene) {
   geometry.setIndex(index);
   const strength = { value: 0 };
   const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
-    uniforms: { waveTime, strength }, vertexShader, fragmentShader,
+    uniforms: { waveTime, strength, ...skyUniforms }, vertexShader, fragmentShader,
     transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
     // Adds light and leaves alpha alone, so the harbour's mirror image
     // keeps its own sky behind the reflected glow.
@@ -76,18 +78,8 @@ export function aurora(scene) {
   // The reflection camera draws layer 1.
   mesh.layers.enable(1);
   scene.add(mesh);
-  // The photographed dome always holds some cloud. A plain blue texel in its
-  // place gives the sky, the stars and the sea the same clear night.
-  const clear = new T.DataTexture(new Uint8Array([40, 90, 230, 255]), 1, 1);
-  clear.needsUpdate = true;
-  const { cloudDome } = skyUniforms;
-  let photo;
   return (value) => {
     strength.value = value;
     mesh.visible = value > 0.01;
-    // By day the photograph has a share in the picture.
-    const night = sky.skyParams.value[0] === 0;
-    if (night && cloudDome.value !== clear) { photo = cloudDome.value; cloudDome.value = clear; }
-    else if (!night && cloudDome.value === clear) cloudDome.value = photo;
   };
 }

@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { readSheet } from "../survey-sheet.js";
 import { wallFrames } from "../wall-frames.js";
-import { dressRoofs, segmentRoofs, roofFrames } from "../roof-frames.js";
-import { edges, kinds, kitTexels, parts, roofTexels } from "../roof-kinds.js";
+import { dressRoofs, nearEdges, segmentRoofs, roofFrames } from "../roof-frames.js";
+import { edges, kinds, kitTexels, parts, roofCells, roofNear, roofTexels } from "../roof-kinds.js";
 
 // A 20 by 10 m house, 6 m to the eaves and 9 m to the ridge, with a flat
 // roofed annexe against one gable.
@@ -67,6 +67,29 @@ test("records name every roof vertex and keep their edges inside the table", () 
     const kind = Math.floor(roofs[at + 7]);
     assert(Object.values(kinds).includes(kind));
   }
+});
+
+test("every cell of a roof knows the edges beside it, and no more than the shader can take", async () => {
+  const sheet = readSheet(Uint8Array.from(await readFile("public/city/9327-4742-0.bin")).buffer, "9327-4742", "9327-4742-0");
+  const { planes } = segmentRoofs({ ...sheet, ...wallFrames(sheet, image(120, 118, 112)) });
+  let looked = 0;
+  for (const plane of planes) {
+    const across = roofCells(plane.width), down = roofCells(plane.length), cells = nearEdges(plane);
+    assert.equal(cells.length, across * down > 1 || plane.edges.length > roofNear ? across * down : 0);
+    for (const [k, bits] of cells.entries()) {
+      const known = plane.edges.filter((_, i) => Math.floor(bits / 2 ** i) % 2);
+      assert(bits < 2 ** 24 && known.length <= roofNear);
+      if (known.length === roofNear) continue;
+      // An edge that ends or passes inside the cell is always among them.
+      for (const edge of plane.edges) for (const share of [0, 0.25, 0.5, 0.75, 1]) {
+        const x = edge.p[0] + (edge.q[0] - edge.p[0]) * share, y = edge.p[1] + (edge.q[1] - edge.p[1]) * share;
+        if (Math.floor(x / plane.width * across) !== k % across || Math.floor(y / plane.length * down) !== Math.floor(k / across)) continue;
+        looked++;
+        assert(known.includes(edge));
+      }
+    }
+  }
+  assert(looked > 1000);
 });
 
 test("survey sheets keep roofs, equipment and record numbers consistent", async () => {

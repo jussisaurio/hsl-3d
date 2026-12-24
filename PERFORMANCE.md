@@ -3066,3 +3066,23 @@ had p95 times of 7.547 and 7.200 ms respectively. The 0.10 and 0.30
 cutoffs retained 5 and 40 pairs. The counters cover the whole host and
 the unmatched windows dominate. This comparison alone cannot isolate
 a cause or estimate the false rejection rate of release checks.
+
+## Clouds with volume
+
+The sky is not marched where it is seen. A map of 3456 by 768 texels (1728
+by 384 on compact devices) is marched in 244 pieces of one frame each, 68 on
+compact devices. The lowest 15 degrees, where everybody looks, get two rows of
+their own. The sky reads a map with four lookups, which hides its texels, and
+two maps while they blend. Mirrors read it once. More pieces go into a frame
+only in three cases: four until the first sky stands and when the weather or
+the light has changed visibly, seven after a jump of the clock.
+
+The two maps with their mipmaps take 28 MB and the noise 0.6 MB. The
+photograph they replace took about 22 MB at 4096 by 1024, and 287 KB of
+downloads are gone. The noise is made in a worker.
+
+Two things cost picture quality before they were understood. A march that
+starts at a random depth lights another depth in every texel, which looks like
+sand, so the skin of a cloud is found by bisection first. And a material with
+sixteen textures fails to link only in its snow variant, so run
+`node tools/link-check.js` after adding a texture to the shared light.

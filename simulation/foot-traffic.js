@@ -6,7 +6,7 @@ import { kauppatori } from "../domain/kauppatori.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { locate, steer } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
-import { youngFaces } from "../domain/portrait-sheet.js";
+import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
 import { clearMarketStalls } from "./market.js";
 import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 
@@ -86,6 +86,7 @@ export function prepareWalkers(entry, lanes) {
         }),
       );
     }
+    for (let j = first; j < people.length; j++) people[j].speed *= paceOfAge(people[j].skin);
     if (!market) {
       befriend(first, length, density, seed);
       bring(first, seed, streetLife((originX + u - x + originX) / 2, (originZ + v - z + originZ) / 2));

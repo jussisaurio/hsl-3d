@@ -16,6 +16,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { showLight, showMoment } from "./crowd-hours.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -444,7 +445,7 @@ function groundMaterial(key, market, tex, sun) {
  bool rained=roadFilm>0.&&water<.01;
  if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
- if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss);
  #endif
  #ifndef AERIAL_ATLAS
  c=mix(lampSpill(c),c,water);
@@ -1151,6 +1152,7 @@ function relight() {
 export function setDaylight(day, ms) {
   setFixedLight(day, ms);
   followRooms(Date.now(), day ? 13 : 19);
+  showLight(day);
   relight();
 }
 export function crossCity(day) {
@@ -1165,6 +1167,7 @@ export function crossCity(day) {
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
   followRooms(ms);
+  showMoment(ms);
   if (changed) relight();
   return changed;
 }

@@ -202,6 +202,10 @@ const updateStars = onDemand(async () => {
   return linked(installStars);
 },
   { needed: (share) => share > 0, ready: () => wake() });
+// Clouds come once the first picture stands, and fade in.
+const updateClouds = onDemand(async () => (await import("./clouds.js")).createClouds(renderer), {
+  needed: () => shaders.ready && !regional, ready: () => wake(),
+});
 let weatherTool, activeWeather;
 const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
@@ -1310,6 +1314,7 @@ function frame(now, elapsed, targetRate, rate) {
     drawCrowd(crowd, {
       fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
       eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible: (row) => stops?.benchVisible(row), date: skyClock.time,
+      riders: traffic.riders(camera.position),
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });
     traffic.draw(cars, street, camera.position, roadView, mirrorView);
@@ -1325,6 +1330,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  updateClouds(now, camera.position);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";

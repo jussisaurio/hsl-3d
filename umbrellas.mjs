@@ -83,7 +83,7 @@ export function umbrellas(compact, roofAt) {
     mesh.count = 0;
     mesh.visible = false;
   }
-  function carry(p, base, c, s, eye, near = mapLens.near) {
+  function carry(p, base, { c, s, lift }, eye, near = mapLens.near) {
     const distance = Math.sqrt(
       (p.px - eye.x) ** 2 +
         (p.pz - eye.z) ** 2 +
@@ -91,7 +91,7 @@ export function umbrellas(compact, roofAt) {
     );
     if (
       distance > 105 ||
-      p.locked ||
+      (p.locked && !p.watch) ||
       p.seated ||
       p.riding ||
       p.seller ||
@@ -129,7 +129,7 @@ export function umbrellas(compact, roofAt) {
       0,
       p.size * open,
       0,
-      base + (grip[2] + p.lift - 0.018) * p.size,
+      base + (grip[2] + lift - 0.018) * p.size,
       -s * open,
       0,
       c * open,
