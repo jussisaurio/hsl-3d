@@ -114,12 +114,6 @@ try {
   await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.route("**/replay.json", (r) => r.fulfill({ json: rows }));
   const direct = ferry && !berth;
-  const skies = [];
-  if (ferry)
-    page.on("response", (response) => {
-      const file = new URL(response.url()).pathname;
-      if (file.startsWith("/sky-") && response.ok()) skies.push(file);
-    });
   await page.goto(
     server.resolvedUrls.local[0] +
       (direct
@@ -130,8 +124,6 @@ try {
   );
   if (!direct) await page.click("#home");
   await page.waitForTimeout(3300);
-  if (ferry)
-    assert.deepEqual(skies, [compact ? "/sky-2048.webp" : "/sky-4096.webp"]);
   for (const mode of ferry ? ["ferry"] : trains ? ["train"] : ["tram", "bus"]) {
     if (!direct) {
       await page.click("#search");
