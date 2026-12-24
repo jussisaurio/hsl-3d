@@ -4,11 +4,11 @@ import { passageCeiling } from "./passage.js";
 
 // Intersect the pointer ray with the ground for a unit camera distance.
 // Near the horizon fall back to a bounded offset to avoid large camera jumps.
-export function groundOffset(px, py, w, h, yaw, el, fov) {
+export function groundOffset(px, py, w, h, yaw, el, fov, near = 0.15) {
   const scale = metresPerPixel(1, h, fov);
   const u = (px - w / 2) * scale,
     v = (py - h / 2) * scale;
-  const depth = Math.max(0.15, Math.sin(el) + v * Math.cos(el));
+  const depth = Math.max(near, Math.sin(el) + v * Math.cos(el));
   const right = (u * Math.sin(el)) / depth,
     forward = v / depth;
   return [
@@ -20,7 +20,7 @@ export function groundOffset(px, py, w, h, yaw, el, fov) {
 // Use the same footprint for sweeping and final roof clearance. The map
 // stores roof heights in 2 m cells, so a fast drag must test intermediate
 // points as well as the destination.
-export function roofFloor(x, z, roof, eyeY, walkGround) {
+export function roofFloor(x, z, roof, eyeY, walkGround, reach = walkGround ? 1.5 : 2) {
   if (eyeY !== undefined) {
     const cap = passageCeiling(x, z);
     // A long downhill sweep must use local terrain at the arch, not
@@ -29,7 +29,6 @@ export function roofFloor(x, z, roof, eyeY, walkGround) {
       return -Infinity;
   }
   let floor = -Infinity;
-  const reach = walkGround ? 1.5 : 2;
   for (let a = -reach; a <= reach; a += reach)
     for (let b = -reach; b <= reach; b += reach) {
       const h = roof(x + a, z + b, !!walkGround && !a && !b);
@@ -70,8 +69,10 @@ export function slideEye(eye, endX, endZ, roof, entrance, occupied, walkGround) 
   return blocked ? { x, z } : null;
 }
 
-// Clear intervening roofs when tracking a vehicle. Ease the descent so
-// crossing a row of courtyards doesn't repeatedly drop the camera.
+// Clear intervening roofs when tracking a vehicle, and keep the eye outside
+// solid geometry in free orbit. A row of courtyards must not pump the camera,
+// so each correction eases out. The camera motion module eases it in as well,
+// and says where to look `ahead` and how short the arm to a vehicle may get.
 export function clearView(
   x,
   z,
@@ -84,89 +85,76 @@ export function clearView(
   seconds,
   ground = () => 0,
   shorten = false,
+  { ahead, wall, foresee, settle } = {},
 ) {
   if (distance > 600) return { angle: pitch, range: distance, lift: 0 };
   const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
-  let angle = pitch;
-  if (following) {
-    for (let d = 4; d < distance * Math.cos(pitch); d += 1.5) {
-      const a = x + dx * d,
-        b = z + dz * d;
+  const next = {};
+  settle ??= (name, target) => {
+    const fading = (previous[name] ?? 0) * Math.exp(-seconds * 4);
+    return fading > target + 0.001 ? fading : target;
+  };
+  const ease = (name, target) => (next[name] = settle(name, target, previous, seconds));
+  const pulled = (following && wall?.(x, z, dx, dz, distance, pitch, roof)) || 0;
+  let excess = 0;
+  function survey(from) {
+    for (let d = 4; d < distance * Math.cos(pitch) - pulled; d += 1.5) {
+      const a = from.x + dx * d,
+        b = from.z + dz * d;
+      const rise = ground(a, b), h = roof(a, b);
       // Only solid obstacles require the three-metre sightline buffer.
-      const rise = ground(a, b);
-      if (rise > 0)
-        angle = Math.max(
-          angle,
-          Math.min(Math.atan2(rise + 0.12, d), Math.acos(d / distance)),
-        );
-      const h = roof(a, b);
-      if (h)
-        angle = Math.max(
-          angle,
-          Math.min(Math.atan2(h + 3, d), Math.acos(d / distance)),
-        );
+      const top = Math.max(rise > 0 ? rise + 0.12 : 0, h ? h + 3 : 0);
+      if (top > 0)
+        excess = Math.max(excess, Math.min(Math.atan2(top, d), Math.acos(d / distance)) - pitch);
     }
   }
-  const decay = Math.exp(-seconds * 4);
-  if (following)
-    angle = Math.max(
-      angle,
-      (previous.orbit ?? previous.angle) * decay + pitch * (1 - decay),
-    );
-  // Keep the eye outside solid geometry even in free orbit. Lifting
-  // vertically keeps the ground point centered when directly over a roof.
+  if (following) {
+    survey({ x, z });
+    if (ahead) survey(ahead);
+  }
+  // The angle a hand asks for is followed at once, only the excess swings.
+  const angle = pitch + ease("excess", excess);
+  // Lifting vertically keeps the ground point centered when directly over a
+  // roof.
   const desired = distance * Math.cos(angle);
-  let offset = desired;
   const y = distance * Math.sin(angle);
-  let floor = clearance(offset);
   function clearance(reach) {
     const ex = x + dx * reach, ez = z + dz * reach;
-    return Math.max(0, roofFloor(ex, ez, roof), ground(ex, ez) + 1.4);
+    return Math.max(0, roofFloor(ex, ez, roof, undefined, undefined, wall ? 0.5 : 2), ground(ex, ez) + 1.4);
   }
+  let offset = desired - pulled;
+  let floor = clearance(offset);
   // On a cut or a late roof arrival there may be no clear previous eye
   // to slide from. Search a few metres towards the anchor, retaining the
   // whole safety footprint. Never pull the lens through the target.
-  if (shorten && !following) {
-    const step = 0.5;
+  if (shorten) {
     const limit = Math.max(mapLens.near * 2, desired - 6);
-    if (floor > Math.max(y, 1.4) + 1) {
-      for (let reach = desired - step; reach >= limit; reach -= step) {
-        const next = clearance(reach);
-        if (next > Math.max(y, 1.4) + 1) continue;
-        offset = reach;
-        floor = next;
-        break;
-      }
-    }
-    const easing = (previous.retraction ?? 0) * decay;
-    if (easing > 0.001 && easing > desired - offset) {
-      const reach = Math.max(limit, desired - easing);
-      if (reach < offset) {
-        const next = clearance(reach);
-        if (next <= Math.max(y, 1.4) + 1) {
-          offset = reach;
-          floor = next;
-        }
-      }
+    const most = Math.max(y, 1.4) + 1;
+    for (let reach = desired; floor > most && (reach -= 0.5) >= limit; ) {
+      const lower = clearance(reach);
+      if (lower <= most) (offset = reach), (floor = lower);
     }
   }
-  const lift = Math.max(0, floor - y, previous.lift * decay);
-  return {
-    orbit: angle,
-    angle: Math.atan2(y + lift, offset),
-    range: Math.hypot(y + lift, offset),
-    lift,
-    retraction: desired - offset,
-  };
+  // A zoom over roofs meets the next, higher one fast.
+  const rise = !following && foresee ? foresee(clearance, offset, y, distance) : 0;
+  const lift = ease("lift", Math.max(rise, floor - y));
+  offset = Math.max(1, desired - ease("retraction", desired - offset));
+  // The swing stays within the margin above a roof. Never enter the roof.
+  const ex = x + dx * offset, ez = z + dz * offset;
+  const height = Math.max(y + lift, (roof(ex, ez) || 0) + 0.6, ground(ex, ez) + Math.min(1.4, y));
+  next.angle = Math.atan2(height, offset);
+  next.range = Math.hypot(height, offset);
+  next.lift = height - y;
+  return next;
 }
 
 // Prefer an unobstructed view down the roadway. Penalising changes from
 // the previous angle keeps the shoulder stable on avenues with two rows.
-export function chaseBearing(heading, current, range, obstacles, obstructed) {
-  const candidates = obstructed
+export function chaseBearing(heading, current, range, obstacles, obstructed, offsets) {
+  const candidates = offsets ?? (obstructed
     ? [0.095, -0.08, 0.24, -0.24, 0.47, -0.43, 0.68, -0.65]
-    : [0.095, -0.095, 0, 0.048, -0.048, 0.15, -0.15];
+    : [0.095, -0.095, 0, 0.048, -0.048, 0.15, -0.15]);
   let best = Infinity,
     chosen = heading;
   for (const offset of candidates) {
@@ -174,7 +162,7 @@ export function chaseBearing(heading, current, range, obstacles, obstructed) {
       s = Math.sin(angle),
       c = Math.cos(angle);
     const change = 1 - Math.cos(angle - current);
-    let cost = change * 4 + Math.abs(offset - 0.095) * 0.39;
+    let cost = change * 4 + Math.abs(offset - candidates[0]) * 0.39;
     if (obstructed) {
       for (let t = 4; t <= range + 1.5; t += 1.5) {
         if (obstructed(s * t, c * t)) {

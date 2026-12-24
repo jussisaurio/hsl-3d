@@ -1,7 +1,6 @@
 import { groundOffset, orbitPitch } from "../domain/camera.js";
 import {
   mapPitch,
-  metresPerPixel,
   overheadPitch,
   regionalTiltStart,
 } from "../domain/projection.js";
@@ -25,6 +24,7 @@ export function createCameraInput({
   gestureWork,
   zoomWork,
   now,
+  motion = () => undefined,
 }) {
   const targets = {
     walk,
@@ -72,26 +72,38 @@ export function createCameraInput({
     else if (session.steering) turn(left, -up);
     else rotateMap(left, -up);
   }
+  // Commands without a hand on the map: they arrive in one smooth motion
+  // once its module is here, and at once before that.
+  const nudge = (left, up) => (motion()?.turn ?? turnView)(left, up);
+  const glide = (...scale) => (motion()?.zoom ?? zoom)(...scale);
   function centre() {
-    if (session.chasing) ride.centre();
-    else turnView(-orbit.yaw, 0);
+    if (!session.chasing) nudge(-orbit.yaw, 0);
+    else (motion() ?? ride).centre();
   }
-  function pan(dx, dy) {
+  function slide(dx, dz) {
     lastPan = now();
-    if (dx * dx + dy * dy > 16) gestureWork(lastPan);
-    const scale = metresPerPixel(orbit.distance, viewport.height, viewport.fov);
-    const pitch = mapPitch(orbit.elevation, orbit.distance);
-    moveGround(dx * scale, (dy / Math.max(0.22, Math.sin(pitch))) * scale);
+    if (dx * dx + dz * dz > (0.004 * orbit.distance) ** 2) gestureWork(lastPan);
+    const c = Math.cos(orbit.yaw), s = Math.sin(orbit.yaw);
+    moveGround(dx * c - dz * s, dx * s + dz * c);
   }
-  function offset(px, py, distance) {
+  // The street under the pointer stays under it. A flat view reaches too far
+  // for that, so there and towards the horizon the ground moves less.
+  const flattest = 0.222;
+  function drag(fromX, fromY, toX, toY) {
+    const tilt = Math.max(flattest, mapPitch(orbit.elevation, orbit.distance));
+    const a = offset(fromX, fromY, 0, tilt, flattest), b = offset(toX, toY, 0, tilt, flattest);
+    slide((a[0] - b[0]) * orbit.distance, (a[1] - b[1]) * orbit.distance);
+  }
+  function offset(px, py, distance, tilt = mapPitch(orbit.elevation, distance), near) {
     return groundOffset(
       px - viewport.left + viewport.shiftX,
       py - viewport.top + viewport.shiftY,
       viewport.width,
       viewport.height,
       orbit.yaw,
-      mapPitch(orbit.elevation, distance),
+      tilt,
       viewport.fov,
+      near,
     );
   }
   function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
@@ -126,9 +138,13 @@ export function createCameraInput({
   return {
     targets,
     turnView,
+    nudge,
     centre,
     zoom,
-    gestures: { pinch, pan, zoom, look, turn, orbit: rotateMap },
+    glide,
+    slide,
+    offset,
+    gestures: { pinch, drag, zoom: glide, look, turn, orbit: rotateMap },
     // Multiple contacts can expand and contract within one rendered frame.
     // A small net scale change acts like a pan below the regional tilt.
     panning(time, travelling) {
