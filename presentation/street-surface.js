@@ -4,6 +4,8 @@ import * as T from "three";
 import { stationTile, tileSize as size } from "../domain/grid.js";
 import {
   strip,
+  dashes,
+  lap,
   typeUnit,
   metresToMm,
   tracks,
@@ -11,7 +13,7 @@ import {
 } from "../domain/street-strips.js";
 import { clipSurvey } from "../survey-view.js";
 import { spanDeclarations, spanWater } from "../island-spans.js";
-import { pavingGLSL, layerGLSL, metresGLSL, wetLampGLSL, dryLampGLSL } from "../paving.js";
+import { pavingGLSL, layerGLSL, metresGLSL, dryLampGLSL } from "../paving.js";
 import { coachGLSL } from "../road-light.js";
 import { groundToneGLSL } from "./ground-tone.js";
 import { cover, tones } from "../domain/paving-layers.js";
@@ -25,6 +27,8 @@ const streetVertex = tileVertex({
     halfWidth=(lane.z-kind*${typeUnit}.)/${metresToMm}.;`,
 });
 
+const lapGLSL = lap.toFixed(1), dashGLSL = dashes.toFixed(1);
+const stoneBed = "vec3(.470,.455,.430)";
 const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 
 export function mountStreetSurface(entry, data, common) {
@@ -61,7 +65,6 @@ export function mountStreetSurface(entry, data, common) {
  uniform sampler2D grain;
  ${spanDeclarations}
  ${pavingGLSL}
- ${wetLampGLSL}
  ${dryLampGLSL}
  ${coachGLSL}
  ${groundToneGLSL}
@@ -104,6 +107,7 @@ export function mountStreetSurface(entry, data, common) {
  bool tactile=kind==${strip.tactile}.;
  bool pavement=kind==${strip.pavement}.;
  bool mapped=kind==${strip.kerb}.;
+ bool garden=kind==${strip.garden}.;
  bool exposed=kind==${strip.exposedTram}.;
  bool tram=kind==${strip.tram}.||exposed;
  bool terminal=kind==${strip.terminal}.;
@@ -115,9 +119,9 @@ export function mountStreetSurface(entry, data, common) {
  if(!daylight&&(road||mouth||marking||mapped))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));
  // What the strip comes to once its details are smaller than a pixel. The
  // terrain draws the same colours, so the strips can end unnoticed.
- vec3 plain=tactile||pavement?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
+ vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
  // Under the lamps a carriageway is as bright as the night map says.
- plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway?groundNight(light,plain):light;
+ plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway||garden?groundNight(light,plain):light;
  if(!daylight&&(pavement||tactile||exposed))light=groundNight(light,vec3(.55));
  float x=abs(st.x),edge=halfWidth-x;
  float lum=dot(light,vec3(.3,.59,.11));
@@ -131,6 +135,7 @@ export function mountStreetSurface(entry, data, common) {
  float grit=wear;
  float micro=1.-smoothstep(60.,150.,dist);
  sunCoarse=foot>sunParams.y;
+ sunTrees=0.;
  float shade=daylight&&sunParams.z<1.?clamp((texture2D(dayMap,lightUV).a-.4)/.6,0.,1.):1.;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,vec3(0.,1.,0.),shade):0.;
  float settle=max(smoothstep(.12,.5,foot),smoothstep(300.,460.,dist));
@@ -148,7 +153,7 @@ export function mountStreetSurface(entry, data, common) {
  vec3 c;
  // Asphalt stays fixed in the world across joins and tile boundaries.
  vec3 mineral=vec3(0.);
- if(!pavement&&!railway)
+ if(!pavement&&!railway&&!garden)
    mineral=detail(${layerGLSL("asphalt")},${metresGLSL("asphalt")},.05,pos.xz,mapDx,mapDy,reach);
  vec3 tar=daylight?${tone(cover.yard)}*vec3(.89,.904,.914)*(.42+1.12*lum):(vec3(.079,.092,.112)+light*vec3(.40,.36,.30))*.82;
  tar*=1.+.22*patches+.10*wear+1.55*mineral.x+(daylight?.8*raking*dot(mineral.yz,sunVector.xz):0.);
@@ -205,6 +210,18 @@ export function mountStreetSurface(entry, data, common) {
    float fade=1.-smoothstep(360.,470.,dist);
    tar=mix(tar,plain,settle);
    c=mix(tar,binder*bead*(1.+.35*mineral.x),coverage*fade*(1.-lost));
+ }else if(garden){
+   // Crushed stone along a wall, or the same slabs as on a pavement, in the
+   // frame of the ground, held in by a strip of granite.
+   bool bed=halfWidth<.6;
+   const mat2 turn=mat2(.99854,.05397,-.05397,.99854);
+   vec2 q=turn*pos.xz;
+   vec3 m=detail(bed?${layerGLSL("gravel")}:${layerGLSL("slabs")},bed?1.9:2.4,bed?.10:.5,bed?q:bond(q/.6)*.6,turn*mapDx,turn*mapDy,reach);
+   c=plain*(1.+(bed?1.9:1.45)*m.x+(daylight?.8*raking*dot(m.yz,sunVector.xz):0.)+.16*patches);
+   if(!bed)c*=1.+slabTone(q/.6,reach);
+   ripple=m.yz;
+   c=mix(c,plain*(bed?1.28:1.09)*(1.+.5*wear),band(edge-.035,.035,aa.x));
+   c*=1.-.35*exp(-9.*(bed?x:9.));
  }else if(tactile){
    // Flush granite where the kerb drops, then studs at a six centimetre pitch.
    float u=x-halfWidth;
@@ -303,6 +320,8 @@ export function mountStreetSurface(entry, data, common) {
      c=mix(c,vec3(.184,.117,.088)*scale,chair);
      float clip=band(abs(u)-.117,.027,aa.x)*band(y,.058,aa.y);
      c+=vec3(.217,.179,.149)*clip*scale;
+     // Oil and brake dust under the engines, in patches along the middle.
+     c*=1.-.34*(1.-smoothstep(.12,.46,x+.5*wear))*smoothstep(-.10,.16,patches+.4*wear);
      c*=1.-.72*band(u+.036,.09,aa.x);
      c+=vec3(.23,.144,.086)*band(u,.071,aa.x)*scale;
      c+=vec3(.54,.6,.678)*band(u,.037,aa.x)*(scale+.34*lowSun);
@@ -326,18 +345,20 @@ export function mountStreetSurface(entry, data, common) {
    if(mouth)edge=9.;
    // Every stretch was laid on its own day and has its own tone. One in
    // three was dug up since and closed with a square of other asphalt.
-   float run=st.y+halfWidth*11.,stretch=floor(run/33.),own=hash(stretch+halfWidth);
-   float seam=band(fract(run/33.)*33.-.02,.018,aa.y);
+   // countStreet() lets a seam fall on the edge of a junction and of a tile.
+   float run=st.y,stretch=floor(run/${lapGLSL}),own=hash(stretch+halfWidth);
+   float within=run-stretch*${lapGLSL};
+   float seam=band(within-.02,.018,aa.y);
    float lay=mouth||mapped?1.:.93+.14*own;
    if(road&&own>.62){
      float dig=hash(own*91.);
-     vec2 cut=abs(vec2(st.x-(dig-.5)*halfWidth*1.1,fract(run/33.)*33.-9.-14.*fract(own*17.)))-vec2(.45+.8*fract(dig*7.),1.2+5.*fract(dig*13.));
+     vec2 cut=abs(vec2(st.x-(dig-.5)*halfWidth*1.1,within-8.-14.*fract(own*17.)))-vec2(.45+.8*fract(dig*7.),1.2+5.*fract(dig*13.));
      float inner=max(cut.x,cut.y)+.02*wear,wide=max(aa.x,aa.y);
      lay*=1.+(dig>.4?-.15:.12)*clamp(.5-inner/wide,0.,1.);
      lay*=1.-.30*band(inner,.022,wide);
    }
    c=tar;
-   float worn=step(.70,hash(stretch*1.7+halfWidth*3.))*smoothstep(0.,.3,.5-abs(fract(run/33.)-.5));
+   float worn=step(.70,hash(stretch*1.7+halfWidth*3.))*smoothstep(0.,.3,.5-abs(within/${lapGLSL}-.5));
    if(worn>0.&&!mouth&&!mapped&&reach<.07){
      vec3 slow=material(${layerGLSL("wear")},vec2(st.x*(own>.5?1.:-1.),run)/${metresGLSL("wear")}+vec2(own*7.,own*3.),
        laneDx/${metresGLSL("wear")},laneDy/${metresGLSL("wear")});
@@ -409,7 +430,7 @@ export function mountStreetSurface(entry, data, common) {
          c=mix(c,(daylight?vec3(.18,.172,.166)*(.5+lum):tar*.75)*(1.+.35*frameLine)*(1.-.88*slot),drain*micro);
        }
      }
-     dash=band((fract(st.y/7.5)-.5)*7.5,1.55,aa.y)*band(x,.063,aa.x)*step(4.,halfWidth);
+     dash=band((fract(st.y/${dashGLSL})-.5)*${dashGLSL},1.55,aa.y)*band(x,.063,aa.x)*step(4.,halfWidth);
      float paint=1.-.75*smoothstep(.05,.13,mineral.x*.9+wear*.22+patches*.55-.05)*micro;
      #ifdef STATION
      if((pos.x>45.&&pos.x<318.&&abs(pos.z+.046*pos.x-438.)<19.)||
@@ -432,16 +453,18 @@ export function mountStreetSurface(entry, data, common) {
  c=shopLight(arcadeLight(c,pos.xz,grit),pos.xz,grit);
  #endif
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
- if(roadFilm>0. && dist<160. && !railway){
-   float pool=road||mouth?.20*(1.-smoothstep(.15,.9,edge))+.12*gloss:.05;
-   float amount=road||mouth?1.:marking?.6:.85;
-   float skin=damp(c,eyeVector,ripple,gloss,pores,pool,exposure,amount);
-   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,ripple)*skin;
+ Wet wet=Wet(0.,0.,vec2(0.));
+ bool rained=roadFilm>0.&&!railway;
+ if(rained){
+   // Water gathers under the kerb and in the wheel tracks, and leaves the pavement.
+   float low=road||mouth?.30*(1.-smoothstep(.0,.8,edge))+.22*(gloss-.21):marking?0.:-.10;
+   wet=damp(c,eyeVector,grain,ripple,gloss,.22*wear+2.2*mineral.x,low,road||mouth?1.:marking?.72:.9);
  }
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
    c+=dryLamps(eyeVector,mineral)*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
  if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
  gl_FragColor=atmosphere(lampSpill(c));
+ if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
  }`,
   });
   const mesh = new T.Mesh(geometry, material);

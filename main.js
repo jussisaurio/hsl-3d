@@ -1,4 +1,4 @@
-import { aerialRange, cityCache, createStreetSchedule, idleRate, streetSampling } from "./application/street-frame.js";
+import { aerialRange, cachedRange, cityCache, createStreetSchedule, overviewRange, streetSampling } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
 import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
@@ -51,6 +51,8 @@ import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { firstMinute } from "./presentation/first-minute.js";
+import { prepareMovingLayer } from "./presentation/moving-layer.js";
+import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -131,8 +133,8 @@ import {
   crossCity,
 } from "./world.js";
 import { createSkyClock } from "./application/sky-clock.js";
+import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
-import { timeText } from "./helsinki-time.js";
 import { recentRide } from "./domain/ride-candidates.js";
 import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, history, hasReports } from "./feed.js";
@@ -187,7 +189,7 @@ async function receiveCrowd({ near, far }) {
 const traffic = roadTraffic(scene, skyline, renderer, camera, () => mapView.quality);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
-installLook(scene);
+const skyNoise = installLook(scene);
 const updateStars = onDemand(async () => {
   const { installStars } = await import("./stars.js");
   return linked(installStars);
@@ -259,9 +261,9 @@ let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 const mapQuiet = () => twilightSoon || (!document.hidden && !session.follow && !navigating() &&
-  clockRate.rate(performance.now(), false, dist) <= idleRate);
+  dist >= overviewRange && clockRate.rests(performance.now()));
 const warm = (quiet, variant) => import("./variant-warmup.js")
-  .then(({ warmVariant }) => warmVariant(renderer, scene, camera, mapView.quality, quiet, variant))
+  .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
   .catch(error => console.warn("Shader warmup failed", error));
 // Link the winter materials first, then let the snow settle.
 let winter = 0;
@@ -311,14 +313,18 @@ const launch = replayCrossing || rideId
   : null;
 const startTour = !launch && (tourLight === "day" || tourLight === "night");
 const linkedLight = rideId
-  ? query.get("light") ?? "day"
-  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
+  ? query.get("light")
+  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light ?? query.get("light");
 const linkedSky = query.has("sunset")
   ? parseHelsinki("2026-06-21T21:50")
-  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
+  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30"
+    // The rest of the year the Christmas lights need a December evening.
+    : linkedChristmas && !linkedPlace?.light && !isChristmas(Date.now()) ? "2026-12-20T17:00" : null), Date.now());
 if (linkedSky !== null) skyClock.set(linkedSky);
 else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
+// A recorded ride runs in the light of its own hour.
+else if (rideId) skyClock.set(ridePlan.departure * 1000);
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
 const linkedAurora = query.has("aurora"), linkedSnow = linkedAurora || query.has("snow");
@@ -412,7 +418,7 @@ const atlas = createRegionalMap({
   target: () => targetDist,
   clock: () => performance.now(),
   idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
-    dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= idleRate,
+    dist > 1000 && !navigating() && clockRate.rests(performance.now()),
   load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
   report: error => console.warn("Regional map unavailable", error),
 });
@@ -767,6 +773,11 @@ function getOn(offer) {
 }
 // From above, Walk first comes down to the pavement.
 function descend(mode) {
+  // Already on foot: see walk-hud.js.
+  if (mode === "walk" && session.walking && !sprint) {
+    movement.hud?.toggleDashboard();
+    return wake();
+  }
   if (mode !== "walk" || regional || !motion?.descend(walkRoof, steer)) steer(mode);
 }
 function takeOver() {
@@ -992,7 +1003,7 @@ function enterRide(v, options) {
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
 const weather = create => weatherTool ??= create({
-  scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
+  skyNoise, scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
   shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
@@ -1110,10 +1121,12 @@ const models = fleet({
   doors: platform.doors, wheels: platform.wheels, quality: () => mapView.quality,
 });
 const street = {};
+let resting = false;
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
   const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
+  resting = clockRate.rests(now, moving);
   return clockRate.rate(now, moving, dist);
 }
 // @ride setup
@@ -1130,8 +1143,7 @@ function frame(now, elapsed, targetRate, rate) {
   followSnow(now, scene, camera, linkedAurora);
   followVariants();
   dial?.render();
-  const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +
-    (linkedSnow && winter === 1 ? " ❄ Simulated" : "");
+  const chip = skyNote(skyClock, transit.current.time * 1000, daylight.value, linkedSnow && winter === 1);
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
   updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
   gestures.step(elapsed);
@@ -1155,7 +1167,7 @@ function frame(now, elapsed, targetRate, rate) {
   else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
   const sampling = streetSampling({
-    distance: dist, elevation: el, targetRate, regional, planes: roadView.planes,
+    distance: dist, elevation: el, resting, regional, planes: roadView.planes,
     pending: entry.pending || boarding.pending, selected: session.selected,
     exploring: trips.active || search.visible,
   });
@@ -1289,7 +1301,7 @@ function frame(now, elapsed, targetRate, rate) {
     const crowd = sampleCrowd(street, now * 0.001, daylight.value, platform);
     // @frame traffic
     // @ride cars
-    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? 1/targetRate : 0);
+    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? (targetRate === 60 ? clockRate.interval / 1000 : 1 / targetRate) : 0);
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
@@ -1366,7 +1378,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride bind
     bindTile(renderer, camera);
     const { parked, panning, settling, settleAge } = cityCache({
-      now, distance: dist, targetRate, samples: renderer.sceneSamples,
+      now, distance: dist, resting, samples: renderer.sceneSamples,
       tracking: session.follow || mapFocus.playing || opening.playing || motion?.flying,
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
@@ -1376,6 +1388,7 @@ function frame(now, elapsed, targetRate, rate) {
       cabin: mount?.sheltered ? v : null,
     });
     try {
+      drawUnseen();
       // @frame render
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, settleAge);
     } finally {
@@ -1405,13 +1418,15 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.mark('overlay');
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
+  const cached = resting && dist >= cachedRange;
   if (now > 2700 && !regional) {
-    // Frames that wait for new shaders say nothing about the graphics card.
-    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
+    // Frames that wait for new shaders, or take the scenery from its cache,
+    // say nothing about the graphics card.
+    nextQuality = budget.sample(now, cached || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
   }
   if (rate !== undefined) {
-    if (targetRate >= 60) sampleCounts(rate,online);
-    $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
+    if (!cached) sampleCounts(rate,online);
+    $("#fps").textContent = rate + " FPS" + (resting && dist >= overviewRange ? " · idle" : "");
     warmup.sample(now);
     search.refresh();
   }
@@ -1475,8 +1490,9 @@ function startMap(restore) {
     holding: () => opening.holding,
     urgent: () => !!session.follow,
     quiet: mapQuiet,
-    passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
+    passes: () => prepareMotion(renderer, scene, camera),
   });
+  prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact });
   mapLoop.start(() => {
     // Automation compares pictures and positions, so it gets no camera with a
     // will of its own unless it asks.

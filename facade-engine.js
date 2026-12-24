@@ -62,7 +62,7 @@ vec3 lampSpill(float height,vec3 world){
  float up=max(0.,height-4.);
  // Close by, the lamp field adds each lamp by itself.
  float away=mix(.42,1.,smoothstep(45.,96.,length(world.xz-cameraPosition.xz)));
- return vec3(1.12,.64,.29)*lampWash*away/(1.+.022*up*up)+vec3(.05,.03,.016);
+ return vec3(1.12,.64,.29)*lampWash*away/(1.+.022*up*up)+vec3(.125,.088,.058);
 }
 flat varying float wallShops;
 uniform vec4 rooms;
@@ -90,7 +90,9 @@ float cover(float x,float radius,float w){w=max(w,.002);return clamp((radius-abs
 Wall readWall(vec3 n,vec3 toEye){
  Wall w;
  vec3 t=vec3(wallA.x,0.,wallA.y),out3=normalize(vec3(n.x,0.,n.z));
- w.size=wallA.zw;w.paint=wallB.rgb;w.seed=wallB.w;
+ w.size=wallA.zw;w.seed=wallB.w;
+ // Plaster in the sun must stay below white, or every stain on it drowns.
+ w.paint=wallB.rgb*(1.-.17*smoothstep(.50,.92,dot(wallB.rgb,vec3(.3,.59,.11))));
  w.street=wallC.x;w.floors=wallC.y;w.floorH=wallC.z;w.crown=wallC.w;
  w.bays=wallD.x;w.bay=wallD.y;w.pane=wallD.zw;
  w.sill=wallE.x;w.lift=wallE.y;w.kit=int(wallE.z);
@@ -240,7 +242,7 @@ void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
  #ifdef SNOW
  // A cushion stands on each ledge and drapes over its lip.
  float pile=.055+.035*sin(w.p.x*3.1+w.seed*40.)*sin(w.p.x*1.3);
- s.snow=max(s.snow,smoothstep(.045,.09,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
+ s.snow=max(s.snow,smoothstep(.07,.10,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
  #endif
  if(on>=1.)return;
  float below=-r.y-d.y;
@@ -313,7 +315,7 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
    // Modelled panels below the sills of the ornamented styles.
    if(sashed&&o.kind==1&&!street&&d.y<slack-r.y&&mod(o.id.x+o.id.y,2.)<.5)mould(s,w,d+vec2(0.,r.y+.36),vec2(r.x*.86,.14),.035,1.);
    // A hood on the main storeys, with a pediment over the first.
-   if(surround==2&&(o.kind==1||o.kind==4)&&o.id.y<1.5){
+   if(surround==2&&(o.kind==1||o.kind==4)&&o.id.y<1.5&&o.head==0){
      float up=d.y-r.y-.26;
      if(up>-.42-.22*drop-slack)mould(s,w,vec2(d.x,up),vec2(r.x+.30,.085),.22,1.);
      if(o.id.y<.5&&up>.08&&up<.62){
@@ -400,9 +402,57 @@ vec3 bulbOf(Hole o,float h2){
 }
 // Decks are lit all night, greenhouses never, all else but homes empties before the homes do.
 float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:step(h,o.shop<0?rooms.z:rooms.y)*(o.shop==-3?0.:great(o)?.5:1.);}
+// Somebody standing a little out of focus: head, neck and shoulders in one line.
 float person(vec2 p){
- float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
- return max(smoothstep(.06,-.06,body),smoothstep(.12,-.12,head));
+ float wide=mix(mix(.17,.225,smoothstep(.95,1.32,p.y)),.058,smoothstep(1.34,1.45,p.y));
+ float body=smoothstep(.045,-.045,abs(p.x)-wide)*smoothstep(1.58,1.50,p.y);
+ return max(body,smoothstep(.30,-.30,length((p-vec2(0.,1.61))/vec2(.092,.125))-1.));
+}
+// Values that change without an edge, one for each unit of p.
+float haze(vec2 p,float seed){
+ vec2 i=floor(p),f=smoothstep(0.,1.,p-i);
+ return mix(mix(wallHash(vec3(i,seed)),wallHash(vec3(i+vec2(1.,0.),seed)),f.x),
+   mix(wallHash(vec3(i+vec2(0.,1.),seed)),wallHash(vec3(i+1.,seed)),f.x),f.y);
+}
+// The room behind a shop window, out of focus. The map knows the trade, not
+// what stands inside, so there is only its light, a wall of soft colours that
+// suits the trade and a counter or a low display. The room is wider than the
+// pane: no wall ends beside the glass.
+vec3 shopRoom(vec2 q,vec2 lo,vec2 hi,float deep,vec3 d,Hole o,float h,float h2){
+ lo.x-=1.9;hi.x+=1.9;
+ bool cafe=o.shop<4;
+ vec3 p=vec3(q,0.),t=vec3((vec2(d.x>0.?hi.x:lo.x,d.y>0.?hi.y:lo.y)-q)/(d.xy+vec2(1e-5)),-deep/d.z);
+ float hit=min(t.x,min(t.y,t.z)),back=clamp(-d.z*hit/deep,0.,1.);
+ vec3 r=p+d*hit;
+ vec3 paper=cafe?mix(vec3(.50,.36,.28),vec3(.36,.41,.37),h2):mix(vec3(.80,.77,.70),vec3(.62,.65,.63),h2),c=paper;
+ if(hit==t.z){
+   vec3 one=cafe?vec3(.30,.19,.12):o.shop==8?vec3(.17,.33,.14):o.shop>4&&o.shop<7?vec3(.78,.80,.77):vec3(.62,.55,.46);
+   vec3 two=cafe?vec3(.55,.40,.24):o.shop==8?vec3(.60,.36,.36):o.shop==5?vec3(.50,.52,.26):o.shop==4?vec3(.27,.30,.36):vec3(.40,.38,.36);
+   float mixed=haze(vec2(r.x/.62,r.y/.47),h*9.),shelf=.90+.10*cos(r.y*13.4);
+   c=mix(c,mix(one,two,smoothstep(.25,.75,mixed))*shelf,.80*smoothstep(2.45,2.05,r.y)*(o.shop==9?.35:1.));
+   if(cafe)c=mix(c,vec3(.20,.12,.08),smoothstep(1.16,1.02,r.y));
+ }else if(hit==t.y)c=d.y>0.?vec3(.82,.80,.75):vec3(.36,.29,.23);
+ // Corners and the foot of the walls are darker.
+ vec2 corner=min(r.xy-lo,hi-r.xy);
+ c*=.62+.38*smoothstep(0.,.9,hit==t.z?min(corner.x,corner.y):hit==t.x?min(corner.y,deep*(1.-back)):min(corner.x,deep*(1.-back)));
+ float lit=litRoom(o,h),low=hi.y-.75,far=deep*.42;
+ vec3 bulb=bulbOf(o,h2);
+ vec2 gap=vec2(r.y-low,-r.z-far);
+ float fall=1.5/(1.+.20*dot(gap,gap));
+ c*=daylight?vec3(.34,.38,.43)*(1.-.72*back)+lit*bulb*(.30+.75*fall):lit*bulb*(.36+1.05*fall)+(1.-lit)*vec3(.018,.024,.040);
+ // A low display just inside the pane. Its far edge is lost in the dark.
+ float step_=q.y+d.y/-d.z*.7;
+ vec3 near=daylight?vec3(.36,.38,.40):lit*bulb*.42+.015;
+ if(!cafe)c=mix(c,paper*near*(.55+.35*haze(vec2((q.x+d.x/-d.z*.7)/.8,1.),h*31.)),smoothstep(.52,.40,step_));
+ // A row of lamps, found where the view passes through their row. All of a
+ // lamp lies in the room, so only the window can hide a part of it.
+ vec2 at=q+d.xy/-d.z*far;
+ float mid=.5*(lo.x+hi.x),pitch=cafe?1.7:2.2,reach=max(0.,floor((hi.x-mid-.7)/pitch));
+ at-=vec2(mid+pitch*clamp(floor((at.x-mid)/pitch+.5),-reach,reach),low);
+ at.x=max(0.,abs(at.x)-(cafe?0.:.45));
+ float away=dot(at,at);
+ c+=lit*bulb*(daylight?.22:.55)*(smoothstep(.014,0.,away)+.40*exp(-5.*away));
+ return c;
 }
 // What hangs behind the glass of a home: drapes at the sides, a roller blind
 // from above, or lace over the lower sash. Colour and how much it hides.
@@ -416,37 +466,20 @@ vec4 curtain(Hole o,float h,float h2,float h3,float along){
 }
 // A furnished box behind each pane. Returns light leaving the glass.
 vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
- bool shop=o.kind==2;
  vec3 id=o.id;
  vec3 d=vec3(-w.eye.xy,-max(.05,w.eye.z)),p=vec3(q,0.);
+ float h=wallHash(id),h2=wallHash(id+17.),h3=wallHash(id+31.);
+ if(o.kind==2)return shopRoom(q,lo,hi,deep,d,o,h,h2);
  vec3 t=vec3((vec2(d.x>0.?hi.x:lo.x,d.y>0.?hi.y:lo.y)-q)/(d.xy+vec2(1e-5)),-deep/d.z);
  float hit=min(t.x,min(t.y,t.z));
  vec3 r=p+d*hit;
- float h=wallHash(id),h2=wallHash(id+17.),h3=wallHash(id+31.);
- bool cafe=o.shop>0&&o.shop<4;
  vec2 g=(r.xy-lo)/(hi-lo);
  float back=clamp(-r.z/deep,0.,1.);
  vec3 paper=mix(vec3(.74,.68,.58),mix(vec3(.47,.55,.55),vec3(.70,.48,.38),h2),step(.55,h3)*.8);
- if(shop)paper=cafe?mix(vec3(.50,.35,.27),vec3(.34,.40,.36),step(.5,h2)):mix(vec3(.82,.79,.72),vec3(.55,.60,.58),h2);
  if(o.shop==-3)paper=vec3(.30,.44,.20);
  vec3 c=paper;
  if(hit==t.z){
-   if(shop){
-     // Shelving in the livery of the trade, or a bar with bottles.
-     vec2 s=vec2(r.x/(cafe?.16:.42),r.y/.46),k=floor(s*vec2(cafe?1.:2.,1.));
-     float n=wallHash(vec3(k,h*9.));
-     vec3 goods=mix(vec3(.75,.70,.62),mix(vec3(.55,.20,.14),vec3(.16,.34,.38),step(.5,n)),.25+.7*fract(n*7.));
-     if(o.shop==8)goods=mix(vec3(.16,.34,.13),vec3(.86,.35,.42),step(.6,n));
-     if(o.shop==5||o.shop==6)goods=mix(vec3(.90,.92,.90),vec3(.35,.66,.52),step(.7,n));
-     vec2 f=fract(s*vec2(cafe?1.:2.,1.));
-     float tall=.35+.5*fract(n*13.);
-     bool rack=cafe?r.y>1.35&&r.y<2.6:r.y<2.55;
-     if(rack){
-       float dim=.42;
-       c=mix(paper*dim,goods,step(f.y,tall)*step(.12,f.x));
-       if(f.y>.92)c=cafe?vec3(.30,.18,.10):vec3(.58,.46,.32);
-     }else if(cafe&&r.y<1.12)c=r.y>1.04?vec3(.72,.62,.48):vec3(.26,.15,.09)*(.8+.4*step(.5,fract(r.x*1.6)));
-   }else if(o.shop==0){
+   if(o.shop==0){
      vec2 a=abs(g-vec2(.32+.36*h2,.56));
      if(a.x<.11&&a.y<.10)c=a.x>.10||a.y>.085?vec3(.16,.12,.08):mix(vec3(.24,.32,.36),vec3(.75,.50,.25),h3);
      if(abs(g.x-.82)<.09&&g.y<.66)c*=.62;
@@ -461,61 +494,25 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  else c=paper*.86;
  float lit=litRoom(o,h);
  vec3 bulb=bulbOf(o,h2);
- vec3 lamp=vec3(shop?(floor(r.x/1.3)+.5)*1.3:great(o)?(floor(r.x/5.)+.5)*5.:mix(lo.x,hi.x,.5),shop?hi.y-.95:hi.y-.45,-deep*(shop?.35:.5));
+ // A hall has a row of lamps. The view picks one where it passes their row,
+ // or a lamp would end where the wall behind it changes to the next.
+ float row=q.x+d.x/-d.z*deep*.5;
+ vec3 lamp=vec3(great(o)?(floor(row/5.)+.5)*5.:mix(lo.x,hi.x,.5),hi.y-.45,-deep*.5);
  vec3 gap=r-lamp;
+ if(great(o))gap.x=r.x-(floor(r.x/5.)+.5)*5.;
  float fall=1.6/(1.+.55*dot(gap,gap));
  vec3 light;
- if(daylight)light=vec3(.36,.40,.45)*(1.-.75*back)+(shop?.42:.22)*lit*step(shop?0.:.72,h3)*bulb*fall;
- else light=lit*bulb*(.30+1.15*fall)*(shop?1.25:.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
+ if(daylight)light=vec3(.36,.40,.45)*(1.-.75*back)+.22*lit*step(.72,h3)*bulb*fall;
+ else light=lit*bulb*(.30+1.15*fall)*(.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
  c*=light;
  // The shade itself glows.
- if(!daylight||shop){
+ if(!daylight){
    vec3 closest=p+d*max(0.,dot(lamp-p,d)/dot(d,d))-lamp;
-   c+=lit*bulb*(1.-smoothstep(.09,.16,length(closest*vec3(1.,shop?1.:1.5,1.))))*(daylight?.5:1.1);
+   c+=lit*bulb*(1.-smoothstep(.09,.16,length(closest*vec3(1.,1.5,1.))))*1.1;
  }
  // Things standing between the pane and the back wall.
  vec2 drift=d.xy/-d.z;
- if(shop){
-   // A display just inside: tables with guests, or goods on plinths.
-   vec2 at=q+drift*.75;
-   float cell=cafe?1.7:.95,k=floor(at.x/cell),n=wallHash(vec3(k,h*33.,2.));
-   vec2 e=vec2((fract(at.x/cell)-.5)*cell,at.y);
-   vec3 near=daylight?vec3(.40,.42,.44):lit*bulb*.72+.02;
-   if(cafe){
-     float table=step(abs(e.y-.76),.022)*step(abs(e.x),.36)+step(abs(e.x),.022)*step(e.y,.76);
-     vec3 prop=vec3(.10,.07,.05);
-     float guest=n>.45?person(vec2(abs(e.x)-.52,e.y+.36)):0.;
-     if(guest>.5){table=1.;prop=mix(vec3(.13,.15,.20),vec3(.34,.16,.13),fract(n*9.))*(e.y>1.06?1.6:1.);}
-     if(abs(e.x-.12)<.03&&abs(e.y-.83)<.05){table=1.;prop=vec3(.88,.86,.80);}
-     c=mix(c,prop*near*1.6,min(1.,table));
-   }else{
-     float tall=.35+.55*n;
-     vec3 cloth=mix(vec3(.82,.76,.66),mix(vec3(.42,.20,.18),vec3(.20,.30,.38),step(.5,n)),step(.3,n)),prop=cloth;
-     float item=0.,plinth=.42;
-     if(o.shop==4){
-       // Dressed figures on a low step.
-       plinth=.22;item=person(vec2(e.x,e.y-.10));
-       if(e.y>1.62)prop=vec3(.80,.76,.70);
-     }else if(o.shop==5){
-       // Crates and shelves of groceries.
-       vec2 s=vec2(at.x/.24,at.y/.30);
-       item=step(at.y,1.15)*step(.14,fract(s.y));
-       prop=mix(vec3(.30,.46,.20),mix(vec3(.80,.52,.18),vec3(.72,.22,.16),step(.66,wallHash(vec3(floor(s),6.)))),step(.35,wallHash(vec3(floor(s),5.))));
-     }else if(o.shop==6){
-       // Chairs in front of mirrors.
-       plinth=0.;item=step(abs(e.x),.24)*step(.45,e.y)*step(e.y,1.05)+step(abs(e.x),.04)*step(e.y,.45);prop=vec3(.12,.11,.11);
-       if(abs(e.x)<.27&&e.y>1.25&&e.y<2.1){item=1.;prop=vec3(.85,.90,.92);}
-     }else if(o.shop==9){
-       // Desks and screens.
-       plinth=0.;item=step(abs(e.y-.74),.025)+step(abs(e.x),.22)*step(abs(e.y-1.02),.15);prop=vec3(.20,.22,.24);
-     }else{
-       if(o.shop==8)prop=mix(vec3(.18,.38,.14),vec3(.92,.42,.36),step(.62,wallHash(vec3(floor(at*17.),4.))));
-       item=step(abs(e.x),.13+.12*fract(n*5.))*step(plinth,at.y)*step(at.y,plinth+tall);
-     }
-     c=mix(c,prop*near,min(1.,item));
-     if(at.y<plinth)c=vec3(.42,.37,.31)*near*(at.y>plinth-.04?1.3:.8);
-   }
- }else if(o.shop==0){
+ if(o.shop==0){
    // Someone at home, now and then.
    if(lit>.5&&h3>.52&&h3<.64){
      float who=person(vec2(q.x+drift.x*1.1-mix(lo.x,hi.x,.35+.3*h2),q.y+drift.y*1.1-lo.y+.12));
@@ -539,21 +536,28 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      float u=o.d.x-(h-.5)*o.h.x;
      float tall=.12+.12*fract(h*13.);
      if(abs(u)<.075-.12*(.13-shelf)&&shelf<.13)c=(h>.5?vec3(.52,.25,.15):vec3(.80,.78,.72))*lightIn;
-     vec2 leaf=floor(vec2(u,shelf)/.028);
-     float ragged=wallHash(vec3(leaf,h*50.));
-     if(length(vec2(u/.12,(shelf-.12-tall)/tall))<.72+.38*ragged&&shelf>.11)
-       c=mix(vec3(.12,.25,.09),h>.6?vec3(.75,.16,.14):vec3(.22,.36,.14),step(.62,ragged))*(lightIn+.08)*(.75+.6*ragged);
+     float ragged=haze(vec2(u,shelf)/.034,h*50.),shade=haze(vec2(u,shelf)/.05+7.,h*50.);
+     float bush=smoothstep(.05,-.05,length(vec2(u/.12,(shelf-.12-tall)/tall))-.66-.42*ragged)*step(.11,shelf);
+     c=mix(c,mix(vec3(.12,.25,.09),h>.6?vec3(.62,.16,.14):vec3(.22,.36,.14),smoothstep(.55,.70,ragged))*(lightIn+.08)*(.65+.6*shade),bush);
    }
  }
  return c;
 }
 // The same room from across the city, where its window spans a few pixels.
+float drawn(vec3 id,vec2 d,vec2 h){
+ float a=wallHash(id),b=wallHash(id+17.),up=clamp(d.y/max(.1,h.y),-1.,1.),along=abs(d.x)/max(.1,h.x),kind=fract(b*17.);
+ float glow=(.65+.79*fract(b*7.))*(1.+.34*up);
+ if(kind<.40)glow*=mix(.34,1.,smoothstep(.10,.0,along-.52-.3*a));
+ else if(kind<.62)glow*=mix(1.,.52,smoothstep(-.06,.06,up-.2-.5*a));
+ return glow;
+}
 vec3 distantRoom(Hole o){
  bool shop=o.shop>0;
  float h=wallHash(o.id),h2=wallHash(o.id+17.);
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
- return paper*(litRoom(o,h)*bulbOf(o,h2)*(shop?1.3:.95)+vec3(.010,.014,.022));
+ float glow=shop?1.3:.95;
+ return paper*(litRoom(o,h)*bulbOf(o,h2)*glow+vec3(.010,.014,.022));
 }
 vec3 paneHeaven(vec3 ray){
  return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
@@ -587,6 +591,21 @@ vec3 railPaint(Wall w){
  return w.rail<1.5?vec3(.06,.065,.07):w.rail>2.5?vec3(.42,.52,.56):fract(w.seed*47.)>.5?mix(w.paint,vec3(.93,.92,.88),.7):fract(w.seed*47.)>.25?vec3(.52,.62,.66):vec3(.72,.56,.40);
 }
 float footShade(Wall w,float y){return mix(.80,1.,smoothstep(0.,1.1,y+w.lift))*mix(.74,1.,smoothstep(0.,4.5,y+w.lift*.5));}
+// What years of weather leave on a wall: streaks that start below the eaves,
+// a darker foot, and on blank gables patches of newer plaster.
+float weathered(Wall w,float rain,bool blank){
+ float top=w.size.y-w.p.y,run=clamp(rain+.12,-.25,.6);
+ float c=1.-run*(blank?.07+.26*exp(-max(0.,top)*.45):.10+.20*exp(-max(0.,top)*.30))-.07*exp(-max(0.,top)*1.1);
+ if(blank){
+   vec2 at=w.p/vec2(5.3,3.1)+w.seed*vec2(37.,91.),cell=floor(at),e=(.5-abs(fract(at)-.5))*vec2(5.3,3.1);
+   float h=wallHash(vec3(cell,w.seed*7.));
+   c*=1.+(h>.78?.10*(h-.86)/.14:0.)*clamp(min(e.x,e.y)/max(.05,w.foot),0.,1.);
+   // Clouds of damp and old paint, larger than the streaks.
+   vec2 q=(w.p+w.seed*53.)/vec2(23.,17.);
+   c*=1.+.19*(textureLod(grain,q,log2(w.foot/17.*float(textureSize(grain,0).x))).r-.5);
+ }
+ return c;
+}
 // The stuff of the wall itself. Slats and metal cover any paint.
 vec3 wallPaint(Wall w){
  int stuff=${part("material")};
@@ -616,9 +635,10 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
  }else if(stuff==3){
    albedo*=panels(w,p);
  }else if(stuff==5)albedo*=.80;
+ albedo*=weathered(w,textureLod(grain,p*vec2(.045,.005),log2(foot*.045*float(textureSize(grain,0).x))).r-.5,blank);
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
-   albedo=mix(albedo,trim,s.trim*(street?.7:.85));
+   albedo=mix(albedo,trim,s.trim*.94);
    if(box.hem<.5)albedo=mix(albedo,trim,clamp((.20-box.hem)/foot+.5,0.,1.)*min(1.,.30/foot));
  }
  if(box.flank!=0.)albedo=w.paint*.97;
@@ -631,7 +651,8 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
    light=vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny*exposure;
    c=albedo*light;
  }else{
-   light=vec3(.092,.125,.215)*ambient;
+   // Haze and clouds over a lit city send some of its light back.
+   light=vec3(.205,.198,.232)*ambient;
    vec3 spill=lampSpill(height,world);
    c=(albedo+.03)*light+albedo*spill;
    light+=spill;
@@ -656,6 +677,10 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
      if(o.shop!=-2)glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
+   }else if(o.shop!=-2){
+     vec3 ray=reflect(-toEye,n);
+     // Dark panes hold the lit street below and the glow of the sky above it.
+     glass+=mix(vec3(.150,.105,.066),paneHeaven(ray)*1.25,smoothstep(-.35,.20,ray.y))*(.16+.7*glint(w));
    }
    // Frames and sashes cover about a quarter of an older window.
    float sashes;
@@ -713,7 +738,8 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    light=vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny;
    c=albedo*light;
  }else{
-   light=vec3(.092,.125,.215)*ambient;
+   // Haze and clouds over a lit city send some of its light back.
+   light=vec3(.205,.198,.232)*ambient;
    vec3 spill=lampSpill(height,world);
    c=(albedo+.03)*light+albedo*spill;
    light+=spill;
@@ -750,7 +776,9 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      if(!polished)glass=mix(vec3(.19,.19,.18),glass,.4*panes);
      vec3 mirror=mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z));
      if(o.shop!=-2)glass=mix(glass*.92,mirror,min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
-   }else if(panes<1.){
+   }else{
+    if(panes>0.&&o.shop==0)glass*=drawn(o.id,o.d,o.h);
+    if(panes<1.){
      // One light stands for a group of rooms at least a pixel wide. A few
      // bright ones carry a front across the city, where a mean would be mud.
      vec2 cell=vec2(max(w.bay,2.),w.floorH);
@@ -758,6 +786,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      vec3 id=vec3(floor(p/cell),w.seed*77.);
      float bright=wallHash(id);
      glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+(w.room>0?rooms.z:rooms.y))),glass,panes);
+    }
    }
    // Frames and sashes cover about a quarter of an older window.
    glass=mix(glass,joineryPaint(w,1)*(daylight?light*.85:vec3(.16,.19,.27)),o.shop==-2?0.:polished?.06:.26);
@@ -848,9 +877,11 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      albedo=stuff==1&&!street?w.paint:granitePaint(w);
      vec4 joint=polished?coursed(p,vec2(1.2,.9),0.,foot,w.seed):coursed(p,rough?vec2(.86,.52):vec2(1.24,.46),rough?1.:0.,foot,w.seed*50.);
      if(s.h<.05||street){
+       // Painted trim covers the joints of the stone behind it.
+       joint*=1.-s.trim;
        m.xy+=joint.yz;
        if(rough)m.xy+=fine*vec2(grit,mottled)*.6;
-       albedo*=(.90+.20*joint.w)*(1.-.45*joint.x);
+       albedo*=mix(.90,1.,s.trim)*(1.+.22*joint.w)*(1.-.45*joint.x);
      }
      albedo*=1.+.30*grit*fine+.12*mottled;
    }else if(stuff==2){
@@ -881,7 +912,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec2 v=o.d-vec2(o.h.x*.6,o.h.y+.26);
      albedo*=1.-fine*.62*cover(v.x,.07,w.px.x)*cover(v.y,.07,w.px.y)*(.7+.3*step(.5,fract(v.y/.035)));
    }
-   albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*(street?.7:.85));
+   albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*.94);
    // Mouldings finish the head and foot of a bay window.
    if(hem<.5){
      float line=clamp((.20-hem)/foot+.5,0.,1.);
@@ -895,7 +926,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float below=-o.d.y-o.h.y;
      albedo*=1.-(.05+.22*max(0.,rain+.25))*exp(-below*1.5)*smoothstep(.45,.06,abs(abs(o.d.x)-o.h.x+.04));
    }
-   albedo*=1.+.07*rain;
+   albedo*=weathered(w,rain,blank);
    albedo*=mix(.80,1.,smoothstep(0.,1.1,height));
    m=normalize(m);
    float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5))*s.sky;
@@ -926,7 +957,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec3 bounce=vec3(.150,.122,.085)*exp(-height*.11)*(1.-.45*m.y);
      c0=albedo*(indirect*(.92+.16*m.y)*ambient*occlusion+bounce+vec3(.68,.57,.41)*facing*exposure*shade);
    }else{
-     c0=(albedo+.03)*vec3(.150,.200,.335)*(.86+.3*m.y)*ambient*occlusion;
+     c0=(albedo+.03)*vec3(.205,.205,.255)*(.86+.3*m.y)*ambient*occlusion;
      c0+=albedo*warmth*(.72+.28*m.z)*(.6+.4*s.sky);
      c0+=albedo*localLamp(world,normalize(n+vec3(0.,m.y*.5,0.)),toEye,.05);
      // Lit shopfronts and door lamps wash the stone around them.

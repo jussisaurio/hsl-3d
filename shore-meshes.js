@@ -321,7 +321,7 @@ function embank(cell, line, heightAt) {
     const [a, b] = [i - 1, i], h = top(a), g = top(b);
     m.quad(up(at(a, 1.2), -0.2), up(at(b, 1.2), -0.2), up(at(b, 1.2), g), up(at(a, 1.2), h), paint.wall, l, l + d, h + 0.2);
     m.quad(up(at(a, 1.2), h), up(at(b, 1.2), g), up(at(b, 0.3), g), up(at(a, 0.3), h), paint.coping, l, l + d);
-    m.quad(up(at(a, 0.3), h), up(at(b, 0.3), g), up(at(b, -0.5), heightAt(...at(b, -0.5)) - 0.05), up(at(a, -0.5), heightAt(...at(a, -0.5)) - 0.05), paint.coping, l, l + d);
+    m.quad(up(at(a, 0.3), h), up(at(b, 0.3), g), up(at(b, -1.5), heightAt(...at(b, -1.5)) - 0.05), up(at(a, -1.5), heightAt(...at(a, -1.5)) - 0.05), paint.coping, l, l + d);
     l += d;
   }
 }

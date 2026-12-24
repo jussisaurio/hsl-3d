@@ -3,7 +3,9 @@ import { coachDesigns } from "../domain/coach-designs.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { coaches, compileCoach } from "../domain/coach.js";
+import { coaches, compileCoach, seatAhead } from "../domain/coach.js";
+import { train } from "../domain/train.js";
+import { ferryLayout } from "../domain/ferry.js";
 import { closeModel } from "../cabin-model.js";
 import { cabView } from "../cab-view.js";
 import { leafMotion } from "../domain/coach-doors.js";
@@ -377,4 +379,17 @@ test("distant coaches use brake lamps only at the two rear light mounts", () => 
     }
     assert.deepEqual(sides, new Set([-1, 1]));
   }
+});
+
+test("the seat ahead of the visitor is free in every kind of vehicle", () => {
+  for (const [name, { seats, windowSeat }] of Object.entries({ ...coaches, variant, train })) {
+    const ahead = seatAhead(seats, windowSeat);
+    assert(ahead && ahead !== windowSeat, name);
+    assert.equal(ahead.occupied, false, name);
+    assert(seats.some((s) => s.occupied), name);
+  }
+  // On the ferry nobody sits between the bench of the camera and the bow.
+  const { eye, aim } = ferryLayout.views.bench;
+  for (const { x, z } of ferryLayout.riders)
+    assert((z - eye.z) * (aim.z - eye.z) < 0 || Math.abs(x - eye.x) > 1.4 || Math.abs(z - eye.z) > 2.9, `${x}, ${z}`);
 });

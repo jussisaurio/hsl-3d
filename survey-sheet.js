@@ -28,9 +28,19 @@ export function prepareMesh(v, packed = false) {
 }
 
 export function repairSheet(vertices, key, record, path) {
-  fitWalls(vertices, record, styles[path]);
-  // The colours of the walls count them as they came.
-  footSurvey(vertices, path);
+  const walls = [];
+  fitWalls(vertices, (triangle, group) => {
+    record?.(triangle, group);
+    walls.push(triangle, group);
+  }, styles[path]);
+  // The colours of the walls count them as they came. What reaches the
+  // ground now is part of the lowest storey, here and in compiled-sheet.js.
+  if (footSurvey(vertices, path))
+    for (let i = 0; i < walls.length; i += 2) {
+      const { min, max } = walls[i + 1];
+      for (let j = walls[i] * 15; j < walls[i] * 15 + 15; j += 5)
+        vertices[j + 4] = Math.max(0, (vertices[j + 1] - min) / (max - min));
+    }
   repairOpenings(vertices, key, "tile");
   return prepareMesh(vertices, true);
 }

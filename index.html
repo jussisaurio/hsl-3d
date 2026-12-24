@@ -217,6 +217,8 @@
           let all, last;
           globalThis.hslTitle = part => {
             all ??= net.getAnimations({ subtree: true });
+            // With reduced motion the lines stand there from the start.
+            if (!all.length) return;
             const end = a => a.effect.getComputedTiming().endTime;
             last ??= all.reduce((a, b) => (end(b) > end(a) ? b : a));
             const now = last.currentTime ?? 0;
@@ -392,7 +394,7 @@
       <template id="help-ride">Compass centres your view. H folds the controls and P takes a postcard while seated. At a stop, press E or tap Get off to walk. Unlock to explore freely.</template>
       <template id="help-map">Select a marker to follow a vehicle. Tap a white dot on its route to watch that stop.</template>
       <template id="help-counts">Counts cover the mapped area. Cars and pedestrians are simulated.</template>
-      <template id="help-recording">Recorded HSL service on 13 December 2026. Passengers are simulated. Remove the ride parameter for live service.</template>
+      <template id="help-recording">Recorded HSL service on 13 December 2026. Passengers and lighting are simulated. Remove the ride parameter for live service.</template>
       <template id="help-crossing">20 Dec 2026 replay · Suomenlinna II to Kauppatori and tram 2. HSL service data and Fintraffic / Digitraffic vessel positions (CC BY 4.0). Passenger activity and lighting are simulated. Remove the crossing parameter for live service.</template>
       <template id="help-live">Live HSL positions via Digitransit HFP with a three-second buffer. Live · AIS means Fintraffic / Digitraffic (CC BY 4.0) is supplying ferry positions at the pier. Route and destination are from the last HSL report. Stops are inferred from position and speed.</template>
       <template id="help-replay">Replaying HSL positions from 13 December 2026 while connecting to the live feed.</template>

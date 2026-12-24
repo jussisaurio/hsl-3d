@@ -89,11 +89,8 @@ function markSpires(steep, v, indices, normal, area, lean, spires) {
   }
 }
 
-// Flood fill across shared edges, always comparing with the first normal,
-// so a curved front becomes facets instead of one distorted plane.
-export function segmentWalls(mesh, kindAt) {
-  const { vertices: v, indices } = mesh;
-  const { count, normal, area, lean, spires } = triangles(mesh, kindAt);
+// Numbers the places where corners meet, to a fiftieth of a metre.
+function places({ vertices: v, indices }) {
   const points = new Map(), point = new Int32Array(indices.length);
   for (let i = 0; i < indices.length; i++) {
     const o = indices[i] * 5;
@@ -102,11 +99,49 @@ export function segmentWalls(mesh, kindAt) {
     if (id === undefined) points.set(key, (id = points.size));
     point[i] = id;
   }
-  const edges = new Map(), upright = (i) => area[i] > 0 && !spires[i] && Math.abs(normal[i * 3 + 1]) < 0.15;
-  const edge = (i, k) => {
+  return { edge(i, k) {
     const a = point[i * 3 + k], b = point[i * 3 + ((k + 1) % 3)];
     return a < b ? a * points.size + b : b * points.size + a;
-  };
+  } };
+}
+
+const tallRoof = 8;
+// Where the survey cuts the corner of a house, the eaves run straight on and
+// the foot comes to a point. That piece leans, so it passed for a roof and hung
+// down the front as a slate blade. No roof ends in a point between two walls.
+function closeCorners({ vertices: v, indices }, { count, normal, area, lean, spires }, edge) {
+  const upright = (i) => area[i] > 0 && !spires[i] && Math.abs(normal[i * 3 + 1]) < 0.15;
+  const height = (i, k) => v[indices[i * 3 + (k % 3)] * 5 + 1], open = [], walls = new Set();
+  for (let i = 0; i < count; i++) {
+    if (upright(i)) { for (let k = 0; k < 3; k++) walls.add(edge(i, k)); continue; }
+    if (spires[i] || !area[i] || Math.abs(normal[i * 3 + 1]) > 0.76) continue;
+    const tip = [0, 1, 2].reduce((a, k) => (height(i, k) < height(i, a) ? k : a), 0);
+    const low = height(i, tip), next = height(i, tip + 1) - low, last = height(i, tip + 2) - low;
+    // Between two walls a flatter piece can be a small roof, unless it falls
+    // through several floors.
+    if (Math.max(next, last) < tallRoof && Math.abs(normal[i * 3 + 1]) > 0.6) continue;
+    if (Math.max(next, last) > 0.5 && Math.min(next, last) > 0.35 * Math.max(next, last)) open.push([i, edge(i, tip), edge(i, (tip + 2) % 3)]);
+  }
+  // Two pieces can close one corner, and the second one touches the first.
+  for (let found = true; found;) {
+    found = false;
+    for (const [i, a, b] of open) if (!lean[i] && walls.has(a) && walls.has(b)) {
+      const x = normal[i * 3], z = normal[i * 3 + 2], level = Math.hypot(x, z);
+      normal.set([x / level, 0, z / level], i * 3);
+      lean[i] = 1;
+      for (let k = 0; k < 3; k++) walls.add(edge(i, k));
+      found = true;
+    }
+  }
+}
+
+// Flood fill across shared edges, always comparing with the first normal,
+// so a curved front becomes facets instead of one distorted plane.
+export function segmentWalls(mesh, kindAt) {
+  const { vertices: v, indices } = mesh;
+  const faces = triangles(mesh, kindAt), { count, normal, area, lean, spires } = faces, { edge } = places(mesh);
+  closeCorners(mesh, faces, edge);
+  const edges = new Map(), upright = (i) => area[i] > 0 && !spires[i] && Math.abs(normal[i * 3 + 1]) < 0.15;
   for (let i = 0; i < count; i++) if (upright(i)) for (let k = 0; k < 3; k++) {
     const key = edge(i, k), list = edges.get(key);
     if (list) list.push(i); else edges.set(key, [i]);

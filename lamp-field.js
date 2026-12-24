@@ -1,4 +1,4 @@
-import { lampUniforms, shops } from "./street-irradiance.js";
+import { lampHeads, lampUniforms, shops } from "./street-irradiance.js";
 import { recordFloats, shopBays } from "./wall-layout.js";
 import { rooms } from "./facade-engine.js";
 
@@ -33,6 +33,7 @@ export function relight(x, z, points, count) {
   const left = Math.floor(x / step) * step - size,
     top = Math.floor(z / step) * step - size;
   lampUniforms.lampCorner.value.set(left, top);
+  Object.assign(lampHeads, { points, count });
   sums.fill(0);
   for (let i = 0; i < count * 3; i += 3) {
     const u = points[i] - left,

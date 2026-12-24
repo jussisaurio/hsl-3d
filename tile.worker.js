@@ -2,6 +2,7 @@ import { paintDecks, paintStreets } from "./street-raster.js";
 import { paintShoals } from "./shoal.js";
 import { wetSide } from "./water-view.js";
 import { kauppatori } from "./domain/kauppatori.js";
+import { cover, tones } from "./domain/paving-layers.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
 import { tileImages } from "./infrastructure/tile-images.js";
@@ -30,6 +31,7 @@ import {
 } from "./tree-register.js";
 import { footways } from "./footways.js";
 import { paintCover } from "./ground-cover.js";
+import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
@@ -44,7 +46,7 @@ import { buildingFootprints, fittingHeights } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops) {
+function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops, ways = []) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -53,7 +55,15 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
     return seed / 2147483647;
   }
   c.scale(n / size, n / size);
-  if (day) c.putImageData(day, 0, 0);
+  if (day) {
+    c.putImageData(day, 0, 0);
+    // Grass grows where this picture is green, so the ways to the doors are in it.
+    c.strokeStyle = `rgb(${tones[cover.slabs].map((v) => Math.round(v * 255))})`;
+    c.lineWidth = 2 * pathHalf;
+    c.beginPath();
+    for (let i = 0; i < ways.length; i += 4) c.moveTo(ways[i], ways[i + 1]), c.lineTo(ways[i + 2], ways[i + 3]);
+    c.stroke();
+  }
   else {
     c.fillStyle = "#283146";
     c.fillRect(0, 0, size, size);
@@ -124,8 +134,10 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
   const water = [];
   paths("water", (p) => {
     // Let the sea run under the quays and piers modelled in 3D. A drawn
-    // coastline showed as a pale outline around each of them.
-    stroke(p, day ? 3.2 : 1.15, day ? "#475da3" : "#1c2835");
+    // coastline showed as a pale outline around each of them. The stone of
+    // a quay reaches 1.7 m inland and a pixel is 1.6 m, so a wider sea would
+    // come out behind the quay.
+    stroke(p, 1.15, day ? "#475da3" : "#1c2835");
     fill(p, day ? "#479fa3" : "#081e38");
     water.push(p);
   });
@@ -356,7 +368,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.normals.buffer,
         ]
       : [];
-    const { cover, picture, ground: plan } = paintCover(layers);
+    const { cover, picture, ground: plan } = paintCover(layers, props?.soil);
     const {
       road: raw,
       occupied,
@@ -379,7 +391,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       transfer.push(geometry.horizon.buffer);
     }
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
-    const marked = markedStrips(raw, key, points);
+    const { strips: beds, paths: ways } = gardens(tables, plan.kindAt);
+    const streets = markedStrips(raw, key, points), marked = new Float32Array(streets.length + beds.length);
+    marked.set(streets);
+    marked.set(beds, streets.length);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
@@ -395,7 +410,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
     const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised,
-      (ring) => bridgePart(column * size, row * size, ring), props?.heights).then(images.keep);
+      (ring) => bridgePart(column * size, row * size, ring), props?.heights, ways).then(images.keep);
     const poles = signalVertices(key, (x,z)=>deckAt(x,z,localHeight(grid,x,z)), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);

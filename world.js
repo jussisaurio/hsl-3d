@@ -48,7 +48,6 @@ import {
   pavingGLSL,
   forecourtGLSL,
   layerGLSL,
-  wetLampGLSL,
   dryLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
@@ -139,6 +138,30 @@ flat varying float skin;
 flat varying vec3 face;
 ${clothGLSL}
 ${facadeEngine}
+// The covering of a level roof, as a factor on its photographed tone. Brown
+// and sand coloured ones are gravel, the others felt in rolls a metre wide.
+// Rolls, patches and outlets are illustrative: the photograph is too coarse.
+float levelRoof(vec2 at,float run,bool gravel,float blot){
+ vec2 way=vec2(cos(run*3.14159),sin(run*3.14159));
+ vec2 p=vec2(dot(at,way),dot(at,vec2(-way.y,way.x))),wide=fwidth(p);
+ float foot=max(wide.x,wide.y),tone=1.,fine=1.-smoothstep(.10,.45,foot);
+ if(gravel)tone+=fine*.5*cloth(p*9.,vec2(foot*9.,0.),vec2(0.,foot*9.))+.10*blot;
+ else{
+  float roll=floor(p.y),end=fract(p.x/9.4+wallHash(vec3(roll,run*61.,3.)))*9.4;
+  tone+=fine*.10*(wallHash(vec3(roll,run*37.,7.))-.5)+.12*blot;
+  tone*=1.-.32*fine*max(cover(fract(p.y)-.5,.016,wide.y),cover(end-.1,.016,wide.x));
+  vec2 q=p/vec2(13.7,9.1),spot=fract(q)*vec2(13.7,9.1);
+  float mended=wallHash(vec3(floor(q),run*83.));
+  if(mended>.66){
+   vec2 reach=vec2(1.+2.5*fract(mended*37.),.5+floor(2.9*fract(mended*71.)));
+   tone*=1.+(fract(mended*13.)>.6?.12:-.12)*cover(spot.x-5.,reach.x,wide.x)*cover(spot.y-4.5,reach.y,wide.y);
+  }
+ }
+ // An outlet in every field, in the damp ring where the water gathers.
+ float drain=length((fract(p/vec2(17.,12.)+.31)-.5)*vec2(17.,12.));
+ tone*=1.-.16*(1.-smoothstep(.3,1.7,drain));
+ return tone*(1.-.6*cover(drain,.14,foot));
+}
 void main(){
  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  vec3 n=normalize(face),world=cameraPosition-eyeVector;
@@ -171,7 +194,7 @@ void main(){
    col*=1.-.24*(band-.06)*(1.-smoothstep(.12,.6,width));
    if(width<2.)col*=1.+.14*(1.-smoothstep(.8,2.,width))*cloth(p*vec2(1.9,.055)+r*97.,vec2(foot*1.9,0.),vec2(0.,foot*.055));
  }
- col*=1.+.24*blot;
+ col*=n.y<.999?1.+.24*blot:levelRoof(world.xz,r,kin>2.5,blot);
  if(daylight){
  vec3 skyFill=vec3(.64,.72,.83);
  vec3 direct=vec3(1.04,.897,.746)*sunlight;
@@ -263,7 +286,6 @@ function groundMaterial(key, market, tex, sun) {
  ${groundToneGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
- ${wetLampGLSL}
  ${dryLampGLSL}
  ${groundDeclarations}
  #endif
@@ -292,7 +314,7 @@ function groundMaterial(key, market, tex, sun) {
  ${spanWater()}
  // One broad octave keeps lawns and paving from looking printed.
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
- float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
+ float broad=textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*dx,turn*dy).r-.5+.25*field;
  // Carriageways are painted a shade bluer than other asphalt.
  // Only carriageways are, not the shore.
  float blue=drawn.b-drawn.r,lane=smoothstep(.02,.04,blue)*(1.-smoothstep(.09,.14,blue))*(1.-smoothstep(.45,.50,drawn.g));
@@ -303,19 +325,24 @@ function groundMaterial(key, market, tex, sun) {
  vec3 plain=groundTone(drawn.rgb,p,foot);
  float park=smoothstep(.027,.083,plain.g-plain.r);
  plain*=1.+.07*broad;
+ // Ballast is dark where trains stand and pale where it was renewed.
+ #ifndef AERIAL_ATLAS
+ if(min(classes.r,min(classes.g,classes.b))>.5)plain*=1.+.34*field+.22*soil;
+ #endif
  // Where the modelled streets end, the lamp map takes over with its amber roads.
  c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
+ sunTrees=0.;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
- float pores=.9*field;
+ float grit=.3*soil;
  vec3 lamplight=vec3(0.);
  if(dist<150.&&water<.01&&classes.a>.5){
    Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
-   pores=close.pores;
+   grit+=1.6*close.stone.x;
    if(!daylight&&dist<110.&&roadFilm<=0.)
      lamplight=dryLamps(eyeVector,close.stone)*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
@@ -415,10 +442,9 @@ function groundMaterial(key, market, tex, sun) {
  if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
- if(roadFilm>0.&&water<.01&&dist<160.){
-   float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
-   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,bump)*skin;
- }
+ Wet wet=Wet(0.,0.,vec2(0.));
+ bool rained=roadFilm>0.&&water<.01;
+ if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
@@ -426,6 +452,9 @@ function groundMaterial(key, market, tex, sun) {
  c=mix(lampSpill(c),c,water);
  #endif
  gl_FragColor=atmosphere(c);
+ #ifndef AERIAL_ATLAS
+ if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
+ #endif
  }`,
     });
 }
@@ -687,7 +716,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.trees && data.grove.length) plant(entry,data);
         if (phase.bind) {
           pendingTile = entry;
-          entry.staging = cityCompileTarget(renderer, entry.quality);
+          entry.staging = cityCompileTarget(renderer);
           entry.linear = !!entry.staging;
           entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
         }

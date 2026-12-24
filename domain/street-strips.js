@@ -36,7 +36,11 @@ export const strip = Object.freeze({
   junction: 11, // plain asphalt over the kerbs and markings of a crossing road
   tactile: 12, // lowered kerb and warning studs, transverse from the road axis
   kerb: 13, // granite kerb of a mapped pavement or square, transverse from its line
+  garden: 14, // gravel along a house or a path from its door, see garden.js
 });
+// Metres from one seam in the asphalt to the next and from one dash of a lane
+// line to the next. A seam always lies in a gap between two dashes.
+export const lap = 30, dashes = 7.5;
 // Streets of this half width have a kerb and pavement on both sides.
 export const kerbed = (half) => half >= 3.5 && half <= 6;
 export const tracks = Object.freeze({

@@ -42,7 +42,20 @@ for (const part of parts) {
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
-assert.equal(hash.digest("hex"), "f1a5c811f12cd0ee78a6c48f1955773ad3311ec44e20c089886de91ad5b0d643");
+assert.equal(hash.digest("hex"), "3f6a669433ab9dda08b853b251f00c1414f61672057a8875f0b0b7ddbf45bab6");
+// The joints of a quay run square to its edge, also in the stones that a
+// corner cuts along the mitre.
+let stones = 0;
+for (const { xyz, uv, finish, index } of parts) for (let i = 0; i + 5 < index.length; i += 6) {
+  const [a, b, c, , d] = index.slice(i, i + 5);
+  const p = (v) => [xyz[3 * v], xyz[3 * v + 2]], [A, B, C, D] = [a, b, c, d].map(p);
+  const l = Math.hypot(B[0] - A[0], B[1] - A[1]);
+  if (finish[a] !== 1 || index[i + 5] !== a || l < 1 || Math.abs(uv[2 * b] - uv[2 * a] - l) > 0.02) continue;
+  const along = (q) => ((q[0] - A[0]) * (B[0] - A[0]) + (q[1] - A[1]) * (B[1] - A[1])) / l;
+  for (const [v, q] of [[c, C], [d, D]]) assert(Math.abs(uv[2 * v] - uv[2 * a] - along(q)) < 0.02);
+  stones++;
+}
+assert(stones > 500);
 // If module workers are unavailable the same mesh builder yields to frames.
 const fallback = new T.Scene();
 const Worker = globalThis.Worker;

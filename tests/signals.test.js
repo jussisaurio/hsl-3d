@@ -1,5 +1,6 @@
 import {
   strip,
+  stripType,
 } from "../domain/street-strips.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 import { createHash } from "node:crypto";
@@ -146,6 +147,21 @@ for (let i = 0; i < bands.length; i += 6)
     Math.abs(bands[i + 1] - localHeight(grid, bands[i], bands[i + 2]) - 0.018) <
       1e-5,
   );
+// Points on and beside the arrows of the photograph the paint was traced from.
+const painted = (x, z) => {
+  for (let i = 0; i < paint.length; i += 18) {
+    if (stripType(paint[i + 5]) === strip.junction) continue;
+    const side = (a, b) => (paint[i + b] - paint[i + a]) * (z - paint[i + a + 2]) - (paint[i + b + 2] - paint[i + a + 2]) * (x - paint[i + a]);
+    const s = [side(0, 6), side(6, 12), side(12, 0)];
+    if (s.every((v) => v > 0) || s.every((v) => v < 0)) return true;
+  }
+  return false;
+};
+for (const [x, z] of [[240.4, 422.65], [237.87, 423.17], [237.4, 423.75], [238.4, 423.5], [236.35, 423.65], // left
+  [71.5, 425.45], [69, 424.75], [68.7, 424.55], [69.3, 424.9], [67.6, 425], // right
+  [294.05, 432.46], [294.1, 432.09], [294.3, 431.45], [296.52, 432.05]]) assert(painted(x, z), `paint at ${x} ${z}`);
+for (const [x, z] of [[237, 422.6], [236, 422.9], [239.6, 423.5], [238.4, 422.2], [68, 425.4], [70.6, 424.9], [295.25, 431.71], [295.39, 432.6]])
+  assert(!painted(x, z), `no paint at ${x} ${z}`);
 assert(tracedCrossing([223.42, 419.57]));
 assert(!tracedCrossing([16.79, 337.51]));
 assert.equal(openRails(paint).length, 0);

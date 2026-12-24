@@ -1937,6 +1937,28 @@ to 9.33 ms at the station and 6.97 to 8.09 ms at the market. That
 experiment stays behind `--street-settle --desktop` in the lab. Run
 `node tests/aerial-cache.test.js` for exact capture expiry and movement tests.
 
+### Traffic at 60 FPS over cached scenery
+
+A view at rest used to draw 30 pictures a second from 110 m and 12 from
+500 m, so vehicles stepped. Now it draws 60 (30 on compact devices) up to
+1,550 m and half of that beyond. The scenery comes from the cache: drawn
+again 20 times a second below 500 m, 10 times below 850 m, twice above.
+Measured on an M4 Pro at 2880x1800, whole frames with a wait for the card
+after each, milliseconds for one second of city:
+
+| View at rest | Pictures and scenery a second | ms, processor alone |
+| --- | --- | --- |
+| Rooftop, 260 m | 30 and 30, now 60 and 20 | 430 to 424, 99 to 134 |
+| 700 m | 12 and 12, now 60 and 9 | 118 to 377, 25 to 59 |
+| Opening view, 1,370 m | 12 and 2, now 60 and 2 | 83 to 221, 17 to 67 |
+
+So the rooftop view costs what it did, and no view at rest costs more than
+that one. In the cached picture the city covers part of a pixel against the
+sky, and shadows under vehicles have a depth offset, because the cache has
+one depth for each pixel. 0.03 % of the pixels differ visibly from a native
+picture. Overhead wires no longer cross a train in front of them, since they
+leave no depth.
+
 ### Matched ride rendering and energy
 
 Run `node tools/ride-profile.js --tram --compare-render=f9475c5 --images` to
@@ -2748,7 +2770,8 @@ Unpack a known Pages deployment in a separate directory and run
 On Apple Silicon, `sh gpu-profile.sh --idle /path/to/deployment`
 also captures system-wide GPU counters. One Chrome process opens fresh
 contexts in ABBA BAAB order. Each visit waits eight seconds after
-station attachment before measuring 8.5 seconds of replay at 12 FPS.
+station attachment before measuring 8.5 seconds of replay at rest, 12 FPS
+until December 2026 and 60 FPS since.
 The renderer thread counter includes tasks outside the frame monitor.
 Only complete GPU bins within each measurement window count.
 

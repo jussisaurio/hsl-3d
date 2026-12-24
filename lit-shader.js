@@ -35,7 +35,7 @@ vec3 shown(vec3 c){
  if(daylight){
   // Deepen the darks by their brightness. Taking a fixed amount from each
   // channel would turn a grey shade navy.
-  c*=max(.66,1.116-.045*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
+  c*=max(.90,1.07-.015*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
   float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
   return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
  }
@@ -62,6 +62,7 @@ float sunThrown(){return min(1.,longThrow*max(.04,sunRay.y)/length(sunRay.xz));}
 const facing = {
   vertex: `uniform vec4 cityFrame;
 vec3 facingOf(vec3 eye){return vec3(0.);}
+float treeSun=1.;
 float citySun(vec3 p,vec3 n,float outside){return outside;}
 vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
 `,
@@ -113,6 +114,9 @@ export function litSource(source, stage, dusk = false, extra = "") {
    float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
    float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
    vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
+   // Where amber light meets the blue of the sky the sum is magenta, which
+   // the night corrects in shown(). A pink sky has no lamp in it.
+   dusk.g+=.62*min(1.,5.*power*max(0.,lamps.r-lamps.b))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : fields.map(({ name }, i) => `sum${i}+=share*${name};`).join("");
@@ -141,6 +145,10 @@ function translate(source, stage, dusk, extra) {
 }
 
 let dusk = false, snow = false;
+// Materials that keep their last variant until the present one is built.
+const behind = new Map(), ready = new Map();
+let exact = false;
+const variantOf = (material) => (!exact && behind.get(material)) || { dusk, snow };
 // Materials opt in to snow by name in their own source.
 const snowy = (material) =>
   /\bSNOW\b/.test(material.fragmentShader) || /\bSNOW\b/.test(material.vertexShader);
@@ -148,6 +156,7 @@ const winter = "#define SNOW\nuniform float snowCover;\n";
 // Three calls this once for each material and program variant. Its source
 // text is part of the program key, so all users must share this function.
 export function litCompile(shader) {
+  const { dusk, snow } = variantOf(this);
   const white = snow && snowy(shader);
   const vertex = translate(shader.vertexShader, "vertex", dusk);
   const fragment = translate(shader.fragmentShader, "fragment", dusk,
@@ -165,6 +174,7 @@ const known = new Map();
 const forget = ({ target }) => {
   target.removeEventListener("dispose", forget);
   known.delete(target);
+  behind.delete(target);
 };
 const plain = new WeakSet();
 export function litKey() {
@@ -177,6 +187,7 @@ export function litKey() {
     known.set(this, snowy(this));
     this.addEventListener("dispose", forget);
   }
+  const { dusk, snow } = variantOf(this);
   return this.onBeforeCompile.toString() + (affected && dusk ? "dusk" : "") +
     (snow && known.get(this) ? "snow" : "");
 }
@@ -185,7 +196,7 @@ export function litKey() {
 // show the light that dominates, those for twilight show any.
 const built = new Set();
 let ask;
-export const holdVariants = (callback) => { ask = callback; built.clear(); };
+export const holdVariants = (callback) => { ask = callback; built.clear(); ready.clear(); behind.clear(); };
 export const markBuilt = (value) => { built.add(value); };
 export const isBuilt = (value) => built.has(value);
 // Call before drawing. Three finds earlier variants without relinking.
@@ -196,18 +207,49 @@ export function followVariants() {
     ask(nextDusk);
     nextDusk = dusk;
   } else built.add(nextDusk);
+  catchUp();
   if (dusk === nextDusk && snow === nextSnow) return;
-  for (const [material, carries] of known)
-    if (dusk !== nextDusk || carries) material.needsUpdate = true;
+  const now = { dusk, snow }, there = ready.get(JSON.stringify({ dusk: nextDusk, snow: nextSnow }));
+  for (const [material, carries] of known) {
+    if (!behind.has(material)) markReady(now, material);
+    if (dusk === nextDusk && !carries) continue;
+    // What came after the others were built would stop the map now.
+    if (ask && there && !there.has(material)) {
+      if (!behind.has(material)) behind.set(material, now);
+      continue;
+    }
+    behind.delete(material);
+    material.needsUpdate = true;
+  }
   dusk = nextDusk;
   snow = nextSnow;
+}
+let asked = -Infinity;
+function catchUp() {
+  if (!behind.size) return;
+  const there = ready.get(JSON.stringify({ dusk, snow })), now = performance.now();
+  for (const [material, old] of behind) {
+    if (!there?.has(material) && (old.dusk !== dusk || old.snow !== snow)) continue;
+    behind.delete(material);
+    material.needsUpdate = true;
+  }
+  if (!behind.size || now - asked < 1000) return;
+  asked = now;
+  ask(dusk);
+}
+// variant-warmup.js tells which materials it has built for a variant.
+export function markReady(variant, material) {
+  const name = JSON.stringify(variant);
+  if (!ready.has(name)) ready.set(name, new WeakSet());
+  ready.get(name).add(material);
 }
 // Submit the programs of another variant for `draw` without showing them.
 export const variantNow = () => ({ dusk, snow });
 export function asVariant(next, draw) {
   const previous = { dusk, snow };
   ({ dusk, snow } = next);
-  try { draw(); } finally { ({ dusk, snow } = previous); }
+  exact = true;
+  try { draw(); } finally { ({ dusk, snow } = previous); exact = false; }
 }
 export const litMaterials = known;
 

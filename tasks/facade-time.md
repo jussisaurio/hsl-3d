@@ -2,7 +2,7 @@
 status: active
 priority: high
 area: buildings
-branch: radiance
+branch: r6/shaders
 
 The release of 24 December draws rooftops 16 % slower than the one before (5.77 to 6.71 ms) and the street 9 % slower. Also, at walking distance stone joints run through the pale surrounds of windows, and straight lintels hang above arched windows (critic, topic #229).
 

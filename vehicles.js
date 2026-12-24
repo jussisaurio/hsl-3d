@@ -24,7 +24,7 @@ import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits } from "./portrait.js";
-import { selectCoaches, projectCoach } from "./road-light.js";
+import { onGround, selectCoaches, projectCoach } from "./road-light.js";
 import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
@@ -967,6 +967,7 @@ function roadLight(scene) {
     uniforms: { daylight },
     transparent: true,
     depthWrite: false,
+    ...onGround,
     vertexShader: `
   ${railFit}
   attribute vec2 footprint;

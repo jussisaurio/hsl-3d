@@ -1,4 +1,5 @@
 import { regionalStart } from "./domain/projection.js";
+import { trafficRange } from "./application/street-frame.js";
 
 // Adapt to sustained missed refreshes, not a single shader compile. Stay
 // within the compact device budget even after long stretches of empty sea.
@@ -108,6 +109,8 @@ export function cadence(compact) {
       awakeUntil = now + 1300;
       if (prior < 30) due = 0;
     },
+    // Nobody has touched the view for a while and nothing carries it.
+    rests: (now, moving = false) => !moving && now >= awakeUntil,
     rate(now, moving, distance) {
       brisk = moving && !compact;
       if (now > retry) {
@@ -116,9 +119,9 @@ export function cadence(compact) {
       }
       if (moving || now < awakeUntil) return 60;
       if (distance > regionalStart) return 8;
-      if (!compact && distance < 110) return 60;
-      if (distance < 500) return 30;
-      return compact ? 10 : 12;
+      // Vehicles have to glide past a view at rest, while the scenery comes
+      // from its cache. Beyond the cars a tram moves by a quarter of a pixel.
+      return (distance < trafficRange ? 60 : 30) / (compact ? 2 : 1);
     },
     get interval() {
       return stride() * beat || 1000 / 60;

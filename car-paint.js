@@ -4,7 +4,7 @@ import { footings } from "./domain/road-footings.js";
 import { carFinish as f } from "./car-model.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL, domeGLSL, skyUniforms, waveTime } from "./look.js";
-import { passingLightGLSL, roadUniforms } from "./road-light.js";
+import { onGround, passingLightGLSL, roadUniforms } from "./road-light.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
@@ -423,6 +423,7 @@ export const ground = new T.ShaderMaterial({
   uniforms,
   transparent: true,
   depthWrite: false,
+  ...onGround,
   side: T.DoubleSide,
   blending: T.CustomBlending,
   blendSrc: T.OneFactor,

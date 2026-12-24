@@ -48,7 +48,9 @@ uniform vec2 sunSoft;
 float sunTap(vec3 q,vec2 at,float lift){return texture(sunDepth,q+vec3(at,-lift));}
 // Set where a pixel spans a shadow texel. One comparison is then enough.
 bool sunCoarse=false;
-float sunVisibility(vec3 p,vec3 normal,float outside){
+// Cleared by ground that carries shadow cards of its trees, and by the trees.
+float sunTrees=1.;
+float sunPastHouses(vec3 p,vec3 normal,float outside){
  // Precomputed shadows belong to one sun position.
  outside=citySun(p,normal,mix(.8,outside,skyParams.z));
  if(sunParams.z<=0.)return outside;
@@ -82,6 +84,10 @@ float sunVisibility(vec3 p,vec3 normal,float outside){
   sun=min(sun,smoothstep(0.,1.,far/6.-1.));
  }
  return mix(outside,sun,cover);
+}
+float sunVisibility(vec3 p,vec3 normal,float outside){
+ float visible=sunPastHouses(p,normal,outside);
+ return visible*mix(1.,treeSun,sunTrees);
 }
 float exposureAt(vec3 p,vec3 normal,float outside){
  // A surface that faces away takes no direct light, whatever shades it.
@@ -145,8 +151,10 @@ let cache,
   lastY,
   lastWidth;
 const center = new T.Vector3();
-export function invalidateSun() {
-  invalidateCity();
+// The light field smooths away what is narrower than three metres. `thin`
+// things such as stops and benches do not solve it again.
+export function invalidateSun(thin = false) {
+  if (!thin) invalidateCity();
   dirty = true;
 }
 export function updateSun(renderer, scene, x, z, range, moving = false) {
