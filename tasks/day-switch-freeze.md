@@ -17,6 +17,7 @@ After, on a quiet machine with every shader changed, longest frame from the pres
 | Desktop, on foot | 17 ms | 17 ms | 1.5 s |
 | Desktop, above the roofs | 17 ms | 17 ms | 1.5 s |
 | Desktop, high up | 17 ms | 17 ms | 1.5 s |
+| Compact, on foot, two runs | 33 and 50 ms | 17 ms | 1.6 s |
 | Compact, above the roofs | 33 ms | 33 ms | 1.6 s |
 | Compact, high up | 17 ms | 17 ms | 1.5 s |
 | Desktop visit that opens by day | 17 ms | 17 ms | 0.8 s |
@@ -29,3 +30,5 @@ Notes:
 - Failed: preparing at the idle frame rate. It took up to 3.8 s until the day showed.
 - The compact row above the roofs first showed 300 ms on the way to night. That frame ended before the press: the profiler was starting on a page throttled four times. The tool now counts from the press.
 - Still weak: after a switch out of twilight the settled programs are built while the map rests, and a pipeline of theirs can hold up one frame (117 ms seen once). The clock's dial builds the dusk set the same way.
+- Compact on foot has no room to spare: a run beside other work showed 67 ms, 0.16 s after the press, on the main thread at a quarter of its speed. Not traced further.
+- Not measured: a real phone, the size of the startup code, and a cold switch that starts in twilight.
