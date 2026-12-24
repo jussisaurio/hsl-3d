@@ -105,7 +105,7 @@ async function takeOver(times) {
   const seen = new Set();
   while (rows.length < times) {
     if (!LAB.film()) document.querySelector("#flyover").click();
-    for (let i = 0; !LAB.film()?.shot || LAB.film().age < 2.5 || (seen.has(LAB.film().shot.kind + LAB.film().shot.lens) && i < 1200); i++) { LAB.tick(1000 / 30); if (i % 8 === 0) await frame(); }
+    for (let i = 0; !LAB.film()?.shot || LAB.film().age < 2.5 || (seen.has(LAB.film().shot.kind + LAB.film().shot.lens) && i < 3000); i++) { LAB.tick(1000 / 30); if (i % 8 === 0) await frame(); }
     const { shot } = LAB.film(), row = { name: shot.name, eye: 0, turn: 0, lens: 0 };
     seen.add(shot.kind + shot.lens);
     LAB.tick(step);
@@ -130,7 +130,7 @@ async function takeOver(times) {
 const names = say.sky.split(",");
 try {
   for (const sky of names) {
-    const query = [`sky=${skies[sky] ?? sky}`, "recording", say.weather].filter(Boolean).join("&");
+    const query = [`sky=${skies[sky] ?? sky}`, "recording", say.weather, Number(say.hand) && "motion"].filter(Boolean).join("&");
     const visit = await openPage(browser, server.url, { query, size, density: 1 });
     if (say.still) await visit.page.emulateMedia({ reducedMotion: "reduce" });
     await settle(visit, 90000).catch((error) => console.log(error.message));

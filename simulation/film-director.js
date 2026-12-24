@@ -98,7 +98,7 @@ export function createDirector({ world, still, compact, random }) {
         yield true;
       }
       if (!stands(idea)) continue;
-      const args = { world, random, feed: context.feed, now: context.now, night: context.night };
+      const args = { world, random, feed: context.feed, now: context.now, night: context.night, left: Math.max(0, context.left) };
       const v = idea.v && context.feed.vehicles.find((one) => one.id === idea.v.id), where = v && idea.path && locate(idea.path.line, measure(idea.path.line), v, idea.at);
       if (idea.v && (!v || (idea.path && !where))) continue;
       const made = yield* idea.v ? idea.build(args, v, idea.path, where?.at) : idea.build(args);
@@ -111,6 +111,13 @@ export function createDirector({ world, still, compact, random }) {
       return Object.assign(made, { height: idea.height, lens: idea.lens, pace: idea.pace });
     }
   }
+
+  // Another vehicle is about to drive over the camera.
+  const onto = (feed, { eye, subject }) => feed.vehicles.some((v) => {
+    if (v.id === subject || Math.abs(v.x - eye.x) > 40 || Math.abs(v.z - eye.z) > 40) return false;
+    const a = v.angle * Math.PI / 180, dx = eye.x - v.x, dz = eye.z - v.z, along = dx * Math.sin(a) - dz * Math.cos(a);
+    return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.2 && Math.abs(along) < (v.mode === "bus" ? 7 : 15) + 1.5 * (v.speed || 0);
+  });
 
   function labour(job, done) {
     const until = world.clock() + slice;
@@ -126,8 +133,9 @@ export function createDirector({ world, still, compact, random }) {
     Object.assign(context, given);
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
+    const hit = !!shot?.eye && age > 1 && onto(feed, shot);
     // A subject that left the feed leaves an empty street behind.
-    const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.());
+    const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.()) || hit;
     overdue = over && shot ? overdue + given.dt : 0;
     context.hurry = !shot || overdue > 0.8;
     if (ready && ready.lost(feed, now)) {
@@ -142,7 +150,8 @@ export function createDirector({ world, still, compact, random }) {
     const mark = ready?.ready(feed, now);
     let next;
     if (mark && (over || (ready.subject && !shot.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
-    else if (over && spare && (!ready || ready.wait() > 0.8 || overdue > 1.2)) { next = spare; counts.understudy++; }
+    // A view of a place can last until the tram comes round the corner.
+    else if (over && spare && (!ready || ready.wait() > (shot?.subject ? 0.8 : 3.5) || overdue > (shot?.subject ? 1.2 : 4.5) || hit)) { next = spare; counts.understudy++; }
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;
     if (!ready) plan = undefined;

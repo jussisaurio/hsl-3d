@@ -72,7 +72,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     camera.lookAt(aim.x, aim.y, aim.z);
     camera.updateMatrixWorld();
     eye.copy(camera.position);
-    motion?.watch(elapsed);
+    motion?.film(elapsed);
     return Object.assign(frame, { x, z, yaw, range: distance, lift: 0, cab: null, bearing: yaw });
   }
   function place({

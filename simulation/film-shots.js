@@ -36,6 +36,9 @@ function runner(v, path, at) {
     },
   };
 }
+// Metres that a vehicle still covers before the present shot is over. A mark
+// that it passes earlier is of no use.
+const until = (v, left) => 0.85 * expected(v) * left;
 // Turn of the route between two of its metres, in radians.
 function bend(line, m, from, to) {
   const a = pointAt(line, m, from), b = pointAt(line, m, to);
@@ -56,11 +59,11 @@ const set = (to, from) => { to.x = from.x; to.y = from.y; to.z = from.z; };
 // grows and passes.
 export const long = {
   kind: "long", height: "low", lens: "long", pace: "slow", modes: ["tram", "train"], weight: 1.25,
-  *build({ world }, v, path, at) {
-    const run = runner(v, path, at), { line, m } = run, total = m.at(-1), body = fleetBodies[v.mode], halts = stopsBetween(path, m, at, at + 470);
-    const reach = v.mode === "train" ? 330 : 190, trees = thicket(world, ...middle(line, m, at + 240), 480);
+  *build({ world, left }, v, path, at) {
+    const gone = until(v, left), run = runner(v, path, at), { line, m } = run, total = m.at(-1), body = fleetBodies[v.mode], halts = stopsBetween(path, m, at, at + 470 + gone);
+    const reach = v.mode === "train" ? 330 : 190, trees = thicket(world, ...middle(line, m, at + 240 + gone / 2), 480 + gone / 2);
     let best;
-    for (let end = at + 110; end < Math.min(at + 460, total - 5); end += 18) {
+    for (let end = at + 110 + gone; end < Math.min(at + 460 + gone, total - 5); end += 18) {
       // A tram that waits at a stop does not grow.
       if (bend(line, m, end - 70, end) > 0.3 || halts.some((s) => s > end - 165 && s < end - 25)) continue;
       const p = pointAt(line, m, end);
@@ -77,7 +80,7 @@ export const long = {
         yield;
         if (far < (v.mode === "bus" ? 95 : 105)) continue;
         // Later is better than a subject that has to be caught half way.
-        const score = far - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
+        const score = far - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
         if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60))) best = { score, eye, end, far, side };
       }
     }
@@ -112,18 +115,18 @@ export const long = {
 // At kerb height while it goes by, looking up the road or after it.
 export const kerb = {
   kind: "kerb", height: "low", lens: "wide", pace: "fast", modes: ["tram", "bus"], weight: 1.1, steady: true,
-  *build({ world, random }, v, path, at) {
-    const run = runner(v, path, at), { line, m } = run, total = m.at(-1), trees = thicket(world, ...middle(line, m, at + 170), 300);
+  *build({ world, random, left }, v, path, at) {
+    const gone = until(v, left), run = runner(v, path, at), { line, m } = run, total = m.at(-1), trees = thicket(world, ...middle(line, m, at + 170 + gone / 2), 300 + gone / 2);
     const away = random() < 0.4 ? 1 : -1;
-    const halts = stopsBetween(path, m, at, at + 390);
+    const halts = stopsBetween(path, m, at, at + 390 + gone);
     let best;
-    for (let end = at + 60; end < Math.min(at + 330, total - 50); end += 9) {
+    for (let end = at + 60 + gone; end < Math.min(at + 330 + gone, total - 50); end += 9) {
       if (bend(line, m, end - 45, end + 40) > 0.35 || halts.some((s) => s > end - 75 && s < end + 28)) continue;
       const p = pointAt(line, m, end);
       for (const side of sides) for (const off of [4.8, 6.4, 8.4]) {
         const eye = beside(world, p, side, off, 0.85);
         const to = pointAt(line, m, end + away * 24);
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to)) continue;
+        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || world.underfoot(eye.x, eye.z) === cover.yard) continue;
         let open = 0;
         for (const d of [-60, -40, -25, -12, 12, 25, 40]) {
           const q = pointAt(line, m, end + d);
@@ -167,29 +170,30 @@ export const kerb = {
 // Beside it, at its own speed.
 export const track = {
   kind: "track", height: "mid", lens: "normal", pace: "fast", modes: ["tram", "train", "bus"], weight: 1.35,
-  *build({ world, random }, v, path, at) {
+  *build({ world, random, left }, v, path, at) {
     const run = runner(v, path, at), { line, m } = run, total = m.at(-1), long = v.mode === "train", span = long ? 230 : 130;
+    at += until(v, left);
     if (at + span + 20 > total || run.still > 1 || !(v.speed > 2.5)) return;
     const trees = thicket(world, ...middle(line, m, at + span / 2), span), halts = stopsBetween(path, m, at, at + span + 160), lean = long ? 34 : 17;
     let best;
     // It keeps rolling while the camera is being prepared.
-    for (const lead of [15, 60, 110]) {
+    for (const lead of [15, 45, 80, 120]) {
       const from = at + lead;
       if (from + span > total || bend(line, m, from, from + span) > 0.42 || halts.some((s) => s > from - 10 && s < from + 85)) continue;
       for (const side of sides) for (const off of long ? [26, 40] : [15, 20, 27]) for (const height of long ? [5, 11] : [3.3, 5.5, 9]) for (const slip of sides) {
         let free = 3, open = 0, n = 0, least = 1;
         for (let s = from - 12; s <= from + span; s += 9) {
-          const p = pointAt(line, m, s), eye = beside(world, pointAt(line, m, s + slip * lean), side, off, height);
+          const p = pointAt(line, m, s), eye = beside(world, pointAt(line, m, s + slip * lean * mix(1.2, 0.72, clamp((s - from) / span, 0, 1))), side, off, height);
           free = Math.min(free, freedom(world, trees, eye, 3));
-          if (free < 1.8) break;
+          if (free < 2.4) break;
           const seen = sight(world, trees, eye, p.x, world.ground(p.x, p.z) + 2, p.z, 3);
           open += seen;
           n++;
           least = Math.min(least, seen);
-          if (least < 0.42) break;
+          if (least < 0.62) break;
         }
         yield;
-        if (free < 1.8 || least < 0.42 || open / n < 0.7) continue;
+        if (free < 2.4 || least < 0.62 || open / n < 0.75) continue;
         // Water, a square or a park beyond it is worth more than a wall.
         const p = pointAt(line, m, from + span / 2), behind = beside(world, p, -side, 45, 3), deep = sight(world, trees, beside(world, p, side, off, height), behind.x, behind.y, behind.z, 1);
         const score = open / n + 0.5 * deep - height * 0.03 - lead * 0.002 + random() * 0.2;
@@ -236,8 +240,9 @@ const spot = (line, m, s) => { const p = pointAt(line, m, s); return { x: p.x, z
 // towards the lens and the windows run away from it.
 export const flank = {
   kind: "flank", height: "low", lens: "wide", pace: "fast", modes: ["tram"], weight: 1.15,
-  *build({ world }, v, path, at) {
+  *build({ world, left }, v, path, at) {
     const run = runner(v, path, at), { line, m } = run, total = m.at(-1), length = fleetBodies[v.mode].length, span = 110;
+    at += until(v, left);
     if (at + span + 60 > total || at < 60 || !(v.speed > 3)) return;
     const trees = thicket(world, ...middle(line, m, at + 60), 220), halts = stopsBetween(path, m, at - 30, at + span + 130);
     const back = -0.3 * length, off = 2.75, height = 2.5;
@@ -289,8 +294,9 @@ export const flank = {
 // Over the roadway, behind it or ahead of it, between the houses.
 export const glide = {
   kind: "glide", height: "mid", lens: "normal", pace: "fast", modes: ["tram", "bus", "train"], weight: 0.95,
-  *build({ world, random }, v, path, at) {
+  *build({ world, random, left }, v, path, at) {
     const run = runner(v, path, at), { line, m } = run, total = m.at(-1), span = v.mode === "train" ? 210 : 120, half = fleetBodies[v.mode].length / 2;
+    at += until(v, left);
     if (at + span + 90 > total || at < 80 || !(v.speed > 2.5)) return;
     const trees = thicket(world, ...middle(line, m, at + 60), 300);
     if (stopsBetween(path, m, at, at + 85).length) return;
@@ -317,9 +323,9 @@ export const glide = {
     return {
       kind: "glide", name: `glide ${v.line} ${Math.round(at / 150)}`, subject: v.id, x: v.x, z: v.z, seconds: 11, min: 5, caption: caption(v),
       first: { x: v.x, z: v.z, distance: gap },
-      ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at < at + 60 && one.speed > 2.5 && run.still < 0.3; },
+      ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at > at - 12 && run.at < at + 60 && one.speed > 2.5 && run.still < 0.3; },
       lost(feed, now) { run.follow(feed, now); return run.gone || run.at > at + 62 || run.still > 5; },
-      wait: () => 0,
+      wait: () => Math.max(0, at - 10 - run.at) / expected(v),
       gone: () => run.gone,
       done: (age) => run.at > at + span || (run.still > 1.6 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
@@ -341,9 +347,10 @@ export const glide = {
 
 // People at a stop, and then what they wait for.
 export const hold = {
-  kind: "hold", height: "low", lens: "long", pace: "still", modes: ["tram", "bus"], weight: 1.1, steady: true,
-  *build({ world, random }, v, path, at) {
+  kind: "hold", height: "low", lens: "long", pace: "still", modes: ["tram", "bus"], weight: 0.85, steady: true,
+  *build({ world, random, left }, v, path, at) {
     const run = runner(v, path, at), { line, m } = run, half = fleetBodies[v.mode].length / 2;
+    at += until(v, left);
     const trees = thicket(world, ...middle(line, m, at + 150), 260);
     let best;
     for (const stop of world.stops.nearest(...middle(line, m, at + 150))) {
@@ -356,7 +363,7 @@ export const hold = {
       for (const along of [9, 12, 15]) for (const out of [-1.4, 0.6, 2.4]) {
         const eye = { x: x + p.dx * along - p.dz * side * out, z: z + p.dz * along + p.dx * side * out };
         eye.y = world.ground(eye.x, eye.z) + 1.5;
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1)) continue;
+        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1) || world.underfoot(eye.x, eye.z) === cover.yard) continue;
         const open = sight(world, trees, eye, x, world.ground(x, z) + 1.4, z, 2), q = pointAt(line, m, near.at - 30), road = sight(world, trees, eye, q.x, world.ground(q.x, q.z) + 2, q.z, 4);
         yield;
         const score = open + road + 0.06 * Math.min(8, stop.services.length) + random() * 0.4;

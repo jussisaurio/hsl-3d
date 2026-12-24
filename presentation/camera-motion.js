@@ -21,11 +21,11 @@ export function cameraMotion(options) {
   }
   // A film moves the camera itself. Only remember where it is and how fast, so
   // that whoever takes over starts from there.
-  function watch(dt) {
+  function film(dt) {
     if (blend.active) blend.cut();
     blend.apply(false, dt);
   }
-  return Object.defineProperties({ carry, watch }, {
+  return Object.defineProperties({ carry, film }, {
     ...Object.getOwnPropertyDescriptors(motion),
     moving: { get: () => motion.moving || blend.active },
   });
