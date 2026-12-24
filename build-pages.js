@@ -44,7 +44,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   }
   let bytes = await readFile(name);
   input += bytes.length;
-  if (path.startsWith("/props/") || path === "/replay.json" || path === "/stop-ids.json") continue;
+  if (path === "/replay.json" || path === "/stop-ids.json") continue;
   // The survey photographs only choose paint and coverings. Every client
   // reads the small copy, so the full sheets stay out of the release.
   const sheet = path.match(/^\/city\/(base\/)?\d+-\d+-\d+\.webp$/);

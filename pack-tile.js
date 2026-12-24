@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { compileLayers } from "./compile-layers.js";
 import { gzipSync } from "node:zlib";
+import { tileProps } from "./tile-props.js";
 
 const read = (path) => readFileSync("public/" + path);
 const crossings = JSON.parse(read("crossings.json"));
@@ -8,7 +9,7 @@ const canopies = JSON.parse(read("canopies.json"));
 const counts = JSON.parse(read("trees/index.json"));
 
 export function packTile(key, source) {
-  const { grove, ...rest } = JSON.parse(read("props/" + key + ".json"));
+  const { grove, ...rest } = tileProps(key);
   // Tree positions in metres: all the low bytes, then all the high ones.
   // Digits as text took a third more.
   const spots = Buffer.alloc(grove.length * 2);

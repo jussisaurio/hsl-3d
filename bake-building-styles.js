@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
+import { saveTopic } from "./tile-props.js";
 import { fitWalls } from "./wall-height.js";
 import { buildingStyle, alphabet, familyCount } from "./building-style.js";
 
@@ -50,12 +51,8 @@ function bakeFootprints() {
       codes += classify("footprints", votes, x, z, house.height);
     }
     if (codes) styles[key] = codes;
-    const filename = "public/props/" + key + ".json";
-    const props = JSON.parse(read(filename));
-    props.finishes = codes || undefined;
-    save(filename, JSON.stringify(props));
   }
-  save("building-styles.json", JSON.stringify(styles, null, 2) + "\n");
+  saveTopic("finishes", styles);
 }
 for (const dir of selected.size ? ["detail/"] : ["", "detail/"]) {
   const table = selected.size ? JSON.parse(read("detail-styles.json")) : {};

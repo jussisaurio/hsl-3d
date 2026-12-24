@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { kit, footprints, packKit, unpackKit } from "../domain/street-kit.js";
+import { tileProps } from "../tile-props.js";
 import { furnish } from "../bake-street-kit.js";
 import { roads } from "../road-strips.js";
 import { footways } from "../footways.js";
@@ -29,7 +30,7 @@ const scenes = new Map();
 function scene(key) {
   if (scenes.has(key)) return scenes.get(key);
   const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
-  const props = JSON.parse(readFileSync(`public/props/${key}.json`));
+  const props = tileProps(key);
   const mask = readFileSync(`public/city/${key}.mask`);
   const { heights } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges);
   const { occupied, curb } = roads(layers.transportation, props.lamps, key);

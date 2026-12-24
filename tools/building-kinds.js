@@ -8,6 +8,7 @@ import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { bounds, latitude, localTile, longitude, tileSize } from "../domain/grid.js";
+import { tileProps } from "../tile-props.js";
 import { buildingFootprints } from "../building-footprints.js";
 import { uses } from "../building-kind.js";
 import { buildingRegister, wallOutlook } from "../building-register.js";
@@ -30,7 +31,7 @@ function ground(column, row) {
 
 // Every wall of a tile as it is drawn: its record and the mapped house behind it.
 export async function drawnWalls(key, kinds = true) {
-  const [column, row] = localTile(key), layers = tileLayers(key), props = JSON.parse(read("public/props/" + key + ".json"));
+  const [column, row] = localTile(key), layers = tileLayers(key), props = tileProps(key);
   const canopies = JSON.parse(read("public/canopies.json"))[key], grid = ground(column, row), x = column * tileSize, z = row * tileSize;
   const at = buildingRegister(layers.building, props.finishes, kinds ? props.kinds : undefined);
   let mask;
@@ -80,7 +81,7 @@ export async function auditKinds({ register, kinds = true } = {}) {
     const of = new Map();
     if (known) for (const h of known.get(key)) of.set(h.id, h.use);
     else {
-      const { finishes, kinds: rows } = JSON.parse(read("public/props/" + key + ".json"));
+      const { finishes, kinds: rows } = tileProps(key);
       for (const { id, kind } of buildingFootprints(tileLayers(key).building, { key, finishes, kinds: rows })) of.set(id, kind?.use);
     }
     for (const wall of await drawnWalls(key, kinds)) {

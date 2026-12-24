@@ -11,6 +11,7 @@ const { sampleTile } = await import(base + "/surface.js");
 const { footways } = await import(base + "/footways.js");
 const { roads } = await import(base + "/road-strips.js");
 const { extrude } = await import(base + "/buildings.js");
+const { tileProps } = await import(base + "/tile-props.js");
 const read = (p) => readFileSync(base + "/public/" + p);
 const { roofCell } = await import(base + "/domain/roof-grid.js");
 const { project, tileSize, originX, originZ } = await import(base + "/domain/grid.js");
@@ -87,7 +88,7 @@ for (const file of readdirSync(base + "/public/tiles")
       { x: u, z: v, ux: (x - u) / d, uz: (z - v) / d, d },
     );
   }
-  const props = JSON.parse(read("props/" + key + ".json"));
+  const props = tileProps(key);
   const heights =
     layers.building &&
     extrude(

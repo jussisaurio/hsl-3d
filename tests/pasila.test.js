@@ -4,6 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { VectorTile, classifyRings } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { compileLayers } from "../compile-layers.js";
+import { tileProps } from "../tile-props.js";
 import { tileLayers } from "../tile-layers.js";
 import { unpack, columns } from "../terrain-grid.js";
 import { sampleTile, localHeight } from "../surface.js";
@@ -14,7 +15,7 @@ import { pasilaPart, underPasila } from "../pasila.js";
 
 const key = "9326-4739";
 const pbf = file("public/tiles/" + key + ".pbf");
-const props = JSON.parse(file("public/props/" + key + ".json"));
+const props = tileProps(key);
 const canopy = JSON.parse(file("public/canopies.json"))[key];
 const layers = new VectorTile(new PbfReader(pbf)).layers;
 const packed = tileLayers(compileLayers(pbf));
