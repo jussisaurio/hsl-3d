@@ -46,14 +46,18 @@ export function shopBays(r, o, visit) {
   }
 }
 const frac = (x) => x - Math.floor(x);
+// Courtyards are lighter than the street front of the same house.
+const yards = [[.90, .84, .70], [.88, .75, .50], [.80, .77, .70], [.92, .89, .82], [.84, .72, .56]];
 
 // `lift` is the height of the foot of the wall above the pavement. Gables and
-// walls cut by a roof are not `whole`: nothing may project from them.
-export function layoutWall(r, o, lift = 0, whole = true) {
+// walls cut by a roof are not `whole`: nothing may project from them. `seen`
+// says what lies in front: a street, 0, a courtyard, 1, or a neighbour, 2.
+export function layoutWall(r, o, lift = 0, whole = true, seen = 0) {
   const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11] & 15];
   r[o + 21] = lift;
   const plan = plans[name];
-  if (!plan || height < 2.6) return clearWall(r, o);
+  // A party wall was built to stand against the next house, and has no windows.
+  if (!plan || height < 2.6 || seen === 2) return clearWall(r, o);
   // Canted corners and the cheeks of a bay stay part of their house. They
   // carry its bands and stone, and a slender window where one fits.
   const slim = width < 2.1;
@@ -142,10 +146,30 @@ export function layoutWall(r, o, lift = 0, whole = true) {
     kit.rhythm = 1;
     rail ||= 1;
   }
+  // Windows set two by two.
+  const paired = { classic: .22, jugend: .45, granite: .35, stucco: .35, brick: .4 }[name];
+  kit.pairs = !oriel && !kit.pilasters && !kit.rhythm && bays > 3 && at(97) < (paired ?? 0);
+  if (kit.surround !== 2 && !kit.arcade && ["stucco", "funkis"].includes(name)) kit.plainBase = at(67) > .45;
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
+  // Money was spent on the street. The same house shows its courtyard smooth
+  // render in a pale colour, smaller windows and no ornament.
+  if (seen === 1 && kit.material !== boards && !sheer) {
+    for (const part of ["arcade", "quoins", "pilasters", "rough", "hoods", "bands", "surround"]) kit[part] = 0;
+    kit.plainBase = 1;
+    kit.cornice = Math.min(kit.cornice | 0, 1);
+    if (kit.head > 1) kit.head = 0;
+    if (kit.rhythm > 1) kit.rhythm = 0;
+    if (kit.material === rubble) kit.material = plaster;
+    if (kit.material === plaster) {
+      const pale = yards[Math.floor(at(59) * yards.length)];
+      for (let k = 0; k < 3; k++) r[o + 8 + k] += (pale[k] - r[o + 8 + k]) * .5;
+    }
+    oriel = 0;
+    half *= .88;
+  }
   if (slim) {
     if (!sheer) half = width < 1.25 ? 0 : Math.min(half, width / 2 - .4);
-    for (const part of ["arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
+    for (const part of ["arcade", "door", "quoins", "pilasters", "rhythm", "pairs", "stagger"]) kit[part] = 0;
   }
   if (!whole) crown = oriel = 0;
   if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {

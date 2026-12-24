@@ -1,4 +1,5 @@
 import { styles } from "./wall-layout.js";
+import { facade } from "./building-style.js";
 
 // Which building traditions meet in each quarter, as an illustrative mix.
 // Letters repeat to weight a style. Centres and radii in scene metres.
@@ -26,52 +27,70 @@ const quarters = [
   [-3263, 1814, 900, "fpfsbp"],    // Lauttasaari
 ];
 
-export function quarterStyle(x, z, pick) {
+function quarterMix(x, z) {
   let best = 1.6, mix = "csfb";
   for (const [a, b, radius, text] of quarters) {
     const d = Math.hypot(x - a, z - b) / radius;
     if (d < best) { best = d; mix = text; }
   }
-  return styles[letters[mix[Math.floor(pick * mix.length) % mix.length]]];
+  return mix;
+}
+const deal = (mix, pick) => letters[mix[Math.floor(pick * mix.length) % mix.length]];
+export const quarterStyle = (x, z, pick) => styles[deal(quarterMix(x, z), pick)];
+
+// The tradition of one house. The register knows its age, material and use,
+// and the quarter which manner was built there at that time. A photograph,
+// where there is one, tells red brick from rendered brick, which the register
+// calls by the same name, and curtain walls from other offices.
+export function houseStyle(finish, x, z, height, pick, look) {
+  const mix = quarterMix(x, z), old = /[cejg]/.test(mix), red = look && look.warmth > 0.42 && look.level < 0.6;
+  const among = (set, rest) => deal([...mix].filter((c) => set.includes(c)).join("") || rest, pick);
+  let name;
+  switch (finish.family) {
+    case facade.ornate: name = height < 13 ? among("ec", "ec") : among("cejg", "jjc"); break;
+    case facade.classic: name = deal(old ? "sscsc" : "ssc", pick); break;
+    case facade.plaster: name = !old && mix.includes("m") ? "modern" : deal("fffs", pick); break;
+    case facade.brick: name = red || !look ? "brick" : among("cejgsfb", "sf"); break;
+    case facade.concrete: name = deal(old ? "prp" : "ppr", pick); break;
+    case facade.timber: name = "timber"; break;
+    case facade.glazed: name = look?.glazed && height > 9 ? "glass" : deal(height < 9 ? "p" : "rrp", pick); break;
+    case facade.factory: name = "factory"; break;
+    case facade.modernBrick: name = "modern"; break;
+  }
+  // Outbuildings carry no street architecture.
+  if (height < 7.5 && ["classic", "jugend", "granite"].includes(name)) name = "stucco";
+  return styles[name];
 }
 
-// Painted render in Helsinki, by tradition.
+// Painted render in Helsinki, by tradition: ochre, cream, sand and warm grey,
+// with a red or a sage house here and there.
 const render = [
-  [.86, .74, .50], [.88, .80, .63], [.83, .66, .47], [.80, .60, .48], [.78, .71, .60], [.86, .82, .74],
-  [.84, .82, .77], [.79, .80, .72], [.76, .79, .81], [.82, .53, .42], [.92, .89, .82], [.80, .68, .60],
-  [.90, .77, .58], [.84, .62, .40], [.88, .72, .66], [.93, .85, .68],
+  [.85, .67, .40], [.88, .74, .50], [.90, .83, .68], [.92, .87, .74], [.87, .79, .62], [.80, .70, .55],
+  [.76, .66, .52], [.73, .69, .62], [.74, .62, .46], [.85, .81, .73], [.78, .55, .42], [.80, .64, .52],
+  [.89, .77, .56], [.82, .62, .38], [.69, .67, .55], [.91, .82, .63],
 ];
-const brick = [[.56, .29, .22], [.62, .36, .26], [.50, .27, .22], [.70, .52, .36]];
+const brick = [[.58, .33, .25], [.64, .40, .29], [.52, .29, .23], [.72, .55, .38], [.55, .35, .28]];
 export const palettes = {
-  empire: [[.93, .82, .55], [.94, .89, .76], [.90, .84, .70], [.87, .88, .84], [.92, .80, .62]],
-  jugend: [[.78, .66, .46], [.63, .66, .53], [.80, .70, .57], [.72, .55, .43], [.85, .80, .68], [.70, .69, .63], [.83, .60, .44], [.58, .62, .60]],
-  granite: [[.55, .50, .47], [.50, .49, .48], [.61, .53, .49], [.57, .55, .50]],
-  funkis: [[.93, .91, .85], [.90, .86, .76], [.84, .85, .82], [.88, .79, .66], [.80, .82, .84], [.92, .85, .72], [.86, .74, .62]],
+  empire: [[.92, .79, .51], [.93, .86, .69], [.90, .82, .64], [.88, .84, .74], [.90, .74, .46]],
+  jugend: [[.76, .64, .45], [.70, .66, .54], [.79, .69, .55], [.71, .54, .41], [.84, .78, .64], [.69, .65, .57], [.82, .62, .42], [.66, .58, .46]],
+  granite: [[.56, .52, .48], [.52, .50, .47], [.62, .53, .47], [.58, .55, .49]],
+  funkis: [[.92, .88, .77], [.89, .83, .70], [.85, .80, .70], [.87, .76, .58], [.80, .76, .67], [.91, .83, .66], [.83, .70, .54]],
   brick,
   factory: brick,
-  panel: [[.76, .75, .72], [.82, .80, .75], [.70, .71, .71], [.80, .74, .66], [.86, .85, .82]],
-  ribbon: [[.80, .80, .78], [.72, .73, .74], [.84, .81, .75]],
-  glass: [[.42, .45, .47], [.36, .40, .43], [.50, .50, .48]],
-  timber: [[.60, .24, .18], [.90, .87, .78], [.86, .73, .44], [.56, .63, .55], [.52, .60, .68], [.93, .91, .86], [.74, .60, .42]],
-  modern: [[.90, .89, .86], [.42, .40, .39], [.58, .32, .25], [.74, .56, .40], [.80, .78, .73], [.34, .36, .38], [.66, .44, .33], [.86, .76, .58]],
+  panel: [[.77, .74, .68], [.82, .78, .69], [.71, .69, .64], [.79, .72, .62], [.85, .82, .75]],
+  ribbon: [[.80, .77, .71], [.72, .70, .66], [.83, .79, .70], [.62, .60, .56]],
+  glass: [[.42, .45, .47], [.38, .40, .42], [.50, .50, .48]],
+  timber: [[.60, .26, .19], [.90, .86, .76], [.86, .72, .43], [.60, .63, .53], [.66, .62, .53], [.92, .89, .81], [.74, .60, .42]],
+  modern: [[.90, .87, .80], [.42, .40, .38], [.58, .34, .26], [.74, .56, .40], [.80, .76, .69], [.38, .37, .36], [.66, .45, .34], [.86, .76, .58]],
 };
 const names = Object.keys(styles);
 export const paintsOf = (style) => palettes[names[style]] ?? render;
 
-// Building register families, in the order of building-style.js.
-const built = [
-  () => styles.stucco,
-  (s) => s < .62 ? styles.funkis : styles.modern,
-  () => styles.brick,
-  () => styles.panel,
-  () => styles.timber,
-  (s, h) => h > 14 && s > .6 ? styles.glass : styles.ribbon,
-  (s) => s < .6 ? styles.jugend : styles.classic,
-  () => styles.factory,
-  () => styles.modern,
-];
-// A mapped footprint has a register entry or nothing at all.
-export function registered(family, tone, height) {
-  const style = built[family](tone, height), set = paintsOf(style);
-  return { style, color: set[Math.floor(tone * 7.31 * set.length) % set.length] };
+// A mapped house has a register entry or nothing at all.
+export function registered(finish, tone, height, x, z) {
+  const style = houseStyle(finish, x, z, height, frac(tone * 13.7)), set = paintsOf(style);
+  return { style, color: weathered(set[Math.floor(tone * 7.31 * set.length) % set.length], tone) };
 }
+const frac = (x) => x - Math.floor(x);
+// Two houses of one paint were never painted in the same year.
+export const weathered = (color, seed) => color.map((c) => c * (0.94 + 0.1 * frac(seed * 53.7)));

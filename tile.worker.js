@@ -8,6 +8,7 @@ import { tileImages } from "./infrastructure/tile-images.js";
 import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
 import { groundWalls } from "./wall-frames.js";
 import { mappedPlaces, paintSigns, placeShops } from "./shop-places.js";
+import { buildingRegister, wallOutlook } from "./building-register.js";
 import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
@@ -262,37 +263,47 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
     const progress = opening ? () => self.postMessage({ key, generation, openingProgress: true }) : undefined;
-    const [bytes,city,canopies,register,crossings,streetProps,ground] = await Promise.all([
-      fetch(url, { signal: AbortSignal.timeout(12000) }).then(async response => {
-        if (!response.ok) throw Error(response.status);
-        const vector = await response.arrayBuffer();
-        progress?.();
-        return vector;
-      }),
-      local ? municipal(key, compact, progress) : null,
+    const [column, row] = localTile(key);
+    const source = fetch(url, { signal: AbortSignal.timeout(12000) }).then(async response => {
+      if (!response.ok) throw Error(response.status);
+      const vector = await response.arrayBuffer();
+      progress?.();
+      return vector;
+    });
+    // The walls ask the map which house they belong to, so it opens as soon
+    // as it is here, while the survey sheets are still on their way.
+    const map = Promise.all([source, local && !packed ?
+      fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : null]).then(([bytes, streetProps]) => {
+      const { vector, props, trees } = packed ? unpackTile(bytes) : { vector: new Uint8Array(bytes), props: streetProps };
+      const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
+      return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes) };
+    });
+    const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
+    const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([
+      map,
+      local ? municipal(key, compact, progress, houses) : null,
       packed ? null : loadCanopies(),
       packed ? null : streetTrees(key),
       packed ? null : (crossingData ??= fetch("/crossings.json", {
         signal: AbortSignal.timeout(6000),
       }).then(r=>r.json()).catch(()=>({}))),
-      local && !packed ? fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : null,
       local ? groundImage(key).then(images.keep) : null,
     ]);
     if (opening) self.postMessage({ key, generation, openingDownloaded: true });
-    const { vector, props, trees } = packed ? unpackTile(bytes) :
-      { vector: new Uint8Array(bytes), props: streetProps, trees: register };
+    const trees = packed ? packedTrees : register;
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
-    const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
     const geometry = layers.building
-      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs)
+      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
+        { x: column * size, z: row * size, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
       : {};
     const parts = city?.parts || [];
     if (parts.length) {
-      const [column, row] = localTile(key);
-      for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size));
+      const facing = geometry.heights && wallOutlook(layers.transportation, geometry.heights, houseAt);
+      for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size),
+        facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
     }
-    const [column, row] = localTile(key), tables = parts.map((part) => [part.records, -column * size, -row * size]);
+    const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);
     const { cells: shops, signs: names } = geometry.heights
       ? placeShops(mappedPlaces(layers.poi), tables, layers.transportation, geometry.heights) : { cells: new Float32Array(), signs: [] };

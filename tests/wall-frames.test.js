@@ -138,3 +138,13 @@ test("a front cut in the middle of an edge stays one wall, neighbours stay two",
   for (let i = 4; i < 8; i++) beside[i * 5 + 1] += 0.5;
   assert.equal(segmentWalls({ vertices: beside, indices: Uint16Array.from([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]) }).walls.length, 2);
 });
+
+test("a steep face that reaches the pavement is wall, not roof", () => {
+  const box = house(20, 15, 12), n = box.vertices.length / 5;
+  // It leans from one corner at the street to the eaves, five metres out.
+  const with_ = (points) => ({ ...box, vertices: new Float32Array([...box.vertices, ...points.flatMap((p) => [...p, -1, 0])]),
+    indices: Uint16Array.from([...box.indices, n, n + 1, n + 2]), normals: new Int8Array((n + 3) * 4) });
+  const steep = segmentWalls(with_([[4, 0, -4], [14, 0, -4], [9, 14, 0]])), last = steep.owner.at(-1);
+  assert(last >= 0 && steep.walls[last].lean);
+  assert.equal(segmentWalls(with_([[4, 15, -4], [14, 15, -4], [9, 29, 0]])).owner.at(-1), -1, "a steep roof stays a roof");
+});
