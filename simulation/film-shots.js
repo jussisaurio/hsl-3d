@@ -53,6 +53,8 @@ const beside = (world, p, side, off, height) => {
   const x = p.x - p.dz * off * side, z = p.z + p.dx * off * side;
   return { x, y: world.ground(x, z) + height, z };
 };
+// Asphalt and the setts between rails belong to traffic.
+const pavement = (world, { x, z }) => ![cover.yard, cover.rows, cover.ballast].includes(world.underfoot(x, z));
 const set = (to, from) => { to.x = from.x; to.y = from.y; to.z = from.z; };
 
 // A long lens at the end of a street. The subject comes out of the haze,
@@ -82,7 +84,7 @@ export const long = {
         // Later is better than a subject that has to be caught half way.
         // On the pavement no van drives up to the lens.
         const lane = v.mode === "tram" && world.underfoot(eye.x, eye.z) !== cover.slabs ? 70 : 0;
-        const score = far - lane - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
+        const score = far - lane - 45 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
         if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60)) && ![35, 60, 95].some((d) => screened(eye, pointAt(line, m, end - d)))) best = { score, eye, end, far, side };
       }
     }
@@ -128,7 +130,7 @@ export const kerb = {
       for (const side of sides) for (const off of [4.8, 6.4, 8.4]) {
         const eye = beside(world, p, side, off, 0.85);
         const to = pointAt(line, m, end + away * 24);
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || screened(eye, to) || world.underfoot(eye.x, eye.z) === cover.yard) continue;
+        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || screened(eye, to) || !pavement(world, eye)) continue;
         let open = 0;
         for (const d of [-60, -40, -25, -12, 12, 25, 40]) {
           const q = pointAt(line, m, end + d);
@@ -367,7 +369,7 @@ export const hold = {
       for (const along of [9, 12, 15]) for (const out of [-1.4, 0.6, 2.4]) {
         const eye = { x: x + p.dx * along - p.dz * side * out, z: z + p.dz * along + p.dx * side * out };
         eye.y = world.ground(eye.x, eye.z) + 1.5;
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1) || world.underfoot(eye.x, eye.z) === cover.yard) continue;
+        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1) || !pavement(world, eye)) continue;
         const open = sight(world, trees, eye, x, world.ground(x, z) + 1.4, z, 2), q = pointAt(line, m, near.at - 30), road = sight(world, trees, eye, q.x, world.ground(q.x, q.z) + 2, q.z, 4);
         yield;
         const score = open + road + 0.06 * Math.min(8, stop.services.length) + random() * 0.4;
