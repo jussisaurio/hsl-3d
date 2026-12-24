@@ -772,6 +772,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
+      link(entry.lines);
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
       if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
@@ -817,12 +818,14 @@ function disposeTile(entry, packet) {
   disposeMunicipal(entry);
   entry.retired = true;
   showCover(entry, false);
-  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+  // Trees seen from afar are a list of points of their own.
+  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isPoints) o.geometry.dispose(); });
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
+  entry.lines?.geometry.dispose();
   for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
@@ -1130,6 +1133,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
+    if (s.lines) s.lines.visible = camera.position.y > 90;
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
   }
