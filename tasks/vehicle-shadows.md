@@ -1,5 +1,5 @@
 # A tram that passes in low sun drags its shadow over the pavement, up the wall and over the people
-status: review
+status: done
 priority: high
 area: light
 branch: r7/shade2
