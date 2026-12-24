@@ -38,20 +38,20 @@ vec4 nearby(sampler2D glow,vec2 uv,vec2 pixel){
  uv=floor(uv/a+.5)*a;
  return .25*(texture2D(glow,uv+a)+texture2D(glow,uv-a)+texture2D(glow,uv+b)+texture2D(glow,uv-b));
 }
-// Four neighbours hold the four phases of the march. Prefer those that ended
-// about as far away, so the haze behind a wall does not bleed over its edge.
+// The march uses four phases in a 2x2 pattern. This 3x3 tent gives each phase
+// exactly a quarter wherever the pixel lies, so no pattern remains. Prefer
+// samples that ended about as far away, or haze bleeds over the edge of a wall.
 vec3 airAt(vec2 uv,float away){
  vec2 size=vec2(textureSize(air,0));
  if(size.x<2.)return vec3(0.);
- vec2 p=uv*size-.5,f=fract(p);
+ vec2 p=uv*size,f=fract(p);
  ivec2 at=ivec2(floor(p)),most=ivec2(size)-1;
  float here=log2(max(1.,away))/16.;
- vec3 sum=vec3(0.);
- for(int i=0;i<4;i++){
-  ivec2 o=ivec2(i&1,i>>1);
-  vec4 s=texelFetch(air,clamp(at+o,ivec2(0),most),0);
-  float w=(.35+.65*mix(1.-f.x,f.x,float(o.x))*mix(1.-f.y,f.y,float(o.y))*4.)/(.002+abs(s.a-here));
-  sum+=vec3(s.rg,1.)*w;
+ vec3 across=vec3(1.-f.x,1.,f.x),up=vec3(1.-f.y,1.,f.y),sum=vec3(0.);
+ for(int i=0;i<9;i++){
+  ivec2 o=ivec2(i%3,i/3);
+  vec4 s=texelFetch(air,clamp(at+o-1,ivec2(0),most),0);
+  sum+=vec3(s.rg,1.)*(across[o.x]*up[o.y]+.001)/(.02+abs(s.a-here));
  }
  vec2 light=sum.rg/sum.b;
  light*=light;
