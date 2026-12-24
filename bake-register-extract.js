@@ -1,0 +1,22 @@
+// node bake-register-extract.js [saved register response]
+// Keeps what the city register says about each bundled footprint in
+// register-extract.json: record, use, year, material and frame. No address and
+// no name is in it. The bake of the kinds and its test read this file, so that
+// neither needs the service. Run it again when the footprints change.
+import { writeFileSync as save } from "node:fs";
+import { buildingFootprints } from "./building-footprints.js";
+import { tileKeys, tileLayers } from "./building-survey.js";
+import { localTile } from "./domain/grid.js";
+import { polled, registerLookup, winner } from "./register-lookup.js";
+
+const find = await registerLookup(process.argv[2]), lines = [];
+for (const key of tileKeys()) {
+  const [a, b] = localTile(key), rows = [];
+  for (const house of buildingFootprints(tileLayers(key).building)) {
+    const p = winner(polled(find, house, a, b).votes);
+    if (p) rows.push([house.id, p.tietopalvelu_id, p.c_kayttark ?? 0, +(p.c_valmpvm?.slice(0, 4) ?? 0), +(p.c_julkisivu ?? 0), +(p.c_rakeaine ?? 0)]);
+  }
+  lines.push(JSON.stringify(key) + ":" + JSON.stringify(rows));
+}
+save("register-extract.json", '{"source":"City of Helsinki building register, avoindata:Rakennukset_alue_rekisteritiedot",\n' +
+  '"fields":["footprint","tietopalvelu_id","c_kayttark","year of c_valmpvm","c_julkisivu","c_rakeaine"],\n"tiles":{\n' + lines.join(",\n") + "}}\n");

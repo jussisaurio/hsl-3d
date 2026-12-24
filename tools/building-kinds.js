@@ -1,8 +1,8 @@
-// node tools/building-kinds.js [--register=file] [--without] [--list]
+// node tools/building-kinds.js [--register[=file]] [--without] [--list]
 // Draws every wall of the bundled area as the tile worker does, and lists the
 // buildings whose known use disagrees with the front they get. The known use is
-// the one baked into the tiles, or with --register that of a saved response of
-// the city register and the places of the map. --without leaves the kinds out
+// the one baked into the tiles, or with --register that of the city register (the
+// extract in the repository, or a saved response) and the places of the map. --without leaves the kinds out
 // of the drawing, which is how the city looked before they were baked.
 import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -75,7 +75,7 @@ export function fault(use, r) {
 }
 
 export async function auditKinds({ register, kinds = true } = {}) {
-  const known = register ? (await knownUses(register)).tiles : undefined, buildings = new Map();
+  const known = register ? await knownUses(register === true ? undefined : register) : undefined, buildings = new Map();
   for (const key of tileKeys()) {
     const of = new Map();
     if (known) for (const h of known.get(key)) of.set(h.id, h.use);

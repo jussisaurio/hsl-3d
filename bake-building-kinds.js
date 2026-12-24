@@ -1,15 +1,15 @@
 // node bake-building-kinds.js [saved register response]
-// Writes what each building is for into the tile properties: from the city
-// register, and where that is silent from the places on the map. Only the use,
+// Writes what each building is for into the tile properties: from the extract
+// of the city register, or a newer response of it, and where that is silent from the places on the map. Only the use,
 // the material, the half of the century and a paint go into the app.
 import { readFileSync as read, writeFileSync as save } from "node:fs";
 import { packKind, stuffs, uses } from "./building-kind.js";
 import { isOld, stuffOf } from "./building-uses.js";
-import { knownUses } from "./building-survey.js";
+import { buildingLooks, knownUses } from "./building-survey.js";
 import { hash } from "./wall-frames.js";
 import { kindPaints } from "./wall-kinds.js";
 
-const { tiles, looks } = await knownUses(process.argv[2]);
+const tiles = await knownUses(process.argv[2]), looks = await buildingLooks(tiles);
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 const counts = {}, special = new Map();
 for (const [key, houses] of tiles) {

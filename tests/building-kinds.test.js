@@ -16,7 +16,7 @@ function front(kind, width, height, seed = 0.4, eaves = 0) {
 }
 
 test("no building of the bundled area wears a front against its known use", async () => {
-  const houses = await auditKinds(), count = {};
+  const houses = await auditKinds({ register: true }), count = {};
   for (const { use } of houses) count[use] = (count[use] ?? 0) + 1;
   assert.deepEqual(houses.filter((h) => h.faults.size).map((h) => `${h.use} ${h.at}: ${[...h.faults]}`), []);
   // The kinds are really there: a bake that lost them would pass the line above.
