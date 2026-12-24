@@ -48,8 +48,9 @@ import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
-import { invalidateAerial, terrainLayer } from "./aerial-cache.js";
+import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
+import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { prepareMovingLayer } from "./presentation/moving-layer.js";
 import { drawUnseen } from "./presentation/unseen.js";
@@ -186,6 +187,7 @@ const updateStops = onDemand(async () => {
   return stops.updateStops;
 }, { needed: (x, z, range) => range < 900, ready: () => wake() });
 shaders.opened.then(updateStops.prepare);
+shaders.opened.then(prepareDetailIndex);
 async function receiveCrowd({ near, far }) {
   await shaders.opened;
   const { installCrowd, paintCrowd } = await peopleReady();
@@ -1126,6 +1128,7 @@ const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
   doors: platform.doors, wheels: platform.wheels, quality: () => mapView.quality,
+  ready: () => wake(),
 });
 const street = {};
 let resting = false;
@@ -1498,7 +1501,7 @@ function startMap(restore) {
     holding: () => opening.holding,
     urgent: () => !!session.follow,
     quiet: mapQuiet,
-    passes: () => prepareMotion(renderer, scene, camera),
+    passes: () => compact ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact });
   mapLoop.start(() => {
