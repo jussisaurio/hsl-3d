@@ -615,17 +615,13 @@ vec3 wallPaint(Wall w){
 // The same wall once its pixels are too coarse for stone, glass and rooms one
 // by one. Mouldings, bay windows, arches, sashes and curtains stay, each as
 // the share of the pixel that it covers, until they are finer than a pixel.
-vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
- vec2 p=w.p,px=max(w.px,vec2(.05));
+// The caller has already looked up what is at this point.
+vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
+ vec2 px=max(w.px,vec2(.05));
  float foot=w.foot;
  int stuff=${part("material")};
  bool blank=stuff==7,polished=sheer(w);
- Skin s=bareSkin;
- Bow box=stepOut(w,p);
  bool street=p.y<w.street&&w.street>0.;
- Hole o=holeAt(w,p);
- // Panes have no mouldings.
- if(!blank&&box.flank==0.&&o.clear<foot)s=wallSkin(w,p,o,polished);
  float top=w.size.y-p.y,slab=w.crown<=0.?0.:.2;
  vec3 albedo=street||p.y<.35-w.lift?granitePaint(w):wallPaint(w),trim=trimPaint(w);
  if(stuff==1||street){
@@ -805,22 +801,10 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  }
  return c;
 }
-// Both have the same paints, so that a short stretch hides the change.
-vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
- #ifdef AERIAL_ATLAS
- return farFacade(w,world,n,toEye,exposure,ambient);
- #else
- float far=smoothstep(.155,.20,w.foot),hit=sunHit,used=sunUsed;
- vec3 c=vec3(0.);
- if(far<1.)c=(1.-far)*middleFacade(w,world,n,toEye,exposure,ambient);
- if(far>0.){sunHit=hit;sunUsed=used;c+=far*farFacade(w,world,n,toEye,exposure,ambient);}
- return c;
- #endif
-}
 #ifdef AERIAL_ATLAS
 // Sheets drawn by this program are at least 600 m away.
 vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
- return distantFacade(readWall(n,toEye),world,n,toEye,exposure,ambient);
+ return farFacade(readWall(n,toEye),world,n,toEye,exposure,ambient);
 }
 #else
 // Joints of coursed stone: coverage, tilt along and up, and tone of the block.
@@ -839,25 +823,39 @@ vec4 coursed(vec2 p,vec2 block,float rough,float foot,float seed){
 vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  Wall w=readWall(n,toEye);
  w.lit=daylight&&w.sun.z>.02&&exposure>0.;
- float foot=w.foot,near=1.-smoothstep(.11,.155,foot);
+ // All three have the same paints, so that a short stretch hides each change.
+ float foot=w.foot,near=1.-smoothstep(.11,.155,foot),far=smoothstep(.155,.20,foot);
+ float hit=sunHit,used=sunUsed;
  vec3 distant=vec3(0.);
- if(near<1.){
-   float hit=sunHit,used=sunUsed;
-   distant=distantFacade(w,world,n,toEye,exposure,ambient);
-   if(near<=0.)return distant;
-   sunHit=hit;sunUsed=used;
+ if(far>0.){
+   distant=far*farFacade(w,world,n,toEye,exposure,ambient);
+   if(far>=1.)return distant;
  }
  int stuff=${part("material")};
  bool blank=stuff==7,polished=sheer(w);
  vec2 p=w.p,slip=w.eye.xy/max(.14,w.eye.z);
  Bow box=stepOut(w,p);
  float flank=box.flank,hem=box.hem,shadeBow=box.sun;
- ambient*=box.sky;
  Hole o=holeAt(w,p);
  bool street=p.y<w.street&&w.street>0.;
  float fine=1.-smoothstep(.045,.10,foot);
+ // Panes have no mouldings, as far as the middle distance can tell.
+ bool plain=blank||flank!=0.||o.clear>=foot;
  Skin s=bareSkin;
- if(!blank)s=wallSkin(w,p,o,polished);
+ if(!blank&&(near>0.||!plain))s=wallSkin(w,p,o,polished);
+ if(near<1.){
+   float farHit=sunHit,farUsed=sunUsed;
+   sunHit=hit;sunUsed=used;
+   Skin seen=s;
+   if(plain)seen=bareSkin;
+   distant+=(1.-far)*middleFacade(w,p,box,o,seen,world,n,toEye,exposure,ambient);
+   if(near<=0.){
+     if(far>0.){sunHit=farHit;sunUsed=farUsed;}
+     return distant;
+   }
+   sunHit=hit;sunUsed=used;
+ }
+ ambient*=box.sky;
  float shade=s.sun*shadeBow;
  sunHit*=shade;sunUsed*=shade;
  vec3 trim=trimPaint(w);
