@@ -5,7 +5,7 @@ import { daylight } from "./lighting.js";
 // the Suomenlinna ferry approaches. Keep the low sweeps away from the obelisk
 // and use separate altitude bands over the ferry masts.
 // [east, south, height, radii, signed speed, phase]
-const patrols = [
+export const patrols = [
   [804, 758, 10, 32, 22, 9.5, 1.6],
   [811, 769, 15, 33, 25, -10.2, 4.1],
   [847, 779, 19, 54, 36, 11, 0],
