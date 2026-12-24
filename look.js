@@ -6,7 +6,7 @@ import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import "./lit-shader.js";
-import { skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
+import { hazeGLSL, skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
 
 // All map materials use display-referred colours. Keep the sky, distant base
@@ -46,28 +46,11 @@ vec3 streetLight(vec3 p, vec4 city) {
  float shadow=sin(dot(p.xz,vec2(.0031,-.002)))+.57*sin(dot(p.xz,vec2(.0028,.0067)));
  return grade*mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
 }
+${hazeGLSL}
 // The air between the eye and a finished colour.
 vec3 inAir(vec3 eye, vec3 color) {
- float rangeXZ=length(eye.xz);
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
- // A shallow view traverses far more of the marine boundary layer than
- // an aerial view. Vertical zooming should never wash out the whole map.
- float haze=1.-exp2(-rangeXZ*(.00010+.00017*(1.-abs(ray.y))));
- float aerial=smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,cameraPosition.y);
- haze=mix(haze, haze*.28,aerial);
- haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
- if(daylight) {
-   // From the street, set the far end of a block apart from its corner.
-   haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
-   // Looking into a low sun, the lit air hides the far end of the street.
-   if(skyParams.y>0.){
-   float forward=pow(max(0.,dot(ray,sunRay)),6.);
-   float low=(1.-smoothstep(60.,420.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(ray.y)));
-   haze=1.-(1.-haze)*exp2(-rangeXZ*skyParams.y*low*(.0006+.0036*forward));
-   }
- }
- haze=1.-(1.-haze)*exp2(-rangeXZ*weatherAir.y*(1.-aerial));
- return mix(color,horizonColor(ray),haze);
+ return mix(color,horizonColor(ray),hazeShare(eye,cameraPosition.y,daylight,skyParams.y,sunRay,weatherAir.y));
 }
 vec3 airlight(vec3 eye, vec3 color) {
  vec3 p=cameraPosition-eye;
