@@ -22,6 +22,9 @@ for (const key of Object.keys(readTopic("yards"))) {
     null,
     canopies[key],
     props.finishes,
+    undefined,
+    undefined,
+    { x: 0, z: 0, tops: props.heights },
   );
   const { occupied } = roads(layers.transportation, props.lamps);
   const pts = plantTrees(null, [], heights, undefined, occupied, props.yards);

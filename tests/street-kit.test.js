@@ -32,7 +32,7 @@ function scene(key) {
   const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
   const props = tileProps(key);
   const mask = readFileSync(`public/city/${key}.mask`);
-  const { heights } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges);
+  const { heights } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, tops: props.heights });
   const { occupied, curb } = roads(layers.transportation, props.lamps, key);
   const register = treeCounts[key] && new DataView(new Uint8Array(readFileSync(`public/trees/${key}.bin`)).buffer);
   const trees = plantTrees(register, props.grove, heights, undefined, occupied, props.yards);

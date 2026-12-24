@@ -14,24 +14,36 @@ const byClass = [
   [/^(0|13)/, uses.home], [/^35/, uses.hall], [/^69/, uses.works], [/^71/, uses.store],
   [/^(81|89|93|94)/, uses.shed], [/^[1235]/, uses.public],
 ];
+// Every outline in the register also has a type, tyyppi_koodi, even where the
+// class of use is missing: allotment cottages, sheds, transformers. These types
+// say the same as the class where both are known, apart from a few in a hundred.
+// "Other", eaves, barracks, stations and service buildings say too little.
+const byType = {
+  1: uses.home, 10: uses.home, 13: uses.home, 25: uses.home,
+  6: uses.public, 19: uses.public, 23: uses.public, 30: uses.public, 32: uses.public, 34: uses.public,
+  9: uses.works, 27: uses.works, 2: uses.store, 24: uses.garage, 18: uses.church, 14: uses.hall, 22: uses.hall,
+  3: uses.shed, 4: uses.shed, 5: uses.shed, 8: uses.shed, 28: uses.shed, 7: uses.blank, 29: uses.blank,
+  17: uses.pavilion, 20: uses.pavilion, 33: uses.pavilion,
+};
 const early = (p) => { const year = Number(p?.c_valmpvm?.slice(0, 4)) || 0; return year > 0 && year < 1940; };
 
 // undefined where the register is silent.
 export function registerUse(p, area, height) {
   const code = p?.c_kayttark;
-  if (!code || code === "999") return undefined;
-  const use = exact[code] ?? byClass.find(([like]) => like.test(code))?.[1];
+  const typed = !code || code === "999", use = typed ? byType[p?.tyyppi_koodi] : exact[code] ?? byClass.find(([like]) => like.test(code))?.[1];
   const small = area < 200 && height < 7.5, low = height < 9, old = early(p), wood = stuffOf(p) === stuffs.wood;
+  if (typed && use === uses.store && area < 60 && low) return uses.shed;
+  if (typed && use === uses.pavilion && !small) return uses.public;
   switch (use) {
     // Playhouses and galleries of the old city look like the houses beside them,
     // and so do the wooden villas of its rowing clubs.
-    case uses.hall: return /^3[12]/.test(code) && old || old && wood ? uses.public : small ? uses.pavilion : use;
+    case uses.hall: return !typed && /^3[12]/.test(code) && old || old && wood ? uses.public : small ? uses.pavilion : use;
     // A substation has no windows, a power station has a turbine hall.
-    case uses.works: return /^61/.test(code) ? (area < 200 && low ? uses.blank : uses.hall) : low && !old && p.c_valmpvm ? uses.store : use;
+    case uses.works: return !typed && /^61/.test(code) ? (area < 200 && low ? uses.blank : uses.hall) : low && !old && p.c_valmpvm ? uses.store : use;
     // The old harbour warehouses have the windows of a factory.
     case uses.store: return old && !low ? uses.works : use;
     case uses.shed: return area < 400 && low ? use : uses.public;
-    case uses.public: return small && /^1/.test(code) && code !== "151" ? uses.pavilion : use;
+    case uses.public: return small && (typed ? p.tyyppi_koodi === 6 : /^1/.test(code) && code !== "151") ? uses.pavilion : use;
   }
   return use;
 }

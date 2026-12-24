@@ -43,7 +43,7 @@ function load() {
     const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
     const props = tileProps(key);
     const mask = readFileSync(`public/city/${key}.mask`);
-    const { heights, wall } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges);
+    const { heights, wall } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, tops: props.heights });
     const { occupied, curb } = roads(layers.transportation, props.lamps, key);
     const stand = (records, x0, z0) => {
       for (let o = 0; o < records.length; o += recordFloats) {

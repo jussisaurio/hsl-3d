@@ -100,9 +100,9 @@ export function floorLevel(ring, grid) {
   for (const p of ring) sum += localHeight(grid, p.x, p.y);
   return Math.round((sum / ring.length) * 2) * 0.5;
 }
-// `town` holds the corner of the tile in the scene, the floors of the houses that
+// `town` holds the corner of the tile in the scene, the floors (`levels`) of the houses that
 // reach into the next tile (bake-levels.js), and tells from the roof
-// raster what lies in front of a wall. Its `kinds` tell what buildings are for, and `owners` receives the
+// raster what lies in front of a wall. Its `kinds` tell what buildings are for, its `tops` how high they are, and `owners` receives the
 // footprint of each wall record.
 export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, town = { x: 0, z: 0 }) {
   // Composite open shelters last. Only cells with no other building below
@@ -169,7 +169,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
   }
   for (const {
     id, feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge, kind,
-  } of buildingFootprints(l, { key, finishes, ridges, kinds: town.kinds })) {
+  } of buildingFootprints(l, { key, finishes, ridges, kinds: town.kinds, heights: town.tops })) {
     if (replacesBuilding(key, f.id)) continue;
     const station = key === pasilaTile
       ? pasilaPart(f.id, rings, size / f.extent)

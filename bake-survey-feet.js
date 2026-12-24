@@ -94,7 +94,7 @@ export async function survey(keys = tileKeys()) {
     const [a, b] = localTile(key);
     if (!roofs.has(key)) {
       const props = tileProps(key), mask = new Uint8Array(readFileSync(`public/city/${key}.mask`));
-      roofs.set(key, { mask, drawn: extrude(tileLayers(key).building, key, sampleTile(a, b, heightAt), mask, [], props.finishes, props.ridges, props.roofs, { x: a * tileSize, z: b * tileSize }).heights });
+      roofs.set(key, { mask, drawn: extrude(tileLayers(key).building, key, sampleTile(a, b, heightAt), mask, [], props.finishes, props.ridges, props.roofs, { x: a * tileSize, z: b * tileSize, levels: props.levels, tops: props.heights }).heights });
     }
     const { mask, drawn } = roofs.get(key), i = Math.floor((z - b * tileSize) / roofStep) * roofCells + Math.floor((x - a * tileSize) / roofStep);
     // The raster rounds up.

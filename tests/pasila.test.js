@@ -34,6 +34,8 @@ function geometry(l, tile = key) {
     canopy,
     props.finishes,
     props.ridges,
+    props.roofs,
+    { x: 0, z: 0, tops: props.heights },
   );
 }
 const mesh = geometry(layers),

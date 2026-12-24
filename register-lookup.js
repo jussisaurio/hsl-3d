@@ -8,7 +8,7 @@ import { tileSize } from "./domain/grid.js";
 
 const bbox = mercatorBounds(bundledBounds).map(Math.round).join(",");
 const url =
-  "https://kartta.hel.fi/ws/geoserver/avoindata/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoindata:Rakennukset_alue_rekisteritiedot&outputFormat=application/json&srsName=EPSG:3857&propertyName=geom,c_julkisivu,c_rakeaine,c_kayttark,c_valmpvm,i_kerrlkm&bbox=" + bbox + ",EPSG:3857&count=90000";
+  "https://kartta.hel.fi/ws/geoserver/avoindata/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoindata:Rakennukset_alue_rekisteritiedot&outputFormat=application/json&srsName=EPSG:3857&propertyName=geom,c_julkisivu,c_rakeaine,c_kayttark,c_valmpvm,i_kerrlkm,tyyppi_koodi&bbox=" + bbox + ",EPSG:3857&count=90000";
 const cell = (x, z) => Math.floor(x / 32) + 4096 * Math.floor(z / 32);
 
 export function within(rings, x, z) {
@@ -23,13 +23,14 @@ export function within(rings, x, z) {
 
 // The record of the building at a place in the scene, from a saved response
 // or from the service.
-export async function registerLookup(file) {
+// `typed` also finds the records that hold no more than the type of building.
+export async function registerLookup(file, typed) {
   const data = file ? JSON.parse(read(file)) : await (await fetch(url)).json();
   if (data.numberMatched !== data.features.length || !data.crs.properties.name.endsWith("3857"))
     throw Error("Incomplete building register");
   const grid = new Map();
   for (const { geometry, properties: p } of data.features) {
-    if (!geometry || !(p.c_valmpvm || p.c_julkisivu || p.c_kayttark || p.c_rakeaine || p.i_kerrlkm)) continue;
+    if (!geometry || !(p.c_valmpvm || p.c_julkisivu || p.c_kayttark || p.c_rakeaine || p.i_kerrlkm || typed && p.tyyppi_koodi)) continue;
     for (const poly of geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates) {
       const rings = poly.map((ring) => ring.map(([x, z]) => projectMercator(x, z)));
       const x = rings[0].map((a) => a[0]), z = rings[0].map((a) => a[1]), record = { rings, p };
