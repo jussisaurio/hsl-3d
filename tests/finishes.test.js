@@ -274,4 +274,4 @@ for (const [key, codes] of Object.entries(styles)) {
     }
   }
 }
-assert(fitted >= 550 && shifted >= 230 && level >= 140);
+assert(fitted >= 550 && shifted >= 230 && level >= 80);

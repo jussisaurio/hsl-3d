@@ -30,6 +30,8 @@ const shell = extrude(
   JSON.parse(file("public/canopies.json"))[key],
   props.finishes,
   props.ridges,
+  props.roofs,
+  { x: 0, z: 0, tops: props.heights },
 );
 const roof = (x, z) =>
   shell.heights[

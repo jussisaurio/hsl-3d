@@ -56,7 +56,8 @@ assert(city.length < 80000);
 const tiles = [...skylineTiles(Uint8Array.from(gunzipSync(city)).buffer)];
 assert.equal(tiles.length, 4);
 for (const { positions, indices } of tiles) {
-  assert(indices.length > 19000);
+  // Houses that are really lower than 5 m stay out.
+  assert(indices.length > 18000);
   assert(indices.every((i) => i < positions.length / 3));
   assert(positions.every((v) => Number.isFinite(v)));
 }

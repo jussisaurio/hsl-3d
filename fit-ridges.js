@@ -1,57 +1,18 @@
-import { buildingFootprints } from "./building-footprints.js";
-// Offline only. Sample the highest municipal surface at 1 m centres.
+// Offline only, fed by bake-ridges.py with the triangles of the city model.
+// Writes how high each footprint is and how its roof slopes.
 // Use the vector footprint itself as the mask, so mismatched outlines,
 // adjacent buildings and gardens aren't assumed to belong to one house.
 import { readFileSync as read } from "node:fs";
-import { readTopic, saveTopic } from "./tile-props.js";
-import { VectorTile } from "@mapbox/vector-tile";
-import { PbfReader } from "pbf";
+import { facade, readFinish } from "./building-style.js";
+import { modelHeight, modelSurface, packHeights, storeyTable, surveyFootprints } from "./fit-heights.js";
 import { pitch } from "./pitched-roof.js";
 import { fitProfile } from "./roof-profile.js";
+import { readTopic, saveTopic } from "./tile-props.js";
+import { localTile, tileSize } from "./domain/grid.js";
 
-import { bundledBounds, localTile, tileSize } from "./domain/grid.js";
-import { bundledTile } from "./domain/map-source.js";
-
-const west = bundledBounds.west * tileSize,
-  north = bundledBounds.north * tileSize,
-  width = bundledBounds.east * tileSize - west,
-  depth = bundledBounds.south * tileSize - north;
-const surface = new Float32Array(width * depth).fill(-Infinity);
-const raw = read(0);
+const raw = read(process.argv[2] ?? 0);
 if (!raw.length || raw.length % 36) throw Error("Incomplete triangles");
-const data = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4);
-for (let i = 0; i < data.length; i += 9) {
-  const x = data[i] - west,
-    y = data[i + 2] - north,
-    h = data[i + 1],
-    u = data[i + 3] - west - x,
-    v = data[i + 5] - north - y,
-    a = data[i + 6] - west - x,
-    b = data[i + 8] - north - y,
-    det = u * b - v * a;
-  if (Math.abs(det) < 0.01) continue;
-  const left = Math.max(0, Math.ceil(x + Math.min(0, u, a) - 0.5)),
-    right = Math.min(width - 1, x + Math.max(0, u, a) - 0.5);
-  const end = Math.min(depth - 1, y + Math.max(0, v, b) - 0.5);
-  for (
-    let z = Math.max(0, Math.ceil(y + Math.min(0, v, b) - 0.5));
-    z <= end;
-    z++
-  ) {
-    for (let j = left; j <= right; j++) {
-      const dx = j + 0.5 - x,
-        dy = z + 0.5 - y,
-        s = (dx * b - dy * a) / det,
-        t = (dy * u - dx * v) / det;
-      if (s < 0 || t < 0 || s + t > 1) continue;
-      const k = z * width + j;
-      surface[k] = Math.max(
-        surface[k],
-        h + s * (data[i + 4] - h) + t * (data[i + 7] - h),
-      );
-    }
-  }
-}
+const surface = modelSurface(new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4));
 function fit(p, x0, z0, height) {
   const xs = p.map((q) => q.x),
     zs = p.map((q) => q.y),
@@ -98,7 +59,7 @@ function fit(p, x0, z0, height) {
       }
       if (!inside) continue;
       total++;
-      const h = surface[(z0 + z - 0.5) * width + x0 + x - 0.5];
+      const h = surface.roofAt(x0 + x, z0 + z);
       if (!edge) {
         interior++;
         if (Number.isFinite(h)) coveredInterior++;
@@ -114,53 +75,44 @@ function fit(p, x0, z0, height) {
     return;
   return fitProfile(p, height, samples);
 }
-let gables = 0,
-  flat = 0,
-  added = 0;
-const fitted = {};
-const covered = JSON.parse(read("public/city/index.json"));
-for (const [key, codes] of Object.entries(
-  readTopic("finishes"),
-)) {
-  if (covered[key]) continue;
-  const [x, z] = localTile(key);
-  if (!bundledTile(x, z)) throw Error("Outside roof raster " + key);
-  const layer = new VectorTile(
-    new PbfReader(read("public/tiles/" + key + ".pbf")),
-  ).layers.building;
-  const ridges = {};
-  for (const {
-    id,
-    feature: f,
-    height,
-    base,
-    rings,
-    finish,
-  } of buildingFootprints(layer, { key, finishes: codes })) {
-    if (
-      base ||
-      rings.length !== 1 ||
-      height < 3.8 ||
-      height > 30 ||
-      rings[0].length > 65
-    )
-      continue;
-    const p = rings[0].slice(0, -1).map(({ x, y }) => ({
-      x: (x * tileSize) / f.extent,
-      y: (y * tileSize) / f.extent,
-    }));
-    const old = pitch(p, height, finish.family);
-    const result = fit(p, x * tileSize - west, z * tileSize - north, height);
-    if (result === undefined || (!result && !old)) continue;
-    if (result) {
-      gables++;
-      if (!old) added++;
-    } else {
-      flat++;
-    }
-    ridges[id] = result;
+const covered = JSON.parse(read("public/city/index.json")), finishes = readTopic("finishes");
+const houses = await surveyFootprints(surface), storeys = storeyTable(houses);
+const heights = {}, ridges = {}, counts = { model: 0, storeys: 0, map: 0, none: 0, gables: 0, flat: 0, added: 0 };
+for (const house of houses) {
+  const { key, id, rings, base, under } = house, [column, row] = localTile(key);
+  const tops = (heights[key] ??= new Map()), set = (h) => { tops.set(id, Math.round(h * 10) / 10); return tops.get(id); };
+  tops.count = (tops.count ?? 0) + 1;
+  // Parts that stand on others were drawn by hand, and so was what carries them.
+  if (base || under) { counts.map++; continue; }
+  const p = rings[0].slice(0, -1).map(([x, y]) => ({ x, y })), { family } = readFinish(finishes[key][id], key, id);
+  const simple = rings.length === 1, slopes = (h) => simple && pitch(p, h, family);
+  if (!house.samples) {
+    const h = storeys.of(house);
+    if (h) set(h);
+    counts[h ? "storeys" : house.height === 5 || house.height === 9 ? "none" : "map"]++;
+    continue;
   }
-  fitted[key] = Object.keys(ridges).length ? ridges : undefined;
+  counts.model++;
+  const peak = modelHeight(house, 0.97), roof = simple && peak >= 3.8 && peak <= 30 && p.length < 65
+    ? fit(p, column * tileSize, row * tileSize, peak) : undefined;
+  let level = false;
+  if (roof) {
+    const old = slopes(set(peak));
+    counts.gables++;
+    if (!old) counts.added++;
+  } else {
+    // Without a clear gable the page still guesses one on small houses, so give
+    // it a ridge to hang it on. A flat roof, or a box, is as high as its middle.
+    // The finish follows from the height, so the height must not ask for it.
+    const ridge = Math.round(modelHeight(house, 0.9) * 10) / 10;
+    if (roof === undefined && simple && (pitch(p, ridge) || pitch(p, ridge, facade.timber))) set(ridge);
+    else level = !!slopes(set(modelHeight(house, 0.5)));
+    if (level) counts.flat++;
+  }
+  // The survey draws its own roofs.
+  if (!covered[key] && (roof || level)) (ridges[key] ??= {})[id] = roof || 0;
 }
-saveTopic("ridges", fitted);
-console.log({ gables, flat, added });
+for (const [name, rows] of Object.entries(storeys.table)) console.log(name.padEnd(7), Object.entries(rows).map(([n, h]) => n + ": " + h.toFixed(1)).join("  "));
+console.log(counts);
+saveTopic("heights", Object.fromEntries(Object.entries(heights).map(([key, tops]) => [key, packHeights(tops.count, tops)])));
+saveTopic("ridges", ridges);

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { saveTopic } from "./tile-props.js";
+import { readTopic, saveTopic } from "./tile-props.js";
 import { fitWalls } from "./wall-height.js";
 import { buildingStyle, alphabet, familyCount } from "./building-style.js";
 
@@ -33,12 +33,18 @@ function classify(kind, votes, x, z, h) {
   counts.styles[style % familyCount]++;
   return alphabet[style];
 }
+// The register numbers its records anew from time to time, and the shade of a
+// house hangs on that number. Keep the shade as long as the family stays.
+function keepShades(codes, before) {
+  if (before?.length !== codes.length) return codes;
+  return [...codes].map((c, i) => alphabet.indexOf(c) % familyCount === alphabet.indexOf(before[i]) % familyCount ? before[i] : c).join("");
+}
 // A survey rebake can reorder components without changing their count.
 // Refit every supplied page. Leave other districts and vector tiles alone.
 const selected = new Set(process.argv.slice(3));
 if (!selected.size) bakeFootprints();
 function bakeFootprints() {
-  const styles = {};
+  const styles = {}, tops = readTopic("heights"), before = readTopic("finishes");
   for (const file of ls("public/tiles").sort()) {
     if (!file.endsWith(".pbf")) continue;
     const key = file.slice(0, -4),
@@ -46,16 +52,16 @@ function bakeFootprints() {
     const layer = new VectorTile(new PbfReader(read("public/tiles/" + file)))
       .layers.building;
     let codes = "";
-    for (const house of buildingFootprints(layer)) {
+    for (const house of buildingFootprints(layer, { heights: tops[key] })) {
       const { votes, x, z } = polled(find, house, a, b);
       codes += classify("footprints", votes, x, z, house.height);
     }
-    if (codes) styles[key] = codes;
+    if (codes) styles[key] = keepShades(codes, before[key]);
   }
   saveTopic("finishes", styles);
 }
 for (const dir of selected.size ? ["detail/"] : ["", "detail/"]) {
-  const table = selected.size ? JSON.parse(read("detail-styles.json")) : {};
+  const before = JSON.parse(read((dir ? "detail" : "survey") + "-styles.json")), table = selected.size ? { ...before } : {};
   for (const file of ls("public/city/" + dir).sort()) {
     if (!file.endsWith(".bin")) continue;
     if (selected.size) {
@@ -102,7 +108,7 @@ for (const dir of selected.size ? ["detail/"] : ["", "detail/"]) {
         z / n,
         g.max - g.min,
       );
-    if (codes) table[file.slice(0, -4)] = codes;
+    if (codes) table[file.slice(0, -4)] = keepShades(codes, before[file.slice(0, -4)]);
   }
   save(
     (dir ? "detail" : "survey") + "-styles.json",

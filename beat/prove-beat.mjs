@@ -61,6 +61,8 @@ function mask(c) {
       canopies[key],
       props.finishes,
       props.ridges,
+      props.roofs,
+      { x: 0, z: 0, tops: props.heights },
     ).heights;
     footprints.set(
       key,

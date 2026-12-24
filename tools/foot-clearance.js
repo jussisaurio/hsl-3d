@@ -45,6 +45,8 @@ function load(x, z) {
     canopies[key],
     p.finishes,
     p.ridges,
+    p.roofs,
+    { x: 0, z: 0, tops: p.heights },
   );
   const tile = { grid, heights: h, openings, x: i * tileSize, z: j * tileSize };
   cache.set(key, tile);

@@ -99,6 +99,8 @@ for (const file of readdirSync(base + "/public/tiles")
       canopies[key],
       props.finishes,
       props.ridges,
+      props.roofs,
+      { x: 0, z: 0, tops: props.heights },
     ).heights;
   const roof = (x, z) =>
     heights?.[roofCell(x, z)] || -Infinity;
