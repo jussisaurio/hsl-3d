@@ -19,6 +19,12 @@ vec3 seaBody(float depth,float floorTone){
  vec3 rock=(daylight?vec3(.41,.41,.29)*skyLight:vec3(.05,.075,.105))*floorTone;
  return mix(deep,rock,exp(-depth*vec3(.80,.52,.78)));
 }
+// What a shadow leaves of the light that comes back out of the water. The sky
+// still lights it from all sides, and what it mirrors does not change at all.
+// A low sun glances off and lights nothing below, so there is nothing to take.
+vec3 seaShade(float sun){
+ return 1.-(1.-sun)*(1.-weatherAir.x)*smoothstep(.02,.55,sunRay.y)*vec3(.52,.46,.37);
+}
 Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
  Sea s;
  s.wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
@@ -78,12 +84,13 @@ vec3 seaGlitter(Sea s,vec3 eye){
  glint=.66*(1.-exp(-1.5*glint*.21*mix(1.,spark,smoothstep(.05,.8,s.span))));
  return glint*(daylight?vec3(1.,.95,.83)*sunLight:moonlit?vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)):vec3(.035,.048,.062));
 }
-vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky){
+vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky,float sun){
  vec3 c=seaBody(depth,floorTone);
  // Light entering a wave leaves its near side green.
  float crest=.55*s.swell.z+.62*s.chop.z+.2*s.fine.z;
  c+=(daylight?vec3(.035,.17,.145)*skyLight*(.65+.35*sunLight.g):vec3(.02,.04,.055))*crest;
  c*=(daylight?1.13:1.28)-(daylight?.27:.56)*s.gust;
+ if(daylight)c*=seaShade(sun);
  // Steep facets and spray add a little sky to every view, so the open sea
  // carries the clouds and pales towards the horizon.
  return mix(c,sky,min(.97,s.fresnel+(daylight?.062:.02)));
@@ -106,13 +113,15 @@ float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-v
 #endif
 // The day map stores distance from land in the green of its water. See
 // shoal.js, which paints it. A texel on the coast also holds some land.
-vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
+// The last value is the share of the sun that houses leave, clouds take theirs here.
+vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun){
  vec2 p=(cameraPosition-eye).xz;
  vec2 wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
  // Compute gradients before branching at the shoreline.
  vec2 dx=dFdx(wind),dy=dFdy(wind);
  if(weight<=.001)return land;
  Sea s=seaState(p,dx,dy,eye);
+ sun=daylight?sun*cloudSun(cameraPosition-eye):1.;
  float near=0.;
  if(daylight){
    float wet=clamp((chart.b-chart.r-.02)*2.95,.3,1.);
@@ -147,7 +156,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
  }
  vec3 sky=seaSky(s.ray);
  if(daylight||s.fresnel>.05)sky=mix(sky,photographedSky(s.ray,2.8),daylight?1.:smoothstep(.05,.14,s.fresnel));
- vec3 sea=seaSurface(s,eye,depth,bed,sky);
+ vec3 sea=seaSurface(s,eye,depth,bed,sky,sun);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
    vec4 projection=shoreProject*vec4(p.x,0.,p.y,1.);
@@ -206,7 +215,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    }
  }
  sea+=pock*(daylight?vec3(.30,.33,.34)*skyLight:vec3(.10,.12,.16));
- sea+=seaGlitter(s,eye);
+ if(sun>0.)sea+=sun*seaGlitter(s,eye);
  // Whitecaps where a gust steepens the swell, and foam that laps the shore
  // in broken patches instead of drawing an outline around it.
  float froth=0.;
@@ -224,7 +233,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    }
    froth*=1.-smoothstep(3.,7.,s.span);
  }
- vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight:vec3(.20,.26,.34);
+ vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight*seaShade(sun):vec3(.20,.26,.34);
  sea=mix(sea,foamTone,min(.8,froth));
  #ifdef SNOW
  // Thin simulated ice once the snow has settled: first in the two bays
@@ -258,7 +267,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    }
    float dusted=smoothstep(.10,.75,extent+plate.w*.6+.22*(tone-.5));
    vec3 glaze=daylight?vec3(.255,.335,.365)*skyLight:vec3(.055,.085,.13);
-   vec3 drift=daylight?vec3(.60,.655,.70)*skyLight+vec3(.12,.09,.04)*sunLight:vec3(.12,.16,.24);
+   vec3 drift=daylight?vec3(.60,.655,.70)*skyLight*seaShade(sun)+vec3(.12,.09,.04)*sunLight*sun:vec3(.12,.16,.24);
    vec3 top=mix(mix(glaze,drift,dusted),sky,.45*s.fresnel);
    top*=(.93+.14*tone)*(1.-crack*mix(.20,.45,open));
    sea=mix(sea,top,ice*(1.-.9*crack*open));
@@ -294,7 +303,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    float lace=clamp(foam+bubbles*.63+chop*.5-.24,.0,1.3);
    float run=power*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
    sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;
-   sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight:vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*lace,0.,.98));
+   sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight*seaShade(sun):vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*lace,0.,.98));
  }
  // Rock and granite at the waterline are dark with weed, and the swell
  // climbs over them and falls back.

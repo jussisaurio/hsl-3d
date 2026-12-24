@@ -25,14 +25,13 @@ What failed:
 - The first version of the look was too dark and too hard: storm grey undersides at noon, outlines cut into the night. More light scattered through, light thrown back by the ground and a density that rises slowly at the rim cured it.
 - Rims looked like a comb. A texel was eight pixels wide on the screen and only two high, and the lookup was linear. Two rows for the lowest 15 degrees and a cubic lookup removed it, fraying the lookup only hid it.
 - Eroding the base of a heap like its top made cotton balls. The base is left alone now.
-- The shade of a cloud was lightened everywhere, also where no sun had been: water rose above its sunlit tone and a street in the shade of a house got brighter when a cloud came. It follows the sunlight that was taken away now. By the formula a roof keeps 60 to 66 % at noon and water 71 to 82 %.
+- The shade of a cloud was lightened everywhere, also where no sun had been: water rose above its sunlit tone and a street in the shade of a house got brighter when a cloud came. It follows the sunlight that was taken away now. By the formula a roof keeps 60 to 66 % at noon. A figure for water stood here too and was wrong: the sea brings its own light, so no cloud had shaded it at all. That came with `living-sea`.
 - A page that had just been opened started its wind at zero, so the same instant had two skies. A test holds it now.
 
 Weak:
 - Time per drawing has not been measured (forum #404). The first sky takes four tiles a frame and a jump of the clock seven, look at that with `tools/long-frames.js`.
 - Phones run the small map. It was looked at in a phone sized window with the small map, not on a real phone.
 - In a closed deck, straight up, a hollow can show a faint edge.
-- The sea mirrors about 8 % of the sky even from above, so water that mirrors a white cloud can be lighter than the photograph made it.
 - An overcast sky was seen only in the test page of the sky, not over the city: the app shows one only when the observations say so.
 - Looking into the sunset from the Market Square, the glare of the finished picture washes most of the clouds out, as it did with the photograph.
 - Mirrors take the next map at once, without the fade.
