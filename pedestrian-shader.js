@@ -102,7 +102,7 @@ const headPaint = `
      }
      if(${is("locks")}){
        if(woman<.5||tied>.5)${hide}
-       pigment=hair;
+       pigment=hair;garment.w=hat?1.:0.;
        float loose=1.-smoothstep(1.47,1.7,y);
        shade=.55+.45*smoothstep(-.02,.05,abs(position.x)-.03+loose*.06);
        // From a bob at the jaw to hair that rests on the shoulders.
@@ -446,6 +446,8 @@ export const walkerVertex = `
    // Limbs see more sun and less light than a cheek in the photograph.
    vec3 limb=skin*vec3(.92,.875,.84);bare=face?skin:limb;mane=vec3(0.);
    hair=mix(hair,vec3(.42,.41,.395),smoothstep(.55,.95,age)*(woman>.5?.35:.6));
+   // Fair hair would burn out to white in the sun.
+   hair/=1.+.5*max(0.,hair.g-.18);
    // Everyone feels the cold a little differently.
    float cold=chill+.3*(dice2.x-.5);
    float top=cold<.3?2.:cold<.62&&dice2.y<.5?1.:0.;
@@ -958,7 +960,13 @@ export const walkerSurface = `
      // Against the sky the outline is a fringe of hairs, not a shell.
      if(range<9.)opacity*=mix(smoothstep(.08,.36,abs(dot(normalize(N),v))+1.6*ends),1.,smoothstep(5.,9.,range));
      // The ends thin out over a finger's width, not in separate teeth.
-     if(kind==15.)opacity=smoothstep(1.485,1.503,h+.12*ends+fwidth(h)*.5);
+     // Beside the cheek long hair falls in strands too, not along a ruler.
+     if(kind==15.){
+       float side=abs(atan(cloth.x,cloth.z-.006))-1.03-.035*sin(h*41.+identity.x*2.3)-.02*sin(h*97.+3.*sin(h*31.));
+       opacity=smoothstep(1.485,1.503,h+.12*ends+fwidth(h)*.5)*smoothstep(.0,.09,side+.6*ends)
+         // and grows out of the hair of the crown without an edge. A hat hides that hair.
+         *max(garment.w,1.-smoothstep(1.685,1.725,h+.5*ends));
+     }
    }else if(kind==4.){
      if(garment.w==2.&&h<.565){dye=bare;flesh=true;return .04;}
      if(garment.w==3.&&h<.31)dye=bare*(.8+.2*smoothstep(.0,.006,.31-h));

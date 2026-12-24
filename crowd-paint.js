@@ -60,6 +60,13 @@ ${bookshopFrame}
     }
     vec3 bleed=vec3(.22,.1,.07);
     sun=lit*.86*pow(max(vec3(0.),(slope+bleed)/(1.+bleed)),vec3(1.2));
+    if(garment.x==1.&&garment.z>1.5&&daylight&&slope<.1&&range<9.){
+      // The rim of an ear lets the sun through, unless the head is in the way.
+      float side=dot(sunVector,headRight)*sign(cloth.x);
+      if(side>-.25)sun+=exposureAt(wPos,sunVector,1.)*smoothstep(-.25,.1,side)*smoothstep(.1,-.3,slope)*
+        smoothstep(.5,.95,shading.x)*vec3(.62,.15,.07)*(1.-smoothstep(6.,9.,range));
+    }
+    // Asking for the light also sets how sunny the colours are graded.
     sunHit=sunUsed=lit*max(0.,slope);
   }else{
     lit=exposureAt(wPos,n,1.);
@@ -106,7 +113,8 @@ ${bookshopFrame}
     if(daylight){
       // Paving and clothes send warm light back up under brow and chin.
       key+=vec3(.15,.105,.07)*(.6-.4*n.y);
-      key*=mix(1.,open,.75)*(1.-.22*brim)*.86;
+      // Without the sun the eye opens up to a face.
+      key*=mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit);
     }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
   }
   if(garment.x==41.)key=vec3(1.);
