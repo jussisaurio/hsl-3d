@@ -446,7 +446,7 @@ function groundMaterial(key, market, tex, sun) {
  bool rained=roadFilm>0.&&water<.01;
  if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
- if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss);
  #endif
  #ifndef AERIAL_ATLAS
  c=mix(lampSpill(c),c,water);
