@@ -1,10 +1,33 @@
 import { carriageFinish } from "./domain/carriage-materials.js";
-import { castingGLSL, activity, beards } from "./domain/commuters.js";
+import { activity, beards, casts, hairColours, shares, skinColours } from "./domain/commuters.js";
 import { clothKind as kind, coachFinish } from "./domain/vehicle-finishes.js";
 import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { driverSlot } from "./domain/coach.js";
 import { signShader } from "./presentation/vehicle-signs.js";
 import { castCount, portraitFragment } from "./portrait.js";
+
+// The casting sums of commuters.js, once more for the shader.
+const sum = (name) => {
+  const [times, plus, limits] = shares[name];
+  return `int ${name}Of(float slot){
+   float n=mod(slot*${times}.+${plus}.,101.);
+   return ${limits.map((limit) => `int(step(${limit}.,n))`).join("+")};
+ }`;
+};
+const order = casts.flat();
+const palette = (name, colours) => `const vec3 ${name}[${colours.length}]=vec3[${colours.length}](${colours.map((hex) =>
+  `vec3(${[1, 3, 5].map((i) => ((parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2).toFixed(4))})`)});`;
+const castingGLSL = `
+ ${sum("group")}
+ ${sum("pursuit")}
+ const int castOrder[${order.length}]=int[${order.length}](${order});
+ const ivec2 castRange[4]=ivec2[4](${casts.map((c, i) => `ivec2(${casts.slice(0, i).flat().length},${c.length})`)});
+ ${palette("castHair", hairColours)}
+ ${palette("castSkin", skinColours)}
+ int faceOf(float slot,float vehicle){
+   ivec2 range=castRange[groupOf(slot)];
+   return castOrder[range.x+int(mod(slot*3.+floor(vehicle*97.),float(range.y)))];
+ }`;
 
 // The people in a cabin: who they are, how they move and what they wear.
 // seated-passenger.js shapes them and packs a seat number, a garment and the

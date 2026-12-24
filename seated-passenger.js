@@ -154,11 +154,11 @@ const visage = [
   [1636, 78, -82, 118, 31],
   [1650, 80, -83, 118, 21, 3, 1],
   [1667, 81, -83, 118, 11, 8],
-  [1686, 81, -82, 126, 2, 2],
-  [1712, 81, -78, 124, 0, 0, 1],
-  [1742, 77, -68, 113],
+  [1686, 80, -76, 126, 2, 2],
+  [1712, 80, -72, 124, 0, 0, 1],
+  [1742, 70, -52, 113],
 ];
-const columns = { fine: [0, 7, 14, 24, 38, 56, 82, 118], plain: [0, 13, 34, 66, 115] };
+const columns = { fine: [0, 7, 14, 24, 38, 56, 82, 118], plain: [0, 13, 34, 66, 128] };
 const mirror = (half) => [...half.slice(1).reverse().map((a) => -a), ...half];
 function face(fine) {
   const angles = mirror(fine ? columns.fine : columns.plain);
@@ -235,7 +235,7 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
   const lean = operator ? 0.038 : busy ? 0.05 + random() * 0.03 : dozing ? 0.006 : 0.012 + random() * 0.03;
   const swivel = operator || busy ? (random() - 0.5) * 0.12
     : dozing ? window * 0.22 : near ? window * (0.5 + random() * 0.6) : (random() - 0.5) * 1.1;
-  const pitch = operator ? 0.025 : busy ? 0.36 + random() * 0.14 : dozing ? 0.3 + random() * 0.2 : leaning ? 0.08 : random() * 0.14 - 0.03;
+  const pitch = operator ? 0.025 : busy ? 0.32 + random() * 0.12 : dozing ? 0.3 + random() * 0.14 : leaning ? 0.08 : random() * 0.14 - 0.03;
   const roll = dozing ? -window * (0.12 + random() * 0.16) : leaning ? -window * 0.09 : (random() - 0.5) * 0.08;
   const turn = facing === -1 ? Math.PI : 0;
   function emit(g, color, finish = vehicleFinish.matte) {
@@ -273,8 +273,9 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
     return [w * Math.sin(a), y - 0.014 * Math.cos(a) * (j ? 1 : 0), lean - 0.012 + j * 0.004 + r * Math.cos(a),
       0.07 + 0.38 * Math.abs(((i + 0.5) * 2) / folds - 1), (scarf ? kind.knit : type) + 0.1 + 0.05 * j];
   }))), scarf ? wool : operator ? "#a5c1d9" : coat);
+  // A bowed neck reaches forward from the collar rather than sinking into it.
   const settle = (g) => g.translate(0, -1.535, 0).rotateX(pitch).rotateY(swivel).rotateZ(roll)
-    .translate(roll * -0.03, 0.651, lean - 0.009);
+    .translate(roll * -0.03, 0.651 + 0.07 * Math.max(0, pitch - 0.12), lean - 0.009);
   // The neck leans after the head and ends inside it.
   {
     const nape = settle(build([0, 1.58, -0.001, 0, 1.645, -0.004], [0, 0, 0, 0], [])).attributes.position.array;
