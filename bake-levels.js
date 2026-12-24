@@ -61,16 +61,15 @@ export async function houseLevels(keys = tileKeys()) {
   }
   const houses = new Map();
   for (const piece of pieces) { const r = root(piece); if (!houses.has(r)) houses.set(r, []); houses.get(r).push(piece); }
-  const levels = {};
-  for (const parts of houses.values()) {
-    if (parts.length < 2) continue;
+  const levels = {}, joined = [...houses.values()].filter((parts) => parts.length > 1);
+  for (const parts of joined) {
     // Every corner once, from the tile it lies in.
     const inside = ({ x, y }) => x >= 0 && y >= 0 && x < tileSize && y < tileSize, ground = [];
     for (const { ring, grid } of parts) for (const p of ring) if (inside(p)) ground.push(localHeight(grid, p.x, p.y));
     const level = ground.length ? Math.round((ground.reduce((sum, y) => sum + y, 0) / ground.length) * 2) * 0.5 : parts[0].own;
     for (const { key, id, own } of parts) if (own !== level) (levels[key] ??= {})[id] = level;
   }
-  return { levels, pairs, steps, alone };
+  return { levels, joined, pairs, steps, alone };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

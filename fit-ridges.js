@@ -3,6 +3,7 @@
 // Use the vector footprint itself as the mask, so mismatched outlines,
 // adjacent buildings and gardens aren't assumed to belong to one house.
 import { readFileSync as read } from "node:fs";
+import { houseLevels } from "./bake-levels.js";
 import { facade, readFinish } from "./building-style.js";
 import { modelHeight, modelSurface, packHeights, storeyTable, surveyFootprints } from "./fit-heights.js";
 import { pitch } from "./pitched-roof.js";
@@ -77,7 +78,15 @@ function fit(p, x0, z0, height) {
 }
 const covered = JSON.parse(read("public/city/index.json")), finishes = readTopic("finishes");
 const houses = await surveyFootprints(surface), storeys = storeyTable(houses);
-const heights = {}, ridges = {}, counts = { model: 0, storeys: 0, map: 0, none: 0, gables: 0, flat: 0, added: 0 };
+// A tile edge cuts some houses, and each tile saw only its own piece. The piece
+// with the most roof decides for all, from the roof of all.
+const byName = new Map(houses.map((house) => [house.key + "/" + house.id, house])), cut = [];
+for (const parts of (await houseLevels()).joined) {
+  const pieces = parts.map(({ key, id }) => byName.get(key + "/" + id)).sort((a, b) => (b.samples?.length ?? 0) - (a.samples?.length ?? 0));
+  if (pieces[0].samples) pieces[0].samples = pieces.flatMap((piece) => piece.samples ?? []).sort((a, b) => a - b);
+  cut.push(pieces);
+}
+const heights = {}, ridges = {}, sloped = new Set(), counts = { model: 0, storeys: 0, map: 0, none: 0, gables: 0, flat: 0, added: 0 };
 for (const house of houses) {
   const { key, id, rings, base, under } = house, [column, row] = localTile(key);
   const tops = (heights[key] ??= new Map()), set = (h) => { tops.set(id, Math.round(h * 10) / 10); return tops.get(id); };
@@ -105,12 +114,19 @@ for (const house of houses) {
     // it a ridge to hang it on. A flat roof, or a box, is as high as its middle.
     // The finish follows from the height, so the height must not ask for it.
     const ridge = Math.round(modelHeight(house, 0.9) * 10) / 10;
-    if (roof === undefined && simple && (pitch(p, ridge) || pitch(p, ridge, facade.timber))) set(ridge);
+    if (roof === undefined && simple && (pitch(p, ridge) || pitch(p, ridge, facade.timber))) { set(ridge); sloped.add(house); }
     else level = !!slopes(set(modelHeight(house, 0.5)));
     if (level) counts.flat++;
   }
   // The survey draws its own roofs.
   if (!covered[key] && (roof || level)) (ridges[key] ??= {})[id] = roof || 0;
+}
+for (const [main, ...others] of cut) for (const house of others) {
+  const { key, id, rings } = house, height = heights[main.key].get(main.id), p = rings[0].slice(0, -1).map(([x, y]) => ({ x, y }));
+  if (height === undefined) heights[key].delete(id); else heights[key].set(id, height);
+  if (ridges[key]) delete ridges[key][id];
+  const { family } = readFinish(finishes[key][id], key, id);
+  if (height !== undefined && !covered[key] && !sloped.has(main) && rings.length === 1 && pitch(p, height, family)) (ridges[key] ??= {})[id] = 0;
 }
 for (const [name, rows] of Object.entries(storeys.table)) console.log(name.padEnd(7), Object.entries(rows).map(([n, h]) => n + ": " + h.toFixed(1)).join("  "));
 console.log(counts);
