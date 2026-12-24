@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { addDecks, deckHeight, decks } from "../deck-height.js";
 import { deckLine, deckMeshes } from "../deck-meshes.js";
+import { PerspectiveCamera } from "three";
+import { Session } from "../application/session.js";
 import { cameraRig } from "../presentation/camera-rig.js";
 import { roadAlong, surfaceAt, useDecks } from "../terrain.js";
 import { drape } from "../surface.js";
+import { strip, stripCode } from "../domain/street-strips.js";
 import { routePoints } from "../route-line.js";
 
 const list = JSON.parse(readFileSync("public/decks.json"));
@@ -86,15 +89,19 @@ test("ground lookups follow the deck only where they may", () => {
   assert.equal(surfaceAt(0, 0), surfaceAt(0, 0, 1, 0));
 });
 
-test("strips on a bridge rise and a street below it does not", () => {
-  const grid = new Float32Array(77 * 77);
-  // One quad along x, 8 m long, as roads() writes them.
-  const strip = (z) => {
-    const road = new Float32Array(0);
-    return { road, z };
+test("strips along a bridge rise and those crossing below it do not", () => {
+  const grid = new Float32Array(77 * 77), code = stripCode(strip.road, 4);
+  // One quad along x, then one along z, as roads() writes them.
+  const quad = (at) => {
+    const [a, b, c, d] = [[0, 0], [30, 0], [30, 8], [0, 8]].map(([t, s]) => [...at(t, s), s, t, code]);
+    return [...a, ...b, ...c, ...c, ...d, ...a];
   };
-  assert.equal(strip(4).road.length, 0);
-  assert.equal(drape(new Float32Array(0), grid, false, () => 9).length ?? 0, 0);
+  const along = quad((t, s) => [5 + t, 0, 40 + s]), across = quad((t, s) => [40 + s, 0, 5 + t]);
+  const surface = (x, z, dx, dz) => Math.abs(dx) > 0.8 ? 7 : 0;
+  const heights = (road) => new Set(Array.from(drape(new Float32Array(road), grid, false, surface))
+    .filter((_, i) => i % 6 === 1).map((y) => y.toFixed(2)));
+  assert.deepEqual([...heights(along)], ["7.02"]);
+  assert.deepEqual([...heights(across)], ["0.02"]);
 });
 
 test("a route line crosses on the deck", () => {
@@ -103,18 +110,27 @@ test("a route line crosses on the deck", () => {
   for (let i = 0; i < points.length; i += 3) assert(points[i + 1] > 8, `${points[i]} ${points[i + 2]}`);
 });
 
-test("the camera stands on the deck, glides onto it and never climbs from below", () => {
-  const n = middle("Lauttasaaren silta");
-  const ground = (x, z, from) => {
-    const y = surfaceAt(x, z);
-    return y <= from + 1 ? y : 0;
+test("the free camera glides onto a deck and settles there", () => {
+  const camera = new PerspectiveCamera(), session = new Session();
+  const rig = cameraRig(camera, {
+    terrain: (x) => (x > 0 ? 10 : 0), bare: () => 0,
+    ground: (x, z, from) => (x > 0 && 10 <= from + 1 ? 10 : 0),
+    roof: () => 0, entrance: () => -Infinity,
+  });
+  const input = {
+    session, targets: {}, x: -1, z: 0, yaw: 0, distance: 100, targetDistance: 100,
+    pitch: 0.4, elevation: 0.4, width: 1200, height: 800, elapsed: 0.016, time: 0,
   };
-  const surface = surfaceAt(n.x, n.z);
-  assert(surface > 5);
-  assert.equal(ground(n.x, n.z, 1.7), 0);
-  assert.equal(ground(n.x, n.z, surface + 1.7), surface);
-  assert.equal(ground(n.x, n.z), 0);
-  assert.equal(typeof cameraRig, "function");
+  rig.place(input);
+  const start = camera.position.y;
+  let last = start;
+  input.x = 1;
+  for (let i = 0; i < 200; i++) {
+    rig.place(input);
+    assert(camera.position.y >= last - 1e-6 && camera.position.y - last < 1);
+    last = camera.position.y;
+  }
+  assert(Math.abs(last - start - 10) < 0.02);
 });
 
 test("bridge meshes are finite, bounded and stand clear of the strips", () => {

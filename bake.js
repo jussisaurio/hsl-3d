@@ -1,9 +1,11 @@
 import { paintDecks, paintStreets } from "./street-raster.js";
+import { addDecks, deckHeight } from "./deck-height.js";
 import { tileSize } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import fs from "node:fs";
+addDecks(JSON.parse(fs.readFileSync("public/decks.json")));
 let seed = 123;
 function rand() {
   seed = (seed * 16807) % 2147483647;
@@ -13,6 +15,8 @@ const finishes = JSON.parse(fs.readFileSync("building-styles.json"));
 const trees = {},
   lights = {};
 for (let file of fs.readdirSync("public/tiles")) {
+  const [column, row] = file.match(/\d+/g).map((v, i) => (v - [9327, 4742][i]) * tileSize);
+  const raised = (x, z) => deckHeight(x + column, z + row, 0, undefined, undefined, 3) > 0;
   const lamps = (lights[file.slice(0, -4)] = []);
   let grove = (trees[file.slice(0, -4)] = []);
   let layers = new VectorTile(
@@ -77,9 +81,9 @@ for (let file of fs.readdirSync("public/tiles")) {
     stroke(p, 1.15, "#1c2835");
     fill(p, "#081e38");
   });
-  paintDecks({ c, paths });
+  paintDecks({ c, paths, raised });
   paintStreets({
-    c, paths, stroke, lamps, rand,
+    c, paths, stroke, lamps, rand, raised,
     highlight(u, v) {
       if (rand() < 0.4) {
         c.fillStyle = rand() < 0.5 ? "#ff5335" : "#ffffff";

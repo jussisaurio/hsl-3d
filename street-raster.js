@@ -54,16 +54,17 @@ export function paintStreets({
   highlight,
   raised = () => false,
 }) {
-  const roads = [];
+  const all = [];
   paths("transportation", (p, s, a) => {
     if (s.class === "pier") stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
     const line = a[0], m = line.length >> 1, b = line[m], from = line[m - 1];
-    if (s.brunnel === "bridge" && from && raised((from.x + b.x) / 2, (from.y + b.y) / 2)) return;
-    if (w) roads.push({ p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
+    const aloft = s.brunnel === "bridge" && !!from && raised((from.x + b.x) / 2, (from.y + b.y) / 2);
+    if (w) all.push({ aloft, p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
   });
+  const roads = all.filter((road) => !road.aloft);
   c.lineJoin = c.lineCap = "round";
   // By day the picture already holds the streets. Bridges cross the water
   // that was painted over it. A shade of blue tells carriageways from other
@@ -100,7 +101,9 @@ export function paintStreets({
       c.setLineDash([]);
     }
   }
-  for (const { a, w } of roads)
+  // Lamps on a raised bridge stay in the list, but their light is not on the water.
+  for (const { a, w, aloft } of all) {
+    c.globalAlpha = aloft ? 0 : 1;
     if (w > 5)
       for (const ring of a)
         for (let j = 1; j < ring.length; j++) {
@@ -128,4 +131,6 @@ export function paintStreets({
             highlight?.(u, v);
           }
         }
+  }
+  c.globalAlpha = 1;
 }
