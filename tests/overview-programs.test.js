@@ -58,6 +58,8 @@ test("the regional map never waits for a program", () => {
   assert.deepEqual(map.render("line", "fill"), ["line", "fill"]);
   assert.deepEqual([gl.linked, gl.waited, programs.length], [2, 0, 2]);
   assert.deepEqual(map.made.map((own) => own.program), programs);
+  // MapLibre keeps the same program for a flat and a forced flat projection.
+  assert.equal(map.painter.useProgram("line", null, true).draw(), "line");
   // Nothing of it stays on the context.
   assert(!Object.hasOwn(gl, "linkProgram") && !Object.hasOwn(gl, "getProgramParameter"));
 });

@@ -1,7 +1,7 @@
 import { WebGLRenderTarget } from "three";
 import { asVariant, litMaterials, markReady } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
-import { kindOf, layoutOf } from "./presentation/pipelines.js";
+import { drawOne, kindOf, layoutOf } from "./presentation/pipelines.js";
 import { programReady } from "./presentation/program-ready.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -92,35 +92,16 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
         continue;
       }
       await turn(quiet);
-      submit(() => drawOnce(renderer, object, camera));
+      submit(() => {
+        object.material.needsUpdate = true;
+        drawOne(renderer, object, camera, target);
+        object.material.needsUpdate = true;
+      });
       renderer.hold?.();
       await driverIdle(renderer, alive);
       finish(object);
     }
   } finally {
     target?.dispose();
-  }
-}
-
-function drawOnce(renderer, object, camera) {
-  const { visible, frustumCulled, children, onBeforeRender, material } = object;
-  const mask = object.layers.mask, { count } = object;
-  try {
-    // Three skips an instanced mesh that is still empty.
-    if (count === 0) object.count = 1;
-    object.visible = true;
-    object.frustumCulled = false;
-    object.children = [];
-    object.layers.mask = camera.layers.mask;
-    // Hooks prepare uploads for the visible frame. One stale draw is enough.
-    object.onBeforeRender = () => {};
-    material.needsUpdate = true;
-    renderer.render(object, camera);
-  } finally {
-    Object.assign(object, { visible, frustumCulled, children });
-    if (Object.hasOwn(object, "onBeforeRender")) object.onBeforeRender = onBeforeRender;
-    object.layers.mask = mask;
-    if (count === 0) object.count = 0;
-    material.needsUpdate = true;
   }
 }

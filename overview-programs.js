@@ -57,6 +57,12 @@ export function linkAhead(map) {
     if (done.has(key) || gl.isContextLost()) return run();
     if (!linking.has(key)) linking.set(key, begin(run));
     const own = linking.get(key);
+    // MapLibre had it under another name for the same projection.
+    if (!own.program) {
+      linking.delete(key);
+      done.add(key);
+      return run();
+    }
     // One in each picture, since its first draw keeps the driver busy as well.
     if (handed || !idle() || !gl.getProgramParameter(own.program, parallel.COMPLETION_STATUS_KHR)) {
       missed = true;
