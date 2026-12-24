@@ -2,6 +2,8 @@
 // follows adaptive quality. Browser chrome can move the origin independently.
 const densityLimit = 1.6;
 const cityPixels = { compact: 1350000, desktop: 1950000 };
+// The desktop collects its drawings in an image as fine as the screen.
+const screenLimit = 2, screenPixels = 5200000;
 
 export function mountMapViewport({
   host = window,
@@ -22,8 +24,15 @@ export function mountMapViewport({
   const { signal } = lifetime;
 
   function sizeCity() {
-    const scale = Math.min(density, Math.sqrt(maxPixels / (width * height)));
-    renderer.setDrawingBufferSize(width, height, quality * scale);
+    // The first step down gives up the finer image, the next ones pixels of
+    // the drawing.
+    const share = compact ? quality : Math.min(1, quality + 0.08);
+    const scale = share * Math.min(density, Math.sqrt(maxPixels / (width * height)));
+    let shown = scale;
+    if (!compact && quality >= 1) shown = Math.max(scale,
+      Math.min(host.devicePixelRatio || 1, screenLimit, Math.sqrt(screenPixels / (width * height))));
+    renderer.sceneShare = scale / shown;
+    renderer.setDrawingBufferSize(width, height, shown);
   }
 
   function sync() {

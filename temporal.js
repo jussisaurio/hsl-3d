@@ -1,216 +1,387 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
 import { airUniforms, finishGLSL, shaftUniforms } from "./finish.js";
+import { sceneryVersion } from "./aerial-cache.js";
+import { ownMotion, coverage } from "./lit-shader.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
-// Keep one source-resolution sample before lighting and sharpening.
-// The next frame never feeds an earlier reconstruction back into itself.
-// History alpha carries log eye depth so distant buildings keep precision.
-const resolve = `
-uniform sampler2D currentImage,previousImage,glow,wide;
-uniform highp sampler2D currentDepth;
-uniform mat4 previousClip;
-uniform vec2 size, linearize, sourceScale;
-uniform bool valid;
+// The city in the resolution of the screen. Each drawing has fewer pixels
+// than the screen and is shifted by a part of a pixel. `collect` adds its
+// samples to an image in the size of the screen while the camera rests. A
+// moving view shows the drawing itself, enlarged.
+//
+// That image holds only what stands still. Whatever moves by itself has an
+// alpha of zero in the drawing, is not shifted and never enters the image:
+// `present` lays it over. So nothing behind a tram can leave a ghost, and
+// the street it uncovers has kept its detail.
+const vertexShader = `
+varying vec2 st;
+void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
+
+// The drawing with its local contrast and contact shade, and the range of
+// these colours around each pixel. Haze and sunbeams are laid on here, where
+// colour and depth belong to the same sample.
+const survey = `
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D frame,depths,glow,past;
+uniform vec2 linearize,size,shift;
+uniform bool still,valid;
 uniform vec2 rayScale;
 uniform vec3 rayOrigin;
 ${finishGLSL}
-varying vec2 uvScreen;
-// The scene occupies the lower-left corner of a target that keeps the
-// native size. Stay half a texel inside it.
-vec3 scene(vec2 uv){return texture2D(currentImage,min(uv,1.-.5/size)*sourceScale).rgb;}
+layout(location=0) out vec4 low;
+layout(location=1) out vec4 high;
+layout(location=2) out vec4 lit;
+uniform sampler2D wide;
 void main(){
-  vec2 p=uvScreen;
-  // Five bilinear taps. Weight the outer neighbours along each axis
-  // by the sample phase so we sharpen less on aligned texels.
-  vec2 pixel=p*size-.5;
-  vec2 f=fract(pixel), origin=floor(pixel)+.5;
-  vec2 phase=f*(1.-f);
-  vec2 l=.5*phase*(1.-f),r=.5*phase*f;
-  vec2 center=p+.45*phase*(2.*f-1.)/size;
-  vec3 c=scene(center);
-  vec3 a=scene(vec2((origin.x-1.)/size.x,center.y));
-  vec3 b=scene(vec2((origin.x+2.)/size.x,center.y));
-  vec3 d=scene(vec2(center.x,(origin.y-1.)/size.y));
-  vec3 e=scene(vec2(center.x,(origin.y+2.)/size.y));
-  vec3 lo=min(c,min(min(a,b),min(d,e)));
-  vec3 hi=max(c,max(max(a,b),max(d,e)));
-  vec3 detail=(c-a)*l.x+(c-b)*r.x+(c-d)*l.y+(c-e)*r.y;
-  vec3 color=c+clamp(detail+.23*(c-(a+b+d+e)*.25),-.08,.08);
-  if(valid){
-    ivec2 cell=clamp(ivec2(p*size),ivec2(0),ivec2(size)-1);
-    float depth=texelFetch(currentDepth,cell,0).r;
-    float z=1./(linearize.x*(2.*depth-1.)+linearize.y);
-    if(depth<1.){
-      vec4 old=previousClip*vec4(uvScreen*2.-1.,depth*2.-1.,1.);
-      vec2 q=old.xy/old.w*.5+.5;
-      vec2 drift=(uvScreen-q)*size;
-      float speed2=dot(drift,drift);
-      if(old.w>0. && speed2<144. && speed2>.002 && all(lessThan(abs(q-.5),vec2(.5)))){
-        vec4 history=textureLod(previousImage,q,0.);
-        float err=abs(history.a*20.-3.-log2(old.w*z));
-        vec3 bounded=clamp(history.rgb,lo,hi);
-        vec3 delta=abs(history.rgb-c);
-        float change=max(delta.x,max(delta.y,delta.z));
-        float moving=smoothstep(.002,.25,speed2)*(1.-smoothstep(16.,144.,speed2));
-        // Prefer a previous sample only when it was closer to an actual
-        // shading point. A pair of bilinear estimates otherwise softens
-        // narrow details such as overhead wires with every frame.
-        vec2 oldPhase=fract(q*size-.5);
-        vec2 benefit=phase-oldPhase*(1.-oldPhase);
-        float reliability=smoothstep(-.05,.17,benefit.x+benefit.y);
-        float keep=.80*reliability*moving*(1.-smoothstep(.041,.092,err))*(1.-smoothstep(.035,.18,change));
-        // Preserve some local contrast even when history wins. Never
-        // sharpen the historical sample or write it back to history.
-        color+=keep*(bounded-mix(c,color,.45));
-      }
-    }
+  ivec2 at=ivec2(gl_FragCoord.xy),last=ivec2(size)-1;
+  vec4 c=texelFetch(frame,at,0),lo=c,hi=c,sum=c;
+  float here=texelFetch(depths,at,0).r;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+    if(x==0&&y==0)continue;
+    ivec2 p=clamp(at+ivec2(x,y),ivec2(0),last);
+    vec4 d=texelFetch(frame,p,0);
+    lo=min(lo,d);hi=max(hi,d);sum+=d*.5;
   }
-  float ends=texelFetch(currentDepth,clamp(ivec2(p*size),ivec2(0),ivec2(size)-1),0).r;
-  float away=length((rayOrigin+vec3(rayScale*(p*2.-1.),0.))/(linearize.x*(min(ends,.99999994)*2.-1.)+linearize.y));
-  gl_FragColor=vec4(finish(color,nearby(glow,p,1./size),farGlow(wide,p,away),airAt(p,away)),1.);
-}`;
-const capture = `
-uniform sampler2D currentImage;
-uniform highp sampler2D currentDepth;
-uniform vec2 linearize;
-void main(){
-  ivec2 cell=ivec2(gl_FragCoord.xy);
-  float depth=texelFetch(currentDepth,cell,0).r;
-  float inverseZ=linearize.x*(2.*depth-1.)+linearize.y;
-  vec3 c=texelFetch(currentImage,cell,0).rgb;
-  gl_FragColor=vec4(c,(3.-log2(max(inverseZ,0.00001)))*.05);
+  vec2 uv=gl_FragCoord.xy/size;
+  float far=1./max(linearize.x*(2.*here-1.)+linearize.y,1e-5);
+  vec4 around=nearby(glow,uv,1./size);
+  float away=far*length(rayOrigin+vec3(rayScale*(uv*2.-1.),0.));
+  vec3 haze=airAt(uv,away)+sunTint*farGlow(wide,uv,away).a;
+#define LAID(c) lifted(shade(c,around),haze)
+  lit=vec4(LAID(c.rgb),c.a);
+  // Light lifts a colour as a whole, so the ends may close in on it.
+  low=vec4(min(LAID(lo.rgb),lit.rgb),lo.a);
+  high=vec4(max(LAID(hi.rgb),lit.rgb),.5);
+  if(still&&valid&&lo.a>.99){
+    // How much brighter this place is than what was collected, in shares of
+    // what its own colours make likely.
+    const vec3 grey=vec3(.3,.59,.11);
+    vec2 mid=(vec2(at)+.5-shift)/size,d=.6/size,e=vec2(d.x,-d.y);
+    vec3 was=texture(past,mid+d).rgb+texture(past,mid-d).rgb+texture(past,mid+e).rgb+texture(past,mid-e).rgb;
+    float change=dot(LAID(sum.rgb*.2)-.25*was,grey)/(.006+.12*dot(high.rgb-low.rgb,grey));
+    high.a=.5+.125*clamp(change,-4.,4.);
+  }
 }`;
 
-export function temporalCity(scale = 0.75) {
+// Colours at any point between the pixels of an image: five bilinear reads
+// for a Catmull-Rom filter.
+const curve = (name, type, read) => `
+${type} ${name}(vec2 uv,vec2 size){
+  vec2 p=uv*size-.5,f=fract(p),a=floor(p)+.5;
+  vec2 l=-.5*f*(1.-f)*(1.-f),r=-.5*f*f*(1.-f),mid=1.-l-r;
+  vec2 m=(a+(f*f*(3.-2.*f)-l)/mid)/size;
+  ${type} c=${read}(m)*mid.x*mid.y;
+  c+=${read}(vec2((a.x-1.)/size.x,m.y))*l.x*mid.y;
+  c+=${read}(vec2((a.x+2.)/size.x,m.y))*r.x*mid.y;
+  c+=${read}(vec2(m.x,(a.y-1.)/size.y))*l.y*mid.x;
+  c+=${read}(vec2(m.x,(a.y+2.)/size.y))*r.y*mid.x;
+  return c/(1.-(l.x+r.x)*(l.y+r.y));
+}`;
+// The drawing fills the lower left part of a target that keeps its size.
+const between = `
+uniform sampler2D lit;
+uniform vec2 size,sourceScale,shift;
+vec4 drawn(vec2 uv){return texture2D(lit,clamp(uv,.5/size,1.-.5/size)*sourceScale);}
+${curve("between", "vec4", "drawn")}`;
+// Two bits of alpha hold how much a place has collected: nothing, little,
+// some, or as much as the view allows, which is \`ripe\`.
+const collect = `
+varying vec2 st;
+uniform sampler2D low,high,past;
+uniform vec2 shown;
+uniform bool still,valid,fresh;
+uniform float doubt,ripe,turn;
+${between}
+float stir(vec2 uv){return texture2D(high,clamp(uv,.5/size,1.-.5/size)*sourceScale).a-.5;}
+void main(){
+  vec2 p=st*size+shift;
+  ivec2 at=clamp(ivec2(p),ivec2(0),ivec2(size)-1);
+  vec4 now=texelFetch(lit,at,0);
+  // Even a touch of something moving would leave a trail here.
+  float own=smoothstep(.01,.1,1.-now.a);
+  vec4 before=vec4(0.);
+  if(valid&&still)before=texelFetch(past,ivec2(gl_FragCoord.xy),0);
+  // What passes in front of a resting view leaves the image as it was.
+  if(still&&own>0.&&before.a>.1){gl_FragColor=before;return;}
+  float level=before.a*3.;
+  float age=doubt*(level<1.?level:level<2.?2.*level-1.:mix(3.,ripe,level-2.));
+  // A sample counts for as much as it is close to this pixel.
+  vec2 off=(vec2(at)+.5-p)*shown/size;
+  float weight=max(.02,exp(-2.*dot(off,off)));
+  vec3 c=now.rgb;
+  if(!fresh)weight*=.02;
+  vec4 least=texelFetch(low,at,0);
+  if(age<3.){
+    // Too few samples to stand alone would show the grid of the drawing.
+    float young=1.-smoothstep(1.5,3.,age);
+    weight=max(weight,.35*young);
+    if(least.a>.99)c=mix(c,between(st+shift/size,size).rgb,young);
+  }
+  vec4 most=texelFetch(high,at,0);
+  vec3 a=least.rgb,b=most.rgb;
+  vec3 slack=(b-a)*.5+.004;
+  vec3 kept=clamp(before.rgb,a-slack,b+slack);
+  vec3 lost=abs(kept-before.rgb);
+  age*=1.-smoothstep(.01,.2,max(lost.r,max(lost.g,lost.b)));
+  if(still){
+    // The shadow of a passing car stays within the colours of rough asphalt.
+    // It gives itself away by changing a whole neighbourhood the same way,
+    // while the shift of the drawing makes some places brighter, some darker.
+    vec2 mid=p/size,d=1.5/size,e=vec2(d.x,-d.y);
+    float change=stir(mid+d)+stir(mid-d)+stir(mid+e)+stir(mid-e);
+    age*=1.-.9*smoothstep(.8,1.8,abs(change)*2.);
+  }
+  if(still)weight*=1.-own;else age*=1.-own;
+  c=mix(kept,c,weight/(age+weight));
+  age+=weight;
+  level=age<1.?max(age,.7):age<3.?.5*age+.5:2.+min(1.,(age-3.)*.5);
+  if(!still&&own>.5)level=0.;
+  // Spread what the few bits cannot hold.
+  float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy+turn*5.588238,vec2(.06711056,.00583715))));
+  gl_FragColor=vec4(c+(noise-.5)/1023.,floor(level+noise)/3.);
+}`;
+const present = `
+varying vec2 st;
+uniform sampler2D past,glow,wide;
+${between}
+${finishGLSL}
+vec3 kept(ivec2 p){return texelFetch(past,clamp(p,ivec2(0),textureSize(past,0)-1),0).rgb;}
+void main(){
+  ivec2 at=ivec2(gl_FragCoord.xy);
+  vec4 here=texelFetch(past,at,0);
+  vec3 c=here.rgb;
+  vec3 n=kept(at+ivec2(0,1)),s=kept(at-ivec2(0,1)),e=kept(at+ivec2(1,0)),w=kept(at-ivec2(1,0));
+  // Undo what the width of the drawing's own pixels took from edges.
+  vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w)));
+  vec3 slack=(hi-lo)*.1;
+  c=clamp(c+.7*here.a*(c-.25*(n+s+e+w)),lo-slack,hi+slack);
+  float own=1.-drawn(st).a;
+  if(own>.008){
+    // Moving things were not shifted, what shows through them was.
+    // The drawing holds the finished mix of the two, however thin it is.
+    float solid=smoothstep(.008,.05,own);
+    vec3 now=between(st+shift/size*(1.-solid),size).rgb;
+    if(own<.16){
+      // Lamp light on the road is thin and smooth. One drawing alone would
+      // show the glitter of the asphalt in it, so take only the difference it
+      // makes, evened out, and leave the grain to the collected image.
+      vec4 more=vec4(0.);
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+        vec2 q=st+vec2(x,y)*2.5/size;
+        vec4 d=drawn(q+shift/size);
+        more+=step(.84,d.a)*vec4(d.rgb-texture2D(past,q).rgb,1.);
+      }
+      now=mix(here.rgb+more.rgb/max(more.a,1.),now,max(smoothstep(.08,.16,own),step(more.a,.5)));
+    }
+    c=mix(c,now,solid);
+  }
+  gl_FragColor=vec4(grade(c,texture2D(glow,st+shift/size),vec4(texture2D(wide,st).rgb,0.),vec3(0.)),1.);
+}`;
+
+// Halton points of base two and three, evenly spread however many are used.
+function radical(i, base) {
+  let f = 1, r = 0;
+  for (; i > 0; i = Math.floor(i / base)) r += (f /= base) * (i % base);
+  return r;
+}
+
+// What moves by itself leaves no alpha, see lit-shader.js. Where alpha means
+// coverage, blending has to do it. Leaves and grass use alpha for coverage too,
+// but stand still: they fill it up.
+const known = new WeakSet();
+const forget = ({ target }) => {
+  target.removeEventListener("dispose", forget);
+  coverage.delete(target);
+  known.delete(target);
+};
+export function markMoving(on) {
+  for (const material of coverage) {
+    if (!known.has(material)) {
+      known.add(material);
+      material.addEventListener("dispose", forget);
+    }
+    const moves = !!material.defines?.MOVES;
+    // What is see-through and stands still blends as it always does.
+    if (!moves && material.transparent) continue;
+    if (on) {
+      const { blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha } = material;
+      material.userData.blend = { blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha };
+      if (blending === T.AdditiveBlending || blending === T.NormalBlending) {
+        material.blendSrc = material.transparent ? T.SrcAlphaFactor : T.OneFactor;
+        material.blendDst = !material.transparent ? T.ZeroFactor
+          : blending === T.AdditiveBlending ? T.OneFactor : T.OneMinusSrcAlphaFactor;
+        material.blending = T.CustomBlending;
+      }
+      material.blendSrcAlpha = moves ? T.ZeroFactor : T.OneFactor;
+      material.blendDstAlpha = !moves ? T.OneFactor : material.transparent ? T.OneMinusSrcAlphaFactor : T.ZeroFactor;
+    } else if (material.userData.blend) Object.assign(material, material.userData.blend);
+  }
+}
+
+export function temporalCity() {
   const triangle = new T.BufferGeometry();
-  triangle.setAttribute(
-    "position",
-    new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
-  );
+  triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const camera = new T.Camera();
-  const history = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  const previous = new T.Matrix4(),
-    current = new T.Matrix4();
-  const lastEye = new T.Vector3(),
-    lastRotation = new T.Quaternion();
-  let stamp = -Infinity,
-    displayWidth,
-    displayHeight,
-    day,
-    lastSky,
-    canvas,
-    hasImage = false;
+  // Ten bits for each colour, for half the memory of floating point numbers.
+  const page = () => new T.WebGLRenderTarget(1, 1, {
+    depthBuffer: false, type: "UNSIGNED_INT_2_10_10_10_REV", internalFormat: "RGB10_A2",
+  });
+  let images = [page(), page()];
+  const around = new T.WebGLRenderTarget(1, 1, {
+    count: 3, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter,
+  });
+  const [low, high, lit] = around.textures;
+  for (const image of [lit, high]) image.minFilter = image.magFilter = T.LinearFilter;
+  const previous = new T.Matrix4(), current = new T.Matrix4();
+  const projection = new T.Matrix4(), inverse = new T.Matrix4();
+  const lastEye = new T.Vector3(), lastRotation = new T.Quaternion();
+  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, stamp = -Infinity, repeats = 0, lastWidth;
   const u = {
     dayShare: sky.dayMix,
     ...shaftUniforms,
     ...airUniforms,
-    rayScale: { value: new T.Vector2() },
-    rayOrigin: { value: new T.Vector3() },
-    glow: { value: null },
-    wide: { value: null },
-    currentImage: { value: null },
-    currentDepth: { value: null },
-    previousImage: { value: null },
+    ...Object.fromEntries(["frame", "depths", "glow", "wide", "past"].map((name) => [name, { value: null }])),
+    ...Object.fromEntries(Object.entries({ low, high, lit }).map(([name, value]) => [name, { value }])),
     linearize: { value: new T.Vector2() },
     size: { value: new T.Vector2() },
+    shown: { value: new T.Vector2() },
+    shift: { value: new T.Vector2() },
     sourceScale: { value: new T.Vector2(1, 1) },
-    previousClip: { value: new T.Matrix4() },
+    rayScale: { value: new T.Vector2() },
+    rayOrigin: { value: new T.Vector3() },
+    still: { value: false },
     valid: { value: false },
+    fresh: { value: true },
+    doubt: { value: 1 },
+    ripe: { value: 1 },
+    turn: { value: 0 },
   };
-  function pass(fragmentShader) {
-    const material = new T.ShaderMaterial({
-      uniforms: u,
-      depthTest: false,
-      depthWrite: false,
-      fragmentShader,
-      vertexShader: `varying vec2 uvScreen;
-void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
-    });
-    const mesh = new T.Mesh(triangle, material);
+  function pass(fragmentShader, options) {
+    const mesh = new T.Mesh(triangle, new T.ShaderMaterial({
+      uniforms: u, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...options,
+    }));
     mesh.frustumCulled = false;
     return mesh;
   }
-  const combine = pass(resolve),
-    store = pass(capture);
+  const surveyed = pass(survey, {
+    glslVersion: T.GLSL3, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
+  });
+  const collected = pass(collect), presented = pass(present);
   function reset() {
-    stamp = -Infinity;
+    filled = false;
   }
-  function render(pipeline, renderer, scene, view, w, h) {
+  // `idle` is the time when still scenery may come from its cache.
+  function render(pipeline, renderer, scene, view, { width, height, idle = 0, maxAge = 490, held = 0, pan = 0 }) {
     const now = performance.now();
     if (canvas !== renderer.domElement) {
       canvas = renderer.domElement;
       canvas.addEventListener("webglcontextrestored", reset);
       reset();
     }
-    const width = Math.max(1, Math.round(w * scale)),
-      height = Math.max(1, Math.round(h * scale));
-    const continuous =
-      now - stamp < 150 &&
-      displayWidth === w &&
-      displayHeight === h &&
-      day === daylight.value && lastSky === skyEpoch() &&
-      lastEye.distanceToSquared(view.position) < 2500 &&
-      Math.abs(lastRotation.dot(view.quaternion)) > 0.985;
-    displayWidth = w;
-    displayHeight = h;
-    history.setSize(width, height);
-    const inverse = view.projectionMatrixInverse;
+    const W = canvas.width, H = canvas.height;
+    if (images[0].width !== W || images[0].height !== H) {
+      for (const image of images) image.setSize(W, H);
+      reset();
+    }
     current.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
-    // With no subpixel motion there is no new camera sample to combine.
-    // Present directly and seed fresh history on the next moving frame.
-    const stationary = continuous && previous.equals(current);
-    const valid = continuous && hasImage && !stationary;
-    u.valid.value = valid;
-
-    u.previousClip.value
-      .copy(previous)
-      .multiply(view.matrixWorld)
-      .multiply(inverse);
-    u.linearize.value.set(inverse.elements[11], inverse.elements[15]);
-    u.size.value.set(width, height);
-    // Mark history invalid until both presentation and history capture succeed.
-    stamp = -Infinity;
+    if (lastEye.distanceToSquared(view.position) > 2500 ||
+        Math.abs(lastRotation.dot(view.quaternion)) < 0.985) reset();
+    const still = filled && previous.equals(current);
+    // A sweep over the city reuses its scenery for two more drawings, and a
+    // parked view for half a second, which makes all the pixels of the first
+    // affordable. Motion hides what fewer pixels miss. From high up there is
+    // the least time left for the finer image.
+    const scale = pan || idle ? 1 : held < 6 ? 0.75 : view.position.y >= 500 ? 0.71 : 1;
+    const detail = 1;
+    const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+    // A view at rest is the plain average of its last drawings. New scenery
+    // or light starts it again.
+    const same = day === daylight.value && lastSky === skyEpoch() && scenery === sceneryVersion();
+    if (!still || !same) gathered = 0;
+    // Scenery from a cache brings nothing new until it is drawn again, which
+    // a new shift demands. Let it rest only when the image is complete.
+    const age = now - stamp;
+    const repeated = w === lastWidth && (still ? idle && gathered > 40 && age < maxAge : pan && repeats < 2 && age < 37);
+    if (repeated) repeats++;
+    else {
+      repeats = 0;
+      index++;
+      stamp = now;
+      const phases = 32;
+      u.shift.value.set(radical(index % phases + 1, 2) - 0.5, radical(index % phases + 1, 3) - 0.5);
+    }
+    u.fresh.value = !repeated;
+    lastWidth = w;
+    const { x, y } = u.shift.value;
+    u.still.value = still;
+    u.valid.value = filled;
+    if (still && same && !repeated) gathered++;
+    u.doubt.value = same ? 1 : 0.2;
+    u.ripe.value = Math.min(64, 5 + gathered);
+    u.turn.value = index % 64;
+    u.size.value.set(w, h);
+    u.shown.value.set(W, H);
+    projection.copy(view.projectionMatrix);
+    inverse.copy(view.projectionMatrixInverse);
+    const m = inverse.elements;
+    u.rayScale.value.set(m[0], m[5]);
+    u.rayOrigin.value.set(m[12], m[13], m[14]);
+    u.linearize.value.set(m[11], m[15]);
+    // Nothing counts as collected until this frame is complete.
+    filled = false;
     try {
-      const inputs = pipeline(
-        renderer,
-        scene,
-        view,
-        0,
-        true,
-        width,
-        height,
-        true,
-      );
-      u.currentImage.value = inputs.frame.value;
-      u.currentDepth.value = inputs.depths.value;
-      u.glow.value = inputs.glow.value;
-      u.rayScale.value.copy(inputs.rayScale.value);
-      u.rayOrigin.value.copy(inputs.rayOrigin.value);
-      u.sourceScale.value.copy(inputs.sourceScale.value);
-      u.wide.value = inputs.wide.value;
-      u.previousImage.value = history.texture;
-      renderer.setRenderTarget(null);
-      renderer.render(combine, camera);
-      if (!stationary) {
-        renderer.setRenderTarget(history);
-        renderer.render(store, camera);
+      const clip = view.projectionMatrix.elements;
+      clip[8] -= 2 * x / w;
+      clip[9] -= 2 * y / h;
+      view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+      ownMotion.value.set(2 * x / w, 2 * y / h, 0);
+      markMoving(true);
+      let inputs;
+      renderer.drawnShare = w / W;
+      try {
+        inputs = pipeline(renderer, scene, view, pan || idle, true, w, h, { width, height, turn: index % 32, detail }, pan ? 37 : idle ? maxAge : undefined, !!pan);
+      } finally {
+        markMoving(false);
+        ownMotion.value.set(0, 0, 1);
+        view.projectionMatrix.copy(projection);
+        view.projectionMatrixInverse.copy(inverse);
       }
+      for (const name of ["frame", "depths", "glow", "wide"]) u[name].value = inputs[name].value;
+      // What moves is drawn anew over a cached view, so this pass always runs.
+      around.setSize(width, height);
+      around.viewport.set(0, 0, w, h);
+      u.sourceScale.value.set(w / width, h / height);
+      u.past.value = images[0].texture;
+      renderer.setRenderTarget(around);
+      renderer.render(surveyed, camera);
+      if (!still || !repeated) {
+        const [from, to] = images;
+        u.past.value = from.texture;
+        renderer.setRenderTarget(to);
+        renderer.render(collected, camera);
+        images = [to, from];
+      }
+      u.past.value = images[0].texture;
+      renderer.setRenderTarget(null);
+      renderer.render(presented, camera);
+      filled = true;
     } finally {
       renderer.setRenderTarget(null);
     }
-    hasImage = !stationary;
     lastEye.copy(view.position);
     lastRotation.copy(view.quaternion);
     previous.copy(current);
     day = daylight.value;
     lastSky = skyEpoch();
-    stamp = now;
+    scenery = sceneryVersion();
   }
   render.reset = reset;
-  // Link both programs before the first moving frame needs them.
-  render.prepare = (renderer) =>
-    Promise.all([linkPasses(renderer, [combine], camera, null), linkPasses(renderer, [store], camera, history)])
-      .then(() => render);
+  render.prepare = (renderer) => Promise.all([
+    linkPasses(renderer, [surveyed], camera, around),
+    linkPasses(renderer, [collected], camera, images[0]),
+    linkPasses(renderer, [presented], camera, null),
+  ]).then(() => render);
   return render;
 }

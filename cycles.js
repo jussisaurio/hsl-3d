@@ -17,6 +17,7 @@ const shared = [[0.06, 0.42, 0.40], [0.86, 0.36, 0.09]];
 export const cycleReach = Object.freeze({ near: 26, far: 210, scooters: 120 });
 
 const material = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   side: T.DoubleSide,
   uniforms: { daylight, ...sunUniforms, ...lampUniforms, ...roadUniforms },
   vertexShader: `

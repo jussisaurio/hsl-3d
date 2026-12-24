@@ -123,6 +123,7 @@ function flock() {
     ).setUsage(T.DynamicDrawUsage),
   );
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     side: T.DoubleSide,
     transparent: true,
     forceSinglePass: true,

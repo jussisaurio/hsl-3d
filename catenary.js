@@ -8,7 +8,8 @@ const viewport = new T.Vector2();
 const material = new T.ShaderMaterial({
   uniforms: { daylight, viewport: { value: viewport } },
   transparent: true,
-  depthWrite: false,
+  // Wires and masts are drawn after everything solid. Their depth tells the
+  // collected image how they move past the houses behind them.
   side: T.DoubleSide,
   forceSinglePass: true,
   vertexShader: `
@@ -55,6 +56,7 @@ const material = new T.ShaderMaterial({
    if(category>2.5)colour+=vec3(.34,.33,.30)*glow*glow*(daylight?1.:.4);
    if(!daylight)colour+=vec3(.045,.027,.012)*(.6+glow);
   }else if(daylight)colour+=vec3(.05,.036,.022)*skyLight*(1.-min(1.,t*t));
+  if(cover*visibility<.03)discard;
   gl_FragColor=vec4(colour,cover*visibility);
  }`,
 });
@@ -83,7 +85,7 @@ export function mountCatenary(entry, wires) {
     .getBoundingSphere(new T.Sphere());
   const mesh = new T.Mesh(g, material);
   mesh.position.set(entry.x * tileSize, 0, entry.y * tileSize);
-  mesh.onBeforeRender = (renderer) => renderer.getDrawingBufferSize(viewport);
+  mesh.onBeforeRender = (renderer) => renderer.getDrawingBufferSize(viewport).multiplyScalar(renderer.drawnShare || 1);
   mesh.visible = false;
   entry.group.add(mesh);
   entry.wires = mesh;

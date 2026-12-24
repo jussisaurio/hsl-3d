@@ -12,6 +12,7 @@ export const paintFor = (n) => paints[(Math.imul(n, 2654435761) >>> 12) % paints
 // One material for the fleet and for the boats that lie at the piers.
 export function shipMaterial() {
   return new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     side: T.DoubleSide,
     uniforms: { daylight },
     vertexShader: `

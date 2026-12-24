@@ -18,6 +18,7 @@ const crowdFade = `
 
 export function crowdPaint(uniforms, chill) {
   const figure = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms: { ...uniforms, ...portraits, chill },
   vertexShader: walkerVertex,
   // Edges of hair and a figure's brief fade resolve in the samples of a
@@ -125,6 +126,7 @@ ${bookshopFrame}
  }`,
 });
   const ground = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms: { ...uniforms, chill },
   transparent: true,
   depthWrite: false,

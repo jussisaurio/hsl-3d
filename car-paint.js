@@ -34,6 +34,7 @@ const uniforms = {
 };
 
 export const paint = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms,
   vertexShader: `
 attribute float corner;
@@ -420,6 +421,7 @@ void main(){
 // its lamps and four lens halos. Premultiplied, so a single draw can both
 // darken and brighten the road.
 export const ground = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms,
   transparent: true,
   depthWrite: false,

@@ -771,22 +771,38 @@ After a Pages build, `node tools/terrain-stream-check.js` counted nine local pos
 
 Use `node tools/ride-profile.js --tram --targets` separately from the release gate to compare GPU timer samples by auxiliary viewport. The output shows route, bit mask, sample count, median and p95 in milliseconds. Bit 1 indicates a 640 × 384 window or water reflection, bit 2 a 256 × 256 vehicle probe and bit 4 the 2048 × 2048 sun map. The monitor records the full frame. Matching target dimensions does not isolate a pass duration. In three fresh contexts Tram 1T frames with both reflections had 10.305, 3.464 and 3.492 ms p95. Frames with neither had 9.394, 3.371 and 3.803 ms p95. This variation persisted without overlapping reflections.
 
-## Temporal reconstruction experiment
+## The image in the resolution of the screen
 
-Try the [daytime bus seat](http://localhost:5173/?temporal&ride=bus&view=seat&light=day) or [night tram](http://localhost:5173/?temporal&ride=tram&view=side&light=night). The desktop effects pipeline opts in with `?temporal`. Native rendering remains the default. Compact devices, the portrait pass, a parked aerial view and the reduced-effects fallback use their original render paths. The map overlay always uses its original canvas.
+On a desktop the canvas has the pixels of the screen, up to 5.2 million, and `temporal.js` fills it. A drawing has at most 1.95 million pixels, each with four samples, and is shifted by a part of a pixel. At rest the last 64 drawings are averaged in the size of the screen. A moving view is drawn with 75 % of the pixels in each direction, as before, and shown enlarged. Compact devices still draw straight to the canvas.
 
-The experimental renderer shades 75% of each dimension, about 56% of the pixels, retaining multisampling. The lighting pass reconstructs the display image. Previous and current camera matrices map depth samples to the prior frame. The resolve stores log eye depth in history alpha, clamps colour to the local neighbourhood and rejects history on depth or colour disagreement. It weights history most when the earlier frame sampled closer to the desired point. Static cameras bypass history. Cuts, viewport changes, context restoration, long gaps and changes in lighting invalidate it. There are no per-object motion vectors. Moving glass, vehicle edges, foliage and lines finer than a source pixel can still lose detail. The original two full-resolution RGBA8 history targets required about 14.9 MiB at 1.95 million pixels. See the single-target update below.
+A window of 1440 × 900 with two pixels for each CSS pixel, on the reference Mac, 25 December. The canvas had 1766 × 1103 pixels before and has 2880 × 1800 now.
 
-Run `npm run test:temporal` for matrix and invalidation tests followed by a temporary Chrome build. It alternates native and reconstructed rendering at a fixed quality and 60 Hz target. Each path gets four 36-frame samples after warm-up. Separate readbacks compare the same scene rendered natively, at reduced resolution without history, and with history. The test samples RGB components on a rotating seven-pixel stride over ten frames. It checks mean absolute error against native, the fraction of differences over 32 levels, frame-to-frame error and error where native colour changed by over 40 levels. These diagnostics exclude UI and are not a physical display or battery test.
+| Milliseconds per drawing | Before | Now |
+| --- | ---: | ---: |
+| Street, at rest | 2.91 | 3.94 |
+| Street, moving | 2.44 | 3.14 |
+| Rooftop, at rest | 3.50 | 4.65 |
+| Rooftop, moving | 2.92 | 3.69 |
+| Overview from 1,800 m, at rest | 4.51 | 4.61 |
+| Overview, moving | 4.01 | 4.75 |
+| Overview, sweeping sideways | 1.53 | 2.91 |
 
-| Scene | Native median / p95 GPU ms | Reconstructed median / p95 GPU ms | Mean absolute error without / with history, 0–255 |
+Measured on 8381fe22, 40 drawings within one frame, five times each.
+
+From 500 metres up a resting view is drawn with 71 % of the pixels in each direction, because the time is shortest there. `held < 6` in `temporal.js` decides what counts as motion.
+
+`npm run test:temporal` compares a resting view with one drawn in all the pixels of the screen, on a scale of 255 and without the places that move by themselves. Edges are the sum of the steps between neighbouring pixels, as a share of the native ones.
+
+| View | Mean difference | More than 32 levels away | Edges |
 | --- | ---: | ---: | ---: |
-| Station | 5.87 / 9.23 | 4.22 / 8.29 | 3.203 / 3.203 |
-| Bus seat | 5.13 / 6.43 | 4.15 / 6.09 | 1.974 / 1.956 |
-| Night tram | 3.18 / 5.40 | 3.82 / 5.97 | 2.448 / 2.448 |
-| Panning overview | 5.34 / 8.13 | 5.48 / 8.90 | 3.103 / 3.084 |
+| Station by day | 4.0 | 1.1 % | 91 % |
+| Station at night | 3.0 | 0.7 % | 90 % |
+| Overview | 4.9 | 0.6 % | 89 % |
 
-A projection jitter experiment raised stationary frame-difference error from 0.112 to 0.715. The current variant uses natural camera movement. `VIEWS=night,home node tools/temporal-check.js --two-thirds` increased overview mean error to 3.554 without consistently improving GPU time. The 75% experiment remains optional because speed varied across scenes. For the production gesture sequence use `npm run build && node tools/trackpad-profile.js --stress --deep --monitor --temporal temporal`. The native gate disallows the experimental switch.
+- **Memory, calculated from the sizes and not measured.** The two collected images take 41.5 MB, the four images of the first pass about 31 MB, and each buffer of the canvas 13 MB more than before. The history used to take 4.4 MB.
+- **Wires and rain** count their width in pixels. Where a drawing is smaller than the canvas they have to ask `renderer.drawnShare`, or they break into dots.
+- **An earlier version** fed its own result back into the next drawing and went soft. The average at rest does not, because each drawing enters once and the weight falls with their number.
+- **Two samples per pixel** instead of four saved about 10 % at rest in an early version. Nobody has judged the picture yet, so the city keeps four. Half precision in the passes saved nothing.
 
 ## Batched survey visibility
 
@@ -1786,46 +1802,6 @@ between captures. The WebGL opportunity was under 0.024 ms per frame
 with about 1% more triangles at six metres. Keep this experiment outside
 the public renderer while investigating larger costs.
 
-### Source-resolution temporal history
-
-The opt-in desktop `?temporal` path resolves directly to the display.
-After presentation it packs the current source RGB and logarithmic eye
-depth into one RGBA8 target at 75% width and height. It compares current
-and previous colour before applying the current frame's bloom and
-occlusion. No reconstructed sample feeds back into the next capture.
-A stationary camera skips capture. Display-size changes invalidate the
-history even if rounding would preserve the same source dimensions.
-
-History storage at 1.95 million display pixels falls from about 14.9 to
-4.2 MiB (71.9% smaller before rounding). This counts the RGBA8 texture
-payload only. It excludes multisampled scene buffers and driver overhead.
-The default renderer has no temporal history and is unchanged.
-
-Hardware Chrome, 144 samples per timing column from the native comparison,
-with median and p95 GPU milliseconds. The error columns compare each
-reconstruction to native rendering on the same frames, on a 0–255 scale.
-
-| View | Native | New temporal | Spatial MAE | Temporal MAE |
-| --- | ---: | ---: | ---: | ---: |
-| Station | 3.14 / 7.55 | 2.18 / 6.85 | 3.205 | 3.205 |
-| Bus seat | 4.91 / 7.12 | 2.95 / 6.35 | 1.973 | 1.945 |
-| Night tram | 5.16 / 7.09 | 4.92 / 7.19 | 2.447 | 2.447 |
-| Overview | 2.89 / 6.53 | 2.46 / 4.68 | 3.103 | 3.075 |
-
-During image readback the station and tram were stationary. The bus
-and overview used history for all 14 frames, including the four warmups.
-A separate alternating comparison against the implementation at 80f1cae
-gave mixed full-frame medians. Bus went from 5.25 to 5.50 ms, tram from
-2.53 to 2.42 ms and overview from 3.13 to 3.16 ms. All three p95s rose.
-Mean error on the moving bus and overview improved by 0.010 and 0.007
-levels respectively. Treat memory reduction as the reliable gain.
-
-To amplify the changed passes, a diagnostic replay rendered the scene once
-and repeated reconstruction eight times per frame, alternating a 0.00072
-projection shift to exercise history. Total frame median / p95 went from
-8.15 / 10.12 to 7.59 / 9.83 ms on the bus and from 6.00 / 8.46 to
-6.01 / 7.58 ms on the overview. This synthetic workload is for timing only.
-
 ### Throttled 3D handoff costs
 
 Run `node tools/trackpad-profile.js --stress --deep --monitor --slow --survey-light-cost --handoff lighting`.
@@ -2591,45 +2567,6 @@ same. All 27,641,274 base and 46,172,914 detail output bytes matched.
 A trial linking corners by dictionary position to replace the base vertex
 hash took 45.75–46.25 ms against 42.75–43.5 ms, so the hash stays.
 These timings exclude decompression, network, bitmaps, IPC and rendering.
-
-### Phase-weighted temporal reconstruction
-
-The optional desktop `?temporal` filter now uses its five current-image
-samples along the two pixel axes. The two outer weights on each axis
-depend on the subpixel position. The result retains some local contrast
-when a closer history sample contributes. The history target, depth
-rejection, camera cut rules and diagonal bloom taps stay unchanged.
-
-Run `node tools/temporal-check.js --pair --pan` with cdc1c8e available. The
-test moves the projection horizontally in every view. It runs the old
-and new fragment shaders on the same reduced scene and previous image,
-before capturing history, and scores both against the same native draw.
-An edge is a sampled native RGB channel differing by over 32 levels
-from its left or lower neighbour. Large errors count channel differences
-over 32 relative to native. The paired test rejects increases over 1%
-in whole-image or edge MAE and over 2% in the large error fraction.
-The existing frame-change and moving-edge checks still apply.
-
-One hardware Chrome run, previous → new, in 8-bit channel levels except
-for the large error percentage. All four views reused history for all
-14 image frames including warmup.
-
-| View | Mean absolute error | Edge error | Frame delta error | Large errors |
-| --- | ---: | ---: | ---: | ---: |
-| Station | 3.187 → 3.108 | 14.09 → 13.79 | 3.94 → 3.74 | 0.451% → 0.425% |
-| Bus seat | 1.937 → 1.882 | 13.42 → 12.95 | 2.23 → 2.13 | 0.329% → 0.286% |
-| Night tram | 2.406 → 2.353 | 13.02 → 12.51 | 2.87 → 2.74 | 0.284% → 0.258% |
-| Overview | 3.075 → 2.958 | 15.72 → 14.48 | 4.41 → 4.13 | 0.726% → 0.654% |
-
-An image-only pass (`--images`) starts at another point in the pan.
-It also improved edge error in all four views, while station frame delta
-error rose from 1.415 to 1.433. In the timed pass, 144 GPU samples per
-variant per view gave full-frame medians of 5.27 → 3.91, 5.02 → 5.13,
-4.48 → 4.74 and 4.26 → 4.07 ms respectively. The p95s were 8.84 → 9.25,
-6.54 → 6.52, 8.41 → 7.15 and 5.70 → 6.35 ms. The evidence supports a
-quality improvement. There is no consistent GPU saving against the
-previous filter. Use `npm run test:temporal` for the separate native
-timing and spatial-only image comparison.
 
 ### Buffered ride prediction
 
