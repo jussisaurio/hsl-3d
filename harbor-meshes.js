@@ -43,7 +43,7 @@ function radial(out, x, y, z, direction, row) {
   out[2] = z + direction[1] * row[0];
 }
 
-class Batch {
+export class Batch {
   vertex = 0;
   corner = 0;
   constructor(ground, [vertices, corners, unit]) {
