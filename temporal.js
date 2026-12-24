@@ -68,7 +68,7 @@ void main(){
   }
   float ends=texelFetch(currentDepth,clamp(ivec2(p*size),ivec2(0),ivec2(size)-1),0).r;
   float away=length((rayOrigin+vec3(rayScale*(p*2.-1.),0.))/(linearize.x*(min(ends,.99999994)*2.-1.)+linearize.y));
-  gl_FragColor=vec4(finish(color,nearby(glow,p,1./size),texture2D(wide,p),airAt(p,away)),1.);
+  gl_FragColor=vec4(finish(color,nearby(glow,p,1./size),farGlow(wide,p,away),airAt(p,away)),1.);
 }`;
 const capture = `
 uniform sampler2D currentImage;

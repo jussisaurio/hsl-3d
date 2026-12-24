@@ -399,7 +399,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const streets = markedStrips(raw, key, points), marked = new Float32Array(streets.length + beds.length);
     marked.set(streets);
     marked.set(beds, streets.length);
-    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid,
+    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
@@ -436,7 +436,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, roadLines.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
@@ -445,7 +445,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         grid,
         buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadBoxes, terrain,
+        roadIndex, roadBounds, roadBoxes, roadLines, terrain,
         tracks,
         station, extras,
         poles,
