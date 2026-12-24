@@ -31,14 +31,15 @@ vec3 relight(vec4 city) {
  const vec3 fill=vec3(.65,.73,.83), key=vec3(.55,.46,.35);
  // Lit walls and paving return part of the skylight without its blue.
  vec3 around=mix(vec3(dot(skyLight,vec3(.333))),skyLight,.5);
- return mix((fill*around*city.a+.62*city.rgb+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
+ // These are display values: half the skylight looks like seven tenths.
+ return mix((fill*around*sqrt(city.a)+.62*city.rgb+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
 }
 // What the light of this place and hour makes of a colour calibrated for midday.
 vec3 streetLight(vec3 p, vec4 city) {
  // Sunlight sets the exposure, so shade falls to a clear step below it.
  // Without a sun, cloud spreads the light and the eye opens up instead.
  float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
- vec3 shade=mix(vec3(.93,.90,.87),vec3(1.30,1.20,1.05),weatherAir.x);
+ vec3 shade=mix(vec3(1.02,.99,.96),vec3(1.30,1.20,1.05),weatherAir.x);
  vec3 grade=relight(city)*mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
  // The eye opens up under a low sun, whose long shadows fill the streets.
  grade*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
