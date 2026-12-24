@@ -3,7 +3,7 @@
 import { Masonry } from "./shore-meshes.js";
 
 // Finishes of the harbour material. Those from 200 lie outside the street light.
-const paint = { asphalt: 4, coping: 1, planks: 2, granite: 249, concrete: 250, timber: 251, steel: 245, white: 248 };
+const paint = { asphalt: 199, coping: 1, planks: 2, granite: 249, concrete: 250, timber: 251, steel: 245, white: 248 };
 const girders = { concrete: paint.concrete, steel: paint.steel, timber: paint.timber, granite: paint.granite };
 // The strips lie 18 mm over the surface. The deck keeps clear of them.
 const sunk = 0.06, bed = -1.5, run = 24, slope = 6;
