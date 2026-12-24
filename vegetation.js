@@ -6,7 +6,7 @@ import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
-import { crownsAfar, keepAlpha, pointMaterial, pointsFrom, pointsTo } from "./crowns-afar.js";
+import { afterGround, crownsAfar, keepAlpha, pointMaterial, pointsFrom, pointsTo } from "./crowns-afar.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -793,6 +793,7 @@ export function vegetation(
   lod.add(canopyView.partial);
   const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms, checkSamples);
   lod.add(dots);
+  far.renderOrder = canopyView.partial.renderOrder = afterGround;
   const middle = far.boundingSphere.center.clone().add(lod.position);
   let primary;
   const close=closeGrove(planted, far, x, z);

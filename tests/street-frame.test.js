@@ -5,6 +5,7 @@ import {
   createStreetSchedule,
   cityCache,
   streetSampling,
+  trafficRange,
 } from "../application/street-frame.js";
 
 const bus = { id: "bus", mode: "bus", line: "67", to: "Centre", time: 10 };
@@ -100,7 +101,7 @@ test("only settled local frames borrow the prior frustum", () => {
   assert.deepEqual(sample({}), { distance: 1000, moving: false, planes });
   for (const options of [
     { distance: 850 },
-    { distance: 1550 },
+    { distance: trafficRange },
     { elevation: 0.53 },
     { targetRate: 30 },
   ])

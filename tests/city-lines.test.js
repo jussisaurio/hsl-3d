@@ -36,3 +36,24 @@ test("a tile without tracks or large roads sends an empty list", () => {
   const { lines } = roadMesh(new Float32Array(band(strip.road, 3.5, 300)), grid, flat);
   assert.equal(lines.length, 0);
 });
+
+test("two tracks on one line before a turnout are drawn once", () => {
+  const code = stripCode(strip.railway, tracks.railway.halfWidth), half = tracks.railway.halfWidth;
+  // From (100, 200), 200 m long, ending `apart` metres beside the straight one.
+  const track = (apart, start = 0) => {
+    const d = Math.hypot(200, apart), nx = -apart / d, nz = 200 / d;
+    return [[0, -1], [1, -1], [1, 1], [1, 1], [0, 1], [0, -1]]
+      .flatMap(([t, s]) => [100 + 200 * t + nx * s * half, 0.012, 200 + apart * t + nz * s * half, s * half, start + d * t, code]);
+  };
+  const lines = (...all) => roadMesh(new Float32Array(all.flat()), grid, flat);
+  const one = lines(track(0)).lines.length, two = lines(track(0), track(0, 40)).lines.length;
+  assert(one > 0);
+  assert.equal(two, one);
+  // They part by 8 m: the last three quarters and more have both.
+  const { road, lines: fork } = lines(track(0), track(8, 40));
+  assert(fork.length > 1.8 * one * 0.8);
+  let first = Infinity;
+  for (const i of fork) if (road[i * vertexStride + 4] >= 40 && Math.abs(road[i * vertexStride + 2] - 200) > 1.8)
+    first = Math.min(first, road[i * vertexStride]);
+  assert(first < 160, `the second track begins at ${first}`);
+});

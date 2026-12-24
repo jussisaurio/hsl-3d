@@ -274,8 +274,8 @@ assert.deepEqual(snapshot(near), branches);
   assert(gone);
 }
 // The cached view of the city divides by alpha: an edge must not change it.
-for (const { material } of [far, lod.children.find(({ name }) => name === "Crowns from afar")]) {
-  assert(!material.transparent);
+for (const { material, renderOrder } of [far, partial, lod.children.find(({ name }) => name === "Crowns from afar")]) {
+  assert(!material.transparent && renderOrder > 0.5, "after the ground, which is at 0.5");
   assert.equal(material.blending, T.CustomBlending);
-  assert.deepEqual([material.blendSrcAlpha, material.blendDstAlpha], [T.ZeroFactor, T.OneFactor]);
+  assert.deepEqual([material.blendSrcAlpha, material.blendDstAlpha], [T.OneMinusDstAlphaFactor, T.OneFactor]);
 }

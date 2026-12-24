@@ -9,10 +9,12 @@ export const pointsFrom = 1180, pointsTo = 5200;
 const reach = `${pointsFrom}.,${pointsFrom + 130}.`;
 // The cached view of the city divides by its alpha, which tells how much of a
 // pixel the map covers. A thin edge of a crown must cover fewer samples and yet
-// leave that alpha alone, or every tree gets a bright rim.
+// leave that alpha at one, or every tree gets a bright rim. So trees come after
+// the ground (afterGround) and only fill up what is missing.
+export const afterGround = 0.75;
 export const keepAlpha = {
   blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor,
-  blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+  blendSrcAlpha: T.OneMinusDstAlphaFactor, blendDstAlpha: T.OneFactor,
 };
 let material;
 const size = new T.Vector4();
@@ -92,6 +94,7 @@ class Crowns extends T.Points {
   constructor(cards) {
     super(vertex, material);
     this.name = "Crowns from afar";
+    this.renderOrder = afterGround;
     this.count = cards.count;
     this.instanceMatrix = cards.instanceMatrix;
     this.instanceColor = cards.instanceColor;

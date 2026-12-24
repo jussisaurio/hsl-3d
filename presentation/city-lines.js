@@ -57,7 +57,7 @@ const material = new T.ShaderMaterial({
   }else{
    // A rail is as wide as its foot. Sleepers are paler than their ballast.
    // They come in as the ones of the strip settle to plain ballast.
-   gain=.85*band(abs(st.x)-${tracks.railway.gauge / 2},.075,pixel.x)+.15*band(st.x,1.25,pixel.x);
+   gain=.7*band(abs(st.x)-${tracks.railway.gauge / 2},.075,pixel.x)+.15*band(st.x,1.25,pixel.x);
    gain*=mix(.55,1.,byDay)*max(smoothstep(.12,.5,max(pixel.x,pixel.y)),smoothstep(300.,460.,range));
   }
   // Haze hides the lines and brightens what they are multiplied with.
@@ -74,7 +74,8 @@ export function mountCityLines(entry, street, index) {
   geometry.boundingSphere = street.boundingSphere;
   const mesh = new T.Mesh(geometry, material);
   mesh.name = "City lines";
-  mesh.renderOrder = 1;
+  // After the strips, which would cover the lines where both show.
+  mesh.renderOrder = 1.5;
   mesh.visible = false;
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);
