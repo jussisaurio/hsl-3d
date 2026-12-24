@@ -331,7 +331,7 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
       // The ear of the street close by, a small shell of six triangles else.
       const rings = ear(fine ? 10 : 6).map((row) => (side > 0 ? row.toReversed() : row).map(([x, y, z]) => [(side * x) / 1000, y / 1000, z / 1000]));
       const shell = rings[1].map((p) => [...p]), hub = [side * 0.074, 1.652, -0.002];
-      head(fine ? sheet([rings[0], rings[1], rings[3], rings[4]], true, true)
+      head(fine ? sheet(rings, true, true)
         : build([...shell, hub].flat(), Array(14).fill(0), shell.flatMap((_, i) => [6, i, (i + 1) % 6])), skin, headFinish.ear);
     }
   if (headphones) {

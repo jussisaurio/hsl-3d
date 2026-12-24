@@ -159,7 +159,8 @@ const pick = (rows, ...ids) => ids.map((i) => rows.at(i));
 
 export function assemblePerson(close) {
   const parts = [];
-  // Hair carries its row between the roots and the crown in the side slot,
+  // Hair carries its distance from the hairline in the side slot, long hair
+  // its place in the grid of the curtain,
   // an ear how deep in its folds a point lies.
   function add(g, x, y, z, part, side = 0) {
     g.translate(x, y, z);
@@ -232,7 +233,7 @@ export function assemblePerson(close) {
     head({
       indexed: true,
       add: (g, x, y, z, part, rows) =>
-        add(g, x, y, z, part.joint, part === headParts.hair || part === headParts.ear ? rows : 0),
+        add(g, x, y, z, part.joint, [headParts.hair, headParts.ear, headParts.locks].includes(part) ? rows : 0),
     });
     wardrobe({ rings, add });
     drums([[-0.02, 0], [-0.02, 0.1], [0.02, 0.1], [0.02, 0]], 8);

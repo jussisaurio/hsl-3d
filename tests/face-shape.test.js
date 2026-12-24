@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { person } from "../pedestrian-model.js";
-import { headParts } from "../domain/head-parts.js";
-import { ahead, normalAt, reliefMap } from "../domain/face-shape.js";
-import { faceRelief, walkerSurface } from "../pedestrian-shader.js";
+import { curtainCode, curtainColumns, curtainPoint, curtainRows, curtainShape, headParts } from "../domain/head-parts.js";
+import { ahead, around, normalAt, reliefMap } from "../domain/face-shape.js";
+import { faceRelief, walkerSurface, walkerVertex } from "../pedestrian-shader.js";
 import { riderDeclare, riderSurface } from "../rider-finish.js";
 import { bicycle, scooter } from "../cycle-model.js";
 import { seatRider } from "../street-cycles.js";
@@ -83,4 +83,38 @@ test("a near hand has four fingers and a thumb, a far one a mitten", () => {
   };
   assert.equal(digits(true), 10);
   assert(digits(false) < 3);
+});
+
+test("long hair hangs in the shader where the middle figure was simplified, facing outwards", () => {
+  // The shader's own lines, read as script. Normals that pointed inwards once
+  // made loose hair black from behind.
+  const source = walkerVertex.match(/vec3 curtainAt\(float i,vec4 row\)\{([^}]*)\}/)[1];
+  const at = new Function("i", "row", "sin", "cos", source.replace(/float /g, "let ").replace(/vec3\((.*)\);/s, "[$1];"));
+  const point = (i, row) => { const [x, y, z, w] = curtainShape[row]; return at(i, { x, y, z, w }, Math.sin, Math.cos); };
+  assert(walkerVertex.includes("n=normalize(cross(across,upward));"));
+  const minus = (a, b) => a.map((v, k) => v - b[k]);
+  for (let row = 0; row < curtainRows.length; row++)
+    for (let column = 0; column < curtainColumns; column++) {
+      const p = point(column, row);
+      curtainPoint(curtainCode(0, row, column)).forEach((v, k) => assert(Math.abs(v - p[k]) < 1e-3));
+      const a = minus(point(column + 0.5, row), point(column - 0.5, row));
+      const b = minus(point(column, Math.min(row + 1, curtainRows.length - 1)), point(column, Math.max(row - 1, 0)));
+      assert((a[1] * b[2] - a[2] * b[1]) * p[0] + (a[0] * b[1] - a[1] * b[0]) * p[2] > 0, `row ${row}, column ${column}`);
+    }
+});
+
+test("the hair grows out of the skin, and costs no more than the cap before it", () => {
+  const near = person(true), { position: p, joint: j } = near.attributes;
+  // At the hairline a strand lies within a millimetre of the head.
+  let edge = 0;
+  for (let i = 0; i < j.count; i++) {
+    if (j.getX(i) !== headParts.hair.joint || j.getY(i) !== 0) continue;
+    edge++;
+    const angle = Math.atan2(p.getX(i), p.getZ(i) - 0.02);
+    const [x, , z] = around(p.getY(i) * 1000 - 7, angle);
+    assert(Math.hypot(p.getX(i) * 1000, p.getZ(i) * 1000 - 20) - Math.hypot(x, z - 20) < 1);
+  }
+  assert(edge > 20);
+  assert(near.index.count / 3 <= 6930, "triangles of a near figure");
+  assert(readFileSync("walker-mid.bin").length / 6 <= 2673, "triangles from 25 metres on");
 });

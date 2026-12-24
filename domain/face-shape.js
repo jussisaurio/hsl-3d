@@ -104,13 +104,13 @@ export function normalAt(y, angle) {
 // The outer ear: rings from behind the rim, over the fold and into the bowl.
 // Each point is [x, y, z] on the visitor's right, the last column how much
 // light the ring gets.
-export function ear(count = 12) {
-  const rings = [[0.8, -5, 0.6], [1, 1, 0.95], [0.9, 3.2, 1], [0.7, -2.5, 0.72], [0.34, -6, 0.45]];
+export function ear(count = 15) {
+  const rings = [[0.84, -6, 0.6], [1, 1.2, 0.7], [0.86, 2.6, 0.95], [0.4, -2.8, 0.72]];
   return rings.map(([size, lift, open]) => Array.from({ length: count }, (_, i) => {
     const a = (2 * Math.PI * i) / count, back = 0.5 - 0.5 * Math.cos(a), up = Math.sin(a);
     // Broad above, a narrow lobe below, and leaning back a little.
-    const y = 1655 + size * 30.5 * up, z = -5 + size * Math.cos(a) * (up < 0 ? 17 - 7 * up * up : 17 + 2 * up) - (y - 1655) * 0.2;
-    return [around(y, Math.PI / 2)[0] + 1 + lift * (0.35 + 0.65 * back) + 14 * back * size, y, z, open];
+    const y = 1655 + size * 30.5 * up, z = -5 + size * Math.cos(a) * (up < 0 ? 17.5 - 7.5 * up * up : 17.5 + 1.7 * up) - (y - 1655) * 0.2;
+    return [around(y, Math.PI / 2)[0] + 1 + lift * (0.35 + 0.65 * back) + 15 * back * size, y, z, open];
   }));
 }
 
