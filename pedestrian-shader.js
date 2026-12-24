@@ -931,7 +931,8 @@ export const walkerSurface = `
  }
  bool flesh=false;
  // How open a place on the head is to the sky and how far under a hairline.
- float open=1.,brim=0.;
+ // How far hair covers the skin here: the light of skin fades out with it.
+ float open=1.,brim=0.,rooted=0.;
  // What hair throws back of the sun, to be scaled by the light that arrives.
  vec3 shine=vec3(0.);
  // The portrait with an expression of its own: it is sampled through small
@@ -1021,9 +1022,9 @@ export const walkerSurface = `
          vec3 root=mane,lie=n;
          strands(root,lie,v,h);
          // The hair above throws its shade on the roots along the line.
-         float deep=mix(.42,1.,smoothstep(line,line+.05,h));
+         float deep=mix(.62,1.,smoothstep(line,line+.04,h));
          if(garment.z<.5){root*=deep;shine*=deep*deep;}
-         dye=mix(dye,root,cover);n=normalize(mix(n,lie,cover));shine*=cover;flesh=cover<.5;
+         dye=mix(dye,root,cover);n=normalize(mix(n,lie,cover));shine*=cover;flesh=cover<.98;rooted=cover;
        }else flesh=true;
      }else if(faceReady&&h>1.54&&cloth.z>.029)dye=complexion(cloth,dye,identity);
      return .035+.09*fres;
