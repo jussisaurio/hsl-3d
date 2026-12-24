@@ -1,12 +1,12 @@
 // The crew board: a local message board for everyone who works on the project.
-//   node tools/crew.js serve                      http://localhost:5300
+//   npm run crew                                  http://localhost:5300
 //   node tools/crew.js status "what I do now" --as roofs --task r3-roofs
 //   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat]
 //   node tools/crew.js say "answer" --as houses --re 12
 //   node tools/crew.js read [--since 12] [--topic 12]
 //   node tools/crew.js open                       questions without an answer
-// Messages stay on this computer, in .crew/board.jsonl beside the main checkout.
-import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+// Messages stay on this computer, in .crew/forum.db (SQLite) beside the main checkout.
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { execFile, execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -46,21 +46,38 @@ export function readTasks(folder) {
   });
 }
 
-export function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = true } = {}) {
+// A forum has a SQL database.
+export async function openForum(file) {
+  const { DatabaseSync } = await import("node:sqlite").catch(() => { throw Error("Start the forum with: npm run crew"); });
   mkdirSync(dirname(file), { recursive: true });
-  let messages = [];
-  try {
-    messages = readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS posts (
+      id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL,
+      title TEXT, body TEXT NOT NULL, task TEXT, re INTEGER REFERENCES posts (id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS replies ON posts (re) WHERE re IS NOT NULL;`);
+  const insert = db.prepare("INSERT INTO posts (id, at, author, kind, title, body, task, re) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const since = db.prepare("SELECT * FROM posts WHERE id > ? ORDER BY id");
+  const topic = db.prepare("SELECT 1 FROM posts WHERE id = ? AND kind <> 'status'");
+  return {
+    add({ id = null, at = Date.now(), from, kind, title = null, text, task = null, re = null }) {
+      const { lastInsertRowid } = insert.run(id, at, from, kind, title, text, task, re);
+      return { id: Number(lastInsertRowid), at, from, kind, text, ...(title && { title }), ...(task && { task }), ...(re && { re }) };
+    },
+    since: (id = 0) => since.all(id).map(({ id, at, author, kind, title, body, task, re }) =>
+      ({ id, at, from: author, kind, text: body, ...(title && { title }), ...(task && { task }), ...(re && { re }) })),
+    has: (id) => !!topic.get(id),
+    close: () => db.close(),
+  };
+}
+
+export async function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = true } = {}) {
+  const forum = await openForum(file);
   const readers = new Set();
   const send = (event, data) => { for (const reader of readers) reader.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
   function post(input) {
-    const known = (id) => messages.some((message) => message.id === id && message.kind !== "status");
-    const message = { id: (messages.at(-1)?.id ?? 0) + 1, at: Date.now(), ...entry(input, known) };
-    appendFileSync(file, JSON.stringify(message) + "\n");
-    messages.push(message);
+    const message = forum.add(entry(input, forum.has));
     send("post", message);
     return message;
   }
@@ -84,10 +101,10 @@ export function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = 
     }
     if (request.method !== "GET") return reply(405, { error: "Not possible" });
     if (url.pathname === "/") return reply(200, page(), "text/html; charset=utf-8");
-    if (url.pathname === "/messages") return reply(200, messages.filter(({ id }) => id > +(url.searchParams.get("since") ?? 0)));
+    if (url.pathname === "/messages") return reply(200, forum.since(Math.trunc(url.searchParams.get("since")) || 0));
     if (url.pathname === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-      response.write(`event: board\ndata: ${JSON.stringify({ messages, tasks: readTasks(tasks), me })}\n\n`);
+      response.write(`event: board\ndata: ${JSON.stringify({ messages: forum.since(), tasks: readTasks(tasks), me })}\n\n`);
       readers.add(response);
       request.on("close", () => readers.delete(response));
       return;
@@ -113,7 +130,7 @@ export function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = 
   }
   const timers = watch ? [setInterval(look, 10000), setInterval(() => send("pulse", Date.now()), 20000)] : [];
   if (watch) look();
-  server.on("close", () => timers.forEach(clearInterval));
+  server.on("close", () => { timers.forEach(clearInterval); forum.close(); });
   return new Promise((ready, failed) => server.once("error", failed).listen(port, "127.0.0.1", () => ready(server)));
 }
 
@@ -123,8 +140,8 @@ async function main([command, ...rest]) {
   const base = `http://localhost:${process.env.CREW_PORT ?? 5300}`;
   if (command === "serve") {
     const shared = dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim());
-    await serve({ port: +(process.env.CREW_PORT ?? 5300), file: options.file ?? join(shared, ".crew/board.jsonl"), tasks: options.tasks });
-    console.log("Crew board: " + base);
+    const server = await serve({ port: +(process.env.CREW_PORT ?? 5300), file: options.file ?? join(shared, ".crew/forum.db"), tasks: options.tasks, watch: options.watch !== "off" });
+    console.log("Crew forum: http://localhost:" + server.address().port);
   } else if (command === "say" || command === "status") {
     const response = await fetch(base + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       from: options.as ?? process.env.CREW_NAME, kind: command === "status" ? "status" : options.kind, title: options.title, text: words.join(" "), task: options.task, re: options.re }) });
@@ -143,6 +160,6 @@ async function main([command, ...rest]) {
   } else console.log("Use: serve, status, say, read or open. See the top of tools/crew.js.");
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((error) => {
-  console.error(error.cause?.code === "ECONNREFUSED" ? "The board is not running: node tools/crew.js serve" : error.message);
+  console.error(error.cause?.code === "ECONNREFUSED" ? "The forum is not running: npm run crew" : error.message);
   process.exitCode = 1;
 });
