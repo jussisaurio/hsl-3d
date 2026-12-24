@@ -61,6 +61,7 @@ float sunThrown(){return min(1.,longThrow*max(.04,sunRay.y)/length(sunRay.xz));}
 const facing = {
   vertex: `uniform vec4 cityFrame;
 vec3 facingOf(vec3 eye){return vec3(0.);}
+float treeSun=1.;
 float citySun(vec3 p,vec3 n,float outside){return outside;}
 vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
 `,

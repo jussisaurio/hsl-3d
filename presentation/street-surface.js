@@ -131,6 +131,7 @@ export function mountStreetSurface(entry, data, common) {
  float grit=wear;
  float micro=1.-smoothstep(60.,150.,dist);
  sunCoarse=foot>sunParams.y;
+ sunTrees=0.;
  float shade=daylight&&sunParams.z<1.?clamp((texture2D(dayMap,lightUV).a-.4)/.6,0.,1.):1.;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,vec3(0.,1.,0.),shade):0.;
  float settle=max(smoothstep(.12,.5,foot),smoothstep(300.,460.,dist));
