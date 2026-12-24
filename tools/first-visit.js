@@ -1,7 +1,8 @@
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
 import { createSecureServer } from "node:http2";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -13,7 +14,8 @@ import { gzipSync } from "node:zlib";
 // starts each answer one round trip late. Requests take turns by the urgency
 // the browser gives them. It leaves out the slow start of a connection.
 // Every visit gets a new profile and slightly changed shaders, since macOS
-// keeps the compiled ones between runs. Only the page is slowed down by
+// keeps the compiled ones between runs. `picture` is when the title lifts,
+// `station` when the houses around the station stand. Only the page is slowed down by
 // --cpu, its workers are not. --list prints the requests of the last visit.
 const flags = process.argv.slice(2);
 const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
@@ -30,6 +32,9 @@ const scratch = mkdtempSync(join(tmpdir(), "hsl-visit-"));
 const [key, cert] = ["key.pem", "cert.pem"].map((name) => join(scratch, name));
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
   "-keyout", key, "-out", cert], { stdio: "ignore" });
+
+// Chrome trusts this one key. After waving through any other it would keep nothing in its cache.
+const trusted = createHash("sha256").update(new X509Certificate(readFileSync(cert)).publicKey.export({ type: "spki", format: "der" })).digest("base64");
 
 // One link for all answers. A slice every 4 ms goes to the most urgent ones.
 let root, sending = [], log = [], visitStart = 0;
@@ -117,14 +122,21 @@ function watch(salt) {
   gl.linkProgram = function (program) { seen.links.push(Math.round(performance.now())); linkProgram.call(this, program); };
 }
 
+// What the hashed files hold.
+const names = builds.map((dir) => {
+  const table = readdirSync(join(dir, "assets")).find((f) => /^data-\w+\.js$/.test(f));
+  const files = JSON.parse(readFileSync(join(dir, "assets", table), "utf8").slice("export default ".length, -1));
+  return new Map(Object.entries(files).map(([name, file]) => [file, name]));
+});
 const rows = builds.map(() => []);
 try {
   for (let run = 0; run < runs; run++) for (const [b, dir] of builds.entries()) {
     root = dir;
-    const browser = await chromium.launch({ channel: "chrome", headless: !has("window"),
-      args: ["--ignore-certificate-errors", "--disable-blink-features=AutomationControlled", "--use-angle=metal"] });
+    const profile = mkdtempSync(join(scratch, "profile-"));
+    const context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: !has("window"),
+      viewport: size, deviceScaleFactor: has("phone") ? 3 : 2, hasTouch: has("phone"), isMobile: has("phone"),
+      args: ["--ignore-certificate-errors-spki-list=" + trusted, "--disable-blink-features=AutomationControlled", "--use-angle=metal"] });
     try {
-      const context = await browser.newContext({ viewport: size, deviceScaleFactor: has("phone") ? 3 : 2, hasTouch: has("phone"), isMobile: has("phone"), ignoreHTTPSErrors: true });
       const page = await context.newPage(), errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => { if (/error|warn/.test(m.type())) errors.push(m.text()); });
@@ -151,7 +163,7 @@ try {
       console.log(JSON.stringify(row));
       rows[b].push({ ...row, seen, log, errors });
       if (errors.length) console.log("  ", [...new Set(errors)].slice(0, 6).join("\n   "));
-    } finally { await browser.close(); }
+    } finally { await context.close(); }
   }
 } finally {
   clearInterval(pump);
@@ -161,10 +173,10 @@ try {
 const median = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
 console.table(builds.map((dir, b) => Object.fromEntries(Object.keys(rows[b][0]).filter((k) => typeof rows[b][0][k] === "number" && k !== "build")
   .map((k) => [k, median(rows[b].map((r) => r[k]))]))));
-if (has("list")) for (const list of rows) {
+if (has("list")) for (const [b, list] of rows.entries()) {
   const { log, seen } = list.at(-1);
   for (const { path, start, end, bytes, urgency } of log.toSorted((a, b) => a.start - b.start))
-    console.log(String(start).padStart(6), String(end).padStart(6), String(Math.round(bytes / 1024)).padStart(5) + " KB", "u" + urgency, path.slice(base.length) || "the page");
+    console.log(String(start).padStart(6), String(end).padStart(6), String(Math.round(bytes / 1024)).padStart(5) + " KB", "u" + urgency, names[b].get(path.slice(base.length)) ?? (path.slice(base.length) || "the page"));
   console.log("late", JSON.stringify(seen.late), "\ntasks", seen.tasks.map((t) => t.join(" ")).join("\n      "));
 }
 if (value("json")) writeFileSync(value("json"), JSON.stringify(rows));
