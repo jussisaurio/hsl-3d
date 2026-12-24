@@ -285,3 +285,11 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   assert.equal(disposed, 1);
 }
 delete globalThis.requestIdleCallback;
+// The shade multiplies a finished picture, haze included. It may only take
+// from what shows through, by the same formula as every colour, and has to
+// end softly before the pass stops looking.
+{
+  const source = readFileSync("optics.js", "utf8"), look = readFileSync("look.js", "utf8");
+  assert.match(source, /return min\(\.7,ao\*\.36\)\*\(1\.-haze\)\*smoothstep\(-2300\.,-1700\.,p\.z\);/);
+  for (const text of [source, look]) assert.match(text, /\$\{hazeGLSL\}[^]*hazeShare\(/);
+}
