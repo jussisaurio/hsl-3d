@@ -86,8 +86,9 @@ export const long = {
         if (far < (v.mode === "bus" ? 95 : 105)) continue;
         // Later is better than a subject that has to be caught half way.
         // On the pavement no van drives up to the lens.
-        const lane = v.mode === "tram" && world.underfoot(eye.x, eye.z) !== cover.slabs ? 70 : 0;
-        const score = far - lane - 45 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
+        // Rails of another line may curve through anything else.
+        if (v.mode === "tram" && !pavement(world, eye)) continue;
+        const score = far - 45 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
         if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60)) && ![35, 60, 95].some((d) => screened(eye, pointAt(line, m, end - d))) &&
           !barred(world, eye, [45, 60, 80, 105, far].map((d) => pointAt(line, m, end - d)))) best = { score, eye, end, far, side };
       }
@@ -195,6 +196,9 @@ export const track = {
         for (let s = from - 12; s <= from + span; s += 9) {
           const p = pointAt(line, m, s), eye = beside(world, pointAt(line, m, s + lean * mix(1.2, 0.72, clamp((s - from) / span, 0, 1))), side, off, height);
           free = Math.min(free, freedom(world, trees, eye, 3));
+          // It falls back with time, not with the way: a slow tram has it here
+          // earlier or later.
+          for (const k of [1.2, 0.72]) if (free >= 2.4) free = Math.min(free, freedom(world, trees, beside(world, pointAt(line, m, s + lean * k), side, off, height), 3));
           if (free < 2.4) break;
           // Its middle and both ends, or a tree stands before half of it.
           const y = world.ground(p.x, p.z) + 2, half = 0.4 * fleetBodies[v.mode].length;
