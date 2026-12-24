@@ -1439,7 +1439,7 @@ function startMap(restore) {
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
-  import("./harbor.js").then(({ harbor }) => harbor(terrainLayer))
+  import("./harbor.js").then(({ bridges, harbor }) => bridges(terrainLayer).then(() => harbor(terrainLayer)))
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,

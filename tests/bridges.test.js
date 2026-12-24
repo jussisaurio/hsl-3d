@@ -7,6 +7,7 @@ import { PerspectiveCamera } from "three";
 import { Session } from "../application/session.js";
 import { cameraRig } from "../presentation/camera-rig.js";
 import { roadAlong, surfaceAt, useDecks } from "../terrain.js";
+import { bridgePart } from "../domain/monuments.js";
 import { drape } from "../surface.js";
 import { strip, stripCode } from "../domain/street-strips.js";
 import { routePoints } from "../route-line.js";
@@ -144,4 +145,11 @@ test("bridge meshes are finite, bounded and stand clear of the strips", () => {
   assert(triangles < 60000, `${triangles} triangles`);
   const top = Math.max(...parts.flatMap(({ xyz }) => Array.from(xyz).filter((_, i) => i % 3 === 1)));
   assert.equal(Math.round(top), named("Kruunuvuorensilta").pylon.top);
+});
+
+test("the mapped pylon is no building on either side of the tile edge it stands on", () => {
+  const square = (x, z) => [[x - 3, z - 3], [x + 3, z - 3], [x + 3, z + 3], [x - 3, z + 3]].map(([x, y]) => ({ x, y }));
+  assert(bridgePart(2432, 0, square(3476 - 2432, 2)));
+  assert(bridgePart(2432, -1216, square(3485 - 2432, 1216 + 3)));
+  assert(!bridgePart(2432, 0, square(3520 - 2432, 10)));
 });

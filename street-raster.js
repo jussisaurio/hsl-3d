@@ -60,7 +60,7 @@ export function paintStreets({
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
-    const line = a[0], m = line.length >> 1, b = line[m], from = line[m - 1];
+    const line = a?.[0] ?? [], m = line.length >> 1, b = line[m], from = line[m - 1];
     const aloft = s.brunnel === "bridge" && !!from && raised((from.x + b.x) / 2, (from.y + b.y) / 2);
     if (w) all.push({ aloft, p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
   });

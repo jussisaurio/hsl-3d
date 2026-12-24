@@ -177,7 +177,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
         flat.push(p.x, p.y);
       }
     }
-    if (station?.skip || bridgePart(key, points)) continue;
+    if (station?.skip || bridgePart(town.x, town.z, points)) continue;
     const bottom = station?.bottom ?? sourceBase,
       height = station?.height ?? sourceHeight;
     const seed =

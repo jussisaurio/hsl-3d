@@ -174,8 +174,11 @@ async function prepare(bytes) {
   );
 }
 
+// The bridges share the worker and the material.
+export const bridges = (scene) =>
+  furnish(scene, "/decks.json", async () => (await import("./deck-meshes.js")).deckMeshes);
+
 export async function harbor(scene) {
-  await furnish(scene, "/decks.json", async () => (await import("./deck-meshes.js")).deckMeshes);
   const piers = await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);
   await furnish(scene, "/shore.json", async () => (await import("./shore-meshes.js")).shoreMeshes);
   if (piers) (await import("./moorings.js")).mountBoats(scene, piers(), heightAt);
