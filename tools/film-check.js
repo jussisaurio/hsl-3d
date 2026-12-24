@@ -90,7 +90,7 @@ async function watch({ seconds, speed, width, height, seed }) {
       const p = lens.eye, cut = now?.shot !== shot.name || film.age < 0.02;
       if (cut) {
         finish();
-        const looks = [0.25, 0.5, 1].map((k) => LAB.standing(p.x + (lens.aim.x - p.x) * k, p.z + (lens.aim.z - p.z) * k));
+        const looks = [0.25, 0.5, 1].map((k) => [p.x + (lens.aim.x - p.x) * k, p.z + (lens.aim.z - p.z) * k]).map(([x, z]) => LAB.standing(x, z) || LAB.ground(x, z) < 0.3); // or open sea
         now = { shot: shot.name, kind: shot.kind, height: shot.height, lens: shot.lens, pace: shot.pace, caption: shot.caption, at: LAB.now, x: Math.round(p.x), z: Math.round(p.z),
           standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0 };
         last = undefined;

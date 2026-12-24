@@ -12,6 +12,7 @@ export function createFilm({ world, stand, cut, title, still, dissolve, compact,
   const director = createDirector({ world, still, compact, random });
   const pose = { eye: { x: 0, y: 0, z: 0 }, aim: { x: 0, y: 0, z: -1 }, fov: 45 };
   const view = { x: 0, z: 0, distance: 0, elevation: 0, yaw: 0 };
+  const unseen = { eye: { x: 0, y: 0, z: 0 }, aim: { x: 0, y: 0, z: -1 }, fov: 45 };
   const log = [];
   let shot, last, started, coming, shape, over = false;
 
@@ -49,7 +50,11 @@ export function createFilm({ world, stand, cut, title, still, dissolve, compact,
     }
     if (!shot) return;
     if (!still) shot.pose(pose, (now - started) / 1000, next ? 0 : dt, feed, aspect, now);
-    else if (next || aspect !== shape) shot.pose(pose, shot.seconds * 0.55, 0, feed, aspect, now);
+    else {
+      // The picture stands still, but the shot has to know when its subject has gone.
+      const fresh = next || aspect !== shape;
+      shot.pose(fresh ? pose : unseen, shot.seconds * 0.55, fresh ? 0 : dt, feed, aspect, now);
+    }
     shape = aspect;
     return frame(width, height);
   }

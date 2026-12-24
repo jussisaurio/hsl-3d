@@ -19,18 +19,19 @@ export function travel(t, seconds, ramp = Math.min(2.2, seconds * 0.35)) {
 
 // An upright screen sees less to the sides, so it opens the lens.
 export function lensFor(fov, aspect) {
-  const wide = Math.tan(fov * rad / 2) * clamp((16 / 9) / aspect, 1, 4) ** 0.62;
-  return clamp(2 * Math.atan(wide) / rad, 1, 78);
+  const wide = Math.tan(fov * rad / 2) * clamp((16 / 9) / aspect, 1, 4) ** 0.46;
+  return clamp(2 * Math.atan(wide) / rad, 1, 72);
 }
 
 // Where to look so that `at` lands on (sx, sy) of the picture, -1 to 1 from
-// the left and from the bottom.
+// the left and from the bottom. An upright picture is tall enough for a sky
+// above the subject. Without this the street in front fills half of it.
 export function compose(out, eye, at, fov, aspect, sx = 0, sy = 0) {
   const dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z, flat = Math.hypot(dx, dz) || 1e-3;
   const span = Math.tan(fov * rad / 2);
   // An upright screen has no room for a subject at the side.
   const yaw = Math.atan2(dx, -dz) - Math.atan(sx * Math.min(1, aspect / 1.2) * span * aspect);
-  const pitch = clamp(Math.atan2(dy, flat) - Math.atan(sy * span), -1.55, 1.2);
+  const pitch = clamp(Math.atan2(dy, flat) - Math.atan((sy - 0.3 * Math.max(0, 1 - aspect)) * span), -1.55, 1.2);
   const r = Math.max(20, Math.hypot(flat, dy));
   out.x = eye.x + r * Math.cos(pitch) * Math.sin(yaw);
   out.y = eye.y + r * Math.sin(pitch);

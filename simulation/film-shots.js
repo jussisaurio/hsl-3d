@@ -151,9 +151,9 @@ export const kerb = {
     return {
       kind: "kerb", name: `kerb ${v.line} ${Math.round(end / 60)}`, subject: v.id, x: eye.x, z: eye.z, eye, seconds: away < 0 ? 13 : 9, min: 3.5, caption: caption(v),
       first: { x: look.x, z: look.z, distance: 24 },
-      ready(feed, now) { const one = run.follow(feed, now), left = end - run.at; return left < (away < 0 ? 52 : 34) + half && left > 22 + half && run.still < 0.3 && one?.speed > 4 && !parked(feed, v.id, eye, look); },
-      lost(feed, now) { run.follow(feed, now); return run.gone || end - run.at < 20 + half; },
-      wait: () => (end - 48 - half - run.at) / expected(v),
+      ready(feed, now) { const one = run.follow(feed, now), left = end - run.at; return left < (away < 0 ? 52 : 22) + half && left > (away < 0 ? 22 : 5) + half && run.still < 0.3 && one?.speed > 4 && !parked(feed, v.id, eye, look); },
+      lost(feed, now) { run.follow(feed, now); return run.gone || end - run.at < (away < 0 ? 20 : 4) + half; },
+      wait: () => (end - (away < 0 ? 48 : 20) - half - run.at) / expected(v),
       gone: () => run.gone,
       done: (age) => run.at - end > (away < 0 ? half + 4 : 42) || (run.still > 2.5 && age > 5),
       pose(out, t, dt, feed, aspect, now) {
