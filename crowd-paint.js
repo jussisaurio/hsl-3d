@@ -50,8 +50,7 @@ ${bookshopFrame}
     lit=exposureAt(wPos,normalize(n+.24*sunVector),1.);
     if(garment.x==1.&&daylight&&lit>0.&&range<14.){
       vec3 ray=vec3(dot(sunVector,headRight),dot(sunVector,headUp),dot(sunVector,cross(headRight,headUp)));
-      // Hair shades the forehead from a high sun, and from one behind the head.
-      float own=faceShade(cloth,ray)*(1.-.8*brim*max(smoothstep(-.1,.4,ray.y),smoothstep(.15,-.25,ray.z)));
+      float own=faceShade(cloth,ray)*(1.-.8*brim*smoothstep(-.1,.4,ray.y));
       // The jaw stands over the neck, further in front than at the sides.
       float drop=mix(.004,.045,smoothstep(.2,.95,cloth.z/length(cloth.xz)))*max(0.,ray.y)/max(.2,length(ray.xz));
       // Below the ear there is no edge to cast it, only a round corner.
@@ -89,8 +88,7 @@ ${bookshopFrame}
   if(!daylight){
     // Lamps stand overhead. Lit paving and walls send their light back up,
     // so a figure is bright on the side of a lamp and never a silhouette.
-    // The hair keeps that light off the top of the forehead.
-    key+=1.5*localLamp(wPos,normalize(n+vec3(0.,.3+.5*max(0.,-n.y),0.)),eye/range,.12)*(1.-.6*brim*(1.-rooted))+passingLight(wPos,n);
+    key+=1.5*localLamp(wPos,normalize(n+vec3(0.,.3+.5*max(0.,-n.y),0.)),eye/range,.12)+passingLight(wPos,n);
     if(wPos.x>232.&&wPos.x<278.&&wPos.z>722.&&wPos.z<736.){
       float z=shopCoords(wPos.xz).y;
       float bounce=smoothstep(-3.,.0,z)*(1.-smoothstep(.0,7.,z));
@@ -118,8 +116,11 @@ ${bookshopFrame}
       key+=vec3(.15,.105,.07)*(.6-.4*n.y)*(1.-rooted);
       // Without the sun the eye opens up to a face. The light itself jumps where
       // a surface turns away, so the change follows the slope and draws no line.
-      key*=mix(mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit*smoothstep(-.24,.35,slope)),1.,rooted);
-    }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y)*(1.-rooted);
+      key*=mix(mix(1.,open,.75)*(1.-.42*brim)*mix(1.04,.86,lit*smoothstep(-.24,.35,slope)),1.,rooted);
+    }else{
+      key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y)*(1.-rooted);
+      key*=1.-.42*brim*(1.-rooted);
+    }
   }
   if(garment.x==41.)key=vec3(1.);
   gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),
