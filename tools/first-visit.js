@@ -1,0 +1,171 @@
+import { chromium } from "playwright";
+import { execFileSync } from "node:child_process";
+import { createSecureServer } from "node:http2";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+
+// Where the time of a first visit goes, for one or more Pages builds in turn:
+//   node tools/first-visit.js dist-pages [another/dist-pages]
+//     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--wait=16] [--list] [--json=file] [--query=]
+// The server speaks HTTP/2 as GitHub Pages does, sends at --mbit in all and
+// starts each answer one round trip late. Requests take turns by the urgency
+// the browser gives them. It leaves out the slow start of a connection.
+// Every visit gets a new profile and slightly changed shaders, since macOS
+// keeps the compiled ones between runs. Only the page is slowed down by
+// --cpu, its workers are not. --list prints the requests of the last visit.
+const flags = process.argv.slice(2);
+const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
+const has = (name) => flags.includes("--" + name);
+const builds = flags.filter((s) => !s.startsWith("--")).map((dir) => resolve(dir));
+if (!builds.length) throw Error("Name a Pages build");
+const runs = +value("runs", 3), mbit = +value("mbit", 9), rtt = +value("rtt", 85), cpu = +value("cpu", 4), wait = +value("wait", 16);
+const size = has("phone") ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+const base = "/hsl-3d/";
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".pbf": "application/x-protobuf" };
+
+const scratch = mkdtempSync(join(tmpdir(), "hsl-visit-"));
+const [key, cert] = ["key.pem", "cert.pem"].map((name) => join(scratch, name));
+execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+  "-keyout", key, "-out", cert], { stdio: "ignore" });
+
+// One link for all answers. A slice every 4 ms goes to the most urgent ones.
+let root, sending = [], log = [], visitStart = 0;
+const slice = (mbit * 1e6) / 8 / 250;
+const pump = setInterval(() => {
+  let room = slice;
+  while (room > 0 && sending.length) {
+    const urgent = Math.min(...sending.map((s) => s.urgency));
+    const turn = sending.filter((s) => s.urgency === urgent), each = Math.max(1200, room / turn.length);
+    for (const s of turn) {
+      if (room <= 0) break;
+      const part = s.bytes.subarray(s.at, s.at + Math.min(each, room));
+      s.at += part.length;
+      room -= part.length;
+      s.stream.write(part);
+      if (s.at < s.bytes.length) continue;
+      s.stream.end();
+      s.row.end = performance.now() - visitStart;
+    }
+    sending = sending.filter((s) => s.at < s.bytes.length && !s.stream.destroyed);
+  }
+}, 4);
+const kept = new Map();
+function read(path) {
+  const full = join(root, path === base ? "index.html" : path.slice(base.length));
+  if (!path.startsWith(base) || !full.startsWith(root) || !existsSync(full)) return;
+  if (!kept.has(full)) {
+    const type = types[extname(full)] ?? "application/octet-stream", raw = readFileSync(full);
+    const zip = /javascript|css|html|json/.test(type);
+    kept.set(full, { bytes: zip ? gzipSync(raw) : raw, headers: { "content-type": type, "cache-control": "max-age=600", ...(zip && { "content-encoding": "gzip" }) } });
+  }
+  return kept.get(full);
+}
+const server = createSecureServer({ key: readFileSync(key), cert: readFileSync(cert) });
+server.on("stream", (stream, headers) => {
+  stream.on("error", () => {});
+  const path = headers[":path"].split("?")[0], found = read(path);
+  const row = { path, start: performance.now() - visitStart, bytes: found?.bytes.length ?? 0, urgency: +(/u=(\d)/.exec(headers.priority)?.[1] ?? 3) };
+  log.push(row);
+  // The page itself also pays for the connection.
+  setTimeout(() => {
+    if (stream.destroyed) return;
+    if (!found) { stream.respond({ ":status": 404 }); return stream.end(); }
+    stream.respond({ ":status": 200, "content-length": found.bytes.length, ...found.headers });
+    sending.push({ stream, row, bytes: found.bytes, at: 0, urgency: row.urgency });
+  }, path === base ? 3 * rtt : rtt);
+});
+await new Promise((done) => server.listen(0, "localhost", done));
+const origin = "https://localhost:" + server.address().port;
+
+// Runs in the page.
+function watch(salt) {
+  globalThis.__HSL_REPLAY__ = true;
+  localStorage.setItem("hsl3d-light", "day");
+  const seen = (window.visit = { late: [], frames: 0 });
+  let last;
+  requestAnimationFrame(function beat(now) {
+    seen.first ??= document.body?.classList.contains("first") ? undefined : now;
+    if (document.body?.classList.contains("open")) {
+      seen.open ??= now;
+      if (last !== undefined && now - last > 33.4 && !seen.over) seen.late.push([Math.round(last), Math.round(now - last)]);
+    }
+    if (seen.open && !document.body.classList.contains("first")) seen.over ??= now;
+    last = now;
+    requestAnimationFrame(beat);
+  });
+  const tasks = (seen.tasks = []);
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) tasks.push([Math.round(e.startTime), Math.round(e.duration), (e.scripts ?? [])
+      .filter((s) => s.duration > 15).map((s) => `${s.sourceFunctionName || s.invoker} ${s.sourceURL.split("/").pop()} ${Math.round(s.duration)}`).join(", ")]);
+  }).observe({ type: "long-animation-frame", buffered: true });
+  const gl = WebGL2RenderingContext.prototype, { createShader, shaderSource, linkProgram } = gl;
+  const vertex = new WeakSet();
+  gl.createShader = function (type) {
+    const shader = createShader.call(this, type);
+    if (type === this.VERTEX_SHADER) vertex.add(shader);
+    return shader;
+  };
+  gl.shaderSource = function (shader, text) {
+    const open = text.indexOf("{", text.lastIndexOf("void main")) + 1;
+    shaderSource.call(this, shader, open ? text.slice(0, open) +
+      (vertex.has(shader) ? `if(gl_VertexID==-${salt})return;` : `if(gl_FragCoord.x<-${salt}.)return;`) + text.slice(open) : text);
+  };
+  seen.links = [];
+  gl.linkProgram = function (program) { seen.links.push(Math.round(performance.now())); linkProgram.call(this, program); };
+}
+
+const rows = builds.map(() => []);
+try {
+  for (let run = 0; run < runs; run++) for (const [b, dir] of builds.entries()) {
+    root = dir;
+    const browser = await chromium.launch({ channel: "chrome", headless: !has("window"),
+      args: ["--ignore-certificate-errors", "--disable-blink-features=AutomationControlled", "--use-angle=metal"] });
+    try {
+      const context = await browser.newContext({ viewport: size, deviceScaleFactor: has("phone") ? 3 : 2, hasTouch: has("phone"), isMobile: has("phone"), ignoreHTTPSErrors: true });
+      const page = await context.newPage(), errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => { if (/error|warn/.test(m.type())) errors.push(m.text()); });
+      await context.route((url) => url.origin !== origin, (route) => route.abort());
+      await page.addInitScript(watch, 1e6 + Math.floor(Math.random() * 1e8));
+      const cdp = await context.newCDPSession(page);
+      if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
+      log = [];
+      sending = [];
+      visitStart = performance.now();
+      await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
+      await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 }).catch(() => {});
+      await page.waitForTimeout(wait * 1000);
+      const seen = await page.evaluate(() => ({ ...window.visit, origin: performance.timeOrigin,
+        paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
+        marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
+      if (value("shot")) await page.screenshot({ path: value("shot") + "-" + b + "-" + run + ".png" });
+      const open = seen.open ?? Infinity, shift = performance.timeOrigin + visitStart - seen.origin;
+      for (const r of log) { r.start = Math.round(r.start + shift); r.end = Math.round((r.end ?? Infinity) + shift); }
+      const row = { build: b, title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
+        landmarks: seen.marks.landmarks, picture: Math.round(open), home: Math.round(seen.over),
+        requests: log.filter((r) => r.start < open).length, KB: Math.round(log.reduce((sum, r) => sum + (r.end < open ? r.bytes : 0), 0) / 1024),
+        links: seen.links.filter((t) => t < open).length, "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
+      console.log(JSON.stringify(row));
+      rows[b].push({ ...row, seen, log, errors });
+      if (errors.length) console.log("  ", [...new Set(errors)].slice(0, 6).join("\n   "));
+    } finally { await browser.close(); }
+  }
+} finally {
+  clearInterval(pump);
+  server.close();
+  rmSync(scratch, { recursive: true, force: true });
+}
+const median = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
+console.table(builds.map((dir, b) => Object.fromEntries(Object.keys(rows[b][0]).filter((k) => typeof rows[b][0][k] === "number" && k !== "build")
+  .map((k) => [k, median(rows[b].map((r) => r[k]))]))));
+if (has("list")) for (const list of rows) {
+  const { log, seen } = list.at(-1);
+  for (const { path, start, end, bytes, urgency } of log.toSorted((a, b) => a.start - b.start))
+    console.log(String(start).padStart(6), String(end).padStart(6), String(Math.round(bytes / 1024)).padStart(5) + " KB", "u" + urgency, path.slice(base.length) || "the page");
+  console.log("late", JSON.stringify(seen.late), "\ntasks", seen.tasks.map((t) => t.join(" ")).join("\n      "));
+}
+if (value("json")) writeFileSync(value("json"), JSON.stringify(rows));
+process.exit(0);
