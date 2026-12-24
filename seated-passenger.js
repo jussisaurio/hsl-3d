@@ -194,7 +194,7 @@ function dome(edge, steps, { thick = 0.008, crest = 1.802, stop = crest, fall = 
     // Straight below the widest point, then round. The nape draws in, and
     // longer hair spreads over the collar.
     const k = y > 1.69 ? Math.sqrt(Math.max(0.05, 1 - ((y - 1.69) / (crest - 1.69)) ** 2)) : 1;
-    const down = Math.max(0, 1.66 - y), nape = fall ? 1 + fall * Math.min(1, down * 9) : 1 - Math.min(0.42, down * 4.6);
+    const down = Math.max(0, 1.66 - y), nape = fall ? 1 + fall * Math.min(1, down * 9) : 1 - Math.min(0.24, down * 3.2);
     const out = (t ? thick : 0.002) + 0.03 * fall * Math.sin(angle * 0.35) * (t ? 1 : 2);
     return [s * (0.0825 * k + out) * (fall ? nape : 1 - 0.4 * (1 - nape)) + part * 0.006 * t, y,
       0.018 + hang * Math.max(0, 1.62 - y) + (c > 0 ? 0.103 * k * c ** 0.67 : 0.101 * k * c * nape) + c * out];
@@ -279,7 +279,7 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
   // The neck leans after the head and ends inside it.
   {
     const nape = settle(build([0, 1.58, -0.001, 0, 1.645, -0.004], [0, 0, 0, 0], [])).attributes.position.array;
-    emit(limb([[0, 0.585, lean - 0.014, 0.052], [...nape.slice(0, 3), 0.053], [...nape.slice(3), 0.061]]
+    emit(limb([[0, 0.585, lean - 0.014, 0.052], [...nape.slice(0, 3), 0.051], [...nape.slice(3), 0.05]]
       .filter((_, i) => fine || i !== 1), fine ? 8 : 5, kind.skin, false, 0.4), skin);
   }
   function head(g, color, finish = vehicleFinish.matte) {
