@@ -30,9 +30,14 @@ const layers = {
     [3, { class: "path", subclass: "pedestrian" }, box(600, 500, 60, 60)],
     [2, { class: "service" }, [{ x: 560, y: 530 }, { x: 700, y: 530 }]],
     [2, { class: "path", subclass: "footway" }, [{ x: 600, y: 230 }, { x: 700, y: 230 }]],
-    [2, { class: "path", subclass: "footway" }, [{ x: 317, y: 200 }, { x: 317, y: 400 }]]),
+    [2, { class: "path", subclass: "footway" }, [{ x: 317, y: 200 }, { x: 317, y: 400 }]],
+    // A divided street with a tramway in the middle and a mapped square
+    // beside it, set back from the nominal edge of the carriageway.
+    [2, { class: "primary" }, road(800)], [2, { class: "primary" }, road(824)],
+    [2, { class: "transit", subclass: "tram" }, road(810.5)], [2, { class: "transit", subclass: "tram" }, road(813.6)],
+    [3, { class: "path", subclass: "pedestrian" }, box(833.5, 700, 50, 50)]),
 };
-const { cover: map, picture } = paintCover(layers);
+const { cover: map, picture, ground } = paintCover(layers);
 const index = (x, y) => Math.floor((y * coverSide) / tileSize) * coverSide + Math.floor((x * coverSide) / tileSize);
 function at(x, y) {
   const v = map[index(x, y)];
@@ -48,6 +53,19 @@ test("streets, squares and lawns get their mapped surfaces", () => {
   assert.equal(at(1010, 600), cover.yard, "no pavement beside a motorway");
   assert.equal(at(630, 540), cover.fan);
   assert.equal(at(630, 530), cover.fan, "a drive does not cut through a square");
+});
+
+test("a divided street has no pavement in the middle and setts fill the tram reservation", () => {
+  assert.equal(at(832, 725), cover.slabs, "a pavement joins the square behind it");
+  assert.equal(at(836, 725), cover.fan);
+  assert.equal(at(832, 600), cover.slabs, "an ordinary pavement elsewhere");
+  for (const x of [810.5, 812, 813.6]) assert.equal(at(x, 600), cover.rows);
+  assert.notEqual(at(807.3, 600), cover.slabs, "no pavement beside the tracks");
+  assert.equal(ground.raised(836, 725), true);
+  for (const x of [800, 812]) assert.equal(ground.raised(x, 725), false);
+  assert.equal(ground.raised(832, 725), true);
+  assert.equal(ground.paved(812, 725), true);
+  assert.equal(ground.raised(-3, 5), undefined);
 });
 
 test("a pavement reaches the houses and an enclosed yard is surfaced", () => {

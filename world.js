@@ -384,7 +384,7 @@ function groundMaterial(key, market, tex, sun) {
  vec2 q=pos.xz-vec2(140.5,395.5);
  q=mat2(.9985,.054,-.054,.9985)*q;
  vec2 qdx=dFdx(q),qdy=dFdy(q);
- if(q.x> -99. && q.x<66. && q.y> -22. && q.y<22.){
+ if(q.x> -99. && q.x<66. && q.y> -22. && q.y<27.){
    float pattern=smoothstep(.03,.16,abs(fract(q.x*.094)-.5));
    float spill=exp(-abs(q.y-2.)*.16)*(.4+.16*cos(q.x*.34))*(1.-smoothstep(41.,60.,abs(q.x)));
    vec3 paving=daylight?vec3(.525,.531,.532):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill;
@@ -400,7 +400,9 @@ function groundMaterial(key, market, tex, sun) {
  #ifndef AERIAL_ATLAS
    ${forecourtGLSL}
  #endif
-   float fade=1.-smoothstep(1.35,1.4,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
+   float fade=1.-smoothstep(1.35,1.4,max(max(-q.x-96.,q.x-63.),max(q.y-24.,-q.y-19.)));
+   // The drives in front of the station keep their asphalt.
+   if(classes.a>.5)fade*=clamp((max(classes.r,max(classes.g,classes.b))-.5)*3.4/max(foot,.02)+.5,0.,1.);
    c=mix(c,paving,fade);
  }
  #endif

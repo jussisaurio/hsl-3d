@@ -67,7 +67,7 @@ export function paintStreets({
   if (day) {
     for (const { p, w, bridge } of roads) if (bridge && w > 5) stroke(p, w + 5, ink(cover.slabs));
     for (const { p, w, type, bridge } of roads)
-      if (w > 5) stroke(p, w, "#666b72");
+      if (w > 5) stroke(p, w, "#494e56");
       else if (bridge) stroke(p, w, ink(type === "rail" ? cover.ballast : type === "path" ? cover.slabs : cover.yard));
     return;
   }
