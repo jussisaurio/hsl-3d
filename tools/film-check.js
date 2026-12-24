@@ -4,6 +4,8 @@
 //   --weather snow|rain   --size 1280x720   --seed 3   --phone   --still
 //   --out previews/film   where the sheets and the numbers go
 //   --keep <folder>       the build stays there and is used again
+//   --hand 8              also takes the camera over in the middle of that many shots
+//                         and says how far the picture jumps when it does
 //   --rows 6              shots on one sheet, each with its first, middle and last picture
 // Says how close the camera came to a wall, a tree or a vehicle, whether the
 // streets were there on every cut, how long shots are and how much they differ.
@@ -19,7 +21,7 @@ import { alone, buildVersion, median, openPage, serve, settle, skies, versionOf 
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say } = parseArgs({ options: {
   sky: { ...text, default: "day" }, weather: text, minutes: { ...text, default: "10" }, size: { ...text, default: "1280x720" }, seed: { ...text, default: "1" },
-  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, phone: flag, still: flag, speed: { ...text, default: "8" },
+  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" },
 } });
 const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-film-"));
 process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
@@ -95,6 +97,36 @@ async function watch({ seconds, speed, width, height, seed }) {
   return { shots, first, counts: LAB.film().director.counts, took: LAB.real() - start };
 }
 
+// Presses a key in the middle of a shot and follows the camera for three seconds.
+async function takeOver(times) {
+  const { LAB } = window, { camera } = LAB, rows = [], step = 1000 / 60, frame = () => new Promise((done) => setTimeout(done, 0));
+  const pose = () => { const e = camera.matrixWorld.elements; return { eye: [e[12], e[13], e[14]], way: [-e[8], -e[9], -e[10]], lens: camera.fov }; };
+  const apart = (a, b) => ({ eye: Math.hypot(...a.eye.map((v, i) => v - b.eye[i])), turn: Math.acos(Math.min(1, a.way.reduce((s, v, i) => s + v * b.way[i], 0))) * 180 / Math.PI, lens: 100 * Math.abs(Math.log(a.lens / b.lens)) });
+  const seen = new Set();
+  while (rows.length < times) {
+    if (!LAB.film()) document.querySelector("#flyover").click();
+    for (let i = 0; !LAB.film()?.shot || LAB.film().age < 2.5 || (seen.has(LAB.film().shot.kind + LAB.film().shot.lens) && i < 1200); i++) { LAB.tick(1000 / 30); if (i % 8 === 0) await frame(); }
+    const { shot } = LAB.film(), row = { name: shot.name, eye: 0, turn: 0, lens: 0 };
+    seen.add(shot.kind + shot.lens);
+    LAB.tick(step);
+    const start = pose();
+    let last = start;
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+    for (let i = 0; i < 180; i++) {
+      LAB.tick(step);
+      const now = pose(), by = apart(now, last);
+      for (const key of ["eye", "turn", "lens"]) row[key] = Math.max(row[key], by[key]);
+      last = now;
+      if (i % 8 === 0) await frame();
+    }
+    row.rest = apart(last, start).eye;
+    if (LAB.film()) throw Error("A key did not end the film");
+    rows.push(row);
+  }
+  return rows;
+}
+
 const names = say.sky.split(",");
 try {
   for (const sky of names) {
@@ -104,6 +136,10 @@ try {
     await settle(visit, 90000).catch((error) => console.log(error.message));
     const w = say.phone ? 292 : 640, h = Math.round(w * size[1] / size[0]);
     const seen = await visit.page.evaluate(watch, { seconds: Number(say.minutes) * 60, speed: Number(say.speed), width: w, height: h, seed: Number(say.seed) });
+    if (Number(say.hand)) for (const row of await visit.page.evaluate(takeOver, Number(say.hand))) {
+      console.log(`  taken over from ${row.name}: eye ${row.eye.toFixed(2)} m, turn ${row.turn.toFixed(2)}°, lens ${row.lens.toFixed(1)} % at most between two frames; rest ${row.rest.toFixed(1)} m away after 3 s`);
+      if (row.eye > 1.5 || row.turn > 3 || row.lens > 7) faults.push(`${sky}: the picture jumps when the camera is taken from ${row.name}`);
+    }
     for (const fault of visit.faults) if (!/Tile unavailable|needs streets/.test(fault)) faults.push(sky + ": " + fault);
     await visit.close();
     const name = [sky.replace(/\W+/g, "-"), say.weather, say.phone && "phone", say.still && "still", say.seed].filter(Boolean).join("-");

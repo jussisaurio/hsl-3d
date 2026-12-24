@@ -11,13 +11,6 @@ export function thicket(world, x, z, reach) {
   return rows;
 }
 
-// The highest thing within `r` of a point.
-export function topAt(world, x, z, r = 2) {
-  let top = world.ground(x, z);
-  for (let a = -r; a <= r; a += r) for (let b = -r; b <= r; b += r) top = Math.max(top, world.roof(x + a, z + b) || -Infinity);
-  return top;
-}
-
 // Free air around the eye, in metres, no more than `enough`. Below nought it
 // stands inside something.
 export function freedom(world, trees, { x, y, z }, enough = 3) {
@@ -69,7 +62,8 @@ export function sight(world, trees, eye, x, y, z, skip = 3) {
 // Lamp posts, masts and shelters close to a low camera.
 export function crowded(world, { x, z }, room = 1.3) {
   if (footprintBlocked(x, z, room * 0.6)) return true;
-  const near = world.posts(x, z, 9, true);
+  // Up to 8 m the search covers a disk, beyond that only a ring.
+  const near = world.posts(x, z, 8, true);
   for (let i = 0; i < near.length; i += 3) if (near[i + 2] < 0.15 && Math.hypot(near[i], near[i + 1]) < room) return true;
   for (const stop of world.stops.nearest(x, z)) {
     const at = stop.shelter ?? stop;
@@ -78,10 +72,50 @@ export function crowded(world, { x, z }, room = 1.3) {
   return false;
 }
 
+// A bus or tram that stands where the lens stands, or right in front of it.
+export function parked(feed, subject, eye, to) {
+  const dx = to.x - eye.x, dz = to.z - eye.z, far = Math.hypot(dx, dz) || 1;
+  return feed.vehicles.some((v) => {
+    if (v.id === subject || v.speed > 2 || Math.abs(v.x - eye.x) > 80 || Math.abs(v.z - eye.z) > 80) return false;
+    const half = v.mode === "bus" ? 6.5 : v.mode === "train" ? 38 : 14, a = v.angle * Math.PI / 180;
+    for (let s = -half; s <= half; s += 3) {
+      const u = v.x + s * Math.sin(a) - eye.x, w = v.z - s * Math.cos(a) - eye.z, along = (u * dx + w * dz) / far;
+      if (Math.hypot(u, w) < 4 || (along > 0 && along < Math.min(60, far) && Math.abs(u * dz - w * dx) / far < 2.4 + 0.06 * along)) return true;
+    }
+    return false;
+  });
+}
+
 // Planters, bins and parked cars right in front of a lens near the ground.
 export function cluttered({ x, z }, to, reach = 11, spread = 0.42) {
   const way = Math.atan2(to.x - x, to.z - z);
   for (let r = 1; r <= reach; r += 0.8) for (let a = -spread; a <= spread; a += spread / 3)
     if (footprintBlocked(x + r * Math.sin(way + a), z + r * Math.cos(way + a), 0.15)) return true;
+  return false;
+}
+
+// Masts and trunks right in front of a long lens are thick bars.
+export function bars(world, eye, to) {
+  const x = to.x - eye.x, z = to.z - eye.z;
+  let n = 0;
+  for (const range of [8, 17, 26]) {
+    const near = world.posts(eye.x, eye.z, range, true);
+    for (let i = 0; i < near.length; i += 3) {
+      const along = near[i] * x + near[i + 1] * z;
+      if (near[i + 2] < 0.15 && along > 0 && Math.abs(near[i] * z - near[i + 1] * x) < 0.12 * along) n++;
+    }
+  }
+  return n;
+}
+
+// The roof of a shelter between a low lens and what it looks at.
+export function sheltered(world, eye, to, reach = 45) {
+  const dx = to.x - eye.x, dz = to.z - eye.z, far = Math.hypot(dx, dz) || 1;
+  for (let d = 0; d <= Math.min(reach, far); d += 15)
+    for (const { shelter } of world.stops.nearest(eye.x + dx * d / far, eye.z + dz * d / far)) {
+      if (!shelter) continue;
+      const u = shelter.x - eye.x, v = shelter.z - eye.z, along = (u * dx + v * dz) / far, off = Math.abs(u * dz - v * dx) / far;
+      if (along > -3 && along < reach && off < 2.6 + 0.08 * along) return true;
+    }
   return false;
 }

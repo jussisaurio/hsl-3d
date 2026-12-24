@@ -1,7 +1,7 @@
 import { fleetBodies } from "../domain/fleet.js";
 import { cover } from "../domain/paving-layers.js";
 import { clamp, compose, follower, lensFor, mix, smooth, travel } from "./film-path.js";
-import { cluttered, crowded, freedom, sight, thicket, topAt } from "./film-clearance.js";
+import { bars, cluttered, crowded, freedom, parked, sheltered, sight, thicket } from "./film-clearance.js";
 import { expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
 
 // Shots of a vehicle that runs right now. Each kind first proposes itself
@@ -21,7 +21,7 @@ function runner(v, path, at) {
     line: path.line, m, id: v.id,
     get at() { return hint; },
     get still() { return still; },
-    get gone() { return left > 0.7; },
+    get gone() { return left > 0.25; },
     follow(feed, now) {
       const one = find(feed, v.id), dt = seen ? (now - seen) / 1000 : 0;
       seen = now;
@@ -55,13 +55,14 @@ const set = (to, from) => { to.x = from.x; to.y = from.y; to.z = from.z; };
 // A long lens at the end of a street. The subject comes out of the haze,
 // grows and passes.
 export const long = {
-  kind: "long", height: "low", lens: "long", pace: "slow", modes: ["tram", "bus", "train"], weight: 1.25,
-  *build({ world, feed, now }, v, path, at) {
-    const run = runner(v, path, at), { line, m } = run, total = m.at(-1), body = fleetBodies[v.mode];
+  kind: "long", height: "low", lens: "long", pace: "slow", modes: ["tram", "train"], weight: 1.25,
+  *build({ world }, v, path, at) {
+    const run = runner(v, path, at), { line, m } = run, total = m.at(-1), body = fleetBodies[v.mode], halts = stopsBetween(path, m, at, at + 470);
     const reach = v.mode === "train" ? 330 : 190, trees = thicket(world, ...middle(line, m, at + 240), 480);
     let best;
     for (let end = at + 110; end < Math.min(at + 460, total - 5); end += 18) {
-      if (bend(line, m, end - 70, end) > 0.3) continue;
+      // A tram that waits at a stop does not grow.
+      if (bend(line, m, end - 70, end) > 0.3 || halts.some((s) => s > end - 165 && s < end - 25)) continue;
       const p = pointAt(line, m, end);
       for (const side of sides) for (const off of v.mode === "train" ? [7, 11] : [4.4, 6.2]) for (const height of [2.7, 3.5]) {
         const eye = beside(world, p, side, off, height);
@@ -76,8 +77,8 @@ export const long = {
         yield;
         if (far < (v.mode === "bus" ? 95 : 105)) continue;
         // Later is better than a subject that has to be caught half way.
-        const score = far + 40 * open / (far / 12) - (at > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
-        if (!(score <= best?.score) && !crowded(world, eye)) best = { score, eye, end, far, side };
+        const score = far - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
+        if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60))) best = { score, eye, end, far, side };
       }
     }
     if (!best) return;
@@ -89,9 +90,10 @@ export const long = {
     return {
       kind: "long", name: `long ${v.line} ${Math.round(end / 90)}`, subject: v.id, x: eye.x, z: eye.z, eye, seconds: 13, min: 5, caption: caption(v),
       first: { ...spot(line, m, end - far), distance: far },
-      ready(feed, now) { const one = run.follow(feed, now), left = end - run.at; return left < far && left > 86 && run.still < 1 && one?.speed > 2; },
+      ready(feed, now) { const one = run.follow(feed, now), left = end - run.at; return left < far && left > 86 && run.still < 1 && one?.speed > 2 && !parked(feed, v.id, eye, spot(line, m, end - 60)); },
       lost(feed, now) { run.follow(feed, now); return run.gone || end - run.at < 84; },
       wait: () => (end - far - run.at) / expected(v),
+      gone: () => run.gone,
       done: (age) => end - run.at < close || (run.still > 3 && age > 7),
       pose(out, t, dt, feed, aspect, now) {
         run.follow(feed, now);
@@ -142,9 +144,10 @@ export const kerb = {
     return {
       kind: "kerb", name: `kerb ${v.line} ${Math.round(end / 60)}`, subject: v.id, x: eye.x, z: eye.z, eye, seconds: away < 0 ? 13 : 9, min: 3.5, caption: caption(v),
       first: { x: look.x, z: look.z, distance: 24 },
-      ready(feed, now) { const one = run.follow(feed, now), left = end - run.at; return left < (away < 0 ? 52 : 34) + half && left > 22 + half && run.still < 0.3 && one?.speed > 4; },
+      ready(feed, now) { const one = run.follow(feed, now), left = end - run.at; return left < (away < 0 ? 52 : 34) + half && left > 22 + half && run.still < 0.3 && one?.speed > 4 && !parked(feed, v.id, eye, look); },
       lost(feed, now) { run.follow(feed, now); return run.gone || end - run.at < 20 + half; },
       wait: () => (end - 48 - half - run.at) / expected(v),
+      gone: () => run.gone,
       done: (age) => run.at - end > (away < 0 ? half + 4 : 42) || (run.still > 2.5 && age > 5),
       pose(out, t, dt, feed, aspect, now) {
         run.follow(feed, now);
@@ -203,6 +206,7 @@ export const track = {
       ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at >= from - 8 && run.at < from + 45 && one.speed > 2.5 && run.still < 0.3; },
       lost(feed, now) { run.follow(feed, now); return run.gone || run.at > from + 48 || run.still > 6; },
       wait: () => (from - 5 - run.at) / expected(v),
+      gone: () => run.gone,
       done: (age) => run.at > from + span - 8 || (run.still > 1.6 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
         const one = run.follow(feed, now) ?? at3;
@@ -234,14 +238,14 @@ export const flank = {
   kind: "flank", height: "low", lens: "wide", pace: "fast", modes: ["tram"], weight: 1.15,
   *build({ world }, v, path, at) {
     const run = runner(v, path, at), { line, m } = run, total = m.at(-1), length = fleetBodies[v.mode].length, span = 110;
-    if (at + span + 60 > total || at < 40 || !(v.speed > 3)) return;
-    const trees = thicket(world, ...middle(line, m, at + 60), 220), halts = stopsBetween(path, m, at - 30, at + span + 70);
+    if (at + span + 60 > total || at < 60 || !(v.speed > 3)) return;
+    const trees = thicket(world, ...middle(line, m, at + 60), 220), halts = stopsBetween(path, m, at - 30, at + span + 130);
     const back = -0.3 * length, off = 2.75, height = 2.5;
     let from;
     // The right side is the kerb. On the left another tram may come.
-    for (const lead of [10, 40, 70]) {
+    for (const lead of [12, 45, 80, 120]) {
       const begin = at + lead;
-      if (begin + span + 30 > total || bend(line, m, begin - 20, begin + span) > 0.7 || halts.some((s) => s > begin - 22 && s < begin + 80)) continue;
+      if (begin + span + 30 > total || bend(line, m, begin - 45, begin + span + 10) > 0.16 || halts.some((s) => s > begin - 22 && s < begin + 80)) continue;
       let fine = true;
       for (let s = begin; s <= begin + span && fine; s += 2.5) {
         const eye = beside(world, pointAt(line, m, s + back), 1, off, height), near = world.posts(eye.x, eye.z, 4, true);
@@ -261,6 +265,7 @@ export const flank = {
       ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at >= from - 6 && run.at < from + 35 && one.speed > 3 && run.still < 0.2; },
       lost(feed, now) { run.follow(feed, now); return run.gone || run.at > from + 38 || run.still > 6; },
       wait: () => (from - run.at) / expected(v),
+      gone: () => run.gone,
       done: (age) => run.at > from + span - 6 || (run.still > 1.2 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
         const one = run.follow(feed, now), p = pointAt(line, m, run.at), q = pointAt(line, m, run.at + back), far = pointAt(line, m, run.at + 26);
@@ -315,6 +320,7 @@ export const glide = {
       ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at < at + 60 && one.speed > 2.5 && run.still < 0.3; },
       lost(feed, now) { run.follow(feed, now); return run.gone || run.at > at + 62 || run.still > 5; },
       wait: () => 0,
+      gone: () => run.gone,
       done: (age) => run.at > at + span || (run.still > 1.6 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
         const one = run.follow(feed, now), here = s(run.at, dt, pace(one)), wide = lensFor(34, aspect), share = travel(t, 12, 3);
@@ -329,41 +335,6 @@ export const glide = {
         compose(out.aim, out.eye, { x: nose.x, y: world.ground(nose.x, nose.z) + 2, z: nose.z }, wide, aspect, 0.2, -0.36);
       },
       focus: () => at3,
-    };
-  },
-};
-
-// Straight down on the crossing of the streets, slowly turning.
-export const above = {
-  kind: "above", height: "high", lens: "normal", pace: "slow", modes: ["tram", "bus", "train"], weight: 0.6,
-  *build({ world, random }, v, path, at) {
-    const run = runner(v, path, at), { line, m } = run, total = m.at(-1);
-    if (at + 120 > total || !(v.speed > 3)) return;
-    const centre = pointAt(line, m, at + 55), top = topAt(world, centre.x, centre.z, 8), base = world.ground(centre.x, centre.z);
-    if (top > base + 60) return;
-    const height = 74 + 26 * random(), way = Math.atan2(centre.dx, -centre.dz) + (random() < 0.5 ? 1 : -1) * (0.6 + 0.5 * random()), spin = random() < 0.5 ? 0.16 : -0.16;
-    yield;
-    const look = { x: centre.x, z: centre.z };
-    return {
-      kind: "above", name: `above ${v.line} ${Math.round(at / 150)}`, subject: v.id, x: centre.x, z: centre.z, seconds: 11, min: 5, caption: caption(v),
-      first: { ...look, distance: height },
-      ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at < at + 45 && one.speed > 2; },
-      lost(feed, now) { run.follow(feed, now); return run.gone || run.at > at + 48; },
-      wait: () => 0,
-      done: (age) => run.at > at + 105 || (run.still > 3 && age > 6),
-      pose(out, t, dt, feed, aspect, now) {
-        run.follow(feed, now);
-        const share = travel(t, 12, 3), yaw = way + spin * (share - 0.5) * 2, slide = mix(-9, 9, share);
-        out.eye.x = look.x + centre.dx * slide;
-        out.eye.z = look.z + centre.dz * slide;
-        out.eye.y = base + height + 7 * share;
-        out.fov = lensFor(30, aspect);
-        const r = 0.055 * height;
-        out.aim.x = out.eye.x + r * Math.sin(yaw);
-        out.aim.z = out.eye.z - r * Math.cos(yaw);
-        out.aim.y = base;
-      },
-      focus: () => look,
     };
   },
 };
@@ -388,7 +359,7 @@ export const hold = {
         if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1)) continue;
         const open = sight(world, trees, eye, x, world.ground(x, z) + 1.4, z, 2), q = pointAt(line, m, near.at - 30), road = sight(world, trees, eye, q.x, world.ground(q.x, q.z) + 2, q.z, 4);
         yield;
-        const score = open + road + random() * 0.4;
+        const score = open + road + 0.06 * Math.min(8, stop.services.length) + random() * 0.4;
         if (open > 0.7 && road > 0.5 && !(score <= best?.score)) best = { score, eye, stop, side, end: near.at, p };
       }
     }
@@ -397,9 +368,10 @@ export const hold = {
     return {
       kind: "hold", name: `hold ${stop.name}`, subject: v.id, x: eye.x, z: eye.z, eye, seconds: 11, min: 6, caption: { place: stop.name },
       first: { x: look.x, z: look.z, distance: 12 },
-      ready(feed, now) { run.follow(feed, now); const left = end - run.at; return left < 75 && left > 28; },
+      ready(feed, now) { run.follow(feed, now); const left = end - run.at; return left < 75 && left > 28 && !parked(feed, v.id, eye, look); },
       lost(feed, now) { run.follow(feed, now); return run.gone || end - run.at < 26; },
       wait: () => (end - 75 - run.at) / expected(v),
+      gone: () => run.gone,
       done: (age) => age > 8 && run.at > end - half && run.still > 0.8,
       pose(out, t, dt, feed, aspect, now) {
         run.follow(feed, now);
@@ -464,4 +436,4 @@ export const ferry = {
   },
 };
 
-export const live = [long, kerb, track, flank, glide, above, hold, ferry];
+export const live = [long, kerb, track, flank, glide, hold, ferry];

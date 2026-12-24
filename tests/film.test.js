@@ -123,14 +123,6 @@ test("a cut waits for the streets, and other places fill the time", () => {
   }
 });
 
-test("a yard is only shown while trains stand in it", () => {
-  const trains = (count) => (time) => ({ time, vehicles: Array.from({ length: count }, (_, i) => ({ id: "t" + i, mode: "train", x: 90, z: -60 + 20 * i, time })) });
-  for (const [count, wanted] of [[0, false], [6, true]]) {
-    const director = createDirector({ world: flat(), still: true, compact: false, random: dice(5) });
-    assert.equal(play(director, 600, trains(count)).some(({ name }) => name === "tracks"), wanted);
-  }
-});
-
 test("without motion the camera stands and a cut waits for the copy", () => {
   const waiting = [], cuts = [], feed = { time: 0, vehicles: [] };
   const film = createFilm({ world: flat(), stand() {}, title() {}, cut: (shot) => cuts.push(shot.name), still: true, compact: false, random: dice(2), dissolve: (copied) => waiting.push(copied) });

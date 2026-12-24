@@ -1,11 +1,13 @@
 import { clamp, compose, lensFor, mix, travel } from "./film-path.js";
-import { freedom, sight, thicket } from "./film-clearance.js";
+import { cluttered, freedom, thicket } from "./film-clearance.js";
 
 // Places that are worth a shot at any hour, with a camera move that starts and
 // ends on a composition. Positions are [x, metres above the ground, z]. `on`
 // puts a point of the subject on a part of the picture, -1 to 1 from the left
 // and from the bottom. `best` weighs the light: s.high is how high the sun
 // stands from 0 to 1, s.back whether it stands behind the subject.
+// What nobody lights is not worth a look at night.
+const dark = (share) => (s) => (s.night ? share : 1);
 const move = (name, place, seconds, from, to, more) => ({ name, place, seconds, from, to, ...more });
 export const sets = [
   move("senate", "Senaatintori", 15,
@@ -18,11 +20,8 @@ export const sets = [
     { eye: [960, 2, 985], aim: [775, 12, 690], on: [0.05, -0.2], fov: 27 },
     { eye: [905, 3, 915], aim: [775, 12, 690], on: [0.05, -0.2], fov: 27 }, { height: "low", lens: "normal" }),
   move("station", "Rautatientori", 12,
-    { eye: [101, 1.2, 455], aim: [168, 20, 361], on: [0.1, 0.15], fov: 46 },
-    { eye: [116, 1.3, 451], aim: [168, 20, 361], on: [0.1, 0.15], fov: 46 }, { height: "low", lens: "wide" }),
-  move("tracks", "Helsingin päärautatieasema", 14,
-    { eye: [62, 22, -300], aim: [118, 14, 200], on: [0, 0.34], fov: 22 },
-    { eye: [112, 26, -276], aim: [118, 14, 200], on: [0, 0.34], fov: 21 }, { height: "mid", lens: "normal", weight: 1.1, wants: { mode: "train", x: 90, z: -60, range: 260, count: 3 } }),
+    { eye: [114, 1.3, 452], aim: [168, 20, 361], on: [0.12, 0.15], fov: 46 },
+    { eye: [124, 1.4, 449], aim: [168, 20, 361], on: [0.12, 0.15], fov: 46 }, { height: "low", lens: "wide" }),
   move("bay", "Töölönlahti", 13,
     { eye: [-168, 1.7, -470], aim: [-300, 14, -150], on: [0.32, 0.12], fov: 36 },
     { eye: [-224, 2.3, -414], aim: [-300, 14, -150], on: [0.32, 0.12], fov: 36 }, { height: "low", lens: "normal" }),
@@ -40,16 +39,34 @@ export const sets = [
     { eye: [250, 24, 449], aim: [190, 18, 362], on: [0.28, 0.12], fov: 38 }, { height: "mid", lens: "normal", weight: 1.1, best: (s) => (s.night ? 1.7 : 1) }),
   move("spires", "Punavuori", 12,
     { eye: [648, 40, 925], aim: [320, 48, 1432], on: [0.36, 0.2], fov: 15 },
-    { eye: [598, 42, 896], aim: [320, 48, 1432], on: [0.3, 0.2], fov: 15 }, { height: "mid", lens: "long", weight: 1.1 }),
+    { eye: [598, 42, 896], aim: [320, 48, 1432], on: [0.3, 0.2], fov: 15 }, { height: "mid", lens: "long", weight: 1.1, best: dark(0.2) }),
   move("dome", "Kluuvi", 12,
     { eye: [222, 35.5, 271], aim: [731, 48, 437], on: [0.05, 0.18], fov: 13 },
     { eye: [262, 37, 252], aim: [731, 48, 437], on: [0.34, 0.18], fov: 13 }, { height: "mid", lens: "long" }),
+  move("axis", "Tuomiokirkko", 14,
+    { eye: [768, 40, 1420], aim: [731, 40, 437], on: [0.22, 0.12], fov: 15 },
+    { eye: [738, 44, 1404], aim: [731, 40, 437], on: [0.22, 0.12], fov: 14 }, { height: "high", lens: "long" }),
+  move("towers", "Kalasatama", 14,
+    { eye: [1296, 28, -250], aim: [2245, 70, -1320], on: [-0.12, 0.02], fov: 20 },
+    { eye: [1372, 34, -222], aim: [2245, 70, -1320], on: [-0.12, 0.02], fov: 20 }, { height: "mid", lens: "long", weight: 1.1 }),
+  move("kallio", "Kallion kirkko", 14,
+    { eye: [768, 112, -866], aim: [565, 50, -1110], on: [-0.2, 0.08], fov: 33 },
+    { eye: [662, 90, -842], aim: [565, 50, -1110], on: [-0.2, 0.08], fov: 33 }, { height: "high", lens: "normal", orbit: true, best: dark(0.5) }),
+  move("steps", "Senaatintori", 12,
+    { eye: [716, 16, 502], aim: [745, 8, 760], on: [0.1, -0.1], fov: 42 },
+    { eye: [744, 14, 500], aim: [745, 8, 760], on: [0.02, -0.1], fov: 42 }, { height: "mid", lens: "wide" }),
+  move("library", "Oodi", 13,
+    { eye: [-192, 36, 146], aim: [-51, 12, 53], on: [0.22, 0], fov: 36 },
+    { eye: [-164, 25, 176], aim: [-51, 12, 53], on: [0.22, 0], fov: 36 }, { height: "mid", lens: "normal", orbit: true, best: dark(0.7) }),
+  move("avenue", "Mannerheimintie", 14,
+    { eye: [64, 44, 648], aim: [-120, 6, 230], on: [0, 0], fov: 38 },
+    { eye: [50, 60, 636], aim: [-120, 6, 230], on: [0, 0.1], fov: 36 }, { height: "high", lens: "normal" }),
   move("bridge", "Kruunuvuorensilta", 13,
     { eye: [3190, 2.4, 262], aim: [3480, 70, 6], on: [0.3, 0.2], fov: 42 },
-    { eye: [3226, 3.4, 200], aim: [3480, 70, 6], on: [0.3, 0.2], fov: 42 }, { height: "low", lens: "wide" }),
+    { eye: [3226, 3.4, 200], aim: [3480, 70, 6], on: [0.3, 0.2], fov: 42 }, { height: "low", lens: "wide", best: dark(0.05) }),
   move("fortress", "Suomenlinna", 15,
     { eye: [2905, 62, 3240], aim: [2640, 6, 2940], on: [0.12, 0], fov: 36 },
-    { eye: [2990, 96, 3130], aim: [2640, 6, 2930], on: [0.12, 0.05], fov: 36 }, { height: "high", lens: "normal", orbit: true }),
+    { eye: [2990, 96, 3130], aim: [2640, 6, 2930], on: [0.12, 0.05], fov: 36 }, { height: "high", lens: "normal", orbit: true, best: dark(0.05) }),
 ];
 
 const at = (world, [x, h, z]) => ({ x, y: world.ground(x, z) + h, z });
@@ -72,10 +89,12 @@ export function stage(place) {
       const back = random() < 0.35 && !place.oneway, [first, last] = back ? [to, from] : [from, to];
       const a = at(world, first.eye), b = at(world, last.eye), p = at(world, first.aim), q = at(world, last.aim);
       const eyeAt = (k) => place.orbit ? arc(a, b, point(p, q, k), k) : point(a, b, k);
+      // At Christmas a market stands on the square. Begin above its stalls.
+      for (const [eye, aim] of [[a, p], [b, q]]) if (eye.y - world.ground(eye.x, eye.z) < 4 && cluttered(eye, aim, 26)) eye.y += 7;
       const trees = thicket(world, (a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(a.x - b.x, a.z - b.z) + 220);
       for (let k = 0; k <= 1; k += 0.1) {
-        const eye = eyeAt(k), aim = point(p, q, k);
-        if (freedom(world, trees, eye, 1.5) < 0.8 || (!place.through && sight(world, trees, eye, aim.x, aim.y, aim.z, 45) < 0.3)) return;
+        const eye = eyeAt(k);
+        if (freedom(world, trees, eye, 1.5) < 0.8) return;
         yield;
       }
       const centre = {};

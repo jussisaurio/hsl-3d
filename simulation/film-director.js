@@ -7,7 +7,7 @@ import { locate, measure } from "./film-route.js";
 // this, and for its contrast with the shot before. The best one is built. If
 // something is in its way, the next best has its turn.
 const slice = 1.2; // milliseconds for each frame
-const later = { long: 5, kerb: 4, track: 4, glide: 5, above: 7, hold: 5, flank: 6, ferry: 6, place: 1, window: 7 };
+const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 6, place: 1, window: 7 };
 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
@@ -39,7 +39,7 @@ export function createDirector({ world, still, compact, random }) {
       if (ago > 60) break;
     }
     if (last) {
-      if (last.kind === "place" && idea.kind === "place") score *= 0.4;
+      if (last.kind === "place" && idea.kind === "place") score *= 0.22;
       if (last.height !== idea.height) score *= 1.3;
       if (last.lens !== idea.lens) score *= 1.25;
       if (last.pace !== idea.pace) score *= 1.15;
@@ -55,7 +55,6 @@ export function createDirector({ world, still, compact, random }) {
     for (const place of sets) {
       const idea = stage(place);
       idea.weight *= place.best?.(light(sun, night, place.from.eye, place.from.aim)) ?? 1;
-      if (place.wants && !busy(place.wants, feed)) continue;
       list.push(idea);
     }
     // A sample of the fleet is enough and keeps this short.
@@ -79,13 +78,6 @@ export function createDirector({ world, still, compact, random }) {
     counts.ideas += list.length;
     return list.sort((a, b) => b.score - a.score).slice(0, 14);
   }
-
-  // A picture of a railway yard needs trains in it.
-  const busy = ({ mode, x, z, range, count }, feed) => {
-    let n = 0;
-    for (const v of feed.vehicles) if (v.mode === mode && Math.hypot(v.x - x, v.z - z) < range) n++;
-    return n >= count;
-  };
 
   const sees = (idea) => {
     const [ax, , az] = idea.aim ?? [idea.x, 0, idea.z], dx = ax - idea.x, dz = az - idea.z, n = Math.hypot(dx, dz);
@@ -134,7 +126,8 @@ export function createDirector({ world, still, compact, random }) {
     Object.assign(context, given);
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
-    const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age));
+    // A subject that left the feed leaves an empty street behind.
+    const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.());
     overdue = over && shot ? overdue + given.dt : 0;
     context.hurry = !shot || overdue > 0.8;
     if (ready && ready.lost(feed, now)) {

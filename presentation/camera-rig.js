@@ -64,7 +64,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     freeEye = false;
   }
   // A film knows where its camera stands and what it looks at.
-  function shoot({ eye: from, aim, fov }, x, z, yaw, distance) {
+  function shoot({ eye: from, aim, fov }, x, z, yaw, distance, motion, elapsed) {
     camera.position.copy(from);
     camera.fov = fov;
     camera.near = distance < 60 ? 0.25 : mapLens.near;
@@ -72,6 +72,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     camera.lookAt(aim.x, aim.y, aim.z);
     camera.updateMatrixWorld();
     eye.copy(camera.position);
+    motion?.watch(elapsed);
     return Object.assign(frame, { x, z, yaw, range: distance, lift: 0, cab: null, bearing: yaw });
   }
   function place({
@@ -106,7 +107,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     const portrait = width < height;
     projectLens(camera, session, targets, mount, distance, portrait);
     compose(camera, session, mount, regional, width, height);
-    if (film) return shoot(film, x, z, yaw, distance);
+    if (film) return shoot(film, x, z, yaw, distance, motion, elapsed);
 
     const free =
       !session.steering && !session.follow && !travelling && distance < 600;
