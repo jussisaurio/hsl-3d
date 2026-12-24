@@ -195,3 +195,11 @@ test("a lane with a bus in it is no place for a tracking camera", () => {
   assert.equal(meets(bus({ z: -60, angle: 0, speed: 0 }), "t", eyeAt), true);
   assert.equal(meets(bus(), "b", eyeAt), false);
 });
+
+test("a camera learns the full height of a tree", async () => {
+  const { crownTop, shrub } = await import("../domain/foliage-atlas.js"), world = { ground: () => 0, roof: () => undefined };
+  const tree = [10, 0, 4, 4.95 * crownTop(1)], bush = [10, 0, 1, crownTop(shrub)];
+  // Nine metres up is among the leaves of a street tree and above a bush.
+  assert.ok(freedom(world, tree, { x: 8, y: 9, z: 0 }) < 0);
+  assert.equal(freedom(world, bush, { x: 10, y: 9, z: 0 }), 3);
+});

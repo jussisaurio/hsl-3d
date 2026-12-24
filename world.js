@@ -540,6 +540,7 @@ function prepareBuildings(entry, data, map) {
     details.layers.enable(1);
   }
 }
+import { crownTop } from "./domain/foliage-atlas.js";
 import { vegetation, checkSamples } from "./vegetation.js";
 
 // Keep the full-detail street texture only around the camera target.
@@ -1122,7 +1123,7 @@ export function treesNear(x, z, range, each) {
     if (!grove || x < ox - range || x > ox + size + range || z < oz - range || z > oz + size + range) continue;
     for (let i = 0; i < grove.length; i += 5) {
       const a = grove[i] + ox, b = grove[i + 1] + oz;
-      if (Math.abs(a - x) < range && Math.abs(b - z) < range) each(a, b, grove[i + 2], grove[i + 3]);
+      if (Math.abs(a - x) < range && Math.abs(b - z) < range) each(a, b, grove[i + 2], grove[i + 3] * crownTop(grove[i + 4]));
     }
   }
 }

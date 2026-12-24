@@ -8,3 +8,5 @@ export const atlas = Object.freeze({
 });
 // Genera follow bake-trees.py. This one marks the bushes of mapped beds.
 export const shrub = 19;
+// A tree stores the scale of its model. The top is this many times higher.
+export const crownTop = (genus) => (genus === shrub ? 1.42 : 2.11);
