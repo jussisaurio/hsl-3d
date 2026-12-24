@@ -64,8 +64,10 @@ vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
  vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
  // The brightest channel rises as light on a screen does and takes the others
  // along. Each for itself, an orange evening sky would turn lemon.
- vec3 more=spill+sunTint*far.a+haze,sum=c+more;
- float top=max(c.r,max(c.g,c.b)),rise=max(more.r,max(more.g,more.b));
+ float top=max(c.r,max(c.g,c.b));
+ // The sky has the glow of the sun in it. Beams show before darker things.
+ vec3 more=spill+sunTint*(far.a*.9*max(1.-top,0.))+haze,sum=c+more;
+ float rise=max(more.r,max(more.g,more.b));
  c=sum*((1.-max(1.-top,0.)*max(1.-rise,0.))/max(.001,max(sum.r,max(sum.g,sum.b))));
  // Far beyond white even a coloured light burns out.
  c=mix(c,vec3(1.),.5*smoothstep(1.2,2.4,top+rise));
