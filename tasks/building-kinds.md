@@ -1,5 +1,5 @@
 # Buildings that look like what they are
-status: active
+status: review
 priority: high
 area: city
 branch: r4/building-kinds
@@ -27,4 +27,6 @@ What failed:
 
 Roofs: the parts of a church, hall or store share one covering, also with the roof tones of `r3/roofs`; greenhouses get glass, and churches, sheds, stores and garages no chimneys or skylights. `bake.js` keeps every field that later bakes add.
 
-Weak: window shapes are a type, not the real ones. Up to 115 of 4933 mapped shops lie in kinds without a shop floor and may have lost their window. Steep crack triangles of the survey still show beside some towers. The bake downloaded the public register again (11.7 MB, as `bake:finishes` does) and keeps an extract in the repository; the finishes were not baked anew, because ids in the register had changed. The README links the page of the register but states no licence, and none was looked up: confirm it before the extract is published.
+Cost: no new shader program, texture or texture read; a few comparisons per pixel. Start code +297 bytes gzip before the merge with `r5/join`, +367 after it, slightly above the 0.3 KB wished for. Forty drawings of one view, `r5/join` against the merge, two turns: street 4.92 and 4.92 ms, then 6.55 and 6.23; aerial 5.35 and 5.49, then 5.37 and 5.42; rooftop 7.76 and 7.53; night 4.46 and 4.43. The other turn of rooftop (9.98 and 7.63) and of night (4.58 and 6.81) jumped within itself and says nothing.
+
+Weak: window shapes are a type, not the real ones. Up to 115 of 4933 mapped shops lie in kinds without a shop floor and may have lost their window. Steep crack triangles of the survey still show beside some towers. The bake downloaded the public register again (11.7 MB, as `bake:finishes` does) and keeps an extract in the repository; the finishes were not baked anew, because ids in the register had changed.

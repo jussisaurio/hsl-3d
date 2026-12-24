@@ -18,5 +18,5 @@ for (const key of tileKeys()) {
   }
   lines.push(JSON.stringify(key) + ":" + JSON.stringify(rows));
 }
-save("register-extract.json", '{"source":"City of Helsinki building register, avoindata:Rakennukset_alue_rekisteritiedot",\n' +
+save("register-extract.json", '{"source":"City of Helsinki building register, avoindata:Rakennukset_alue_rekisteritiedot",\n"dataset":"https://hri.fi/data/dataset/helsingin-rakennukset","publisher":"Helsingin kaupunkiympäristön toimiala / Kaupunkimittauspalvelut",\n"licence":"CC BY 4.0, https://creativecommons.org/licenses/by/4.0/","retrieved":"' + new Date().toISOString().slice(0, 10) + '","changed":"matched to map footprints and shortened to the fields below",\n' +
   '"fields":["footprint","tietopalvelu_id","c_kayttark","year of c_valmpvm","c_julkisivu","c_rakeaine"],\n"tiles":{\n' + lines.join(",\n") + "}}\n");
