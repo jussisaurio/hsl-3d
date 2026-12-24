@@ -10,14 +10,13 @@ Done when: ten minutes of it run without a shot through a wall, a cut to a place
 
 ## State
 
-The button starts a film (`presentation/film.js`, loaded on demand); `?film` opens the page with it. `simulation/film-director.js` picks the shots, `film-shots.js` holds the live ones, `film-sets.js` the places, `film-clearance.js` says what is in the way. `node tools/film-check.js` watches ten minutes and saves contact sheets.
+The button starts a film (`presentation/film.js`, loaded on demand); `?film` opens the page with it, `?flyover` links still play the fixed flight. `simulation/film-director.js` picks the shots, `film-shots.js` holds the seven live kinds, `film-sets.js` the places, `film-clearance.js` says what is in the way. With reduced motion every shot is a still camera with a dissolve.
 
 It does not start by itself. People leave this map open to watch one stop or one tram, and a film that takes the camera from them would be a fault.
 
+`node tools/film-check.js --sky 2026-06-21T20:00 --minutes 6 --hand 5` watches it, prints the numbers and saves contact sheets.
+
 ## What comes next
 
-- Ten minutes by evening, night, snow, rain and on a phone; look at every sheet.
-- Check the hand-over frame by frame, also after a long lens.
-- A dip in the sound on a cut.
-- Ten minutes in a real browser with a frame log.
-- `tools/city-check.js` and a section in ARCHITECTURE.md.
+- A shot from a passenger's seat. The shot along the flank of a tram stands in for it.
+- Ten minutes in one go in real time.
