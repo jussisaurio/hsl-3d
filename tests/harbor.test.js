@@ -42,7 +42,7 @@ for (const part of parts) {
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
-assert.equal(hash.digest("hex"), "4a19b77e48f16dbc03d9c8a12e665c5c340810091adf4e0b5bd1eb3c1f94cc97");
+assert.equal(hash.digest("hex"), "f1a5c811f12cd0ee78a6c48f1955773ad3311ec44e20c089886de91ad5b0d643");
 // If module workers are unavailable the same mesh builder yields to frames.
 const fallback = new T.Scene();
 const Worker = globalThis.Worker;

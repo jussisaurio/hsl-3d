@@ -206,9 +206,9 @@ function berthing(batch, detail, path, a, b, d, side, top) {
   const n = Math.ceil(d / 12);
   for (let i = 0; i < n; i++) {
     const [s, e] = [(d * i) / n, (d * (i + 1)) / n - 0.35], h = top(lerp(a, b, s / d)), g = top(lerp(a, b, e / d));
-    batch.quad(at(s, -0.2, h), at(e, -0.2, g), at(e, -0.2, g + 0.26), at(s, -0.2, h + 0.26), 5, s, e);
-    batch.quad(at(s, -0.2, h + 0.26), at(e, -0.2, g + 0.26), at(e, -0.52, g + 0.26), at(s, -0.52, h + 0.26), 5, s, e);
-    batch.quad(at(s, -0.52, h + 0.26), at(e, -0.52, g + 0.26), at(e, -0.52, g), at(s, -0.52, h), 5, s, e);
+    batch.quad(at(s, -0.2, h), at(e, -0.2, g), at(e, -0.2, g + 0.26), at(s, -0.2, h + 0.26), 9, s, e);
+    batch.quad(at(s, -0.2, h + 0.26), at(e, -0.2, g + 0.26), at(e, -0.52, g + 0.26), at(s, -0.52, h + 0.26), 9, s, e);
+    batch.quad(at(s, -0.52, h + 0.26), at(e, -0.52, g + 0.26), at(e, -0.52, g), at(s, -0.52, h), 9, s, e);
   }
   for (let s = 8, i = 0; s < d - 5; s += 16, i++) {
     const h = top(lerp(a, b, s / d));

@@ -53,7 +53,9 @@ export function berths(data, heightAt, share) {
       for (let t = 4; t < d - 3; t += 5.6) {
         const seed = Math.round((ax + ux * t) * 10) * 7 + Math.round((az + uz * t) * 10) + side;
         if (hash(seed, 1) > share) continue;
-        const kind = hash(seed, 2) < 0.4 ? "sail" : "pilot", length = 6.5 + 5 * hash(seed, 3);
+        const dice = hash(seed, 2), length = 6.5 + 5 * hash(seed, 3) ** 1.5;
+        // In the cold months most of what is left lies under tarpaulins.
+        const kind = dice < 0.26 ? "sail" : dice < 0.33 ? "pilot" : dice < (share < 0.3 ? 0.74 : 0.4) ? "covered" : "cabin";
         const x = ax + ux * t + nx * (half + 0.9 + length / 2), z = az + uz * t + nz * (half + 0.9 + length / 2);
         const stern = [x + nx * length / 2, z + nz * length / 2];
         if (heightAt(x, z) > 0.5 || heightAt(...stern) > 0.35) continue;
@@ -68,11 +70,12 @@ export function berths(data, heightAt, share) {
 }
 
 const cell = 960;
+const sheets = [[0.13, 0.3, 0.5], [0.16, 0.34, 0.27], [0.55, 0.57, 0.56], [0.7, 0.7, 0.66], [0.32, 0.36, 0.4]];
 export function mountBoats(scene, data, heightAt, ms = Date.now()) {
   const groups = new Map();
   for (const boat of berths(data, heightAt, afloat(ms))) {
     const key = Math.floor(boat[0] / cell) + ":" + Math.floor(boat[1] / cell);
-    if (!groups.has(key)) groups.set(key, { pilot: [], sail: [] });
+    if (!groups.has(key)) groups.set(key, { pilot: [], sail: [], cabin: [], covered: [] });
     groups.get(key)[boat[4]].push(boat);
   }
   const material = shipMaterial(), shapes = new Map(), at = new T.Object3D(), tint = new T.Color();
@@ -101,11 +104,10 @@ export function mountBoats(scene, data, heightAt, ms = Date.now()) {
           at.position.set(x - lod.position.x, 0.02, z - lod.position.z);
           reach = Math.max(reach, Math.hypot(at.position.x, at.position.z) + length);
           at.rotation.set(0, angle, 0.02 * (hash(seed, 5) - 0.5));
-          // Small boats are stouter than a scaled yacht.
-          at.scale.set(s * (kind === "pilot" ? 1.12 : 1.05), s * 1.1, s);
+          at.scale.set(s * 1.06, s * 1.08, s);
           at.updateMatrix();
           mesh.setMatrixAt(i, at.matrix);
-          mesh.setColorAt(i, tint.fromArray(hash(seed, 6) < 0.5 ? [0.72, 0.72, 0.68] : paintFor(seed)));
+          mesh.setColorAt(i, tint.fromArray(kind === "covered" ? sheets[Math.floor(hash(seed, 6) * sheets.length)] : paintFor(seed)));
         });
         mesh.computeBoundingSphere();
         return mesh;

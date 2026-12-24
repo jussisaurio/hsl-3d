@@ -47,17 +47,19 @@ const surface = new T.ShaderMaterial({
       float kind=code>248.5?code-249.:code;
       vec3 n=rock?vec3(grain.x,sqrt(max(.04,1.-dot(grain,grain))),grain.y):normalize(cross(dFdx(p),dFdy(p)));
       float aa=length(fwidth(p.xz))+.001;
-      float broad=0.,fine=0.,crack=0.;
+      vec2 q=vec2(0.);
+      float broad=0.,fine=0.,crack=0.,close=0.;
       if(rock){
         // Ice ground these shores smooth: long swells, few cracks, lichen.
-        vec2 q=mat2(.86,.51,-.51,.86)*p.xz;
+        q=mat2(.86,.51,-.51,.86)*p.xz;
         broad=cloud(q*vec2(.16,.31));
         float mid=aa<.9?cloud(q*vec2(.9,1.7)+p.y):.5;
-        fine=aa<.12?cloud(q*7.+p.y*5.):.5;
+        close=1.-smoothstep(.03,.13,aa);
+        fine=.5+close*(cloud(q*6.+p.y*5.)*.6+cloud(q.yx*17.)*.4-.5);
         // Two sets of joints, a few metres apart and never quite straight.
-        float bend=2.2*broad+.35*mid;
-        crack=max(joint(q.x*.17+bend,.004+.004*mid),.7*joint(q.y*.27-bend,.006*mid))*(1.-smoothstep(.10,.45,aa));
-        n=normalize(n+vec3(mid-.5,0.,broad-.5)*.42+(fine-.5)*vec3(.35,0.,-.25)*(1.-smoothstep(.03,.12,aa)));
+        float bend=.55*broad+.10*mid;
+        crack=max(joint(q.x*.13+bend,.002+.006*mid*mid),.7*joint(q.y*.21-bend,.006*mid*mid))*(1.-smoothstep(.10,.45,aa));
+        n=normalize(n+vec3(mid-.5,0.,broad-.5)*.42+(fine-.5)*vec3(1.1,0.,-.8));
         broad=broad*.6+mid*.4;
       }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
@@ -84,7 +86,9 @@ const surface = new T.ShaderMaterial({
         // Grey lichen on the dry crowns, pale scoured stone above the wash.
         float crust=smoothstep(.50,.85,fine*.5+(1.-broad)*.6)*smoothstep(.5,1.3,wet);
         c=mix(c,vec3(.37,.38,.345),.55*crust);
-        c*=(.93+.26*(fine-.5)+.2*grit)*(1.-.42*crack);
+        // Speckled with feldspar and mica, and streaked along the grain.
+        c*=(.93+.55*(fine-.5)+.34*grit)*(1.-.42*crack);
+        c=mix(c,vec3(.24,.25,.20),.5*close*smoothstep(.60,.78,cloud(q*2.3+7.))*smoothstep(.45,.9,wet));
       }else if(kind>239.5){
         c=kind<240.5?vec3(.68,.09,.06):kind<241.5?vec3(.05,.36,.18):kind<242.5?vec3(.86,.64,.07):kind<243.5?vec3(.07,.075,.08):
           kind<245.5?vec3(.47,.50,.49):kind<246.5?vec3(.7,.1,.07):kind<247.5?vec3(.36,.25,.19):vec3(.74,.73,.68);

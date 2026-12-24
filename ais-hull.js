@@ -13,10 +13,12 @@ const dimensions = {
   pilot: [16, 5],
   fast: [40, 11],
   launch: [28, 7],
+  cabin: [9, 3],
+  covered: [9, 3],
   sail: [26, 6],
   utility: [75, 16],
 };
-const depths = { ropax: 10, coaster: 6.4, boat: 2.3, pilot: 1.7, fast: 3.4, liner: 10, cargo: 9, tanker: 9, tug: 2.45, launch: 1.75, sail: 1.45, utility: 5.8 };
+const depths = { ropax: 10, coaster: 6.4, boat: 2.3, pilot: 1.7, fast: 3.4, liner: 10, cargo: 9, tanker: 9, tug: 2.45, launch: 1.75, cabin: 1.15, covered: 1.15, sail: 1.45, utility: 5.8 };
 const ivory = 0xefece0,
   gray = 0xb3bfc0,
   steel = 0x6f7a7c,
@@ -190,7 +192,7 @@ export function hullGeometry(kind, near) {
       box(side * x, y, z, r, r, r * 1.6, side < 0 ? 0xff3820 : 0x42ff9b, 3);
   };
 
-  const family = kind === "tug" ? "tug" : kind === "ropax" ? "ferry" : /launch|sail|boat|pilot/.test(kind) ? "yacht" : "ship";
+  const family = kind === "tug" ? "tug" : kind === "ropax" ? "ferry" : /launch|sail|boat|pilot|cabin|covered/.test(kind) ? "yacht" : "ship";
   const profile = near ? lines[family] : coarse.map((i) => lines[family][i]);
   const point = (i, s, t, out = 0) => {
     const [z, w, flare, rise] = profile[i];
@@ -198,7 +200,7 @@ export function hullGeometry(kind, near) {
     const turn = 1 - flare * (1 - t) ** 1.4 - (t < 0 ? 0.09 * t * t * 4 : 0);
     return [s * (w * beam * 0.5 * turn + out), height * t * (t > 0 ? 1 + rise * t : 1), length * (z - z * 0.064 * (1 - t) * flare)];
   };
-  const pale = /liner|sail|boat|fast/.test(kind);
+  const pale = /liner|sail|boat|fast|cabin|covered/.test(kind);
   const main = pale ? ivory : ink, body = pale ? 10 : 5;
   const bands = {
     liner: [[-0.5, 0.07, rust, 10], [0.07, 0.13, ink, 0], [0.13, 0.34, ivory, 10], [0.34, 0.52, ink, 5], [0.52, 0.76, ivory, 10], [0.76, 1, ivory, 2]],
@@ -223,7 +225,7 @@ export function hullGeometry(kind, near) {
           quad(cap(i - 1, q[r - 1]), cap(i, q[r - 1]), cap(i, q[r]), cap(i - 1, q[r]), kind === "sail" ? teak : rubber, 11);
       }
     }
-    quad(point(i - 1, -1, 1), point(i - 1, 1, 1), point(i, 1, 1), point(i, -1, 1), planks, 7);
+    quad(point(i - 1, -1, 1), point(i - 1, 1, 1), point(i, 1, 1), point(i, -1, 1), planks, family === "yacht" ? 7 : 0);
   }
   for (const i of [0, profile.length - 1])
     for (const [a, b, paint, k] of rows)
@@ -260,9 +262,9 @@ export function hullGeometry(kind, near) {
     house(19, 21.8, -69.8, -44, 29.4, ivory, 1, { rake: 1.6, roof: green });
     house(19, 21.8, 44, 72, 29.4, ivory, 1, { stern: 1, roof: green });
     house(21.8, 24.8, -67, 66, 29.6, ivory, 6, { rake: 2.4, stern: 1.6, roof: 0x8d978f });
-    house(24.8, 25.3, -66, -48, 31, ivory);
+    house(24.8, 25.3, -66, -48, 30.5, ivory);
     house(25.3, 27.8, -65, -50, 30, glass, 1, { rake: -1.1, taper: 0.2 });
-    house(27.8, 28.4, -67, -49, 31, ivory, 0, { roof: 0x9aa39c });
+    house(27.8, 28.4, -67, -49, 30.5, ivory, 0, { roof: 0x9aa39c });
     house(24.8, 27.6, -46, -6, 20, ivory, 1, { rake: 1, stern: 1.6, roof: 0x8d978f });
     // Funnel casing with paired uptakes, and its grille.
     house(24.8, 28.4, 24, 48, 12, ivory, 4, { roof: 0x8d978f });
@@ -523,6 +525,25 @@ export function hullGeometry(kind, near) {
       house(5.8, 6.5, 22, 31, 7, steel);
       house(10.4, 11.7, 10, 13.4, 2, orange, 0, { x: 4, rake: 0.8, taper: 0.4, roof: 0xff9a47 });
     }
+  } else if (kind === "cabin") {
+    // The common small motor boat: a low cabin, a screen and an open well.
+    house(1.1, 1.75, -2.9, 0.4, 1.9, ivory, 0, { rake: 1.1, taper: 0.25, roof: 0xe6e4da });
+    house(1.7, 2.45, -1.5, 0.5, 1.7, glass, 1, { rake: 0.7, stern: 0.1, taper: 0.2 });
+    house(2.45, 2.55, -0.9, 0.7, 1.5, ivory, 0, { roof: ivory });
+    house(1.05, 1.3, 1, 3.6, 2, 0x4a5358, 0, { roof: 0x5c5347 });
+    house(0.7, 1.75, 4.1, 4.5, 0.5, 0x22272b, 0, { rake: 0.05, roof: 0x22272b });
+    if (near) for (const s of sides) {
+      rail(edge(s, -0.49, -0.2, 0.9), 0.5, 1);
+      drum(s * 1.36, 0.5, 1.4, 0.1, 0.5, 0xf3f3ee);
+    }
+  } else if (kind === "covered") {
+    // Laid up under a tarpaulin over a ridge pole.
+    const ridge = [[-4.2, 1.5], [-2.6, 2.15], [3, 2.3], [4.45, 1.95]], w = [0.35, 1.25, 1.42, 1.1];
+    for (let i = 1; i < 4; i++) for (const s of sides) {
+      const [a, b] = [ridge[i - 1], ridge[i]];
+      quad([s * w[i - 1], 1.02, a[0]], [s * w[i], 1.02, b[0]], [0, b[1], b[0]], [0, a[1], a[0]], ink, 5);
+    }
+    triangle([-1.1, 1.02, 4.45], [1.1, 1.02, 4.45], [0, 1.95, 4.45], ink, 5);
   } else if (kind === "launch") {
     house(1.78, 3.35, -6.6, 7.6, 4.9, ivory, 8, { rake: 1.1, taper: 0.16, roof: 0xd9dad2 });
     house(3.35, 4.75, -5.4, 0.6, 4.3, glass, 1, { rake: 1.25, stern: 0.1, taper: 0.22 });

@@ -27,6 +27,8 @@ test("large ferry, cargo, tanker, tug, launch, sailing and utility profiles have
   for (const kind of [
     "ropax",
     "coaster",
+    "cabin",
+    "covered",
     "boat",
     "pilot",
     "fast",
@@ -55,7 +57,7 @@ test("large ferry, cargo, tanker, tug, launch, sailing and utility profiles have
         y = p.filter((_, i) => i % 3 === 1),
         z = p.filter((_, i) => i % 3 === 2);
       assert(Math.max(...x) <= beam * 0.51 && Math.min(...x) >= -beam * 0.51);
-      assert(Math.min(...y) < 0 && Math.max(...y) > 3);
+      assert(Math.min(...y) < 0 && Math.max(...y) > (kind.startsWith("c") && length < 10 ? 2 : 3));
       assert.equal(Math.max(...z), length * 0.5);
       assert.equal(Math.min(...z), -length * 0.5);
       for (let i = 0; i < k.length; i += 3) {
