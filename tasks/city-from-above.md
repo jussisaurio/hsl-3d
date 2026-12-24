@@ -1,5 +1,5 @@
 # The city from above by day
-status: review
+status: done
 priority: high
 area: aerial
 branch: r6/city-from-above

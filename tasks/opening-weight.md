@@ -1,5 +1,5 @@
 # A lighter first script
-status: review
+status: done
 priority: medium
 area: loading
 branch: r7/opening
