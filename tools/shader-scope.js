@@ -89,7 +89,8 @@ export function facts(said) {
   }
   for (const [, name] of remarks.matchAll(/Name: +InstructionCount\nFunction: +(\S+)/g)) if (!name.startsWith("agc.main")) calls[plain(name)] ??= "left as it is";
   const of = (name) => said[name] ?? 0;
-  return { size: of("Instruction count"), registers: of("Temporary register count"), spilled: of("Spilled bytes"), reads: of("Texture reads instruction count"), near, calls };
+  return { size: of("Instruction count"), registers: of("Temporary register count"), spilled: of("Spilled bytes"), reads: of("Texture reads instruction count"), near, calls,
+    unrolled: remarks.match(/Name: +FullyUnrolled\n/g)?.length ?? 0 };
 }
 // _Z13_udistantRoomRU11... is what C++ makes of distantRoom.
 const plain = (name = "?") => { const [, size, rest] = name.match(/^'?_Z(\d+)(.*)/) ?? []; return size ? rest.slice(0, size).replace(/^_u/, "") : name; };
@@ -200,7 +201,8 @@ async function look(browser, version, view, say) {
     const shown = rows.filter((row) => !say.only || row.name.includes(say.only) || row.fragment.includes(say.only + "("));
     const metal = await translate(browser, shown), said = compile(metal);
     // Chrome's text has no parts left that a #define turned off.
-    shown.forEach((row, i) => Object.assign(row, said[i], { loops: metal[i].fragment.match(/\b(?:for|while) \(/g)?.length ?? 0 }));
+    // The compiler unrolls short loops with a constant count and no `break`.
+    shown.forEach((row, i) => Object.assign(row, said[i], { loops: Math.max(0, (metal[i].fragment.match(/\b(?:for|while) \(/g)?.length ?? 0) - (said[i].unrolled ?? 0)) }));
     if (say.time) {
       const { all, shares } = await visit.page.evaluate((args) => SCOPE.time(...args), [shown.map((row) => row.i), Number(say.seconds)]);
       shown.forEach((row, i) => { row.ms = median(shares[i]) * median(all); });

@@ -14,6 +14,11 @@ test("the scope names the function that the compiler did not inline", () => {
   assert.equal(said.size, 15647);
 });
 
+test("loops that the compiler unrolled are counted apart", () => {
+  const unrolled = "--- !Passed\nPass:            loop-unroll\nName:            FullyUnrolled\nFunction:        agc.main\n...\n";
+  assert.equal(facts({ Remarks: unrolled + unrolled.replace("FullyUnrolled", "Peeled") + unrolled }).unrolled, 2);
+});
+
 test("a program without calls has none to report", () => {
   assert.deepEqual(facts({ Remarks: counted("agc.main") }).calls, {});
   assert.deepEqual(facts(undefined), {});
