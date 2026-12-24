@@ -43,6 +43,7 @@ export function plantTrees(
   occupied,
   yards,
   cover,
+  water,
 ) {
   const records = [];
   const bins = new Map();
@@ -71,9 +72,11 @@ export function plantTrees(
       if (streetMask) streetMask[records.length / 5] = (info >> 3) & 1;
       records.push(x, z, r, h, genus);
     }
+  const wet = water && inside(water);
   for (let n = 0; n < scattered.length; n += 2) {
     const x = scattered[n],
       z = scattered[n + 1];
+    if (wet?.(x, z)) continue;
     if (building(x, z) || occupied?.(x, z, 0.27)) continue;
     const a = Math.floor(x / 9),
       b = Math.floor(z / 9);
@@ -108,6 +111,30 @@ export function plantTrees(
   }
   if (cover) shrubs(cover, records, (x, z) => building(x, z) || occupied?.(x, z, 0.8));
   return new Float32Array(records);
+}
+
+// The outlines of mapped woods and reeds reach over the shore. A tree there
+// would stand in the sea, on an islet that the day map paints as its crown.
+function inside(layer) {
+  const areas = [];
+  for (let i = 0; i < layer.length; i++) {
+    const f = layer.feature(i), k = tileSize / f.extent;
+    if (f.type !== 3) continue;
+    const rings = f.loadGeometry().map((ring) => Float64Array.from(ring.flatMap((p) => [p.x * k, p.y * k])));
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const ring of rings) for (let j = 0; j < ring.length; j += 2) {
+      x0 = Math.min(x0, ring[j]); x1 = Math.max(x1, ring[j]);
+      z0 = Math.min(z0, ring[j + 1]); z1 = Math.max(z1, ring[j + 1]);
+    }
+    areas.push({ rings, x0, z0, x1, z1 });
+  }
+  return (x, z) => areas.some(({ rings, x0, z0, x1, z1 }) => {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+    let odd = false;
+    for (const ring of rings) for (let j = 0, h = ring.length - 2; j < ring.length; h = j, j += 2)
+      if (ring[j + 1] > z !== ring[h + 1] > z && x < ((ring[h] - ring[j]) * (z - ring[j + 1])) / (ring[h + 1] - ring[j + 1]) + ring[j]) odd = !odd;
+    return odd;
+  });
 }
 
 // Bushes stand where the map marks scrub or a shrubbery, close together in a
