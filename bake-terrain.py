@@ -7,7 +7,7 @@ See TERRAIN.md for data credits.
 # requires-python = ">=3.10"
 # dependencies = ["numpy", "rasterio"]
 # ///
-import gzip
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +15,7 @@ import tempfile
 
 import numpy as np
 import scene_grid as geo
+from terrain_file import FILE, lower, write_terrain
 from rasterio import Affine
 from rasterio.merge import merge
 from rasterio.warp import reproject, Resampling
@@ -55,16 +56,9 @@ def bake(cache):
     heights = np.rint(terrain * 10).astype(np.int16)
     heights[heights <= 3] = 0
 
-    # Store decimetre differences along both axes. Values outside ±127
-    # use a marker followed by the two bytes of a signed little-endian word.
-    dx = np.diff(heights, axis=1, prepend=np.int16(0))
-    residual = np.diff(dx, axis=0, prepend=np.int16(0)).ravel()
-    exceptions = np.flatnonzero(abs(residual) >= 128)
-    words = residual[exceptions].astype("<i2").view(np.int8)
-    residual[exceptions] = -128
-    deltas = np.insert(residual.astype(np.int8), np.repeat(exceptions + 1, 2), words)
-    out = Path(__file__).parent / "public" / "terrain.bin"
-    out.write_bytes(gzip.compress(deltas.tobytes(), compresslevel=6, mtime=0))
+    cuts = Path(__file__).parent / "terrain-cuts.json"
+    write_terrain(lower(heights, json.loads(cuts.read_text())["points"]))
+    out = FILE
     print(out, out.stat().st_size, "bytes", terrain.shape, "max", terrain.max())
 
 

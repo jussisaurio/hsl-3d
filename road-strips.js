@@ -1,4 +1,5 @@
 import {
+  bridgeMark,
   kerbed,
   roadWidths,
   strip,
@@ -20,11 +21,11 @@ import { railCurves } from "./rail-curves.js";
 import { span as size } from "./surface.js";
 
 // Every road leaves each of its vertices in one or two directions.
-function collectArms(arms, line, half) {
+function collectArms(arms, line, half, base) {
   function arm(x, z, dx, dz, d) {
     const key = Math.round(x * 64) * 1e6 + Math.round(z * 64);
     if (!arms.has(key)) arms.set(key, []);
-    arms.get(key).push({ x, z, dx, dz, d, half });
+    arms.get(key).push({ x, z, dx, dz, d, half, base });
   }
   for (const { x, y, ux, uy, d } of line) {
     arm(x, y, ux, uy, d);
@@ -38,7 +39,7 @@ function collectArms(arms, line, half) {
 function openMouths(arms, out) {
   for (const node of arms.values()) {
     if (node.length < 3) continue;
-    for (const { x, z, dx, dz, d, half } of node) {
+    for (const { x, z, dx, dz, d, half, base } of node) {
       let reach = 0;
       for (const other of node) {
         const sine = Math.abs(dx * other.dz - dz * other.dx);
@@ -49,7 +50,7 @@ function openMouths(arms, out) {
       reach = Math.min(reach, d, 15);
       if (!reach) continue;
       const kind = stripCode(strip.junction, half);
-      const corner = (t, s) => out.push(x + dx * t - dz * s, 0.012, z + dz * t + dx * s, s, t, kind);
+      const corner = (t, s) => out.push(x + dx * t - dz * s, base, z + dz * t + dx * s, s, t, kind);
       corner(0, -half);
       corner(reach, -half);
       corner(reach, half);
@@ -143,6 +144,8 @@ export function roads(layer, lamps, key, platforms, ground) {
       p = f.properties;
     if (f.type !== 2) continue;
     const tunnel = p.brunnel === "tunnel";
+    // The height is replaced by the ground. Until then it says who is on a bridge.
+    const base = p.brunnel === "bridge" ? bridgeMark : 0.012;
     if (
       tunnel &&
       (key !== pasilaTile || p.class !== "rail" || p.subclass !== "rail")
@@ -189,7 +192,7 @@ export function roads(layer, lamps, key, platforms, ground) {
         line.push({ x, y, ux, uy, d, length });
         length += d;
       }
-      if (!rail && !terminal) collectArms(arms, line, half);
+      if (!rail && !terminal) collectArms(arms, line, half, base);
       const surfaceLine = tram ? railCurves(line) : line;
       // One answer for a whole track, or its bed would widen and narrow.
       let inStreet = 0;
@@ -211,7 +214,7 @@ export function roads(layer, lamps, key, platforms, ground) {
               ? (px - terminal.stop.x) * terminal.ux +
                 (pz - terminal.stop.z) * terminal.uz
               : length + t;
-            buffer.push(px, 0.012, pz, side, along, kind);
+            buffer.push(px, base, pz, side, along, kind);
           }
           vertex(from, left, m);
           vertex(to, left, n);

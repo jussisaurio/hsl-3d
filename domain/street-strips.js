@@ -48,6 +48,8 @@ export const tracks = Object.freeze({
 // An integer with 8 type bits and 16 millimetre bits is exact in Float32.
 // Terrain cutting copies this word unchanged through every split.
 export const vertexStride = 6;
+// The height of a strip whose way the map marks as a bridge, before it is draped.
+export const bridgeMark = 1;
 export const stripStride = 6 * vertexStride;
 export const typeUnit = 65536;
 export const metresToMm = 1000;
