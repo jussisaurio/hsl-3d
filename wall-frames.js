@@ -1,5 +1,6 @@
 import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
-import { paintsOf, quarterStyle } from "./wall-dress.js";
+import { houseStyle, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
+import { outlook } from "./building-register.js";
 import { plainWall } from "./domain/monuments.js";
 
 // Split a surveyed building sheet into whole walls. Each wall gets one
@@ -151,13 +152,21 @@ function survey(wall, { vertices: v, indices }, image) {
   return { mean, level, blue };
 }
 
-// Photographs only choose among the paints of a tradition, which removes
-// the blue afternoon shade and compression noise they contain.
-function dress(wall, look, seed) {
+// The register names the kind of house. Photographs choose among the paints of
+// its tradition, which removes the blue afternoon shade and compression noise
+// they contain.
+function dress(wall, look, seed, house) {
   const width = wall.u1 - wall.u0, height = wall.y1 - wall.y0;
   const mean = look?.mean, level = Math.max(0.05, look?.level ?? 0.5);
   const warmth = mean ? (mean[0] - mean[2]) / level : 0.3;
-  let style = quarterStyle(wall.x, wall.z, hash(seed * 57, 3));
+  const pick = hash(seed * 57, 3);
+  let style;
+  if (house?.finish) {
+    const old = quarterStyle(wall.x, wall.z, pick) <= styles.stucco;
+    style = houseStyle(house.finish, wall.x, wall.z, height, pick, look && { warmth, level, glazed: look.blue > (old ? 0.21 : 0.13) });
+    return { color: weathered(pickPaint(paintsOf(style), look, level, seed), seed), style };
+  }
+  style = quarterStyle(wall.x, wall.z, pick);
   const old = style <= styles.stucco;
   // Sheds and pavilions carry no street architecture.
   if (height < 7.5) style = width < 15 && !old ? styles.timber : styles.stucco;
@@ -166,7 +175,7 @@ function dress(wall, look, seed) {
   else if (look?.blue > (old ? 0.21 : 0.13) && height > 9) style = width > 12 ? styles.glass : styles.ribbon;
   else if (!old && look?.blue > 0.075 && height > 9 && width > 16) style = styles.ribbon;
   else if (old && height > 32) style = styles.panel;
-  return { color: pickPaint(paintsOf(style), look, level, seed), style };
+  return { color: weathered(pickPaint(paintsOf(style), look, level, seed), seed), style };
 }
 
 function pickPaint(set, look, level, seed) {
@@ -185,12 +194,18 @@ function pickPaint(set, look, level, seed) {
   return color;
 }
 
-// Corners join walls of one house. Give those a single paint and style.
+// Walls on one mapped footprint belong to one house. Elsewhere corners join
+// them. Give those a single paint and style.
 // Compare the eaves where the walls meet, so a gable joins its long sides.
-function households(walls, { vertices: v, indices }) {
+function households(walls, { vertices: v, indices }, houses) {
   const corners = new Map(), parent = walls.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const first = new Map();
+  for (const [i, house] of houses.entries())
+    if (house && first.has(house.id)) parent[i] = first.get(house.id);
+    else if (house) first.set(house.id, i);
   for (const [i, w] of walls.entries()) {
+    if (houses[i]) continue;
     const ends = [-Infinity, -Infinity];
     for (const m of w.members) for (let k = 0; k < 3; k++) {
       const o = indices[m * 3 + k] * 5, u = v[o] * w.tx + v[o + 2] * w.tz;
@@ -207,9 +222,21 @@ function households(walls, { vertices: v, indices }) {
   return walls.map((_, i) => find(i));
 }
 
-export function wallFrames(mesh, image) {
+// The mapped house behind a wall. Survey and map differ by up to a metre.
+function houseBehind(w, find) {
+  const wide = w.u1 - w.u0;
+  for (const deep of [1.2, 0.3, 3, -0.8])
+    for (const t of [0.5, 0.25, 0.75]) {
+      const house = find(w.x + w.tx * wide * t - w.tz * deep, w.z + w.tz * wide * t + w.tx * deep);
+      if (house) return house;
+    }
+}
+
+// `find` gives the mapped house at a place in the scene, if there is one.
+export function wallFrames(mesh, image, find) {
   const { owner, walls } = segmentWalls(mesh);
-  const home = households(walls, mesh), leaders = new Map();
+  const houses = walls.map((w) => find && houseBehind(w, find));
+  const home = households(walls, mesh, houses), leaders = new Map();
   for (const [i, wall] of walls.entries()) {
     const best = leaders.get(home[i]);
     if (!best || wall.area > walls[best].area) leaders.set(home[i], i);
@@ -217,7 +244,7 @@ export function wallFrames(mesh, image) {
   const dressed = new Map();
   for (const [house, i] of leaders) {
     const w = walls[i];
-    dressed.set(house, { ...dress(w, survey(w, mesh, image), hash(w.x, w.z)), seed: hash(w.x, w.z) });
+    dressed.set(house, { ...dress(w, survey(w, mesh, image), hash(w.x, w.z), houses[i]), seed: hash(w.x, w.z) });
   }
   const height = Math.max(1, Math.ceil(walls.length / 256));
   const records = new Float32Array(256 * recordFloats * height);
@@ -239,7 +266,8 @@ const behindPalace = (x, z) => Math.abs(x - 743.07 - (z - 1004.25) * 0.06035) < 
 
 // Foundations reach below the street. Storeys start at the pavement, and
 // penthouses keep their height above it.
-export function groundWalls({ records, whole }, heightAt) {
+// `facing` tells what lies in front of a wall, see wallOutlook.
+export function groundWalls({ records, whole }, heightAt, facing) {
   for (let i = 0; i < whole.length; i++) {
     const o = i * recordFloats, width = records[o + 6];
     const x = records[o] + records[o + 4] * width * 0.5, z = records[o + 1] + records[o + 5] * width * 0.5;
@@ -247,7 +275,8 @@ export function groundWalls({ records, whole }, heightAt) {
     const rise = Math.max(0, Math.min(records[o + 7] - 2.4, above));
     records[o + 2] += rise;
     records[o + 7] -= rise;
-    layoutWall(records, o, Math.max(0, -above), whole[i] === 1);
+    const seen = facing?.(records[o], records[o + 1], records[o + 4], records[o + 5], width, records[o + 2] + records[o + 7]) ?? outlook.street;
+    layoutWall(records, o, Math.max(0, -above), whole[i] === 1, seen);
     if (behindPalace(x, z)) records[o + 23] -= records[o + 23] % 2048;
   }
 }
