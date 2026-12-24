@@ -36,6 +36,14 @@ if (window.LAB) Object.assign(window.LAB, {
   },
   state: () => [streetPending(x, z), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
   compile: () => compileCity(renderer, scene, camera, mapView.quality),
+  work() {
+    const { info, domElement: { width, height } } = renderer;
+    info.autoReset = false;
+    info.reset();
+    renderCity(renderer, scene, camera, mapView.quality, 0, 0, 0);
+    info.autoReset = true;
+    return info.render.calls + " draws, " + Math.round(info.render.triangles / 1000) + "k triangles, " + width + "x" + height;
+  },
   // Forty in a row, then one wait for the card: the only way to time it that
   // repeats. "draw" is the city image alone with nothing kept from the last one,
   // "frame" is all the work of a frame while the camera turns.
@@ -117,7 +125,8 @@ export async function buildVersion(version, folder) {
       plugins: [hooks(root), ...config.plugins.filter(({ name }) => !["packed-city", "local-journey-planner"].includes(name))],
       build: { ...config.build, outDir: join(work, "out"), emptyOutDir: true, copyPublicDir: false },
     });
-    renameSync(join(work, "out"), out);
+    // Somebody else may have built the same version meanwhile.
+    try { renameSync(join(work, "out"), out); } catch (error) { if (!existsSync(join(out, "index.html"))) throw error; }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -162,7 +171,7 @@ function prepare({ view, vehicle }) {
   const real = performance.now.bind(performance), frame = window.requestAnimationFrame.bind(window);
   const start = Date.UTC(2026, 11, 14, 10), waiting = new Map(), RealDate = Date;
   let next = 1, seed = 1;
-  const lab = window.LAB = { now: 0, real, running: true, programs: [], aim: view && (() => view) };
+  const lab = window.LAB = { now: 0, real, running: true, linked: 0, programs: new Map(), aim: view && (() => view) };
   const began = [];
   // Who somebody is gets settled after they are made, so only undo their steps.
   const steps = "gaze run haste chase glance checked blocked time dt vx vz px pz lastX lastZ lastAx lastAz avoidX avoidZ lean walk shuffle phase".split(" ");
@@ -222,19 +231,26 @@ function prepare({ view, vehicle }) {
     }
     return best;
   };
-  const gl = WebGL2RenderingContext.prototype, { linkProgram } = gl;
-  gl.linkProgram = function (program) { lab.programs.push([this, program]); return linkProgram.call(this, program); };
-  // Asking waits for the driver, so ask at the end.
-  lab.broken = () => lab.programs.flatMap(([gl, program]) => {
-    if (!gl.isProgram(program) || gl.getProgramParameter(program, gl.LINK_STATUS)) return [];
-    const shaders = gl.getAttachedShaders(program), text = shaders.map((s) => gl.getShaderSource(s));
-    const name = text.join("\n").match(/#define SHADER_NAME (\S+)/)?.[1] ?? "?";
-    const found = shaders.flatMap((s, i) => (gl.getShaderInfoLog(s) ?? "").split("\n").filter((l) => /^ERROR/.test(l)).map((l) => {
-      const line = +l.match(/^ERROR: \d+:(\d+)/)?.[1];
-      return l + (line ? "   " + text[i].split("\n")[line - 1].trim() : "");
-    }));
-    return [name + ": " + (found.join("\n") || gl.getProgramInfoLog(program))];
-  });
+  const gl = WebGL2RenderingContext.prototype, { linkProgram, deleteProgram } = gl;
+  gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
+  gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
+  // Asking waits for the driver, so ask at the end. Gives every kind of mistake
+  // once, with the first line of code that has it and the flags of its shaders.
+  const usual = /HIGH_PRECISION|SHADER_|USE_INSTANCING|HAS_NORMAL|OPAQUE|DOUBLE_SIDED|varying|attribute|texture|gl_/;
+  lab.broken = () => {
+    const found = {};
+    for (const [program, gl] of lab.programs) {
+      if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
+      let what, flags = [];
+      for (const shader of gl.getAttachedShaders(program)) {
+        const text = gl.getShaderSource(shader), error = gl.getShaderInfoLog(shader)?.match(/^ERROR: \d+:(\d+): (.*)/m);
+        flags.push(...[...text.matchAll(/^#define ([A-Z]\w+)/gm)].map((m) => m[1]).filter((flag) => !usual.test(flag)));
+        if (error) what ??= error[2] + "\n    " + text.split("\n")[error[1] - 1].trim().slice(0, 160);
+      }
+      (found[what ?? gl.getProgramInfoLog(program).trim()] ??= []).push([...new Set(flags)].join(" ") || "no flags");
+    }
+    return found;
+  };
 }
 
 // Nothing leaves the machine, not even from a worker: runs have to repeat, and
@@ -252,7 +268,9 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("pageerror", (error) => faults.add("Page error: " + error.message));
   page.on("console", (message) => {
     const text = message.text();
-    if (/Shader Error|WebGL: INVALID|GL_INVALID|Tile unavailable/.test(text)) faults.add(text.slice(0, 600));
+    // public/ holds the centre. Other streets come from a public server.
+    if (/Tile unavailable/.test(text) && !network) faults.add("This place needs streets that are not in public/tiles. Add --network");
+    else if (/Shader Error|WebGL: INVALID|GL_INVALID|Tile unavailable/.test(text)) faults.add(text.slice(0, 600));
   });
   let open = 0, quiet = Date.now();
   const count = (by) => () => { open += by; quiet = Date.now(); };
@@ -265,7 +283,13 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   await page.addStyleTag({ content: "body *:not(#city){visibility:hidden!important}#city{visibility:visible!important}" });
   return {
     page, faults, idle: () => open <= 0 && Date.now() - quiet > 500,
-    async broken() { for (const text of await page.evaluate(() => LAB.broken())) faults.add("Shader does not link. " + text); },
+    // Shaders that do not link, as { mistake: [flags of each program] }.
+    async broken() {
+      const found = await page.evaluate(() => LAB.broken());
+      // Three reports the same at length.
+      if (Object.keys(found).length) for (const fault of faults) if (/Shader Error|program not valid/.test(fault)) faults.delete(fault);
+      return found;
+    },
     close: () => context.close(),
   };
 }
@@ -304,6 +328,12 @@ export const skies = { day: "2026-06-21T14:00", lowsun: "2027-02-14T12:15", dusk
 export const median = (list) => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // Half of the range that holds the middle eight of ten readings.
 export const spread = (list) => { const s = [...list].sort((a, b) => a - b), cut = Math.floor(s.length / 10); return (s.at(-1 - cut) - s[cut]) / 2; };
+// `loads` holds [readings of a, readings of b] for every time both were opened.
+export function verdict(loads) {
+  const changes = loads.map(([a, b]) => median(b) - median(a)), [a, b] = [0, 1].map((i) => median(loads.map((l) => median(l[i]))));
+  const apart = (Math.max(...changes) - Math.min(...changes)) / 2;
+  return { a, b, changes, change: median(changes), noise: Math.max(apart, ...loads.flat().map(spread)) };
+}
 
 // Compares two pictures as RGBA bytes. Finds the square with the most change.
 export function difference(a, b, width, height) {

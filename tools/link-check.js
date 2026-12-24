@@ -1,8 +1,9 @@
 // Links the shaders of the city by day, dusk and night, and with snow. Lamps
 // and sky count together at dusk, which has programs of its own.
-//   node tools/link-check.js [checkout or commit] [--keep folder] [--software]
-// Fails on every shader error and names the shader, the line and its text.
-// --software runs without a graphics card, in Chrome's own renderer.
+//   node tools/link-check.js [checkout or commit] [--keep folder]
+// Fails on every shader error and shows the mistake, its line and which
+// programs have it. Needs Chrome with a real graphics card: in Chrome's own
+// renderer two of three visits were not ready after a minute.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,14 +11,14 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { alone, buildVersion, nameOf, openPage, serve, settle, skies, versionOf } from "./stage.js";
 
-const { values: say, positionals } = parseArgs({ allowPositionals: true, options: { keep: { type: "string" }, software: { type: "boolean" } } });
+const { values: say, positionals } = parseArgs({ allowPositionals: true, options: { keep: { type: "string" } } });
 const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-link-"));
 process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 const start = Date.now(), seconds = () => ((Date.now() - start) / 1000).toFixed(0) + " s";
 const version = versionOf(positionals[0] ?? "."), server = await serve(version, await buildVersion(version, resolve(say.keep ?? temporary)));
-const browser = await chromium.launch({ channel: "chrome", args: [alone, ...say.software ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--ignore-gpu-blocklist"]] });
-const faults = new Set(), counts = [];
+const browser = await chromium.launch({ channel: "chrome", args: [alone, "--ignore-gpu-blocklist"] });
+const faults = new Set(), broken = new Map(), counts = [];
 // A street with everything that stands or moves on it, and the inside of a
 // tram. Materials that only exist elsewhere are not covered.
 const visits = [["street", "", { x: 245, z: 420, distance: 60, elevation: .3, yaw: 1.53 }], ["ride", "&ride=tram&view=seat"], ["snow", "&snow", { x: 804, z: 752, distance: 60, elevation: .3, yaw: -1.72 }]];
@@ -29,13 +30,15 @@ try {
       await settle(visit);
       for (light of ["day", "dusk", "night"]) {
         await visit.page.evaluate(async (at) => { LAB.sky.set(at); await LAB.run(3); await LAB.compile(); await LAB.run(3); }, Date.parse(skies[light] + (light === "day" ? "+03:00" : "+02:00")));
-        const before = visit.faults.size;
-        await visit.broken();
-        counts.push(`${name} ${light} ${await visit.page.evaluate(() => LAB.programs.length)}`);
-        for (const fault of [...visit.faults].slice(before)) faults.add(`${light}, ${name}: ${fault}`);
+        for (const [mistake, flags] of Object.entries(await visit.broken())) {
+          const known = broken.get(mistake) ?? broken.set(mistake, { flags: new Set(), at: [] }).get(mistake);
+          known.at.push(`${name} ${light}`);
+          for (const list of flags) known.flags.add(list);
+        }
+        counts.push(`${name} ${light} ${await visit.page.evaluate(() => LAB.linked)}`);
       }
     } catch (error) { faults.add(`${light}, ${name}: ${error.message}`); }
-    for (const fault of visit.faults) if (![...faults].some((f) => f.endsWith(fault))) faults.add(`${name}: ${fault}`);
+    for (const fault of visit.faults) faults.add(`${name}: ${fault}`);
     await visit.close();
   }));
 } finally {
@@ -43,5 +46,6 @@ try {
   server.close();
 }
 console.log(`${nameOf(version)}: programs linked so far, ${counts.join(", ")}. ${seconds()}`);
+for (const [mistake, { flags, at }] of broken) faults.add(`Shader does not link: ${mistake}\n    at ${at.join(", ")}\n    in programs with ${[...flags].join(" | ")}`);
 for (const fault of faults) console.error("FAILED " + fault);
 process.exit(faults.size ? 1 : 0);

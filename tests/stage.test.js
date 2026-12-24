@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseAst } from "vite";
 import config from "../vite.config.js";
-import { borrowed, difference, median, memories, spread, versionOf } from "../tools/stage.js";
+import { borrowed, difference, median, memories, spread, verdict, versionOf } from "../tools/stage.js";
 
 test("main.js still has every name that the comparing tools take from it", () => {
   const names = new Set();
@@ -37,6 +37,14 @@ test("one odd reading in ten changes neither the median nor the spread", () => {
   const list = [5, 5.1, 5.2, 5, 5.1, 5.2, 5, 5.1, 5.2, 90];
   assert.equal(median(list), 5.1);
   assert(spread(list) < .11);
+});
+
+test("a change counts only if every pair of fresh pages shows it", () => {
+  const steady = (ms) => [ms, ms + .02, ms - .02, ms];
+  const odd = verdict([[steady(3.87), steady(3.32)], [steady(3.53), steady(3.53)], [steady(4.16), steady(4.17)]]);
+  assert(Math.abs(odd.change) <= odd.noise);
+  const slower = verdict([[steady(3.5), steady(4)], [steady(4.1), steady(4.7)], [steady(3.5), steady(4)]]);
+  assert(slower.change > slower.noise);
 });
 
 test("a commit is labelled with its hash", () => {

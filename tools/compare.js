@@ -13,7 +13,7 @@
 // What to do:
 //   --out previews/compare         where the sheets go
 //   --no-time | --no-pictures      leave out one half
-//   --rounds 8                     timings per version, in turns
+//   --loads 3 --rounds 6           how often both are opened anew, and timed in turns each time
 //   --keep <folder>                builds stay there and are used again
 //   --png                          also saves both pictures in full size
 //   --network                      lets the page reach live feeds, such as ships
@@ -26,18 +26,20 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
-import { alone, buildVersion, difference, median, nameOf, openPage, pin, serve, settle, skies, spread, versionOf } from "./stage.js";
+import { alone, buildVersion, difference, nameOf, openPage, pin, serve, settle, skies, verdict, versionOf } from "./stage.js";
 
 const views = {
   street: "245,420,22,.225,1.53", stop: "-58,440,24,.1,.55", rooftop: "300,500,260,.42,.43", aerial: "300,500,1800,.6,.3",
-  coast: "804,752,30,.16,-1.72", harbour: "925,858,340,.235,.42", kumpula: "885,-3403,41,.35,2.1", fortress: "2300,2900,300,.35,.4",
+  coast: "804,752,30,.16,-1.72", harbour: "925,858,340,.235,.42", fortress: "2300,2900,300,.35,.4",
 };
 const text = { type: "string" }, many = { type: "string", multiple: true, default: [] }, flag = { type: "boolean" };
-const { values: say, positionals } = parseArgs({ allowPositionals: true, allowNegative: true, options: {
+// A place west or north of the middle starts with a minus, which is no flag.
+const args = process.argv.slice(2).reduce((list, arg) => /^-[\d.]/.test(arg) ? [...list.slice(0, -1), list.at(-1) + "=" + arg] : [...list, arg], []);
+const { values: say, positionals } = parseArgs({ args, allowPositionals: true, allowNegative: true, options: {
   views: many, view: many, at: many, vehicle: many, ride: many, query: { ...text, default: "" }, weather: text,
   sky: { ...text, default: "day" }, second: { ...text, default: "60" }, size: { ...text, default: "1440x900" }, density: { ...text, default: "2" },
   out: { ...text, default: "previews/compare" }, time: { ...flag, default: true }, pictures: { ...flag, default: true },
-  rounds: { ...text, default: "8" }, keep: text, "build-only": flag, png: flag, network: flag,
+  loads: { ...text, default: "3" }, rounds: { ...text, default: "6" }, keep: text, "build-only": flag, png: flag, network: flag,
 } });
 if (positionals.length !== 2) throw Error("Name two versions: node tools/compare.js <a> <b> --views street");
 const place = (list) => { const [x, z, distance, elevation, yaw] = list.split(",").map(Number); return { x, z, distance, elevation, yaw }; };
@@ -66,27 +68,9 @@ try {
   for (const version of versions) servers.push(await serve(version, version.built));
   mkdirSync(say.out, { recursive: true });
   for (const shot of shots) {
-    const pages = [];
-    try {
-      for (const { url } of servers) pages.push(await openPage(browser, url, { ...options, view: shot.view, vehicle: shot.vehicle, query: shot.ride ? query + "&" + shot.ride : query }));
-      await Promise.all(pages.map((p) => settle(p)));
-      if (shot.at) {
-        const free = await pages[0].page.evaluate((at) => LAB.sight(at), shot.at);
-        console.log(`${shot.name}: seen from --view ${Object.values(free).map((n) => +n.toFixed(3)).join(",")}`);
-        for (const { page } of pages) await page.evaluate((view) => { LAB.aim = () => view; }, free);
-        await Promise.all(pages.map((p) => settle(p)));
-      }
-      for (const p of pages) await pin(p, Number(shot.second ?? say.second));
-      if (say.pictures) await sheet(shot, await Promise.all(pages.map(({ page }) => page.screenshot())));
-      if (say.time) await time(shot, pages);
-    } catch (error) {
-      faults.push(`${shot.name}: ${error.message}`);
-    }
-    for (const [i, p] of pages.entries()) {
-      await p.broken().catch(() => {});
-      for (const fault of p.faults) faults.push(`${shot.name}, ${"ab"[i]}: ${fault}`);
-      await p.close();
-    }
+    const taken = { draw: [], frame: [] };
+    for (let load = 0; load < (say.time ? Number(say.loads) : 1); load++) await visit(shot, load, taken);
+    if (say.time) for (const kind in taken) if (taken[kind].length) report(shot.name, kind, taken[kind]);
   }
 } finally {
   await browser.close();
@@ -95,18 +79,54 @@ try {
 for (const fault of new Set(faults)) console.error("FAILED " + fault);
 process.exit(faults.length ? 1 : 0);
 
-async function time({ name }, pages) {
-  const taken = pages.map(() => ({ draw: [], frame: [] }));
-  for (let round = -1; round < Number(say.rounds); round++) for (const i of round % 2 ? [1, 0] : [0, 1]) for (const kind of ["draw", "frame"]) {
+// Opens both versions, the second time in the other order.
+async function visit(shot, load, taken) {
+  const pages = [];
+  try {
+    for (const i of load % 2 ? [1, 0] : [0, 1])
+      pages[i] = await openPage(browser, servers[i].url, { ...options, view: shot.view, vehicle: shot.vehicle, query: shot.ride ? query + "&" + shot.ride : query });
+    await Promise.all(pages.map((p) => settle(p)));
+    if (shot.at) {
+      const free = await pages[0].page.evaluate((at) => LAB.sight(at), shot.at);
+      console.log(`${shot.name}: seen from --view ${Object.values(free).map((n) => +n.toFixed(3)).join(",")}`);
+      // The next loads begin there.
+      Object.assign(shot, { at: undefined, view: free });
+      for (const { page } of pages) await page.evaluate((view) => { LAB.aim = () => view; }, free);
+      await Promise.all(pages.map((p) => settle(p)));
+    }
+    for (const p of pages) await pin(p, Number(shot.second ?? say.second));
+    if (!load && say.pictures) await sheet(shot, await Promise.all(pages.map(({ page }) => page.screenshot())));
+    if (say.time) await time(shot, pages, load, taken);
+  } catch (error) {
+    faults.push(`${shot.name}: ${error.message}`);
+  }
+  for (const [i, p] of pages.entries()) {
+    if (!p) continue;
+    for (const mistake in await p.broken().catch(() => ({}))) p.faults.add("Shader does not link: " + mistake);
+    for (const fault of p.faults) faults.push(`${shot.name}, ${"ab"[i]}: ${fault}`);
+    await p.close();
+  }
+}
+
+async function time({ name }, pages, load, taken) {
+  if (!load) {
+    const work = await Promise.all(pages.map(({ page }) => page.evaluate(() => LAB.work())));
+    console.log(`${name.padEnd(20)} a: ${work[0]}   b: ${work[1]}`);
+  }
+  for (const kind in taken) taken[kind].push([[], []]);
+  for (let round = -1; round < Number(say.rounds); round++) for (const i of round % 2 ? [1, 0] : [0, 1]) for (const kind in taken) {
     const ms = await pages[i].page.evaluate((k) => LAB.time40(k), kind);
     // The first round wakes the card.
-    if (round >= 0) taken[i][kind].push(ms);
+    if (round >= 0) taken[kind].at(-1)[i].push(ms);
   }
-  for (const kind of ["draw", "frame"]) {
-    const [a, b] = taken.map((t) => t[kind]), change = median(b) - median(a), noise = Math.max(spread(a), spread(b));
-    console.log(`${name.padEnd(20)} ${kind.padEnd(5)}  a ${median(a).toFixed(2)} ms ± ${spread(a).toFixed(2)}   b ${median(b).toFixed(2)} ms ± ${spread(b).toFixed(2)}   ` +
-      (Math.abs(change) <= noise ? "no difference beyond the spread" : `${change > 0 ? "+" : ""}${change.toFixed(2)} ms, ${(change / median(a) * 100).toFixed(1)} %`));
-  }
+}
+
+// The card has more than one speed and may give each page another one, for as
+// long as the page lives. So a change counts only if fresh pages agree on it.
+function report(name, kind, loads) {
+  const { a, b, change, noise, changes } = verdict(loads);
+  console.log(`${name.padEnd(20)} ${kind.padEnd(5)}  a ${a.toFixed(2)} ms   b ${b.toFixed(2)} ms   ` +
+    `${change > 0 ? "+" : ""}${change.toFixed(2)} ± ${noise.toFixed(2)} ms   ${Math.abs(change) <= noise ? "no difference beyond the spread" : (change / a * 100).toFixed(1) + " %"}   (${changes.map((c) => c.toFixed(2)).join(", ")})`);
 }
 
 // a and b, the difference eight times as strong, and the place that changed most.
@@ -128,7 +148,8 @@ async function sheet({ name }, shotsTaken) {
   c.drawImage(images[0], 0, 0, w, h);
   c.drawImage(images[1], w, 0, w, h);
   c.drawImage(amplified, 0, h, w, h);
-  if (d.changed) images.forEach((image, i) => c.drawImage(image, d.x, d.y, d.side, d.side * 2 * h / w, w + i * w / 2, h, w / 2, h));
+  const tall = d.side * 2 * h / w, top = Math.max(0, Math.min(d.y, height - tall));
+  if (d.changed) images.forEach((image, i) => c.drawImage(image, d.x, top, d.side, tall, w + i * w / 2, h, w / 2, h));
   const label = (words, x, y) => { c.font = "24px sans-serif"; c.fillStyle = "#000a"; c.fillRect(x, y, c.measureText(words).width + 24, 38); c.fillStyle = "#fff"; c.fillText(words, x + 12, y + 27); };
   label("a  " + names[0], 0, 0); label("b  " + names[1], w, 0); label("difference x8", 0, h);
   if (d.changed) { label("a, where it changed most", w, h); label("b", 1.5 * w, h); }
