@@ -136,7 +136,7 @@ function createPipeline(samples, portrait = false) {
   const flat = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   // A gesture alternates between the native and the reduced image. Give
   // each its own small targets, so neither switch reallocates.
-  const native = [flat(), flat(), flat(), flat()], reduced = [flat(), flat(), flat(), flat()];
+  const native = [flat(), flat(), flat(), flat(), flat()], reduced = [flat(), flat(), flat(), flat(), flat()];
   const tri = new T.BufferGeometry();
   tri.setAttribute(
     "position",
@@ -180,7 +180,7 @@ function createPipeline(samples, portrait = false) {
   const scatter = { ...uniforms, glow: bright, tap: tap2 };
   const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
     blur2 = pass(scatterBlur(), scatter);
-  let aim, beams, aimAir, march;
+  let aim, beams, aimAir, march, settle;
   draw.link = async (renderer, effects) => {
     const target = flat();
     await Promise.all([
@@ -211,7 +211,7 @@ function createPipeline(samples, portrait = false) {
       renderer.render(resolve, camera);
       return;
     }
-    const [half, halo, wide, mist] = reconstruct ? reduced : native;
+    const [half, halo, wide, raw, mist] = reconstruct ? reduced : native;
     uniforms.glow.value = half.texture;
     bright.value = halo.texture;
     uniforms.wide.value = wide.texture;
@@ -237,16 +237,20 @@ function createPipeline(samples, portrait = false) {
     }
     if (aimAir === undefined && !cut("air")) {
       aimAir = null;
-      import("./air.js").then(async ({ airPass, aimAir: next }) => {
+      import("./air.js").then(async ({ airPass, settleGLSL, aimAir: next }) => {
         march = pass(rays + airPass.glsl, { ...uniforms, ...airPass.uniforms });
-        await linkPasses(renderer, [march], camera, mist);
+        settle = pass(settleGLSL, { air: { value: null } });
+        await linkPasses(renderer, [march, settle], camera, raw);
         aimAir = next;
       }).catch(console.warn);
     }
     if (aimAir?.(view)) {
-      mist.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
-      renderer.setRenderTarget(mist);
+      for (const target of [raw, mist]) target.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
+      renderer.setRenderTarget(raw);
       renderer.render(march, camera);
+      settle.material.uniforms.air.value = raw.texture;
+      renderer.setRenderTarget(mist);
+      renderer.render(settle, camera);
       airUniforms.air.value = mist.texture;
     } else clearAir();
     renderer.setRenderTarget(half);

@@ -62,7 +62,7 @@ vec3 lampSpill(float height,vec3 world){
  float up=max(0.,height-4.);
  // Close by, the lamp field adds each lamp by itself.
  float away=mix(.42,1.,smoothstep(45.,96.,length(world.xz-cameraPosition.xz)));
- return vec3(1.12,.64,.29)*lampWash*away/(1.+.022*up*up)+vec3(.088,.062,.040);
+ return vec3(1.12,.64,.29)*lampWash*away/(1.+.022*up*up)+vec3(.125,.088,.058);
 }
 flat varying float wallShops;
 uniform vec4 rooms;
@@ -609,7 +609,7 @@ float weathered(Wall w,float rain,bool blank){
    c*=1.+(h>.78?.10*(h-.86)/.14:0.)*clamp(min(e.x,e.y)/max(.05,w.foot),0.,1.);
    // Clouds of damp and old paint, larger than the streaks.
    vec2 q=(w.p+w.seed*53.)/vec2(23.,17.);
-   c*=1.+.19*(textureGrad(grain,q,vec2(w.px.x/23.,0.),vec2(0.,w.px.y/17.)).r-.5);
+   c*=1.+.19*(textureLod(grain,q,log2(w.foot/17.*float(textureSize(grain,0).x))).r-.5);
  }
  return c;
 }
@@ -642,7 +642,7 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
  }else if(stuff==3){
    albedo*=panels(w,p);
  }else if(stuff==5)albedo*=.80;
- albedo*=weathered(w,textureGrad(grain,p*vec2(.045,.005),vec2(px.x*.045,0.),vec2(0.,px.y*.005)).r-.5,blank);
+ albedo*=weathered(w,textureLod(grain,p*vec2(.045,.005),log2(foot*.045*float(textureSize(grain,0).x))).r-.5,blank);
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
    albedo=mix(albedo,trim,s.trim*.94);
@@ -659,7 +659,7 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
    c=albedo*light;
  }else{
    // Haze and clouds over a lit city send some of its light back.
-   light=vec3(.108,.130,.196)*ambient;
+   light=vec3(.205,.198,.232)*ambient;
    vec3 spill=lampSpill(height,world);
    c=(albedo+.03)*light+albedo*spill;
    light+=spill;
@@ -746,7 +746,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    c=albedo*light;
  }else{
    // Haze and clouds over a lit city send some of its light back.
-   light=vec3(.108,.130,.196)*ambient;
+   light=vec3(.205,.198,.232)*ambient;
    vec3 spill=lampSpill(height,world);
    c=(albedo+.03)*light+albedo*spill;
    light+=spill;
@@ -961,7 +961,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec3 bounce=vec3(.150,.122,.085)*exp(-height*.11)*(1.-.45*m.y);
      c0=albedo*(indirect*(.92+.16*m.y)*ambient*occlusion+bounce+vec3(.68,.57,.41)*facing*exposure*shade);
    }else{
-     c0=(albedo+.03)*vec3(.150,.185,.285)*(.86+.3*m.y)*ambient*occlusion;
+     c0=(albedo+.03)*vec3(.205,.205,.255)*(.86+.3*m.y)*ambient*occlusion;
      c0+=albedo*warmth*(.72+.28*m.z)*(.6+.4*s.sky);
      c0+=albedo*localLamp(world,normalize(n+vec3(0.,m.y*.5,0.)),toEye,.05);
      // Lit shopfronts and door lamps wash the stone around them.

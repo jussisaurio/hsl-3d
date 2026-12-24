@@ -18,6 +18,23 @@ const own = {
   // Scattering for each metre: sun, lamps. Then how far lamps are followed.
   thick: { value: new Vector4() },
 };
+const steps = 7;
+// The march takes four phases in a 2x2 pattern. This tent gives each of them
+// exactly a quarter, and leaves out what ended at another distance.
+export const settleGLSL = `
+varying vec2 st;
+uniform sampler2D air;
+void main(){
+ ivec2 at=ivec2(gl_FragCoord.xy),most=textureSize(air,0)-1;
+ float here=texelFetch(air,min(at,most),0).a;
+ vec3 sum=vec3(0.);
+ for(int i=0;i<9;i++){
+  ivec2 o=ivec2(i%3,i/3)-1;
+  vec4 s=texelFetch(air,clamp(at+o,ivec2(0),most),0);
+  sum+=vec3(s.rg,1.)*float((2-abs(o.x))*(2-abs(o.y)))/(.01+abs(s.a-here));
+ }
+ gl_FragColor=vec4(sum.rg/sum.b,0.,here);
+}`;
 export const airPass = { uniforms: own, glsl: `
 uniform sampler2D cityShade,lampField;
 uniform vec4 cityFrame,thick;
@@ -35,13 +52,13 @@ void main(){
  float sun=0.,lamp=0.;
  if(thick.x>0.&&cityFrame.w>0.){
   float reach=min(away,1300.),before=0.;
-  for(int i=0;i<14;i++){
-   float t=(float(i)+jitter)/14.;
+  for(int i=0;i<${steps};i++){
+   float t=(float(i)+jitter)/${steps}.;
    t*=t;
    vec3 q=eyeAt+ray*reach*t;
    vec2 at=(q.xz-cityFrame.xy)/${fieldSize}.,edge=abs(at-.5);
    float open=max(edge.x,edge.y)<.495?smoothstep(-1.5,1.5,q.y-textureLod(cityShade,at,0.).r):.6;
-   float next=(float(i)+1.)/14.;
+   float next=(float(i)+1.)/${steps}.;
    next*=next;
    sun+=open*exp(-max(0.,q.y-12.)*.012)*(next-before);
    before=next;
@@ -51,8 +68,8 @@ void main(){
  }
  if(thick.y>0.){
   float reach=min(away,thick.z);
-  for(int i=0;i<14;i++){
-   float t=(float(i)+jitter)/14.;
+  for(int i=0;i<${steps};i++){
+   float t=(float(i)+jitter)/${steps}.;
    vec3 q=eyeAt+ray*reach*t;
    vec4 field=textureLod(lampField,(q.xz-lampCorner)/384.,0.);
    if(field.a<.02)continue;
@@ -61,7 +78,7 @@ void main(){
    float below=smoothstep(-1.2,.6,to.y);
    lamp+=min(1.,4.*field.a)*mix(.12,1.,below)/(.7+.30*dot(to,to));
   }
-  lamp=1.-exp(-lamp*reach/14.*thick.y);
+  lamp=1.-exp(-lamp*reach/${steps}.*thick.y);
  }
  gl_FragColor=vec4(sqrt(sun),sqrt(lamp),0.,log2(max(1.,away))/16.);
 }` };
