@@ -34,7 +34,7 @@ export const cloudGround = {
 // the sky, from single heaps (0) to one `sheet` (1), from `low` to `high`
 // kilometres, `thick` for the light, in `groups` rather than evenly, a veil
 // of `ice` far above, and the wind in metres a second.
-const usual = { share: .27, sheet: 0, low: 1.25, high: 2.15, thick: 46, groups: .7, ice: .55, windX: 3.4, windZ: -1.6 };
+const usual = { share: .25, sheet: 0, low: 1.25, high: 2.15, thick: 46, groups: .7, ice: .55, windX: 3.4, windZ: -1.6 };
 export const deck = { asked: usual };
 // The weather hands in what it knows, or null when it knows nothing.
 export function setClouds(state, mist = 0) {

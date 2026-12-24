@@ -33,9 +33,9 @@ vec2 body(vec3 p){
  float form=textureLod(noise,vec3(at.x/wide,h*.23*(1.+.5*deck.w)+matter.z*.11,at.y/wide),0.).r;
  form=.70*form+.30*textureLod(noise,vec3(turned.x/(.553*wide),h*.21+.5+matter.z*.13,turned.y/(.553*wide)),0.).r;
  // A heap stands on a flat base and narrows upwards. A sheet is even.
- float need=1.-share+mix(.40*h*h+.10*h,.25*abs(h-.35),deck.w);
+ float need=1.-share+mix(.52*h*h+.14*h,.25*abs(h-.35),deck.w);
  float d=(form-need)*mix(2.3,2.,deck.w);
- return vec2(clamp(d,0.,1.)*smoothstep(0.,mix(.07,.30,deck.w),h-(1.-form)*.45*deck.w),h);
+ return vec2(clamp(d,0.,1.)*smoothstep(0.,mix(.045,.30,deck.w),h-(1.-form)*.45*deck.w),h);
 }
 // lod: 0 where a texel of the larger noise, thirty metres, is worth drawing.
 float cloud(vec3 p,float lod){
@@ -46,7 +46,8 @@ float cloud(vec3 p,float lod){
  fine+=.42*textureLod(noise,at.zxy/.47+vec3(0.,.5*matter.z,0.),lod+.7).g;
  // Wisps hang below, heaps swell above.
  fine=mix(1.-fine,fine,smoothstep(.0,.22,b.y));
- float d=b.x-(1.-b.x)*(1.-fine)*mix(.62,.30,deck.w);
+ // Little is eaten from the base of a heap, which stays flat.
+ float d=b.x-(1.-b.x)*(1.-fine)*mix(.74*smoothstep(-.10,.15,b.y),.30,deck.w);
  d=max(d,1.7*(deck.z-1.)*smoothstep(.12,.55,b.y)*smoothstep(1.,.6,b.y));
  // Thin at the rim, so that it ends in wisps.
  d=clamp(d/mix(.5,.9,deck.w),0.,1.);
@@ -111,7 +112,7 @@ void main(){
   // Light that has been scattered many times gets further, and weaker.
   float sun=.46*exp(-deep)+.28*exp(-.22*deep)+.26*exp(-.035*deep);
   // Folds are darker than bulges: less light has gathered in thin matter.
-  sun*=mix(.80,1.,smoothstep(.0,.6,d/matter.x));
+  sun*=mix(.74,1.,smoothstep(.0,.7,d/matter.x));
   // Skylight comes from above, through what lies there.
   float over=cloud(p+vec3(0.,.10,0.),lod+1.)*.16+cloud(p+vec3(0.,.32,0.),lod+2.)*.30;
   float open=(.47+.44*exp(-.34*over)+.09*h)*(1.-.18*d/matter.x);

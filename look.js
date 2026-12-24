@@ -129,7 +129,7 @@ vec3 clearSky(vec3 ray){
   float high=min(1.,2.*(skyParams.x+skyParams.y));
   vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high),height));
   // A high sun leaves a blue that leans to violet, not to green.
-  vec3 noon=mix(mix(horizon,vec3(.52,.655,.825),smoothstep(0.,.15,height)),vec3(.215,.40,.68),smoothstep(.08,.80,height));
+  vec3 noon=mix(mix(horizon,vec3(.475,.60,.79),smoothstep(0.,.17,height)),vec3(.21,.375,.655),smoothstep(.08,.80,height));
   clear=mix(clear,noon+vec3(.10,.09,.07)*glow*glow*(1.-height),skyParams.x);
   if(skyParams.x<1.){
     float facing=max(0.,.5+.5*dot(normalize(ray.xz+.0001),sunSide)),band=exp(-pow((height-.17)*8.,2.));

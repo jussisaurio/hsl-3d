@@ -33,7 +33,7 @@ test("the weather decides the clouds, and without it nothing is claimed", () => 
   assert.equal(deckOf(quiet), null);
   setClouds({ share: 1 });
   setClouds(null);
-  assert.equal(deck.asked.share, .27);
+  assert.equal(deck.asked.share, .25);
   const clear = deckOf({ ...quiet, cloud: 0 });
   assert.equal(clear.share, 0);
   assert.equal(clear.ice, 0);
