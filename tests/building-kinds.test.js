@@ -86,16 +86,19 @@ test("homes keep their fronts", () => {
   assert(rails > 50);
 });
 
-test("a spire is roof on a church and stays wall elsewhere", () => {
+test("a spire is roof on a church, a crack and other steep facets stay wall", () => {
   // A square tower of ten metres with a pyramid leaning 7 degrees on top.
   const ring = (y, half) => [[-half, y, -half], [half, y, -half], [half, y, half], [-half, y, half]];
   const points = [...ring(0, 5), ...ring(30, 5), [0, 70, 0]], indices = [];
   for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; indices.push(k, k + 4, n, n, k + 4, n + 4, k + 4, 8, n + 4); }
-  const mesh = { vertices: new Float32Array(points.flatMap((p) => [...p, -1, 0])), indices: Uint16Array.from(indices) };
+  const mesh = { vertices: new Float32Array(points.flatMap(([x, y, z]) => [x + 100, y, z + 100, -1, 0])), indices: Uint16Array.from(indices) };
   const top = (walls) => Math.max(...walls.map((w) => w.y1));
   assert.equal(top(segmentWalls(mesh).walls), 70);
   assert.equal(top(segmentWalls(mesh, () => ({ use: uses.hall })).walls), 70);
   const { walls, spires } = segmentWalls(mesh, () => ({ use: uses.church }));
   assert(walls.length === 4 && top(walls) === 30);
   assert.equal(spires.reduce((a, b) => a + b), 4);
+  // One facet alone closes a crack: it stays a wall.
+  const crack = { ...mesh, indices: mesh.indices.filter((_, i) => i < 9 || Math.floor(i / 3) % 3 < 2) };
+  assert.equal(segmentWalls(crack, () => ({ use: uses.church })).spires.reduce((a, b) => a + b), 0);
 });

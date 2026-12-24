@@ -1,5 +1,6 @@
 import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
 import { houseStyle, kindDress, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
+import { tileSize } from "./domain/grid.js";
 import { uses } from "./building-kind.js";
 import { outlook } from "./building-register.js";
 import { plainWall } from "./domain/monuments.js";
@@ -50,31 +51,42 @@ function triangles({ vertices: v, indices }, kindAt) {
     const longest = Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), Math.hypot(ux - wx, uy - wy, uz - wz));
     const tilt = Math.abs(y) / l, level = Math.hypot(x, z);
     // On a church a steep facet belongs to a spire, or closes a crack, however broad.
-    const church = kindAt && y > 0.1 * l && tilt < 0.6 && rise > 4 &&
+    const church = kindAt && y > 0.1 * l && tilt < 0.6 && rise > 0.5 &&
       kindAt((v[a] + v[b] + v[c]) / 3, (v[a + 2] + v[b + 2] + v[c + 2]) / 3)?.use === uses.church;
-    if (church) steep.push([i, [a, b, c].reduce((p, q) => v[q + 1] > v[p + 1] ? q : p)]);
-    if (church && tilt >= 0.15 && tilt < 0.4 || rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && grounded(v[a], foot, v[a + 2]))) {
+    if (church) steep.push(i);
+    if (church && rise > 4 && tilt >= 0.15 && tilt < 0.4 || rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && grounded(v[a], foot, v[a + 2]))) {
       lean[i] = 1;
       normal.set([x / level, 0, z / level], i * 3);
     }
   }
-  markSpires(steep, v, normal, area, lean, spires);
+  if (steep.length) markSpires(steep, v, indices, normal, area, lean, spires);
   return { count, normal, area, lean, spires };
 }
 
-// The facets of a spire meet in its point and look to every side, so that their
-// horizontal directions cancel. What closes a crack looks to one.
-function markSpires(steep, v, normal, area, lean, spires) {
-  const peaks = new Map();
-  for (const [i, o] of steep) {
-    const key = Math.round(v[o] * 4) + "," + Math.round(v[o + 1] * 4) + "," + Math.round(v[o + 2] * 4);
-    const peak = peaks.get(key) ?? { x: 0, z: 0, all: 0, facets: [] }, x = normal[i * 3], z = normal[i * 3 + 2], w = area[i] / Math.hypot(x, z);
-    peak.x += x * w; peak.z += z * w; peak.all += area[i];
-    peak.facets.push(i);
-    peaks.set(key, peak);
+// The facets of a spire hang together and look to every side, so that their
+// horizontal directions cancel: to at most 0.22 of their area on the surveyed
+// churches, where what closes a crack keeps 0.42 or more. The edge of a tile
+// cuts a spire in two, and then only the directions along the cut count.
+function markSpires(steep, v, indices, normal, area, lean, spires) {
+  const parent = new Map(steep.map((i) => [i, i])), corners = new Map(), groups = new Map();
+  const find = (i) => { while (parent.get(i) !== i) i = parent.get(i); return i; };
+  const cut = (x) => Math.abs(x - Math.round(x / tileSize) * tileSize) < 0.05;
+  for (const i of steep) for (let k = 0; k < 3; k++) {
+    const o = indices[i * 3 + k] * 5, key = Math.round(v[o] * 4) + "," + Math.round(v[o + 1] * 4) + "," + Math.round(v[o + 2] * 4);
+    if (corners.has(key)) parent.set(find(i), find(corners.get(key))); else corners.set(key, i);
   }
-  for (const { x, z, all, facets } of peaks.values())
-    if (facets.length > 2 && Math.hypot(x, z) < 0.35 * all) for (const i of facets) { spires[i] = 1; lean[i] = 0; }
+  for (const i of steep) {
+    const root = find(i), x = normal[i * 3], z = normal[i * 3 + 2], w = area[i] / Math.hypot(x, z);
+    if (!groups.has(root)) groups.set(root, { x: 0, z: 0, wide: 0, deep: 0, all: 0, facets: [], cutX: false, cutZ: false });
+    const g = groups.get(root);
+    g.x += x * w; g.z += z * w; g.wide += Math.abs(x) * w; g.deep += Math.abs(z) * w; g.all += area[i];
+    g.facets.push(i);
+    for (let k = 0; k < 3; k++) { const o = indices[i * 3 + k] * 5; g.cutX ||= cut(v[o]); g.cutZ ||= cut(v[o + 2]); }
+  }
+  for (const g of groups.values()) {
+    const left = Math.hypot(g.cutX ? 0 : g.x, g.cutZ ? 0 : g.z), seen = Math.hypot(g.cutX ? 0 : g.wide, g.cutZ ? 0 : g.deep);
+    if (g.facets.length > 3 && seen > 0.3 * g.all && left < 0.3 * g.all) for (const i of g.facets) { spires[i] = 1; lean[i] = 0; }
+  }
 }
 
 // Flood fill across shared edges, always comparing with the first normal,
