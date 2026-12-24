@@ -2,6 +2,7 @@ import { faceNormals } from "./survey-normals.js";
 import { indexSurvey } from "./survey-index.js";
 import { surveyBounds } from "./survey-view.js";
 import { unpackSurvey } from "./survey-codec.js";
+import { footSurvey } from "./survey-feet.js";
 import { repairOpenings } from "./survey-openings.js";
 import styles from "./survey-styles.json" with { type: "json" };
 import { fitWalls } from "./wall-height.js";
@@ -28,6 +29,8 @@ export function prepareMesh(v, packed = false) {
 
 export function repairSheet(vertices, key, record, path) {
   fitWalls(vertices, record, styles[path]);
+  // The colours of the walls count them as they came.
+  footSurvey(vertices, path);
   repairOpenings(vertices, key, "tile");
   return prepareMesh(vertices, true);
 }
