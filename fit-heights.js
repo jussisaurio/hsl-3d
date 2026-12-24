@@ -9,6 +9,7 @@ import { bounds, bundledBounds, localTile, tileSize } from "./domain/grid.js";
 import { localHeight, subdivisions } from "./surface.js";
 import { columns, unpack } from "./terrain-grid.js";
 import { within } from "./register-lookup.js";
+import { readTopic, topics } from "./tile-props.js";
 
 const median = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
 
@@ -58,16 +59,18 @@ const floorOf = (ring, grid) => Math.round(ring.reduce((sum, [x, z]) => sum + lo
 
 // What is known about the height of each footprint, in metres above its floor.
 export async function surveyFootprints(surface) {
-  const recorded = await registerRecords();
-  return tileKeys().flatMap((key) => surveyTile(key, tileLayers(key).building, surface, recorded));
+  // props/levels.json, where it exists, evens out the floors of houses that a
+  // tile edge cuts. They count from there, so bake it first.
+  const recorded = await registerRecords(), levels = topics().includes("levels") ? readTopic("levels") : {};
+  return tileKeys().flatMap((key) => surveyTile(key, tileLayers(key).building, surface, recorded, levels[key]));
 }
-export function surveyTile(key, layer, surface, recorded = () => ({})) {
+export function surveyTile(key, layer, surface, recorded = () => ({}), levels) {
   const [column, row] = localTile(key), grid = groundGrid(column, row), x0 = column * tileSize, z0 = row * tileSize, own = [];
   for (const f of buildingFootprints(layer)) {
     const k = tileSize / f.feature.extent, rings = f.rings.map((ring) => ring.map((p) => [p.x * k, p.y * k])), xs = rings[0].map((p) => p[0]), zs = rings[0].map((p) => p[1]);
     const { record, area } = recorded(key, f, column, row);
     own.push({ ...f, key, rings, record, area, x: x0 + (Math.min(...xs) + Math.max(...xs)) / 2, z: z0 + (Math.min(...zs) + Math.max(...zs)) / 2,
-      box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], floor: floorOf(rings[0].slice(0, -1), grid) });
+      box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], floor: levels?.[f.id] ?? floorOf(rings[0].slice(0, -1), grid) });
   }
   for (const house of own) {
     const [left, start, right, end] = house.box, samples = [], near = own.filter((o) => o !== house && (o.base > 0 || o.height > house.height) &&
