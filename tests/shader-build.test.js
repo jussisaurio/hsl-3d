@@ -32,6 +32,12 @@ for (const src of [
 ])
   assert.equal(build(src), src);
 
+// A quoted word in a comment keeps no comments.
+assert.equal(
+  build("const src = `uniform float a;\n // \\`a\\` is one\nfloat b=a;`;"),
+  "const src = `uniform float a;\n\nfloat b=a;`;",
+);
+
 // The page's shader mark changes with the shaders and with nothing else.
 function mark(...codes) {
   const plugin = shaderBuild();

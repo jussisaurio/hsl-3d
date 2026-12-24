@@ -7,6 +7,9 @@ const folders = [root, root + "/presentation"];
 const shader =
   /\b(?:(?:vec[234]|float)\s*(?:\(|\s+\w+\s*[;=,(])|uniform\s+\w+\s+\w+|gl_Position\s*=|gl_FragColor\s*=)/;
 
+const uncommented = (raw) =>
+  raw.replace(/\n[ \t]*\/\/[^\r\n]*(?=\r?\n)/g, "\n");
+
 // Strip whole comment lines and indentation within literal segments.
 // Keep newlines for shader diagnostics and preprocessor directives.
 // The page also learns which shaders it carries, because browsers have to
@@ -30,7 +33,7 @@ export function shaderBuild() {
     },
     transform(code, id) {
       if (
-        !folders.includes(dirname(id)) ||
+        !(folders.includes(dirname(id)) || id.endsWith("/three/build/three.module.js")) ||
         !id.endsWith(".js") ||
         !code.includes("`") ||
         !shader.test(code)
@@ -46,14 +49,16 @@ export function shaderBuild() {
           if (
             !parts.some((q) => shader.test(q.value.raw)) ||
             parts.some((q) =>
-              /\/\*|\\|@license|copyright|sourceURL/i.test(q.value.raw),
+              // An escape matters in the code only: a quoted word in a
+              // comment kept all comments of its shader.
+              /\/\*|@license|copyright|sourceURL/i.test(q.value.raw) ||
+              uncommented(q.value.raw).includes("\\"),
             )
           )
             return;
           for (const q of parts) {
             const raw = code.slice(q.start, q.end);
-            const clean = raw.replace(/\n[ \t]*\/\/[^\r\n]*(?=\r?\n)/g, "\n")
-              .replace(/\n[ \t]+(?=\S)/g, "\n");
+            const clean = uncommented(raw).replace(/\n[ \t]+(?=\S)/g, "\n");
             text += clean;
             if (clean !== raw) edits.push([q.start, q.end, clean]);
           }
