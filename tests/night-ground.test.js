@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNightGround } from "../presentation/night-ground.js";
+import { Texture } from "three";
+import { createNightGround, uploadStrips } from "../presentation/night-ground.js";
 
 function fixture() {
   const base = { value: {} };
@@ -10,7 +11,7 @@ function fixture() {
     tex: base.value,
     ground: { material: { uniforms: { base } } },
   };
-  const renderer = { properties: { has: () => true }, initTexture() {} };
+  const renderer = { properties: { has: () => true }, initTexture() {}, copyTextureToTexture() {} };
   const images = [];
   let time = 0;
   const ground = createNightGround({
@@ -18,6 +19,8 @@ function fixture() {
     decode: async (_, signal) => {
       const image = {
         signal,
+        width: 1536,
+        height: 600,
         closed: 0,
         close() {
           this.closed++;
@@ -101,4 +104,29 @@ test("failed GL upload releases both resources and retries after backoff", async
   assert.equal(base.value.image, images[1]);
   update(2000);
   assert.equal(base.value, tile.tex);
+});
+
+test("a picture goes up in rows, one per turn, and stays whole for a lost context", async () => {
+  const texture = new Texture({ width: 1536, height: 600 }), rows = [];
+  let turns = 0, reserved;
+  await uploadStrips({
+    initTexture() { reserved = !texture.source.dataReady; },
+    copyTextureToTexture(from, to, { min, max }, at) {
+      assert.equal(to, texture);
+      assert.equal(from.image, texture.image);
+      assert.equal(at.y, min.y);
+      rows.push([min.y, max.y, turns, texture.mipmapsAutoUpdate]);
+    },
+  }, texture, async () => { turns++; });
+  assert(reserved, "the memory is reserved without the picture");
+  assert.deepEqual(rows, [[0, 256, 0, false], [256, 512, 1, false], [512, 600, 2, true]]);
+  assert(texture.source.dataReady);
+});
+
+test("a block that leaves between two rows drops the half texture", async () => {
+  const { ground, tile, base, images, renderer, update } = fixture();
+  renderer.copyTextureToTexture = () => ground.release(tile);
+  await update();
+  assert.equal(base.value, tile.tex);
+  assert.equal(images[0].closed, 1);
 });
