@@ -22,7 +22,7 @@ export function mappedPlaces(layer) {
 // Coarse map of carriageways and pedestrian streets, in eight-metre cells.
 const cell = 8, across = Math.ceil(size / cell) + 8;
 const at = (x, z) => (Math.floor(z / cell) + 4) * across + Math.floor(x / cell) + 4;
-function streetMap(layer) {
+export function streetMap(layer) {
   const map = new Uint8Array(across * across);
   const mark = (x, z) => { if (x > -30 && z > -30 && x < size + 30 && z < size + 30) map[at(x, z)] = 1; };
   for (let i = 0; i < (layer?.length ?? 0); i++) {
@@ -39,6 +39,8 @@ function streetMap(layer) {
   return map;
 }
 
+export const onStreet = (map, x, z) => map[at(x, z)] === 1;
+
 // Open ground from the wall to a street. Courtyards end at another wing.
 function facesStreet(x, z, nx, nz, streets, heights) {
   const cells = Math.sqrt(heights.length);
@@ -46,7 +48,7 @@ function facesStreet(x, z, nx, nz, streets, heights) {
     const a = x + nx * d, b = z + nz * d;
     if (a < 0 || b < 0 || a >= size || b >= size) return false;
     if (heights[Math.min(cells - 1, Math.floor(b / roofStep)) * cells + Math.min(cells - 1, Math.floor(a / roofStep))] > 3) return false;
-    if (streets[at(a, b)]) return true;
+    if (onStreet(streets, a, b)) return true;
   }
   return false;
 }

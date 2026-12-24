@@ -21,6 +21,7 @@ import {
 import { recordFloats, styles as kinds } from "../wall-layout.js";
 import { fitProfile } from "../roof-profile.js";
 import { extrude } from "../buildings.js";
+import { hues, roofTone, shades } from "../roof-tones.js";
 function style(material, use, year) {
   return (
     buildingStyle(
@@ -55,7 +56,13 @@ for (const [key, codes] of Object.entries(styles)) {
   const layer = new VectorTile(
     new PbfReader(read("public/tiles/" + key + ".pbf")),
   ).layers.building;
-  const { ridges } = JSON.parse(read("public/props/" + key + ".json"));
+  const { ridges, roofs } = JSON.parse(read("public/props/" + key + ".json"));
+  assert.equal(roofs.length, codes.length, "one roof tone for each building in " + key);
+  for (const letter of roofs) {
+    const tone = roofTone(letter, 0.99);
+    // Chimneys start at -50 and the shader knows four hues.
+    assert(tone >= 0 && tone < shades * hues.length);
+  }
   const remaining = new Set(Object.keys(ridges || {}));
   for (const { id, finish, ridge } of buildingFootprints(layer, {
     key,
@@ -250,7 +257,13 @@ let shifted = 0,
   fitted = 0,
   level = 0;
 for (const [key, codes] of Object.entries(styles)) {
-  const { ridges } = JSON.parse(read("public/props/" + key + ".json"));
+  const { ridges, roofs } = JSON.parse(read("public/props/" + key + ".json"));
+  assert.equal(roofs.length, codes.length, "one roof tone for each building in " + key);
+  for (const letter of roofs) {
+    const tone = roofTone(letter, 0.99);
+    // Chimneys start at -50 and the shader knows four hues.
+    assert(tone >= 0 && tone < shades * hues.length);
+  }
   for (const [id, code] of Object.entries(ridges ?? {})) {
     assert(codes[id]);
     if (code === 0) level++;

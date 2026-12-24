@@ -75,7 +75,7 @@ export function installStars(scene) {
   });
   const mesh = new T.Points(geometry, material);
   mesh.name = "Stars";
-  mesh.renderOrder = 101;
+  mesh.renderOrder = -10;
   mesh.frustumCulled = false;
   mesh.visible = false;
   scene.add(mesh);

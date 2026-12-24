@@ -129,7 +129,8 @@ export function lawn(entry, mask, height = heightAt) {
    // The picture also shows crowns. Below them the lawn keeps its colour.
    const vec3 grass=vec3(${tones[cover.grass].map((v) => v.toFixed(3))});
    color=(daylight?grass:groundNight(textureLod(base,st,0.).rgb,grass))*mix(vec3(1.,.95,.69),vec3(.89,.93,.67),fract(blade.w*7.3));
-   color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.1,1.03,.76),.6*(1.-season.x));
+   // Dead blades stand among green ones. Compare the patches in turf.js.
+   color=mix(color,dot(color,vec3(.27,.62,.11))*mix(vec3(.93,1.03,.80),vec3(1.12,1.03,.83),step(.45,fract(blade.w*17.3))),.85*(1.-season.x));
    color*=mix(.9,1.3,tip)*(1.-.4*roadFilm);
    if(daylight){
     float exposure=exposureAt(root,vec3(0.,1.,0.),1.);
@@ -149,6 +150,9 @@ export function lawn(entry, mask, height = heightAt) {
      #endif
      if(m.a<.14)discard;
      gl_FragColor=vec4(color*(.7+.44*m.r/m.a),smoothstep(.12,.79,m.a));
+     #ifdef CUTOUT
+     gl_FragColor.a=1.;
+     #endif
    }
   `,
   });

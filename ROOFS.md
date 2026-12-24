@@ -4,11 +4,13 @@ Roof shapes come from the [City of Helsinki 3D Urban model](CITY.md), [CC BY 4.0
 
 ## Planes
 
-`roof-frames.js` runs in the tile worker. It joins the upward faces of each survey sheet into planes, measures every plane in metres along its eaves and down its slope, and sorts the outline into eaves, verges, ridges, valleys and walls. The survey photograph is reduced to 512 pixels and only chooses between coverings: seamed steel in red, black, grey, green, brown or bare metal, copper with verdigris, clay tile, felt, gravel, decking and sedum. Neighbouring planes of one roof vote on a shared covering. On flat roofs the photographed tone sets the odds of pale or dark felt, gravel and sedum, and wide roofs change shade between the stages they were laid in. The photograph never reaches the graphics card.
+`roof-frames.js` runs in the tile worker. It joins the upward faces of each survey sheet into planes, measures every plane in metres along its eaves and down its slope, and sorts the outline into eaves, verges, ridges, valleys and walls. The survey photograph is reduced to 512 pixels and decides both the kind of covering and its colour. Each house takes the mean tone of its slopes, weighted towards those in the sun, with the exposure evened out and the green cast of the survey removed. Green tones become copper with verdigris, warm greens sedum, and reds painted steel or tile. A seed decides between felt and gravel, and between tile and steel, because the photograph cannot. A roof without a photograph takes after the one it leans on, or is charcoal. The photograph never reaches the graphics card.
+
+Buildings outside the survey carry one letter each in `public/props`, written by `node bake-roofs.js` from the [2025 orthophotos](ORTHO.md). `roof-tones.js` holds the scale of four hues and twelve shades. Trees over small houses are left out of the sample.
 
 Each plane has three texels in one float table per tile, followed by its edges. A vertex carries its plane number as `-(2 + id)` in the `wall` attribute. `roof-kinds.js` holds the layout, which the worker and the shader share.
 
-`roof-engine.js` lays the covering out on the plane: seams and their shadows, rolls and gravel, ridge caps, gutters, snow guards and parapet flashings. Detail fades once it is smaller than a pixel.
+`roof-engine.js` lays the covering out on the plane: seams and their shadows, rolls, repairs and gravel, ridge caps, gutters, snow guards and parapet flashings. Stains on metal start at the ridge and follow the slope. Weathering crosses from plane to plane, because it is laid out in the world. Detail fades once it is smaller than a pixel.
 
 ## Equipment
 

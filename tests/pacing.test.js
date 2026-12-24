@@ -45,18 +45,19 @@ for (const name of [
   assert(modestGPU(name));
 assert(!modestGPU("Apple M2"));
 for (const compact of [true, false]) {
-  for (const hz of [60, 90, 120, 144]) {
+  for (const hz of [60, 120]) {
     for (const [moving, range, wanted] of [
       [false, 1400, compact ? 10 : 12],
       [false, 50, compact ? 30 : 60],
       [false, 390, 30],
-      [true, 1400, 60],
+      [true, 1400, compact ? 60 : hz],
       [false, 5000, 8],
     ]) {
       const limiter = cadence(compact);
       let rendered = 0;
-      for (let i = 0; i < 5 * hz; i++) {
+      for (let i = -hz; i < 5 * hz; i++) {
         const now = (i * 1000) / hz;
+        if (!i) rendered = 0;
         const rate = limiter.rate(now, moving, range);
         if (limiter.ready(now, rate)) rendered++;
       }
@@ -79,14 +80,44 @@ for (const period of [16.666, 16.65, 16.683]) {
     assert(limiter.ready(now, 60), `skipped tick ${i} at period ${period}`);
   }
 }
-for (const hz of [61, 75, 90, 120, 144, 165, 240]) {
-  const limiter = cadence(false);
-  let draws = 0;
-  for (let i = 0; i < hz * 60; i++) {
-    if (limiter.ready(Math.round(i * 10000 / hz) / 10, 60)) draws++;
+// Real clock, real limiter. A frame that takes `cost` milliseconds of work
+// is late when it misses its refresh, and quality only makes it a bit cheaper.
+function drive(hz, { compact = false, moving = true, secs = 60, cost = () => 0 } = {}) {
+  const limiter = cadence(compact), meter = pacing(compact), gaps = [];
+  let quality = meter.ceiling, free = 0, last;
+  for (let i = 0; i < secs * hz; i++) {
+    const now = Math.round((i * 10000) / hz) / 10;
+    if (now < free) continue;
+    const ready = limiter.ready(now, limiter.rate(now, moving, 50));
+    meter.tick(now, !ready);
+    if (!ready) continue;
+    if (now > secs * 500) gaps.push(now - last);
+    last = now;
+    free = now + cost(quality);
+    quality = meter.sample(now, false, limiter.interval, () => limiter.ease(now));
   }
-  assert(Math.abs(draws - 3600) <= 1, `${draws} draws at ${hz} Hz`);
+  return { quality, rate: 1000 / (gaps.reduce((a, b) => a + b) / gaps.length), spread: Math.max(...gaps) - Math.min(...gaps) };
 }
+for (const [hz, calm] of [[50, 50], [60, 60], [61, 61], [70, 70], [72, 72], [75, 75], [90, 90], [100, 100], [120, 60], [144, 72], [165, 82.5], [240, 60]]) {
+  for (const moving of [false, true]) {
+    const { quality, rate, spread } = drive(hz, { moving });
+    assert.equal(quality, 1, `quality at ${hz} Hz`);
+    assert(Math.abs(rate - (moving ? hz : calm)) < 0.5, `${rate} draws at ${hz} Hz`);
+    assert(spread < 0.3, `uneven by ${spread} ms at ${hz} Hz`);
+  }
+  // A phone keeps to about 60, with its full quality.
+  const phone = drive(hz, { compact: true });
+  assert.equal(phone.quality, pacing(true).ceiling, `phone at ${hz} Hz`);
+  assert(phone.rate < 80, `${phone.rate} draws on a phone at ${hz} Hz`);
+}
+// Too slow for 120 a second but fine at 60: give up the rate, not the picture.
+for (const hz of [120, 144]) {
+  const { quality, rate } = drive(hz, { cost: () => 11 });
+  assert.equal(quality, 1);
+  assert(rate > 59 && rate < 73, `${rate} draws at ${hz} Hz`);
+}
+// Too slow for 60: quality falls, whatever the screen.
+for (const hz of [60, 75, 90, 120, 144]) assert(drive(hz, { cost: (q) => 26 * q }).quality < 0.8, `overload at ${hz} Hz`);
 
 // A cold 30 Hz browser should keep native quality. A warm start can
 // discover the same limit from skipped idle draws. A 60 Hz renderer

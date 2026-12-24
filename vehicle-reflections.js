@@ -1,7 +1,7 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
-import { heightAt } from "./terrain.js";
+import { surfaceAt } from "./terrain.js";
 
 // One neighbourhood probe serves the near fleet. Draw just one horizontal
 // face per update. Layer 1 excludes the fleet, sky and reflective water.
@@ -91,7 +91,7 @@ export function updateVehicleEnvironment(
     lastDay = daylight.value;
     lastSky = skyEpoch();
     last = now;
-    eye.set(x, heightAt(x, z) + 2.35, z);
+    eye.set(x, surfaceAt(x, z) + 2.35, z);
     probe.position.copy(eye);
     probe.updateMatrixWorld();
   }

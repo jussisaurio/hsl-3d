@@ -234,10 +234,10 @@ function streamHash(buffers) {
   for (const buffer of buffers) hash.update(new Uint8Array(buffer));
   return hash.digest("hex");
 }
-assert.equal(streamHash(transfers), "dc508335fbddbd06e1c9e44cff22670aa1b675ebcac6a3cb978043d6d46233a5");
+assert.equal(streamHash(transfers), "3859a9ca7defeb9c61669d02419a0131403fa40c6b6f904b9edeb75477d1ee3a");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers), "19cd5b92cae0f6b53e0a5ee88e209d8005080217fe4d9feb5101f8fb948dfeba");
+assert.equal(streamHash(terrainTransfers), "5e5d19802408752942538e7383c9a902d29cbcba8fa6971474eb2d7c90b280a2");
 assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
 const roles = new Map([...restored].reverse().map(section => [section.role, section]));
@@ -282,7 +282,7 @@ console.log(
   restored.map((s) => s.index.length / 3),
   sectionBytes, "bytes",
 );
-assert.equal(surfaces.digest("hex"), "ee6534f053e1cb90cf9490a78116be851f386db6cbba31e28a8196398b432795");
+assert.equal(surfaces.digest("hex"), "e7ce17a6a1381dfd375d9f602b5fb76154fc8cfd984d5df073406a9bffa1fa1a");
 assert(sectionBytes < 6550000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after

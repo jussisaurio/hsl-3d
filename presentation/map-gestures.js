@@ -59,7 +59,7 @@ export function installMapGestures(canvas, { mac, session, view, targets, action
     const dx = e.deltaX * unit,
       dy = e.deltaY * unit;
     if (session.chasing) {
-      if (e.ctrlKey || e.metaKey) actions.zoom(Math.exp(dy * 0.01));
+      if (e.ctrlKey || e.metaKey) actions.pinch(Math.exp(dy * 0.01), e.clientX, e.clientY);
       else actions.look(-dx * 0.004, -dy * 0.004);
       return;
     }
@@ -68,8 +68,8 @@ export function installMapGestures(canvas, { mac, session, view, targets, action
     if (mode === "look" || (session.steering && mode === "orbit"))
       actions.turn(dx * 0.008, -dy * 0.003);
     else if (mode === "orbit") actions.orbit(dx * 0.004, -dy * 0.003);
-    else if (mode === "pan") actions.pan(dx, dy);
-    else actions.zoom(Math.exp(dy * 0.0018));
+    else if (mode === "pan") actions.drag(e.clientX, e.clientY, e.clientX - dx, e.clientY - dy);
+    else actions.zoom(Math.exp(dy * 0.0018), e.clientX, e.clientY);
   });
 
   listen(
@@ -184,7 +184,7 @@ export function installMapGestures(canvas, { mac, session, view, targets, action
     else if (session.steering) actions.turn(-dx * 0.005, dy * 0.005);
     else if (e.pointerType !== "touch" && (e.buttons === 2 || e.shiftKey))
       actions.orbit(-dx * 0.006, dy * 0.005);
-    else actions.pan(-dx, -dy);
+    else actions.drag(old.clientX, old.clientY, e.clientX, e.clientY);
   });
   listen(canvas, "pointerup", (e) => {
     sync();
@@ -210,6 +210,9 @@ export function installMapGestures(canvas, { mac, session, view, targets, action
     step(ms) {
       sync();
       magnify.step(ms);
+    },
+    get held() {
+      return pointers.size > 0;
     },
     get active() {
       return pointers.size > 0 || gesture !== null || magnify.pending;

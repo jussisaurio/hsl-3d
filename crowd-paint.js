@@ -114,7 +114,7 @@ ${bookshopFrame}
    foot=origin;
    forward=axisScale.yx;
    size=length(forward);
-   vec2 sun=vec2(-.72,-.54)*size;
+   vec2 sun=sunThrow()*size;
    vec2 side=vec2(axisScale.x,-axisScale.y)*.078;
    vec2 hip=sun*(${hipHeight}+pavement.z);
    knees.xy=hip+side-${thigh}*(forward*sin(legs.x)+sun*cos(legs.x));
@@ -128,7 +128,8 @@ ${bookshopFrame}
    // sole darkens only its own footprint, independent of sun direction.
    soles=ankles-vec4(sun*elevation.x,sun*elevation.y);
    weight=1.-smoothstep(vec2(.104),vec2(.174),elevation);
-   offset=position.xz;
+   // The card reaches from the feet to the shadow of the head.
+   vec2 middle=.84*sun,span=abs(middle)+.74;
    // What stands beside or ahead: a line on the ground, its radius and height.
    bulk=vec2(0.);
    load=vec4(9.);
@@ -152,8 +153,10 @@ ${bookshopFrame}
      bulk=pavement.w<1.5?vec2(.13,.35):pavement.w<2.5?vec2(.27,.65):vec2(.1,.3);
      vec2 across=vec2(axisScale.x,-axisScale.y)*line.x;
      load=vec4(across+forward*line.y,across+forward*line.z);
-     offset=(offset-vec2(-.52,-.42))*1.4+vec2(-.52,-.42)*.7+.5*(load.xy+load.zw);
+     vec2 beside=.5*(load.xy+load.zw)-middle;
+     span=max(span,abs(beside)+.5*abs(load.xy-load.zw)+abs(bulk.y*sun)+bulk.x+.12);
    }
+   offset=middle+position.xz*span;
    vec3 surface=foot+vec3(offset.x,position.y+dot(offset,pavement.xy),offset.y);
    gl_Position=projectionMatrix*viewMatrix*vec4(surface,1.);
  }`,

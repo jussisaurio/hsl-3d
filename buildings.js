@@ -1,9 +1,10 @@
 import { buildingFootprints, defaultBuildingHeight } from "./building-footprints.js";
 import { replacesBuilding } from "./domain/landmarks.js";
-import { modelled } from "./domain/monuments.js";
+import { bridgePart, modelled } from "./domain/monuments.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
+import { roofTone } from "./roof-tones.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
 import { facadeVariant } from "./building-style.js";
@@ -93,7 +94,9 @@ export function openRoof(points, canopies) {
       Math.abs(v - d) < 0.63,
   );
 }
-export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
+// `town` holds the corner of the tile in the scene, and tells from the roof
+// raster what lies in front of a wall.
+export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, town = { x: 0, z: 0 }) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
   const shelters = [], supports = [];
@@ -119,6 +122,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     );
   }
   // Every edge of a footprint is one wall. Its plan is worked out here.
+  let facing;
   function frame({ a, b, d, min, h, dress, lift }, whole) {
     if ((framed + 1) * recordFloats > frames.length) {
       const next = new Float32Array(frames.length * 2);
@@ -127,7 +131,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
     const o = framed * recordFloats;
     frames.set([a.x, a.y, min, dress.seed, (b.x - a.x) / d, (b.y - a.y) / d, d, h - min, ...dress.color, dress.style], o);
-    layoutWall(frames, o, lift, whole);
+    // Every roof stands in the raster by the time the walls go up.
+    facing ??= town.outlook?.(heights);
+    layoutWall(frames, o, lift, whole, facing?.(a.x, a.y, frames[o + 4], frames[o + 5], d, h));
     return framed++;
   }
   function column(x, y, radius, base, min, h) {
@@ -152,7 +158,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
   }
   for (const {
-    feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge,
+    id: ordinal, feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge,
   } of buildingFootprints(l, { key, finishes, ridges })) {
     if (replacesBuilding(key, f.id)) continue;
     const station = key === pasilaTile
@@ -171,7 +177,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         flat.push(p.x, p.y);
       }
     }
-    if (station?.skip) continue;
+    if (station?.skip || bridgePart(town.x, town.z, points)) continue;
     const bottom = station?.bottom ?? sourceBase,
       height = station?.height ?? sourceHeight;
     const seed =
@@ -179,8 +185,8 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
       ) % 1;
     const variant = facadeVariant(finish, height, seed), family = Math.floor(variant);
-    const dress = { ...registered(family, variant - family, height), seed };
-    owner = -1 - variant;
+    const dress = { ...registered(finish ?? { family }, variant - family, height, town.x + points[0].x, town.z + points[0].y), seed };
+    const tone = owner = -1 - roofTone(roofs?.[ordinal], seed);
     // The short station entrance overhangs are open copper canopies.
     if (
       mask &&
@@ -271,7 +277,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
           min,
           h: roof ? h - roof.rise : h,
           roof,
-          variant, dress, lift: bottom,
+          tone, dress, lift: bottom,
           open: open || station?.fascia,
           foundation:
             !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
@@ -367,7 +373,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       const wall = owners[0];
       if (!wall || owners.some((w) => w.forward !== wall.forward)) continue;
       const { a, b, d, h, min } = wall;
-      owner = -1 - wall.variant;
+      owner = wall.tone;
       ny = 0;
       nx = (b.y - a.y) / d;
       nz = (a.x - b.x) / d;

@@ -4,6 +4,9 @@ import * as T from "three";
 import { coaches } from "../domain/coach.js";
 import { rider } from "../passengers.js";
 import { driverHands } from "../driver-hands.js";
+import { activity, casts, commuterGroup, commuterPursuit, hairColours, skinColours } from "../domain/commuters.js";
+import { commuterSheet } from "../domain/portrait-sheet.js";
+import { riderVaryings } from "../rider-finish.js";
 
 function inspect(index, facing, driver) {
   const bounds = new T.Box3();
@@ -128,4 +131,21 @@ for (let n = 0; n < 24; n++) {
       const y = at(1) - 0.884;
       assert(y < 0.858 && (at(2) > -0.02 || y < 0.8), `Scalp of rider ${n} at ${y}`);
     }
+}
+
+// Everybody on the sheet is cast exactly once and has a hair and a skin colour.
+// A saloon mixes every group and pursuit.
+assert.deepEqual(casts.flat().sort((a, b) => a - b), commuterSheet.cast.map((_, i) => i));
+for (const colours of [hairColours, skinColours]) assert.equal(colours.length, commuterSheet.cast.length);
+const slots = Array.from({ length: 60 }, (_, i) => i);
+assert.equal(new Set(slots.map(commuterGroup)).size, casts.length);
+assert.equal(new Set(slots.map(commuterPursuit)).size, Object.keys(activity).length);
+// The shader has to choose the face from the same sums that shaped the figure.
+for (const [name, chosen] of [["group", commuterGroup], ["pursuit", commuterPursuit]]) {
+  const [, times, plus, limits] = riderVaryings.match(
+    new RegExp(`int ${name}Of\\(float slot\\)\\{\\s*float n=mod\\(slot\\*(\\d+)\\.\\+(\\d+)\\.,101\\.\\);\\s*return ([^;]+);`),
+  );
+  const steps = [...limits.matchAll(/step\((\d+)\.,n\)/g)].map((m) => Number(m[1]));
+  for (const slot of slots)
+    assert.equal(steps.filter((s) => (slot * times + +plus) % 101 >= s).length, chosen(slot));
 }

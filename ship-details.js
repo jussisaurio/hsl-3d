@@ -31,7 +31,12 @@ export function portInfo(board, track, now) {
 }
 
 const kinds = {
+  ropax: "Passenger ship",
   liner: "Passenger ship",
+  boat: "Passenger vessel",
+  fast: "High-speed craft",
+  pilot: "Service vessel",
+  coaster: "Cargo ship",
   cargo: "Cargo ship",
   tanker: "Tanker",
   tug: "Tug / tow",

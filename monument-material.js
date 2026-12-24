@@ -243,7 +243,7 @@ ${sunlightGLSL}
       }else if(kind>12.5&&kind<13.5){
         // Storey-high glazing: a hall behind it, slim mullions in front.
         // dial.y runs from the floor to the ceiling.
-        float wall=1.-smoothstep(.5,.8,abs(O.y)),t=dial.y*.5+.5,across=plane.x/1.62;
+        float wall=1.-smoothstep(.5,.8,abs(O.y)),t=clamp(dial.y*.5+.5,0.,1.),across=plane.x/1.62;
         float mullion=wall*max(joint(across,.03,fwidth(across)),joint(plane.y/3.1,.011,fwidth(plane.y)/3.1));
         // Slide the hall against the panes so it reads as depth.
         float inside=plane.x-3.*dot(V,normalize(vec3(O.z,0.,-O.x)+1e-4))/max(.25,abs(dot(V,N)));
@@ -261,6 +261,17 @@ ${sunlightGLSL}
           vec3 room=vec3(1.02,.83,.58)*(.42+.5*t+.16*(spots-.5));
           room=mix(room,vec3(.5,.29,.14)*(.55+.9*spots),shelf*wall);
           col=mix(room,vec3(.1,.09,.08),.8*mullion);
+        }
+        if(wall<.5){
+          // A glass roof: panes between white bars, each a little different,
+          // over a pale ceiling that the sky lights by day.
+          vec2 grid=q/vec2(.95,2.4),aa=fwidth(grid);
+          float bars=max(joint(grid.x,.05,aa.x),joint(grid.y,.025,aa.y));
+          float lone=textureLod(grain,(floor(grid)+.5)/256.,0.).r-.5;
+          vec3 ray=reflect(-V,N);
+          float fresnel=.12+.88*pow(1.-clamp(dot(N,V),0.,1.),4.);
+          col=daylight?mix(vec3(.33,.40,.39)*light*(1.+.16*lone),mix(horizonColor(ray),skyZenith,clamp(ray.y,0.,1.)),.18+.6*fresnel):vec3(.30,.25,.18)*(1.+.3*lone);
+          col=mix(col,vec3(.50,.52,.51)*light,bars);
         }
       }else if(kind>2.5&&kind<3.5){
         float angle=atan(N.x,N.z);

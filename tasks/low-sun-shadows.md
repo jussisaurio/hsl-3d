@@ -1,5 +1,6 @@
 # Long shadows for people, cars and trees in winter
-status: ready
+status: active
+branch: r5/transit
 priority: medium
 area: light
 

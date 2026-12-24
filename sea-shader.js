@@ -239,15 +239,29 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    vec4 plate=textureGrad(waveField,floe/173.,fx/173.,fy/173.)-.5;
    extent+=plate.z*.30;
    float ice=smoothstep(0.,.02+.004*s.span,extent);
-   // Refrozen cracks run between plates; near the edge they stand open.
-   float crack=1.-smoothstep(.006,.016+.011*s.span,abs(plate.z+.35*plate.w));
-   float open=smoothstep(.30,.04,extent)*(1.-smoothstep(3.,10.,s.span));
-   float dusted=smoothstep(.10,.75,extent+plate.w*.8);
+   // Plates a dozen metres wide, frozen together. Near the edge of the ice
+   // the swell has parted them and dark water stands in between.
+   float open=smoothstep(.34,.02,extent), crack=0., tone=.5;
+   if(s.span<3.5){
+     vec2 at=floe/13.+plate.xy*.28, home=floor(at);
+     float first=9.,second=9.;
+     for(int k=0;k<9;k++){
+       vec2 id=home+vec2(k%3-1,k/3-1);
+       float seed=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453);
+       float d=length(id+.5+.42*sin(vec2(seed*37.,seed*71.))-at);
+       if(d<first){second=first;first=d;tone=seed;}else second=min(second,d);
+     }
+     float gap=second-first;
+     crack=(1.-smoothstep(.02+.30*open,.05+.36*open+.07*s.span,gap))*(1.-smoothstep(1.4,3.5,s.span));
+     // Plates grind their rims white against each other.
+     tone+=.7*(1.-smoothstep(.0,.16,abs(gap-.10-.36*open)))*(1.-smoothstep(.3,1.2,s.span));
+   }
+   float dusted=smoothstep(.10,.75,extent+plate.w*.6+.22*(tone-.5));
    vec3 glaze=daylight?vec3(.255,.335,.365)*skyLight:vec3(.055,.085,.13);
    vec3 drift=daylight?vec3(.60,.655,.70)*skyLight+vec3(.12,.09,.04)*sunLight:vec3(.12,.16,.24);
    vec3 top=mix(mix(glaze,drift,dusted),sky,.45*s.fresnel);
-   top*=1.-crack*mix(.16,.62,open);
-   sea=mix(sea,top,ice*(1.-.75*crack*open));
+   top*=(.93+.14*tone)*(1.-crack*mix(.20,.45,open));
+   sea=mix(sea,top,ice*(1.-.9*crack*open));
  }
  #endif
  selfLit=max(selfLit,weight);

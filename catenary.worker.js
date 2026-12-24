@@ -24,7 +24,7 @@ function near(s, x, z, r) {
   return (x - s.x - d * s.dx) ** 2 + (z - s.z - d * s.dz) ** 2 < r * r;
 }
 
-export function catenaryData(raw, grid, heights, curb = []) {
+export function catenaryData(raw, grid, heights, curb = [], floor = (x, z) => localHeight(grid, x, z)) {
   const lines = segments(raw);
   const tracks = lines.filter((s) => s.kind === strip.tram);
   if (!tracks.length) return new Float32Array();
@@ -48,7 +48,6 @@ export function catenaryData(raw, grid, heights, curb = []) {
         roads.get(k).push(s);
       }
   }
-  const floor = (x, z) => localHeight(grid, x, z);
   const roof = (x, z) =>
     heights?.[roofCell(x, z)] || 0;
   const inside = (x, z, pad = 0) =>

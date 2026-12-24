@@ -92,7 +92,9 @@ export function litSource(source, stage, dusk = false, extra = "") {
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
   const rig = declarations + facing[stage] + extra;
-  if (!dusk) return "uniform bool daylight;" + rig + body;
+  // A vertex program that never asks which rig is on has nothing to dissolve.
+  if (!dusk || (stage === "vertex" && !/\b(?:daylight|sunVector)\b/.test(source)))
+    return "uniform bool daylight;" + rig + body;
   const mains = source.match(entry);
   if (mains?.length !== 1) throw Error("Expected one shader entry point");
   const fields = stage === "fragment"

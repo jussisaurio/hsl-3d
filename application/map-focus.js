@@ -1,9 +1,9 @@
 import { landmarkFade } from "../domain/camera.js";
-import { flightClock, flyover } from "../simulation/flyover.js";
 
 // The map can aim at one fixed place, follow a hull or play a tour.
-// A ride or manual navigation can relinquish that focus synchronously.
-export function createMapFocus(renderTour) {
+// A ride or manual navigation can relinquish that focus synchronously. The
+// path of the tour loads when somebody first asks for it.
+export function createMapFocus(renderTour, path) {
   const free = { kind: "free" };
   let current = free;
 
@@ -25,21 +25,28 @@ export function createMapFocus(renderTour) {
       kind: "tour",
       tour: "playing",
       seconds: current.seconds ?? 0,
-      step: flightClock(),
     });
+    if (path) return;
+    const tour = current;
+    import("../simulation/flyover.js").then(
+      (loaded) => { path = loaded; },
+      () => { if (current === tour) clear(); },
+    );
   }
   function pause() {
     if (current.tour === "playing")
       replace({ kind: "tour", tour: "paused", seconds: current.seconds });
   }
   function sampleTour(now, ready, hidden, width, height) {
-    if (current.tour !== "playing") return;
+    if (current.tour !== "playing" || !path) return;
+    current.fresh = !current.step;
+    current.step ??= path.flightClock();
     // Keep the first view steady until the station arrives. If its tile
     // fails, the rest of the tour must still be reachable.
     current.started ??= now;
     const moving = current.seconds > 0 || ready || now - current.started > 3200;
     current.seconds += current.step(now, moving && !hidden);
-    const shot = flyover(current.seconds);
+    const shot = path.flyover(current.seconds);
     shot.distance *= Math.min(1.85, Math.max(1, (0.85 * height) / width));
     return shot;
   }
@@ -97,6 +104,10 @@ export function createMapFocus(renderTour) {
     },
     get playing() {
       return current.tour === "playing";
+    },
+    // Only its first picture is due, and the camera may be far from it.
+    get fresh() {
+      return !!current.fresh;
     },
     get paused() {
       return current.tour === "paused";

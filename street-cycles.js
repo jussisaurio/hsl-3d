@@ -8,7 +8,7 @@ import { cycleMatrix, cycleReach, cycles } from "./cycles.js";
 import { createCyclists, makeCyclists } from "./simulation/cyclists.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
 import { snowCover } from "./snow.js";
-import { heightAt } from "./terrain.js";
+import { surfaceAt } from "./terrain.js";
 
 // Three to six shared scooters side by side, square to the kerb, most of
 // them left tidily.
@@ -45,7 +45,7 @@ export async function streetCycles(fleet, arrive) {
   for (const { x, z, row } of groups) {
     const angle = row[2] / 1000;
     solid.add({
-      x, z, get y() { return heightAt(x, z); }, c: Math.cos(angle), s: Math.sin(angle),
+      x, z, get y() { return surfaceAt(x, z, 0, 0); }, c: Math.cos(angle), s: Math.sin(angle),
       boxes: [{ x: 0, z: 0, halfLength: (Math.abs(row[3]) * scooterGroup.pitch) / 2 + 0.1, halfDepth: scooterGroup.halfLength }],
     });
   }
@@ -76,7 +76,7 @@ export async function streetCycles(fleet, arrive) {
       for (const group of groups) {
         if ((group.x - eye.x) ** 2 + (group.z - eye.z) ** 2 > cycleReach.scooters ** 2 || fleet.hidden(group.x, group.z)) continue;
         // Terrain may still arrive under them.
-        const level = heightAt(group.x, group.z);
+        const level = surfaceAt(group.x, group.z, 0, 0);
         group.parked ??= scootersAt(group.row);
         if (level !== group.level) {
           group.level = level;

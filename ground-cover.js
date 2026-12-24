@@ -62,7 +62,11 @@ function fillGaps(plan) {
   const toWall = distances(plan, built), toStreet = distances(plan, street);
   const stack = new Int32Array(n * n), region = new Int32Array(n * n);
   for (let i = 0; i < kinds.length; i++)
-    if (plan[i] & (mapped | street)) seen[i] = 1;
+    if (plan[i] & (mapped | street)) {
+      seen[i] = 1;
+      // Under the soft outer edge of a pavement.
+      if (!(plan[i] & mapped)) kinds[i] = cover.slabs;
+    }
     else if (toWall(i) + toStreet(i) < 14) seen[i] = 1, kinds[i] = cover.slabs;
     else if (plan[i] & built) seen[i] = 1;
   for (let i = 0; i < seen.length; i++) {
@@ -100,9 +104,48 @@ function fillGaps(plan) {
   return kinds;
 }
 
+// A second plan, of the streets alone: carriageways, mapped pedestrian areas
+// and the beds of tram tracks.
+const lane = 0xff, plaza = 0xff00, bed = 0xff0000;
+// Width of the setts around one track. Twin tracks lie 3.1 m apart.
+const bedWidth = 2.7;
+
+// A typical pavement was painted along both sides of every street. Look
+// outwards from the carriageway to see what the map holds there. Between two
+// carriageways, or beside a tram reservation, there is no pavement.
+function settleStreets(classes, plan, lanes) {
+  const toLane = distances(lanes, lane), out = classes.slice();
+  for (let y = 1, i = n + 1; y < n - 1; y++, i += 2)
+    for (let x = 1; x < n - 1; x++, i++) {
+      const here = lanes[i];
+      if (here & plaza) continue;
+      if (here & bed) {
+        if (classes[i] !== cover.grass && toLane(i) < 14) out[i] = cover.rows;
+        continue;
+      }
+      if (classes[i] !== cover.slabs || !(plan[i] & street)) continue;
+      let gx = toLane(i + 1) - toLane(i - 1), gy = toLane(i + n) - toLane(i - n);
+      const long = Math.hypot(gx, gy);
+      // The ridge between two carriageways has no way out.
+      if (long < 0.7) { if (toLane(i) < 5) out[i] = cover.yard; continue; }
+      gx /= long; gy /= long;
+      for (let k = 1; k < 7; k++) {
+        const u = Math.round(x + gx * k), v = Math.round(y + gy * k);
+        if (u < 0 || v < 0 || u >= n || v >= n) break;
+        const j = v * n + u;
+        if (plan[j] & built) break;
+        if (lanes[j] & plaza) break;
+        if (lanes[j] & (lane | bed)) { out[i] = cover.yard; break; }
+        if (!(plan[j] & street)) break;
+      }
+    }
+  return out;
+}
+
 // What lies on the ground, from the vector map. Later paint wins. The
 // widths of pavements and paths are typical ones, not surveyed. Returns the
-// classes for the ground shader and a picture of them for distant views.
+// classes for the ground shader, a picture of them for distant views and a
+// lookup for the kerbs: is this point of the tile raised above the street?
 export function paintCover(layers) {
   const c = sheet(), outline = sheet();
   outline.globalCompositeOperation = "lighter";
@@ -182,7 +225,7 @@ export function paintCover(layers) {
   // Once for the plan of all that is mapped, then over the filled gaps.
   paint();
   planning = false;
-  const kinds = fillGaps(new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer));
+  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer), kinds = fillGaps(plan);
   const image = new ImageData(n, n), fills = new Uint32Array(image.data.buffer);
   for (let i = 0; i < fills.length; i++) {
     const k = kinds[i];
@@ -190,6 +233,41 @@ export function paintCover(layers) {
   }
   c.putImageData(image, 0, 0);
   paint();
+  // The plan is read. Reuse its sheet for the streets.
+  outline.globalCompositeOperation = "source-over";
+  outline.clearRect(0, 0, tileSize, tileSize);
+  outline.globalCompositeOperation = "lighter";
+  const ink = (path, style, width) => {
+    outline.strokeStyle = outline.fillStyle = style;
+    if (width) { outline.lineWidth = width; outline.stroke(path); } else outline.fill(path, "evenodd");
+  };
+  for (const { path, p, width } of roads)
+    if (width > 5) ink(path, "#f00", width);
+    else if (p.subclass === "tram") ink(path, "#00f", bedWidth);
+  each("transportation", (path, p, type) => {
+    if (type === 3 && p.class === "path" && !p.brunnel && p.subclass !== "steps") ink(path, "#0f0");
+  });
+  const lanes = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer);
+  const painted = new Uint32Array(c.getImageData(0, 0, n, n).data.buffer), classes = new Uint8Array(n * n);
+  for (let i = 0; i < classes.length; i++)
+    classes[i] = (painted[i] >> 7 & 1) | (painted[i] >> 14 & 2) | (painted[i] >> 21 & 4);
+  const settled = settleStreets(classes, plan, lanes);
+  for (let i = 0; i < fills.length; i++) {
+    const k = settled[i];
+    fills[i] = k === classes[i] ? painted[i] : 0xff000000 | (k & 1 ? 0xff : 0) | (k & 2 ? 0xff00 : 0) | (k & 4 ? 0xff0000 : 0);
+  }
+  c.putImageData(image, 0, 0);
+  const raised = (x, z) => {
+    const u = Math.floor(x * metre), v = Math.floor(z * metre);
+    if (u < 0 || v < 0 || u >= n || v >= n) return;
+    const i = v * n + u;
+    return settled[i] !== cover.yard && !(lanes[i] & bed && settled[i] === cover.rows);
+  };
+  // Setts reach past the rails wherever tracks run in a street.
+  const paved = (x, z) => {
+    const u = Math.floor(x * metre), v = Math.floor(z * metre);
+    return u >= 0 && v >= 0 && u < n && v < n && settled[v * n + u] === cover.rows;
+  };
   // Soften over a pixel so that slanted edges come out straight.
   const soft = new OffscreenCanvas(n, n).getContext("2d", { willReadFrequently: true });
   soft.filter = "blur(.8px)";
@@ -201,7 +279,7 @@ export function paintCover(layers) {
     packed[i] = ((v & 0xf8) << 8) | ((v & 0xf800) >> 5) | ((v & 0xf80000) >> 18) | 1;
   }
   develop(rgba);
-  return { cover: packed, picture };
+  return { cover: packed, picture, ground: { raised, paved } };
 }
 
 // Replace each blend of classes by the same blend of their colours.

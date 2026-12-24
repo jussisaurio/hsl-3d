@@ -83,7 +83,7 @@ import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
-import { loadTerrain, heightAt } from "./terrain.js";
+import { loadTerrain, heightAt, surfaceAt } from "./terrain.js";
 import {
   hiddenByBuilding,
   slideEye,
@@ -121,6 +121,7 @@ import {
   detail,
   suspendStreet,
   roofAt,
+  underfoot,
   raceStreetReady,
   freeCameraGround,
   entranceFloor,
@@ -400,6 +401,7 @@ const boarding = createBoarding({
   enter: enterRide,
 });
 let regional = false;
+let motion;
 const atlas = createRegionalMap({
   touch: touchScreen,
   distance: () => dist,
@@ -426,7 +428,7 @@ const toggleDial = onDemand(async () => {
 $("#clock").onclick = () => toggleDial();
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
-  terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
+  terrain: surfaceAt, bare: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
 };
 const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
@@ -453,11 +455,7 @@ function leaveShip() {
 function home() {
   cutCamera();
   mapFocus.clear();
-  x = homeView.x;
-  z = homeView.z;
-  targetDist = dist = homeView.distance;
-  el = homeView.elevation;
-  yaw = homeView.yaw;
+  stand(homeView);
   session.releaseFollow();
 }
 home();
@@ -488,22 +486,26 @@ const rideLens = new RideLens();
 const flyCamera = new FlightCamera({
   ground: freeCameraGround, roof: roofAt, walkRoof, entrance: entranceFloor, regionalStart,
 });
+const orbit = {
+  get x() { return x; },
+  get z() { return z; },
+  get yaw() { return yaw; },
+  set yaw(angle) { yaw = angle; },
+  get elevation() { return el; },
+  set elevation(angle) { el = angle; },
+  get distance() { return dist; },
+  set distance(value) { dist = value; },
+  get targetDistance() { return targetDist; },
+  set targetDistance(value) { targetDist = value; },
+  shift(dx, dz) { x += dx; z += dz; },
+};
 const cameraInput = createCameraInput({
   session, viewport: mapView, walk: walkLens, ride: rideLens, fly: flyCamera,
   now: () => performance.now(), gestureWork, zoomWork, moveGround,
   shipTracked: () => mapFocus.tracking,
   lookedAround: () => hops.lookedAround(),
-  orbit: {
-    get yaw() { return yaw; },
-    set yaw(angle) { yaw = angle; },
-    get elevation() { return el; },
-    set elevation(angle) { el = angle; },
-    get distance() { return dist; },
-    set distance(value) { dist = value; },
-    get targetDistance() { return targetDist; },
-    set targetDistance(value) { targetDist = value; },
-    shift(dx, dz) { x += dx; z += dz; },
-  },
+  motion: () => motion,
+  orbit,
 });
 const { targets } = cameraInput;
 const navigation = createNavigation();
@@ -569,12 +571,14 @@ function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
   camera.userData.riding = session.chasing;
   rideControls.render(options);
   rideExit.sync(session.stopRide);
-  if (session.follow)
+  if (session.follow) {
     ({ targetDist, el, yaw } = rideCut(session.request, session.pose, mapView.width, mapView.height, yaw));
+    if (motion) dist = targetDist;
+  }
 }
 const overlay = createMapOverlay({
   ctx, screen, stopLift,
-  obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
+  obscured: v => hiddenByBuilding(camera.position, v.x, surfaceAt(v.x,v.z)+4, v.z, roofAt),
 });
 const entry = createRideEntry(navigation, replayIntro, launch);
 const transit = createTransitFrame({
@@ -666,24 +670,30 @@ $("#region").onclick = () => {
   steer("pan");
   mapFocus.clear();
   selectVehicle(null);
-  yaw = 0;
-  el = overheadPitch;
-  x = -2800;
-  z = -7800;
-  targetDist = dist = 30000;
+  travelTo({ x: -2800, z: -7800, distance: 30000, yaw: 0, elevation: overheadPitch });
 };
 $("#home").onclick = () => {
   steer("pan");
-  home();
+  mapFocus.clear();
   resetSelection();
+  travelTo(homeView);
 };
+function travelTo(view) {
+  if (motion?.voyage(view)) return;
+  cutCamera();
+  stand(view);
+}
+function stand(view) {
+  ({ x, z, elevation: el, yaw, distance: dist } = view);
+  targetDist = dist;
+}
 const cameraControls = installCameraControls($, {
-  input: cameraInput, steer,
+  input: cameraInput, steer: descend,
   tilt() {
     steer("pan");
     if (session.chasing) untrack();
     if (regional) targetDist = 1800;
-    el = overheadView(el, regional) ? obliquePitch : overheadPitch;
+    cameraInput.nudge(0, el - (overheadView(el, regional) ? obliquePitch : overheadPitch));
   },
 });
 // Commit the resolved observation directly. Clearing the filter must not
@@ -719,13 +729,14 @@ const travelControls = {
   get mode() { return session.view; },
   get distance() { return dist; },
   get stick() { return movement.stick; },
-  turn: cameraInput.turnView,
-  move(right, back) {
-    if (session.view === "fly") flyCamera.move(yaw, el, right, back, regional);
-    else if (sprint && movement.stick?.active) sprint.stick(right, back, moveGround);
-    else moveGround(right, back);
-  },
+  turn(left, up) { (motion?.spin ?? cameraInput.turnView)(left, up); },
+  move(right, back) { (sprint ? stepAway : motion?.push ?? stepAway)(right, back); },
 };
+function stepAway(right, back) {
+  if (session.view === "fly") flyCamera.move(yaw, el, right, back, regional);
+  else if (sprint && movement.stick?.active) sprint.stick(right, back, moveGround);
+  else moveGround(right, back);
+}
 const walkEye = {x:0, y:0, z:0};
 function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
@@ -750,7 +761,16 @@ function getOn(offer) {
   if (!supportsRide(v.mode)) return followService(v);
   board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk", offer.station);
 }
+// From above, Walk first comes down to the pavement.
+function descend(mode) {
+  if (mode !== "walk" || regional || !motion?.descend(walkRoof, steer)) steer(mode);
+}
+function takeOver() {
+  if (motion?.flying) leaveShip();
+  motion?.stop();
+}
 function steer(mode, exit) {
+  motion?.stop();
   const enabled = mode !== "pan", onFoot = mode === "walk";
   navigation.cancel();
   boarding.cancel();
@@ -809,7 +829,11 @@ function moveGround(dx, dy) {
 }
 installMapActivity(window, {
   wake: () => { warmup.cancel(); wake(); },
-  cancelNavigation: navigation.cancel, cancelBoarding: boarding.cancel,
+  cancelNavigation(event) {
+    navigation.cancel();
+    if (event.target === canvas) takeOver();
+  },
+  cancelBoarding: boarding.cancel,
   interruptTour, resetCameraInput,
   closeTrips: () => trips.close(),
 });
@@ -873,7 +897,6 @@ function shielded(eye, p) {
 }
 function followShip(request) {
   goToPlace(request.x, request.z, request.distance, request.yaw, request.elevation);
-  dist = targetDist;
   mapFocus.follow(request);
   wake();
 }
@@ -916,14 +939,9 @@ function myLocation() {
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
   steer("pan");
-  cutCamera();
   resetSelection();
-  x = a;
-  z = b;
-  targetDist = d;
   mapFocus.place(a, b, aim);
-  if (angle !== undefined) yaw = angle;
-  el = elevation ?? (angle === undefined ? obliquePitch : 0.39);
+  travelTo({ x: a, z: b, distance: d, yaw: angle ?? yaw, elevation: elevation ?? (angle === undefined ? obliquePitch : 0.39) });
 }
 const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
@@ -970,7 +988,7 @@ function enterRide(v, options) {
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
 const weather = create => weatherTool ??= create({
-  skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
+  skyNoise, scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
   shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
@@ -1011,7 +1029,6 @@ const trips = createSideTrips({
     project: (a,b) => screen(a,b,5),
     view: (...place) => {
       goToPlace(...place);
-      dist = targetDist;
       wake();
     },
     walk: (a, b, angle, lens) => {
@@ -1058,6 +1075,7 @@ installMapKeyboard(window, {
       navigation.cancel();
       boarding.cancel();
       interruptTour();
+      takeOver();
     },
     steer(mode) {
       notices.close();
@@ -1069,7 +1087,7 @@ installMapKeyboard(window, {
 });
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
-  vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);
+  vector.set(x, regional ? 0 : surfaceAt(x, z) + y, z).project(camera);
   out.x = ((1 + vector.x) * mapView.width) / 2;
   out.y = ((1 - vector.y) * mapView.height) / 2;
   out.visible = vector.z < 1 && vector.z > 0;
@@ -1077,8 +1095,8 @@ function screen(x, z, y = 4, out = {}) {
 }
 const platform = createStreetPlatform({
   sampleCars: traffic.sample,
-  history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt,
-  shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
+  history, height: surfaceAt, obstacles: nearbyObstacles, roof: roofAt,
+  shelterHeight: (x, z) => surfaceAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))
   import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
@@ -1090,7 +1108,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -1113,7 +1131,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
   updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
   gestures.step(elapsed);
-  if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, moveGround,
+  if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, motion?.push ?? moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);
   if (travel.active || movement.stick?.active) {
     gestureWork(now);
@@ -1124,11 +1142,13 @@ function frame(now, elapsed, targetRate, rate) {
   if (shot) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
-  } else if (mapFocus.playing) {
-    ({ x, z, distance: dist, elevation: el, yaw } =
-      mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h));
-    targetDist = dist;
-  } else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
+  } else if (motion?.flying) motion.step(elapsed);
+  else if (mapFocus.playing) {
+    const shot = mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h);
+    // Fly to the first picture. The tour waits until the camera is there.
+    if (shot && !(mapFocus.fresh && motion?.voyage(shot))) stand(shot);
+  } else if (motion) motion.step(elapsed);
+  else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
   const sampling = streetSampling({
     distance: dist, elevation: el, targetRate, regional, planes: roadView.planes,
@@ -1147,14 +1167,15 @@ function frame(now, elapsed, targetRate, rate) {
   if (trackingShip) {
     sea.update(now, vehicles, online, regional, x, z);
     const hull = mapFocus.sampleShip(now, regional || dist >= regionalStart);
-    if (hull) {
+    if (hull && motion?.flying) motion.follow(hull.track);
+    else if (hull) {
       x = hull.track.x;
       z = hull.track.z;
       dist = Math.max(dist, hull.minRange);
       targetDist = Math.max(targetDist, hull.minRange);
     }
   }
-  mapFocus.moved(x, z);
+  if (!motion?.flying) mapFocus.moved(x, z);
   monitor?.mark('feed');
   // @frame camera
   if (lost) {
@@ -1179,7 +1200,7 @@ function frame(now, elapsed, targetRate, rate) {
   const tick = Math.floor(now / 250);
   if (v) {
     if (session.follow) {
-      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, elapsed * 0.001, nearbyObstacles, roofAt);
+      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, elapsed * 0.001, nearbyObstacles, roofAt, motion);
       ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
@@ -1211,9 +1232,9 @@ function frame(now, elapsed, targetRate, rate) {
   }
   const view = rig.place({
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
-    travelling: mapFocus.tracking || mapFocus.playing || opening.playing,
+    travelling: mapFocus.tracking || mapFocus.playing || opening.playing || motion?.flying,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
-    width: w, height: h, time: waveTime.value, elapsed: elapsed * .001,
+    width: w, height: h, time: waveTime.value, elapsed: elapsed * .001, motion,
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
@@ -1276,7 +1297,8 @@ function frame(now, elapsed, targetRate, rate) {
   }
   // @ride sound
   updateAmbience(now, camera, {
-    vehicles: feed.actors, cars, pedestrians, regional, seated,
+    vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && v, roofAt, underfoot,
+    walking: session.walking, clock: platform.clock,
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
   });
   // @frame lights
@@ -1320,7 +1342,7 @@ function frame(now, elapsed, targetRate, rate) {
   else {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
-    updateGulls(camera, now * 0.001);
+    updateGulls(camera, now * 0.001, inRange);
     updateChristmas(camera, skyClock.time, renderer);
     // @ride reflection
     updateReflection(
@@ -1340,9 +1362,9 @@ function frame(now, elapsed, targetRate, rate) {
     bindTile(renderer, camera);
     const { parked, panning, settling, settleAge } = cityCache({
       now, distance: dist, targetRate, samples: renderer.sceneSamples,
-      tracking: session.follow || mapFocus.playing || opening.playing,
+      tracking: session.follow || mapFocus.playing || opening.playing || motion?.flying,
       pan: cameraInput.panning(now, travel.active),
-      travelling: travel.active, gesturing: gestures.active,
+      travelling: travel.active, gesturing: gestures.active || motion?.moving,
     });
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
@@ -1380,7 +1402,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame end
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders say nothing about the graphics card.
-    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete);
+    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
@@ -1395,7 +1417,6 @@ prepareMap(navigation, loadTerrain(), initialPlace && {
   load: () => import("./places.js"),
   apply({ preset, focusPlace }) {
     focusPlace(preset(initialPlace, mapView.width, mapView.height), goToPlace);
-    dist = targetDist;
   },
   failed: () => console.warn("Camera preset unavailable"),
 }).then(startMap);
@@ -1439,7 +1460,7 @@ function startMap(restore) {
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
-  import("./harbor.js").then(({ harbor }) => harbor(terrainLayer))
+  import("./harbor.js").then(({ bridges, harbor }) => bridges(terrainLayer).then(() => harbor(terrainLayer)))
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
@@ -1452,6 +1473,14 @@ function startMap(restore) {
     passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
   });
   mapLoop.start(() => {
+    // Automation compares pictures and positions, so it gets no camera with a
+    // will of its own unless it asks.
+    if (!navigator.webdriver || query.has("motion"))
+      import("./presentation/camera-motion.js").then(({ cameraMotion }) => {
+        motion = cameraMotion({
+          camera, canvas, orbit, gestures, mapFocus, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround,
+        });
+      }).catch(console.warn);
     prepareAssets();
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it

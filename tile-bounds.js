@@ -5,8 +5,8 @@ import { drape } from "./surface.js";
 import { meshSphere } from "./mesh-sphere.js";
 export { meshSphere };
 
-export function roadMesh(strips, grid) {
-  const { road, index } = drape(strips, grid, true);
+export function roadMesh(strips, grid, surface) {
+  const { road, index } = drape(strips, grid, true, surface);
   return {
     road,
     index,

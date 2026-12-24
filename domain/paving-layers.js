@@ -32,12 +32,12 @@ export const coverSide = 768;
 // Their colours in daylight, in the order above. The distant picture, the
 // view from the roofs and the pavement underfoot all start from these.
 export const tones = Object.freeze([
-  [0.415, 0.422, 0.432],
+  [0.286, 0.295, 0.310],
   [0.368, 0.446, 0.250],
-  [0.550, 0.555, 0.555],
-  [0.610, 0.562, 0.480],
-  [0.522, 0.527, 0.530],
-  [0.530, 0.502, 0.482],
-  [0.518, 0.526, 0.533],
-  [0.420, 0.396, 0.370],
+  [0.545, 0.542, 0.532],
+  [0.560, 0.520, 0.455],
+  [0.434, 0.430, 0.423],
+  [0.480, 0.458, 0.440],
+  [0.500, 0.488, 0.474],
+  [0.372, 0.350, 0.328],
 ]);

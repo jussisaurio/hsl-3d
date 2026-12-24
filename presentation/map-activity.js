@@ -17,7 +17,7 @@ export function installMapActivity(
 
   function pointer(event) {
     wake();
-    cancelNavigation();
+    cancelNavigation(event);
     interrupt(event);
   }
   function interrupt(event) {

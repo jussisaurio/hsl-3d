@@ -1,11 +1,11 @@
 import * as T from "three";
 import { daylight } from "./lighting.js";
 
-// Simulated herring gulls. Local metres over the market, South Harbour and
-// the Suomenlinna ferry approaches. Keep the low sweeps away from the obelisk
-// and use separate altitude bands over the ferry masts.
+// Simulated herring gulls. Local metres over the market, the harbour basins
+// and the islands. Keep the low sweeps away from the obelisk and use separate
+// altitude bands over the ferry masts.
 // [east, south, height, radii, signed speed, phase]
-const patrols = [
+export const patrols = [
   [804, 758, 10, 32, 22, 9.5, 1.6],
   [811, 769, 15, 33, 25, -10.2, 4.1],
   [847, 779, 19, 54, 36, 11, 0],
@@ -19,6 +19,22 @@ const patrols = [
   [2491, 2733, 19, 50, 41, -11.9, 3.2],
   [2509, 2732, 15, 48, 36, -10.5, 0.3],
 ];
+// Where a flock gathers on the rising air: [east, south, height, birds].
+for (const [k, [x, z, height, birds]] of [
+  [840, 800, 24, 6], [990, 900, 30, 5], [1200, 1260, 30, 5], [1500, 1480, 26, 6], [-1420, 2700, 34, 5],
+  [-650, 1660, 34, 5], [1960, 1900, 15, 5], [2170, 2360, 14, 5], [2480, 2760, 30, 5], [2300, 3400, 22, 5],
+  [2650, 4030, 20, 5], [1480, 60, 24, 4], [1300, -300, 24, 4],
+].entries())
+  for (let i = 0; i < birds; i++) {
+    const turn = i % 3 ? 1 : -1, size = 17 + ((i * 7 + k * 5) % 6) * 6;
+    patrols.push([x + 13 * Math.sin(i * 2.4 + k), z + 13 * Math.cos(i * 2.4 + k), height + 2.6 * i, size, size * (0.72 + 0.09 * (i % 4)), turn * (8.6 + (i % 4) * 0.8), i * 1.9 + k]);
+  }
+// Birds at rest: [east, south, height of the bollard cap or rock below].
+export const perches = [
+  [838.9, 794.6, 1.38], [859.2, 808.4, 1.39], [886.8, 806.8, 1.5], [928.9, 798.1, 1.38], [823.8, 954.4, 1.38], [822.6, 852.7, 1.52],
+  [1966, 1893, 2.67], [1962, 1905, 1.58], [1973, 1899, 3.19], [1950, 1900, 0.93],
+];
+const flockSize = 40, trail = 5;
 
 // Body points along local -Z. A tapered breast, grey saddle, flared tail,
 // yellow bill and black-tipped primaries give a readable 1.42 m silhouette.
@@ -102,7 +118,7 @@ function flock() {
   geo.setAttribute(
     "bend",
     new T.InstancedBufferAttribute(
-      new Float32Array(patrols.length * 4),
+      new Float32Array(flockSize * 4),
       4,
     ).setUsage(T.DynamicDrawUsage),
   );
@@ -162,7 +178,7 @@ function flock() {
         gl_FragColor = vec4(c, smoothstep(.8,2.4,d)*(1.-smoothstep(185.,285.,d)));
       }`,
   });
-  const mesh = new T.InstancedMesh(geo, material, patrols.length);
+  const mesh = new T.InstancedMesh(geo, material, flockSize);
   mesh.name = "Harbour gulls";
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.frustumCulled = false;
@@ -174,21 +190,36 @@ export function installGulls(scene) {
     sphere = new T.Sphere(bird.position, 0.8);
   const clip = new T.Matrix4(),
     frustum = new T.Frustum();
-  let mesh;
-  return (camera, t) => {
+  let mesh, count;
+  // Bank with centripetal acceleration. The wing tips lag behind the
+  // shoulders during bursts of flapping between glides.
+  function fly(i, phase, t, drift, vx, vz, climb, curve, effort) {
+    const v = Math.sqrt(vx * vx + vz * vz);
+    bird.rotation.set(Math.atan2(climb, v), Math.atan2(-vx, -vz), -Math.atan(curve), "YXZ");
+    bird.scale.setScalar(1);
+    bird.updateMatrix();
+    mesh.setMatrixAt(count, bird.matrix);
+    const beat = t * (17 + (i % 5) * 0.9) + phase;
+    const burst = T.MathUtils.smoothstep(Math.sin(drift * 1.6) + effort, 0.48, 0.95);
+    // Gliding wings rise at the arm and droop at the hand, and never lock.
+    const arm = 0.17 + 0.03 * Math.sin(drift * 2.3) + burst * (0.08 + 0.56 * Math.sin(beat));
+    const wrist = -0.17 + burst * (0.04 + 0.85 * Math.sin(beat - 0.75));
+    mesh.geometry.attributes.bend.setXYZW(count++, Math.cos(arm), Math.sin(arm), Math.cos(wrist), Math.sin(wrist));
+  }
+  function seen(eye) {
+    if (count === flockSize || bird.position.distanceToSquared(eye) > 286 ** 2 || !frustum.intersectsSphere(sphere)) return false;
+    if (!mesh) {
+      mesh = flock();
+      scene.add(mesh);
+    }
+    return true;
+  }
+  return (camera, t, vehicles) => {
     const eye = camera.position;
     if (mesh) mesh.visible = false;
-    if (
-      !daylight.value ||
-      eye.y > 320 ||
-      eye.x < 400 ||
-      eye.z < 400 ||
-      eye.x > 2900 ||
-      eye.z > 3100
-    )
-      return;
-    let count = 0,
-      prepared = false;
+    if (!daylight.value || eye.y > 320 || eye.x < -1800 || eye.z < -700 || eye.x > 3100 || eye.z > 4400) return;
+    count = 0;
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let i = 0; i < patrols.length; i++) {
       const path = patrols[i];
       if ((eye.x - path[0]) ** 2 + (eye.z - path[1]) ** 2 > 390 ** 2) continue;
@@ -198,46 +229,40 @@ export function installGulls(scene) {
         drift = 0.53 * t + i * 1.4;
       const c = Math.cos(angle),
         s = Math.sin(angle);
-      bird.position.set(x + a * c, height + 1.25 * Math.sin(drift), z + b * s);
-      if (bird.position.distanceToSquared(eye) > 286 ** 2) continue;
-      if (!prepared) {
-        frustum.setFromProjectionMatrix(
-          clip.multiplyMatrices(
-            camera.projectionMatrix,
-            camera.matrixWorldInverse,
-          ),
-        );
-        prepared = true;
+      // The first birds keep clear of masts and stalls. The rest wander: a
+      // slower loop on top of the circle, so no two rounds are the same.
+      const w = i < 12 ? 0 : 0.34 * a, slow = omega * 0.41, swing = slow * t + phase * 2.1;
+      bird.position.set(x + a * c + w * Math.sin(swing), height + 1.25 * Math.sin(drift), z + b * s + w * Math.cos(swing));
+      if (!seen(eye)) continue;
+      const vx = -a * omega * s + w * slow * Math.cos(swing),
+        vz = b * omega * c - w * slow * Math.sin(swing);
+      const ax = -a * omega * omega * c - w * slow * slow * Math.sin(swing),
+        az = -b * omega * omega * s - w * slow * slow * Math.cos(swing);
+      fly(i, phase, t, drift, vx, vz, 0.6625 * Math.cos(drift), (vx * az - vz * ax) / (9.81 * Math.sqrt(vx * vx + vz * vz)), 0);
+    }
+    // A ferry under way draws a loose string of birds over its wake.
+    if (vehicles) for (const v of vehicles) {
+      if (v.mode !== "ferry" || !(v.speed > 1.6) || (eye.x - v.x) ** 2 + (eye.z - v.z) ** 2 > 300 ** 2) continue;
+      const turn = ((v.angle + (v.reverse ? 180 : 0)) * Math.PI) / 180, fx = Math.sin(turn), fz = -Math.cos(turn);
+      for (let i = 0; i < trail; i++) {
+        const p = 0.31 * t + i * 2.3, q = 0.23 * t + i * 1.7;
+        const across = (i % 2 ? 1 : -1) * 7 + 5.5 * Math.sin(p), aft = 11 + 6 * i + 5 * Math.sin(q);
+        const side = 5.5 * 0.31 * Math.cos(p), along = v.speed - 5 * 0.23 * Math.cos(q);
+        bird.position.set(v.x - fx * aft - fz * across, 9.5 + 1.1 * i + 1.5 * Math.sin(0.47 * t + i), v.z - fz * aft + fx * across);
+        if (!seen(eye)) continue;
+        fly(i, i * 2.2, t, 0.53 * t + i * 1.9, fx * along - fz * side, fz * along + fx * side, 0.7 * Math.cos(0.47 * t + i), -0.055 * Math.sin(p) * 5.5 * 0.31, 0.35);
       }
-      if (!frustum.intersectsSphere(sphere)) continue;
-      if (!mesh) {
-        mesh = flock();
-        scene.add(mesh);
-      }
-      // Bank with centripetal acceleration. The wing tips lag behind
-      // the shoulders during brief bursts of flapping between glides.
-      const vx = -a * omega * s,
-        vz = b * omega * c;
-      const v = Math.sqrt(vx * vx + vz * vz);
-      bird.rotation.set(
-        Math.atan2(0.6625 * Math.cos(drift), v),
-        Math.atan2(-vx, -vz),
-        -Math.atan((a * b * omega ** 3) / (9.81 * v)),
-        "YXZ",
-      );
+    }
+    for (let i = 0; i < perches.length; i++) {
+      const [x, z, y] = perches[i];
+      bird.position.set(x, y + 0.09, z);
+      if (!seen(eye)) continue;
+      // Wings shut against the body, chest up, with a look around.
+      bird.rotation.set(0.3, 2.2 + 0.5 * Math.sin(Math.floor(t * 0.4 + i * 1.7) * 2.1) + 0.3 * i, 0, "YXZ");
+      bird.scale.setScalar(0.92);
       bird.updateMatrix();
       mesh.setMatrixAt(count, bird.matrix);
-      const beat = t * (21 + i * 0.31) + phase;
-      const burst = T.MathUtils.smoothstep(Math.sin(drift * 1.6), 0.48, 0.95);
-      const arm = 0.19 + burst * 0.59 * Math.sin(beat);
-      const wrist = -0.16 + burst * 0.85 * Math.sin(beat - 0.65);
-      mesh.geometry.attributes.bend.setXYZW(
-        count++,
-        Math.cos(arm),
-        Math.sin(arm),
-        Math.cos(wrist),
-        Math.sin(wrist),
-      );
+      mesh.geometry.attributes.bend.setXYZW(count++, 0.12, -0.02, 0.03, -0.05);
     }
     if (count) {
       mesh.visible = true;

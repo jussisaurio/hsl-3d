@@ -69,7 +69,9 @@ export function aurora(scene) {
     blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
   }));
   mesh.name = "Aurora";
-  mesh.renderOrder = 100.2;
+  // The sky comes before everything else that blends. Wires, lamp halos and
+  // glass write no depth, so a later cloud would paint over them.
+  mesh.renderOrder = -12;
   mesh.frustumCulled = false;
   // The reflection camera draws layer 1.
   mesh.layers.enable(1);
