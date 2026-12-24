@@ -28,6 +28,7 @@ const streetVertex = tileVertex({
 });
 
 const lapGLSL = lap.toFixed(1), dashGLSL = dashes.toFixed(1);
+const stoneBed = "vec3(.470,.455,.430)";
 const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 
 export function mountStreetSurface(entry, data, common) {
@@ -107,6 +108,7 @@ export function mountStreetSurface(entry, data, common) {
  bool tactile=kind==${strip.tactile}.;
  bool pavement=kind==${strip.pavement}.;
  bool mapped=kind==${strip.kerb}.;
+ bool garden=kind==${strip.garden}.;
  bool exposed=kind==${strip.exposedTram}.;
  bool tram=kind==${strip.tram}.||exposed;
  bool terminal=kind==${strip.terminal}.;
@@ -118,9 +120,9 @@ export function mountStreetSurface(entry, data, common) {
  if(!daylight&&(road||mouth||marking||mapped))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));
  // What the strip comes to once its details are smaller than a pixel. The
  // terrain draws the same colours, so the strips can end unnoticed.
- vec3 plain=tactile||pavement?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
+ vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
  // Under the lamps a carriageway is as bright as the night map says.
- plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway?groundNight(light,plain):light;
+ plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway||garden?groundNight(light,plain):light;
  if(!daylight&&(pavement||tactile||exposed))light=groundNight(light,vec3(.55));
  float x=abs(st.x),edge=halfWidth-x;
  float lum=dot(light,vec3(.3,.59,.11));
@@ -152,7 +154,7 @@ export function mountStreetSurface(entry, data, common) {
  vec3 c;
  // Asphalt stays fixed in the world across joins and tile boundaries.
  vec3 mineral=vec3(0.);
- if(!pavement&&!railway)
+ if(!pavement&&!railway&&!garden)
    mineral=detail(${layerGLSL("asphalt")},${metresGLSL("asphalt")},.05,pos.xz,mapDx,mapDy,reach);
  vec3 tar=daylight?${tone(cover.yard)}*vec3(.89,.904,.914)*(.42+1.12*lum):(vec3(.079,.092,.112)+light*vec3(.40,.36,.30))*.82;
  tar*=1.+.22*patches+.10*wear+1.55*mineral.x+(daylight?.8*raking*dot(mineral.yz,sunVector.xz):0.);
@@ -209,6 +211,18 @@ export function mountStreetSurface(entry, data, common) {
    float fade=1.-smoothstep(360.,470.,dist);
    tar=mix(tar,plain,settle);
    c=mix(tar,binder*bead*(1.+.35*mineral.x),coverage*fade*(1.-lost));
+ }else if(garden){
+   // Crushed stone along a wall, or the same slabs as on a pavement, in the
+   // frame of the ground, held in by a strip of granite.
+   bool bed=halfWidth<.6;
+   const mat2 turn=mat2(.99854,.05397,-.05397,.99854);
+   vec2 q=turn*pos.xz;
+   vec3 m=detail(bed?${layerGLSL("gravel")}:${layerGLSL("slabs")},bed?1.9:2.4,bed?.10:.5,bed?q:bond(q/.6)*.6,turn*mapDx,turn*mapDy,reach);
+   c=plain*(1.+(bed?1.9:1.45)*m.x+(daylight?.8*raking*dot(m.yz,sunVector.xz):0.)+.16*patches);
+   if(!bed)c*=1.+slabTone(q/.6,reach);
+   ripple=m.yz;
+   c=mix(c,plain*(bed?1.28:1.09)*(1.+.5*wear),band(edge-.035,.035,aa.x));
+   c*=1.-.35*exp(-9.*(bed?x:9.));
  }else if(tactile){
    // Flush granite where the kerb drops, then studs at a six centimetre pitch.
    float u=x-halfWidth;
@@ -307,6 +321,8 @@ export function mountStreetSurface(entry, data, common) {
      c=mix(c,vec3(.184,.117,.088)*scale,chair);
      float clip=band(abs(u)-.117,.027,aa.x)*band(y,.058,aa.y);
      c+=vec3(.217,.179,.149)*clip*scale;
+     // Oil and brake dust under the engines, in patches along the middle.
+     c*=1.-.34*(1.-smoothstep(.12,.46,x+.5*wear))*smoothstep(-.10,.16,patches+.4*wear);
      c*=1.-.72*band(u+.036,.09,aa.x);
      c+=vec3(.23,.144,.086)*band(u,.071,aa.x)*scale;
      c+=vec3(.54,.6,.678)*band(u,.037,aa.x)*(scale+.34*lowSun);

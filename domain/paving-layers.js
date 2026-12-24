@@ -1,3 +1,5 @@
+import { tileSize } from "./grid.js";
+
 // One square per material in public/paving, stacked from the top. `metres`
 // is the ground covered by a square; `relief` scales baked slopes to the
 // range that the texels can hold.
@@ -29,6 +31,8 @@ export const cover = Object.freeze({
   ballast: 7,
 });
 export const coverSide = 768;
+// Pixels per metre between the centres of the outer pixels.
+export const coverScale = (coverSide - 1) / tileSize;
 // Their colours in daylight, in the order above. The distant picture, the
 // view from the roofs and the pavement underfoot all start from these.
 export const tones = Object.freeze([

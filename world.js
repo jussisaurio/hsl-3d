@@ -292,7 +292,7 @@ function groundMaterial(key, market, tex, sun) {
  ${spanWater()}
  // One broad octave keeps lawns and paving from looking printed.
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
- float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
+ float broad=textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*dx,turn*dy).r-.5+.25*field;
  // Carriageways are painted a shade bluer than other asphalt.
  // Only carriageways are, not the shore.
  float blue=drawn.b-drawn.r,lane=smoothstep(.02,.04,blue)*(1.-smoothstep(.09,.14,blue))*(1.-smoothstep(.45,.50,drawn.g));
@@ -303,6 +303,10 @@ function groundMaterial(key, market, tex, sun) {
  vec3 plain=groundTone(drawn.rgb,p,foot);
  float park=smoothstep(.027,.083,plain.g-plain.r);
  plain*=1.+.07*broad;
+ // Ballast is dark where trains stand and pale where it was renewed.
+ #ifndef AERIAL_ATLAS
+ if(min(classes.r,min(classes.g,classes.b))>.5)plain*=1.+.34*field+.22*soil;
+ #endif
  // Where the modelled streets end, the lamp map takes over with its amber roads.
  c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
