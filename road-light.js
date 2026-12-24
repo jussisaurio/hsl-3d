@@ -2,6 +2,9 @@ import { isCoach } from "./domain/fleet-assets.js";
 // Nearest buses and trams illuminate the actual terrain triangles. Bound
 // the number of fragment evaluations regardless of fleet size.
 const limit = 3;
+// Shadows and beams on the ground. The scenery of a view at rest comes from a
+// cache with one depth for each pixel, which a slope would hide in parts.
+export const onGround = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
 export const roadUniforms = {
   roadFilm: { value: 0 },
   coachCount: { value: 0 },

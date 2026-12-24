@@ -1,5 +1,6 @@
 import * as T from "three";
 import plan from "./christmas-plan.json" with { type: "json" };
+import { terrainLayer } from "./aerial-cache.js";
 import { isChristmas } from "./domain/christmas.js";
 import { carousel, huts, signs, solidFrames, spruce, stationSpruce, statue } from "./domain/christmas-square.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
@@ -416,5 +417,7 @@ export async function christmas(scene, wanted) {
     lens.value = renderer.getDrawingBufferSize(pixels).y * 0.5 * camera.projectionMatrix.elements[5];
     for (const row of sites) row.show(camera.position, on);
     ground.visible = on && lampsLit();
+    // Light on the ground belongs under the bare trees in a cached view.
+    if (ground.parent !== terrainLayer) terrainLayer.add(ground);
   };
 }

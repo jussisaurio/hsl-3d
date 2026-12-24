@@ -354,7 +354,7 @@ export async function streetKit(scene, resident, simple, link) {
         lastZ = z;
         seen = revision;
         select(x, z);
-        if (fresh) invalidateSun();
+        if (fresh) invalidateSun(true);
       }
       mesh.visible = visible && corners > 0;
     },

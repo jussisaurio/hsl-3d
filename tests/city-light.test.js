@@ -10,6 +10,8 @@ const { crownLayer } = await import("../crown-shade.js");
 
 // The height map is drawn in sixteen plots.
 const houses = 16;
+// Frames that sweep the shadows, two sweeps each: more under a low sun.
+const summer = 4, winter = 5;
 let target = null, clock = 0;
 const drawn = [], scene = new Scene();
 performance.now = () => clock;
@@ -46,7 +48,7 @@ test("the field appears only once every level is solved, a slice a frame", async
   for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); }
   drawn.length = 0;
   assert.equal(lightField.cityFrame.value.w, 0);
-  assert.equal(steps(0, 0), houses + fieldLevels + 1);
+  assert.equal(steps(0, 0), houses + summer + fieldLevels);
   assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
   assert(lightField.cityGlow.value && lightField.cityShade.value);
   assert.equal(drawn[0].object, scene, "the city is drawn from above first");
@@ -58,22 +60,40 @@ test("the field appears only once every level is solved, a slice a frame", async
 test("a moved sun keeps the height map, new houses redraw it", () => {
   drawn.length = 0;
   setSkyTime(Date.parse("2026-12-23T10:30:00Z"));
-  assert.equal(steps(0, 0), fieldLevels + 1);
+  assert.equal(steps(0, 0), winter + fieldLevels);
   assert.deepEqual(drawn.filter(({ object }) => object === scene).map(({ camera }) => camera.layers.mask), [1 << crownLayer], "only the crowns throw new shadows");
   invalidateCity();
   assert.equal(steps(0, 0, true), 0, "a zoom is not interrupted");
-  assert.equal(steps(0, 0), houses + fieldLevels + 1);
+  assert.equal(steps(0, 0), houses + winter + fieldLevels);
 });
 
 test("the field follows the view in steps", () => {
   assert.equal(steps(90, 0), 0);
   const { x } = lightField.cityFrame.value;
-  assert.equal(steps(300, 0), houses + fieldLevels + 1);
-  assert.equal(lightField.cityFrame.value.x - x, 256);
+  assert.equal(steps(140, 0), houses + winter + fieldLevels);
+  assert.equal(lightField.cityFrame.value.x - x, 256, "and stands ahead of it");
+  assert.equal(steps(129, 0), 0, "turning back costs nothing at first");
+});
+
+test("a flight solves the field less than once in 200 metres, and no frame sweeps more than twice", () => {
+  let solved = 0, most = 0;
+  for (let x = 300; x <= 300 + 2000; x += 1) {
+    drawn.length = 0;
+    clock += 16;
+    updateCityLight(renderer, scene, x, 0, 600, false);
+    solved += drawn.some(({ camera }) => camera.layers.mask === 1 << crownLayer);
+    most = Math.max(most, drawn.length);
+    assert(Math.abs(lightField.cityFrame.value.x + fieldSize / 2 - x) < 128 + 40, "the view stays inside");
+  }
+  assert(solved <= 10, solved + " solutions");
+  assert(most <= 4);
+  invalidateCity();
+  clock += 1000;
+  steps(300, 0);
 });
 
 test("the field grows with the height of the view, during the zoom", () => {
-  const size = () => 1 / lightField.cityFrame.value.w, hurried = Math.ceil((houses + fieldLevels + 1) / 3);
+  const size = () => 1 / lightField.cityFrame.value.w, hurried = Math.ceil((houses + winter + fieldLevels) / 3);
   assert.equal(steps(300, 0, true, 950), 0, "some slack before it changes");
   assert.equal(steps(300, 0, true, 1200), hurried);
   assert.equal(size(), fieldSizes[1]);
@@ -129,14 +149,14 @@ test("a night can solve the day that comes next, which then costs nothing", asyn
   assert.equal(steps(300, 500), 0);
   let done = false;
   solveAhead(dayRig()).then(() => { done = true; });
-  assert.equal(steps(300, 500), fieldLevels + 1, "the houses are known");
+  assert.equal(steps(300, 500), summer + fieldLevels, "the houses are known");
   await new Promise(setImmediate);
   assert(done);
   assert.equal(steps(300, 500), 0);
   setFixedLight(true);
   assert.equal(steps(300, 500), 0, "the light that shows is the one solved");
   setSkyTime(Date.parse("2026-12-23T10:30:00Z"));
-  assert.equal(steps(300, 500), fieldLevels + 1, "any other sun is solved as before");
+  assert.equal(steps(300, 500), winter + fieldLevels, "any other sun is solved as before");
   setFixedLight(true);
-  assert.equal(steps(300, 500), fieldLevels + 1);
+  assert.equal(steps(300, 500), summer + fieldLevels);
 });

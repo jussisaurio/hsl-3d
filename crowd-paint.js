@@ -2,7 +2,7 @@ import * as T from "three";
 import { hipHeight, thigh, shin } from "./domain/pedestrian-rig.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { atmosphereGLSL } from "./look.js";
-import { passingLightGLSL } from "./road-light.js";
+import { onGround, passingLightGLSL } from "./road-light.js";
 import { lampGLSL } from "./street-irradiance.js";
 import { sunlightGLSL } from "./sunlight.js";
 import { portraits } from "./portrait.js";
@@ -126,6 +126,7 @@ ${bookshopFrame}
   uniforms: { ...uniforms, chill },
   transparent: true,
   depthWrite: false,
+  ...onGround,
   side: T.DoubleSide,
   vertexShader: `
  uniform float chill,breathClock;

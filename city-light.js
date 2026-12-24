@@ -233,12 +233,25 @@ function openCity(renderer) {
   }
 }
 
+function aimLight() {
+  solved = ahead ? -1 : skyEpoch();
+  early = ahead;
+  const light = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
+  u.ray.value = [...light.ray];
+  u.city.value = made.houses.texture;
+  u.power.value.set(...light.sun).multiplyScalar(light.ray[1] > 0 ? .5 : 0);
+  u.air.value.set(...light.air).multiplyScalar(.34);
+  u.base.value = frame.base;
+}
+// Two sweeps a frame, eleven at once would hold up a slow card. Returns
+// whether the last one is done.
 function sweepShade(renderer) {
   const [x, y, z] = u.ray.value, level = Math.max(1e-3, Math.hypot(x, z)), slope = Math.max(0.02, y) / level;
   const texel = frame.size / fieldSizes[0], steps = Math.min(11, Math.ceil(Math.log2(90 / slope / texel)));
-  let from = made.houses.texture;
+  let from = plot ? u.shade.value : made.houses.texture;
   const [spare, done] = made.shades;
-  for (let k = 0; k < steps; k++) {
+  for (const last = Math.min(steps, plot + 2); plot < last; plot++) {
+    const k = plot;
     const to = steps - 1 - k & 1 ? spare : done, reach = texel * 2 ** k;
     u.shade.value = from;
     u.leap.value.set(x / level * reach / frame.size, z / level * reach / frame.size, reach * slope);
@@ -247,6 +260,9 @@ function sweepShade(renderer) {
     from = to.texture;
   }
   u.shade.value = from;
+  if (plot < steps) return false;
+  plot = 0;
+  return true;
 }
 // Trees shade walls and people through the map that already holds the houses.
 function drawCrowns(renderer, scene) {
@@ -279,6 +295,13 @@ function fieldSizeFor(range) {
   return fieldSizes[i];
 }
 
+// Put the field ahead of a view that travels, so that it lasts nearly twice as
+// far. The quarter that is left keeps a view that turns back from solving anew.
+export function fieldCentre(at, before, snap) {
+  const gone = at - before, lead = Math.abs(gone) < 1.5 * snap ? .75 * gone : 0;
+  return Math.round((at + lead) / snap * 4) * snap / 4;
+}
+
 // Called once a frame before the city is drawn. Every call does one slice of
 // the work, about a millisecond. A new size takes three, to arrive while the
 // camera still moves: a view at rest draws few frames and would show the step.
@@ -296,14 +319,13 @@ function advance(renderer, scene, x, z, range, busy) {
   const previous = renderer.getRenderTarget();
   if (!stage) {
     const across = fieldSizeFor(range), snap = across / 16;
-    const nx = Math.round(x / snap) * snap, nz = Math.round(z / snap) * snap;
     const moved = centerX === undefined || across !== size || Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > snap;
     const settled = performance.now() - since > (frame ? 400 : 0);
     // A zoom is not interrupted, except to change the size: nobody sees that
     // while everything moves.
     if (busy && frame && across === size) return;
     if ((dirty && settled) || moved) {
-      if (moved) { centerX = nx; centerZ = nz; size = across; }
+      if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; }
       dirty = false;
       stage = 1;
     } else if (ahead ? early !== ahead : solved !== skyEpoch()) {
@@ -317,16 +339,8 @@ function advance(renderer, scene, x, z, range, busy) {
     if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = 2; }
   }
   else if (stage === 2) {
-    solved = ahead ? -1 : skyEpoch();
-    early = ahead;
-    const light = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
-    u.ray.value = light.ray;
-    u.city.value = made.houses.texture;
-    u.power.value.set(...light.sun).multiplyScalar(light.ray[1] > 0 ? .5 : 0);
-    u.air.value.set(...light.air).multiplyScalar(.34);
-    u.base.value = frame.base;
-    sweepShade(renderer);
-    stage = 3;
+    if (!plot) aimLight();
+    if (sweepShade(renderer)) stage = 3;
   } else {
     const level = stage - 3, target = made.glow[1];
     u.level.value = level;

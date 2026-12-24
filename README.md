@@ -390,7 +390,7 @@ Simulated cars use the nearby crowd’s positions and walking directions to slow
 
 ## Performance check
 
-The regular map targets 60 FPS during navigation, flyovers and vehicle tracking. After 1.3 seconds without interaction, the aerial map updates at 12 FPS (10 on compact hardware) and the regional view at 8 FPS. Closer views keep 30 FPS or up to 60 FPS near street level. Input restores the active target on the next animation tick. The live feed stays connected.
+The regular map targets 60 FPS during navigation, flyovers and vehicle tracking. After 1.3 seconds without interaction, the scenery of a view from 110 m or more comes from a cache, and only vehicles and people are drawn 60 times a second (30 on compact hardware). Beyond 1,550 m the rate is half of that, and the regional view updates at 8 FPS. Input restores the active target on the next animation tick. The live feed stays connected.
 
 Run `npm run build` and `node tools/power-check.js` with Chrome installed to measure the opening map, idle updates and a pan using the same replay. The second pass reports four CPU cores to Chrome on the same GPU. Frame timings measure renderer work. They cannot measure the laptop's power consumption or fan speed.
 

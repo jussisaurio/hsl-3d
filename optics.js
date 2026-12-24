@@ -6,6 +6,7 @@ import { cut, detailScale } from "./lit-shader.js";
 import { movingLayerReady } from "./presentation/moving-layer.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
+import { hazeGLSL } from "./sky-uniforms.js";
 import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -42,7 +43,12 @@ varying vec2 st;
 uniform sampler2D frame,depths;
 ${sourceUV}
 uniform vec2 rayScale,depthScale;
-uniform vec3 rayOrigin;
+uniform vec3 rayOrigin,sunAt;
+uniform mat4 eyeToWorld;
+uniform vec4 dusk;
+uniform vec2 damp;
+uniform float dayShare;
+${hazeGLSL}
 // The inverse perspective matrix is sparse, even with a shifted
 // principal point. Share its centre ray across all nine depth reads.
 float depthAt(vec2 uv){return textureLod(depths,sourceUV(uv),0.).r;}
@@ -83,7 +89,9 @@ float contact(){
    if(dot(fold,p)<0.)ao+=max(length(fold)-.13,0.)*weight;
    direction=vec2(direction.x-direction.y,direction.x+direction.y)*.7071;
  }
- return min(.7,ao*.36);
+ // The air in front hides shade as it hides the wall that wears it.
+ float haze=hazeShare(-mat3(eyeToWorld)*p,eyeToWorld[3].y,dayShare>.5,dusk.y,sunAt,damp.y);
+ return min(.7,ao*.36)*(1.-haze)*smoothstep(-2300.,-1700.,p.z);
 }
 void main(){
  gl_FragColor=vec4(texture2D(frame,sourceUV(st)).rgb,contact());
@@ -145,6 +153,8 @@ function createPipeline(samples, portrait = false) {
     rayScale: { value: new T.Vector2() },
     rayOrigin: { value: new T.Vector3() },
     depthScale: { value: new T.Vector2() },
+    eyeToWorld: { value: null },
+    sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir,
     glow: { value: null },
     wide: { value: null },
     ...shaftUniforms,
@@ -217,6 +227,7 @@ function createPipeline(samples, portrait = false) {
     uniforms.rayScale.value.set(m[0], m[5]);
     uniforms.rayOrigin.value.set(m[12], m[13], m[14]);
     uniforms.depthScale.value.set(m[11], m[15]);
+    uniforms.eyeToWorld.value = view.matrixWorld;
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
     if (aim) aim(view);
@@ -253,8 +264,8 @@ function prepareUpscale(renderer) {
     .then(render => { temporal = render; }).catch(console.warn);
 }
 // The passes of a moving and of a resting map.
-export function prepareMotion(renderer, scene, camera, quality) {
-  if (!usesPipeline(renderer, quality)) return Promise.resolve();
+export function prepareMotion(renderer, scene, camera) {
+  if (!usesPipeline(renderer)) return Promise.resolve();
   const full = new T.WebGLRenderTarget(1, 1, { samples: renderer.sceneSamples || 4 });
   return Promise.all([reducing && prepareUpscale(renderer), prepareAerial(renderer, scene, camera, full)])
     .finally(() => full.dispose());
@@ -265,14 +276,16 @@ export function renderPortrait(renderer, scene, camera, w, h) {
   portraitPipeline(renderer, scene, camera, 0, false, w, h);
 }
 
-function usesPipeline(renderer, quality) {
-  return quality >= 0.8 && !compactDevice() && renderer.capabilities.maxSamples >= 4;
+// Quality only ever takes pixels away. A slow card that lost these passes had
+// to shade every pixel of a moving view.
+function usesPipeline(renderer) {
+  return !compactDevice() && renderer.capabilities.maxSamples >= 4;
 }
 
 // Match the output colour space of renderCity. Three keys shader programs
 // by the current render target at compile time, including hidden meshes.
-export function cityCompileTarget(renderer, quality) {
-  return renderer.sceneSamples || usesPipeline(renderer, quality) ? new T.WebGLRenderTarget(1, 1) : null;
+export function cityCompileTarget(renderer) {
+  return renderer.sceneSamples || usesPipeline(renderer) ? new T.WebGLRenderTarget(1, 1) : null;
 }
 // Speculative warmups can fall back to first draw. A caller installing a
 // required resource must instead observe rejection and release its staging.
@@ -284,7 +297,7 @@ const inTurn = (object) => ({
   traverseVisible: (visit) => object.traverseVisible?.(visit),
 });
 export function linkCity(renderer, object, camera, quality, scene) {
-  const target = cityCompileTarget(renderer, quality);
+  const target = cityCompileTarget(renderer);
   const previous = renderer.getRenderTarget();
   try {
     if (target) renderer.setRenderTarget(target);
@@ -305,7 +318,7 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = usesPipeline(renderer, quality);
+  const effects = usesPipeline(renderer);
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.

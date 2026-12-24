@@ -62,6 +62,12 @@ export function lockTile(root) {
 }
 
 let cache;
+// The stored copy keeps its alpha, the one on screen uses it up.
+function keepAlpha(material, on) {
+  material.uniforms.raw.value = on;
+  material.blendSrcAlpha = on ? T.OneFactor : T.ZeroFactor;
+  material.blendDstAlpha = on ? T.ZeroFactor : T.OneFactor;
+}
 const cleared = new T.Color();
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
@@ -86,6 +92,7 @@ function createCache() {
         toOld: { value: new T.Matrix4() },
         toNew: { value: new T.Matrix4() },
         fresh: { value: true },
+        raw: { value: false },
       },
       vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `
@@ -95,10 +102,11 @@ function createCache() {
     uniform vec2 inverseSize;
     uniform float border;
     uniform bool cubic;
-    uniform bool fresh;
+    uniform bool fresh,raw;
     // The rim of the map covers part of a pixel. Its alpha tells how much, so
     // take the empty rest out again, or the horizon shows a dashed line.
     vec4 whole(vec4 c){return c.a>0.?vec4(c.rgb/c.a,1.):vec4(0.);}
+    float depthAt(ivec2 p){return texelFetch(depths,p,0).r;}
     vec4 resolveCity(vec2 uv) {
       // Five bilinear samples approximate a separable Catmull-Rom kernel.
       // Normalize the retained weights to preserve constant colours.
@@ -119,8 +127,23 @@ function createCache() {
       ivec2 px=ivec2(at);
       float depth=texelFetch(depths,px,0).r;
       if(fresh){
+        vec4 c=texelFetch(image,px,0);
         gl_FragDepth=depth;
-        gl_FragColor=whole(texelFetch(image,px,0));
+        gl_FragColor=raw?c:vec4(c.rgb,1.);
+        if(raw)return;
+        float r=depthAt(px+ivec2(1,0)),l=depthAt(px-ivec2(1,0)),t=depthAt(px+ivec2(0,1)),b=depthAt(px-ivec2(0,1));
+        if(max(depth,max(max(l,r),max(t,b)))<1.)return;
+        // Against the sky the city covers part of a pixel, and its alpha tells
+        // how much. Cover as many samples, the sky fills the others. Where the
+        // stored depth is the sky's, continue the plane beside it.
+        gl_FragColor=whole(c);
+        gl_FragColor.a=c.a;
+        if(depth==1.&&c.a>0.){
+          ivec2 to=r<l?ivec2(1,0):ivec2(-1,0);
+          float near=min(l,r);
+          if(min(t,b)<near){near=min(t,b);to=b<=t?ivec2(0,-1):ivec2(0,1);}
+          gl_FragDepth=clamp(2.*near-depthAt(px+2*to),near,.9999999);
+        }
         return;
       }
       // Guess the old UV using the previous depth at this pixel, project
@@ -137,6 +160,10 @@ function createCache() {
       gl_FragColor=whole(cubic?resolveCity(uv):textureLod(image,uv,0.));
     }`,
       depthFunc: T.AlwaysDepth,
+      // The alpha picks samples and stays out of the image.
+      alphaToCoverage: true,
+      blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor,
+      blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     }),
   );
   copy.renderOrder = -Infinity;
@@ -279,6 +306,7 @@ export function renderAerial(
         uniforms.image.value = full.texture;
         uniforms.depths.value = full.depthTexture;
         copy.visible = true;
+        keepAlpha(copy.material, true);
         renderer.render(copy, camera);
       }
     } catch (error) {
@@ -287,6 +315,7 @@ export function renderAerial(
     } finally {
       renderer.setRenderTarget(full);
       copy.visible = false;
+      keepAlpha(copy.material, false);
       uniforms.image.value = target.texture;
       uniforms.depths.value = target.depthTexture;
       copy.material.uniformsNeedUpdate = true;

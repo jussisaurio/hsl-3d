@@ -2,7 +2,11 @@
 // the same thresholds with the resolved street focus instead.
 export const aerialRange = 850;
 export const trafficRange = 1550;
-export const idleRate = 12;
+// A view at rest from here on is an overview: idle work may run, and still
+// scenery can keep for longer.
+export const overviewRange = 500;
+// Nearer than this, a resting view on a multisampled screen stays native.
+export const cachedRange = 110;
 const cacheWarmup = 5500;
 
 // Before transit sampling we only have the previous frustum. Input, cuts
@@ -10,7 +14,7 @@ const cacheWarmup = 5500;
 export function streetSampling({
   distance,
   elevation,
-  targetRate,
+  resting,
   regional,
   pending,
   selected,
@@ -19,7 +23,7 @@ export function streetSampling({
 }) {
   const local =
     distance < 2000 && !regional && !pending && !selected && !exploring;
-  const idleLocal = local && targetRate <= idleRate;
+  const idleLocal = local && resting && distance >= overviewRange;
   return {
     distance: local ? distance : 0,
     moving: !idleLocal,
@@ -38,7 +42,7 @@ export function streetSampling({
 export function cityCache({
   now,
   distance,
-  targetRate,
+  resting,
   samples,
   tracking,
   pan,
@@ -47,11 +51,12 @@ export function cityCache({
 }) {
   const aerial = distance > aerialRange;
   const warm = now > cacheWarmup;
-  const parked = warm && aerial && targetRate <= idleRate;
+  const parked = warm && aerial && resting;
   const panning = aerial && !tracking && pan;
-  // Multisampled street draws need a separate depth resolve. Near glass
-  // and walking views always stay native.
-  const streetCache = !samples && distance >= 22 && targetRate >= 30;
+  // Multisampled street draws need a separate depth resolve, which pays once
+  // the view rests above the roofs. Near glass and walking views always stay
+  // native.
+  const streetCache = samples ? resting && distance >= cachedRange : distance >= 22;
   const settling =
     warm &&
     !parked &&
@@ -59,7 +64,7 @@ export function cityCache({
     !tracking &&
     !travelling &&
     !gesturing;
-  return { parked, panning, settling, settleAge: aerial ? 100 : 46 };
+  return { parked, panning, settling, settleAge: distance >= overviewRange ? 100 : 46 };
 }
 
 // These numbers are also the public rideFrame column in local frame captures.
