@@ -1,0 +1,364 @@
+// Puts a version of the app on stage for tools/compare.js and tools/link-check.js:
+// a production build with a handle for the tool, and a page whose clock only the
+// tool moves. The handle exists in these temporary builds, never in `npm run build`.
+import { build } from "vite";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, extname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
+
+const here = resolve(import.meta.dirname, ".."), most = { maxBuffer: 1 << 30 };
+const git = (root, ...args) => execFileSync("git", ["-C", root, ...args], { ...most, stdio: ["ignore", "pipe", "pipe"] });
+const words = (...args) => String(git(...args)).trim();
+
+// What the handle takes from main.js. tests/stage.test.js says when a name is gone.
+export const borrowed = ["renderer", "scene", "camera", "mapView", "nextQuality", "wake", "transit", "x", "z", "dist", "targetDist", "el", "yaw",
+  "roofAt", "surfaceAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock"];
+const handle = (field) => `
+import { labSeek } from "./feed.js";
+${field ? 'import { lightField as labField } from "./light-field.js";' : "const labField = null;"}
+if (window.LAB) Object.assign(window.LAB, {
+  renderer, scene, camera, seek: labSeek, roof: roofAt, ground: typeof surfaceAt === "undefined" ? heightAt : surfaceAt, trees: nearbyObstacles, sky: skyClock,
+  time: () => transit.current.time, vehicles: () => transit.current.vehicles,
+  before() {
+    nextQuality = 1;
+    wake();
+    const view = window.LAB.aim?.();
+    if (!view) return;
+    ({ x, z, yaw } = view);
+    dist = targetDist = view.distance;
+    el = view.elevation;
+  },
+  state: () => [streetPending(x, z), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
+  compile: () => compileCity(renderer, scene, camera, mapView.quality),
+  work() {
+    const { info, domElement: { width, height } } = renderer;
+    info.autoReset = false;
+    info.reset();
+    renderCity(renderer, scene, camera, mapView.quality, 0, 0, 0);
+    info.autoReset = true;
+    return info.render.calls + " draws, " + Math.round(info.render.triangles / 1000) + "k triangles, " + width + "x" + height;
+  },
+  // Forty in a row, then one wait for the card: the only way to time it that
+  // repeats. "draw" is the city image alone with nothing kept from the last one,
+  // "frame" is all the work of a frame while the camera turns.
+  time40(kind) {
+    const { LAB } = window, gl = renderer.getContext(), pixel = new Uint8Array(4), { aim, now } = LAB, view = aim?.();
+    const done = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
+    let turn = 0;
+    if (view) LAB.aim = () => ({ ...view, yaw: view.yaw + 2e-4 * (turn++ % 50) });
+    const one = kind === "draw" ? () => renderCity(renderer, scene, camera, mapView.quality, 0, 0, 0) : () => LAB.tick();
+    for (let i = 0; i < 12; i++) one();
+    done();
+    const start = LAB.real();
+    for (let i = 0; i < 40; i++) one();
+    done();
+    LAB.aim = aim;
+    return (LAB.real() - start) / 40;
+  },
+});
+`;
+const seek = `
+export function labSeek(second, now) {
+  const { from, until, crossing } = replay.window();
+  if (crossing) return;
+  second = Math.min(until - 1, Math.max(from, from - 4 + second));
+  replay.start({ start: from, end: until, from: second, until, period: until - second }, now);
+}
+`;
+// Cars, cyclists and walkers remember where they have been. Keep how they began,
+// so that they can begin again at the same instant in both versions.
+export const memories = {
+  "application/street-traffic.js": ["export function streetTraffic(cars, loadPrediction) {", "globalThis.LAB?.remember(cars);"],
+  "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
+  "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],
+};
+const hooks = (root) => ({
+  name: "stage", enforce: "pre",
+  transform(code, id) {
+    const memory = memories[relative(root, id)];
+    if (memory) return code.replace(memory[0], memory.join("\n  "));
+    if (id === join(root, "feed.js")) return code + seek;
+    if (id === join(root, "main.js")) return code + handle(existsSync(join(root, "light-field.js")));
+  },
+});
+
+// A folder with a checkout, or any name git knows. Edits that are not committed
+// count: the label then ends in a mark made from them.
+export function versionOf(name) {
+  const folder = existsSync(join(name, "main.js"));
+  const root = folder ? resolve(name) : here;
+  const hash = words(root, "rev-parse", "--short=8", folder ? "HEAD" : name + "^{commit}");
+  if (!folder) return { name, root, hash, label: hash, commit: hash };
+  const edits = words(root, "ls-files", "-mo", "--exclude-standard").split("\n").filter((file) => file && !/^(tools|tests|tasks|\.crew)\/|\.md$/.test(file));
+  if (!edits.length) return { name, root, hash, label: hash };
+  const mark = createHash("sha256");
+  for (const file of edits) mark.update(file).update(existsSync(join(root, file)) ? readFileSync(join(root, file)) : "gone");
+  return { name, root, hash, label: hash + "+" + mark.digest("hex").slice(0, 4) };
+}
+
+// Only the code is built. The city itself, 500 MB, is served from public/ of the
+// checkout or straight from git.
+export async function buildVersion(version, folder) {
+  // A new handle needs new builds.
+  const out = join(folder, version.label + "-" + createHash("sha256").update(handle(true) + seek + JSON.stringify(memories)).digest("hex").slice(0, 4));
+  if (existsSync(out)) return out;
+  mkdirSync(folder, { recursive: true });
+  const work = mkdtempSync(join(folder, "work-"));
+  try {
+    let { root } = version;
+    if (version.commit) {
+      root = join(work, "source");
+      mkdirSync(root);
+      const source = git(version.root, "archive", version.commit, "--", ".", ":!public/city", ":!public/ortho");
+      spawnSync("tar", ["-x", "-C", root], { input: source, ...most });
+      symlinkSync(resolve(version.root, "node_modules"), join(root, "node_modules"));
+    }
+    const { default: config } = await import(pathToFileURL(join(root, "vite.config.js")));
+    await build({
+      ...config, root, configFile: false, logLevel: "error",
+      plugins: [hooks(root), ...config.plugins.filter(({ name }) => !["packed-city", "local-journey-planner"].includes(name))],
+      build: { ...config.build, outDir: join(work, "out"), emptyOutDir: true, copyPublicDir: false },
+    });
+    // Somebody else may have built the same version meanwhile.
+    try { renameSync(join(work, "out"), out); } catch (error) { if (!existsSync(join(out, "index.html"))) throw error; }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  return out;
+}
+
+const types = {
+  ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp",
+  ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2",
+};
+const pack = promisify(gzip), packed = /^\/city\/\d+-\d+(?:-\d+\.bin|\.mask)$/;
+export async function serve(version, built) {
+  const kept = new Map();
+  async function load(path) {
+    const file = join(built, path);
+    if (existsSync(file) && extname(file)) return readFileSync(file);
+    if (!extname(path)) return;
+    const own = join(version.root, "public", path);
+    if (!version.commit && !existsSync(own)) return;
+    let bytes;
+    try { bytes = version.commit ? git(version.root, "show", version.commit + ":public" + path) : readFileSync(own); } catch { return; }
+    return packed.test(path) ? pack(bytes) : bytes;
+  }
+  const server = createServer(async (req, res) => {
+    let path = decodeURIComponent(req.url.split("?")[0]);
+    if (path === "/") path = "/index.html";
+    if (path.includes("..")) return res.writeHead(400).end();
+    if (!kept.has(path)) kept.set(path, load(path));
+    const bytes = await kept.get(path);
+    if (!bytes) return res.writeHead(404).end();
+    res.writeHead(200, { "Content-Type": types[extname(path)] ?? "application/octet-stream", "Content-Length": bytes.length, "Cache-Control": "no-store" }).end(bytes);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return { url: `http://127.0.0.1:${server.address().port}/`, close() { server.close(); server.closeAllConnections(); } };
+}
+
+// Runs in the page before the app. Time only moves with the frames, chance
+// repeats itself, and every program that is linked is remembered.
+function prepare({ view, vehicle }) {
+  globalThis.__HSL_REPLAY__ = true;
+  localStorage.setItem("hsl3d-title", "1");
+  const real = performance.now.bind(performance), frame = window.requestAnimationFrame.bind(window);
+  const start = Date.UTC(2026, 11, 14, 10), waiting = new Map(), RealDate = Date;
+  let next = 1, seed = 1;
+  const lab = window.LAB = { now: 0, real, running: true, linked: 0, programs: new Map(), aim: view && (() => view) };
+  const began = [];
+  // Who somebody is gets settled after they are made, so only undo their steps.
+  const steps = "gaze run haste chase glance checked blocked time dt vx vz px pz lastX lastZ lastAx lastAz avoidX avoidZ lean walk shuffle phase".split(" ");
+  lab.remember = (list, walker) => { for (const one of list) began.push([new WeakRef(one), walker ? Object.fromEntries(steps.map((key) => [key, one[key]])) : { ...one }, walker]); };
+  lab.restart = () => {
+    for (const [held, first, walker] of began) {
+      const one = held.deref();
+      if (!one) continue;
+      if (!walker) for (const key of Object.keys(one)) if (!(key in first)) delete one[key];
+      Object.assign(one, first);
+    }
+    // So do clouds and snowflakes, of the wind.
+    lab.scene.traverse(({ material }) => { material?.uniforms?.drift?.value?.set(0, 0); });
+  };
+  // Beside a vehicle, a little ahead of it and low.
+  if (vehicle) lab.aim = () => {
+    const v = lab.vehicles().find(({ id }) => id === vehicle);
+    if (v) lab.seen = { x: v.x, z: v.z, distance: 28, elevation: .16, yaw: -v.angle * Math.PI / 180 + 2.2 };
+    return lab.seen;
+  };
+  performance.now = () => lab.now;
+  window.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(start + lab.now); } static now() { return start + lab.now; } };
+  Math.random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  window.requestAnimationFrame = (call) => { waiting.set(next, call); return next++; };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); };
+  lab.tick = (step = 1000 / 60) => {
+    lab.now += step;
+    const calls = [...waiting.values()];
+    waiting.clear();
+    lab.before?.();
+    for (const call of calls) try { call(lab.now); } catch (error) { reportError(error); }
+  };
+  lab.run = (frames) => new Promise((done) => { lab.running = false; (function beat() { frame(() => { lab.tick(); if (--frames > 0) beat(); else done(); }); })(); });
+  (function pump() { frame(() => { if (lab.running) lab.tick(); pump(); }); })();
+  // From where is the building at x, z not hidden by others or by trees? Looks
+  // from all sides, and prefers low, close and unobstructed.
+  lab.sight = ({ x, z }) => {
+    const base = lab.ground(x, z), top = lab.roof(x, z), high = top > base ? top - base : 0, trees = [];
+    for (let r = 8; r < 200; r += 8) { const ring = lab.trees(x, z, r); for (let i = 0; i < ring.length; i += 3) trees.push([x + ring[i], z + ring[i + 1], ring[i + 2] + 1.5]); }
+    let best, most = -Infinity;
+    for (let k = 0; k < 72; k++) {
+      const yaw = k * Math.PI / 36, dx = Math.sin(yaw), dz = Math.cos(yaw);
+      let wall = 0;
+      while (high && wall < 120 && lab.roof(x + dx * wall, z + dz * wall) > top - high * .5) wall++;
+      for (const elevation of [.12, .2, .3, .45, .65]) for (const away of [1.6, 2.4, 3.4]) {
+        const distance = wall + Math.max(24, high * away), ex = x + dx * distance * Math.cos(elevation), ez = z + dz * distance * Math.cos(elevation), ey = base + distance * Math.sin(elevation);
+        let clear = 0;
+        for (const side of [-8, 0, 8]) for (const share of [.15, .5, .9]) {
+          const tx = x + dx * wall - dz * side, tz = z + dz * wall + dx * side, ty = base + high * share;
+          let open = 1;
+          for (let s = .04; s < 1 && open; s += .015) {
+            const px = tx + (ex - tx) * s, pz = tz + (ez - tz) * s, py = ty + (ey - ty) * s;
+            if (lab.roof(px, pz) > py) open = 0;
+            else if (py < lab.ground(px, pz) + 9 && trees.some(([a, b, r]) => (a - px) ** 2 + (b - pz) ** 2 < r * r)) open = .3;
+          }
+          clear += open;
+        }
+        const score = clear - elevation * 2 - distance / 150;
+        if (score > most) { most = score; best = { x, z, distance, elevation, yaw }; }
+      }
+    }
+    return best;
+  };
+  const gl = WebGL2RenderingContext.prototype, { linkProgram, deleteProgram } = gl;
+  gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
+  gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
+  // Asking waits for the driver, so ask at the end. Gives every kind of mistake
+  // once, with the first line of code that has it and the flags of its shaders.
+  const usual = /HIGH_PRECISION|SHADER_|USE_INSTANCING|HAS_NORMAL|OPAQUE|DOUBLE_SIDED|varying|attribute|texture|gl_/;
+  lab.broken = () => {
+    const found = {};
+    for (const [program, gl] of lab.programs) {
+      if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
+      let what, flags = [];
+      for (const shader of gl.getAttachedShaders(program)) {
+        const text = gl.getShaderSource(shader), error = gl.getShaderInfoLog(shader)?.match(/^ERROR: \d+:(\d+): (.*)/m);
+        flags.push(...[...text.matchAll(/^#define ([A-Z]\w+) *(?:1|true)?$/gm)].map((m) => m[1]).filter((flag) => !usual.test(flag)));
+        if (error) what ??= error[2] + "\n    " + text.split("\n")[error[1] - 1].trim().slice(0, 160);
+      }
+      (found[what ?? gl.getProgramInfoLog(program).trim()] ??= []).push([...new Set(flags)].join(" ") || "no flags");
+    }
+    return found;
+  };
+}
+
+// Nothing leaves the machine, not even from a worker: runs have to repeat, and
+// the public feeds of ships and traffic are not there for tests.
+export const alone = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
+
+export async function openPage(browser, url, { query = "", network, view, vehicle, size = [1440, 900], density = 1 } = {}) {
+  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: density });
+  const page = await context.newPage(), faults = new Set();
+  page.setDefaultTimeout(60000);
+  if (!network) {
+    await page.route((to) => !to.href.startsWith(url) && /^http/.test(to.protocol), (route) => route.abort());
+    await page.routeWebSocket(/.*/, (socket) => socket.close());
+  }
+  page.on("pageerror", (error) => faults.add("Page error: " + error.message));
+  page.on("console", (message) => {
+    const text = message.text();
+    // public/ holds the centre. Other streets come from a public server.
+    if (/Tile unavailable/.test(text) && !network) faults.add("This place needs streets that are not in public/tiles. Add --network");
+    else if (/Shader Error|WebGL: INVALID|GL_INVALID|Tile unavailable/.test(text)) faults.add(text.slice(0, 600));
+  });
+  let open = 0, quiet = Date.now();
+  const count = (by) => () => { open += by; quiet = Date.now(); };
+  page.on("request", count(1));
+  page.on("requestfinished", count(-1));
+  page.on("requestfailed", count(-1));
+  await page.addInitScript(prepare, { view, vehicle });
+  await page.goto(url + "?" + query);
+  await page.waitForFunction(() => window.LAB?.state);
+  await page.addStyleTag({ content: "body *:not(#city){visibility:hidden!important}#city{visibility:visible!important}" });
+  return {
+    page, faults, idle: () => open <= 0 && Date.now() - quiet > 500,
+    // Shaders that do not link, as { mistake: [flags of each program] }.
+    async broken() {
+      const found = await page.evaluate(() => LAB.broken());
+      // Three reports the same at length.
+      if (Object.keys(found).length) for (const fault of faults) if (/Shader Error|program not valid/.test(fault)) faults.delete(fault);
+      return found;
+    },
+    close: () => context.close(),
+  };
+}
+
+// The city stands when nothing is on its way and what it holds stayed the same
+// for two seconds.
+export async function settle({ page, idle }, most = 60000) {
+  const start = Date.now();
+  let since = Date.now(), last;
+  while (Date.now() - start < most) {
+    await page.waitForTimeout(200);
+    const now = await page.evaluate(() => LAB.state());
+    if (now[0] || !idle() || String(now) !== last) since = Date.now();
+    last = String(now);
+    if (Date.now() - since > 2000 && Date.now() - start > 4000) return (Date.now() - start) / 1000;
+  }
+  throw Error("The city did not come to rest: " + last);
+}
+
+// From here on both versions see the same instant: clock, second of the recording,
+// and the number of frames since.
+export async function pin({ page }, second, frames = 90) {
+  await page.evaluate(async ([second, frames]) => {
+    LAB.running = false;
+    LAB.now = 600000;
+    LAB.seek(second, LAB.now);
+    // The first frame takes the jump of the clock, the rest start from there.
+    LAB.tick();
+    LAB.restart();
+    await LAB.run(frames);
+  }, [second, frames]);
+}
+
+// All in Helsinki, by the clock of the day. Dusk is when the lamps and the sky
+// both count, and has shaders of its own.
+export const skies = { day: "2026-06-21T14:00", lowsun: "2027-02-14T12:15", dusk: "2026-12-24T15:35", night: "2026-12-24T22:00" };
+
+export const median = (list) => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+// Half of the range that holds the middle eight of ten readings.
+export const spread = (list) => { const s = [...list].sort((a, b) => a - b), cut = Math.floor(s.length / 10); return (s.at(-1 - cut) - s[cut]) / 2; };
+// `loads` holds [readings of a, readings of b] for every time both were opened.
+// The card changes its speed under both versions alike, so only readings taken
+// one after the other are compared, as a ratio. `noise` is the larger of two
+// doubts: how far the loads disagree, and how well the ratios settle the middle.
+export function verdict(loads) {
+  const ratios = loads.map(([a, b]) => a.map((ms, i) => b[i] / ms - 1)), changes = ratios.map(median), all = ratios.flat();
+  const apart = (Math.max(...changes) - Math.min(...changes)) / 2, [a, b] = [0, 1].map((i) => median(loads.flatMap((l) => l[i])));
+  return { a, b, changes, change: median(changes), noise: Math.max(apart, 2 * spread(all) / Math.sqrt(all.length)) };
+}
+
+// Compares two pictures as RGBA bytes. Finds the square with the most change.
+export function difference(a, b, width, height) {
+  const map = new Uint8ClampedArray(a.length), side = Math.max(1, Math.round(width / 6)), sums = new Map();
+  let changed = 0, most = 0;
+  for (let i = 0, p = 0; i < a.length; i += 4, p++) {
+    const d = [0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k])), top = Math.max(...d);
+    map.set([d[0] * 8, d[1] * 8, d[2] * 8, 255], i);
+    if (!top) continue;
+    changed++;
+    most = Math.max(most, top);
+    const cell = Math.floor((p % width) / side) + "," + Math.floor(Math.floor(p / width) / side);
+    sums.set(cell, (sums.get(cell) ?? 0) + top);
+  }
+  const [x, y] = ([...sums].sort((p, q) => q[1] - p[1])[0]?.[0] ?? "0,0").split(",").map((n) => n * side);
+  return { map, changed, most, share: changed / (width * height), x: Math.min(x, width - side), y: Math.min(y, Math.max(0, height - side)), side };
+}
+
+export const nameOf = ({ name, label, commit }) => commit ? (name.startsWith(commit) ? commit : `${name} ${commit}`) : `${basename(resolve(name))} ${label}`;
