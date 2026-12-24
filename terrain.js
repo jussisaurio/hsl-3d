@@ -90,8 +90,9 @@ export async function loadCentre() {
   }
 }
 
-// Never build a permanent tile against the temporary flat outskirts.
-export function terrainReady(x, z) {
+// Never build a permanent tile against the temporary flat outskirts. Asking
+// starts the download, unless it can still wait.
+export function terrainReady(x, z, later = false) {
   if (coreOnly) {
     if (!finishing && performance.now() >= retryAfter)
       loadCentre().catch(() => {
@@ -100,7 +101,7 @@ export function terrainReady(x, z) {
     return x >= -coreTiles && x < coreTiles && z >= -coreTiles && z < coreTiles;
   }
   if (!partial || (x >= -4 && x < 4 && z >= -4 && z < 4)) return true;
-  if (!expanding && performance.now() >= retryAfter) {
+  if (!later && !expanding && performance.now() >= retryAfter) {
     expanding = decode().catch((error) => {
       expanding = null;
       retryAfter = performance.now() + 5000;

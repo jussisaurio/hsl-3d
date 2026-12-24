@@ -859,7 +859,12 @@ export function build(root, renderer, camera) {
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
   tiles.start(concurrency, {
-    spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
+    spawn() {
+      // The page has started one ahead of this code. See early-tile.js.
+      const ready = globalThis.__hslTile;
+      globalThis.__hslTile = null;
+      return ready ?? new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" });
+    },
     sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
   });
@@ -1032,7 +1037,7 @@ export const tilesReady = (within) => tiles.ready(within);
 export function atCentralStation() {
   return active.has(stationTile);
 }
-let overviewSince;
+let overviewSince, around = false;
 const streetGraceMs = () => compactDevice() ? 4000 : 8000;
 export function suspendStreet(renderer, now) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
@@ -1066,8 +1071,12 @@ export function detail(x, z, quality, dist, camera, renderer) {
     ),
   );
   const footprint = new T.Sphere(new T.Vector3(), 960);
+  // The relief of the whole region is as large as five blocks. It waits until
+  // the blocks around the camera stand.
+  around ||= (active.size > 0 && tiles.ready(1300)) || performance.now() > 20000;
   tiles.plan(streetRequests({
-    x, z, radius, quality, compact, terrainReady,
+    x, z, radius, quality, compact,
+    terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300),
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);

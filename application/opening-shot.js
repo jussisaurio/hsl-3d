@@ -22,7 +22,7 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
   const limit = 7800;
   // Lift off once every shader is there, or a frame could stall on the way.
   const patience = 7000;
-  let opened, left, warm,
+  let opened, left, warm, met,
     progress = 0,
     ended = false,
     playing = page.contains("first");
@@ -53,8 +53,10 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
     sample(now, arrived) {
       const age = now - painted;
       playing &&= page.contains("first");
-      // The wait was the opening. The map comes up at home.
-      if (playing && opened === undefined && age > 8000) {
+      met ??= age;
+      // The code itself came this late. The wait was the opening, and the map
+      // comes up at home. A long frame at the limit is no reason to skip it.
+      if (playing && opened === undefined && met > 8000) {
         page.remove("first");
         playing = false;
       }
