@@ -91,7 +91,7 @@ export function umbrellas(compact, roofAt) {
     );
     if (
       distance > 105 ||
-      p.locked ||
+      (p.locked && !p.watch) ||
       p.seated ||
       p.riding ||
       p.seller ||

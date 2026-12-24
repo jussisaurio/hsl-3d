@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { loadTerrain, heightAt } from "../terrain.js";
 import { props, bringsLoad, streetLife, inPark } from "../domain/street-life.js";
 import { youngFaces } from "../domain/portrait-sheet.js";
+import { coaches } from "../domain/coach.js";
 import { shelterLayout } from "../domain/shelter.js";
 import { insideShelter, streetStop } from "../domain/street-stop.js";
 import { angleCount } from "../domain/pedestrian-rig.js";
@@ -53,7 +54,13 @@ test("waiters stand at the stop, clear of the shelter, and look up the street", 
     // Behind the pole as seen from the road.
     assert(dx * s - dz * c < 0);
     assert(!insideShelter(row, p.px, p.pz, shelterLayout.transfer));
-    assert(p.prop === props.phone || p.prop === props.waiting);
+    assert(p.prop === props.phone || p.prop === props.waiting || p.face && p.prop === props.none);
+  }
+  const talking = actors.filter((p) => p.face);
+  assert(talking.length > 3 && talking.length % 2 === 0, talking.length + " talk");
+  for (const p of talking) {
+    const q = talking.find((o) => o !== p && o.watch.row === p.watch.row), dx = q.px - p.px, dz = q.pz - p.pz;
+    assert(Math.hypot(dx, dz) < 1 && Math.sin(p.dir) * dx + Math.cos(p.dir) * dz > 0.3, "They face each other");
   }
   let left = 0, down = 0;
   for (let t = 10; t < 130; t += 0.1) {
@@ -69,6 +76,40 @@ test("waiters stand at the stop, clear of the shelter, and look up the street", 
   actors.length = 0;
   company.collect(actors, coats, 6200, 5000, 2000, 131, 0, platform);
   assert.equal(actors.length, 0);
+});
+
+test("waiting people gather beside the door, let others out and go back", () => {
+  const rows = Array.from({ length: 30 }, (_, i) => stop(i, { shelter: null }));
+  const layout = coaches.tram, { flank } = layout.entrance;
+  const trams = rows.map((row, i) => ({ id: "t" + i, mode: "tram", line: "4", angle: 90 + (row.angle * 180) / Math.PI,
+    x: row.x + (flank + 1.2) * Math.sin(row.angle), z: row.z - (flank + 1.2) * Math.cos(row.angle), speed: 0, doors: 0, time: 0 }));
+  const company = createCompany(), platform = world({ stops: rows }), actors = [];
+  let home, beside = 0, before = 0, opened = 0, fastest = 0;
+  for (let f = 0; f < 60 * 60; f++) {
+    const t = 100 + f / 60, last = new Map(actors.map((p) => [p, [p.px, p.pz]]));
+    platform.vehicles = t > 103 && t < 135 ? trams : [];
+    for (const v of trams) Object.assign(v, { doors: +(t > 109), time: 0 });
+    actors.length = 0;
+    company.collect(actors, coats, 6200, 5000, 2000, t, 1, platform);
+    home ??= actors.map((p) => [p, p.px, p.pz]);
+    for (const p of actors) {
+      const [x, z] = last.get(p) ?? [p.px, p.pz];
+      fastest = Math.max(fastest, Math.hypot(p.px - x, p.pz - z) * 60);
+      if (!platform.vehicles.length) continue;
+      const v = trams[rows.indexOf(p.watch.row)], a = (v.angle * Math.PI) / 180;
+      const out = (p.px - v.x) * Math.cos(a) + (p.pz - v.z) * Math.sin(a), along = -(p.px - v.x) * Math.sin(a) + (p.pz - v.z) * Math.cos(a);
+      assert(out > flank + 0.35, "Clear of the tram: " + (out - flank));
+      const gap = Math.min(...layout.doors.map((d) => Math.abs(d - along)));
+      if (t > 112 && t < 112.02 && gap > 0.9 && gap < 1.7 && out < flank + 1.3) beside++;
+      if (t > 110 && t < 112.5 && p.boards) before++;
+      if (t > 125 && p.boards) opened++;
+    }
+  }
+  assert(beside > 12, beside + " beside a door");
+  assert.equal(before, 0, "Nobody pushes in while others get off");
+  assert(opened > 0, "Then the first steps in front");
+  assert(fastest < 1.3, "speed " + fastest);
+  for (const [p, x, z] of home) assert(Math.hypot(p.px - x, p.pz - z) < 0.05);
 });
 
 test("a walker runs for a tram, keeps the feet planted and slows down at the stop", () => {

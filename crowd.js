@@ -130,17 +130,23 @@ export function forwardCrowd(){
   closeWalker.visible = frontNear > 0;
   shadows.visible = shadows.count > 0;
 }
+// Riders are drawn with everybody else, but nobody who walks steers by them.
+// The sample belongs to the simulation, so they go into a list of our own.
+const everybody = [];
+function withRiders(actors, riders) {
+  if (!riders?.length) return actors;
+  everybody.length = 0;
+  for (const p of actors) everybody.push(p);
+  for (const p of riders) everybody.push(p);
+  return everybody;
+}
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors},
   {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
-  // Riders are drawn with everybody else, but nobody who walks steers by them.
-  const afoot = actors.length;
-  if (riders) for (const p of riders) actors.push(p);
-  const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);
-  actors.length = afoot;
+  const visible = selectCrowd(withRiders(actors, riders), crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
     umbrellas?.finish();
     return;
@@ -204,6 +210,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
         continue;
       }
     }
+    frame.time = time;
     poseWalker(p, frame);
     position.set(px, base + 0.002, pz);
     // Yaw and uniform scale only. Reuse the same transform for shadows.
@@ -217,7 +224,6 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       footing[1] = p.dx;
       footing[2] = p.dz;
     }
-    frame.time = time;
     const distance = eye.distanceTo(position);
     const close =
       near + middle < closeLimit && withinDetail(distance, wardrobeRange, record.detailed, 7);

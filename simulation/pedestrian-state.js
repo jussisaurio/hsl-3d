@@ -79,6 +79,10 @@ export function pedestrian(p) {
     dir: p.dir ?? -0,
     lean: -0,
     walk: -0,
+    // How far they have settled onto one leg, from 0 to 1.
+    rested: p.seller ? 1 : -0,
+    // Lets a transfer pick up somebody who waits at a door.
+    boards: false,
     shuffle: -0,
     phase: p.phase ?? -0,
   };

@@ -3,11 +3,10 @@ import { attendance } from "./domain/attendance.js";
 import { isCoach } from "./domain/fleet-assets.js";
 import { footprintBlocked } from "./domain/footprints.js";
 import { shelterLayout } from "./domain/shelter.js";
-import { insideShelter } from "./domain/street-stop.js";
 import { signalPlan } from "./domain/signal-plan.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
 import { pedestrian } from "./simulation/pedestrian-state.js";
-import { observeArrival } from "./simulation/bench.js";
+import { wait, waiters } from "./simulation/waiting.js";
 import { benchesNear } from "./simulation/pavement.js";
 import { phase } from "./simulation/signal-cycle.js";
 import { eased, ramp, stride } from "./simulation/walk-cycle.js";
@@ -36,40 +35,6 @@ const stand = (p, x, z) => {
   p.ax = p.px = x;
   p.az = p.pz = z;
 };
-
-// A stop with more lines has more people. Some stops have nobody.
-function waiters(row, coats) {
-  const seed = laneSeed([row.x * 1000, row.z * 1000].map(Math.round));
-  const random = stream(seed);
-  const count = Math.floor(random() * random() * 3 + Math.min(1.1, (row.services?.length ?? 0) * 0.16) * random() * 1.5);
-  const c = Math.cos(row.angle), s = Math.sin(row.angle);
-  const people = [];
-  for (let i = 0, side = random() < 0.5 ? -1 : 1; i < count; i++, side = -side) {
-    const along = side * (0.95 + 0.62 * i + 0.4 * random()), back = 0.12 + 0.75 * random();
-    const x = row.x + along * c - back * s, z = row.z + along * s + back * c;
-    if (insideShelter(row, x, z, shelterLayout.transfer)) continue;
-    const turn = (random() - 0.5) * 0.9;
-    const p = person(random, coats, {
-      attendance: attendance(seed + i),
-      prop: random() < 0.42 ? props.phone : props.waiting,
-      locked: true,
-      dir: Math.PI - row.angle + turn,
-    });
-    stand(p, x, z);
-    p.watch = { row, c, s, turn, lines: row.services ?? [], last: -Infinity, pose: { turn: 0, focus: 0, open: 0 } };
-    people.push(p);
-  }
-  return people;
-}
-// Traffic on the near side comes from the left of someone facing the street.
-function lookOut(p, platform, time) {
-  const { watch } = p, { pose } = watch;
-  observeArrival(watch, p, platform, time);
-  const often = p.prop === props.phone ? 0.86 : 0.35;
-  const glance = smooth((Math.sin(time * (0.31 + 0.1 * p.hair) + p.phase * tau) - often) / 0.12);
-  const idle = -1.02 * glance * (1 - pose.focus);
-  p.gaze = idle + pose.turn * pose.focus + watch.turn * Math.max(glance * (1 - pose.focus), pose.focus);
-}
 
 // Someone already walking towards a stop breaks into a run when a tram or a
 // bus is there or pulling in. One at a time, and not for every departure.
@@ -225,6 +190,7 @@ export function followCrossing(p, time) {
   p.dir = p.dt ? p.dir + Math.max(-2.6 * p.dt, Math.min(2.6 * p.dt, step)) : heading;
   p.shuffle = Math.min(1, Math.abs(turn) * 1.4) * (gait < 0.4 ? 1 : 0);
   p.walk = Math.max(Math.sqrt(gait * Math.min(1, p.speed / 1.3)), 0.26 * p.shuffle);
+  p.rested = p.dt ? p.rested + ((gait || p.shuffle > 0.05 ? 0 : 1) - p.rested) * (1 - Math.exp(-(gait ? 9 : 3) * p.dt)) : 0;
   p.avoidX = p.avoidZ = 0;
   if (!p.dt) {
     p.px = p.ax;
@@ -273,7 +239,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
       listed = [];
       for (const row of rows ?? []) {
         current.add(row.code);
-        if (!stops.has(row.code)) stops.set(row.code, waiters(row, coats));
+        if (!stops.has(row.code)) stops.set(row.code, waiters(row, (random, rest) => person(random, coats, rest)));
         for (const p of stops.get(row.code)) {
           p.watch.row = row;
           listed.push(p);
@@ -283,8 +249,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
     }
     for (const p of listed) {
       if (p.attendance >= level || !near(p, x, z, radius) || !clear(p, platform, time)) continue;
-      lookOut(p, platform, time);
-      p.phase = p.hair;
+      wait(p, platform, time);
       actors.push(p);
     }
     // The lights of Kaivokatu are the only ones with surveyed lamps.
