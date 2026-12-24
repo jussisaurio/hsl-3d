@@ -257,7 +257,7 @@ let twilight, twilightSoon = false;
 const mapQuiet = () => twilightSoon || (!document.hidden && !session.follow && !navigating() &&
   dist >= overviewRange && clockRate.rests(performance.now()));
 const warm = (quiet, variant) => import("./variant-warmup.js")
-  .then(({ warmVariant }) => warmVariant(renderer, scene, camera, mapView.quality, quiet, variant))
+  .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
   .catch(error => console.warn("Shader warmup failed", error));
 // Link the winter materials first, then let the snow settle.
 let winter = 0;
@@ -1474,7 +1474,7 @@ function startMap(restore) {
     holding: () => opening.holding,
     urgent: () => !!session.follow,
     quiet: mapQuiet,
-    passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
+    passes: () => prepareMotion(renderer, scene, camera),
   });
   mapLoop.start(() => {
     // Automation compares pictures and positions, so it gets no camera with a

@@ -252,8 +252,8 @@ function prepareUpscale(renderer) {
     .then(render => { temporal = render; }).catch(console.warn);
 }
 // The passes of a moving and of a resting map.
-export function prepareMotion(renderer, scene, camera, quality) {
-  if (!usesPipeline(renderer, quality)) return Promise.resolve();
+export function prepareMotion(renderer, scene, camera) {
+  if (!usesPipeline(renderer)) return Promise.resolve();
   const full = new T.WebGLRenderTarget(1, 1, { samples: renderer.sceneSamples || 4 });
   return Promise.all([reducing && prepareUpscale(renderer), prepareAerial(renderer, scene, camera, full)])
     .finally(() => full.dispose());
@@ -264,14 +264,16 @@ export function renderPortrait(renderer, scene, camera, w, h) {
   portraitPipeline(renderer, scene, camera, 0, false, w, h);
 }
 
-function usesPipeline(renderer, quality) {
-  return quality >= 0.8 && !compactDevice() && renderer.capabilities.maxSamples >= 4;
+// Quality only ever takes pixels away. A slow card that lost these passes had
+// to shade every pixel of a moving view.
+function usesPipeline(renderer) {
+  return !compactDevice() && renderer.capabilities.maxSamples >= 4;
 }
 
 // Match the output colour space of renderCity. Three keys shader programs
 // by the current render target at compile time, including hidden meshes.
-export function cityCompileTarget(renderer, quality) {
-  return renderer.sceneSamples || usesPipeline(renderer, quality) ? new T.WebGLRenderTarget(1, 1) : null;
+export function cityCompileTarget(renderer) {
+  return renderer.sceneSamples || usesPipeline(renderer) ? new T.WebGLRenderTarget(1, 1) : null;
 }
 // Speculative warmups can fall back to first draw. A caller installing a
 // required resource must instead observe rejection and release its staging.
@@ -283,7 +285,7 @@ const inTurn = (object) => ({
   traverseVisible: (visit) => object.traverseVisible?.(visit),
 });
 export function linkCity(renderer, object, camera, quality, scene) {
-  const target = cityCompileTarget(renderer, quality);
+  const target = cityCompileTarget(renderer);
   const previous = renderer.getRenderTarget();
   try {
     if (target) renderer.setRenderTarget(target);
@@ -304,7 +306,7 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = usesPipeline(renderer, quality);
+  const effects = usesPipeline(renderer);
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.

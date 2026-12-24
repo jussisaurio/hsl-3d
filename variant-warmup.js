@@ -24,7 +24,7 @@ async function driverIdle(renderer, alive, ready = () => true) {
 // building the GPU pipeline, to the first draw. Do that off screen as well.
 // Later calls only prepare materials that arrived since.
 const visited = new Map(), drawn = new WeakSet();
-export async function warmVariant(renderer, scene, camera, quality, quiet, variant) {
+export async function warmVariant(renderer, scene, camera, quiet, variant) {
   const name = JSON.stringify(variant);
   if (!visited.has(name)) visited.set(name, new WeakSet());
   const seen = visited.get(name);
@@ -37,7 +37,7 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
   });
   if (!queue.length) return;
   // Pipelines depend on the attachments. Match the target the city uses.
-  const direct = !cityCompileTarget(renderer, quality);
+  const direct = !cityCompileTarget(renderer);
   const target = direct ? null : new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
   function submit(draw) {
     const previous = renderer.getRenderTarget(), clear = renderer.autoClear;

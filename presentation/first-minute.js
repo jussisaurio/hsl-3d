@@ -44,7 +44,7 @@ export async function firstMinute({
   later = () => false, holding = () => false, urgent = () => false, quiet,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
-  const target = cityCompileTarget(renderer, quality()) &&
+  const target = cityCompileTarget(renderer) &&
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
   // Objects by material and vertex layout. One material can serve several.
   const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
