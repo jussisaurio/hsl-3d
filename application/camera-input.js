@@ -25,6 +25,7 @@ export function createCameraInput({
   gestureWork,
   zoomWork,
   now,
+  motion = () => undefined,
 }) {
   const targets = {
     walk,
@@ -72,9 +73,22 @@ export function createCameraInput({
     else if (session.steering) turn(left, -up);
     else rotateMap(left, -up);
   }
+  // Commands without a hand on the map: they arrive in one smooth motion
+  // once its module is here, and at once before that.
+  function nudge(left, up) {
+    (motion()?.turn ?? turnView)(left, up);
+  }
   function centre() {
-    if (session.chasing) ride.centre();
-    else turnView(-orbit.yaw, 0);
+    if (!session.chasing) return nudge(-orbit.yaw, 0);
+    if (!motion()) return ride.centre();
+    nudge(-ride.yaw, -ride.pitch);
+    glide(1 / ride.value);
+  }
+  function glide(factor, x, y) {
+    const target = zoomTarget(session, targets), moving = motion();
+    if (!moving) return zoom(factor);
+    if (target === targets.map || target === fly) zoomWork(now());
+    moving.zoom(factor, target, x, y);
   }
   function pan(dx, dy) {
     lastPan = now();
@@ -83,15 +97,40 @@ export function createCameraInput({
     const pitch = mapPitch(orbit.elevation, orbit.distance);
     moveGround(dx * scale, (dy / Math.max(0.22, Math.sin(pitch))) * scale);
   }
-  function offset(px, py, distance) {
+  function slide(dx, dz) {
+    const c = Math.cos(orbit.yaw), s = Math.sin(orbit.yaw);
+    moveGround(dx * c - dz * s, dx * s + dz * c);
+  }
+  // The street under the pointer stays under it. A flat view reaches too far
+  // for that, so there and towards the horizon the ground moves less.
+  const flattest = 0.222;
+  function drag(fromX, fromY, toX, toY) {
+    lastPan = now();
+    if ((toX - fromX) ** 2 + (toY - fromY) ** 2 > 16) gestureWork(lastPan);
+    const tilt = Math.max(flattest, mapPitch(orbit.elevation, orbit.distance));
+    const a = offset(fromX, fromY, 0, tilt, flattest), b = offset(toX, toY, 0, tilt, flattest);
+    slide((a[0] - b[0]) * orbit.distance, (a[1] - b[1]) * orbit.distance);
+  }
+  // Move to a distance with the point of an anchor held in place.
+  function scaleTo(distance, anchor) {
+    const target = limit(distance);
+    zoomWork(now());
+    if (anchor && !session.follow && !shipTracked()) {
+      const a = offset(anchor.x, anchor.y, orbit.distance), b = offset(anchor.x, anchor.y, target);
+      orbit.shift(a[0] * orbit.distance - b[0] * target, a[1] * orbit.distance - b[1] * target);
+    }
+    orbit.distance = target;
+  }
+  function offset(px, py, distance, tilt = mapPitch(orbit.elevation, distance), near) {
     return groundOffset(
       px - viewport.left + viewport.shiftX,
       py - viewport.top + viewport.shiftY,
       viewport.width,
       viewport.height,
       orbit.yaw,
-      mapPitch(orbit.elevation, distance),
+      tilt,
       viewport.fov,
+      near,
     );
   }
   function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
@@ -126,9 +165,17 @@ export function createCameraInput({
   return {
     targets,
     turnView,
+    nudge,
     centre,
     zoom,
-    gestures: { pinch, pan, zoom, look, turn, orbit: rotateMap },
+    glide,
+    slide(dx, dz) {
+      lastPan = now();
+      gestureWork(lastPan);
+      slide(dx, dz);
+    },
+    scaleTo,
+    gestures: { pinch, pan, drag, zoom: glide, look, turn, orbit: rotateMap },
     // Multiple contacts can expand and contract within one rendered frame.
     // A small net scale change acts like a pan below the regional tilt.
     panning(time, travelling) {

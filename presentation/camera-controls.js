@@ -14,12 +14,12 @@ export function installCameraControls(find, { input, steer, tilt }) {
       bind("mode-" + mode, () => steer(mode)),
     );
   const back = bind("steer", () => steer("pan"));
-  bind("left", () => input.turnView(Math.PI / 12, 0));
-  bind("right", () => input.turnView(-Math.PI / 12, 0));
+  bind("left", () => input.nudge(Math.PI / 12, 0));
+  bind("right", () => input.nudge(-Math.PI / 12, 0));
   bind("north", input.centre);
   bind("tilt", tilt);
-  bind("plus", () => input.zoom(0.7));
-  bind("minus", () => input.zoom(1.43));
+  bind("plus", () => input.glide(0.7));
+  bind("minus", () => input.glide(1.43));
   return {
     render(mode) {
       for (const [name, button] of modes)

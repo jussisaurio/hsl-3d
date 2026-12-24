@@ -1,8 +1,8 @@
-import { Euler } from "three";
+import { Euler, Vector3 } from "three";
 import { projectLens } from "../application/camera-lens.js";
 import { clearView, landmarkAim, slideEye } from "../domain/camera.js";
 import { walkingProfile } from "../domain/street.js";
-import { mountView, rideAim, rideAimHeight } from "../ride-framing.js";
+import { mountView, rideAim, rideAimHeight, rideBoom } from "../ride-framing.js";
 
 function compose(camera, session, mount, regional, width, height) {
   // Leave the selected subject above the portrait panel without moving
@@ -46,8 +46,10 @@ export function sightline(camera) {
 // Only poses on one continuous camera path may share a collision sweep,
 // easing or an elevated sightline. The output is borrowed for this frame.
 export function cameraRig(camera, { terrain, ground, roof, entrance }) {
-  const head = new Euler(0, 0, 0, "YXZ");
+  const gaze = new Euler(0, 0, 0, "YXZ");
   const frame = {};
+  // Where the eye belongs, without a change of view that is still under way.
+  const eye = new Vector3();
   let previous, aimHeight, freeEye, owner, mode, lastMount;
   function cut() {
     previous = aimHeight = undefined;
@@ -72,10 +74,12 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
     height,
     time,
     elapsed,
+    ahead,
+    motion,
   }) {
     const selection = session.follow ? session.selection : null;
-    if (selection !== owner || mode !== session.view || lastMount !== mount)
-      cut();
+    const changed = selection !== owner || mode !== session.view || lastMount !== mount;
+    if (changed) cut();
     owner = selection;
     mode = session.view;
     lastMount = mount;
@@ -93,10 +97,10 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
       const ex = x + reach * Math.sin(yaw),
         ez = z + reach * Math.cos(yaw);
       if (
-        Math.abs(ex - camera.position.x) + Math.abs(ez - camera.position.z) >
+        Math.abs(ex - eye.x) + Math.abs(ez - eye.z) >
         1e-5
       ) {
-        const safe = slideEye(camera.position, ex, ez, roof, entrance);
+        const safe = slideEye(eye, ex, ez, roof, entrance);
         if (safe) {
           x += safe.x - ex;
           z += safe.z - ez;
@@ -110,15 +114,28 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
     if (cab) yaw = cab.yaw;
     const ride = session.request;
     if (session.walking) {
-      camera.position.set(x, ground(x, z) + walkingProfile.eyeHeight, z);
+      const y = ground(x, z), head = motion?.walk(x, z, y, yaw, elapsed);
+      camera.position.set(x, y + walkingProfile.eyeHeight, z);
       camera.rotation.set(targets.walk.pitch, yaw, 0, "YXZ");
+      if (head) {
+        camera.position.x += head.x;
+        camera.position.y += head.y - y;
+        camera.position.z += head.z;
+        camera.rotation.x += head.pitch;
+        camera.rotation.z = head.roll;
+        if (head.lens !== 1) {
+          camera.fov *= head.lens;
+          camera.updateProjectionMatrix();
+        }
+      }
     } else if (session.view === "fly") {
       camera.position.copy(targets.fly.eye);
       camera.rotation.set(-elevation, yaw, 0, "YXZ");
     } else {
       const follow = session.follow;
       const orbitPitch = cab?.pitch ?? pitch;
-      const orbitRange = cab?.distance ?? distance;
+      const orbitRange = cab?.distance ??
+        distance + (motion && ride?.bearing === "chase" ? motion.trail(vehicle, elapsed) : 0);
       previous = mount?.fixed
         ? { angle: orbitPitch, range: orbitRange, lift: 0 }
         : clearView(
@@ -133,6 +150,9 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
             elapsed,
             (a, b) => (follow ? terrain : ground)(a, b) - surface,
             free,
+            rideBoom(ride, distance),
+            follow ? ahead : undefined,
+            targetDistance,
           );
       const { range, angle } = previous;
       const reach = range * Math.cos(angle);
@@ -164,11 +184,13 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
       }
     }
     if (session.chasing && (targets.ride.yaw || targets.ride.pitch)) {
-      head.setFromQuaternion(camera.quaternion, "YXZ");
-      targets.ride.orient(head);
-      camera.quaternion.setFromEuler(head);
+      gaze.setFromQuaternion(camera.quaternion, "YXZ");
+      targets.ride.orient(gaze);
+      camera.quaternion.setFromEuler(gaze);
     }
     camera.updateMatrixWorld();
+    eye.copy(camera.position);
+    motion?.blend.apply(changed, elapsed, mount?.fixed);
     frame.x = x;
     frame.z = z;
     frame.yaw = yaw;
