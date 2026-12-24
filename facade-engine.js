@@ -240,7 +240,7 @@ void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
  #ifdef SNOW
  // A cushion stands on each ledge and drapes over its lip.
  float pile=.055+.035*sin(w.p.x*3.1+w.seed*40.)*sin(w.p.x*1.3);
- s.snow=max(s.snow,smoothstep(.045,.09,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
+ s.snow=max(s.snow,smoothstep(.07,.10,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
  #endif
  if(on>=1.)return;
  float below=-r.y-d.y;
@@ -313,7 +313,7 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
    // Modelled panels below the sills of the ornamented styles.
    if(sashed&&o.kind==1&&!street&&d.y<slack-r.y&&mod(o.id.x+o.id.y,2.)<.5)mould(s,w,d+vec2(0.,r.y+.36),vec2(r.x*.86,.14),.035,1.);
    // A hood on the main storeys, with a pediment over the first.
-   if(surround==2&&(o.kind==1||o.kind==4)&&o.id.y<1.5){
+   if(surround==2&&(o.kind==1||o.kind==4)&&o.id.y<1.5&&o.head==0){
      float up=d.y-r.y-.26;
      if(up>-.42-.22*drop-slack)mould(s,w,vec2(d.x,up),vec2(r.x+.30,.085),.22,1.);
      if(o.id.y<.5&&up>.08&&up<.62){
@@ -618,7 +618,7 @@ vec3 middleFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambie
  }else if(stuff==5)albedo*=.80;
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
-   albedo=mix(albedo,trim,s.trim*(street?.7:.85));
+   albedo=mix(albedo,trim,s.trim*.94);
    if(box.hem<.5)albedo=mix(albedo,trim,clamp((.20-box.hem)/foot+.5,0.,1.)*min(1.,.30/foot));
  }
  if(box.flank!=0.)albedo=w.paint*.97;
@@ -848,9 +848,11 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      albedo=stuff==1&&!street?w.paint:granitePaint(w);
      vec4 joint=polished?coursed(p,vec2(1.2,.9),0.,foot,w.seed):coursed(p,rough?vec2(.86,.52):vec2(1.24,.46),rough?1.:0.,foot,w.seed*50.);
      if(s.h<.05||street){
+       // Painted trim covers the joints of the stone behind it.
+       joint*=1.-s.trim;
        m.xy+=joint.yz;
        if(rough)m.xy+=fine*vec2(grit,mottled)*.6;
-       albedo*=(.90+.20*joint.w)*(1.-.45*joint.x);
+       albedo*=mix(.90,1.,s.trim)*(1.+.22*joint.w)*(1.-.45*joint.x);
      }
      albedo*=1.+.30*grit*fine+.12*mottled;
    }else if(stuff==2){
@@ -881,7 +883,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec2 v=o.d-vec2(o.h.x*.6,o.h.y+.26);
      albedo*=1.-fine*.62*cover(v.x,.07,w.px.x)*cover(v.y,.07,w.px.y)*(.7+.3*step(.5,fract(v.y/.035)));
    }
-   albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*(street?.7:.85));
+   albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*.94);
    // Mouldings finish the head and foot of a bay window.
    if(hem<.5){
      float line=clamp((.20-hem)/foot+.5,0.,1.);
