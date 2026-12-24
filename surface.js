@@ -1,4 +1,6 @@
-import { vertexStride, stripStride, stripAxis } from "./domain/street-strips.js";
+import { bridgeMark, strip, stripType, vertexStride, stripStride, stripAxis } from "./domain/street-strips.js";
+
+const stripPart = { [strip.railway]: "rail", [strip.terminal]: "rail", [strip.kerb]: "kerb" };
 import { tileSize as span, terrainStep as step } from "./domain/grid.js";
 // The ground, road mesh and moving objects use the same diagonal in each cell.
 // A bilinear lookup here would float above or cut into the rendered triangles.
@@ -74,7 +76,7 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     indices[corners++] = vertex;
   }
   function point(x, z, s, t, kind) {
-    const p = points[used] ??= { x, z, s, t, kind, vertex: -1 };
+    const p = points[used] ??= { x, z, s, t, kind, vertex: -1, y: null };
     used++;
     p.x = x;
     p.z = z;
@@ -82,10 +84,18 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     p.t = t;
     p.kind = kind;
     p.vertex = -1;
+    p.y = null;
     return p;
   }
   function corner(i) {
     return point(road[i], road[i + 2], road[i + 3], road[i + 4], road[i + 5]);
+  }
+  // Undefined where a strip on a bridge hangs over its edge.
+  function level(p) {
+    if (p.y !== null) return p.y;
+    // The axis of the strip beside this point tells on which level the strip lies.
+    const along = (p.x - axis.x) * axis.dx + (p.z - axis.z) * axis.dz;
+    return p.y = surface(p.x, p.z, axis.dx, axis.dz, axis.x + along * axis.dx, axis.z + along * axis.dz, axis.part);
   }
   function emit(p) {
     if (indices && p.vertex >= 0) {
@@ -99,7 +109,7 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
       words = new Uint32Array(output.buffer);
     }
     output[end] = p.x;
-    output[end + 1] = surface(p.x, p.z, axis.dx, axis.dz) + 0.018;
+    output[end + 1] = level(p) + 0.018;
     output[end + 2] = p.z;
     output[end + 3] = p.s;
     output[end + 4] = p.t;
@@ -131,6 +141,7 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
   function split(poly, count, axis, depth) {
     if (axis === 3) {
       for (let j = 2; j < count; j++) {
+        if (level(poly[0]) === undefined || level(poly[j - 1]) === undefined || level(poly[j]) === undefined) continue;
         emit(poly[0]);
         emit(poly[j - 1]);
         emit(poly[j]);
@@ -177,7 +188,14 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
   const poly = [];
   for (let i = 0; i < road.length; i += stripStride) {
     used = 0;
-    if (!stripAxis(road, i, axis)) axis.dx = axis.dz = undefined;
+    // A sliver at a miter keeps the direction of the piece before it.
+    const { dx: lastX, dz: lastZ } = axis;
+    if (!stripAxis(road, i, axis)) {
+      const same = i && road[i + 5] === road[i - 1];
+      axis.dx = same ? lastX : undefined;
+      axis.dz = same ? lastZ : undefined;
+    }
+    axis.part = road[i + 1] === bridgeMark ? "bridge" : stripPart[stripType(road[i + 5])] ?? "street";
     const a = poly[0] = corner(i);
     const b = poly[1] = corner(i + vertexStride);
     const c = poly[2] = corner(i + 2 * vertexStride);

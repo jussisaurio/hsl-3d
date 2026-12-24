@@ -24,7 +24,7 @@ function near(s, x, z, r) {
   return (x - s.x - d * s.dx) ** 2 + (z - s.z - d * s.dz) ** 2 < r * r;
 }
 
-export function catenaryData(raw, grid, heights, curb = [], floor = (x, z) => localHeight(grid, x, z)) {
+export function catenaryData(raw, grid, heights, curb = [], surface = (x, z) => localHeight(grid, x, z)) {
   const lines = segments(raw);
   const tracks = lines.filter((s) => s.kind === strip.tram);
   if (!tracks.length) return new Float32Array();
@@ -53,6 +53,9 @@ export function catenaryData(raw, grid, heights, curb = [], floor = (x, z) => lo
   const inside = (x, z, pad = 0) =>
     x >= pad && z >= pad && x < span - pad && z < span - pad;
   const emit = (a, b, width, kind = 0) => out.push(...a, ...b, width, kind);
+  // Every height belongs to the track in hand, which can run on a bridge or below one.
+  let along;
+  const floor = (x, z) => surface(x, z, along.dx, along.dz);
   const contact = (x, z) => [x, floor(x, z) + contactHeight, z];
   const anchors = [],
     supports = [],
@@ -115,7 +118,7 @@ export function catenaryData(raw, grid, heights, curb = [], floor = (x, z) => lo
   function support(s, d) {
     const x = s.x + s.dx * d,
       z = s.z + s.dz * d;
-    if (!inside(x, z, 4) || roof(x, z)) return;
+    if (!inside(x, z, 4) || roof(x, z) || surface(x, z) > floor(x, z) + 1) return;
     // Avoid repeated spans on double track and directly over turnouts.
     if (supports.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 23 ** 2)) return;
     const streets = roads.get(cell(x, z)) || [];
@@ -176,6 +179,7 @@ export function catenaryData(raw, grid, heights, curb = [], floor = (x, z) => lo
     const id = [point(s.x, s.z), point(s.u, s.v)].sort().join(";");
     if (unique.has(id)) continue;
     unique.add(id);
+    along = s;
     // Clip buffered vector-tile geometry at a common boundary. Sampling the
     // local terrain every few metres preserves clearance over changes of grade.
     let lo = 0,
