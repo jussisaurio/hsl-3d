@@ -55,9 +55,9 @@ const headPaint = `
        pigment=mix(vec3(.06,.05,.045),vec3(.3,.25,.18),step(.7,style));
      }
      float jaw=smoothstep(1.528,1.569,y)*(1.-smoothstep(1.58,1.657,y));
-     p.x*=1.+jaw*((shape-.5)*.12-.075*woman+.03);
+     p.x*=1.+jaw*((shape-.5)*.08-.05*woman+.02);
      if(${is("scalp")}){
-       p.x*=1.+(1.-smoothstep(1.52,1.57,y))*(.05-.2*woman);
+       p.x*=1.+(1.-smoothstep(1.52,1.57,y))*(.06-.12*woman);
        shade=.76+.24*smoothstep(1.51,1.585,y);
        // The skull stays inside every haircut above a soft hairline.
        float line=mix(1.6,bald?1.68:1.72,smoothstep(.01,.07,rest.z));
@@ -189,15 +189,16 @@ const headPaint = `
      vec4 form=fract(gait.z*vec4(83.1,29.7,61.3,17.9)+gait.w*vec4(5.3,37.1,11.7,71.9))-.5;
      float fore=smoothstep(.03,.09,p.z),below=1.665-p.y,neck=smoothstep(1.515,1.57,p.y);
      float full=stout,old=smoothstep(.5,.9,age),x=abs(p.x);
-     p.x*=1.+neck*(.17*form.x+.035*full);
+     p.x*=1.+neck*(.12*form.x+.035*full);
      p.z+=neck*(p.z<0.?.13:.05)*form.y*p.z;
      // The jaw and the chin, then the cheeks above them.
      float low=smoothstep(.02,.085,below)*neck;
-     p.x*=1.+low*((woman>.5?.08:.18)*form.z+.09*full-(kid?.09:0.));
+     p.x*=1.+low*((woman>.5?.07:.13)*form.z+.09*full-(kid?.05:0.));
      p.x*=1.+(.06*full+(kid?.05:0.)-.05*old)*exp(-pow((below-.035)*30.,2.));
      p.y-=neck*max(0.,below)*(.17*form.w+(woman>.5?-.045:.015)+(kid?-.14:0.)+.03*old);
      p.z+=low*fore*(.009*form.y+(woman>.5?-.002:.002));
-     p.y+=max(0.,p.y-1.7)*(.22*form.y*form.x*4.+.12*form.z+(kid?.1:0.));
+     // The eyes lie halfway between the chin and the crown, lower on a child.
+     p.y+=max(0.,p.y-1.69)*(.22*form.y*form.x*4.+.12*form.z-(kid?-.1:.11));
      // The nose stands out of the middle of the face.
      float ridge=exp(-pow(x*62.,2.)-pow((below-.027)*42.,2.))*smoothstep(.1,.118,p.z);
      p.z+=ridge*(.014*(form.z-form.x)+(woman>.5?-.0025:.002)+.004*old-(kid?.008:0.));
@@ -249,7 +250,7 @@ export const lensFade = `
  float lensCoverage(vec3 foot){
    vec3 look=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
    float depth=dot(look,cameraPosition-foot);
-   return smoothstep(.26,.4,min(depth,depth-1.75*look.y)-lensNear);
+   return smoothstep(.2,.3,min(depth,depth-1.75*look.y)-lensNear);
  }`;
 // Finnish spitz, dachshund and golden retriever: size, length of leg, length
 // of body and girth; then fluff, muzzle, pricked ears and a curled tail.
@@ -765,7 +766,7 @@ export const walkerVertex = `
        // One hand speaks for whoever stops to talk. The others go in the
        // pockets, on the move or at least at rest.
        else if(prop==7.&&side*(dice2.z-.4)>0.)hold=vec4(idle,side*.13,1.12+.05*talk,.25);
-       else if(cold>.45&&top<.5&&dice2.w>.16)hold=vec4(dice2.w>.55?1.:idle,side*.15*build.z,.925,.075);
+       else if(cold>.45&&top<.5&&dice2.w>.6)hold=vec4(dice2.w>.8?1.:idle,side*.15*build.z,.925,.075);
        if(hold.x>0.){
          bool pocket=!load&&!riding&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
          if(pocket&&kind==9.)${hide}
@@ -775,7 +776,7 @@ export const walkerVertex = `
          vec3 axis=normalize(hold.yzw-shoulder);
          float span=min(.575,length(hold.yzw-shoulder));
          vec3 wrist=shoulder+axis*span;
-         vec3 pole=vec3(side*(pocket?.7:.3),0.,-1.);
+         vec3 pole=vec3(side*(pocket?.2:.3),0.,-1.);
          vec3 outDir=normalize(pole-axis*dot(axis,pole));
          float along=(span*span+.26*.26-.32*.32)/max(.01,2.*span);
          vec3 elbow=shoulder+along*axis+sqrt(max(.0,.26*.26-along*along))*outDir;

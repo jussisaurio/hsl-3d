@@ -118,3 +118,16 @@ test("the hair grows out of the skin, and costs no more than the cap before it",
   assert(near.index.count / 3 <= 6930, "triangles of a near figure");
   assert(readFileSync("walker-mid.bin").length / 6 <= 2673, "triangles from 25 metres on");
 });
+
+test("a head has the proportions that surveys of adults give", () => {
+  const wide = (y) => 2 * Math.max(...Array.from({ length: 91 }, (_, a) => around(y, (a * Math.PI) / 90)[0]));
+  const skull = Math.max(...[1680, 1690, 1700, 1710, 1720].map(wide));
+  assert(skull > 144 && skull < 158, `skull ${skull}`);
+  assert(wide(1650) / skull > 0.88 && wide(1650) / skull < 0.96, "cheekbones a little narrower than the skull");
+  assert(wide(1585) / skull > 0.64 && wide(1585) / skull < 0.75, "the corners of the jaw much narrower");
+  assert(wide(1530) / skull < 0.68, "a neck of two thirds");
+  // The chin comes to a round point: at its height the front is narrow.
+  assert(around(1567, Math.PI / 4)[2] < around(1567, 0)[2] - 35);
+  // The neck stands back from the chin by a third of the head.
+  assert(around(1570, 0)[2] - around(1535, 0)[2] > 50);
+});
