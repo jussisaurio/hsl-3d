@@ -35,6 +35,7 @@ import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
 import { addDecks, deckHeight } from "./deck-height.js";
+import { bridgePart } from "./domain/monuments.js";
 import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
@@ -43,7 +44,7 @@ import { defaultBuildingHeight } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day, lawn, wet, raised) {
+function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -195,7 +196,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised) {
     }
     ink.stroke();
     paths("building", (p, s, rings) => {
-      if (s.hide_3d) return;
+      if (s.hide_3d || pylon(rings[0])) return;
       const height = s.render_height || defaultBuildingHeight;
       const dx = -0.72 * height,
         dy = -0.54 * height;
@@ -381,7 +382,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     );
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
-    const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised).then(images.keep);
+    const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised,
+      (ring) => bridgePart(column * size, row * size, ring)).then(images.keep);
     const poles = signalVertices(key, (x,z)=>deckAt(x,z,localHeight(grid,x,z)), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);

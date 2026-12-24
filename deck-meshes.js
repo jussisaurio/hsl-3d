@@ -245,7 +245,7 @@ export function deckMeshes(list, ground) {
           railing(rails, posts, a, b);
         }
       }
-      for (const i of [first, last]) if (i >= from && (i < end || i === nodes.length - 1)) abutment(body, nodes[i], deck, safe);
+      for (const i of [first, last]) if (!deck.joined?.includes(i === first ? 0 : 1) && i >= from && (i < end || i === nodes.length - 1)) abutment(body, nodes[i], deck, safe);
       for (const t of deck.piers) if (t >= nodes[from].t && t < nodes[end].t) pier(body, path.at(t), deck, safe);
       ship(body, 9000);
       ship(rails, 700);

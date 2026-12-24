@@ -1,4 +1,5 @@
 import { paintDecks, paintStreets } from "./street-raster.js";
+import { bridgePart } from "./domain/monuments.js";
 import { addDecks, deckHeight } from "./deck-height.js";
 import { tileSize } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
@@ -91,8 +92,8 @@ for (let file of fs.readdirSync("public/tiles")) {
       }
     },
   });
-  paths("building", (p, s) => {
-    if (!s.render_min_height) {
+  paths("building", (p, s, rings) => {
+    if (!s.render_min_height && !bridgePart(column, row, rings[0])) {
       c.save();
       for (let j = 1; j <= 4; j++) {
         c.translate(1.3, 1.1);

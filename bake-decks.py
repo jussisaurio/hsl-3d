@@ -397,6 +397,9 @@ def build():
         deck = {"name": fact["name"], "finish": fact["finish"], "structure": fact["structure"], "depth": depth, "piers": piers,
                 "fill": [len(before), len(after)], "under": under,
                 "line": [round(100 * float(v)) for row in line for v in row]}
+        meets = [k for k, q in enumerate((p[0], p[-1])) if joined(q)]
+        if meets:
+            deck["joined"] = meets
         if "pylon" in fact:
             foot = station(fact["pylon"]["at"])
             deck["pylon"] = {**fact["pylon"], "at": round(foot, 1), "median": median(outline, at, p, u, foot, fact["spans"])}
@@ -411,9 +414,38 @@ def build():
         decks.append(deck)
         print(f"{fact['name']:24} {length:6.0f} m wide {np.median(hi - lo):5.1f} (+{over:.1f}) deck {h[0]:.1f}..{h.max():.1f}..{h[-1]:.1f}"
               f" ground {edge[0]:.1f}/{edge[1]:.1f} fill {len(before)} {len(after)} depth {depth} piers {len(piers)} under {len(under)}/{len(p) - 1}")
+    align(decks)
     target = ROOT / "public/decks.json"
     target.write_text(json.dumps(decks, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(target, target.stat().st_size, "bytes", len(gzip.compress(target.read_bytes())), "gzip")
+
+
+def align(decks):
+    """Where two bridges meet, the edges of one run into those of the other."""
+    ends = [(deck, k) for deck in decks for k in deck.get("joined", ())]
+    def rows(deck, k):
+        n = len(deck["line"]) // 5
+        order = range(n) if k == 0 else range(n - 1, -1, -1)
+        return [5 * i for i in order][:6]
+    def corners(deck, k):
+        line, (a, b) = deck["line"], rows(deck, k)[:2]
+        q, r = np.array(line[a:a + 2], float), np.array(line[b:b + 2], float)
+        u = (r - q if k == 0 else q - r) / np.hypot(*(r - q))
+        n = np.array([-u[1], u[0]])
+        return q, n, [q + n * line[a + 3], q + n * line[a + 4]]
+    found = [(deck, k, *corners(deck, k)) for deck, k in ends]
+    for deck, k, q, n, own in found:
+        near = [c for other, _, o, _, c in found if other is not deck and np.hypot(*(o - q)) < 2500]
+        if not near:
+            continue
+        sides = [float((c - q) @ n) for c in near[0]]
+        lo, hi = min(sides), max(sides)
+        line, a = deck["line"], rows(deck, k)
+        wider = min(0, lo - line[a[0] + 3]), max(0, hi - line[a[0] + 4])
+        for i, at in enumerate(a[:-1]):
+            f = 1 - i / (len(a) - 1)
+            line[at + 3] = round(line[at + 3] + wider[0] * f)
+            line[at + 4] = round(line[at + 4] + wider[1] * f)
 
 
 def rectangle(outline):
