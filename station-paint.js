@@ -191,30 +191,35 @@ export function stationPaint() {
   }
   for (const z of [416.95, 419.82, 422.7]) roundel(246.7, z, -1.616);
   for (const x of [323.6, 326.9]) roundel(x, 307.4, Math.PI - 0.044);
+  // Shapes measured on the same photograph, in metres along the lane and
+  // across it, towards the side that the arrow turns to.
   function arrow(x, z, yaw, branch, straight = true) {
     const a = Math.cos(yaw),
-      b = Math.sin(yaw);
-    const point = (s, t) => [x + a * s - b * t, z + b * s + a * t];
-    function head(x, y, dx, dy) {
-      const v = (u, w) => [
-        ...point(x + dx * u - dy * w, y + dy * u + dx * w),
-        0,
-        1,
-      ];
-      quad(
-        v(0, 0),
-        v(-1.85, 0.49),
-        v(-1.85, -0.49),
-        v(0, 0),
-        stripCode(strip.line),
-      );
+      b = Math.sin(yaw),
+      hand = branch || 1;
+    function shape(...corners) {
+      const [p, q, r, s = p] = corners.map(([along, across]) => {
+        const t = across * hand;
+        return [x + a * along - b * t, z + b * along + a * t, 0, 1];
+      });
+      if (hand > 0) quad(p, q, r, s, stripCode(strip.line));
+      else quad(s, r, q, p, stripCode(strip.line));
     }
-    line(...point(-2.5, 0), ...point(straight ? 1 : 0.32, 0), 0.23);
-    if (straight) head(2.5, 0, 1, 0);
-    if (branch) {
-      line(...point(-0.52, 0), ...point(0.33, branch * 0.69), 0.23);
-      head(0.45, branch * 0.99, 0.8, branch * 0.6);
+    const bar = (from, to, near, far) => shape([from, near], [to, near], [to, far], [from, far]);
+    if (!branch) {
+      bar(-2.5, 0.7, -0.115, 0.115);
+      return shape([0.65, -0.49], [2.5, 0], [0.65, 0.49]);
     }
+    // The stem, a broad slanted body and a flat head pointing sideways.
+    const [end, tail, foot, left, peak] = straight
+      ? [0.75, -2.25, [-1.85, -0.85, -0.12, -1.2], [-1.93, 0.6], -0.65]
+      : [0.2, -2.75, [-0.28, 0.75, 1.42, 0.42], [-0.25, 2.3], 1];
+    const stem = straight ? -0.35 : -0.54, neck = straight ? 0.44 : 0.24;
+    bar(tail, end, stem, stem + 0.2);
+    shape([foot[0], stem], [foot[1], stem], [foot[2], neck], [foot[3], neck]);
+    bar(...left, neck - 0.02, neck + 0.18);
+    shape([left[0], neck + 0.18], [left[1], neck + 0.18], [peak, neck + 0.47]);
+    if (straight) shape([0.72, -0.72], [2.65, -0.36], [2.65, -0.12], [0.72, 0.24]);
   }
   arrow(238.4, 417.25, Math.PI - 0.048, 0);
   arrow(238.4, 420.09, Math.PI - 0.048, 0);
@@ -222,8 +227,8 @@ export function stationPaint() {
   arrow(295, 432.05, -0.16, -1);
   arrow(295.6, 436.3, -0.17, 1);
   arrow(55.8, 429.7, Math.PI - 0.24, 0);
-  arrow(55.1, 426.5, Math.PI - 0.12, 1, false);
-  arrow(69.7, 425.4, Math.PI - 0.055, 1, false);
+  arrow(55.17, 426.27, Math.PI - 0.12, 1, false);
+  arrow(69.66, 425.13, Math.PI - 0.055, 1, false);
   return new Float32Array(out);
 }
 
