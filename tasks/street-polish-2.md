@@ -1,5 +1,5 @@
 # Junctions, snow, shore and crowd hold up to a second look
-status: active
+status: review
 priority: high
 area: street
 branch: r7/polish2
@@ -29,7 +29,7 @@ Item 2 (snow):
 - Road snow was round noise. Now two wheel tracks a lane, strands along the street, a lit rim at each track and slush at the kerb. Junction asphalt follows the same rule.
 - At night lamp light counted twice, from the ground below and from the lamp field. The stronger of the two counts now, and slopes show more. Checked from the bus with `?ride=bus&view=passenger&snow`.
 
-Item 4: `crowd-hours.js` follows the hour that is shown. The fixed day or night keeps the present hour while the real sun agrees, else it stands for 13 or 19 o'clock, as the lit rooms do. The sound of the crowd follows too.
+Item 4: `crowd-hours.js` follows the hour that is shown. The fixed day or night keeps the present hour while the real sun agrees, else it stands for 13 or 19 o'clock, as the lit rooms do. The sound of the crowd follows too. Counted in the page at the station with Day chosen at 21:46: 34 people before, 64 after. The picture tool sets its own clock to noon, so its ordinary pictures cannot show this.
 
 Item 5: terraces stand outside from May to October and never in snow (`standsOut()`).
 
@@ -37,4 +37,6 @@ What failed or stays open:
 - The first sweep looked at whole areas and cost 50 ms a tile. It now stops at the first pixel too many.
 - 35 junctions still have a loose bit, mostly where the map itself has a tiny traffic island or a gap.
 - Walkers still step around the place of a terrace in winter, because the solid footprints are published once.
-- Twice, before and after the change, a picture on the loaded machine came out without any street strips. See the last line for the repeat.
+- Twice, once on the old build and once on the new, a picture on the loaded machine came out without any street strips. Three repeats of the second view had them. The cause is not known.
+- Frame time in snow is not measured. The road snow reads two more noise values near the eye.
+- Only the central 25 tiles were counted for splinters.
