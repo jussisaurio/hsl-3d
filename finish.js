@@ -62,7 +62,9 @@ vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
  c+=clamp((c-near.rgb)*.18,-.03,.03);
  c*=1.-near.a*mix(vec3(.65,.66,.69),vec3(.92,.88,.80),dayShare);
  vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
- c+=(spill+sunTint*far.a+haze)*max(1.-c,0.);
+ // Lift what is bright as a whole. Channel by channel an orange evening sky
+ // would turn lemon before it turns white.
+ c+=(spill+sunTint*far.a+haze)*max(mix(vec3(1.-max(c.r,max(c.g,c.b))),1.-c,.3),0.);
  c=clamp(c,0.,1.);
  c=mix(c,c*c*(3.-2.*c),mix(.16,.26,dayShare));
  float light=dot(c,vec3(.3,.59,.11));
