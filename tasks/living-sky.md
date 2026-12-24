@@ -1,5 +1,5 @@
 # Clouds with volume that light and shade the city
-status: review
+status: done
 priority: high
 area: sky
 branch: r6/clouds
