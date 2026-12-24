@@ -119,7 +119,7 @@ test("the hair grows out of the skin, and costs no more than the cap before it",
   assert(readFileSync("walker-mid.bin").length / 6 <= 2673, "triangles from 25 metres on");
 });
 
-test("a head has the proportions that surveys of adults give", () => {
+test("a head has the proportions of an adult", () => {
   const wide = (y) => 2 * Math.max(...Array.from({ length: 91 }, (_, a) => around(y, (a * Math.PI) / 90)[0]));
   const skull = Math.max(...[1680, 1690, 1700, 1710, 1720].map(wide));
   assert(skull > 144 && skull < 158, `skull ${skull}`);

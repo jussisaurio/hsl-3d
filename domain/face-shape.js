@@ -4,8 +4,8 @@
 
 // Height, half-width, back, depth of the widest point, front and how square
 // the front is: above one it runs to a point like a chin, below it is flat.
-// The sizes are means of published surveys of adults, in between those of men
-// and women: 152 wide above the ears, 140 over the cheekbones, 106 at the
+// The sizes are close to the usual means of adults, in between those of men and
+// women: 152 wide above the ears, 140 over the cheekbones, 108 at the
 // corners of the jaw, 230 from the chin to the crown.
 const sections = [
   [1450, 50, -57, -4, 48, 1],
