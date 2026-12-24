@@ -2,6 +2,8 @@ import { carriageFinish as railFinish, chartFinishes, rackSlots } from "./domain
 import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { vehicleProfiles } from "./domain/fleet-assets.js";
 import { headFinish } from "./domain/head-parts.js";
+import { train } from "./domain/train.js";
+import { riderDeclare, riderDefines, riderDye, riderMotion, riderShine, riderSurface, riderVaryings, seatUniforms } from "./rider-finish.js";
 import { coaches } from "./domain/coach.js";
 import { signShader } from "./presentation/vehicle-signs.js";
 import { cabDisplay } from "./cab-display.js";
@@ -69,6 +71,7 @@ function saloonDefines(layout) {
 const varyings = `
  varying vec3 cabinX,cabinZ;
  uniform vec2 sway;
+ ${riderVaryings}
  #ifdef CABIN
  varying vec3 room;
  varying vec4 lampRay;
@@ -91,6 +94,7 @@ const varyings = `
  }
  #endif`;
 const motion = `
+ ${riderMotion}
  #ifdef CABIN
  if(coat.a==${coachFinish.strap}.){
    // UV.y is the drop below the rail in metres. Neighbours swing apart.
@@ -240,15 +244,18 @@ const saloon = `
  // Woven moquette: short coloured dashes at four angles over a ribbed
  // pile. Both layers fade before they get finer than the pixel grid.
  vec3 moquette(vec2 q,vec3 base){
-   vec2 g=q*52.;
+   vec2 g=q*61.;
    float aa=length(fwidth(g));
+   // Broad soft blocks a hand wide, which also carry the pattern far away.
+   vec2 block=sin(q*vec2(41.,37.)+1.3*sin(q.yx*19.));
+   base*=1.+.2*smoothstep(-.25,.25,block.x*block.y)-.1;
    if(aa<1.5){
      vec2 id=floor(g),f=fract(g)-.5;
      vec3 h=hash3(id);
      float a=floor(h.x*4.)*.7854,c=cos(a),s=sin(a);
      vec2 d=abs(vec2(c*f.x+s*f.y,c*f.y-s*f.x)-vec2(0.,.12*(h.z-.5)));
      float dash=(1.-smoothstep(.075-.4*aa,.085+.5*aa,d.y))*(1.-smoothstep(.29-.4*aa,.3+.5*aa,d.x));
-     base=mix(base,h.y<.42?threadA:h.y<.6?threadB:base*2.4,dash*step(.42,h.z)*.8*(1.-smoothstep(.6,1.5,aa)));
+     base=mix(base,h.y<.42?threadA:h.y<.6?threadB:base*2.4,dash*step(.5,h.z)*(.35+.45*h.x)*(1.-smoothstep(.6,1.5,aa)));
      vec2 yarn=q*vec2(930.,1150.);
      float fine=1.-smoothstep(.7,2.4,length(fwidth(yarn)));
      base*=1.+fine*(.2*sin(yarn.x)*sin(yarn.y)+.1*sin(yarn.x*.31+7.*h.y));
@@ -257,6 +264,7 @@ const saloon = `
  }`;
 
 const cabinLight = `
+   ${riderSurface}
    // The driver's camera sits inside their own jacket. From there only the
    // forearms are in view, cut straight at the elbow.
    if((finish==${vehicleFinish.matte}.||finish==${coachFinish.sleeve}.)&&length(V)<.75
@@ -306,6 +314,7 @@ const cabinLight = `
    }`;
 
 const cabinFinish = `
+   ${riderShine}
    if(finish==${coachFinish.diffuser}.){
      // A prismatic cover, brightest along the tube behind it.
      float tube=1.-smoothstep(.1,.52,abs(mapUV.x-.5));
@@ -342,6 +351,14 @@ const cabinFinish = `
      c+=albedo*near*(daylight?vec3(.16,.145,.12):vec3(.5,.41,.29));
      c*=1.-.55*max(gap,edge)-.6*vent;
    }else if(${is("floor")}){
+     // Years of boots: paler tracks along the aisle, scuffs and winter grit.
+     float worn_=sin(local.x*5.3+1.9*sin(local.z*2.1))*sin(local.z*3.1+2.3*sin(local.x*3.7));
+     float walked=1.-smoothstep(.12,.34,abs(local.x));
+     c*=.93+.09*worn_+.06*walked;
+     vec2 smear=vec2(local.x*7.+3.*sin(local.z*.9),local.z*2.3);
+     vec3 mark=hash3(floor(smear));
+     vec2 at=fract(smear)-.5;
+     c*=1.-.3*step(.72,mark.x)*(1.-smoothstep(.01,.03+fwidth(smear.x),abs(at.x+.25*(mark.y-.5)-.35*at.y*(mark.z-.5))))*(1.-smoothstep(.1,.42,abs(at.y)));
      // Speckled safety vinyl, polished along the aisle and wet by the doors.
      vec2 g=local.xz*105.;
      float aa=length(fwidth(g));
@@ -426,7 +443,7 @@ const cabinFinish = `
        c+=fill*.34*dash*(1.-smoothstep(.012,.02+fwidth(mapUV.y),abs(mapUV.y-.5)));
      }
    }else if(${is("pad", "upholstery")}){
-     vec2 q=vec2(local.x,abs(cn.y)>.62?local.z:local.y);
+     vec2 q=abs(cn.x)>.72?local.zy:vec2(local.x,abs(cn.y)>.62?local.z:local.y);
      vec3 cloth=moquette(q,albedo);
      // Velvet scatters towards grazing angles and loses the head-on sheen.
      float rim=1.-abs(dot(v,n));
@@ -441,7 +458,7 @@ const cabinFinish = `
        c=mix(c,fill*albedo*.55+.05*stripShine(local,rl,6.),pipe*.85);
        c*=1.-.55*seam*min(1.,.003/aa);
      }
-   }else if(${is("moulding")}){
+   }else if(${is("moulding", "seatback")}){
      float px=length(fwidth(local));
      // Rolled edges and grain are a millimetre or two. Skip each beyond the
      // distance where a pixel covers it.
@@ -465,11 +482,22 @@ const cabinFinish = `
        vec2 g=floor((abs(cn.y)>.6?local.xz:abs(cn.x)>.6?local.zy:local.xy)*720.);
        c*=1.+(1.-smoothstep(.35,1.,px*720.))*.13*(fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453)-.5);
      }
+     if(finish==${coachFinish.seatback}.&&abs(cn.x)<.6){
+       // A recessed panel in the shell, a kick plate and the scuffs of knees.
+       vec2 q=vec2(abs(mapUV.x-.5)*.422,mapUV.y*.715);
+       vec2 in_=vec2(.165,.27)-abs(vec2(q.x,q.y-.37));
+       float d=min(in_.x,in_.y),aa=max(.0012,fwidth(d));
+       c*=1.-.34*(1.-smoothstep(.0015,.0015+aa,abs(d)))-.05*smoothstep(0.,aa,d);
+       float rub=sin(local.x*47.+3.*sin(local.y*31.))*sin(local.y*23.+2.*sin(local.x*61.));
+       c*=1.-.1*smoothstep(.2,.9,rub)*smoothstep(.5,.2,q.y);
+       c*=1.-.3*smoothstep(.09,.085,q.y);
+     }
      // The largest surface of all, so it mirrors the lamps without tracing panes.
      c+=(.02+.2*fres)*((daylight?.4*skyLight:vec3(.12))+(daylight?.5:1.25)*vec3(1.,.87,.66)*stripShine(local,rl,9.));
    }`;
 
 const carriageLight = `
+   ${riderSurface}
    vec3 p=local;
    float x=abs(p.x);
    float ceiling=1.-smoothstep(.0,1.63,x);
@@ -538,12 +566,12 @@ const carriageLight = `
    if(finish==${railFinish.headrest}.){
      // Dyed leather. Grain, a double row of stitches and a soft lamp sheen.
      float centre=abs(fract((p.x+(p.x<.18?.29:-.755))/.47+.5)-.5)*.47;
-     vec2 g=vec2(p.x+.3*p.z,h)*520.;
+     vec2 g=(abs(cn.y)>.6?p.xz:abs(cn.x)>.6?p.zy:p.xy)*610.;
      float grain=sin(g.x+1.7*sin(g.y*.7))*sin(g.y+1.3*sin(g.x*.6))*(1.-smoothstep(.8,2.6,length(fwidth(g))));
      surface*=1.+.16*grain;
      float px=fwidth(centre);
      float row=1.-smoothstep(.0009,.0011+px,abs(centre-.138));
-     surface=mix(surface,vec3(.55,.36,.33),row*step(.35,fract(h*130.))*min(1.,.0018/max(px,.0002)));
+     surface=mix(surface,vec3(.55,.36,.33),row*step(.6,abs(cn.z))*step(.35,fract(h*130.))*min(1.,.0018/max(px,.0002)));
      coat_=vec3(1.,.85,.66)*(.1*pow(lampLine,9.)+.2*pow(lampLine,60.))*(1.+.5*grain)+pane*.1*opening(p,rl,.15)*(.3+fres);
      coat_+=vec3(.039,.022,.018)*(1.-smoothstep(.0,.053,abs(h-2.059)));
    }
@@ -602,6 +630,7 @@ const carriageLight = `
    c=surface*lit*shadow+coat_;`;
 
 const carriageFinish = `
+   ${riderShine}
    if(finish==${railFinish.lamp}.){
      float grid=cos(426.*p.z)*cos(386.*p.x)*(1.-smoothstep(.003,.013,length(fwidth(p.xz))));
      c=vec3(1.58,1.19,.74)*(1.+.086*grid-.27*smoothstep(.051,.084,x));
@@ -814,10 +843,11 @@ const slots = {
   INTERIOR_VARYINGS: varyings,
   INTERIOR_MOTION: motion,
   INTERIOR_AXES: axes,
-  CABIN_DECLARE: shared + saloon,
+  INTERIOR_DYE: riderDye,
+  CABIN_DECLARE: shared + saloon + riderDeclare,
   CABIN_LIGHT: cabinLight,
   CABIN_FINISH: cabinFinish,
-  CARRIAGE_DECLARE: shared,
+  CARRIAGE_DECLARE: shared + riderDeclare,
   CARRIAGE_LIGHT: carriageLight,
   CARRIAGE_FINISH: carriageFinish,
   WINDOW_DECLARE: windowDeclare,
@@ -831,13 +861,15 @@ export function furnish(mode, body, glass, layout) {
   const rail = vehicleProfiles[mode].family === "rail";
   const lighting = rail ? carriageLighting(layout) : cabLighting(mode);
   const { roadFilm } = roadUniforms;
+  const riders = rail ? seatUniforms(train.seats, 5) : seatUniforms(coaches[mode].seats, 4);
   for (const material of [body, glass]) {
     for (const key of ["vertexShader", "fragmentShader"])
       material[key] = material[key].replace(slot, (_, name) => slots[name]);
-    Object.assign(material.defines, { FURNISHED: 1 }, !rail && saloonDefines(coaches[mode]));
+    Object.assign(material.defines, { FURNISHED: 1 }, !rail && saloonDefines(coaches[mode]),
+      material === body && { ...riders.defines, ...riderDefines(rail) });
     material.uniforms = {
       ...material.uniforms, roadFilm, frost: snowCover, halt: dashboard.uniforms.halt, sway: sway.uniform,
-      ...(material === body && { ...lighting.uniforms, ...dashboard.uniforms }),
+      ...(material === body && { ...riders.uniforms, ...lighting.uniforms, ...dashboard.uniforms }),
     };
   }
   return lighting.load;

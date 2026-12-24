@@ -1,0 +1,55 @@
+// The surface of the bridges, which the bare-earth terrain does not hold.
+// bake-decks.py measures them, the tile worker brings them along.
+// Each node of a line is x, z, height, and the signed distance to both edges, in centimetres.
+const cell = 64, cells = new Map(), stride = 5;
+export const decks = [];
+const key = (a, b) => a * 4096 + b;
+
+// Returns the lookup, for a page that loads this file on demand.
+export function addDecks(list) {
+  if (decks.length || !list) return deckHeight;
+  for (const { line, fill, under, ...deck } of list) {
+    const count = line.length / stride, first = fill[0], last = count - 1 - fill[1];
+    const nodes = Float64Array.from(line, (v) => v / 100), below = new Set(under);
+    const entry = { ...deck, nodes, count, first, last };
+    decks.push(entry);
+    for (let i = 1; i < count; i++) {
+      const a = (i - 1) * stride, b = i * stride;
+      const x = nodes[a], z = nodes[a + 1], dx = nodes[b] - x, dz = nodes[b + 1] - z, d = Math.hypot(dx, dz);
+      // On a ramp the ground rises to the road, so its sides slope down instead of ending.
+      const ramp = i <= first || i > last;
+      const s = { entry, nodes, a, x, z, d, ux: dx / d, uz: dz / d, ramp, under: below.has(i - 1 - first) };
+      const pad = 12 + Math.max(nodes[a + 4], nodes[b + 4], -nodes[a + 3], -nodes[b + 3]);
+      for (let p = Math.floor((Math.min(x, nodes[b]) - pad) / cell); p <= (Math.max(x, nodes[b]) + pad) / cell; p++)
+        for (let q = Math.floor((Math.min(z, nodes[b + 1]) - pad) / cell); q <= (Math.max(z, nodes[b + 1]) + pad) / cell; q++) {
+          const k = key(p, q);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(s);
+        }
+    }
+  }
+  return deckHeight;
+}
+
+const slope = 6;
+// The surface at a point, never below `ground`. Where something passes under a
+// deck, a direction tells the two apart: only what runs along the deck is on it.
+// `reach` allows for a position that drifts past the edge.
+export function deckHeight(x, z, ground, dx, dz, reach = 1) {
+  const near = cells.get(key(Math.floor(x / cell), Math.floor(z / cell)));
+  if (!near) return ground;
+  let height = ground;
+  for (const s of near) {
+    const u = x - s.x, v = z - s.z, t = u * s.ux + v * s.uz;
+    if (t < -0.4 || t > s.d + 0.4) continue;
+    if (s.under && Math.abs(dx * s.ux + dz * s.uz) < 0.8) continue;
+    const { nodes, a } = s, f = Math.min(1, Math.max(0, t / s.d)), side = v * s.ux - u * s.uz;
+    const over = Math.max(nodes[a + 3] + (nodes[a + 8] - nodes[a + 3]) * f - side,
+      side - nodes[a + 4] - (nodes[a + 9] - nodes[a + 4]) * f);
+    if (over > (s.ramp ? slope : reach)) continue;
+    let y = nodes[a + 2] + (nodes[a + 7] - nodes[a + 2]) * f;
+    if (s.ramp && over > 0) y = ground + (y - ground) * (1 - over / slope);
+    if (y > height) height = y;
+  }
+  return height;
+}

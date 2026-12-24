@@ -8,7 +8,7 @@ import { atmosphereGLSL } from "./look.js";
 import { passingLightGLSL, roadUniforms } from "./road-light.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { heightAt } from "./terrain.js";
+import { roadAlong } from "./terrain.js";
 
 const paints = [[0.05, 0.055, 0.06], [0.13, 0.19, 0.27], [0.34, 0.07, 0.06], [0.72, 0.73, 0.72], [0.1, 0.26, 0.2], [0.42, 0.34, 0.17], [0.3, 0.31, 0.33]];
 // Two invented operators share the kerb.
@@ -158,7 +158,8 @@ class Batch {
 
 // Heading and slope in world space, columns first.
 export function cycleMatrix(out, x, z, dx, dz) {
-  const front = heightAt(x + dx * 0.53, z + dz * 0.53), rear = heightAt(x - dx * 0.53, z - dz * 0.53);
+  const level = roadAlong(dx, dz);
+  const front = level(x + dx * 0.53, z + dz * 0.53), rear = level(x - dx * 0.53, z - dz * 0.53);
   const rise = (front - rear) / 1.06, n = 1 / Math.sqrt(1 + rise * rise);
   out[0] = dz; out[1] = 0; out[2] = -dx; out[3] = 0;
   out[4] = -dx * rise * n; out[5] = n; out[6] = -dz * rise * n; out[7] = 0;

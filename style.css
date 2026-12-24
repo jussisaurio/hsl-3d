@@ -294,6 +294,12 @@ body.regional #lighting {
 #top #lighting svg {
   color: var(--accent);
 }
+#lighting[aria-busy="true"] {
+  animation: turning 0.9s ease-in-out infinite alternate;
+}
+@keyframes turning {
+  to { opacity: 0.45; }
+}
 body.day #top #lighting svg {
   color: #b9cdf0;
 }

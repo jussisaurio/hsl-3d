@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMapFocus } from "../application/map-focus.js";
-import { flyover } from "../simulation/flyover.js";
+import * as path from "../simulation/flyover.js";
+const { flyover } = path;
 
 function fixture() {
   const events = [];
-  const focus = createMapFocus((mode) => events.push(mode));
+  const focus = createMapFocus((mode) => events.push(mode), path);
   function ship(x) {
     const track = { x, z: 12, speed: 5 };
     let close,

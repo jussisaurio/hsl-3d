@@ -71,9 +71,9 @@ function requestMiddle() {
     })
     .catch(() => {}); // Full detail is already resident.
 }
-// A square on the ground, and a second one above it for the breath.
+// A square on the ground, sized by the shader, and a second one above it for the breath.
 function shadowAndBreath() {
-  const g = new T.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2).translate(-0.52, 0.012, -0.42);
+  const g = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).translate(0, 0.012, 0);
   const { array } = g.attributes.position, ids = [...g.index.array];
   g.setAttribute("position", new T.BufferAttribute(Float32Array.of(...array, -1, 2, -1, 1, 2, -1, -1, 2, 1, 1, 2, 1), 3));
   g.setIndex([...ids, 4, 5, 6, 6, 5, 7]);

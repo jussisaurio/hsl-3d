@@ -1,15 +1,16 @@
 import { doorTrim } from "./train-door.js";
 import { carriageFinish as material } from "./domain/carriage-materials.js";
-import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { trainCushion } from "./train-cushion.js";
-import { rider } from "./passengers.js";
+import { commuter, neighbours } from "./passengers.js";
 import { trainCab } from "./train-cab.js";
 import { backpack, newspaper } from "./cabin-clutter.js";
 import { train } from "./domain/train.js";
 
 // Approximate the three-plus-two bays in Kallerna's 2020 Sm5 photographs.
 // The outer shell, internal wall liners and glazing share the same openings.
+const beside = neighbours(train.seats, { x: -0.6, z: train.views.seat.eye.z - 1.4 }, 1);
+
 export function carriage({ box, part, car }) {
   const {
     lo,
@@ -260,7 +261,8 @@ export function carriage({ box, part, car }) {
       );
     }
     const pad = pads.get(f);
-    for (const { x, slot: id, handle: side, occupied } of places) {
+    for (const place of places) {
+      const { x, handle: side, occupied } = place;
       part(pad.seat, x, y - 0.054, z, "#606073", material.upholstery);
       part(pad.back, x, y + 0.308, z - 0.174 * f, "#747382", material.upholstery);
       part(pad.head, x, y + 0.643, z - 0.157 * f, plum, material.headrest);
@@ -276,22 +278,7 @@ export function carriage({ box, part, car }) {
           inox,
           material.metal,
         );
-      if (occupied) {
-        rider(
-          (g, a, b, c, colour, finish) => {
-            const uv = g.attributes.uv;
-            for (let k = 0; k < uv.count; k++)
-              uv.setXY(k, id, g.attributes.position.getY(k));
-            part(g, a, b, c, colour, finish === vehicleFinish.matte ? material.passenger : finish);
-          },
-          x,
-          y,
-          z,
-          f,
-          id,
-          { close: true },
-        );
-      }
+      if (occupied) commuter(part, place, material.passenger, beside.has(place));
     }
   }
 }

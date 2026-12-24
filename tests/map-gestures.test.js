@@ -29,6 +29,7 @@ function scene(viewName = "pan", captureTap = () => undefined) {
     [
       "pinch",
       "pan",
+      "drag",
       "look",
       "turn",
       "orbit",
@@ -89,7 +90,7 @@ test("a pinch consumes the full contact sequence, including the last finger", ()
     ["start"],
     ["start"],
     ["pinch", 0.8, 100, 100, 0, 87.5, 100],
-    ["pan", -5, -0],
+    ["drag", 25, 100, 30, 100],
   ]);
   assert.ok(!input.active);
   pointer("pointerdown", 3, 12);
@@ -156,7 +157,7 @@ test("releasing follow during a pan keeps the drag and disposal removes all hand
   pointer("pointermove", 1, 2);
   session.view = "pan";
   pointer("pointermove", 1, 3);
-  assert.equal(events.filter(([type]) => type === "pan").length, 2);
+  assert.equal(events.filter(([type]) => type === "drag").length, 2);
   input.dispose();
   assert.equal(captures.size, 0);
   assert.ok(!send("wheel", { deltaY: 20 }));

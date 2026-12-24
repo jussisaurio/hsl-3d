@@ -15,10 +15,13 @@ export function shipClass(meta, mmsi = meta.mmsi) {
     L / W > 12
   )
     return;
-  if (type >= 60 && type <= 69 && L >= 80) return "liner";
-  if (type >= 70 && type <= 89) return type >= 80 ? "tanker" : "cargo";
+  // Car ferries are short for their beam. A cruise ship is longer or slimmer.
+  if (type >= 60 && type <= 69) return L < 80 ? "boat" : L > 235 || L / W > 7.8 ? "liner" : "ropax";
+  if (type >= 70 && type <= 89) return type >= 80 ? "tanker" : L < 125 ? "coaster" : "cargo";
   if (type === 52 || type === 31 || type === 32) return "tug";
   if (type === 36) return "sail";
+  if (type >= 40 && type <= 49) return "fast";
+  if (L < 40 && ((type >= 50 && type <= 59) || type === 33 || type === 34)) return "pilot";
   return L >= 55 ? "utility" : "launch";
 }
 export function nearFerry(track, ferries) {

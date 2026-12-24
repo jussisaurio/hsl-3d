@@ -32,7 +32,9 @@ export function pacing(compact, opening = []) {
   return {
     ceiling,
     tick,
-    sample(now, hidden = false) {
+    // `interval` is the time the limiter leaves between two draws. `ease`
+    // gives up a fast refresh rate, which is worth less than the picture.
+    sample(now, hidden = false, interval = 1000 / 60, ease) {
       const dt = now - previous;
       previous = now;
       if (hidden || !(dt > 0) || dt > 350) {
@@ -41,10 +43,14 @@ export function pacing(compact, opening = []) {
       }
       elapsed += dt;
       count++;
-      // A 60 FPS target on 90 Hz alternates between 11 and 22 ms.
-      if (dt > (capped ? 42 : 25)) drops++;
+      if (dt > (capped ? 42 : 1.4 * interval)) drops++;
       if (elapsed < 850) return quality;
-      if (drops >= Math.max(4, count * 0.09)) {
+      // Half of 90 Hz has no late frame by that measure, only too few of them.
+      const slow = drops >= Math.max(4, count * 0.09) ||
+        (!capped && elapsed > 1.25 * interval * count);
+      if (slow && ease?.()) {
+        good = 0;
+      } else if (slow) {
         quality = Math.max(
           0.55,
           quality - (drops > count * 0.35 ? 0.15 : 0.08),
@@ -66,29 +72,81 @@ export function pacing(compact, opening = []) {
 
 // Frame skipping happens before feed sampling, scene updates and draws.
 // Keep listening on every animation tick so input can wake the next frame.
+//
+// Draws at full speed fall on every tick, every second tick and so on, so that
+// each picture stays up equally long: 75 a second at 75 Hz, 72 at 144 Hz. A
+// moving view takes every tick until the graphics card shows that it cannot.
 export function cadence(compact) {
+  const intervals = [];
   let awakeUntil = 0,
     due = 0,
     previousTick,
     prior = 0;
+  // Refresh interval of the screen, once known, and the tick last drawn.
+  let beat, drawn;
+  let brisk = false, eased = 0, retry = Infinity, patience = 60000;
+  function measure(tick) {
+    if (!(tick > 3 && tick < 40)) return;
+    intervals.push(tick);
+    if (intervals.length < 24) return;
+    // Missed refreshes only ever lengthen an interval. A screen slower than
+    // 60 Hz looks the same as an overloaded one, which pacing() tells apart.
+    intervals.sort((a, b) => a - b);
+    beat = Math.min(intervals[6], 1000 / 60);
+    intervals.length = 0;
+  }
+  function stride() {
+    if (!beat) return 0;
+    const calm = Math.max(1, Math.floor(1000 / 60 / beat + 0.1));
+    if (brisk && !eased) return 1;
+    // 60 draws on a 90 Hz screen are uneven, but two thirds of the work.
+    if ((compact || eased > 1) && calm * beat < 12.5) return 0;
+    return calm;
+  }
   return {
     wake(now) {
       awakeUntil = now + 1300;
       if (prior < 30) due = 0;
     },
     rate(now, moving, distance) {
+      brisk = moving && !compact;
+      if (now > retry) {
+        eased = 0;
+        retry = Infinity;
+      }
       if (moving || now < awakeUntil) return 60;
       if (distance > regionalStart) return 8;
       if (!compact && distance < 110) return 60;
       if (distance < 500) return 30;
       return compact ? 10 : 12;
     },
+    get interval() {
+      return stride() * beat || 1000 / 60;
+    },
+    // Fewer draws, if that is still possible above 60 a second.
+    ease(now) {
+      const before = stride();
+      if (!before || before * beat > 12.5) return false;
+      eased++;
+      if (stride() === before) eased++;
+      retry = now + patience;
+      patience *= 4;
+      return stride() !== before;
+    },
     ready(now, rate) {
       const interval = 1000 / rate;
       const tick = now - previousTick;
       previousTick = now;
+      measure(tick);
       if (prior !== rate) due = 0;
       prior = rate;
+      const step = rate === 60 && stride();
+      if (step) {
+        if (now - drawn < (step - 0.5) * beat) return false;
+        drawn = now;
+        due = now + interval;
+        return true;
+      }
       // A nominal 60 Hz clock can run a fraction fast. Follow native
       // ticks rather than accumulating that drift into a skipped frame.
       // Measure every callback so a 120 Hz pair never looks like 60 Hz.
@@ -98,6 +156,7 @@ export function cadence(compact) {
       // Preserve fractional phase on 90/120/144 Hz displays, but never
       // try to catch up a backlog after a stall or backgrounding.
       due = (now - due > interval ? now : due) + interval;
+      drawn = now;
       return true;
     },
   };

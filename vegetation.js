@@ -1,12 +1,11 @@
 import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
-import { atlas } from "./domain/foliage-atlas.js";
+import { atlas, shrub } from "./domain/foliage-atlas.js";
 import { branchView } from "./branch-view.js";
 import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
-import { crownMesh } from "./branchwork.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -30,9 +29,9 @@ function requestBark() {
 }
 
 const greens = {
-  1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.215, .262, .165],
+  1: [.226, .300, .140], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.176, .236, .158],
   7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.182, .236, .152],
-  13: [.262, .312, .195], 15: [.232, .305, .158], 17: [.155, .215, .17], 18: [.17, .232, .145],
+  5: [.198, .268, .130], 13: [.262, .312, .195], 16: [.222, .292, .152], 15: [.232, .305, .158], 17: [.155, .215, .17], 18: [.17, .232, .145], 19: [.205, .262, .13],
 };
 
 // Green's integer part holds the lamp cell. Blue's holds the genus.
@@ -55,8 +54,11 @@ float streetLight(vec3 center,vec3 p,vec3 n){
 #define genus floor(instanceColor.b)
 #define isPine (genus==4.)
 #define isLarch (genus==15.)
-#define isSpruce (genus==12.||genus>14.&&genus!=16.)
-#define isBirch (genus==3.||genus==13.)
+#define isSpruce (genus==12.||genus==15.||genus==17.||genus==18.)
+// Bushes are crowns sunk to their first fork.
+#define isShrub (genus==${shrub}.)
+// Birch, and willows and poplars that share its thin, trailing twigs.
+#define isBirch (genus==3.||genus==13.||genus==11.)
 // Trees along a street do not turn on the same day.
 float seedOf(){return fract(instanceMatrix[0].x*3.17+instanceMatrix[2].x*7.31);}
 float leafShare(){
@@ -70,16 +72,23 @@ float leafShare(){
 // No two trees stand quite straight or grow evenly round. Every level of
 // detail bends alike, or the crowns would jump as one replaces another.
 vec3 habit(float seed){return vec3(cos(seed*41.),sin(seed*41.),.24*fract(seed*57.)-.08);}
-vec3 leafColor(float seed){
- vec3 turned=genus==2.||genus==6.||genus==9.?vec3(.47,.19,.06):vec3(.45,.33,.07);
+vec3 leafColor(float seed,float id){
+ // Maples flare from orange to red, birches and aspens to gold. Oaks rust,
+ // while alders drop their leaves green.
+ vec3 turned=genus==2.?mix(vec3(.60,.36,.06),vec3(.50,.13,.05),smoothstep(.35,.75,seed)):
+  isBirch?vec3(.56,.44,.07):genus==7.||genus==5.?vec3(.40,.25,.08):genus==6.||genus==9.?vec3(.48,.17,.06):
+  genus==8.?vec3(.24,.27,.11):vec3(.50,.40,.08);
  bool stays=isPine||isSpruce&&!isLarch;
- return (.98+.22*seed)*mix(fract(instanceColor),turned*(.8+.3*seed),stays?0.:season.y*smoothstep(-.2,.6,season.y-.6*seed));
+ // Neither the trees of a street nor the boughs of a tree turn all at once.
+ return (.98+.22*seed)*mix(fract(instanceColor),turned*(.85+.3*id),stays?0.:smoothstep(0.,.6,season.y*1.35-.7*seed-.35*id));
 }
 vec3 barkColor(float y){
  if(isPine)return mix(vec3(.27,.225,.195),vec3(.43,.295,.205),smoothstep(-.55,.05,y));
  if(genus==3.)return mix(vec3(.66,.65,.61),vec3(.36,.29,.26),smoothstep(-.1,.7,y));
  return isSpruce?vec3(.255,.205,.175):vec3(.285,.262,.232);
 }
+// Bare shoots: wine red on birches, olive on willows, grey-brown on the rest.
+vec3 twigColor(){return genus==3.?vec3(.255,.200,.195):genus==13.?vec3(.31,.27,.15):vec3(.262,.228,.200);}
 // Split a surface into its colour in shade and in full sun. Haze and dusk
 // apply to both, and the fragment only chooses between them.
 void expose(vec3 albedo,vec3 eye,out vec3 shade,out vec3 sunny){
@@ -97,15 +106,28 @@ float leafLight(float b,out float wood){
  wood=smoothstep(.42,.34,b);
  return clamp(mix((b-.4)*1.667,b*2.857,wood),0.,1.);
 }
+// Light bounces about among bare twigs and loses its tint. Rime has none.
+vec3 twigs(vec3 c){
+ vec3 bark=vec3(1.12,.98,.88);
+ #ifdef SNOW
+ bark=mix(bark,vec3(1.),snowCover);
+ #endif
+ return dot(c,vec3(.3,.5,.2))*bark;
+}
 `;
-let fineTree, midTree;
+// Branches show within 240 m of a tree. Their module travels beside the first
+// view, and fills in the two meshes that every tile already refers to.
+const fineTree = new T.BufferGeometry(), midTree = new T.BufferGeometry();
+export let crowns;
 const prepareCrown = prepareOnce(() => {
-  fineTree = crownMesh();
-  midTree = crownMesh(false);
+  crowns = import("./branchwork.js").then(({ crownMesh }) => {
+    crownMesh(false, midTree);
+    crownMesh(true, fineTree);
+  }).catch((error) => console.warn("Tree branches unavailable", error));
 });
 const radius =
   compactDevice() ? 53 : 91;
-const branchRange = 293;
+const branchRange = 240;
 // Where detailed crowns end. A dense tile runs out of them sooner.
 const detail = { value: radius };
 // Detailed and medium trees share this material. Texture coordinates of the
@@ -121,8 +143,8 @@ const treeMaterial = new T.ShaderMaterial({
   side: T.DoubleSide,
   alphaToCoverage: true,
   vertexShader: `
-    attribute vec3 spruce,pine;
-    attribute vec4 form0,form1,form2;
+    attribute vec3 birch,spruce,pine;
+    attribute vec4 form0,form1,form2,form3;
     uniform float detail;
     ${speciesGLSL}
     varying vec3 st;
@@ -130,7 +152,8 @@ const treeMaterial = new T.ShaderMaterial({
     varying float glow;
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
-      float range=distance(cameraPosition,center);
+      // Bushes end sooner than trees do, and never need the fine crown.
+      float range=distance(cameraPosition,center)*(isShrub?2.:1.);
       bool wood=uv.x<0.,medium=uv.y>32.;
       float along=medium?uv.y-64.:uv.y;
       // Whole sprays come and go. A threshold that varied within one would
@@ -146,14 +169,10 @@ const treeMaterial = new T.ShaderMaterial({
       #endif
       gl_Position=vec4(2.,2.,2.,1.);return;}
       float seed=seedOf();
-      bool birch=isBirch,conifer=isPine||isSpruce;
-      vec3 p=isSpruce?spruce:isPine?pine:position;
-      vec4 form=isSpruce?form1:isPine?form2:form0;
+      bool conifer=isPine||isSpruce;
+      vec3 p=isSpruce?spruce:isPine?pine:isBirch?birch:position;
+      vec4 form=isSpruce?form2:isPine?form3:isBirch?form1:form0;
       float reach=min(1.,length(p.xz)*1.6);
-      if(birch){
-        p.xz*=medium?.93:.86;
-        if(!wood)p.y-=(.05+.2*along*along)*reach;
-      }
       if(!isSpruce)p.xz*=1.+reach*.13*sin(seed*19.+4.*p.y+3.*p.x);
       // The trunk leans with the gust, branches bob and leaves flutter.
       float gust=waveTime*1.25-dot(center.xz,vec2(.047,.031));
@@ -176,15 +195,15 @@ const treeMaterial = new T.ShaderMaterial({
       float ndl=dot(n,sunVector);
       vec3 eye=cameraPosition-world.xyz,albedo;
       if(leafy>.5){
-        albedo=leafColor(seed)*(.89+.28*id)*(.56+.5*form.w);
+        albedo=leafColor(seed,id)*(.89+.28*id)*(.56+.5*form.w);
         st.xy=vec2(fract(uv.x),along);
-        float sheet=conifer?2.:birch||genus==11.?1.:0.;
+        float sheet=conifer?2.:isBirch?1.:0.;
         st.xy=vec2(.25*(st.x+mod(sheet,2.)),.5*(st.y+1.-floor(sheet*.5)));
         // Leaves scatter, so light wraps well past the terminator.
         sunny.w=beam*(.3+.74*smoothstep(-.35,.8,ndl));
         glow=beam*pow(max(0.,dot(-normalize(eye),sunVector)),5.)*(conifer?.25:1.);
       }else{
-        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):vec3(.30,.265,.24);
+        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):twigColor();
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
         st.xy=wood?vec2(uv.x,along*.16*size.y+seed):vec2(.25*(fract(uv.x)+1.),.5*along);
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):0.;
@@ -229,8 +248,7 @@ const treeMaterial = new T.ShaderMaterial({
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
         vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.62+.71*v);
-        #define twig dot(c,vec3(.3,.5,.2))*vec3(1.12,.98,.88)
-        c=mix(c+vec3(.16,.19,.05)*sunLight*(glow*v*(1.-wood)),twig,wood);
+        c=mix(c+vec3(.16,.19,.05)*sunLight*(glow*v*(1.-wood)),twigs(c),wood);
         // A spray seen edge-on would smear into streaks. Let it go.
         vec2 dx=dFdx(st.xy)*vec2(2.,1.),dy=dFdy(st.xy)*vec2(2.,1.);
         float facing=abs(dx.x*dy.y-dx.y*dy.x)/(dot(dx,dx)+dot(dy,dy)+1e-9);
@@ -241,6 +259,8 @@ const treeMaterial = new T.ShaderMaterial({
       #ifdef CUTOUT
       // Limbs share one fade. Peel them in strips, not all in one frame.
       if(st.x<0.?st.z<fract(st.y*2.3+st.x*3.):gl_FragColor.a<.4)discard;
+      // The page would shine through any share left in the canvas.
+      gl_FragColor.a=1.;
       #endif
     }`,
 });
@@ -333,7 +353,7 @@ function closeGrove(parent, source, x, z) {
         anchor.copy(camera.position);
         candidateCount = 0;
         for (let i = 0; i < source.count; i++)
-          if (distance2(i) < (reach + guard + 1) ** 2) candidates[candidateCount++] = i;
+          if (distance2(i) < (reach + guard + 1) ** 2 && source.instanceColor.getZ(i) < shrub) candidates[candidateCount++] = i;
       }
       for (let k = 0; k < candidateCount; k++) {
         const i = candidates[k];
@@ -404,8 +424,8 @@ const farMaterial = new T.ShaderMaterial({
       vec3 foot=center-vec3(0.,1.143*h,0.);
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
-      float range=length(eye);
-      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,range)*(1.-smoothstep(1240.,1600.,range));
+      float range=length(eye),reach=range*(isShrub?2.:1.);
+      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,reach)*(1.-smoothstep(1240.,1600.,reach));
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
@@ -413,17 +433,18 @@ const farMaterial = new T.ShaderMaterial({
       sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
       ground=vec3(0.);
       if(position.z>.5){
-        #ifdef CUTOUT
-        gl_Position=vec4(2.,2.,2.,1.);return;
+        #ifndef CUTOUT
+        if(isShrub)
         #endif
+        {gl_Position=vec4(2.,2.,2.,1.);return;}
         // An ellipse thrown by the crown. Pull it along the view ray over
         // the kerbs and slopes that a flat triangle would sink into.
         vec2 away=1.14*sunThrow()*h;
-        float reach=length(away);
-        vec2 dir=reach>.01?away/reach:vec2(1.,0.);
-        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*reach)+vec2(-dir.y,dir.x)*position.x*r*.95;
+        float shift=length(away);
+        vec2 dir=shift>.01?away/shift:vec2(1.,0.);
+        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*shift)+vec2(-dir.y,dir.x)*position.x*r*.95;
         // Quarters cover whole samples, where other shares would show as dots.
-        ground=vec3(position.xy,mix(.25,bare>.5?.5:.75,sunny.a)*keep);
+        ground=vec3(position.xy,mix(.25,bare>.5?.25:.5,sunny.a)*keep);
         shade.rgb=airlight(eye*range,daylight?vec3(.125,.145,.160):vec3(.012,.016,.028));
         #ifdef SNOW
         shade.rgb=mix(shade.rgb,airlight(eye*range,vec3(.36,.43,.54)*(daylight?1.:.12)),snowCover);
@@ -438,12 +459,11 @@ const farMaterial = new T.ShaderMaterial({
       row=clamp(row,0.,1.999);
       vec3 world=center+right*position.x*${atlas.wide}*r*(1.+grown.z*dot(right.xz,grown.xy)*dot(right.xz,grown.xy))+up*position.y*(${atlas.high}*h*level+${atlas.wide}*r*max(0.,eye.y));
       float turn=seed<.5?-1.:1.;
-      float column=isPine?3.:isSpruce&&bare<.5?2.:(isBirch||genus==11.||isLarch?1.:0.)+4.*bare;
+      float column=isPine?3.:isSpruce&&bare<.5?2.:(isBirch||isLarch?1.:0.)+4.*bare;
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
         1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,smoothstep(.3,.7,fract(row)),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
-      // Bare twigs shade one another, which a card cannot show.
-      vec3 leaf=mix(leafColor(seed)*.88,vec3(.175,.150,.130),bare),trunk=barkColor(-.5);
+      vec3 leaf=mix(leafColor(seed,.5)*.88,twigColor()*.85,bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);
@@ -479,13 +499,17 @@ const farMaterial = new T.ShaderMaterial({
       float sun=sunny.a*mix(.03,.97,smoothstep(-.25,.9,ndl))*(.45+.85*v);
       vec3 c=mix(shade.rgb*(daylight?1.1+.28*n.y:1.),sunny.rgb,sun);
       c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.31+1.13*v);
+      c=mix(c,twigs(c),stem.a*.75);
       // Dissolve in clumps. An even fade would show as a screen of dots.
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
       // Two blended elevations leave a faint fringe, which would show as dots.
-      float edge=mix(clamp(2.6*m.a-.62,0.,1.),clamp(1.55*m.a-.12,0.,1.),stem.a);
+      float edge=mix(clamp(2.6*m.a-.62,0.,1.),m.a*.94,stem.a);
       gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
       #ifdef CUTOUT
-      if(gl_FragColor.a<.4)discard;
+      // One threshold would close a bare crown to a blot. Scatter it by texel.
+      float grit=fract(sin(dot(floor(st.xy*vec2(${atlas.width}.,${atlas.height}.)),vec2(12.99,78.23)))*43758.5);
+      if(gl_FragColor.a<mix(.4,.2+.7*grit,stem.a))discard;
+      gl_FragColor.a=1.;
       #endif
     }`,
 });
@@ -516,17 +540,28 @@ const rootShade = new T.ShaderMaterial({
  varying float street;
  varying vec3 origin;
  varying vec2 crown;
+ flat varying vec4 thrown;
+ flat varying vec2 fading;
  void main(){
   street=instanceColor.z;
   crown=vec2(length(instanceMatrix[0].xyz),instanceMatrix[1].y);
   origin=(modelMatrix*instanceMatrix*vec4(0.,-1.143,0.,1.)).xyz;
-  if(distance(cameraPosition,origin)>225.){
+  // The far card takes over with its own shadow.
+  float range=distance(cameraPosition,origin);
+  fading=vec2(1.-smoothstep(140.,225.,range),1.-smoothstep(55.,115.,range));
+  if(range>225.){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
   // Cover the crown's shadow wherever this sun throws it.
-  vec2 away=1.14*sunThrow()*crown.y;
-  delta=position.xz*(abs(away)+2.65*crown.x)+.5*away;
+  // A crown is as tall as it is wide, so a low sun draws its shadow out.
+  vec2 away=1.14*sunThrow()*crown.y,dir=normalize(away);
+  thrown=vec4(dir,length(away),length(vec2(crown.x,.614*length(away))));
+  float reach=thrown.z+1.21*thrown.w;
+  delta=dir*(position.x*(reach+1.33*crown.x)+.5*(reach-1.33*crown.x))+vec2(-dir.y,dir.x)*position.z*2.54*crown.x;
   vec3 p=origin+vec3(delta.x,.049+dot(delta,instanceColor.xy),delta.y);
+  // The street bends away from this plane further out. Pull that end along
+  // the view ray, which does not move it on the screen.
+  p+=normalize(cameraPosition-p)*.012*length(delta);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
   fragmentShader: `
@@ -537,33 +572,53 @@ const rootShade = new T.ShaderMaterial({
  varying float street;
  varying vec2 delta,crown;
  varying vec3 origin;
+ // Direction, distance and half length of the crown's shadow.
+ flat varying vec4 thrown;
+ flat varying vec2 fading;
  ${sunlightGLSL}
+ // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
+ // cells, so their leaves never lie twice.
+ vec4 fallen(vec2 p,float dense){
+  vec2 cell=floor(p),q=fract(p)-.5;
+  vec3 h=fract(sin(vec3(dot(cell,vec2(12.99,78.23)),dot(cell,vec2(39.35,11.14)),dot(cell,vec2(73.16,52.24))))*43758.5);
+  q-=.3*(h.xy-.5);
+  float a=h.z*6.283;
+  q=vec2(q.x*cos(a)+q.y*sin(a),(q.y*cos(a)-q.x*sin(a))*1.7);
+  float on=step(h.y,dense)*(1.-smoothstep(.3,.44,length(q)));
+  return vec4(mix(vec3(.42,.29,.17),vec3(.80,.60,.16),h.x*(.3+.7*season.x)),on);
+ }
  void main(){
- float farFade=1.-smoothstep(80.,225.,length(cameraPosition-origin));
- if(farFade<=0.)discard;
  float d=length(delta);
  float shade=.68*(1.-smoothstep(.11,.66,d))+.15*exp(-d*.8);
  if(daylight){
-   vec2 away=1.14*sunThrow();
-   vec2 q=delta-away*crown.y;
-   vec2 fall=normalize(away);
-   float t=clamp(dot(delta,fall),0.,crown.y*length(away));
-   float trunk=1.-smoothstep(.05,.17,length(delta-t*fall));
-   q+=vec2(.036,.024)*sin(dot(origin.xz,vec2(.34,.23))-waveTime*1.52);
-   vec2 st=q/crown.x;
-   // Broken light under leaves, or the lace of a bare crown.
-   vec2 sheet=season.x>.5?vec2(0.,.5):vec2(.25,0.);
-   float mottling=texture2D(foliage,clamp(st*.42+.5,.03,.97)*vec2(.25,.5)+sheet).a;
-   mottling+=texture2D(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5,.03,.97)*vec2(.25,.5)+sheet).a;
-   float leaves=(.38+.53*mottling)*(1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.)));
-   shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(0.,1.,0.),vec3(0.,1.,0.),1.)*min(1.,sunLight.r));
+   vec2 fall=thrown.xy,side=vec2(-fall.y,fall.x);
+   vec2 q=vec2(dot(delta,fall),dot(delta,side));
+   float trunk=1.-smoothstep(.05,.17,length(vec2(q.x-clamp(q.x,0.,thrown.z),q.y)));
+   q.x-=thrown.z;
+   q+=.043*sin(dot(origin.xz,vec2(.34,.23))-waveTime*1.52);
+   vec2 st=q/vec2(thrown.w,crown.x);
+   float leaves=1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.));
+   vec2 dx=dFdx(st)*vec2(.105,.21),dy=dFdy(st)*vec2(.105,.21);
+   // Most of a long card is bare. Nothing is read there.
+   if(max(leaves,trunk)>.004){
+    // Broken light under leaves, or the lace of a bare crown.
+    if(leaves>0.){
+     vec2 sheet=season.x>.5?vec2(0.,.5):vec2(.25,0.);
+     float mottling=textureGrad(foliage,clamp(st*.42+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
+     mottling+=textureGrad(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
+     leaves*=.38+.53*mottling;
+    }
+    // One comparison will do under so soft a shadow.
+    sunCoarse=true;
+    shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(delta.x,.4,delta.y),vec3(0.,1.,0.),1.)*min(1.,sunLight.r)*sunThrown());
+   }
  }
  // Street register entries get a ventilated iron collar. Filter the
  // concentric slots by pixel footprint at shallow viewing angles.
  float pixel=max(.001,fwidth(d));
  float outer=clamp(.53+.08*crown.x,.66,.97);
  float rim=1.-smoothstep(outer-pixel,outer+pixel,d);
- float collar=street*rim*(1.-smoothstep(55.,115.,length(cameraPosition-origin)));
+ float collar=street*rim*fading.y;
  vec3 color=vec3(.036,.054,.072);
  if(collar>.001){
    float ring=abs(fract(d*16.)-.5);
@@ -578,7 +633,21 @@ const rootShade = new T.ShaderMaterial({
    color=mix(color,grate*(daylight?1.:.45)*(1.-shade*.63),collar);
    shade=max(shade,collar);
  }
- gl_FragColor=vec4(color,shade*farFade);
+ // The city rakes most of them up before winter.
+ float litter=season.y*(1.-.7*season.x)*(1.-smoothstep(35.,60.,length(cameraPosition-origin)))*(1.-collar);
+ #ifdef SNOW
+ litter*=1.-snowCover;
+ #endif
+ if(litter>0.){
+  float dense=litter*(.14+1.5*season.x+.12*exp(-3.*d/crown.x))*(1.-smoothstep(.5,1.35,d/crown.x));
+  vec2 at=origin.xz+delta;
+  vec4 leaf=fallen(at*7.7,dense),under=fallen(at.yx*9.1+.5,dense);
+  leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
+  leaf.a=max(leaf.a,under.a);
+  color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
+  shade=max(shade,.9*leaf.a);
+ }
+ gl_FragColor=vec4(color,shade*fading.x);
  }`,
 });
 // Keep a 40 m guard band around the camera. Within it the GPU handles
@@ -605,7 +674,8 @@ function branchBatch(near, source, origin) {
         const k = i * 16;
         const d2 = (m.array[k + 12] - x) ** 2 +
           (m.array[k + 13] - eye.y) ** 2 + (m.array[k + 14] - z) ** 2;
-        if (d2 > (branchRange + guard + 1) ** 2) continue;
+        const end = source.instanceColor.getZ(i) < shrub ? branchRange : branchRange / 2;
+        if (d2 > (end + guard + 1) ** 2) continue;
         if (view.outside(m.array[k + 12] + origin.x, m.array[k + 13], m.array[k + 14] + origin.z)) continue;
         indices[near.count] = i;
         near.instanceMatrix.copyAt(near.count++, m, i);
@@ -656,7 +726,7 @@ export function vegetation(
     const direct = 0.69 + 0.31 * sky;
     const hue = 0.023 * Math.sin(u * 1.81 + v * 0.45);
     const ground = heightAt(x + u, z + v);
-    obj.position.set(u - halfTile, ground + scale * 1.143, v - halfTile);
+    obj.position.set(u - halfTile, ground + scale * (genus === shrub ? 0.45 : 1.143), v - halfTile);
     // Estimated trees come from land cover, which overlaps the shore.
     if (ground < 0.3 && !genus) obj.position.y = -90;
     else centres.expandByPoint(obj.position);

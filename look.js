@@ -33,7 +33,21 @@ vec3 relight(vec4 city) {
  vec3 around=mix(vec3(dot(skyLight,vec3(.333))),skyLight,.5);
  return mix((fill*around*city.a+.62*city.rgb+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
 }
-vec3 airlight(vec3 eye, vec3 color) {
+// What the light of this place and hour makes of a colour calibrated for midday.
+vec3 streetLight(vec3 p, vec4 city) {
+ // Sunlight sets the exposure, so shade falls to a clear step below it.
+ // Without a sun, cloud spreads the light and the eye opens up instead.
+ float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
+ vec3 shade=mix(vec3(.93,.90,.87),vec3(1.30,1.20,1.05),weatherAir.x);
+ vec3 grade=relight(city)*mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
+ // The eye opens up under a low sun, whose long shadows fill the streets.
+ grade*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
+ // Broken cloud cover projected in world coordinates across tile boundaries.
+ float shadow=sin(dot(p.xz,vec2(.0031,-.002)))+.57*sin(dot(p.xz,vec2(.0028,.0067)));
+ return grade*mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
+}
+// The air between the eye and a finished colour.
+vec3 inAir(vec3 eye, vec3 color) {
  float rangeXZ=length(eye.xz);
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
  // A shallow view traverses far more of the marine boundary layer than
@@ -43,32 +57,22 @@ vec3 airlight(vec3 eye, vec3 color) {
  haze=mix(haze, haze*.28,aerial);
  haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
-   vec3 normal=facingOf(eye);
-   vec4 city=cityLight(cameraPosition-eye,normal);
    // From the street, set the far end of a block apart from its corner.
    haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
-   color*=relight(city);
-   // Sunlight sets the exposure, so shade falls to a clear step below it.
-   // Without a sun, cloud spreads the light and the eye opens up instead.
-   float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
-   vec2 p=(cameraPosition-eye).xz;
-   vec3 shade=mix(vec3(.93,.90,.87),vec3(1.30,1.20,1.05),weatherAir.x);
-   color*=mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
-   // The eye opens up under a low sun, whose long shadows fill the streets.
-   color*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
-   // Broken cloud cover projected in world coordinates across tile boundaries.
-   float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
-   color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
-   color=shown(color);
    // Looking into a low sun, the lit air hides the far end of the street.
    if(skyParams.y>0.){
    float forward=pow(max(0.,dot(ray,sunRay)),6.);
    float low=(1.-smoothstep(60.,420.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(ray.y)));
    haze=1.-(1.-haze)*exp2(-rangeXZ*skyParams.y*low*(.0006+.0036*forward));
    }
- }else color=shown(color);
+ }
  haze=1.-(1.-haze)*exp2(-rangeXZ*weatherAir.y*(1.-aerial));
  return mix(color,horizonColor(ray),haze);
+}
+vec3 airlight(vec3 eye, vec3 color) {
+ vec3 p=cameraPosition-eye;
+ if(daylight)color*=streetLight(p,cityLight(p,facingOf(eye)));
+ return inAir(eye,shown(color));
 }
 `;
 

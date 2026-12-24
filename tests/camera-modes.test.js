@@ -493,7 +493,7 @@ test("render motion hints use net pinch per frame and retire on suspension", () 
   assert(input.panning(10, false));
   input.endFrame();
   assert(!input.panning(10, false));
-  input.gestures.pan(10, 4);
+  input.gestures.drag(300, 410, 290, 406);
   assert(input.panning(15, false));
   input.reset();
   assert(!input.panning(15, false));

@@ -35,6 +35,7 @@ export const strip = Object.freeze({
   terminal: 10, // longitudinal coordinate is signed distance from the registered buffer
   junction: 11, // plain asphalt over the kerbs and markings of a crossing road
   tactile: 12, // lowered kerb and warning studs, transverse from the road axis
+  kerb: 13, // granite kerb of a mapped pavement or square, transverse from its line
 });
 // Streets of this half width have a kerb and pavement on both sides.
 export const kerbed = (half) => half >= 3.5 && half <= 6;

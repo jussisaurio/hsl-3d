@@ -1,10 +1,6 @@
 import {
   strip,
   stripCode,
-  stripStride,
-  stripType,
-  stripWidth,
-  vertexStride,
 } from "./domain/street-strips.js";
 
 // Digitized from Helsinki Ortoilmakuva_2025_5cm, EPSG:3857.
@@ -246,28 +242,4 @@ export function tracedCrossing([x, z]) {
     [318, 405, 5, 4],
     [327, 420, 4, 4],
   ].some(([a, b, w, h]) => Math.abs(x - a) < w && Math.abs(z - b) < h);
-}
-
-// Reuse the exact miter geometry at the station and Kaisaniemenkatu.
-// Only the two steel bands survive in the final road shader pass.
-export function crossingRails(raw) {
-  const out = [];
-  for (let i = 0; i < raw.length; i += stripStride) {
-    if (stripType(raw[i + 5]) !== strip.tram) continue;
-    const a = raw[i],
-      b = raw[i + 2],
-      c = raw[i + 12],
-      d = raw[i + 14];
-    if (
-      Math.min(a, c) > 356 ||
-      Math.max(a, c) < 38 ||
-      Math.max(b, d) < 308 ||
-      Math.min(b, d) > 455
-    )
-      continue;
-    const steel = stripCode(strip.exposedTram, stripWidth(raw[i + 5]));
-    for (let j = i; j < i + stripStride; j += vertexStride)
-      out.push(raw[j], raw[j + 1], raw[j + 2], raw[j + 3], raw[j + 4], steel);
-  }
-  return new Float32Array(out);
 }

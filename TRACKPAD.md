@@ -23,6 +23,17 @@ The updated runs measured 1,094 throttled and 1,092 desktop frames. Both recorde
 
 Trackpad scale changes accumulate in logarithmic units. New motion uses a 17 ms time constant, applying about 62% on the next 60 Hz frame. Motion left from earlier frames uses 7.5 ms. See [the six-sweep measurement](PERFORMANCE.md#trackpad-camera-response). This trades a small settling tail for continuity between uneven wheel events. The map reuses shadow and stop-label data through short zooms and delays large uploads for up to 720 ms. Detail can take a moment to sharpen. Idle preparation can allocate the regional map's second WebGL context and fetch tiles before the user visits it. It skips speculative regional loading when the browser reports data saver mode. The stress test starts after five seconds, so it does not represent a gesture during startup.
 
+## What a hand on the map does
+
+A drag, a two-finger pan and a pinch act on the same frame. The ground under the pointer stays under it, except in a very flat view, where it would run off to the horizon. `application/camera-motion.js` adds motion only after the hand has let go, and for commands without a hand:
+
+- A released map glides on at the speed it had and slows down exponentially. A hand that rested before it let go leaves the map still. Touching the map stops everything at once.
+- Wheel notches add up to one zoom on the point under the pointer. Buttons and keys turn, tilt and zoom through a critically damped spring, so they cannot overshoot.
+- Going to a place flies there, and any touch on the map interrupts the flight.
+- With reduced motion there are no flights, no blends between views and no head movement. The camera cuts instead.
+
+The module loads after the first frames. Until then, and in automated browsers without `?motion`, each command takes effect at once. That keeps the picture tests deterministic.
+
 ## Earlier centered benchmark
 
 ### Frames longer than 25 ms

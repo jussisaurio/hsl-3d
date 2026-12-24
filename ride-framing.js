@@ -120,7 +120,9 @@ export function rideBearing(
   elapsed,
   obstacles,
   roof,
+  motion,
 ) {
+  motion?.watch(v, direction(v), elapsed);
   if (!bearing) return yaw;
   const heading = direction(v),
     side = bearing === "side";
@@ -128,7 +130,7 @@ export function rideBearing(
   const aim = offset
     ? heading + offset(width)
     : bearing === "front"
-      ? heading - frontAngle
+      ? (motion?.front(yaw, range) ?? heading - frontAngle)
       : chaseBearing(
           side ? heading + 2.225 : heading,
           yaw,
@@ -141,6 +143,7 @@ export function rideBearing(
   const difference = aim - yaw;
   const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
   const dt = Math.max(0, Math.min(elapsed, 0.1));
+  if (motion) return yaw + motion.swing(turn, dt, bearing);
   return (
     yaw +
     Math.max(-1.7 * dt, Math.min(1.7 * dt, turn * (1 - Math.exp(-dt * 5))))

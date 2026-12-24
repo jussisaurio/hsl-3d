@@ -51,16 +51,18 @@ export function shipWash() {
       float arm=side*.92+max(0.,y-hull*.05)*.30+torn.z*(1.5+.03*y);
       float feather=.55+.45*cos((y-x*1.41)*6.2832/(5.+3.5*power*3.)+torn.w*3.);
       float crest=exp(-abs(x-arm)/(.35+.10*beam+.013*y))*mix(1.,feather,smoothstep(.25,1.,y/hull));
-      crest*=smoothstep(-2.,2.,y)*(1.-smoothstep(hull*.6,hull+last*.75,y));
+      // A ship at rest only has the slap of the sea along her side.
+      float way=smoothstep(.2,.4,power);
+      crest*=way*smoothstep(-2.,2.,y)*(1.-smoothstep(hull*.6,hull+last*.75,y));
       float hem=exp(-max(0.,x-side)/(.22+.07*beam))*smoothstep(0.,3.,y)*(1.-smoothstep(hull*.92,hull*1.02,y));
       // Propeller race: dense behind the transom, then two fading seams.
       float width=beam*.62+aft*.05;
-      float race=exp(-pow(x/width,2.)*1.7)*exp(-aft/(9.+last*.13))*step(.01,aft);
-      float seams=exp(-abs(x-width)/(.5+.022*aft))*smoothstep(0.,beam*2.,aft)*(1.-smoothstep(last*.35,last,aft))*.6;
-      float foam=(crest*.95+hem*.6+race*1.5+seams)*(.25+1.15*grain);
-      foam=smoothstep(.16,.95,foam)*power;
+      float race=exp(-pow(x/width,2.)*1.7)*exp(-aft/(9.+last*.13))*step(.01,aft)*way;
+      float seams=exp(-abs(x-width)/(.5+.022*aft))*smoothstep(0.,beam*2.,aft)*(1.-smoothstep(last*.35,last,aft))*.6*way;
+      float foam=(crest*.95+hem*mix(1.6*(.6+.4*sin(waveTime*.9+y*.35)),.6,way)+race*1.5+seams)*(.25+1.15*grain);
+      foam=smoothstep(.16,.95,foam)*max(power,.55*(1.-way));
       // Aerated water stays pale green long after the bubbles have gone.
-      float milk=power*.34*exp(-pow(x/(width*1.25),2.))*(1.-smoothstep(last*.3,last,aft))*step(.01,aft);
+      float milk=way*power*.34*exp(-pow(x/(width*1.25),2.))*(1.-smoothstep(last*.3,last,aft))*step(.01,aft);
       float alpha=min(.9,foam+milk*(1.-foam));
       if(alpha<.004)discard;
       vec3 white=daylight?vec3(.86,.94,.93)*skyLight:vec3(.34,.44,.52);
@@ -81,14 +83,10 @@ export function shipWash() {
   const m = new T.Object3D(),
     tint = new T.Color();
   function add(t, dist) {
-    if (
-      t.speed < 0.7 ||
-      dist > 2600 ||
-      Math.cos(((t.fix.course - t.angle) * Math.PI) / 180) < 0.85
-    )
-      return;
+    const still = !(t.speed >= 0.7);
+    if (dist > (still ? 600 : 2600) || (!still && Math.cos(((t.fix.course - t.angle) * Math.PI) / 180) < 0.85)) return;
     const yaw = (t.angle * Math.PI) / 180;
-    const tail = Math.min(420, t.speed * 24 + t.width * 3),
+    const tail = still ? 3 : Math.min(420, t.speed * 24 + t.width * 3),
       len = t.length + 3 + tail,
       offset = 0.5 * len - 0.5 * t.length - 3;
     m.position.set(
@@ -97,13 +95,13 @@ export function shipWash() {
       t.z + Math.cos(yaw) * offset,
     );
     m.rotation.y = -yaw;
-    m.scale.set(t.width * 1.3 + len * 0.66, 1, len);
+    m.scale.set(still ? t.width + 8 : t.width * 1.3 + len * 0.66, 1, len);
     m.updateMatrix();
     mesh.setMatrixAt(mesh.count, m.matrix);
     mesh.setColorAt(
       mesh.count++,
       tint.setRGB(
-        Math.min(1, (t.speed - 0.7) * 0.23) *
+        (still ? 0.1 : Math.min(1, 0.2 + (t.speed - 0.7) * 0.2)) *
           Math.max(0, Math.min(1, (2600 - dist) / 800)),
         t.width / 2,
         t.length,

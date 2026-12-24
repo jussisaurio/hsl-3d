@@ -123,6 +123,22 @@ let anchorX, anchorY, anchorZ;
 // Single-texel rounding differences matter more at compact resolution.
 // Restrict cached strips to the faint end of the aerial shadow fade.
 let scrollRange = 850, hasStrips = false;
+function sunTarget() {
+  const size =
+    compactDevice()
+      ? 1024
+      : 2048;
+  const depthTexture = new T.DepthTexture(size, size, T.UnsignedShortType);
+  depthTexture.wrapS = depthTexture.wrapT = T.RepeatWrapping;
+  depthTexture.compareFunction = T.LessEqualCompare;
+  depthTexture.magFilter = depthTexture.minFilter = T.LinearFilter;
+  return new T.WebGLRenderTarget(size, size, {
+    format: T.RedFormat,
+    depthTexture,
+  });
+}
+// What light-change.js has to build before the sun can rise at once.
+export const sunPrograms = () => ({ material: depth, camera: light, target: cache ?? sunTarget() });
 let cache,
   dirty = true,
   lastX,
@@ -145,20 +161,10 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
   const leaving = hasStrips && range < scrollRange;
   if (moving && cache && lastWidth && !leaving && !dirty) return;
   if (!cache) {
-    const size =
-      compactDevice()
-        ? 1024
-        : 2048;
-    if (size === 1024) scrollRange = 1300;
-    const depthTexture = new T.DepthTexture(size, size, T.UnsignedShortType);
-    depthTexture.wrapS = depthTexture.wrapT = T.RepeatWrapping;
-    depthTexture.compareFunction = T.LessEqualCompare;
-    depthTexture.magFilter = depthTexture.minFilter = T.LinearFilter;
-    cache = new T.WebGLRenderTarget(size, size, {
-      format: T.RedFormat,
-      depthTexture,
-    });
-    params.x = 1 / size;
+    cache = sunTarget();
+    if (cache.width === 1024) scrollRange = 1300;
+    params.x = 1 / cache.width;
+    renderer.domElement.addEventListener("webglcontextrestored", () => { dirty = true; });
   }
   // Reuse the same depth allocation at street level. Hysteresis keeps
   // small zoom gestures from continually rebuilding the shadow map.

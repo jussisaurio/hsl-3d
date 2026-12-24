@@ -1,7 +1,7 @@
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
-import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
+import { headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
@@ -11,7 +11,7 @@ import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
-import { coaches, driverSlot } from "./domain/coach.js";
+import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
@@ -23,23 +23,23 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
-import { loadPortraits, portraits, portraitProfile, cabinHair, portraitFragment } from "./portrait.js";
+import { loadPortraits, portraits } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { bodyLean } from "./simulation/body-lean.js";
-import { waveTime } from "./look.js";
+import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
 import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { heightAt } from "./terrain.js";
+import { heightAt, roadAlong } from "./terrain.js";
 import { daylight, skyEpoch } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
-import { unpackVehicle, mirrorFleet } from "./fleet-buffers.js";
+import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
 
 const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
@@ -186,19 +186,9 @@ const paintShader = new T.ShaderMaterial({
  #if defined(BUS_BODY) || defined(ARTICULATED)
  attribute float doorSlide;
  #endif
- #ifdef CARRIAGE
- uniform bool faceReady;
- ${portraitProfile}
- varying vec3 restHead;
- flat varying vec2 identity;
- #endif
  #ifdef CABIN
  varying vec3 coachNormal;
  attribute vec4 motion;
- uniform bool faceReady;
- ${portraitProfile}
- varying vec3 restHead;
- flat varying vec2 identity;
  flat varying float row;
  attribute vec4 fleetCode;
  #endif
@@ -234,7 +224,7 @@ const paintShader = new T.ShaderMaterial({
  onDeck=float(distance(m[3].xyz,shipCenter)<.1);
  #endif
  #ifdef EMU
- roofCast=-vec2(dot(m[0].xz,vec2(.72,.54)),dot(m[2].xz,vec2(.72,.54)));
+ roofCast=sunThrow()*mat2(m[0].xz,m[2].xz);
  #endif
  vec3 p=position,nn=normal;
  #if defined(BUS_BODY) || defined(ARTICULATED)
@@ -264,39 +254,6 @@ const paintShader = new T.ShaderMaterial({
    nn=c*nn+s*cross(axis,nn)+(1.-c)*axis*dot(axis,nn);
  }
  #endif
- bool head=coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.;
- float seat=floor(uv.x);
- float seed=fract(seat*.618034+motion.y);
- restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-${faceDepthOrigin});
- float blinkPhase=waveTime*(.217+.093*seed)+seed*31.7;
- identity=vec2(faceIndex(seed),1.-smoothstep(.004,.023,abs(fract(blinkPhase)-.5)));
- if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if(head&&seat==${driverSlot}.){
-   vec2 pivotHead=DRIVER_PIVOT;
-   float turn=.049*sin(waveTime*.87+seed*51.)+.104*pow(max(0.,sin(waveTime*.54+seed*7.)),18.);
-   mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
-   p.xz=pivotHead+rot*(p.xz-pivotHead);
-   nn.xz=rot*nn.xz;
- }
- if(coat.a==${coachFinish.passenger}.||(head&&seat<${driverSlot}.)){
-   if(seed<.14){gl_Position=vec4(0.,0.,2.,1.);return;}
-   float tilt=head?.94:smoothstep(.22,.96,uv.y);
-   p.z+=.028*tilt*sin(waveTime*(.81+seed)+seed*31.);
-   p.x+=.014*tilt*cos(waveTime*1.52+seed*17.);
- }
- #endif
- #ifdef CARRIAGE
- restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-${faceDepthOrigin});
- float seatSeed=fract(floor(uv.x)*.618034+(${sign.active}?0.:.328));
- float phase=waveTime*(.219+.084*seatSeed)+seatSeed*23.;
- identity=vec2(faceIndex(seatSeed),1.-smoothstep(.004,.023,abs(fract(phase)-.5)));
- if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if((coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.)||coat.a==${railFinish.passenger}.){
-   if(!${sign.active} && seatSeed<.41){gl_Position=vec4(0.,0.,2.,1.);return;}
-   float weight=coat.a==${railFinish.passenger}.?smoothstep(.14,.55,uv.y):1.;
-   p.z+=.013*weight*sin(phase*4.);
-   p.x+=.008*weight*cos(phase*6.);
- }
  #endif
  #ifdef DECK
  if(coat.a==${vehicleFinish.matte}.){
@@ -331,9 +288,16 @@ const paintShader = new T.ShaderMaterial({
  p.y+=railShift(vertical,p.z);
  nn.z-=dot(nn.xy,vec2(lateral.y-lateral.x,vertical.y-vertical.x))*sign(p.z)/wheelbase;
  #endif
- vec4 wp=m*vec4(p,1.);
+ // By way of modelViewMatrix, where only small numbers meet. World positions
+ // lose millimetres thirty kilometres out, which shakes a cabin.
+ vec4 seen=vec4(p,1.);
+ #ifdef USE_INSTANCING
+ seen=instanceMatrix*seen;
+ #endif
+ seen=modelViewMatrix*seen;
  N=mat3(m)*nn;
- V=cameraPosition-wp.xyz;
+ V=-seen.xyz*mat3(viewMatrix);
+ vec3 wp=cameraPosition-V;
  lateralView=dot(V,m[2].xyz);
  #ifdef FURNISHED
  INTERIOR_AXES;
@@ -342,14 +306,12 @@ const paintShader = new T.ShaderMaterial({
  tint=coat.rgb;finish=coat.a;
  #if defined(CABIN) || defined(CARRIAGE)
  finish=floor(coat.a);
- if(coat.a==${headFinish.hair}.&&faceReady){
-   ${cabinHair}
- }
+ INTERIOR_DYE;
  #endif
  #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
  if(coat.a>=${finishStride}.)finish=mod(coat.a,${finishStride}.);
  #endif
- gl_Position=projectionMatrix*viewMatrix*wp;
+ gl_Position=projectionMatrix*seen;
  }`,
   fragmentShader: `
  #ifdef DECK
@@ -366,9 +328,6 @@ const paintShader = new T.ShaderMaterial({
  uniform bool riding;
  uniform sampler2D carriageLight;
  uniform bool litCarriage;
- varying vec3 restHead;
- flat varying vec2 identity;
- ${portraitFragment}
  #endif
  #endif
  #ifdef PREVIEW
@@ -379,9 +338,6 @@ const paintShader = new T.ShaderMaterial({
  uniform sampler2D frontDisplay;
  #ifdef CABIN
  uniform sampler2D nearbyDisplay;
- varying vec3 restHead;
- flat varying vec2 identity;
- ${portraitFragment}
  uniform sampler2D instruments;
  uniform bool riding;
  flat varying float row;
@@ -397,6 +353,7 @@ const paintShader = new T.ShaderMaterial({
  flat varying vec4 service;
  ${sunlightGLSL}
  ${lampGLSL}
+ ${atmosphereGLSL}
  varying vec3 tint,N,V,local;
  varying vec2 mapUV;
  varying float lateralView;
@@ -436,6 +393,8 @@ const paintShader = new T.ShaderMaterial({
  // street: pavement, a row of frontages 13 m away in map axes, open sky.
  // Being pinned to the map it slides along a moving body, and having no
  // fine detail it neither shimmers nor smears around a curved pillar.
+ // Sun on the fronts across the street, from the light they throw back.
+ float wallSun=1.;
  vec3 surroundings(vec3 r,vec3 p,float soft){
    vec2 a=abs(r.xz);
    vec2 hit=(p.zx+r.zx*13./max(vec2(.2),a))*.16;
@@ -445,8 +404,18 @@ const paintShader = new T.ShaderMaterial({
    vec3 ground=vec3(.006,.007,.01),wall=vec3(.02,.016,.016)+vec3(.07,.036,.015)*exp(-26.*abs(r.y-.04)),sky=vec3(.032,.065,.114);
    if(daylight){
      vec2 lit=max(vec2(0.),-sign(r.xz)*sunRay.xz);
-     wall=mix(vec3(.17,.165,.165),vec3(.23,.215,.195),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.2*sunLight*mix(lit.y,lit.x,turn));
+     wall=mix(vec3(.17,.165,.165),vec3(.23,.215,.195),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.2*wallSun*sunLight*mix(lit.y,lit.x,turn));
      ground=vec3(.11,.11,.105)*skyLight;
+     #ifndef PREVIEW
+     // The paving a low glance would meet, in the sun or in the shade of
+     // the houses and of this body.
+     if(r.y<soft&&wallSun>0.){
+       vec2 out_=r.xz*min(9.,max(.2,local.y)/max(.05,-r.y)),fall=sunThrow()*3.27;
+       float along=dot(out_,fall)/max(.1,dot(fall,fall));
+       float own=smoothstep(-.2,.3,along)*(1.-smoothstep(.75,1.,along));
+       ground+=vec3(.27,.25,.22)*sunLight*min(1.,1.6*sunRay.y)*(1.-own)*citySun(vec3(p.x+out_.x,p.y-local.y+.3,p.z+out_.y),vec3(0.,.01,0.),.6);
+     }
+     #endif
      sky=mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y));
    }
    vec3 env=mix(ground,wall,smoothstep(-soft,soft,r.y+.02));
@@ -628,8 +597,7 @@ const paintShader = new T.ShaderMaterial({
    albedo=mix(albedo,vec3(.11,.1,.088),.42*grime)*(1.-.8*gap);
  }
  #endif
- vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
- vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
+ vec3 ambient=vec3(.19,.28,.46),direct=vec3(.43,.36,.25);
  #ifdef PREVIEW
  // The card is a studio. It keeps one key light by day and by night.
  sun=normalize(vec3(sign(cameraPosition.x)*.62,.72,-.52));
@@ -694,7 +662,9 @@ const paintShader = new T.ShaderMaterial({
  vec2 underBridge=BRIDGE_EDGE-side+vec2(-.01,.13);
  float ceiling=clamp(min(underDeck.x,underDeck.y)*2.,0.,1.)*smoothstep(LOWER_DECK,DECK_HEIGHT-.25,h)*(1.-step(DECK_HEIGHT-.2,h));
  float bridge=clamp(min(underBridge.x,underBridge.y),0.,1.)*smoothstep(DECK_HEIGHT-.05,BRIDGE_BASE-.04,h)*(1.-step(BRIDGE_BASE-.04,h));
- ambient*=1.-.53*ceiling-.45*bridge;
+ float covered=1.-.53*ceiling-.45*bridge;
+ ambient*=covered;
+ ao*=daylight?covered:1.;
  if(!daylight){
    float glow=length(vec3(side.x,h,side.y)-DECK_LAMP);
    ambient+=vec3(.82,.53,.23)*exp(-1.28*glow);
@@ -709,7 +679,24 @@ const paintShader = new T.ShaderMaterial({
  #elif defined(CARRIAGE)
  saloon=finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.);
  #endif
- vec3 c=albedo*(ambient*(.87+.28*n.y)+direct*key)*ao;
+ vec3 light=(ambient*(.87+.28*n.y)+direct*key)*ao,graded=vec3(1.);
+ #ifndef PREVIEW
+ if(daylight){
+   // The same fill, key and grade as the cars and the fronts beside them.
+   // Those work in display colour, this one adds its reflections as light.
+   vec3 at=cameraPosition-V;
+   sunHit=sunUsed=key;
+   vec4 city=cityLight(at,n);
+   wallSun=smoothstep(.09,.30,dot(city.rgb,vec3(.333)));
+   graded=streetLight(at,city);
+   vec3 fill=mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y);
+   light=(fill*pow(ao,.6)+vec3(.70,.60,.52)*key*mix(1.,ao,.4))*graded;
+   // Full sun would wash a deep livery out. Roll the light off, not the paint.
+   float peak=max(light.r,max(light.g,light.b));
+   light=pow(light*(peak>1.?(.55+.45*peak)/peak:1.),vec3(2.2));
+ }
+ #endif
+ vec3 c=albedo*light;
  #if !defined(PREVIEW) && !defined(DECK) && !defined(GLAZING)
  if(!daylight&&!saloon)c+=localLamp(cameraPosition-V,n,v,.92)*(albedo*.87+.04)*ao;
  #endif
@@ -790,36 +777,7 @@ const paintShader = new T.ShaderMaterial({
  #ifdef CABIN
  // Bare structure facing inwards counts as a fitting too.
  if(saloon){
-   if(faceReady&&finish==${headFinish.skin}.){
-     // Preserve the base complexion through the transition at the jaw.
-     // The neutral values approximate the cheeks on the portrait sheet.
-     vec3 neutral=cheekColour(identity.x);
-     vec3 detail=complexion(restHead,neutral,identity)/neutral;
-     albedo*=pow(clamp(detail,vec3(.07),vec3(1.68)),vec3(1.87));
-   }
    CABIN_LIGHT;
-   if(finish==${headFinish.hair}.) {
-     // Locks fall from the crown all round the head, whichever seat it is
-     // in. Each frequency fades as its period drops below two pixels.
-     vec3 q=normalize(coachNormal);
-     float a=atan(q.x,q.z),wide=length(fwidth(q.xz))/max(.04,length(q.xz));
-     float phase=31.*a+1.6*sin(7.*a+local.y*23.)+.8*sin(17.*a);
-     float locks=sin(phase)*(1.-smoothstep(.9,3.2,38.*wide));
-     float fibre=sin(173.*a+2.*sin(phase))*(1.-smoothstep(.9,3.2,190.*wide));
-     float satin=pow(max(0.,dot(normalize(coachNormal),normalize(vec3(.24,.56,-1.)))),12.);
-     c*=.76+.1*locks+.13*fibre+.24*max(0.,n.y);
-     c+=vec3(.018,.016,.014)*satin*(1.+.44*locks+.57*fibre);
-   }
-   if(finish==${headFinish.skin}. && faceReady){
-     // Preserve contrast in the eye sockets through tinted laminated glass.
-     float x=abs(restHead.x), y=restHead.y;
-     float eye=1.-smoothstep(.003,.010,abs(y-1.665));
-     eye*=1.-smoothstep(.008,.018,abs(x-.032));
-     eye*=smoothstep(.06,.099,restHead.z)*(1.-identity.y);
-     c*=1.-.33*eye;
-     vec2 shine=vec2(restHead.x-sign(restHead.x)*.032+.002,y-1.667);
-     c+=vec3(.55,.64,.76)*eye*(1.-smoothstep(.0005,.0018+fwidth(y)*.44,length(shine)));
-   }
    CABIN_FINISH;
  }
  #endif
@@ -903,28 +861,9 @@ const paintShader = new T.ShaderMaterial({
  }
  #ifdef CARRIAGE
  if(saloon){
-   if(finish==${headFinish.skin}. && faceReady){
-     vec3 neutral=cheekColour(identity.x);
-     albedo*=pow(clamp(complexion(restHead,neutral,identity)/neutral,vec3(.07),vec3(1.68)),vec3(1.87));
-   }
    CARRIAGE_LIGHT;
-   if(finish==${headFinish.hair}.){
-     vec2 q=vec2(dot(n,cabinX),dot(n,cabinZ));
-     float a=atan(q.x,q.y),wide=length(fwidth(q))/max(.04,length(q));
-     float lock=sin(31.*a+1.6*sin(7.*a+local.y*23.))*(1.-smoothstep(.9,3.2,38.*wide));
-     c*=.56+.1*lock+.29*max(0.,n.y);
-     c+=vec3(.034,.031,.028)*pow(max(0.,dot(n,normalize(vec3(.39,.75,.49)))),7.);
-   }
    CARRIAGE_FINISH;
  }
- #endif
- #ifndef PREVIEW
- // Blend distant silhouettes into the same marine haze as the streets.
- float airDistance=length(V.xz);
- float mist=(1.-exp2(-.00042*airDistance))*smoothstep(165.,550.,airDistance);
- mist=1.-(1.-mist)*exp2(-airDistance*weatherAir.y);
- vec3 horizon=daylight?skyAway*mix(vec3(1.),skyAway,skyParams.y):vec3(.122,.196,.321);
- c=mix(c,horizon,mist*(1.-.72*smoothstep(.45,.94,v.y)));
  #endif
  gl_FragColor=vec4(c,1.);
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
@@ -935,19 +874,11 @@ const paintShader = new T.ShaderMaterial({
  #else
  if(h>2.55&&!saloon)
  #endif
- gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb,n,V),.86);
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb/graded,n,V)*graded,.86);
  #endif
  #endif
  #ifndef PREVIEW
- gl_FragColor.rgb=shown(gl_FragColor.rgb);
- if(daylight&&skyParams.y>0.){
-   // Match the low-sun veil that airlight lays over the street.
-   float facing=pow(max(0.,dot(-v,sun)),6.);
-   float level=1.-smoothstep(.2,.8,abs(v.y));
-   float veil=1.-exp2(-airDistance*skyParams.y*level*(.0006+.0036*facing));
-   float toward=max(0.,dot(normalize(-v.xz),normalize(sunRay.xz)));
-   gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(skyAway,skyGlow,toward*toward),veil);
- }
+ gl_FragColor.rgb=inAir(V,shown(gl_FragColor.rgb));
  #endif
  #else
    // Keep the synthetic fallback diffuse while the four horizontal
@@ -1037,6 +968,7 @@ function roadLight(scene) {
   varying float halfLength, lightWeight;
   varying vec2 contactProfile;
   varying vec2 sunCast;
+  varying vec3 ground;
   void main(){
    float depth=length(instanceMatrix[2].xyz);
    halfLength=depth*.5-12.;
@@ -1046,13 +978,19 @@ function roadLight(scene) {
    sunCast=vec2(dot(shadow,instanceMatrix[0].xyz)/12.,dot(shadow,instanceMatrix[2].xyz)/depth);
    vec3 p=position;
    contactProfile=footprint;
+   // Room for the lamps after dark, and for the whole shadow by day.
+   vec2 body=vec2(footprint.x,halfLength)+1.1,low=-body,high=body;
+   if(lampMix>0.){low=vec2(-6.,-halfLength-12.);high=-low;}
+   if(dayMix>0.){low=min(low,sunCast-body);high=max(high,sunCast+body);}
+   p.x=mix(low.x,high.x,position.x+.5)/12.;
+   p.z=abs(position.z)<.49?position.z*3.*halfLength/depth:(position.z<0.?low.y:high.y)/depth;
    if(footprint.y>.5){
-     if(abs(p.z)<.49)p.z*=3.*halfLength/depth;
      float z=p.z*depth;
      p.x+=railShift(railPair(offsets,z),z)/12.;
      p.y+=railShift(railPair(grades,z),z);
    }
-   offset=vec2(position.x*12.,p.z*depth);
+   offset=vec2(mix(low.x,high.x,position.x+.5),p.z*depth);
+   ground=(instanceMatrix*vec4(p,1.)).xyz;
    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
   }`,
     fragmentShader: `
@@ -1061,6 +999,7 @@ function roadLight(scene) {
   varying float halfLength, lightWeight;
   varying vec2 contactProfile;
   varying vec2 sunCast;
+  varying vec3 ground;
   void main(){
    float x=abs(offset.x),z=offset.y;
    float rail=contactProfile.y;
@@ -1079,7 +1018,8 @@ function roadLight(scene) {
      vec2 axis=vec2(-sunCast.y,sunCast.x)/max(.001,length(sunCast));
      float diagonal=abs(dot(q,axis))-dot(abs(axis),halfBody);
      float edge=max(diagonal,max(boxDist.x,boxDist.y));
-     float shadeCoverage=(1.-smoothstep(-.19,.25,edge))*min(1.,sunLight.r);
+     float shadeCoverage=(1.-smoothstep(-.19,.25,edge))*min(1.,sunLight.r)*sunThrown();
+     if(shadeCoverage>0.)shadeCoverage*=citySun(ground,vec3(0.,1.,0.),1.);
      gl_FragColor=vec4(.055,.105,.17,lightWeight*(.48*shadeCoverage+ao*(.76-.38*shadeCoverage)));
      return;
    }
@@ -1252,6 +1192,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     effects.count = 0;
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
+    const corner = nearCorner(eye ?? { x, z });
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
@@ -1271,7 +1212,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         profile.surface !== "water" && !nearby.includes(v);
       if (cull && horizontal2 > 85 * 85 &&
           outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) return;
-      const base = heightAt(v.x, v.z);
+      const yaw = (-v.angle * Math.PI) / 180;
+      // Trains and ferries keep to levels of their own.
+      const surface = profile.family === "coach" ? roadAlong(Math.sin(yaw), Math.cos(yaw)) : heightAt;
+      const base = surface(v.x, v.z);
       const d = Math.sqrt(horizontal2 + ((eye?.y ?? base + dist) - base - 2) ** 2);
       if (cull && d > 85) {
         reach.center.set(v.x, base + 2, v.z);
@@ -1294,7 +1238,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         mesh.loadLight?.();
         if (v === selected && (rail || mount?.interior)) instrumentVehicle = v;
       }
-      const yaw = (-v.angle * Math.PI) / 180;
       let level = base,
         slope = 0,
         bank = 0;
@@ -1308,7 +1251,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           v,
           yaw,
           fleetBodies[v.mode].length,
-          heightAt,
+          surface,
           level,
           grade,
         ));
@@ -1363,6 +1306,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (rail) fit(mesh, offsets);
       if (mesh.geometry.attributes.lineCode)
         routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
+      obj.matrix.elements[12] -= corner.x;
+      obj.matrix.elements[14] -= corner.z;
       if (mesh.scale.x < 0) {
         // S (S M S) = M S. Keep instance determinants positive and
         // translations correct, including when clipping cabin ranges.
@@ -1388,6 +1333,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     uploadLights(effects, trainEffects);
     for (const mesh of batches.values()) {
       const { count, glazing } = mesh;
+      mesh.position.copy(corner);
+      glazing?.position.copy(corner);
       mesh.visible = count > 0 || (!mesh.userData.resident && !mesh.userData.linking);
       if (glazing) {
         glazing.visible = mesh.visible;

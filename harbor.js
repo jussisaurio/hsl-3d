@@ -3,41 +3,69 @@ import { assetFetch as fetch } from "./asset-url.js";
 import * as T from "three";
 import { heightAt, loadCentre, centreSnapshot } from "./terrain.js";
 import { daylight } from "./lighting.js";
-import { atmosphereGLSL } from "./look.js";
+import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 
 const surface = new T.ShaderMaterial({
-  uniforms: { daylight, ...sunUniforms },
+  uniforms: { daylight, waveTime, ...sunUniforms },
   side: T.DoubleSide,
   vertexShader: `
     attribute float finish;
-    flat varying float kind;
+    flat varying float code;
     varying vec3 p;
     varying vec2 grain;
+    varying float wet;
     void main(){
       p=(modelMatrix*vec4(position,1.)).xyz;
       grain=uv;
-      kind=finish;
+      code=finish;
+      // Rock keeps its height over the sea beside it in the same byte.
+      wet=(finish-200.)*.06-.3;
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,
   fragmentShader: `
     uniform bool daylight;
     ${atmosphereGLSL}
     ${sunlightGLSL}
-    flat varying float kind;
+    flat varying float code;
     varying vec3 p;
     varying vec2 grain;
+    varying float wet;
+    uniform float waveTime;
+    float dice(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+    float cloud(vec2 p){
+      vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
+      return mix(mix(dice(i),dice(i+vec2(1.,0.)),f.x),mix(dice(i+vec2(0.,1.)),dice(i+1.),f.x),f.y);
+    }
     float joint(float u,float w){
       float a=max(.001,fwidth(u));
       return (1.-smoothstep(w-.5*a,w+.5*a,abs(fract(u+.5)-.5)))*(1.-smoothstep(.15,.83,a));
     }
     void main(){
-      vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+      // Codes from 200 stand on shores that no street lamp reaches.
+      bool wild=code>199.5, rock=wild&&code<239.5;
+      float kind=code>248.5?code-249.:code;
+      vec3 n=rock?vec3(grain.x,sqrt(max(.04,1.-dot(grain,grain))),grain.y):normalize(cross(dFdx(p),dFdy(p)));
+      float aa=length(fwidth(p.xz))+.001;
+      vec2 q=vec2(0.);
+      float broad=0.,fine=0.,crack=0.,close=0.;
+      if(rock){
+        // Ice ground these shores smooth: long swells, few cracks, lichen.
+        q=mat2(.86,.51,-.51,.86)*p.xz;
+        broad=cloud(q*vec2(.16,.31));
+        float mid=aa<.9?cloud(q*vec2(.9,1.7)+p.y):.5;
+        close=1.-smoothstep(.03,.13,aa);
+        fine=.5+close*(cloud(q*6.+p.y*5.)*.6+cloud(q.yx*17.)*.4-.5);
+        // Two sets of joints, a few metres apart and never quite straight.
+        float bend=.30*broad+.02*mid;
+        crack=max(joint(q.x*.13+bend,.002+.006*mid*mid),.7*joint(q.y*.21-bend,.006*mid*mid))*(1.-smoothstep(.10,.45,aa));
+        n=normalize(n+vec3(mid-.5,0.,broad-.5)*.42+(fine-.5)*vec3(.6,0.,-.45));
+        broad=broad*.6+mid*.4;
+      }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
-        vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
+        wild?vec3(.125,.165,.235)*(.8+.35*n.y):vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
       vec3 c=vec3(.23,.245,.253);
-      float aa=length(fwidth(p.xz))+.001;
       float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
       float wear=sin(p.x*.61+p.z*.37)*sin(p.x*.23-p.z*.71+1.3);
       if(kind<.5){
@@ -53,6 +81,21 @@ const surface = new T.ShaderMaterial({
         float u=grain.x*.42;
         float slab=fract(sin(floor(u+.5)*91.7)*437.5);
         c=vec3(.565,.548,.515)*(.90+.18*slab)*(1.-.45*joint(u,.008))*(1.+.20*grit+.09*wear);
+      }else if(rock){
+        c=mix(vec3(.475,.468,.452),vec3(.585,.525,.480),smoothstep(.36,.70,broad));
+        // Grey lichen on the dry crowns, pale scoured stone above the wash.
+        float crust=smoothstep(.50,.85,fine*.5+(1.-broad)*.6)*smoothstep(.5,1.3,wet);
+        c=mix(c,vec3(.37,.38,.345),.55*crust);
+        // Speckled with feldspar and mica, and streaked along the grain.
+        c*=(.93+.32*(fine-.5)+.34*grit)*(1.-.34*crack);
+        c=mix(c,vec3(.24,.25,.20),.26*close*smoothstep(.50,.95,cloud(q*2.3+7.))*smoothstep(.45,.9,wet));
+      }else if(kind>239.5){
+        c=kind<240.5?vec3(.68,.09,.06):kind<241.5?vec3(.05,.36,.18):kind<242.5?vec3(.86,.64,.07):kind<243.5?vec3(.07,.075,.08):
+          kind<245.5?vec3(.47,.50,.49):kind<246.5?vec3(.7,.1,.07):kind<247.5?vec3(.36,.25,.19):vec3(.74,.73,.68);
+        c*=1.+.10*wear+.10*grit;
+      }else if(kind>198.5){
+        // The bare asphalt of a bridge beside its lanes.
+        c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;
@@ -77,32 +120,50 @@ const surface = new T.ShaderMaterial({
       else if(kind>8.5&&kind<9.5)c=vec3(.62,.55,.42);
       else c=vec3(.93,.93,.84);
       // Below the splash line the stone is dark, then green with weed.
-      float tide=p.y+.10*wear+.12*grit;
+      float tide=(rock?wet+.12+.35*(broad-.5):p.y)+.10*wear+.12*grit;
       vec3 soaked=mix(vec3(.36,.50,.38),vec3(.52,.53,.52),smoothstep(.02,.30,tide));
-      c*=light*mix(soaked,vec3(1.),smoothstep(.26,.58,tide));
-      if(kind>7.5&&kind<8.5&&!daylight)c=vec3(1.,.823,.53);
+      c*=light*mix(rock?mix(soaked,vec3(.62,.63,.60),.45):soaked,vec3(1.),smoothstep(.26,.58,tide));
+      if(!daylight){
+        if(kind>7.5&&kind<8.5)c=vec3(1.,.823,.53);
+        // Lanterns on the sea marks blink, each in its own time.
+        if(kind>243.5&&kind<244.5)c=vec3(1.,.96,.82)*step(.72,fract(waveTime*.31+dice(floor(p.xz*.1))));
+        if(kind>245.5&&kind<246.5)c=vec3(1.,.13,.08);
+      }
       #ifdef SNOW
-      if(p.y>.4)c=snowCap(c,cameraPosition-p);
+      // Spray keeps the foot of the rocks bare, higher in some places.
+      float lie=rock?smoothstep(.12,.42,tide-.35*(broad-.5)):step(.4,tide);
+      if(lie>0.)c=mix(c,snowCap(c,cameraPosition-p),lie);
       #endif
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,
 });
 
 export function mountHarbor(scene, part) {
-  const { xyz, uv, finish, index, bounds: [x, y, z, radius] } = part;
+  const { xyz, uv, finish, index, far, bounds: [x, y, z, radius] } = part;
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.BufferAttribute(xyz, 3));
-  g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+  g.setAttribute("uv", new T.BufferAttribute(uv, 2, uv instanceof Int8Array));
   g.setAttribute("finish", new T.BufferAttribute(finish, 1));
   g.setIndex(new T.BufferAttribute(index, 1));
   g.boundingSphere = new T.Sphere(new T.Vector3(x, y, z), radius);
   const mesh = new T.Mesh(g, surface);
-  mesh.layers.enable(1);
+  // Low rock along the water throws no shadow worth its triangles.
+  if (!far) mesh.layers.enable(1);
   const lod = new T.LOD();
   lod.position.copy(g.boundingSphere.center);
   mesh.position.copy(lod.position).multiplyScalar(-1);
   lod.addLevel(mesh, 0);
-  lod.addLevel(new T.Group(), radius + (part.detail ? 320 : 1700), 0.08);
+  if (far) {
+    // The same vertices with a sparser index.
+    const plain = new T.BufferGeometry();
+    plain.attributes = g.attributes;
+    plain.setIndex(new T.BufferAttribute(far, 1));
+    plain.boundingSphere = g.boundingSphere;
+    const distant = new T.Mesh(plain, surface);
+    distant.position.copy(mesh.position);
+    if (far.length) lod.addLevel(distant, radius * 0.7 + 260, 0.08);
+  }
+  lod.addLevel(new T.Group(), radius + (part.reach ?? (part.detail ? 320 : 1700)), 0.08);
   scene.add(lod);
 }
 
@@ -116,17 +177,30 @@ async function prepare(bytes) {
   );
 }
 
+// The bridges share the worker and the material.
+export async function waterside(scene) {
+  await furnish(scene, "/decks.json", async () => (await import("./deck-meshes.js")).deckMeshes);
+  await harbor(scene);
+}
+
 export async function harbor(scene) {
+  const piers = await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);
+  await furnish(scene, "/shore.json", async () => (await import("./shore-meshes.js")).shoreMeshes);
+  if (piers) (await import("./moorings.js")).mountBoats(scene, piers(), heightAt);
+}
+
+async function furnish(scene, path, builder) {
   try {
-    const response = await fetch("/harbor.json");
+    const response = await fetch(path);
     if (!response.ok) throw Error(response.status);
     const [bytes] = await Promise.all([response.arrayBuffer(), loadCentre()]);
+    // The worker reads its own copy, so the page seldom has to.
+    const data = () => JSON.parse(new TextDecoder().decode(bytes));
     let parts;
     try {
       parts = await prepare(bytes);
     } catch {
-      const { harborMeshes } = await import("./harbor-meshes.js");
-      parts = harborMeshes(JSON.parse(new TextDecoder().decode(bytes)), heightAt);
+      parts = (await builder())(data(), heightAt);
     }
     let start = performance.now();
     for (const part of parts) {
@@ -137,6 +211,7 @@ export async function harbor(scene) {
     }
     invalidateSun();
     performance.mark("hsl-harbor", { detail: Array.isArray(parts) ? "worker" : "fallback" });
+    return data;
   } catch (error) {
     console.warn("Harbour unavailable", error);
   }

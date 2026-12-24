@@ -88,7 +88,8 @@ export class FlightCamera {
       (floor <= surface + walkingProfile.eyeHeight || ceiling >= previous.y)
     )
       this.covered = false;
-    const low = surface + flightHeight.min;
+    // From above, a bridge is a floor. From below it is not.
+    const low = ground(eye.x, eye.z, previous.y) + flightHeight.min;
     eye.y = this.covered
       ? clamp(eye.y, low, surface + 1.8)
       : previous.y <= ceiling

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asVariant, followVariants, litCompile, litKey, litSource } from "../lit-shader.js";
+import { asVariant, followVariants, holdVariants, litCompile, litKey, litSource, markBuilt, variantNow } from "../lit-shader.js";
 import { ShaderMaterial } from "three";
 import { overcast } from "../weather-sky.mjs";
 import { coverFor, followSnow, loadSnow, setSnow, snowing, snowCover, snowMoving } from "../snow.js";
@@ -205,4 +205,38 @@ test("a live sky asks for its other programs only shortly before it needs them",
   for (let h = 13; h < 18; h++) for (const m of ["00", "10", "20", "30", "40", "50"]) if (soon(`2026-12-23T${h}:${m}`)) turns.push(h + ":" + m);
   // Once into twilight and once out of it.
   assert(turns.length >= 2 && turns.length <= 4, turns.join());
+});
+
+test("a live map keeps its programs until the others have been built", () => {
+  setFixedLight(false);
+  followVariants();
+  const asked = [];
+  // Earlier tests have built both, so start from a fresh pair.
+  holdVariants((dusk) => asked.push(dusk));
+  followVariants();
+  setSkyTime(parseHelsinki("2026-12-23T15:45"));
+  followVariants();
+  assert.equal(variantNow().dusk, false);
+  assert.deepEqual(asked, [true]);
+  markBuilt(true);
+  followVariants();
+  assert.equal(variantNow().dusk, true);
+  setFixedLight(false);
+  followVariants();
+  assert.equal(variantNow().dusk, false, "a set that was used before returns at once");
+  holdVariants(undefined);
+});
+
+test("a vertex shader without a rig of its own is not dissolved at dusk", () => {
+  // Varyings behind #ifdef do not exist in every variant of the program.
+  const source = `
+ #ifdef CABIN
+ varying vec3 room;
+ #endif
+ varying vec2 cast_;
+ void main(){cast_=sunThrow();gl_Position=vec4(0.);}`;
+  const dusk = litSource(source, "vertex", true);
+  assert.equal(dusk, litSource(source, "vertex", false));
+  assert.doesNotMatch(dusk, /litMain|room=/);
+  assert.match(litSource(source.replace("sunThrow()", "daylight?sunThrow():vec2(0.)"), "vertex", true), /litMain/);
 });

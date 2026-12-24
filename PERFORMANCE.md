@@ -74,6 +74,12 @@ Use `HSL_PAN_BUILD=dist-pages node tools/cold-pan.js --opening` to begin the fir
 
 Use `--sample` for a separate diagnostic run. It aligns Chrome CPU samples to the navigation clock and prints the most frequent sampled stacks during long frames. Profiling adds overhead. Inspect the script, texture and program records alongside those samples before attributing a stall to network activity.
 
+## Switching between night and day
+
+Run `node tools/long-frames.js --night --cold --scenes=open,high,day,night --gate=50`, and once more with `street` for `high`, with `--phone`, and without `--night` for the way from day to night (`--scenes=open,rest,night,day`). `--gate` also counts the opening, so read the lines of the last two scenes. `--cold` alters each shader, because a new browser profile alone still finds what macOS compiled earlier.
+
+A dusk needs a second set of programs. Handing all of them to the driver at once and then asking about any one stopped the map for 2.4 s. The switch therefore dissolves from one picture to the other on screen unless that set exists already. Before that, `light-change.js` builds what only the day needs, one pipeline at a time, and `city-light.js` solves the light of the day while it is still night. A live or dialled dusk keeps the settled programs until the other set is ready.
+
 ## Repeated zoom experiment
 
 The initial 13-burst trace requested 77.55 MB including 28.47 MB of repeat responses. A short hold on existing nearby photos and roof pages brought demand to 66.18 MB. Keeping all in-flight city builds inside the eviction radius reached 52.88 MB but raised retained backing storage from 171 to 208 MiB, so that variant was discarded. Deferring the start of distant tile builds during brief scale reversals brought demand to 47.26 MB including 1.03 MB of repeats and returned backing storage to 171 MiB. The hold expires after 2.8 seconds. Foreground builds continue and long gestures can still stream.

@@ -227,6 +227,10 @@ export function compileCoach(design) {
   );
   if (!windowSeat) throw Error("No passenger window matches the coach layout");
   windowSeat.occupied = false;
+  // Company in the row ahead, where a seated camera sees it, in exchange for
+  // the seat behind.
+  const [ahead, behind] = [-1, 1].map((k) => seats.find((s) => s.slot === windowSeat.slot + 4 * k));
+  if (ahead && behind) [ahead.occupied, behind.occupied] = [true, false];
   const driver = {
     ...operator,
     y: 1.263,

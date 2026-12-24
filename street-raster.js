@@ -7,7 +7,8 @@ const ink = (kind) => "rgb(" + tones[kind].map((v) => Math.round(v * 255)) + ")"
 // Bridges carry the outline of their whole deck in the map. Lay it over the
 // water before the streets, or the narrow ways beside a carriageway float
 // there as separate strips. The metro's own bridges are models.
-export function paintDecks({ c, paths, day = false }) {
+// `raised` tells which decks stand above the water as models. Those leave it open.
+export function paintDecks({ c, paths, day = false, raised = () => false }) {
   const water = [], decks = [], metro = [];
   paths("water", (p) => water.push(p));
   if (!water.length) return;
@@ -20,7 +21,7 @@ export function paintDecks({ c, paths, day = false }) {
     const b = line[i + 1];
     return b && [0.25, 0.5, 0.75].some((t) => inside(ring, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
   }));
-  const shown = decks.filter((ring) => !over(ring));
+  const shown = decks.filter((ring) => !over(ring) && !ring.some((v) => raised(v.x, v.y)));
   if (!shown.length) return;
   for (const p of water) {
     c.save();
@@ -51,15 +52,20 @@ export function paintStreets({
   lamps,
   rand,
   highlight,
+  raised = () => false,
 }) {
-  const roads = [];
-  paths("transportation", (p, s, a) => {
+  const all = [];
+  paths("transportation", (p, s, a, type) => {
     if (s.class === "pier") stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
-    if (w) roads.push({ p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
+    // Areas for walking on a deck are mapped without the bridge.
+    const up = ({ x, y }) => raised(x, y);
+    const aloft = s.brunnel === "bridge" ? !!a?.some((line) => line.some(up)) : type === 3 && a.every((ring) => ring.every(up));
+    if (w) all.push({ aloft, p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
   });
+  const roads = all.filter((road) => !road.aloft);
   c.lineJoin = c.lineCap = "round";
   // By day the picture already holds the streets. Bridges cross the water
   // that was painted over it. A shade of blue tells carriageways from other
@@ -67,7 +73,7 @@ export function paintStreets({
   if (day) {
     for (const { p, w, bridge } of roads) if (bridge && w > 5) stroke(p, w + 5, ink(cover.slabs));
     for (const { p, w, type, bridge } of roads)
-      if (w > 5) stroke(p, w, "#666b72");
+      if (w > 5) stroke(p, w, "#494e56");
       else if (bridge) stroke(p, w, ink(type === "rail" ? cover.ballast : type === "path" ? cover.slabs : cover.yard));
     return;
   }
@@ -96,7 +102,9 @@ export function paintStreets({
       c.setLineDash([]);
     }
   }
-  for (const { a, w } of roads)
+  // Lamps on a raised bridge stay in the list, but their light is not on the water.
+  for (const { a, w, aloft } of all) {
+    c.globalAlpha = aloft ? 0 : 1;
     if (w > 5)
       for (const ring of a)
         for (let j = 1; j < ring.length; j++) {
@@ -124,4 +132,6 @@ export function paintStreets({
             highlight?.(u, v);
           }
         }
+  }
+  c.globalAlpha = 1;
 }

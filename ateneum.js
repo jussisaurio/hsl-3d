@@ -59,10 +59,12 @@ export function ateneumModel(kit) {
   for (const [x0, x1] of [[-32, -20], [4.6, 15]]) {
     const [x, z] = [(x0 + x1) / 2, 0.5], w = (x1 - x0) / 2, d = 10;
     box(x, eave + 0.3, z, w * 2, 0.8, d * 2, stone);
+    // Every pane faces up and out, whichever side of the ridge it lies on.
     for (const s of [-1, 1]) {
-      face([[x + s * w, eave + 0.7, z + s * d], [x + s * w, eave + 0.7, z - s * d], [x, eave + 3, z - s * d], [x, eave + 3, z + s * d]], pane);
-      face([[x - s * w, eave + 0.7, z + s * d], [x + s * w, eave + 0.7, z + s * d], [x, eave + 3, z + s * d]], stone);
+      face([[x + s * w, eave + 0.9, z + s * d], [x + s * w, eave + 0.9, z - s * d], [x, eave + 2.9, z - s * d], [x, eave + 2.9, z + s * d]], pane);
+      face([[x - s * w, eave + 0.7, z + s * d], [x + s * w, eave + 0.7, z + s * d], [x, eave + 2.9, z + s * d]], stone);
     }
+    box(x, eave + 2.95, z, 0.5, 0.14, d * 2 + 0.2, slate);
   }
   // Dormers and chimneys on the street slopes.
   detail(() => {

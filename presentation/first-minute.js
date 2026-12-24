@@ -11,7 +11,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const kindOf = (program, { transparent, blending, alphaToCoverage, colorWrite }, geometry) =>
   [program.id, transparent, blending, alphaToCoverage, colorWrite, layoutOf(geometry)].join();
 const layouts = new WeakMap();
-function layoutOf(geometry) {
+export function layoutOf(geometry) {
   let layout = layouts.get(geometry);
   if (layout !== undefined) return layout;
   layout = "";
@@ -150,7 +150,7 @@ export async function firstMinute({
 }
 
 function noop() {}
-function drawOne(renderer, object, camera, target) {
+export function drawOne(renderer, object, camera, target) {
   const { geometry } = object, { start, count } = geometry.drawRange;
   const saved = {}, set = { visible: true, frustumCulled: false, children: [], onBeforeRender: noop, onAfterRender: noop };
   if (object.isInstancedMesh) set.count = 1;

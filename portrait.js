@@ -14,11 +14,6 @@ export const portraitProfile = `
    return clamp(floor(seed*${count}.),0.,${count-1}.);
  }
 `;
-export const cabinHair = `
- float tone=faceTraits[int(identity.x)].x;
- if(tone==${hairTone.dark}.)tint*=.44;
- if(tone==${hairTone.silver}.)tint=mix(tint,vec3(.143,.132,.107),.78);
-`;
 export const portraits = {
   fabricSheet: { value: null },
   fabricReady: { value: false },
@@ -88,10 +83,6 @@ export const portraitFragment = `
  uniform sampler2D faceSheet;
  uniform bool faceReady;
  uniform vec4 landmarks[${count}];
- uniform vec3 faceTraits[${count}];
- vec3 cheekColour(float id){
-   return faceTraits[int(id)].z>.5?vec3(.663,.48,.408):vec3(.758,.582,.531);
- }
  vec3 complexion(vec3 coord,vec3 base,vec2 person){
    vec4 reg=landmarks[int(person.x)];
    const vec2 pixels=vec2(${commuterSheet.width}.,${commuterSheet.height}.);

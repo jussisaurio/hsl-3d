@@ -1,14 +1,15 @@
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
-import { heightAt } from "./terrain.js";
+import { surfaceAt } from "./terrain.js";
 
 // Keep the casing and stripe behind occluders, even on a low approach.
 // Subdivide long GTFS chords before draping them over the elevation grid.
-export function routePoints(line, height = heightAt) {
+export function routePoints(line, height = surfaceAt) {
   const positions = [];
+  let dx, dz;
   function append(x, z) {
-    positions.push(x, height(x, z) + 0.18, z);
+    positions.push(x, height(x, z, dx, dz, 4) + 0.18, z);
   }
   for (let i = 0; i < line.length; i++) {
     const [x, z] = line[i];
@@ -17,7 +18,10 @@ export function routePoints(line, height = heightAt) {
       continue;
     }
     const [a, b] = line[i - 1];
-    const n = Math.ceil(Math.hypot(x - a, z - b) / 3);
+    const d = Math.hypot(x - a, z - b), n = Math.ceil(d / 3);
+    // Without a direction the route would climb onto the bridges above it.
+    dx = (x - a) / d;
+    dz = (z - b) / d;
     for (let j = 1; j <= n; j++)
       append(a + ((x - a) * j) / n, b + ((z - b) * j) / n);
   }

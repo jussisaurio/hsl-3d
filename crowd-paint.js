@@ -114,7 +114,7 @@ ${bookshopFrame}
    foot=origin;
    forward=axisScale.yx;
    size=length(forward);
-   vec2 sun=vec2(-.72,-.54)*size;
+   vec2 sun=sunThrow()*size;
    vec2 side=vec2(axisScale.x,-axisScale.y)*.078;
    vec2 hip=sun*(${hipHeight}+pavement.z);
    knees.xy=hip+side-${thigh}*(forward*sin(legs.x)+sun*cos(legs.x));
@@ -128,7 +128,10 @@ ${bookshopFrame}
    // sole darkens only its own footprint, independent of sun direction.
    soles=ankles-vec4(sun*elevation.x,sun*elevation.y);
    weight=1.-smoothstep(vec2(.104),vec2(.174),elevation);
-   offset=position.xz;
+   // The card reaches from the feet to the shadow of the head.
+   // Turned that way, a long one covers no more ground than it has to.
+   vec2 middle=.84*sun,span=vec2(length(middle)+.74,.74),dir=normalize(sun);
+   mat2 along=mat2(dir,vec2(-dir.y,dir.x));
    // What stands beside or ahead: a line on the ground, its radius and height.
    bulk=vec2(0.);
    load=vec4(9.);
@@ -152,8 +155,10 @@ ${bookshopFrame}
      bulk=pavement.w<1.5?vec2(.13,.35):pavement.w<2.5?vec2(.27,.65):vec2(.1,.3);
      vec2 across=vec2(axisScale.x,-axisScale.y)*line.x;
      load=vec4(across+forward*line.y,across+forward*line.z);
-     offset=(offset-vec2(-.52,-.42))*1.4+vec2(-.52,-.42)*.7+.5*(load.xy+load.zw);
+     vec2 beside=.5*(load.xy+load.zw)-middle;
+     span=max(span,abs(beside*along)+.5*abs((load.xy-load.zw)*along)+vec2(bulk.y*length(sun),0.)+bulk.x+.12);
    }
+   offset=middle+along*(position.xz*span);
    vec3 surface=foot+vec3(offset.x,position.y+dot(offset,pavement.xy),offset.y);
    gl_Position=projectionMatrix*viewMatrix*vec4(surface,1.);
  }`,
@@ -204,12 +209,14 @@ ${bookshopFrame}
    if(bulk.x>0.)ao=max(ao,.4*capsule(load.xy,load.zw,bulk.x,.12));
    float shadow=0.;
    if(daylight){
-     float light=exposureAt(foot+vec3(0.,1.,0.),vec3(0.,1.,0.),1.);
      float upper=max(capsule(.85*d,1.39*d,.239,.088),capsule(1.47*d,1.68*d,.128,.083));
      float lower=max(capsule(.93*d,knees.xy,.116,.06),capsule(.93*d,knees.zw,.116,.06));
      lower=max(lower,max(capsule(knees.xy,ankles.xy,.082,.041),capsule(knees.zw,ankles.zw,.082,.041)));
      if(bulk.x>0.)upper=max(upper,capsule(load.xy+bulk.y*d,load.zw+bulk.y*d,bulk.x,.07));
-     shadow=.45*max(upper,lower)*light*min(1.,sunLight.r);
+     shadow=.45*max(upper,lower)*min(1.,sunLight.r)*sunThrown();
+     // Only sunlit paving can show it. One comparison tells.
+     sunCoarse=true;
+     if(shadow>.004)shadow*=exposureAt(foot+vec3(offset.x,.4,offset.y),vec3(0.,1.,0.),1.);
    }
    gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
  }`,
