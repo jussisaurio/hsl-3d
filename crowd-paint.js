@@ -116,8 +116,11 @@ ${bookshopFrame}
       key+=vec3(.15,.105,.07)*(.6-.4*n.y)*(1.-rooted);
       // Without the sun the eye opens up to a face. The light itself jumps where
       // a surface turns away, so the change follows the slope and draws no line.
-      key*=mix(mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit*smoothstep(-.24,.35,slope)),1.,rooted);
-    }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y)*(1.-rooted);
+      key*=mix(mix(1.,open,.75)*(1.-.42*brim)*mix(1.04,.86,lit*smoothstep(-.24,.35,slope)),1.,rooted);
+    }else{
+      key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y)*(1.-rooted);
+      key*=1.-.42*brim*(1.-rooted);
+    }
   }
   if(garment.x==41.)key=vec3(1.);
   gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),

@@ -1,4 +1,4 @@
-import { headParts as parts } from "./domain/head-parts.js";
+import { curtainCode, curtainColumns, curtainRows, hairLean, hairlineAt, headParts as parts, meridians } from "./domain/head-parts.js";
 import { around, ear, normalAt } from "./domain/face-shape.js";
 import * as T from "three";
 
@@ -8,7 +8,6 @@ const heights = [
   1450, 1530, 1549, 1558, 1567, 1580, 1593, 1604, 1612, 1620, 1626, 1631, 1638,
   1648, 1657, 1666, 1675, 1684, 1697, 1715, 1738, 1760, 1776, 1786, 1790,
 ];
-const meridians = [0, 5, 10, 15, 23, 32, 44, 58, 74, 90, 116, 146, 180];
 const angles = [
   ...meridians,
   ...meridians
@@ -151,11 +150,8 @@ export function head({ add, indexed = false, comb = 0 }) {
     ],
     3.3,
   );
-  // Hairline: a high forehead with temples, sideburns ahead of the ears and
-  // a nape. The driver keeps the lower fringe that the windscreen bake has.
-  const line = [1728, 1729, 1731, 1733, 1734, 1732, 1723, 1698, 1645, 1634, 1609, 1590, 1584];
+  // The driver keeps the lower fringe that the windscreen bake has.
   const edge = angles.map((a) => {
-    if (indexed) return line[meridians.indexOf(Math.min(a, 360 - a))];
     const c = Math.cos((a * Math.PI) / 180);
     return (
       1594 +
@@ -163,8 +159,23 @@ export function head({ add, indexed = false, comb = 0 }) {
       (c > 0.56 ? 7 * Math.sin((a * Math.PI) / 60) : 0)
     );
   });
-  const hair = [0, 0.06, 0.22, 0.43, 0.62, 0.76, 0.86, 0.92, 0.963, 1].map(
-    (t) =>
+  // A place in the hair by its share of the way to the crown and its angle in
+  // degrees. The hair lies on the skin at the hairline and rises slowly.
+  function strandAt(t, angle, thick = 0) {
+    const low = hairlineAt(angle);
+    const y = low + t * (1797 - low) + (1 - t) * 3.1 * Math.sin(angle * 1.17);
+    const [x, , z] = around(Math.min(1789, y - 7), (angle * Math.PI) / 180), out = Math.hypot(x, z - 20) || 1;
+    const r = t === 1 ? 0.06 : 1.004 + 0.036 * T.MathUtils.smoothstep(t, 0, 0.5) + 0.03 * t + thick / out;
+    return [x * r, y + thick * t * t, 20 + (z - 20) * r];
+  }
+  const steps = [0, 0.06, 0.22, 0.43, 0.62, 0.76, 0.86, 0.92, 0.963, 1];
+  const hair = indexed
+    // The last number is the distance from the hairline in decimetres.
+    ? steps.map((t) => angles.map((a) => {
+      const point = strandAt(t, a);
+      return [...point, t === 1 ? 1 : Math.min(1, (t * (1797 - point[1]) * hairLean(a)) / (1 - t) / 100)];
+    }))
+    : steps.map((t) =>
       angles.map((a, i) => {
         const y =
           edge[i] + t * (1797 - edge[i]) + (1 - t) * 3.1 * Math.sin(a * 1.17);
@@ -176,10 +187,8 @@ export function head({ add, indexed = false, comb = 0 }) {
           t === 1
             ? 0.06
             : t === 0
-              ? (indexed ? 1.004 : 1.013)
-              : indexed
-                ? 1.01 + 0.05 * T.MathUtils.smoothstep(t, 0, 0.55) + 0.03 * t
-                : 1.101 + 0.035 * Math.sin(a * 0.12 + t);
+              ? 1.013
+              : 1.101 + 0.035 * Math.sin(a * 0.12 + t);
         return [
           (last[0] + f * (next[0] - last[0])) * r,
           y,
@@ -190,7 +199,7 @@ export function head({ add, indexed = false, comb = 0 }) {
   // Return the roots under the scalp to avoid a floating cap along
   // the temples and along the raised hairline of the older styles.
   hair.unshift(
-    hair[0].map(([x, y, z]) => [0.88 * x, y - 1, 20 + 0.85 * (z - 20)]),
+    hair[0].map(([x, y, z]) => [0.88 * x, y - 1, 20 + 0.85 * (z - 20), ...(indexed ? [-0.1] : [])]),
   );
   // At windscreen distance, insert extra meridians over the forehead
   // only. Keep the inner return buried under the skin as locks sweep
@@ -228,43 +237,23 @@ export function head({ add, indexed = false, comb = 0 }) {
     }
   }
   patch(parts.hair, hair, true, indexed && outward(hair));
-  // Back and sides of a shoulder-length haircut. The inner return
-  // closes the ends of the locks at the nape for upward-looking cameras.
+  // One mesh, two haircuts. At rest these are two thin layers of strands over
+  // the hair of the crown, for short and for tied hair. For loose hair the
+  // shader hangs the same grid down the back and the sides, from curtainShape.
+  // The side slot numbers row, column and sheet, see curtainCode.
   if (indexed) {
-    const locks = [];
-    for (const [y, w, back, flare] of [
-      [1466, 86, 119, 1],
-      [1503, 92, 119, 1],
-      [1552, 92, 109, 0.8],
-      [1610, 90, 102, 0.5],
-      [1668, 90, 98, 0.25],
-      [1722, 85, 91, 0.06],
-      [1752, 70, 74, 0],
-    ]) {
-      const row = [];
-      for (let i = 0; i <= 20; i++) {
-        const a = 1.02 + (4.243 * i) / 20;
-        const r = 1 + flare * 0.05 * Math.sin(i * 2.4);
-        row.push([
-          r * w * Math.sin(a),
-          y + flare * (9 * Math.cos(i * 1.75) + 5 * Math.sin(i)),
-          6 + r * (back + 6) * Math.cos(a),
-        ]);
-      }
-      locks.push(row);
-    }
-    patch(parts.locks, locks);
-    patch(
-      parts.locks,
-      locks.map((row) =>
-        row.map(([x, y, z]) => [0.89 * x, y, 0.87 * z]).reverse(),
-      ),
-    );
-    patch(parts.locks, [locks[0].map(([x, y, z]) => [x * 0.89, y, z * 0.87]), locks[0]]);
-    for (const side of [0, 20]) {
-      const edge = locks.map((row) => row[side]);
-      const inner = edge.map(([x, y, z]) => [0.89 * x, y, 0.87 * z]);
-      patch(parts.locks, side ? [inner, edge] : [edge, inner]);
+    const sheet = (layer, thick) => curtainRows.map((t, j) =>
+      Array.from({ length: curtainColumns }, (_, c) =>
+        [...strandAt(t, c * 18, thick * T.MathUtils.smoothstep(t, 0, 0.2)), curtainCode(layer, j, c)]));
+    const outer = sheet(0, 2.4), inner = sheet(1, 4.8), last = curtainColumns - 1;
+    patch(parts.locks, outer);
+    patch(parts.locks, inner);
+    // Ends and sides of the curtain. Short hair has no use for them.
+    const code = (points, layer, at) => points.map((point, k) => [...point.slice(0, 3), curtainCode(layer, ...at(k))]);
+    patch(parts.locks, [code(inner[0], 3, (c) => [0, c]), code(outer[0], 2, (c) => [0, c])]);
+    for (const side of [0, last]) {
+      const [a, b] = [[inner, 3], [outer, 2]].map(([rows, layer]) => code(rows.map((row) => row[side]), layer, (j) => [j, side]));
+      patch(parts.locks, side ? [a, b] : [b, a]);
     }
     // A tied tail. The shader gathers it into a bun or a bobble on a hat.
     patch(

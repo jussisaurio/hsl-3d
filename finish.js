@@ -39,8 +39,9 @@ vec4 nearby(sampler2D glow,vec2 uv,vec2 pixel){
  return .25*(texture2D(glow,uv+a)+texture2D(glow,uv-a)+texture2D(glow,uv+b)+texture2D(glow,uv-b));
 }
 // The sky is painted with the light that the air scatters, down to the glow
-// around a low sun. Haze and beams on top of it would drown its clouds. They
-// leave the far city early, or it would stand paler than the sky behind it.
+// around a low sun. Haze in the sun and beams on top of it would drown its
+// clouds. They leave the far city early, or it would stand paler than the sky
+// behind it. The glow of the lamps is in the haze alone and stays.
 float beforeSky(float away){return 1.-smoothstep(500.,2800.,away);}
 vec4 farGlow(sampler2D wide,vec2 uv,float away){
  vec4 far=texture2D(wide,uv);
@@ -51,7 +52,7 @@ vec4 farGlow(sampler2D wide,vec2 uv,float away){
 // away than the point, on a thin post for one. Haze grows with the way
 // through it, so correct by the ratio.
 vec3 airAt(vec2 uv,float away){
- if(airSun.r+airLamp.r==0.||away>2800.)return vec3(0.);
+ if(airSun.r+airLamp.r==0.)return vec3(0.);
  vec4 s=texture2D(air,uv);
  float here=log2(max(1.,away))/16.;
  // At an edge take the neighbours that ended where this point is.
@@ -65,10 +66,11 @@ vec3 airAt(vec2 uv,float away){
   s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));
  }
  vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
- return (airSun*light.x+airLamp*light.y)*beforeSky(away);
+ return airSun*light.x*beforeSky(away)+airLamp*light.y;
 }
 vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
- c+=clamp((c-near.rgb)*.18,-.03,.03);
+ // Sharpened black must not fall below zero: the glare would turn it white.
+ c=max(c+clamp((c-near.rgb)*.18,-.03,.03),0.);
  c*=1.-near.a*mix(vec3(.65,.66,.69),vec3(.92,.88,.80),dayShare);
  vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
  // The brightest channel rises as light on a screen does and takes the others
