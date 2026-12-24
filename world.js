@@ -10,6 +10,7 @@ import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
+import { earlyWorker } from "./infrastructure/early-worker.js";
 import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
@@ -863,23 +864,14 @@ export function build(root, renderer, camera) {
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
-  // The page has started one ahead of this code. See early-tile.js. The others
-  // wait until its script is here and then find it in the cache.
-  let ahead = globalThis.__hslTile;
-  globalThis.__hslTile = null;
+  const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
   const adapters = {
-    spawn() {
-      const ready = ahead;
-      ahead = null;
-      return ready ?? new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" });
-    },
+    spawn: early.spawn,
     sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
   };
-  const { here } = ahead ?? {};
-  tiles.start(here ? 1 : concurrency, adapters);
-  if (here) Promise.race([here, new Promise((done) => setTimeout(done, 5000))])
-    .then(() => tiles.start(concurrency - 1, adapters));
+  tiles.start(early.here ? 1 : concurrency, adapters);
+  early.here?.then(() => tiles.start(concurrency - 1, adapters));
 }
 
 // The tile replaces a simpler picture of the same streets, so it cannot leave
