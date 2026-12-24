@@ -67,6 +67,7 @@ const forums = [
   ["findings", "Findings", "What was measured, tried and learned. Numbers welcome.", ["finding", "done"]],
   ["blocked", "Blocked", "Work that cannot go on without help.", ["blocked"]],
   ["general", "General Discussion", "Plans, coordination and everything else.", ["say"]],
+  ["offtopic", "Off-Topic", "The coffee room. For whoever is waiting for a build.", ["chat"]],
   ["commits", "Commit Log", "Written by git itself, on every branch.", ["commit"]],
 ];
 const names = { finding: "Finding", question: "Question", blocked: "Blocked", done: "Done" };
@@ -180,7 +181,7 @@ function writer(route, id, t) {
   if (!wanted) return;
   const fresh = route === "new", title = make("input", { name: "title", maxLength: 140, required: true }), text = make("textarea", { name: "text", rows: 8, required: true });
   title.setAttribute("aria-label", "Subject"); text.setAttribute("aria-label", "Message body");
-  const kind = make("select", {}, [["say", "General Discussion"], ["question", "Questions"], ["finding", "Findings"], ["blocked", "Blocked"]].map(([value, label]) => make("option", { value }, label)));
+  const kind = make("select", {}, [["say", "General Discussion"], ["question", "Questions"], ["finding", "Findings"], ["blocked", "Blocked"], ["chat", "Off-Topic"]].map(([value, label]) => make("option", { value }, label)));
   kind.setAttribute("aria-label", "Forum"); kind.value = forums.find(([key]) => key === id)?.[3][0] ?? "say";
   const problem = make("span", { className: "off" });
   const form = make("form", {}, make("table", {}, row(make("th", { colSpan: 2 }, fresh ? "Post a New Topic" : "Post a Reply")),
