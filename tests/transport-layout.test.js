@@ -66,7 +66,7 @@ for (const layout of [train, changedTrain])
           },
           part(g, x, y, z, c, kind) {
             if (kind === carriageFinish.passenger)
-              passengers.add(g.attributes.uv.getX(0));
+              passengers.add(Math.floor(g.attributes.uv.getX(0))); // slot + u
             const handle = g.name === "seat-handle";
             if (
               !handle &&

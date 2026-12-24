@@ -164,7 +164,7 @@ export function addSeat(part, { x, y, z, facing }, style) {
   if (!variants.has(key)) variants.set(key, templates(facing, mate));
   const { shell, panel, pad, grip } = variants.get(key);
   const back = z - 0.253 * facing;
-  part(shell, x, y, z, style.shell, coachFinish.moulding);
+  part(shell, x, y, z, style.shell, coachFinish.seatback);
   part(panel, x, y, z, style.fabric, coachFinish.upholstery);
   part(pad, x, y + 0.624, back, style.pad, coachFinish.pad);
   part(grip, x, y, back, "#aeb6ba", coachFinish.grip);

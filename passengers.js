@@ -4,6 +4,21 @@ import { driverSlot } from "./domain/coach.js";
 import { complexions, haircuts, loft, passenger } from "./seated-passenger.js";
 import * as T from "three";
 
+// A rider's own neighbours are worth more triangles than anybody else.
+// The slot in U lets the shader tell them apart and move each one.
+export function neighbours(seats, eye, count) {
+  const far = ({ x, z }) => Math.hypot(eye.x - x, eye.z - z);
+  return new Set(seats.filter((seat) => seat.occupied).sort((a, b) => far(a) - far(b)).slice(0, count));
+}
+export function commuter(write, place, matte, fine) {
+  const { slot, x, y, z, facing } = place;
+  rider((g, a, b, c, colour, finish) => {
+    const { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + slot);
+    write(g, a, b, c, colour, finish === vehicleFinish.matte ? matte : finish);
+  }, x, y, z, facing, slot, { close: true, fine });
+}
+
 // Seated adult, relative to the cushion surface. All parts stay in the
 // same local coach frame so they follow the same articulated transforms.
 export function rider(
@@ -13,10 +28,10 @@ export function rider(
   z,
   facing,
   index,
-  { operator, close = false, sculpt, hands } = {},
+  { operator, close = false, fine = false, sculpt, hands } = {},
 ) {
   if (!operator || !close)
-    return passenger(part, x, seatY, z, facing, index, { close, operator });
+    return passenger(part, x, seatY, z, facing, index, { close, fine, operator });
   const tram = operator.control === "lever";
   let seed = Math.imul(index + 1, 0x9e3779b1) >>> 0;
   function random() {

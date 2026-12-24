@@ -1,6 +1,6 @@
-import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
+import { coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
-import { rider } from "./passengers.js";
+import { commuter, neighbours } from "./passengers.js";
 import { addSeat, pillow, pipe, rounded, surface } from "./coach-seat.js";
 import { driverCab } from "./driver-cab.js";
 import { backpack, coffee, newspaper } from "./cabin-clutter.js";
@@ -73,6 +73,8 @@ export function cabin({ part, box, layout, car, bus }) {
   const { width: w, depth: d, pitch: step, design } = layout;
   const { centre: z, bays } = car;
   const side = w / 2;
+  // The shell is mirrored on the road, so the seat of the camera is too.
+  const { eye: seated } = layout.views.passenger, beside = neighbours(layout.seats, { x: -seated.x, z: seated.z }, bus ? 1 : 3);
   const yellow = bus ? "#f3b012" : "#e5b71c";
   const fixture = (x, y, t, a, b, c, colour, finish = coachFinish.moulding, angle = 0) =>
     box(x, y, z + t, a, b, c, colour, 0, finish, angle);
@@ -126,26 +128,11 @@ export function cabin({ part, box, layout, car, bus }) {
   }
   function seat(place) {
     addSeat(part, place, design.seat);
-    const { slot: index, x, y, z: at, facing } = place;
+    const { slot: index } = place;
     if (index === layout.windowSeat.slot + 3) backpack(part, place);
     else if (!place.occupied && index !== layout.windowSeat.slot && index % 20 === 13) newspaper(part, place);
     if (place.occupied)
-      rider(
-        (g, a, b, c, colour, finish) => {
-          // Encode seat identity and height for subtle independent motion
-          // without animating or duplicating the seat or adjacent passengers.
-          const uv = g.attributes.uv;
-          for (let n = 0; n < uv.count; n++)
-            uv.setXY(n, index, g.attributes.position.getY(n));
-          part(g, a, b, c, colour, finish === vehicleFinish.matte ? coachFinish.passenger : finish);
-        },
-        x,
-        y,
-        at,
-        facing,
-        index,
-        { close: true },
-      );
+      commuter(part, place, coachFinish.passenger, beside.has(place));
   }
   // Seats sit behind the window sill. Leave the articulation, door
   // pockets and driver partition clear of passengers.
