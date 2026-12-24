@@ -899,7 +899,12 @@ const paintShader = new T.ShaderMaterial({
    vec3 shine=env*(daylight?.72:.194);
    float alpha=(daylight?.46:.275)+.39*edgeFade;
    if(!gl_FrontFacing){alpha=.73;shine*=.29;}
-   if(onboard){alpha=.085+.14*edgeFade;shine*=.24;}
+   #ifdef EMU
+   if(!gl_FrontFacing){alpha=.136+.24*edgeFade;shine*=.52;}
+   else alpha=(daylight?.405:.257)+.38*edgeFade;
+   #endif
+   // At night a clean pane hides nothing of the street.
+   if(onboard){alpha=(daylight?.085:.03)+.14*edgeFade;shine*=.24;}
    vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
    WINDOW_FINISH;
    if(rear)coated+=albedo*.25;
@@ -911,8 +916,6 @@ const paintShader = new T.ShaderMaterial({
    #endif
    #ifdef EMU
    screen=false;
-   if(!gl_FrontFacing){alpha=.136+.24*edgeFade;shine*=.52;}
-   else alpha=(daylight?.405:.257)+.38*edgeFade;
    #endif
    if(!screen&&!rear){
      // Bonded pane: ceramic border with rounded corners around clear glass.
