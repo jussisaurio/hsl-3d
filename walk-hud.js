@@ -240,7 +240,7 @@ function offerCoffee(on) {
   if (on) {
     plainTitle = walkButton.title;
     walkButton.title = "Coffee break?";
-    cup = createElement(Coffee, { width: 15, height: 15, style: "margin-left:6px;color:var(--accent)" });
+    cup = createElement(Coffee, { width: 15, height: 15, style: "margin-left:6px" });
     walkButton.append(cup);
   } else {
     walkButton.title = plainTitle;

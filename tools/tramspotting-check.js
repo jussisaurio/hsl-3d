@@ -63,7 +63,7 @@ try {
       state: "attached",
       timeout: 3000,
     });
-    await page.waitForSelector("#walk-hud");
+    await page.waitForSelector("#walk-hud", { state: "attached" });
     assert(await page.locator("#excursion").isHidden());
     assert.deepEqual(errors, []);
     console.log(

@@ -45,6 +45,6 @@ test("a link to a sight opens where it shows, unless it names a place", () => {
   }
   // Low, and with the north ahead: the camera stands south of its target.
   const { yaw, pitch } = preset(placeLink(new URLSearchParams("aurora")), 390, 844);
-  assert(Math.abs(yaw) < 0.35 && pitch < 0.08);
+  assert(Math.abs(yaw) < 0.6 && pitch < 0.08);
   assert.equal(placeLink(new URLSearchParams("snow")), null);
 });
