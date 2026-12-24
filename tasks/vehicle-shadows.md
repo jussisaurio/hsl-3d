@@ -1,5 +1,5 @@
 # A tram that passes in low sun drags its shadow over the pavement, up the wall and over the people
-status: active
+status: review
 priority: high
 area: light
 branch: r7/shade2
@@ -18,3 +18,5 @@ Notes:
 - Not done: trains, the metro and ferries keep their cards on the ground only. Cars keep theirs too, their shadow rarely reaches a wall.
 - Failed: a loop over the coaches around one over their sections, with an exact test of how far the shadow reaches. It rejects far more pixels and still cost +14 % and +38 % a frame in two street views, against +2.2 % and +1.6 % for one flat loop, because the compiler no longer inlines the function. Measure every change to `coachSun`.
 - Dead end: the pictures at `sky=2027-01-25` show nothing, because the houses across the park shade the whole street then.
+- Leaf shade on walls now gives way by about a hand with the gust that bends the trees (`leafClock` in `light-field.js`), and the two layers of dapples on the ground drift against each other. Not looked at in a film, only checked in code and by linking.
+- Measured against r5/join 4127f422, June noon, 1440x900 at density 2: +0.9 % ± 0.6 a frame (4.30 to 4.34 ms) at `-94,1099,13,.08,.61`, +2.9 % ± 0.6 (1.71 to 1.75 ms) at `448,-2723,17,.09,-.94`. The second is over the 2 % limit. Its street tiles are missing from the local set, so the scene is lighter than the real one. Not timed: low sun with three trams in view, and the night rides.
