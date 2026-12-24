@@ -544,20 +544,19 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  return c;
 }
 // The same room from across the city, where its window spans a few pixels.
+float drawn(vec3 id,vec2 d,vec2 h){
+ float a=wallHash(id),b=wallHash(id+17.),up=clamp(d.y/max(.1,h.y),-1.,1.),along=abs(d.x)/max(.1,h.x),kind=fract(b*17.);
+ float glow=(.65+.79*fract(b*7.))*(1.+.34*up);
+ if(kind<.40)glow*=mix(.34,1.,smoothstep(.10,.0,along-.52-.3*a));
+ else if(kind<.62)glow*=mix(1.,.52,smoothstep(-.06,.06,up-.2-.5*a));
+ return glow;
+}
 vec3 distantRoom(Hole o){
  bool shop=o.shop>0;
  float h=wallHash(o.id),h2=wallHash(o.id+17.);
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
- // The lamp hangs high, so the upper half of a window is the brighter one,
- // and a blind or a drape closes a part of many.
- float up=clamp(o.d.y/max(.1,o.h.y),-1.,1.),along=abs(o.d.x)/max(.1,o.h.x);
- float glow=shop?1.3:(.62+.75*fract(h2*7.))*(1.+.34*up);
- if(o.shop==0){
-   float kind=fract(h2*17.);
-   if(kind<.40)glow*=mix(.34,1.,smoothstep(.10,.0,along-.52-.3*h));
-   else if(kind<.62)glow*=mix(1.,.52,smoothstep(-.06,.06,up-.2-.5*h));
- }
+ float glow=shop?1.3:.95;
  return paper*(litRoom(o,h)*bulbOf(o,h2)*glow+vec3(.010,.014,.022));
 }
 vec3 paneHeaven(vec3 ray){
@@ -752,7 +751,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  #endif
  if(blank)return c;
  float panes=1.-smoothstep(.45,1.25,foot),open=0.;
- Hole o;o.shop=-w.room;o.open=false;o.kind=0;o.d=vec2(0.);o.h=vec2(1.);
+ Hole o;o.shop=-w.room;o.open=false;o.kind=0;
  if(panes>0.){
    o=holeAt(w,p);
    open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
@@ -777,7 +776,9 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      if(!polished)glass=mix(vec3(.19,.19,.18),glass,.4*panes);
      vec3 mirror=mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z));
      if(o.shop!=-2)glass=mix(glass*.92,mirror,min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
-   }else if(panes<1.){
+   }else{
+    if(panes>0.&&o.shop==0)glass*=drawn(o.id,o.d,o.h);
+    if(panes<1.){
      // One light stands for a group of rooms at least a pixel wide. A few
      // bright ones carry a front across the city, where a mean would be mud.
      vec2 cell=vec2(max(w.bay,2.),w.floorH);
@@ -785,6 +786,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      vec3 id=vec3(floor(p/cell),w.seed*77.);
      float bright=wallHash(id);
      glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+(w.room>0?rooms.z:rooms.y))),glass,panes);
+    }
    }
    // Frames and sashes cover about a quarter of an older window.
    glass=mix(glass,joineryPaint(w,1)*(daylight?light*.85:vec3(.16,.19,.27)),o.shop==-2?0.:polished?.06:.26);
