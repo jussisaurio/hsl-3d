@@ -11,7 +11,7 @@ import {
   vertexStride,
 } from "./domain/street-strips.js";
 import { terminalTrack } from "./domain/platform-layout.js";
-import { stationTile } from "./domain/grid.js";
+import { localTile, stationTile } from "./domain/grid.js";
 import { pasilaTile, pasilaRail } from "./pasila.js";
 import { stationPaint, tracedCrossing } from "./station-paint.js";
 import { markCrossings } from "./crossings.js";
@@ -58,6 +58,47 @@ function openMouths(arms, out) {
       corner(0, -half);
     }
   }
+}
+
+// Dashes, cracks, patches and kerb stones are laid out in metres along a street.
+// Two tiles that share it start counting at different places, so both take the
+// number at their common edge from where the street crosses it. The slope is
+// small, because their corners differ by up to 40 cm. A line that crosses two
+// edges gets one joint in the middle, in a gap between two dashes.
+const dashes = 7.5;
+export function runOn(line, column, row) {
+  const marks = [];
+  for (const { x, y, ux, uy, d, length } of line)
+    for (const [from, step, other, turn, own, across] of [[x, ux, y, uy, column, row], [y, uy, x, ux, row, column]])
+      for (const side of [0, 1]) {
+        const t = (side * size - from) / step;
+        if (!(t >= 0 && t < d)) continue;
+        const at = other + turn * t;
+        if (at < 0 || at > size) continue;
+        // The number of the edge moves streets apart that cross at one height.
+        const edge = Math.abs(own + side) % 97;
+        marks.push({ at: length + t, shift: edge * 41 + (across * size + at) * 0.2 - length - t });
+      }
+  if (!marks.length || !marks.every(({ shift }) => Number.isFinite(shift))) return line;
+  marks.sort((a, b) => a.at - b.at);
+  const out = [];
+  let mark = 0;
+  const joint = () => {
+    if (mark + 1 >= marks.length) return Infinity;
+    const { at, shift } = marks[mark], middle = (at + marks[mark + 1].at) / 2;
+    const gap = Math.round((middle + shift) / dashes) * dashes - shift;
+    return gap > at && gap < marks[mark + 1].at ? gap : middle;
+  };
+  for (let { x, y, ux, uy, d, length } of line) {
+    for (let cut = joint(); cut < length + d; cut = joint()) {
+      const part = cut - length;
+      if (part > 0.01) out.push({ x, y, ux, uy, d: part, length: length + marks[mark].shift });
+      if (part > 0) { x += ux * part; y += uy * part; d -= part; length = cut; }
+      mark++;
+    }
+    if (d > 0.01) out.push({ x, y, ux, uy, d, length: length + marks[mark].shift });
+  }
+  return out;
 }
 
 // The kerb and its course of setts beside a street.
@@ -135,7 +176,7 @@ export function roads(layer, lamps, key, platforms, ground) {
   // Continuous miter joins keep curves watertight, including the outer kerb.
   const mouthLayer = 1 + Math.ceil(Math.max(...Object.values(roadWidths)) / 2);
   const tracksLayer = mouthLayer + 1;
-  const arms = new Map();
+  const arms = new Map(), [column, row] = /^\d+-\d+$/.test(key) ? localTile(key) : [];
   const surfaces = Array.from({ length: tracksLayer + 1 }, () => []),
     segments = [];
   for (let i = 0; i < layer?.length; i++) {
@@ -190,7 +231,7 @@ export function roads(layer, lamps, key, platforms, ground) {
         length += d;
       }
       if (!rail && !terminal) collectArms(arms, line, half);
-      const surfaceLine = tram ? railCurves(line) : line;
+      const surfaceLine = tram ? railCurves(line) : rail || terminal ? line : runOn(line, column, row);
       // One answer for a whole track, or its bed would widen and narrow.
       let inStreet = 0;
       if (tram && ground) for (const { x, y, ux, uy, d } of line)

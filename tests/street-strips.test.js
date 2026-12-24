@@ -10,7 +10,9 @@ import {
 } from "../domain/street-strips.js";
 import { paintDecks, paintStreets } from "../street-raster.js";
 import { markCrossings } from "../crossings.js";
-import { openRails, roads } from "../road-strips.js";
+import { openRails, roads, runOn } from "../road-strips.js";
+import { tileLayers, tileKeys } from "../building-survey.js";
+import { localTile, tileSize } from "../domain/grid.js";
 import { catenaryData } from "../catenary.worker.js";
 import { sampleTile } from "../surface.js";
 
@@ -152,4 +154,73 @@ test("mapped bridge decks are laid over water only, without the metro's own", ()
   const paths = (name, draw) => { for (const row of layers[name]) draw(...row); };
   paintDecks({ c, paths, day: true });
   assert.deepEqual(filled, [["sea", 0]]);
+});
+
+const measured = (points) => {
+  const line = [];
+  let length = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1], dx = points[i][0] - x, dy = points[i][1] - y, d = Math.hypot(dx, dy);
+    if (d < 0.1) continue;
+    line.push({ x, y, ux: dx / d, uy: dy / d, d, length });
+    length += d;
+  }
+  return line;
+};
+// The metres at a place on the line, as the shader reads them.
+const metresAt = (line, x, y) => {
+  let best = Infinity, metres;
+  for (const s of line) {
+    const t = Math.max(0, Math.min(s.d, (x - s.x) * s.ux + (y - s.y) * s.uy)), off = Math.hypot(s.x + s.ux * t - x, s.y + s.uy * t - y);
+    if (off < best) { best = off; metres = s.length + t; }
+  }
+  return metres;
+};
+
+test("dashes, cracks and kerb stones run on into the next tile", () => {
+  const west = runOn(measured([[1000, 300], [1230, 340]]), 2, -1), east = runOn(measured([[-216, 300], [14, 340], [200, 380]]), 3, -1);
+  for (const x of [1205, 1216, 1225]) {
+    const y = 300 + (x - 1000) * 40 / 230;
+    assert(Math.abs(metresAt(west, x, y) - metresAt(east, x - 1216, y)) < 1e-6);
+  }
+  // Across two edges: both ends agree with their neighbours, the joint lies in
+  // a gap between two dashes and no metre is lost.
+  const whole = measured([[-10, 500], [1230, 500]]), both = runOn(whole, 0, 0), jumps = [];
+  assert.equal(both.reduce((sum, s) => sum + s.d, 0), whole[0].d);
+  for (let i = 1; i < both.length; i++) if (Math.abs(both[i].length - both[i - 1].length - both[i - 1].d) > 1e-6) jumps.push(both[i - 1].length + both[i - 1].d);
+  assert.equal(jumps.length, 1);
+  assert(Math.abs(jumps[0] / 7.5 - Math.round(jumps[0] / 7.5)) < 1e-6);
+  const inside = measured([[20, 20], [90, 90]]);
+  assert.equal(runOn(inside, 0, 0), inside);
+});
+
+test("streets of the bundled tiles count the same metres on both sides of an edge", () => {
+  const edges = new Map();
+  for (const key of tileKeys()) {
+    const [column, row] = localTile(key), layer = tileLayers(key).transportation;
+    for (let i = 0; i < (layer?.length ?? 0); i++) {
+      const f = layer.feature(i), { class: kind, brunnel } = f.properties, k = tileSize / f.extent;
+      if (f.type !== 2 || !roadWidths[kind] || kind === "rail" || brunnel === "tunnel") continue;
+      for (const path of f.loadGeometry()) {
+        const line = runOn(measured(path.map((p) => [p.x * k, p.y * k])), column, row);
+        for (const { x, y, ux, uy, d, length } of line)
+          for (const [name, from, step, other, turn, own, across] of [["x", x, ux, y, uy, column, row], ["y", y, uy, x, ux, row, column]])
+            for (const side of [0, 1]) {
+              const t = (side * tileSize - from) / step, at = other + turn * t;
+              if (!(t >= 0 && t < d) || at < 0 || at > tileSize) continue;
+              const edge = name + (own + side), list = edges.get(edge) ?? [];
+              list.push({ key, kind, at: across * tileSize + at, metres: length + t });
+              edges.set(edge, list);
+            }
+      }
+    }
+  }
+  let pairs = 0;
+  for (const list of edges.values()) for (const a of list) {
+    const b = list.filter((q) => q.key !== a.key && q.kind === a.kind).sort((p, q) => Math.abs(p.at - a.at) - Math.abs(q.at - a.at))[0];
+    if (!b || Math.abs(b.at - a.at) > 0.5) continue;
+    pairs++;
+    assert(Math.abs(a.metres - b.metres) < 0.11, `${a.key} ${a.kind} ${a.metres} ${b.metres}`);
+  }
+  assert(pairs > 1300, String(pairs));
 });

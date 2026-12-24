@@ -1,5 +1,5 @@
 // node bake-soil.js writes props/soil.json: what lies on the ground where the
-// map says nothing, in cells of four metres, read from the 2025 orthophotos.
+// map says nothing, in cells of five metres, read from the 2025 orthophotos.
 // Needs dwebp. Run it again when the photographs or the map change.
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -35,7 +35,7 @@ export function readSoil({ data, size }, known = () => "") {
         r += data[o]; g += data[o + 1]; b += data[o + 2]; n++;
       }
     const light = (r * 0.26 + g * 0.65 + b * 0.09) / n / 255, leaf = (2 * g - r - b) / n / 255 / light, warm = (r - b) / n / 255 / light;
-    cells[j * soilSide + i] = enclosed(i, j, known) ? soil.unseen : n < scale * scale * 0.3 ? unknown :
+    cells[j * soilSide + i] = enclosed(i, j, known) ? soil.hard : n < scale * scale * 0.3 ? unknown :
       leaf > 0.065 ? soil.lawn :
       // Shade is blue and shows nothing.
       light < 0.2 || (light < 0.3 && warm < -0.03) ? unknown :
@@ -47,20 +47,20 @@ export function readSoil({ data, size }, known = () => "") {
 // In a narrow yard the photograph shows the roofs that lean over it.
 function enclosed(i, j, known) {
   let houses = 0;
-  for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
     const u = (i + x + 0.5) * metres, v = (j + y + 0.5) * metres;
     if (u > 0 && v > 0 && u < tileSize && v < tileSize && known(u, v) === "house") houses++;
   }
-  return houses > 27;
+  return houses > 13;
 }
 
 // The most common kind around a cell. Narrow shade and the ground beside a wall
-// take after what lies next to them, wide shade stays unseen.
+// take after what lies next to them, and wide shade counts as hard.
 export function settle(cells, passes = 3) {
   for (let pass = 0; pass < passes + 2; pass++) {
     const next = cells.slice();
     for (let j = 0; j < soilSide; j++) for (let i = 0; i < soilSide; i++) {
-      const votes = [0, 0, 0, 0], own = cells[j * soilSide + i];
+      const votes = [0, 0, 0], own = cells[j * soilSide + i];
       if (pass >= passes && own !== unknown) continue;
       for (let y = Math.max(0, j - 1); y <= Math.min(soilSide - 1, j + 1); y++) for (let x = Math.max(0, i - 1); x <= Math.min(soilSide - 1, i + 1); x++) {
         const k = cells[y * soilSide + x];
@@ -71,7 +71,21 @@ export function settle(cells, passes = 3) {
     }
     cells = next;
   }
-  return cells.map((k) => (k === unknown ? soil.unseen : k));
+  cells = cells.map((k) => (k === unknown ? soil.hard : k));
+  // Spots of less than 150 square metres are cars, crowns and glare.
+  const seen = new Uint8Array(cells.length);
+  for (let i = 0; i < cells.length; i++) {
+    if (seen[i]) continue;
+    const spot = [i], around = [0, 0, 0];
+    seen[i] = 1;
+    for (const at of spot) for (const [j, inside] of [[at - 1, at % soilSide > 0], [at + 1, at % soilSide < soilSide - 1], [at - soilSide, at >= soilSide], [at + soilSide, at < cells.length - soilSide]]) {
+      if (!inside) continue;
+      if (cells[j] !== cells[i]) around[cells[j]]++;
+      else if (!seen[j]) { seen[j] = 1; spot.push(j); }
+    }
+    if (spot.length < 6) for (const at of spot) cells[at] = around.indexOf(Math.max(...around));
+  }
+  return cells;
 }
 
 // Cells that nobody asks for continue the run before them.
@@ -87,7 +101,7 @@ function thin(cells, silent) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const topic = {}, share = [0, 0, 0, 0];
+  const topic = {}, share = [0, 0, 0];
   for (const file of readdirSync("public/tiles").sort()) {
     if (!file.endsWith(".pbf")) continue;
     const key = file.slice(0, -4), { known } = paintCover(tileLayers(key)).ground, silent = (x, z) => !known(x, z);
@@ -96,5 +110,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     topic[key] = packSoil(thin(cells, silent));
   }
   saveTopic("soil", topic);
-  console.log(Object.fromEntries(Object.keys(soil).map((name, i) => [name, (share[i] / share.reduce((a, b) => a + b)).toFixed(3)])));
+  console.log(Object.fromEntries(Object.keys(soil).slice(0, 3).map((name, i) => [name, (share[i] / share.reduce((a, b) => a + b)).toFixed(3)])));
 }
