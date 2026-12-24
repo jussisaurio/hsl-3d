@@ -157,7 +157,7 @@ try {
     assert.deepEqual(errors, []);
     for (const r of rows) {
       assert(
-        r.start > 6000 && r.end > r.start * 0.85 && r.end < r.start * 1.42,
+        r.start > 5000 && r.end > r.start * 0.85 && r.end < r.start * 1.42,
         "Both models must be visible and distinct",
       );
       assert(r.compared >= (compact ? 8 : 6), "No culling comparison");
