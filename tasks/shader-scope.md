@@ -1,5 +1,5 @@
 # See what a shader costs without a quiet machine
-status: active
+status: review
 priority: high
 area: performance
 branch: r6/shaders
@@ -14,4 +14,6 @@ Notes (24 December):
 - `--check` fails on a call. It needs macOS and Chrome, so it is not part of the offline tests.
 - Failed: the rule "loops are slow", taken from one case. It held for `roofing()` only. Coaches written out cost the street 24 %, sun taps gained nothing, boats cost 3 %. No number of the compiler tells these apart, so the tool cannot see every step.
 - Failed: registers, spills and instruction counts as an explanation. Few long readings or minima as a timing method on a busy machine: only pairs in one page held. `getTranslatedShaderSource` is empty for programs from Chrome's cache, so they are translated again in a blank page.
-- What comes next: find out what makes some loops dear, and a ride view (`cabinMirror()` is called, not inlined, in two programs of the interior).
+- Not reached: the check sees calls, not every step. The loop of the roofs was found by leaving parts out and timing, not by a number of the compiler.
+- What the shaders cost by day at 910ee842, in ms saved when one is left out. Opening 5.65 in all: distant walls and roofs (`municipal.js`) 1.52, ground from the air (`world.js`) 0.81. Street 4.95: street surface 0.65, near walls 0.57, ground 0.18. Rooftops 5.60: near walls 1.32, distant ones 0.23, trees 0.17. Aerial 6.15: distant walls 1.87, ground 0.58 and 0.25. Readings include JavaScript.
+- What comes next: the distant walls, now the dearest in the opening and from the air, find out what makes some loops dear, and a ride view (`cabinMirror()` is called, not inlined, in two programs of the interior).
