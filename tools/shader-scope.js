@@ -177,14 +177,14 @@ export async function translate(browser, rows) {
 }
 
 const marks = (row) => (row.loops ? "  LOOPS " + row.loops : "") + Object.entries(row.calls ?? {}).map(([f, why]) => `  CALLS ${f}() ${why}`).join("");
-// Adds to each row what it was in the other version: the program with the same
-// file and the same place among the programs of that file.
+// Adds to each row what it was in the other version. Programs come in another
+// order with each visit, so equal ones pair up first and the rest by size.
 export function compare(rows, was) {
-  const places = (list) => { const seen = {}; return new Map([...list].sort((a, b) => a.i - b.i).map((row) => [row.name + " " + (seen[row.name] = (seen[row.name] ?? 0) + 1), row])); }, old = places(was);
-  for (const [key, row] of places(rows)) {
-    const before = old.get(key);
-    if (!before) row.change = "NEW";
-    else if (before.size !== row.size || marks(before) !== marks(row)) row.change = `was ${before.size}${marks(before) || "  no calls or loops"}`;
+  const left = [...was].sort((a, b) => b.size - a.size), take = (fits) => { const at = left.findIndex(fits); return at < 0 ? null : left.splice(at, 1)[0]; };
+  const rest = rows.filter((row) => !take((old) => old.name === row.name && old.size === row.size && marks(old) === marks(row)));
+  for (const row of rest.sort((a, b) => b.size - a.size)) {
+    const old = take((old) => old.name === row.name);
+    row.change = old ? `was ${old.size}${marks(old) || "  no calls or loops"}` : "NEW";
   }
 }
 
