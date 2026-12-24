@@ -1,17 +1,19 @@
+import { acrossRoad, alongRoad, tilts } from "./road-tilt.js";
 import { bodyLift } from "./vehicle-datum.js";
 
 // Shared rigid-body pose for the coach model and its close-up camera.
 export function coachGrade(v, yaw, length, ground, level, out = {}) {
+  const most = tilts[v.mode] ?? tilts.bus;
   const half = length * 0.39,
     dx = Math.sin(yaw),
     dz = Math.cos(yaw);
   const front = ground(v.x - dx * half, v.z - dz * half);
   const back = ground(v.x + dx * half, v.z + dz * half);
-  out.slope = Math.atan2(front - back, half * 2);
-  out.bank = Math.atan2(
+  out.slope = alongRoad(Math.atan2(front - back, half * 2), most.along);
+  out.bank = acrossRoad(Math.atan2(
     ground(v.x + dz, v.z - dx) - ground(v.x - dz, v.z + dx),
     2,
-  );
+  ), most.across);
   out.level = Math.max(level, (front + back) * 0.5);
   return out;
 }
