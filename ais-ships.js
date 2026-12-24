@@ -6,6 +6,11 @@ import { freshAIS, maxVessels } from "./ais-data.js";
 import { shipClass, nearFerry, shipFix, shipPose } from "./ais-motion.js";
 import { hullGeometry } from "./ais-hull.js";
 
+// Common hull paints, dealt by number. They say nothing about the owner.
+const paints = [
+  [0.085, 0.17, 0.27], [0.1, 0.235, 0.32], [0.42, 0.095, 0.085], [0.085, 0.1, 0.115],
+  [0.07, 0.215, 0.175], [0.13, 0.155, 0.36], [0.33, 0.35, 0.355],
+];
 function shipMaterial() {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
@@ -224,8 +229,7 @@ export function createShips(scene, project) {
       instances[mesh.count] = t;
       mesh.setMatrixAt(mesh.count, transform.matrix);
       // Restrained colours, without implying an operator or exact livery.
-      const red = /VIKING/.test(m.name) || id % 5 === 1;
-      tint.setRGB(red ? 0.64 : 0.105, red ? 0.15 : 0.225, red ? 0.13 : 0.315);
+      tint.fromArray(paints[(Math.imul(id, 2654435761) >>> 12) % paints.length]);
       mesh.setColorAt(mesh.count++, tint);
       t.visible = true;
       wash.add(t, dist);

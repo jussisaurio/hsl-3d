@@ -3,15 +3,20 @@
 // 1 glazing, 2 portholes, 3 lamp, 4 corrugated, 5 ship paint, 6 cabin windows,
 // 7 teak, 8 low cabin windows, 9 balconies, 10 hull plating, 11 rubber.
 const dimensions = {
+  ropax: [200, 30],
   liner: [190, 32],
+  coaster: [100, 15],
   cargo: [160, 25],
   tanker: [160, 25],
   tug: [30, 11],
+  boat: [32, 8],
+  pilot: [16, 5],
+  fast: [40, 11],
   launch: [28, 7],
   sail: [26, 6],
   utility: [75, 16],
 };
-const depths = { liner: 10, cargo: 9, tanker: 9, tug: 2.45, launch: 1.75, sail: 1.45, utility: 5.8 };
+const depths = { ropax: 10, coaster: 6.4, boat: 2.3, pilot: 1.7, fast: 3.4, liner: 10, cargo: 9, tanker: 9, tug: 2.45, launch: 1.75, sail: 1.45, utility: 5.8 };
 const ivory = 0xefece0,
   gray = 0xb3bfc0,
   steel = 0x6f7a7c,
@@ -52,6 +57,20 @@ const lines = {
     [0.41, 0.94, 0.09, -0.14],
     [0.474, 0.8, 0.15, -0.12],
     [0.5, 0.58, 0.22, -0.1],
+  ],
+  // A blunt bow over a fine waterline, then the full beam to the transom.
+  ferry: [
+    [-0.5, 0.03, 0.6, 0.2],
+    [-0.488, 0.26, 0.62, 0.19],
+    [-0.465, 0.52, 0.52, 0.16],
+    [-0.43, 0.76, 0.36, 0.11],
+    [-0.38, 0.92, 0.2, 0.05],
+    [-0.31, 0.99, 0.08, 0.01],
+    [-0.22, 1, 0.02, 0],
+    [0.26, 1, 0.01, 0],
+    [0.41, 0.99, 0.03, 0],
+    [0.474, 0.97, 0.08, 0],
+    [0.5, 0.95, 0.12, 0],
   ],
   yacht: [
     [-0.5, 0.002, 0.9, 0.42],
@@ -171,7 +190,7 @@ export function hullGeometry(kind, near) {
       box(side * x, y, z, r, r, r * 1.6, side < 0 ? 0xff3820 : 0x42ff9b, 3);
   };
 
-  const family = kind === "tug" ? "tug" : kind === "launch" || kind === "sail" ? "yacht" : "ship";
+  const family = kind === "tug" ? "tug" : kind === "ropax" ? "ferry" : /launch|sail|boat|pilot/.test(kind) ? "yacht" : "ship";
   const profile = near ? lines[family] : coarse.map((i) => lines[family][i]);
   const point = (i, s, t, out = 0) => {
     const [z, w, flare, rise] = profile[i];
@@ -179,21 +198,25 @@ export function hullGeometry(kind, near) {
     const turn = 1 - flare * (1 - t) ** 1.4 - (t < 0 ? 0.09 * t * t * 4 : 0);
     return [s * (w * beam * 0.5 * turn + out), height * t * (t > 0 ? 1 + rise * t : 1), length * (z - z * 0.064 * (1 - t) * flare)];
   };
-  const pale = kind === "liner" || kind === "sail";
+  const pale = /liner|sail|boat|fast/.test(kind);
   const main = pale ? ivory : ink, body = pale ? 10 : 5;
   const bands = {
     liner: [[-0.5, 0.07, rust, 10], [0.07, 0.13, ink, 0], [0.13, 0.34, ivory, 10], [0.34, 0.52, ink, 5], [0.52, 0.76, ivory, 10], [0.76, 1, ivory, 2]],
+    ropax: [[-0.5, 0.07, rust, 10], [0.07, 0.11, ivory, 0], [0.11, 0.5, ink, 5], [0.5, 0.56, ivory, 0], [0.56, 0.78, ivory, 10], [0.78, 1, ivory, 2]],
+    boat: [[-0.5, 0.1, rust, 10], [0.1, 0.3, ink, 5], [0.3, 0.62, ivory, 10], [0.62, 1, ivory, 10]],
+    pilot: [[-0.5, 0.1, rust, 10], [0.1, 0.5, ink, 5], [0.5, 0.66, ivory, 0], [0.66, 1, rubber, 11]],
+    fast: [[-0.5, 0.05, ink, 0], [0.05, 0.4, ivory, 10], [0.4, 0.62, ink, 5], [0.62, 1, ivory, 10]],
     tug: [[-0.5, 0.1, rust, 10], [0.1, 0.2, ivory, 0], [0.2, 0.8, ink, 5], [0.8, 1, rubber, 11]],
   }[kind] ?? [[-0.5, 0.08, rust, 10], [0.08, 0.17, pale ? 0x274a63 : ivory, 0], [0.17, 0.6, main, body], [0.6, 1, main, body]];
   const rows = near ? bands : bands.slice(1).map((b, i) => (i ? b : [-0.5, b[1], rust, 0]));
-  const planks = kind === "launch" || kind === "sail" ? teak : kind === "liner" ? green : deck;
+  const planks = kind === "launch" || kind === "sail" ? teak : /liner|ropax/.test(kind) ? green : deck;
   for (let i = 1; i < profile.length; i++) {
     for (const s of [-1, 1]) {
       for (const [a, b, paint, k] of rows)
         quad(point(i - 1, s, a), point(i, s, a), point(i, s, b), point(i - 1, s, b), paint, k);
       if (!near) continue;
       // Rubbing strake just below the deck edge.
-      if (kind !== "liner") {
+      if (!/liner|ropax|fast/.test(kind)) {
         const q = [[0.82, 0], [0.86, 0.012 * beam], [0.93, 0.012 * beam], [0.97, 0]];
         const cap = (j, [t, o]) => point(j, s, t, Math.min(o, 0.505 * beam - Math.abs(point(j, 1, t)[0])));
         for (let r = 1; r < 4; r++)
@@ -227,7 +250,50 @@ export function hullGeometry(kind, near) {
   }
   const sides = [-1, 1];
 
-  if (kind === "liner") {
+  if (kind === "ropax") {
+    // Cabins stand flush with the shell: one long white slab with a bridge
+    // on its brow, lounges at either end and a funnel aft of the middle.
+    house(10, 16, -76, 92, 29.6, ivory, 6, { rake: 1.6, stern: 0.4, roof: green });
+    house(16, 19, -72, 84, 29.6, ivory, 6, { rake: 2, stern: 0.6, ends: 1, roof: green });
+    // The boat deck: a dark slot amidships, open to the weather.
+    house(19, 21.8, -70, 60, 25.6, glass, 1, { rake: 1 });
+    house(19, 21.8, -69.8, -44, 29.4, ivory, 1, { rake: 1.6, roof: green });
+    house(19, 21.8, 44, 72, 29.4, ivory, 1, { stern: 1, roof: green });
+    house(21.8, 24.8, -67, 66, 29.6, ivory, 6, { rake: 2.4, stern: 1.6, roof: 0x8d978f });
+    house(24.8, 25.3, -66, -48, 31, ivory);
+    house(25.3, 27.8, -65, -50, 30, glass, 1, { rake: -1.1, taper: 0.2 });
+    house(27.8, 28.4, -67, -49, 31, ivory, 0, { roof: 0x9aa39c });
+    house(24.8, 27.6, -46, -6, 20, ivory, 1, { rake: 1, stern: 1.6, roof: 0x8d978f });
+    // Funnel casing with paired uptakes, and its grille.
+    house(24.8, 28.4, 24, 48, 12, ivory, 4, { roof: 0x8d978f });
+    house(28.4, 37, 27, 45, 9, ink, 5, { rake: 3.4, stern: -1.4, taper: 0.9, roof: ink });
+    house(37, 38.2, 30.8, 46, 7, 0x1a2127, 0, { rake: 0.5, roof: 0x14181b });
+    house(33, 34.2, 29.2, 46.6, 8.6, ivory, 0, { rake: 0.4, stern: -0.2 });
+    mast(-54, 28.4, 9, 0.24);
+    // Side door seams and the stern ramps in the transom.
+    for (const s of sides) box(s * 6.4, 1.6, 99.75, 10.4, 6.2, 0.5, steel, 4);
+    if (near) {
+      for (const s of sides) {
+        for (let j = 0; j < 5; j++) rescueBoat(s, 13.45, 19.2, -34 + j * 14.5);
+        for (let j = 0; j < 6; j++) strip([s * 14.6, 19, -41 + j * 14.5], [s * 14.6, 21.8, -41 + j * 14.5], 0.3, ivory);
+        rail([[s * 14.6, 19, -43], [s * 14.6, 19, 43]], 1.05, 3.2);
+        rail([[s * 14.2, 24.8, -5], [s * 14.2, 24.8, 63]], 1.1, 3);
+        rail([[s * 14.4, 16, 84], [s * 14.4, 16, 91]], 1.1, 2.4);
+        for (let i = 0; i < 3; i++) drum(s * 1.9, 38.1, 34 + i * 4, 0.7, 1.3, 0x20262a);
+        drum(s * 6, 28.4, -60, 1.5, 1.9, ivory, 0.7);
+        for (const z of [2, 12, 54]) house(24.8, 26.4, z, z + 5, 3, gray, 4, { x: s * 9 });
+        for (let j = 0; j < 10; j++) box(s * 14.5, 21.4, -40 + j * 9, 0.5, 0.22, 0.6, lamp, 3);
+        drum(s * 4.4, 12, -86, 0.9, 1.2, steel);
+        // Mooring openings cut in the bow and quarter.
+        for (const z of [-82, 90]) box(s * (z < 0 ? 12.95 : 14.6), z < 0 ? 8.3 : 7.2, z, 0.4, 1.5, 4, 0x14191c);
+      }
+      lights(14.6, 26.2, -65, 0.5);
+      rail([[-14.2, 24.8, 63], [14.2, 24.8, 63]], 1.1, 3);
+      rail([[-14.4, 16, 91], [14.4, 16, 91]], 1.1, 2.4);
+      rail([[-14.4, 19, 82], [14.4, 19, 82]], 1.1, 2.4);
+      mast(-87, 12, 7);
+    } else for (const s of sides) box(s * 13.4, 19.6, -5, 2, 2, 66, orange);
+  } else if (kind === "liner") {
     house(10, 16, -64, 85, 31, ivory, 6, { rake: 2.2, roof: green });
     // Recessed promenade under the overhanging balcony decks.
     house(16, 19, -58, 80, 26, glass, 1, { rake: 1.4 });
@@ -318,6 +384,90 @@ export function hullGeometry(kind, near) {
           strip([x, 17.2, 0], [x * 0.7, 18.5, -13], 0.4, orange);
         }
       }
+    }
+  } else if (kind === "coaster") {
+    // Low hull, a long hold under folding covers and the house right aft.
+    house(6.4, 8.2, -36, 27, 12.4, steel, 4, { roof: 0x6d5148 });
+    for (let i = 0; i < 9; i++) house(8.2, 8.75, -35.6 + i * 7, -29 + i * 7, 12.8, 0x8a5b4a, 0, { roof: i % 2 ? 0x7d5244 : 0x86594a });
+    house(6.4, 7.6, 29, 45, 13, ivory);
+    house(7.6, 13.6, 30, 43.5, 12, ivory, 8, { roof: deck });
+    house(13.6, 16.2, 29.6, 38, 12.6, glass, 1, { rake: -0.7, taper: -0.2 });
+    house(16.2, 16.7, 28.6, 39.4, 14, ivory);
+    house(13.6, 18, 40, 43.4, 4, ink, 5, { rake: 0.5, taper: 0.3, roof: 0x14181b });
+    mast(33, 16.7, 7);
+    bulwark(-0.3, 1.2, ink, 5);
+    if (near) {
+      mast(-43, 7.6, 7, 0.1);
+      lights(6.4, 15, 29.4, 0.36);
+      for (const s of sides) {
+        rail(edge(s, -0.38, 0.5), 1.05, 3);
+        rail([[s * 6, 13.6, 38.6], [s * 6, 13.6, 43.4]], 1.05, 2);
+        drum(s * 2.6, 7.4, -40, 0.5, 0.9, ink);
+      }
+      // Travelling gantry for the covers, and the lifeboat ramp.
+      for (const s of sides) box(s * 6.7, 6.4, 20, 0.5, 4.4, 1.4, 0xd8a63c);
+      box(0, 10.4, 20, 13.9, 0.7, 1.4, 0xd8a63c);
+      house(9.6, 11.8, 44, 49, 2.2, orange, 0, { x: 3.4, rake: 0.8, stern: 0.6, taper: 0.4, roof: 0xff9a47 });
+    }
+  } else if (kind === "boat") {
+    // Day passengers: a glazed saloon, open seats above it, wheelhouse ahead.
+    house(2.3, 4.7, -8.5, 11.5, 6.5, ivory, 1, { rake: 1, stern: 0.2, taper: 0.1, roof: 0xb8bdb5 });
+    house(2.3, 3.05, -8.6, 11.6, 6.6, ivory);
+    house(4.55, 4.75, -9, 13.6, 7, ivory, 0, { roof: teak, flat: 7 });
+    house(4.75, 7, -7.6, -2.6, 4.6, glass, 1, { rake: 0.5, stern: 0.1, taper: 0.2 });
+    house(4.75, 5.5, -7.7, -2.5, 4.7, ivory);
+    house(7, 7.2, -8, -2, 5, ivory, 0, { roof: ivory });
+    // Canvas over the after half of the upper deck.
+    house(7.1, 7.25, 0, 10.5, 5.6, 0xe6e2d6, 0, { taper: 0.2, roof: 0xe9e6da });
+    house(4.75, 6.9, 11, 12.4, 1.2, ink, 5, { rake: 0.2, taper: 0.1, x: 1.6, roof: 0x14181b });
+    mast(-3.6, 7.2, 3.6);
+    if (near) {
+      for (const s of sides) {
+        rail(edge(s, -0.49, -0.27, 0.95), 0.9, 1.4);
+        rail(edge(s, 0.36, 0.5, 0.95), 0.9, 1.3);
+        rail([[s * 3.4, 4.75, -1.8], [s * 3.4, 4.75, 13.4]], 1, 1.7);
+        for (const z of [0.4, 5.2, 10]) strip([s * 2.7, 4.75, z], [s * 2.7, 7.1, z], 0.06, ivory);
+        for (let j = 0; j < 5; j++) box(s * 1.5, 4.75, 1 + j * 1.9, 1.9, 0.45, 0.5, teak, 7);
+        for (let j = 0; j < 4; j++) tyre(s, 3.83, 1.35, -3.6 + j * 4, 0.36);
+        drum(s * 1.1, 2.7, -13, 0.12, 0.5, ink);
+      }
+      rail([[-3.4, 4.75, 13.4], [3.4, 4.75, 13.4]], 1, 1.7);
+      lights(2.55, 6.4, -6.6, 0.18);
+      drum(-1.6, 4.75, 11.7, 0.36, 0.6, orange);
+    }
+  } else if (kind === "pilot") {
+    // A small, heavily fendered workboat with its wheelhouse amidships.
+    house(1.7, 2.5, -3.6, 3.4, 3.4, ivory, 0, { rake: 0.5, taper: 0.1, roof: deck });
+    house(2.5, 3.8, -3, 2.2, 3.1, glass, 1, { rake: 0.75, stern: 0.3, taper: 0.22 });
+    house(3.8, 3.98, -2.6, 2.3, 2.9, orange, 0, { rake: 0.1, taper: 0.1, roof: orange });
+    mast(0.8, 3.98, 2.6, 0.18);
+    if (near) {
+      for (const s of sides) {
+        rail(edge(s, -0.49, -0.24, 0.94), 0.75, 1);
+        rail([[s * 1.35, 1.9, -5.4], [s * 1.95, 1.9, 3.4]], 0.95, 1.1);
+        box(s * 1.1, 4, -2.2, 0.24, 0.2, 0.2, lamp, 3);
+        house(1.7, 2.7, 4, 5.2, 0.5, orange, 0, { x: s * 1.1, roof: orange });
+      }
+      rail([[-1.7, 1.75, 7.6], [1.7, 1.75, 7.6]], 0.8, 1);
+      lights(1.6, 3.4, -2, 0.13);
+      drum(0, 1.75, 5.6, 0.3, 0.6, ink);
+    }
+  } else if (kind === "fast") {
+    house(3.4, 5.9, -12, 17, 10.6, ivory, 1, { rake: 3.4, stern: 0.6, taper: 0.4, roof: 0xc9cec9 });
+    house(3.4, 4, -12.2, 17.1, 10.7, ivory, 0);
+    house(5.9, 8, -6, 10, 8.6, ivory, 1, { rake: 2.6, stern: 1, taper: 0.4, roof: 0xc9cec9 });
+    house(8, 9.8, -3.2, 1.6, 6, glass, 1, { rake: 1, stern: 0.2, taper: 0.3 });
+    house(9.8, 10, -2.6, 2, 5.8, ivory, 0, { roof: ivory });
+    mast(1, 10, 3.4);
+    for (const s of sides) house(5.9, 8.6, 11.4, 14.4, 1.4, ink, 5, { x: s * 3.4, rake: 0.8, taper: 0.1, roof: 0x14181b });
+    if (near) {
+      for (const s of sides) {
+        rail(edge(s, -0.49, -0.3, 0.95), 0.9, 1.6);
+        rail([[s * 4.6, 5.9, 10.4], [s * 4.6, 5.9, 16.2]], 1, 1.5);
+        for (const z of [-6, 12]) box(s * 5.15, 2.4, z, 0.4, 0.5, 3, rubber, 11);
+      }
+      rail([[-4.6, 5.9, 16.2], [4.6, 5.9, 16.2]], 1, 1.5);
+      lights(3, 9.2, -2.2, 0.2);
     }
   } else if (kind === "tug") {
     house(2.4, 5, -8.6, 4.4, 7.2, ivory, 12, { rake: 0.4, roof: deck });
