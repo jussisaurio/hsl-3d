@@ -53,14 +53,14 @@ void main(){
    p.y=y+.045;
    if(kind<.5){
      size=vec2(.012+.066*life*(.6+.8*seed.z));
-     alpha*=(1.-life)*(1.-life)*.75;
+     alpha*=(1.-life)*(1.-life)*.34;
      p.xz+=card*size;
    }else{
      float hop=min(1.,life*2.6);
      if(hop>=1.)return;
-     size=vec2(.022+.030*hop,.012+.050*hop*(1.-.5*hop));
+     size=vec2(.024+.034*hop,.014+.062*hop*(1.-.5*hop));
      p.y+=size.y;
-     alpha*=(1.-hop)*.62;
+     alpha*=(1.-hop)*.85;
    }
  }
  vec4 eye=viewMatrix*vec4(p,1.);

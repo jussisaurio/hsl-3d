@@ -1,7 +1,8 @@
 import * as T from "three";
 import { sky } from "./lighting.js";
 import { roadUniforms } from "./road-light.js";
-import { lampUniforms } from "./street-irradiance.js";
+import { lampHeads, lampUniforms } from "./street-irradiance.js";
+import { seenUniforms } from "./wet-street.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // What the wet ground mirrors. After a drawing in rain, a small copy of the
@@ -12,6 +13,24 @@ import { linkPasses } from "./presentation/program-ready.js";
 //
 // Light is squared here: the picture holds display values, and a lamp is far
 // more than twice as bright as the wall it lights.
+const cells = 96, cell = 4;
+// The street lamp next to each cell of the lamp field. The field itself only
+// knows an average of several, and a mirror shows every lamp where it hangs.
+export function nearestLamps(data, left, top, points, count) {
+  data.fill(0);
+  const reach = 24, best = new Float32Array(cells * cells).fill(reach * reach);
+  for (let i = 0; i < count * 3; i += 3) {
+    const u = points[i] - left, v = points[i + 2] - top;
+    if (!(u > -reach && v > -reach && u < cells * cell + reach && v < cells * cell + reach)) continue;
+    const from = (at) => Math.max(0, Math.floor((at - reach) / cell)), to = (at) => Math.min(cells - 1, Math.floor((at + reach) / cell));
+    for (let b = from(v); b <= to(v); b++)
+      for (let a = from(u); a <= to(u); a++) {
+        const d = (u - (a + 0.5) * cell) ** 2 + (v - (b + 0.5) * cell) ** 2, k = b * cells + a;
+        if (d < best[k]) { best[k] = d; data.set([u, points[i + 1], v, 1], 4 * k); }
+      }
+  }
+  return data;
+}
 const vertexShader = `
 varying vec2 st;
 void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -34,7 +53,7 @@ const steps = 20;
 const trace = `
 varying vec2 st;
 uniform highp sampler2D scene,depths;
-uniform sampler2D lampField;
+uniform highp sampler2D lampHead;
 uniform mat4 lens;
 uniform mat3 toWorld;
 uniform vec3 up,eyeAt,rayOrigin,skyLow,skyHigh;
@@ -49,20 +68,18 @@ vec3 leaning(vec3 a,vec3 b){return dot(a,a)<dot(b,b)?a:-b;}
 // Rays that leave sideways go on along the edge of the picture.
 vec2 within(vec2 uv){return clamp(uv,.5/size,1.-.5/size);}
 float awayAt(vec2 uv){return texelFetch(scene,ivec2(within(uv)*size),0).a;}
-// The street lamp that the ray passes, from the field that holds where the
-// strongest one near each spot hangs. It also knows those outside the picture.
+// The street lamp that the ray passes. This also finds those that hang outside
+// the picture, and every one keeps its place when the camera moves.
 vec3 lampAlong(vec3 p,vec3 ray){
- if(lamps<=0.||ray.y<.03)return vec3(0.);
- vec3 lamp;float rise=7.,near=0.;
+ if(lamps<=0.||ray.y<.02)return vec3(0.);
+ vec3 lamp;float rise=8.;
  for(int i=0;i<2;i++){
-  vec2 uv=(p.xz+ray.xz/ray.y*rise-lampCorner)/384.;
-  if(max(abs(uv.x-.5),abs(uv.y-.5))>.49)return vec3(0.);
-  vec4 f=textureLod(lampField,uv,0.);
-  if(f.a<.05)return vec3(0.);
-  vec2 off=(f.xy/f.a-.5)*36.;
-  lamp=vec3(uv.x*384.+lampCorner.x+off.x,f.z/f.a*128.-10.,uv.y*384.+lampCorner.y+off.y);
+  vec2 q=p.xz+ray.xz/ray.y*rise-lampCorner;
+  if(min(q.x,q.y)<0.||max(q.x,q.y)>=384.)return vec3(0.);
+  vec4 head=texelFetch(lampHead,ivec2(q/4.),0);
+  if(head.a<.5)return vec3(0.);
+  lamp=head.xyz+vec3(lampCorner.x,0.,lampCorner.y);
   rise=max(2.,lamp.y-p.y);
-  near=dot(off,off);
  }
  vec3 to=lamp-p;
  float far=length(to);
@@ -72,7 +89,7 @@ vec3 lampAlong(vec3 p,vec3 ray){
   vec2 uv=at.xy/at.w*.5+.5;
   if(all(lessThan(abs(uv-.5),vec2(.5)))&&awayAt(uv)<at.w-2.)return vec3(0.);
  }
- float wide=max(.4,.0022*(far+length(p-eyeAt)));
+ float wide=max(.3,.0022*(far+length(p-eyeAt)));
  return lamps*vec3(1.,.60,.27)*9.*(.3*.3)/(wide*wide)*exp(-dot(miss,miss)/(wide*wide))*(1.-smoothstep(90.,150.,far));
 }
 void main(){
@@ -152,6 +169,15 @@ export async function wetMirror(renderer) {
   image.texture.anisotropy = 8;
   const triangle = new T.BufferGeometry();
   triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const heads = new T.DataTexture(new Float32Array(cells * cells * 4), cells, cells, T.RGBAFormat, T.FloatType);
+  let solved = -1;
+  function hang() {
+    const { version } = lampUniforms.lampField.value, { x, y } = lampUniforms.lampCorner.value;
+    if (solved === version || !lampHeads.points) return;
+    solved = version;
+    nearestLamps(heads.image.data, x, y, lampHeads.points, lampHeads.count);
+    heads.needsUpdate = true;
+  }
   const u = {
     frame: { value: null }, depths: { value: null }, scene: { value: scene.texture },
     sourceScale: { value: new T.Vector2() }, size: { value: new T.Vector2() },
@@ -159,7 +185,7 @@ export async function wetMirror(renderer) {
     lens: { value: new T.Matrix4() }, toWorld: { value: new T.Matrix3() },
     up: { value: new T.Vector3() }, eyeAt: { value: new T.Vector3() },
     skyLow: { value: new T.Vector3() }, skyHigh: { value: new T.Vector3() },
-    lamps: sky.lampMix, ...lampUniforms,
+    lamps: sky.lampMix, lampCorner: lampUniforms.lampCorner, lampHead: { value: heads },
   };
   const pass = (fragmentShader) => {
     const mesh = new T.Mesh(triangle, new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: u, depthTest: false, depthWrite: false }));
@@ -175,6 +201,7 @@ export async function wetMirror(renderer) {
     const share = Math.min(0.5, mirrorWidth / w), width = Math.ceil(w * share), height = Math.ceil(h * share);
     scene.setSize(width, height);
     image.setSize(width, height);
+    if (sky.lampMix.value > 0) hang();
     u.frame.value = source.texture;
     u.depths.value = source.depthTexture;
     u.sourceScale.value.set(w / source.width, h / source.height);
@@ -199,6 +226,7 @@ export async function wetMirror(renderer) {
     gl.render(follow, camera);
     gl.setRenderTarget(bound);
     roadUniforms.wetImage.value = image.texture;
+    seenUniforms.seenImage.value = scene.texture;
     roadUniforms.wetClip.value.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
     roadUniforms.wetShow.value = 1;
     stamp = performance.now();

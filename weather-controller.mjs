@@ -222,7 +222,7 @@ export function createWeather(
     if (!indoor && altitude < 700 && (snapshot.demo || snapshot.grid)) soak(now, strength, p);
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {
-      rain = precipitation.precipitation({ compact });
+      rain = precipitation.precipitation({ compact, noise: skyNoise });
       scene.add(rain.mesh);
     }
     const water = roadUniforms.roadFilm.value;

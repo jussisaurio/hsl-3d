@@ -307,13 +307,13 @@ function groundMaterial(key, market, tex, sun) {
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
- float pores=.9*field;
+ float grit=.3*soil;
  vec3 lamplight=vec3(0.);
  if(dist<150.&&water<.01&&classes.a>.5){
    Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
-   pores=close.pores;
+   grit+=1.6*close.stone.x;
    if(!daylight&&dist<110.&&roadFilm<=0.)
      lamplight=dryLamps(eyeVector,close.stone)*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
@@ -415,7 +415,7 @@ function groundMaterial(key, market, tex, sun) {
  float gloss=.16;
  Wet wet=Wet(0.,0.,vec2(0.));
  bool rained=roadFilm>0.&&water<.01;
- if(rained)wet=damp(c,eyeVector,grain,bump,gloss,2.*soil,-.10,mix(.9,.25,min(1.,2.*park)));
+ if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif

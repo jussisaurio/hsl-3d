@@ -13,6 +13,8 @@ export const wetUniforms = {
   wetClip: { value: new Matrix4() },
   wetShow: { value: 0 },
 };
+// The last drawing itself, small and with blurred levels, for the drops.
+export const seenUniforms = { seenImage: { value: null }, seenReady: wetUniforms.wetShow };
 // Set by the weather. optics.js calls it with every finished city.
 export const wetStreet = { mirror: null };
 

@@ -3,6 +3,8 @@ import { latitude, longitude } from "./domain/grid.js";
 import * as T from "three";
 import { rainCover } from "./rain-cover.mjs";
 import { rainSplash } from "./rain-splash.mjs";
+import { rainVeil } from "./rain-veil.mjs";
+import { seenUniforms } from "./wet-street.js";
 import { intensity } from "./fmi-weather.mjs";
 import { sky } from "./lighting.js";
 import { lampUniforms } from "./street-irradiance.js";
@@ -60,7 +62,8 @@ export function density(rate) {
 
 const vertexShader = `
 attribute vec4 seed;
-uniform sampler2D coverMap,lampField;
+uniform sampler2D coverMap,lampField,seenImage;
+uniform float seenReady;
 uniform vec2 coverOrigin,lampCorner;
 uniform vec2 wind;
 uniform vec2 drift;
@@ -131,6 +134,10 @@ void main(){
  float width=mix(0.0022+size*0.0018,0.0075+size*size*0.0165,snow)*pixels.y;
  float radius=clamp(width,mix(0.75,1.15,snow),mix(1.8,viewport.y*0.0125,snow));
  float halfLength=min(speed*mix(0.013,0.004,snow),mix(viewport.y*0.085,radius*0.25,snow));
+ // A drop at arm's length is out of focus: wide, soft and faint.
+ float close=(1.-snow)*(1.-smoothstep(1.2,4.5,-eye.z));
+ radius*=1.+3.2*close*close+.35*(1.-snow);
+ halfLength*=mix(.55+.95*variant,1.,snow);
  vec2 local=position.xy*vec2(radius,halfLength+radius);
  vec2 offset=sideAxis*local.x+axis*local.y;
  clip.xy+=2.0*offset*clip.w/viewport;
@@ -153,7 +160,13 @@ void main(){
      color+=lamps*vec3(1.0,0.72,0.42)*min(1.6,cone*through);
    }
  }
- float opacity=mix(0.62,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
+ // Against the light of the street behind it a drop is hardly brighter. What
+ // makes it visible is the sky or the lamp that it bends towards the eye.
+ if(snow<.5&&seenReady>0.){
+   vec3 behind=sqrt(textureLod(seenImage,clip.xy/clip.w*.5+.5,4.).rgb);
+   color=mix(color,behind*1.45+.05,.35+.35*lamps);
+ }
+ float opacity=mix(0.46+.12*lamps,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;
@@ -165,11 +178,14 @@ void main(){
  vec2 d=vec2(particle.x,max(0.0,abs(particle.y)-particle.z));
  float r2=dot(d,d);
  float edge=(1.0-smoothstep(mix(0.10,0.55,blur),1.0,r2))*(1.0+0.35*blur*smoothstep(0.35,0.8,r2));
+ // A streak starts and ends softly.
+ float along=min(1.,abs(particle.y)/max(1.,particle.z+1.));
+ if(particle.z>2.)edge*=1.-.85*along*along;
  gl_FragColor=vec4(tint.rgb,tint.a*edge);
 }
 `;
 
-export function precipitation({ compact = false } = {}) {
+export function precipitation({ compact = false, noise = null } = {}) {
   const count = compact ? 2304 : 6144;
   const geometry = new T.InstancedBufferGeometry();
   geometry.setIndex([0, 1, 2, 2, 1, 3]);
@@ -190,6 +206,7 @@ export function precipitation({ compact = false } = {}) {
     coverOrigin: { value: cover.origin },
     lamps: sky.lampMix,
     ...lampUniforms,
+    ...seenUniforms,
   };
   for (const k of [
     "cycle",
@@ -223,6 +240,8 @@ export function precipitation({ compact = false } = {}) {
   mesh.renderOrder = 899;
   const splash = rainSplash(compact, cover, u.viewport);
   mesh.add(splash.mesh);
+  const veil = noise && rainVeil(noise);
+  if (veil) mesh.add(veil.mesh);
   let last,
     source = null,
     disposed = false;
@@ -290,6 +309,7 @@ export function precipitation({ compact = false } = {}) {
     // Slow flakes need more of them than rain for the same water.
     geometry.instanceCount = Math.ceil(count * Math.min(1, Math.max(0.09, amount * (1 + 0.4 * weather.snow))));
     splash.update(now, amount * (1 - weather.snow), u.brightness.value, altitude, eye);
+    veil?.update(now, amount * (1 - weather.snow), wind, u.shade.value, altitude);
     mesh.visible = true;
     return true;
   }
@@ -299,6 +319,7 @@ export function precipitation({ compact = false } = {}) {
     mesh.visible = false;
     mesh.removeFromParent();
     splash.dispose();
+    veil?.dispose();
     cover.ground.dispose();
     cover.texture.dispose();
     geometry.dispose();
