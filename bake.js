@@ -6,13 +6,13 @@ import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import fs from "node:fs";
+import { saveTopic } from "./tile-props.js";
 addDecks(JSON.parse(fs.readFileSync("public/decks.json")));
 let seed = 123;
 function rand() {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 }
-const finishes = JSON.parse(fs.readFileSync("building-styles.json"));
 const trees = {},
   lights = {};
 for (let file of fs.readdirSync("public/tiles")) {
@@ -116,12 +116,5 @@ for (let file of fs.readdirSync("public/tiles")) {
   );
 }
 
-for (const key of Object.keys(trees)) {
-  const path = "public/props/" + key + ".json";
-  // Later bakes add yards, measured ridges, roof tones and kinds to the same file.
-  const added = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path)) : {};
-  fs.writeFileSync(
-    path,
-    JSON.stringify({ ...added, grove: trees[key], lamps: lights[key], finishes: finishes[key] }),
-  );
-}
+saveTopic("grove", trees);
+saveTopic("lamps", lights);

@@ -13,6 +13,7 @@ import earcut from "earcut";
 import { localHeight } from "./surface.js";
 import { subdivisions } from "./surface.js";
 import { readFileSync } from "node:fs";
+import { readTopic } from "./tile-props.js";
 
 export function centreTerrain(bytes) {
   const { heights } = unpack(gunzipSync(bytes));
@@ -74,8 +75,8 @@ export function cityStart() {
         );
     const layer = tile.layers.building;
     const records = [];
-    for (const { feature, height, base, rings } of buildingFootprints(layer)) {
-      if (base > 0 || feature.properties.render_height < 5) continue;
+    for (const { feature, height, base, rings } of buildingFootprints(layer, { heights: readTopic("heights")[key] })) {
+      if (base > 0 || height < 5) continue;
       const scale = tileSize / feature.extent;
       // Modelled landmarks arrive with their own outline.
       if (modelled(key, rings[0].map((p) => ({ x: p.x * scale, y: p.y * scale })))) continue;

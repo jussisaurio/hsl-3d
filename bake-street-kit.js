@@ -6,6 +6,7 @@ import { readFileSync as read, readdirSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { extrude } from "./buildings.js";
+import { tileProps } from "./tile-props.js";
 import { roads } from "./road-strips.js";
 import { footways } from "./footways.js";
 import { plantTrees } from "./tree-register.js";
@@ -106,12 +107,12 @@ function nameId(fi, sv) {
 
 export function furnish(key) {
   const layers = new VectorTile(new PbfReader(read(`public/tiles/${key}.pbf`))).layers;
-  const props = json(`props/${key}.json`);
+  const props = tileProps(key);
   const [col, row] = localTile(key), ox = col * size, oz = row * size;
   const flat = sampleTile(0, 0, () => 0);
   let mask;
   try { mask = read(`public/city/${key}.mask`); } catch { /* outside the survey */ }
-  const { heights } = extrude(layers.building, key, flat, mask, canopies[key], props.finishes, props.ridges);
+  const { heights } = extrude(layers.building, key, flat, mask, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, tops: props.heights });
   const tracks = key === stationTile ? stationTracks(layers.transportation, size) : null;
   const { road, occupied, curb } = roads(layers.transportation, props.lamps, key, tracks);
   const register = treeCounts[key] && new DataView(new Uint8Array(read(`public/trees/${key}.bin`)).buffer);

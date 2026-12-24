@@ -1,13 +1,14 @@
 // node bake-roofs.js writes one letter for each mapped building into
-// public/props: the covering its roof shows in the 2025 orthophotos.
-// Needs dwebp. Run it again after bake.js or when the footprints change.
+// props/roofs.json: the covering its roof shows in the 2025 orthophotos.
+// Needs dwebp. Run it again when the footprints change.
 import { execFileSync } from "node:child_process";
-import { readFileSync as read, readdirSync as ls, writeFileSync as save } from "node:fs";
+import { readFileSync as read, readdirSync as ls } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import earcut from "earcut";
 import { buildingFootprints } from "./building-footprints.js";
 import { shades, toneLetter } from "./roof-tones.js";
+import { saveTopic } from "./tile-props.js";
 
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 function photograph(key) {
@@ -26,10 +27,10 @@ function toneOf(samples) {
   const even = 0.045 + 0.66 * Math.min(0.8, level);
   return toneLetter(family, Math.max(0, Math.min(shades - 1, Math.round((even - 0.12) / 0.042))));
 }
-const counts = {};
+const counts = {}, roofs = {};
 for (const file of ls("public/tiles").sort()) {
   if (!file.endsWith(".pbf")) continue;
-  const key = file.slice(0, -4), path = "public/props/" + key + ".json", props = JSON.parse(read(path));
+  const key = file.slice(0, -4);
   const { building } = new VectorTile(new PbfReader(read("public/tiles/" + file))).layers;
   const photo = building && photograph(key);
   let codes = "";
@@ -59,7 +60,7 @@ for (const file of ls("public/tiles").sort()) {
     counts[code] = (counts[code] ?? 0) + 1;
     codes += code;
   }
-  props.roofs = codes || undefined;
-  save(path, JSON.stringify(props));
+  roofs[key] = codes || undefined;
 }
+saveTopic("roofs", roofs);
 console.log(counts);

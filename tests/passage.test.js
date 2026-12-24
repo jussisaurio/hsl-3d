@@ -4,6 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { sampleTile, localHeight } from "../surface.js";
+import { tileProps } from "../tile-props.js";
 import { unpack, columns } from "../terrain-grid.js";
 import { extrude } from "../buildings.js";
 import { gateAngle, gateOrigin, passageCeiling } from "../domain/passage.js";
@@ -13,7 +14,7 @@ const key = "9329-4744";
 const { layers } = new VectorTile(
   new PbfReader(file("public/tiles/" + key + ".pbf")),
 );
-const props = JSON.parse(file("public/props/" + key + ".json"));
+const props = tileProps(key);
 const { heights } = unpack(gunzipSync(file("public/terrain.bin")));
 const grid = sampleTile(
   2,
@@ -29,6 +30,8 @@ const shell = extrude(
   JSON.parse(file("public/canopies.json"))[key],
   props.finishes,
   props.ridges,
+  props.roofs,
+  { x: 0, z: 0, tops: props.heights },
 );
 const roof = (x, z) =>
   shell.heights[
