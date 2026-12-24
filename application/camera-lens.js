@@ -76,7 +76,8 @@ export function projectLens(
 ) {
   const lens = mount?.lens ?? mapLens;
   let fov,
-    near = lens.near;
+    // Among people the lens is as close as an eye, whatever moves it.
+    near = !mount && distance < 30 ? 0.12 : lens.near;
   if (session.walking) {
     fov = targets.walk.fov;
     near = 0.12;

@@ -112,6 +112,8 @@ function dressing(date = Date.now()) {
   const year = (date / 86400000 - 10983) / 365.2425;
   return 0.5 + 0.52 * Math.cos(2 * Math.PI * year);
 }
+// Riders share these figures. Their bicycles wait until somebody can sit on them.
+export const crowdDressed = () => !!(walker && paint);
 const selectCrowd = createCrowdDrawList();
 const reflectedOnly = [];
 let frontNear=0,frontMiddle=0,frontFar=0;
@@ -128,13 +130,23 @@ export function forwardCrowd(){
   closeWalker.visible = frontNear > 0;
   shadows.visible = shadows.count > 0;
 }
+// Riders are drawn with everybody else, but nobody who walks steers by them.
+// The sample belongs to the simulation, so they go into a list of our own.
+const everybody = [];
+function withRiders(actors, riders) {
+  if (!riders?.length) return actors;
+  everybody.length = 0;
+  for (const p of actors) everybody.push(p);
+  for (const p of riders) everybody.push(p);
+  return everybody;
+}
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors},
-  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, fineRange = 25}) {
+  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
-  const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);
+  const visible = selectCrowd(withRiders(actors, riders), crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
     umbrellas?.finish();
     return;
@@ -198,6 +210,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
         continue;
       }
     }
+    frame.time = time;
     poseWalker(p, frame);
     position.set(px, base + 0.002, pz);
     // Yaw and uniform scale only. Reuse the same transform for shadows.
@@ -205,7 +218,12 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     frame.c = Math.cos(yaw) * p.size;
     frame.s = Math.sin(yaw) * p.size;
     frame.ground = ground;
-    frame.time = time;
+    if (p.ride) {
+      // A rider leans with the slope of the bicycle, not with the paving.
+      frame.ground = 1;
+      footing[1] = p.dx;
+      footing[2] = p.dz;
+    }
     const distance = eye.distanceTo(position);
     const close =
       near + middle < closeLimit && withinDetail(distance, wardrobeRange, record.detailed, 7);
@@ -217,7 +235,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       i = mid ? middle++ : close ? near++ : far++;
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
-      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
+      : p.grip ?? umbrellas?.carry(p, position.y, frame, eye, lensNear.value);
     frame.prop = p.face && !p.prop && p.walk < 0.05 ? props.talk : null;
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {

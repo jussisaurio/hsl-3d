@@ -177,7 +177,7 @@ export function candidate(v, list, world, used, released) {
     if (
       used?.has(p) ||
       released?.includes(p) ||
-      p.locked ||
+      (p.locked && !p.boards) ||
       p.market ||
       // Nobody lets go of a hand or lifts a pram in at the front door.
       p.mate ||
@@ -188,7 +188,7 @@ export function candidate(v, list, world, used, released) {
       p.size > 0.972 ||
       p.raise > 0.18 ||
       !p.dt ||
-      !p.length ||
+      !(p.length || p.boards) ||
       Math.abs(p.px - v.x) > layout.length / 2 + 1.6 ||
       Math.abs(p.pz - v.z) > layout.length / 2 + 1.6
     )

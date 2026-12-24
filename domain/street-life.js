@@ -12,6 +12,9 @@ export const props = Object.freeze({
   bench: 6,
   // Stopped for a chat, with a hand that speaks.
   talk: 7,
+  // On a bicycle or a scooter, with both hands on the bar.
+  bicycle: 8,
+  scooter: 9,
 });
 export const bringsLoad = (prop) => prop > 0 && prop < props.phone;
 

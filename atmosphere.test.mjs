@@ -325,12 +325,12 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
     pz: 350,
     phase: 0.5,
     walk: 1,
-    lift: 0.01,
     size: 1,
     attendance: 0.001,
   };
+  const pose = { c: 1, s: 0, lift: 0.01 };
   const add = (extra = {}) =>
-    batch.carry({ ...walker, ...extra }, 0, 1, 0, camera.position);
+    batch.carry({ ...walker, ...extra }, 0, pose, camera.position);
   for (const key of ["locked", "riding", "seated", "market", "seller", "grip"])
     assert.equal(add({ [key]: true }), undefined);
   assert.equal(
@@ -338,7 +338,7 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
     undefined,
   );
   assert.equal(
-    batch.carry(walker, 0, 1, 0, { x: 170, y: 1.6, z: 350 }),
+    batch.carry(walker, 0, pose, { x: 170, y: 1.6, z: 350 }),
     undefined,
   );
   assert.equal(add({ px: 350 }), undefined);
