@@ -12,7 +12,7 @@ export function overcast(c, gloom) {
   c.glow = grey(c.glow, 0.88);
   c.zenith = grey(c.zenith, 1.25);
   c.sun = c.sun.map((v) => v * (1 - 0.92 * gloom));
-  c.ambient = c.ambient.map((v, i) => v * (1 + [0.3, 0.2, 0.08][i] * gloom));
+  c.ambient = c.ambient.map((v, i) => v * (1 + [-0.17, -0.13, -0.09][i] * gloom));
   c.veil *= 1 - gloom;
 }
 

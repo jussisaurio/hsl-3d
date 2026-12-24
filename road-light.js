@@ -1,4 +1,5 @@
 import { isCoach } from "./domain/fleet-assets.js";
+import { wetGLSL, wetUniforms } from "./wet-street.js";
 // Nearest buses and trams illuminate the actual terrain triangles. Bound
 // the number of fragment evaluations regardless of fleet size.
 const limit = 3;
@@ -6,7 +7,7 @@ const limit = 3;
 // cache with one depth for each pixel, which a slope would hide in parts.
 export const onGround = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
 export const roadUniforms = {
-  roadFilm: { value: 0 },
+  ...wetUniforms,
   coachCount: { value: 0 },
   coachPose: { value: new Float32Array(limit * 4) },
   coachGrade: { value: new Float32Array(limit * 4) },
@@ -77,27 +78,7 @@ uniform float tailPower[${limit}];
 uniform vec4 coachPose[${limit}],coachGrade[${limit}],coachLamps[${limit}];`;
 export const coachGLSL = `
 uniform vec4 coachShape[${limit}],coachAxles[${limit}];
-uniform float roadFilm;
-// Grain and wear are already filtered in world space. A broad water film
-// darkens the substrate. Local hollows become smoother and catch the sky
-// and projected headlamps at shallow angles. No new texture taps or passes.
-// Returns the share of the surface under water for the caller's mirror.
-float damp(inout vec3 base, vec3 eye, inout vec2 slope, inout float gloss,
-          float pores, float pool, float exposure, float amount){
- float wet=roadFilm*amount*(1.-smoothstep(80.,160.,length(eye)));
- float water=smoothstep(.08,.44,pores+pool+wet*.23);
- float skin=wet*(.42+.58*water);
- slope*=1.-.77*skin;
- float cosine=clamp(dot(normalize(eye),vec3(slope.x,1.,slope.y)),0.,1.);
- float grazing=1.-cosine;
- grazing*=grazing;
- // At a shallow angle a street mirrors its own facades, not the sky.
- vec3 sky=daylight?mix(vec3(.36,.37,.385),vec3(.66,.73,.80),smoothstep(.10,.42,cosine))*(.7+.3*exposure):vec3(.13,.17,.25);
- base=mix(base*(1.-.42*wet),sky,(.035+.74*grazing*grazing)*skin);
- gloss=mix(gloss,1.,skin);
- return skin;
-}
-${lightUniforms}
+${wetGLSL}${lightUniforms}
 float squareFalloff(float x){return 1./(1.+x*x);}
 // View-dependent reflection of a pair of finite lenses. For a rough
 // surface the highlights stretch towards the observer at grazing angles.

@@ -32,7 +32,7 @@ The map is silent about most ground around houses. There `node bake-soil.js` rea
 
 At night `groundNight` lights the same colours with the lamps of the night map. Only what is brighter than the map's own paint counts as light, so the paving between two lamps stays dark. One texture slot, `base`, holds that map from dusk to dawn.
 
-In rain the ground darkens and mirrors its surroundings. The night map already has a bright spot under every lamp. `wetLamps` looks that spot up where the reflected ray reaches lamp height. On dry nights `dryLamps` reads one blurred spot instead, for the glow that rough stone scatters towards the viewer.
+In rain `wet-street.js` lays a film over road, pavement, square and island, and still water in the hollows. The film darkens the stone and mirrors in tall streaks, the more so at a flat angle, and `amount` says how well each kind of ground holds it. Hollows come from a noise and from the shape of the road, with gutters and wheel tracks lower, so the puddles are plausible, not surveyed. `wet-mirror.js` supplies the mirrored light: after every second drawing it traces the picture itself, at up to 1,080 pixels in width, for every piece of level ground, and adds the street lamps from the lamp field, also those outside the picture. The next drawing looks its own place up in that image. Where the picture knows nothing, the ground mirrors the sky. Phones and drawings without the pipeline always do that. On dry nights `dryLamps` reads one blurred spot instead, for the glow that rough stone scatters towards the viewer.
 
 Street positions, parks, squares and crossings come from the map. Stone patterns, pavement widths, kerbs, utility covers, drains, patches, cracks, grit and tyre marks are illustrative.
 
