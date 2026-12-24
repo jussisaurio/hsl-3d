@@ -88,10 +88,14 @@ const solid = new T.ShaderMaterial({
     }
     if(kind==${role.wood}.&&close>0.)base*=1.-close*.13*(.5+.5*sin(p.x*61.+p.z*57.+4.*sin(p.y*90.+p.x*7.)));
     if(kind==${role.roof}.){
-      // A dusting of snow, thinner where the boards run warm.
+      vec3 boards=vec3(.36,.30,.28)*(.88+.24*dust(p.xz*2.3));
+      #ifdef SNOW
+      // A dusting of snow, thinner where the boards run warm. It lies here only
+      // while it lies on the square too.
       float lie=.5*dust(p.xz*2.3)+.3*dust(p.xz*7.1)+.2*dust(p.xz*19.)*close+.1*(1.-close);
-      base=mix(vec3(.36,.30,.28),base*.93,smoothstep(.17,.36,lie));
-      gloss=.04;
+      boards=mix(boards,base*.93,smoothstep(.17,.36,lie)*smoothstep(0.,.4,snowCover));
+      #endif
+      base=boards;gloss=.04;
     }
     if(kind==${role.sign}.){
       float cell=floor(st.x),row=floor(cell*.5);
