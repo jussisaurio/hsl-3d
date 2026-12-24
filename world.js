@@ -16,6 +16,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { showLight, showMoment } from "./crowd-hours.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -1089,6 +1090,7 @@ function relight() {
 export function setDaylight(day, ms) {
   setFixedLight(day, ms);
   followRooms(Date.now(), day ? 13 : 19);
+  showLight(day);
   relight();
 }
 export function crossCity(day) {
@@ -1103,6 +1105,7 @@ export function crossCity(day) {
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
   followRooms(ms);
+  showMoment(ms);
   if (changed) relight();
   return changed;
 }
