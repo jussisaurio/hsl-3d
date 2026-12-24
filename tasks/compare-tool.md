@@ -1,5 +1,5 @@
 # One command that compares two versions
-status: active
+status: review
 priority: high
 area: tools
 branch: r5/tools
@@ -21,3 +21,12 @@ And a check that links every program at day, dusk and night (15:35 in December i
 Done when: the scripts under `tools/` cover what is listed, PERFORMANCE.md says which one to use, older tools that it replaces are gone, and two agents have used it.
 
 Notes:
+- `tools/stage.js` builds a version with a handle and holds the clock of the page, `tools/compare.js` and `tools/link-check.js` stand on it. PERFORMANCE.md has a table of which tool answers what.
+- No worktree: `git archive` for the code, `git show` for the city data. A version costs 20 MB instead of 515. The disk was full on the day this was written.
+- Failed: comparing pictures with the clock of the page running. Cars, cyclists, walkers, clouds and snowflakes remember where they have been, so the same version differed in 2 % of the pixels. Now all start again at one instant. A version against itself is identical by day, in snow at dusk one view differed in a few pixels by up to 3 of 255.
+- Failed: the median of one pair of pages. Main against main at night came out 14 % apart, with a spread of 3 %, and never did it again. The cause is not known. Hence three pairs and ratios of neighbouring readings.
+- Failed: the median of a against the median of b with the range as the doubt. The card changed speed under both, and a real difference of 15 % was called noise.
+- Failed: the link check without a graphics card. In Chrome's software renderer two of three visits were not ready after a minute.
+- The link check finds the fault it was asked for: 98a868a0^ (vehicles at dusk) fails, 98a868a0 and later pass. It also fails on a type error put into vehicles.js on purpose. It covers a street, the harbour in snow and the inside of a tram. Materials that exist only elsewhere, such as trains and ferries from inside, are not covered.
+- Removed: `tools/grove-cost.js` and `tools/sunset-check.js`, which nothing called and `compare.js` covers. Kept, although they overlap: `idle-compare.js` (energy at rest of Pages builds), `street-cost.js` and `perf-lab.js` (cost of single passes), `shader-cost.js` (link time), `scene-cost.js` (cost per system), `tile-compare.js` (worker output).
+- Not in it: phones, other browsers, movement through the city. `long-frames.js` covers late frames.

@@ -181,6 +181,8 @@ function prepare({ view, vehicle }) {
       if (!walker) for (const key of Object.keys(one)) if (!(key in first)) delete one[key];
       Object.assign(one, first);
     }
+    // So do clouds and snowflakes, of the wind.
+    lab.scene.traverse(({ material }) => { material?.uniforms?.drift?.value?.set(0, 0); });
   };
   // Beside a vehicle, a little ahead of it and low.
   if (vehicle) lab.aim = () => {
@@ -244,7 +246,7 @@ function prepare({ view, vehicle }) {
       let what, flags = [];
       for (const shader of gl.getAttachedShaders(program)) {
         const text = gl.getShaderSource(shader), error = gl.getShaderInfoLog(shader)?.match(/^ERROR: \d+:(\d+): (.*)/m);
-        flags.push(...[...text.matchAll(/^#define ([A-Z]\w+)/gm)].map((m) => m[1]).filter((flag) => !usual.test(flag)));
+        flags.push(...[...text.matchAll(/^#define ([A-Z]\w+) *(?:1|true)?$/gm)].map((m) => m[1]).filter((flag) => !usual.test(flag)));
         if (error) what ??= error[2] + "\n    " + text.split("\n")[error[1] - 1].trim().slice(0, 160);
       }
       (found[what ?? gl.getProgramInfoLog(program).trim()] ??= []).push([...new Set(flags)].join(" ") || "no flags");
@@ -316,6 +318,8 @@ export async function pin({ page }, second, frames = 90) {
     LAB.running = false;
     LAB.now = 600000;
     LAB.seek(second, LAB.now);
+    // The first frame takes the jump of the clock, the rest start from there.
+    LAB.tick();
     LAB.restart();
     await LAB.run(frames);
   }, [second, frames]);
@@ -329,10 +333,13 @@ export const median = (list) => { const s = [...list].sort((a, b) => a - b), m =
 // Half of the range that holds the middle eight of ten readings.
 export const spread = (list) => { const s = [...list].sort((a, b) => a - b), cut = Math.floor(s.length / 10); return (s.at(-1 - cut) - s[cut]) / 2; };
 // `loads` holds [readings of a, readings of b] for every time both were opened.
+// The card changes its speed under both versions alike, so only readings taken
+// one after the other are compared, as a ratio. `noise` is the larger of two
+// doubts: how far the loads disagree, and how well the ratios settle the middle.
 export function verdict(loads) {
-  const changes = loads.map(([a, b]) => median(b) - median(a)), [a, b] = [0, 1].map((i) => median(loads.map((l) => median(l[i]))));
-  const apart = (Math.max(...changes) - Math.min(...changes)) / 2;
-  return { a, b, changes, change: median(changes), noise: Math.max(apart, ...loads.flat().map(spread)) };
+  const ratios = loads.map(([a, b]) => a.map((ms, i) => b[i] / ms - 1)), changes = ratios.map(median), all = ratios.flat();
+  const apart = (Math.max(...changes) - Math.min(...changes)) / 2, [a, b] = [0, 1].map((i) => median(loads.flatMap((l) => l[i])));
+  return { a, b, changes, change: median(changes), noise: Math.max(apart, 2 * spread(all) / Math.sqrt(all.length)) };
 }
 
 // Compares two pictures as RGBA bytes. Finds the square with the most change.

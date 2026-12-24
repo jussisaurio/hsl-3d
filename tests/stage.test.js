@@ -39,12 +39,16 @@ test("one odd reading in ten changes neither the median nor the spread", () => {
   assert(spread(list) < .11);
 });
 
-test("a change counts only if every pair of fresh pages shows it", () => {
-  const steady = (ms) => [ms, ms + .02, ms - .02, ms];
+test("a change counts only if fresh pages agree on it, whatever the speed of the card", () => {
+  const steady = (ms) => [ms, ms * 1.01, ms * .99, ms];
   const odd = verdict([[steady(3.87), steady(3.32)], [steady(3.53), steady(3.53)], [steady(4.16), steady(4.17)]]);
   assert(Math.abs(odd.change) <= odd.noise);
-  const slower = verdict([[steady(3.5), steady(4)], [steady(4.1), steady(4.7)], [steady(3.5), steady(4)]]);
+  const slower = verdict([[steady(3.5), steady(4)], [steady(4.1), steady(4.7)], [steady(5), steady(5.7)]]);
   assert(slower.change > slower.noise);
+  assert(Math.abs(slower.change - .143) < .005);
+  // The card slows down by half in the middle of it.
+  const drifting = verdict([[[4, 4, 6, 6], [4.4, 4.4, 6.6, 6.6]], [[6, 6, 4, 4], [6.6, 6.6, 4.4, 4.4]]]);
+  assert(Math.abs(drifting.change - .1) < 1e-9 && drifting.noise < 1e-9);
 });
 
 test("a commit is labelled with its hash", () => {

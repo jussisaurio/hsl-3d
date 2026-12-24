@@ -121,12 +121,12 @@ async function time({ name }, pages, load, taken) {
   }
 }
 
-// The card has more than one speed and may give each page another one, for as
-// long as the page lives. So a change counts only if fresh pages agree on it.
+// Once two pages of the same version differed by 14 % for as long as they were
+// open. So a change counts only if fresh pages agree on it.
 function report(name, kind, loads) {
-  const { a, b, change, noise, changes } = verdict(loads);
-  console.log(`${name.padEnd(20)} ${kind.padEnd(5)}  a ${a.toFixed(2)} ms   b ${b.toFixed(2)} ms   ` +
-    `${change > 0 ? "+" : ""}${change.toFixed(2)} ± ${noise.toFixed(2)} ms   ${Math.abs(change) <= noise ? "no difference beyond the spread" : (change / a * 100).toFixed(1) + " %"}   (${changes.map((c) => c.toFixed(2)).join(", ")})`);
+  const { a, b, change, noise, changes } = verdict(loads), percent = (n) => (n > 0 ? "+" : "") + (n * 100).toFixed(1);
+  console.log(`${name.padEnd(20)} ${kind.padEnd(5)}  a ${a.toFixed(2)} ms   b ${b.toFixed(2)} ms   ${percent(change)} % ± ${(noise * 100).toFixed(1)}   ` +
+    `${Math.abs(change) <= noise ? "no difference beyond the noise" : `${change > 0 ? "slower" : "faster"}, about ${Math.abs(change * a).toFixed(2)} ms`}   (each time opened: ${changes.map(percent).join(", ")})`);
 }
 
 // a and b, the difference eight times as strong, and the place that changed most.
