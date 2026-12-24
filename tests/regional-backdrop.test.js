@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Group, MeshBasicMaterial } from "three";
-import { readFileSync } from "node:fs";
+import { hazeGLSL } from "../sky-uniforms.js";
 import { edgeRange, hazeEnd, reachOut, regionalBackdrop } from "../presentation/regional-backdrop.js";
 import { regionSheets, regionSpan } from "../domain/region-grid.js";
 import { bounds, tileSize } from "../domain/grid.js";
@@ -222,9 +222,8 @@ const at = (ground) => sheets.find((s) => s.dx * tileSize === ground.position.x 
 const sheets = regionSheets();
 
 test("the haze closes where the backdrop believes it does", () => {
-  const look = readFileSync("look.js", "utf8");
-  assert(look.includes("smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,cameraPosition.y)"));
-  assert(look.includes("mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial))"));
+  assert(hazeGLSL.includes("smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,height)"));
+  assert(hazeGLSL.includes("mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial))"));
   // A ray less steep than .45 meets the ground beyond this many heights.
   assert(Math.sqrt(1 / 0.45 ** 2 - 1) <= 2);
   assert.equal(hazeEnd(100), 9400);

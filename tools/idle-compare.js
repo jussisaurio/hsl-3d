@@ -70,7 +70,7 @@ try {
     const rows = readFrames(await readFile(await (await capture).path(), "utf8")).filter((r) => r.timestamp >= start && r.timestamp < end);
     assert.deepEqual(errors, []);
     assert(
-      rows.length >= 95 && rows.every((r) => r.width >= 1766 && r.targetFPS === 12),
+      rows.length >= 470 && rows.every((r) => r.width >= 1766 && r.targetFPS === 60),
     );
     const result = {
       frames: rows.length,

@@ -688,7 +688,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.trees && data.grove.length) plant(entry,data);
         if (phase.bind) {
           pendingTile = entry;
-          entry.staging = cityCompileTarget(renderer, entry.quality);
+          entry.staging = cityCompileTarget(renderer);
           entry.linear = !!entry.staging;
           entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
         }
