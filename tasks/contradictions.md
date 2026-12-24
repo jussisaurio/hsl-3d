@@ -1,5 +1,5 @@
 # Things that contradict each other
-status: review
+status: done
 priority: medium
 area: experience
 branch: r6/sense

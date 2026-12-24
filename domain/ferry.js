@@ -144,6 +144,9 @@ export function compileFerry(design) {
           side === passengerView.side &&
           row === passengerView.rowsBehind;
         if (selected) reserved = bench;
+        // The bench ahead of the camera stays free as well.
+        const kept = direction === passengerView.direction && side === passengerView.side &&
+          (row === passengerView.rowsBehind || row === passengerView.rowsBehind + 1);
         for (const offset of [-seatPitch, 0, seatPitch]) {
           seats.push({
             x: x + offset,
@@ -151,14 +154,13 @@ export function compileFerry(design) {
             z,
             direction,
             slot: seats.length,
-            reserved: selected,
+            reserved: kept,
           });
         }
       }
     }
   }
   if (!reserved) throw Error("Missing ferry passenger bench");
-  // Keep the entire camera bench clear, including the lateral view.
   const available = seats.filter((p) => !p.reserved);
   if (
     !Number.isInteger(passengers) ||

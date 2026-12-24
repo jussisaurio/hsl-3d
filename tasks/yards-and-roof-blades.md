@@ -1,5 +1,5 @@
 # Bare yards, roof blades and cuts at tile edges
-status: review
+status: done
 priority: high
 area: suburbs
 branch: r6/yards

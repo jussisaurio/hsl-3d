@@ -84,7 +84,7 @@ export function rider(
       g.setAttribute("portrait", coords);
     }
     for (let i = 0; i < g.attributes.uv.count; i++)
-      g.attributes.uv.setXY(i, driverSlot, 0);
+      g.attributes.uv.setXY(i, driverSlot, finish === headFinish.hair ? 0.5 : 0);
     g.translate(0, -0.651, 0)
       .rotateX(0.025)
       .translate(0, 0.632, lean - 0.009);
@@ -116,11 +116,8 @@ export function rider(
     }
     head(g.translate(x, y - 0.884, z), colour, finish);
   }
-  function oval(x, y, z, a, b, c, k) {
-    add(new T.SphereGeometry(1, 6, 4).scale(a, b, c), x, y, z, k);
-  }
   // Only the cabin worker brings the detailed head.
-  sculpt?.({ add, oval, comb: tram ? -1 : 1 });
+  sculpt?.({ add, comb: tram ? -1 : 1 });
   // Taper the shirt, folded lapels and tie over the curved chest.
   function panel(rows, color) {
     const vertices = [],
