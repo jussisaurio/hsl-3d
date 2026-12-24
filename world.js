@@ -890,6 +890,7 @@ function drop(entry, range = 0) {
 }
 const backdrop = regionalBackdrop({
   layer: terrainLayer, imagery: openingStream.imagery, invalidate: invalidateAerial,
+  settled: () => warmup.complete && active.size > 0 && tilesReady(1300),
   material: map => new T.ShaderMaterial({
     vertexShader,
     uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
@@ -1007,7 +1008,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
   overviewSince = undefined;
   const moving = deferDetail();
   requestPaving(dist);
-  backdrop(x, z, dist);
+  backdrop(camera.position);
   const radius = streetRadius(quality);
   const compact = compactDevice();
   // What is loaded stays through a slow spell; only requests follow quality.

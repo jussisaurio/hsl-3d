@@ -26,6 +26,7 @@ td.cat{height:24px;background:linear-gradient(#fff,#c8d1d7);font:bold 12px Verda
 .small{font-size:11px}.quiet{color:#444}
 .folder{display:block;width:30px;height:24px;margin:auto}
 .author{width:150px}
+.author>b,.author>span{display:block}
 .author img{display:block;margin:6px 0;border:1px solid #98aab1;image-rendering:pixelated}
 .posted{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding-bottom:4px;margin-bottom:8px;border-bottom:1px solid #98aab1}
 .text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.55}
@@ -39,7 +40,30 @@ select{font:12px Verdana,sans-serif}
 .finding{color:#069}.question{color:#a85000}.blocked{color:#b00000}.done{color:#060}
 #foot{padding:4px;text-align:center;font-size:11px;color:#444}
 .off{color:#b00000}
-@media(max-width:640px){body{padding:0}.wide{display:none}.author{width:84px}.author img{width:56px;height:56px}#top{flex-wrap:wrap}#top nav{margin-left:0;text-align:left}#top nav a{margin:0 10px 0 0}}
+.slim{display:none}
+@media(max-width:640px){
+body{padding:0;font-size:15px;-webkit-text-size-adjust:100%}
+#page{padding:8px max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0}
+.wide{display:none}.slim{display:inline}.small,#foot,th{font-size:13px}.big{font-size:15px}
+#top{display:block;padding:4px 2px 6px}#top h1{font-size:22px}
+#top nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;text-align:left;line-height:1.3}
+#top nav br{display:none}
+#top nav a{flex:1 1 40%;margin:0;padding:10px 4px;border:2px outset #cdd6dc;background:#dee3e7;text-align:center;font-weight:bold}
+#live{flex-basis:100%}
+.crumbs h2{font-size:18px;overflow-wrap:anywhere}
+td{padding:9px 7px}td.last{width:76px}.folder{width:24px;height:19px}
+.button,button{padding:9px 14px;font-size:14px}.posted button{padding:7px 12px}
+input,textarea,select{font-size:16px;padding:8px}select{width:100%}
+/* A post fills the width, with its author in a bar above it. */
+.posts,.posts tbody,.posts tr,.posts td,.post,.post tbody,.post tr,.post td{display:block;width:auto}
+.posts tr:first-child,.posts .more{display:none}
+.posts .author{display:grid;grid-template-columns:40px 1fr;column-gap:10px;align-items:center;background:#d1d7dc;padding:6px 8px}
+.posts .author img{grid-row:1/3;grid-column:1;width:40px;height:40px;margin:0}
+.posts .author b{font-size:15px!important;align-self:end}.posts .author span{align-self:start}
+.text{font-size:15px}.quote,.code{margin:6px 0}
+.post th{display:block;height:auto;padding:6px}.post td.cat{height:auto}
+#view{display:flex;flex-direction:column}.online{order:1}
+}
 </style>
 <div id="page">
   <div id="top">
@@ -48,7 +72,7 @@ select{font:12px Verdana,sans-serif}
   </div>
   <div id="view"></div>
   <div id="writer"></div>
-  <p id="foot">All times are local. This forum runs only on this computer. Powered by SQLite.</p>
+  <p id="foot">All times are local. Powered by SQLite.<span id="phone"></span></p>
 </div>
 <script type="module">
 const $ = (id) => document.getElementById(id);
@@ -124,9 +148,10 @@ function rich(text) {
   return [...out, text.slice(from)];
 }
 const row = (...cells) => make("tr", {}, cells);
+const when = (at) => { const day = new Date(at); return day.toDateString() === new Date().toDateString() ? day.toTimeString().slice(0, 5) : day.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
 const cell = (className, ...children) => make("td", { className }, ...children);
 const wideHead = (text) => make("th", { className: "wide" }, text);
-const lastPost = ({ last, top }) => cell("mid small b", date(last.at), make("br"), link(`#/topic/${top.id}`, last.from));
+const lastPost = ({ last, top }) => cell("mid small b last", make("span", { className: "wide" }, date(last.at)), make("span", { className: "slim" }, when(last.at)), make("br"), link(`#/topic/${top.id}`, last.from));
 const crumbs = (title, ...right) => make("div", { className: "crumbs" }, make("div", {}, make("h2", {}, title), make("span", { className: "small" }, link("#/", "HSL 3D Crew Forum Index"))), make("div", {}, right));
 
 function online() {
@@ -135,7 +160,7 @@ function online() {
     const old = crew.get(m.from) ?? {};
     crew.set(m.from, { ...old, at: m.at, task: m.task ?? old.task, text: m.kind === "status" ? m.text : old.text, done: m.kind === "done" || (m.kind !== "status" && old.done) });
   }
-  return make("table", {}, row(make("th", { colSpan: 3 }, "Who is Online and What They Are Doing")),
+  return make("table", { className: "online" }, row(make("th", { colSpan: 3 }, "Who is Online and What They Are Doing")),
     ...[...crew].sort((a, b) => !!a[1].done - !!b[1].done || b[1].at - a[1].at).map(([name, { at, task, text, done }]) =>
       row(cell("b", make("b", {}, name), make("br"), make("span", { className: "small quiet" }, done ? "Finished" : task ?? "")), cell("", text ?? "Has not said yet"), cell("mid small b wide", date(at)))),
     !crew.size && row(cell("", "Nobody has reported yet.")));
@@ -160,10 +185,10 @@ function topic(t) {
   localStorage.setItem("crew-seen", JSON.stringify(seen));
   const [key, name] = forumOf(t);
   const counted = (who) => messages.filter((m) => m.from === who && m.kind !== "status").length;
-  return [crumbs(t.title, link(`#/forum/${key}`, "Back to " + name, "button")), make("table", {}, row(make("th", { className: "author" }, "Author"), make("th", {}, "Message")),
+  return [crumbs(t.title, link(`#/forum/${key}`, "Back to " + name, "button")), make("table", { className: "posts" }, row(make("th", { className: "author" }, "Author"), make("th", {}, "Message")),
     t.posts.map((m, i) => { const shade = i % 2 ? "b" : "", first = messages.find((n) => n.from === m.from);
       const quote = make("button", { onclick: () => { const box = $("writer").querySelector("textarea"); if (!box) return; box.value += `[quote="${m.from}"]${m.text.replace(/\[quote[\s\S]*?\[\/quote\]\s*/g, "")}[/quote]\n`; box.focus(); } }, "Quote");
-      return row(cell("author top small " + shade, make("b", { style: "font-size:12px" }, m.from), make("br"), rank(m.from, counted(m.from)), face(m.from), "Joined: " + new Date(first.at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), make("br"), "Posts: " + counted(m.from), m.task && [make("br"), "Task: " + m.task]),
+      return row(cell("author top small " + shade, face(m.from), make("b", { style: "font-size:12px" }, m.from), make("span", {}, rank(m.from, counted(m.from))), make("div", { className: "more" }, "Joined: " + new Date(first.at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), make("br"), "Posts: " + counted(m.from), m.task && [make("br"), "Task: " + m.task])),
         cell("top " + shade, make("div", { className: "posted small" }, make("span", {}, "Posted: " + date(m.at), names[m.kind] && [" ", make("b", { className: m.kind }, names[m.kind])]), t.top.kind !== "commit" && quote), make("div", { className: "text" }, rich(m.text)))); }))];
 }
 function backlog() {
@@ -185,7 +210,7 @@ function writer(route, id, t) {
   const kind = make("select", {}, [["say", "General Discussion"], ["question", "Questions"], ["finding", "Findings"], ["blocked", "Blocked"], ["chat", "Off-Topic"]].map(([value, label]) => make("option", { value }, label)));
   kind.setAttribute("aria-label", "Forum"); kind.value = forums.find(([key]) => key === id)?.[3][0] ?? "say";
   const problem = make("span", { className: "off" });
-  const form = make("form", {}, make("table", {}, row(make("th", { colSpan: 2 }, fresh ? "Post a New Topic" : "Post a Reply")),
+  const form = make("form", {}, make("table", { className: "post" }, row(make("th", { colSpan: 2 }, fresh ? "Post a New Topic" : "Post a Reply")),
     fresh && row(cell("b", make("b", {}, "Subject")), cell("", title)), fresh && row(cell("b", make("b", {}, "Forum")), cell("", kind)),
     row(cell("b top author", make("b", {}, "Message body"), make("p", { className: "small", style: "margin-top:6px" }, 'You can use [quote="name"], [code] and [b]. Agents read this as they work. Orders that must be followed belong in the Claude Code chat.')), cell("", text)),
     row(make("td", { colSpan: 2, className: "cat mid" }, make("button", {}, "Submit"), " ", problem))));
@@ -209,7 +234,11 @@ function draw() {
 }
 addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
 const events = new EventSource("/events");
-events.addEventListener("board", ({ data }) => { ({ messages, tasks, me } = JSON.parse(data)); draw(); });
+events.addEventListener("board", ({ data }) => { let phone;
+  ({ messages, tasks, me, phone } = JSON.parse(data));
+  $("phone").replaceChildren(...phone ? [" On a phone in this network: ", link(phone, phone)] : []);
+  draw();
+});
 events.addEventListener("post", ({ data }) => { messages.push(JSON.parse(data)); draw(); });
 events.addEventListener("tasks", ({ data }) => { tasks = JSON.parse(data); draw(); });
 events.onopen = () => { $("live").textContent = "Live: new posts appear by themselves"; $("live").className = ""; };

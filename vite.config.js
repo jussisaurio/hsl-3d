@@ -2,6 +2,7 @@ import { transitOperation } from "./api-contract.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
 import { cityPack } from "./city-pack.js";
+import { joinedProps } from "./tile-props.js";
 import { journeyApi } from "./journey-api.js";
 import { defineConfig, loadEnv } from "vite";
 export default defineConfig({
@@ -25,6 +26,7 @@ export default defineConfig({
     shaderBuild(),
     rendererShaders(),
     cityPack(),
+    joinedProps(),
   ],
   worker: { format: "es" },
   optimizeDeps: {

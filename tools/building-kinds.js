@@ -7,36 +7,30 @@
 import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
-import { bounds, latitude, localTile, longitude, tileSize } from "../domain/grid.js";
+import { latitude, localTile, longitude, tileSize } from "../domain/grid.js";
+import { tileProps } from "../tile-props.js";
 import { buildingFootprints } from "../building-footprints.js";
 import { uses } from "../building-kind.js";
 import { buildingRegister, wallOutlook } from "../building-register.js";
 import { knownUses, photograph, surveySheet, tileKeys, tileLayers } from "../building-survey.js";
 import { extrude } from "../buildings.js";
 import { replaced, plainWall } from "../domain/monuments.js";
-import { localHeight, subdivisions } from "../surface.js";
-import { columns, unpack as unpackTerrain } from "../terrain-grid.js";
+import { groundGrid } from "../fit-heights.js";
+import { localHeight } from "../surface.js";
 import { groundWalls, houseBehind, wallFrames } from "../wall-frames.js";
 import { recordFloats, rooms, styles, unpack } from "../wall-layout.js";
 
 const nameOf = (table, value) => Object.keys(table).find((name) => table[name] === value);
-const { heights: terrain } = unpackTerrain(gunzipSync(read("public/terrain.bin")));
-function ground(column, row) {
-  const grid = [];
-  for (let j = 0; j <= subdivisions; j++) for (let i = 0; i <= subdivisions; i++)
-    grid.push(terrain[((row - bounds.north) * subdivisions + j) * columns + (column - bounds.west) * subdivisions + i] * 0.1);
-  return Float32Array.from(grid);
-}
 
 // Every wall of a tile as it is drawn: its record and the mapped house behind it.
 export async function drawnWalls(key, kinds = true) {
-  const [column, row] = localTile(key), layers = tileLayers(key), props = JSON.parse(read("public/props/" + key + ".json"));
-  const canopies = JSON.parse(read("public/canopies.json"))[key], grid = ground(column, row), x = column * tileSize, z = row * tileSize;
-  const at = buildingRegister(layers.building, props.finishes, kinds ? props.kinds : undefined);
+  const [column, row] = localTile(key), layers = tileLayers(key), props = tileProps(key);
+  const canopies = JSON.parse(read("public/canopies.json"))[key], grid = groundGrid(column, row), x = column * tileSize, z = row * tileSize;
+  const at = buildingRegister(layers.building, props.finishes, kinds ? props.kinds : undefined, props.heights);
   let mask;
   try { mask = new Uint8Array(gunzipSync(read("public/city/" + key + ".mask"))); } catch (error) { if (error.code === "Z_DATA_ERROR") mask = new Uint8Array(read("public/city/" + key + ".mask")); }
   const owners = [], model = extrude(layers.building, key, grid, mask, canopies, props.finishes, props.ridges, props.roofs,
-    { x, z, owners, kinds: kinds ? props.kinds : undefined, outlook: (heights) => wallOutlook(layers.transportation, heights, at) });
+    { x, z, owners, kinds: kinds ? props.kinds : undefined, tops: props.heights, outlook: (heights) => wallOutlook(layers.transportation, heights, at) });
   const facing = wallOutlook(layers.transportation, model.heights, at), walls = [];
   const add = (r, count, ox, oz, source) => {
     for (let i = 0; i < count; i++) {
@@ -80,8 +74,8 @@ export async function auditKinds({ register, kinds = true } = {}) {
     const of = new Map();
     if (known) for (const h of known.get(key)) of.set(h.id, h.use);
     else {
-      const { finishes, kinds: rows } = JSON.parse(read("public/props/" + key + ".json"));
-      for (const { id, kind } of buildingFootprints(tileLayers(key).building, { key, finishes, kinds: rows })) of.set(id, kind?.use);
+      const { finishes, heights, kinds: rows } = tileProps(key);
+      for (const { id, kind } of buildingFootprints(tileLayers(key).building, { key, finishes, heights, kinds: rows })) of.set(id, kind?.use);
     }
     for (const wall of await drawnWalls(key, kinds)) {
       const use = of.get(wall.id);

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
-import { finishGLSL, shaftUniforms } from "./finish.js";
+import { airUniforms, finishGLSL, shaftUniforms } from "./finish.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // Keep one source-resolution sample before lighting and sharpening.
@@ -12,6 +12,8 @@ uniform highp sampler2D currentDepth;
 uniform mat4 previousClip;
 uniform vec2 size, linearize, sourceScale;
 uniform bool valid;
+uniform vec2 rayScale;
+uniform vec3 rayOrigin;
 ${finishGLSL}
 varying vec2 uvScreen;
 // The scene occupies the lower-left corner of a target that keeps the
@@ -64,7 +66,9 @@ void main(){
       }
     }
   }
-  gl_FragColor=vec4(finish(color,nearby(glow,p,1./size),texture2D(wide,p)),1.);
+  float ends=texelFetch(currentDepth,clamp(ivec2(p*size),ivec2(0),ivec2(size)-1),0).r;
+  float away=length((rayOrigin+vec3(rayScale*(p*2.-1.),0.))/(linearize.x*(min(ends,.99999994)*2.-1.)+linearize.y));
+  gl_FragColor=vec4(finish(color,nearby(glow,p,1./size),texture2D(wide,p),airAt(p,away)),1.);
 }`;
 const capture = `
 uniform sampler2D currentImage;
@@ -100,6 +104,9 @@ export function temporalCity(scale = 0.75) {
   const u = {
     dayShare: sky.dayMix,
     ...shaftUniforms,
+    ...airUniforms,
+    rayScale: { value: new T.Vector2() },
+    rayOrigin: { value: new T.Vector3() },
     glow: { value: null },
     wide: { value: null },
     currentImage: { value: null },
@@ -178,6 +185,8 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
       u.currentImage.value = inputs.frame.value;
       u.currentDepth.value = inputs.depths.value;
       u.glow.value = inputs.glow.value;
+      u.rayScale.value.copy(inputs.rayScale.value);
+      u.rayOrigin.value.copy(inputs.rayOrigin.value);
       u.sourceScale.value.copy(inputs.sourceScale.value);
       u.wide.value = inputs.wide.value;
       u.previousImage.value = history.texture;

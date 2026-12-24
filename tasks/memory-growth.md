@@ -6,3 +6,16 @@ area: performance
 In the audit tour (12 places, 3 laps) the JavaScript heap was about 3 MB higher on the third lap than on the second at 11 of 12 stops, and there were 8 to 25 more graphics buffers. Texture memory stayed level. Either caches were still filling or something leaks slowly.
 
 Done when: a tour of at least ten laps shows the heap and the buffer count level off, or the leak is found and fixed.
+
+Numbers (horizon, 24 December): 12 laps over four places (street by the station, Kalasatama, Pasila, Suomenlinna), 3.6 s of city time at each stop, heap read after a forced garbage collection, by day, desktop, production build of `tools/compare.js`.
+
+| Stop | Heap in lap 2, 7, 12 | Geometries | Textures |
+|---|---|---|---|
+| Street | 58.9, 59.6, 59.8 MB | 298, 299, 300 | 183, 183, 183 |
+| Kalasatama | 56.0, 56.7, 57.4 MB | 272, 275, 275 | 151, 151, 151 |
+| Pasila | 57.9, 58.6, 59.1 MB | 262, 264, 264 | 135, 135, 135 |
+| Suomenlinna | 54.5, 54.3, 55.7 MB | 266, 264, 268 | 141, 135, 141 |
+
+The heap rises by about 0.1 MB a lap and the buffers are level after the second. So no sign of the 3 MB a lap here. Not covered: rides, night, the other eight places of the audit, and more than 95 s.
+
+A trap: the builds of `tools/compare.js` remember every walker and car ever made (`LAB.remember`), which alone adds 11 MB a lap. Switch that off (`LAB.remember = () => {}`) before measuring memory with them.

@@ -16,10 +16,11 @@ import { loadImage, createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { facade, readFinish } from "./building-style.js";
+import { readTopic, saveTopic } from "./tile-props.js";
 import { groundPack, coreGround } from "./ground-grid.js";
 const cache = process.argv[2] || "/tmp/hsl-canopy";
 mkdirSync(cache, { recursive: true });
-const finishes = JSON.parse(read("building-styles.json"));
+const finishes = readTopic("finishes"), groves = readTopic("grove");
 const tiles = Object.keys(finishes).filter((key) => {
   const [x, y] = localTile(key);
   return (
@@ -114,7 +115,7 @@ function yards(key) {
     ctx.arc(x, z, r, 0, Math.PI * 2);
     ctx.fill();
   }
-  const scattered = JSON.parse(read("public/props/" + key + ".json")).grove;
+  const scattered = groves[key];
   for (let i = 0; i < scattered.length; i += 2)
     exclude(scattered[i], scattered[i + 1], 6.5);
   const file = "public/trees/" + key + ".bin";
@@ -125,7 +126,7 @@ function yards(key) {
   }
   return ctx.getImageData(0, 0, n, n).data;
 }
-const totals = [0, 0, 0, 0];
+const totals = [0, 0, 0, 0], planted = {};
 for (const key of tiles) {
   const data = raster(await loadImage(join(cache, key + ".png")));
   const allowed = yards(key);
@@ -182,10 +183,8 @@ for (const key of tiles) {
     kept.push(bits & 255, (bits >> 8) & 255, bits >>> 16);
     totals[h - 1]++;
   }
-  const file = "public/props/" + key + ".json",
-    props = JSON.parse(read(file));
-  props.yards = kept.length ? Buffer.from(kept).toString("base64") : undefined;
-  save(file, JSON.stringify(props));
+  planted[key] = kept.length ? Buffer.from(kept).toString("base64") : undefined;
   console.log(key, kept.length / 3);
 }
+saveTopic("yards", planted);
 console.log("Inferred trees by canopy height", totals);

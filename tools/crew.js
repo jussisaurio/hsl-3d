@@ -1,14 +1,17 @@
 // The crew board: a local message board for everyone who works on the project.
 //   npm run crew                                  http://localhost:5300
+//   npm run crew -- --network on                  also for phones in this network, by a link with a key
 //   node tools/crew.js status "what I do now" --as roofs --task r3-roofs
 //   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat|release]
 //   node tools/crew.js say "answer" --as houses --re 12
 //   node tools/crew.js read [--since 12] [--topic 12]
 //   node tools/crew.js open                       questions without an answer
 // Messages stay on this computer, in .crew/forum.db (SQLite) beside the main checkout.
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { execFile, execFileSync } from "node:child_process";
+import { networkInterfaces, hostname } from "node:os";
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -72,7 +75,14 @@ export async function openForum(file) {
   };
 }
 
-export async function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = true } = {}) {
+// Letters and digits that nobody confuses when typing them on a phone.
+const newKey = () => Array.from({ length: 10 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join("");
+const addresses = () => Object.values(networkInterfaces()).flat().filter(({ family, internal }) => family === "IPv4" && !internal).map(({ address }) => address);
+const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+// With a key, other devices of the local network may read and post as well. They
+// open the link with the key once and keep it in a cookie.
+export async function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = true, key } = {}) {
   const forum = await openForum(file);
   const readers = new Set();
   const send = (event, data) => { for (const reader of readers) reader.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
@@ -89,10 +99,15 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
     const reply = (status, body, type = "application/json") =>
       response.writeHead(status, { "content-type": type, "cache-control": "no-store" }).end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     // Only pages of this server may talk to it, whatever name leads here.
-    const own = [`localhost:${server.address().port}`, `127.0.0.1:${server.address().port}`];
-    const { origin, host } = request.headers;
-    if (!own.includes(host) || (origin && !own.includes(origin.replace("http://", "")))) return reply(403, { error: "Not from here" });
+    const here = /^(::ffff:)?127\.|^::1$/.test(request.socket.remoteAddress), { origin, host, cookie = "" } = request.headers;
+    const own = (here ? ["localhost", "127.0.0.1"] : [...addresses(), hostname().toLowerCase()]).map((name) => `${name}:${server.address().port}`);
+    if (!own.includes(host?.toLowerCase()) || (origin && !own.includes(origin.replace("http://", "").toLowerCase()))) return reply(403, { error: "Not from here" });
     const url = new URL(request.url, "http://localhost");
+    if (!here) {
+      const given = url.searchParams.get("key");
+      if (given && same(given, key)) return response.writeHead(303, { location: "/", "set-cookie": `crew=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`, "cache-control": "no-store" }).end();
+      if (!same(cookie.match(/(?:^|; )crew=([a-z0-9]+)/)?.[1] ?? "", key)) return reply(403, "Open the forum with the whole link, including its key. It stands at the foot of the forum on the computer.", "text/plain; charset=utf-8");
+    }
     if (request.method === "POST" && url.pathname === "/messages") {
       if (!request.headers["content-type"]?.startsWith("application/json")) return reply(415, { error: "Send JSON" });
       let body = "";
@@ -104,7 +119,7 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
     if (url.pathname === "/messages") return reply(200, forum.since(Math.trunc(url.searchParams.get("since")) || 0));
     if (url.pathname === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-      response.write(`event: board\ndata: ${JSON.stringify({ messages: forum.since(), tasks: readTasks(tasks), me })}\n\n`);
+      response.write(`event: board\ndata: ${JSON.stringify({ messages: forum.since(), tasks: readTasks(tasks), me, ...(key && here && { phone: addresses().map((address) => `http://${address}:${server.address().port}/?key=${key}`)[0] }) })}\n\n`);
       readers.add(response);
       request.on("close", () => readers.delete(response));
       return;
@@ -131,7 +146,7 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
   const timers = watch ? [setInterval(look, 10000), setInterval(() => send("pulse", Date.now()), 20000)] : [];
   if (watch) look();
   server.on("close", () => { timers.forEach(clearInterval); forum.close(); });
-  return new Promise((ready, failed) => server.once("error", failed).listen(port, "127.0.0.1", () => ready(server)));
+  return new Promise((ready, failed) => server.once("error", failed).listen(port, key ? "0.0.0.0" : "127.0.0.1", () => ready(server)));
 }
 
 async function main([command, ...rest]) {
@@ -140,8 +155,12 @@ async function main([command, ...rest]) {
   const base = `http://localhost:${process.env.CREW_PORT ?? 5300}`;
   if (command === "serve") {
     const shared = dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim());
-    const server = await serve({ port: +(process.env.CREW_PORT ?? 5300), file: options.file ?? join(shared, ".crew/forum.db"), tasks: options.tasks, watch: options.watch !== "off" });
-    console.log("Crew forum: http://localhost:" + server.address().port);
+    // "--network on" opens it to phones in the same network. The key stays the same.
+    const file = options.file ?? join(shared, ".crew/forum.db"), keep = join(dirname(file), "key");
+    if (options.network === "on" && !existsSync(keep)) { mkdirSync(dirname(keep), { recursive: true }); writeFileSync(keep, newKey(), { mode: 0o600 }); }
+    const key = options.network === "on" ? readFileSync(keep, "utf8").trim() : undefined;
+    const server = await serve({ key, port: +(process.env.CREW_PORT ?? 5300), file, tasks: options.tasks, watch: options.watch !== "off" });
+    console.log("Crew forum: http://localhost:" + server.address().port + (key ? " (link for phones at the foot of the page)" : ""));
   } else if (command === "say" || command === "status") {
     const response = await fetch(base + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       from: options.as ?? process.env.CREW_NAME, kind: command === "status" ? "status" : options.kind, title: options.title, text: words.join(" "), task: options.task, re: options.re }) });
