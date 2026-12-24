@@ -150,6 +150,9 @@ export function lawn(entry, mask, height = heightAt) {
      #endif
      if(m.a<.14)discard;
      gl_FragColor=vec4(color*(.7+.44*m.r/m.a),smoothstep(.12,.79,m.a));
+     #ifdef CUTOUT
+     gl_FragColor.a=1.;
+     #endif
    }
   `,
   });

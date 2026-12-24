@@ -107,6 +107,14 @@ float leafLight(float b,out float wood){
  wood=smoothstep(.42,.34,b);
  return clamp(mix((b-.4)*1.667,b*2.857,wood),0.,1.);
 }
+// Light bounces about among bare twigs and loses its tint. Rime has none.
+vec3 twigs(vec3 c){
+ vec3 bark=vec3(1.12,.98,.88);
+ #ifdef SNOW
+ bark=mix(bark,vec3(1.),snowCover);
+ #endif
+ return dot(c,vec3(.3,.5,.2))*bark;
+}
 `;
 let fineTree, midTree;
 const prepareCrown = prepareOnce(() => {
@@ -236,8 +244,7 @@ const treeMaterial = new T.ShaderMaterial({
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
         vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.62+.71*v);
-        #define twig dot(c,vec3(.3,.5,.2))*vec3(1.12,.98,.88)
-        c=mix(c+vec3(.16,.19,.05)*sunLight*(glow*v*(1.-wood)),twig,wood);
+        c=mix(c+vec3(.16,.19,.05)*sunLight*(glow*v*(1.-wood)),twigs(c),wood);
         // A spray seen edge-on would smear into streaks. Let it go.
         vec2 dx=dFdx(st.xy)*vec2(2.,1.),dy=dFdy(st.xy)*vec2(2.,1.);
         float facing=abs(dx.x*dy.y-dx.y*dy.x)/(dot(dx,dx)+dot(dy,dy)+1e-9);
@@ -248,6 +255,8 @@ const treeMaterial = new T.ShaderMaterial({
       #ifdef CUTOUT
       // Limbs share one fade. Peel them in strips, not all in one frame.
       if(st.x<0.?st.z<fract(st.y*2.3+st.x*3.):gl_FragColor.a<.4)discard;
+      // The page would shine through any share left in the canvas.
+      gl_FragColor.a=1.;
       #endif
     }`,
 });
@@ -431,7 +440,7 @@ const farMaterial = new T.ShaderMaterial({
         vec2 dir=shift>.01?away/shift:vec2(1.,0.);
         vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*shift)+vec2(-dir.y,dir.x)*position.x*r*.95;
         // Quarters cover whole samples, where other shares would show as dots.
-        ground=vec3(position.xy,mix(.25,bare>.5?.25:.75,sunny.a)*keep);
+        ground=vec3(position.xy,mix(.25,bare>.5?.25:.5,sunny.a)*keep);
         shade.rgb=airlight(eye*range,daylight?vec3(.125,.145,.160):vec3(.012,.016,.028));
         #ifdef SNOW
         shade.rgb=mix(shade.rgb,airlight(eye*range,vec3(.36,.43,.54)*(daylight?1.:.12)),snowCover);
@@ -486,8 +495,7 @@ const farMaterial = new T.ShaderMaterial({
       float sun=sunny.a*mix(.03,.97,smoothstep(-.25,.9,ndl))*(.45+.85*v);
       vec3 c=mix(shade.rgb*(daylight?1.1+.28*n.y:1.),sunny.rgb,sun);
       c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.31+1.13*v);
-      // Light bounces about among bare twigs and loses its tint.
-      c=mix(c,dot(c,vec3(.3,.5,.2))*vec3(1.12,.98,.88),stem.a*.75);
+      c=mix(c,twigs(c),stem.a*.75);
       // Dissolve in clumps. An even fade would show as a screen of dots.
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
       // Two blended elevations leave a faint fringe, which would show as dots.
@@ -495,6 +503,7 @@ const farMaterial = new T.ShaderMaterial({
       gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
       #ifdef CUTOUT
       if(gl_FragColor.a<.4)discard;
+      gl_FragColor.a=1.;
       #endif
     }`,
 });
@@ -559,7 +568,8 @@ const rootShade = new T.ShaderMaterial({
   return vec4(mix(vec3(.42,.29,.17),vec3(.80,.60,.16),h.x*(.3+.7*season.x)),on);
  }
  void main(){
- float farFade=1.-smoothstep(80.,225.,length(cameraPosition-origin));
+ // The far card takes over with its own shadow.
+ float farFade=1.-smoothstep(140.,225.,length(cameraPosition-origin));
  if(farFade<=0.)discard;
  float d=length(delta);
  float shade=.68*(1.-smoothstep(.11,.66,d))+.15*exp(-d*.8);
