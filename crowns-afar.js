@@ -25,7 +25,11 @@ function crownMaterial(species, uniforms) {
   return new T.ShaderMaterial({
     uniforms: { ...uniforms, pixels: { value: 1 } },
     alphaToCoverage: true,
-    ...keepAlpha,
+    // Blended as well as covering fewer samples, each by the root of the share.
+    // Beside the map's edge there is no ground, and a cached view that moves
+    // has one sample only: both then still get the right colour.
+    blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor,
     vertexShader: `
     uniform float pixels;
     ${species}
@@ -79,9 +83,9 @@ function crownMaterial(species, uniforms) {
       // on the shade would also brighten the haze in front of it.
       if(daylight)sun+=.06+.16*n.y;
       vec3 c=mix(shade.rgb,sunny.rgb,sun);
-      gl_FragColor=vec4(c,cover*shade.a);
+      gl_FragColor=vec4(c,sqrt(cover*shade.a));
       #ifdef CUTOUT
-      if(gl_FragColor.a<.4)discard;
+      if(gl_FragColor.a<.63)discard;
       gl_FragColor.a=1.;
       #endif
     }`,

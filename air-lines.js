@@ -11,7 +11,7 @@ export function lineKind(code) {
 
 // At a turnout the map draws both tracks on one line before they part. Every
 // line brightens the ground, so the shared stretch must be drawn once only.
-const cell = 16, near = 0.35, turn = 0.2;
+const cell = 16, near = 1, turn = 0.2;
 function sharedTracks(road) {
   const cells = new Map();
   // Side and distance along the strip are linear over a triangle.
