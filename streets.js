@@ -195,7 +195,8 @@ export function setLamps(key, a, b, pts) {
     const x = a * tileSize + pts[i], z = b * tileSize + pts[i + 1];
     const yaw = pts[i + 2] / 100;
     batch[j] = x;
-    batch[j + 1] = surfaceAt(x, z);
+    // A lamp belongs to its own street, on a bridge or below one.
+    batch[j + 1] = surfaceAt(x, z, Math.sin(yaw), Math.cos(yaw));
     batch[j + 2] = z;
     batch[j + 3] = Math.cos(yaw);
     batch[j + 4] = Math.sin(yaw);

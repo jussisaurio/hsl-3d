@@ -49,14 +49,14 @@ export function markCrossings(raw, points) {
             error >= (nearest.get(point)?.error ?? Infinity)
           )
             continue;
-          nearest.set(point, { cx, cz, dx, dz, half, error });
+          nearest.set(point, { cx, cz, dx, dz, half, error, base: raw[i + 1] });
         }
       }
   }
   if (!nearest.size) return raw;
   const out = [],
     used = [];
-  for (const { cx, cz, dx, dz, half } of nearest.values()) {
+  for (const { cx, cz, dx, dz, half, base } of nearest.values()) {
     if (used.some(([x, z]) => (cx - x) ** 2 + (cz - z) ** 2 < 3.6 ** 2))
       continue;
     used.push([cx, cz]);
@@ -66,7 +66,7 @@ export function markCrossings(raw, points) {
     function vertex(side, long) {
       const s = span * side,
         l = width * long;
-      out.push(cx - dz * s + dx * l, 0, cz + dx * s + dz * l, s, l, code);
+      out.push(cx - dz * s + dx * l, base, cz + dx * s + dz * l, s, l, code);
     }
     vertex(1, -1);
     vertex(1, 1);
@@ -79,7 +79,7 @@ export function markCrossings(raw, points) {
       const ramp = stripCode(strip.tactile, half);
       const edge = (reach, long) => {
         const s = side * (half + reach), l = width * long;
-        out.push(cx - dz * s + dx * l, 0, cz + dx * s + dz * l, s, l, ramp);
+        out.push(cx - dz * s + dx * l, base, cz + dx * s + dz * l, s, l, ramp);
       };
       edge(-0.28, -1);
       edge(-0.28, 1);

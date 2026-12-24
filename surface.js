@@ -1,4 +1,6 @@
-import { vertexStride, stripStride, stripAxis } from "./domain/street-strips.js";
+import { bridgeMark, strip, stripType, vertexStride, stripStride, stripAxis } from "./domain/street-strips.js";
+
+const stripPart = { [strip.railway]: "rail", [strip.terminal]: "rail", [strip.kerb]: "kerb" };
 import { tileSize as span, terrainStep as step } from "./domain/grid.js";
 // The ground, road mesh and moving objects use the same diagonal in each cell.
 // A bilinear lookup here would float above or cut into the rendered triangles.
@@ -99,7 +101,9 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
       words = new Uint32Array(output.buffer);
     }
     output[end] = p.x;
-    output[end + 1] = surface(p.x, p.z, axis.dx, axis.dz) + 0.018;
+    // The axis of the strip beside this point tells on which level the strip lies.
+    const along = (p.x - axis.x) * axis.dx + (p.z - axis.z) * axis.dz;
+    output[end + 1] = surface(p.x, p.z, axis.dx, axis.dz, axis.x + along * axis.dx, axis.z + along * axis.dz, axis.part) + 0.018;
     output[end + 2] = p.z;
     output[end + 3] = p.s;
     output[end + 4] = p.t;
@@ -177,7 +181,14 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
   const poly = [];
   for (let i = 0; i < road.length; i += stripStride) {
     used = 0;
-    if (!stripAxis(road, i, axis)) axis.dx = axis.dz = undefined;
+    // A sliver at a miter keeps the direction of the piece before it.
+    const { dx: lastX, dz: lastZ } = axis;
+    if (!stripAxis(road, i, axis)) {
+      const same = i && road[i + 5] === road[i - 1];
+      axis.dx = same ? lastX : undefined;
+      axis.dz = same ? lastZ : undefined;
+    }
+    axis.part = road[i + 1] === bridgeMark ? "bridge" : stripPart[stripType(road[i + 5])] ?? "street";
     const a = poly[0] = corner(i);
     const b = poly[1] = corner(i + vertexStride);
     const c = poly[2] = corner(i + 2 * vertexStride);

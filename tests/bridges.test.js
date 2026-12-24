@@ -1,15 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addDecks, deckHeight, decks } from "../deck-height.js";
+import { addDecks, deckHeight, stripHeight, decks } from "../deck-height.js";
 import { deckLine, deckMeshes } from "../deck-meshes.js";
 import { PerspectiveCamera } from "three";
 import { Session } from "../application/session.js";
 import { cameraRig } from "../presentation/camera-rig.js";
 import { roadAlong, surfaceAt, useDecks } from "../terrain.js";
 import { bridgePart } from "../domain/monuments.js";
-import { drape } from "../surface.js";
-import { strip, stripCode } from "../domain/street-strips.js";
+import { gunzipSync } from "node:zlib";
+import { columns, unpack } from "../terrain-grid.js";
+import { bounds } from "../domain/grid.js";
+import { drape, step, subdivisions, surfaceHeight } from "../surface.js";
+import { bridgeMark, strip, stripCode } from "../domain/street-strips.js";
 import { routePoints } from "../route-line.js";
 
 const list = JSON.parse(readFileSync("public/decks.json"));
@@ -23,13 +26,13 @@ const middle = (name, side = 0) => {
 };
 
 test("every bridge has a profile that a tram could climb", () => {
-  assert.equal(list.length, facts.bridges.length);
+  assert.deepEqual(list.map((d) => d.name), [...facts.bridges, ...facts.land].map((f) => f.name));
   for (const deck of list) {
     const { nodes, first, last } = deckLine(deck);
     for (let i = first + 1; i <= last; i++) {
       const a = nodes[i - 1], b = nodes[i];
-      assert(b.lo < 0 && b.hi > 0 && b.h > 1.5 && b.h < 24, deck.name);
-      assert(Math.abs(b.h - a.h) / (b.t - a.t) < 0.09, `${deck.name} at ${b.t.toFixed()} m`);
+      assert(b.lo < b.hi && (deck.land || b.lo < 0 && b.hi > 0) && b.h > 1.5 && b.h < (deck.land ? 35 : 24), deck.name);
+      assert(Math.abs(b.h - a.h) / (b.t - a.t) < (deck.land === "rail" ? 0.025 : 0.09), `${deck.name} at ${b.t.toFixed()} m`);
     }
   }
 });
@@ -72,8 +75,11 @@ test("ramps meet the ground without a step and slope away at the sides", () => {
     for (const [end, inner] of [[0, first], [count - 1, last]]) {
       if (end === inner) continue;
       const [x, z, h, , hi] = nodes.slice(end * 5, end * 5 + 5);
-      assert(h < nodes[inner * 5 + 2] + 0.3, entry.name);
-      const m = deckHeight(x, z, h - 0.5);
+      // On land the ground can go on rising behind a small bridge.
+      const rise = h - nodes[inner * 5 + 2], run = Math.hypot(x - nodes[inner * 5], z - nodes[inner * 5 + 1]);
+      assert(rise < (entry.land ? 0.15 * run : 0.3), entry.name);
+      const toward = Math.sign(inner - end) * 5, u = nodes[end * 5 + toward] - x, v = nodes[end * 5 + toward + 1] - z, l = Math.hypot(u, v);
+      const m = deckHeight(x, z, h - 0.5, u / l, v / l);
       assert(m >= h - 0.5 && m < h + 0.4, entry.name);
       assert(hi > 0);
     }
@@ -142,8 +148,8 @@ test("bridge meshes are finite, bounded and stand clear of the strips", () => {
     assert(index.length % 3 === 0 && Math.max(...index) < finish.length);
     triangles += index.length / 3;
   }
-  assert(triangles < 60000, `${triangles} triangles`);
-  const top = Math.max(...parts.flatMap(({ xyz }) => Array.from(xyz).filter((_, i) => i % 3 === 1)));
+  assert(triangles < 100000, `${triangles} triangles`);
+  const top = parts.reduce((top, { xyz }) => xyz.reduce((t, v, i) => i % 3 === 1 ? Math.max(t, v) : t, top), 0);
   assert.equal(Math.round(top), named("Kruunuvuorensilta").pylon.top);
 });
 
@@ -152,4 +158,58 @@ test("the mapped pylon is no building on either side of the tile edge it stands 
   assert(bridgePart(2432, 0, square(3476 - 2432, 2)));
   assert(bridgePart(2432, -1216, square(3485 - 2432, 1216 + 3)));
   assert(!bridgePart(2432, 0, square(3520 - 2432, 10)));
+});
+
+test("traffic fits below the decks on land", () => {
+  const survey = JSON.parse(readFileSync("deck-survey.json")).decks;
+  const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
+  const at = (x, z) => heights[(z / step - bounds.north * subdivisions) * columns + x / step - bounds.west * subdivisions] / 10;
+  let points = 0;
+  for (const deck of list.filter((d) => d.land)) {
+    const { nodes, first, last } = deckLine(deck);
+    for (const [x, z, floor, room] of survey[deck.name].below) {
+      const n = nodes.slice(first, last + 1).reduce((a, b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a);
+      const free = n.h - deck.depth - surfaceHeight(at, x, z);
+      points++;
+      // Some are lower than that in reality too.
+      assert(free > Math.min(room, n.h - deck.depth - floor) - 0.4, `${deck.name}: ${free.toFixed(1)} m at ${x}, ${z}, needs ${room}`);
+    }
+  }
+  assert(points > 300, `${points} points`);
+});
+
+test("trains cross a street on their deck, and a tram stays below", () => {
+  const n = middle("Railway, Helsinginkatu");
+  assert(roadAlong(n.u, n.v)(n.x, n.z) > 9.5);
+  assert.equal(surfaceAt(n.x, n.z, -n.v, n.u), 0);
+});
+
+test("a street beside or below a deck stays on the ground", () => {
+  const n = middle("Porkkalankatu"), edge = middle("Porkkalankatu", n.hi + 5), corner = middle("Porkkalankatu", n.hi + 1);
+  const height = (part, axis) => stripHeight(corner.x, corner.z, 0, n.u, n.v, axis.x, axis.z, part);
+  // Its own kerb is on the deck, the corner of the side street is not.
+  assert(height("bridge", n) > 8);
+  assert.equal(height("street", edge), 0);
+  // Along the deck, but far below it and not marked as a bridge.
+  assert.equal(stripHeight(n.x, n.z, 0, n.u, n.v, n.x, n.z, "street"), 0);
+  assert.equal(stripHeight(n.x, n.z, 0, n.u, n.v, n.x, n.z, "kerb"), 0);
+  const rail = middle("Railway, Helsinginkatu");
+  assert(stripHeight(rail.x, rail.z, 0, rail.u, rail.v, rail.x, rail.z, "rail") > 9.5);
+});
+
+test("a tram that passes a deck at a shallow angle stays below it", () => {
+  const deck = named("Auroransilta"), n = middle("Auroransilta"), turned = Math.acos(deck.turn) + 0.05;
+  const u = n.u * Math.cos(turned) - n.v * Math.sin(turned), v = n.u * Math.sin(turned) + n.v * Math.cos(turned);
+  assert(deck.turn > 0.8);
+  assert.equal(deckHeight(n.x, n.z, 0, u, v), 0);
+  assert(deckHeight(n.x, n.z, 0, n.u, n.v) > 8);
+});
+
+test("strips remember which ways the map marks as bridges", () => {
+  const seen = [];
+  const quad = (y, code) => [[0, -2], [20, -2], [20, 2], [20, 2], [0, 2], [0, -2]].flatMap(([x, z]) => [x, y, z, z, x, code]);
+  drape(new Float32Array([...quad(bridgeMark, stripCode(strip.road, 2)), ...quad(0.012, stripCode(strip.road, 2)),
+    ...quad(0.012, stripCode(strip.railway, 2)), ...quad(0.012, stripCode(strip.kerb, 2))]), null, false,
+  (x, z, dx, dz, ax, az, part) => { if (seen.at(-1) !== part) seen.push(part); assert.equal(az, 0); return 0; });
+  assert.deepEqual(seen, ["bridge", "street", "rail", "kerb"]);
 });

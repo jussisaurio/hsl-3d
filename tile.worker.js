@@ -34,7 +34,7 @@ import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
-import { addDecks, deckHeight } from "./deck-height.js";
+import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
 import { stationTracks } from "./station.js";
 
@@ -362,7 +362,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       grid,
       catenaryData(raw, grid, geometry.heights, curb,
         // Masts stand inside the parapet.
-        (x, z) => deckAt(x, z, localHeight(grid, x, z), undefined, undefined, -0.35)),
+        (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz, -0.35)),
+      (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz),
     );
     if (geometry.horizon) {
       geometry.horizon = streetGlow(geometry.horizon, geometry.heights, curb);
@@ -371,7 +372,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
     const marked = markedStrips(raw, key, points);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid,
-      (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz, 3));
+      (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
     const irradiance = crownLight(grove);

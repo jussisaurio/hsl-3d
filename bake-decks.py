@@ -2,9 +2,10 @@
 # requires-python = ">=3.10"
 # dependencies = ["laspy[lazrs]", "mapbox-vector-tile", "numpy", "pyproj", "shapely"]
 # ///
-"""Bake the decks of the bridges over water into public/decks.json.
+"""Bake the decks of the bridges into public/decks.json.
 
-uv run bake-decks.py survey <cache>   measure the decks in the laser scans, about 1.4 GB, into deck-survey.json
+uv run bake-decks.py survey <cache>   measure the decks that deck-survey.json lacks in the laser scans, about 2 GB
+uv run bake-decks.py ground           lower the terrain where a street below a deck has no headroom, into terrain-cuts.json
 uv run bake-decks.py                  build public/decks.json from the survey, deck-facts.json and the bundled tiles
 
 The outlines are the man_made=bridge areas of the vector tiles. See DECKS.md.
@@ -20,15 +21,23 @@ import mapbox_vector_tile
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.ops import linemerge, unary_union
 from shapely.validation import make_valid
 
 import scene_grid as geo
+from terrain_file import lower, read_terrain, write_terrain
 
 ROOT = Path(__file__).parent
-FACTS = json.loads((ROOT / "deck-facts.json").read_text())["bridges"]
+KNOWN = json.loads((ROOT / "deck-facts.json").read_text())
+# Those on land follow a common pattern: beams whose depth and supports are estimated.
+FACTS = KNOWN["bridges"] + [{"structure": "beam", "finish": "concrete", "land": True, **f} for f in KNOWN["land"]]
 widths = {"motorway": 14, "trunk": 13, "primary": 12, "secondary": 10, "tertiary": 9, "minor": 7, "service": 4}
 SURVEY = ROOT / "deck-survey.json"
+CUTS = ROOT / "terrain-cuts.json"
+# Room that a street needs below a deck, and that a train needs to its wire.
+headroom = {"path": 2.7, "transit": 5.6, "rail": 5.9}
+# The thinnest deck on land.
+thin = 0.6
 
 
 def layer(name):
@@ -117,23 +126,70 @@ def nodes(outline):
     return at, p, u
 
 
-def terrain():
-    data = np.frombuffer(gzip.decompress((ROOT / "public/terrain.bin").read_bytes()), np.int8)
-    rows, columns = geo.terrain_shape
-    out, at = np.empty(rows * columns, np.int32), 0
-    marks = np.flatnonzero(data == -128)
-    # An exception is a marker and two bytes. A marker inside another exception is data.
-    skip, last = [], -3
-    for m in marks:
-        if m - last > 2:
-            skip.append(m)
-            last = m
-    skip = np.array(skip)
-    keep = np.ones(len(data), bool)
-    keep[skip + 1] = keep[skip + 2] = False
-    values = data.astype(np.int32)
-    values[skip] = (data[skip + 1].astype(np.int32) & 255) | (data[skip + 2].astype(np.int32) << 8)
-    grid = values[keep].reshape(rows, columns).cumsum(0).cumsum(1) * 0.1
+def crosses(way, line, outline):
+    """Whether a way runs on the ground below a deck, and the parts that do."""
+    if way.get("brunnel") or way.get("class") in ("ferry", "pier", "aerialway") or line.distance(outline) > 0:
+        return []
+    cut = line.intersection(outline)
+    return [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "LineString" and g.length > 2]
+
+
+def shape(fact, outline):
+    """Stations, points, directions and both edges of a deck."""
+    if not fact.get("land") or fact.get("long"):
+        at, p, u = nodes(outline)
+        cuts = [cross(outline, q, m) or (0, 0) for q, m in zip(p, np.c_[-u[:, 1], u[:, 0]])]
+        # The last cut lies on the edge itself. Take the one before it.
+        cuts[0], cuts[-1] = cuts[1], cuts[-2]
+        return at, p, u, np.array([c[0] for c in cuts]), np.array([c[1] for c in cuts])
+    carried = []
+    for way, line in WAYS:
+        if not line.intersects(outline) or "follow" in fact and way.get("class") not in fact["follow"].split():
+            continue
+        if way.get("class") != "rail" if fact.get("rail") else way.get("brunnel") != "bridge" or way.get("layer", 1) != fact.get("layer", way.get("layer", 1)):
+            continue
+        cut = line.intersection(outline)
+        carried += [c for c in getattr(cut, "geoms", [cut]) if c.geom_type == "LineString" and c.length > 3]
+    if "follow" in fact or "line" in fact:
+        # A long or winding deck keeps to a given line or to the longest way of its kind.
+        path = LineString(fact["line"]) if "line" in fact else unary_union(carried)
+        path = max(linemerge(path).geoms if path.geom_type == "MultiLineString" and linemerge(path).geom_type != "LineString" else [linemerge(path) if path.geom_type == "MultiLineString" else path], key=lambda g: g.length)
+        count = max(3, round(path.length / 8))
+        at = np.linspace(0, path.length, count + 1)
+        p = np.array([path.interpolate(t).coords[0] for t in at])
+        for _ in range(2):
+            p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4
+        at = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        u = np.gradient(p, axis=0)
+        u /= np.hypot(*u.T)[:, None]
+        most = fact.get("within", 40)
+        cuts = np.array([np.clip(cross(outline, q, m) or (-2, 2), -most, most) for q, m in zip(p, np.c_[-u[:, 1], u[:, 0]])])
+        cuts[0], cuts[-1] = cuts[1], cuts[-2]
+        return at, p, u, cuts[:, 0], cuts[:, 1]
+    # A short deck is a rectangle along its traffic. It runs past an abutment that stands
+    # askew, over ground that has the height of the deck anyway.
+    total = np.zeros(2)
+    for c in carried:
+        e = np.array(c.coords[-1]) - np.array(c.coords[0])
+        total += e if e @ total >= 0 else -e
+    d = total / np.hypot(*total)
+    n = np.array([-d[1], d[0]])
+    corners = shapely.get_coordinates(outline)
+    along, side = corners @ d, corners @ n
+    length = np.ptp(along)
+    count = max(3, round(length / (8 if length > 30 else 4)))
+    at = np.linspace(0, length, count + 1)
+    middle = (side.min() + side.max()) / 2
+    p = np.array([(along.min() + t) * d + middle * n for t in at])
+    # Corners that stick out, such as stairs, would widen all of it.
+    cuts = [c for q in p[1:-1] if (c := cross(outline, q, n))]
+    lo, hi = (np.full(count + 1, f([c[i] for c in cuts])) for i, f in ((0, min), (1, max)))
+    return at, p, np.tile(d, (count + 1, 1)), lo, hi
+
+
+def terrain(grid=None):
+    if grid is None:
+        grid = read_terrain() * 0.1
     west, north = -geo.bounds["west"] * geo.subdivisions, -geo.bounds["north"] * geo.subdivisions
 
     def height(x, z):
@@ -148,16 +204,21 @@ def terrain():
 
 def bridges():
     outlines = areas([s for p, s, _ in layer("transportation") if p.get("class") == "bridge" and "Polygon" in s.geom_type], 0.05)
+    met = {}
     for fact in FACTS:
         if "ways" in fact:
             # A viaduct without a mapped outline. Take its carriageways and the gap between them.
             want = fact["ways"]
-            lines = [s for p, s, tile in layer("transportation") if p.get("brunnel") == "bridge" and p.get("class") == want["class"] and p.get("layer") == want["layer"]]
-            yield fact, max(getattr(shape := unary_union([s.buffer(want["half"] + 8, cap_style="flat") for s in lines]).buffer(-8), "geoms", [shape]), key=lambda g: g.area)
+            lines = [s for p, s, tile in layer("transportation") if p.get("brunnel") == "bridge" and p.get("class") in want["class"].split() and p.get("layer") == want["layer"]]
+            met[fact["name"]] = max(getattr(shape := unary_union([s.buffer(want["half"] + 8, cap_style="flat") for s in lines]).buffer(-8), "geoms", [shape]), key=lambda g: g.area)
+            yield fact, met[fact["name"]]
             continue
         outline = min(outlines.geoms, key=lambda g: g.distance(Point(fact["at"])))
         if outline.distance(Point(fact["at"])) > 25:
             raise SystemExit(f"No outline near {fact['name']}")
+        if "joins" in fact:
+            # The rest of a bridge whose other part follows its carriageways.
+            outline = max((outline - met[fact["joins"]]).geoms, key=lambda g: g.area) if (outline - met[fact["joins"]]).geom_type == "MultiPolygon" else outline - met[fact["joins"]]
         yield fact, outline
 
 
@@ -168,28 +229,31 @@ def survey(cache):
     from pyproj import Transformer
     west, north = geo.mercator_corner(0, 0)
     k = geo.tile_size / geo.mercator_span
-    found = list(bridges())
+    done = json.loads(SURVEY.read_text())["decks"]
+    found = [(f, o) for f, o in bridges() if f["name"] not in done]
     kinds = {
         "nls2008": (3067, 10, 3000, "https://www.nic.funet.fi/index/geodata/mml/laserkeilaus/2008_latest/2008/L413/"),
         "city2021": (3879, 17, 500, "https://ptp.hel.fi/DataHandlers/Lidar_kaikki/Default.ashx?q="),
     }
-    out = {}
+    out = done
     for source, (epsg, code, sheet, base) in kinds.items():
         to = Transformer.from_crs(3857, epsg, always_xy=True)
         back = Transformer.from_crs(epsg, 3857, always_xy=True)
         # The newest bridges stand in neither scan. Take the ground at their ends.
         used = [(f, o if f["heights"] == source else shapely.MultiPoint(axis(o).coords[::len(axis(o).coords) - 1]))
                 for f, o in found if f["heights"] == source or (source == "city2021" and f["heights"] in ("ends", "published"))]
-        area = unary_union([o.buffer(30) for _, o in used])
+        if not used:
+            continue
+        area = unary_union([o.buffer(35) for _, o in used])
         shapely.prepare(area)
         names = set()
         for _, outline in used:
-            ring = shapely.transform(unary_union(outline.buffer(30)).segmentize(20),
+            ring = shapely.transform(unary_union(outline.buffer(35)).segmentize(20),
                                      lambda a: np.c_[to.transform(west + a[:, 0] / k, north - a[:, 1] / k)])
             for e, n in shapely.get_coordinates(ring):
                 if source == "city2021":
                     e, n = int(e // sheet), int(n // sheet)
-                    names.add(f"{n // 2 % 1000}{e // 2 % 1000}" + "abcd"[e % 2 + 2 * (n % 2)])
+                    names.add(f"{n // 2 % 1000}{e // 2 % 1000}" + "abcd"[n % 2 + 2 * (e % 2)])
                 else:
                     # L4133 starts at 380/6666 km. Letters are squares of 6 km, digits of 3 km, both north before east.
                     e, n = int((e - 380000) // sheet), int((n - 6666000) // sheet)
@@ -212,28 +276,81 @@ def survey(cache):
             clouds.append(np.load(crop))
         cloud = np.concatenate(clouds)
         for fact, outline in [(f, o) for f, o in found if f in [u[0] for u in used]]:
-            out[fact["name"]] = measure(outline, cloud, code)
+            out[fact["name"]] = measure(fact, outline, cloud, code)
             print(source, fact["name"], *out[fact["name"]]["ends"], "|", *out[fact["name"]]["heights"])
-    SURVEY.write_text(json.dumps({"about": "Deck heights along each axis in N2000 metres, from the laser scans that deck-facts.json names. Null where the scan has no deck point.", "decks": out}, ensure_ascii=False, indent=1) + "\n")
+    SURVEY.write_text(json.dumps({"about": "Deck heights along each axis in N2000 metres, from the laser scans that deck-facts.json names. Null where the scan has no deck point. `below` lists points of the ways under a deck on land: x, z, the ground there and the room its traffic needs.", "decks": out}, ensure_ascii=False, indent=1) + "\n")
 
 
-def measure(outline, cloud, code):
-    at, p, u = nodes(outline)
+def measure(fact, outline, cloud, code):
+    at, p, u, lo, hi = shape(fact, outline)
+    west, north, east, south = outline.buffer(40).bounds
+    cloud = cloud[(cloud[:, 0] > west) & (cloud[:, 0] < east) & (cloud[:, 1] > north) & (cloud[:, 1] < south)]
     deck, land = cloud[cloud[:, 3] == code], cloud[cloud[:, 3] == 2]
     deck = deck[shapely.contains_xy(outline.buffer(-0.6), deck[:, 0], deck[:, 1])]
-    heights = []
-    for q, d in zip(p, u):
+    level = np.median(deck[:, 2]) if len(deck) else np.inf
+
+    def reading(points, q, d, a, b):
+        r = points[:, :2] - q
+        side = r @ np.array([-d[1], d[0]])
         # Cars and rails lie above the surface, so the lower part of the points counts.
-        near = np.abs((deck[:, :2] - q) @ d) < 3
-        z = deck[near, 2]
-        heights.append(round(float(np.percentile(z, 35)), 2) if len(z) > 5 else None)
+        z = points[(np.abs(r @ d) < 3) & (not fact.get("land") or (side > a) & (side < b)), 2]
+        return round(float(np.percentile(z, 35)), 2) if len(z) > 5 else None
+    rows = list(zip(p, u, lo, hi))
+    heights = [reading(deck, *row) for row in rows]
+    if fact.get("land"):
+        # A reading far from its neighbours comes from the ground below or from a gantry.
+        near = [[v for v in heights[max(0, i - 3):i + 4] if v is not None] for i in range(len(p))]
+        heights = [v if v is None or abs(v - np.median(m)) < 1 else None for v, m in zip(heights, near)]
+        # Beside a skewed abutment the road lies on the ground, at the height of the deck.
+        beside = land[~shapely.contains_xy(outline, land[:, 0], land[:, 1])]
+        for order in (range(1, len(p)), range(len(p) - 2, -1, -1)):
+            for i in order:
+                last = heights[i - 1 if order.step > 0 else i + 1]
+                if heights[i] is None and last is not None:
+                    heights[i] = reading(beside[np.abs(beside[:, 2] - last) < 0.6], *rows[i])
     ends = []
     for q, d in ((p[0], -u[0]), (p[-1], u[-1])):
         r = land[:, :2] - q
         along, side = r @ d, np.abs(r @ np.array([-d[1], d[0]]))
         z = land[(along > 0.5) & (along < 12) & (side < 6), 2]
         ends.append(round(float(np.median(z)), 2) if len(z) > 5 else None)
-    return {"heights": heights, "ends": ends}
+    out = {"heights": heights, "ends": ends}
+    if fact.get("land"):
+        out["below"] = []
+        for way, part in lower_ways(fact, outline.buffer(4), at, p, u):
+            for t in np.arange(1, part.length, 6):
+                x, z = part.interpolate(t).coords[0]
+                y = land[np.hypot(land[:, 0] - x, land[:, 1] - z) < 3.5, 2]
+                if len(y) > 3 and (v := float(np.percentile(y, 25))) < level - 2:
+                    out["below"].append([round(x, 1), round(z, 1), round(v, 1), headroom.get(way["class"], 4)])
+    return out
+
+
+def turn(fact, outline, at, p, u, h, ground):
+    """How closely something must follow a deck to be on it: between the deck and what passes far below."""
+    most = 0
+    for way, line in WAYS:
+        # Who walks has no direction and stays below.
+        if fact.get("rail") and way.get("class") == "rail" or way.get("class") not in (*widths, "transit", "rail"):
+            continue
+        for part in crosses(way, line, outline):
+            q = np.array(part.interpolate(0.5, normalized=True).coords[0])
+            e = np.array(part.coords[-1]) - np.array(part.coords[0])
+            i = int(np.argmin(np.hypot(*(p - q).T)))
+            along = abs(e @ u[i]) / max(1e-6, np.hypot(*e))
+            if h[i] - ground(*q) > 2.5 and along < 0.95:
+                most = max(most, along)
+    return round(max(0.6, (1 + most) / 2), 2)
+
+
+def lower_ways(fact, outline, at, p, u, limit=0.8):
+    """Ways on the ground below a deck. Whatever runs along it counts as carried by it."""
+    for way, line in WAYS:
+        for part in crosses(way, line, outline):
+            e = np.array(part.coords[-1]) - np.array(part.coords[0])
+            i = int(np.argmin(np.hypot(*(p - np.array(part.interpolate(0.5, normalized=True).coords[0])).T)))
+            if abs(e @ u[i]) < limit * np.hypot(*e):
+                yield way, part
 
 
 # --- build ---
@@ -261,10 +378,13 @@ def level(fact, at, p, ends):
     return crown - drop * fall
 
 
-def approach(ground, ways, q, d, h):
-    """Nodes from the end of a deck along its road, until a grade of 5% has met the ground."""
+def approach(ground, ways, q, d, h, lo, hi, grade=0.05):
+    """Nodes from the end of a deck along its road, until its grade has met the ground."""
     out = []
     step = 6
+    # The grid can dip between two nodes or beside the axis.
+    lowest = lambda q, d: min(ground(*(q + s * np.array([-d[1], d[0]]))) for s in (lo / 2, 0, hi / 2))
+    dip = max(h - lowest(q + t * d, d) for t in (0.5, 2, 4, 6))
     for i in range(1, 16):
         ahead = q + step * d
         best = None
@@ -281,15 +401,17 @@ def approach(ground, ways, q, d, h):
                 gap = part.distance(Point(ahead)) + 20 * (1 - e @ d)
                 if e @ d > 0.9 and (best is None or gap < best[0]):
                     best = gap, e
+        if best is None and i > 3 and grade > 0.05:
+            break  # The road has turned away.
         if best:
             d = d * 0.5 + best[1] * 0.5
             d /= np.hypot(*d)
         q = q + step * d
         out.append([*q, *d, ground(*q)])
-        if h - out[-1][4] < 0.05 * step * i or i == 15:
+        if h - lowest(q, d) < grade * step * i and (i > 2 or dip < 0.15) or i == 15:
             break
     total = step * len(out)
-    if h - out[-1][4] < 0.15:
+    if h - out[-1][4] < 0.15 and dip < 0.15:
         return []
     for i, row in enumerate(out):
         t = step * (i + 1) / total
@@ -309,6 +431,48 @@ def smooth(at, h):
     return np.array(out)
 
 
+def lower_ground():
+    """Give the grid the measured height of a street where the blur of its banks leaves no headroom."""
+    grid = read_terrain()
+    rows = json.loads(SURVEY.read_text())["decks"]
+    known = json.loads(CUTS.read_text())["points"] if CUTS.exists() else []
+    cuts = {(c, r): v for c, r, v in known}
+    west, north = -geo.bounds["west"] * geo.subdivisions, -geo.bounds["north"] * geo.subdivisions
+    for fact, outline in bridges():
+        if not fact.get("land"):
+            continue
+        row = rows[fact["name"]]
+        at, p, u, lo, hi = shape(fact, outline)
+        ok = [i for i, v in enumerate(row["heights"]) if v is not None]
+        # Ground that would break through a deck.
+        west_x, north_z, east_x, south_z = outline.bounds
+        for i in range(math.ceil(west_x / geo.terrain_step + west), math.floor(east_x / geo.terrain_step + west) + 1):
+            for j in range(math.ceil(north_z / geo.terrain_step + north), math.floor(south_z / geo.terrain_step + north) + 1):
+                q = np.array([(i - west) * geo.terrain_step, (j - north) * geo.terrain_step])
+                if not outline.contains(Point(q)):
+                    continue
+                k = int(np.argmin(np.hypot(*(p - q).T)))
+                top = round(10 * float(np.interp(at[k] + (q - p[k]) @ u[k], at[ok], [row["heights"][n] for n in ok]))) - 2
+                if grid[j, i] > top:
+                    cuts[i, j] = min(cuts.get((i, j), 9999), top)
+        for x, z, floor, room in row["below"]:
+            i = int(np.argmin(np.hypot(*(p - (x, z)).T)))
+            top = float(np.interp(at[i] + ((x, z) - p[i]) @ u[i], at[ok], [row["heights"][k] for k in ok])) - thin - 0.1
+            if top - terrain(grid * 0.1)(x, z) > room:
+                continue
+            # No lower than the traffic needs, and never below the measured street.
+            level = round(10 * max(floor, top - room))
+            c, r = x / geo.terrain_step + west, z / geo.terrain_step + north
+            for i in (int(c), int(c) + 1):
+                for j in (int(r), int(r) + 1):
+                    if grid[j, i] > level:
+                        cuts[i, j] = min(cuts.get((i, j), 9999), level)
+    points = [[int(c), int(r), int(v)] for (c, r), v in sorted(cuts.items())]
+    CUTS.write_text(json.dumps({"about": "Points of the terrain grid below bridges: column, row, decimetres. Heights of the ground class in the scans of deck-survey.json. The 16 m grid blurs a street there with its banks.", "points": points}, separators=(",", ":")) + "\n")
+    write_terrain(lower(grid, points))
+    print(len(points), "points lowered")
+
+
 def build():
     ground = terrain()
     measured = json.loads(SURVEY.read_text())["decks"]
@@ -316,31 +480,39 @@ def build():
     water = areas([s for p, s, _ in layer("water")], 0.05)
     decks = []
     found = list(bridges())
-    for fact, outline in found:
-        at, p, u = nodes(outline)
+    shapes = [shape(*pair) for pair in found]
+    tips = [(k, q) for k, (_, p, *_) in enumerate(shapes) for q in (p[0], p[-1])]
+    for index, (fact, outline) in enumerate(found):
+        at, p, u, lo, hi = shapes[index]
         n = np.c_[-u[:, 1], u[:, 0]]
+        on_land = fact.get("land")
         length = at[-1]
         edge = np.array([ground(*p[0]), ground(*p[-1])])
         rows = measured.get(fact["name"])
         if fact["heights"] not in ("ends", "published"):
             seen = np.array([np.nan if v is None else v for v in rows["heights"]])
             ok = ~np.isnan(seen)
+            if fact.get("rail") and ok.sum() > 5:
+                # A track has no kinks. Readings off its line are platforms, trains or the ground beside it.
+                a = np.nonzero(ok)[0]
+                b = [(seen[j] - seen[i]) / (at[j] - at[i]) for i in a for j in a if j > i]
+                line = np.median(b) * at
+                line = line + np.median((seen - line)[ok])
+                ok &= np.abs(seen - line) < 0.3
+                seen = np.where(ok, seen, line)
+                ok[:] = True
             h = smooth(at, np.interp(at, at[ok], seen[ok]))
         else:
             h = level(fact, at, p, [
                 e if e is not None else rows["ends"][1 - i] if fact["heights"] == "ends" else max(2, ground(*(q + 15 * d)))
                 for i, (e, q, d) in enumerate(zip(rows["ends"], (p[0], p[-1]), (-u[0], u[-1])))])
         # Widen the outline where the drawn carriageways would hang over its edge.
-        cuts = [cross(outline, q, m) or (0, 0) for q, m in zip(p, n)]
-        # The last cut lies on the edge itself. Take the one before it.
-        cuts[0], cuts[-1] = cuts[1], cuts[-2]
-        lo, hi = np.array([c[0] for c in cuts]), np.array([c[1] for c in cuts])
         over = 0
         for way, line in ways:
             half = widths.get(way.get("class"), 0) / 2
             if way.get("subclass") in ("tram", "light_rail"):
                 half = 1.7
-            if not half or way.get("brunnel") != "bridge" or line.intersection(outline).length < 5:
+            if not half or way.get("brunnel") != "bridge" or on_land and way.get("layer", 1) != fact.get("layer", way.get("layer", 1)) or line.intersection(outline).length < 5:
                 continue
             half += 1.35 if 3.5 <= half <= 6 else 0.3
             for i in range(len(p)):
@@ -348,19 +520,30 @@ def build():
                 if hit.is_empty:
                     continue
                 s = float((np.array(hit.centroid.coords[0]) - p[i]) @ n[i])
+                if on_land and max(s + half - hi[i], lo[i] - s + half) > 2.5:
+                    continue  # A ramp that leaves the deck.
                 over = max(over, s + half - hi[i], lo[i] - s + half)
                 lo[i], hi[i] = min(lo[i], s - half), max(hi[i], s + half)
         # A curve or a grade break in the ground must not break through the deck.
         for i in range(len(p)):
-            land = max(ground(*(p[i] + s * n[i])) for s in np.linspace(lo[i], hi[i], 5))
-            h[i] = max(h[i], land + 0.06)
+            spots = [p[i] + s * n[i] for s in np.linspace(lo[i], hi[i], 5)]
+            # A rectangle over a skewed bridge reaches past it, where the ground may lie on top.
+            land = [ground(*q) for q in spots if not on_land or outline.distance(Point(q)) < 1]
+            h[i] = max([h[i], *(v + 0.06 for v in land)])
+        # The rectangle can reach past a skewed abutment, and so does the street in front of it.
+        least = turn(fact, outline.buffer(8), at, p, u, h, ground)
+        below = list(lower_ways(fact, outline.buffer(8), at, p, u, least)) if on_land else []
         under = []
         for i in range(1, len(p)):
-            if at[i] < 5 or at[i - 1] > length - 5:
+            if not on_land and (at[i] < 5 or at[i - 1] > length - 5):
                 continue
             a, b = i - 1, i
             quad = Polygon([p[a] + (lo[a] + 1) * n[a], p[a] + (hi[a] - 1) * n[a], p[b] + (hi[b] - 1) * n[b], p[b] + (lo[b] + 1) * n[b]])
-            if any(not w.get("brunnel") and w.get("class") not in ("ferry", "pier") and s.intersects(quad) for w, s in ways):
+            if on_land:
+                # A street is below with its whole width, its kerbs and lamps.
+                if any(part.distance(quad) < widths.get(w["class"], 3) / 2 + 3 for w, part in below):
+                    under.append(i - 1)
+            elif any(not w.get("brunnel") and w.get("class") not in ("ferry", "pier") and s.intersects(quad) for w, s in ways):
                 under.append(i - 1)
         def station(q):
             i = int(np.argmin(np.hypot(*(p - np.array(q)).T)))
@@ -369,6 +552,9 @@ def build():
         if depth is None and "clearance" in fact:
             depth = round(float(h.max() - fact["clearance"]), 2)
         depth = depth or round(min(1.6, max(0.6, length / 30)), 2)
+        for x, z, floor, room in rows.get("below", ()) if on_land else ():
+            free = float(np.interp(station((x, z)), at, h)) - max(floor, ground(x, z)) - room
+            depth = round(min(depth, max(thin, free)), 2)
         def support(t):
             q = [float(np.interp(t, at, p[:, k])) for k in (0, 1)]
             return float(np.interp(t, at, h)) - depth - ground(*q) > 0.7
@@ -383,20 +569,35 @@ def build():
         elif fact["structure"] == "beam":
             count = fact.get("rows") or max(0, round(length / fact.get("every", 18)) - 1)
             piers = [length * (i + 1) / (count + 1) for i in range(count)]
+        if on_land:
+            # Supports stand clear of whatever passes below, as near to an even spacing as that allows.
+            def clear(t):
+                q, d = (np.array([np.interp(t, at, v[:, k]) for k in (0, 1)]) for v in (p, u))
+                m = np.array([-d[1], d[0]])
+                line = LineString([q + np.interp(t, at, lo) * m, q + np.interp(t, at, hi) * m])
+                return all(part.distance(line) > widths.get(w["class"], 3) / 2 + 1.2 for w, part in below)
+            free = [t for t in np.arange(4, length - 3.5, 0.5) if clear(t)]
+            piers = sorted({min(free, key=lambda f: abs(f - t)) for t in piers if any(abs(f - t) < 7 for f in free)})
         piers = sorted(round(t, 1) for t in piers if fact.get("piers") or support(t))
         roads = [s for w, s in ways if w.get("brunnel") != "tunnel" and w.get("class") not in ("ferry", "pier", "rail")
                  and s.distance(outline) < 100 and (w.get("class") != "path" or length < 160 and np.median(hi - lo) < 8)]
+        if fact.get("rail"):
+            roads = [s for w, s in ways if w.get("class") == "rail" and s.distance(outline) < 100]
         away = lambda a, b: (b - a) / np.hypot(*(b - a))
         # Where the next bridge begins there is no ramp.
-        joined = lambda q: any(o is not outline and o.distance(Point(q)) < 8 for _, o in found)
-        before = [] if joined(p[0]) else approach(ground, roads, p[0], away(p[3], p[0]), h[0])[::-1]
-        after = [] if joined(p[-1]) else approach(ground, roads, p[-1], away(p[-4], p[-1]), h[-1])
+        joined = lambda q: "branch" in fact and np.allclose(q, p[0]) or any(k != index and np.hypot(*(r - q)) < 9 for k, r in tips) if on_land and not fact.get("joins") else any(
+            o is not outline and (not f.get("land") or "joins" in f) and o.distance(Point(q)) < 8 for f, o in found)
+        grade = 0.08 if on_land and not fact.get("rail") else 0.05
+        before = [] if joined(p[0]) else approach(ground, roads, p[0], away(p[min(3, len(p) - 1)], p[0]), h[0], lo[0], hi[0], grade)[::-1]
+        after = [] if joined(p[-1]) else approach(ground, roads, p[-1], away(p[-min(4, len(p))], p[-1]), h[-1], lo[-1], hi[-1], grade)
         line = [(x, z, y, lo[0], hi[0]) for x, z, *_, y in before]
         line += [(*p[i], h[i], lo[i], hi[i]) for i in range(len(p))]
         line += [(x, z, y, lo[-1], hi[-1]) for x, z, *_, y in after]
         deck = {"name": fact["name"], "finish": fact["finish"], "structure": fact["structure"], "depth": depth, "piers": piers,
-                "fill": [len(before), len(after)], "under": under,
+                "fill": [len(before), len(after)], "under": under, "turn": least,
                 "line": [round(100 * float(v)) for row in line for v in row]}
+        if on_land:
+            deck["land"] = "rail" if fact.get("rail") else "road"
         meets = [k for k, q in enumerate((p[0], p[-1])) if joined(q)]
         if meets:
             deck["joined"] = meets
@@ -420,8 +621,35 @@ def build():
     print(target, target.stat().st_size, "bytes", len(gzip.compress(target.read_bytes())), "gzip")
 
 
+def straighten(deck, k, other, m):
+    """Bend the last metres of a deck into the line of the one that it meets."""
+    line, far = np.array(deck["line"], float).reshape(-1, 5), np.array(other["line"], float).reshape(-1, 5)
+    line, far = line if k == 0 else line[::-1], far if m == 0 else far[::-1]
+    q, d = far[0, :2], (far[0, :2] - far[3, :2]) / np.hypot(*(far[0, :2] - far[3, :2]))
+    # Sides count from the direction of the nodes, which may run the other way.
+    n = np.array([-d[1], d[0]]) * (1 if k == 0 else -1)
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
+    for row, t in zip(line, s):
+        w = min(1, max(0, 1 - (t - 2500) / 3500))
+        if w:
+            move = (q + d * t - row[:2]) * w
+            row[:2] += move
+            row[3:] -= move @ n
+            row[2] += (far[0, 2] - line[0, 2]) * w if t else 0
+    line[0, 2] = far[0, 2]
+    deck["line"] = [round(v) for row in (line if k == 0 else line[::-1]) for v in row]
+
+
 def align(decks):
     """Where two bridges meet, the edges of one run into those of the other."""
+    for deck in decks:
+        for k in deck.get("joined", ()):
+            mine = np.array(deck["line"][:2] if k == 0 else deck["line"][-5:-3])
+            for other in decks:
+                for m in other.get("joined", ()):
+                    theirs = np.array(other["line"][:2] if m == 0 else other["line"][-5:-3])
+                    if other is not deck and np.hypot(*(theirs - mine)) < 1200 and len(deck["line"]) > len(other["line"]):
+                        straighten(deck, k, other, m)
     ends = [(deck, k) for deck in decks for k in deck.get("joined", ())]
     def rows(deck, k):
         n = len(deck["line"]) // 5
@@ -501,5 +729,7 @@ if __name__ == "__main__":
         cache = Path(sys.argv[2])
         cache.mkdir(parents=True, exist_ok=True)
         survey(cache)
+    elif sys.argv[1:2] == ["ground"]:
+        lower_ground()
     else:
         build()

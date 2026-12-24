@@ -35,21 +35,34 @@ const slope = 6;
 // The surface at a point, never below `ground`. Where something passes under a
 // deck, a direction tells the two apart: only what runs along the deck is on it.
 // `reach` allows for a position that drifts past the edge.
-export function deckHeight(x, z, ground, dx, dz, reach = 1) {
+// `part` says more about a street strip: "bridge" where the map marks its way as one,
+// "rail", "street" or "kerb" where it does not.
+export function deckHeight(x, z, ground, dx, dz, reach = 1, part) {
   const near = cells.get(key(Math.floor(x / cell), Math.floor(z / cell)));
   if (!near) return ground;
   let height = ground;
   for (const s of near) {
     const u = x - s.x, v = z - s.z, t = u * s.ux + v * s.uz;
     if (t < -0.4 || t > s.d + 0.4) continue;
-    if (s.under && Math.abs(dx * s.ux + dz * s.uz) < 0.8) continue;
+    const along = Math.abs(dx * s.ux + dz * s.uz), { land, turn = 0.8 } = s.entry;
+    if (s.under && along < turn) continue;
     const { nodes, a } = s, f = Math.min(1, Math.max(0, t / s.d)), side = v * s.ux - u * s.uz;
     const over = Math.max(nodes[a + 3] + (nodes[a + 8] - nodes[a + 3]) * f - side,
       side - nodes[a + 4] - (nodes[a + 9] - nodes[a + 4]) * f);
     if (over > (s.ramp ? slope : reach)) continue;
     let y = nodes[a + 2] + (nodes[a + 7] - nodes[a + 2]) * f;
     if (s.ramp && over > 0) y = ground + (y - ground) * (1 - over / slope);
+    // The approach to a bridge lies on its end without a mark, a street far below does too.
+    if ((s.under || land && !s.ramp) && part && part !== "bridge" && !(part === "rail" && land === "rail") &&
+      (part === "kerb" || land === "rail" || !(along > 0.97) || y - ground > 4.2)) continue;
     if (y > height) height = y;
   }
   return height;
+}
+
+// For a corner of a street strip. A street beside a bridge reaches below its
+// edge, so a corner is only on the deck where the axis of its strip is.
+export function stripHeight(x, z, ground, dx, dz, ax, az, part) {
+  const height = deckHeight(x, z, ground, dx, dz, 3, part);
+  return height > ground && !Number.isNaN(ax) && deckHeight(ax, az, ground, dx, dz, 0.5, part) <= ground ? ground : height;
 }
