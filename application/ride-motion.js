@@ -45,14 +45,26 @@ export function createRideMotion(roof) {
     }
     return lift;
   }
-  const limits = { ahead, settle, foresee, boom: 0 };
+  // How much the arm gives way to a wall across it, here or a moment ahead.
+  let boom = 0;
+  function pull(x, z, dx, dz, distance, pitch, roof) {
+    const full = distance * Math.cos(pitch);
+    for (let d = 4; d < full; d += 1.5) {
+      const least = d * Math.tan(pitch);
+      if (d > boom && (roof(x + dx * d, z + dz * d) > least || roof(ahead.x + dx * d, ahead.z + dz * d) > least))
+        return full - Math.max(boom, d - 2);
+    }
+    return 0;
+  }
+  const limits = { ahead, settle, foresee, wall: undefined };
   return {
     // Behind a vehicle the arm may shorten at a wall, still clear of the body.
     clearance(ride, distance, target, dt) {
       const rate = dt > 0 && range ? clamp(Math.log(distance / range) / dt, 4) : 0;
       zooming += (rate - zooming) * (1 - Math.exp(-dt / 0.05));
       range = distance;
-      limits.boom = ride?.bearing ? distance * (ride.bearing === "front" ? 0.86 : 0.55) : 0;
+      boom = ride?.bearing ? distance * (ride.bearing === "front" ? 0.86 : 0.55) : 0;
+      limits.wall = boom ? pull : undefined;
       nearing = target;
       return limits;
     },

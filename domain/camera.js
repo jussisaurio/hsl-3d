@@ -85,7 +85,7 @@ export function clearView(
   seconds,
   ground = () => 0,
   shorten = false,
-  { boom = 0, ahead, foresee, settle } = {},
+  { ahead, wall, foresee, settle } = {},
 ) {
   if (distance > 600) return { angle: pitch, range: distance, lift: 0 };
   const dx = Math.sin(yaw),
@@ -96,18 +96,13 @@ export function clearView(
     return fading > target + 0.001 ? fading : target;
   };
   const ease = (name, target) => (next[name] = settle(name, target, previous, seconds));
-  let excess = 0,
-    pulled = 0;
+  const pulled = (following && wall?.(x, z, dx, dz, distance, pitch, roof)) || 0;
+  let excess = 0;
   function survey(from) {
-    const full = distance * Math.cos(pitch);
-    for (let d = 4; d < full; d += 1.5) {
+    for (let d = 4; d < distance * Math.cos(pitch) - pulled; d += 1.5) {
       const a = from.x + dx * d,
         b = from.z + dz * d;
       const rise = ground(a, b), h = roof(a, b);
-      if (boom && d > boom && h > d * Math.tan(pitch)) {
-        pulled = Math.max(pulled, full - Math.max(boom, d - 2));
-        return;
-      }
       // Only solid obstacles require the three-metre sightline buffer.
       const top = Math.max(rise > 0 ? rise + 0.12 : 0, h ? h + 3 : 0);
       if (top > 0)
@@ -126,7 +121,7 @@ export function clearView(
   const y = distance * Math.sin(angle);
   function clearance(reach) {
     const ex = x + dx * reach, ez = z + dz * reach;
-    return Math.max(0, roofFloor(ex, ez, roof, undefined, undefined, boom ? 0.5 : 2), ground(ex, ez) + 1.4);
+    return Math.max(0, roofFloor(ex, ez, roof, undefined, undefined, wall ? 0.5 : 2), ground(ex, ez) + 1.4);
   }
   let offset = desired - pulled;
   let floor = clearance(offset);
