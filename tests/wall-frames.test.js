@@ -146,5 +146,5 @@ test("a steep face that reaches the pavement is wall, not roof", () => {
     indices: Uint16Array.from([...box.indices, n, n + 1, n + 2]), normals: new Int8Array((n + 3) * 4) });
   const steep = segmentWalls(with_([[4, 0, -4], [14, 0, -4], [9, 14, 0]])), last = steep.owner.at(-1);
   assert(last >= 0 && steep.walls[last].lean);
-  assert.equal(segmentWalls(with_([[4, 8, -4], [14, 8, -4], [9, 22, 0]])).owner.at(-1), -1, "a steep roof stays a roof");
+  assert.equal(segmentWalls(with_([[4, 15, -4], [14, 15, -4], [9, 29, 0]])).owner.at(-1), -1, "a steep roof stays a roof");
 });

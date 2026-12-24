@@ -12,21 +12,25 @@ export function hash(x, z) {
   return s - Math.floor(s);
 }
 
-// Height of the ground around a place, from the lowest survey points near it.
+// Whether a height is at the foot of the houses there. The ground slopes, so
+// the lowest survey point close by counts, unless a block around has only
+// roofs: then all of them lie far above the lowest point of the next ones.
 function footing(v) {
-  const low = new Map(), key = (x, z) => x * 65536 + z;
+  const low = new Map(), key = (x, z) => x * 65536 + z, cell = (x) => Math.floor(x / 16);
   for (let i = 0; i < v.length; i += 5) {
-    const x = Math.floor(v[i] / 16), z = Math.floor(v[i + 2] / 16);
-    for (let a = x - 1; a <= x + 1; a++) for (let b = z - 1; b <= z + 1; b++) {
-      const at = key(a, b);
-      if (!(low.get(at) <= v[i + 1])) low.set(at, v[i + 1]);
-    }
+    const at = key(cell(v[i]), cell(v[i + 2]));
+    if (!(low.get(at) <= v[i + 1])) low.set(at, v[i + 1]);
   }
-  return (x, z) => low.get(key(Math.floor(x / 16), Math.floor(z / 16)));
+  return (x, y, z) => {
+    if (y > low.get(key(cell(x), cell(z))) + 3) return false;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+      if (y > (low.get(key(cell(x) + a, cell(z) + b)) ?? Infinity) + 12) return false;
+    return true;
+  };
 }
 
 function triangles({ vertices: v, indices }) {
-  const count = indices.length / 3, ground = footing(v), lean = new Uint8Array(count);
+  const count = indices.length / 3, grounded = footing(v), lean = new Uint8Array(count);
   const normal = new Float32Array(count * 3), area = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
@@ -44,7 +48,7 @@ function triangles({ vertices: v, indices }) {
     const foot = Math.min(v[a + 1], v[b + 1], v[c + 1]), rise = Math.max(v[a + 1], v[b + 1], v[c + 1]) - foot;
     const longest = Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), Math.hypot(ux - wx, uy - wy, uz - wz));
     const tilt = Math.abs(y) / l, level = Math.hypot(x, z);
-    if (rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && foot < ground(v[a], v[a + 2]) + 3)) {
+    if (rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && grounded(v[a], foot, v[a + 2]))) {
       lean[i] = 1;
       normal.set([x / level, 0, z / level], i * 3);
     }
