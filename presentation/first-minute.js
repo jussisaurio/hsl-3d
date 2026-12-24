@@ -22,10 +22,11 @@ function inView(object, camera) {
 // `arrived` tells when the city is complete enough to judge, and `covered`
 // whether anything still hides the work. The
 // title does not wait until the streets are `furnished`.
-// What `later` picks comes last of all.
+// What `later` picks comes last of all. `measure` runs once the first view can be
+// drawn, while the title still hides it.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
-  later = () => false, holding = () => false, urgent = () => false, quiet,
+  measure, later = () => false, holding = () => false, urgent = () => false, quiet,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
@@ -121,6 +122,8 @@ export async function firstMinute({
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
+      // Nothing else runs now, and nobody sees the drawings of a measurement.
+      if (idle && !ready && hidden) await measure?.();
       ready ||= idle;
       reportWarmup(ready ? total : done, total, ready, complete);
       if (complete) warmup.titled = false;

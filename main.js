@@ -58,7 +58,7 @@ import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
-import { compactDevice, touchScreen } from "./device.js";
+import { compactDevice, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
@@ -373,6 +373,13 @@ const compact = compactDevice();
 const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
 let nextQuality = budget.ceiling;
+// A visit with a title measures what the phone can afford, others remember it.
+const pace = smoothTouch && import("./presentation/phone-pace.js").then((found) => {
+  if (!covered()) budget.limit(found.knownPace());
+  return found;
+});
+const measurePace = pace && (() => pace.then(({ paceOf }) =>
+  paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality)).then(budget.limit).catch(console.warn));
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -1492,7 +1499,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: cityStands, furnished: loadFurniture,
+    arrived: cityStands, furnished: loadFurniture, measure: measurePace || undefined,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
