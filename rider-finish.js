@@ -222,7 +222,7 @@ export const riderDeclare = `
      // Down, nylon, fleece or wool from the outerwear photographs.
      if(fabricReady){
        vec2 panel=vec2(mod(wear,2.),floor(wear*.5));
-       float weave=texture2D(fabricSheet,.5*(panel+clamp(vec2(q.x,q.y),.02,.98)),.5).r-(wear==2.?.491:wear==3.?.437:.399);
+       float weave=texture(fabricSheet,.5*(panel+clamp(vec2(q.x,q.y),.02,.98)),.5).r-(wear==2.?.491:wear==3.?.437:.399);
        dye=dye*(1.+(wear==3.?1.7:2.1)*weave)+max(0.,weave)*(wear<2.?.07:.015);
      }
      return dye*(.8+.2*smoothstep(-.8,.6,m.y));

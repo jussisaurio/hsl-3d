@@ -68,19 +68,28 @@ vec3 airAt(vec2 uv,float away){
  vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
  return airSun*light.x*beforeSky(away)+airLamp*light.y;
 }
-vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
+// Belongs to the place: local contrast and contact shade.
+vec3 shade(vec3 c,vec4 near){
  // Sharpened black must not fall below zero: the glare would turn it white.
  c=max(c+clamp((c-near.rgb)*.18,-.03,.03),0.);
  c*=1.-near.a*mix(vec3(.65,.66,.69),vec3(.92,.88,.80),dayShare);
- vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
+ return c;
+}
+vec3 lifted(vec3 c,vec3 more){
  // The brightest channel rises as light on a screen does and takes the others
  // along. Each for itself, an orange evening sky would turn lemon.
  float top=max(c.r,max(c.g,c.b));
- vec3 more=spill+sunTint*far.a+haze,sum=c+more;
+ vec3 sum=c+more;
  float rise=max(more.r,max(more.g,more.b));
  c=sum*((1.-max(1.-top,0.)*max(1.-rise,0.))/max(.001,max(sum.r,max(sum.g,sum.b))));
  // Far beyond white even a coloured light burns out.
  c=mix(c,vec3(1.),.5*smoothstep(1.2,2.4,top+rise));
+ return c;
+}
+// Belongs to the picture as shown.
+vec3 grade(vec3 c,vec4 near,vec4 far,vec3 haze){
+ vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
+ c=lifted(c,spill+sunTint*far.a+haze);
  c=clamp(c,0.,1.);
  c=mix(c,c*c*(3.-2.*c),mix(.16,.26,dayShare));
  float light=dot(c,vec3(.3,.59,.11));
@@ -89,4 +98,5 @@ vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
  c=mix(vec3(light),c,1.+mix(.10,.28,dayShare)*muted);
  float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  return c+(noise-.5)/255.;
-}`;
+}
+vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){return grade(shade(c,near),near,far,haze);}`;

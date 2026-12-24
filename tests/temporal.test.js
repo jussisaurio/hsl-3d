@@ -1,116 +1,214 @@
+import test from "node:test";
 import assert from "node:assert/strict";
-import { PerspectiveCamera, Scene, Matrix4, Vector2, Vector3, Vector4 } from "three";
-import { temporalCity } from "../temporal.js";
+import { readFile } from "node:fs/promises";
+import { PerspectiveCamera, Scene, Matrix4, Vector4, AdditiveBlending, CustomBlending, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from "three";
+import { temporalCity, markMoving } from "../temporal.js";
 import { daylight } from "../lighting.js";
-const render = temporalCity();
-const view = new PerspectiveCamera(45, 1.6, 0.17, 90000);
-view.setViewOffset(1600, 1000, 25, -40, 1600, 1000);
-const scene = new Scene();
-let bound, history, previous, target, saved, abortCapture;
-const renderer = {
-  domElement: new EventTarget(),
-  setRenderTarget(t) {
-    bound = t;
-  },
-  render(mesh) {
-    const u = mesh.material.uniforms;
-    if (bound) {
-      assert.notEqual(history, null, "capture preceded presentation");
-      target ??= bound;
-      assert.equal(bound, target);
-      assert.equal(bound.width, u.size.value.x);
-      assert.equal(bound.height, u.size.value.y);
-      assert.equal(bound.depthBuffer, false);
-      assert(!mesh.material.fragmentShader.includes("previousImage"));
-      saved = true;
-      if (abortCapture) throw Error("aborted");
-    } else {
-      if (history !== null) throw Error("Repeated display pass");
-      if (u.valid.value) assert.equal(u.previousImage.value, target.texture);
-      history = u.valid.value;
-      if (history) {
-        const world = new Vector4(23, 1, -70, 1);
-        const old = world.clone().applyMatrix4(previous);
-        const actual = world
-          .clone()
-          .applyMatrix4(view.matrixWorldInverse)
-          .applyMatrix4(view.projectionMatrix)
-          .applyMatrix4(u.previousClip.value);
-        assert(
-          Math.abs(old.x - actual.x) +
-            Math.abs(old.y - actual.y) +
-            Math.abs(old.z - actual.z) +
-            Math.abs(old.w - actual.w) <
-            1e-8,
-        );
-      }
-    }
-  },
-};
-function frame(expected, w = 1600, fail = false) {
-  view.updateMatrixWorld();
-  const projection = view.projectionMatrix.clone(),
-    inverse = view.projectionMatrixInverse.clone();
-  function pipeline(r, s, v, idle, fx, width, height, t) {
-    assert.equal(width, Math.round(w * 0.75));
-    assert.equal(height, 750);
-    assert.equal(t, true);
-    if (fail === true) throw Error("aborted");
-    assert(projection.equals(v.projectionMatrix));
-    return { frame: {}, depths: {}, glow: {}, wide: {}, sourceScale: { value: { x: 1, y: 1 } },
-      rayScale: { value: new Vector2(1, 1) }, rayOrigin: { value: new Vector3(0, 0, -1) } };
-  }
-  history = null;
-  saved = false;
-  abortCapture = fail === "capture";
-  const run = () => render(pipeline, renderer, scene, view, w, 1000);
-  if (fail) assert.throws(run, /aborted/);
-  else {
-    run();
-    assert.equal(history, expected);
-    if (history) assert(saved);
-    previous = new Matrix4().multiplyMatrices(
-      projection,
-      view.matrixWorldInverse,
-    );
-  }
-  assert(view.projectionMatrix.equals(projection));
-  assert(view.projectionMatrixInverse.equals(inverse));
-  assert.equal(bound, null);
-}
-frame(false);
-view.position.x += 1;
-frame(true);
-view.rotation.y = 0.1;
-frame(true);
-frame(false, 1602);
-frame(false);
-view.position.x += 70;
-frame(false);
-view.rotation.y += 0.8;
-frame(false);
-daylight.value = !daylight.value;
-frame(false);
-frame(false);
-view.position.x += 1;
-frame(false);
-view.position.x += 1;
-frame(true);
-renderer.domElement.dispatchEvent(new Event("webglcontextrestored"));
-frame(false);
-render.reset();
-frame(false);
-frame(true, 1600, true);
-frame(false);
+import { invalidateAerial } from "../aerial-cache.js";
+import { ownMotion, litCompile, detailScale } from "../lit-shader.js";
 
-assert(saved);
-frame(false);
-assert(!saved);
-view.position.x += 1;
-frame(false, 1600, "capture");
-frame(false);
-view.position.x += 1;
-frame(true);
-frame(false, 1601);
-frame(false, 1602);
-frame(false, 1603);
+const scene = new Scene();
+function fixture() {
+  const canvas = Object.assign(new EventTarget(), { width: 2880, height: 1800 });
+  const view = new PerspectiveCamera(45, 1.6, 0.17, 90000);
+  view.setViewOffset(1440, 900, 25, -40, 1440, 900);
+  const render = temporalCity();
+  const log = { passes: [], shifts: [], drawings: [] };
+  let bound = null, breakAt;
+  const renderer = {
+    domElement: canvas,
+    setRenderTarget(target) { bound = target; },
+    render(mesh) {
+      const { uniforms: u } = mesh.material;
+      const pass = bound === null ? "present" : bound.textures.length > 1 ? "survey" : "collect";
+      if (pass === breakAt) throw Error("aborted");
+      if (pass === "collect") {
+        assert.equal(bound.width, canvas.width);
+        assert.notEqual(u.past.value, bound.texture, "read from the image it writes");
+        log.collected = { valid: u.valid.value, still: u.still.value, doubt: u.doubt.value, ripe: u.ripe.value, toPast: u.toPast.value.clone() };
+        log.written = bound.texture;
+      }
+      if (pass === "present" && log.written) assert.equal(u.past.value, log.written, "showed an old image");
+      log.passes.push(pass);
+    },
+  };
+  const { projectionMatrix: projection, projectionMatrixInverse: inverse } = view;
+  function pipeline(_, __, lens, idle, effects, w, h) {
+    const p = lens.projectionMatrix.elements, clean = log.projection.elements;
+    const shift = [(clean[8] - p[8]) * w / 2, (clean[9] - p[9]) * h / 2];
+    log.shifts.push(shift);
+    log.drawings.push([w, h]);
+    // Moving things take back exactly this shift and are marked.
+    assert(Math.abs(ownMotion.value.x - 2 * shift[0] / w) < 1e-9);
+    assert(Math.abs(ownMotion.value.y - 2 * shift[1] / h) < 1e-9);
+    assert.equal(ownMotion.value.z, 0);
+    if (breakAt === "pipeline") throw Error("aborted");
+    return { frame: {}, depths: {}, glow: {}, wide: {}, sourceScale: { value: { x: 1, y: 1 } } };
+  }
+  function draw(options = {}, stop) {
+    view.updateMatrixWorld();
+    log.projection = projection.clone();
+    const before = inverse.clone();
+    breakAt = stop;
+    log.passes = [];
+    log.collected = log.written = undefined;
+    const run = () => render(pipeline, renderer, scene, view, { width: 1766, height: 1104, held: 0, ...options });
+    if (stop) assert.throws(run, /aborted/); else run();
+    assert(projection.equals(log.projection));
+    assert(inverse.equals(before));
+    assert.deepEqual(ownMotion.value.toArray(), [0, 0, 1]);
+    assert.equal(bound, null);
+    return log.collected;
+  }
+  return { canvas, view, render, log, draw };
+}
+
+test("every drawing is shifted by less than half a pixel, evenly to all sides", () => {
+  const { draw, log } = fixture();
+  for (let i = 0; i < 32; i++) draw();
+  const unique = new Set(log.shifts.map(String));
+  assert.equal(unique.size, 32);
+  for (const axis of [0, 1]) {
+    assert(log.shifts.every((s) => Math.abs(s[axis]) <= 0.5));
+    assert(Math.abs(log.shifts.reduce((sum, s) => sum + s[axis], 0) / 32) < 0.03);
+  }
+});
+
+test("the collected image follows the camera and is dropped when it cannot", () => {
+  const { draw, view, canvas, render } = fixture();
+  assert.equal(draw().valid, false);
+  const old = new Matrix4().multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
+  view.position.x += 1;
+  view.rotation.y += 0.05;
+  const seen = draw();
+  assert.deepEqual([seen.valid, seen.still], [true, false]);
+  const world = new Vector4(23, 1, -70, 1);
+  const eye = world.clone().applyMatrix4(view.matrixWorldInverse).applyMatrix4(seen.toPast);
+  const expected = world.clone().applyMatrix4(old);
+  assert(eye.sub(expected).length() < 1e-6);
+  assert.deepEqual([draw().valid, draw().still], [true, true]);
+
+  view.position.x += 70;
+  assert.equal(draw().valid, false);
+  view.rotation.y += 0.8;
+  assert.equal(draw().valid, false);
+  assert.equal(draw().valid, true);
+  canvas.width += 2;
+  assert.equal(draw().valid, false);
+  assert.equal(draw().valid, true);
+  canvas.dispatchEvent(new Event("webglcontextrestored"));
+  assert.equal(draw().valid, false);
+  render.reset();
+  assert.equal(draw().valid, false);
+});
+
+test("an interrupted drawing leaves nothing behind", () => {
+  const { draw } = fixture();
+  for (const stop of ["pipeline", "survey", "collect", "present"]) {
+    draw();
+    assert.equal(draw().valid, true);
+    draw({}, stop);
+    assert.equal(draw().valid, false, stop);
+  }
+});
+
+test("a new light is taken over quickly", () => {
+  const { draw } = fixture();
+  draw();
+  assert.equal(draw().doubt, 1);
+  daylight.value = !daylight.value;
+  assert(draw().doubt < 0.5);
+  assert.equal(draw().doubt, 1);
+  daylight.value = !daylight.value;
+});
+
+test("a view at rest is the average of its drawings until the scenery changes", () => {
+  const { draw, view } = fixture();
+  draw();
+  const first = draw().ripe;
+  for (let i = 1; i < 12; i++) assert.equal(draw().ripe, first + i);
+  for (let i = 0; i < 90; i++) draw();
+  assert.equal(draw().ripe, 64);
+  // Otherwise a cached view would show half loaded scenery for many seconds.
+  invalidateAerial();
+  const changed = draw();
+  assert(changed.doubt < 0.5 && changed.ripe < first);
+  assert.equal(draw().doubt, 1);
+  assert(draw().ripe > first);
+  view.position.x += 1;
+  assert(draw().ripe < first);
+});
+
+test("cached scenery keeps its shift and is collected once, what moves over it is always new", () => {
+  const { draw, log } = fixture();
+  const cached = { idle: 1, maxAge: 1e6, held: 9 };
+  for (let i = 0; i < 60; i++) draw(cached);
+  assert.deepEqual(log.passes, ["survey", "present"]);
+  const [a, b] = log.shifts.slice(-2);
+  assert.deepEqual(a, b);
+  draw({ ...cached, maxAge: -1 });
+  assert.deepEqual(log.passes, ["survey", "collect", "present"]);
+  // New scenery is collected without pauses until the image is complete.
+  invalidateAerial();
+  for (let i = 0; i < 40; i++) {
+    draw(cached);
+    assert.deepEqual(log.passes, ["survey", "collect", "present"]);
+  }
+  for (let i = 0; i < 3; i++) draw(cached);
+  assert.deepEqual(log.passes, ["survey", "present"]);
+});
+
+test("moving things are marked where they are opaque, by blending where they are not", () => {
+  const shader = (material) => {
+    const s = { vertexShader: "void main(){gl_Position=vec4(1.);}", fragmentShader: "void main(){gl_FragColor=vec4(1.);}",
+      uniforms: {}, defines: material.defines };
+    litCompile.call(material, s);
+    return s;
+  };
+  const solid = shader(new ShaderMaterial({ defines: { MOVES: 1 } }));
+  assert.match(solid.vertexShader, /gl_Position\.xy-=ownMotion\.xy/);
+  assert.match(solid.fragmentShader, /gl_FragColor\.a\*=ownMotion\.z/);
+  assert.equal(solid.uniforms.ownMotion, ownMotion);
+  assert.notEqual(solid.uniforms.detailScale, detailScale);
+  assert.doesNotMatch(shader(new ShaderMaterial()).vertexShader, /ownMotion/);
+
+  const glass = new ShaderMaterial({ defines: { MOVES: 1 }, transparent: true });
+  const beam = new ShaderMaterial({ defines: { MOVES: 1 }, transparent: true, blending: AdditiveBlending });
+  const leaves = new ShaderMaterial({ alphaToCoverage: true });
+  const still = new ShaderMaterial({ transparent: true });
+  const all = [glass, beam, leaves, still], before = all.map((m) => ({ ...m }));
+  for (const material of all) assert.doesNotMatch(shader(material).fragmentShader, /ownMotion/);
+  // Lamp light on the road is added without any cover, and still has to be seen.
+  const lamp = new ShaderMaterial({ defines: { MOVES: 1 }, transparent: true, blending: CustomBlending,
+    blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
+  assert.match(shader(lamp).fragmentShader, /1\.-ownMotion\.z\)\*\.07/);
+  lamp.dispose();
+  markMoving(true);
+  assert(glass.blending === CustomBlending && beam.blending === CustomBlending && leaves.blending === CustomBlending);
+  assert.equal(still.blending, NormalBlending);
+  markMoving(false);
+  all.forEach((m, i) => {
+    for (const key of ["blending", "blendSrc", "blendDst", "blendSrcAlpha", "blendDstAlpha"]) assert.equal(m[key], before[i][key]);
+    m.dispose();
+  });
+});
+
+test("an umbrella is marked although it has a plain material", async () => {
+  const { umbrellas } = await import("../umbrellas.mjs");
+  const { material } = umbrellas(true, () => 0).mesh;
+  const shader = { vertexShader: "void main() {gl_Position=vec4(1.);}", fragmentShader: "void main() {gl_FragColor=vec4(1.);}",
+    uniforms: {}, defines: material.defines };
+  material.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /gl_Position\.xy-=ownMotion\.xy/);
+  assert.match(shader.fragmentShader, /gl_FragColor\.a\*=ownMotion\.z/);
+});
+
+test("the shadow and the light of whatever moves are marked as well", async () => {
+  const { ground } = await import("../car-paint.js");
+  assert.equal(ground.defines.MOVES, 1);
+  for (const file of ["../vehicles.js", "../crowd-paint.js"]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    for (const block of source.split("new T.ShaderMaterial({").slice(1))
+      assert.match(block.slice(0, 200), /MOVES: ?1|paintDefines|defines/, file + block.slice(0, 80));
+  }
+});

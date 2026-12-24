@@ -22,6 +22,12 @@ function fixture(compact = false) {
   const sizes = [],
     transforms = [],
     wakes = [];
+  const renderer = {
+    domElement: city,
+    setDrawingBufferSize(...args) {
+      sizes.push(args);
+    },
+  };
   const view = mountMapViewport({
     host,
     root,
@@ -34,18 +40,14 @@ function fixture(compact = false) {
         transforms.push(args);
       },
     },
-    renderer: {
-      domElement: city,
-      setDrawingBufferSize(...args) {
-        sizes.push(args);
-      },
-    },
+    renderer,
     wake() {
       wakes.push(true);
     },
   });
   return {
     view,
+    renderer,
     visual,
     host,
     queries,
@@ -107,16 +109,16 @@ test("density changes rearm across displays, quality changes only resize the cit
   assert.equal(wakes.length, 2);
   assert.deepEqual(sizes, [
     [300, 150, 1],
-    [300, 150, 1.6],
-    [300, 150, 0.75 * 1.6],
-    [300, 150, 0.75],
+    [300, 150, 2],
+    [300, 150, 0.83 * 1.6],
+    [300, 150, 0.83],
   ]);
   assert.equal(canvas.width, 300);
 });
 
 test("hidden views retain valid bounds and disposal releases all resize sources", () => {
   for (const compact of [true, false]) {
-    const { view, host, queries, visual, sizes } = fixture(compact);
+    const { view, renderer, host, queries, visual, sizes } = fixture(compact);
     visual.width = 0;
     host.dispatchEvent(new Event("resize"));
     assert.equal(view.width, 300);
@@ -125,8 +127,9 @@ test("hidden views retain valid bounds and disposal releases all resize sources"
     assert.deepEqual(sizes.at(-1), [
       2000,
       1000,
-      Math.sqrt((compact ? 1350000 : 1950000) / 2000000),
+      compact ? Math.sqrt(1350000 / 2000000) : 1,
     ]);
+    assert.equal(renderer.sceneShare, compact ? 1 : Math.sqrt(1950000 / 2000000));
     view.dispose();
     visual.width = 400;
     visual.dispatchEvent(new Event("resize"));
@@ -135,4 +138,25 @@ test("hidden views retain valid bounds and disposal releases all resize sources"
     assert.equal(queries.length, 1);
     assert.equal(sizes.length, 2);
   }
+});
+
+test("a desktop gives up the finer image first and pixels of the drawing next", () => {
+  const { view, renderer, host, visual, sizes } = fixture();
+  host.devicePixelRatio = 2;
+  Object.assign(visual, { width: 1440, height: 900 });
+  host.dispatchEvent(new Event("resize"));
+  const drawn = () => sizes.at(-1)[2] * renderer.sceneShare;
+  const full = Math.sqrt(1950000 / (1440 * 900));
+  assert.equal(sizes.at(-1)[2], 2);
+  assert(Math.abs(drawn() - full) < 1e-9);
+  view.setQuality(0.92);
+  assert(Math.abs(sizes.at(-1)[2] - full) < 1e-9);
+  assert.equal(renderer.sceneShare, 1);
+  view.setQuality(0.8);
+  assert(Math.abs(drawn() - 0.88 * full) < 1e-9);
+  // A large window stops at the memory limit.
+  view.setQuality(1);
+  Object.assign(visual, { width: 2560, height: 1440 });
+  host.dispatchEvent(new Event("resize"));
+  assert(Math.abs(sizes.at(-1)[2] ** 2 * 2560 * 1440 - 5200000) < 1);
 });
