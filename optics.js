@@ -127,7 +127,7 @@ void main(){
  vec2 at=sourceUV(st);
  vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
  float away=length(ray/(depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y));
- gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),texture2D(wide,st),airAt(st,away)),1.);
+ gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
