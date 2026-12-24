@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compose, follower, lensFor, orbitOf, travel } from "../simulation/film-path.js";
-import { freedom, sight } from "../simulation/film-clearance.js";
+import { barred, freedom, sight } from "../simulation/film-clearance.js";
 import { locate, measure, pointAt, stopsBetween } from "../simulation/film-route.js";
 import { createDirector } from "../simulation/film-director.js";
 import { createFilm } from "../application/film.js";
@@ -160,4 +160,11 @@ test("leaving a film hands its last view to the map once", () => {
   focus.show(film);
   focus.clear();
   assert.equal(ended, 2);
+});
+
+test("a post hides the subject only where the lens looks", () => {
+  const world = { posts: (x, z, range) => (range === 17 ? [1, -14, 0.09, 0.2, 12, 0.09] : []) }, eye = { x: 0, z: 0 };
+  assert.equal(barred(world, eye, [{ x: 0, z: -80 }]), false);
+  assert.equal(barred(world, eye, [{ x: 0, z: -80 }, { x: 4, z: -50 }]), true);
+  assert.equal(barred(world, eye, [{ x: 0, z: 60 }]), true);
 });

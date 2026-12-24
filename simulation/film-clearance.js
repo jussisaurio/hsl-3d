@@ -122,6 +122,22 @@ export function bars(world, eye, to) {
   return n;
 }
 
+// A post that stands before the subject itself, seen from a lens that follows
+// it past the given points.
+export function barred(world, eye, points) {
+  for (const range of [8, 17, 26]) {
+    const near = world.posts(eye.x, eye.z, range, true);
+    for (let i = 0; i < near.length; i += 3) {
+      if (near[i + 2] >= 0.15) continue;
+      for (const to of points) {
+        const x = to.x - eye.x, z = to.z - eye.z, along = near[i] * x + near[i + 1] * z;
+        if (along > 0 && Math.abs(near[i] * z - near[i + 1] * x) < 0.04 * along) return true;
+      }
+    }
+  }
+  return false;
+}
+
 // The roof of a shelter between a low lens and what it looks at.
 export function sheltered(world, eye, to, reach = 45) {
   const dx = to.x - eye.x, dz = to.z - eye.z, far = Math.hypot(dx, dz) || 1;

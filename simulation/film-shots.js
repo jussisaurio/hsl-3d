@@ -1,7 +1,7 @@
 import { fleetBodies } from "../domain/fleet.js";
 import { cover } from "../domain/paving-layers.js";
 import { clamp, compose, follower, lensFor, mix, smooth, travel } from "./film-path.js";
-import { bars, cluttered, crowded, freedom, parked, screened, sheltered, sight, thicket } from "./film-clearance.js";
+import { barred, bars, cluttered, crowded, freedom, parked, screened, sheltered, sight, thicket } from "./film-clearance.js";
 import { expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
 
 // Shots of a vehicle that runs right now. Each kind first proposes itself
@@ -88,7 +88,8 @@ export const long = {
         // On the pavement no van drives up to the lens.
         const lane = v.mode === "tram" && world.underfoot(eye.x, eye.z) !== cover.slabs ? 70 : 0;
         const score = far - lane - 45 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
-        if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60)) && ![35, 60, 95].some((d) => screened(eye, pointAt(line, m, end - d)))) best = { score, eye, end, far, side };
+        if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60)) && ![35, 60, 95].some((d) => screened(eye, pointAt(line, m, end - d))) &&
+          !barred(world, eye, [45, 60, 80, 105, far].map((d) => pointAt(line, m, end - d)))) best = { score, eye, end, far, side };
       }
     }
     if (!best) return;
