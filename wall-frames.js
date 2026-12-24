@@ -27,7 +27,7 @@ function footing(v) {
 
 function triangles({ vertices: v, indices }) {
   const count = indices.length / 3, ground = footing(v), lean = new Uint8Array(count);
-  const normal = new Float32Array(count * 3), area = new Float32Array(count), sliver = new Uint8Array(count);
+  const normal = new Float32Array(count * 3), area = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
     const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
@@ -37,30 +37,26 @@ function triangles({ vertices: v, indices }) {
     area[i] = l / 2;
     if (l > 1e-7) normal.set([x / l, y / l, z / l], i * 3);
     else normal[i * 3 + 1] = 1;
-    // A tall, thin triangle that leans fills a crack between two fronts. Its
-    // own lean says nothing. It follows the wall it touches.
-    const rise = Math.max(v[a + 1], v[b + 1], v[c + 1]) - Math.min(v[a + 1], v[b + 1], v[c + 1]);
+    // A tall, thin triangle that leans fills a crack between two fronts, and
+    // no roof this steep comes down to the pavement: the survey closed a
+    // corner with it. Their own lean says nothing. They follow the wall they
+    // touch, or stand as a plain piece of wall.
+    const foot = Math.min(v[a + 1], v[b + 1], v[c + 1]), rise = Math.max(v[a + 1], v[b + 1], v[c + 1]) - foot;
     const longest = Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), Math.hypot(ux - wx, uy - wy, uz - wz));
     const tilt = Math.abs(y) / l, level = Math.hypot(x, z);
-    if (tilt >= 0.15 && tilt < 0.5 && rise > 5 && l < 3 * longest) {
-      sliver[i] = 1;
-      normal.set([x / level, 0, z / level], i * 3);
-    } else if (tilt >= 0.15 && tilt < 0.5 && rise > 5 &&
-      Math.min(v[a + 1], v[b + 1], v[c + 1]) < ground(v[a], v[a + 2]) + 3) {
-      // No roof is this steep and comes down to the pavement. The survey
-      // closed a corner with it, so it is a plain piece of the wall.
+    if (rise > 5 && tilt >= 0.15 && (tilt < 0.5 && l < 3 * longest || tilt < 0.6 && foot < ground(v[a], v[a + 2]) + 3)) {
       lean[i] = 1;
       normal.set([x / level, 0, z / level], i * 3);
     }
   }
-  return { count, normal, area, sliver, lean };
+  return { count, normal, area, lean };
 }
 
 // Flood fill across shared edges, always comparing with the first normal,
 // so a curved front becomes facets instead of one distorted plane.
 export function segmentWalls(mesh) {
   const { vertices: v, indices } = mesh;
-  const { count, normal, area, sliver, lean } = triangles(mesh);
+  const { count, normal, area, lean } = triangles(mesh);
   const points = new Map(), point = new Int32Array(indices.length);
   for (let i = 0; i < indices.length; i++) {
     const o = indices[i] * 5;
@@ -79,7 +75,7 @@ export function segmentWalls(mesh) {
     if (list) list.push(i); else edges.set(key, [i]);
   }
   const owner = new Int32Array(count).fill(-1), walls = [];
-  const order = Array.from({ length: count }, (_, i) => i).filter((i) => upright(i) && !sliver[i]).sort((a, b) => lean[a] - lean[b] || area[b] - area[a]);
+  const order = Array.from({ length: count }, (_, i) => i).filter(upright).sort((a, b) => lean[a] - lean[b] || area[b] - area[a]);
   for (const first of order) {
     if (owner[first] >= 0) continue;
     const id = walls.length, members = [first];
