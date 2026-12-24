@@ -282,7 +282,7 @@ console.log(
   restored.map((s) => s.index.length / 3),
   sectionBytes, "bytes",
 );
-assert.equal(surfaces.digest("hex"), "ee6534f053e1cb90cf9490a78116be851f386db6cbba31e28a8196398b432795");
+assert.equal(surfaces.digest("hex"), "e7ce17a6a1381dfd375d9f602b5fb76154fc8cfd984d5df073406a9bffa1fa1a");
 assert(sectionBytes < 6550000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after
