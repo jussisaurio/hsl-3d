@@ -7,6 +7,8 @@ const { setFixedLight, setSkyTime } = await import("../lighting.js");
 const { invalidateCity, updateCityLight } = await import("../city-light.js");
 const { lightField, lightFieldGLSL, fieldLevels } = await import("../light-field.js");
 
+// The height map is drawn in sixteen plots.
+const houses = 16;
 let target = null, clock = 0;
 const drawn = [], scene = new Scene();
 performance.now = () => clock;
@@ -41,7 +43,7 @@ test("the field appears only once every level is solved, a slice a frame", async
   for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); }
   drawn.length = 0;
   assert.equal(lightField.cityFrame.value.w, 0);
-  assert.equal(steps(0, 0), fieldLevels + 2);
+  assert.equal(steps(0, 0), houses + fieldLevels + 1);
   assert.equal(lightField.cityFrame.value.w, 1);
   assert(lightField.cityGlow.value && lightField.cityShade.value);
   assert.equal(drawn[0].object, scene, "the city is drawn from above first");
@@ -57,13 +59,13 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   assert(!drawn.some(({ object }) => object === scene));
   invalidateCity();
   assert.equal(steps(0, 0, true), 0, "a zoom is not interrupted");
-  assert.equal(steps(0, 0), fieldLevels + 2);
+  assert.equal(steps(0, 0), houses + fieldLevels + 1);
 });
 
 test("the field follows the view in steps", () => {
   assert.equal(steps(90, 0), 0);
   const { x } = lightField.cityFrame.value;
-  assert.equal(steps(300, 0), fieldLevels + 2);
+  assert.equal(steps(300, 0), houses + fieldLevels + 1);
   assert.equal(lightField.cityFrame.value.x - x, 256);
 });
 

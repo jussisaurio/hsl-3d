@@ -118,7 +118,7 @@ void main(){
 const erode = open("min"), dilate = open("max");
 const camera = new T.Camera();
 
-let made, linked, dirty = true, since = 0, stage = 0, frame, solved = -1, centerX, centerZ;
+let made, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 export function invalidateCity() {
   dirty = true;
   since = performance.now();
@@ -135,8 +135,11 @@ function create(renderer) {
     .then(() => { linked = true; });
 }
 
-function drawCity(renderer, scene) {
-  const x = centerX, z = centerZ, base = Math.floor(heightAt(x, z) / 5) * 5 - 5;
+// A few houses at a time. Most have never been drawn before, and the first
+// draw is what uploads their geometry.
+const plots = 4;
+function survey(x, z) {
+  const base = Math.floor(heightAt(x, z) / 5) * 5 - 5;
   frame = { x: x - fieldSize / 2, z: z - fieldSize / 2, base: Math.max(-4, Math.min(base, 0)) };
   for (let j = 0, i = 0; j < grid; j++)
     for (let k = 0; k < grid; k++, i++)
@@ -145,13 +148,30 @@ function drawCity(renderer, scene) {
   above.position.set(x, 400, z);
   above.lookAt(x, 0, z);
   above.updateMatrixWorld();
+}
+function drawCity(renderer, scene, plot) {
+  const u0 = plot % plots, v0 = Math.floor(plot / plots), side = fieldSize / plots, texels = fieldTexels / plots;
+  above.left = -fieldSize / 2 + u0 * side;
+  above.right = above.left + side;
+  above.bottom = fieldSize / 2 - (plots - v0) * side;
+  above.top = above.bottom + side;
+  above.updateProjectionMatrix();
   const { overrideMaterial, background } = scene, color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
   scene.overrideMaterial = heights;
   scene.background = null;
   renderer.setClearColor(0x000000, 1);
+  made.city.viewport.set(u0 * texels, v0 * texels, texels, texels);
+  made.city.scissor.copy(made.city.viewport);
+  made.city.scissorTest = true;
   renderer.setRenderTarget(made.city);
-  renderer.render(scene, above);
-  renderer.setClearColor(color, alpha);
+  try {
+    renderer.render(scene, above);
+  } finally {
+    renderer.setClearColor(color, alpha);
+    Object.assign(scene, { overrideMaterial, background });
+  }
+}
+function openCity(renderer) {
   for (const [screen, from, to] of [[erode, made.city, made.shades[0]], [dilate, made.shades[0], made.houses]]) {
     const shown = u.shade.value;
     u.shade.value = from.texture;
@@ -159,7 +179,6 @@ function drawCity(renderer, scene) {
     renderer.render(screen, camera);
     u.shade.value = shown;
   }
-  Object.assign(scene, { overrideMaterial, background });
 }
 
 function sweepShade(renderer) {
@@ -198,7 +217,11 @@ export function updateCityLight(renderer, scene, x, z, range, busy) {
     } else if (solved !== skyEpoch()) stage = 2;
     else return;
   }
-  if (stage === 1) { drawCity(renderer, scene); stage = 2; }
+  if (stage === 1) {
+    if (!plot) survey(centerX, centerZ);
+    drawCity(renderer, scene, plot);
+    if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = 2; }
+  }
   else if (stage === 2) {
     solved = skyEpoch();
     u.city.value = made.houses.texture;

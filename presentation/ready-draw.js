@@ -17,7 +17,13 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
   let programs, material, vital, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = false;
 
   function guard(program) {
-    const uniforms = program.getUniforms;
+    const uniforms = program.getUniforms, { destroy } = program;
+    // Three polls the programs it compiles even after they are gone. Asking
+    // the browser about a deleted one is an error.
+    program.destroy = function () {
+      program.isReady = () => true;
+      destroy?.call(program);
+    };
     program.getUniforms = function () {
       // A change of light swaps the programs of objects in view. Wait for
       // those, or the street would vanish for a moment.
