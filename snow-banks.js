@@ -62,7 +62,7 @@ export function* kerbRows(position, index, lane) {
   };
   const at = (v) => [position.getX(v), position.getZ(v), position.getY(v)];
   for (let i = 0; i < index.count; i += 3) {
-    if (i % 3000 === 0) yield;
+    if (i % 600 === 0) yield;
     const v = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
     const code = lane.getZ(v[0]), kind = stripType(code), half = stripWidth(code);
     if (driven.has(kind)) cover(v, kind);
@@ -112,7 +112,7 @@ export function* kerbRows(position, index, lane) {
     const rows = resample(points);
     // The map has kerbs of a metre around steps and gratings.
     if (rows.length * spacing < 7) continue;
-    const free = rows.map(([x, z, , nx, nz]) => {
+    const isFree = ([x, z, , nx, nz]) => {
       const on = (d, which) => inside(x + nx * d, z + nz * d, which);
       if (on(0.55) || on(1.4) || on(2.2)) return false;
       for (const d of [0, 0.9, 1.7, -0.9, -1.7]) if (on(d, crossing)) return false;
@@ -120,7 +120,12 @@ export function* kerbRows(position, index, lane) {
       if (kind !== strip.kerb) return true;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (taken.has(spot(x + i, z + j))) return false;
       return true;
-    });
+    };
+    const free = [];
+    for (const row of rows) {
+      free.push(isFree(row));
+      if (++worked % 40 === 0) yield;
+    }
     if (kind !== strip.kerb) rows.forEach(([x, z], i) => { if (free[i]) taken.add(spot(x, z)); });
     // Metres to the closest gap, so that a bank runs out before it.
     const gap = free.map((ok, i) => ok ? (closed ? Infinity : Math.min(i, rows.length - 1 - i) * spacing) : 0);
@@ -133,10 +138,16 @@ export function* kerbRows(position, index, lane) {
       if (row[5] && !run) runs.push(run = i ? [rows[i - 1]] : []);
       run?.push(row);
       if (!row[5]) run = null;
+      if (i % 200 === 199) yield;
     }
-    if ((worked += rows.length) > 150) { worked = 0; yield; }
   }
-  return runs.filter((run) => run.length > 3).map((run) => Float32Array.from(run.flat()));
+  const packed = [];
+  for (const run of runs) {
+    if (run.length < 4) continue;
+    packed.push(Float32Array.from(run.flat()));
+    if (packed.length % 20 === 0) yield;
+  }
+  return packed;
 }
 
 // Kerb pieces that share an end, as lines. The terrain cuts a kerb into many.
@@ -145,10 +156,13 @@ function* join(segments) {
   const key = ([x, z]) => Math.round(x * 25) * 131072 + Math.round(z * 25);
   for (const [i, s] of segments.entries()) {
     if (!from.has(key(s.a))) from.set(key(s.a), s);
-    if (i % 4000 === 0) yield;
+    if (i % 1000 === 0) yield;
   }
-  yield;
-  for (const s of from.values()) if (key(s.a) !== key(s.b)) into.add(key(s.b));
+  let seen = 0;
+  for (const s of from.values()) {
+    if (key(s.a) !== key(s.b)) into.add(key(s.b));
+    if (++seen % 1000 === 0) yield;
+  }
   const used = new Set();
   const walk = (s) => {
     const { kind, a } = s, points = [a];
@@ -159,10 +173,14 @@ function* join(segments) {
     }
     if (points.length > 1) chains.push({ points, kind, closed: used.has(s) && key(points[0]) === key(points.at(-1)) });
   };
-  yield;
-  for (const [k, s] of from) if (!into.has(k)) walk(s);
-  yield;
-  for (const s of from.values()) if (!used.has(s)) walk(s);
+  for (const [k, s] of from) {
+    if (!into.has(k)) walk(s);
+    if (++seen % 1000 === 0) yield;
+  }
+  for (const s of from.values()) {
+    if (!used.has(s)) walk(s);
+    if (++seen % 1000 === 0) yield;
+  }
   return chains;
 }
 // Even steps along a line, with the direction to its left.
