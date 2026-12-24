@@ -1,7 +1,8 @@
 # Quality changes that do not throw the city away
-status: ready
+status: active
 priority: medium
 area: performance
+branch: r6/engine
 
 Crossing quality 0.8 moves the eviction limit from 4,600 to 3,400 m, and `detail()` (`world.js:1010-1014`) then drops up to 20 tiles in one call. They load again later. Below 0.8 the moving picture is also shaded at full instead of three quarters per axis, which costs a slow card 45 % more pixels.
 

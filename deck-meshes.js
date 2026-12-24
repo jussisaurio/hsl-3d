@@ -3,10 +3,11 @@
 import { Masonry } from "./shore-meshes.js";
 
 // Finishes of the harbour material. Those from 200 lie outside the street light.
-const paint = { asphalt: 199, coping: 1, planks: 2, granite: 249, concrete: 250, timber: 251, steel: 245, white: 248 };
+const paint = { ballast: 198, asphalt: 199, coping: 1, planks: 2, granite: 249, concrete: 250, timber: 251, steel: 245, white: 248 };
+const bed = (deck) => deck.land === "rail" ? paint.ballast : paint.asphalt;
 const girders = { concrete: paint.concrete, steel: paint.steel, timber: paint.timber, granite: paint.granite };
 // The strips lie 18 mm over the surface. The deck keeps clear of them.
-const sunk = 0.06, bed = -1.5, run = 24, slope = 6;
+const sunk = 0.06, seabed = -1.5, run = 24, slope = 6;
 
 const mix = (a, b, f) => a + (b - a) * f;
 
@@ -65,10 +66,12 @@ function section(n, deck) {
   ];
 }
 
-function span(out, a, b, deck, from = 0, to = 12) {
+function span(out, a, b, deck, open = []) {
   const girder = girders[deck.finish], p = section(a, deck), q = section(b, deck);
-  const top = deck.finish === "timber" ? paint.planks : paint.asphalt;
-  for (let i = from; i < to; i++) {
+  const top = deck.finish === "timber" ? paint.planks : bed(deck);
+  for (let i = 0; i < 12; i++) {
+    // Where another deck joins there is no kerb.
+    if (open.includes("lo") && i < 3 || open.includes("hi") && i > 7 && i < 11) continue;
     const j = (i + 1) % 12, edge = i < 3 || i > 7 && i < 11;
     const kind = i === 11 ? top : edge ? (deck.finish === "timber" ? girder : paint.coping) : girder;
     // Joints every few metres, as in formwork and girders.
@@ -77,8 +80,9 @@ function span(out, a, b, deck, from = 0, to = 12) {
   }
 }
 
-function railing(out, posts, a, b) {
+function railing(out, posts, a, b, open) {
   for (const side of ["lo", "hi"]) {
+    if (open.includes(side)) continue;
     const s = side === "lo" ? 0.17 : -0.17;
     const bar = (to, y, tall) => to.quad(spot(a, a[side] + s, a.h + y), spot(b, b[side] + s, b.h + y),
       spot(b, b[side] + s, b.h + y + tall), spot(a, a[side] + s, a.h + y + tall), paint.steel);
@@ -96,15 +100,15 @@ function railing(out, posts, a, b) {
 }
 
 // The street climbs to the bridge on an earth bank with paved sides.
-function ramp(out, a, b, ground) {
-  out.quad(spot(a, a.lo, a.h - sunk), spot(b, b.lo, b.h - sunk), spot(b, b.hi, b.h - sunk), spot(a, a.hi, a.h - sunk), paint.asphalt);
+function ramp(out, a, b, ground, deck) {
+  out.quad(spot(a, a.lo, a.h - sunk), spot(b, b.lo, b.h - sunk), spot(b, b.hi, b.h - sunk), spot(a, a.hi, a.h - sunk), bed(deck));
   for (const [side, way] of [["lo", -1], ["hi", 1]]) {
     const foot = (n) => {
       const p = spot(n, n[side] + way * slope, 0);
       p[1] = Math.min(n.h, ground(p[0], p[2])) - 0.12;
       return p;
     };
-    out.quad(foot(a), foot(b), spot(b, b[side], b.h - sunk), spot(a, a[side], a.h - sunk), paint.granite,
+    out.quad(foot(a), foot(b), spot(b, b[side], b.h - sunk), spot(a, a[side], a.h - sunk), deck.land ? bed(deck) : paint.granite,
       a.t, b.t, slope);
   }
 }
@@ -123,11 +127,20 @@ function pier(out, n, deck, ground) {
   const wide = n.hi - n.lo, middle = (n.lo + n.hi) / 2, top = n.h - deck.depth + 0.05;
   const base = (side) => {
     const p = spot(n, side, 0), y = ground(p[0], p[2]);
-    return y > 0.3 ? y - 0.5 : bed;
+    return y > 0.3 ? y - 0.5 : seabed;
   };
   const kind = deck.finish === "timber" ? paint.timber : paint.concrete;
   if (deck.finish === "timber") {
-    for (const s of [n.lo + 0.7, n.hi - 0.7]) leg(out, n, s, [0, bed, 0.17, 0.17], [0, top, 0.17, 0.17], kind);
+    for (const s of [n.lo + 0.7, n.hi - 0.7]) leg(out, n, s, [0, seabed, 0.17, 0.17], [0, top, 0.17, 0.17], kind);
+    return;
+  }
+  if (deck.land && wide > 8) {
+    // The ground slopes under these, so each column has a foot of its own.
+    const count = Math.max(2, Math.round(wide / 7));
+    for (let i = 0; i < count; i++) {
+      const s = n.lo + (wide * (i + 0.5)) / count;
+      if (top - base(s) > 1.5) leg(out, n, s, [0, base(s), 0.45, 0.45], [0, top, 0.45, 0.45], kind);
+    }
     return;
   }
   if (wide > 13 && deck.structure !== "cable-stayed") {
@@ -150,7 +163,7 @@ const line = (table, t) => {
 // its legs along it, so tracks and paths pass on either side.
 function pylon(out, stays, { at, length }, { at: foot, deck, join, top, cables, anchors, median }, reach = 260) {
   const n = at(foot + 1.7), side = 1.7, half = 3.25;
-  leg(out, n, side, [0, bed, 7, 4.2], [0, 2.2, 7, 4.2], paint.concrete);
+  leg(out, n, side, [0, seabed, 7, 4.2], [0, 2.2, 7, 4.2], paint.concrete);
   for (const way of [-1, 1]) {
     leg(out, n, side, [way * 2.6, 2, 2.5, half], [way * 10.2, deck, 1.7, half], paint.white);
     leg(out, n, side, [way * 10.2, deck, 1.7, half], [way * 1.1, join, 1.1, half], paint.white);
@@ -172,7 +185,7 @@ function pylon(out, stays, { at, length }, { at: foot, deck, join, top, cables, 
 function masts(out, wires, { at }, { at: foot, top, planes, lean, toward, stays }) {
   const n = at(foot);
   for (const side of [-planes, planes]) {
-    leg(out, n, side, [toward * 1, bed, 1.5, 0.9], [toward * 1, n.h, 1.4, 0.8], paint.concrete);
+    leg(out, n, side, [toward * 1, seabed, 1.5, 0.9], [toward * 1, n.h, 1.4, 0.8], paint.concrete);
     leg(out, n, side, [toward * 1, n.h, 1.4, 0.8], [toward * lean, top, 1.1, 0.6], paint.white);
     stays.heights.forEach((y, i) => {
       const from = spot(along(n, toward * mix(1, lean, (y - n.h) / (top - n.h))), side, y);
@@ -216,15 +229,15 @@ function vaults(out, { at }, { count, from, to }, clearance) {
     out.quad(spot(p, p.lo + 0.12, low0), spot(q, q.lo + 0.12, low1), spot(q, q.hi - 0.12, low1), spot(p, p.hi - 0.12, low0), k, a, b, p.hi - p.lo);
   };
   let t = from + 1.5;
-  place(from, t, bed, bed);
+  place(from, t, seabed, seabed);
   for (let i = 0; i < count; i++) {
     const low = (f) => spring + (clearance - spring) * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
     for (let j = 0; j < steps; j++) place(t + (wide * j) / steps, t + (wide * (j + 1)) / steps, low(j / steps), low((j + 1) / steps));
     const ends = [t, t + wide].map(at);
-    for (const n of ends) out.quad(spot(n, n.lo + 0.12, bed), spot(n, n.hi - 0.12, bed), spot(n, n.hi - 0.12, spring), spot(n, n.lo + 0.12, spring), paint.granite, 0, n.hi - n.lo, spring, bed);
+    for (const n of ends) out.quad(spot(n, n.lo + 0.12, seabed), spot(n, n.hi - 0.12, seabed), spot(n, n.hi - 0.12, spring), spot(n, n.lo + 0.12, spring), paint.granite, 0, n.hi - n.lo, spring, seabed);
     t += wide;
     const next = i < count - 1 ? t + footing : to;
-    place(t, next, bed, bed);
+    place(t, next, seabed, seabed);
     t = next;
   }
 }
@@ -239,10 +252,11 @@ export function deckMeshes(list, ground) {
       const body = batch(), rails = batch(), posts = batch(), end = Math.min(nodes.length - 1, from + run);
       for (let i = from + 1; i <= end; i++) {
         const a = nodes[i - 1], b = nodes[i];
-        if (i <= first || i > last) ramp(body, a, b, safe);
+        if (i <= first || i > last) ramp(body, a, b, safe, deck);
         else {
-          span(body, a, b, stone ? { ...deck, depth: 0.8 } : deck);
-          railing(rails, posts, a, b);
+          const open = ["lo", "hi"].filter((_, side) => deck.open?.includes(2 * (i - 1) + side));
+          span(body, a, b, stone ? { ...deck, depth: 0.8 } : deck, open);
+          railing(rails, posts, a, b, open);
         }
       }
       for (const i of [first, last]) if (!deck.joined?.includes(i === first ? 0 : 1) && i >= from && (i < end || i === nodes.length - 1)) abutment(body, nodes[i], deck, safe);

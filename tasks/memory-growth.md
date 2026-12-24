@@ -1,7 +1,8 @@
 # Does memory grow without end?
-status: ready
+status: active
 priority: medium
 area: performance
+branch: r6/engine
 
 In the audit tour (12 places, 3 laps) the JavaScript heap was about 3 MB higher on the third lap than on the second at 11 of 12 stops, and there were 8 to 25 more graphics buffers. Texture memory stayed level. Either caches were still filling or something leaks slowly.
 

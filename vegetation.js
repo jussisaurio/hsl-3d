@@ -6,6 +6,7 @@ import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
+import { crownShade } from "./crown-shade.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -610,6 +611,7 @@ const rootShade = new T.ShaderMaterial({
     }
     // One comparison will do under so soft a shadow.
     sunCoarse=true;
+    sunTrees=0.;
     shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(delta.x,.4,delta.y),vec3(0.,1.,0.),1.)*min(1.,sunLight.r)*sunThrown());
    }
  }
@@ -785,7 +787,7 @@ export function vegetation(
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);
   const canopyView = groveView(far, lod.position, near, partial);
-  lod.add(canopyView.partial);
+  lod.add(canopyView.partial, crownShade(far));
   let primary;
   const close=closeGrove(planted, far, x, z);
   near.onBeforeRender = (renderer) => {

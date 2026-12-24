@@ -5,9 +5,10 @@ import { heightAt, loadCentre, centreSnapshot } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 
 const surface = new T.ShaderMaterial({
-  uniforms: { daylight, waveTime, ...sunUniforms },
+  uniforms: { daylight, waveTime, ...sunUniforms, ...lampUniforms },
   side: T.DoubleSide,
   vertexShader: `
     attribute float finish;
@@ -27,6 +28,7 @@ const surface = new T.ShaderMaterial({
     uniform bool daylight;
     ${atmosphereGLSL}
     ${sunlightGLSL}
+    ${lampGLSL}
     flat varying float code;
     varying vec3 p;
     varying vec2 grain;
@@ -64,7 +66,9 @@ const surface = new T.ShaderMaterial({
       }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
-        wild?vec3(.125,.165,.235)*(.8+.35*n.y):vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
+        vec3(.165,.21,.285)*(.8+.35*n.y);
+      // The lamps that light the ground beside a quay light its stone.
+      if(!daylight&&!wild)light+=1.3*localLamp(p,n.y<0.?-n:n,normalize(cameraPosition-p),.1);
       vec3 c=vec3(.23,.245,.253);
       float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
       float wear=sin(p.x*.61+p.z*.37)*sin(p.x*.23-p.z*.71+1.3);
@@ -93,9 +97,9 @@ const surface = new T.ShaderMaterial({
         c=kind<240.5?vec3(.68,.09,.06):kind<241.5?vec3(.05,.36,.18):kind<242.5?vec3(.86,.64,.07):kind<243.5?vec3(.07,.075,.08):
           kind<245.5?vec3(.47,.50,.49):kind<246.5?vec3(.7,.1,.07):kind<247.5?vec3(.36,.25,.19):vec3(.74,.73,.68);
         c*=1.+.10*wear+.10*grit;
-      }else if(kind>198.5){
-        // The bare asphalt of a bridge beside its lanes.
-        c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
+      }else if(kind>197.5){
+        // The bare asphalt of a bridge beside its lanes, or the ballast beside its rails.
+        c=(kind<198.5?vec3(.198,.188,.182):vec3(.206,.214,.222))*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;

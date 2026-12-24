@@ -1213,8 +1213,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (cull && horizontal2 > 85 * 85 &&
           outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) return;
       const yaw = (-v.angle * Math.PI) / 180;
-      // Trains and ferries keep to levels of their own.
-      const surface = profile.family === "coach" ? roadAlong(Math.sin(yaw), Math.cos(yaw)) : heightAt;
+      // Ferries keep to a level of their own.
+      const surface = profile.family === "coach" || rail ? roadAlong(Math.sin(yaw), Math.cos(yaw)) : heightAt;
       const base = surface(v.x, v.z);
       const d = Math.sqrt(horizontal2 + ((eye?.y ?? base + dist) - base - 2) ** 2);
       if (cull && d > 85) {
@@ -1243,7 +1243,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (rail) {
-        railGrades(trainLayout.rail, v, heightAt, level, Math.sin(yaw), Math.cos(yaw), grades);
+        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades);
       } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
       } else if (d < 1050) {

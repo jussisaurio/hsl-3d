@@ -34,7 +34,7 @@ import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
-import { addDecks, deckHeight } from "./deck-height.js";
+import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
 import { stationTracks } from "./station.js";
 
@@ -124,8 +124,10 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
   const water = [];
   paths("water", (p) => {
     // Let the sea run under the quays and piers modelled in 3D. A drawn
-    // coastline showed as a pale outline around each of them.
-    stroke(p, day ? 3.2 : 1.15, day ? "#475da3" : "#1c2835");
+    // coastline showed as a pale outline around each of them. The stone of
+    // a quay reaches 1.7 m inland and a pixel is 1.6 m, so a wider sea would
+    // come out behind the quay.
+    stroke(p, 1.15, day ? "#475da3" : "#1c2835");
     fill(p, day ? "#479fa3" : "#081e38");
     water.push(p);
   });
@@ -356,7 +358,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.normals.buffer,
         ]
       : [];
-    const { cover, picture, ground: plan } = paintCover(layers);
+    const { cover, picture, ground: plan } = paintCover(layers, props?.soil);
     const {
       road: raw,
       occupied,
@@ -371,7 +373,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       grid,
       catenaryData(raw, grid, geometry.heights, curb,
         // Masts stand inside the parapet.
-        (x, z) => deckAt(x, z, localHeight(grid, x, z), undefined, undefined, -0.35)),
+        (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz, -0.35)),
+      (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz),
     );
     if (geometry.horizon) {
       geometry.horizon = streetGlow(geometry.horizon, geometry.heights, curb);
@@ -380,7 +383,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
     const marked = markedStrips(raw, key, points);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid,
-      (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz, 3));
+      (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
     const irradiance = crownLight(grove);

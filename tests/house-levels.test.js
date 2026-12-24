@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { houseLevels, spansOn } from "../bake-levels.js";
 import { extrude, floorLevel } from "../buildings.js";
+import { buildingFootprints } from "../building-footprints.js";
+import { tileKeys, tileLayers } from "../building-survey.js";
 import { readTopic } from "../tile-props.js";
 import { sampleTile } from "../surface.js";
 
@@ -27,4 +29,12 @@ test("the stored floor lifts the whole house and keeps its height", () => {
   const plain = top({ x: 0, z: 0 });
   assert.equal(top({ x: 0, z: 0, levels: { 0: 5.5 } }), plain + 2.5);
   assert.equal(top({ x: 0, z: 0, levels: { 7: 5.5 } }), plain);
+});
+
+test("the pieces of a house on the edge are equally high", async () => {
+  // If this fails: node fit-ridges.js <triangles.bin>, then npm run bake:kinds
+  const tops = readTopic("heights"), { joined } = await houseLevels(), real = new Map();
+  for (const key of tileKeys()) for (const { id, height } of buildingFootprints(tileLayers(key).building, { heights: tops[key] })) real.set(key + "/" + id, height);
+  const uneven = joined.filter((parts) => new Set(parts.map(({ key, id }) => real.get(key + "/" + id))).size > 1);
+  assert.deepEqual(uneven.map((parts) => parts.map(({ key, id }) => key + "/" + id)), []);
 });

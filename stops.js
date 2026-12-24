@@ -318,7 +318,8 @@ function furniture(row, slot, near) {
 }
 
 function place(parts, { x: ox, z: oz }, slot, a, c, s, near) {
-  const ground = surfaceAt(ox, oz) + stopLift(ox, oz);
+  // The angle is that of the street, which can pass under a bridge.
+  const ground = surfaceAt(ox, oz, c, s) + stopLift(ox, oz);
   // Prints follow the place, so a returning visitor meets the same poster.
   const print = Math.abs(Math.round(ox * 7 + oz * 13)) % 15;
   for (const { batch, x, y, z, w, h, d, hex, kind, turn, fine } of parts) {
@@ -414,7 +415,7 @@ export function updateStops(x, z, dist, warm=false) {
     if (!shelter) continue;
     const { x: sx, z: sz } = shelter;
     const c = Math.cos(angle), s = Math.sin(angle);
-    const ground = surfaceAt(sx, sz) + stopLift(sx, sz);
+    const ground = surfaceAt(sx, sz, c, s) + stopLift(sx, sz);
     for (const dir of [-1, 1])
       for (const pane of glass.panes) if (!pane.poster)
         mirrors.push(facade(

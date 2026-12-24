@@ -37,6 +37,9 @@ export const strip = Object.freeze({
   tactile: 12, // lowered kerb and warning studs, transverse from the road axis
   kerb: 13, // granite kerb of a mapped pavement or square, transverse from its line
 });
+// Metres from one seam in the asphalt to the next and from one dash of a lane
+// line to the next. A seam always lies in a gap between two dashes.
+export const lap = 30, dashes = 7.5;
 // Streets of this half width have a kerb and pavement on both sides.
 export const kerbed = (half) => half >= 3.5 && half <= 6;
 export const tracks = Object.freeze({
@@ -48,6 +51,8 @@ export const tracks = Object.freeze({
 // An integer with 8 type bits and 16 millimetre bits is exact in Float32.
 // Terrain cutting copies this word unchanged through every split.
 export const vertexStride = 6;
+// The height of a strip whose way the map marks as a bridge, before it is draped.
+export const bridgeMark = 1;
 export const stripStride = 6 * vertexStride;
 export const typeUnit = 65536;
 export const metresToMm = 1000;

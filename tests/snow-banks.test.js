@@ -1,37 +1,76 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BufferAttribute } from "three";
-import { bankHeight, kerbs } from "../snow-banks.js";
+import { bankHeight, kerbRows, section } from "../snow-banks.js";
 import { strip, stripCode } from "../domain/street-strips.js";
 import { precipitation } from "../precipitation.mjs";
 import { sample } from "../weather-state.mjs";
 
-// A straight road along x with a zebra on part of it.
-function street(half) {
+// Streets along x: quads from x0 to x1, z0 to z1 around an axis.
+function banks(...quads) {
   const position = [], lane = [], index = [];
-  const quad = (x0, x1, kind) => {
+  for (const [kind, half, x0, x1, axis = 0, low = -half, high = half] of quads) {
     const n = position.length / 3, code = stripCode(kind, half);
-    for (const [x, z] of [[x0, -half], [x0, half], [x1, half], [x1, -half]]) {
-      position.push(x, 0, z);
-      lane.push(z, x, code);
+    for (const [x, u] of [[x0, low], [x0, high], [x1, high], [x1, low]]) {
+      position.push(x, 0, axis + u);
+      lane.push(u, x, code);
     }
     index.push(n, n + 1, n + 2, n + 2, n + 3, n);
-  };
-  quad(0, 60, strip.road);
-  quad(28, 32, strip.zebra);
-  return kerbs(new BufferAttribute(new Float32Array(position), 3),
-    new BufferAttribute(new Uint16Array(index), 1),
-    new BufferAttribute(new Float32Array(lane), 3), { x: 0, y: 0, z: 0 });
+  }
+  const found = kerbRows(new BufferAttribute(new Float32Array(position), 3),
+    new BufferAttribute(new Uint16Array(index), 1), new BufferAttribute(new Float32Array(lane), 3));
+  let step;
+  while (!(step = found.next()).done);
+  return step.value.map((run) => Array.from({ length: run.length / 6 }, (_, i) => run.slice(6 * i, 6 * i + 6)));
 }
+const snow = (runs) => runs.flat().filter((row) => row[5]);
 
 test("ploughed banks follow both kerbs and leave crossings open", () => {
-  const { lines, clear } = street(5);
-  assert.equal(lines.length, 2);
-  for (const { az, nz } of lines) assert(az * nz > 0, "banks lean away from the road");
-  assert(clear(10, 5, 0, 1));
-  assert(!clear(30, 5, 0, 1), "a crossing stays walkable");
-  assert(!clear(10, 0, 0, 1), "nothing stands in the carriageway");
-  assert.equal(street(2).lines.length, 0, "yards have no banks");
+  const rows = snow(banks([strip.road, 5, 0, 300], [strip.zebra, 5, 128, 132]));
+  for (const side of [-5, 5]) assert(rows.filter(([, z]) => Math.abs(z - side) < 1e-4).length > 100, String(side));
+  for (const [x, z, , nx, nz] of rows) {
+    assert(z * nz > 0.99 && Math.abs(nx) < 1e-6, "banks lean away from the road");
+    assert(x < 128 || x > 132, "a crossing stays walkable");
+  }
+  assert.equal(banks([strip.road, 2, 0, 300]).length, 0, "yards have no banks");
+});
+
+test("asphalt that widens a road moves its bank to the new edge", () => {
+  // Kaivokatu: a traced carriageway with three lanes lies over the mapped road.
+  const traced = snow(banks([strip.road, 5, 0, 300], [strip.junction, 8, 0, 300], [strip.speed30, 1, 100, 103, 6.4]));
+  assert(traced.length > 200);
+  for (const [, z] of traced) assert(Math.abs(Math.abs(z) - 8) < 1e-4, "the bank lies at the edge of the widest asphalt");
+});
+
+test("a mapped kerb behind open asphalt carries the bank", () => {
+  // The kerb strip runs from 0.66 m of asphalt to 0.95 m of paving.
+  const kerb = [strip.kerb, 4, 0, 300, 5, 3.34, 4.95];
+  const rows = snow(banks([strip.road, 5, 0, 300], [strip.junction, 5, 0, 300, 0, 4.3, 5.8], kerb));
+  const far = rows.filter(([, z]) => z > 0);
+  assert(far.length > 100);
+  for (const [, z, , , nz] of far) assert(Math.abs(z - 9) < 1e-4 && nz > 0.99);
+  // Beside the kerb of a road it would be a second bank.
+  const single = snow(banks([strip.road, 5, 0, 300], [strip.kerb, 4, 0, 300, 1.6, 3.34, 4.95]));
+  assert(single.every(([, z]) => Math.abs(Math.abs(z) - 5) < 1e-4));
+});
+
+test("a bank runs out at both ends and has no smooth back", () => {
+  const runs = banks([strip.road, 5, 0, 400], [strip.zebra, 5, 200, 204]);
+  assert(runs.length >= 4);
+  for (const run of runs) {
+    assert(run[0][5] < 0.05 && run.at(-1)[5] < 0.05, `${run[0][5]} ${run.at(-1)[5]}`);
+    for (let i = 1; i < run.length; i++) assert(Math.abs(run[i][5] - run[i - 1][5]) < 0.2, `no cut ends ${run[i - 1][5]} ${run[i][5]}`);
+  }
+  const run = runs.reduce((a, b) => a.length > b.length ? a : b), flat = Float32Array.from(run.flatMap((row) => [...row]));
+  const out = new Float32Array(27), crest = [];
+  for (let i = 4; i < run.length - 4; i++) {
+    section(flat, i, out, 0);
+    crest.push(out[10] / run[i][5]);
+    const side = Math.sign(run[i][1]);
+    // The foot stays in the gutter: no closer than 0.7 m to the lane.
+    for (let k = 0; k < 9; k++) assert((out[3 * k + 2] - run[i][1]) * side > -0.7);
+  }
+  assert(Math.max(...crest) - Math.min(...crest) > 0.15, "lumps");
 });
 
 test("banks stay below a car bonnet and have gaps", () => {
