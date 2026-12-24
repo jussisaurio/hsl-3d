@@ -1,5 +1,5 @@
 # No light rebuilds for tiles that are out of reach
-status: review
+status: done
 priority: medium
 area: performance
 branch: r6/engine

@@ -1,5 +1,5 @@
 # No page error with reduced motion
-status: review
+status: done
 priority: medium
 area: input
 branch: r6/engine

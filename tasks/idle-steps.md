@@ -1,5 +1,5 @@
 # Traffic that glides in views at rest
-status: review
+status: done
 priority: medium
 area: performance
 branch: r6/engine

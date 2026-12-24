@@ -1,5 +1,5 @@
 # Corner shade that respects fog
-status: review
+status: done
 priority: medium
 area: light
 branch: r6/engine

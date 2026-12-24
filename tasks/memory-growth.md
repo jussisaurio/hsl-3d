@@ -1,5 +1,5 @@
 # Does memory grow without end?
-status: review
+status: done
 priority: medium
 area: performance
 branch: r6/engine
