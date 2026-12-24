@@ -148,7 +148,7 @@ export function mountStreetSurface(entry, data, common) {
  vec3 mineral=vec3(0.);
  if(!pavement&&!railway)
    mineral=detail(${layerGLSL("asphalt")},${metresGLSL("asphalt")},.05,pos.xz,mapDx,mapDy,reach);
- vec3 tar=daylight?${tone(cover.yard)}*vec3(.89,.904,.914)*(.42+1.12*lum):vec3(.060,.071,.088)+light*vec3(.34,.305,.255);
+ vec3 tar=daylight?${tone(cover.yard)}*vec3(.89,.904,.914)*(.42+1.12*lum):(vec3(.079,.092,.112)+light*vec3(.40,.36,.30))*.82;
  tar*=1.+.22*patches+.10*wear+1.55*mineral.x+(daylight?.8*raking*dot(mineral.yz,sunVector.xz):0.);
  // The road is the reference plane. A pavement stands rise above it, so a
  // view ray meets the kerb face or the flags before it reaches the plane.
@@ -165,7 +165,7 @@ export function mountStreetSurface(entry, data, common) {
  if((mapped&&lift>.3)||(pavement&&lift>1.02))discard;
  // Too far for any of it. Lane dashes are added below.
  float dash=0.;
- if(settle>=1.&&!marking)c=mapped&&v>0.?mix(plain,vec3(.60,.592,.578)*(daylight?1.:.4),band(v-.15,.15,aa.x)):plain;
+ if(settle>=1.&&!marking)c=mapped&&v>0.?mix(plain,daylight?vec3(.60,.592,.578):groundNight(light,vec3(.60,.592,.578)),band(v-.15,.15,aa.x)):plain;
  else if(marking){
    float coverage=band(fract(st.x+.5)-.5,.25,aa.x);
    bool yellow=false;
@@ -234,7 +234,7 @@ export function mountStreetSurface(entry, data, common) {
    float t=st.y+h*rise*shift.y;
    float facing=max(0.,dot(-across*sign(st.x),sunVector.xz));
    vec3 stone=vec3(.60,.592,.578)*(.5+lum*1.05);
-   c=stone*(daylight?.46+.62*facing*raking:.10+.6*lum)*(1.+.5*wear+.3*patches);
+   c=stone*(daylight?.50+.62*facing*raking:.10+.6*lum)*(1.+.5*wear+.3*patches);
    c*=(.55+.45*smoothstep(.0,.45,h))*(1.+.45*smoothstep(.80,1.,h));
    c*=1.-.5*band((fract(t/1.2)-.5)*1.2,.006,aa.y);
  }else if(pavement){
@@ -253,7 +253,7 @@ export function mountStreetSurface(entry, data, common) {
        float rim=halfWidth-.17,across_=step(rim,x);
        vec2 lay=across_>0.?st.yx:st;
        vec3 stones=detail(${layerGLSL("rows")},${metresGLSL("rows")},.18,lay,across_>0.?laneDx.yx:laneDx,across_>0.?laneDy.yx:laneDy,reach);
-       vec3 granite=daylight?${tone(cover.rows)}*(.45+1.05*lum):vec3(.085,.092,.106)+light*vec3(.33,.30,.255);
+       vec3 granite=daylight?${tone(cover.rows)}*(.45+1.05*lum):(vec3(.105,.112,.126)+light*vec3(.36,.32,.27))*.9;
        ripple=across_>0.?across*stones.z+along*stones.y:across*stones.y+along*stones.z;
        granite*=1.+vec3(.045,-.004,-.028)*smoothstep(.02,.12,stones.x);
        c=granite*(1.+1.5*stones.x+.26*patches+.12*wear+(daylight?.85*raking*dot(ripple,sunVector.xz):-.3*ripple.y));
