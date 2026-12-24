@@ -1386,7 +1386,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride bind
     bindTile(renderer, camera);
     const { parked, panning, settling, settleAge } = cityCache({
-      now, distance: dist, resting, samples: renderer.sceneSamples,
+      now, distance: dist, resting, samples: renderer.sceneSamples, compact,
       tracking: session.follow || mapFocus.playing || opening.playing || motion?.flying,
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,

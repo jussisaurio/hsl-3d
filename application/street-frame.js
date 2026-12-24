@@ -44,6 +44,7 @@ export function cityCache({
   distance,
   resting,
   samples,
+  compact,
   tracking,
   pan,
   travelling,
@@ -54,9 +55,9 @@ export function cityCache({
   const parked = warm && aerial && resting;
   const panning = aerial && !tracking && pan;
   // Multisampled street draws need a separate depth resolve, which pays once
-  // the view rests above the roofs. Near glass and walking views always stay
-  // native.
-  const streetCache = samples ? resting && distance >= cachedRange : distance >= 22;
+  // the view rests above the roofs, on a phone from the street on. Near glass
+  // and walking views always stay native.
+  const streetCache = samples ? resting && distance >= (compact ? 22 : cachedRange) : distance >= 22;
   const settling =
     warm &&
     !parked &&
