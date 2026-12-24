@@ -120,6 +120,7 @@ function cross(a, b) {
   const k = Math.hypot(...c) || 1;
   return c.map((v) => v / k);
 }
+const normalized = (v) => v.map((q) => q / Math.hypot(...v));
 const arc = (n, make) => Array.from({ length: n + 1 }, (_, i) => make(i / n));
 const random = (seed) => {
   let s = seed * 7919 + 17;
@@ -204,7 +205,11 @@ function bollard(m, v, fine) {
   m.turn(0, 0, [[0, 0.095], [0.07, 0.092], [0.1, 0.066], [0.7, 0.054], [0.72, 0.07], [0.76, 0.07], [0.78, 0.054], [0.84, 0.058], [0.9, 0.045], [0.93, 0]], 12);
   m.use([0.9, 0.9, 0.86]).turn(0, 0, [[0.6, 0.0575], [0.67, 0.0565]], 12);
 }
-function planter(m, v, fine) {
+// How far a planter has come, from the season (domain/season.js). Nobody
+// publishes what the city plants, so in winter it holds earth and cut stalks.
+export const growthAt = ([leaves]) => leaves < 0.15 ? 0 : leaves < 0.7 ? 1 : 2;
+function planter(m, look, fine) {
+  const v = look & 15, growth = look >> 4;
   const next = random(v + 3);
   const tub = [[0.44, 0.26, 0.17], [0.55, 0.54, 0.515], [0.23, 0.245, 0.25]][v % 3];
   m.use(tub, v % 3 === 1 ? surface.stone : surface.paint).box(0, 0.3, 0, 1.5, 0.52, 0.62, 0, 15);
@@ -215,7 +220,34 @@ function planter(m, v, fine) {
     m.box(-0.755, 0.57, 0, 0.05, 0.06, 0.64);
     m.use([0.05, 0.05, 0.05]).box(0, 0.03, 0, 1.36, 0.06, 0.5, 0, 15);
   }
-  m.use([0.13, 0.09, 0.06]).box(0, 0.5, 0, 1.48, 0.06, 0.6, 0, 16);
+  m.use([0.13, 0.09, 0.06]);
+  if (growth || !fine) m.box(0, 0.5, 0, 1.48, 0.06, 0.6, 0, 16);
+  else {
+    // Heaped earth that has sunk along the rim, with clods in it.
+    const across = 14, deep = 6, height = [];
+    for (let j = 0; j <= deep; j++)
+      for (let i = 0; i <= across; i++) {
+        const rim = Math.min(i, across - i, 2 * j, 2 * (deep - j)) / 3;
+        height.push(0.5 + 0.055 * Math.min(1, rim) + 0.035 * next() * Math.min(1, rim));
+      }
+    const at = (i, j) => height[Math.min(deep, Math.max(0, j)) * (across + 1) + Math.min(across, Math.max(0, i))];
+    const first = [];
+    for (let j = 0; j <= deep; j++)
+      for (let i = 0; i <= across; i++)
+        first.push(m.vertex([(i / across - 0.5) * 1.48, at(i, j), (j / deep - 0.5) * 0.6],
+          normalized([at(i - 1, j) - at(i + 1, j), 0.2, at(i, j - 1) - at(i, j + 1)]), 0, 0, 0.8 + 0.5 * next()));
+    for (let j = 0; j < deep; j++)
+      for (let i = 0; i < across; i++) {
+        const q = first[j * (across + 1) + i], r = q + across + 1;
+        m.link(q, r, q + 1, q + 1, r, r + 1);
+      }
+    for (let i = 0; i < 26; i++) {
+      const x = (next() - 0.5) * 1.3, z = (next() - 0.5) * 0.42, h = 0.05 + 0.09 * next(), a = next() * 6.283, lean = 0.3 * h;
+      const straw = 0.7 + 0.5 * next();
+      m.use([0.34 * straw, 0.27 * straw, 0.17 * straw]).bar([[x, 0.52, z], [x + lean * Math.cos(a), 0.54 + h, z + lean * Math.sin(a)]], 0.0045, 3);
+    }
+  }
+  if (!growth) return;
   // Loose leaf blades instead of alpha cards keep the whole kit opaque.
   const blooms = [[0.86, 0.2, 0.2], [0.93, 0.72, 0.2], [0.72, 0.42, 0.72], [0.94, 0.92, 0.86]][(v >> 1) % 4];
   const count = fine ? 72 : 11;
@@ -236,7 +268,7 @@ function planter(m, v, fine) {
     m.vertex(tip, n, 0, 0, 1.2);
     m.vertex([x + spread * c * 0.62 - s * w * 1.1, y + h * 0.72, z + spread * s * 0.62 + c * w * 1.1], n);
     m.link(p, p + 1, p + 2, p, p + 2, p + 4, p + 4, p + 2, p + 3);
-    if (i % 4) continue;
+    if (i % 4 || growth < 2) continue;
     m.use(blooms, surface.leaf);
     if (!fine) {
       const [u, h1, w1] = tip;
@@ -393,19 +425,23 @@ makers[kit.screen] = (m, v, fine) => {
 };
 
 // Both blades of a name post share one plate. The variant holds its name.
-export const lookOf = (kind, variant) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) : variant;
-export const modelKey = (kind, look, fine) => kind + 16 * (look + 16 * Number(fine));
+// A planter has one model for each stage of growth.
+export const lookOf = (kind, variant, growth = 0) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
+  kind === kit.planter ? variant + 16 * growth : variant;
+export const modelKey = (kind, look, fine) => kind + 16 * (look + 64 * Number(fine));
 // Every model that the pieces use, plain and fine.
 export function kitModels(tiles) {
   const models = new Map();
   for (const rows of tiles)
     for (const { kind, variant } of rows) {
-      const look = lookOf(kind, variant);
-      if (models.has(modelKey(kind, look, true))) continue;
-      for (const fine of [false, true]) {
-        const m = sketch();
-        makers[kind](m, look, fine);
-        models.set(modelKey(kind, look, fine), m.done());
+      for (let growth = 0; growth < (kind === kit.planter ? 3 : 1); growth++) {
+        const look = lookOf(kind, variant, growth);
+        if (models.has(modelKey(kind, look, true))) continue;
+        for (const fine of [false, true]) {
+          const m = sketch();
+          makers[kind](m, look, fine);
+          models.set(modelKey(kind, look, fine), m.done());
+        }
       }
     }
   return models;

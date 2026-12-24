@@ -402,9 +402,57 @@ vec3 bulbOf(Hole o,float h2){
 }
 // Decks are lit all night, greenhouses never, all else but homes empties before the homes do.
 float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:step(h,o.shop<0?rooms.z:rooms.y)*(o.shop==-3?0.:great(o)?.5:1.);}
+// Somebody standing a little out of focus: head, neck and shoulders in one line.
 float person(vec2 p){
- float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
- return max(smoothstep(.06,-.06,body),smoothstep(.12,-.12,head));
+ float wide=mix(mix(.17,.225,smoothstep(.95,1.32,p.y)),.058,smoothstep(1.34,1.45,p.y));
+ float body=smoothstep(.045,-.045,abs(p.x)-wide)*smoothstep(1.58,1.50,p.y);
+ return max(body,smoothstep(.30,-.30,length((p-vec2(0.,1.61))/vec2(.092,.125))-1.));
+}
+// Values that change without an edge, one for each unit of p.
+float haze(vec2 p,float seed){
+ vec2 i=floor(p),f=smoothstep(0.,1.,p-i);
+ return mix(mix(wallHash(vec3(i,seed)),wallHash(vec3(i+vec2(1.,0.),seed)),f.x),
+   mix(wallHash(vec3(i+vec2(0.,1.),seed)),wallHash(vec3(i+1.,seed)),f.x),f.y);
+}
+// The room behind a shop window, out of focus. The map knows the trade, not
+// what stands inside, so there is only its light, a wall of soft colours that
+// suits the trade and a counter or a low display. The room is wider than the
+// pane: no wall ends beside the glass.
+vec3 shopRoom(vec2 q,vec2 lo,vec2 hi,float deep,vec3 d,Hole o,float h,float h2){
+ lo.x-=1.9;hi.x+=1.9;
+ bool cafe=o.shop<4;
+ vec3 p=vec3(q,0.),t=vec3((vec2(d.x>0.?hi.x:lo.x,d.y>0.?hi.y:lo.y)-q)/(d.xy+vec2(1e-5)),-deep/d.z);
+ float hit=min(t.x,min(t.y,t.z)),back=clamp(-d.z*hit/deep,0.,1.);
+ vec3 r=p+d*hit;
+ vec3 paper=cafe?mix(vec3(.50,.36,.28),vec3(.36,.41,.37),h2):mix(vec3(.80,.77,.70),vec3(.62,.65,.63),h2),c=paper;
+ if(hit==t.z){
+   vec3 one=cafe?vec3(.30,.19,.12):o.shop==8?vec3(.17,.33,.14):o.shop>4&&o.shop<7?vec3(.78,.80,.77):vec3(.62,.55,.46);
+   vec3 two=cafe?vec3(.55,.40,.24):o.shop==8?vec3(.60,.36,.36):o.shop==5?vec3(.50,.52,.26):o.shop==4?vec3(.27,.30,.36):vec3(.40,.38,.36);
+   float mixed=haze(vec2(r.x/.62,r.y/.47),h*9.),shelf=.90+.10*cos(r.y*13.4);
+   c=mix(c,mix(one,two,smoothstep(.25,.75,mixed))*shelf,.80*smoothstep(2.45,2.05,r.y)*(o.shop==9?.35:1.));
+   if(cafe)c=mix(c,vec3(.20,.12,.08),smoothstep(1.16,1.02,r.y));
+ }else if(hit==t.y)c=d.y>0.?vec3(.82,.80,.75):vec3(.36,.29,.23);
+ // Corners and the foot of the walls are darker.
+ vec2 corner=min(r.xy-lo,hi-r.xy);
+ c*=.62+.38*smoothstep(0.,.9,hit==t.z?min(corner.x,corner.y):hit==t.x?min(corner.y,deep*(1.-back)):min(corner.x,deep*(1.-back)));
+ float lit=litRoom(o,h),low=hi.y-.75,far=deep*.42;
+ vec3 bulb=bulbOf(o,h2);
+ vec2 gap=vec2(r.y-low,-r.z-far);
+ float fall=1.5/(1.+.20*dot(gap,gap));
+ c*=daylight?vec3(.34,.38,.43)*(1.-.72*back)+lit*bulb*(.30+.75*fall):lit*bulb*(.36+1.05*fall)+(1.-lit)*vec3(.018,.024,.040);
+ // A low display just inside the pane. Its far edge is lost in the dark.
+ float step_=q.y+d.y/-d.z*.7;
+ vec3 near=daylight?vec3(.36,.38,.40):lit*bulb*.42+.015;
+ if(!cafe)c=mix(c,paper*near*(.55+.35*haze(vec2((q.x+d.x/-d.z*.7)/.8,1.),h*31.)),smoothstep(.52,.40,step_));
+ // A row of lamps, found where the view passes through their row. All of a
+ // lamp lies in the room, so only the window can hide a part of it.
+ vec2 at=q+d.xy/-d.z*far;
+ float mid=.5*(lo.x+hi.x),pitch=cafe?1.7:2.2,reach=max(0.,floor((hi.x-mid-.7)/pitch));
+ at-=vec2(mid+pitch*clamp(floor((at.x-mid)/pitch+.5),-reach,reach),low);
+ at.x=max(0.,abs(at.x)-(cafe?0.:.45));
+ float away=dot(at,at);
+ c+=lit*bulb*(daylight?.22:.55)*(smoothstep(.014,0.,away)+.40*exp(-5.*away));
+ return c;
 }
 // What hangs behind the glass of a home: drapes at the sides, a roller blind
 // from above, or lace over the lower sash. Colour and how much it hides.
@@ -418,37 +466,20 @@ vec4 curtain(Hole o,float h,float h2,float h3,float along){
 }
 // A furnished box behind each pane. Returns light leaving the glass.
 vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
- bool shop=o.kind==2;
  vec3 id=o.id;
  vec3 d=vec3(-w.eye.xy,-max(.05,w.eye.z)),p=vec3(q,0.);
+ float h=wallHash(id),h2=wallHash(id+17.),h3=wallHash(id+31.);
+ if(o.kind==2)return shopRoom(q,lo,hi,deep,d,o,h,h2);
  vec3 t=vec3((vec2(d.x>0.?hi.x:lo.x,d.y>0.?hi.y:lo.y)-q)/(d.xy+vec2(1e-5)),-deep/d.z);
  float hit=min(t.x,min(t.y,t.z));
  vec3 r=p+d*hit;
- float h=wallHash(id),h2=wallHash(id+17.),h3=wallHash(id+31.);
- bool cafe=o.shop>0&&o.shop<4;
  vec2 g=(r.xy-lo)/(hi-lo);
  float back=clamp(-r.z/deep,0.,1.);
  vec3 paper=mix(vec3(.74,.68,.58),mix(vec3(.47,.55,.55),vec3(.70,.48,.38),h2),step(.55,h3)*.8);
- if(shop)paper=cafe?mix(vec3(.50,.35,.27),vec3(.34,.40,.36),step(.5,h2)):mix(vec3(.82,.79,.72),vec3(.55,.60,.58),h2);
  if(o.shop==-3)paper=vec3(.30,.44,.20);
  vec3 c=paper;
  if(hit==t.z){
-   if(shop){
-     // Shelving in the livery of the trade, or a bar with bottles.
-     vec2 s=vec2(r.x/(cafe?.16:.42),r.y/.46),k=floor(s*vec2(cafe?1.:2.,1.));
-     float n=wallHash(vec3(k,h*9.));
-     vec3 goods=mix(vec3(.75,.70,.62),mix(vec3(.55,.20,.14),vec3(.16,.34,.38),step(.5,n)),.25+.7*fract(n*7.));
-     if(o.shop==8)goods=mix(vec3(.16,.34,.13),vec3(.86,.35,.42),step(.6,n));
-     if(o.shop==5||o.shop==6)goods=mix(vec3(.90,.92,.90),vec3(.35,.66,.52),step(.7,n));
-     vec2 f=fract(s*vec2(cafe?1.:2.,1.));
-     float tall=.35+.5*fract(n*13.);
-     bool rack=cafe?r.y>1.35&&r.y<2.6:r.y<2.55;
-     if(rack){
-       float dim=.42;
-       c=mix(paper*dim,goods,step(f.y,tall)*step(.12,f.x));
-       if(f.y>.92)c=cafe?vec3(.30,.18,.10):vec3(.58,.46,.32);
-     }else if(cafe&&r.y<1.12)c=r.y>1.04?vec3(.72,.62,.48):vec3(.26,.15,.09)*(.8+.4*step(.5,fract(r.x*1.6)));
-   }else if(o.shop==0){
+   if(o.shop==0){
      vec2 a=abs(g-vec2(.32+.36*h2,.56));
      if(a.x<.11&&a.y<.10)c=a.x>.10||a.y>.085?vec3(.16,.12,.08):mix(vec3(.24,.32,.36),vec3(.75,.50,.25),h3);
      if(abs(g.x-.82)<.09&&g.y<.66)c*=.62;
@@ -463,61 +494,25 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  else c=paper*.86;
  float lit=litRoom(o,h);
  vec3 bulb=bulbOf(o,h2);
- vec3 lamp=vec3(shop?(floor(r.x/1.3)+.5)*1.3:great(o)?(floor(r.x/5.)+.5)*5.:mix(lo.x,hi.x,.5),shop?hi.y-.95:hi.y-.45,-deep*(shop?.35:.5));
+ // A hall has a row of lamps. The view picks one where it passes their row,
+ // or a lamp would end where the wall behind it changes to the next.
+ float row=q.x+d.x/-d.z*deep*.5;
+ vec3 lamp=vec3(great(o)?(floor(row/5.)+.5)*5.:mix(lo.x,hi.x,.5),hi.y-.45,-deep*.5);
  vec3 gap=r-lamp;
+ if(great(o))gap.x=r.x-(floor(r.x/5.)+.5)*5.;
  float fall=1.6/(1.+.55*dot(gap,gap));
  vec3 light;
- if(daylight)light=vec3(.36,.40,.45)*(1.-.75*back)+(shop?.42:.22)*lit*step(shop?0.:.72,h3)*bulb*fall;
- else light=lit*bulb*(.30+1.15*fall)*(shop?1.25:.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
+ if(daylight)light=vec3(.36,.40,.45)*(1.-.75*back)+.22*lit*step(.72,h3)*bulb*fall;
+ else light=lit*bulb*(.30+1.15*fall)*(.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
  c*=light;
  // The shade itself glows.
- if(!daylight||shop){
+ if(!daylight){
    vec3 closest=p+d*max(0.,dot(lamp-p,d)/dot(d,d))-lamp;
-   c+=lit*bulb*(1.-smoothstep(.09,.16,length(closest*vec3(1.,shop?1.:1.5,1.))))*(daylight?.5:1.1);
+   c+=lit*bulb*(1.-smoothstep(.09,.16,length(closest*vec3(1.,1.5,1.))))*1.1;
  }
  // Things standing between the pane and the back wall.
  vec2 drift=d.xy/-d.z;
- if(shop){
-   // A display just inside: tables with guests, or goods on plinths.
-   vec2 at=q+drift*.75;
-   float cell=cafe?1.7:.95,k=floor(at.x/cell),n=wallHash(vec3(k,h*33.,2.));
-   vec2 e=vec2((fract(at.x/cell)-.5)*cell,at.y);
-   vec3 near=daylight?vec3(.40,.42,.44):lit*bulb*.72+.02;
-   if(cafe){
-     float table=step(abs(e.y-.76),.022)*step(abs(e.x),.36)+step(abs(e.x),.022)*step(e.y,.76);
-     vec3 prop=vec3(.10,.07,.05);
-     float guest=n>.45?person(vec2(abs(e.x)-.52,e.y+.36)):0.;
-     if(guest>.5){table=1.;prop=mix(vec3(.13,.15,.20),vec3(.34,.16,.13),fract(n*9.))*(e.y>1.06?1.6:1.);}
-     if(abs(e.x-.12)<.03&&abs(e.y-.83)<.05){table=1.;prop=vec3(.88,.86,.80);}
-     c=mix(c,prop*near*1.6,min(1.,table));
-   }else{
-     float tall=.35+.55*n;
-     vec3 cloth=mix(vec3(.82,.76,.66),mix(vec3(.42,.20,.18),vec3(.20,.30,.38),step(.5,n)),step(.3,n)),prop=cloth;
-     float item=0.,plinth=.42;
-     if(o.shop==4){
-       // Dressed figures on a low step.
-       plinth=.22;item=person(vec2(e.x,e.y-.10));
-       if(e.y>1.62)prop=vec3(.80,.76,.70);
-     }else if(o.shop==5){
-       // Crates and shelves of groceries.
-       vec2 s=vec2(at.x/.24,at.y/.30);
-       item=step(at.y,1.15)*step(.14,fract(s.y));
-       prop=mix(vec3(.30,.46,.20),mix(vec3(.80,.52,.18),vec3(.72,.22,.16),step(.66,wallHash(vec3(floor(s),6.)))),step(.35,wallHash(vec3(floor(s),5.))));
-     }else if(o.shop==6){
-       // Chairs in front of mirrors.
-       plinth=0.;item=step(abs(e.x),.24)*step(.45,e.y)*step(e.y,1.05)+step(abs(e.x),.04)*step(e.y,.45);prop=vec3(.12,.11,.11);
-       if(abs(e.x)<.27&&e.y>1.25&&e.y<2.1){item=1.;prop=vec3(.85,.90,.92);}
-     }else if(o.shop==9){
-       // Desks and screens.
-       plinth=0.;item=step(abs(e.y-.74),.025)+step(abs(e.x),.22)*step(abs(e.y-1.02),.15);prop=vec3(.20,.22,.24);
-     }else{
-       if(o.shop==8)prop=mix(vec3(.18,.38,.14),vec3(.92,.42,.36),step(.62,wallHash(vec3(floor(at*17.),4.))));
-       item=step(abs(e.x),.13+.12*fract(n*5.))*step(plinth,at.y)*step(at.y,plinth+tall);
-     }
-     c=mix(c,prop*near,min(1.,item));
-     if(at.y<plinth)c=vec3(.42,.37,.31)*near*(at.y>plinth-.04?1.3:.8);
-   }
- }else if(o.shop==0){
+ if(o.shop==0){
    // Someone at home, now and then.
    if(lit>.5&&h3>.52&&h3<.64){
      float who=person(vec2(q.x+drift.x*1.1-mix(lo.x,hi.x,.35+.3*h2),q.y+drift.y*1.1-lo.y+.12));
@@ -541,10 +536,9 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      float u=o.d.x-(h-.5)*o.h.x;
      float tall=.12+.12*fract(h*13.);
      if(abs(u)<.075-.12*(.13-shelf)&&shelf<.13)c=(h>.5?vec3(.52,.25,.15):vec3(.80,.78,.72))*lightIn;
-     vec2 leaf=floor(vec2(u,shelf)/.028);
-     float ragged=wallHash(vec3(leaf,h*50.));
-     if(length(vec2(u/.12,(shelf-.12-tall)/tall))<.72+.38*ragged&&shelf>.11)
-       c=mix(vec3(.12,.25,.09),h>.6?vec3(.75,.16,.14):vec3(.22,.36,.14),step(.62,ragged))*(lightIn+.08)*(.75+.6*ragged);
+     float ragged=haze(vec2(u,shelf)/.034,h*50.),shade=haze(vec2(u,shelf)/.05+7.,h*50.);
+     float bush=smoothstep(.05,-.05,length(vec2(u/.12,(shelf-.12-tall)/tall))-.66-.42*ragged)*step(.11,shelf);
+     c=mix(c,mix(vec3(.12,.25,.09),h>.6?vec3(.62,.16,.14):vec3(.22,.36,.14),smoothstep(.55,.70,ragged))*(lightIn+.08)*(.65+.6*shade),bush);
    }
  }
  return c;
