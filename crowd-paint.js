@@ -50,7 +50,8 @@ ${bookshopFrame}
     lit=exposureAt(wPos,normalize(n+.24*sunVector),1.);
     if(garment.x==1.&&daylight&&lit>0.&&range<14.){
       vec3 ray=vec3(dot(sunVector,headRight),dot(sunVector,headUp),dot(sunVector,cross(headRight,headUp)));
-      float own=faceShade(cloth,ray)*(1.-.8*brim*smoothstep(-.1,.4,ray.y));
+      // Hair shades the forehead from a high sun, and from one behind the head.
+      float own=faceShade(cloth,ray)*(1.-.8*brim*max(smoothstep(-.1,.4,ray.y),smoothstep(.15,-.25,ray.z)));
       // The jaw stands over the neck, further in front than at the sides.
       float drop=mix(.004,.045,smoothstep(.2,.95,cloth.z/length(cloth.xz)))*max(0.,ray.y)/max(.2,length(ray.xz));
       // Below the ear there is no edge to cast it, only a round corner.
@@ -88,7 +89,8 @@ ${bookshopFrame}
   if(!daylight){
     // Lamps stand overhead. Lit paving and walls send their light back up,
     // so a figure is bright on the side of a lamp and never a silhouette.
-    key+=1.5*localLamp(wPos,normalize(n+vec3(0.,.3+.5*max(0.,-n.y),0.)),eye/range,.12)+passingLight(wPos,n);
+    // The hair keeps that light off the top of the forehead.
+    key+=1.5*localLamp(wPos,normalize(n+vec3(0.,.3+.5*max(0.,-n.y),0.)),eye/range,.12)*(1.-.6*brim*(1.-rooted))+passingLight(wPos,n);
     if(wPos.x>232.&&wPos.x<278.&&wPos.z>722.&&wPos.z<736.){
       float z=shopCoords(wPos.xz).y;
       float bounce=smoothstep(-3.,.0,z)*(1.-smoothstep(.0,7.,z));

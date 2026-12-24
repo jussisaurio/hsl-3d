@@ -1049,7 +1049,9 @@ export const walkerSurface = `
    dye*=.9+(crown&&!curl?.1:.14)*locks*blur+.13*fine+.12*hairs;
    // Single strands are lighter, or grey before the rest.
    if(garment.x!=1.)dye=mix(dye,mane,.6*smoothstep(.56,.9,wisp));
-   if(curl)wisp=.5+.36*sin(flow)*blur+.12*fine;
+   if(curl)wisp=.5+.36*sin(flow)*(1.-smoothstep(.25,.9,wide))+.12*fine;
+   // Even black hair returns a little of any sky or lamp from its upper side.
+   dye+=.022*smoothstep(.3,.85,wisp)*(.35+.65*max(0.,n.y));
    n=rib(n,flow,(curl?.0005:.0011)*blur,flow*2.7);
    // Light glances off a strand twice: white at once, then in its own
    // colour from inside, nearer to the roots. Fair hair is bright already.

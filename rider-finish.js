@@ -175,7 +175,10 @@ export const riderDeclare = `
    line=mix(line,1.648,smoothstep(66.,79.,angle));
    line=mix(line,1.6,smoothstep(97.,116.,angle));
    float stray=(.0026*sin(angle*2.9+3.*sin(angle*1.1))+.0018*sin(angle*8.3))*(1.-smoothstep(.0012,.004,fine));
-   float cover=smoothstep(line-.004,line+.008+fine,q.y+stray);
+   // Strand by strand over almost two centimetres, below the tips of the locks.
+   float cover=smoothstep(line-.012,line+.006+fine,q.y+2.2*stray);
+   // They keep the light of the cabin off the top of the forehead.
+   c*=1.-.24*smoothstep(line-.03,line-.006,q.y)*smoothstep(.0,.05,q.z);
    float grain=.87+.1*sin(angle*3.7+2.*sin(angle*1.3))*(1.-smoothstep(.0008,.003,fine));
    float beard=beards[int(person.x)]*smoothstep(47.,60.,angle)*(1.-smoothstep(94.,106.,angle))
      *(1.-smoothstep(-.012,.012,q.y+stray-mix(1.606,1.652,smoothstep(50.,86.,angle))))*smoothstep(1.553,1.572,q.y);
@@ -202,7 +205,7 @@ export const riderDeclare = `
    float comb=person.w*13.-floor(person.w*13.)>.5?1.:-1.,ahead=smoothstep(-.3,.5,q.z);
    float part=abs(a*comb-.62+.1*sin(q.y*19.))*length(q.xz);
    float shade=1.-.5*ahead*smoothstep(.2,.45,q.y)*(1.-smoothstep(.01,.06+wide*.05,part));
-   shade*=mix(.6,1.,smoothstep(.02,.3,mapUV.y));
+   shade*=mix(.84,1.,smoothstep(.05,.35,mapUV.y));
    a+=comb*ahead*1.5*q.y;
    float phase=31.*a+1.6*sin(7.*a+local.y*23.)+.8*sin(17.*a);
    float locks=sin(phase)*(1.-smoothstep(.9,3.2,38.*wide));
@@ -280,7 +283,12 @@ export const riderSurface = `
  if(finish==${headFinish.hair}.&&mapUV.y<.2){
    // The tips end lock by lock instead of along one cut.
    float turn=atan(worn.x,worn.z);
-   if(mapUV.y<.08+.05*sin(turn*7.+person.w*50.)+.04*sin(turn*23.)+.03*sin(turn*61.+2.*sin(turn*9.))+.03*sin(turn*190.)*(1.-smoothstep(.004,.016,fwidth(turn))))discard;
+   if(mapUV.y<.1+.015*sin(turn*7.+person.w*50.)+.02*sin(turn*23.)+.035*sin(turn*61.+2.*sin(turn*9.))+.035*sin(turn*190.)*(1.-smoothstep(.004,.016,fwidth(turn))))discard;
+ }
+ if(finish==${headFinish.ear}.){
+   // From the rim over the furrow and the second ridge into the bowl.
+   float in_=mapUV.y;
+   albedo*=1.-vec3(.5,.62,.64)*(.55*exp(-pow((in_-.5)*9.,2.))+smoothstep(.72,1.,in_));
  }`;
 
 // And after it, for whatever shines by itself or in strands.

@@ -288,9 +288,10 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
       .filter((_, i) => fine || i !== 1), fine ? 8 : 5, kind.skin, false, 0.4), skin);
   }
   function head(g, color, finish = vehicleFinish.matte) {
-    // Hair keeps how far a point is from the tips. The shader frays them.
+    // Hair keeps how far a point is from the tips, which the shader frays, and
+    // an ear how far it is from the back of the rim to the bowl.
     if (finish !== vehicleFinish.matte)
-      for (let i = 0, { uv } = g.attributes; i < uv.count; i++) uv.setXY(i, 0, finish === headFinish.hair ? uv.getY(i) : 0);
+      for (let i = 0, { uv } = g.attributes; i < uv.count; i++) uv.setXY(i, 0, finish === headFinish.hair || finish === headFinish.ear ? uv.getY(i) : 0);
     // Keep the coordinates of the rested face before the rider turns or leans.
     if (finish === headFinish.skin) g.setAttribute("portrait", g.attributes.position.clone());
     emit(settle(g), color, close ? finish : vehicleFinish.matte);
@@ -329,10 +330,10 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
   if (!hat && !fall && !headphones)
     for (const side of [-1, 1]) {
       // The ear of the street close by, a small shell of six triangles else.
-      const rings = ear(fine ? 10 : 6).map((row) => (side > 0 ? row.toReversed() : row).map(([x, y, z]) => [(side * x) / 1000, y / 1000, z / 1000]));
-      const shell = rings[1].map((p) => [...p]), hub = [side * 0.074, 1.652, -0.002];
+      const rings = ear(fine ? 10 : 6).map((row, j) => (side > 0 ? row.toReversed() : row).map(([x, y, z]) => [(side * x) / 1000, y / 1000, z / 1000, 0, j / 3]));
+      const shell = rings[1].map((p) => p.slice(0, 3)), hub = [side * 0.074, 1.652, -0.002];
       head(fine ? sheet(rings, true, true)
-        : build([...shell, hub].flat(), Array(14).fill(0), shell.flatMap((_, i) => [6, i, (i + 1) % 6])), skin, headFinish.ear);
+        : build([...shell, hub].flat(), [...shell.flatMap(() => [0, 1 / 3]), 0, 1], shell.flatMap((_, i) => [6, i, (i + 1) % 6])), skin, headFinish.ear);
     }
   if (headphones) {
     const shade = random() < 0.4 ? "#d8d8d4" : "#17181b";
