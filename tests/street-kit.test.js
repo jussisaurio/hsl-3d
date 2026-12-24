@@ -239,6 +239,27 @@ test("the worker models every look that a tile can ask for", async () => {
         assert(count > 0 && points.length === 12 * count);
         assert(corners.every((i) => i < count));
       }
+  // A planter follows the trees: earth in winter, leaves in May, then flowers.
+  const { growthAt, surface } = await import("../presentation/street-kit-models.js");
+  const { seasonAt } = await import("../domain/season.js");
+  const leaves = (month, day, fine) => {
+    const growth = growthAt(seasonAt(Date.UTC(2026, month - 1, day)));
+    const { points } = models.get(modelKey(kit.planter, lookOf(kit.planter, 5, growth), fine));
+    let green = 0, bloom = 0;
+    for (let k = 0; k < points.length; k += 12) if (points[k + 9] === surface.leaf) points[k + 7] > points[k + 6] ? green++ : bloom++;
+    return [green > 0, bloom > 0];
+  };
+  for (const fine of [false, true]) {
+    for (const [month, day] of [[12, 24], [1, 31], [3, 31], [11, 15]]) assert.deepEqual(leaves(month, day, fine), [false, false], `${month} ${day}`);
+    assert.deepEqual(leaves(5, 14, fine), [true, false]);
+    assert.deepEqual(leaves(7, 1, fine), [true, true]);
+  }
+  // The live season reaches the planters in the form that lighting.js keeps it.
+  const { season, setSkyTime } = await import("../lighting.js");
+  for (const [month, stage] of [[11, 0], [6, 2]]) {
+    setSkyTime(Date.UTC(2026, month, 24, 12));
+    assert.equal(growthAt(season.value), stage);
+  }
   const { position, facing, pigment, index } = lampSheet();
   assert.equal(facing.length, pigment.length);
   assert.equal(3 * facing.length, 4 * position.length);

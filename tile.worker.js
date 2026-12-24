@@ -124,8 +124,10 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
   const water = [];
   paths("water", (p) => {
     // Let the sea run under the quays and piers modelled in 3D. A drawn
-    // coastline showed as a pale outline around each of them.
-    stroke(p, day ? 3.2 : 1.15, day ? "#475da3" : "#1c2835");
+    // coastline showed as a pale outline around each of them. The stone of
+    // a quay reaches 1.7 m inland and a pixel is 1.6 m, so a wider sea would
+    // come out behind the quay.
+    stroke(p, 1.15, day ? "#475da3" : "#1c2835");
     fill(p, day ? "#479fa3" : "#081e38");
     water.push(p);
   });
