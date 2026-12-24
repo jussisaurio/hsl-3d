@@ -1,5 +1,5 @@
 # Suburb streets that hold up close, and a rail yard with ballast
-status: active
+status: review
 priority: high
 area: streets
 branch: r7/suburbs2
@@ -22,4 +22,6 @@ Done when: from the same four cameras no pavement edge shows a step, houses stan
 - Ways run straight ahead only. A door that faces away from the street gets one slab.
 - Outlets on level roofs lie in a plain grid and can come close to a rim.
 - Drives and parking are drawn only where the map has them. There are no hedges.
-- Not started: 147 flatter corner pieces that are still roof, and the tone edge at junctions.
+- Of 152 flatter pieces between two walls, the 17 that fall through 8 m or more are walls now. The other 135 look like small roofs and stay. The leaning pieces themselves are in the survey.
+- Not done: switches have no blades or frogs of their own, and the tone still changes by up to 7 % where a street meets a junction.
+- Seen in passing: the shore near (-4000,-2580) breaks up into small islands, because the lawn shows through the water.
