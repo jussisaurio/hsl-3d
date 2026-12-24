@@ -1,5 +1,5 @@
 # House fronts: win back the time, close the see-through surrounds
-status: review
+status: done
 priority: high
 area: buildings
 branch: r6/shaders

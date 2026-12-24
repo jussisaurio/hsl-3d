@@ -1,5 +1,5 @@
 # See what a shader costs without a quiet machine
-status: review
+status: done
 priority: high
 area: performance
 branch: r6/shaders
