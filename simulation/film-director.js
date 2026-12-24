@@ -126,14 +126,23 @@ export function createDirector({ world, still, compact, random }) {
     return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.2 && Math.abs(along) < (v.mode === "bus" ? 7 : 15) + 1.5 * (v.speed || 0);
   });
 
-  // The camera flies on for a second. Is there a wall?
-  function ahead(eye, dt) {
+  // The camera flies on for a second. Is there a wall, or a bus in the next lane?
+  function ahead(eye, dt, feed, subject) {
     const from = trail;
     trail = { x: eye.x, y: eye.y, z: eye.z };
     if (!from || !(dt > 0)) return false;
     const u = (eye.x - from.x) / dt, w = (eye.z - from.z) / dt, up = (eye.y - from.y) / dt;
     if (Math.hypot(u, w) > 60) return false;
-    return [0, 0.35, 0.7, 1].some((t) => world.roof(eye.x + u * t, eye.z + w * t) > eye.y + up * t - 0.3);
+    if ([0, 0.35, 0.7, 1].some((t) => world.roof(eye.x + u * t, eye.z + w * t) > eye.y + up * t - 0.3)) return true;
+    if (eye.y - world.ground(eye.x, eye.z) > 5) return false;
+    return feed.vehicles.some((v) => {
+      if (v.id === subject || Math.abs(v.x - eye.x) > 60 || Math.abs(v.z - eye.z) > 60) return false;
+      const a = v.angle * Math.PI / 180, half = v.mode === "bus" ? 7 : 15;
+      return [0, 0.4, 0.8, 1.2, 1.6].some((t) => {
+        const dx = eye.x + u * t - v.x, dz = eye.z + w * t - v.z;
+        return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.2 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a) - (v.speed || 0) * t) < half;
+      });
+    });
   }
 
   function labour(job, done) {
@@ -150,7 +159,7 @@ export function createDirector({ world, still, compact, random }) {
     Object.assign(context, given);
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
-    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt)));
+    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt, feed, shot.subject)));
     // A subject that left the feed leaves an empty street behind.
     const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.()) || hit;
     overdue = over && shot ? overdue + given.dt : 0;

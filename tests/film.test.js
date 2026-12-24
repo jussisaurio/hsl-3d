@@ -168,3 +168,21 @@ test("a post hides the subject only where the lens looks", () => {
   assert.equal(barred(world, eye, [{ x: 0, z: -80 }, { x: 4, z: -50 }]), true);
   assert.equal(barred(world, eye, [{ x: 0, z: 60 }]), true);
 });
+
+test("a camera beside a tram cuts away before it meets a bus", () => {
+  const tram = (t) => ({ id: "t", mode: "tram", line: "4", x: 0, z: -300 - 9 * t, angle: 0, speed: 9 });
+  const director = createDirector({ world: flat(), still: false, compact: false, random: dice(5) });
+  const shot = { name: "track", kind: "track", subject: "t", seconds: 60, min: 5, done: () => false };
+  const cutAt = (bus) => {
+    for (let t = 0; t < 12; t += 1 / 30) {
+      const v = tram(t), pose = { eye: { x: 20, y: 3.3, z: v.z - 15 }, aim: v };
+      const next = director.step({ dt: 1 / 30, now: t * 1000, feed: { time: t, vehicles: bus ? [v, bus(t)] : [v] }, aspect: 16 / 9, night: false, shot, age: t + 2, pose });
+      if (next) return t;
+    }
+    return Infinity;
+  };
+  assert.equal(cutAt(), Infinity);
+  // It comes the other way in the lane of the camera, and meets it after 5 s.
+  const met = cutAt((t) => ({ id: "b", mode: "bus", line: "20", x: 20, z: -300 - 15 - 45 - 5 * 18 + 9 * t, angle: 180, speed: 9 }));
+  assert.ok(met > 2 && met < 7, `it cut after ${met} s`);
+});
