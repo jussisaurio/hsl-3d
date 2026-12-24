@@ -235,7 +235,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       i = mid ? middle++ : close ? near++ : far++;
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
-      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
+      : p.grip ?? umbrellas?.carry(p, position.y, frame, eye, lensNear.value);
     frame.prop = p.face && !p.prop && p.walk < 0.05 ? props.talk : null;
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
