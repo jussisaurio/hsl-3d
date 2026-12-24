@@ -3,6 +3,7 @@ import { asVariant, litMaterials, markReady } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
 import { drawOne, kindOf, layoutOf } from "./presentation/pipelines.js";
 import { programReady } from "./presentation/program-ready.js";
+import { unseen } from "./presentation/unseen.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const idle = () => new Promise((resolve) =>
@@ -86,17 +87,17 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
       renderer.hold?.();
       await driverIdle(renderer, alive, () => program.isReady());
       await programReady(renderer, program);
-      // Drawing to the canvas would show. Compact devices build on demand.
-      if (!target || !alive() || !object.material || !object.geometry) {
+      if (!alive() || !object.material || !object.geometry) {
         finish(object);
         continue;
       }
       await turn(quiet);
-      submit(() => {
+      const draw = () => alive() && object.material && submit(() => {
         object.material.needsUpdate = true;
         drawOne(renderer, object, camera, target);
         object.material.needsUpdate = true;
       });
+      await (direct ? unseen(draw) : draw());
       renderer.hold?.();
       await driverIdle(renderer, alive);
       finish(object);

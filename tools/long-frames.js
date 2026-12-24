@@ -399,7 +399,8 @@ async function traced(session, page, run) {
       "disabled-by-default-v8.cpu_profiler", "disabled-by-default-gpu.angle"],
   } });
   // Drop what happened between two scenes, and the start of the profiler.
-  await page.waitForTimeout(300);
+  // It can stop a throttled page for a third of a second.
+  await page.waitForTimeout(phone || has("slow") ? 1200 : 300);
   await page.evaluate(() => { if (window.frameLog) window.frameLog.gaps.length = window.frameLog.calls.length = 0; });
   let failure;
   try { await run(); } catch (error) { failure = error; }

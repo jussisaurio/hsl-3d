@@ -52,6 +52,7 @@ import { invalidateAerial, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { prepareMovingLayer } from "./presentation/moving-layer.js";
+import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -1372,6 +1373,7 @@ function frame(now, elapsed, targetRate, rate) {
       cabin: mount?.sheltered ? v : null,
     });
     try {
+      drawUnseen();
       // @frame render
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, settleAge);
     } finally {
