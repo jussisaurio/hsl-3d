@@ -1,7 +1,6 @@
 import { buildingFootprints } from "./building-footprints.js";
-import { projectMercator, mercatorBounds } from "./domain/mercator.js";
-import { bundledBounds } from "./domain/map-source.js";
-import { tileSize, localTile } from "./domain/grid.js";
+import { localTile } from "./domain/grid.js";
+import { polled, registerLookup, vote, winner } from "./register-lookup.js";
 // Join Helsinki's open building register to the map offline. Nothing
 // identifying an address, household or person goes into the app.
 import {
@@ -11,74 +10,10 @@ import {
 } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import earcut from "earcut";
 import { fitWalls } from "./wall-height.js";
 import { buildingStyle, alphabet, familyCount } from "./building-style.js";
 
-const bbox = mercatorBounds(bundledBounds).map(Math.round).join(",");
-const url =
-  "https://kartta.hel.fi/ws/geoserver/avoindata/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoindata:Rakennukset_alue_rekisteritiedot&outputFormat=application/json&srsName=EPSG:3857&propertyName=geom,c_julkisivu,c_rakeaine,c_kayttark,c_valmpvm,i_kerrlkm&bbox=" + bbox + ",EPSG:3857&count=90000";
-const data = process.argv[2]
-  ? JSON.parse(read(process.argv[2]))
-  : await (await fetch(url)).json();
-if (
-  data.numberMatched !== data.features.length ||
-  !data.crs.properties.name.endsWith("3857")
-)
-  throw Error("Incomplete building register");
-const grid = new Map();
-const cell = (x, z) => Math.floor(x / 32) + 4096 * Math.floor(z / 32);
-for (const { geometry, properties: p } of data.features) {
-  if (
-    !geometry ||
-    !(
-      p.c_valmpvm ||
-      p.c_julkisivu ||
-      p.c_kayttark ||
-      p.c_rakeaine ||
-      p.i_kerrlkm
-    )
-  )
-    continue;
-  for (const poly of geometry.type === "Polygon"
-    ? [geometry.coordinates]
-    : geometry.coordinates) {
-    const rings = poly.map((ring) =>
-      ring.map(([x, z]) => projectMercator(x, z)),
-    );
-    const x = rings[0].map((a) => a[0]),
-      z = rings[0].map((a) => a[1]);
-    const record = { rings, p };
-    for (
-      let a = Math.floor(Math.min(...x) / 32);
-      a <= Math.floor(Math.max(...x) / 32);
-      a++
-    )
-      for (
-        let b = Math.floor(Math.min(...z) / 32);
-        b <= Math.floor(Math.max(...z) / 32);
-        b++
-      ) {
-        const k = a + 4096 * b;
-        if (!grid.has(k)) grid.set(k, []);
-        grid.get(k).push(record);
-      }
-  }
-}
-function find(x, z) {
-  for (const { rings, p } of grid.get(cell(x, z)) || []) {
-    let inside = false;
-    for (const ring of rings) {
-      for (let j = 1; j < ring.length; j++) {
-        const [a, b] = ring[j - 1],
-          [u, v] = ring[j];
-        if (b > z !== v > z && x < a + ((z - b) * (u - a)) / (v - b))
-          inside = !inside;
-      }
-    }
-    if (inside) return p;
-  }
-}
+const find = await registerLookup(process.argv[2]);
 const stats = {},
   distinct = new Set();
 function classify(kind, votes, x, z, h) {
@@ -89,17 +24,13 @@ function classify(kind, votes, x, z, h) {
     styles: Array(familyCount).fill(0),
   });
   counts.total++;
-  const [p, weight] = [...votes].sort((a, b) => b[1] - a[1])[0] || [];
-  const match = weight > 0 ? p : null;
+  const match = winner(votes);
   if (match) counts.matched++;
   if (match && kind === "footprints") distinct.add(match.tietopalvelu_id);
   if (+match?.c_julkisivu > 0 && +match.c_julkisivu < 7) counts.material++;
   const style = buildingStyle(match, x, z, h);
   counts.styles[style % familyCount]++;
   return alphabet[style];
-}
-function vote(votes, p, w) {
-  votes.set(p, (votes.get(p) || 0) + w);
 }
 // A survey rebake can reorder components without changing their count.
 // Refit every supplied page. Leave other districts and vector tiles alone.
@@ -114,44 +45,9 @@ function bakeFootprints() {
     const layer = new VectorTile(new PbfReader(read("public/tiles/" + file)))
       .layers.building;
     let codes = "";
-    for (const { feature: f, height, rings } of buildingFootprints(layer)) {
-      const points = [],
-        holes = [];
-      for (const ring of rings) {
-        if (points.length) holes.push(points.length / 2);
-        for (const p of ring.slice(0, -1))
-          points.push(
-            (a + p.x / f.extent) * tileSize,
-            (b + p.y / f.extent) * tileSize,
-          );
-      }
-      const indices = earcut(points, holes),
-        votes = new Map();
-      let x = 0,
-        z = 0,
-        total = 0;
-      for (let j = 0; j < indices.length; j += 3) {
-        const corners = indices
-          .slice(j, j + 3)
-          .map((n) => [points[2 * n], points[2 * n + 1]]);
-        const [[ax, az], [bx, bz], [cx, cz]] = corners;
-        const area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
-        for (const [u, v] of corners) {
-          const px = (ax + bx + cx + 2 * u) / 5,
-            pz = (az + bz + cz + 2 * v) / 5;
-          vote(votes, find(px, pz), area);
-          total += area;
-          x += px * area;
-          z += pz * area;
-        }
-      }
-      codes += classify(
-        "footprints",
-        votes,
-        x / (total || 1),
-        z / (total || 1),
-        height,
-      );
+    for (const house of buildingFootprints(layer)) {
+      const { votes, x, z } = polled(find, house, a, b);
+      codes += classify("footprints", votes, x, z, house.height);
     }
     if (codes) styles[key] = codes;
     const filename = "public/props/" + key + ".json";
