@@ -36,6 +36,7 @@ export const coachFinish = Object.freeze({
   dash: 58,
   hide: 59,
   paper: 60,
+  seatback: 61,
 });
 
 // The bounds worker encloses the same vertices that rotate in the shader.
@@ -44,3 +45,9 @@ export const steeringParts = Object.freeze([
   coachFinish.spoke,
   coachFinish.sleeve,
 ]);
+
+// What a rider wears or holds, in the whole part of V. The fraction runs along
+// the garment and U runs around it. The first four are the outerwear sheet.
+export const clothKind = Object.freeze({
+  puffer: 0, shell: 1, fleece: 2, wool: 3, trousers: 4, knit: 5, bag: 6, phone: 7, book: 8, skin: 9, boot: 10, plastic: 11,
+});

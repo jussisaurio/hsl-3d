@@ -38,9 +38,18 @@ vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
    +cover*smoothstep(.005,.02,pixel)*(1.-smoothstep(.04,.12,pixel))*strands(q*.27);
  }
  float band=smoothstep(-.4,.4,sin(dot(p,way)*2.9))-.5;
- band*=(1.-smoothstep(.18,.6,pixel))*smoothstep(.2,.36,light);
+ band*=(1.-smoothstep(.18,.6,pixel))*smoothstep(.2,.36,light)*season.x;
  c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.05*band,cover);
- // Without snow, winter lawns fade towards straw.
- return mix(c,light*vec3(1.1,1.03,.76),cover*.7*(1.-season.x));
+ float chill=cover*(1.-season.x);
+ if(chill<=0.)return c;
+ // The painted map holds summer crowns in a stronger green. Bare ones let the
+ // lawn through, and stand in as twigs only where the trees have faded out.
+ float crown=smoothstep(1.27,1.35,c.g/max(.001,c.r));
+ if(daylight)light=mix(light,mix(.37,.24,smoothstep(.7,1.4,pixel)),crown);
+ // Without snow a winter lawn is a patchwork: dull green where it is sheltered,
+ // bleached straw, and trodden soil in the thin spots and along the paths.
+ vec3 dead=mix(vec3(.92,1.03,.80),vec3(1.09,1.025,.83),smoothstep(-.3,.14,dry+.05*sin(p.x*.31)*sin(p.y*.27)));
+ float worn=max(.5*smoothstep(.22,.42,dry),smoothstep(.25,.9,4.*park*(1.-park)));
+ return mix(c,light*mix(dead,vec3(.98,.88,.74),worn),chill*.88);
 }
 `;

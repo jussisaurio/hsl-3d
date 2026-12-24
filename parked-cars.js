@@ -5,7 +5,7 @@ import { laneSeed, stream } from "./simulation/street-random.js";
 import { carDesigns, isTaxi } from "./domain/road-car.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import { carLook } from "./car-fleet.js";
-import { heightAt } from "./terrain.js";
+import { surfaceAt } from "./terrain.js";
 
 const cell = 80, vacancy = 0.17, cycling = 0.045, unloading = 0.24;
 const taxiShapes = Array.from({ length: 400 }, (_, i) => (i + 0.5) / 400).filter(isTaxi);
@@ -82,7 +82,7 @@ export async function kerbside(fleet, cycles) {
     for (const row of cells.get(k) ?? [])
       for (const car of atKerb(row)) {
         list.push(car);
-        solid.add(groundOf(car, heightAt(car.x, car.z)));
+        solid.add(groundOf(car, surfaceAt(car.x, car.z, 0, 0)));
       }
     cars.set(k, list);
     return list;
@@ -90,7 +90,7 @@ export async function kerbside(fleet, cycles) {
   const near = [];
   let atX = Infinity, atZ, reach = 0, ground = 0;
   // Terrain keeps arriving under a camera that stands still.
-  const level = () => (near.length ? heightAt(near[0].x, near[0].z) + heightAt(near.at(-1).x, near.at(-1).z) : 0);
+  const level = () => (near.length ? surfaceAt(near[0].x, near[0].z, 0, 0) + surfaceAt(near.at(-1).x, near.at(-1).z, 0, 0) : 0);
   function gather(x, z, radius) {
     atX = x;
     atZ = z;

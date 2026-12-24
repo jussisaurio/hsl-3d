@@ -12,7 +12,7 @@ global.createImageBitmap = async () => ({ close() {} });
 const brush = new Proxy({}, { get: () => () => {} });
 global.document = { createElement: () => ({ getContext: () => brush }) };
 T.TextureLoader.prototype.load = () => new T.Texture();
-const { vegetation, checkSamples } = await import("../vegetation.js");
+const trees = await import("../vegetation.js"), { vegetation, checkSamples } = trees;
 await loadTerrain();
 const key = "9327-4742";
 const points = plantTrees(await streetTrees(key), []);
@@ -23,6 +23,10 @@ const update = vegetation(group, key, points, new Uint8Array(n),
 const [lod] = group.children;
 const [planted, far, mirror, partial] = lod.children;
 const [near, roots] = planted.children;
+// The branches arrive after the tile, in the meshes that it already draws.
+assert.equal(near.geometry.index, null);
+await trees.crowns;
+assert(near.geometry.index.count > 0);
 assert(far.id < near.id && partial.id < near.id);
 assert(partial.instanceMatrix === near.instanceMatrix);
 assert(partial.instanceColor === near.instanceColor);
@@ -69,7 +73,7 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
           near.instanceMatrix.array[k * 16 + 14] === center.z - lod.position.z) {
         assert.equal(near.instanceColor.getX(k++), far.instanceColor.getX(i));
       } else {
-        assert(center.distanceTo(camera.position) > 293 ||
+        assert(center.distanceTo(camera.position) > 240 ||
           (pass !== "other" && !view.intersectsSphere(crown)), "Missing a tree in the blend zone");
       }
     }

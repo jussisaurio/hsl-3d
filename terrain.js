@@ -161,6 +161,23 @@ export function heightAt(x, z) {
   return corner + (down - corner) * (1 - u) + (right - corner) * (1 - v);
 }
 
+// Bridges stand above that ground. deck-height.js arrives with the first
+// streets. Without a direction this is the upper of two levels.
+let decked;
+export const useDecks = (lookup) => { decked = lookup; };
+export function surfaceAt(x, z, dx, dz, reach) {
+  const y = heightAt(x, z);
+  return decked ? decked(x, z, y, dx, dz, reach) : y;
+}
+// For whatever travels in one direction. Positions from GPS drift past the edge.
+let headingX, headingZ;
+const roadAt = (x, z) => surfaceAt(x, z, headingX, headingZ, 4);
+export function roadAlong(dx, dz) {
+  headingX = dx;
+  headingZ = dz;
+  return roadAt;
+}
+
 // Transfer an independent central height field to the harbour builder.
 // The main map retains its live terrain, including any regional expansion.
 export function centreSnapshot() {

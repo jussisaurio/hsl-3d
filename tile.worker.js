@@ -34,6 +34,8 @@ import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
+import { addDecks, deckHeight } from "./deck-height.js";
+import { bridgePart } from "./domain/monuments.js";
 import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
@@ -42,7 +44,7 @@ import { defaultBuildingHeight } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day, lawn, wet) {
+function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -128,8 +130,8 @@ function paint(layers, n, grove, lamps, day, lawn, wet) {
     water.push(p);
   });
   if (day) paintShoals(c, water, wet);
-  paintDecks({ c, paths, day });
-  paintStreets({ c, paths, stroke, day, lamps, rand });
+  paintDecks({ c, paths, day, raised });
+  paintStreets({ c, paths, stroke, day, lamps, rand, raised });
   if (day) {
     // A one-bit coarse admission mask. The vertex shader checks exact
     // colour at each blade so neighbouring roads and paths stay clear.
@@ -194,7 +196,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet) {
     }
     ink.stroke();
     paths("building", (p, s, rings) => {
-      if (s.hide_3d) return;
+      if (s.hide_3d || pylon(rings[0])) return;
       const height = s.render_height || defaultBuildingHeight;
       const dx = -0.72 * height,
         dy = -0.54 * height;
@@ -237,6 +239,11 @@ function paint(layers, n, grove, lamps, day, lawn, wet) {
 
   return createImageBitmap(canvas, { imageOrientation: "flipY" });
 }
+// The page needs the same decks. Each worker sends them along once.
+let deckData, deckMail;
+const loadDecks = () => (deckData ??= fetch("/decks.json", { signal: AbortSignal.timeout(12000) })
+  .then((r) => { if (!r.ok) throw Error(r.status); return r.json(); })
+  .then((list) => { addDecks(list); deckMail = list; }, () => { deckData = undefined; }));
 let canopyData, crossingData;
 function loadCanopies() {
   return (canopyData ??= fetch("/canopies.json", {
@@ -288,13 +295,16 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         signal: AbortSignal.timeout(6000),
       }).then(r=>r.json()).catch(()=>({}))),
       local ? groundImage(key).then(images.keep) : null,
+      local ? loadDecks() : null,
     ]);
+    const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
+    const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
     if (opening) self.postMessage({ key, generation, openingDownloaded: true });
     const trees = packed ? packedTrees : register;
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
-      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges,
+      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
         { x: column * size, z: row * size, kinds: props?.kinds, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
       : {};
     const parts = city?.parts || [];
@@ -337,19 +347,22 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.normals.buffer,
         ]
       : [];
+    const { cover, picture, ground: plan } = paintCover(layers);
     const {
       road: raw,
       occupied,
       curb,
       rails,
       railway,
-    } = roads(layers.transportation, lamps, key, tracks);
+    } = roads(layers.transportation, lamps, key, tracks, plan);
     const walks = footways(layers.transportation, key, geometry.heights);
     const wires = approachWires(
       key,
       railway,
       grid,
-      catenaryData(raw, grid, geometry.heights, curb),
+      catenaryData(raw, grid, geometry.heights, curb,
+        // Masts stand inside the parapet.
+        (x, z) => deckAt(x, z, localHeight(grid, x, z), undefined, undefined, -0.35)),
     );
     if (geometry.horizon) {
       geometry.horizon = streetGlow(geometry.horizon, geometry.heights, curb);
@@ -357,9 +370,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     }
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
     const marked = markedStrips(raw, key, points);
-    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid);
+    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid,
+      (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz, 3));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
-    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards);
+    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, curb);
     transfer.push(
@@ -369,10 +383,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       lightCells.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
-    const { cover, picture } = paintCover(layers);
     const wet = new Uint8Array(wetSide * wetSide / 8);
-    const sun = await paint(layers, 768, grove, curb, picture, lawn, wet).then(images.keep);
-    const poles = signalVertices(key, (x,z)=>localHeight(grid,x,z), transfer);
+    const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised,
+      (ring) => bridgePart(column * size, row * size, ring)).then(images.keep);
+    const poles = signalVertices(key, (x,z)=>deckAt(x,z,localHeight(grid,x,z)), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
     const marketLight = key === kauppatori.tile ? bakeMarketLight(kauppatori) : null;
@@ -426,9 +440,11 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         parts,
         shops, signs,
         landmarks,
+        decks: deckMail,
       },
       transfer,
     );
+    deckMail = undefined;
   } catch (error) {
     images.discard();
     self.postMessage({ key, generation, grid, error: String(error) }, [grid.buffer]);

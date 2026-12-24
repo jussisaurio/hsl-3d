@@ -8,6 +8,16 @@
 
 Use `uv run bake-harbor.py /path/to/hsl.osm.pbf` to regenerate the data from the same regional extract used to bake transit stops. Check the listed shoreline way IDs after updating the data. Run `node tests/harbor.test.js` to verify the four connected runs, dimensions, mesh attributes and representative draw counts.
 
+## Shorelines, fortress walls and sea marks
+
+`uv run bake-shore.py /path/to/hsl.osm.pbf` writes `public/shore.json` from the same extract: every coast outside the surveyed quays, with the distance its bank may reach inland before a path, a building or the end of the mapped rock. Coast within four metres of a mapped `natural=bare_rock` or a small uninhabited island becomes rock. Long straight edges become a plain stone face, the rest a rubble bank. Beaches keep the drawn shore. The file also holds breakwaters, the retaining walls of Suomenlinna, 153 buoys and beacons with their charted colours and quarters, and seven portal cranes.
+
+The positions are mapped. The shape of the rock, the height of the walls (from the terrain on either side), the rubble, the crane model and the rhythm of the lights are illustrative. Do not navigate by them. `shore-meshes.js` builds the geometry in the harbour worker and shares the quay shader. From afar each strip draws a sparser index over the same vertices, and loose stones leave at 240 m.
+
+`moorings.js` puts small boats at the mapped piers. Nobody publishes which berths are taken, so the boats are invented and carry no names. About one berth in eight is occupied in winter, most of them under a tarpaulin. The boats keep clear of the ferry landings and Market Square.
+
+Ship models follow the AIS type and dimensions: car ferry, cruise ship, coaster, container ship, tanker, tug, day boat, workboat, fast craft, launch and sailing boat. Hull paint comes from the MMSI number and never from an operator.
+
 ## Route 19
 
 In Live, search for **19** and choose **Ride**. Near the destination pier the app can use the existing harbour feed when HSL stops sending positions. **Live · AIS** identifies a position supplied by [Fintraffic / Digitraffic](https://www.digitraffic.fi/en/marine-traffic/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The last HSL report supplies the line and destination. Stepping ashore is simulated. A low reported speed near a mapped landing does not confirm that a gangway is open.

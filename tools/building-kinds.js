@@ -35,7 +35,7 @@ export async function drawnWalls(key, kinds = true) {
   const at = buildingRegister(layers.building, props.finishes, kinds ? props.kinds : undefined);
   let mask;
   try { mask = new Uint8Array(gunzipSync(read("public/city/" + key + ".mask"))); } catch (error) { if (error.code === "Z_DATA_ERROR") mask = new Uint8Array(read("public/city/" + key + ".mask")); }
-  const owners = [], model = extrude(layers.building, key, grid, mask, canopies, props.finishes, props.ridges,
+  const owners = [], model = extrude(layers.building, key, grid, mask, canopies, props.finishes, props.ridges, props.roofs,
     { x, z, owners, kinds: kinds ? props.kinds : undefined, outlook: (heights) => wallOutlook(layers.transportation, heights, at) });
   const facing = wallOutlook(layers.transportation, model.heights, at), walls = [];
   const add = (r, count, ox, oz, source) => {

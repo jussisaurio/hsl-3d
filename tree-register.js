@@ -1,4 +1,6 @@
 import { roofCell } from "./domain/roof-grid.js";
+import { tileSize } from "./domain/grid.js";
+import { shrub } from "./domain/foliage-atlas.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let index;
@@ -40,6 +42,7 @@ export function plantTrees(
   streetMask,
   occupied,
   yards,
+  cover,
 ) {
   const records = [];
   const bins = new Map();
@@ -103,7 +106,43 @@ export function plantTrees(
       records.push(x, z, 2.25 + band * 0.77 + 0.25 * t, h, 0);
     }
   }
+  if (cover) shrubs(cover, records, (x, z) => building(x, z) || occupied?.(x, z, 0.8));
   return new Float32Array(records);
+}
+
+// Bushes stand where the map marks scrub or a shrubbery, close together in a
+// narrow bed and as taller thickets on open ground. The map gives only the
+// outline, so their spacing and size are estimates.
+function shrubs(layer, records, taken) {
+  const { ceil, max, min, sqrt, sin, abs } = Math;
+  for (let i = 0; i < layer.length; i++) {
+    const f = layer.feature(i);
+    if (f.properties.subclass !== "scrub" && f.properties.subclass !== "shrubbery") continue;
+    const k = tileSize / f.extent, rings = f.loadGeometry();
+    let x0 = tileSize, z0 = tileSize, x1 = 0, z1 = 0, area = 0;
+    for (const ring of rings) for (let j = 0; j < ring.length; j++) {
+      const a = ring[j], b = ring[(j + 1) % ring.length];
+      area += (a.x * b.y - b.x * a.y) * k * k * 0.5;
+      x0 = min(x0, a.x * k); x1 = max(x1, a.x * k);
+      z0 = min(z0, a.y * k); z1 = max(z1, a.y * k);
+    }
+    const inside = (x, z) => {
+      let odd = false;
+      for (const ring of rings) for (let j = 0, h = ring.length - 1; j < ring.length; h = j++) {
+        const a = ring[j], b = ring[h];
+        if (a.y * k > z !== b.y * k > z && x < ((b.x - a.x) * (z / k - a.y) / (b.y - a.y) + a.x) * k) odd = !odd;
+      }
+      return odd;
+    };
+    const step = min(7.5, max(2.6, sqrt(abs(area)) / 3.6)), size = 0.5 * step + 0.1;
+    for (let u = ceil(max(0, x0) / step); u * step < min(tileSize, x1); u++)
+      for (let v = ceil(max(0, z0) / step); v * step < min(tileSize, z1); v++) {
+        const t = sin(u * 12.9 + v * 78.2) * 437.5, a = t - Math.floor(t), b = (a * 57) % 1;
+        const x = (u + 0.7 * (a - 0.5)) * step, z = (v + 0.7 * (b - 0.5)) * step;
+        if (x < 0 || z < 0 || x >= tileSize || z >= tileSize || !inside(x, z) || taken(x, z)) continue;
+        records.push(x, z, size * (0.8 + 0.4 * b), (0.5 + 0.42 * size) * (0.8 + 0.4 * a), shrub);
+      }
+  }
 }
 
 // Project neighbouring crowns toward the sun. A short tree to the

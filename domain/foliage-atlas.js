@@ -6,3 +6,5 @@ export const atlas = Object.freeze({
   // Half extents of a tree cell in crown radii and half-heights.
   wide: 1.3, high: 1.2, middle: -0.04,
 });
+// Genera follow bake-trees.py. This one marks the bushes of mapped beds.
+export const shrub = 19;

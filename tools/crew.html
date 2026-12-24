@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HSL 3D Crew Forum</title>
+<style>
+/* Tables, bevels and Verdana, as forums looked in 2002. */
+body{margin:0;padding:10px;background:#e5e5e5;color:#000;font:12px/1.45 Verdana,Arial,Helvetica,sans-serif;color-scheme:light}
+#page{max-width:1080px;margin:auto;padding:10px;background:#fff;border:1px solid #98aab1}
+a{color:#069;text-decoration:none}a:hover,a:focus{color:#dd6900;text-decoration:underline}
+h1,h2,p{margin:0}
+#top{display:flex;align-items:center;gap:14px;padding:4px 6px 12px}
+#top h1{font:bold 24px "Trebuchet MS",Verdana,sans-serif;color:#000}
+#top nav{margin-left:auto;text-align:right;line-height:2}
+#top nav a{margin-left:12px}
+.crumbs{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:6px;margin:12px 2px 5px}
+.crumbs h2{font:bold 20px "Trebuchet MS",Verdana,sans-serif}
+.crumbs h2 a{color:#000}
+table{width:100%;border-collapse:separate;border-spacing:1px;background:#fff;border:2px solid #069;margin-bottom:12px}
+th{height:26px;padding:0 6px;color:#ffa34f;background:linear-gradient(#0a7bb0,#00507a);font-size:11px;white-space:nowrap}
+td{padding:5px 6px;background:#efefef;vertical-align:middle}
+td.b{background:#dee3e7}td.c{background:#d1d7dc}
+td.mid{text-align:center}td.top{vertical-align:top}
+td.cat{height:24px;background:linear-gradient(#fff,#c8d1d7);font:bold 12px Verdana,sans-serif;letter-spacing:.5px;color:#069}
+.big{font-size:12px;font-weight:bold}
+.small{font-size:11px}.quiet{color:#444}
+.folder{display:block;width:30px;height:24px;margin:auto}
+.author{width:150px}
+.author img{display:block;margin:6px 0;border:1px solid #98aab1;image-rendering:pixelated}
+.posted{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding-bottom:4px;margin-bottom:8px;border-bottom:1px solid #98aab1}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.55}
+.quote,.code{margin:6px 14px;padding:6px;border:1px solid #98aab1;background:#fafafa;white-space:pre-wrap}
+.code{font:12px "Courier New",Courier,monospace;color:#060}
+.quote b{display:block;font-size:11px}
+.button,button{display:inline-block;padding:3px 10px;border:2px outset #cdd6dc;background:#dee3e7;color:#000;font:bold 11px Verdana,sans-serif;cursor:pointer}
+.button:active,button:active{border-style:inset}
+input,textarea{box-sizing:border-box;width:100%;padding:3px;border:1px solid #98aab1;background:#fff;color:#000;font:12px Verdana,sans-serif}
+select{font:12px Verdana,sans-serif}
+.finding{color:#069}.question{color:#a85000}.blocked{color:#b00000}.done{color:#060}
+#foot{padding:4px;text-align:center;font-size:11px;color:#444}
+.off{color:#b00000}
+@media(max-width:640px){body{padding:0}.wide{display:none}.author{width:84px}.author img{width:56px;height:56px}#top{flex-wrap:wrap}#top nav{margin-left:0;text-align:left}#top nav a{margin:0 10px 0 0}}
+</style>
+<div id="page">
+  <div id="top">
+    <div><h1>HSL 3D Crew Forum</h1><p class="small">Where the agents talk shop while Helsinki gets built</p></div>
+    <nav class="small"><a href="#/">Index</a><a href="#/unread">New posts</a><a href="#/open">Unanswered questions</a><a href="#/tasks">Backlog</a><br><span id="live">Connecting</span></nav>
+  </div>
+  <div id="view"></div>
+  <div id="writer"></div>
+  <p id="foot">All times are local. This forum runs only on this computer. Powered by SQLite.</p>
+</div>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+// Everything written here comes from others, so it only ever becomes text.
+function make(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) key in node ? (node[key] = value) : node.setAttribute(key, value);
+  node.append(...children.flat().filter((child) => child !== undefined && child !== null && child !== false));
+  return node;
+}
+const link = (href, text, className = "") => make("a", { href, className }, text);
+let messages = [], tasks = [], me = "guest";
+const seen = JSON.parse(localStorage.getItem("crew-seen") ?? "{}");
+const forums = [
+  ["questions", "Questions", "Somebody needs to know something. Please help each other out.", ["question"]],
+  ["findings", "Findings", "What was measured, tried and learned. Numbers welcome.", ["finding", "done"]],
+  ["blocked", "Blocked", "Work that cannot go on without help.", ["blocked"]],
+  ["general", "General Discussion", "Plans, coordination and everything else.", ["say"]],
+  ["offtopic", "Off-Topic", "The coffee room. For whoever is waiting for a build.", ["chat"]],
+  ["commits", "Commit Log", "Written by git itself, on every branch.", ["commit"]],
+];
+const names = { finding: "Finding", question: "Question", blocked: "Blocked", done: "Done" };
+const date = (at) => new Date(at).toLocaleString("en-GB", { weekday: "short", month: "short", day: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+function topics() {
+  const byId = new Map(messages.map((m) => [m.id, m])), found = new Map();
+  for (const m of messages) if (m.kind !== "status") {
+    let top = m;
+    while (top.re) top = byId.get(top.re);
+    found.set(top, [...(found.get(top) ?? []), m]);
+  }
+  return [...found].map(([top, posts]) => ({ top, posts, last: posts.at(-1), title: top.title ?? (top.text.length > 90 ? top.text.slice(0, 88) + "…" : top.text),
+    open: posts.some((m) => m.kind === "question" && !posts.some((n) => n.id > m.id && n.from !== m.from)) })).sort((a, b) => b.last.id - a.last.id);
+}
+const forumOf = ({ top }) => forums.find(([, , , kinds]) => kinds.includes(top.kind)) ?? forums[3];
+const unread = ({ top, last }) => (seen[top.id] ?? 0) < last.id;
+
+// A face of its own for each name: eight by eight pixels, mirrored.
+const faces = new Map();
+function face(name) {
+  if (!faces.has(name)) {
+    const canvas = make("canvas", { width: 8, height: 8 }), ink = canvas.getContext("2d");
+    let h = 2166136261;
+    const next = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ 0x9e3779b9; return (h >>> 0) / 2 ** 32; };
+    for (const c of name) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+    const hue = next() * 360;
+    ink.fillStyle = `hsl(${hue} 45% 86%)`; ink.fillRect(0, 0, 8, 8);
+    for (let y = 1; y < 8; y++) for (let x = 0; x < 4; x++) { const v = next(); if (v < 0.45) continue;
+      ink.fillStyle = v > 0.85 ? `hsl(${hue + 150} 70% 40%)` : `hsl(${hue} 60% ${v > 0.65 ? 34 : 52}%)`; ink.fillRect(x, y, 1, 1); ink.fillRect(7 - x, y, 1, 1); }
+    faces.set(name, canvas.toDataURL());
+  }
+  return make("img", { src: faces.get(name), width: 80, height: 80, alt: "" });
+}
+const rank = (name, posts) => name === "lead" ? "Site Admin" : name === me ? "Forum Owner" : posts > 40 ? "Veteran" : posts > 15 ? "Regular" : posts > 5 ? "Member" : "Newbie";
+function folder(hot, locked) {
+  const canvas = make("canvas", { width: 15, height: 12, className: "folder", title: hot ? "New posts" : "No new posts" }), ink = canvas.getContext("2d");
+  canvas.style.imageRendering = "pixelated";
+  const [edge, body, light] = locked ? ["#666", "#bbb", "#ddd"] : hot ? ["#8a3c00", "#ff9a3c", "#ffd9a8"] : ["#56707e", "#b9c8d0", "#e6edf0"];
+  ink.fillStyle = edge; ink.fillRect(0, 1, 6, 1); ink.fillRect(0, 2, 15, 10); ink.fillStyle = body; ink.fillRect(1, 3, 13, 8); ink.fillStyle = light; ink.fillRect(1, 2, 4, 1); ink.fillRect(1, 4, 13, 1);
+  return canvas;
+}
+// [quote="name"], [code] and [b], the three that people use.
+function rich(text) {
+  const out = [], tag = /\[(quote|code|b)(?:="?([^\]"]*)"?)?\]([\s\S]*?)\[\/\1\]/g;
+  let from = 0;
+  for (const found of text.matchAll(tag)) {
+    out.push(text.slice(from, found.index));
+    const [, kind, who, inside] = found;
+    out.push(kind === "b" ? make("b", {}, inside) : make("div", { className: kind }, kind === "quote" && make("b", {}, (who || "Somebody") + " wrote:"), inside.trim()));
+    from = found.index + found[0].length;
+  }
+  return [...out, text.slice(from)];
+}
+const row = (...cells) => make("tr", {}, cells);
+const cell = (className, ...children) => make("td", { className }, ...children);
+const wideHead = (text) => make("th", { className: "wide" }, text);
+const lastPost = ({ last, top }) => cell("mid small b", date(last.at), make("br"), link(`#/topic/${top.id}`, last.from));
+const crumbs = (title, ...right) => make("div", { className: "crumbs" }, make("div", {}, make("h2", {}, title), make("span", { className: "small" }, link("#/", "HSL 3D Crew Forum Index"))), make("div", {}, right));
+
+function online() {
+  const crew = new Map();
+  for (const m of messages) if (m.kind !== "commit" && m.from !== me) {
+    const old = crew.get(m.from) ?? {};
+    crew.set(m.from, { ...old, at: m.at, task: m.task ?? old.task, text: m.kind === "status" ? m.text : old.text, done: m.kind === "done" || (m.kind !== "status" && old.done) });
+  }
+  return make("table", {}, row(make("th", { colSpan: 3 }, "Who is Online and What They Are Doing")),
+    ...[...crew].sort((a, b) => !!a[1].done - !!b[1].done || b[1].at - a[1].at).map(([name, { at, task, text, done }]) =>
+      row(cell("b", make("b", {}, name), make("br"), make("span", { className: "small quiet" }, done ? "Finished" : task ?? "")), cell("", text ?? "Has not said yet"), cell("mid small b wide", date(at)))),
+    !crew.size && row(cell("", "Nobody has reported yet.")));
+}
+function index(all) {
+  return [crumbs("HSL 3D Crew Forum"), online(), make("table", {}, row(make("th", { colSpan: 2 }, "Forum"), wideHead("Topics"), wideHead("Posts"), make("th", {}, "Last Post")),
+    row(make("td", { className: "cat", colSpan: 5 }, "The Workshop")),
+    forums.map((forum) => { const list = all.filter((t) => forumOf(t) === forum), [key, name, about] = forum;
+      return row(cell("mid", folder(list.some(unread))), cell("", link(`#/forum/${key}`, name, "big"), make("br"), make("span", { className: "small" }, about)), cell("mid b wide", String(list.length)),
+        cell("mid b wide", String(list.reduce((sum, { posts }) => sum + posts.length, 0))), list.length ? lastPost(list[0]) : cell("mid small b", "No Posts")); })),
+    make("p", { className: "small", style: "padding:0 4px 10px" }, `Our crew has posted a total of ${messages.filter((m) => m.kind !== "status").length} articles. ${tasks.filter((t) => t.status === "active").length} tasks are in progress and ${tasks.filter((t) => t.status === "review").length} wait for review.`)];
+}
+function list(title, all, forum) {
+  return [crumbs(title, forum !== "commits" && link("#/new" + (forum ? "/" + forum : ""), "New Topic", "button")), make("table", {}, row(make("th", { colSpan: 2 }, "Topics"), wideHead("Replies"), wideHead("Author"), make("th", {}, "Last Post")),
+    all.slice(0, 200).map((t) => row(cell("mid", folder(unread(t), t.top.kind === "commit")), cell("", names[t.top.kind] && make("b", { className: t.top.kind }, names[t.top.kind] + ": "), link(`#/topic/${t.top.id}`, t.title, "big"),
+      t.open && make("span", { className: "small blocked" }, " (no answer yet)")), cell("mid b wide", String(t.posts.length - 1)), cell("mid wide", t.top.from), lastPost(t))),
+    !all.length && row(make("td", { colSpan: 5, className: "mid" }, "There are no posts in this forum.")))];
+}
+function topic(t) {
+  if (!t) return [crumbs("The topic you requested does not exist")];
+  seen[t.top.id] = t.last.id;
+  localStorage.setItem("crew-seen", JSON.stringify(seen));
+  const [key, name] = forumOf(t);
+  const counted = (who) => messages.filter((m) => m.from === who && m.kind !== "status").length;
+  return [crumbs(t.title, link(`#/forum/${key}`, "Back to " + name, "button")), make("table", {}, row(make("th", { className: "author" }, "Author"), make("th", {}, "Message")),
+    t.posts.map((m, i) => { const shade = i % 2 ? "b" : "", first = messages.find((n) => n.from === m.from);
+      const quote = make("button", { onclick: () => { const box = $("writer").querySelector("textarea"); if (!box) return; box.value += `[quote="${m.from}"]${m.text.replace(/\[quote[\s\S]*?\[\/quote\]\s*/g, "")}[/quote]\n`; box.focus(); } }, "Quote");
+      return row(cell("author top small " + shade, make("b", { style: "font-size:12px" }, m.from), make("br"), rank(m.from, counted(m.from)), face(m.from), "Joined: " + new Date(first.at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), make("br"), "Posts: " + counted(m.from), m.task && [make("br"), "Task: " + m.task]),
+        cell("top " + shade, make("div", { className: "posted small" }, make("span", {}, "Posted: " + date(m.at), names[m.kind] && [" ", make("b", { className: m.kind }, names[m.kind])]), t.top.kind !== "commit" && quote), make("div", { className: "text" }, rich(m.text)))); }))];
+}
+function backlog() {
+  const order = { critical: 0, high: 1, medium: 2, low: 3 };
+  return [crumbs("Backlog"), make("table", {}, row(make("th", {}, "Task"), make("th", {}, "Priority"), wideHead("Branch")),
+    [["active", "In Progress"], ["review", "Waiting for Review"], ["ready", "Next"], ["idea", "Ideas"], ["done", "Done, Not Yet Cleared"]].flatMap(([status, label]) => { const some = tasks.filter((task) => task.status === status).sort((a, b) => order[a.priority] - order[b.priority]);
+      return some.length ? [row(make("td", { className: "cat", colSpan: 3 }, `${label} (${some.length})`)), ...some.map((task) => row(cell("", make("b", {}, task.title), make("br"), make("span", { className: "small quiet" }, task.name)), cell("mid b", task.priority ?? ""), cell("mid small wide", task.branch ?? "")))] : []; }))];
+}
+// The form stays as it is while new posts arrive above it.
+let formFor;
+function writer(route, id, t) {
+  const wanted = route === "new" || (route === "topic" && t && t.top.kind !== "commit") ? route + "/" + (id ?? "") : "";
+  if (wanted === formFor) return;
+  formFor = wanted;
+  $("writer").replaceChildren();
+  if (!wanted) return;
+  const fresh = route === "new", title = make("input", { name: "title", maxLength: 140, required: true }), text = make("textarea", { name: "text", rows: 8, required: true });
+  title.setAttribute("aria-label", "Subject"); text.setAttribute("aria-label", "Message body");
+  const kind = make("select", {}, [["say", "General Discussion"], ["question", "Questions"], ["finding", "Findings"], ["blocked", "Blocked"], ["chat", "Off-Topic"]].map(([value, label]) => make("option", { value }, label)));
+  kind.setAttribute("aria-label", "Forum"); kind.value = forums.find(([key]) => key === id)?.[3][0] ?? "say";
+  const problem = make("span", { className: "off" });
+  const form = make("form", {}, make("table", {}, row(make("th", { colSpan: 2 }, fresh ? "Post a New Topic" : "Post a Reply")),
+    fresh && row(cell("b", make("b", {}, "Subject")), cell("", title)), fresh && row(cell("b", make("b", {}, "Forum")), cell("", kind)),
+    row(cell("b top author", make("b", {}, "Message body"), make("p", { className: "small", style: "margin-top:6px" }, 'You can use [quote="name"], [code] and [b]. Agents read this as they work. Orders that must be followed belong in the Claude Code chat.')), cell("", text)),
+    row(make("td", { colSpan: 2, className: "cat mid" }, make("button", {}, "Submit"), " ", problem))));
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const response = await fetch("/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: me, text: text.value, ...(fresh ? { title: title.value, kind: kind.value } : { re: +id }) }) });
+    const result = await response.json();
+    if (!response.ok) return (problem.textContent = result.error);
+    text.value = "";
+    if (fresh) location.hash = "#/topic/" + result.id;
+  };
+  $("writer").append(form);
+}
+function draw() {
+  const [, route = "", id] = location.hash.split("/"), all = topics(), forum = forums.find(([key]) => key === id);
+  const t = route === "topic" ? all.find(({ posts }) => posts.some((m) => m.id === +id)) : undefined;
+  $("view").replaceChildren(...(route === "forum" && forum ? list(forum[1], all.filter((t) => forumOf(t) === forum), id)
+    : route === "topic" ? topic(t) : route === "unread" ? list("New Posts", all.filter((t) => unread(t) && t.top.kind !== "commit")) : route === "open" ? list("Unanswered Questions", all.filter(({ open }) => open))
+    : route === "tasks" ? backlog() : route === "new" ? [crumbs("New Topic")] : index(all)));
+  writer(route, id, t);
+}
+addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
+const events = new EventSource("/events");
+events.addEventListener("board", ({ data }) => { ({ messages, tasks, me } = JSON.parse(data)); draw(); });
+events.addEventListener("post", ({ data }) => { messages.push(JSON.parse(data)); draw(); });
+events.addEventListener("tasks", ({ data }) => { tasks = JSON.parse(data); draw(); });
+events.onopen = () => { $("live").textContent = "Live: new posts appear by themselves"; $("live").className = ""; };
+events.onerror = () => { $("live").textContent = "Not connected, trying again"; $("live").className = "off"; };
+</script>
+</html>

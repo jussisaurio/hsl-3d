@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "crew": "node --experimental-sqlite tools/crew.js serve",
     "architecture": "node tools/architecture.js",
     "test:offline": "npm run architecture && node tools/run-tests.js offline",
     "test:inventory": "node tools/run-tests.js inventory",

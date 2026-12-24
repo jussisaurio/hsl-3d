@@ -1,5 +1,6 @@
 # Motion at the screen's own refresh rate
-status: ready
+status: review
+branch: r5/join
 priority: high
 area: performance
 
@@ -8,3 +9,5 @@ area: performance
 Done when: moving views follow the refresh rate or an even divisor of it where the measured GPU time has room, intervals are even at 60 to 165 Hz in the simulation, and the ride and pan profiles have no more missed frames than before.
 
 Notes: Competes with `sharper-city` for the same GPU time. Measure both together.
+
+On r5/join: moving views on a computer take every refresh, up to 120 Hz and beyond, and fall back for a minute when the card misses. Phones stay near 60.

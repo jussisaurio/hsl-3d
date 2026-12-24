@@ -130,14 +130,27 @@ function create(renderer) {
   });
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
     shades: [half(), half(), half()], houses: half(), glow: [atlas(), atlas()] };
+  // The maps come back empty after a lost context. Do without until then.
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    lightField.cityFrame.value.w = 0;
+    stage = plot = 0;
+    solved = -1;
+    invalidateCity();
+  });
   linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
     .then(() => { linked = true; });
 }
 
 // A few houses at a time. Most have never been drawn before, and the first
-// draw is what uploads their geometry.
+// draw is what uploads their geometry. The camera looks down with north up,
+// so a row further south has a smaller y and the frustum stands on its head.
 const plots = 4;
+export function plotFrustum(plot) {
+  const column = plot % plots, row = Math.floor(plot / plots), side = fieldSize / plots;
+  const left = column * side - fieldSize / 2, bottom = fieldSize / 2 - row * side;
+  return { column, row, left, right: left + side, bottom, top: bottom - side };
+}
 function survey(x, z) {
   const base = Math.floor(heightAt(x, z) / 5) * 5 - 5;
   frame = { x: x - fieldSize / 2, z: z - fieldSize / 2, base: Math.max(-4, Math.min(base, 0)) };
@@ -150,17 +163,14 @@ function survey(x, z) {
   above.updateMatrixWorld();
 }
 function drawCity(renderer, scene, plot) {
-  const u0 = plot % plots, v0 = Math.floor(plot / plots), side = fieldSize / plots, texels = fieldTexels / plots;
-  above.left = -fieldSize / 2 + u0 * side;
-  above.right = above.left + side;
-  above.bottom = fieldSize / 2 - (plots - v0) * side;
-  above.top = above.bottom + side;
+  const { column, row, left, right, bottom, top } = plotFrustum(plot), texels = fieldTexels / plots;
+  Object.assign(above, { left, right, bottom, top });
   above.updateProjectionMatrix();
   const { overrideMaterial, background } = scene, color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
   scene.overrideMaterial = heights;
   scene.background = null;
   renderer.setClearColor(0x000000, 1);
-  made.city.viewport.set(u0 * texels, v0 * texels, texels, texels);
+  made.city.viewport.set(column * texels, row * texels, texels, texels);
   made.city.scissor.copy(made.city.viewport);
   made.city.scissorTest = true;
   renderer.setRenderTarget(made.city);
@@ -185,16 +195,17 @@ function sweepShade(renderer) {
   const [x, y, z] = u.ray.value, level = Math.max(1e-3, Math.hypot(x, z)), slope = Math.max(0.02, y) / level;
   const steps = Math.min(11, Math.ceil(Math.log2(90 / slope)));
   let from = made.houses.texture;
-  const [a, b, done] = made.shades;
+  // The last one is on screen until the gather has finished.
+  const [spare, done, shown] = made.shades;
   for (let k = 0; k < steps; k++) {
-    const to = k === steps - 1 ? done : k & 1 ? b : a, reach = 2 ** k;
+    const to = steps - 1 - k & 1 ? spare : done, reach = 2 ** k;
     u.shade.value = from;
     u.leap.value.set(x / level * reach / fieldSize, z / level * reach / fieldSize, reach * slope);
     renderer.setRenderTarget(to);
     renderer.render(sweep, camera);
     from = to.texture;
   }
-  made.shades = [a, done, b];
+  made.shades = [spare, shown, done];
   u.shade.value = from;
 }
 

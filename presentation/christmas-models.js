@@ -499,13 +499,14 @@ export function addGarland(b, [ax, az, bx, bz, grand], ground, number) {
 }
 
 // Bulbs wound around the trunk and out along the limbs of a drawn tree.
-let limbs;
+const limbs = [];
 export function addTreeLights(b, [x, z, r, h, genus, turn], ground) {
-  limbs ??= skeleton();
-  const c = cos(turn), s = sin(turn), birch = genus === 3 || genus === 13 ? 0.86 : 1;
+  // The habits that vegetation.js draws as a birch.
+  const birch = [3, 11, 13].includes(genus) ? 1 : 0, wood = limbs[birch] ??= skeleton(birch);
+  const c = cos(turn), s = sin(turn);
   const seed = r * c * 3.17 + r * s * 7.31, unique = seed - floor(seed);
   const put = (p, pad, a) => {
-    let u = p.x * birch, w = p.z * birch;
+    let u = p.x, w = p.z;
     const lean = 1 + min(1, hypot(u, w) * 1.6) * 0.13 * sin(unique * 19 + 4 * p.y + 3 * u);
     u = u * lean * r + pad * cos(a);
     w = w * lean * r + pad * sin(a);
@@ -513,10 +514,10 @@ export function addTreeLights(b, [x, z, r, h, genus, turn], ground) {
   };
   const thick = 0.054 * r;
   haze(b, x, ground + h, z, 9);
-  for (let i = 0; i < 40; i++) put(trunkAt(-0.98 + 0.012 * i), thick + 0.02, i * 0.85);
-  for (const [i, path] of limbs.entries())
-    for (let k = 0; k < 6; k++) {
-      const t = (k + 0.5 + 0.3 * sin(i * 5 + k)) / 6, e = t < 0.45 ? 0 : 1;
+  for (let i = 0; i < 40; i++) put(trunkAt(-0.98 + 0.012 * i, birch), thick + 0.02, i * 0.85);
+  for (const [i, path] of wood.entries())
+    for (let k = 0; k < 5; k++) {
+      const t = (k + 0.5 + 0.3 * sin(i * 5 + k)) / 5, e = t < 0.45 ? 0 : 1;
       put(path[e].clone().lerp(path[e + 1], e ? (t - 0.45) / 0.55 : t / 0.45), 0.03, i + k * 2.1);
     }
 }

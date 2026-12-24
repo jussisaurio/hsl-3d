@@ -173,29 +173,15 @@ function frame(plane, v, indices, runs) {
   }).filter((edge) => edge.length > 0.25).sort((a, b) => b.length - a.length).slice(0, maxEdges);
 }
 
-// Coverings seen on Helsinki roofs. The photographs only choose between
-// them: they are taken in hard sunlight and carry the shadows of that day.
-const steels = {
-  red: [[0.385, 0.18, 0.155], [0.43, 0.215, 0.18], [0.335, 0.18, 0.165]],
-  black: [[0.165, 0.172, 0.185], [0.205, 0.212, 0.22], [0.145, 0.15, 0.158]],
-  grey: [[0.335, 0.35, 0.365], [0.40, 0.415, 0.43], [0.285, 0.305, 0.325]],
-  green: [[0.255, 0.345, 0.30], [0.31, 0.395, 0.35], [0.22, 0.295, 0.27]],
-  brown: [[0.30, 0.235, 0.20], [0.35, 0.285, 0.24]],
-  light: [[0.54, 0.555, 0.565], [0.60, 0.605, 0.60]],
-};
-const patina = [[0.385, 0.515, 0.46], [0.345, 0.47, 0.43], [0.43, 0.555, 0.495]];
-const clay = [[0.44, 0.25, 0.19], [0.48, 0.295, 0.225], [0.395, 0.22, 0.175]];
-const felts = {
-  dark: [[0.18, 0.19, 0.21], [0.225, 0.23, 0.245], [0.235, 0.22, 0.22]],
-  mid: [[0.29, 0.30, 0.315], [0.335, 0.34, 0.35], [0.315, 0.305, 0.30]],
-  pale: [[0.41, 0.42, 0.43], [0.46, 0.465, 0.47], [0.50, 0.51, 0.515]],
-};
-const stones = [[0.375, 0.38, 0.39], [0.42, 0.42, 0.425], [0.33, 0.34, 0.355]];
-const moss = [0.255, 0.275, 0.20];
+// Colours a covering may take when no photograph shows the roof: charcoal
+// steel and felt, the middle of what the aerial photographs of Helsinki hold.
+const unseen = [[0.215, 0.222, 0.235], [0.26, 0.267, 0.28], [0.30, 0.305, 0.315]];
+const patina = [0.31, 0.42, 0.395], pale = [0.355, 0.465, 0.445];
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 
 // Mean of the photographed covering, without the darkest shadows and
-// brightest skylights.
+// brightest skylights. The survey photographs lean green beside the city's
+// orthophotos of the same roofs, which the last factors take out.
 function survey({ members, area }, { vertices: v, indices }, image) {
   if (!image) return;
   const samples = [], each = Math.max(1, Math.min(24, Math.round((area * 0.6) / members.length)));
@@ -216,18 +202,30 @@ function survey({ members, area }, { vertices: v, indices }, image) {
   if (!samples.length) return;
   samples.sort((a, b) => luma(a) - luma(b));
   const kept = samples.slice(samples.length * 0.3 | 0, Math.max(1, samples.length * 0.88 | 0) + 1);
-  return [0, 1, 2].map((k) => kept.reduce((sum, c) => sum + c[k], 0) / kept.length);
+  const mean = [0, 1, 2].map((k) => kept.reduce((sum, c) => sum + c[k], 0) / kept.length);
+  return [mean[0] * 1.02, mean[1] * (0.96 + 0.03 * mean[1]), mean[2]];
 }
 
 // Paint family of one photographed slope.
 function toneOf(mean) {
   const level = Math.max(0.06, luma(mean)), warm = (mean[0] - mean[2]) / level;
   const leaf = (2 * mean[1] - mean[0] - mean[2]) / level, rust = (mean[0] - mean[1]) / level;
-  if (rust > 0.13 || warm > 0.40) return "red";
-  if (leaf > 0.105) return level > 0.36 || leaf > 0.17 ? "copper" : "green";
+  if (rust > 0.16 || warm > 0.42) return "red";
+  if (leaf > 0.045) return warm > 0.14 ? "moss" : level > 0.34 || leaf > 0.12 ? "copper" : "green";
   if (level > 0.56) return "light";
-  if (warm > 0.2) return "brown";
+  if (warm > 0.15) return "brown";
   return level > 0.27 ? "grey" : "black";
+}
+
+// The covering keeps the photographed colour. Its exposure is evened out,
+// haze is taken off the painted colours, and the blue that shaded metal
+// borrows from the sky is mostly left out.
+function paintOf(mean, tone) {
+  const level = luma(mean), even = 0.045 + 0.66 * Math.min(0.8, level);
+  const strength = tone === "copper" || tone === "green" ? 1.7 : tone === "red" ? 1.15 : mean[2] > mean[0] ? 0.4 : 0.85;
+  const paint = mean.map((c, k) => even * [0.965, 1, 1.065][k] * Math.max(0.35, 1 + strength * (c / Math.max(0.02, level) - 1)));
+  // Verdigris is one salt everywhere. Only how far it has come differs.
+  return tone === "copper" ? paint.map((c, k) => (c + patina[k]) / 2) : paint;
 }
 
 // Low roofs closed in by the walls of their own block. Many of them are
@@ -242,27 +240,20 @@ function enclosed({ edges: sides, area }) {
   return walled > 0.62 * total;
 }
 
-const flatOdds = {
-  copper: [0.62, 0.80, 0.85, 0.97], green: [0.62, 0.80, 0.85, 0.97],
-  light: [0, 0.45, 0.95, 1], grey: [0.04, 0.50, 0.68, 0.93], black: [0.05, 0.20, 0.25, 0.60],
-  red: [0, 0.10, 0.15, 0.75], brown: [0.05, 0.30, 0.35, 0.85], unknown: [0.09, 0.45, 0.65, 0.88],
-};
+// What lies on a roof of this tone. The photographs tell green, red and
+// planted roofs apart. Between felt and gravel, or tile and painted steel,
+// the seed decides.
 function cover(tone, flat, pitch, area, seed, sheltered, atrium) {
-  const pick = (list) => list[(seed * 7.13 % 1) * list.length | 0];
-  if (atrium && seed * 5.3 % 1 < 0.6) return { kind: kinds.glass, color: [0.30, 0.34, 0.35] };
+  const deal = seed * 3.17 % 1;
+  if (atrium && tone !== "red" && tone !== "moss" && tone !== "light" && seed * 5.3 % 1 < 0.5) return kinds.glass;
   if (flat) {
-    if (sheltered && area > 9 && area < 90 && seed < 0.42) return { kind: kinds.deck, color: seed < 0.24 ? [0.46, 0.34, 0.24] : [0.55, 0.53, 0.50] };
-    // Odds of moss, gravel, pale and middling felt for each photographed
-    // tone. The rest is dark felt, which no large roof wears.
-    const odds = flatOdds[tone] ?? flatOdds.unknown, deal = (seed * 3.17 % 1) * (area > 700 ? odds[3] : 1);
-    if (deal < odds[0] && area > 60 && area < 5000) return { kind: kinds.sedum, color: moss };
-    if (deal < odds[1]) return { kind: kinds.gravel, color: pick(stones) };
-    return { kind: kinds.felt, color: pick(deal < odds[2] ? felts.pale : deal < odds[3] ? felts.mid : felts.dark) };
+    if (sheltered && area > 9 && area < 90 && (tone === "brown" || tone === "red" || (tone === "grey" && seed < 0.16))) return kinds.deck;
+    if (tone === "moss" && area > 40) return kinds.sedum;
+    if ((tone === "copper" || tone === "green") && area > 25) return kinds.copper;
+    return tone !== "black" && area > 60 && deal < 0.36 ? kinds.gravel : kinds.felt;
   }
-  tone ??= seed < 0.30 ? "black" : seed < 0.52 ? "red" : seed < 0.65 ? "green" : seed < 0.72 ? "copper" : seed < 0.94 ? "grey" : "brown";
-  if (tone === "copper") return { kind: kinds.copper, color: pick(patina) };
-  if (tone === "red" && pitch > 0.42 && seed * 3.7 % 1 < 0.45) return { kind: kinds.tile, color: pick(clay) };
-  return { kind: kinds.steel, color: pick(steels[tone]) };
+  if (tone === "copper") return kinds.copper;
+  return tone === "red" && pitch > 0.42 && seed * 3.7 % 1 < 0.45 ? kinds.tile : kinds.steel;
 }
 
 // Listed copper, whatever the exposure of its photograph: the slopes of
@@ -294,7 +285,7 @@ export function dressRoofs(planes, mesh, image, houseAt) {
   }
   // Two sides of one ridge share a covering, whichever of them is in
   // shade. Along the street only the coloured families tell houses apart.
-  const painted = new Set(["red", "green", "copper"]), family = (p) => (painted.has(p.tone) ? p.tone : "plain");
+  const painted = new Set(["red", "green", "copper", "moss"]), family = (p) => (painted.has(p.tone) ? p.tone : "plain");
   for (const plane of planes) for (const j of plane.next ?? []) {
     const other = planes[j];
     const ridge = plane.ridges?.get(j) ?? 0;
@@ -309,23 +300,33 @@ export function dressRoofs(planes, mesh, image, houseAt) {
   for (const plane of planes) {
     const id = find(plane.id);
     let house = houses.get(id);
-    if (!house) houses.set(id, (house = { votes: {}, area: 0, lead: plane }));
+    if (!house) houses.set(id, (house = { votes: {}, area: 0, lead: plane, sum: [0, 0, 0], seen: 0, beside: new Set() }));
     house.area += plane.area;
     if (plane.area > house.lead.area) house.lead = plane;
     house.listed ||= verdigris(plane);
     // A slope in the sun shows its paint. One in shade shows the sky.
-    if (plane.tone) house.votes[plane.tone] = (house.votes[plane.tone] ?? 0) + plane.area * (0.15 + luma(plane.mean));
+    if (plane.tone) {
+      const weight = plane.area * (0.08 + luma(plane.mean) ** 2);
+      house.votes[plane.tone] = (house.votes[plane.tone] ?? 0) + weight;
+      for (let k = 0; k < 3; k++) house.sum[k] += weight * plane.mean[k];
+      house.seen += weight;
+    }
+    for (const j of plane.next ?? []) house.beside.add(find(j));
   }
   for (const house of houses.values()) {
-    const { lead, votes, area } = house, seed = house.seed = hash(lead.x, lead.z);
-    const tone = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
-    Object.assign(house, cover(tone, lead.flat, Math.acos(Math.min(1, lead.ny)), area, seed,
-      lead.use === undefined && lead.edges.some((e) => e.type === edges.wall), lead.use === undefined && enclosed(lead)));
+    const { lead, area } = house, seed = house.seed = hash(lead.x, lead.z);
+    // A roof without a photograph takes after the one it leans on.
+    let from = house;
+    if (!house.seen) for (const id of house.beside) if (houses.get(id).seen > (from.seen || 0)) from = houses.get(id);
+    let tone = Object.keys(from.votes).sort((a, b) => from.votes[b] - from.votes[a])[0];
+    if (from !== house && tone !== "grey" && tone !== "black") tone = undefined;
+    house.kind = house.listed ? kinds.copper : lead.use === uses.glasshouse ? kinds.glass : cover(tone, lead.flat, Math.acos(Math.min(1, lead.ny)), area, seed,
+      lead.use === undefined && lead.edges.some((e) => e.type === edges.wall), lead.use === undefined && enclosed(lead));
     const tint = 0.93 + 0.14 * (seed * 13.7 % 1);
-    house.color = house.color.map((c) => c * tint);
-    // Black glass: nobody leaves a light on among the plants.
-    if (lead.use === uses.glasshouse) Object.assign(house, { kind: kinds.glass, color: [0, 0, 0] });
-    if (house.listed) Object.assign(house, { kind: kinds.copper, color: patina[1] });
+    // Black glass on a greenhouse: nobody leaves a light on among the plants.
+    house.color = (house.kind === kinds.glass ? (lead.use === uses.glasshouse ? [0, 0, 0] : [0.30, 0.34, 0.35]) :
+      house.listed ? pale :
+      tone ? paintOf(from.sum.map((c) => c / from.seen), tone) : unseen[seed * 7.13 % 1 * 3 | 0]).map((c) => c * tint);
   }
   for (const plane of planes) {
     const { seed, kind, color } = houses.get(find(plane.id));

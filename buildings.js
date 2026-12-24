@@ -1,12 +1,13 @@
 import { buildingFootprints, defaultBuildingHeight } from "./building-footprints.js";
 import { replacesBuilding } from "./domain/landmarks.js";
-import { modelled } from "./domain/monuments.js";
+import { bridgePart, modelled } from "./domain/monuments.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
+import { roofTone } from "./roof-tones.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
-import { facade, facadeVariant } from "./building-style.js";
+import { facadeVariant } from "./building-style.js";
 import { layoutWall, recordFloats } from "./wall-layout.js";
 import { registered } from "./wall-dress.js";
 import earcut from "earcut";
@@ -96,7 +97,7 @@ export function openRoof(points, canopies) {
 // `town` holds the corner of the tile in the scene, and tells from the roof
 // raster what lies in front of a wall. Its `kinds` tell what buildings are for, and `owners` receives the
 // footprint of each wall record.
-export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = { x: 0, z: 0 }) {
+export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, town = { x: 0, z: 0 }) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
   const shelters = [], supports = [];
@@ -107,6 +108,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
     heights = mask ? new Uint8Array(mask) : new Uint8Array(cells * cells),
     normals = [];
   let frames = new Float32Array(256 * recordFloats), framed = 0;
+  const coverings = new Map();
   // Which wall record a vertex reads. Roofs keep their tint below zero.
   let owner,
     nx = 0,
@@ -178,17 +180,19 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
         flat.push(p.x, p.y);
       }
     }
-    if (station?.skip) continue;
+    if (station?.skip || bridgePart(town.x, town.z, points)) continue;
     const bottom = station?.bottom ?? sourceBase,
       height = station?.height ?? sourceHeight;
     const seed =
       Math.abs(
         Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
       ) % 1;
-    // One roof colour as well, where the map cuts a building into parts.
-    const variant = kind?.one ? facade.plaster + kind.tone : facadeVariant(finish, height, seed), family = Math.floor(variant);
+    const variant = facadeVariant(finish, height, seed), family = Math.floor(variant);
     const dress = { ...registered(finish ?? { family }, variant - family, height, town.x + points[0].x, town.z + points[0].y, kind), id, seed: kind?.one ? kind.tone : seed };
-    owner = -1 - variant;
+    // The parts of a church or a hall wear the roof of the first one photographed.
+    let letter = roofs?.[id];
+    if (kind?.one) coverings.set(kind, letter = coverings.get(kind) ?? (letter === "-" ? undefined : letter));
+    const tone = owner = -1 - roofTone(letter, dress.seed);
     // The short station entrance overhangs are open copper canopies.
     if (
       mask &&
@@ -279,7 +283,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
           min,
           h: roof ? h - roof.rise : h,
           roof,
-          variant, dress, lift: bottom,
+          tone, dress, lift: bottom,
           open: open || station?.fascia,
           foundation:
             !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
@@ -375,7 +379,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, town = {
       const wall = owners[0];
       if (!wall || owners.some((w) => w.forward !== wall.forward)) continue;
       const { a, b, d, h, min } = wall;
-      owner = -1 - wall.variant;
+      owner = wall.tone;
       ny = 0;
       nx = (b.y - a.y) / d;
       nz = (a.x - b.x) / d;

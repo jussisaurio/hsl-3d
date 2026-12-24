@@ -75,7 +75,7 @@ function referenceLane(word) {
     default: throw Error("Unexpected road material");
   }
 }
-// Junction mouths and lowered kerbs came later. They must only ever add
+// Junction mouths, lowered kerbs and repeated rails came later. They must only ever add
 // to the reference geometry.
 function without(raw, kind) {
   const kept = [];
@@ -92,7 +92,7 @@ for (const name of readdirSync("public/tiles").sort()) {
   const key = name.slice(0, -4);
   const tile = new VectorTile(new PbfReader(readFileSync("public/tiles/" + name)));
   const raw = without(roads(tile.layers.transportation, []).road, strip.junction);
-  const strips = without(markedStrips(raw, key, crossings[key]), strip.tactile);
+  const strips = without(without(markedStrips(raw, key, crossings[key]), strip.tactile), strip.exposedTram);
   const { road, index } = roadMesh(strips, terrain);
   const expanded = new Float32Array(index.length * 6);
   for (let i = 0; i < index.length; i++) {
@@ -103,11 +103,11 @@ for (const name of readdirSync("public/tiles").sort()) {
   bytes += road.byteLength + index.byteLength;
   vertices += road.length / 6;
   if (key === "9327-4742") {
-    assert.equal(index.length, 147702);
+    assert.equal(index.length, 143370);
     assert(road.length / 6 <= 52500);
   }
 }
 assert.equal(hash.digest("hex"),
-  "86c82c14cb7e9fa64fb6300f08f4c40f2919ee6db7fea0e059ed025991059ed3");
+  "8800d6ca6bb6e7d1845f696313b2b631454639454644a1940af1e028ce13f434");
 assert(bytes <= 25600000);
 console.log("All bundled road tiles", { vertices, bytes });

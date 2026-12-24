@@ -1,7 +1,7 @@
 import { skipInMirrors } from "./mirror-cull.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
-import { heightAt } from "./terrain.js";
+import { surfaceAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
 const props = new Map();
@@ -195,7 +195,7 @@ export function setLamps(key, a, b, pts) {
     const x = a * tileSize + pts[i], z = b * tileSize + pts[i + 1];
     const yaw = pts[i + 2] / 100;
     batch[j] = x;
-    batch[j + 1] = heightAt(x, z);
+    batch[j + 1] = surfaceAt(x, z);
     batch[j + 2] = z;
     batch[j + 3] = Math.cos(yaw);
     batch[j + 4] = Math.sin(yaw);

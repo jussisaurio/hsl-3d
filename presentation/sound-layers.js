@@ -1,15 +1,46 @@
 import { workerErrors } from "../infrastructure/worker-errors.js";
 import {
+  beds,
   sampleCount,
   sampleRate,
   soundGroups,
 } from "../domain/sound-layers.js";
 
-// Each worker produces a finite group of loops. Stage silent nodes until
-// the last packet arrives. A partial failure rolls back only this group.
+// Each worker produces a finite group of sounds. Beds get silent nodes, held
+// back until the last packet arrives. The rest is published as buffers for
+// the voices to share. A partial failure rolls back only this group.
+//
+// Two playheads read each bed for the two ears, half a loop apart and at
+// unlike speeds. That makes one buffer wide, and the pair does not come back
+// to the same alignment within a visit.
+const playheads = [1, 0.913];
 export function soundLayers(ctx, output, spawn) {
   const groups = new Map(),
-    layers = new Map();
+    layers = new Map(),
+    buffers = new Map();
+
+  function stage(name, buffer) {
+    const merger = ctx.createChannelMerger(2),
+      gain = ctx.createGain(),
+      pan = ctx.createStereoPanner();
+    const sources = playheads.map((rate, ear) => {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.playbackRate.value = rate;
+      source.connect(merger, 0, ear);
+      return source;
+    });
+    gain.gain.value = 0;
+    merger.connect(gain).connect(pan).connect(output(name));
+    return { sources, merger, gain, pan, started: 0 };
+  }
+  function start(layer) {
+    layer.sources.forEach((source, ear) => {
+      source.start(0, ear * source.buffer.duration * 0.5);
+      layer.started++;
+    });
+  }
 
   function remove(group) {
     const job = groups.get(group);
@@ -18,17 +49,22 @@ export function soundLayers(ctx, output, spawn) {
     job.worker?.terminate();
     for (const [name, layer] of job.nodes) {
       layers.delete(name);
-      if (layer.started) layer.source.stop();
-      layer.source.disconnect();
+      layer.sources.forEach((source, ear) => {
+        if (ear < layer.started) source.stop();
+        source.disconnect();
+      });
+      layer.merger.disconnect();
       layer.gain.disconnect();
       layer.pan.disconnect();
     }
+    for (const name of job.buffers.keys()) buffers.delete(name);
     job.nodes.clear();
+    job.buffers.clear();
   }
 
   function load(group, failed) {
     if (groups.has(group)) return;
-    const job = { nodes: new Map() };
+    const job = { nodes: new Map(), buffers: new Map() };
     groups.set(group, job);
     function current() {
       return groups.get(group) === job && !!job.worker;
@@ -57,22 +93,16 @@ export function soundLayers(ctx, output, spawn) {
             throw Error("Invalid " + group + " audio layer");
           const buffer = ctx.createBuffer(1, pcm.length, rate);
           buffer.copyToChannel(pcm, 0);
-          const source = ctx.createBufferSource(),
-            gain = ctx.createGain(),
-            pan = ctx.createStereoPanner();
-          job.nodes.set(name, { source, gain, pan });
-          source.buffer = buffer;
-          source.loop = true;
-          gain.gain.value = 0;
-          source.connect(gain).connect(pan).connect(output);
+          job.buffers.set(name, buffer);
+          if (beds.has(name)) job.nodes.set(name, stage(name, buffer));
           if (expected.size) return;
           worker.terminate();
           job.worker = undefined;
           for (const [key, layer] of job.nodes) {
-            layer.source.start();
-            layer.started = true;
+            start(layer);
             layers.set(key, layer);
           }
+          for (const [key, value] of job.buffers) buffers.set(key, value);
         } catch (error) {
           reject(error);
         }
@@ -85,6 +115,7 @@ export function soundLayers(ctx, output, spawn) {
   return {
     load,
     layers,
+    buffers,
     dispose() {
       for (const group of groups.keys()) remove(group);
     },

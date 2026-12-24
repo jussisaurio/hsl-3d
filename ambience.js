@@ -1,8 +1,5 @@
-import { crowdLevel } from "./crowd-hours.js";
-import { heightAt } from "./terrain.js";
-import { soundField } from "./simulation/sound-field.js";
-import { soundLayers } from "./presentation/sound-layers.js";
-
+// Sound is off until the visitor asks for it. The button makes the context,
+// inside the click that permits it, and only then fetches the rest.
 export function installAmbience() {
   const button = document.querySelector("#ambience");
   const Audio = window.AudioContext || window.webkitAudioContext;
@@ -12,12 +9,9 @@ export function installAmbience() {
   }
   let ctx,
     master,
-    filter,
-    loops,
-    retryRain = 0,
     failed = false,
     suspendTimer,
-    streets,
+    street,
     active = false;
   let last = -Infinity;
   function fail(error) {
@@ -25,36 +19,26 @@ export function installAmbience() {
     failed = true;
     clearTimeout(suspendTimer);
     console.warn("Environmental sound unavailable", error);
-    streets?.quiet();
-    loops?.dispose();
+    street?.quiet();
+    street?.dispose();
     ctx?.close().catch(() => {});
     active = false;
     button.title = "Environmental sound unavailable";
     button.disabled = true;
     button.setAttribute("aria-pressed", "false");
   }
-  function synth(name) {
-    return new Worker(new URL("./ambience-synth.js", import.meta.url), {
-      type: "module",
-      name,
-    });
-  }
   function prepare() {
     ctx = new Audio({ latencyHint: "playback" });
-    filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    master = ctx.createGain();
-    master.gain.value = 0;
-    filter.connect(master).connect(ctx.destination);
-    loops = soundLayers(ctx, filter, synth);
-    loops.load("city", fail);
-    if (failed) return;
+    master = outlet(ctx);
     import("./street-sound.js")
       .then(({ streetSound }) => {
-        if (!failed && ctx.state !== "closed")
-          streets = streetSound(ctx, filter);
+        if (failed) return;
+        street = streetSound(ctx, master, {
+          spawn: (name) => new Worker(new URL("./ambience-synth.js", import.meta.url), { type: "module", name }),
+          failed: fail,
+        });
       })
-      .catch((error) => console.warn("Street effects unavailable", error));
+      .catch(fail);
   }
   function suspend() {
     if (ctx && ctx.state !== "closed") ctx.suspend().catch(() => {});
@@ -62,7 +46,7 @@ export function installAmbience() {
   function sync() {
     if (failed || !ctx || ctx.state === "closed") return;
     clearTimeout(suspendTimer);
-    if (!active || document.hidden) streets?.quiet();
+    if (!active || document.hidden) street?.quiet();
     if (document.hidden) {
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.value = 0;
@@ -73,9 +57,9 @@ export function installAmbience() {
     if (active) ctx.resume().catch(fail);
     else suspendTimer = setTimeout(suspend, 210);
     master.gain.setTargetAtTime(
-      active ? 0.82 : 0,
+      active ? 1 : 0,
       ctx.currentTime,
-      active ? 0.16 : 0.026,
+      active ? 0.5 : 0.026,
     );
   }
   button.addEventListener("click", () => {
@@ -112,42 +96,25 @@ export function installAmbience() {
     }
   });
   document.addEventListener("visibilitychange", sync);
-  return function update(
-    now,
-    camera,
-    { vehicles, seated, regional, cars, pedestrians, ride, stop, weather },
-  ) {
+  return function update(now, camera, frame) {
     if (!active || now - last < 100 || document.hidden) return;
     last = now;
-    const { x, y, z } = camera.position;
-    const right = camera.matrixWorld.elements;
-    const field = soundField(
-      { x, y, z, rightX: right[0], rightZ: right[2] },
-      vehicles,
-      cars,
-      crowdLevel(),
-      heightAt,
-    );
-    if (!regional) weather?.sound(field);
-    if (field.rain[0] && now >= retryRain) {
-      loops.load("rain", (error) => {
-        retryRain = performance.now() + 30000;
-        console.warn("Rain sound unavailable", error);
-      });
-    }
-    if (regional) streets?.quiet();
-    else streets?.update(camera, vehicles, cars, pedestrians, ride, stop);
-    const t = ctx.currentTime;
-    filter.frequency.setTargetAtTime(seated ? 970 : 10300, t, 0.16);
-    for (const [name, { gain, pan, source }] of loops.layers) {
-      const [volume, balance, rate] = field[name];
-      gain.gain.setTargetAtTime(
-        regional ? 0 : volume * (seated ? 0.66 : 1),
-        t,
-        0.17,
-      );
-      pan.pan.setTargetAtTime(balance, t, 0.1);
-      if (rate) source.playbackRate.setTargetAtTime(rate, t, 0.18);
-    }
+    street?.update(camera, frame);
   };
+}
+
+// The way out: a volume that starts closed, then a gentle hand on whatever
+// comes too close together. Shared with the offline renders of the checks.
+export function outlet(ctx) {
+  const master = ctx.createGain(), hold = ctx.createDynamicsCompressor(), trim = ctx.createGain();
+  master.gain.value = 0;
+  hold.threshold.value = -14;
+  hold.knee.value = 12;
+  hold.ratio.value = 6;
+  hold.attack.value = 0.004;
+  hold.release.value = 0.3;
+  // The compressor raises everything by a fixed amount of its own.
+  trim.gain.value = 0.62;
+  master.connect(hold).connect(trim).connect(ctx.destination);
+  return master;
 }

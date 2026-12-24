@@ -45,7 +45,9 @@ let target,
   pixels,
   fail = false;
 const scene = new Scene();
+const canvas = new EventTarget();
 const renderer = {
+  domElement: canvas,
   getRenderTarget: () => target,
   setRenderTarget(value) {
     target = value;
@@ -87,6 +89,10 @@ let drawSun = updateSun;
 move(0, 0, 1);
 assert.equal(sunUniforms.sunDepth.value.wrapS, RepeatWrapping);
 const ref = project();
+// A restored context comes back with an empty map.
+move(0, 0, 0);
+canvas.dispatchEvent(new Event("webglcontextrestored"));
+move(0, 0, 1);
 for (const [x, y] of [
   [1, 0],
   [1, 1],
