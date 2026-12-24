@@ -4,8 +4,13 @@
 // linked and the driver is idle, and until then its objects stay out of the
 // picture. Drawing hands the next pipelines to the driver, one at a time
 // while it needs long for them and more once it proves quick.
+import { layoutOf } from "./pipelines.js";
+
 const later = Symbol("not ready");
 const share = { time: 4, count: 8, quick: 34 };
+// A linked program still gets a pipeline for every vertex layout it meets, at
+// its first draw. The cabins of a train brought four into one frame.
+const kindsAtOnce = 4;
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
@@ -13,8 +18,8 @@ const share = { time: 4, count: 8, quick: 34 };
 // is watching. What is `minor` does not even ask for its program.
 export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
   const gl = renderer.getContext();
-  const shown = new WeakSet(), waiting = new Set();
-  let programs, material, vital, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = false;
+  const shown = new WeakMap(), waiting = new Set(), linked = new WeakSet();
+  let programs, vital, known, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = 0, room = Infinity, drawnAt = -Infinity, kinds = 1;
 
   function guard(program) {
     const uniforms = program.getUniforms, { destroy } = program;
@@ -26,8 +31,9 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     };
     program.getUniforms = function () {
       // A change of light swaps the programs of objects in view. Wait for
-      // those, or the street would vanish for a moment.
-      if (depth && !(patient && !vital && !shown.has(material)))
+      // those, or the street would vanish for a moment. The shadow maps draw
+      // all with one material, so a kind it has not met yet can wait as well.
+      if (depth && !(patient && !vital && !known))
         return (program.getUniforms = uniforms).call(program);
       waiting.add(program);
       if (depth) throw later;
@@ -74,6 +80,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
         if (!programs.includes(program)) waiting.delete(program);
         else if (program.isReady()) {
           waiting.delete(program);
+          linked.add(program);
           program.getUniforms();
           count++;
           if (!rush && (count === batch || clock() - start > share.time)) break;
@@ -91,7 +98,6 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
 
   const { render, renderBufferDirect } = renderer;
   renderer.renderBufferDirect = function (camera, scene, geometry, next, object, group) {
-    material = next;
     // The stored city, for one, stands in for everything else.
     vital = object.userData.vital;
     // Meshes that finish their own draw afterwards look at this first.
@@ -100,11 +106,19 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       renderer.missed = true;
       return;
     }
+    const layout = (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
+    const seen = shown.get(next), before = known = !!seen?.has(layout);
+    // One that has not linked goes on and gets in line for that.
+    if (city && !vital && !known && fresh >= room && linked.has(renderer.properties.get(next).currentProgram)) {
+      skipped++;
+      renderer.missed = true;
+      return;
+    }
     try {
       renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
-      if (shown.has(next)) return;
-      shown.add(next);
-      fresh = true;
+      if (before) return;
+      if (seen) seen.add(layout); else shown.set(next, new Set([layout]));
+      fresh++;
     } catch (reason) {
       if (reason !== later) throw reason;
       skipped++;
@@ -119,16 +133,23 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     depth++;
     // Behind the title no pass is worth stopping the driver for: it builds the
     // others meanwhile, and nobody misses a shadow.
-    patient = hurry() || views.includes(root);
+    const rush = hurry(), now = clock(), wide = room;
+    patient = rush || city;
+    if (city && !rush) {
+      kinds = now - drawnAt < share.quick ? Math.min(kindsAtOnce, 2 * kinds) : 1;
+      room = idle() ? kinds : 0;
+    } else room = Infinity;
     try {
       render.call(renderer, root, camera);
     } finally {
       patient = outer;
       city = inner;
+      room = wide;
       depth--;
     }
     if (fresh) {
-      fresh = false;
+      drawnAt = now;
+      fresh = 0;
       renderer.hold();
     }
     if (skipped !== before) missed(root);
