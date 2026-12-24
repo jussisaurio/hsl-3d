@@ -6,12 +6,13 @@
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { crownMesh } from "./branchwork.js";
+import { crownMesh, slender } from "./branchwork.js";
 import { atlas } from "./domain/foliage-atlas.js";
 
 let seed = 17471;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const { cos, sin, PI, sqrt, max, min, floor, hypot } = Math;
+const { abs, cos, sin, PI, max, min, floor, hypot } = Math;
+const hash = (a, b) => { const v = sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - floor(v); };
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v));
 const ink = (nx, ny, light, wood) => "rgb(" + [128 + 127 * clamp(nx, -1, 1), 128 + 127 * clamp(ny, -1, 1),
   255 * (wood ? 0.35 * clamp(light) : 0.4 + 0.6 * clamp(light))].map(Math.round).join() + ")";
@@ -35,9 +36,9 @@ function spray(draw) {
       }
     }
   }
-  function leaf(x, y, angle, length, width, light) {
-    if (hypot(x - 0.5, (y - 0.5) * 0.94) > 0.485) return;
-    const fold = 0.4 + 0.4 * rand(), lean = [0.7 * (rand() - 0.5), 0.7 * (rand() - 0.5)];
+  function leaf(x, y, angle, length, width, light, fold = 0.4 + 0.4 * rand()) {
+    if (!inside(x, y)) return;
+    const lean = [0.7 * (rand() - 0.5), 0.7 * (rand() - 0.5)];
     g.save();
     g.translate(x, y);
     g.rotate(angle);
@@ -54,87 +55,87 @@ function spray(draw) {
   draw({ line, leaf });
   return g.getImageData(0, 0, S, S).data;
 }
-// A forked shoot from the bottom of the cell to a fan of tips.
-function shoots(n, spread, curl) {
-  const list = [];
-  for (let i = 0; i < n; i++) {
-    const s = i % 2 ? 1 : -1, t = 0.05 + (0.72 * i) / n, side = s * spread * (0.55 + 0.6 * rand()) * sin(PI * (0.2 + 0.7 * t));
-    const y = 0.98 - t * 0.9, length = 0.18 + 0.22 * rand();
-    const path = [];
-    for (let j = 0; j <= 5; j++) {
-      const v = j / 5;
-      path.push([0.5 + side * v ** curl, max(0.03, y - length * v * (0.6 + 0.6 * v))]);
-    }
-    list.push(path);
-  }
-  list.push([[0.5, 1], [0.49, 0.75], [0.51, 0.5], [0.49, 0.28], [0.5, 0.05]]);
-  return list;
-}
+// The outline of the cards in branchwork.js, with a small margin.
+const inside = (x, y, margin = 0.012) => {
+  // Round the corners, or the crown would show the cards' edges.
+  const v = 1 - y, half = v < 0.5 ? 0.09 + 0.8 * v : 0.48 * (1 - (2 * v - 1) ** 2) ** 0.4;
+  return v > -0.01 && abs(x - 0.5) < half - margin && v < 0.985 - margin;
+};
 const along = (path, t) => {
   const k = min(path.length - 1.001, t * (path.length - 1)), i = floor(k), f = k - i;
   const [a, b] = path[i], [c, d] = path[i + 1];
   return [a + (c - a) * f, b + (d - b) * f, Math.atan2(d - b, c - a)];
 };
+// A branch forking three times. Side shoots leave alternately and turn up
+// towards the tip, and none outgrows the shoot that bears it.
+function branch({ shoots, angle, curl, reach, wiggle }) {
+  const list = [];
+  function fork(x, y, a, length, width, order, turn) {
+    // Shoots end at different distances from the edge and fray the outline.
+    const path = [[x, y]], n = order ? 5 : 9, margin = 0.012 + 0.13 * rand() ** 1.5;
+    let b = a;
+    for (let j = 1; j <= n; j++) {
+      b += wiggle * (rand() - 0.5) + turn / n;
+      const next = [path[j - 1][0] + (length / n) * cos(b), path[j - 1][1] + (length / n) * sin(b)];
+      if (!inside(...next, order ? margin : 0.012)) break;
+      path.push(next);
+    }
+    if (path.length < 2) return;
+    list.push({ path, width, order });
+    if (order === shoots.length) return;
+    const count = shoots[order];
+    for (let i = 0; i < count; i++) {
+      const t = 0.1 + (0.86 * (i + 0.5 * rand())) / count, [u, v, c] = along(path, t * (n / (path.length - 1)) > 1 ? 1 : t * (n / (path.length - 1)));
+      const s = i % 2 ? 1 : -1;
+      fork(u, v, c + s * angle * (0.8 + 0.4 * rand()), length * reach[order] * (1.1 - 0.85 * t) * (0.75 + 0.5 * rand()),
+        width * 0.6, order + 1, -s * curl);
+    }
+  }
+  fork(0.5, 1, -PI / 2, 0.95, 0.015, 0, 0);
+  return list.sort((a, b) => b.order - a.order);
+}
+const habits = {
+  broad: { shoots: [13, 7, 4], angle: 0.85, curl: 0.5, reach: [0.62, 0.46, 0.45], wiggle: 0.24 },
+  birch: { shoots: [15, 5], angle: 0.42, curl: 0.25, reach: [0.8, 0.5], wiggle: 0.12 },
+  fir: { shoots: [18, 6], angle: 0.9, curl: 0.35, reach: [0.6, 0.34], wiggle: 0.05 },
+};
+const wood = (line, list, thin = 1) => { for (const { path, width, order } of list) line(path, max(0.0036, width * thin), 0.5 + 0.12 * order + 0.25 * rand()); };
 const sprays = [
-  // Linden and other broad leaves, in overlapping tufts with dark gaps.
+  // Linden and other broad leaves. They hang from the shoots in layers.
   spray(({ line, leaf }) => {
-    const paths = shoots(24, 0.46, 0.7);
-    for (const p of paths) line(p, 0.009);
-    for (let layer = 0; layer < 5; layer++) for (const p of paths) for (let i = 0; i < 15; i++) {
-      const [x, y, a] = along(p, 0.08 + 0.92 * rand());
-      const r = 0.062 * sqrt(rand()), b = rand() * 2 * PI;
-      leaf(x + r * cos(b), y + r * sin(b), a + 2.4 * (rand() - 0.5), 0.034 + 0.022 * rand(), 0.017 + 0.008 * rand(),
-        0.22 + 0.14 * layer + 0.24 * rand());
+    const list = branch(habits.broad), fine = list.filter((p) => p.order > 0);
+    wood(line, list, 0.8);
+    for (let layer = 0; layer < 4; layer++) for (const { path, order } of fine) {
+      const n = order === 1 ? 3 : rand() < 0.36 ? 1 : 0;
+      for (let i = 0; i < n; i++) {
+        const [x, y, a] = along(path, 0.15 + 0.95 * rand()), s = rand() < 0.5 ? 1 : -1, l = 0.027 + 0.021 * rand();
+        leaf(x + 0.03 * (rand() - 0.5), y + 0.03 * (rand() - 0.5), a + s * (0.4 + rand()), l, l * 0.6, 0.02 + 0.2 * layer + 0.36 * rand());
+      }
     }
   }),
-  // Birch: thin whips that trail towards the tip with small leaves.
+  // Birch: whips with small leaves and air between them.
   spray(({ line, leaf }) => {
-    const whips = [];
-    for (let i = 0; i < 23; i++) {
-      const x = 0.5 + 0.44 * ((i + 0.5) / 11.5 - 1), end = 0.03 + 0.3 * rand(), path = [];
-      for (let j = 0; j <= 6; j++) {
-        const v = j / 6;
-        path.push([0.5 + (x - 0.5) * v ** 0.45 + 0.02 * sin(5 * v + i), 0.99 - (0.99 - end) * v]);
-      }
-      whips.push(path);
-      line(path, 0.006, 0.45);
-    }
-    for (let layer = 0; layer < 4; layer++) for (const p of whips) for (let i = 0; i < 15; i++) {
-      const [x, y, a] = along(p, 0.2 + 0.8 * rand());
-      leaf(x + 0.028 * (rand() - 0.5), y, a + 2.2 * (rand() - 0.5), 0.024 + 0.014 * rand(), 0.012 + 0.005 * rand(),
-        0.25 + 0.17 * layer + 0.25 * rand());
+    const list = branch(habits.birch);
+    wood(line, list, 0.7);
+    for (let layer = 0; layer < 4; layer++) for (const { path, order } of list) for (let i = 0; i < (order === 2 ? 2 : order ? 4 : 5); i++) {
+      const [x, y, a] = along(path, 0.12 + 0.88 * rand()), l = 0.017 + 0.012 * rand();
+      leaf(x + 0.014 * (rand() - 0.5), y, a + (rand() < 0.5 ? 1 : -1) * (0.4 + 0.8 * rand()), l, l * 0.6, 0.1 + 0.2 * layer + 0.3 * rand());
     }
   }),
   // Needles crowd both sides of flat, forked conifer branchlets.
   spray(({ line, leaf }) => {
-    const paths = shoots(34, 0.47, 0.8);
-    for (const p of paths) line(p, 0.012, 0.35);
-    for (let layer = 0; layer < 3; layer++) for (const p of paths) {
-      for (let i = 0; i < 46; i++) {
-        const t = i / 46, [x, y, a] = along(p, t), s = i % 2 ? 1 : -1;
-        leaf(x, y, a + s * (0.5 + 0.5 * rand()), 0.034 + 0.018 * rand(), 0.0058, 0.2 + 0.2 * layer + 0.25 * rand() + 0.15 * t);
-      }
-    }
-  }),
-  // A bare winter branch, forking three times.
-  spray(({ line }) => {
-    function fork(x, y, a, length, width, depth) {
-      const path = [[x, y]];
-      let b = a;
-      for (let j = 1; j <= 5; j++) {
-        b += 0.2 * (rand() - 0.5);
-        path.push([path[j - 1][0] + (length / 5) * cos(b), path[j - 1][1] + (length / 5) * sin(b)]);
-      }
-      line(path, width, 0.55 + 0.4 * rand());
-      if (!depth) return;
-      const n = depth === 3 ? 11 : depth === 2 ? 6 : 4;
+    const list = branch(habits.fir);
+    wood(line, list, 0.75);
+    for (let layer = 0; layer < 3; layer++) for (const { path, order } of list) {
+      const n = [70, 34, 15][order];
       for (let i = 0; i < n; i++) {
-        const [u, v] = along(path, 0.12 + (0.86 * i) / n), s = i % 2 ? 1 : -1;
-        fork(u, v, b + s * (0.45 + 0.4 * rand()), length * (0.5 - 0.22 * (i / n)) * (0.8 + 0.4 * rand()), width * 0.58, depth - 1);
+        const t = i / n, [x, y, a] = along(path, t), s = i % 2 ? 1 : -1;
+        leaf(x, y, a + s * (0.45 + 0.45 * rand()), 0.028 + 0.014 * rand(), 0.0062, 0.16 + 0.2 * layer + 0.25 * rand() + 0.2 * t);
       }
     }
-    fork(0.5, 0.99, -PI / 2, 0.92, 0.0125, 3);
   }),
+  // The bare winter branch.
+  spray(({ line }) => wood(line, branch({ ...habits.broad, shoots: [15, 7, 3] }))),
 ];
 
 const { width: W, height: H } = atlas;
@@ -159,28 +160,20 @@ sprays.forEach((data, i) => reduce(data, S, over, (i % 2) * cell, floor(i / 2) *
 // Rasterise the fine tree orthographically into one impostor cell.
 const mesh = crownMesh(), { uv } = mesh.attributes;
 const views = [
-  { shape: 0, spray: 0, tall: 1.55 },
-  { shape: 0, spray: 1, tall: 2.45, birch: true },
-  { shape: 1, spray: 2, tall: 2.45 },
-  { shape: 2, spray: 2, tall: 2.45 },
-  { shape: 0, spray: 3, tall: 1.55 },
-  { shape: 0, spray: 3, tall: 2.45, birch: true },
+  { shape: 0, spray: 0 }, { shape: 1, spray: 1 }, { shape: 2, spray: 2 }, { shape: 3, spray: 2 },
+  { shape: 0, spray: 3 }, { shape: 1, spray: 3 },
 ];
-function impostor({ shape, spray: sheetIndex, tall, birch }, elevation) {
+function impostor({ shape, spray: sheetIndex }, elevation) {
+  const tall = slender[shape];
   const w = atlas.tree[0] * over, h = atlas.tree[1] * over;
-  const position = mesh.attributes[["position", "spruce", "pine"][shape]], form = mesh.attributes["form" + shape];
+  const position = mesh.attributes[["position", "birch", "spruce", "pine"][shape]], form = mesh.attributes["form" + shape];
   const out = new Uint8ClampedArray(w * h * 4), depth = new Float32Array(w * h).fill(-99);
   const ce = cos(elevation), se = sin(elevation), high = atlas.high * tall * ce + atlas.wide * se;
   const texture = sprays[sheetIndex];
   const point = (i) => {
-    let x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const x = position.getX(i), z = position.getZ(i);
+    let y = position.getY(i);
     const leaf = uv.getX(i) >= 0, v = uv.getY(i);
-    if (birch) {
-      // Keep in step with the droop in the vertex shader.
-      const far = hypot(x, z);
-      x *= 0.86; z *= 0.86;
-      if (leaf) y -= (0.05 + 0.2 * v * v) * min(1, far * 1.6);
-    }
     y = (y - atlas.middle) * tall;
     const n = [form.getX(i), form.getY(i), form.getZ(i)];
     return {
@@ -193,7 +186,7 @@ function impostor({ shape, spray: sheetIndex, tall, birch }, elevation) {
   for (let t = 0; t < index.count; t += 3) {
     const [a, b, c] = [0, 1, 2].map((k) => point(index.getX(t + k)));
     const area = (b.sx - a.sx) * (c.sy - a.sy) - (c.sx - a.sx) * (b.sy - a.sy);
-    if (Math.abs(area) < 1e-6) continue;
+    if (abs(area) < 1e-6) continue;
     for (let y = max(0, floor(min(a.sy, b.sy, c.sy))); y <= min(h - 1, max(a.sy, b.sy, c.sy)); y++)
       for (let x = max(0, floor(min(a.sx, b.sx, c.sx))); x <= min(w - 1, max(a.sx, b.sx, c.sx)); x++) {
         const X = x + 0.5, Y = y + 0.5;
@@ -207,7 +200,8 @@ function impostor({ shape, spray: sheetIndex, tall, birch }, elevation) {
         if (a.leaf) {
           const tx = floor(clamp(mixed((k) => k.u), 0, 0.999) * S), ty = floor(clamp(1 - mixed((k) => k.v), 0, 0.999) * S);
           const m = 4 * (tx + S * ty);
-          if (texture[m + 3] < 110) continue;
+          // Twigs are thinner than a sample. Let chance keep their share.
+          if (texture[m + 3] / 255 < (sheetIndex === 3 ? hash(at, t) : 0.43)) continue;
           const blue = texture[m + 2] / 255;
           wood = blue < 0.38;
           light *= wood ? 0.45 + 1.2 * blue : 0.45 + 0.75 * ((blue - 0.4) / 0.6);

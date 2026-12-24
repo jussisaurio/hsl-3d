@@ -30,7 +30,7 @@ function requestBark() {
 }
 
 const greens = {
-  1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.215, .262, .165],
+  1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.176, .236, .158],
   7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.182, .236, .152],
   13: [.262, .312, .195], 15: [.232, .305, .158], 17: [.155, .215, .17], 18: [.17, .232, .145],
 };
@@ -56,7 +56,8 @@ float streetLight(vec3 center,vec3 p,vec3 n){
 #define isPine (genus==4.)
 #define isLarch (genus==15.)
 #define isSpruce (genus==12.||genus>14.&&genus!=16.)
-#define isBirch (genus==3.||genus==13.)
+// Birch, and willows and poplars that share its thin, trailing twigs.
+#define isBirch (genus==3.||genus==13.||genus==11.)
 // Trees along a street do not turn on the same day.
 float seedOf(){return fract(instanceMatrix[0].x*3.17+instanceMatrix[2].x*7.31);}
 float leafShare(){
@@ -80,6 +81,8 @@ vec3 barkColor(float y){
  if(genus==3.)return mix(vec3(.66,.65,.61),vec3(.36,.29,.26),smoothstep(-.1,.7,y));
  return isSpruce?vec3(.255,.205,.175):vec3(.285,.262,.232);
 }
+// Bare shoots: wine red on birches, olive on willows, grey-brown on the rest.
+vec3 twigColor(){return genus==3.?vec3(.255,.200,.195):genus==13.?vec3(.31,.27,.15):vec3(.262,.228,.200);}
 // Split a surface into its colour in shade and in full sun. Haze and dusk
 // apply to both, and the fragment only chooses between them.
 void expose(vec3 albedo,vec3 eye,out vec3 shade,out vec3 sunny){
@@ -105,7 +108,7 @@ const prepareCrown = prepareOnce(() => {
 });
 const radius =
   compactDevice() ? 53 : 91;
-const branchRange = 293;
+const branchRange = 240;
 // Where detailed crowns end. A dense tile runs out of them sooner.
 const detail = { value: radius };
 // Detailed and medium trees share this material. Texture coordinates of the
@@ -121,8 +124,8 @@ const treeMaterial = new T.ShaderMaterial({
   side: T.DoubleSide,
   alphaToCoverage: true,
   vertexShader: `
-    attribute vec3 spruce,pine;
-    attribute vec4 form0,form1,form2;
+    attribute vec3 birch,spruce,pine;
+    attribute vec4 form0,form1,form2,form3;
     uniform float detail;
     ${speciesGLSL}
     varying vec3 st;
@@ -146,14 +149,10 @@ const treeMaterial = new T.ShaderMaterial({
       #endif
       gl_Position=vec4(2.,2.,2.,1.);return;}
       float seed=seedOf();
-      bool birch=isBirch,conifer=isPine||isSpruce;
-      vec3 p=isSpruce?spruce:isPine?pine:position;
-      vec4 form=isSpruce?form1:isPine?form2:form0;
+      bool conifer=isPine||isSpruce;
+      vec3 p=isSpruce?spruce:isPine?pine:isBirch?birch:position;
+      vec4 form=isSpruce?form2:isPine?form3:isBirch?form1:form0;
       float reach=min(1.,length(p.xz)*1.6);
-      if(birch){
-        p.xz*=medium?.93:.86;
-        if(!wood)p.y-=(.05+.2*along*along)*reach;
-      }
       if(!isSpruce)p.xz*=1.+reach*.13*sin(seed*19.+4.*p.y+3.*p.x);
       // The trunk leans with the gust, branches bob and leaves flutter.
       float gust=waveTime*1.25-dot(center.xz,vec2(.047,.031));
@@ -178,13 +177,13 @@ const treeMaterial = new T.ShaderMaterial({
       if(leafy>.5){
         albedo=leafColor(seed)*(.89+.28*id)*(.56+.5*form.w);
         st.xy=vec2(fract(uv.x),along);
-        float sheet=conifer?2.:birch||genus==11.?1.:0.;
+        float sheet=conifer?2.:isBirch?1.:0.;
         st.xy=vec2(.25*(st.x+mod(sheet,2.)),.5*(st.y+1.-floor(sheet*.5)));
         // Leaves scatter, so light wraps well past the terminator.
         sunny.w=beam*(.3+.74*smoothstep(-.35,.8,ndl));
         glow=beam*pow(max(0.,dot(-normalize(eye),sunVector)),5.)*(conifer?.25:1.);
       }else{
-        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):vec3(.30,.265,.24);
+        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):twigColor();
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
         st.xy=wood?vec2(uv.x,along*.16*size.y+seed):vec2(.25*(fract(uv.x)+1.),.5*along);
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):0.;
@@ -438,12 +437,11 @@ const farMaterial = new T.ShaderMaterial({
       row=clamp(row,0.,1.999);
       vec3 world=center+right*position.x*${atlas.wide}*r*(1.+grown.z*dot(right.xz,grown.xy)*dot(right.xz,grown.xy))+up*position.y*(${atlas.high}*h*level+${atlas.wide}*r*max(0.,eye.y));
       float turn=seed<.5?-1.:1.;
-      float column=isPine?3.:isSpruce&&bare<.5?2.:(isBirch||genus==11.||isLarch?1.:0.)+4.*bare;
+      float column=isPine?3.:isSpruce&&bare<.5?2.:(isBirch||isLarch?1.:0.)+4.*bare;
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
         1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,smoothstep(.3,.7,fract(row)),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
-      // Bare twigs shade one another, which a card cannot show.
-      vec3 leaf=mix(leafColor(seed)*.88,vec3(.175,.150,.130),bare),trunk=barkColor(-.5);
+      vec3 leaf=mix(leafColor(seed)*.88,twigColor()*.85,bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);
@@ -479,10 +477,12 @@ const farMaterial = new T.ShaderMaterial({
       float sun=sunny.a*mix(.03,.97,smoothstep(-.25,.9,ndl))*(.45+.85*v);
       vec3 c=mix(shade.rgb*(daylight?1.1+.28*n.y:1.),sunny.rgb,sun);
       c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.31+1.13*v);
+      // Light bounces about among bare twigs and loses its tint.
+      c=mix(c,dot(c,vec3(.3,.5,.2))*vec3(1.12,.98,.88),stem.a*.75);
       // Dissolve in clumps. An even fade would show as a screen of dots.
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
       // Two blended elevations leave a faint fringe, which would show as dots.
-      float edge=mix(clamp(2.6*m.a-.62,0.,1.),clamp(1.55*m.a-.12,0.,1.),stem.a);
+      float edge=mix(clamp(2.6*m.a-.62,0.,1.),clamp(1.3*m.a-.03,0.,1.),stem.a);
       gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
       #ifdef CUTOUT
       if(gl_FragColor.a<.4)discard;
