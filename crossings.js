@@ -54,6 +54,7 @@ export function markCrossings(raw, points) {
       }
   }
   if (!nearest.size) return raw;
+  const paved = pavingOf(raw);
   const out = [],
     used = [];
   for (const { cx, cz, dx, dz, half, base } of nearest.values()) {
@@ -76,6 +77,7 @@ export function markCrossings(raw, points) {
     vertex(1, -1);
     // A lowered kerb and a field of warning studs at either end.
     if (kerbed(half)) for (const side of [-1, 1]) {
+      if (!paved(cx - dz * side * (half + 0.5), cz + dx * side * (half + 0.5))) continue;
       const ramp = stripCode(strip.tactile, half);
       const edge = (reach, long) => {
         const s = side * (half + reach), l = width * long;
@@ -93,4 +95,24 @@ export function markCrossings(raw, points) {
   result.set(raw);
   result.set(out, raw.length);
   return result;
+}
+
+// Whether a kerb and its setts are drawn at a point.
+function pavingOf(raw) {
+  const cells = new Map(), cell = 16;
+  for (let i = 0; i < raw.length; i += 18) {
+    const kind = stripType(raw[i + 5]);
+    if (kind !== strip.pavement && kind !== strip.kerb) continue;
+    const x = [raw[i], raw[i + 6], raw[i + 12]], z = [raw[i + 2], raw[i + 8], raw[i + 14]];
+    for (let a = Math.floor(Math.min(...x) / cell); a <= Math.max(...x) / cell; a++)
+      for (let b = Math.floor(Math.min(...z) / cell); b <= Math.max(...z) / cell; b++) {
+        const key = a * 4096 + b, list = cells.get(key);
+        if (list) list.push([x, z]); else cells.set(key, [[x, z]]);
+      }
+  }
+  return (px, pz) => !!cells.get(Math.floor(px / cell) * 4096 + Math.floor(pz / cell))?.some(([x, z]) => {
+    const side = (a, b) => (x[b] - x[a]) * (pz - z[a]) - (z[b] - z[a]) * (px - x[a]);
+    const s = [side(0, 1), side(1, 2), side(2, 0)];
+    return s.every((v) => v >= 0) || s.every((v) => v <= 0);
+  });
 }

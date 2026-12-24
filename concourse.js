@@ -2,11 +2,10 @@ import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
-import {trackEnds} from "./track-ends.js";
+import { warmup } from "./presentation/warmup-state.js";
 import { glazingUniforms, glazingGLSL } from "./glazing.js";
-import { mountEntries } from "./subway-entry.js";
 import { stationHands, minerals, updateClock } from "./landmarks.js";
-import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -51,9 +50,10 @@ export function concourse(entry, tracks, sections, extras) {
   const signs = platformSigns(extras.signs);
   const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
   const details = [];
+  let ends;
   entry.concourse = [];
   entry.updateConcourse = eye => {
-    ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
+    if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin;
   };
@@ -394,9 +394,19 @@ ${hallLighting}
     }
     entry.group.add(mesh);
   }
-  const ends=trackEnds(tracks,entry.ground.material.uniforms.grain,unpackSection(extras.ends));
-  entry.concourse.push(ends);
-  skipInWater(ends);
-  entry.group.add(ends);
-  mountEntries(entry, heightAt, extras.entries, unpackSection);
+  // Buffers and metro entrances are a pixel or two from the opening view. Their code
+  // comes beside the first tile, and the camera waits for both.
+  const add = (again) => import("./concourse-details.js").then(({ trackEnds, mountEntries }) => warmup.follow(() => {
+    if (entry.retired) return;
+    ends = trackEnds(tracks, entry.ground.material.uniforms.grain, unpackSection(extras.ends));
+    entry.concourse.push(ends);
+    skipInWater(ends);
+    entry.group.add(ends);
+    mountEntries(entry, heightAt, extras.entries, unpackSection);
+    invalidateSun();
+  })).catch((error) => {
+    console.warn("Station entrances unavailable", error);
+    if (!entry.retired) setTimeout(again, 20000, again);
+  });
+  add(add);
 }

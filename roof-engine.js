@@ -1,4 +1,4 @@
-import { edges, kinds, roofRow, roofTexels } from "./roof-kinds.js";
+import { edges, kinds, roofCellsGLSL, roofNear, roofRow, roofTexels } from "./roof-kinds.js";
 
 const is = (kind) => `abs(kind-${kinds[kind]}.)<.5`;
 const edge = (name) => `e.x<${edges[name]}500.`;
@@ -7,6 +7,32 @@ export const clothGLSL = `float cloth(vec2 p,vec2 gx,vec2 gy){
  vec2 i=floor(p),f=p-i;
  return textureGrad(grain,(i+f*f*(3.-2.*f)+.5)/256.,gx/256.,gy/256.).r-.5;
 }
+`;
+// One edge of a roof plane, the lowest bit of `near`. Written out as often as it
+// can happen, because a loop here made every pixel of the program slower, walls
+// as well: a view over the roofs took 30 % longer.
+const nextEdge = ` if(near!=0){
+   vec4 e=roofTexel(first+int(log2(float(near&-near))+.5));
+   vec2 from=vec2(mod(e.x,1000.),e.y),along=e.zw-from,q=p-from;
+   float l2=dot(along,along);
+   float away=length(q-along*clamp(dot(q,along)/l2,0.,1.));
+   if(${edge("eave")})eave=min(eave,away);
+   else if(${edge("verge")}){
+     verge=min(verge,away);
+     if(level){
+       vec2 o=q+lean;
+       float here=q.x*along.y-q.y*along.x,there=o.x*along.y-o.y*along.x;
+       if(here*there<0.){
+         float k=dot(mix(q,o,here/(here-there)),along)/l2;
+         if(k>0.&&k<1.)parapet=max(parapet,smoothstep(0.,max(foot,.03),abs(there)/sqrt(l2)));
+       }
+     }
+   }
+   else if(${edge("ridge")})ridge=min(ridge,away);
+   else if(${edge("valley")})valley=min(valley,away);
+   else walls=min(walls,away);
+   near&=near-1;
+ }
 `;
 // The covering of one measured roof plane, laid out in metres along the
 // eaves and down the slope. Seams and laps are thin ribs with an analytic
@@ -42,33 +68,16 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  vec2 lean=daylight&&level?s.xy/s.z*.42:vec2(0.);
  lean*=min(1.,3.5/max(.01,length(lean)));
  int count=int(mod(c.a,32.)),first=int(c.a/32.);
- #ifdef AERIAL_ATLAS
- count=foot>1.1?0:min(count,7);
- #else
- if(foot>.3)count=foot>1.1?0:min(count,9);
- #endif
- for(int i=0;i<count;i++){
-   vec4 e=roofTexel(first+i);
-   vec2 from=vec2(mod(e.x,1000.),e.y),along=e.zw-from,q=p-from;
-   float l2=dot(along,along);
-   float away=length(q-along*clamp(dot(q,along)/l2,0.,1.));
-   if(${edge("eave")})eave=min(eave,away);
-   else if(${edge("verge")}){
-     verge=min(verge,away);
-     if(level){
-       vec2 o=q+lean;
-       float here=q.x*along.y-q.y*along.x,there=o.x*along.y-o.y*along.x;
-       if(here*there<0.){
-         float k=dot(mix(q,o,here/(here-there)),along)/l2;
-         if(k>0.&&k<1.)parapet=max(parapet,smoothstep(0.,max(foot,.03),abs(there)/sqrt(l2)));
-       }
-     }
-   }
-   else if(${edge("ridge")})ridge=min(ridge,away);
-   else if(${edge("valley")})valley=min(valley,away);
-   else walls=min(walls,away);
+ if(foot>1.1)count=0;
+ // One bit for each edge that can matter here.
+ int near=(1<<count)-1;
+ ivec2 cells=${roofCellsGLSL};
+ if(count>${roofNear}||count>0&&cells.x*cells.y>1){
+   ivec2 at=ivec2(clamp(p/b.xy*vec2(cells),vec2(0.),vec2(cells)-.5));
+   int k=at.y*cells.x+at.x;
+   near=int(roofTexel(first+count+k/4)[k&3]);
  }
- vec3 albedo=c.rgb,m=vec3(0.,0.,1.);
+${nextEdge.repeat(roofNear)} vec3 albedo=c.rgb,m=vec3(0.,0.,1.);
  float shade=1.-.9*parapet,gloss=0.,power=30.;
  // Weather in patches of a few metres. The patches cross from plane to plane.
  float blot=.62*cloth(world.xz/9.,wx.xz/9.,wy.xz/9.)+.38*cloth(world.zx/3.1,wx.zx/3.1,wy.zx/3.1);

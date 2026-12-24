@@ -1,5 +1,6 @@
 import { thigh, shin, hipHeight, setLeg } from "../domain/pedestrian-rig.js";
 import { sit, clearShelter } from "./shelter-life.js";
+import { poseRider } from "./ride-pose.js";
 // Feet travel backwards at ground speed during stance. Solve the knee
 // and hip in the sagittal plane, then rotate the shoe around its ankle.
 // A runner spends less of a longer stride on the ground.
@@ -11,6 +12,17 @@ function smooth(t) {
   const u = clamp(t);
   return u * u * (3 - 2 * u);
 }
+// Put a foot down: z ahead of the hip, y over the ground, turned by angle.
+function plant(out, side, z, y, angle) {
+  // Positive pitch lifts the heel, negative pitch lifts the toe.
+  const sole = angle > 0 ? 0.2 : -0.099;
+  const ankle = 0.078 * Math.cos(angle) + 0.018 + sole * Math.sin(angle) + y;
+  const drop = hipHeight + out.lift - ankle;
+  const r2 = z * z + drop * drop;
+  const knee = Math.acos(Math.max(-1, Math.min(1, (r2 - thigh * thigh - shin * shin) / (2 * thigh * shin))));
+  const hip = -Math.atan2(z, drop) - Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
+  setLeg(out.angles, side, hip, knee, angle - knee - hip);
+}
 export function pose(p, out) {
   const phase = p.phase % 1,
     amount = p.walk,
@@ -18,8 +30,13 @@ export function pose(p, out) {
     stance = 0.53 - 0.17 * run,
     cycle = stride + 0.95 * run;
   const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.022));
-  const lift = -0.008 - (0.046 + 0.03 * run) * dip * amount;
+  const lift = -0.008 + 0.006 * (p.rested || 0) - (0.046 + 0.03 * run) * dip * amount;
   out.lift = lift;
+  // Standing people rest on one leg and bend the other, then change over. The
+  // figure shader moves the hips to the same side with the same clock.
+  const rested = p.rested || 0;
+  // In between they stand on both.
+  const sway = rested && Math.sin((out.time ?? 0) * 0.1824 + p.skin * 61);
   for (let side = 0; side < 2; side++) {
     const t = (phase + 0.5 * side) % 1;
     let z, y, angle;
@@ -37,22 +54,8 @@ export function pose(p, out) {
     }
     z *= amount;
     angle *= amount;
-    // Positive pitch lifts the heel, negative pitch lifts the toe.
-    const sole = angle > 0 ? 0.2 : -0.099;
-    const ankle =
-      0.078 * Math.cos(angle) + 0.018 + sole * Math.sin(angle) + y * amount;
-    const drop = hipHeight + lift - ankle;
-    const r2 = z * z + drop * drop;
-    const knee = Math.acos(
-      Math.max(
-        -1,
-        Math.min(1, (r2 - thigh * thigh - shin * shin) / (2 * thigh * shin)),
-      ),
-    );
-    const hip =
-      -Math.atan2(z, drop) -
-      Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
-    setLeg(out.angles, side, hip, knee, angle - knee - hip);
+    const free = rested && rested * smooth(((side ? sway : -sway) - 0.05) / 0.4);
+    plant(out, side, z + 0.06 * free, y * amount, angle + 0.24 * free);
   }
 }
 
@@ -92,6 +95,7 @@ export function locate(p, time) {
   let u = (p.start + time * p.speed) % lap(p);
   let gait = 1,
     halt = 0,
+    settled = 0,
     d;
   if (p.rest) {
     const middle = p.stop + lead + (p.rest + ramp) / 2;
@@ -100,6 +104,7 @@ export function locate(p, time) {
       d = p.stop + (u < middle ? -1 : 1) * eased(away);
       gait = clamp(away / ramp);
       halt = 1 - smooth(away / 0.7);
+      settled = smooth(-away / 0.6);
     }
     if (u >= middle) u -= p.rest + ramp;
   }
@@ -119,6 +124,8 @@ export function locate(p, time) {
     sign * (d > p.length * 0.5 ? 1 : -1) * turning * Math.PI * 0.5 +
     // A pair stops to face each other.
     p.face * halt * 1.25;
+  // They settle on one leg once they stand, and are up again before they go.
+  p.rested = settled;
   // Shorter steps at lower speed. The feet still cover the same ground.
   p.walk = Math.sqrt(gait * Math.min(1, speed / 1.3));
   p.run = gait * smooth((speed - 1.9) / 0.8);
@@ -202,7 +209,8 @@ function separate(a, b) {
 const left = [],
   right = [];
 export function poseWalker(p, out) {
-  if (p.seated) sit(p, out);
+  if (p.ride) poseRider(p, out);
+  else if (p.seated) sit(p, out);
   else pose(p, out);
 }
 

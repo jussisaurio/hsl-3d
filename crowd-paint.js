@@ -33,7 +33,7 @@ ${bookshopFrame}
  ${atmosphereGLSL}
  ${crowdFade}
  void main(){
-  float coverage=pedestrianCoverage(wPos.xz)*eyeCoverage;
+  float coverage=eyeCoverage<0.?-eyeCoverage:pedestrianCoverage(wPos.xz)*eyeCoverage;
   if(coverage<=0.)discard;
   vec3 n=normalize(N);
   vec3 dye=pigment;
@@ -42,7 +42,7 @@ ${bookshopFrame}
   if(range<52.)gloss=dress(dye,n,eye/range,range);
   coverage*=opacity;
   flesh=flesh||(garment.x==1.&&range>=34.)||garment.x==19.5;
-  if(flesh)dye*=vec3(1.,.955,.89);
+  if(flesh)dye*=mix(vec3(1.,.955,.89),vec3(1.),rooted);
   float slope=dot(n,sunVector),lit;
   vec3 sun;
   if(flesh){
@@ -68,6 +68,7 @@ ${bookshopFrame}
     }
     // Asking for the light also sets how sunny the colours are graded.
     sunHit=sunUsed=lit*max(0.,slope);
+    sun=mix(sun,vec3(sunHit),rooted);
   }else{
     lit=exposureAt(wPos,n,1.);
     sun=vec3(lit*max(slope,0.));
@@ -95,7 +96,7 @@ ${bookshopFrame}
     }
     if(waiting>.5){
      key+=vec3(.47,.523,.547)*(.58+.42*n.y)*smoothstep(.24,1.71,cloth.y);
-     if(flesh)key+=vec3(.164,.209,.248)*max(0.,-n.y);
+     if(flesh)key+=vec3(.164,.209,.248)*max(0.,-n.y)*(1.-rooted);
     }
     // Light spilling from the concourse onto people crossing the forecourt.
     vec2 local=mat2(.9985,.054,-.054,.9985)*(wPos.xz-vec2(140.5,395.5));
@@ -112,10 +113,11 @@ ${bookshopFrame}
   if(flesh){
     if(daylight){
       // Paving and clothes send warm light back up under brow and chin.
-      key+=vec3(.15,.105,.07)*(.6-.4*n.y);
-      // Without the sun the eye opens up to a face.
-      key*=mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit);
-    }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
+      key+=vec3(.15,.105,.07)*(.6-.4*n.y)*(1.-rooted);
+      // Without the sun the eye opens up to a face. The light itself jumps where
+      // a surface turns away, so the change follows the slope and draws no line.
+      key*=mix(mix(1.,open,.75)*(1.-.22*brim)*mix(1.04,.86,lit*smoothstep(-.24,.35,slope)),1.,rooted);
+    }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y)*(1.-rooted);
   }
   if(garment.x==41.)key=vec3(1.);
   gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),

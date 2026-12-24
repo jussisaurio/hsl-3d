@@ -609,7 +609,7 @@ const rootShade = new T.ShaderMaterial({
     if(leaves>0.){
      vec2 sheet=season.x>.5?vec2(0.,.5):vec2(.25,0.);
      float mottling=textureGrad(foliage,clamp(st*.42+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
-     mottling+=textureGrad(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
+     mottling+=textureGrad(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(waveTime*vec2(1.9,2.3)+origin.xz),.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
      leaves*=.38+.53*mottling;
     }
     // One comparison will do under so soft a shadow.

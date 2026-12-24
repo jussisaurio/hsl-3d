@@ -1,3 +1,4 @@
+import { deck } from "./cloud-sky.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { observations, sample } from "./weather-state.mjs";
@@ -97,7 +98,6 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
     indoor = false;
   const weather = createWeather(
     {
-      skyNoise: new T.Texture(),
       camera,
       scene,
       renderer: { domElement: { width: 800, height: 600 } },
@@ -139,8 +139,9 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
   assert.equal(fetches, 0);
   await import("./precipitation.mjs");
   weather.update(600, { online: false, regional: false });
-  // One sky pass and one precipitation layer.
-  assert.equal(scene.children.length, 2);
+  // Rain and snow are drawn here, clouds with the sky.
+  assert.equal(scene.children.length, 1);
+  assert.equal(deck.asked.share, .75);
   assert.ok(scene.children.every((m) => m.visible));
   weather.hide();
   assert.ok(scene.children.every((m) => !m.visible));
@@ -154,7 +155,7 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
   canopy = false;
   indoor = true;
   weather.update(1300, { online: false, regional: false });
-  assert.equal(scene.children.filter((m) => m.visible).length, 1);
+  assert.equal(scene.children.filter((m) => m.visible).length, 0);
   weather.hide();
   weather.update(2000, { online: true, regional: true });
   assert.ok(scene.children.every((m) => !m.visible));
@@ -192,7 +193,6 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
   let loads = 0;
   const weather = createWeather(
     {
-      skyNoise: new T.Texture(),
       camera,
       scene,
       renderer: { domElement: { width: 800, height: 600 } },
@@ -237,7 +237,7 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
   weather.select("live");
   weather.update(600, { online: true, regional: false });
   assert.equal(loads, 0);
-  assert.equal(scene.children.length, 1);
+  assert.equal(scene.children.length, 0);
   doc.hidden = true;
   doc.dispatchEvent(new Event("visibilitychange"));
   assert.ok(workers[0].stopped);
@@ -288,7 +288,6 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
     {
       camera,
       scene,
-      skyNoise: new T.Texture(),
       renderer: { domElement: { width: 1024, height: 768 } },
       daylight: { value: true },
       compact: false,
@@ -325,12 +324,12 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
     pz: 350,
     phase: 0.5,
     walk: 1,
-    lift: 0.01,
     size: 1,
     attendance: 0.001,
   };
+  const pose = { c: 1, s: 0, lift: 0.01 };
   const add = (extra = {}) =>
-    batch.carry({ ...walker, ...extra }, 0, 1, 0, camera.position);
+    batch.carry({ ...walker, ...extra }, 0, pose, camera.position);
   for (const key of ["locked", "riding", "seated", "market", "seller", "grip"])
     assert.equal(add({ [key]: true }), undefined);
   assert.equal(
@@ -338,7 +337,7 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
     undefined,
   );
   assert.equal(
-    batch.carry(walker, 0, 1, 0, { x: 170, y: 1.6, z: 350 }),
+    batch.carry(walker, 0, pose, { x: 170, y: 1.6, z: 350 }),
     undefined,
   );
   assert.equal(add({ px: 350 }), undefined);
@@ -465,7 +464,6 @@ test("A jump resamples before the next frame, without polling FMI again", async 
     {
       camera,
       scene: new T.Scene(),
-      skyNoise: new T.Texture(),
       renderer: { domElement: { width: 320, height: 500 } },
       heightAt: () => 0,
       roofAt: () => -Infinity,

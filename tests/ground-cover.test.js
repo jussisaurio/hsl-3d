@@ -78,6 +78,21 @@ test("a pavement reaches the houses and an enclosed yard is surfaced", () => {
   assert.equal(at(850, 850), cover.yard, "open land without a record stays plain");
 });
 
+test("parking on a square stands on its stones and specks are swept", () => {
+  const sliver = [[640.5, 508.2], [641.6, 508.2], [644.9, 520.9], [641, 519.7], [640.5, 508.2]].map(([x, y]) => ({ x, y }));
+  const aisle = [2, { class: "service", service: "parking_aisle" }, [{ x: 610, y: 550 }, { x: 650, y: 550 }], [{ x: 700, y: 550 }, { x: 760, y: 550 }]];
+  const transportation = layer(
+    [3, { class: "path", subclass: "pedestrian" }, box(600, 500, 60, 45)],
+    [3, { class: "path", subclass: "pedestrian" }, box(600, 555, 60, 45)], aisle);
+  const { cover: map, ground } = paintCover({ ...layers, transportation, landcover: layer([3, { class: "grass" }, box(620, 520, 2, 2)], [3, { class: "grass" }, sliver]) });
+  const kind = (x, y) => { const v = map[index(x, y)]; return ((v >> 15) & 1) | ((v >> 9) & 2) | ((v >> 3) & 4); };
+  assert.deepEqual([...ground.aisles], [2 * 65536], "the aisle outside keeps its asphalt");
+  for (const y of [546, 550, 554]) assert.equal(kind(630, y), cover.fan, "no gap in the square");
+  assert.equal(kind(730, 550), cover.yard);
+  for (let x = 636; x < 649; x++) for (let y = 505; y < 525; y++) assert.equal(kind(x, y), cover.fan, "a bed too narrow to show leaves no asphalt");
+  assert.equal(kind(621, 521), cover.fan, "a bed too small to show leaves no dark patch");
+});
+
 test("the distant picture shows the colour of each class", () => {
   for (const [x, y] of [[304, 330], [650, 250], [630, 540], [850, 850]])
     for (let i = 0; i < 3; i++)
@@ -112,4 +127,28 @@ test("without a photograph only residential land turns green", () => {
   assert.equal(kind(890, 950), cover.grass);
   assert.equal(kind(1090, 950), cover.yard);
   assert.equal(kind(700, 950), cover.yard);
+});
+
+test("the edge of a pavement crosses from one tile to the next without a step", () => {
+  // A street that leaves the first tile in the south and enters the second in
+  // the north, not quite along the grid.
+  const slope = 0.21, from = 300.3;
+  const part = (z) => ({ ...layers, landuse: layer(), building: layer(), road: undefined, transportation: layer([2, { class: "minor" },
+    [-40, tileSize + 40].map((y) => ({ x: from + slope * (y + z), y }))]) });
+  const grass = packSoil(new Uint8Array(soilSide ** 2).fill(soil.lawn));
+  const scale = (coverSide - 1) / tileSize;
+  // The eastern edge of the pavement, read as the shader does.
+  const edge = (map, x0, z) => {
+    const green = (x) => {
+      const u = x * scale, w = z * scale, i = Math.floor(u), j = Math.min(coverSide - 2, Math.floor(w)), a = u - i, b = w - j;
+      const at = (i, j) => ((map[j * coverSide + i] >> 6) & 31) / 31;
+      return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+    };
+    for (let x = x0 + 14; x > x0; x -= 0.02) if (Math.abs(green(x) - green(x0 + 14)) > 0.5) return x;
+  };
+  const north = paintCover(part(0), grass).cover, south = paintCover(part(tileSize), grass).cover;
+  const x = from + slope * tileSize;
+  const a = edge(north, x, tileSize), b = edge(south, x, 0);
+  assert(a && b, "both tiles have the edge");
+  assert(Math.abs(a - b) < 0.15, `${a} against ${b}`);
 });

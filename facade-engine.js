@@ -240,7 +240,8 @@ void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
    s.h=mix(s.h,deep,on);s.tilt=mix(s.tilt,bevel,on);s.trim=mix(s.trim,trim,on);
  }
  #ifdef SNOW
- // A cushion stands on each ledge and drapes over its lip.
+ // A cushion stands on each ledge and drapes over its lip. Snow needs some
+ // width: on the few centimetres of a plinth it showed as a pale ribbon.
  float pile=.055+.035*sin(w.p.x*3.1+w.seed*40.)*sin(w.p.x*1.3);
  s.snow=max(s.snow,smoothstep(.07,.10,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
  #endif
@@ -753,13 +754,13 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  // Bays and storeys show for as long as a few pixels cover one, each on its
  // own: along a street the storeys outlast the bays. Then comes the mean of
  // both. At night single bright windows would flicker, so they go sooner.
- vec2 share=daylight?1.-smoothstep(.34,.60,px/vec2(max(w.bay,1.),w.floorH)):vec2(1.-smoothstep(.45,1.25,foot));
+ vec2 share=daylight?1.-smoothstep(.31,.52,px/vec2(max(w.bay,1.),w.floorH)):vec2(1.-smoothstep(.45,1.25,foot));
  float panes=share.x*share.y,open=0.;
  Hole o;o.shop=-w.room;o.open=false;o.kind=0;o.d=vec2(0.);o.h=vec2(1.);
  bool glazed=p.y>0.&&p.y<w.street+w.floors*w.floorH&&w.pane.x>0.;
  if(max(share.x,share.y)>0.){
    // Doors, shops and odd bays are smaller than a pixel first.
-   if(foot<.9)o=holeAt(w,p);
+   if(foot<.7)o=holeAt(w,p);
    else{
      vec2 cell=vec2(clamp(floor(p.x/w.bay),0.,w.bays-1.),floor((p.y-w.street)/w.floorH));
      o.id=vec3(cell,w.seed*211.);o.h=w.pane;

@@ -179,7 +179,7 @@ export function palaceFacade() {
        vec3 interior=daylight?vec3(.17,.22,.24)*wall:mix(vec3(.038,.071,.122),light*wall*(.54+.34*hash(id+28.)),lit);
        interior=mix(interior,(daylight?vec3(.41,.46,.437):light*(.081+.3*lit))*slat,fabric);
        vec3 reflection=reflect(-v,normalize(n+vec3(0.,.008*(hash(pane)-.5),.004*x)));
-       vec3 sky=domeReady?photographedSky(reflection,2.4):horizonColor(reflection);
+       vec3 sky=photographedSky(reflection,1.4);
        float fres=pow(1.-max(0.,dot(v,n)),4.);
        vec3 water=daylight?vec3(.23,.317,.342):vec3(.031,.055,.091);
        vec3 outside=mix(water,sky,smoothstep(-.03,.026,reflection.y));

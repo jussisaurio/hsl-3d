@@ -25,7 +25,7 @@ const phases = {
     ["mount", "assembleTile(entry, data, tex);"],
     ["wires", "mountCatenary(entry, data.wires);"],
     ["bank", "reflectBank(group,ground,entry.grid);"],
-    ["roofs", "mountRoofs(entry);"],
+    ["roofs", "fittings?.mountRoofs(entry);"],
     ["matrix", "lockTile(entry.group);"],
     ["retire", "retireOpening(entry.key);"],
   ],

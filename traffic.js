@@ -93,6 +93,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       }
       return (actors = sample(street, platform, people, period));
     },
+    riders: (eye) => cycles?.people(eye),
     draw(cars, street, eye, frustum, mirror) {
       if (!fleet) return;
       fleet.begin(eye, frustum, mirror);

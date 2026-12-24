@@ -6,7 +6,7 @@ import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
-import { crowdLevel } from "../crowd-hours.js";
+import { crowdLevel, showLight, showMoment } from "../crowd-hours.js";
 import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
 import { person } from "../pedestrian-model.js";
 import { createShelterLife } from "../simulation/shelter-life.js";
@@ -155,6 +155,21 @@ try {
   Date.now = () => Date.parse("2026-02-02T06:00Z");
   assert.equal(sample().people, full.people);
   Date.now = () => Date.parse("2026-02-02T01:00Z");
+  assert.equal(sample().people, quiet.people);
+  // Whoever presses Day in the evening sees the people of the day.
+  Date.now = () => Date.parse("2026-12-13T19:36Z");
+  const evening = crowdLevel();
+  showLight(true);
+  assert.equal(crowdLevel(), at("2026-12-13T11:36Z"));
+  assert(crowdLevel() > 1.4 * evening);
+  showLight(false);
+  assert.equal(crowdLevel(), evening, "a night that is real keeps its hour");
+  Date.now = () => Date.parse("2026-06-15T09:00Z");
+  assert.equal(crowdLevel(), at("2026-06-15T16:00Z"));
+  showLight(true);
+  assert.equal(crowdLevel(), at("2026-06-15T09:00Z"));
+  // A chosen time counts, whatever the clock on the wall says.
+  showMoment(Date.parse("2026-02-02T01:00Z"));
   assert.equal(sample().people, quiet.people);
 } finally {
   Date.now = now;

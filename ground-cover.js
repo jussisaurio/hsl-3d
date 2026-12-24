@@ -1,9 +1,11 @@
-import { cover, coverSide, tones } from "./domain/paving-layers.js";
+import { cover, coverScale, coverSide, tones } from "./domain/paving-layers.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { soil as soils, soilSide, unpackSoil } from "./domain/soil.js";
 import { tileSize } from "./domain/grid.js";
 
-const n = coverSide, metre = n / tileSize;
+// The outer pixels lie on the edges of the tile, so two tiles share them and a
+// line crosses from one to the other without a step.
+const n = coverSide, metre = coverScale;
 const colour = (kind) =>
   `rgb(${kind & 1 ? 255 : 0},${kind & 2 ? 255 : 0},${kind & 4 ? 255 : 0})`;
 const land = {
@@ -26,7 +28,7 @@ function area(rings) {
 function sheet() {
   const c = new OffscreenCanvas(n, n).getContext("2d", { willReadFrequently: true });
   c.fillRect(0, 0, n, n);
-  c.scale(metre, metre);
+  c.setTransform(metre, 0, 0, metre, 0.5, 0.5);
   c.lineJoin = c.lineCap = "round";
   return c;
 }
@@ -59,9 +61,9 @@ function distances(plan, bits) {
 // pixel, so the kind with the most weight around a pixel wins, which draws
 // rounded edges.
 function shownKind(cells) {
-  const scale = soilSide / n, votes = [0, 0, 0, 0];
+  const scale = soilSide / (n - 1), votes = [0, 0, 0, 0];
   return (i) => {
-    const x = Math.min(soilSide - 1.001, Math.max(0, ((i % n) + 0.5) * scale - 0.5)), y = Math.min(soilSide - 1.001, Math.max(0, (((i / n) | 0) + 0.5) * scale - 0.5));
+    const x = Math.min(soilSide - 1.001, Math.max(0, (i % n) * scale - 0.5)), y = Math.min(soilSide - 1.001, Math.max(0, ((i / n) | 0) * scale - 0.5));
     const u = x | 0, v = y | 0, a = x - u, b = y - v, at = v * soilSide + u;
     votes.fill(0);
     votes[cells[at]] += (1 - a) * (1 - b); votes[cells[at + 1]] += a * (1 - b);
@@ -76,9 +78,20 @@ function shownKind(cells) {
 // its houses. Lawns and sand lie where the photographs show them. Elsewhere
 // pavements run up to the walls, and a yard closed in by houses gets one of the
 // usual surfaces, larger ones with a lawn in the middle if no photograph tells.
+const sliver = 3.2;
 function fillGaps(plan, shown) {
   const kinds = new Uint8Array(n * n), seen = new Uint8Array(n * n);
   const toWall = distances(plan, built), toStreet = distances(plan, street);
+  // A photographed strip of hard ground a few metres wide beside a pavement is a
+  // parked car, a crown or the raster. The pavement keeps its straight edge there.
+  const free = (i) => !(plan[i] & (mapped | street | built)), lawn = new Uint32Array(n * n);
+  for (let i = 0; i < lawn.length; i++) if (free(i) ? shown(i) === soils.lawn : plan[i] & street) lawn[i] = 1;
+  const toEdge = distances(lawn, 1), core = new Uint32Array(n * n);
+  for (let i = 0; i < core.length; i++) if (toEdge(i) > sliver) core[i] = 1;
+  const toCore = distances(core, 1);
+  for (let i = 0; i < lawn.length; i++) lawn[i] = free(i) && lawn[i] ? 1 : 0;
+  const toLawn = distances(lawn, 1);
+  const green = (i) => lawn[i] || toCore(i) > sliver + 0.8 && toLawn(i) < 2 * sliver;
   const stack = new Int32Array(n * n), region = new Int32Array(n * n);
   for (let i = 0; i < kinds.length; i++)
     if (plan[i] & (mapped | street)) {
@@ -86,7 +99,7 @@ function fillGaps(plan, shown) {
       // Under the soft outer edge of a pavement.
       if (!(plan[i] & mapped)) kinds[i] = cover.slabs;
     }
-    else if (shown(i) === soils.lawn) seen[i] = 1, kinds[i] = cover.grass;
+    else if (free(i) && green(i) || shown(i) === soils.lawn) seen[i] = 1, kinds[i] = cover.grass;
     else if (toWall(i) + toStreet(i) < 14) seen[i] = 1, kinds[i] = cover.slabs;
     // Pale paving in the sun looks like sand, so a pavement comes first.
     else if (shown(i) === soils.sand) seen[i] = 1, kinds[i] = cover.gravel;
@@ -118,6 +131,23 @@ function fillGaps(plan, shown) {
     const kind = pick < 0.34 ? cover.yard : pick < 0.62 ? cover.slabs : pick < 0.82 ? cover.gravel : cover.rows;
     const lawn = metres2 > 420 && (pick * 7) % 1 < 0.62 && shown(i) === soils.unseen;
     for (let j = 0; j < size; j++) kinds[region[j]] = lawn && toWall(region[j]) > 4.6 ? cover.grass : kind;
+  }
+  // Under the soft edge of whatever is drawn on top, the ground beside it goes
+  // on. The line then cuts a pixel as it should, and not in steps.
+  let edge = [];
+  const laid = new Uint8Array(n * n);
+  for (let i = 0; i < laid.length; i++) if (free(i)) laid[i] = 1;
+  for (let i = 0; i < laid.length; i++) if (!laid[i] && plan[i] & (mapped | street)) edge.push(i);
+  for (let pass = 0; pass < 2; pass++) {
+    const found = [];
+    edge = edge.filter((i) => {
+      const x = i % n;
+      for (let y = Math.max(0, i - n - x); y <= Math.min(n * (n - 1), i + n - x); y += n)
+        for (let u = Math.max(0, x - 1); u <= Math.min(n - 1, x + 1); u++)
+          if (laid[y + u]) { kinds[i] = kinds[y + u]; found.push(i); return false; }
+      return true;
+    });
+    for (const i of found) laid[i] = 1;
   }
   // Carry the surface under the walls, which rarely stand on a pixel edge.
   for (let pass = 0; pass < 2; pass++)
@@ -164,6 +194,70 @@ function settleStreets(classes, plan, lanes) {
   return out;
 }
 
+// Rounding to pixels leaves specks and threads of asphalt between two pavings,
+// and crumbs of paving on asphalt. Nobody builds those, and each would get a kerb.
+function sweep(kinds, lanes) {
+  const laid = 1 << cover.slabs | 1 << cover.rows | 1 << cover.fan, paving = (k) => laid >> k & 1;
+  const around = [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1], votes = new Uint32Array(8);
+  const most = () => { let best = cover.slabs; for (let k = 0; k < 8; k++) if (paving(k) && votes[k] > votes[best]) best = k; return best; };
+  for (let pass = 0; pass < 2; pass++) {
+    const was = kinds.slice();
+    for (let y = 1, i = n + 1; y < n - 1; y++, i += 2)
+      for (let x = 1; x < n - 1; x++, i++) {
+        if (was[i] !== cover.yard || lanes[i] & lane) continue;
+        const beside = paving(was[i - 1]) + paving(was[i + 1]) + paving(was[i - n]) + paving(was[i + n]);
+        if (beside < 2) continue;
+        let paved = 0;
+        votes.fill(0);
+        for (let e = 0; e < 8; e++) { const k = was[i + around[e]]; if (paving(k)) paved++, votes[k]++; }
+        // The corner of a yard has five neighbours of paving, a thread has six.
+        if (paved > 5) kinds[i] = most();
+      }
+  }
+  // A connected area, unless it has more pixels than the limit. It is looked
+  // for from its first pixel, so most of a large area costs nothing.
+  const part = [];
+  const small = (i, limit, same, fixed) => {
+    votes.fill(0);
+    part.length = 0;
+    part.push(i);
+    for (let at = 0; at < part.length; at++) {
+      const k = part[at], x = k % n;
+      if (!x || x === n - 1 || k < n || k >= n * (n - 1) || lanes[k] & fixed) return false;
+      for (let e = 0; e < 4; e++) {
+        const j = k + around[e];
+        if (!same(kinds[j])) votes[kinds[j]]++;
+        else if (!part.includes(j) && part.push(j) > limit) return false;
+      }
+    }
+    return true;
+  };
+  const isYard = (k) => k === cover.yard;
+  for (let i = n + 1; i < kinds.length - n - 1; i++) {
+    const low = isYard(kinds[i]);
+    if (low ? isYard(kinds[i - 1]) || isYard(kinds[i - n]) : paving(kinds[i - 1]) || paving(kinds[i - n])) continue;
+    if (!low && !paving(kinds[i]) || !small(i, 10, low ? isYard : paving, low ? lane : plaza)) continue;
+    const edge = votes.reduce((a, b) => a + b), other = low ? votes[cover.slabs] + votes[cover.rows] + votes[cover.fan] : votes[cover.yard];
+    if (other < 0.7 * edge) continue;
+    const kind = low ? most() : cover.yard;
+    for (const k of part) kinds[k] = kind;
+  }
+  // The picture is softened over a pixel. A bed on paving without one pixel
+  // that its own kind encloses loses its strength, and what is neither one nor
+  // the other reads as asphalt. Elsewhere only specks go: paths are narrow too.
+  // Twice, as a speck may join a bed that is itself too thin.
+  for (let pass = 0; pass < 2; pass++)
+    for (let i = n + 1; i < kinds.length - n - 1; i++) {
+      const own = kinds[i];
+      if (kinds[i - 1] === own || kinds[i - n] === own || !small(i, 24, (k) => k === own, paving(own) ? lane | plaza | bed : lane | bed)) continue;
+      const best = votes.indexOf(Math.max(...votes));
+      const whole = part.some((k) => kinds[k - 1] === own && kinds[k + 1] === own && kinds[k - n] === own && kinds[k + n] === own);
+      if (part.length > 4 && (whole || paving(own) || !paving(best))) continue;
+      for (const k of part) kinds[k] = best;
+    }
+  return kinds;
+}
+
 // What lies on the ground, from the vector map. Later paint wins. The
 // widths of pavements and paths are typical ones, not surveyed. Returns the
 // classes for the ground shader, a picture of them for distant views and a
@@ -180,7 +274,7 @@ export function paintCover(layers, soil) {
       for (const ring of rings)
         for (let j = 0; j < ring.length; j++)
           path[j ? "lineTo" : "moveTo"](ring[j].x * k, ring[j].y * k);
-      draw(path, f.properties, f.type, () => area(rings) * k * k);
+      draw(path, f.properties, f.type, () => area(rings) * k * k, rings, k, i);
     }
   }
   let planning = true;
@@ -195,9 +289,43 @@ export function paintCover(layers, soil) {
     on.lineWidth = width;
     on.stroke(path);
   }
-  const roads = [];
-  each("transportation", (path, p, type) => {
-    if (type === 2 && p.brunnel !== "tunnel") roads.push({ path, p, width: roadWidths[p.class] });
+  // Parking on a square stands on the stones of the square. Such an aisle has
+  // no asphalt of its own, although the map leaves a gap for it.
+  const roads = [], aisles = new Set();
+  let largest = 0;
+  outline.fillStyle = "#fff";
+  each("transportation", (path, p, type, size) => {
+    if (type === 3 && p.class === "path" && p.subclass === "pedestrian" && !p.brunnel) outline.fill(path, "evenodd"), largest = Math.max(largest, size());
+  });
+  const squares = largest && new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer);
+  outline.globalCompositeOperation = "source-over";
+  outline.fillStyle = "#000";
+  outline.fillRect(0, 0, tileSize, tileSize);
+  outline.globalCompositeOperation = "lighter";
+  const onSquare = (ring, k, away) => {
+    let sides = 0, all = 0;
+    for (let i = 1; i < ring.length; i++) {
+      const a = ring[i - 1], b = ring[i], d = Math.hypot(b.x - a.x, b.y - a.y), nx = (a.y - b.y) / d, ny = (b.x - a.x) / d;
+      for (let t = 1.5 / k; t < d; t += 3 / k)
+        for (const e of [away, -away]) {
+          const x = Math.floor(((a.x + (b.x - a.x) * t / d) * k + nx * e) * metre), y = Math.floor(((a.y + (b.y - a.y) * t / d) * k + ny * e) * metre);
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          all++;
+          if (squares[y * n + x] & 0x80) sides++;
+        }
+    }
+    return all > 0 && sides > 0.8 * all;
+  };
+  each("transportation", (path, p, type, size, rings, k, i) => {
+    if (type !== 2 || p.brunnel === "tunnel") return;
+    const width = roadWidths[p.class], own = squares && p.class === "service" && !p.brunnel ? rings.map((ring) => [5, 11].find((away) => onSquare(ring, k, away)) ?? 0) : [];
+    if (!own.some(Boolean)) { roads.push({ path, p, width }); return; }
+    rings.forEach((ring, r) => {
+      const part = new Path2D();
+      ring.forEach(({ x, y }, j) => part[j ? "lineTo" : "moveTo"](x * k, y * k));
+      if (own[r]) aisles.add(i * 65536 + r);
+      roads.push({ path: part, p, width: own[r] ? 0 : width, aisle: 2 * own[r] });
+    });
   });
   each("building", (path, p) => { if (!p.hide_3d) fill(path, 0, "#f00"); });
   each("water", (path) => fill(path, 0));
@@ -241,6 +369,7 @@ export function paintCover(layers, soil) {
       if (type !== 3 || !walk(p)) return;
       fill(path, p.subclass !== "pedestrian" ? cover.slabs : size() > openSquare ? cover.fan : cover.rows);
     });
+    for (const { path, aisle } of roads) if (aisle) stroke(path, largest > openSquare ? cover.fan : cover.rows, aisle);
     // Carriageways, for views from beyond the modelled street.
     carriageway(true);
     for (const { path, p } of roads) if (p.subclass === "tram") stroke(path, cover.rows, 1.7);
@@ -270,7 +399,7 @@ export function paintCover(layers, soil) {
   paint();
   // The plan is read. Reuse its sheet for the streets.
   outline.globalCompositeOperation = "source-over";
-  outline.clearRect(0, 0, tileSize, tileSize);
+  outline.clearRect(-1, -1, tileSize + 2, tileSize + 2);
   outline.globalCompositeOperation = "lighter";
   const ink = (path, style, width) => {
     outline.strokeStyle = outline.fillStyle = style;
@@ -286,40 +415,67 @@ export function paintCover(layers, soil) {
   const painted = new Uint32Array(c.getImageData(0, 0, n, n).data.buffer), classes = new Uint8Array(n * n);
   for (let i = 0; i < classes.length; i++)
     classes[i] = (painted[i] >> 7 & 1) | (painted[i] >> 14 & 2) | (painted[i] >> 21 & 4);
-  const settled = settleStreets(classes, plan, lanes);
+  const settled = sweep(settleStreets(classes, plan, lanes), lanes);
   for (let i = 0; i < fills.length; i++) {
     const k = settled[i];
     fills[i] = k === classes[i] ? painted[i] : 0xff000000 | (k & 1 ? 0xff : 0) | (k & 2 ? 0xff00 : 0) | (k & 4 ? 0xff0000 : 0);
   }
   c.putImageData(image, 0, 0);
   const raised = (x, z) => {
-    const u = Math.floor(x * metre), v = Math.floor(z * metre);
+    const u = Math.round(x * metre), v = Math.round(z * metre);
     if (u < 0 || v < 0 || u >= n || v >= n) return;
     const i = v * n + u;
     return settled[i] !== cover.yard && !(lanes[i] & bed && settled[i] === cover.rows);
   };
   // Setts reach past the rails wherever tracks run in a street.
   const paved = (x, z) => {
-    const u = Math.floor(x * metre), v = Math.floor(z * metre);
+    const u = Math.round(x * metre), v = Math.round(z * metre);
     return u >= 0 && v >= 0 && u < n && v < n && settled[v * n + u] === cover.rows;
+  };
+  // The class of the ground, or -1 inside a house. Undefined outside the tile.
+  const kindAt = (x, z) => {
+    const u = Math.round(x * metre), v = Math.round(z * metre);
+    if (u < 0 || v < 0 || u >= n || v >= n) return;
+    return plan[v * n + u] & built && !(plan[v * n + u] & mapped) ? -1 : settled[v * n + u];
   };
   // What the map says about a place, for bake-soil.js.
   const known = (x, z) => {
-    const at = plan[Math.floor(z * metre) * n + Math.floor(x * metre)];
+    const at = plan[Math.round(z * metre) * n + Math.round(x * metre)];
     return at & built ? "house" : at & (mapped | street) ? "ground" : "";
   };
   // Soften over a pixel so that slanted edges come out straight.
-  const soft = new OffscreenCanvas(n, n).getContext("2d", { willReadFrequently: true });
-  soft.filter = "blur(.8px)";
-  soft.drawImage(c.canvas, 0, 0);
-  const picture = soft.getImageData(0, 0, n, n), rgba = new Uint32Array(picture.data.buffer);
+  const picture = soften(c.getImageData(0, 0, n, n)), rgba = new Uint32Array(picture.data.buffer);
   const packed = new Uint16Array(rgba.length);
   for (let i = 0; i < rgba.length; i++) {
     const v = rgba[i];
     packed[i] = ((v & 0xf8) << 8) | ((v & 0xf800) >> 5) | ((v & 0xf80000) >> 18) | 1;
   }
   develop(rgba);
-  return { cover: packed, picture, ground: { raised, paved, known } };
+  return { cover: packed, picture, ground: { raised, paved, known, kindAt, aisles } };
+}
+
+// A blur of 0.8 pixels in two passes. Past the border a slope goes on as it was,
+// or lines would bend there and miss their other half in the next tile.
+const w0 = 0.499, w1 = 0.2286, w2 = 0.0219;
+function soften(image) {
+  const { data } = image, m = n + 4, line = new Float32Array(m), half = new Float32Array(n * n);
+  function blurred(write, at, step) {
+    line[1] = 2 * line[2] - line[3]; line[0] = 2 * line[2] - line[4];
+    line[m - 2] = 2 * line[m - 3] - line[m - 4]; line[m - 1] = 2 * line[m - 3] - line[m - 5];
+    for (let i = 2; i < m - 2; i++, at += step)
+      write[at] = w0 * line[i] + w1 * (line[i - 1] + line[i + 1]) + w2 * (line[i - 2] + line[i + 2]);
+  }
+  for (let k = 0; k < 3; k++) {
+    for (let y = 0; y < n; y++) {
+      for (let x = 0, at = 4 * y * n + k; x < n; x++, at += 4) line[x + 2] = data[at];
+      blurred(half, y * n, 1);
+    }
+    for (let x = 0; x < n; x++) {
+      for (let y = 0, at = x; y < n; y++, at += n) line[y + 2] = half[at];
+      blurred(data, 4 * x + k, 4 * n);
+    }
+  }
+  return image;
 }
 
 // Replace each blend of classes by the same blend of their colours.

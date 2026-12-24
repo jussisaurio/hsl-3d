@@ -90,7 +90,15 @@ try {
         renderer.setSize(w, h);
         renderCity(renderer, scene, camera, 0.7);
         const city = pixels(w, h);
+        // The city glows at every quality, a portrait never does. So look for
+        // a tone between the dark around the square and its white wherever the
+        // portrait has a pixel that is covered in part.
+        const dark = city.reduce((most, c, i) => (card[i] ? most : Math.max(most, c)), 0);
+        const partly = [...card.keys()].filter((i) => card[i] > 60 && card[i] < 195);
         sizes.push({
+          partly: partly.length,
+          soft: partly.filter((i) => city[i] > dark && city[i] < 250).length,
+          dimmed: city.filter((c, i) => card[i] === 255 && c < 250).length,
           edges: city.filter((c) => c > 0 && c < 255).length,
           white: city.filter((c) => c === 255).length,
           differences: city.filter((c, i) => c !== card[i]).length,
@@ -112,9 +120,15 @@ try {
     assert.equal(result.canvas, false);
     assert.equal(result.samples, compact ? 0 : 4);
     for (const frame of result.sizes) {
-      assert.equal(frame.differences, 0);
       assert(frame.white > 3000);
-      assert(compact ? frame.edges === 0 : frame.edges > 100);
+      if (compact) {
+        assert.equal(frame.differences, 0);
+        assert.equal(frame.edges, 0);
+      } else {
+        assert(frame.partly > 60);
+        assert(frame.soft > 0.9 * frame.partly);
+        assert.equal(frame.dimmed, 0);
+      }
     }
     await page.evaluate(async () => {
       const { createStopTexture } = await import("/stops.js");

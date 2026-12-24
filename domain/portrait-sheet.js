@@ -51,6 +51,12 @@ export const commuterSheet = {
 export const youngFaces = commuterSheet.cast.flatMap(([, , age], i, { length }) =>
   age <= 0.15 ? [(i + 0.5) / length] : []);
 
+// The pace of whoever has this face: people past seventy take their time.
+export const paceOfAge = (skin) => {
+  const { cast } = commuterSheet;
+  return 1 - 0.28 * Math.max(0, cast[Math.min(cast.length - 1, Math.floor(skin * cast.length))][2] - 0.6) / 0.25;
+};
+
 export function compilePortraits({ width, height, rows, columns, faces }) {
   if (
     ![width, height, rows, columns].every(

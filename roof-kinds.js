@@ -1,6 +1,13 @@
 // Shared by the tile worker, which measures the roofs, and the shaders.
 export const roofTexels = 3, roofRow = 1024;
 export const kinds = { felt: 0, gravel: 1, steel: 2, copper: 3, tile: 4, glass: 5, deck: 6, sedum: 7 };
+// Cells of 4 m or more, at most 16 along each side of a plane, tell which of
+// its edges are near, at most `roofNear` of them. A plane of one cell with no
+// more edges than that needs none. The shader works out the same number from
+// the record, and a quarter of a number is exact in both.
+export const roofNear = 8;
+export const roofCells = (metres) => Math.max(1, Math.min(16, Math.ceil(Math.fround(metres) / 4)));
+export const roofCellsGLSL = "ivec2(clamp(ceil(b.xy*.25),1.,16.))";
 export const edges = { eave: 1, verge: 2, ridge: 3, valley: 4, wall: 5 };
 export const parts = { plain: 0, brick: 1, glass: 2, plant: 3, dormer: 4, gable: 5, rungs: 6, solar: 7, shrub: 8, pot: 9 };
 

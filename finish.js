@@ -39,11 +39,22 @@ vec4 nearby(sampler2D glow,vec2 uv,vec2 pixel){
  return .25*(texture2D(glow,uv+a)+texture2D(glow,uv-a)+texture2D(glow,uv+b)+texture2D(glow,uv-b));
 }
 // The haze in front of a point. A sample may have ended nearer or further
-// away than the point, at the edge of a wall for one. Haze grows with the way
+// away than the point, on a thin post for one. Haze grows with the way
 // through it, so correct by the ratio.
 vec3 airAt(vec2 uv,float away){
  if(airSun.r+airLamp.r==0.)return vec3(0.);
  vec4 s=texture2D(air,uv);
+ float here=log2(max(1.,away))/16.;
+ // At an edge take the neighbours that ended where this point is.
+ if(abs(s.a-here)>.012){
+  ivec2 most=textureSize(air,0)-1;
+  vec2 at=uv*vec2(most+1)-.5,f=fract(at),g=1.-f;
+  ivec2 o=ivec2(floor(at));
+  vec4 a=texelFetch(air,clamp(o,ivec2(0),most),0),b=texelFetch(air,clamp(o+ivec2(1,0),ivec2(0),most),0),
+   c=texelFetch(air,clamp(o+ivec2(0,1),ivec2(0),most),0),d=texelFetch(air,clamp(o+1,ivec2(0),most),0);
+  vec4 w=(vec4(g.x*g.y,f.x*g.y,g.x*f.y,f.x*f.y)+.02)/(.002+abs(vec4(a.a,b.a,c.a,d.a)-here));
+  s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));
+ }
  vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
  return airSun*light.x+airLamp*light.y;
 }

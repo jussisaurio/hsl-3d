@@ -72,11 +72,13 @@ const varyings = `
  varying vec3 cabinX,cabinZ;
  uniform vec2 sway;
  ${riderVaryings}
- #ifdef CABIN
- varying vec3 room;
+ #if defined(CABIN) || defined(GLAZING)
  varying vec4 lampRay;
  uniform sampler2D lampField;
  uniform vec2 lampCorner;
+ #endif
+ #ifdef CABIN
+ varying vec3 room;
  // Light from the window bands, from the ceiling strips and off the walls.
  // It changes over a hand's width, so the corners of each part carry it.
  vec3 saloonField(vec3 p,vec3 n){
@@ -113,7 +115,9 @@ const axes = `
  // The middle ceiling panel spans both strips. Its corners sit right beside
  // them, so read the light nearer to the centre of the panel.
  room=saloonField(normal.y<-.9&&abs(position.x)<.6?vec3(.3*position.x,position.yz):position,normal);
- // The nearest street lamp, seen from this corner of the cabin.
+ #endif
+ #if defined(CABIN) || defined(GLAZING)
+ // The nearest street lamp, seen from this corner of the cabin or the pane.
  lampRay=vec4(0.);
  vec2 st=(wp.xz-lampCorner)/384.;
  if(all(greaterThan(st,vec2(.01)))&&all(lessThan(st,vec2(.99)))){
@@ -713,11 +717,14 @@ const water = `
 
 const windowDeclare = shared + `
  uniform float waveTime;
+ varying vec4 lampRay;
  ${water}
  #ifdef HALF_WIDTH
  // Look back into the lit cabin along the ray mirrored by the inner pane.
  // Ceiling strips, the far window band, seat backs and the grab poles.
- vec3 mirroredCabin(vec3 p,vec3 d){
+ // A pane returns a few percent. Only the tubes themselves are bright enough
+ // to stand against a street at night, so everything else stays a hint.
+ vec3 mirroredCabin(vec3 p,vec3 d,float px){
    float s=p.x<0.?-1.:1.;
    if(d.x*s>-.02)return vec3(0.);
    float inward=-d.x*s;
@@ -729,18 +736,26 @@ const windowDeclare = shared + `
    float seat=(1.-smoothstep(1.76,1.8,q.y))*(1.-smoothstep(.16,.22,row));
    q=p+d*((abs(p.x)-.47)/inward);
    float pole=abs(fract(q.z/(BAY_PITCH*2.)+.4)-.5)*BAY_PITCH*2.;
-   if(pole<.018||abs(q.y-2.368)<.017)return vec3(.5,.34,.07);
+   if(pole<.018||abs(q.y-2.368)<.017)return vec3(.1,.07,.018);
    float t=min(far,min(roof,ground));
    q=p+d*t;
    if(t==roof){
      float band=abs(abs(q.x)-CEILING_LIGHT.x);
-     return vec3(1.,.86,.66)*(1.9*(1.-smoothstep(.05,.075,band))+.42+.3*exp(-9.*band));
+     // The tube is a thin line behind its cover. Drivers dim the lamps at
+     // the front, where they would see them in the windscreen.
+     float aa=.0015+px*t/max(.12,d.y);
+     float tube=min(1.,.02/aa)*(1.-smoothstep(.02-aa,.02+aa,band));
+     float cover=1.-smoothstep(.053-aa,.053+aa,band);
+     #ifdef CAB_NOSE
+     tube*=.25+.75*smoothstep(1.5,6.5,q.z-(CAB_NOSE));
+     #endif
+     return vec3(1.,.86,.66)*(2.1*tube+.2*cover+.045+.07*exp(-14.*band));
    }
-   vec3 near=vec3(.05,.075,.08);
-   if(t==ground)return mix(vec3(.05,.05,.052),near,seat);
+   vec3 near=vec3(.012,.018,.02);
+   if(t==ground)return mix(vec3(.014),near,seat);
    float post=abs(fract(q.z/BAY_PITCH+BAY_PHASE)-.5)*BAY_PITCH;
    float hole=smoothstep(1.38,1.42,q.y)*(1.-smoothstep(2.6,2.64,q.y))*smoothstep(.045,.06,post);
-   return mix(vec3(.3,.27,.22)*(1.-hole),near,seat);
+   return mix(vec3(.05,.045,.037)*(1.-hole),near,seat);
  }
  #endif`;
 
@@ -752,7 +767,7 @@ const windowFinish = `
    // Fingerprints and dried spray. Only a passing light reveals them.
    float smudge=onboard?.5+.5*sin(pane.x*7.+3.1*sin(pane.y*5.3))*sin(pane.y*11.+2.3*sin(pane.x*4.1)):0.;
    #ifdef HALF_WIDTH
-   if(onboard&&!daylight&&!rear&&side>.5)film=mirroredCabin(local,rl);
+   if(onboard&&!daylight&&!rear&&side>.5)film=mirroredCabin(local,rl,length(fwidth(rl)));
    #endif
    #ifdef EMU
    if(onboard&&!daylight){
@@ -761,21 +776,21 @@ const windowFinish = `
      float slope=rl.y/across;
      float y=h+slope*1.59;
      float z=local.z+rl.z/across*1.59;
-     float led=(1.-smoothstep(.021,.055,abs(y-2.95)))*(1.-smoothstep(.43,.49,abs(fract(z/1.69)-.5)));
+     float led=(1.-smoothstep(.012,.02+fwidth(y),abs(y-2.95)))*(1.-smoothstep(.43,.49,abs(fract(z/1.69)-.5)));
      float rack=1.-smoothstep(.018,.056,abs(h+2.6*slope-2.68));
      float high=h+slope*.75;
      float seat=(1.-smoothstep(1.92,2.08,high))*(1.-smoothstep(.13,.27,abs(fract((local.z+rl.z/across*.75)/1.065)-.5)));
-     film=vec3(1.,.823,.614)*(1.5*led+.3*rack+.3*exp(-abs(y-2.91)*3.)+.1*smoothstep(2.3,2.9,y));
-     film=mix(film,mix(vec3(.05,.05,.065),vec3(.16,.025,.035),smoothstep(1.7,1.82,high)),seat);
+     film=vec3(1.,.823,.614)*(1.9*led+.05*rack+.07*exp(-abs(y-2.91)*9.)+.03*smoothstep(2.3,2.9,y));
+     film=mix(film,mix(vec3(.014,.014,.018),vec3(.05,.008,.011),smoothstep(1.7,1.82,high)),seat);
    }
    #endif
    if(onboard){
      if(!daylight){
-       film*=(.17+.7*edgeFade)*(1.+.3*smudge);
+       film*=(.15+.75*edgeFade*sqrt(edgeFade))*(1.+.3*smudge);
        float bright=max(film.r,max(film.g,film.b));
-       // Blending happens in display space. Encode less than a full gamma
-       // because the street behind the glass is rarely black.
-       float cover=clamp(pow(bright,.72),0.,.8);
+       // Blending happens in display space. Light adds up, so a dim mirror
+       // image must vanish over a lit street and a lamp must stay a line.
+       float cover=clamp(1.7*bright/(1.+bright),0.,.8);
        coated=mix(coated,film/max(.001,bright),cover/(alpha+cover+.0001));
        alpha+=cover*(1.-alpha);
      }
@@ -818,21 +833,40 @@ const windowFinish = `
          // Each drop is a clear lens. It turns the street upside down: pale
          // sky low in the drop, dark ground in a thin line along its top.
          float bend=min(1.,length(drop.xy));
-         vec3 through=normalize(-v*vec3(1.,.4,1.)+vec3(0.,-drop.y*1.1,0.)-cabinZ*drop.x*.7*side);
+         vec3 through=normalize(-v*vec3(1.,.4,1.)+vec3(0.,-drop.y*1.1,0.)-cabinZ*drop.x*(daylight?.7:1.3)*side);
+         float lamp=0.;
          vec3 seen=daylight?mix(vec3(.1,.105,.105),.6*skyAway*skyAway+.12,smoothstep(-.6,.5,through.y))
                            :mix(vec3(.012,.012,.02),vec3(.07,.062,.07),smoothstep(-.6,.5,through.y));
          #ifndef PREVIEW
          if(probeWeight>0.){
            vec4 street=textureCube(streetscape,through);
-           seen=mix(seen,mix(seen,street.rgb*street.rgb*(daylight?1.:3.4),street.a),probeWeight);
+           vec3 light=street.rgb*street.rgb;
+           // The whole street shrinks into a drop. After dark what remains of
+           // it is a spark wherever a lamp or a lit front stands behind.
+           if(!daylight){
+             float peak=max(light.r,light.g);
+             lamp=probeWeight*street.a*smoothstep(.1,.5,peak);
+             light*=3.4+5.*lamp;
+           }
+           seen=mix(seen,mix(seen,light,street.a),probeWeight);
          }
          #endif
          float shade=smoothstep(.55,1.,bend)*smoothstep(-.1,.75,drop.y);
          seen*=1.-.65*shade;
+         if(!daylight&&lampRay.w>.014){
+           // The nearest street lamp hangs in every drop, upside down.
+           vec3 to=normalize(lampRay.xyz),along=-toCabin(v);
+           vec2 off=side>.5?vec2(to.z-along.z,to.y-along.y):vec2(to.x-along.x,to.y-along.y);
+           vec2 at=-.62*off/max(.62,length(off));
+           float outside=smoothstep(0.,.2,dot(to,along)+.35);
+           float spark=outside*min(1.,5.*lampRay.w)*(1.-smoothstep(.05,.42,length(drop.xy-at)));
+           seen+=vec3(1.3,.78,.34)*spark;
+           lamp=max(lamp,2.*spark);
+         }
          float shine=1.-smoothstep(.06,.2,length(drop.xy-vec2(-.28,.42)));
          seen+=(daylight?vec3(.5)*skyLight:vec3(.42,.32,.2))*shine;
          // Mostly transparent. The outline and the glint carry the shape.
-         float wet=drop.z*clamp(.2+.16*bend*bend+.34*shade+.4*shine+.22*drop.w,0.,.8);
+         float wet=drop.z*clamp(.2+.16*bend*bend+.34*shade+.4*shine+.22*drop.w+.5*lamp*(1.-bend*bend),0.,.85);
          coated=mix(coated,seen,wet/(alpha+wet));
          alpha+=wet*(1.-alpha);
        }

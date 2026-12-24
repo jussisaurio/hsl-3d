@@ -1,21 +1,23 @@
 import { landmarksFor, surveyLandmarks } from "./domain/survey-landmarks.js";
-import { kaivokatu } from "./roofs.js";
 
 function releaseMesh(mesh) {
   mesh.geometry.dispose();
   mesh.material.dispose();
 }
 
-const models = {
-  lattice: {
+const models = {};
+// The lattice shows within 575 m and shares the code of the roof equipment,
+// which follows the first tile. A tile never waits for it.
+export function bringLattice(kaivokatu) {
+  models.lattice = {
     build: kaivokatu,
     release(mesh) {
       // The roof material is shared across tiles.
       mesh.geometry.dispose();
       mesh.dispose();
     },
-  },
-};
+  };
+}
 // The rest load with the tile they stand on, after the first picture.
 const outlying = {
   grill: () => import("./grilli.js").then(({ stationGrill }) => ({ build: stationGrill, release: (mesh) => mesh.release() })),
@@ -38,7 +40,7 @@ const outlying = {
 // Await before staging a tile. A failed download leaves only the model out,
 // and the next visit asks again.
 export function landmarkModels(key) {
-  const missing = landmarksFor(key).filter((name) => !models[name]);
+  const missing = landmarksFor(key).filter((name) => !models[name] && outlying[name]);
   if (!missing.length) return;
   return Promise.all(missing.map(async (name) => {
     try { models[name] = await outlying[name](); } catch (error) {

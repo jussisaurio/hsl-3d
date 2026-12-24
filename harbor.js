@@ -5,10 +5,12 @@ import { heightAt, loadCentre, centreSnapshot } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { cover, layer, tones } from "./domain/paving-layers.js";
+import { pavingUniforms } from "./paving.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 
 const surface = new T.ShaderMaterial({
-  uniforms: { daylight, waveTime, ...sunUniforms, ...lampUniforms },
+  uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
   side: T.DoubleSide,
   vertexShader: `
     attribute float finish;
@@ -34,6 +36,7 @@ const surface = new T.ShaderMaterial({
     varying vec2 grain;
     varying float wet;
     uniform float waveTime;
+    uniform highp sampler2DArray surfaceMap;
     float dice(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
     float cloud(vec2 p){
       vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
@@ -68,6 +71,12 @@ const surface = new T.ShaderMaterial({
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
         vec3(.165,.21,.285)*(.8+.35*n.y);
       // The lamps that light the ground beside a quay light its stone.
+      // Ballast takes the light as the ground beside it does.
+      if(daylight&&kind>197.5&&kind<198.5){
+        float open=sunHit>0.?sunHit/max(.02,dot(n,sunVector)):0.;
+        light=mix(vec3(.64,.73,.855),vec3(1.),open);
+        groundSun(open);
+      }
       if(!daylight&&!wild)light+=1.3*localLamp(p,n.y<0.?-n:n,normalize(cameraPosition-p),.1);
       vec3 c=vec3(.23,.245,.253);
       float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
@@ -99,7 +108,20 @@ const surface = new T.ShaderMaterial({
         c*=1.+.10*wear+.10*grit;
       }else if(kind>197.5){
         // The bare asphalt of a bridge beside its lanes, or the ballast beside its rails.
-        c=(kind<198.5?vec3(.198,.188,.182):vec3(.206,.214,.222))*(1.+.3*grit+.08*wear);
+        if(kind<198.5){
+          // The same crushed stone as on the ground at both ends.
+          vec2 u=p.xz/3.4,ux=dFdx(u),uy=dFdy(u);
+          float near=1.-smoothstep(.10,.16,3.4*max(min(length(ux),length(uy)),max(length(ux),length(uy))*.125));
+          vec3 stone=vec3(0.);
+          if(near>0.){
+            // Packed as material() in paving.js reads it.
+            vec3 texel=textureGrad(surfaceMap,vec3(u,${layer.gravel}.),ux,uy).rgb;
+            float luma=dot(texel,vec3(.299,.587,.114));
+            stone=near*vec3(luma-.502,(texel.rb-luma)*2.7);
+          }
+          float stain=cloud(p.xz*.11)*.6+cloud(p.zx*.47)*.4-.5;
+          c=vec3(${tones[cover.ballast]})*(1.+1.45*stone.x+(daylight?1.1*dot(stone.yz,sunVector.xz):0.)+.22*stain);
+        }else c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;

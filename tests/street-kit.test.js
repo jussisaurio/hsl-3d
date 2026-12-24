@@ -279,6 +279,13 @@ test("the worker models every look that a tile can ask for", async () => {
     assert.deepEqual(leaves(5, 14, fine), [true, false]);
     assert.deepEqual(leaves(7, 1, fine), [true, true]);
   }
+  // Terraces stand outside from May to October, and never in snow.
+  const { standsOut } = await import("../presentation/street-kit-models.js");
+  const out = (month, day, snowy = false) => standsOut(kit.terrace, growthAt(seasonAt(Date.UTC(2026, month - 1, day))), snowy);
+  for (const [month, day] of [[12, 24], [2, 1], [4, 1], [11, 15]]) assert.equal(out(month, day), false, `${month} ${day}`);
+  for (const [month, day] of [[5, 20], [7, 1], [9, 30]]) assert.equal(out(month, day), true, `${month} ${day}`);
+  assert.equal(out(7, 1, true), false);
+  assert(standsOut(kit.bench, 0, true));
   // The live season reaches the planters in the form that lighting.js keeps it.
   const { season, setSkyTime } = await import("../lighting.js");
   for (const [month, stage] of [[11, 0], [6, 2]]) {
