@@ -135,7 +135,8 @@ export const kerb = {
         if (oncoming(side, off)) continue;
         const eye = beside(world, p, side, off, 0.85);
         const to = pointAt(line, m, end + away * 24);
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || screened(eye, to) || !pavement(world, eye)) continue;
+        // The slide along the kerb needs room at both ends.
+        if ([-0.6, 0.6].some((k) => freedom(world, trees, { x: eye.x + p.dx * k, y: eye.y, z: eye.z + p.dz * k }) < 0.8) || crowded(world, eye, 1.6) || cluttered(eye, to) || screened(eye, to) || !pavement(world, eye)) continue;
         let open = 0;
         for (const d of [-60, -40, -25, -12, 12, 25, 40]) {
           const q = pointAt(line, m, end + d);

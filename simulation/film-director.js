@@ -160,7 +160,7 @@ export function createDirector({ world, still, compact, random }) {
     Object.assign(context, given);
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
-    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt, feed, shot.subject)));
+    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!shot?.eye && !!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt, feed, shot.subject)));
     // A subject that left the feed leaves an empty street behind.
     const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.()) || hit;
     overdue = over && shot ? overdue + given.dt : 0;

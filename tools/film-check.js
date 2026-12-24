@@ -61,7 +61,8 @@ async function watch({ seconds, speed, width, height, seed }) {
     const at = LAB.camera.position.clone().set(x, y, z).project(LAB.camera);
     if (Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || at.z > 1) return false;
     const far = Math.hypot(x - p.x, z - p.z);
-    for (let d = 2; d < far - 4; d += 2.5) if (LAB.roof(p.x + (x - p.x) * d / far, p.z + (z - p.z) * d / far, false) > p.y + (y - p.y) * d / far) return false;
+    // Roofs are known in cells of two metres. Walls beside the lens count as clearance.
+    for (let d = 8; d < far - 4; d += 2.5) if (LAB.roof(p.x + (x - p.x) * d / far, p.z + (z - p.z) * d / far, false) > p.y + (y - p.y) * d / far) return false;
     let open = true;
     for (let d = 5; d < far - 4 && open; d += 9) LAB.crowns(p.x + (x - p.x) * d / far, p.z + (z - p.z) * d / far, 9, (tx, tz, r, h) => {
       const along = ((tx - p.x) * (x - p.x) + (tz - p.z) * (z - p.z)) / far, off = Math.abs((tx - p.x) * (z - p.z) - (tz - p.z) * (x - p.x)) / far, up = p.y + (y - p.y) * along / far - LAB.ground(tx, tz);
