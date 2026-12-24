@@ -23,3 +23,18 @@ Items 1 and 3 (kerbs, pits, shore, market square):
 - 707 m of rubble bank beside mapped squares is now a plain wall (`bake-shore-edges.js`).
 - A flowerbed on paving too narrow for the plan is left out. Before, it showed as a plate of asphalt.
 - Cost in the tile worker, median of three central tiles on a loaded machine: about 110 ms before, 137 to 154 ms after for the ground, 9.5 and 14 to 16 ms for the streets. Nothing is added to a frame.
+
+Item 2 (snow):
+- The ribbon along walls was the plinth: a ledge 6 cm deep got a quarter of a layer of snow. A ledge now carries snow from 8 cm on, or none (`mould()` in `facade-engine.js`, inside `#ifdef SNOW`).
+- Road snow was round noise. Now two wheel tracks a lane, strands along the street, a lit rim at each track and slush at the kerb. Junction asphalt follows the same rule.
+- At night lamp light counted twice, from the ground below and from the lamp field. The stronger of the two counts now, and slopes show more. Checked from the bus with `?ride=bus&view=passenger&snow`.
+
+Item 4: `crowd-hours.js` follows the hour that is shown. The fixed day or night keeps the present hour while the real sun agrees, else it stands for 13 or 19 o'clock, as the lit rooms do. The sound of the crowd follows too.
+
+Item 5: terraces stand outside from May to October and never in snow (`standsOut()`).
+
+What failed or stays open:
+- The first sweep looked at whole areas and cost 50 ms a tile. It now stops at the first pixel too many.
+- 35 junctions still have a loose bit, mostly where the map itself has a tiny traffic island or a gap.
+- Walkers still step around the place of a terrace in winter, because the solid footprints are published once.
+- Twice, before and after the change, a picture on the loaded machine came out without any street strips. See the last line for the repeat.

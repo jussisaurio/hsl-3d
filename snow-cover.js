@@ -219,7 +219,7 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
    // Main streets are salted down to wet asphalt in the tracks. Side
    // streets keep a packed, sanded crust.
    float quiet=1.-smoothstep(3.2,5.4,halfWidth);
-   float wander=.13*sin(st.y*.21)+.08*sin(st.y*.57+x);
+   float wander=.12*sin(st.y*.13)+.04*sin(st.y*.41+x);
    // Wheels draw everything out along the street: strands of some metres,
    // and close up the frayed rim of each track.
    vec3 drag=far<1.?snowDrift(vec2(st.x*1.7,st.y*.11)+7.):vec3(.5,0.,0.);
@@ -227,7 +227,7 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
    float strand=(drag.x-.5)*(1.-far),torn=(fray.x-.5)*near;
    // Two wheels to a lane, and one lane where only one car fits.
    float wide=halfWidth/max(1.,floor(halfWidth/3.3+.4)),across=halfWidth<2.7?st.x+wander:mod(x,wide)-wide*.5+wander;
-   float lane=abs(across),off=lane-.78,t=abs(off)+.16*strand+.10*torn;
+   float lane=abs(across),off=lane-.78,t=abs(off)+.09*strand+.10*torn;
    float track=1.-smoothstep(.15,.34,t);
    float ridge=smoothstep(.22,.36,t)*(1.-smoothstep(.40,.74,t));
    // Across a junction nobody has a kerb to push slush against.
