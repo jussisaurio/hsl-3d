@@ -49,7 +49,7 @@ void main(){
  float peak=max(c.r,max(c.g,c.b));
  gl_FragColor=vec4(c*c*(1.+lamps*6.*smoothstep(.86,1.,peak)),away);
 }`;
-const steps = 20;
+const steps = 16;
 const trace = `
 varying vec2 st;
 uniform highp sampler2D scene,depths;
@@ -162,7 +162,7 @@ const small = () => new T.WebGLRenderTarget(4, 4, {
   type: T.HalfFloatType, depthBuffer: false, generateMipmaps: true,
   minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter,
 });
-export const mirrorWidth = 1200;
+export const mirrorWidth = 1080;
 
 export async function wetMirror(renderer) {
   const scene = small(), image = small(), camera = new T.Camera();
@@ -195,9 +195,12 @@ export async function wetMirror(renderer) {
   const keep = pass(copy), follow = pass(trace);
   await linkPasses(renderer, [keep, follow], camera, scene);
   const night = [0.024, 0.022, 0.028], day = sky.dayMix;
-  let stamp = 0;
+  let stamp = 0, rested = false;
   function draw(gl, view, source, w, h) {
     if (!(roadUniforms.roadFilm.value > 0) || !source.depthTexture) return;
+    // The ground finds its place in an older image just as well, so every
+    // second drawing goes without a new one.
+    if (rested = !rested && performance.now() - stamp < 40) return;
     const share = Math.min(0.75, mirrorWidth / w), width = Math.ceil(w * share), height = Math.ceil(h * share);
     scene.setSize(width, height);
     image.setSize(width, height);
