@@ -100,3 +100,28 @@ test("the long roof across Kaivokatu is copper in any photograph", async () => {
   assert(found.length >= 3);
   for (const plane of found) assert.equal(plane.kind, kinds.copper);
 });
+
+test("a photograph decides the colour of a roof, and nothing is made up without one", () => {
+  const dress = (photo) => {
+    const mesh = house(), { vertices: v } = mesh;
+    // The house as it lies in the photograph.
+    for (let o = 0; o < v.length; o += 5) { v[o + 3] = (v[o] - 90) / 50; v[o + 4] = (v[o + 2] - 90) / 50; }
+    const { planes } = segmentRoofs(mesh);
+    dressRoofs(planes, mesh, photo);
+    return planes;
+  };
+  const slope = (photo) => dress(photo).find((plane) => !plane.flat);
+  const dark = slope(image(60, 62, 66)), light = slope(image(190, 191, 193));
+  assert(light.color[1] > dark.color[1] + 0.15);
+  for (const { color, kind } of [dark, light]) {
+    assert.equal(kind, kinds.steel);
+    assert(Math.max(...color) - Math.min(...color) < 0.08, "grey stays grey");
+  }
+  const green = slope(image(120, 145, 128)), red = slope(image(150, 75, 60));
+  assert.equal(green.kind, kinds.copper);
+  assert(green.color[1] > green.color[0] && red.color[0] > 1.5 * red.color[2]);
+  for (const { kind, color } of dress()) {
+    assert([kinds.steel, kinds.felt, kinds.gravel].includes(kind));
+    assert(Math.max(...color) < 0.36 && Math.max(...color) - Math.min(...color) < 0.04);
+  }
+});
