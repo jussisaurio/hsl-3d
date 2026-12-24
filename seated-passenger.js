@@ -1,7 +1,7 @@
 import { vehicleFinish, clothKind as kind } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { activity, casts, commuterGroup, commuterPursuit, hairColours, skinColours } from "./domain/commuters.js";
-import { around as headAt, normalAt } from "./domain/face-shape.js";
+import { around as headAt, ear, normalAt } from "./domain/face-shape.js";
 import * as T from "three";
 
 // A winter carriage: mostly dark, a few warm neutrals and the odd bright coat.
@@ -180,18 +180,20 @@ const between = (row) => (angle) => {
   const i = Math.max(1, turns.findIndex((a) => a >= angle));
   return (row[i - 1] + ((row[i] - row[i - 1]) * (angle - turns[i - 1])) / (turns[i] - turns[i - 1])) / 1000;
 };
-// A dome over the skull from an edge to the crown, `thick` clear of the skin.
-function dome(edge, steps, { thick = 0.008, crest = 1.802, stop = crest, fall = 0, part = 0, hang = 0, cap = true, angles = around.plain }) {
+// Hair or wool over the skull from an edge to the crown, `thick` clear of the
+// skin. It is measured from the head itself, so a new head keeps its hair.
+function dome(edge, steps, { thick = 0.006, crest = 1.802, stop = crest, fall = 0, part = 0, hang = 0, rim = 0.001, cap = true, angles = around.plain }) {
   return sheet(steps.map((t) => angles.map((angle) => {
-    const a = (angle * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a), low = edge(Math.abs(angle));
-    const y = low + (stop - low) * t;
-    // Straight below the widest point, then round. The nape draws in, and
-    // longer hair spreads over the collar.
-    const k = y > 1.69 ? Math.sqrt(Math.max(0.05, 1 - ((y - 1.69) / (crest - 1.69)) ** 2)) : 1;
-    const down = Math.max(0, 1.66 - y), nape = fall ? 1 + fall * Math.min(1, down * 9) : 1 - Math.min(0.24, down * 3.2);
-    const out = (t ? thick : 0.002) + 0.03 * fall * Math.sin(angle * 0.35) * (t ? 1 : 2);
-    return [s * (0.0825 * k + out) * (fall ? nape : 1 - 0.4 * (1 - nape)) + part * 0.006 * t, y,
-      0.018 + hang * Math.max(0, 1.62 - y) + (c > 0 ? 0.103 * k * c ** 0.67 : 0.101 * k * c * nape) + c * out, 0, 0.9 * t];
+    const a = (angle * Math.PI) / 180, low = edge(Math.abs(angle)), y = low + (stop - low) * t;
+    // The crown of the hair stands higher than that of the skull. Long hair
+    // hangs straight down from its widest point and spreads over the collar.
+    const level = y > 1.7 ? 1.7 + ((y - 1.7) * 0.088) / (crest - 1.7) : fall ? Math.max(y, 1.66) : y;
+    const [x, , z] = headAt(level * 1000, a).map((v) => v / 1000), across = x, along = z - 0.018;
+    const down = Math.max(0, 1.66 - y), flare = 1 + fall * Math.min(1, down * 9);
+    const size = Math.hypot(across, along) || 1, rise = Math.min(1, t * (Math.abs(angle) < 80 ? 2.4 : 5));
+    const out = rim + (thick - rim) * rise + 0.004 * t * rise + 0.02 * fall * Math.sin(angle * 0.35) * Math.min(1, down * 12);
+    return [across * flare + (out * across) / size + part * 0.006 * t, y,
+      0.018 + hang * Math.max(0, 1.62 - y) + along * (along < 0 ? flare : 1) + (out * along) / size, 0, 0.9 * t];
   })), true, cap);
 }
 
@@ -302,7 +304,7 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
   const angles = fine ? around.fine : around.plain;
   if (hat) {
     // Hair below a knitted cap with a folded brim, and a bobble on some.
-    head(dome(edge, fall ? [0, 0.45, 1] : [0, 1], { stop: 1.728, cap: false, fall, hang, thick: 0.004 }), hair, headFinish.hair);
+    head(dome(edge, fall ? [0, 0.45, 1] : [0, 1], { stop: 1.728, cap: false, fall, hang, thick: 0.003 }), hair, headFinish.hair);
     const crest = 1.811 + 0.014 * haircut, yarn = scarf ? wool : pick(wools);
     const knit = (g, v) => {
       const { uv, position } = g.attributes;
@@ -310,25 +312,24 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
       return g;
     };
     head(knit(dome((angle) => 1.716 - 0.018 * Math.min(1, angle / 110),
-      fine ? [0, 0.02, 0.36, 0.38, 0.66, 0.9, 1] : fall ? [0, 0.45, 1] : [0, 0.3, 0.72, 1], { crest, thick: 0.011, angles }), (y) => (y < 1.755 ? 0.8 : 0.5)), yarn);
+      fine ? [0, 0.02, 0.36, 0.38, 0.66, 0.9, 1] : fall ? [0, 0.45, 1] : [0, 0.3, 0.72, 1], { crest, thick: 0.012, rim: 0.0095, angles }), (y) => (y < 1.755 ? 0.8 : 0.5)), yarn);
     if (woman && haircut < 0.6)
       head(knit(fine ? new T.IcosahedronGeometry(0.031, 1) : new T.OctahedronGeometry(0.029), () => 0.05)
         .translate(0, crest + 0.018, -0.004), scarf ? wool : "#d9d2c2");
   } else {
     head(dome(edge, fine ? [0, 0.16, 0.42, 0.68, 0.86, 1] : [0, 0.3, 0.72, 1],
-      { crest: 1.798 + haircut * 0.008, fall, hang, part: parting, thick: fall ? 0.011 : 0.006, angles }), hair, headFinish.hair);
+      { crest: 1.798 + haircut * 0.008, fall, hang, part: parting, thick: fall ? 0.01 : 0.006, angles }), hair, headFinish.hair);
     if (cut === "tied")
       head(bun(fine ? 1 : 0).scale(0.034, 0.036, 0.03)
         .translate(0, old ? 1.7 : 1.745, old ? -0.105 : -0.092), hair, headFinish.hair);
   }
   if (!hat && !fall && !headphones)
     for (const side of [-1, 1]) {
-      const rim = (r, out) => Array.from({ length: 8 }, (_, i) => {
-        const a = (i * -side * Math.PI) / 4, up = r * 0.031 * Math.sin(a);
-        return [side * out, 1.649 + up, 0.008 - 0.12 * up + r * 0.018 * Math.cos(a)];
-      });
-      head(fine ? sheet([rim(0.9, 0.077), rim(1, 0.093), rim(0.55, 0.087)], true, true)
-        : new T.ConeGeometry(1, 0.02, 4, 1, true).scale(0.036, 1, 0.021).rotateZ((-side * Math.PI) / 2).translate(side * 0.087, 1.649, 0.008), skin, headFinish.ear);
+      // The ear of the street close by, a small shell of six triangles else.
+      const rings = ear(fine ? 10 : 6).map((row) => (side > 0 ? row.toReversed() : row).map(([x, y, z]) => [(side * x) / 1000, y / 1000, z / 1000]));
+      const shell = rings[1].map((p) => [...p]), hub = [side * 0.074, 1.652, -0.002];
+      head(fine ? sheet([rings[0], rings[1], rings[3], rings[4]], true, true)
+        : build([...shell, hub].flat(), Array(14).fill(0), shell.flatMap((_, i) => [6, i, (i + 1) % 6])), skin, headFinish.ear);
     }
   if (headphones) {
     const shade = random() < 0.4 ? "#d8d8d4" : "#17181b";
