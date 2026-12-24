@@ -113,6 +113,9 @@ export function litSource(source, stage, dusk = false, extra = "") {
    float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
    float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
    vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
+   // Where amber light meets the blue of the sky the sum is magenta, which
+   // the night corrects in shown(). A pink sky has no lamp in it.
+   dusk.g+=.62*min(1.,5.*power*max(0.,lamps.r-lamps.b))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : fields.map(({ name }, i) => `sum${i}+=share*${name};`).join("");
