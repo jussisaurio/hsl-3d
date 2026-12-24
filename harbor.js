@@ -95,7 +95,7 @@ const surface = new T.ShaderMaterial({
         c*=1.+.10*wear+.10*grit;
       }else if(kind>198.5){
         // The bare asphalt of a bridge beside its lanes.
-        c=vec3(.27,.262,.238)*(1.+.3*grit+.08*wear);
+        c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;

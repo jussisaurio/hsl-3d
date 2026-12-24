@@ -1,5 +1,5 @@
 # Bridges that stand above the water
-status: active
+status: review
 branch: r5/bridges
 priority: high
 area: streets
@@ -34,3 +34,17 @@ Notes: Every caller of `heightAt` needs care. The metro viaduct sections may be 
 - About 75 bridge outlines on land, mostly overpasses, and all railway bridges still lie on the terrain.
 - Simulated walkers have no footpaths on the bridges. Simulated cars cross only in the central tiles.
 - Ramps end on the 16 m terrain grid, which is coarse at embankments.
+
+### Measured
+
+Milliseconds per drawing at 1440 × 900 with two pixels per CSS pixel, 40 drawings per number, two turns each on a quiet machine, before (280c4cef) and after:
+
+| View | Before | After |
+| --- | --- | --- |
+| Pitkäsilta, day | 4.39, 4.40 | 4.13, 4.11 |
+| Pitkäsilta, night | 3.88, 3.88 | 3.73, 3.76 |
+| Kruunuvuorensilta, day | 2.68, 2.60 | 2.94, 2.80 |
+| Kulosaarensilta, day | 3.36, 3.48 | 3.45, 3.46 |
+| A street in the centre | 4.89, 4.90 | 4.92, 4.93 |
+
+First download: about 0.3 KB gzip more JavaScript. The bridges are 12 KB of data and 4 KB of code on demand, 23,000 triangles in all, and 28,000 more in posts that only show within 260 m. No new shader program or texture.
