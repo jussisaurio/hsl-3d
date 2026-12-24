@@ -1,5 +1,5 @@
 # A clean stripe on the suburban trains
-status: review
+status: done
 branch: r6/shade
 priority: low
 area: vehicles

@@ -1,7 +1,8 @@
 # Corner shade that respects fog
-status: ready
+status: active
 priority: medium
 area: light
+branch: r6/engine
 
 Ambient occlusion multiplies the finished picture (`finish.js:32`), after haze. At 300 m in full mist it is about five times too strong. It also darkens direct sun and stops at 2,300 m without a fade.
 

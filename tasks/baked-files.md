@@ -1,5 +1,5 @@
 # Baked city files that do not collide
-status: review
+status: done
 branch: r6/suburbs
 priority: medium
 area: tools

@@ -1,5 +1,5 @@
 # What a visitor sees first at street level
-status: review
+status: done
 priority: high
 area: street
 branch: r6/polish

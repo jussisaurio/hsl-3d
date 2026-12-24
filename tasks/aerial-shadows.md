@@ -1,5 +1,5 @@
 # Sun shadows over the whole view from the air
-status: review
+status: done
 branch: r6/shade
 priority: medium
 area: light

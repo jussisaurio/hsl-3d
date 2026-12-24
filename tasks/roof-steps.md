@@ -1,5 +1,5 @@
 # Roofs that meet at tile edges
-status: review
+status: done
 branch: r6/horizon
 priority: low
 area: city

@@ -1,5 +1,5 @@
 # One command that compares two versions
-status: review
+status: done
 priority: high
 area: tools
 branch: r5/tools
