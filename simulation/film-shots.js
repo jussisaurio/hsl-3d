@@ -67,7 +67,7 @@ export const long = {
       // A tram that waits at a stop does not grow.
       if (bend(line, m, end - 70, end) > 0.3 || halts.some((s) => s > end - 165 && s < end - 25)) continue;
       const p = pointAt(line, m, end);
-      for (const side of sides) for (const off of v.mode === "train" ? [7, 11] : [4.4, 6.2]) for (const height of [2.7, 3.5]) {
+      for (const side of sides) for (const off of v.mode === "train" ? [7, 11] : [4.4, 6.2, 8.4]) for (const height of [2.7, 3.5]) {
         const eye = beside(world, p, side, off, height);
         if (freedom(world, trees, eye) < 0.7) continue;
         let far = 0, open = 0;
@@ -80,7 +80,9 @@ export const long = {
         yield;
         if (far < (v.mode === "bus" ? 95 : 105)) continue;
         // Later is better than a subject that has to be caught half way.
-        const score = far - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
+        // On the pavement no van drives up to the lens.
+        const lane = v.mode === "tram" && world.underfoot(eye.x, eye.z) !== cover.slabs ? 70 : 0;
+        const score = far - lane - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
         if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60)) && ![35, 60, 95].some((d) => screened(eye, pointAt(line, m, end - d)))) best = { score, eye, end, far, side };
       }
     }
@@ -180,10 +182,10 @@ export const track = {
     for (const lead of [15, 45, 80, 120]) {
       const from = at + lead;
       if (from + span > total || bend(line, m, from, from + span) > 0.42 || halts.some((s) => s > from - 10 && s < from + 85)) continue;
-      for (const side of sides) for (const off of long ? [26, 40] : [15, 20, 27]) for (const height of long ? [5, 11] : [3.3, 5.5, 9]) for (const slip of sides) {
+      for (const side of sides) for (const off of long ? [26, 40] : [19, 24, 30]) for (const height of long ? [5, 11] : [3.3, 5.5, 9]) {
         let free = 3, open = 0, n = 0, least = 1;
         for (let s = from - 12; s <= from + span; s += 9) {
-          const p = pointAt(line, m, s), eye = beside(world, pointAt(line, m, s + slip * lean * mix(1.2, 0.72, clamp((s - from) / span, 0, 1))), side, off, height);
+          const p = pointAt(line, m, s), eye = beside(world, pointAt(line, m, s + lean * mix(1.2, 0.72, clamp((s - from) / span, 0, 1))), side, off, height);
           free = Math.min(free, freedom(world, trees, eye, 3));
           if (free < 2.4) break;
           // Its middle and both ends, or a tree stands before half of it.
@@ -199,11 +201,11 @@ export const track = {
         // Water, a square or a park beyond it is worth more than a wall.
         const p = pointAt(line, m, from + span / 2), behind = beside(world, p, -side, 45, 3), deep = sight(world, trees, beside(world, p, side, off, height), behind.x, behind.y, behind.z, 1);
         const score = open / n + 0.5 * deep - height * 0.03 - lead * 0.002 + random() * 0.2;
-        if (!(score <= best?.score)) best = { score, side, off, height, from, slip };
+        if (!(score <= best?.score)) best = { score, side, off, height, from };
       }
     }
     if (!best) return;
-    const { side, off, height, from, slip } = best;
+    const { side, off, height, from } = best;
     const x = follower(0.8), z = follower(0.8), dx = follower(1.1), dz = follower(1.1), level = follower(1.6);
     let at3, dir, start;
     return {
@@ -220,15 +222,15 @@ export const track = {
         start ??= run.at;
         dir = { dx: dx(p.dx, dt), dz: dz(p.dz, dt) };
         at3 = { x: x(one.x ?? p.x, dt, p.dx * pull), z: z(one.z ?? p.z, dt, p.dz * pull), speed: one.speed };
-        const share = travel(t, 12, 2.5), along = slip * lean * mix(1.2, 0.72, share), wide = lensFor(long ? 30 : 33, aspect);
+        const share = travel(t, 12, 2.5), along = lean * mix(1.2, 0.72, share), wide = lensFor(long ? 30 : 33, aspect);
         const ex = at3.x - dir.dz * off * side + dir.dx * along, ez = at3.z + dir.dx * off * side + dir.dz * along;
         out.eye.x = ex;
         out.eye.z = ez;
         out.eye.y = level(Math.max(world.ground(ex, ez), world.ground(at3.x, at3.z)) + height, dt);
         out.fov = wide;
         // Room in the direction it travels.
-        const ahead = long ? 6 : 2.5;
-        compose(out.aim, out.eye, { x: at3.x + dir.dx * ahead, y: world.ground(at3.x, at3.z) + 2.6, z: at3.z + dir.dz * ahead }, wide, aspect, -0.12 * side * slip, -0.14);
+        const ahead = long ? 6 : 4;
+        compose(out.aim, out.eye, { x: at3.x + dir.dx * ahead, y: world.ground(at3.x, at3.z) + 2.6, z: at3.z + dir.dz * ahead }, wide, aspect, -0.12 * side, -0.14);
       },
       focus: () => at3,
     };
@@ -252,7 +254,7 @@ export const flank = {
     // The right side is the kerb. On the left another tram may come.
     for (const lead of [12, 45, 80, 120]) {
       const begin = at + lead;
-      if (begin + span + 30 > total || bend(line, m, begin - 45, begin + span + 10) > 0.16 || halts.some((s) => s > begin - 22 && s < begin + 80)) continue;
+      if (begin + span + 30 > total || bend(line, m, begin - 45, begin + span + 10) > 0.16 || halts.some((s) => s > begin - 22 && s < begin + span + 12)) continue;
       let fine = true;
       for (let s = begin; s <= begin + span && fine; s += 2.5) {
         const eye = beside(world, pointAt(line, m, s + back), 1, off, height), near = world.posts(eye.x, eye.z, 4, true);
@@ -305,17 +307,17 @@ export const glide = {
     let best;
     for (const facing of sides) for (const away of [30, 44]) for (const height of [7.6, 11, 17]) {
       const gap = half + away;
-      let free = 4, open = 0, n = 0;
+      let free = 6, open = 0, n = 0;
       if (bend(line, m, at - (facing > 0 ? gap : 0), at + span + (facing < 0 ? gap : 0)) > 0.5) continue;
       for (let s = at; s <= at + span + 10; s += 10) {
         const p = pointAt(line, m, s), q = pointAt(line, m, s - facing * gap), eye = { x: q.x, y: world.ground(q.x, q.z) + height, z: q.z };
-        free = Math.min(free, freedom(world, trees, eye, 4));
-        if (free < 2.8) break;
+        free = Math.min(free, freedom(world, trees, eye, 6));
+        if (free < 3.9) break;
         open += sight(world, trees, eye, p.x, world.ground(p.x, p.z) + 2.5, p.z, 4);
         n++;
       }
       yield;
-      if (free < 2.8 || open / n < 0.7) continue;
+      if (free < 3.9 || open / n < 0.7) continue;
       const score = open / n + (facing < 0 ? 0.15 : 0) + random() * 0.4 - height * 0.012;
       if (!(score <= best?.score)) best = { score, gap, height, facing };
     }
@@ -381,7 +383,7 @@ export const hold = {
       lost(feed, now) { run.follow(feed, now); return run.gone || end - run.at < 26; },
       wait: () => (end - 75 - run.at) / expected(v),
       gone: () => run.gone,
-      done: (age) => age > 8 && run.at > end - half && run.still > 0.8,
+      done: (age) => (age > 8 && run.at > end - half && run.still > 0.8) || run.at > end + half + 6,
       pose(out, t, dt, feed, aspect, now) {
         run.follow(feed, now);
         const push = 1.1 * travel(t, 13, 3);

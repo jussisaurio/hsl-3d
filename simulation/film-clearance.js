@@ -16,7 +16,7 @@ export function thicket(world, x, z, reach) {
 // stands inside something.
 export function freedom(world, trees, { x, y, z }, enough = 3) {
   let free = Math.min(enough, y - world.ground(x, z));
-  for (const r of [0, 1, 2, 3]) {
+  for (const r of [0, 1, 2, 3, 5]) {
     if (r >= free) break;
     for (let i = 0; i < (r ? 8 : 1); i++) {
       const a = i * Math.PI / 4;

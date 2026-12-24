@@ -190,9 +190,9 @@ async function sheets(name, shots, w, h) {
 }
 
 function report(name, { shots, first, counts, took }) {
-  const kinds = {}, least = (key) => shots.reduce((a, b) => (a[key] <= b[key] ? a : b));
+  const kinds = {}, whole = shots.slice(0, -1), least = (key) => shots.reduce((a, b) => (a[key] <= b[key] ? a : b));
   for (const { kind } of shots) kinds[kind] = (kinds[kind] ?? 0) + 1;
-  const long = shots.map(({ seconds }) => seconds), same = shots.filter((s, i) => i && ["height", "lens", "pace"].every((key) => s[key] === shots[i - 1][key]));
+  const long = whole.map(({ seconds }) => seconds), same = shots.filter((s, i) => i && ["height", "lens", "pace"].every((key) => s[key] === shots[i - 1][key]));
   console.log(`\n${name}: ${shots.length} shots in ${say.minutes} minutes, ${(took / 1000).toFixed(0)} s to watch, first picture after ${((first ?? 0) / 1000).toFixed(1)} s`);
   console.log(`  length ${Math.min(...long).toFixed(1)} to ${Math.max(...long).toFixed(1)} s, middle ${median(long).toFixed(1)} s   ${new Set(shots.map((s) => s.shot)).size} different   ${same.length} like the one before`);
   console.log("  " + Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(", ") + "   " + JSON.stringify(counts));
@@ -204,5 +204,6 @@ function report(name, { shots, first, counts, took }) {
   const live = shots.filter((s) => s.subject);
   if (live.length) console.log(`  subject in the picture: ${live.map((s) => `${s.shot} ${Math.round(100 * s.seen / s.n)} %`).join(", ")}`);
   for (const s of live) if (s.seen < (s.kind === "kerb" ? 0.35 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
+  for (const s of whole) if (s.seconds < 3) faults.push(`${name}: ${s.shot} lasts only ${s.seconds.toFixed(1)} s`);
   for (const s of shots) if (!s.standing) faults.push(`${name}: cut to ${s.shot} before its streets stood`);
 }

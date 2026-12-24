@@ -66,7 +66,9 @@ export function createDirector({ world, still, compact, random }) {
       if (range > (v.mode === "ferry" ? 5200 : 3400)) continue;
       seen++;
       const path = v.mode === "ferry" ? null : routeOf(v, now), where = path && locate(path.line, measure(path.line), v);
-      if (v.mode !== "ferry" && (!where || where.off > 9)) continue;
+      // Some run well beside the line that is published for them. The camera would
+      // look for them in the wrong place.
+      if (v.mode !== "ferry" && (!where || where.off > 3.5)) continue;
       // Buses fill the streets. Trams are the face of this city.
       const share = { tram: 1.25, bus: 0.62, train: 1, ferry: 1.6 }[v.mode] * (range < 1700 ? 1 : 0.6);
       for (const kind of kinds) {
@@ -86,7 +88,9 @@ export function createDirector({ world, still, compact, random }) {
     const [ax, , az] = idea.aim ?? [idea.x, 0, idea.z], dx = ax - idea.x, dz = az - idea.z, n = Math.hypot(dx, dz);
     return (cx, cz) => n > 60 && ((cx - idea.x) * dx + (cz - idea.z) * dz) / n > 0.7 * Math.hypot(cx - idea.x, cz - idea.z);
   };
-  const stands = ({ x, z, aim }) => world.standing(x, z) && (!aim || (world.standing(aim[0], aim[2]) && world.standing((x + aim[0]) / 2, (z + aim[2]) / 2)));
+  const stands = ({ x, z, aim }) => world.standing(x, z) && (!aim || [0.25, 0.5, 0.75, 1].every((k) => world.standing(x + (aim[0] - x) * k, z + (aim[2] - z) * k)));
+  // Streets that stood when the shot was built can be gone again.
+  const kept = (made) => stands({ x: made.x, z: made.z, aim: [made.first.x, 0, made.first.z] });
 
   // One idea after another, a little on every frame. An understudy is a place
   // whose streets stand already, for when a subject does not come in time.
@@ -164,15 +168,16 @@ export function createDirector({ world, still, compact, random }) {
       ready = undefined;
       hung = 0;
     }
+    if (spare && !kept(spare)) spare = undefined;
     if (!ready && (now > idle || !shot)) work = labour(work ?? prepare(), (made) => { ready = made; if (!made) idle = now + 300; });
     // One is at hand before the present shot ends, whatever happens to the plan.
     if (shot && !spare && (context.left < 4 || shot.subject) && (!ready || ready.subject)) help = labour(help ?? prepare(true), (made) => { spare = made; });
     // A subject on its mark does not wait for the end of a long hold.
-    const mark = ready?.ready(feed, now);
+    const mark = ready?.ready(feed, now) && kept(ready);
     let next;
     if (mark && (over || (ready.subject && !shot.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
     // A view of a place can last until the tram comes round the corner.
-    else if (over && spare && (!ready || ready.wait() > (shot?.subject ? 0.8 : 3.5) || overdue > (shot?.subject ? 1.2 : 4.5) || hit)) { next = spare; counts.understudy++; }
+    else if (over && spare && (!ready || ready.wait() > (shot?.subject ? 0.8 : 2.5) || overdue > (shot?.subject ? 1.2 : 3.2) || hit)) { next = spare; counts.understudy++; }
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;
     if (!ready) plan = undefined;
