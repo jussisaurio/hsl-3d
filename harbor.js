@@ -71,6 +71,12 @@ const surface = new T.ShaderMaterial({
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
         vec3(.165,.21,.285)*(.8+.35*n.y);
       // The lamps that light the ground beside a quay light its stone.
+      // Ballast takes the light as the ground beside it does.
+      if(daylight&&kind>197.5&&kind<198.5){
+        float open=sunHit>0.?sunHit/max(.02,dot(n,sunVector)):0.;
+        light=mix(vec3(.64,.73,.855),vec3(1.),open);
+        groundSun(open);
+      }
       if(!daylight&&!wild)light+=1.3*localLamp(p,n.y<0.?-n:n,normalize(cameraPosition-p),.1);
       vec3 c=vec3(.23,.245,.253);
       float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
@@ -114,7 +120,7 @@ const surface = new T.ShaderMaterial({
             stone=near*vec3(luma-.502,(texel.rb-luma)*2.7);
           }
           float stain=cloud(p.xz*.11)*.6+cloud(p.zx*.47)*.4-.5;
-          c=vec3(${tones[cover.ballast].map((v) => (v * 0.84).toFixed(3))})*(1.+1.45*stone.x+(daylight?1.1*dot(stone.yz,sunVector.xz):0.)+.22*stain);
+          c=vec3(${tones[cover.ballast]})*(1.+1.45*stone.x+(daylight?1.1*dot(stone.yz,sunVector.xz):0.)+.22*stain);
         }else c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
