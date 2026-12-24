@@ -1,5 +1,5 @@
 # Sunbeams and lamp glow in the haze
-status: active
+status: done
 priority: high
 area: light
 branch: radiance

@@ -1,5 +1,5 @@
 # Rain that wets the city
-status: review
+status: done
 priority: high
 area: weather
 branch: r6/rain

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { PerspectiveCamera, Scene, Matrix4, Vector4 } from "three";
+import { PerspectiveCamera, Scene, Matrix4, Vector2, Vector3, Vector4 } from "three";
 import { temporalCity } from "../temporal.js";
 import { daylight } from "../lighting.js";
 const render = temporalCity();
@@ -57,7 +57,8 @@ function frame(expected, w = 1600, fail = false) {
     assert.equal(t, true);
     if (fail === true) throw Error("aborted");
     assert(projection.equals(v.projectionMatrix));
-    return { frame: {}, depths: {}, glow: {}, wide: {}, sourceScale: { value: { x: 1, y: 1 } } };
+    return { frame: {}, depths: {}, glow: {}, wide: {}, sourceScale: { value: { x: 1, y: 1 } },
+      rayScale: { value: new Vector2(1, 1) }, rayOrigin: { value: new Vector3(0, 0, -1) } };
   }
   history = null;
   saved = false;
