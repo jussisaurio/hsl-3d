@@ -589,15 +589,19 @@ let scene;
 // view. Its code follows the first tile, and the camera waits for it. Tiles
 // that already stand get theirs one by one.
 let fittings, fitting;
+// Does nothing for a tile that has its equipment.
+function fit(entry) {
+  if (!fittings || !entry.city) return;
+  mountLandmarks(entry);
+  fittings.mountRoofs(entry);
+}
 function fitRoofs() {
   fitting ??= import("./roofs.js").then((roofs) => warmup.follow(async () => {
     bringLattice(roofs.kaivokatu);
     fittings = roofs;
     for (const entry of [...active.values()]) {
       await uploadSlot();
-      if (active.get(entry.key) !== entry || !entry.city) continue;
-      mountLandmarks(entry);
-      roofs.mountRoofs(entry);
+      if (active.get(entry.key) === entry) fit(entry);
     }
   })).catch((error) => {
     console.warn("Roof equipment unavailable", error);
@@ -908,6 +912,9 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
+    // The equipment may have come while this tile waited for its programs,
+    // between being put together and being one of the active ones.
+    fit(entry);
     floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
     if (entry.range < 1600) {
       invalidateSun();
