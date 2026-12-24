@@ -1381,7 +1381,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame end
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders say nothing about the graphics card.
-    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete);
+    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
