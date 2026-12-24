@@ -398,8 +398,8 @@ vec3 bulbOf(Hole o,float h2){
  if(o.shop>3)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
  return h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
 }
-// Decks are lit all night, all else but homes empties before the homes do.
-float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:step(h,o.shop<0?rooms.z:rooms.y)*(great(o)?.5:1.);}
+// Decks are lit all night, greenhouses never, all else but homes empties before the homes do.
+float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:step(h,o.shop<0?rooms.z:rooms.y)*(o.shop==-3?0.:great(o)?.5:1.);}
 float person(vec2 p){
  float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
  return max(smoothstep(.06,-.06,body),smoothstep(.12,-.12,head));
