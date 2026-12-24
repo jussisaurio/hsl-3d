@@ -12,7 +12,7 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow,street,high,day,night] [--root=another/checkout]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night] [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
 // visit down, but shows which draw cost what.
@@ -253,8 +253,13 @@ const steps = {
       await page.waitForTimeout(700);
     }
   },
-  // Go to street level or 1,800 m up, for the switch of light below.
-  async street(page, _, size) { await climb(page, size, -1, 23); },
+  // Where the light is switched: just above the roofs, on foot, or high up.
+  async low(page, _, size) { await climb(page, size, -1, 23); },
+  async street(page) {
+    // A narrow page hides the button.
+    await page.evaluate(() => document.querySelector("#mode-walk").click());
+    await page.waitForTimeout(6000);
+  },
   async high(page, _, size) { await climb(page, size, 1, 4); },
   // Press the switch and look on until the new light has settled.
   day: (page) => press(page, true),

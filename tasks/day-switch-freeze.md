@@ -14,9 +14,10 @@ After, on a quiet machine with every shader changed, longest frame from the pres
 
 | View | Night to day | Day to night | Day shows after |
 | --- | ---: | ---: | ---: |
-| Desktop, near the street | 17 ms | 17 ms | 1.5 s |
+| Desktop, on foot | 17 ms | 17 ms | 1.5 s |
+| Desktop, above the roofs | 17 ms | 17 ms | 1.5 s |
 | Desktop, high up | 17 ms | 17 ms | 1.5 s |
-| Compact, near the street | 33 ms | 33 ms | 1.6 s |
+| Compact, above the roofs | 33 ms | 33 ms | 1.6 s |
 | Compact, high up | 17 ms | 17 ms | 1.5 s |
 | Desktop visit that opens by day | 17 ms | 17 ms | 0.8 s |
 
@@ -26,5 +27,5 @@ Notes:
 - The ground program for distant views saves 0.1 to 0.2 ms a frame and costs two frames of about 110 ms. A visit that changes from night to day goes without it.
 - Failed: a first version of the street scene in the tool used plain wheel steps, which pan. Its clean result was worthless. Look at the pictures (`--shots=`).
 - Failed: preparing at the idle frame rate. It took up to 3.8 s until the day showed.
-- The compact row near the street first showed 300 ms on the way to night. That frame ended before the press: the profiler was starting on a page throttled four times. The tool now counts from the press.
+- The compact row above the roofs first showed 300 ms on the way to night. That frame ended before the press: the profiler was starting on a page throttled four times. The tool now counts from the press.
 - Still weak: after a switch out of twilight the settled programs are built while the map rests, and a pipeline of theirs can hold up one frame (117 ms seen once). The clock's dial builds the dusk set the same way.
