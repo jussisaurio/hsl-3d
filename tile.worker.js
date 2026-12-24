@@ -286,7 +286,10 @@ async function groundImage(key) {
 }
 
 self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
-  if (early) return fetchEarly(early);
+  if (early) {
+    fetchEarly(early);
+    return self.postMessage({ early });
+  }
   const images = tileImages();
   try {
     const packed = local && files?.[url]?.endsWith(".pack");

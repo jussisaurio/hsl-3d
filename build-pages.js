@@ -287,6 +287,7 @@ for (const page of ["index.html","credits.html"]) {
     if(!location.search)try {
       const worker=globalThis.__hslTile=new Worker(${JSON.stringify(base+"assets/"+tileWorker)},{type:"module"});
       worker.onerror=()=>{worker.terminate();globalThis.__hslTile=null};
+      worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:${JSON.stringify(stationTile)}});
     } catch {globalThis.__hslTile=null}
     </script>`
