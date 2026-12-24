@@ -47,7 +47,7 @@ void main(){
    before=next;
   }
   float forward=max(0.,dot(ray,towardSun));
-  sun=1.-exp(-sun*reach*thick.x*(.22+.5*forward*forward+1.7*pow(forward,8.)));
+  sun=1.-exp(-sun*reach*thick.x*(.16+.5*forward*forward+3.4*pow(forward,10.)));
  }
  if(thick.y>0.){
   float reach=min(away,thick.z);
@@ -71,7 +71,7 @@ export function aimAir(view) {
   const { y } = view.position, sunny = day * (1 - gloom) * Math.min(1, Math.max(0, sky.sunRay.value[1] / 0.02));
   const low = Math.max(0, 1 - y / 260);
   own.thick.value.set(
-    sunny * (0.0004 + 0.00115 * veil + 0.4 * fog) * (0.35 + 0.65 * Math.max(0, 1 - y / 900)),
+    sunny * (0.0012 + 0.00345 * veil + 1.2 * fog) * (0.35 + 0.65 * Math.max(0, 1 - y / 900)),
     lamps * low * (0.018 + 12 * fog + 0.012 * snowCover.value), 150, 0);
   own.toWorld.value.setFromMatrix4(view.matrixWorld);
   own.eyeAt.value.setFromMatrixPosition(view.matrixWorld);
