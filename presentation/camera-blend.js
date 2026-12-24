@@ -52,7 +52,7 @@ export function createCameraBlend(camera, roof) {
       arch = 0;
       seconds = flat = high = 1.5;
     }
-    t = 0;
+    t = -Math.min(dt, 0.05);
     phase = 2;
   }
   // Call once per frame with the finished camera. True while it is moving.
