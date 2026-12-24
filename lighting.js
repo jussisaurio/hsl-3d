@@ -11,6 +11,10 @@ export const daylight = { value: false };
 export const sunAxis = [0.72, 1, 0.54];
 const length = Math.hypot(...sunAxis);
 export const referenceSun = Object.freeze(sunAxis.map((v) => v / length));
+// The Day view shows a summer afternoon. Seen from the opening camera the sun
+// then stands to the right, lights the fronts along the streets and throws
+// their shadows across.
+const daySun = Object.freeze([-0.79, 0.56, 0.25].map((v, _, ray) => v / Math.hypot(...ray)));
 export const sunGLSL = "vec3(.53517,.743294,.401379)";
 
 // Uniforms shared by identity across all lit materials. See lit-shader.js.
@@ -111,7 +115,7 @@ export function setFixedLight(day, ms) {
   season.value.set(ms ? seasonAt(ms) : [1, 0]);
   dateSea(ms);
   celestial.moonRay.value.set([0, -1, 0]);
-  return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
+  return publish([...(day ? daySun : referenceSun)], 90, day ? 1 : 0, day ? 0 : 1, day ? 0 : 1, 0);
 }
 
 // Lower or raise the sun between the current sky and a fixed rig. Both ends
@@ -119,7 +123,7 @@ export function setFixedLight(day, ms) {
 export function sunCrossing(day) {
   const [x, y, z] = sky.sunRay.value, turn = 0.7;
   const degrees = (v) => (v * 180) / Math.PI;
-  const home = Math.atan2(referenceSun[2], referenceSun[0]), high = degrees(Math.asin(referenceSun[1]));
+  const home = Math.atan2(daySun[2], daySun[0]), high = degrees(Math.asin(daySun[1]));
   const from = sky.dayMix.value ? degrees(Math.asin(y)) : -13;
   const start = sky.dayMix.value ? Math.atan2(z, x) : home - turn;
   const to = day ? high : -13;
@@ -129,9 +133,7 @@ export function sunCrossing(day) {
   return (t) => {
     const elevation = from + (to - from) * t, e = (elevation * Math.PI) / 180, a = start + angle * t;
     const ray = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
-    const aligned = ray.reduce((sum, v, i) => sum + v * referenceSun[i], 0);
-    return publish(ray, elevation, dayShare(elevation), lampShare(elevation),
-      Math.min(0.99, Math.max(0, (aligned - 0.95) / 0.05)), 0);
+    return publish(ray, day && t >= 1 ? 90 : elevation, dayShare(elevation), lampShare(elevation), 0, 0);
   };
 }
 

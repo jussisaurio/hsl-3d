@@ -1,4 +1,4 @@
-import { Vector2, Vector4 } from "three";
+import { Vector4 } from "three";
 
 // Light of the whole city, solved on the GPU from a height map drawn from
 // above. city-light.js fills these; until then every lookup is neutral.
@@ -7,8 +7,10 @@ import { Vector2, Vector4 } from "three";
 // the city, for the sun as it stands.
 // cityGlow: light that bounced off sunlit walls and paving, with the open
 // share of the sky in alpha, on a 4 m lattice in twelve levels of 5 m.
-export const fieldCells = 512, fieldLevels = 12, fieldRise = 5, fieldColumns = 4;
+export const fieldLevels = 12, fieldRise = 5, fieldColumns = 4;
 export const fieldSize = 2048;
+// Cells across the coarsest lattice, which phones use. Stay clear of its edge.
+const fieldLeast = 512;
 export const lightField = {
   cityShade: { value: null },
   cityGlow: { value: null },
@@ -41,7 +43,7 @@ vec4 cityLight(vec3 p,vec3 n){
  // Beyond the field, assume an average street.
  vec4 far=vec4(.10,.095,.085,mix(.80,.97,max(0.,n.y)));
  if(inside<=0.)return cityFrame.w>0.?far:vec4(0.,0.,0.,1.);
- uv=clamp(uv,vec2(${0.5 / fieldCells}),vec2(${1 - 0.5 / fieldCells}));
+ uv=clamp(uv,vec2(${1 / fieldLeast}),vec2(${1 - 1 / fieldLeast}));
  // A roof lies between the open level above it and a filled one below.
  float up=smoothstep(.3,.8,n.y);
  float level=clamp((p.y-cityFrame.z)/${fieldRise}.+up*.9,0.,${fieldLevels - 1}.);

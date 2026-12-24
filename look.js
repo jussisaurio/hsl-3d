@@ -54,6 +54,8 @@ vec3 airlight(vec3 eye, vec3 color) {
    vec2 p=(cameraPosition-eye).xz;
    vec3 shade=mix(vec3(.93,.90,.87),vec3(1.30,1.20,1.05),weatherAir.x);
    color*=mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
+   // The eye opens up under a low sun, whose long shadows fill the streets.
+   color*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
    // Broken cloud cover projected in world coordinates across tile boundaries.
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
    color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));

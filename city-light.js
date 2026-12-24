@@ -3,12 +3,15 @@ import { sky, daylight, skyEpoch } from "./lighting.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
-import { fieldCells, fieldColumns, fieldLevels, fieldRise, fieldSize, lightField } from "./light-field.js";
+import { compactDevice } from "./device.js";
+import { fieldColumns, fieldLevels, fieldRise, fieldSize, lightField } from "./light-field.js";
 
 // Three steps, spread over frames: draw the city from above, sweep the
 // shadow of every roof along the sun, then gather sky and bounced light for
 // each cell of the volume. The last two repeat when the sun has moved.
 const snap = 128, grid = 65;
+// A phone solves the same area at half the resolution.
+let fieldTexels = 2048, fieldCells = 512;
 // Mirrored, so that rows count from north to south like the world's z.
 const above = new T.OrthographicCamera(-fieldSize / 2, fieldSize / 2, -fieldSize / 2, fieldSize / 2, 1, 600);
 above.layers.set(1);
@@ -20,7 +23,7 @@ heights.onBeforeCompile = (shader) => {
     altitude = 400. + mvPosition.z;`);
   shader.fragmentShader = "varying float altitude;\nvoid main(){gl_FragColor=vec4(altitude,0.,0.,1.);}";
 };
-const half = (options) => new T.WebGLRenderTarget(fieldSize, fieldSize, {
+const half = (options) => new T.WebGLRenderTarget(fieldTexels, fieldTexels, {
   format: T.RedFormat, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
   depthBuffer: false, ...options,
 });
@@ -121,6 +124,7 @@ export function invalidateCity() {
   since = performance.now();
 }
 function create(renderer) {
+  if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
   const atlas = () => new T.WebGLRenderTarget(fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns, {
     depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
   });
