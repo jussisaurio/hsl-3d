@@ -68,7 +68,7 @@ export function installMapGestures(canvas, { mac, session, view, targets, action
     if (mode === "look" || (session.steering && mode === "orbit"))
       actions.turn(dx * 0.008, -dy * 0.003);
     else if (mode === "orbit") actions.orbit(dx * 0.004, -dy * 0.003);
-    else if (mode === "pan") actions.pan(dx, dy);
+    else if (mode === "pan") actions.drag(e.clientX, e.clientY, e.clientX - dx, e.clientY - dy);
     else actions.zoom(Math.exp(dy * 0.0018), e.clientX, e.clientY);
   });
 

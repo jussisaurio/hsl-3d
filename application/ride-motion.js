@@ -18,8 +18,33 @@ export function createRideMotion(roof) {
   let hopped = false;
   let x, z, heading, rate = 0, vx = 0, vz = 0;
   const tight = (px, pz) => roofFloor(px, pz, roof, undefined, undefined, 1.4) > -Infinity;
+  function settle(name, target, previous, dt) {
+    const s = (eased[name] ??= { value: 0, speed: 0 });
+    if (previous[name] === undefined) s.speed = 0;
+    else {
+      spring(s, target, corrections[name][target > s.value ? 0 : 1], dt);
+      if (Math.abs(s.value - target) > 5e-4) return s.value;
+      s.speed = 0;
+    }
+    return (s.value = target);
+  }
+  // Zooming in over roofs: begin to rise for a higher one now.
+  let nearing;
+  function foresee(clearance, offset, y, distance) {
+    let lift = 0;
+    if (nearing < distance * 0.995 && clearance(offset) > 5)
+      for (let k = 0.95; k > Math.max(nearing / distance, 0.65); k -= 0.05)
+        lift = Math.max(lift, clearance(offset * k) - y * k);
+    return lift;
+  }
+  const limits = { ahead, settle, foresee, boom: 0 };
   return {
-    ahead,
+    // Behind a vehicle the arm may shorten at a wall, still clear of the body.
+    clearance(ride, distance, target) {
+      limits.boom = ride?.bearing ? distance * (ride.bearing === "front" ? 0.86 : 0.55) : 0;
+      nearing = target;
+      return limits;
+    },
     // It moves over by some metres when its route arrives.
     get hopped() {
       return hopped;
@@ -51,16 +76,6 @@ export function createRideMotion(roof) {
       turn.value = 0;
       const lead = clamp(rate * (2 / pace + (bearing === "chase" ? 0.3 : 0)), 0.3);
       return clamp(spring(turn, gap + lead, pace, dt), 1.7 * dt);
-    },
-    settle(name, target, previous, dt) {
-      const s = (eased[name] ??= { value: 0, speed: 0 });
-      if (previous[name] === undefined) s.speed = 0;
-      else {
-        spring(s, target, corrections[name][target > s.value ? 0 : 1], dt);
-        if (Math.abs(s.value - target) > 5e-4) return s.value;
-        s.speed = 0;
-      }
-      return (s.value = target);
     },
   };
 }

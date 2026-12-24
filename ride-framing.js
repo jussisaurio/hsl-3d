@@ -111,12 +111,6 @@ export function rideCut(request, v, width, height, yaw) {
   };
 }
 
-// The arm may shorten to this at a wall, still clear of the body.
-export function rideBoom(request, distance) {
-  if (!request?.bearing) return 0;
-  return distance * (request.bearing === "front" ? 0.86 : 0.55);
-}
-
 export function rideBearing(
   bearing,
   v,

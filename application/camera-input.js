@@ -1,7 +1,6 @@
 import { groundOffset, orbitPitch } from "../domain/camera.js";
 import {
   mapPitch,
-  metresPerPixel,
   overheadPitch,
   regionalTiltStart,
 } from "../domain/projection.js";
@@ -75,27 +74,11 @@ export function createCameraInput({
   }
   // Commands without a hand on the map: they arrive in one smooth motion
   // once its module is here, and at once before that.
-  function nudge(left, up) {
-    (motion()?.turn ?? turnView)(left, up);
-  }
+  const nudge = (left, up) => (motion()?.turn ?? turnView)(left, up);
+  const glide = (...scale) => (motion()?.zoom ?? zoom)(...scale);
   function centre() {
-    if (!session.chasing) return nudge(-orbit.yaw, 0);
-    if (!motion()) return ride.centre();
-    nudge(-ride.yaw, -ride.pitch);
-    glide(1 / ride.value);
-  }
-  function glide(factor, x, y) {
-    const target = zoomTarget(session, targets), moving = motion();
-    if (!moving) return zoom(factor);
-    if (target === targets.map || target === fly) zoomWork(now());
-    moving.zoom(factor, target, x, y);
-  }
-  function pan(dx, dy) {
-    lastPan = now();
-    if (dx * dx + dy * dy > 16) gestureWork(lastPan);
-    const scale = metresPerPixel(orbit.distance, viewport.height, viewport.fov);
-    const pitch = mapPitch(orbit.elevation, orbit.distance);
-    moveGround(dx * scale, (dy / Math.max(0.22, Math.sin(pitch))) * scale);
+    if (!session.chasing) nudge(-orbit.yaw, 0);
+    else (motion() ?? ride).centre();
   }
   function slide(dx, dz) {
     lastPan = now();
@@ -161,7 +144,7 @@ export function createCameraInput({
     glide,
     slide,
     offset,
-    gestures: { pinch, pan, drag, zoom: glide, look, turn, orbit: rotateMap },
+    gestures: { pinch, drag, zoom: glide, look, turn, orbit: rotateMap },
     // Multiple contacts can expand and contract within one rendered frame.
     // A small net scale change acts like a pan below the regional tilt.
     panning(time, travelling) {

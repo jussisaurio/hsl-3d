@@ -1,3 +1,4 @@
+import { walkLanding } from "../domain/camera.js";
 import { spring } from "../domain/spring.js";
 import { voyage } from "../domain/voyage.js";
 import { createRideMotion } from "./ride-motion.js";
@@ -11,7 +12,7 @@ const shortWay = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const channels = 5;
 const X = 0, Z = 1, YAW = 2, PITCH = 3, ZOOM = 4;
 
-export function createCameraMotion({ orbit, input, session, held, tracked, move, turn, roof, ground, zoomWork, now, still }) {
+export function createCameraMotion({ orbit, input, session, held, tracked, move, roof, ground, zoomWork, now, still }) {
   const { targets } = input;
   // Move to a distance with the point under an anchor held in place.
   function scaleTo(target, anchor) {
@@ -133,7 +134,7 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
       if (pace[i]) going = true;
       want[i] = 0;
     }
-    if (pace[2] || pace[3]) turn(pace[2] * dt, pace[3] * dt);
+    if (pace[2] || pace[3]) input.turnView(pace[2] * dt, pace[3] * dt);
     if (!pace[0] && !pace[1]) return;
     const { x, z } = orbit;
     move(pace[0] * dt, pace[1] * dt);
@@ -248,9 +249,27 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
     landed = then;
     return true;
   }
+  function zoom(factor, x, y) {
+    if (session.steering || session.chasing) {
+      lens.value += Math.log(factor);
+      return;
+    }
+    targets.map.zoom(factor);
+    anchor = x === undefined ? null : { x, y };
+    zoomPace = anchor ? 26 : 13;
+  }
+  function turn(a, b) {
+    if (still) return input.turnView(a, b);
+    left.value += shortWay(a);
+    down.value += b;
+  }
   // From above, Walk first comes down to the pavement and carries on from there.
-  function descend(spot, arrive) {
-    const down = landing(spot, orbit.yaw);
+  function descend(walkRoof, arrive) {
+    if (session.view !== "pan" || orbit.distance < 50) return false;
+    const { x, z } = orbit;
+    const spot = walkLanding(x, z, walkRoof, ground);
+    if (spot === false) return false;
+    const down = landing(spot ?? { x, z }, orbit.yaw);
     return start(down.view, () => arrive(down), 0.68);
   }
   const ride = createRideMotion(roof);
@@ -277,20 +296,12 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
       want[2] += a;
       want[3] += b;
     },
-    zoom(factor, target, x, y) {
-      if (target !== targets.map) {
-        lens.value += Math.log(factor);
-        return;
-      }
-      target.zoom(factor);
-      anchor = x === undefined ? null : { x, y };
-      zoomPace = anchor ? 26 : 13;
+    zoom,
+    centre() {
+      turn(-targets.ride.yaw, -targets.ride.pitch);
+      zoom(1 / targets.ride.value);
     },
-    turn(a, b) {
-      if (still) return input.turnView(a, b);
-      left.value += shortWay(a);
-      down.value += b;
-    },
+    turn,
     step(ms) {
       const dt = clamp(ms, 0, 50) / 1000;
       time += dt;

@@ -3,17 +3,21 @@
 import { createCameraMotion } from "../application/camera-motion.js";
 import { createCameraBlend } from "./camera-blend.js";
 
-const none = { apply() {}, cut() {}, active: false };
 export function cameraMotion(options) {
-  const { camera, roof, canvas, still, input } = options;
-  const blend = still ? none : createCameraBlend(camera, roof);
-  const motion = createCameraMotion(options);
+  const { camera, canvas, input, session } = options;
+  // Reduced motion keeps what a hand or a key moves, and cuts the rest.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const blend = createCameraBlend(camera, options.roof);
+  const motion = createCameraMotion({
+    ...options, still, now: () => performance.now(),
+  });
   canvas.addEventListener("dblclick", (e) => {
-    if (options.session.view === "pan") input.glide(0.45, e.clientX, e.clientY);
+    if (session.view === "pan") input.glide(0.45, e.clientX, e.clientY);
   });
   // Glide after a vehicle that hops. A seat has to stay inside it.
-  const carry = (changed, dt, fixed, riding) =>
-    blend.apply(changed || (riding && !fixed && motion.hopped), dt, fixed);
+  function carry(changed, dt, fixed, riding) {
+    if (!still) blend.apply(changed || (riding && !fixed && motion.hopped), dt, fixed);
+  }
   return Object.defineProperties({ carry }, {
     ...Object.getOwnPropertyDescriptors(motion),
     moving: { get: () => motion.moving || blend.active },

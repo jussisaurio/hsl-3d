@@ -85,7 +85,7 @@ export function clearView(
   seconds,
   ground = () => 0,
   shorten = false,
-  { boom = 0, ahead, nearing = distance, settle } = {},
+  { boom = 0, ahead, foresee, settle } = {},
 ) {
   if (distance > 600) return { angle: pitch, range: distance, lift: 0 };
   const dx = Math.sin(yaw),
@@ -141,12 +141,9 @@ export function clearView(
       if (lower <= most) (offset = reach), (floor = lower);
     }
   }
-  let lift = floor - y;
-  // Zooming in over roofs meets the next, higher one fast. Begin to rise now.
-  if (shorten && nearing < distance * 0.995 && roof(x + dx * offset, z + dz * offset) > 0)
-    for (let k = 0.95; k > Math.max(nearing / distance, 0.65); k -= 0.05)
-      lift = Math.max(lift, clearance(offset * k) - y * k);
-  lift = ease("lift", Math.max(0, lift));
+  // Going in over roofs meets the next, higher one fast.
+  const rise = shorten && foresee ? foresee(clearance, offset, y, distance) : 0;
+  const lift = ease("lift", Math.max(rise, floor - y));
   offset = Math.max(1, desired - ease("retraction", desired - offset));
   // The swing stays within the margin above a roof. Never enter the roof.
   const ex = x + dx * offset, ez = z + dz * offset;

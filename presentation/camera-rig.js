@@ -2,7 +2,7 @@ import { Euler, Vector3 } from "three";
 import { projectLens } from "../application/camera-lens.js";
 import { clearView, landmarkAim, slideEye } from "../domain/camera.js";
 import { walkingProfile } from "../domain/street.js";
-import { mountView, rideAim, rideAimHeight, rideBoom } from "../ride-framing.js";
+import { mountView, rideAim, rideAimHeight } from "../ride-framing.js";
 
 function compose(camera, session, mount, regional, width, height) {
   // Leave the selected subject above the portrait panel without moving
@@ -138,12 +138,7 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
             elapsed,
             (a, b) => (follow ? terrain : ground)(a, b) - surface,
             free,
-            motion && {
-              boom: rideBoom(ride, distance),
-              ahead: motion.ahead,
-              nearing: targetDistance,
-              settle: motion.settle,
-            },
+            motion?.clearance(ride, distance, targetDistance),
           );
       const { range, angle } = previous;
       const reach = range * Math.cos(angle);

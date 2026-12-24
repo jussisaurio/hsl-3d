@@ -454,8 +454,6 @@ function playTour() {
   leaveShip();
   cutCamera();
   mapFocus.play();
-  // Fly to the first picture of the tour. It waits until the camera is there.
-  motion?.voyage(mapFocus.sampleTour(performance.now(), false, true, mapView.width, mapView.height));
 }
 if (startTour) playTour();
 function toggleTour() {
@@ -746,9 +744,7 @@ function getOn(offer) {
 }
 // From above, Walk first comes down to the pavement.
 function descend(mode) {
-  const landing = mode === "walk" && session.view === "pan" && dist > 50 && !regional && motion &&
-    walkLanding(x, z, walkRoof, freeCameraGround);
-  if (landing === false || !motion?.descend(landing ?? { x, z }, (spot) => {
+  if (mode !== "walk" || regional || !motion?.descend(walkRoof, (spot) => {
     steer(mode);
     ({ x, z, yaw } = spot);
   })) steer(mode);
@@ -885,7 +881,6 @@ function shielded(eye, p) {
 }
 function followShip(request) {
   goToPlace(request.x, request.z, request.distance, request.yaw, request.elevation);
-  if (!motion?.flying) dist = targetDist;
   mapFocus.follow(request);
   wake();
 }
@@ -930,10 +925,7 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   steer("pan");
   resetSelection();
   mapFocus.place(a, b, aim);
-  const view = { x: a, z: b, distance: d, yaw: angle ?? yaw, elevation: elevation ?? (angle === undefined ? obliquePitch : 0.39) };
-  if (motion?.voyage(view)) return;
-  cutCamera();
-  ({ x, z, yaw, elevation: el, distance: targetDist } = view);
+  travelTo({ x: a, z: b, distance: d, yaw: angle ?? yaw, elevation: elevation ?? (angle === undefined ? obliquePitch : 0.39) });
 }
 const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
@@ -1021,7 +1013,6 @@ const trips = createSideTrips({
     project: (a,b) => screen(a,b,5),
     view: (...place) => {
       goToPlace(...place);
-      if (!motion?.flying) dist = targetDist;
       wake();
     },
     walk: (a, b, angle, lens) => {
@@ -1137,9 +1128,12 @@ function frame(now, elapsed, targetRate, rate) {
     targetDist = dist;
   } else if (motion?.flying) motion.step(elapsed);
   else if (mapFocus.playing) {
-    ({ x, z, distance: dist, elevation: el, yaw } =
-      mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h));
-    targetDist = dist;
+    const shot = mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h);
+    // Fly to the first picture. The tour waits until the camera is there.
+    if (shot && !(mapFocus.fresh && motion?.voyage(shot))) {
+      ({ x, z, distance: dist, elevation: el, yaw } = shot);
+      targetDist = dist;
+    }
   } else if (motion) motion.step(elapsed);
   else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
@@ -1405,7 +1399,6 @@ prepareMap(navigation, loadTerrain(), initialPlace && {
   load: () => import("./places.js"),
   apply({ preset, focusPlace }) {
     focusPlace(preset(initialPlace, mapView.width, mapView.height), goToPlace);
-    dist = targetDist;
   },
   failed: () => console.warn("Camera preset unavailable"),
 }).then(startMap);
@@ -1467,10 +1460,8 @@ function startMap(restore) {
     if (!navigator.webdriver || query.has("motion"))
       import("./presentation/camera-motion.js").then(({ cameraMotion }) => {
         motion = cameraMotion({
-          camera, canvas, roof: roofAt, ground: freeCameraGround, orbit, input: cameraInput, session, move: stepAway, turn: cameraInput.turnView,
-          zoomWork, now: () => performance.now(),
+          camera, canvas, orbit, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround,
           held: () => gestures.held, tracked: () => mapFocus.tracking,
-          still: matchMedia("(prefers-reduced-motion: reduce)").matches,
         });
       }).catch(error => console.warn("Camera motion unavailable", error));
     prepareAssets();
