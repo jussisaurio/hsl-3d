@@ -26,12 +26,12 @@ Cold load (`--cold`, every shader new): opening 417 before, 400 after. The rest 
 
 Phone profile (a throttled processor and a small window on the same graphics card, not a phone). There is no run of the old code. The first runs here were made half way through this branch.
 
-| Path | First run | Last two runs |
+| Path | First run | Last runs |
 | --- | --- | --- |
-| Opening | 317 | 433, 167 |
+| Opening | 317 | 433, 450, 433, 167 |
 | Down to the station | 83 | 150, 183 |
 | To Pasila | 117 | 133, 183 |
-| Sky dial | 1,883 | 450, 383 |
+| Sky dial | 1,883 | 383, 383 |
 | Rain | | 33, 33 |
 | Into a tram and out | | 217, 183 |
 | Street view at night | 117 | 67 |
