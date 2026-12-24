@@ -1,5 +1,5 @@
 import * as T from "three";
-import { sky, daylight, skyEpoch } from "./lighting.js";
+import { sky, skyEpoch } from "./lighting.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
@@ -182,8 +182,7 @@ function sweepShade(renderer) {
 // Called once a frame before the city is drawn. Every call does at most one
 // slice of the work, about a millisecond.
 export function updateCityLight(renderer, scene, x, z, range, busy) {
-  const strength = daylight.value && sky.dayMix.value > 0 ? 1 : 0;
-  if (!strength || !terrainReady(x, z)) return;
+  if (!sky.dayMix.value || !terrainReady(x, z)) return;
   if (!made) create(renderer);
   if (!linked) return;
   const previous = renderer.getRenderTarget();

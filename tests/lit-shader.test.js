@@ -45,13 +45,13 @@ test("all materials share the sky uniforms by identity", () => {
   assert.equal(a.uniforms.sunRay, b.uniforms.sunRay);
 });
 
-test("fixed rigs use one pass and keep the original calibration", () => {
+test("fixed rigs use one pass at full light, with shadows from the light field", () => {
   setFixedLight(true);
   assert.equal(inTwilight(), false);
   assert.equal(lampsLit(), false);
   assert.deepEqual([...sky.sunLight.value], [1, 1, 1]);
   assert.deepEqual([...sky.skyLight.value], [1, 1, 1]);
-  assert.deepEqual([...sky.skyParams.value], [1, 0, 1, 0]);
+  assert.deepEqual([...sky.skyParams.value], [1, 0, 0, 0]);
   setFixedLight(false);
   assert.equal(daylight.value, false);
   assert.equal(inTwilight(), false);
@@ -189,14 +189,12 @@ test("an overcast deck takes the sun away and hands it back exactly", () => {
   const clear = [...sky.sunLight.value], air = [...sky.skyAway.value];
   setWeatherAir(1, 0.001, overcast);
   assert(sky.sunLight.value[0] < 0.1 * clear[0]);
-  assert(sky.skyParams.value[2] < 1);
   // A change of light keeps the cloud.
   setFixedLight(true);
   assert(sky.sunLight.value[0] < 0.1 * clear[0]);
   setWeatherAir(0, 0);
   assert.deepEqual([...sky.sunLight.value], clear);
   assert.deepEqual([...sky.skyAway.value], air);
-  assert.equal(sky.skyParams.value[2], 1);
 });
 
 test("a live sky asks for its other programs only shortly before it needs them", () => {
