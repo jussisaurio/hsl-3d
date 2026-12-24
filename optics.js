@@ -5,7 +5,7 @@ import { daylight, sky } from "./lighting.js";
 import { cut, detailScale } from "./lit-shader.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
-import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
+import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -36,7 +36,7 @@ vec2 sourceUV(vec2 uv){
 // off-axis mobile composition. The half-size image keeps the plain colour
 // beside the occlusion, so the composite can take its glow and its local
 // contrast from the same four reads.
-const gather = `
+const rays = `
 varying vec2 st;
 uniform sampler2D frame,depths;
 ${sourceUV}
@@ -47,7 +47,8 @@ uniform vec3 rayOrigin;
 float depthAt(vec2 uv){return textureLod(depths,sourceUV(uv),0.).r;}
 vec3 positionAt(float d,vec3 ray){
  return ray/(depthScale.x*(d*2.-1.)+depthScale.y);
-}
+}`;
+const gather = rays + `
 float contact(){
  ${cut("ao") ? "return 0.;" : ""}
  vec2 uv=(floor(st/pixel)+.5)*pixel;
@@ -109,8 +110,14 @@ uniform sampler2D frame,glow,wide;
 ${sourceUV}
 ${finishGLSL}
 varying vec2 st;
+uniform sampler2D depths;
+uniform vec2 rayScale,depthScale;
+uniform vec3 rayOrigin;
 void main(){
- gl_FragColor=vec4(finish(texture2D(frame,sourceUV(st)).rgb,nearby(glow,st,pixel),texture2D(wide,st)),1.);
+ vec2 at=sourceUV(st);
+ vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
+ float away=length(ray/(depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y));
+ gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),texture2D(wide,st),airAt(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -129,7 +136,7 @@ function createPipeline(samples, portrait = false) {
   const flat = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   // A gesture alternates between the native and the reduced image. Give
   // each its own small targets, so neither switch reallocates.
-  const native = [flat(), flat(), flat()], reduced = [flat(), flat(), flat()];
+  const native = [flat(), flat(), flat(), flat()], reduced = [flat(), flat(), flat(), flat()];
   const tri = new T.BufferGeometry();
   tri.setAttribute(
     "position",
@@ -147,6 +154,7 @@ function createPipeline(samples, portrait = false) {
     glow: { value: null },
     wide: { value: null },
     ...shaftUniforms,
+    ...airUniforms,
   };
   const camera = new T.Camera();
   function pass(fragmentShader, params = uniforms) {
@@ -172,7 +180,7 @@ function createPipeline(samples, portrait = false) {
   const scatter = { ...uniforms, glow: bright, tap: tap2 };
   const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
     blur2 = pass(scatterBlur(), scatter);
-  let aim, rays;
+  let aim, beams, aimAir, march;
   draw.link = async (renderer, effects) => {
     const target = flat();
     await Promise.all([
@@ -203,7 +211,7 @@ function createPipeline(samples, portrait = false) {
       renderer.render(resolve, camera);
       return;
     }
-    const [half, halo, wide] = reconstruct ? reduced : native;
+    const [half, halo, wide, mist] = reconstruct ? reduced : native;
     uniforms.glow.value = half.texture;
     bright.value = halo.texture;
     uniforms.wide.value = wide.texture;
@@ -222,17 +230,31 @@ function createPipeline(samples, portrait = false) {
     else if (sky.skyParams.value[1] > 0 && !cut("rays")) {
       aim = () => {};
       import("./sun-shafts.js").then(async (m) => {
-        rays = pass(scatterBlur(m.shaftGLSL, "shafts(st)"), scatter);
-        await linkPasses(renderer, [rays], camera, wide);
+        beams = pass(scatterBlur(m.shaftGLSL, "shafts(st)"), scatter);
+        await linkPasses(renderer, [beams], camera, wide);
         aim = m.aimShafts;
       }).catch(console.warn);
     }
+    if (aimAir === undefined && !cut("air")) {
+      aimAir = null;
+      import("./air.js").then(async ({ airPass, aimAir: next }) => {
+        march = pass(rays + airPass.glsl, { ...uniforms, ...airPass.uniforms });
+        await linkPasses(renderer, [march], camera, mist);
+        aimAir = next;
+      }).catch(console.warn);
+    }
+    if (aimAir?.(view)) {
+      mist.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
+      renderer.setRenderTarget(mist);
+      renderer.render(march, camera);
+      airUniforms.air.value = mist.texture;
+    } else clearAir();
     renderer.setRenderTarget(half);
     renderer.render(capture, camera);
     renderer.setRenderTarget(halo);
     renderer.render(blur1, camera);
     renderer.setRenderTarget(wide);
-    renderer.render(shaftUniforms.sunSpot.value.z ? rays : blur2, camera);
+    renderer.render(shaftUniforms.sunSpot.value.z ? beams : blur2, camera);
     if (reconstruct) return uniforms;
     renderer.setRenderTarget(null);
     renderer.render(compose, camera);
