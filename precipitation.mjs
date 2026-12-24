@@ -1,3 +1,4 @@
+import { linkReady } from "./optics.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { latitude, longitude } from "./domain/grid.js";
 import * as T from "three";
@@ -330,4 +331,10 @@ export function precipitation({ compact = false, noise = null } = {}) {
 
 export { tyreSpray } from "./tyre-spray.mjs";
 export { umbrellas } from "./umbrellas.mjs";
+// Links the programs of the rain, so that its first drop costs no pause.
+export function linkRain(renderer, { mesh }, camera, scene) {
+  const parts = [];
+  mesh.traverse((part) => parts.push(part));
+  return linkReady(renderer, parts, camera, 1, scene);
+}
 export { wetMirror } from "./wet-mirror.js";

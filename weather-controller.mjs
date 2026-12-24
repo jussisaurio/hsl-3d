@@ -172,6 +172,7 @@ export function createWeather(
     soak(now, 0, p);
     if (soaked) return;
     wetStreet.mirror = null;
+    mirror?.dispose();
     attach(null);
   }
   function sync(now, online) {
@@ -223,7 +224,9 @@ export function createWeather(
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {
       rain = precipitation.precipitation({ compact, noise: skyNoise });
-      scene.add(rain.mesh);
+      const { mesh } = rain, begin = () => { if (rain?.mesh === mesh) scene.add(mesh); wake(); };
+      if (renderer.extensions) precipitation.linkRain(renderer, rain, camera, scene).then(begin, begin);
+      else begin();
     }
     const water = roadUniforms.roadFilm.value;
     if (

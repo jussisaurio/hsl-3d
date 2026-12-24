@@ -47,7 +47,7 @@ void main(){
  float away=d>=1.?6e4:min(5e4,1./(depthScale.x*(d*2.-1.)+depthScale.y));
  // Lit glass and lenses end at white in the picture, but not in the street.
  float peak=max(c.r,max(c.g,c.b));
- gl_FragColor=vec4(c*c*(1.+lamps*7.*smoothstep(.72,1.,peak)),away);
+ gl_FragColor=vec4(c*c*(1.+lamps*6.*smoothstep(.86,1.,peak)),away);
 }`;
 const steps = 20;
 const trace = `

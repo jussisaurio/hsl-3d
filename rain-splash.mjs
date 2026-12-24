@@ -66,7 +66,7 @@ void main(){
  vec4 eye=viewMatrix*vec4(p,1.);
  if(kind>.5)eye.xy+=card*size;
  gl_Position=projectionMatrix*eye;
- shape=vec4(card,kind,life);
+ shape=vec4(card,kind>.5&&kind<1.5?1.+.4*fract(seed.x*7.3+turn*.618):kind,life);
  vec3 light=mix(vec3(.30,.36,.48),vec3(.80,.87,.93),day);
  if(lamps>0.){
    vec2 uv=(p.xz-lampCorner)/384.;
@@ -85,9 +85,17 @@ void main(){
    float w=max(.10,fwidth(r)*1.2);
    a=(1.-smoothstep(0.,w,abs(r-.86)))+.5*(1.-smoothstep(0.,w,abs(r-.50)))*step(shape.w,.6);
  }else if(shape.z<1.5){
-   // Three droplets thrown off a widening crown.
-   p.x=abs(p.x);
-   a=1.-smoothstep(.10,.26,min(length(p-vec2(.66,.05)),length(p-vec2(.0,.62))));
+   // A thin crown that tears into a few droplets, no two alike.
+   float odd=(shape.z-1.)*15.7,flying=min(1.,shape.w*2.6);
+   vec2 q=p+vec2(.22*sin(odd*3.),0.);
+   float wall=abs(abs(q.x)-(.34+.30*(q.y+1.)*flying));
+   a=.55*(1.-smoothstep(.03,.22,wall))*(1.-smoothstep(-1.,.2-.9*flying,q.y));
+   for(int i=0;i<4;i++){
+     float k=float(i),s=sin(odd+k*2.4);
+     vec2 at=vec2((k-1.5)*.42+.16*s,.05+.55*abs(sin(odd*1.7+k*1.9)));
+     a+=(.5+.5*abs(s))*(1.-smoothstep(.03,.15+.05*s,length((p-at)*vec2(1.,.75))));
+   }
+   a=min(1.,a);
  }else a=1.-smoothstep(.35,1.,r);
  gl_FragColor=vec4(tint.rgb,tint.a*a);
 }`;
