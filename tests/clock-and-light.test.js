@@ -47,4 +47,5 @@ test("a link to a sight opens where it shows, unless it names a place", () => {
   const { yaw, pitch } = preset(placeLink(new URLSearchParams("aurora")), 390, 844);
   assert(Math.abs(yaw) < 0.6 && pitch < 0.08);
   assert.equal(placeLink(new URLSearchParams("snow")), null);
+  assert.equal(preset(placeLink(new URLSearchParams("esplanadi=day")), 1440, 900).id, "promenade");
 });

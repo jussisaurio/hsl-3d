@@ -360,8 +360,10 @@ export function furnish(key) {
   // promenades and park paths, and on quays with the water in front.
   const benches = buckets();
   const seat = (x, z, c, sn, gap) => {
-    if (benches.near(x, z, Math.min(gap, 16)) || (gap > 16 && benches.count(x, z))) return;
-    if (group(x, z, c, sn, [[kit.bench, 0, 0, 0, Math.floor(hash(x, z, 4) * 16)]], passage)) benches.add(x, z);
+    if (benches.near(x, z, Math.min(gap, 16)) || (gap > 16 && benches.count(x, z))) return false;
+    if (!group(x, z, c, sn, [[kit.bench, 0, 0, 0, Math.floor(hash(x, z, 4) * 16)]], passage)) return false;
+    benches.add(x, z);
+    return true;
   };
   const paths = lines(layers.transportation, (p) =>
     p.class === "path" && ["pedestrian", "footway"].includes(p.subclass));
@@ -369,14 +371,24 @@ export function furnish(key) {
     if (s.d < 14) continue;
     const wide = s.p.subclass === "pedestrian";
     for (let t = 7; t < s.d - 5; t += wide ? 17 : 31) {
-      const side = hash(s.x, s.z, Math.round(t)) < 0.5 ? -1 : 1;
-      const nx = -s.dz * side, nz = s.dx * side, d = wide ? 2.6 : 2.05;
-      const x = s.x + t * s.dx + d * nx, z = s.z + t * s.dz + d * nz;
-      if (zebra.some(([u, v]) => Math.hypot(u - x, v - z) < 9) || !edge(x, z)) continue;
-      // Outside parks a path leads past front doors and garages.
-      if (!within(parks, x, z)) continue;
-      // The seat looks back at the path.
-      seat(x, z, -nz, nx, wide ? 16 : 30);
+      const first = hash(s.x, s.z, Math.round(t)) < 0.5 ? -1 : 1;
+      sides: for (const side of [first, -first]) {
+        const nx = -s.dz * side, nz = s.dx * side;
+        const at = (d) => [s.x + t * s.dx + d * nx, s.z + t * s.dz + d * nz];
+        const grass = (d) => within(lawns, ...at(d));
+        // Beside the lawn, not in the middle of a wide promenade.
+        let rim = wide ? 2.6 : 2.05;
+        if (wide && !grass(rim)) for (let d = rim; d <= 9; d += 0.3) if (grass(d + 0.9)) { rim = d; break; }
+        for (const back of wide ? [0, 0.6, 1.2, 1.8] : [0]) {
+          const [x, z] = at(rim - back);
+          if (rim - back < 2 || zebra.some(([u, v]) => Math.hypot(u - x, v - z) < 9) || !edge(x, z)) continue;
+          // Outside parks a path leads past front doors and garages.
+          if (!within(parks, x, z)) continue;
+          // The seat looks back at the path.
+          if (seat(x, z, -nz, nx, wide ? 16 : 30)) break sides;
+        }
+        if (!wide) break;
+      }
     }
   }
   for (let j = 6; j < size - 6; j += 4)
