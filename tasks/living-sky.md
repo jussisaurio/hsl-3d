@@ -14,12 +14,14 @@ What there is now:
 - Share, height, thickness, wind and mist follow the observations (`deckOf()` in `weather-sky.mjs`). Without them it is a quiet day, as before. Without a map the sky is clear.
 - The photograph, its bake script and 287 KB of downloads are gone.
 
-Checked: 1158 offline tests, all programs linked by day, at dusk and at night, in the street, on board and in snow. Shown with four eighths of cloud, 47 % of the ground is in shadow. Over a minute of 600 pictures, no picture changes more than its neighbours.
+Checked: 1159 offline tests, all programs linked by day, at dusk and at night, in the street, on board and in snow. Shown with four eighths of cloud, 47 % of the ground is in shadow. Over a minute of 600 pictures the change from one to the next stays even. A version compared with itself gives identical pictures.
 
 What failed:
 - Two textures for the sky and one for the ground: 18 in some materials, 16 are allowed. The shadows are a strip of the sky map now, only the sky itself blends two maps, and buses, trams and their cabins ask in the vertex stage (`CLOUD_ABOVE`). It shows only with snow on them, so only the link check finds it.
 - A march that starts at a random depth looks like sand. Finding the skin of the cloud first cured it, longer blur did not.
 - The grain that frays the edges hung on the next map and jumped every four seconds. No still picture showed it, a series of differences did.
+- The first sky had the city in a gap between clouds: no shadow on the centre for an hour, found only from the air. The wind starts from the best of 169 places now.
+- With a fade of 1.6 s after a jump of the clock, `tools/compare.js` caught two pages in different states and found 15 to 23 % of the pixels changed. After a jump the fade takes 0.7 s.
 - A page that had just been opened started its wind at zero, so the same instant had two skies. A test holds it now.
 
 Weak:
@@ -28,7 +30,8 @@ Weak:
 - Near the horizon the map has few rows, a strong zoom shows level streaks there.
 - In a closed deck, straight up, a hollow can show a faint edge.
 - Mirrors take the next map at once, without the fade.
+- Without weather data a low winter sun meets much more cloud than a high one, so the centre can lose its sun for a while under a sky that is mostly blue.
 - One deck for the whole city: a shower on the radar does not darken only its own part of the sky.
-- The camera above the clouds still sees them from below. Nothing is drawn beneath it.
+- Seen from above the clouds there are only their shadows. Nothing is drawn beneath the camera.
 
 What comes next: the time, a phone, then the sky of `radar-cell.mjs` for showers with an edge.
