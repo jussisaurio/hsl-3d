@@ -80,6 +80,13 @@ test("nothing holds the title past its limit", () => {
   assert.equal(late.page.contains("first"), false);
 });
 
+test("one long frame at the limit does not cost the visitor the way down", () => {
+  const { opening, page } = open("first");
+  opening.sample(7700, false);
+  assert(opening.sample(8650, true), "the camera still starts above the city");
+  assert(page.contains("open") && page.contains("first"));
+});
+
 test("any input leaves the camera where the last frame put it", () => {
   const { page, opening, log } = open("first");
   opening.report(ready);

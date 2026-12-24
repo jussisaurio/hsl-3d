@@ -1,5 +1,6 @@
 import * as T from "three";
 import { carDesigns, carKind, isTaxi, roadCar } from "./domain/road-car.js";
+import { acrossRoad, tilts } from "./domain/road-tilt.js";
 import { daylight } from "./lighting.js";
 import { carMatrix } from "./car-matrix.js";
 import { ground, paint, registrationSheet } from "./car-paint.js";
@@ -100,7 +101,8 @@ export function carFleet(group, models, compact) {
   }
   const bank = (car, x, z) => {
     const level = roadAlong(car.dx, car.dz);
-    return level(x + lateral * car.dz, z - lateral * car.dx) - level(x - lateral * car.dz, z + lateral * car.dx);
+    const rise = level(x + lateral * car.dz, z - lateral * car.dx) - level(x - lateral * car.dz, z + lateral * car.dx);
+    return 2 * lateral * Math.tan(acrossRoad(Math.atan2(rise, 2 * lateral), tilts.car.across));
   };
   function write(mesh, n, rgb) {
     const { style: s, motion: m } = mesh.geometry.attributes, at = n * 16, k = n * 4;

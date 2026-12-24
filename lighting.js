@@ -33,8 +33,10 @@ export const sky = {
   skyAway: vector(palette.away),
   skyGlow: vector(palette.glow),
   skyZenith: vector(palette.zenith),
-  // Photographed sky share, low-sun haze, agreement with baked shadows, stars.
+  // How high the day is, low-sun haze, agreement with baked shadows, stars.
   skyParams: vector([1, 0, 1, 0]),
+  // Sunlight on a cloud, which only the sky asks for.
+  skyFire: vector(palette.fire),
   // Overcast share, and haze from rain, snow or fog for each metre.
   weatherAir: vector([0, 0]),
 };
@@ -97,7 +99,8 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
   sky.skyAway.value.set(colors.away);
   sky.skyGlow.value.set(colors.glow);
   sky.skyZenith.value.set(colors.zenith);
-  sky.skyParams.value.set([colors.photo, colors.veil, baked, stars]);
+  sky.skyFire.value.set(colors.fire);
+  sky.skyParams.value.set([colors.noon, colors.veil, baked, stars]);
   sky.dayMix.value = mix;
   sky.lampMix.value = lamps;
   daylight.value = mix > 0.5;

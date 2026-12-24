@@ -1,4 +1,26 @@
-import { Texture } from "three";
+import { Box2, Texture, Vector2 } from "three";
+
+// The picture of one block takes 9 MB of graphics memory. A phone needs a
+// whole frame to pass that on, so it goes in rows, a frame each. The texture
+// keeps the picture: a lost graphics context fills it from there at once.
+const strip = 256;
+export async function uploadStrips(renderer, texture, turn) {
+  const { image, source } = texture, piece = new Texture(image);
+  const area = new Box2(), at = new Vector2();
+  source.dataReady = false;
+  texture.mipmapsAutoUpdate = false;
+  try {
+    renderer.initTexture(texture);
+    for (let y = 0; y < image.height; y += strip) {
+      if (y) await turn();
+      const end = Math.min(image.height, y + strip);
+      texture.mipmapsAutoUpdate = end === image.height;
+      area.min.set(0, y);
+      area.max.set(image.width, end);
+      renderer.copyTextureToTexture(piece, texture, area, at.set(0, y));
+    }
+  } finally { source.dataReady = true; }
+}
 
 // A tile object is one residency. A replacement at the same address never
 // inherits its predecessor's upload, retry deadline or texture.
@@ -26,7 +48,10 @@ export function createNightGround({
       texture.anisotropy = 4;
       texture.needsUpdate = true;
       const { base } = tile.ground.material.uniforms;
-      if (renderer.properties.has(base.value)) renderer.initTexture(texture);
+      if (renderer.properties.has(base.value)) await uploadStrips(renderer, texture, async () => {
+        await uploadSlot(32);
+        signal.throwIfAborted();
+      });
       if (signal.aborted) return;
       base.value = state.texture = texture;
     } catch (error) {

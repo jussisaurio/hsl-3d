@@ -1,5 +1,6 @@
 import * as T from "three";
 import { brightStars } from "./domain/bright-stars.js";
+import { cloudMapGLSL } from "./cloud-sky.js";
 import { skyUniforms, waveTime } from "./sky-uniforms.js";
 
 function random(seed) {
@@ -43,22 +44,16 @@ export function installStars(scene) {
     vertexShader: `
       attribute vec2 light;
       uniform float waveTime,scale;
-      uniform sampler2D cloudDome;
-      uniform bool domeReady;
+      ${cloudMapGLSL}
       varying vec3 glow;
       void main(){
         vec3 ray=starFrame*position;
         float share=skyParams.w*(1.-dayMix)*smoothstep(.02,.22,ray.y);
         if(share<=0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;glow=vec3(0.);return;}
-        float clear=1.;
-        if(domeReady){
-          vec2 axis=vec2(dot(ray.xz,vec2(.8,.6)),dot(ray.xz,vec2(-.6,.8)));
-          vec3 air=textureLod(cloudDome,vec2(.5+atan(axis.y,axis.x)*.15915494,asin(ray.y)*.63661977),2.).rgb;
-          clear=smoothstep(.05,.24,air.b-air.r);
-        }
+        float hidden=max(mistAt(ray),cloudsAt(ray,1.).a),clear=(1.-hidden)*(1.-smoothstep(.6,1.,hidden));
         // Leave a little of the brightest stars through thin cloud.
         float power=pow(2.512,1.2-light.x);
-        clear=max(clear,.22*min(1.,power));
+        clear=max(clear,.22*min(1.,power)*(1.-smoothstep(.5,.95,hidden)));
         float twinkle=1.+.22*sin(waveTime*(3.+5.*light.y)+position.x*911.)*(1.-.6*ray.y);
         float size=clamp(1.7+1.25*sqrt(power),1.7,5.2);
         gl_PointSize=size*scale;

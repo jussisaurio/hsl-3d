@@ -12,8 +12,10 @@ Use the same display and power settings for comparisons. The throttled preset re
 | --- | --- |
 | Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
 | Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
+| Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
+| What does a first visitor on a slow link wait for? | `node tools/first-visit.js <build> <other build>` with folders from `node build-pages.js` |
 | May it be released? | `npm run perf:gate` |
 
 `tools/compare.js` takes two versions, each a folder with a checkout or anything git knows, and never uses a development server. It makes a production build of both with a handle for the tool, which exists only in these temporary builds. A build takes about 20 MB, because the city data comes from `public/` or straight from git. The head of the file lists the flags.
@@ -81,6 +83,18 @@ For a failed run inspect `/tmp/trackpad-desktop.json` and `/tmp/trackpad-desktop
 Run `node perf-lab.js` to build a temporary instrumented production app. Use `VIEWS=overview,street node perf-lab.js --short` for full-scene timing only. Add `--compact` for the smaller renderer. The full lab repeats its omissions in reverse order to reduce drift. The renderer hook adds CPU cost, so use the production gate to confirm a change. Individual omissions alter occlusion and overlap. Their effects cannot be added.
 
 The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with postprocessing bypassed, 3.69 ms with contact shading disabled and 2.31 ms without materials that use the façade atlas. At the station the corresponding times were 4.00, 3.21, 4.07 and 3.82 ms. Removing instanced draws there took the result to 3.14 ms. These are diagnostic experiments. Production keeps the artwork and lighting.
+
+## Calls and loops in large shaders
+
+`tools/shader-scope.js` hands the Metal text of every program to the compiler of macOS and reads its statistics, through an option of Xcode that Apple does not document. Measured on one M4, so other cards may differ:
+
+- **A function that is not inlined** slows down the whole program. `distantRoom()` runs at night only. It crossed the limit of the compiler (cost 760, limit 744, six callers), and roofs by day took 30 % longer. The tool predicted which variants would be slow before they were timed: +30, 0 and 0 %, measured +29.6, +0.4 and +1.6 %.
+- **One loop** did the same, also where it never ran: the edges of a roof in `roofing()`. Written out, rooftops went from 10.9 to 7.3 ms, the street from 8.4 to 6.4, the aerial view from 7.9 to 7.1 (quiet machine, one page, median of about 300 pairs, readings include JavaScript). Running that loop less often gained 1 %.
+- **That is not a rule about loops.** Tried the same way: the 12 taps of the sun changed nothing in three views. The three coaches in `road-light.js` written out made the street 24 % slower and changed nothing from the air. The boats written out cost 3 % from the air. Why the loop of the roofs was dear and these are not is unknown, so time each case before you change it.
+- The compiler unrolls short loops itself if their count is constant and nothing leaves them early. `break`, or a count from a uniform, keeps them. `continue` in place of `break` was not enough for bodies of 30 lines.
+- Size, registers and spilled bytes explained none of this. A program that returned early with all its code left was as quick as one without the code.
+
+The tool says what to look at, not how many milliseconds it costs. `--time` turns one program off at a time for that. On a busy machine its ratios were good to about 3 %.
 
 ## First pan after opening the map
 
@@ -3066,3 +3080,23 @@ had p95 times of 7.547 and 7.200 ms respectively. The 0.10 and 0.30
 cutoffs retained 5 and 40 pairs. The counters cover the whole host and
 the unmatched windows dominate. This comparison alone cannot isolate
 a cause or estimate the false rejection rate of release checks.
+
+## Clouds with volume
+
+The sky is not marched where it is seen. A map of 3456 by 768 texels (1728
+by 384 on compact devices) is marched in 244 pieces of one frame each, 68 on
+compact devices. The lowest 15 degrees, where everybody looks, get two rows of
+their own. The sky reads a map with four lookups, which hides its texels, and
+two maps while they blend. Mirrors read it once. More pieces go into a frame
+only in three cases: four until the first sky stands and when the weather or
+the light has changed visibly, seven after a jump of the clock.
+
+The two maps with their mipmaps take 28 MB and the noise 0.6 MB. The
+photograph they replace took about 22 MB at 4096 by 1024, and 287 KB of
+downloads are gone. The noise is made in a worker.
+
+Two things cost picture quality before they were understood. A march that
+starts at a random depth lights another depth in every texel, which looks like
+sand, so the skin of a cloud is found by bisection first. And a material with
+sixteen textures fails to link only in its snow variant, so run
+`node tools/link-check.js` after adding a texture to the shared light.

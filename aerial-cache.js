@@ -157,7 +157,13 @@ function createCache() {
       z=textureLod(depths,uv,0.).r;
       back=toNew*vec4(uv*2.-1.,z*2.-1.,1.);
       gl_FragDepth=z==1.?1.:back.z/back.w*.5+.5;
-      gl_FragColor=whole(cubic?resolveCity(uv):textureLod(image,uv,0.));
+      vec4 c=cubic?resolveCity(uv):textureLod(image,uv,0.);
+      // Beside the sky alone the alpha tells how much of a pixel the map
+      // covers. Elsewhere it is left over from the edges of trees.
+      vec2 s=2.*inverseSize;
+      float far=max(z,max(max(textureLod(depths,uv+vec2(s.x,0.),0.).r,textureLod(depths,uv-vec2(s.x,0.),0.).r),
+        max(textureLod(depths,uv+vec2(0.,s.y),0.).r,textureLod(depths,uv-vec2(0.,s.y),0.).r)));
+      gl_FragColor=far==1.?whole(c):vec4(c.rgb,1.);
     }`,
       depthFunc: T.AlwaysDepth,
       // The alpha picks samples and stays out of the image.
@@ -184,14 +190,15 @@ function createCache() {
     remaining: 0,
   };
 }
-// Pan and rest both start with this pass. Link it before either.
+// Pan and rest both start with this pass. Link it before either. Phones draw
+// it straight to the canvas, where `full` is null.
 export async function prepareAerial(renderer, scene, camera, full) {
   if (!cache) {
     cache = createCache();
     scene.add(cache.copy);
   }
-  await linkPasses(renderer, [cache.copy], camera, cache.target);
-  if (full) await linkPasses(renderer, [cache.copy], camera, full);
+  if (full !== null) await linkPasses(renderer, [cache.copy], camera, cache.target);
+  if (full !== undefined) await linkPasses(renderer, [cache.copy], camera, full);
 }
 // During desktop motion the multisample target retains the scenery.
 // Any other use of that target invalidates the borrowed capture.

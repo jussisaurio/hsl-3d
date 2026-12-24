@@ -10,12 +10,14 @@ import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
+import { earlyWorker } from "./infrastructure/early-worker.js";
 import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { showLight, showMoment } from "./crowd-hours.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -54,18 +56,16 @@ import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
 import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
-import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
-import { walkers } from "./street-population.js";
-import { prepareWalkers } from "./simulation/foot-traffic.js";
+import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
-import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
+import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
 import { heightAt, surfaceAt, terrainReady, useDecks } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -446,7 +446,7 @@ function groundMaterial(key, market, tex, sun) {
  bool rained=roadFilm>0.&&water<.01;
  if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
  c+=lamplight;
- if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss);
  #endif
  #ifndef AERIAL_ATLAS
  c=mix(lampSpill(c),c,water);
@@ -514,7 +514,7 @@ function assembleTile(entry, data, tex) {
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
-    mountRoofs(entry);
+    fittings?.mountRoofs(entry);
     if (data.landmarks) {
       if (tracks && !entry.concourse) concourse(entry, tracks, data.station, data.extras);
     }
@@ -587,6 +587,29 @@ const { active, publish, evict } = createTileResidency({
   signalTile: trafficSignals.register,
 });
 let scene;
+// Equipment on the roofs starts to show on the way down from the opening
+// view. Its code follows the first tile, and the camera waits for it. Tiles
+// that already stand get theirs one by one.
+let fittings, fitting;
+// Does nothing for a tile that has its equipment.
+function fit(entry) {
+  if (!fittings || !entry.city) return;
+  mountLandmarks(entry);
+  fittings.mountRoofs(entry);
+}
+function fitRoofs() {
+  fitting ??= import("./roofs.js").then((roofs) => warmup.follow(async () => {
+    bringLattice(roofs.kaivokatu);
+    fittings = roofs;
+    for (const entry of [...active.values()]) {
+      await uploadSlot();
+      if (active.get(entry.key) === entry) fit(entry);
+    }
+  })).catch((error) => {
+    console.warn("Roof equipment unavailable", error);
+    setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
+  });
+}
 const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
@@ -749,6 +772,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
+      link(entry.lines);
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
       if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
@@ -790,16 +814,18 @@ function prepareTile(entry, data, tex, renderer, camera) {
 function disposeTile(entry, packet) {
   drainTile(entry.x, entry.y, entry.wet);
   nightGround.release(entry);
-  disposeRoofs(entry);
+  fittings?.disposeRoofs(entry);
   disposeMunicipal(entry);
   entry.retired = true;
   showCover(entry, false);
-  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+  // Trees seen from afar are a list of points of their own.
+  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isPoints) o.geometry.dispose(); });
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
+  entry.lines?.geometry.dispose();
   for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
@@ -841,11 +867,14 @@ export function build(root, renderer, camera) {
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
-  tiles.start(concurrency, {
-    spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
+  const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
+  const adapters = {
+    spawn: early.spawn,
     sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
-  });
+  };
+  tiles.start(early.here ? 1 : concurrency, adapters);
+  early.here?.then(() => tiles.start(concurrency - 1, adapters));
 }
 
 // The tile replaces a simpler picture of the same streets, so it cannot leave
@@ -891,12 +920,16 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
+    // The equipment may have come while this tile waited for its programs,
+    // between being put together and being one of the active ones.
+    fit(entry);
     floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
     if (entry.range < 1600) {
       invalidateSun();
       invalidateReflection();
     }
     retireOpening(entry.key);
+    fitRoofs();
     if (entry.key === stationTile)
       performance.mark("hsl-station", { detail: data.parts.length });
   } finally {
@@ -1014,7 +1047,7 @@ export const tilesReady = (within) => tiles.ready(within);
 export function atCentralStation() {
   return active.has(stationTile);
 }
-let overviewSince;
+let overviewSince, around = false;
 const streetGraceMs = () => compactDevice() ? 4000 : 8000;
 export function suspendStreet(renderer, now) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
@@ -1048,8 +1081,12 @@ export function detail(x, z, quality, dist, camera, renderer) {
     ),
   );
   const footprint = new T.Sphere(new T.Vector3(), 960);
+  // The relief of the whole region is as large as five blocks. It waits until
+  // the blocks around the camera stand.
+  around ||= (active.size > 0 && tiles.ready(1300)) || performance.now() > 20000;
   tiles.plan(streetRequests({
-    x, z, radius, quality, compact, terrainReady,
+    x, z, radius, quality, compact,
+    terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300),
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);
@@ -1067,7 +1104,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     }
     s.updateGrove?.(camera);
     s.updateLawn(camera);
-    trimRoofs(s, camera);
+    fittings?.trimRoofs(s, camera);
     // Continue streaming base tiles through intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
@@ -1096,6 +1133,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
+    if (s.lines) s.lines.visible = camera.position.y > 90;
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
   }
@@ -1117,6 +1155,7 @@ function relight() {
 export function setDaylight(day, ms) {
   setFixedLight(day, ms);
   followRooms(Date.now(), day ? 13 : 19);
+  showLight(day);
   relight();
 }
 export function crossCity(day) {
@@ -1131,6 +1170,7 @@ export function crossCity(day) {
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
   followRooms(ms);
+  showMoment(ms);
   if (changed) relight();
   return changed;
 }

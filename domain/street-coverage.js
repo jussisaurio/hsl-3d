@@ -28,7 +28,7 @@ export function streetRequests({
       const range = Math.hypot(cx - x, cz - z);
       if (range > radius || (range > allDirections && !visible(cx, cz)))
         continue;
-      if (!terrainReady(column, row)) continue;
+      if (!terrainReady(column, row, range)) continue;
       const key = tileKey(column, row);
       const local = bundledTile(column, row);
       requests.push({

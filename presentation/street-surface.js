@@ -18,6 +18,7 @@ import { coachGLSL } from "../road-light.js";
 import { groundToneGLSL } from "./ground-tone.js";
 import { cover, tones } from "../domain/paving-layers.js";
 import { tileVertex, unpackSphere } from "./tile-vertex.js";
+import { mountCityLines } from "./city-lines.js";
 
 const streetVertex = tileVertex({
   declarations: "attribute vec3 lane; flat varying float kind, halfWidth;",
@@ -462,7 +463,7 @@ export function mountStreetSurface(entry, data, common) {
  }
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
    c+=dryLamps(eyeVector,mineral)*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
- if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
+ if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss);
  gl_FragColor=atmosphere(lampSpill(c));
  if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
  }`,
@@ -473,4 +474,5 @@ export function mountStreetSurface(entry, data, common) {
   entry.group.add(mesh);
   clipSurvey(mesh, boxes, undefined, true);
   entry.street = mesh;
+  mountCityLines(entry, geometry, data.roadLines);
 }

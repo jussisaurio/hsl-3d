@@ -6,6 +6,7 @@ import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
+import { crownsAfar, pointsFrom, pointsTo } from "./crowns-afar.js";
 import { crownShade } from "./crown-shade.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
@@ -129,6 +130,8 @@ const prepareCrown = prepareOnce(() => {
 const radius =
   compactDevice() ? 53 : 91;
 const branchRange = 240;
+// Points take over from the cards before this.
+const cardRange = pointsFrom + 320;
 // Where detailed crowns end. A dense tile runs out of them sooner.
 const detail = { value: radius };
 // Detailed and medium trees share this material. Texture coordinates of the
@@ -426,7 +429,7 @@ const farMaterial = new T.ShaderMaterial({
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
       float range=length(eye),reach=range*(isShrub?2.:1.);
-      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,reach)*(1.-smoothstep(1240.,1600.,reach));
+      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,reach)*(1.-smoothstep(${pointsFrom + 130}.,${cardRange}.,reach));
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
@@ -606,7 +609,7 @@ const rootShade = new T.ShaderMaterial({
     if(leaves>0.){
      vec2 sheet=season.x>.5?vec2(0.,.5):vec2(.25,0.);
      float mottling=textureGrad(foliage,clamp(st*.42+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
-     mottling+=textureGrad(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
+     mottling+=textureGrad(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(waveTime*vec2(1.9,2.3)+origin.xz),.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
      leaves*=.38+.53*mottling;
     }
     // One comparison will do under so soft a shadow.
@@ -787,7 +790,9 @@ export function vegetation(
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);
   const canopyView = groveView(far, lod.position, near, partial);
-  lod.add(canopyView.partial, crownShade(far));
+  const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms);
+  lod.add(canopyView.partial, crownShade(far), dots);
+  const middle = far.boundingSphere.center.clone().add(lod.position);
   let primary;
   const close=closeGrove(planted, far, x, z);
   near.onBeforeRender = (renderer) => {
@@ -797,7 +802,8 @@ export function vegetation(
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
     planted.visible = distance < branchRange + 1;
-    far.visible = distance < 1601;
+    far.visible = distance < cardRange + 1;
+    dots.visible = distance < pointsTo && camera.position.distanceTo(middle) + far.boundingSphere.radius > pointsFrom;
     // Secondary passes retain the complete source in its original order.
     canopyView.partial.visible = false;
     // Only rides benefited from packing the two levels simultaneously.

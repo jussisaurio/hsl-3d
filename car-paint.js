@@ -120,7 +120,7 @@ vec3 street(vec3 r,float hit,float range,bool sharp){
  if(!sharp)tone=mix(tone,fract(sin(mod(block+1.,16.)*12.99)*437.5),smoothstep(0.,1.,along));
  float roof=.20+.17*tone;
  vec3 above;
- if(range<75.)above=photographedSky(normalize(vec3(r.x,max(.015,h),r.z)),sharp?1.6:3.);
+ if(range<75.)above=photographedSky(normalize(vec3(r.x,max(.015,h),r.z)),sharp?.6:2.);
  else above=mix(horizonColor(r),daylight?skyZenith:vec3(.013,.026,.072),smoothstep(0.,.62,h));
  vec3 wall=daylight?mix(vec3(.60,.52,.41),vec3(.70,.68,.64),tone)*(.62+.32*hit):mix(vec3(.115,.088,.078),vec3(.075,.075,.105),tone);
  vec2 cell=vec2(along*7.,h*26.);

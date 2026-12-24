@@ -2,6 +2,7 @@ import { compactDevice } from "./device.js";
 import { cut } from "./lit-shader.js";
 import * as T from "three";
 import { invalidateCity } from "./city-light.js";
+import { castGLSL, castUniforms } from "./coach-shade.js";
 import { daylight, sky, skyEpoch, sunIsBaked } from "./lighting.js";
 
 // The static city only needs a new depth pass as tiles arrive or the focus
@@ -38,6 +39,7 @@ export const sunUniforms = {
   // Radius of the widest penumbra in map units, and the depth at which a
   // caster reaches it.
   sunSoft: { value: new T.Vector2() },
+  ...castUniforms,
 };
 export const sunlightGLSL = `
 uniform highp sampler2DShadow sunDepth;
@@ -85,8 +87,10 @@ float sunPastHouses(vec3 p,vec3 normal,float outside){
  }
  return mix(outside,sun,cover);
 }
+${castGLSL}
 float sunVisibility(vec3 p,vec3 normal,float outside){
  float visible=sunPastHouses(p,normal,outside);
+ if(p.y<castTop&&visible>0.)visible*=coachSun(p);
  return visible*mix(1.,treeSun,sunTrees);
 }
 float exposureAt(vec3 p,vec3 normal,float outside){

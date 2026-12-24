@@ -14,12 +14,16 @@ export const roadUniforms = {
   coachLamps: { value: new Float32Array(limit * 4) },
   coachShape: { value: new Float32Array(limit * 4) },
   coachAxles: { value: new Float32Array(limit * 4) },
+  // Distance of the joints from the middle, angle of the front and rear end.
+  coachJoints: { value: new Float32Array(limit * 3) },
   tailPower: { value: new Float32Array(limit) },
 };
 const near = [],
   scores = new Float64Array(limit);
+let runnerUp = Infinity;
 export function selectCoaches(vehicles, selected, x, z, range, eye) {
   near.length = 0;
+  runnerUp = Infinity;
   roadUniforms.coachCount.value = 0;
   if (range > 140) return near;
   const radius = (eye ? 75 : Math.min(75, range * 2.7)) ** 2;
@@ -31,6 +35,7 @@ export function selectCoaches(vehicles, selected, x, z, range, eye) {
     if (v === selected) d = -1;
     let i = near.length;
     while (i > 0 && scores[i - 1] > d) i--;
+    if (near.length === limit) runnerUp = Math.min(runnerUp, i === limit ? d : scores[limit - 1]);
     if (i === limit) continue;
     for (let j = Math.min(near.length, limit - 1); j > i; j--) {
       near[j] = near[j - 1];
@@ -40,6 +45,17 @@ export function selectCoaches(vehicles, selected, x, z, range, eye) {
     scores[i] = d;
   }
   return near;
+}
+// How much of its shadow a chosen coach throws. It reaches nothing before the
+// coach leaves the list, by distance or because another one came closer, so
+// that no shadow appears or goes at once.
+const ease = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+export function coachShare(v) {
+  const i = near.indexOf(v);
+  if (i < 0) return 0;
+  if (scores[i] < 0) return 1;
+  const d = Math.sqrt(scores[i]);
+  return (1 - ease(56, 74, d)) * ease(0, 8, Math.sqrt(runnerUp) - d);
 }
 export function projectCoach(v, yaw, level, slope, bank, layout, braking = false) {
   const i = 4 * roadUniforms.coachCount.value++;
@@ -67,6 +83,10 @@ export function projectCoach(v, yaw, level, slope, bank, layout, braking = false
   for (let section = 0; section < 3; section++)
     axles[i + section] = cars[section]?.axle ?? 0;
   axles[i + 3] = wheelHalfTrack;
+  const { rail } = layout, bends = v.hinges;
+  roadUniforms.coachJoints.value.set(rail
+    ? [rail.rear.pivot, bends?.[rail.front.lane] || 0, bends?.[rail.rear.lane] || 0]
+    : [1e4, 0, 0], (i >> 2) * 3);
   g[i] = layout.length * 0.5;
   g[i + 1] = level;
   g[i + 2] = Math.tan(slope);
@@ -78,6 +98,7 @@ uniform float tailPower[${limit}];
 uniform vec4 coachPose[${limit}],coachGrade[${limit}],coachLamps[${limit}];`;
 export const coachGLSL = `
 uniform vec4 coachShape[${limit}],coachAxles[${limit}];
+uniform vec3 coachJoints[${limit}];
 ${wetGLSL}${lightUniforms}
 float squareFalloff(float x){return 1./(1.+x*x);}
 // View-dependent reflection of a pair of finite lenses. For a rough
@@ -98,19 +119,22 @@ float lampPair(vec3 q, vec3 eye, vec2 slope, float spacing, float polish){
  float highlight=pow(clamp(shine,0.,1.),mix(38.,126.,polish));
  return diffuse+highlight*(.115+.42*polish)*squareFalloff(f*.087);
 }
-vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
+vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish){
  vec3 p=cameraPosition-eye;
- // Room for the longest shadow beside the reach of the lamps.
- vec2 throwing=sunThrow();
- float longest=daylight?3.4*length(throwing):0.;
  for(int i=0;i<${limit};i++){
    if(i>=coachCount)break;
    vec4 pose=coachPose[i],g=coachGrade[i];
    mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
    vec2 q=frame*(p.xz-pose.xy);
    float halfBody=g.x;
+   // Beyond a joint, measure along the section that turned with the track.
+   vec3 joint=coachJoints[i];
+   if(abs(q.y)>joint.x){
+     float bend=q.y<0.?joint.y:joint.z,at=sign(q.y)*joint.x,cs=cos(bend),sn=sin(bend);
+     q=vec2(cs*q.x-sn*(q.y-at),sn*q.x+cs*(q.y-at)+at);
+   }
    float x=abs(q.x),z=abs(q.y);
-   if(x>max(7.,longest+2.)||q.y>halfBody+max(8.,longest)||q.y< -halfBody-max(22.,longest))continue;
+   if(x>7.||q.y>halfBody+8.||q.y< -halfBody-22.)continue;
    vec4 shape=coachShape[i],lamps=coachLamps[i];
    float h=g.y-q.y*g.z+q.x*g.w-p.y;
    float width=shape.x;
@@ -130,17 +154,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
      float tire=z<halfBody?1.-smoothstep(.12,.57,axleDistance):0.;
      nearBody=max(contact*.84,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
    }
-   float shade=0.;
-   if(daylight){
-     vec2 shadowReach=frame*throwing*max(.01,3.27+h);
-     vec2 axis=normalize(vec2(-shadowReach.y,shadowReach.x));
-     vec2 centre=q-shadowReach*.5;
-     vec2 bounds=vec2(width,halfBody);
-     vec2 box=abs(centre)-bounds-abs(shadowReach)*.5;
-     float edge=max(max(box.x,box.y),abs(dot(centre,axis))-dot(abs(axis),bounds));
-     shade=(1.-smoothstep(-.095,.135,edge))*sun*sunThrown();
-   }
-   base*=mix(vec3(1.),vec3(.53,.606,.719),shade)*(1.-nearBody);
+   base*=1.-nearBody;
    if(daylight)continue;
    float front=-q.y-halfBody;
    float rear=q.y-halfBody;

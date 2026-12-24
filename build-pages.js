@@ -1,5 +1,6 @@
 import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
 import { openingRequest } from "./domain/fleet-assets.js";
+import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
 import { packWindows } from "./window-records.js";
@@ -211,6 +212,7 @@ function fleetEntry(role) {
 }
 const shellWorker = fleetEntry("exterior");
 const cabinWorker = fleetEntry("cabin");
+const tileWorker = fleetEntry("tile");
 // Follow static imports so the cache and byte budget include new shared
 // chunks even when Rollup renames them. Dynamic trips stay on demand.
 const modules = new Map(bundle.filter(file => file.type === "chunk")
@@ -282,6 +284,12 @@ for (const page of ["index.html","credits.html"]) {
       worker.addEventListener("messageerror",worker.onerror);
       worker.postMessage(${JSON.stringify(openingRequest)});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
+    if(!location.search)try {
+      const worker=globalThis.__hslTile=new Worker(${JSON.stringify(base+"assets/"+tileWorker)},{type:"module"});
+      worker.onerror=()=>{worker.terminate();worker.dead=true};
+      worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
+      worker.postMessage({early:${JSON.stringify(stationTile)}});
+    } catch {globalThis.__hslTile=null}
     </script>`
   ];
   const renderer = `<script type="module" crossorigin src="${base}assets/${engine}"></script>`;
@@ -302,8 +310,7 @@ await writeFile(out + "/sw.js", workerSource({ paths, bootstrap }, await readFil
 console.log(Object.keys(files).length, "files,", paths.length-assets.length, "unique payloads,", input, "→", output, "bytes");
 // Finish the local artifact for functional checks even when the size gate
 // rejects it. A nonzero exit still stops the deployment script.
-// The release of 24 December 2026 opened with 483339 bytes. Hold that line,
-// and lower it with tasks/opening-weight.md. Load new features on demand
-// instead of raising the limit.
-const scriptLimit = 483400;
+// Hold this line, and load new features on demand instead of raising it.
+// tasks/opening-weight.md says what was moved out.
+const scriptLimit = 465000;
 if (scriptBytes > scriptLimit) throw Error("Opening JavaScript exceeded " + scriptLimit + " gzip bytes");

@@ -96,6 +96,51 @@ function runs(d, test) {
   if (from >= 0) out.push([from * step, last === count - 1 ? d : (last + 1) * step]);
   return out;
 }
+// Nobody sets a kerb of a few metres. Pieces are measured along the whole line,
+// across its vertices. Those of a closed one also go on past its start.
+const shortestKerb = 5;
+function dropShort(line, pieces, closed, joins) {
+  // The next tile draws the rest of a piece that ends at the border.
+  const border = ({ x, y, ux, uy }, t) => Math.min(x + ux * t, y + uy * t, size - x - ux * t, size - y - uy * t) < 2;
+  const list = pieces.flatMap((runs, j) => runs.map((run) => ({ run, j, root: null,
+    length: border(line[j], run[0]) || border(line[j], run[1]) || joins?.(line[j], run) ? shortestKerb : run[1] - run[0] })));
+  const root = (v) => { while (v.root) v = v.root; return v; };
+  const link = (a, b) => {
+    if (!a || !b || a.run[1] < line[a.j].d - 0.01 || b.run[0] > 0.01) return;
+    a = root(a); b = root(b);
+    if (a !== b) { b.root = a; a.length += b.length; }
+  };
+  for (let i = 1; i < list.length; i++) if (list[i].j === list[i - 1].j + 1) link(list[i - 1], list[i]);
+  if (closed && list.length && list[0].j === 0 && list.at(-1).j === line.length - 1) link(list.at(-1), list[0]);
+  const out = pieces.map(() => []);
+  for (const v of list) if (root(v).length >= shortestKerb) out[v.j].push(v.run);
+  return out;
+}
+// Which carriageway or strip of paving lies at a point. Both are kept as
+// lengths of a line with a reach to its left and right.
+function places() {
+  const cells = new Map(), cell = 24, key = (i, j) => i * 4096 + j;
+  return {
+    add(owner, base, x, y, ux, uy, d, low, high) {
+      const item = { owner, base, x, y, ux, uy, d, low, high }, wide = Math.max(Math.abs(low), Math.abs(high));
+      const x1 = x + ux * d, y1 = y + uy * d;
+      for (let i = Math.floor((Math.min(x, x1) - wide) / cell); i <= (Math.max(x, x1) + wide) / cell; i++)
+        for (let j = Math.floor((Math.min(y, y1) - wide) / cell); j <= (Math.max(y, y1) + wide) / cell; j++) {
+          const list = cells.get(key(i, j));
+          if (list) list.push(item); else cells.set(key(i, j), [item]);
+        }
+    },
+    at(px, py, base, but) {
+      const list = cells.get(key(Math.floor(px / cell), Math.floor(py / cell)));
+      if (list) for (const { owner, base: level, x, y, ux, uy, d, low, high } of list) {
+        if (owner === but || level !== base) continue;
+        const t = (px - x) * ux + (py - y) * uy, side = (py - y) * ux - (px - x) * uy;
+        if (t >= 0 && t <= d && side > low && side < high) return true;
+      }
+      return false;
+    },
+  };
+}
 const normal = (ux, uy) => [-uy, ux];
 function miter(a, b) {
   const denom = Math.max(0.55, 1 + b.ux * a.ux + b.uy * a.uy);
@@ -104,7 +149,8 @@ function miter(a, b) {
 
 // The outlines of mapped squares and pavements are their kerbs, wherever
 // asphalt lies on one side only.
-function mappedKerbs(layer, ground, out) {
+function mappedKerbs(layer, ground, pavements, out) {
+  const paving = (x, y) => pavements.at(x, y, 0.012);
   const code = stripCode(strip.kerb, 4);
   for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i), p = f.properties;
@@ -119,12 +165,18 @@ function mappedKerbs(layer, ground, out) {
         line.push({ x: a.x * k, y: a.y * k, ux: dx / d, uy: dy / d, d, length });
         length += d;
       }
-      for (let j = 0; j < line.length; j++) {
-        const s = line[j], { x, y, ux, uy, d } = s;
-        const near = miter(line.at(j - 1), s), far = miter(s, line[(j + 1) % line.length]);
-        for (const hand of [1, -1]) {
-          const up = (t, reach) => ground.raised(x + ux * t - uy * hand * reach, y + uy * t + ux * hand * reach);
-          for (const [a, b] of runs(d, (t) => up(t, 1.7) === true && up(t, -1.7) === false)) {
+      for (const hand of [1, -1]) {
+        // Beside a street the kerb of the street is the edge. A short piece
+        // that goes on from there closes the line.
+        const joins = ({ x, y, ux, uy }, [a, b]) => [a - 0.8, b + 0.8].some((t) => paving(x + ux * t - uy * hand * 0.4, y + uy * t + ux * hand * 0.4));
+        const kept = dropShort(line, line.map(({ x, y, ux, uy, d }) => {
+          const at = (ask, t, reach) => ask(x + ux * t - uy * hand * reach, y + uy * t + ux * hand * reach);
+          return runs(d, (t) => at(ground.raised, t, 1.7) === true && at(ground.raised, t, -1.7) === false && !at(paving, t, -0.4));
+        }), true, joins);
+        for (let j = 0; j < line.length; j++) {
+          const s = line[j], { x, y, ux, uy, d } = s;
+          const near = miter(line.at(j - 1), s), far = miter(s, line[(j + 1) % line.length]);
+          for (const [a, b] of kept[j]) {
             const m = a ? normal(ux, uy) : near, n = b < d ? normal(ux, uy) : far;
             const corner = (t, o, reach) => out.push(x + ux * t + o[0] * hand * reach, 0.012,
               y + uy * t + o[1] * hand * reach, 4 + reach, s.length + t, code);
@@ -153,8 +205,14 @@ export function roads(layer, lamps, key, platforms, ground) {
   const surfaces = Array.from({ length: tracksLayer + 1 }, () => []),
     segments = [],
     streets = [];
+  const carriageways = places(), pavements = places();
   function lay(surfaceLine, { half, code, rail, tram, terminal, paved, level }) {
     const pavement = stripCode(strip.pavement, half);
+    // Where paving lies beside this street and no other street covers it.
+    const kerbs = !rail && kerbed(half) && ground && [-1, 1].map((side) => dropShort(surfaceLine, surfaceLine.map(({ x, y, ux, uy, d, base = level }) => runs(d, (t) => {
+      const at = (ask, reach) => ask(x + ux * t - uy * side * reach, y + uy * t + ux * side * reach, base, surfaceLine);
+      return at(ground.raised, half + 1.1) !== false && !at(carriageways.at, half + 0.3);
+    }))));
     for (let j = 0; j < surfaceLine.length; j++) {
       const { x, y, ux, uy, d, length, rate = 1, base = level } = surfaceLine[j];
       const join = (other) => other ? miter(surfaceLine[j], other) : normal(ux, uy);
@@ -179,8 +237,9 @@ export function roads(layer, lamps, key, platforms, ground) {
         vertex(from, left, m);
       }
       if (!rail && kerbed(half)) for (const side of [-1, 1]) {
-        const raised = (t, reach) => ground.raised(x + ux * t - uy * side * reach, y + uy * t + ux * side * reach);
-        const kept = ground ? runs(d, (t) => raised(t, half + 1.1) !== false) : [[0, d]];
+        const kept = kerbs ? kerbs[side < 0 ? 0 : 1][j] : [[0, d]];
+        for (const [a, b] of kept) pavements.add(surfaceLine, base, x + ux * a, y + uy * a, ux, uy, b - a,
+          side < 0 ? -half - pavementWidth : half, side < 0 ? -half : half + pavementWidth);
         let done = 0;
         for (const [a, b] of [...kept, [d, d]]) {
           // Where the asphalt goes on, cover the kerb that every street
@@ -230,7 +289,8 @@ export function roads(layer, lamps, key, platforms, ground) {
       half,
     );
     const k = size / f.extent;
-    for (const path of f.loadGeometry()) {
+    for (const [r, path] of f.loadGeometry().entries()) {
+      if (ground?.aisles?.has(i * 65536 + r)) continue;
       const ring = tunnel ? pasilaRail(path, k) : path;
       if (!ring) continue;
       const terminal =
@@ -273,9 +333,11 @@ export function roads(layer, lamps, key, platforms, ground) {
     }
   }
   openMouths(arms, surfaces[mouthLayer]);
-  for (const { line, half } of joinStreets(streets, arms))
-    lay(countStreet(line, mouthOf(arms, half), column, row), { half, code: stripCode(strip.road, half) });
-  if (ground && layer) mappedKerbs(layer, ground, surfaces[0]);
+  const joined = joinStreets(streets, arms).map(({ line, half }) => ({ half, line: countStreet(line, mouthOf(arms, half), column, row) }));
+  for (const { line, half } of joined)
+    for (const { x, y, ux, uy, d, base } of line) carriageways.add(line, base, x, y, ux, uy, d, -half, half);
+  for (const { line, half } of joined) lay(line, { half, code: stripCode(strip.road, half) });
+  if (ground && layer) mappedKerbs(layer, ground, pavements, surfaces[0]);
   const road = new Float32Array(surfaces.reduce((n, a) => n + a.length, 0));
   let offset = 0;
   for (const a of surfaces) {
