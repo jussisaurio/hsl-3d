@@ -12,7 +12,7 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow] [--root=another/checkout]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,street,high,day,night] [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
 // visit down, but shows which draw cost what.
@@ -199,6 +199,24 @@ function watch({ cold, night, exact }) {
     });
 }
 
+async function climb(page, size, way, count) {
+  await page.mouse.move(size.width * .5, size.height * .55);
+  for (let i = 0; i < count; i++) {
+    await page.mouse.wheel(0, way * 45);
+    await page.waitForTimeout(16);
+  }
+  await page.waitForTimeout(4000);
+}
+async function press(page, day) {
+  const now = await page.evaluate(() => document.body.classList.contains("day"));
+  assert.notEqual(now, day, "The map already shows " + (day ? "day" : "night"));
+  // Reduced motion changes the light at once.
+  if (has("still")) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.click("#lighting");
+  await page.waitForTimeout(14000);
+  assert.equal(await page.evaluate(() => document.body.classList.contains("day")), day);
+}
+
 const steps = {
   async open(page, url) {
     await page.goto(url);
@@ -221,6 +239,12 @@ const steps = {
       await page.waitForTimeout(700);
     }
   },
+  // Go to street level or 1,800 m up, for the switch of light below.
+  async street(page, _, size) { await climb(page, size, -1, 110); },
+  async high(page, _, size) { await climb(page, size, 1, 28); },
+  // Press the switch and look on until the new light has settled.
+  day: (page) => press(page, true),
+  night: (page) => press(page, false),
   async pan(page, _, size) {
     for (let k = 0; k < 6; k++) {
       const x = size.width * (k % 2 ? .3 : .7), y = size.height * .6;
@@ -321,7 +345,7 @@ try {
     page.setDefaultTimeout(15000);
     await page.route(/digitraffic\.fi/, route => route.abort());
     await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());
-    page.on("pageerror", error => faults.add(error.message));
+    page.on("pageerror", error => faults.add(error.stack ?? error.message));
     page.on("console", message => {
       if (/Shader Error|VALIDATE_STATUS|WebGL: INVALID|GL_INVALID/.test(message.text())) faults.add(message.text().slice(0, 300));
     });
@@ -343,6 +367,7 @@ try {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
       if (value("trace")) await writeFile(`${value("trace")}-${scene}-${k}.json`, JSON.stringify(trace));
+      if (value("shots")) await page.screenshot({ path: `${value("shots")}-${scene}-${k}.png` });
       const frames = blame(trace, limit);
       report.push({ run: k, scene, ...frames });
       console.log(summarise(scene, frames));
