@@ -104,6 +104,8 @@ export function writePedestrian(batch, i, shadows, h, p, frame) {
     shadow = shadows.geometry.attributes;
   place(body, i, position, c, s, p, frame.angles);
   place(shadow, h, position, c, s, p, frame.angles);
+  // The road card of a bicycle holds its rider's shadow as well.
+  if (p.ride) shadow.axisScale.setXYZ(h, 0, 0, 0);
   const dx = ground ? footing[1] * ground : 0,
     dz = ground ? footing[2] * ground : 0;
   const prop = frame.prop ?? p.prop;

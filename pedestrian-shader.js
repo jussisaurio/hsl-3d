@@ -1,6 +1,7 @@
 import { headParts as parts } from "./domain/head-parts.js";
 import { hipHeight, kneeHeight, ankleHeight, shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
 import { reliefMap } from "./domain/face-shape.js";
+import { bike, seats } from "./domain/cycle-rig.js";
 import { beards, hairColours } from "./domain/commuters.js";
 import { castCount, portraitProfile, portraitVertex, portraitFragment } from "./portrait.js";
 
@@ -17,6 +18,8 @@ const dyes = hairColours.map((hex) => {
   const grey = 0.3 * rgb[0] + 0.6 * rgb[1] + 0.1 * rgb[2];
   return `vec3(${rgb.map((v) => (0.84 * (0.72 * v + 0.28 * grey)).toFixed(3))})`;
 });
+
+const vec = (list) => `vec${list.length}(${list.map((v) => v.toFixed(4))})`;
 
 const headPaint = `
    if(face){
@@ -36,7 +39,7 @@ const headPaint = `
        float top=smoothstep(line,line+.022,y)*(bald?1.-smoothstep(1.69,1.71,y):1.);
        p.xz*=1.-(bald?0.:.14*smoothstep(1.742,1.77,y));
        p.y-=bald?0.:.012*smoothstep(1.74,1.77,y);
-       mane=hat?wool*.5:hair*.9;
+       mane=hat&&!helmet?wool*.5:hair*.9;
        pigment=mix(skin,mane,top);
        // Height of the haircut's edge, for a hairline drawn per pixel.
        garment.y=hat?.01:woman>.5?(cut>.7?-.034:.004):cut<.28?recess-.012:recess+.013*fract(cut*5.3);
@@ -65,7 +68,15 @@ const headPaint = `
      if(${is("hair")}){
        pigment=hair;
        shade=(.62+.38*smoothstep(1.6,1.73,y))*(.6+.4*smoothstep(.08,.26,joint.y));
-       if(hat){
+       if(helmet){
+         // A smooth shell from the brow to the back of the head.
+         pigment=y>1.692?wool:hair;
+         if(y>1.692){
+           garment.x=42.;mane=wool;
+           p.y=max(p.y+.016*crown,1.706);
+           p.xz*=1.+.1*smoothstep(1.692,1.72,y)-.03*crown;p.z*=1.03;
+         }
+       }else if(hat){
          mane=wool;
          // Wool above the turned cuff, hair below it.
          pigment=mix(hair,wool,step(1.692,y));
@@ -114,7 +125,10 @@ const headPaint = `
      if(${is("cuff")}){
        if(!hat)${hide}
        pigment=wool*.86;
-       if(cap){
+       if(helmet){
+         garment.x=42.;mane=wool;
+         p.y+=.012+.012*smoothstep(-.04,.09,position.z);p.xz*=1.045;p.z*=1.03;
+       }else if(cap){
          // The turned cuff becomes the peak: two rows stay on the brow and
          // the one between them reaches out.
          garment.x=39.;
@@ -125,7 +139,7 @@ const headPaint = `
        }else{p.y+=.017;p.xz*=1.012;}
      }
      if(${is("tail")}){
-       if(hat?cap||dice.w<.45:(woman<.5||tied<.5))${hide}
+       if(hat?cap||helmet||dice.w<.45:(woman<.5||tied<.5))${hide}
        vec3 q=position-vec3(0.,1.62,-.122);
        pigment=hair;
        if(hat){
@@ -177,14 +191,15 @@ const wardrobePaint = `
   }
 `;
 
-// Opacity of a figure close to the lens. It is gone before the near plane
-// can cut into a sleeve or a backpack, and whole an arm's length further out.
+// Opacity of a figure at the lens. Whoever stands at talking distance is
+// solid. The fade takes the last hand's breadth before the near plane would
+// cut into a chest, so a face is never seen through.
 export const lensFade = `
  uniform float lensNear;
  float lensCoverage(vec3 foot){
    vec3 look=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
    float depth=dot(look,cameraPosition-foot);
-   return smoothstep(.42,.72,min(depth,depth-1.75*look.y)-lensNear);
+   return smoothstep(.26,.4,min(depth,depth-1.75*look.y)-lensNear);
  }`;
 // Finnish spitz, dachshund and golden retriever: size, length of leg, length
 // of body and girth; then fluff, muzzle, pricked ears and a curled tail.
@@ -413,7 +428,9 @@ export const walkerVertex = `
  void main(){
    // Nobody fades until the camera is about to enter them. Then the entire
    // figure goes at once, rather than slicing a face at the near plane.
-   eyeCoverage=lensCoverage(origin);
+   // A rider fades with the bicycle, which the sign tells the surface.
+   bool riding=grade.z>7.5,kick=grade.z>8.5;
+   eyeCoverage=lensCoverage(origin)*(riding?-grip.w:1.);
    vec3 p=position,n=normal,headX=vec3(1.,0.,0.),headY=vec3(0.,1.,0.),spare=vec3(0.);
    float kind=joint.x;
    bool face=${joints(Object.values(parts))};
@@ -426,6 +443,7 @@ export const walkerVertex = `
    bool load=prop>.5&&prop<3.5,ground=false,kid=axisScale.z<.8;
    // Occlusion, and the distance of hair from its roots.
    float shade=1.;
+   float seatBack=kick?${seats.scooter.hip[1].toFixed(3)}:${seats.bicycle.hip[1].toFixed(3)};
    // One portrait decides the build, age, hair and dress of the whole figure.
    vec3 jacket=mix(vec3(dot(coatTint,vec3(.3,.6,.1))),coatTint,.82)*.92;
    vec3 hair;
@@ -452,20 +470,24 @@ export const walkerVertex = `
    float cold=chill+.3*(dice2.x-.5);
    float top=cold<.3?2.:cold<.62&&dice2.y<.5?1.:0.;
    if(top<.5&&cold<.62)style=mix(.28,.6,style);
-   bool overcoat=top<.5&&style>.61&&!kid,hood=top<.5&&style<.48&&prop<1.5;
-   bool skirt=woman>.5&&dice2.z<.26;
+   bool overcoat=top<.5&&style>.61&&!kid&&!riding,hood=top<.5&&style<.48&&(prop<1.5||prop>3.5);
+   bool skirt=woman>.5&&dice2.z<.26&&!riding;
    float drop=overcoat?.13+.17*dice2.z:skirt&&top>.5?.27:style<.27&&top<.5&&dice2.z>.6?.1:-.012;
    float padding=top>1.5?.9:top>.5?.94:style<.27?1.07:1.;
    bool seated=shoes.z<-.18;waiting=seated&&prop<5.5?1.:0.;
    bool carrying=gait.w>=.62&&!seated&&!load;
    // Wool in the cold, on every second head in January. A few caps in summer.
    bool hat=haircut<mix(-.1,.52,cold),cap=cold<.35&&haircut>.86&&woman*dice.w<.5;
-   hat=hat||cap;
+   // Two riders of three wear a helmet, whatever the weather.
+   bool helmet=riding&&dice2.w<(kick?.12:.66);
+   if(helmet)cap=false;
+   hat=hat||cap||helmet;
    float cut=fract(haircut*7.31);
    bool bald=!hat&&woman<.5&&age>.45&&cut<.1+.22*age;
    float tied=step(.62,fract(haircut*3.7));
    vec3 wool=dice.w<.36?mix(jacket*.7,vec3(.17,.18,.21),.4):dice.w<.5?vec3(.13,.135,.15):dice.w<.61?vec3(.34,.1,.085):
      dice.w<.72?vec3(.5,.47,.42):dice.w<.82?vec3(.12,.16,.25):dice.w<.91?vec3(.44,.31,.13):vec3(.17,.25,.2);
+   if(helmet)wool=dice.w<.34?vec3(.7,.71,.7):dice.w<.66?vec3(.055,.06,.068):dice.w<.8?vec3(.13,.2,.3):dice.w<.9?vec3(.42,.08,.07):vec3(.35,.5,.42);
    float heft=dice.w;
    // Widths at the shoulder, waist and hip, then the belly.
    vec4 build=vec4(mix(1.03,.9,woman)+.05*heft,mix(.95,.86,woman)+.17*heft*(.4+.6*age)+(top<.5?.04:0.),
@@ -473,11 +495,11 @@ export const walkerVertex = `
    float attention=seated?grip.z:0.;
    bool checking=prop==4.?abs(gaze)<.2:dice.z<(seated?.59:.17)&&!load&&prop!=5.&&prop<6.5&&run<.1&&!kid;
    bool device=kind==40.||kind==41.,arm=kind==7.||kind==9.||device;
-   float idle=1.-pace;
+   float idle=riding?0.:1.-pace;
    float stride=cos(gait.x-.22)*side*pace;
    float free=1.-abs(grip.x)*step(.1,grip.x*side);
-   float stoop=(.015+.19*age*age)*(1.-abs(seated?0.:grip.x));
-   float lean=(.012+.03*dice2.w)*(pace+.3)+(seated?.05+.095*grip.w:0.)+.15*run;
+   float stoop=riding?0.:(.015+.19*age*age)*(1.-abs(seated?0.:grip.x));
+   float lean=riding?(kick?${seats.scooter.lean.toFixed(3)}:${seats.bicycle.lean.toFixed(3)}):(.012+.03*dice2.w)*(pace+.3)+(seated?.05+.095*grip.w:0.)+.15*run;
    garment=vec4(kind,style,top,0.);
    pigment=jacket;
    if(!face&&!arm&&!(kind>=4.&&kind<=6.)){
@@ -627,7 +649,17 @@ export const walkerVertex = `
        // Hands with something to do reach a point in front of the body.
        vec4 hold=vec4(0.);
        float talk=sin(shoes.w*2.6+gait.w*50.+side)*smoothstep(-.2,.6,sin(shoes.w*.7+gait.z*60.));
-       if(grip.x*side>0.)hold=vec4(abs(grip.x),grip.yzw);
+       if(riding){
+         // Where the bar has turned to, seen from a back that is upright.
+         vec3 bar=kick?${vec(seats.scooter.grip)}:${vec(seats.bicycle.grip)};
+         vec2 q=vec2(bar.x*side,bar.z-${bike.steering.toFixed(3)});
+         float s=sin(grip.z),c=cos(grip.z);
+         bar=vec3(c*q.x+s*q.y,bar.y+.012,c*q.y-s*q.x+${bike.steering.toFixed(3)}-seatBack)/axisScale.z;
+         bar.y+=.018-shoes.z-${hipHeight};
+         s=sin(lean);c=cos(lean);
+         hold=vec4(1.,bar.x,${hipHeight}+c*bar.y+s*bar.z,c*bar.z-s*bar.y);
+       }
+       else if(grip.x*side>0.)hold=vec4(abs(grip.x),grip.yzw);
        else if(prop==1.){if(side>0.)hold=vec4(1.,.27,mix(.93,.9,pace),mix(-.1,-.25,pace));}
        else if(prop==2.)hold=vec4(1.,side*.16,1.03,.34);
        else if(prop==3.){if(side>0.)hold=vec4(1.,.28,.93,.16);}
@@ -639,7 +671,7 @@ export const walkerVertex = `
        else if(prop==7.&&side*(dice2.z-.4)>0.)hold=vec4(idle,side*.13,1.12+.05*talk,.25);
        else if(cold>.45&&top<.5&&dice2.w>.16)hold=vec4(dice2.w>.55?1.:idle,side*.15*build.z,.925,.075);
        if(hold.x>0.){
-         bool pocket=!load&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
+         bool pocket=!load&&!riding&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
          if(pocket&&kind==9.)${hide}
          // Analytic two-link reach. Keep the elbow behind the hand, with a
          // small outward bend so the sleeve clears the torso and backpack.
@@ -666,6 +698,8 @@ export const walkerVertex = `
      if(face){
        float pitch=(checking?.36:.03+.05*sin(shoes.w*1.35+gait.w*54.)*idle)-stoop*.7;
        pitch=mix(pitch,-.13,attention);
+       // Riders look at the road ahead, however far they lean.
+       if(riding)pitch=.05-.85*lean;
        bend(p,n,1.535,pitch);
        bend(spare,headY,0.,pitch);
        p.y-=.01*smoothstep(1.5,1.58,position.y);
@@ -699,9 +733,14 @@ export const walkerVertex = `
    // coordinates. Match the local pavement plane below the knee.
    p.y-=.018;
    }
+   if(riding){p.z+=seatBack/axisScale.z;p.x-=p.y*grip.y;}
    mat3 basis=mat3(axisScale.x,0.,-axisScale.y,0.,axisScale.z,0.,axisScale.y,0.,axisScale.x);
    wPos=basis*p+origin;
-   wPos.y+=dot(grade.xy,wPos.xz-origin.xz)*(1.-smoothstep(.15,.83,p.y));
+   if(riding){
+     // The whole figure stands square to the slope with the bicycle.
+     wPos.xz-=grade.xy*(wPos.y-origin.y);
+     wPos.y+=dot(grade.xy,wPos.xz-origin.xz);
+   }else wPos.y+=dot(grade.xy,wPos.xz-origin.xz)*(1.-smoothstep(.15,.83,p.y));
    N=basis*n;
    headRight=normalize(basis*headX);headUp=normalize(basis*headY);
    shading=vec2(shade,kind==1.?tint.y:joint.y);
@@ -1000,6 +1039,13 @@ export const walkerSurface = `
      dye*=1.-.35*smoothstep(.0,.003,.004-abs(h-.04))*focus;
      relief=.002*sin(cloth.z*130.)*smoothstep(.02,.05,cloth.z)*smoothstep(.12,.07,cloth.z)*step(.06,h);
      gloss=.1;
+   }else if(kind==42.){
+     // Vents run from the brow over the crown to the back.
+     float lane=abs(abs(cloth.x)-.026)-.0085,rows=abs(fract((cloth.z+.12)*13.)-.5);
+     float vent=(1.-smoothstep(-.001,.002+fwidth(cloth.x),lane))*smoothstep(.1,.16,rows)*smoothstep(1.722,1.74,h);
+     dye*=1.-.88*vent*(1.-smoothstep(20.,40.,range));
+     dye*=1.-.5*smoothstep(1.7,1.688,h);
+     gloss=.35*(1.-vent);
    }else if(kind==17.)gloss=.6;
    n=emboss(n,relief*focus);
    return gloss;

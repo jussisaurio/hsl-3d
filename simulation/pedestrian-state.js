@@ -51,6 +51,8 @@ export function pedestrian(p) {
     shelters: undefined,
     next: null,
     grip: p.grip,
+    // The bicycle or scooter under them, a record of simulation/cyclists.js.
+    ride: p.ride,
     bench: undefined,
     time: undefined,
     // These fields receive fractional values on the first step. Start

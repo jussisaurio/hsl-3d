@@ -1,5 +1,6 @@
 import * as T from "three";
-import { bicycle, bike, cycleBone as b, cycleFinish as f, pedalling, scooter } from "./cycle-model.js";
+import { bike } from "./domain/cycle-rig.js";
+import { bicycle, cycleBone as b, cycleFinish as f, pedalling, scooter } from "./cycle-model.js";
 import { cycleStand, rack } from "./domain/parking.js";
 import { indexVehicle, uploadInstances } from "./fleet-buffers.js";
 import { withinDetail } from "./domain/fleet-detail.js";
@@ -23,17 +24,15 @@ attribute vec3 part;   // finish, bone, share of the steering
 attribute vec4 ride;   // turn of the pedals, turn of the wheels, lean, steering
 attribute vec4 state;  // 0 parked or 1 ridden, opacity, looks, 1 for a scooter
 flat varying float kind,solid,riding;
-varying vec3 world,norm,pigment,brow;
+varying vec3 world,norm,pigment;
 ${pedalling}
-vec3 pick(float t,vec3 a,vec3 b,vec3 c,vec3 d){return t<.25?a:t<.5?b:t<.75?c:d;}
 void main(){
  float finish=part.x,bone=part.y;
  bool ridden=state.x>.5;
  vec3 p=position,n=normal;
- float a=fract(state.z*37.7),c=fract(state.z*91.3),e=fract(state.z*211.9);
- // A parked cycle has no rider, a ridden one has no stand under it.
- bool gone=ridden?finish==${f.stand}.:finish>=${f.jacket}.||instanceColor.r<0.&&finish!=${f.stand}.;
- if(finish==${f.pack}.&&a>.55)gone=true;
+ float a=fract(state.z*37.7),c=fract(state.z*91.3);
+ // A ridden cycle has no stand under it, and some stands are empty.
+ bool gone=ridden?finish==${f.stand}.:instanceColor.r<0.&&finish!=${f.stand}.;
  if(bone==${b.rear}.||bone==${b.front}.){
    float hub=bone==${b.rear}.?-1.:1.;
    vec2 axle=state.w>.5?vec2(.129,.44*hub):vec2(${bike.hub},${bike.axle}*hub);
@@ -46,7 +45,7 @@ void main(){
    float t=6.2831853*ride.x-1.5707963,s=sin(t),k=cos(t);
    vec2 axle=vec2(${bike.crank}),q=p.yz-axle;
    p.yz=axle+vec2(k*q.x-s*q.y,k*q.y+s*q.x);
- }else if(bone>=${b.pedal}.)limbPose(p,n,bone,ride.x,part.z);
+ }else if(bone==${b.pedal}.)p.yz+=pedalAt(p.x,ride.x);
  if(part.z>0.&&bone<${b.crank}.){
    float s=sin(ride.w)*part.z,k=1.-(1.-cos(ride.w))*part.z;
    vec2 q=vec2(p.x,p.z-${bike.steering});
@@ -64,21 +63,15 @@ void main(){
  if(gone)p=vec3(0.);
  world=(instanceMatrix*vec4(p,1.)).xyz;
  norm=mat3(instanceMatrix)*n;
- kind=finish;solid=state.y;riding=state.x;brow=normal;
- // Winter coats are mostly dark. A few people wear something to be seen in.
- vec3 coat=e>.86?vec3(.62,.72,.10):e>.76?vec3(.58,.09,.07):pick(a,vec3(.13,.165,.235),vec3(.115,.12,.13),vec3(.30,.33,.27),vec3(.22,.30,.40));
- vec3 legs=pick(c,vec3(.10,.11,.14),vec3(.075,.077,.085),vec3(.17,.21,.28),vec3(.23,.21,.18));
- pigment=finish==${f.frame}.?instanceColor:finish==${f.rubber}.||finish==${f.shoe}.?vec3(.035):finish==${f.steel}.?vec3(.42,.43,.45):
-   finish==${f.stand}.?vec3(.50,.52,.54):finish==${f.headlamp}.?vec3(.55):finish==${f.tail}.?vec3(.28,.02,.02):
-   finish==${f.jacket}.?coat:finish==${f.trousers}.?legs:finish==${f.skin}.||finish==${f.face}.?mix(vec3(.62,.43,.33),vec3(.35,.22,.16),step(.8,a)):
-   finish==${f.hair}.?pick(e,vec3(.10,.07,.05),vec3(.27,.18,.10),vec3(.46,.34,.19),vec3(.05,.04,.035)):
-   finish==${f.pack}.?vec3(.16,.18,.21)+.14*c:c>.5?vec3(.74,.75,.74):e>.5?vec3(.05,.055,.065):vec3(.13,.20,.30);
+ kind=finish;solid=state.y;riding=state.x;
+ pigment=finish==${f.frame}.?instanceColor:finish==${f.rubber}.?vec3(.035):finish==${f.steel}.?vec3(.42,.43,.45):
+   finish==${f.stand}.?vec3(.50,.52,.54):finish==${f.headlamp}.?vec3(.55):vec3(.28,.02,.02);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`,
   fragmentShader: `
 uniform bool daylight;
 flat varying float kind,solid,riding;
-varying vec3 world,norm,pigment,brow;
+varying vec3 world,norm,pigment;
 ${sunlightGLSL}
 ${lampGLSL}
 ${passingLightGLSL}
@@ -87,29 +80,13 @@ void main(){
  if(solid<.99&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))>solid)discard;
  vec3 eye=cameraPosition-world,n=normalize(norm),view=normalize(eye);
  if(!gl_FrontFacing)n=-n;
- bool cloth=kind>=${f.jacket}.&&kind<${f.helmet}.||kind==${f.pack}.;
  float hit=exposureAt(world,n,1.),sun=hit*max(0.,dot(n,sunVector));
- float shine=cloth?0.:pow(max(0.,dot(n,normalize(sunVector+view))),kind<1.5?50.:24.)*hit;
+ float shine=pow(max(0.,dot(n,normalize(sunVector+view))),kind<1.5?50.:24.)*hit;
  vec3 light=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y)+vec3(.70,.60,.52)*sun
-   :mix(vec3(.31,.275,.27),vec3(.60,.60,.70),.5+.5*n.y)+1.7*localLamp(world,n,view,cloth?0.:.4)+passingLight(world,n);
- vec3 dye=pigment;
- if(kind==${f.face}.&&brow.z>0.){
-   // Eyes, brows, cheeks and mouth by direction from the middle of the head.
-   vec3 r=normalize(brow);
-   float x=abs(r.x),y=r.y,soft=.02+fwidth(r.x)+fwidth(r.y);
-   vec2 lid=vec2((x-.40)/.15,(y-.01)/.046),iris=vec2(x-.40,y-.018)/.056;
-   float ridge=y-.175+.8*(x-.38)*(x-.38);
-   dye*=1.-.30*exp(-dot(lid,lid)*.45);
-   dye=mix(dye,mix(pigment,vec3(.56,.55,.53),.7),1.-smoothstep(1.-6.*soft,1.+6.*soft,length(lid)));
-   dye=mix(dye,vec3(.07,.075,.08),1.-smoothstep(1.-8.*soft,1.+8.*soft,length(iris)));
-   dye=mix(dye,pigment*.42,(1.-smoothstep(.010,.022+soft,abs(ridge)))*smoothstep(.12,.2,x)*(1.-smoothstep(.56,.64,x)));
-   dye=mix(dye,pigment*vec3(.80,.55,.54),(1.-smoothstep(.018,.034+soft,abs(y+.46-.35*x*x)))*(1.-smoothstep(.24,.36,x)));
-   dye*=1.+vec3(.10,-.04,-.05)*exp(-20.*((x-.52)*(x-.52)+(y+.2)*(y+.2)));
- }
- vec3 c=dye*light+(daylight?.5*shine:0.);
- if(cloth){float rim=1.-max(0.,dot(n,view));c+=pigment*light*.35*rim*rim;}
+   :mix(vec3(.31,.275,.27),vec3(.60,.60,.70),.5+.5*n.y)+1.7*localLamp(world,n,view,.4)+passingLight(world,n);
+ vec3 c=pigment*light+(daylight?.5*shine:0.);
  #ifdef SNOW
- if(!cloth)c=snowOn(c,n,eye);
+ c=snowOn(c,n,eye);
  #endif
  if(riding>.5&&(kind==${f.headlamp}.||kind==${f.tail}.)){
    vec3 glow=kind==${f.headlamp}.?vec3(1.,.98,.92):vec3(1.,.06,.03);
@@ -173,7 +150,7 @@ export function cycles(group) {
   const near = new Batch(group, "Cycles near", bicycle(), 72), far = new Batch(group, "Cycles", bicycle(false), 240);
   const scooters = new Batch(group, "Scooters", scooter(), 72);
   const batches = [near, far, scooters];
-  const local = new T.Matrix4(), slot = new T.Matrix4(), matrix = new Float32Array(16);
+  const local = new T.Matrix4(), slot = new T.Matrix4();
   let eye;
   const range = (m) => Math.hypot(m[12] - eye.x, m[13] - eye.y, m[14] - eye.z);
   const batchFor = (thing, distance, count) => {
@@ -201,15 +178,14 @@ export function cycles(group) {
       return true;
     },
     ride(r) {
-      cycleMatrix(matrix, r.px, r.pz, r.dx, r.dz);
-      const distance = range(matrix);
+      const { matrix } = r, distance = range(matrix);
       if (distance > cycleReach.far || (r.scooter && distance > cycleReach.scooters)) return;
       const batch = r.scooter ? scooters : batchFor(r, distance, 1);
       if (batch.room < 1) return;
       const opacity = r.alpha * Math.min(1, ((r.scooter ? cycleReach.scooters : cycleReach.far) - distance) / 15);
       const rgb = r.scooter ? shared[Math.floor(r.look * 2)] : paints[Math.floor(r.look * 97) % paints.length];
       batch.write(matrix, rgb, r.phase, r.scooter ? (r.spin * 0.355) / 0.129 : r.spin, r.lean, r.steer, 1, opacity, r.look, +r.scooter);
-      return matrix;
+      return true;
     },
     // Scooters left at the kerb.
     park(group) {

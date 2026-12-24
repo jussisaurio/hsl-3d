@@ -112,6 +112,8 @@ function dressing(date = Date.now()) {
   const year = (date / 86400000 - 10983) / 365.2425;
   return 0.5 + 0.52 * Math.cos(2 * Math.PI * year);
 }
+// Riders share these figures. Their bicycles wait until somebody can sit on them.
+export const crowdDressed = () => !!(walker && paint);
 const selectCrowd = createCrowdDrawList();
 const reflectedOnly = [];
 let frontNear=0,frontMiddle=0,frontFar=0;
@@ -130,11 +132,15 @@ export function forwardCrowd(){
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors},
-  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, fineRange = 25}) {
+  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
+  // Riders are drawn with everybody else, but nobody who walks steers by them.
+  const afoot = actors.length;
+  if (riders) for (const p of riders) actors.push(p);
   const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);
+  actors.length = afoot;
   if (!walker) {
     umbrellas?.finish();
     return;
@@ -205,6 +211,12 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     frame.c = Math.cos(yaw) * p.size;
     frame.s = Math.sin(yaw) * p.size;
     frame.ground = ground;
+    if (p.ride) {
+      // A rider leans with the slope of the bicycle, not with the paving.
+      frame.ground = 1;
+      footing[1] = p.dx;
+      footing[2] = p.dz;
+    }
     frame.time = time;
     const distance = eye.distanceTo(position);
     const close =

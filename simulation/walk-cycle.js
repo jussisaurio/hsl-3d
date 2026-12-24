@@ -1,5 +1,6 @@
 import { thigh, shin, hipHeight, setLeg } from "../domain/pedestrian-rig.js";
 import { sit, clearShelter } from "./shelter-life.js";
+import { poseRider } from "./ride-pose.js";
 // Feet travel backwards at ground speed during stance. Solve the knee
 // and hip in the sagittal plane, then rotate the shoe around its ankle.
 // A runner spends less of a longer stride on the ground.
@@ -202,7 +203,8 @@ function separate(a, b) {
 const left = [],
   right = [];
 export function poseWalker(p, out) {
-  if (p.seated) sit(p, out);
+  if (p.ride) poseRider(p, out);
+  else if (p.seated) sit(p, out);
   else pose(p, out);
 }
 

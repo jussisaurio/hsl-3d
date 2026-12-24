@@ -33,7 +33,7 @@ ${bookshopFrame}
  ${atmosphereGLSL}
  ${crowdFade}
  void main(){
-  float coverage=pedestrianCoverage(wPos.xz)*eyeCoverage;
+  float coverage=eyeCoverage<0.?-eyeCoverage:pedestrianCoverage(wPos.xz)*eyeCoverage;
   if(coverage<=0.)discard;
   vec3 n=normalize(N);
   vec3 dye=pigment;
