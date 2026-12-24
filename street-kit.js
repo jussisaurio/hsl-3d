@@ -257,6 +257,8 @@ export async function streetKit(scene, resident, simple, link) {
   const mesh = new T.Mesh(geometry, material());
   mesh.name = "street-kit";
   mesh.frustumCulled = false;
+  // Three sorts by the middle of this and would walk the whole buffer for it.
+  const { center } = geometry.boundingSphere = new T.Sphere(undefined, tallRange);
   mesh.layers.enable(1);
   skipInMirrors(mesh);
   mesh.visible = false;
@@ -321,6 +323,7 @@ export async function streetKit(scene, resident, simple, link) {
     }
     plate.show(ids, names);
     vertices = corners = 0;
+    center.set(x, near[0]?.piece.y ?? 0, z);
     for (const { piece, d, x, z } of near) {
       const { kind, variant, y, yaw } = piece;
       let tag = variant;
