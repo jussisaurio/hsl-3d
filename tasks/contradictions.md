@@ -1,6 +1,6 @@
 # Things that contradict each other
 status: active
-priority: normal
+priority: medium
 area: experience
 branch: r6/sense
 
