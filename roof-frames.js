@@ -323,7 +323,8 @@ export function dressRoofs(planes, mesh, image, houseAt) {
       lead.use === undefined && lead.edges.some((e) => e.type === edges.wall), lead.use === undefined && enclosed(lead)));
     const tint = 0.93 + 0.14 * (seed * 13.7 % 1);
     house.color = house.color.map((c) => c * tint);
-    if (lead.use === uses.glasshouse) Object.assign(house, { kind: kinds.glass });
+    // Black glass: nobody leaves a light on among the plants.
+    if (lead.use === uses.glasshouse) Object.assign(house, { kind: kinds.glass, color: [0, 0, 0] });
     if (house.listed) Object.assign(house, { kind: kinds.copper, color: patina[1] });
   }
   for (const plane of planes) {

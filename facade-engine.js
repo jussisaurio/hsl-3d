@@ -578,7 +578,7 @@ vec3 trimPaint(Wall w){return mix(w.paint,vec3(.95,.93,.88),${part("material")}=
 vec3 joineryPaint(Wall w,int kind){
  float pick=fract(w.seed*13.);
  if(kind==2)return mix(vec3(.13,.17,.16),vec3(.27,.16,.10),step(.6,fract(w.seed*5.)));
- if(kind==5)return mix(vec3(.40,.43,.44),vec3(.30,.20,.15),step(.7,pick));
+ if(kind==5)return vec3(.40,.43,.44);
  if(kind==3)return pick<.5?vec3(.40,.23,.12):pick<.75?vec3(.16,.25,.20):vec3(.28,.13,.10);
  if(sheer(w)||${has("stagger")})return vec3(.20,.21,.22);
  return pick>.62?vec3(.33,.22,.14):vec3(.87,.86,.81);

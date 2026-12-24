@@ -149,7 +149,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    bar=mix(bar,.12,smoothstep(.3,.9,foot));
    vec3 ray=reflect(-toEye,n);
    float fresnel=.10+.9*pow(1.-clamp(eye.z,0.,1.),4.);
-   vec3 room=daylight?vec3(.10,.135,.15)*skyLight:vec3(.86,.56,.27)*(.34+.4*roofHash(floor(p/vec2(5.5,4.2))+seed*9.));
+   vec3 room=daylight?vec3(.10,.135,.15)*skyLight:vec3(.86,.56,.27)*(.34+.4*roofHash(floor(p/vec2(5.5,4.2))+seed*9.))*step(.1,albedo.b);
    vec3 sky=mix(horizonColor(ray),daylight?vec3(.36,.53,.75)*skyLight:vec3(.05,.075,.14),clamp(ray.y,0.,1.));
    vec3 pane=mix(room,sky,daylight?.35+.65*fresnel:fresnel*.7);
    if(daylight)pane+=vec3(1.,.86,.62)*sunLight*exposure*pow(max(0.,dot(ray,sunVector)),260.)*2.;
