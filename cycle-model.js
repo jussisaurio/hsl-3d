@@ -58,7 +58,7 @@ export function bicycle(near = true) {
   limb(f.frame, 0.02 * r, 0.02 * r, foot, head);
   limb(f.frame, 0.014 * r, 0.014 * r, head, [0, hub, axle], b.fixed, 1);
   limb(f.steel, 0.012 * r, 0.012 * r, head, [0, 1.03, 0.27], b.fixed, 1);
-  limb(f.steel, 0.014 * r, 0.014 * r, [-0.24, 1.045, 0.22], [0.24, 1.045, 0.22], b.fixed, 1);
+  limb(f.steel, 0.014 * r, 0.014 * r, [-0.2, 1.045, 0.22], [0.2, 1.045, 0.22], b.fixed, 1);
   limb(f.frame, 0.01 * r, 0.01 * r, [0, hub, -axle], foot);
   box(f.headlamp, [0, 0.9, 0.385], [0.06, 0.06, 0.05], b.fixed, 1);
   box(f.tail, [0, 0.69, -axle - 0.2], [0.07, 0.045, 0.03]);
@@ -69,7 +69,7 @@ export function bicycle(near = true) {
     limb(f.frame, 0.01, 0.01, [0, hub, -axle], [0, 0.7, -0.165]);
     limb(f.steel, 0.012, 0.012, seat, [0, 0.95, -0.225]);
     for (const x of [-1, 1]) {
-      limb(f.rubber, 0.016, 0.016, [x * 0.24, 1.045, 0.22], [x * 0.28, 1.04, 0.1], b.fixed, 1);
+      limb(f.rubber, 0.016, 0.016, [x * 0.19, 1.045, 0.222], [x * 0.31, 1.04, 0.17], b.fixed, 1);
       limb(f.steel, 0.007, 0.007, [x * 0.07, hub, -axle], [x * 0.06, 0.73, -axle - 0.02]);
       // Cranks point up and down in the rest pose and turn with the pedals.
       limb(f.steel, 0.011, 0.011, [x * 0.055, crank[0], crank[1]], [x * 0.055, crank[0] + x * cycling.crank, crank[1]], b.crank);

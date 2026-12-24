@@ -6,6 +6,6 @@ export const bike = Object.freeze({
 });
 // Height and place of the hip, how far the back leans, and the grip of a hand.
 export const seats = Object.freeze({
-  bicycle: { hip: [1.02, -0.2], lean: 0.36, grip: [0.262, 1.062, 0.15] },
-  scooter: { hip: [undefined, -0.1], lean: 0.08, grip: [0.205, 1.115, 0.255], deck: 0.182, feet: [-0.16, 0.1] },
+  bicycle: { hip: [1.02, -0.2], lean: 0.36, grip: [0.256, 1.042, 0.193] },
+  scooter: { hip: [undefined, -0.1], lean: 0.08, grip: [0.205, 1.1, 0.257], deck: 0.182, feet: [-0.16, 0.1] },
 });

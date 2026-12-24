@@ -35,7 +35,7 @@ const headPaint = `
        p.x*=1.+(1.-smoothstep(1.52,1.57,y))*(.05-.2*woman);
        shade=.76+.24*smoothstep(1.51,1.585,y);
        // The skull stays inside every haircut above a soft hairline.
-       float line=mix(1.6,bald?1.68:1.728,smoothstep(-.05,.1,position.z));
+       float line=mix(1.6,bald?1.68:1.72,smoothstep(.01,.07,position.z));
        float top=smoothstep(line,line+.022,y)*(bald?1.-smoothstep(1.69,1.71,y):1.);
        p.xz*=1.-(bald?0.:.14*smoothstep(1.742,1.77,y));
        p.y-=bald?0.:.012*smoothstep(1.74,1.77,y);
@@ -152,6 +152,24 @@ const headPaint = `
          p.z-=.01;
        }
      }
+     // One mesh, many skulls: broad or narrow, long or short, a high crown, a
+     // heavy jaw, full cheeks, a larger nose. Whatever sits on a head follows.
+     vec4 form=fract(gait.z*vec4(83.1,29.7,61.3,17.9)+gait.w*vec4(5.3,37.1,11.7,71.9))-.5;
+     float fore=smoothstep(.03,.09,p.z),below=1.665-p.y,neck=smoothstep(1.515,1.57,p.y);
+     float full=stout,old=smoothstep(.5,.9,age),x=abs(p.x);
+     p.x*=1.+neck*(.17*form.x+.035*full);
+     p.z+=neck*(p.z<0.?.13:.05)*form.y*p.z;
+     // The jaw and the chin, then the cheeks above them.
+     float low=smoothstep(.02,.085,below)*neck;
+     p.x*=1.+low*((woman>.5?.08:.18)*form.z+.09*full-(kid?.09:0.));
+     p.x*=1.+(.06*full+(kid?.05:0.)-.05*old)*exp(-pow((below-.035)*30.,2.));
+     p.y-=neck*max(0.,below)*(.17*form.w+(woman>.5?-.045:.015)+(kid?-.14:0.)+.03*old);
+     p.z+=low*fore*(.009*form.y+(woman>.5?-.002:.002));
+     p.y+=max(0.,p.y-1.7)*(.22*form.y*form.x*4.+.12*form.z+(kid?.1:0.));
+     // The nose stands out of the middle of the face.
+     float ridge=exp(-pow(x*62.,2.)-pow((below-.027)*42.,2.))*smoothstep(.1,.118,p.z);
+     p.z+=ridge*(.014*(form.z-form.x)+(woman>.5?-.0025:.002)+.004*old-(kid?.008:0.));
+     p.y-=ridge*.004*old;
    }
 `;
 
@@ -435,7 +453,7 @@ export const walkerVertex = `
    float kind=joint.x;
    bool face=${joints(Object.values(parts))};
    // Hoods, straps and handles keep other things in that slot.
-   float side=face||kind==20.||kind==26.||kind==28.?0.:joint.y;
+   float side=face||kind==20.||kind==26.||kind==28.?0.:kind==9.?sign(joint.y):joint.y;
    cloth=position;
    // Above one the walk becomes a run.
    float pace=min(1.,gait.y),run=max(0.,gait.y-1.);
@@ -488,15 +506,29 @@ export const walkerVertex = `
    vec3 wool=dice.w<.36?mix(jacket*.7,vec3(.17,.18,.21),.4):dice.w<.5?vec3(.13,.135,.15):dice.w<.61?vec3(.34,.1,.085):
      dice.w<.72?vec3(.5,.47,.42):dice.w<.82?vec3(.12,.16,.25):dice.w<.91?vec3(.44,.31,.13):vec3(.17,.25,.2);
    if(helmet)wool=dice.w<.34?vec3(.7,.71,.7):dice.w<.66?vec3(.055,.06,.068):dice.w<.8?vec3(.13,.2,.3):dice.w<.9?vec3(.42,.08,.07):vec3(.35,.5,.42);
-   float heft=dice.w;
+   // From slight to stout. Few are at the far end and no child is.
+   float heft=dice.w*(kid?.35:1.),stout=heft*heft;
    // Widths at the shoulder, waist and hip, then the belly.
-   vec4 build=vec4(mix(1.03,.9,woman)+.05*heft,mix(.95,.86,woman)+.17*heft*(.4+.6*age)+(top<.5?.04:0.),
-     mix(.92,.97,woman)+.11*heft,(.012+.05*heft)*age);
+   vec4 build=vec4(mix(1.02,.89,woman)+.09*heft,mix(.93,.84,woman)+.05*heft+.25*stout*(.6+.5*age)+(top<.5?.04:0.),
+     mix(.91,.95,woman)+.03*heft+.15*stout,(.012+.05*heft)*age+.034*stout);
    float attention=seated?grip.z:0.;
    bool checking=prop==4.?abs(gaze)<.2:dice.z<(seated?.59:.17)&&!load&&prop!=5.&&prop<6.5&&run<.1&&!kid;
    bool device=kind==40.||kind==41.,arm=kind==7.||kind==9.||device;
+   // How far the fingers close, below zero around a phone. Then how the wrist
+   // turns: the palm down on a bar, up under a phone.
+   float digits=.0,twist=0.;
+   if(arm){
+     if(riding||prop==2.||(prop==1.&&side>0.)){digits=1.;twist=1.;}
+     else if(prop==3.&&side>0.)digits=1.;
+     else if(grip.x*side>0.&&!seated)digits=grip.z>1.?1.:.45;
+     else if(checking&&side>0.){digits=-1.;twist=-1.;}
+     else if(seated){digits=.12;twist=1.;}
+     else digits=.35*run;
+   }
    float idle=riding?0.:1.-pace;
    float stride=cos(gait.x-.22)*side*pace;
+   // Which leg carries them, from -.5 to .5. The CPU bends the other one.
+   float settle=smoothstep(-.35,.35,sin(shoes.w*.24+gait.z*61.))-.5;
    float free=1.-abs(grip.x)*step(.1,grip.x*side);
    float stoop=riding?0.:(.015+.19*age*age)*(1.-abs(seated?0.:grip.x));
    float lean=riding?(kick?${seats.scooter.lean.toFixed(3)}:${seats.bicycle.lean.toFixed(3)}):(.012+.03*dice2.w)*(pace+.3)+(seated?.05+.095*grip.w:0.)+.15*run;
@@ -548,13 +580,32 @@ export const walkerVertex = `
    if(kind==9.){
      bool glove=cold>.72&&dice2.z>.2;
      pigment=glove?mix(vec3(.09,.085,.09),jacket*.6,step(.75,dice2.z)):limb;
+     // Knuckle by knuckle around what the hand holds, or half open at rest.
+     float digit=floor(10.*abs(joint.y)-9.5);
+     if(digit>.5){
+       vec2 v=vec2((p.x-side*.19)*-side,p.y);
+       if(digit<4.5){
+         vec3 fold=digits<0.?vec3(.05,.1,.08):mix(vec3(.16+.05*digit,.3,.2),vec3(1.3,1.45,.75),digits);
+         for(int i=2;i>=0;i--){
+           vec2 hinge=vec2(.004+.001*float(i),i==0?.805:i==1?.776:.754);
+           if(v.y>=hinge.y)continue;
+           float s=sin(fold[i]),c=cos(fold[i]);
+           v-=hinge;v=hinge+vec2(c*v.x-s*v.y,c*v.y+s*v.x);
+           n.xy=vec2(c*n.x*-side-s*n.y,c*n.y+s*n.x*-side);n.x*=-side;
+         }
+       }else{
+         // The thumb closes over the fingers, or lies along the edge of a phone.
+         float t=smoothstep(.875,.79,p.y);
+         v.x+=t*(digits<0.?.018:.014+.026*max(0.,digits));
+         p.z-=t*(digits<0.?.0:.012+.03*max(0.,digits));
+       }
+       p.x=side*(.19-v.x);p.y=v.y;
+     }
      p.xz=vec2(side*.19,0.)+(p.xz-vec2(side*.19,0.))*(glove?1.1:.93);
      if(!glove)garment.x=19.5;
    }
    if(device){
      if(!checking)${hide}
-     // Seat the case in the palm as the forearm drops.
-     p.yz-=vec2(.031,.011);
      pigment=kind==40.?vec3(.047,.06,.076):vec3(.54,.72,.84);
    }
    ${loadPaint}
@@ -599,8 +650,8 @@ export const walkerVertex = `
      if(kind==4.){
        // The waist stays inside even a thin shirt.
        slim+=.2*smoothstep(.8,.88,y);
-       p.x=side*(.088-.014*smoothstep(.8,.88,y))+(p.x-side*.088)*(.93+.13*heft-slim);
-       p.z*=.94+.11*heft-slim;
+       p.x=side*(.088-.014*smoothstep(.8,.88,y))+(p.x-side*.088)*(.9+.05*heft+.16*stout-slim);
+       p.z*=.91+.05*heft+.16*stout-slim;
        p.x*=mix(1.,build.z,smoothstep(.5,.85,y));
        shade=mix(.42,1.,smoothstep(-.02,.2,hem-y))*(1.-.4*max(0.,-n.x*side)*smoothstep(.3,.75,y));
      }else{
@@ -619,7 +670,7 @@ export const walkerVertex = `
      p.y+=position.x*.05*sin(gait.x)*pace*hipLine;
    }else{
      if(arm){
-       float thick=(kind==7.?padding*(style<.27&&top<.5?1.08:top>.5?.95:.98):1.)*(.93+.12*heft)*(1.-.08*woman);
+       float thick=(kind==7.?padding*(style<.27&&top<.5?1.08:top>.5?.95:.98):1.)*(.9+.06*heft+.15*stout)*(1.-.08*woman);
        float sx=side*(top>.5?.176:.183)*build.x,y=position.y;
        bool tee=top>1.5&&kind==7.;
        if(tee){
@@ -628,7 +679,7 @@ export const walkerVertex = `
          y+=y>1.25&&y<1.3?-.026:y>1.19&&y<1.22?.034:0.;
          // Biceps, a narrow elbow, the belly of the forearm and the wrist.
          float limbs=.70+.10*smoothstep(1.17,1.235,y)+.115*exp(-pow((y-1.1)*17.,2.))-.09*smoothstep(1.06,.95,y)-.24*smoothstep(.95,.91,y);
-         thick=mix(thick*1.02,(.9+.16*heft)*(1.-.09*woman)*limbs,skinRow);
+         thick=mix(thick*1.02,(.87+.07*heft+.2*stout)*(1.-.09*woman)*limbs,skinRow);
          p.y=y;
          // The point of the elbow.
          p.z-=skinRow*.007*exp(-pow((y-1.16)*30.,2.))*step(p.z,0.);
@@ -642,7 +693,7 @@ export const walkerVertex = `
        float swing=.27+.17*dice2.y+.16*run;
        float back=.05*idle+.5*stride+.5;
        float raise=swing*(stride-.12)+.03*idle-stoop-lean;
-       p.x+=side*clamp((1.42-y)*2.,0.,1.)*(.022+.035*(padding-.9)+.05*max(0.,build.z-.92));
+       p.x+=side*clamp((1.42-y)*2.,0.,1.)*(.022+.035*(padding-.9)+.05*max(0.,build.z-.92)+.09*max(0.,build.y-1.));
        p.x-=side*.018*fore*clamp((1.16-y)*3.,0.,1.);
        bend(p,n,1.16,(-.2-.42*(1.-back)*pace-.06*idle-.95*run)*fore);
        bend(p,n,1.42,raise);
@@ -654,7 +705,8 @@ export const walkerVertex = `
          vec3 bar=kick?${vec(seats.scooter.grip)}:${vec(seats.bicycle.grip)};
          vec2 q=vec2(bar.x*side,bar.z-${bike.steering.toFixed(3)});
          float s=sin(grip.z),c=cos(grip.z);
-         bar=vec3(c*q.x+s*q.y,bar.y+.012,c*q.y-s*q.x+${bike.steering.toFixed(3)}-seatBack)/axisScale.z;
+         // The hand sinks onto the bar from above and behind.
+         bar=vec3(c*q.x+s*q.y,bar.y+.034,c*q.y-s*q.x+${bike.steering.toFixed(3)}-seatBack-.04)/axisScale.z;
          bar.y+=.018-shoes.z-${hipHeight};
          s=sin(lean);c=cos(lean);
          hold=vec4(1.,bar.x,${hipHeight}+c*bar.y+s*bar.z,c*bar.z-s*bar.y);
@@ -684,6 +736,13 @@ export const walkerVertex = `
          float along=(span*span+.26*.26-.32*.32)/max(.01,2.*span);
          vec3 elbow=shoulder+along*axis+sqrt(max(.0,.26*.26-along*along))*outDir;
          vec3 upper=normalize(elbow-shoulder),lower=normalize(wrist-elbow);
+         float roll=side*twist*1.571*hold.x*smoothstep(.93,.87,position.y);
+         if(kind!=7.&&roll!=0.){
+           float c=cos(roll),s=sin(roll);
+           src.xz-=vec2(sx,.013);
+           src.xz=vec2(c*src.x-s*src.z,c*src.z+s*src.x);rest.xz=vec2(c*rest.x-s*rest.z,c*rest.z+s*rest.x);
+           src.xz+=vec2(sx,.013);
+         }
          vec3 b=kind==7.?elbow+aimDown(src-vec3(sx,1.16,0.),lower):
            wrist+aimDown(src-vec3(sx,.84,.013),lower);
          p=mix(p,mix(shoulder+aimDown(src-shoulder,upper),b,fore),hold.x);
@@ -717,7 +776,7 @@ export const walkerVertex = `
      if(!face)bend(p,n,1.2,stoop*(arm?1.:smoothstep(1.06,1.4,position.y)));
      else p.z+=sin(stoop)*.33;
      // Standing weight rests on one leg, then the other.
-     float weight=idle*(.06*smoothstep(-.35,.35,sin(shoes.w*.24+gait.z*61.))-.03+.005*breath);
+     float weight=idle*(.05*settle+.005*breath);
      p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
      p.x+=weight*smoothstep(.86,1.54,p.y)*free*(seated?.3:1.);
      // The body leans from the hip. What hangs below it stays upright.
@@ -727,6 +786,7 @@ export const walkerVertex = `
      bend(spare,headX,0.,forward);
      bend(spare,headY,0.,forward);
    }
+   if(!seated)p.x+=.05*idle*settle*smoothstep(.1,.93,position.y)*(arm?free:1.);
    p.y+=shoes.z;
    p.x+=${weightShift}*sin(gait.x)*pace*smoothstep(.15,.83,position.y);
    // The IK solver plants the bottom of the sole at 18 mm in model
@@ -936,7 +996,7 @@ export const walkerSurface = `
        open=sculpt(n,cloth,headRight,headUp);
        // The hairline: single hairs over skin, denser towards the crown.
        float angle=atan(cloth.x,cloth.z-.022),wide=fwidth(angle);
-       float line=mix(1.606,1.722+garment.y,smoothstep(-.05,.1,cloth.z));
+       float line=mix(1.602,1.622,smoothstep(-.05,-.01,cloth.z))+(.083+garment.y)*smoothstep(.022,.06,cloth.z)+.017*smoothstep(.055,.1,cloth.z);
        float stray=.003*sin(angle*61.+4.*sin(angle*23.))*sin(angle*97.)*(1.-smoothstep(.01,.03,wide))+
          .0025*sin(angle*233.+5.*sin(angle*41.))*(1.-smoothstep(.004,.012,wide));
        float cover=smoothstep(line-.005,line+.011+fwidth(h),h+stray);
@@ -956,10 +1016,13 @@ export const walkerSurface = `
          *(1.-smoothstep(-.02,.016,h+stray*2.-mix(1.606,1.652,smoothstep(50.,86.,turn))))*smoothstep(1.553,1.572,h);
        float stubble=(tuft(vec2(angle*150.,h*420.))+.7*tuft(vec2(angle*310.,h*900.)))*(1.-smoothstep(.003,.012,wide));
        dye=mix(dye,mix(bare*.72,beardDye[int(identity.x)]*.8,.5),jaw*clamp(.6+.75*stubble,0.,1.));
-       brim=smoothstep(line-.024,line-.001,h)*(1.-cover)*step(garment.z,.5)*smoothstep(.0,.05,cloth.z);
+       brim=smoothstep(line-.024,line-.001,h)*step(garment.z,.5)*smoothstep(.0,.05,cloth.z);
        if(cover>0.){
          vec3 root=mane,lie=n;
          strands(root,lie,v,h);
+         // The hair above throws its shade on the roots along the line.
+         float deep=mix(.42,1.,smoothstep(line,line+.05,h));
+         if(garment.z<.5){root*=deep;shine*=deep*deep;}
          dye=mix(dye,root,cover);n=normalize(mix(n,lie,cover));shine*=cover;flesh=cover<.5;
        }else flesh=true;
      }else if(faceReady&&h>1.54&&cloth.z>.029)dye=complexion(cloth,dye,identity);
@@ -995,7 +1058,7 @@ export const walkerSurface = `
    }else if(kind==2.||kind==15.||kind==19.){
      float ends=strands(dye,n,v,h);
      // Locks end at their own length, single hairs beyond them.
-     if(kind==2.)opacity=smoothstep(.1,.27,shading.y+1.3*ends);
+     if(kind==2.)opacity=smoothstep(.08,.36,shading.y+1.5*ends);
      // Against the sky the outline is a fringe of hairs, not a shell.
      if(range<9.)opacity*=mix(smoothstep(.08,.36,abs(dot(normalize(N),v))+1.6*ends),1.,smoothstep(5.,9.,range));
      // The ends thin out over a finger's width, not in separate teeth.
@@ -1018,10 +1081,13 @@ export const walkerSurface = `
        dye*=.88+.3*smoothstep(-.01,.08,cloth.z)*smoothstep(.45,.62,h)*(1.-smoothstep(.72,.88,h))+.2*seam*focus;
      }
    }else if(kind==9.||kind==19.5){
-     // Fingers.
-     float gap=smoothstep(.82,.80,h)*(1.-smoothstep(.0,.0022,abs(abs(cloth.z-.016)-.0095))+
-       1.-smoothstep(.0,.0022,abs(cloth.z-.016)))*step(x,.215);
-     dye*=1.-.4*clamp(gap,0.,1.)*focus;
+     // Shade between the fingers, creases over the joints, redder tips.
+     float low=1.-smoothstep(.775,.812,h);
+     if(kind==19.5){
+       dye*=1.-vec3(.02,.12,.12)*(1.-smoothstep(.735,.76,h));
+       dye*=1.-.16*focus*(exp(-pow((h-.776)*420.,2.))+exp(-pow((h-.753)*420.,2.)));
+     }
+     dye*=1.-.3*low*(1.-abs(n.y))*exp(-pow((abs(fract((cloth.z+.0237)*49.6)-.5)-.5)*7.,2.))*step(x,.215);
      return .03;
    }else if(kind==3.||kind==20.||kind==27.||kind==33.){
      if(kind==3.)dye*=.64+.36*smoothstep(.004,.03,abs(h-1.128));
