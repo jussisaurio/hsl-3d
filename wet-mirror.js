@@ -155,7 +155,7 @@ void main(){
  light+=lampAlong(eyeAt+toWorld*p,toWorld*ray);
  // Alpha says how far off the mirrored thing is, for the blur.
  float share=.25+.75*min(1.,2.*reached);
- gl_FragColor=vec4(min(light,vec3(40.))*share,share);
+ gl_FragColor=vec4(min(light,vec3(12.))*share,share);
 }`;
 
 const small = () => new T.WebGLRenderTarget(4, 4, {
