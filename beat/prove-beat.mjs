@@ -24,6 +24,7 @@ const { translateGround, slideEye, walkLanding } = await import(
   base + "/domain/camera.js"
 );
 const { extrude } = await import(base + "/buildings.js");
+const { tileProps } = await import(base + "/tile-props.js");
 const { walkingProfile } = await import(base + "/domain/street.js");
 const { sampleTile } = await import(base + "/surface.js");
 const testGrid = sampleTile(0, 0, () => 0);
@@ -51,7 +52,7 @@ function mask(c) {
   const key = tileKey(tx, tz);
   if (!footprints.has(key)) {
     const tile = new VectorTile(new PbfReader(read("tiles/" + key + ".pbf")));
-    const props = JSON.parse(read("props/" + key + ".json"));
+    const props = tileProps(key);
     const heights = extrude(
       tile.layers.building,
       key,

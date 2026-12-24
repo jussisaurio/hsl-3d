@@ -6,6 +6,7 @@ import { readFileSync as read, readdirSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { extrude } from "./buildings.js";
+import { tileProps } from "./tile-props.js";
 import { roads } from "./road-strips.js";
 import { footways } from "./footways.js";
 import { plantTrees } from "./tree-register.js";
@@ -106,7 +107,7 @@ function nameId(fi, sv) {
 
 export function furnish(key) {
   const layers = new VectorTile(new PbfReader(read(`public/tiles/${key}.pbf`))).layers;
-  const props = json(`props/${key}.json`);
+  const props = tileProps(key);
   const [col, row] = localTile(key), ox = col * size, oz = row * size;
   const flat = sampleTile(0, 0, () => 0);
   let mask;

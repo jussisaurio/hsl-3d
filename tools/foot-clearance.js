@@ -1,5 +1,6 @@
 import { approaches } from "./foot-probes.js";
 import { decodeStops } from "../street-stop-codec.js";
+import { tileProps } from "../tile-props.js";
 import assert from "node:assert/strict";
 import { fitPavement } from "../walk-corridor.js";
 import { readFileSync as file, existsSync } from "node:fs";
@@ -35,7 +36,7 @@ function load(x, z) {
   const mask = "public/city/" + key + ".mask";
   const l = new VectorTile(new PbfReader(file("public/tiles/" + key + ".pbf")))
     .layers.building;
-  const p = JSON.parse(file("public/props/" + key + ".json"));
+  const p = tileProps(key);
   const { heights: h, openings } = extrude(
     l,
     key,

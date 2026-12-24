@@ -4,6 +4,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { PbfReader } from "pbf";
 import { VectorTile } from "@mapbox/vector-tile";
 import { unpackTile } from "../tile-package.js";
+import { tileProps } from "../tile-props.js";
 import { tileLayers, layerFields } from "../tile-layers.js";
 import { roads } from "../road-strips.js";
 import { stationTile, tileSize } from "../domain/grid.js";
@@ -93,7 +94,7 @@ for (const file of readdirSync("public/tiles").filter((f) =>
     props,
   );
   const { canopies: canopy, crossings: marks, ...rest } = props;
-  assert.deepEqual(rest, JSON.parse(read("props/" + key + ".json")));
+  assert.deepEqual(rest, tileProps(key));
   assert.deepEqual(marks, crossings[key]);
   assert.deepEqual(canopy, canopies[key]);
   if (counts[key])

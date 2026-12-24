@@ -1,19 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync as read, readdirSync } from "node:fs";
+import { readFileSync as read } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { extrude } from "../buildings.js";
+import { readTopic, tileProps } from "../tile-props.js";
 import { roads } from "../road-strips.js";
 import { plantTrees } from "../tree-register.js";
 const canopies = JSON.parse(read("public/canopies.json"));
 let placed = 0,
   candidates = 0,
   tiles = 0;
-for (const file of readdirSync("public/props")) {
-  if (!file.endsWith(".json")) continue;
-  const props = JSON.parse(read("public/props/" + file));
-  if (!props.yards) continue;
-  const key = file.slice(0, -5);
+for (const key of Object.keys(readTopic("yards"))) {
+  const props = tileProps(key);
   const layers = new VectorTile(
     new PbfReader(read("public/tiles/" + key + ".pbf")),
   ).layers;

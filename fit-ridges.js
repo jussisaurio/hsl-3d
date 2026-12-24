@@ -2,7 +2,8 @@ import { buildingFootprints } from "./building-footprints.js";
 // Offline only. Sample the highest municipal surface at 1 m centres.
 // Use the vector footprint itself as the mask, so mismatched outlines,
 // adjacent buildings and gardens aren't assumed to belong to one house.
-import { readFileSync as read, writeFileSync as save } from "node:fs";
+import { readFileSync as read } from "node:fs";
+import { readTopic, saveTopic } from "./tile-props.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { pitch } from "./pitched-roof.js";
@@ -116,9 +117,10 @@ function fit(p, x0, z0, height) {
 let gables = 0,
   flat = 0,
   added = 0;
+const fitted = {};
 const covered = JSON.parse(read("public/city/index.json"));
 for (const [key, codes] of Object.entries(
-  JSON.parse(read("building-styles.json")),
+  readTopic("finishes"),
 )) {
   if (covered[key]) continue;
   const [x, z] = localTile(key);
@@ -158,9 +160,7 @@ for (const [key, codes] of Object.entries(
     }
     ridges[id] = result;
   }
-  const file = "public/props/" + key + ".json",
-    props = JSON.parse(read(file));
-  props.ridges = Object.keys(ridges).length ? ridges : undefined;
-  save(file, JSON.stringify(props));
+  fitted[key] = Object.keys(ridges).length ? ridges : undefined;
 }
+saveTopic("ridges", fitted);
 console.log({ gables, flat, added });

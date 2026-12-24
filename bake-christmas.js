@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { extrude } from "./buildings.js";
+import { tileProps } from "./tile-props.js";
 import { roads } from "./road-strips.js";
 import { footways } from "./footways.js";
 import { forEachFootway } from "./domain/footway.js";
@@ -40,7 +41,7 @@ function load() {
   for (const key of tiles) {
     const [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
     const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
-    const props = JSON.parse(readFileSync(`public/props/${key}.json`));
+    const props = tileProps(key);
     const mask = readFileSync(`public/city/${key}.mask`);
     const { heights, wall } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges);
     const { occupied, curb } = roads(layers.transportation, props.lamps, key);
