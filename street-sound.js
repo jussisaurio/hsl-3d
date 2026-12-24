@@ -197,7 +197,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
       }
     } else if (kind === "brake") at("release", 0.15, 0.2);
     else if (kind === "bell") at("bell", 0, 0.11);
-    else if (kind === "horn") at("horn", 0, 0.07, 0.94 + 0.14 * random());
+    else if (kind === "horn") at("horn", 0, 0.1, 0.94 + 0.14 * random());
   }
 
   // What stands around the listener decides how the street answers.

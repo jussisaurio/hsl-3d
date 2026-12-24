@@ -17,7 +17,7 @@ function wav(pcm) {
   head.write("data", 36); head.writeUInt32LE(pcm.byteLength, 40);
   return Buffer.concat([head, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)]);
 }
-export const db = (x) => 20 * Math.log10(Math.max(1e-6, x));
+const db = (x) => 20 * Math.log10(Math.max(1e-6, x));
 function measure(pcm) {
   const n = pcm.length / 2, block = rate / 10, ears = [0, 0], levels = [];
   let peak = 0;
@@ -51,19 +51,31 @@ try {
   const names = await page.evaluate(async () => Object.keys((await import("/tools/sound-scenes.js")).scenes));
   if (out) mkdirSync(out, { recursive: true });
   for (const name of wanted.length ? wanted : names) {
-    const { text, info } = await page.evaluate(async (name) => {
+    const { text, info, heard } = await page.evaluate(async (name) => {
       const { render } = await import("/tools/sound-scenes.js");
-      const { pcm, info } = await render(name);
+      const { pcm, info, heard } = await render(name);
       const bytes = new Uint8Array(pcm.buffer);
       let text = "";
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
-      return { text: btoa(text), info };
+      return { text: btoa(text), info, heard };
     }, name);
     const raw = Buffer.from(text, "base64");
     const pcm = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
     const { levels, ...result } = measure(pcm);
     console.log(name.padEnd(10), JSON.stringify({ ...result, ...info }));
     if (out) writeFileSync(`${out}/${name}.wav`, wav(pcm));
+    for (const [event, from, to, side, rest = from - 0.35] of heard ?? []) {
+      const ear = (e, a, b) => {
+        let sum = 0;
+        for (let i = Math.round(a * rate); i < b * rate; i++) sum += (pcm[2 * i + e] / 32768) ** 2;
+        return sum / ((b - a) * rate);
+      };
+      // Take away the bed heard without the event.
+      const [left, right] = [0, 1].map((e) => Math.max(0, ear(e, from, to) - ear(e, rest, rest + 0.25)));
+      console.log("  " + event.padEnd(13), "left", db(Math.sqrt(left)).toFixed(1), "right", db(Math.sqrt(right)).toFixed(1));
+      if (side) assert.ok(side > 0 ? right > 2 * left && right > 1e-5 : left > 2 * right && left > 1e-5, event + " is on the wrong side");
+      else assert.ok(left + right < 1.5e-5, event + " should stay silent");
+    }
     // Calm for ten minutes: nothing clips, shouts or falls silent.
     assert.equal(info.over, 0, name + " clips");
     assert.ok(result.peak < -3, name + " peaks at " + result.peak);

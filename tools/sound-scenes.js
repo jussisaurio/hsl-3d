@@ -114,6 +114,19 @@ export const scenes = {
     const cars = stream(436, 14, 420, 141, 9, 1);
     return (t) => ({ at: eye(141, 404, { up: 1.7 * 1.165 ** t }), vehicles: [], cars: cars(t) });
   } },
+  // One event at a time in an empty street, to check which ear it reaches:
+  // name, window, side and where to hear the street without it.
+  sides: { seconds: 13, day: true,
+    heard: [["horn", 1.2, 1.34, 1, 1.7], ["question", 3.1, 4, -1], ["reply", 4.6, 5.6, 1], ["door", 8.1, 8.9, -1], ["stale report", 11.1, 11.9, 0]], make() {
+      const car = { x: 148, z: 405, speed: 8, alpha: 1, dx: 1, dz: 0, engine: 0, braking: false };
+      const tram = { id: "tram", mode: "tram", line: "7", to: "Pasila", x: 134, z: 405, angle: 0, speed: 0 };
+      const people = [{ px: 140, pz: 405 }, { px: 143, pz: 405 }];
+      return (t) => {
+        if (t >= 1) car.speed = 0, car.braking = true;
+        Object.assign(tram, { time: t < 8 ? 1 : t < 11 ? 2 : 10, doors: t < 8 || t >= 11 ? 0 : 1 });
+        return { at: eye(141, 405), cars: t < 2.5 ? [car] : [], pedestrians: t >= 3 && t < 6 ? people : [], vehicles: t >= 6 ? [tram] : [] };
+      };
+    } },
   corner: { seconds: 300, day: true, make() {
     const cars = stream(436, 9, 700, 141, 9, 1), back = stream(422, 8, 620, 141, 8, -1);
     const trams = [0, 1, 2, 3, 4, 5].map((i) => mover("tram", "t" + i, { x: -260, z: 412, heading: 90, knots: [[0, 0], [1, 9], [44, 9], [50, 0], [64, 0], [74, 10]], doors: [[i * 52 + 51, i * 52 + 61]], born: i * 52 }));
@@ -175,5 +188,5 @@ export async function render(name) {
       pcm[2 * i + ear] = Math.max(-1, Math.min(1, data[i])) * 32767;
     }
   }
-  return { pcm, info: { nodes, players, over, wall: Math.round(wall), update: +(work / calls).toFixed(3) } };
+  return { pcm, heard: scene.heard, info: { nodes, players, over, wall: Math.round(wall), update: +(work / calls).toFixed(3) } };
 }

@@ -301,7 +301,7 @@ test("required linking restores the render target before waiting and propagates 
 });
 
 import { fleetBodies } from "../domain/fleet.js";
-import { soundField } from "../simulation/sound-field.js";
+import { streetAudio } from "../simulation/street-audio.js";
 import { createWalkSweep } from "../walk-clearance.js";
 import { transitModes } from "../presentation/transit-modes.js";
 
@@ -324,9 +324,10 @@ test("fleet surfaces agree with world bodies, Walk collisions and street sound",
       surface === "road" || surface === "rail",
       mode,
     );
-    const mix = soundField(eye, [v], [], 1, () => 0);
-    assert.equal(mix.rail[0] > 0, surface === "rail", mode);
-    assert.equal(mix.motor[0] > 0, surface === "road", mode);
+    const heard = streetAudio().sample(0, { x: eye.x, z: eye.z, height: 1.7 }, [v]);
+    assert.equal(heard.rails.length, Number(surface === "rail"), mode);
+    assert.equal(heard.engines.length, Number(surface === "road"), mode);
+    assert.equal(heard.boats.length, Number(surface === "water"), mode);
   }
 });
 
