@@ -53,6 +53,13 @@ void main(){
  gl_FragColor=vec4(0.,1.,crown.x-at.x*crown.w,crown.z*core)*vec4(0.,vec3(max(0.,tau)));
 }`,
 });
+// One tree like all others, to have the program built before a tile needs it.
+export function crownSample() {
+  const mesh = new T.InstancedMesh(card, material, 1);
+  mesh.setColorAt(0, new T.Color());
+  mesh.frustumCulled = false;
+  return mesh;
+}
 export function crownShade(far) {
   const mesh = new T.InstancedMesh(card, material, 0);
   mesh.count = far.count;

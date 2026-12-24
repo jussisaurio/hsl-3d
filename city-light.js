@@ -4,7 +4,7 @@ import { heightAt, terrainReady } from "./terrain.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
-import { crownLayer, crownRay } from "./crown-shade.js";
+import { crownLayer, crownRay, crownSample } from "./crown-shade.js";
 import { fieldColumns, fieldLevels, fieldRise, fieldSizes, lightField } from "./light-field.js";
 
 // Three steps, spread over frames: draw the city from above, sweep the
@@ -126,6 +126,7 @@ const camera = new T.Camera();
 const roofline = pass(`
 varying vec2 st;uniform sampler2D shade;
 void main(){gl_FragColor=vec4(textureLod(shade,st,0.).r,0.,0.,0.);}`, { shade: u.shade });
+const oneCrown = crownSample();
 
 let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 export function invalidateCity() {
@@ -149,6 +150,7 @@ function create(renderer) {
   });
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
+    .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
     .then(() => { linked = true; });
 }
 
@@ -157,7 +159,8 @@ export function cityPrograms(renderer) {
   if (!made) create(renderer);
   return {
     linked: linking, camera, casters: { material: heights, camera: above, target: made.city },
-    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses], [gather, made.glow[0]]],
+    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses], [gather, made.glow[0]],
+      [roofline, made.shown], [oneCrown, made.shown]],
   };
 }
 // Solve the field for a light that is about to show, while it is still night.
