@@ -1,5 +1,5 @@
 # Suburb streets that hold up close, and a rail yard with ballast
-status: review
+status: done
 priority: high
 area: streets
 branch: r7/suburbs2
