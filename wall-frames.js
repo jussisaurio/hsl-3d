@@ -187,8 +187,8 @@ function pickPaint(set, look, level, seed) {
   let best = Infinity, color;
   for (const [i, paint] of set.entries()) {
     const l = paint[0] * 0.26 + paint[1] * 0.65 + paint[2] * 0.09;
-    let d = 0.22 * trust * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.12 * hash(seed * 91, i);
-    for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.04, 0, -0.08][k]) * 0.3 * trust;
+    let d = 0.22 * trust * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.17 * hash(seed * 91, i);
+    for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.07, 0, -0.14][k]) * 0.3 * trust;
     if (d < best) { best = d; color = paint; }
   }
   return color;

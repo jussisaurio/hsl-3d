@@ -655,7 +655,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
      if(!polished)glass=mix(vec3(.19,.19,.18),glass,panes);
-     glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.62:o.kind==2?.24:.34)+.6*fresnel));
+     glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
    }else if(panes<1.){
      // One light stands for a group of rooms at least a pixel wide. A few
      // bright ones carry a front across the city, where a mean would be mud.
@@ -940,7 +940,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        }
        float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
        vec3 sky=paneSky(world,n,toEye,o.id);
-       float mirrored=daylight?(polished?.62:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
+       float mirrored=daylight?(polished?.5:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
        glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
      }else glass=joinery;
