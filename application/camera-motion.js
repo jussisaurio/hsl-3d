@@ -230,7 +230,10 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
       const a = yaw + (i * Math.PI) / 18, s = Math.sin(a), c = Math.cos(a);
       let open = 4;
       while (open < 90 && !(roof(x - s * open, z - c * open) > ground(x, z) + 2.5)) open += 3;
-      const worth = open - 2.2 * Math.abs(i);
+      let worth = open - 2.2 * Math.abs(i);
+      // The eye comes down from behind, so there must be no house there.
+      for (let d = 3; d < 24; d += 3)
+        if (roof(x + s * d, z + c * d) > ground(x, z) + 1.2 * d) worth -= 12;
       if (worth > best) (best = worth), (angle = a);
     }
     // Look at the pavement a few steps ahead, from high over the street.
@@ -275,6 +278,10 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
   const ride = createRideMotion(roof);
   return {
     ...ride,
+    // In a flight the end of the zoom is not known from the map.
+    clearance(request, distance, target, dt) {
+      return ride.clearance(request, distance, flight ? (flight.to.distance > distance ? Infinity : 0) : target, dt);
+    },
     get hopped() {
       return ride.hopped;
     },

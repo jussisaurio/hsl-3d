@@ -28,19 +28,28 @@ export function createRideMotion(roof) {
     }
     return (s.value = target);
   }
-  // Zooming in over roofs: begin to rise for a higher one now.
-  let nearing;
+  // A zoom past roofs: begin to rise now for the ones the eye meets within the
+  // next moment, the more the closer they are in time.
+  const warning = 0.5;
+  let nearing, range, zooming = 0;
   function foresee(clearance, offset, y, distance) {
+    if (Math.abs(zooming) < 0.05) return 0;
     let lift = 0;
-    if (nearing < distance * 0.995 && clearance(offset) > 5)
-      for (let k = 0.95; k > Math.max(nearing / distance, 0.65); k -= 0.05)
-        lift = Math.max(lift, clearance(offset * k) - y * k);
+    for (let i = 1; i <= 10; i++) {
+      const k = Math.exp((zooming * warning * i) / 10);
+      if (zooming < 0 ? k < nearing / distance : k > nearing / distance) break;
+      const due = Math.min(1, 2 * (1 - i / 11));
+      lift = Math.max(lift, (clearance(offset * k) - y * k) * due);
+    }
     return lift;
   }
   const limits = { ahead, settle, foresee, boom: 0 };
   return {
     // Behind a vehicle the arm may shorten at a wall, still clear of the body.
-    clearance(ride, distance, target) {
+    clearance(ride, distance, target, dt) {
+      const rate = dt > 0 && range ? clamp(Math.log(distance / range) / dt, 4) : 0;
+      zooming += (rate - zooming) * (1 - Math.exp(-dt / 0.05));
+      range = distance;
       limits.boom = ride?.bearing ? distance * (ride.bearing === "front" ? 0.86 : 0.55) : 0;
       nearing = target;
       return limits;

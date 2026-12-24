@@ -258,7 +258,7 @@ test("a vehicle camera swings past a wall instead of snapping, and never stands 
   for (let i = 0; i < 560; i++) {
     const x = i * 0.15;
     const roof = (a, b) => (x > 12 && x < 34 && b > 30 && b < 46 ? 28 : -Infinity);
-    const limits = ride.clearance({}, 90, 90);
+    const limits = ride.clearance({}, 90, 90, 1 / 60);
     limits.ahead = undefined;
     state = clearView(x, 0, 0, 0.45, 90, true, roof, state, 1 / 60, () => 0, false, limits);
     const y = state.range * Math.sin(state.angle);
@@ -284,4 +284,25 @@ test("a chase camera leads into a steady curve and keeps up with it", () => {
     yaw += step;
   }
   assert(yaw > heading && yaw < heading + 0.15);
+});
+
+test("a flight or a zoom past a house rises over it without a step", () => {
+  // Out of a street with houses of 28 metres behind the eye, and back in.
+  const roof = (x, z) => (z > 9 && z < 40 ? 28 : 0);
+  for (const [from, to] of [[6, 300], [300, 12]]) {
+    const ride = createRideMotion(roof);
+    let state = {}, height, rise, worst = 0;
+    for (let i = 0; i < 160; i++) {
+      const u = Math.min(1, i / 120), s = u * u * (3 - 2 * u);
+      const distance = from * (to / from) ** s;
+      state = clearView(0, 0, 0, 0.45, distance, false, roof, state, 1 / 60, () => 0, true,
+        ride.clearance(undefined, distance, to, 1 / 60));
+      const y = state.range * Math.sin(state.angle), out = state.range * Math.cos(state.angle);
+      assert(y >= roof(0, out) + 0.59, "inside the roof");
+      if (rise !== undefined) worst = Math.max(worst, Math.abs(y - height - rise));
+      if (height !== undefined) rise = y - height;
+      height = y;
+    }
+    assert(worst < 3, `${from} to ${to}: step of ${worst}`);
+  }
 });

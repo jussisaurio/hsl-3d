@@ -141,8 +141,8 @@ export function clearView(
       if (lower <= most) (offset = reach), (floor = lower);
     }
   }
-  // Going in over roofs meets the next, higher one fast.
-  const rise = shorten && foresee ? foresee(clearance, offset, y, distance) : 0;
+  // A zoom over roofs meets the next, higher one fast.
+  const rise = !following && foresee ? foresee(clearance, offset, y, distance) : 0;
   const lift = ease("lift", Math.max(rise, floor - y));
   offset = Math.max(1, desired - ease("retraction", desired - offset));
   // The swing stays within the margin above a roof. Never enter the roof.

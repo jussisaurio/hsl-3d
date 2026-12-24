@@ -138,7 +138,7 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
             elapsed,
             (a, b) => (follow ? terrain : ground)(a, b) - surface,
             free,
-            motion?.clearance(ride, distance, targetDistance),
+            motion?.clearance(ride, distance, targetDistance, elapsed),
           );
       const { range, angle } = previous;
       const reach = range * Math.cos(angle);
