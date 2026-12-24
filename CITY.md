@@ -23,6 +23,10 @@ Each manifest entry lists its number of parts and an approximate feature count. 
 
 After regenerating the 2048 × 2048 sheets, run `npm run bake:atlases` to refresh the 1024 × 1024 WebPs in `public/city/base`. Desktop clients fetch an original sheet only for a close view. Compact clients decode the smaller sheet at 512 or 1024 pixels. The Vite city-pack plugin compresses the base mesh and mask files during the build and when serving development requests. The municipal worker accepts both packed and original bytes. Static hosts can serve the build unchanged.
 
+## Cut corners
+
+Where a house has a cut corner, the model often lets the eaves run straight on and closes the gap with a leaning piece that comes to a point at the foot. 738 such pieces passed for roofs and hung down the fronts as slate blades. `closeCorners` in `wall-frames.js` makes wall of every steep piece that ends in a point between two walls. `tests/roof-blades.test.js` checks all surveyed sheets, and that no roof of a mapped house leaves its outline.
+
 ## Measured heights on vector buildings
 
 The vector tiles say 5 m for 59% of the footprints outside the 22 textured tiles, and storeys times 3.66 m for most others. The same run samples the roofs of the city model once per square metre inside each footprint, leaves out what a mapped part covers, and stores the height above the floor on which the page stands the building. A gable is as high as its ridge, a flat or unclear roof as the middle of its samples. At least half of the footprint has to be covered. That gives 76% of the footprints outside the textured tiles a height. Half of the measured 5 m boxes are really between 2.7 and 6.6 m high.
