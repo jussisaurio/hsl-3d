@@ -96,7 +96,7 @@ export function skyLayer(scene, noise) {
   });
   const sky = new T.Mesh(new T.PlaneGeometry(2, 2), material);
   sky.name = "Weather sky";
-  sky.renderOrder = 100.5;
+  sky.renderOrder = -11;
   sky.frustumCulled = false;
   sky.visible = false;
   scene.add(sky);

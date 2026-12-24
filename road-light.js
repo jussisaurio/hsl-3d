@@ -145,7 +145,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    }
    float shade=0.;
    if(daylight){
-     vec2 shadowReach=frame*vec2(-.72,-.54)*max(.01,3.27+h);
+     vec2 shadowReach=frame*sunThrow()*max(.01,3.27+h);
      vec2 axis=normalize(vec2(-shadowReach.y,shadowReach.x));
      vec2 centre=q-shadowReach*.5;
      vec2 bounds=vec2(width,halfBody);

@@ -879,8 +879,9 @@ async function stageTile(entry, data, renderer, camera) {
   }
 }
 
-function drop(entry) {
-  invalidateSun();
+function drop(entry, range = 0) {
+  // Tiles leave far outside both light maps.
+  if (range < 1600) invalidateSun();
   evict(entry);
 }
 const backdrop = regionalBackdrop({
@@ -1003,6 +1004,9 @@ export function detail(x, z, quality, dist, camera, renderer) {
   backdrop(x, z, dist);
   const radius = streetRadius(quality);
   const compact = compactDevice();
+  // What is loaded stays through a slow spell; only requests follow quality.
+  const retirement = streetRadius(compact ? 0 : 1) + retirementMargin;
+  let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(
       camera.projectionMatrix,
@@ -1022,8 +1026,9 @@ export function detail(x, z, quality, dist, camera, renderer) {
   const baseReady = !moving && (!compact || tiles.ready());
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
-    if (range > radius + retirementMargin) {
-      drop(s);
+    if (range > retirement) {
+      // A block or two at a time. Freeing twenty takes a visible moment.
+      if (leaving-- > 0) drop(s, range);
       continue;
     }
     s.updateGrove?.(camera);

@@ -224,7 +224,7 @@ const paintShader = new T.ShaderMaterial({
  onDeck=float(distance(m[3].xyz,shipCenter)<.1);
  #endif
  #ifdef EMU
- roofCast=-vec2(dot(m[0].xz,vec2(.72,.54)),dot(m[2].xz,vec2(.72,.54)));
+ roofCast=sunThrow()*mat2(m[0].xz,m[2].xz);
  #endif
  vec3 p=position,nn=normal;
  #if defined(BUS_BODY) || defined(ARTICULATED)
