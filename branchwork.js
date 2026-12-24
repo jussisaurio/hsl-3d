@@ -68,7 +68,7 @@ export function skeleton(habit = 0) {
 }
 export const trunkAt = (y, habit = 0) => store(habit, stem(habit, (y + 1.143) * slender[habit]));
 
-export function crownMesh(fine = true) {
+export function crownMesh(fine = true, g = new T.BufferGeometry()) {
   const shapes = forms.map(() => ({ xyz: [], normal: [] }));
   const uv = [], index = [], mark = fine ? 0 : 64;
   for (const [habit, { xyz, normal }] of shapes.entries()) {
@@ -186,7 +186,6 @@ export function crownMesh(fine = true) {
       }
     }
   }
-  const g = new T.BufferGeometry();
   for (const [i, { xyz, normal }] of shapes.entries()) {
     g.setAttribute(["position", "birch", "spruce", "pine"][i], new T.Float32BufferAttribute(xyz, 3));
     g.setAttribute("form" + i, new T.BufferAttribute(new Int8Array(normal), 4, true));

@@ -6,7 +6,6 @@ import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
-import { crownMesh } from "./branchwork.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -116,10 +115,15 @@ vec3 twigs(vec3 c){
  return dot(c,vec3(.3,.5,.2))*bark;
 }
 `;
-let fineTree, midTree;
+// Branches show within 240 m of a tree. Their module travels beside the first
+// view, and fills in the two meshes that every tile already refers to.
+const fineTree = new T.BufferGeometry(), midTree = new T.BufferGeometry();
+export let crowns;
 const prepareCrown = prepareOnce(() => {
-  fineTree = crownMesh();
-  midTree = crownMesh(false);
+  crowns = import("./branchwork.js").then(({ crownMesh }) => {
+    crownMesh(false, midTree);
+    crownMesh(true, fineTree);
+  }).catch((error) => console.warn("Tree branches unavailable", error));
 });
 const radius =
   compactDevice() ? 53 : 91;
@@ -502,7 +506,9 @@ const farMaterial = new T.ShaderMaterial({
       float edge=mix(clamp(2.6*m.a-.62,0.,1.),m.a*.94,stem.a);
       gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
       #ifdef CUTOUT
-      if(gl_FragColor.a<.4)discard;
+      // One threshold would close a bare crown to a blot. Scatter it by texel.
+      float grit=fract(sin(dot(floor(st.xy*vec2(${atlas.width}.,${atlas.height}.)),vec2(12.99,78.23)))*43758.5);
+      if(gl_FragColor.a<mix(.4,.2+.7*grit,stem.a))discard;
       gl_FragColor.a=1.;
       #endif
     }`,
