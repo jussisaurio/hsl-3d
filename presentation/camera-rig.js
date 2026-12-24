@@ -1,5 +1,6 @@
 import { Euler, Vector3 } from "three";
 import { projectLens } from "../application/camera-lens.js";
+import { mapLens } from "../domain/projection.js";
 import { clearView, landmarkAim, slideEye } from "../domain/camera.js";
 import { isCoach } from "../domain/fleet-assets.js";
 import { walkingProfile } from "../domain/street.js";
@@ -62,6 +63,17 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     previous = aimHeight = undefined;
     freeEye = false;
   }
+  // A film knows where its camera stands and what it looks at.
+  function shoot({ eye: from, aim, fov }, x, z, yaw, distance) {
+    camera.position.copy(from);
+    camera.fov = fov;
+    camera.near = distance < 60 ? 0.25 : mapLens.near;
+    camera.updateProjectionMatrix();
+    camera.lookAt(aim.x, aim.y, aim.z);
+    camera.updateMatrixWorld();
+    eye.copy(camera.position);
+    return Object.assign(frame, { x, z, yaw, range: distance, lift: 0, cab: null, bearing: yaw });
+  }
   function place({
     session,
     targets,
@@ -82,16 +94,19 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     time,
     elapsed,
     motion,
+    film,
   }) {
     const selection = session.follow ? session.selection : null;
-    const changed = selection !== owner || mode !== session.view || lastMount !== mount;
+    const view = film ? "film" : session.view;
+    const changed = selection !== owner || mode !== view || lastMount !== mount;
     if (changed) cut();
     owner = selection;
-    mode = session.view;
+    mode = view;
     lastMount = mount;
     const portrait = width < height;
     projectLens(camera, session, targets, mount, distance, portrait);
     compose(camera, session, mount, regional, width, height);
+    if (film) return shoot(film, x, z, yaw, distance);
 
     const free =
       !session.steering && !session.follow && !travelling && distance < 600;

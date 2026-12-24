@@ -1,0 +1,154 @@
+import { light, sets, stage } from "./film-sets.js";
+import { live } from "./film-shots.js";
+import { locate, measure } from "./film-route.js";
+
+// Chooses the next shot while the present one runs, and says when to cut.
+// Every idea is rated for its light, for how long ago the city was seen like
+// this, and for its contrast with the shot before. The best one is built. If
+// something is in its way, the next best has its turn.
+const slice = 1.2; // milliseconds for each frame
+const later = { long: 5, kerb: 4, track: 4, glide: 5, above: 7, hold: 5, ferry: 6, place: 1, window: 7 };
+
+export function createDirector({ world, still, compact, random }) {
+  const past = [], banned = new Map(), asked = new Set();
+  const context = {};
+  let plan, work, ready, since = 0, askedAt = 0, overdue = 0;
+  const counts = { ideas: 0, built: 0, blocked: 0, missed: 0, late: 0 };
+
+  // Lines come one at a time, so that the film does not cost a burst of requests.
+  function routeOf(v, now) {
+    const key = v.mode + v.line;
+    if (!asked.has(key)) {
+      if (now - askedAt < 350) return;
+      askedAt = now;
+      asked.add(key);
+    }
+    return world.route(v);
+  }
+
+  function rate(idea, last) {
+    let score = idea.weight * (0.8 + 0.45 * random());
+    const turns = past.length;
+    for (let i = turns - 1, ago = 1; i >= 0; i--, ago++) {
+      const old = past[i];
+      if (old.kind === idea.kind && idea.kind !== "place") score *= ago < later[idea.kind] ? (ago === 1 ? 0.02 : 0.3 + 0.7 * ago / later[idea.kind]) : 1;
+      if (old.name === idea.name) score *= ago < 60 ? 0.01 + 0.99 * (ago / 60) ** 3 : 1;
+      const apart = Math.hypot(old.x - idea.x, old.z - idea.z);
+      if (apart < 220 && ago < 12 && old.name !== idea.name) score *= 0.35 + 0.05 * ago;
+      if (idea.subject && old.subject === idea.subject) score *= ago === 1 && past[i - 1]?.subject !== idea.subject ? 1.15 : ago < 14 ? 0.12 : 1;
+      if (ago > 60) break;
+    }
+    if (last) {
+      if (last.kind === "place" && idea.kind === "place") score *= 0.4;
+      if (last.height !== idea.height) score *= 1.3;
+      if (last.lens !== idea.lens) score *= 1.25;
+      if (last.pace !== idea.pace) score *= 1.15;
+      // Far streets have to come over the network first.
+      const far = Math.hypot(last.x - idea.x, last.z - idea.z);
+      if (far > 1800) score *= compact ? 0.35 : 0.7;
+    }
+    return score;
+  }
+
+  function ideas({ feed, now, night, shot, left }) {
+    const list = [], sun = world.sun(), last = past.at(-1);
+    for (const place of sets) {
+      const idea = stage(place);
+      idea.weight *= place.best?.(light(sun, night, place.from.eye, place.from.aim)) ?? 1;
+      list.push(idea);
+    }
+    // A sample of the fleet is enough and keeps this short.
+    const start = Math.floor(random() * feed.vehicles.length), wanted = still ? 0 : 26;
+    for (let i = 0, seen = 0; i < feed.vehicles.length && seen < wanted; i++) {
+      const v = feed.vehicles[(start + i * 7) % feed.vehicles.length];
+      if (!v.line || !live.some((kind) => kind.modes.includes(v.mode)) || feed.time - v.time > 8) continue;
+      const range = Math.hypot(v.x - 250, v.z - 350);
+      if (range > (v.mode === "ferry" ? 5200 : 3400)) continue;
+      seen++;
+      const path = v.mode === "ferry" ? null : routeOf(v, now), where = path && locate(path.line, measure(path.line), v);
+      if (v.mode !== "ferry" && (!where || where.off > 9)) continue;
+      // Buses fill the streets. Trams are the face of this city.
+      const share = { tram: 1.25, bus: 0.62, train: 1, ferry: 1.6 }[v.mode] * (range < 1700 ? 1 : 0.75);
+      for (const kind of live) {
+        if (!kind.modes.includes(v.mode)) continue;
+        list.push({ ...kind, weight: kind.weight * share, subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
+      }
+    }
+    for (const idea of list) idea.score = (banned.get(idea.name + (idea.subject ?? "")) ?? 0) > now ? 0 : rate(idea, last);
+    counts.ideas += list.length;
+    return list.sort((a, b) => b.score - a.score).slice(0, 14);
+  }
+
+  const sees = (idea) => {
+    const [ax, , az] = idea.aim ?? [idea.x, 0, idea.z], dx = ax - idea.x, dz = az - idea.z, n = Math.hypot(dx, dz);
+    return (cx, cz) => n > 60 && ((cx - idea.x) * dx + (cz - idea.z) * dz) / n > 0.7 * Math.hypot(cx - idea.x, cz - idea.z);
+  };
+  const stands = ({ x, z, aim }) => world.standing(x, z) && (!aim || (world.standing(aim[0], aim[2]) && world.standing((x + aim[0]) / 2, (z + aim[2]) / 2)));
+
+  // One idea after another, a little on every frame.
+  function* prepare() {
+    for (const idea of ideas(context)) {
+      if (!(idea.score > 0)) break;
+      plan = idea;
+      since = context.now;
+      while (!stands(idea)) {
+        if (context.now - since > (idea.kind === "place" ? 9000 : 5000)) { counts.late++; break; }
+        yield true;
+      }
+      if (!stands(idea)) continue;
+      const args = { world, random, feed: context.feed, now: context.now, night: context.night };
+      const v = idea.v && context.feed.vehicles.find((one) => one.id === idea.v.id), where = v && idea.path && locate(idea.path.line, measure(idea.path.line), v, idea.at);
+      if (idea.v && (!v || (idea.path && !where))) continue;
+      const made = yield* idea.v ? idea.build(args, v, idea.path, where?.at) : idea.build(args);
+      if (!made || made.wait() > (context.hurry ? 1.5 : Math.max(8, context.left + 6)) || made.lost(context.feed, context.now)) {
+        counts.blocked++;
+        banned.set(idea.name + (idea.subject ?? ""), context.now + (idea.v ? 25000 : 90000));
+        continue;
+      }
+      counts.built++;
+      return Object.assign(made, { height: idea.height, lens: idea.lens, pace: idea.pace });
+    }
+  }
+
+  // The next shot, on the frame it begins.
+  function step(given) {
+    Object.assign(context, given);
+    const { now, feed, shot, age } = context;
+    context.left = shot ? shot.seconds - age : 0;
+    const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age));
+    overdue = over && shot ? overdue + given.dt : 0;
+    context.hurry = !shot || overdue > 1.5;
+    if (ready && (ready.lost(feed, now) || (overdue > 2.5 && ready.wait() > 2.5))) {
+      counts.missed++;
+      banned.set(plan.name + (plan.subject ?? ""), now + 20000);
+      ready = undefined;
+    }
+    if (!ready) {
+      const until = world.clock() + slice;
+      work ??= prepare();
+      do {
+        const { value, done } = work.next();
+        if (done) { ready = value; work = undefined; break; }
+        if (value) break;
+      } while (world.clock() < until);
+    }
+    if (!ready || !ready.ready(feed, now)) return;
+    // A subject on its mark does not wait for the end of a long hold.
+    if (!over && !(ready.subject && age >= shot.min + 2 && ready.wait() < -2)) return;
+    const next = ready;
+    ready = plan = undefined;
+    overdue = 0;
+    past.push({ kind: next.kind, name: next.name, subject: next.subject, x: next.x, z: next.z, height: next.height, lens: next.lens, pace: next.pace });
+    return next;
+  }
+  return {
+    step, counts, past,
+    get plan() { return plan; },
+    get armed() { return ready; },
+    // Where the streets have to be next.
+    get ahead() {
+      const goal = plan;
+      return goal && { x: goal.x, z: goal.z, radius: compact ? 1500 : 2300, sees: sees(goal) };
+    },
+  };
+}

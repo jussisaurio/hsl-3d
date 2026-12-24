@@ -18,13 +18,13 @@ const words = (...args) => String(git(...args)).trim();
 
 // What the handle takes from main.js. tests/stage.test.js says when a name is gone.
 export const borrowed = ["renderer", "scene", "camera", "mapView", "nextQuality", "wake", "transit", "x", "z", "dist", "targetDist", "el", "yaw",
-  "roofAt", "surfaceAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock"];
+  "roofAt", "surfaceAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady"];
 const handle = (field) => `
 import { labSeek } from "./feed.js";
 ${field ? 'import { lightField as labField } from "./light-field.js";' : "const labField = null;"}
 if (window.LAB) Object.assign(window.LAB, {
-  renderer, scene, camera, seek: labSeek, roof: roofAt, ground: typeof surfaceAt === "undefined" ? heightAt : surfaceAt, trees: nearbyObstacles, sky: skyClock,
-  time: () => transit.current.time, vehicles: () => transit.current.vehicles,
+  renderer, scene, camera, seek: labSeek, roof: roofAt, ground: typeof surfaceAt === "undefined" ? heightAt : surfaceAt, trees: nearbyObstacles, crowns: typeof treesNear === "undefined" ? undefined : treesNear, standing: raceStreetReady, sky: skyClock,
+  film: () => mapFocus.film, time: () => transit.current.time, vehicles: () => transit.current.vehicles,
   before() {
     nextQuality = 1;
     wake();

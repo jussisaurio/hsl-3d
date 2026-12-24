@@ -126,6 +126,7 @@ import {
   freeCameraGround,
   entranceFloor,
   nearbyObstacles,
+  treesNear,
   setDaylight,
   setCityTime,
   crossCity,
@@ -473,12 +474,22 @@ function playTour() {
 }
 if (startTour) playTour();
 function toggleTour() {
+  const { film, playing, paused } = mapFocus;
   steer("pan");
-  if (mapFocus.playing) return mapFocus.pause();
+  if (film) return interruptTour();
+  if (playing) return mapFocus.pause();
   resetSelection();
   search.hide();
   notices.close();
-  playTour();
+  if (paused) return playTour();
+  navigation.open(() => import("./presentation/film.js"), ({ openFilm }) => {
+    leaveShip();
+    mapFocus.show(openFilm({
+      viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
+      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, standing: raceStreetReady, stops: streetRegister,
+      drawn: (run) => { afterRender = run; wake(); }, compact,
+    }));
+  }, () => popup("The film is unavailable. Try again."));
 }
 const instruments = mapInstruments($("#north svg"), $("#tilt"), $("#scale"));
 const walkLens = new WalkLens();
@@ -1143,6 +1154,7 @@ function frame(now, elapsed, targetRate, rate) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
   } else if (motion?.flying) motion.step(elapsed);
+  else if (mapFocus.film) targetDist = dist;
   else if (mapFocus.playing) {
     const shot = mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h);
     // Fly to the first picture. The tour waits until the camera is there.
@@ -1162,6 +1174,8 @@ function frame(now, elapsed, targetRate, rate) {
   });
   const { vehicles, online, time: feedTime } = feed;
   const feedSecond = transit.second;
+  const take = mapFocus.film?.sample(now, feed, w, h);
+  if (take) stand(take);
   // Advance the followed hull once, before the camera and reflection passes.
   const trackingShip = mapFocus.tracking;
   if (trackingShip) {
@@ -1235,6 +1249,7 @@ function frame(now, elapsed, targetRate, rate) {
     travelling: mapFocus.tracking || mapFocus.playing || opening.playing || motion?.flying,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
     width: w, height: h, time: waveTime.value, elapsed: elapsed * .001, motion,
+    film: mapFocus.film?.lens,
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
@@ -1254,7 +1269,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @ride scheduled
   if (work.tiles) {
     if (regional) suspendStreet(renderer, now);
-    else detail(x, z, quality, dist, camera, renderer);
+    else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead);
   }
   monitor?.mark('tiles');
   // @frame hud

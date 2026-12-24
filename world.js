@@ -1002,7 +1002,8 @@ export function suspendStreet(renderer, now) {
     drop(active.values().next().value);
 }
 
-export function detail(x, z, quality, dist, camera, renderer) {
+// `ahead` is where a film goes next. Its streets come while the present ones stay.
+export function detail(x, z, quality, dist, camera, renderer, ahead) {
   const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
@@ -1020,19 +1021,25 @@ export function detail(x, z, quality, dist, camera, renderer) {
     ),
   );
   const footprint = new T.Sphere(new T.Vector3(), 960);
-  tiles.plan(streetRequests({
+  const requests = streetRequests({
     x, z, radius, quality, compact, terrainReady,
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);
     },
-  }), graceMs);
+  });
+  if (ahead) {
+    const known = new Set(requests.map((r) => r.key));
+    for (const r of streetRequests({ x: ahead.x, z: ahead.z, radius: ahead.radius, quality, compact, terrainReady, visible: ahead.sees }))
+      if (!known.has(r.key)) requests.push(r);
+  }
+  tiles.plan(requests, graceMs);
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compact || tiles.ready());
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
-    if (range > retirement) {
+    if (range > retirement && !(ahead && Math.hypot((s.x + 0.5) * size - ahead.x, (s.y + 0.5) * size - ahead.z) < ahead.radius + 300)) {
       // A block or two at a time. Freeing twenty takes a visible moment.
       if (leaving-- > 0) drop(s, range);
       continue;
@@ -1105,6 +1112,19 @@ export function setCityTime(ms) {
   followRooms(ms);
   if (changed) relight();
   return changed;
+}
+
+// Calls back with x, z, radius of the crown and height of every tree within
+// `range`, for a camera that has to stay out of the leaves.
+export function treesNear(x, z, range, each) {
+  for (const { x: column, y: row, grove } of active.values()) {
+    const ox = column * size, oz = row * size;
+    if (!grove || x < ox - range || x > ox + size + range || z < oz - range || z > oz + size + range) continue;
+    for (let i = 0; i < grove.length; i += 5) {
+      const a = grove[i] + ox, b = grove[i + 1] + oz;
+      if (Math.abs(a - x) < range && Math.abs(b - z) < range) each(a, b, grove[i + 2], grove[i + 3]);
+    }
+  }
 }
 
 const obstacles = [];
