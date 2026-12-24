@@ -16,4 +16,5 @@ Notes:
 - `coachShare` lets a shadow fade before its coach leaves the list of three, by distance or because another comes closer. The card on the ground takes over the rest.
 - Contact shade, window light and headlamps on the road used to stay straight under a bent tram. They bend with it now (`coachJoints`).
 - Not done: trains, the metro and ferries keep their cards on the ground only. Cars keep theirs too, their shadow rarely reaches a wall.
+- Failed: a loop over the coaches around one over their sections, with an exact test of how far the shadow reaches. It rejects far more pixels and still cost +14 % and +38 % a frame in two street views, against +2.2 % and +1.6 % for one flat loop, because the compiler no longer inlines the function. Measure every change to `coachSun`.
 - Dead end: the pictures at `sky=2027-01-25` show nothing, because the houses across the park shade the whole street then.

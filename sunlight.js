@@ -90,7 +90,7 @@ float sunPastHouses(vec3 p,vec3 normal,float outside){
 ${castGLSL}
 float sunVisibility(vec3 p,vec3 normal,float outside){
  float visible=sunPastHouses(p,normal,outside);
- if(castCount>0&&visible>0.)visible*=coachSun(p);
+ if(p.y<castTop&&visible>0.)visible*=coachSun(p);
  return visible*mix(1.,treeSun,sunTrees);
 }
 float exposureAt(vec3 p,vec3 normal,float outside){
