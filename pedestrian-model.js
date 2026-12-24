@@ -105,7 +105,8 @@ const shoe = [
   [0.196, 0.018, 0.028],
   [0.198, 0, 0.018],
 ];
-const hand = [
+// Far away a hand is a mitten.
+const mitten = [
   [0.925, 0.021, 0.026, 0.008],
   [0.885, 0.018, 0.03, 0.009],
   [0.85, 0.019, 0.041, 0.013, 0.001],
@@ -114,6 +115,21 @@ const hand = [
   [0.744, 0.012, 0.031, 0.015, -0.019],
   [0.727, 0.006, 0.019, 0.013, -0.025],
   [0.724, 0, 0, 0.013, -0.026],
+];
+const palm = [
+  [0.925, 0.021, 0.026, 0.008],
+  [0.885, 0.018, 0.03, 0.009],
+  [0.85, 0.0185, 0.04, 0.013, 0.001],
+  [0.816, 0.0165, 0.0425, 0.0155, -0.002],
+  [0.797, 0.011, 0.039, 0.0155, -0.005],
+  [0.794, 0, 0, 0.0155, -0.005],
+];
+// Forefinger to little finger: how far forward, where the tip is, how thick.
+const fingers = [
+  [0.0465, 0.732, 0.0094],
+  [0.0262, 0.723, 0.0098],
+  [0.006, 0.73, 0.0094],
+  [-0.0135, 0.748, 0.0083],
 ];
 const thumb = [
   [0.878, 0, 0, 0.034],
@@ -220,20 +236,28 @@ export function assemblePerson(close) {
     });
     wardrobe({ rings, add });
     drums([[-0.02, 0], [-0.02, 0.1], [0.02, 0.1], [0.02, 0]], 8);
-    // Case and inset display are posed with the right hand.
-    for (const [part, w, h, d, y, z] of [
-      [40, 0.074, 0.011, 0.147, 0.845, 0.083],
-      [41, 0.063, 0.002, 0.131, 0.852, 0.088],
+    // Case and inset display lie along the fingers of the right hand.
+    for (const [part, w, h, d, x] of [
+      [40, 0.009, 0.147, 0.072, 0.163],
+      [41, 0.002, 0.135, 0.065, 0.158],
     ])
-      add(new T.BoxGeometry(w, h, d).rotateX(0.84), 0.192, y, z, part, 1);
+      add(new T.BoxGeometry(w, h, d), x, 0.782, 0.018, part, 1);
     neckline(collar, 14);
     rings(3, 0, 0, -0.165, backpack, 12, 0.72);
     for (const side of [-1, 1]) {
       rings(4, side, side * 0.088, 0, trouser, 11);
       shoes(side, shoe, 10);
       rings(7, side, side * 0.19, 0, sleeve, 10);
-      rings(9, side, side * 0.19, 0, hand, 9);
-      rings(9, side, side * 0.19, 0, thumb, 5);
+      // The side slot counts the digits in tenths, so that each can bend.
+      rings(9, side, side * 0.19, 0, palm, 9);
+      fingers.forEach(([z, tip, r], i) => rings(9, side * (1.1 + 0.1 * i), side * 0.19, z, [
+        [0.812, 0.95 * r, r, 0, -0.004],
+        [0.776, 0.97 * r, r, 0, -0.005],
+        [tip + 0.026, 0.86 * r, 0.9 * r, 0, -0.006],
+        [tip + 0.005, 0.62 * r, 0.7 * r, 0, -0.007],
+        [tip, 0, 0, 0, -0.007],
+      ], 5));
+      rings(9, side * 1.5, side * 0.19, 0, thumb, 5);
     }
     return mergeGeometries(parts);
   }
@@ -294,7 +318,7 @@ export function assemblePerson(close) {
     rings(4, side, side * 0.088, 0, pick(trouser, 1, 5, 8, 12), 5);
     shoes(side, pick(shoe, 0, 2, 5, 8, 10), 4);
     rings(7, side, side * 0.19, 0, pick(sleeve, 1, 3, 6, 8, 11), 4);
-    rings(9, side, side * 0.19, 0, pick(hand, 0, 2, 5), 4);
+    rings(9, side, side * 0.19, 0, pick(mitten, 0, 2, 5), 4);
   }
   return mergeGeometries(parts);
 }

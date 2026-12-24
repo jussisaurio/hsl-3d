@@ -68,7 +68,7 @@ export function makeCyclists(paths) {
         path, start: ((i + random() * 0.8) / count) * path.length,
         pace: 4.1 + 2.3 * random(), hardy: random() < snowShare, scooter: random() < scooterShare, look: random(),
         t: 0, speed: 0, phase: random(), spin: 0, effort: 1, shift: 0, lean: 0, steer: 0, alpha: 0, stuck: 0, live: false,
-        x: 0, z: 0, dx: 0, dz: 1, px: 0, pz: 0, vx: 0, vz: 0, raise: 0,
+        x: 0, z: 0, dx: 0, dz: 1, px: 0, pz: 0, vx: 0, vz: 0, raise: 0, matrix: null, body: null,
       });
     return path;
   });

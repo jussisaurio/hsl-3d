@@ -166,12 +166,13 @@ function face(fine) {
 }
 
 // Lower edge of each haircut from the forehead round to the nape. The shader
-// paints the fine hairline and the sideburns on the skin in front of it.
+// paints the fine hairline and the sideburns on the skin in front of it. The
+// tips fray upwards by a centimetre, and the skin below them ends at 1742.
 const cuts = {
-  short: [1736, 1732, 1708, 1674, 1622, 1586],
-  bob: [1736, 1730, 1610, 1562, 1552, 1556],
-  long: [1736, 1730, 1580, 1500, 1478, 1472],
-  tied: [1738, 1732, 1700, 1668, 1620, 1604],
+  short: [1726, 1729, 1704, 1674, 1622, 1586],
+  bob: [1726, 1724, 1610, 1562, 1552, 1556],
+  long: [1726, 1724, 1580, 1500, 1478, 1472],
+  tied: [1727, 1729, 1700, 1668, 1620, 1604],
 };
 const turns = [0, 34, 66, 92, 128, 180];
 const ring = (half) => mirror(half).slice(1);
@@ -182,17 +183,19 @@ const between = (row) => (angle) => {
 };
 // Hair or wool over the skull from an edge to the crown, `thick` clear of the
 // skin. It is measured from the head itself, so a new head keeps its hair.
-function dome(edge, steps, { thick = 0.006, crest = 1.802, stop = crest, fall = 0, part = 0, hang = 0, rim = 0.001, cap = true, angles = around.plain }) {
+function dome(edge, steps, { thick = 0.006, crest = 1.802, stop = crest, fall = 0, part = 0, hang = 0, rim = 0.001, cap = true, top = 0.088, angles = around.plain }) {
   return sheet(steps.map((t) => angles.map((angle) => {
     const a = (angle * Math.PI) / 180, low = edge(Math.abs(angle)), y = low + (stop - low) * t;
     // The crown of the hair stands higher than that of the skull. Long hair
     // hangs straight down from its widest point and spreads over the collar.
-    const level = y > 1.7 ? 1.7 + ((y - 1.7) * 0.088) / (crest - 1.7) : fall ? Math.max(y, 1.66) : y;
+    const level = y > 1.7 ? 1.7 + ((y - 1.7) * top) / (crest - 1.7) : fall ? Math.max(y, 1.66) : y;
     const [x, , z] = headAt(level * 1000, a).map((v) => v / 1000), across = x, along = z - 0.018;
     const down = Math.max(0, 1.66 - y), flare = 1 + fall * Math.min(1, down * 9);
     const size = Math.hypot(across, along) || 1, rise = Math.min(1, t * (Math.abs(angle) < 80 ? 2.4 : 5));
     const out = rim + (thick - rim) * rise + 0.004 * t * rise + 0.02 * fall * Math.sin(angle * 0.35) * Math.min(1, down * 12);
-    return [across * flare + (out * across) / size + part * 0.006 * t, y,
+    // One side of the parting lies higher than the other, and the nape is close.
+    const heap = part ? 0.005 * t * (1.2 - t) * Math.sin(a) * part : 0;
+    return [across * flare + (out * across) / size + part * 0.006 * t, y + heap,
       0.018 + hang * Math.max(0, 1.62 - y) + along * (along < 0 ? flare : 1) + (out * along) / size, 0, 0.9 * t];
   })), true, cap);
 }
@@ -317,8 +320,8 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
       head(knit(fine ? new T.IcosahedronGeometry(0.031, 1) : new T.OctahedronGeometry(0.029), () => 0.05)
         .translate(0, crest + 0.018, -0.004), scarf ? wool : "#d9d2c2");
   } else {
-    head(dome(edge, fine ? [0, 0.16, 0.42, 0.68, 0.86, 1] : [0, 0.3, 0.72, 1],
-      { crest: 1.798 + haircut * 0.008, fall, hang, part: parting, thick: fall ? 0.01 : 0.006, angles }), hair, headFinish.hair);
+    head(dome(edge, fine ? [0, 0.2, 0.5, 0.76, 0.92, 1] : [0, 0.38, 0.86, 1],
+      { crest: 1.798 + haircut * 0.01, top: 0.0892, fall, hang, part: parting, thick: fall ? 0.01 : 0.006, angles }), hair, headFinish.hair);
     if (cut === "tied")
       head(bun(fine ? 1 : 0).scale(0.034, 0.036, 0.03)
         .translate(0, old ? 1.7 : 1.745, old ? -0.105 : -0.092), hair, headFinish.hair);

@@ -5,6 +5,9 @@ import { footing } from "./domain/road-footings.js";
 import { scooterGroup } from "./domain/parking.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import { cycleMatrix, cycleReach, cycles } from "./cycles.js";
+import { crowdDressed } from "./crowd.js";
+import { props } from "./domain/street-life.js";
+import { pedestrian } from "./simulation/pedestrian-state.js";
 import { createCyclists, makeCyclists } from "./simulation/cyclists.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
 import { snowCover } from "./snow.js";
@@ -25,6 +28,37 @@ export function scootersAt([x, z, angle, count]) {
       brand: random() < 0.85 ? brand : 1 - brand, look: random(), steer: (random() - 0.5) * 0.5, matrix: null,
     };
   });
+}
+
+// Most dress darkly in winter. A few wear something to be seen in.
+const coats = [[0.13, 0.165, 0.235], [0.115, 0.12, 0.13], [0.3, 0.33, 0.27], [0.22, 0.3, 0.4], [0.2, 0.21, 0.23], [0.36, 0.24, 0.2], [0.58, 0.09, 0.07], [0.62, 0.72, 0.1]];
+// The figure on a bicycle: anybody of the street, with a seat and a bar.
+export function riderBody(r) {
+  const look = stream(laneSeed([r.look * 1e6, r.pace * 1e3]));
+  look();
+  return pedestrian({
+    ride: r, prop: r.scooter ? props.scooter : props.bicycle, size: 0.94 + 0.09 * look(), skin: look(), hair: look(),
+    coat: coats[Math.floor(look() * coats.length)], ground: 0, phase: 0, walk: 0,
+    grip: new Float32Array(4),
+  });
+}
+export function seatRider(r) {
+  const p = (r.body ??= riderBody(r)), m = (r.matrix ??= new Float32Array(16));
+  cycleMatrix(m, r.px, r.pz, r.dx, r.dz);
+  p.px = r.px;
+  p.pz = r.pz;
+  p.y = m[13];
+  // Metres of rise per metre along the ground, by direction.
+  const rise = m[9] / m[5];
+  p.dx = r.dx * rise;
+  p.dz = r.dz * rise;
+  p.dir = Math.atan2(r.dx, r.dz);
+  // They look where they are going to turn.
+  p.gaze = -0.9 * r.steer;
+  p.grip[1] = r.lean;
+  p.grip[2] = r.steer;
+  p.grip[3] = r.alpha;
+  return p;
 }
 
 const riding = 520; // metres from the street to the camera
@@ -51,6 +85,7 @@ export async function streetCycles(fleet, arrive) {
   }
   publishFootprints("scooters", (x, z) => solid.near(x, z));
   let riders = [], last = 0;
+  const bodies = [];
   const frame = {};
   return {
     rack: batches.rack,
@@ -67,11 +102,22 @@ export async function streetCycles(fleet, arrive) {
       last = clock;
       return (riders = step(frame));
     },
+    // The people on the cycles that are drawn this frame, for the crowd.
+    people(eye) {
+      bodies.length = 0;
+      if (crowdDressed()) for (const r of riders) {
+        const reach = r.scooter ? cycleReach.scooters : cycleReach.far, distance = Math.hypot(r.px - eye.x, r.pz - eye.z);
+        if (distance > reach) continue;
+        const p = seatRider(r);
+        p.grip[3] *= Math.min(1, (reach - distance) / 15);
+        bodies.push(p);
+      }
+      return bodies;
+    },
     draw(eye) {
-      for (const r of riders) {
+      for (const { ride: r } of bodies) {
         if (fleet.hidden(r.px, r.pz)) continue;
-        const matrix = batches.ride(r);
-        if (matrix) fleet.shade(matrix, footing.cycle, r.alpha, 0, 1 + Math.min(0.99, r.speed / 26), +r.scooter);
+        if (batches.ride(r)) fleet.shade(r.matrix, footing.cycle, r.alpha, 0, 1 + Math.min(0.99, r.speed / 26), +r.scooter);
       }
       for (const group of groups) {
         if ((group.x - eye.x) ** 2 + (group.z - eye.z) ** 2 > cycleReach.scooters ** 2 || fleet.hidden(group.x, group.z)) continue;

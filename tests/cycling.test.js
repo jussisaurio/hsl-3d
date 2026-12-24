@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { bicycle, bike, cycleBone, cycleFinish, scooter } from "../cycle-model.js";
+import { bicycle, cycleFinish, scooter } from "../cycle-model.js";
+import { bike, seats } from "../domain/cycle-rig.js";
+import { props } from "../domain/street-life.js";
+import { poseWalker } from "../simulation/walk-cycle.js";
 import { cycleStand, rack, rackFrame, rackRoom, scooterGroup } from "../domain/parking.js";
-import { shin, thigh } from "../domain/pedestrian-rig.js";
+import { hipHeight, legs, shin, thigh } from "../domain/pedestrian-rig.js";
 import { atKerb, groundOf } from "../parked-cars.js";
-import { scootersAt } from "../street-cycles.js";
+import { scootersAt, seatRider } from "../street-cycles.js";
 import { createCyclists, cycling, makeCyclists, onPath } from "../simulation/cyclists.js";
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 import { makeCars } from "../simulation/traffic-routes.js";
@@ -29,7 +32,7 @@ test("bicycles, cars and vans at the kerb keep clear of each other", async () =>
   const { position, part } = bicycle().attributes;
   let long = 0, wide = 0;
   for (let i = 0; i < position.count; i++) {
-    if (part.getX(i) >= cycleFinish.jacket || part.getX(i) === cycleFinish.stand) continue;
+    if (part.getX(i) === cycleFinish.stand) continue;
     for (const jitter of [-0.5, 0.5]) for (const turn of [-0.05, 0.05]) {
       const x0 = position.getX(i) - position.getY(i) * 0.06, z0 = position.getZ(i);
       const x = x0 * Math.cos(turn) - z0 * Math.sin(turn), z = z0 * Math.cos(turn) + x0 * Math.sin(turn) + jitter * cycleStand.jitter;
@@ -63,24 +66,38 @@ test("bicycles, cars and vans at the kerb keep clear of each other", async () =>
   }
 });
 
-test("a rider's feet stay on the pedals and the legs can reach them", () => {
-  for (let turn = 0; turn < 1; turn += 0.01) {
-    const y = bike.crank[0] + cycling.crank * Math.cos(turn * 2 * Math.PI) + 0.115;
-    const z = bike.crank[1] + cycling.crank * Math.sin(turn * 2 * Math.PI) - 0.045;
-    const far = Math.hypot(y - bike.hip[0], z - bike.hip[1]);
-    assert(far < thigh + shin - 0.004 && far > 0.42, `${turn} ${far}`);
+// Where the sole of a posed leg ends up over the ground, in metres.
+function soleOf(p, out, side) {
+  const leg = legs[side], hip = out.angles[leg.hip], bend = hip + out.angles[leg.knee], tilt = bend + out.angles[leg.ankle];
+  const y = hipHeight + out.lift - 0.018 - thigh * Math.cos(hip) - shin * Math.cos(bend);
+  const z = -thigh * Math.sin(hip) - shin * Math.sin(bend);
+  return { y: (y - 0.078) * p.size, z: z * p.size, tilt };
+}
+test("riders are figures of the street, with their feet on the pedals or the deck", () => {
+  for (const kick of [false, true]) {
+    const r = { px: 3, pz: 4, dx: 0.6, dz: 0.8, lean: 0.1, steer: 0.2, alpha: 1, look: 0.37, pace: 5, phase: 0, scooter: kick, matrix: null, body: null };
+    const p = seatRider(r), out = { angles: new Float32Array(6), lift: 0 };
+    assert.equal(p.prop, kick ? props.scooter : props.bicycle);
+    assert.equal(seatRider(r), p, "One body for the whole ride");
+    assert(p.size > 0.9 && Math.abs(Math.atan2(r.dx, r.dz) - p.dir) < 1e-9);
+    for (const size of [0.94, 1.03]) for (r.phase = 0; r.phase < 1; r.phase += 0.02) {
+      p.size = size;
+      poseWalker(p, out);
+      for (const side of [0, 1]) {
+        const { y, z, tilt } = soleOf(p, out, side), a = 2 * Math.PI * (r.phase + side / 2);
+        assert(out.angles[legs[side].knee] >= 0 && Math.abs(tilt) < 0.45);
+        if (kick) {
+          assert(Math.abs(y - seats.scooter.deck) < 0.004);
+          continue;
+        }
+        const pedal = bike.crank[0] + cycling.crank * Math.cos(a), under = z + seats.bicycle.hip[1] + 0.09;
+        assert(y > pedal - 0.01 && y < pedal + 0.06, `${r.phase} ${y - pedal}`);
+        assert(Math.abs(under - bike.crank[1] - cycling.crank * Math.sin(a)) < 0.01);
+      }
+    }
   }
-  const share = (g, test) => {
-    let n = 0;
-    for (let i = 0; i < g.attributes.part.count; i++) n += test(g.attributes.part.getX(i), g.attributes.part.getY(i));
-    return n / 3;
-  };
-  const [near, far, kick] = [bicycle(), bicycle(false), scooter()];
-  assert(near.attributes.position.count / 3 < 2600 && far.attributes.position.count / 3 < 420 && kick.attributes.position.count / 3 < 1700);
-  for (const g of [near, far]) {
-    assert(share(g, (f) => f >= cycleFinish.jacket) > 100);
-    for (const bone of [cycleBone.thigh, cycleBone.shin, cycleBone.pedal]) assert(share(g, (_, b) => b === bone) > 0);
-  }
+  const [near, far, kick] = [bicycle(), bicycle(false), scooter()].map((g) => g.attributes.position.count / 3);
+  assert(near < 1300 && far < 220 && kick < 900);
 });
 
 const straight = [0, 0, 1500, 0];

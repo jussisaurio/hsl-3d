@@ -24,7 +24,9 @@ export function createStreetPlatform({ history, height, obstacles, roof, shelter
   // The solver borrows this list for one step. Audio and rendering keep
   // the original crowd, which never contains the first-person observer.
   const crossings = [];
-  const player = { player: true, px: 0, pz: 0, vx: 0, vz: 0, dx: 0, dz: 1, avoidX: 0, avoidZ: 0, size: 0.95, raise: 0, locked: true };
+  const player = { player: true, px: 0, pz: 0, vx: 0, vz: 0, dx: 0, dz: 1, avoidX: 0, avoidZ: 0,
+    // People keep a little more than an arm's length from whoever looks at them.
+    size: 1.75, raise: 0, locked: true };
   let lastWalk = -Infinity;
   function resetWalk() {
     crossings.length = 0;
