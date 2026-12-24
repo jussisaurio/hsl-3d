@@ -75,7 +75,7 @@ function referenceLane(word) {
     default: throw Error("Unexpected road material");
   }
 }
-// Junction mouths and lowered kerbs came later. They must only ever add
+// Junction mouths, lowered kerbs and repeated rails came later. They must only ever add
 // to the reference geometry.
 function without(raw, kind) {
   const kept = [];
@@ -92,7 +92,7 @@ for (const name of readdirSync("public/tiles").sort()) {
   const key = name.slice(0, -4);
   const tile = new VectorTile(new PbfReader(readFileSync("public/tiles/" + name)));
   const raw = without(roads(tile.layers.transportation, []).road, strip.junction);
-  const strips = without(markedStrips(raw, key, crossings[key]), strip.tactile);
+  const strips = without(without(markedStrips(raw, key, crossings[key]), strip.tactile), strip.exposedTram);
   const { road, index } = roadMesh(strips, terrain);
   const expanded = new Float32Array(index.length * 6);
   for (let i = 0; i < index.length; i++) {

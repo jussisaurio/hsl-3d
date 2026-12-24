@@ -10,7 +10,7 @@ import {
 } from "../domain/street-strips.js";
 import { paintDecks, paintStreets } from "../street-raster.js";
 import { markCrossings } from "../crossings.js";
-import { crossingRails } from "../station-paint.js";
+import { openRails, roads } from "../road-strips.js";
 import { catenaryData } from "../catenary.worker.js";
 import { sampleTile } from "../surface.js";
 
@@ -39,11 +39,54 @@ test("a narrow road and a wide tramway keep their own markings and wires", () =>
       const raw = band(kind, half);
       const marked = markCrossings(raw, [[197, 420]]);
       assert.equal(marked.length > raw.length, kind === strip.road);
-      assert.equal(crossingRails(raw).length > 0, kind === strip.tram);
+      assert.equal(openRails(raw).length, 0, "a track by itself shows its own rails");
       assert.equal(catenaryData(raw, grid).length > 0, kind === strip.tram);
     }
   }
 });
+test("steel is laid open where paint or another track covers it", () => {
+  const track = band(strip.tram, 1.62), road = band(strip.road, 4);
+  const crossed = markCrossings(new Float32Array([...road, ...track]), [[197, 420]]);
+  const steel = openRails(crossed);
+  assert.equal(steel.length, track.length);
+  assert.equal(stripType(steel[5]), strip.exposedTram);
+  assert.equal(stripWidth(steel[5]), 1.62);
+  const shifted = (by) => track.map((v, i) => i % 6 === 2 ? v + by : v);
+  assert.equal(openRails(new Float32Array([...track, ...shifted(3.1)])).length, 0, "twin tracks lie clear");
+  assert.equal(openRails(new Float32Array([...track, ...shifted(1.2)])).length, 2 * track.length);
+});
+
+test("kerbs stand where paving meets asphalt and nowhere else", () => {
+  const line = (properties, ...points) => ({
+    type: 2, properties, extent: 1216, loadGeometry: () => [points.map(([x, y]) => ({ x, y }))],
+  });
+  const square = [[120, 100], [180, 100], [180, 140], [120, 140], [120, 100]];
+  const features = [
+    line({ class: "secondary" }, [100, 90], [300, 90]),
+    { ...line({ class: "path", subclass: "pedestrian" }, ...square), type: 3 },
+    line({ class: "transit", subclass: "tram" }, [100, 90], [300, 90]),
+  ];
+  const layer = { length: features.length, feature: (i) => features[i] };
+  // Asphalt from the carriageway to the square on one side, up to x = 200.
+  const ground = {
+    raised: (x, z) => z < 90 || x > 200 || (x > 120 && x < 180 && z > 100 && z < 140),
+    paved: (x) => x < 400,
+  };
+  const { road } = roads(layer, [], "9327-4742", undefined, ground);
+  const spans = {};
+  for (let i = 0; i < road.length; i += 36) {
+    const kind = stripType(road[i + 5]);
+    (spans[kind] ??= []).push([road[i], road[i + 2], road[i + 6], road[i + 8], stripWidth(road[i + 5])]);
+  }
+  assert.equal(spans[strip.kerb].length, 4, "one along each side of the square");
+  const south = spans[strip.pavement].filter(([, z]) => z > 90);
+  assert.equal(south.length, 1);
+  assert(Math.abs(south[0][0] - 200) < 1.6, "the pavement resumes where the asphalt ends");
+  assert.equal(spans[strip.junction].length, 1, "plain asphalt covers the unused kerb");
+  assert.equal(spans[strip.pavement].filter(([, z]) => z < 90).length, 1);
+  assert(spans[strip.tram][0][4] > 1.5, "setts reach past the rails in a street");
+});
+
 test("surface and millimetre dimensions survive float vertex transport", () => {
   for (const kind of Object.values(strip))
     for (const width of [0, 0.83, 1.55, 4.1, 65.535]) {

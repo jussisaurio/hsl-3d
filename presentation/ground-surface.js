@@ -24,7 +24,8 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
  else if(kind==${cover.rock}){metres=5.;unit=.16;}
  bool lawn=kind==${cover.grass};
  float reach=reachOf(dx,dy);
- vec3 m=detail(lawn?${layerGLSL("turf")}:layer,metres,lawn?.13:unit,q,qx,qy,reach);
+ vec2 laid=kind==${cover.slabs}?bond(q/.6)*.6:q;
+ vec3 m=detail(lawn?${layerGLSL("turf")}:layer,metres,lawn?.13:unit,laid,qx,qy,reach);
  Ground g;
  g.stone=lawn?vec3(0.):m;
  g.slope=m.yz*depth;
@@ -43,8 +44,9 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
    float stain=.16*field+.06*soil;
    vec3 stone=c;
    // Among the grey granite some stones are red, as in the quarries nearby.
-   if(kind==${cover.fan}||kind==${cover.rows})stone*=1.+vec3(.055,-.01,-.035)*smoothstep(.03,.13,m.x);
-   stone*=1.+(kind==${cover.yard}?1.15:1.35)*m.x+.8*rake+stain;
+   if(kind==${cover.fan}||kind==${cover.rows})stone*=1.+vec3(.045,-.004,-.028)*smoothstep(.02,.12,m.x);
+   stone*=1.+(kind==${cover.yard}?1.45:1.45)*m.x+.8*rake+stain;
+   if(kind==${cover.slabs})stone*=1.+slabTone(q/.6,reach);
    if(kind==${cover.yard}){
      // A paver leaves strips five and a half metres wide, with a faint seam.
      float pass=floor(q.x/5.5),wide=max(length(qx),length(qy));
@@ -62,9 +64,9 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
    }
    g.colour=stone;
  }
- // Grit, leaves and moss collect where one surface meets the next.
- float dirt=1.-smoothstep(.0,.42,border+soil*.4);
- g.colour*=1.-(lawn?.10:.20)*dirt;
+ // Damp grit lies where one surface meets the next.
+ float dirt=1.-smoothstep(.0,.34,border+soil*.4);
+ g.colour*=1.-(lawn?.10:.13)*dirt;
  g.colour=mix(g.colour,c*(1.+.8*m.x+.2*soil),edging);
  g.colour=mix(c,g.colour,near);
  g.slope*=near;

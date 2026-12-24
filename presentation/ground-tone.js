@@ -30,13 +30,6 @@ vec3 groundTone(vec3 picture,vec2 p,float pixel){
  vec3 low=mix(mix(${tone(0)},${tone(1)},w.x),mix(${tone(2)},${tone(3)},w.x),w.y);
  vec3 high=mix(mix(${tone(4)},${tone(5)},w.x),mix(${tone(6)},${tone(7)},w.x),w.y);
  vec3 c=mix(low,high,w.z);
- // Courses of long flags divide the setts of an open square.
- float square=w.z*w.y*(1.-w.x);
- if(square>.5){
-   vec2 q=abs(fract(mat2(.99854,.05397,-.05397,.99854)*p/9.6)-.5)*9.6;
-   vec2 flags=clamp((.3+.5*pixel-q)/max(pixel,.01),0.,min(1.,.6/pixel));
-   c*=1.+.11*max(flags.x,flags.y);
- }
  // Lawns and gravel beds are held in by a strip of granite set on edge.
  vec3 rim=abs(classes.rgb-.5);
  if(rim.x<min(.2,min(rim.y,rim.z)+.02)){

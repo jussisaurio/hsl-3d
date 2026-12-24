@@ -324,13 +324,14 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.normals.buffer,
         ]
       : [];
+    const { cover, picture, ground: plan } = paintCover(layers);
     const {
       road: raw,
       occupied,
       curb,
       rails,
       railway,
-    } = roads(layers.transportation, lamps, key, tracks);
+    } = roads(layers.transportation, lamps, key, tracks, plan);
     const walks = footways(layers.transportation, key, geometry.heights);
     const wires = approachWires(
       key,
@@ -356,7 +357,6 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       lightCells.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
-    const { cover, picture } = paintCover(layers);
     const wet = new Uint8Array(wetSide * wetSide / 8);
     const sun = await paint(layers, 768, grove, curb, picture, lawn, wet).then(images.keep);
     const poles = signalVertices(key, (x,z)=>localHeight(grid,x,z), transfer);

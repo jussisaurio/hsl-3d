@@ -95,17 +95,28 @@ float scoreLine(float d,float w,float pixel){
  float f=max(.0001,pixel);
  return clamp((w+.5*f-abs(d))/f,0.,min(1.,2.*w/f));
 }
-// Slabs with \`uv\` counted in stones. The joints and bevels are in the map;
-// a tone for each stone keeps its four by four layout from repeating.
+// Every other row of slabs is shifted by half a stone, and each lane of
+// six rows by its own amount, so no joint runs across a whole square.
+vec2 bond(vec2 uv){
+ float row=floor(uv.y);
+ return uv+vec2(.5*mod(row,2.)+floor(4.*fract(sin(floor(row/6.)*12.9898)*4375.85)),0.);
+}
+// A tone for each stone keeps its four by four layout from repeating. Some
+// have been replaced and are still pale.
+float slabTone(vec2 uv,float reach){
+ float near=1.-smoothstep(.2,.6,reach);
+ if(near<=0.)return 0.;
+ float own=textureLod(grain,(floor(bond(uv))+.5)/256.,0.).r;
+ return near*(.10*(own-.5)+.10*step(.965,own)-.10*step(own,.03));
+}
+// Slabs with \`uv\` counted in stones. The joints and bevels are in the map.
 vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec2 slope){
- vec3 scan=material(${layerGLSL("slabs")},uv*.25,dx*.25,dy*.25);
- float footprint=max(length(dx),length(dy));
- float near=1.-smoothstep(.3,1.1,footprint);
- float tone=near>0.?textureLod(grain,(floor(uv)+.5)/256.,0.).r-.5:0.;
+ vec3 scan=material(${layerGLSL("slabs")},bond(uv)*.25,dx*.25,dy*.25);
+ float tone=slabTone(uv,.6*max(length(dx),length(dy)));
  slope=scan.yz;
  float rake=daylight?dot(slope,sunXZ):-.36*slope.y;
- vec3 colour=base*(1.+1.15*scan.x+.85*rake+.13*tone*near);
- return colour+vec3(.022,.006,-.012)*tone*near;
+ vec3 colour=base*(1.+1.15*scan.x+.85*rake+tone);
+ return colour;
 }
 `;
 
