@@ -255,7 +255,7 @@ test("a vehicle camera swings past a wall instead of snapping, and never stands 
   const ride = createRideMotion(() => -Infinity);
   let state = {}, height, rise = 0;
   // A row of houses comes up beside the axis of an orbit.
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 560; i++) {
     const x = i * 0.15;
     const roof = (a, b) => (x > 12 && x < 34 && b > 30 && b < 46 ? 28 : -Infinity);
     const limits = ride.clearance({}, 90, 90);
