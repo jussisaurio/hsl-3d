@@ -5,7 +5,7 @@ import { Color, Scene } from "three";
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 const { setFixedLight, setSkyTime } = await import("../lighting.js");
 const { invalidateCity, updateCityLight } = await import("../city-light.js");
-const { lightField, lightFieldGLSL, fieldLevels } = await import("../light-field.js");
+const { lightField, lightFieldGLSL, fieldLevels, fieldSize } = await import("../light-field.js");
 
 // The height map is drawn in sixteen plots.
 const houses = 16;
@@ -13,7 +13,9 @@ let target = null, clock = 0;
 const drawn = [], scene = new Scene();
 performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
+const canvas = new EventTarget();
 const renderer = {
+  domElement: canvas,
   autoClear: true, info: { programs: { includes: () => true } },
   properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
   compile() {}, getClearColor: (c) => c.copy(new Color()), getClearAlpha: () => 1, setClearColor() {},
@@ -71,4 +73,35 @@ test("the field follows the view in steps", () => {
 
 test("the lookups declare no more than two textures", () => {
   assert.equal(lightFieldGLSL.match(/uniform sampler2D ([^;]+);/)[1].split(",").length, 2);
+});
+
+test("the pieces of the height map lie where the world has them", async () => {
+  const { plotFrustum } = await import("../city-light.js");
+  const { OrthographicCamera, Vector3 } = await import("three");
+  const above = new OrthographicCamera(-1, 1, 1, -1, 1, 600);
+  above.up.set(0, 0, -1);
+  above.position.set(300, 400, 500);
+  above.lookAt(300, 0, 500);
+  above.updateMatrixWorld();
+  // Two places well apart in both directions. Texture coordinates grow
+  // eastwards and southwards from the corner of the field.
+  for (const [x, z] of [[-600, -400], [1200, 1300], [350, -90]]) {
+    const u = (x - 300) / fieldSize + 0.5, v = (z - 500) / fieldSize + 0.5;
+    const plot = Math.floor(v * 4) * 4 + Math.floor(u * 4);
+    const { column, row, ...edges } = plotFrustum(plot);
+    Object.assign(above, edges);
+    above.updateProjectionMatrix();
+    const at = new Vector3(x, 10, z).project(above);
+    assert(Math.abs((column + at.x * 0.5 + 0.5) / 4 - u) < 1e-9);
+    assert(Math.abs((row + at.y * 0.5 + 0.5) / 4 - v) < 1e-9);
+  }
+});
+
+test("a restored context solves the field again before it is used", () => {
+  assert.equal(lightField.cityFrame.value.w, 1);
+  canvas.dispatchEvent(new Event("webglcontextrestored"));
+  assert.equal(lightField.cityFrame.value.w, 0);
+  clock += 1000;
+  steps(300, 500);
+  assert.equal(lightField.cityFrame.value.w, 1);
 });
