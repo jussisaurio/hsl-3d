@@ -13,7 +13,8 @@ import known from "./survey-feet.json" with { type: "json" };
 import { heightAt, loadTerrain } from "./terrain.js";
 import { tileProps } from "./tile-props.js";
 
-// Roofs on posts, which the survey does not show. The map gives their underside.
+// Open roofs. The map too puts the underside of this one 5 m up, so it is no
+// house without its walls. What carries it is in neither source.
 const canopies = [[-1409, 2866]];
 // Below this a part may as well stand on a slope that the 16 m ground grid cuts.
 const gapLimit = 0.3, slack = 1;
@@ -110,9 +111,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const { key, faces, lo, hi, gap, roof } of await survey()) {
     const points = faces.flatMap(({ p, sheet }) => p.map((q) => [...q, sheet]));
     const mean = (d) => points.reduce((sum, p) => sum + p[d], 0) / points.length, x = mean(0), z = mean(2);
-    const posts = canopies.some(([a, b]) => Math.hypot(a - x, b - z) < 30);
-    console.log(key, Math.round(x), Math.round(z), `${faces.length} triangles, ${gap.toFixed(2)} m over the ground`, posts ? "a roof on posts, stays" : "");
-    if (posts || list) continue;
+    const open = canopies.some(([a, b]) => Math.hypot(a - x, b - z) < 30);
+    console.log(key, Math.round(x), Math.round(z), `${faces.length} triangles, ${gap.toFixed(2)} m over the ground`, open ? "an open roof, stays" : "");
+    if (open || list) continue;
     // A roof without walls lies down on the house below it.
     const rest = hi - lo < slack && roof > 0 ? roof + 0.1 : undefined;
     for (const sheet of new Set(points.map((p) => p[3]))) {
