@@ -93,6 +93,9 @@ const surface = new T.ShaderMaterial({
         c=kind<240.5?vec3(.68,.09,.06):kind<241.5?vec3(.05,.36,.18):kind<242.5?vec3(.86,.64,.07):kind<243.5?vec3(.07,.075,.08):
           kind<245.5?vec3(.47,.50,.49):kind<246.5?vec3(.7,.1,.07):kind<247.5?vec3(.36,.25,.19):vec3(.74,.73,.68);
         c*=1.+.10*wear+.10*grit;
+      }else if(kind>198.5){
+        // The bare asphalt of a bridge beside its lanes.
+        c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;
@@ -175,8 +178,10 @@ async function prepare(bytes) {
 }
 
 // The bridges share the worker and the material.
-export const bridges = (scene) =>
-  furnish(scene, "/decks.json", async () => (await import("./deck-meshes.js")).deckMeshes);
+export async function waterside(scene) {
+  await furnish(scene, "/decks.json", async () => (await import("./deck-meshes.js")).deckMeshes);
+  await harbor(scene);
+}
 
 export async function harbor(scene) {
   const piers = await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);

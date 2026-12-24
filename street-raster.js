@@ -55,12 +55,14 @@ export function paintStreets({
   raised = () => false,
 }) {
   const all = [];
-  paths("transportation", (p, s, a) => {
+  paths("transportation", (p, s, a, type) => {
     if (s.class === "pier") stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
-    const aloft = s.brunnel === "bridge" && !!a?.some((line) => line.some(({ x, y }) => raised(x, y)));
+    // Areas for walking on a deck are mapped without the bridge.
+    const up = ({ x, y }) => raised(x, y);
+    const aloft = s.brunnel === "bridge" ? !!a?.some((line) => line.some(up)) : type === 3 && a.every((ring) => ring.every(up));
     if (w) all.push({ aloft, p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
   });
   const roads = all.filter((road) => !road.aloft);

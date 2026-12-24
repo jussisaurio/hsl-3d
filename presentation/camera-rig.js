@@ -54,8 +54,9 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
   let previous, aimHeight, freeEye, owner, mode, lastMount;
   // A tram or bus rides on the bridge that runs its way. Trains and ferries
   // have levels of their own.
-  let dx, dz;
-  const road = (a, b) => terrain(a, b, dx, dz, 4);
+  // Without a heading it is the upper of two levels.
+  let turn;
+  const road = (a, b) => terrain(a, b, -Math.sin(turn), Math.cos(turn), 4);
   let lift;
   function cut() {
     previous = aimHeight = undefined;
@@ -115,18 +116,14 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     // A destination can spend many frames approaching its final zoom.
     freeEye = free && (freeEye || Math.abs(targetDistance - distance) < 0.01);
     const riding = session.follow && vehicle;
-    const heading = riding ? (vehicle.angle * Math.PI) / 180 : 0;
+    turn = riding ? (vehicle.angle * Math.PI) / 180 : NaN;
     const follows = riding && !isCoach(vehicle.mode) ? bare : road;
-    dx = riding ? -Math.sin(heading) : undefined;
-    dz = riding ? Math.cos(heading) : undefined;
     let surface = regional ? 0 : follows(x, z);
     // The view glides up to a bridge that comes under its centre.
     const raised = regional || riding ? 0 : surface - bare(x, z);
-    if (lift === undefined || changed || Math.abs(raised - lift) < 0.01) lift = raised;
-    else {
-      lift += (raised - lift) * -Math.expm1(-5 * Math.min(0.09, elapsed));
-      surface += lift - raised;
-    }
+    const behind = changed ? 0 : (lift ?? raised) - raised;
+    lift = Math.abs(behind) < 0.01 ? raised : raised + behind * Math.exp(-5 * Math.min(0.09, elapsed));
+    surface += lift - raised;
     const cab = mountView(mount, vehicle, follows, portrait, time, surface);
     if (cab) yaw = cab.yaw;
     const ride = session.request;

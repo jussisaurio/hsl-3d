@@ -5,8 +5,9 @@ const cell = 64, cells = new Map(), stride = 5;
 export const decks = [];
 const key = (a, b) => a * 4096 + b;
 
+// Returns the lookup, for a page that loads this file on demand.
 export function addDecks(list) {
-  if (decks.length || !list) return;
+  if (decks.length || !list) return deckHeight;
   for (const { line, fill, under, ...deck } of list) {
     const count = line.length / stride, first = fill[0], last = count - 1 - fill[1];
     const nodes = Float64Array.from(line, (v) => v / 100), below = new Set(under);
@@ -27,6 +28,7 @@ export function addDecks(list) {
         }
     }
   }
+  return deckHeight;
 }
 
 const slope = 6;
@@ -40,7 +42,7 @@ export function deckHeight(x, z, ground, dx, dz, reach = 1) {
   for (const s of near) {
     const u = x - s.x, v = z - s.z, t = u * s.ux + v * s.uz;
     if (t < -0.4 || t > s.d + 0.4) continue;
-    if (s.under && dx !== undefined && Math.abs(dx * s.ux + dz * s.uz) < 0.8) continue;
+    if (s.under && Math.abs(dx * s.ux + dz * s.uz) < 0.8) continue;
     const { nodes, a } = s, f = Math.min(1, Math.max(0, t / s.d)), side = v * s.ux - u * s.uz;
     const over = Math.max(nodes[a + 3] + (nodes[a + 8] - nodes[a + 3]) * f - side,
       side - nodes[a + 4] - (nodes[a + 9] - nodes[a + 4]) * f);

@@ -1180,9 +1180,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         profile.surface !== "water" && !nearby.includes(v);
       if (cull && horizontal2 > 85 * 85 &&
           outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) return;
-      const heading = v.angle * Math.PI / 180;
+      const yaw = (-v.angle * Math.PI) / 180;
       // Trains and ferries keep to levels of their own.
-      const surface = profile.family === "coach" ? roadAlong(-Math.sin(heading), Math.cos(heading)) : heightAt;
+      const surface = profile.family === "coach" ? roadAlong(Math.sin(yaw), Math.cos(yaw)) : heightAt;
       const base = surface(v.x, v.z);
       const d = Math.sqrt(horizontal2 + ((eye?.y ?? base + dist) - base - 2) ** 2);
       if (cull && d > 85) {
@@ -1206,7 +1206,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         mesh.loadLight?.();
         if (v === selected && (rail || mount?.interior)) instrumentVehicle = v;
       }
-      const yaw = (-v.angle * Math.PI) / 180;
       let level = base,
         slope = 0,
         bank = 0;
