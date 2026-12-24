@@ -1,7 +1,7 @@
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
-import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
+import { headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
@@ -11,7 +11,7 @@ import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
-import { coaches, driverSlot } from "./domain/coach.js";
+import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
@@ -23,7 +23,7 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
-import { loadPortraits, portraits, portraitProfile, cabinHair, portraitFragment } from "./portrait.js";
+import { loadPortraits, portraits } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
@@ -186,19 +186,9 @@ const paintShader = new T.ShaderMaterial({
  #if defined(BUS_BODY) || defined(ARTICULATED)
  attribute float doorSlide;
  #endif
- #ifdef CARRIAGE
- uniform bool faceReady;
- ${portraitProfile}
- varying vec3 restHead;
- flat varying vec2 identity;
- #endif
  #ifdef CABIN
  varying vec3 coachNormal;
  attribute vec4 motion;
- uniform bool faceReady;
- ${portraitProfile}
- varying vec3 restHead;
- flat varying vec2 identity;
  flat varying float row;
  attribute vec4 fleetCode;
  #endif
@@ -264,39 +254,6 @@ const paintShader = new T.ShaderMaterial({
    nn=c*nn+s*cross(axis,nn)+(1.-c)*axis*dot(axis,nn);
  }
  #endif
- bool head=coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.;
- float seat=floor(uv.x);
- float seed=fract(seat*.618034+motion.y);
- restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-${faceDepthOrigin});
- float blinkPhase=waveTime*(.217+.093*seed)+seed*31.7;
- identity=vec2(faceIndex(seed),1.-smoothstep(.004,.023,abs(fract(blinkPhase)-.5)));
- if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if(head&&seat==${driverSlot}.){
-   vec2 pivotHead=DRIVER_PIVOT;
-   float turn=.049*sin(waveTime*.87+seed*51.)+.104*pow(max(0.,sin(waveTime*.54+seed*7.)),18.);
-   mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
-   p.xz=pivotHead+rot*(p.xz-pivotHead);
-   nn.xz=rot*nn.xz;
- }
- if(coat.a==${coachFinish.passenger}.||(head&&seat<${driverSlot}.)){
-   if(seed<.14){gl_Position=vec4(0.,0.,2.,1.);return;}
-   float tilt=head?.94:smoothstep(.22,.96,uv.y);
-   p.z+=.028*tilt*sin(waveTime*(.81+seed)+seed*31.);
-   p.x+=.014*tilt*cos(waveTime*1.52+seed*17.);
- }
- #endif
- #ifdef CARRIAGE
- restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-${faceDepthOrigin});
- float seatSeed=fract(floor(uv.x)*.618034+(${sign.active}?0.:.328));
- float phase=waveTime*(.219+.084*seatSeed)+seatSeed*23.;
- identity=vec2(faceIndex(seatSeed),1.-smoothstep(.004,.023,abs(fract(phase)-.5)));
- if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if((coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.)||coat.a==${railFinish.passenger}.){
-   if(!${sign.active} && seatSeed<.41){gl_Position=vec4(0.,0.,2.,1.);return;}
-   float weight=coat.a==${railFinish.passenger}.?smoothstep(.14,.55,uv.y):1.;
-   p.z+=.013*weight*sin(phase*4.);
-   p.x+=.008*weight*cos(phase*6.);
- }
  #endif
  #ifdef DECK
  if(coat.a==${vehicleFinish.matte}.){
@@ -342,9 +299,7 @@ const paintShader = new T.ShaderMaterial({
  tint=coat.rgb;finish=coat.a;
  #if defined(CABIN) || defined(CARRIAGE)
  finish=floor(coat.a);
- if(coat.a==${headFinish.hair}.&&faceReady){
-   ${cabinHair}
- }
+ INTERIOR_DYE;
  #endif
  #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
  if(coat.a>=${finishStride}.)finish=mod(coat.a,${finishStride}.);
@@ -366,9 +321,6 @@ const paintShader = new T.ShaderMaterial({
  uniform bool riding;
  uniform sampler2D carriageLight;
  uniform bool litCarriage;
- varying vec3 restHead;
- flat varying vec2 identity;
- ${portraitFragment}
  #endif
  #endif
  #ifdef PREVIEW
@@ -379,9 +331,6 @@ const paintShader = new T.ShaderMaterial({
  uniform sampler2D frontDisplay;
  #ifdef CABIN
  uniform sampler2D nearbyDisplay;
- varying vec3 restHead;
- flat varying vec2 identity;
- ${portraitFragment}
  uniform sampler2D instruments;
  uniform bool riding;
  flat varying float row;
@@ -790,36 +739,7 @@ const paintShader = new T.ShaderMaterial({
  #ifdef CABIN
  // Bare structure facing inwards counts as a fitting too.
  if(saloon){
-   if(faceReady&&finish==${headFinish.skin}.){
-     // Preserve the base complexion through the transition at the jaw.
-     // The neutral values approximate the cheeks on the portrait sheet.
-     vec3 neutral=cheekColour(identity.x);
-     vec3 detail=complexion(restHead,neutral,identity)/neutral;
-     albedo*=pow(clamp(detail,vec3(.07),vec3(1.68)),vec3(1.87));
-   }
    CABIN_LIGHT;
-   if(finish==${headFinish.hair}.) {
-     // Locks fall from the crown all round the head, whichever seat it is
-     // in. Each frequency fades as its period drops below two pixels.
-     vec3 q=normalize(coachNormal);
-     float a=atan(q.x,q.z),wide=length(fwidth(q.xz))/max(.04,length(q.xz));
-     float phase=31.*a+1.6*sin(7.*a+local.y*23.)+.8*sin(17.*a);
-     float locks=sin(phase)*(1.-smoothstep(.9,3.2,38.*wide));
-     float fibre=sin(173.*a+2.*sin(phase))*(1.-smoothstep(.9,3.2,190.*wide));
-     float satin=pow(max(0.,dot(normalize(coachNormal),normalize(vec3(.24,.56,-1.)))),12.);
-     c*=.76+.1*locks+.13*fibre+.24*max(0.,n.y);
-     c+=vec3(.018,.016,.014)*satin*(1.+.44*locks+.57*fibre);
-   }
-   if(finish==${headFinish.skin}. && faceReady){
-     // Preserve contrast in the eye sockets through tinted laminated glass.
-     float x=abs(restHead.x), y=restHead.y;
-     float eye=1.-smoothstep(.003,.010,abs(y-1.665));
-     eye*=1.-smoothstep(.008,.018,abs(x-.032));
-     eye*=smoothstep(.06,.099,restHead.z)*(1.-identity.y);
-     c*=1.-.33*eye;
-     vec2 shine=vec2(restHead.x-sign(restHead.x)*.032+.002,y-1.667);
-     c+=vec3(.55,.64,.76)*eye*(1.-smoothstep(.0005,.0018+fwidth(y)*.44,length(shine)));
-   }
    CABIN_FINISH;
  }
  #endif
@@ -903,18 +823,7 @@ const paintShader = new T.ShaderMaterial({
  }
  #ifdef CARRIAGE
  if(saloon){
-   if(finish==${headFinish.skin}. && faceReady){
-     vec3 neutral=cheekColour(identity.x);
-     albedo*=pow(clamp(complexion(restHead,neutral,identity)/neutral,vec3(.07),vec3(1.68)),vec3(1.87));
-   }
    CARRIAGE_LIGHT;
-   if(finish==${headFinish.hair}.){
-     vec2 q=vec2(dot(n,cabinX),dot(n,cabinZ));
-     float a=atan(q.x,q.y),wide=length(fwidth(q))/max(.04,length(q));
-     float lock=sin(31.*a+1.6*sin(7.*a+local.y*23.))*(1.-smoothstep(.9,3.2,38.*wide));
-     c*=.56+.1*lock+.29*max(0.,n.y);
-     c+=vec3(.034,.031,.028)*pow(max(0.,dot(n,normalize(vec3(.39,.75,.49)))),7.);
-   }
    CARRIAGE_FINISH;
  }
  #endif

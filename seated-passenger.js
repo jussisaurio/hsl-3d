@@ -1,25 +1,16 @@
-import { vehicleFinish } from "./domain/vehicle-finishes.js";
+import { vehicleFinish, clothKind as kind } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
+import { activity, casts, commuterGroup, commuterPursuit, hairColours, skinColours } from "./domain/commuters.js";
 import * as T from "three";
 
-// The muted cloth of the street crowd, in the brighter terms of a cabin.
+// A winter carriage: mostly dark, a few warm neutrals and the odd bright coat.
 const coats = [
-  "#4a5360",
-  "#7d7466",
-  "#45464c",
-  "#56687a",
-  "#7d6460",
-  "#5f6166",
-  "#7c8a88",
-  "#9c6a50",
-  "#a39c8e",
-  "#4d6a6c",
-  "#7a4a50",
-  "#8e7d55",
+  "#1d2127", "#25304a", "#33363b", "#3c4436", "#8a6d4a", "#5a2430", "#23413a", "#6d7278",
+  "#1b1c20", "#a8472c", "#2c4b63", "#8d8576", "#c09a35", "#47506b", "#7c3f4e", "#4a3b31",
 ];
-const scarves = ["#8d8674", "#5d3d41", "#4c5257", "#a59b86", "#3f4d5c"];
-const trousers = ["#2f3b4d", "#27282d", "#4b463d", "#3f5268"];
-const bags = ["#3a3f47", "#5a4333", "#4c5145"];
+const wools = ["#8c2f2f", "#c9bfa9", "#2b3550", "#75777a", "#b98a3a", "#35524a", "#1f2024", "#6c4a63"];
+const trousers = ["#2f3b4d", "#1f2024", "#4b463d", "#3a4a63", "#2b2c31"];
+const bags = ["#23262b", "#5a4333", "#3d4a3c", "#7a2f2b", "#2c3d57"];
 export const complexions = [
   "#d19876",
   "#ebb690",
@@ -88,275 +79,336 @@ export function loft(rows, count, point, { base = true, top = true } = {}) {
   return g;
 }
 
-// A seated passenger in the proportions and cloth of the street crowd, with
-// sloping shoulders and trousers that bend at the knee. Hidden ends stay open,
-// which pays for the rounder limbs. A distant operator holds the controls.
-export function passenger(
-  part,
-  x,
-  seatY,
-  z,
-  facing,
-  index,
-  { close = false, operator } = {},
-) {
+function build(points, uv, index) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// A smooth patch over a grid of points [x, y, z, u, v]. `wrap` closes each
+// ring and `cap` closes the last one. Neighbours share vertices and normals.
+function sheet(rows, wrap = true, cap = false) {
+  const count = rows[0].length, index = [];
+  for (let j = 1; j < rows.length; j++)
+    for (let i = 0; i < count - (wrap ? 0 : 1); i++) {
+      const a = (j - 1) * count + i, b = (j - 1) * count + ((i + 1) % count);
+      index.push(a, b, a + count, b, b + count, a + count);
+    }
+  const end = (rows.length - 1) * count;
+  if (cap) for (let i = 1; i < count - 1; i++) index.push(end, end + i, end + i + 1);
+  const points = rows.flat();
+  return build(points.flatMap((p) => p.slice(0, 3)), points.flatMap((p) => [p[3] ?? 0, p[4] ?? 0]), index);
+}
+
+// A tube along a path of [x, y, z, radius, flatness]. Rings stand square to
+// the bend at each joint. U swings around the limb, so no seam opens in it.
+function limb(path, sides, type, cap = false, end = 0.97) {
+  const at = path.map((p) => new T.Vector3(...p));
+  const along = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3();
+  return sheet(path.map(([x, y, z, r, flat = 1], j) => {
+    along.set(0, 0, 0);
+    if (j) along.add(up.subVectors(at[j], at[j - 1]).normalize());
+    if (j < at.length - 1) along.add(up.subVectors(at[j + 1], at[j]).normalize());
+    along.normalize();
+    side.set(1, 0, 0).addScaledVector(along, -along.x).normalize();
+    up.crossVectors(side, along);
+    return Array.from({ length: sides }, (_, i) => {
+      const a = ((i + 0.5) * 2 * Math.PI) / sides, s = Math.sin(a) * r, c = Math.cos(a) * r * flat;
+      return [
+        x + side.x * s + up.x * c, y + side.y * s + up.y * c, z + side.z * s + up.z * c,
+        0.07 + 0.38 * Math.abs(((i + 0.5) * 2) / sides - 1), type + 0.03 + ((end - 0.03) * j) / (path.length - 1),
+      ];
+    });
+  }), true, cap);
+}
+
+// Flat quads, anticlockwise from the lower left, each with the whole of UV.
+function quads(list, type) {
+  return build(list.flat(2),
+    list.flatMap(() => [0.01, type + 0.01, 0.99, type + 0.01, 0.99, type + 0.99, 0.01, type + 0.99]),
+    list.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => k + i * 4)));
+}
+// A box that narrows towards the top, open below.
+function parcel(w, h, d, top, type) {
+  const [a, b, c, e] = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([x, z]) =>
+    [[x * w, 0, z * d], [x * w * top, h, z * d * top]]);
+  return quads([[e[0], c[0], c[1], e[1]], [b[0], a[0], a[1], b[1]], [c[0], b[0], b[1], c[1]],
+    [a[0], e[0], e[1], a[1]], [e[1], c[1], b[1], a[1]]], type);
+}
+
+// The front of a head in millimetres above the street: height, half-width,
+// back, front, relief of the nose and depth of the eye sockets. Chin, lips,
+// nose and brow are what somebody in the next seat sees from the side.
+const visage = [
+  [1528, 47, -40, 74],
+  [1560, 37, -26, 110],
+  [1574, 50, -40, 119, 0, 0, 1],
+  [1589, 60, -54, 116, 0, 0, 1],
+  [1597, 64, -62, 123, 0, 0, 1],
+  [1605, 67, -68, 122],
+  [1612, 70, -74, 124, 1, 0, 1],
+  [1625, 74, -79, 119, 13],
+  [1636, 78, -82, 118, 31],
+  [1650, 80, -83, 118, 21, 3, 1],
+  [1667, 81, -83, 118, 11, 8],
+  [1686, 81, -82, 126, 2, 2],
+  [1712, 81, -78, 124, 0, 0, 1],
+  [1742, 77, -68, 113],
+];
+const columns = { fine: [0, 7, 14, 24, 38, 56, 82, 118], plain: [0, 13, 34, 66, 115] };
+const mirror = (half) => [...half.slice(1).reverse().map((a) => -a), ...half];
+function face(fine) {
+  const angles = mirror(fine ? columns.fine : columns.plain);
+  return sheet(visage.filter((row) => fine || !row[6]).map(([y, w, back, front, nose = 0, socket = 0]) =>
+    angles.map((angle) => {
+      const a = (angle * Math.PI) / 180, x = Math.sin(a) * w, c = Math.cos(a), r = Math.abs(x);
+      const z = (front + back) / 2 + ((front - back) / 2) * (c > 0 ? c ** 0.67 : c)
+        + (c > 0 ? nose * Math.exp(-((r / 12) ** 2)) - socket * Math.exp(-(((r - 32) / 16) ** 2)) : 0);
+      return [x / 1000, y / 1000, z / 1000];
+    })), false);
+}
+
+// Lower edge of each haircut from the forehead round to the nape. The shader
+// paints the fine hairline and the sideburns on the skin in front of it.
+const cuts = {
+  short: [1736, 1732, 1708, 1674, 1622, 1586],
+  bob: [1736, 1730, 1610, 1562, 1552, 1556],
+  long: [1736, 1730, 1580, 1500, 1478, 1472],
+  tied: [1738, 1732, 1700, 1668, 1620, 1604],
+};
+const turns = [0, 34, 66, 92, 128, 180];
+const ring = (half) => mirror(half).slice(1);
+const around = { plain: ring(turns), fine: ring([0, 20, 40, 60, 78, 95, 115, 145, 180]) };
+const between = (row) => (angle) => {
+  const i = Math.max(1, turns.findIndex((a) => a >= angle));
+  return (row[i - 1] + ((row[i] - row[i - 1]) * (angle - turns[i - 1])) / (turns[i] - turns[i - 1])) / 1000;
+};
+// A dome over the skull from an edge to the crown, `thick` clear of the skin.
+function dome(edge, steps, { thick = 0.008, crest = 1.802, stop = crest, fall = 0, part = 0, hang = 0, cap = true, angles = around.plain }) {
+  return sheet(steps.map((t) => angles.map((angle) => {
+    const a = (angle * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a), low = edge(Math.abs(angle));
+    const y = low + (stop - low) * t;
+    // Straight below the widest point, then round. The nape draws in, and
+    // longer hair spreads over the collar.
+    const k = y > 1.69 ? Math.sqrt(Math.max(0.05, 1 - ((y - 1.69) / (crest - 1.69)) ** 2)) : 1;
+    const down = Math.max(0, 1.66 - y), nape = fall ? 1 + fall * Math.min(1, down * 9) : 1 - Math.min(0.42, down * 4.6);
+    const out = (t ? thick : 0.002) + 0.03 * fall * Math.sin(angle * 0.35) * (t ? 1 : 2);
+    return [s * (0.0825 * k + out) * (fall ? nape : 1 - 0.4 * (1 - nape)) + part * 0.006 * t, y,
+      0.018 + hang * Math.max(0, 1.62 - y) + (c > 0 ? 0.103 * k * c ** 0.67 : 0.101 * k * c * nape) + c * out];
+  })), true, cap);
+}
+
+const { doze, phone, book, rest } = activity;
+// Someone on their way through town in winter. The seat number casts them, see
+// commuters.js. `fine` spends more triangles on the few people who sit right
+// beside a camera. Without `close` there is only a figure in the distance.
+export function passenger(part, x, seatY, z, facing, index, { close = false, fine = false, operator } = {}) {
   let seed = Math.imul(index + 1, 0x9e3779b1) >>> 0;
   function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let n = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
   }
   const pick = (palette) => palette[Math.floor(random() * palette.length)];
-  const coat = operator ? "#213652" : pick(coats);
-  const skin = pick(complexions),
-    hair = pick(haircuts),
-    collar = operator ? "#a5c1d9" : random() < 0.5 ? coat : pick(scarves);
-  const wrapped = collar !== coat;
-  // A knitted cap on every third rider, whatever else the dice give them.
-  const capped = !operator && (Math.imul(index + 1, 0x85ebca6b) >>> 24) < 90;
-  const phone = !operator && random() < 0.34;
-  const bag = !operator && !phone && random() < 0.45;
-  const long = !operator && random() < 0.4;
-  const height = operator ? 1 : 0.966 + random() * 0.07;
-  const build = 0.905 + 0.095 * random();
-  const lean = operator ? 0.038 : phone ? 0.085 : random() * 0.05;
-  const swivel = operator ? 0 : (random() - 0.5) * (phone ? 0.18 : 1.04);
-  const pitch = phone ? 0.33 : operator ? 0.025 : random() * 0.12 - 0.03;
+  const group = commuterGroup(index), pursuit = operator ? rest : commuterPursuit(index);
+  const woman = group < 2, old = group % 2 === 1;
+  const portrait = casts[group][index % casts[group].length];
+  const skin = skinColours[portrait], hair = hairColours[portrait];
+  const type = operator ? kind.wool : random() < (old ? 0.15 : 0.5) ? kind.puffer : pick([kind.shell, kind.fleece, kind.wool, kind.wool]);
+  const coat = operator ? "#213652" : pick(coats), wool = pick(wools);
+  const dressing = random(), headwear = random(), haircut = random();
+  const scarf = !operator && dressing < 0.42, gloves = !operator && pursuit !== phone && dressing > 0.72;
+  const hat = !operator && headwear < 0.36, headphones = !operator && !hat && !old && headwear > 0.84;
+  const cut = !woman ? "short" : old ? (haircut < 0.7 ? "bob" : "tied") : haircut < 0.48 ? "long" : haircut < 0.66 ? "bob" : "tied";
+  // The glass is on this side of whoever sits next to it.
+  const near = close && Math.abs(x) > 0.6, window = Math.sign(x) * facing || 1;
+  // Chin on a hand, elbow on the sill.
+  const leaning = near && pursuit === rest && headwear > 0.36 && dressing < 0.6;
+  const dozing = pursuit === doze, busy = pursuit === phone || pursuit === book;
+  const height = operator ? 1 : (woman ? 0.963 : 0.99) - (old ? 0.012 : 0) + random() * 0.03;
+  const girth = operator ? 1 : 0.9 + random() * 0.11 + (old ? 0.03 : 0) - (woman ? 0.03 : 0);
+  const bulk = type === kind.puffer ? 1.09 : type === kind.wool ? 1 : 1.03;
+  const lean = operator ? 0.038 : busy ? 0.05 + random() * 0.03 : dozing ? 0.006 : 0.012 + random() * 0.03;
+  const swivel = operator || busy ? (random() - 0.5) * 0.12
+    : dozing ? window * 0.22 : near ? window * (0.5 + random() * 0.6) : (random() - 0.5) * 1.1;
+  const pitch = operator ? 0.025 : busy ? 0.36 + random() * 0.14 : dozing ? 0.3 + random() * 0.2 : leaning ? 0.08 : random() * 0.14 - 0.03;
+  const roll = dozing ? -window * (0.12 + random() * 0.16) : leaning ? -window * 0.09 : (random() - 0.5) * 0.08;
   const turn = facing === -1 ? Math.PI : 0;
   function emit(g, color, finish = vehicleFinish.matte) {
-    g.scale(build, height, 1);
+    g.scale(1, height, 1);
     if (turn) g.rotateY(turn);
     part(g, x, seatY, z, color, finish);
   }
-  const open = { base: false, top: false };
-  // A chest is broader and flatter than an ellipse of its size.
-  const swell = (v) => Math.sign(v) * Math.abs(v) ** 0.84;
-  emit(
-    loft(
-      [
-        [-0.001, 0.163, 0.13, -0.026],
-        [0.16, 0.153, 0.126, -0.03 + lean * 0.25],
-        [0.4, 0.158, 0.121, -0.016 + lean * 0.66],
-        [0.523, 0.168, 0.092, -0.022 + lean * 0.86],
-        [0.59, 0.078, 0.07, -0.02 + lean],
-      ],
-      8,
-      ([y, w, r, cz], s, c) => [w * swell(s), y, cz + r * swell(c)],
-      open,
-    ),
-    coat,
-  );
+
+  // The coat hides its back in the seat, unless someone stands behind a bench.
+  const spread = !close ? [0, 45, 95, 140, 180] : fine ? [0, 22, 45, 68, 92, 128] : [0, 32, 72, 128];
+  const belly = (old ? 0.022 : 0.008) + (girth - 0.9) * 0.12, bust = woman ? 0.016 : 0;
+  const body = [
+    [-0.002, 0.186, 0.168, 0.05],
+    [0.1, 0.166, 0.14 + belly, 0.02],
+    [0.25, 0.158, 0.13 + belly, -0.004],
+    [0.39, 0.168, 0.126 + bust, -0.012],
+    [0.5, 0.178, 0.102, -0.02],
+    [0.558, 0.144, 0.082, -0.018],
+    [0.602, 0.074, 0.066, -0.01],
+  ].filter((_, i) => fine || (i !== 1 && i !== 3));
+  emit(sheet(body.map(([y, w, r, cz], j) => (close ? mirror : ring)(spread).map((angle) => {
+    const a = (angle * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a);
+    const puff = j && j < body.length - 1 ? bulk : 1;
+    return [w * girth * puff * Math.sign(s) * Math.abs(s) ** 0.8, y,
+      cz + lean * Math.min(1, y / 0.55) + (c > 0 ? r * puff * c ** 0.8 : Math.min(r, 0.13) * c),
+      0.5 + (angle / 180) * 0.66, type + 0.97 - 0.94 * Math.max(0, y / 0.61)];
+  })), !close), coat);
   // A scarf wound to the jaw, or the stand collar of the coat.
-  emit(
-    loft(
-      wrapped
-        ? [
-            [0.553, 0.097, 0.098, lean - 0.008],
-            [0.602, 0.091, 0.1, lean - 0.001],
-            [0.628, 0.064, 0.068, lean + 0.002],
-          ]
-        : [
-            [0.562, 0.089, 0.084, lean - 0.014],
-            [0.619, 0.074, 0.079, lean - 0.006],
-            [0.604, 0.052, 0.054, lean - 0.004],
-          ],
-      6,
-      // Turn a flat of the ring, not an edge, towards the throat.
-      ([y, w, r, cz], s, c) => [
-        w * (0.866 * s + 0.5 * c),
-        y - 0.012 * (0.866 * c - 0.5 * s),
-        cz + r * (0.866 * c - 0.5 * s),
-      ],
-      open,
-    ),
-    collar,
-  );
-  const head = (g, color, finish) => {
-    // Capture undeformed face coordinates before the rider turns or leans.
-    if (close && finish === headFinish.skin) {
-      const p = g.attributes.position;
-      const coords = new T.BufferAttribute(new Float32Array(p.count * 3), 3);
-      for (let i = 0; i < p.count; i++)
-        coords.setXYZ(i, p.getX(i), p.getY(i) + 0.884, p.getZ(i));
-      g.setAttribute("portrait", coords);
-    }
-    g.translate(0, -0.651, 0)
-      .rotateX(pitch)
-      .rotateY(swivel)
-      .translate(0, 0.651, lean - 0.009);
-    emit(g, color, close ? finish : vehicleFinish.matte);
-  };
-  // The front meridian traces the chin, nose tip and brow. The second
-  // meridian is drawn forward to flatten the cheek rather than the skull.
-  head(
-    loft(
-      [
-        [0.576, 0.05, -0.05, 0.055],
-        [0.664, 0.05, -0.05, 0.056],
-        [0.679, 0.052, -0.035, 0.108],
-        [0.716, 0.067, -0.062, 0.117],
-        [0.746, 0.075, -0.08, 0.117, 0.024],
-        [0.778, 0.079, -0.086, 0.115, 0.007],
-        [0.806, 0.077, -0.076, 0.121],
-        [0.857, 0.056, -0.046, 0.1],
-      ],
-      8,
-      ([y, w, back, front, nose = 0], s, c, i) => [
-        w * s,
-        y,
-        (front + back) * 0.5 +
-          (front - back) * 0.5 * (c > 0 ? Math.sqrt(c) : c) +
-          (i === 0 ? nose : 0),
-      ],
-      open,
-    ),
-    skin,
-    headFinish.skin,
-  );
-  // Height of the haircut's edge from the forehead round to the nape: past
-  // the temples and the ears, or down to the collar.
-  const edge = long
-    ? [0.842, 0.812, 0.665, 0.598, 0.588]
-    : [0.848, 0.836, 0.76, 0.715, 0.672];
-  const parting = random() < 0.5 ? 1 : -1;
-  const crest = 0.905 + random() * 0.014;
-  const round = 10;
-  const at = (i) => {
-    const u = (Math.min(i, round - i) * 8) / round, k = Math.min(3, Math.floor(u));
-    return edge[k] + (edge[k + 1] - edge[k]) * (u - k);
-  };
-  const dome = (rows, brim, swell, options) => loft(
-      rows,
-      round,
-      (t, s, c, i) => {
-        // A cap sits high on the forehead and low on the nape, over the hair.
-        const from = brim ? brim + 0.018 * c : at(i) + 0.006 * parting * s;
-        // Under a cap the hair ends inside the brim, or its facets would show.
-        const top = capped && !brim ? Math.max(from, 0.822 + 0.018 * c) : crest + swell * 0.2;
-        const y = from + (top - from) * t;
-        // Hug the skin at the edge, swell above it, then close as a dome.
-        const vault = Math.sqrt(Math.max(0.06, 1 - (Math.max(0, y - 0.815) / 0.093) ** 2));
-        const fall = long ? 0.07 * Math.min(1, Math.max(0, 0.76 - y) / 0.12) : 0;
-        const k = (t ? 1.085 + fall : capped && !brim ? 1.05 : 1.015) * vault + swell;
-        return [
-          s * 0.081 * k + parting * 0.006 * t,
-          y,
-          0.014 + k * (c > 0 ? 0.112 * Math.sqrt(c) : c * 0.106),
-        ];
-      },
-      options,
-  );
-  const cut = dome(capped ? [0, 1] : [0, 0.66, 0.89, 1], 0, 0, { base: false, top: !capped });
-  // Shade the crown as the dome it stands for, whatever the facets do.
-  const curl = cut.attributes.normal, lock = new T.Vector3(), smooth = new T.Vector3();
-  for (let i = 0; i < curl.count; i++) {
-    lock.fromBufferAttribute(cut.attributes.position, i);
-    smooth.set(lock.x / 0.0077, (lock.y - 0.79) / 0.0145, (lock.z - 0.014) / 0.0138).normalize();
-    const blend = Math.min(1, Math.max(0, (lock.y - 0.72) / 0.09));
-    lock.fromBufferAttribute(curl, i).lerp(smooth, blend).normalize();
-    curl.setXYZ(i, lock.x, lock.y, lock.z);
+  const folds = fine ? 12 : 6;
+  emit(sheet((scarf
+    ? [[0.55, 0.1, 0.1], [0.592, 0.099, 0.102], [0.634, 0.066, 0.07]]
+    : [[0.572, 0.086, 0.08], [0.634, 0.069, 0.073], [0.596, 0.05, 0.05]]
+  ).map(([y, w, r], j) => Array.from({ length: folds }, (_, i) => {
+    const a = ((i + 0.5) * 2 * Math.PI) / folds;
+    return [w * Math.sin(a), y - 0.014 * Math.cos(a) * (j ? 1 : 0), lean - 0.012 + j * 0.004 + r * Math.cos(a),
+      0.07 + 0.38 * Math.abs(((i + 0.5) * 2) / folds - 1), (scarf ? kind.knit : type) + 0.1 + 0.05 * j];
+  }))), scarf ? wool : operator ? "#a5c1d9" : coat);
+  const settle = (g) => g.translate(0, -1.535, 0).rotateX(pitch).rotateY(swivel).rotateZ(roll)
+    .translate(roll * -0.03, 0.651, lean - 0.009);
+  // The neck leans after the head and ends inside it.
+  {
+    const nape = settle(build([0, 1.58, -0.001, 0, 1.645, -0.004], [0, 0, 0, 0], [])).attributes.position.array;
+    emit(limb([[0, 0.585, lean - 0.014, 0.052], [...nape.slice(0, 3), 0.053], [...nape.slice(3), 0.061]]
+      .filter((_, i) => fine || i !== 1), fine ? 8 : 5, kind.skin, false, 0.4), skin);
   }
-  head(cut, hair, headFinish.hair);
-  if (capped) head(dome([0, 0.5, 0.92], 0.812, 0.075, { base: false }), wrapped ? collar : pick(scarves), vehicleFinish.matte);
-  // Small eye sockets stop the lit face reading as a featureless sphere.
-  // They lie on the facets beside the nose, never past the cheek.
+  function head(g, color, finish = vehicleFinish.matte) {
+    if (finish !== vehicleFinish.matte) g.attributes.uv.array.fill(0);
+    // Keep the coordinates of the rested face before the rider turns or leans.
+    if (finish === headFinish.skin) g.setAttribute("portrait", g.attributes.position.clone());
+    emit(settle(g), color, close ? finish : vehicleFinish.matte);
+  }
+  head(face(fine), skin, headFinish.skin);
+  // The eyes and mouth of a rider whose portrait has not arrived.
   for (const side of [-1, 1])
-    head(
-      new T.PlaneGeometry(0.024, 0.007)
-        .rotateY(side * 0.285)
-        .translate(0.032 * side, 0.78, 0.1085),
-      "#372721",
-      headFinish.fallback,
-    );
-  head(
-    new T.PlaneGeometry(0.034, 0.005).translate(0, 0.712, 0.119),
-    "#895044",
-    headFinish.fallback,
-  );
-  const legs = pick(trousers);
-  for (const side of [-1, 1]) {
-    // One hand holds the phone and the other rests, as on the street.
-    const holding = phone && side > 0;
-    const elbow = [side * 0.176, 0.268, lean + (holding ? 0.05 : 0.02)];
-    const wrist = operator
-      ? operator.control === "lever"
-        ? [side * 0.246, 0.391, 0.307]
-        : [side * 0.187, 0.346, 0.385]
-      : holding
-        ? [0.05, 0.4, lean + 0.24]
-        : [side * 0.085, bag ? 0.2 : 0.146, lean + 0.235];
-    const shoulder = [side * 0.149, 0.512, lean * 0.86 - 0.014];
-    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-    // Two tangent sections at the elbow preserve the bend in silhouette.
-    const sections = [
-      [mix(shoulder, elbow, -0.09), 0.026, elbow, shoulder],
-      [mix(shoulder, elbow, 0.2), 0.05, elbow, shoulder],
-      [elbow, 0.047, wrist, shoulder],
-      [mix(elbow, wrist, 0.25), 0.045, wrist, elbow],
-      [wrist, 0.035, wrist, elbow],
-    ];
-    emit(
-      loft(
-        sections,
-        5,
-        ([[px, py, pz], r, a, b], s, c) => {
-          const dy = a[1] - b[1],
-            dz = a[2] - b[2],
-            k = (r * c) / Math.hypot(dy, dz);
-          return [px + s * r, py - dz * k, pz + dy * k];
-        },
-        open,
-      ),
-      coat,
-    );
-    if (close) {
-      // A single tapered trouser leg bends from cushion to knee to ankle.
-      // Keep the sole on the floor even when the torso changes height.
-      const rows = [
-        [0.02, 0.055, 0.083, 0.08],
-        [0.4, 0.045, 0.07, 0.074],
-        [0.384, -0.365, 0.05, 0.052],
-        [0.478, -0.413, 0.046, 0.035],
-      ];
-      emit(
-        loft(
-          rows,
-          5,
-          ([z, y, w, r], s, c) => [
-            side * 0.093 + w * s,
-            (y - r * c * (z < 0.41 ? 0.75 : 1)) / height,
-            z - (z > 0.3 && z < 0.41 ? r * c : 0),
-          ],
-          { base: false },
-        ),
-        legs,
-      );
-    }
-    const [wx, wy, wz] = wrist;
-    emit(
-      new T.OctahedronGeometry(1)
-        .scale(0.031, 0.026, 0.066)
-        .rotateX(holding ? -0.7 : operator ? -0.44 : 0.3)
-        .translate(
-          wx,
-          wy + (holding ? 0.024 : operator ? 0.009 : -0.012),
-          wz + 0.036,
-        ),
-      skin,
-    );
+    head(new T.PlaneGeometry(0.024, 0.007).rotateY(side * 0.285).translate(0.032 * side, 1.666, 0.1145), "#372721", headFinish.fallback);
+  head(new T.PlaneGeometry(0.034, 0.005).translate(0, 1.603, 0.1255), "#895044", headFinish.fallback);
+  const parting = haircut < 0.5 ? 1 : -1, edge = between(cuts[cut]);
+  const fall = cut === "long" ? 0.16 : cut === "bob" ? 0.12 : 0;
+  // Long hair hangs straight down from a bowed head.
+  const hang = fall ? Math.tan(pitch) * 0.8 : 0;
+  const angles = fine ? around.fine : around.plain;
+  if (hat) {
+    // Hair below a knitted cap with a folded brim, and a bobble on some.
+    head(dome(edge, fall ? [0, 0.45, 1] : [0, 1], { stop: 1.728, cap: false, fall, hang, thick: 0.004 }), hair, headFinish.hair);
+    const crest = 1.811 + 0.014 * haircut, yarn = scarf ? wool : pick(wools);
+    const knit = (g, v) => {
+      const { uv, position } = g.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, kind.knit + v(position.getY(i)));
+      return g;
+    };
+    head(knit(dome((angle) => 1.716 - 0.018 * Math.min(1, angle / 110),
+      fine ? [0, 0.02, 0.36, 0.38, 0.66, 0.9, 1] : fall ? [0, 0.45, 1] : [0, 0.3, 0.72, 1], { crest, thick: 0.011, angles }), (y) => (y < 1.755 ? 0.8 : 0.5)), yarn);
+    if (woman && haircut < 0.6)
+      head(knit(fine ? new T.IcosahedronGeometry(0.031, 1) : new T.OctahedronGeometry(0.029), () => 0.05)
+        .translate(0, crest + 0.018, -0.004), scarf ? wool : "#d9d2c2");
+  } else {
+    head(dome(edge, fine ? [0, 0.16, 0.42, 0.68, 0.86, 1] : [0, 0.3, 0.72, 1],
+      { crest: 1.798 + haircut * 0.008, fall, hang, part: parting, thick: fall ? 0.011 : 0.006, angles }), hair, headFinish.hair);
+    if (cut === "tied")
+      head(new T.IcosahedronGeometry(1, fine ? 1 : 0).scale(0.034, 0.036, 0.03)
+        .translate(0, old ? 1.7 : 1.745, old ? -0.105 : -0.092), hair, headFinish.hair);
   }
-  if (phone)
-    emit(
-      new T.BoxGeometry(0.07, 0.139, 0.011)
-        .rotateX(-0.62)
-        .translate(0.034, 0.458, lean + 0.3),
-      "#121c27",
-    );
+  if (!hat && !fall && !headphones)
+    for (const side of [-1, 1]) {
+      const rim = (r, out) => Array.from({ length: 8 }, (_, i) => {
+        const a = (i * -side * Math.PI) / 4, up = r * 0.031 * Math.sin(a);
+        return [side * out, 1.649 + up, 0.008 - 0.12 * up + r * 0.018 * Math.cos(a)];
+      });
+      head(fine ? sheet([rim(0.9, 0.077), rim(1, 0.093), rim(0.55, 0.087)], true, true)
+        : new T.ConeGeometry(1, 0.02, 4, 1, true).scale(0.036, 1, 0.021).rotateZ((-side * Math.PI) / 2).translate(side * 0.087, 1.649, 0.008), skin, headFinish.ear);
+    }
+  if (headphones) {
+    const shade = random() < 0.4 ? "#d8d8d4" : "#17181b";
+    for (const side of [-1, 1])
+      head(parcel(0.062, 0.028, 0.072, 0.82, kind.plastic).rotateZ((-side * Math.PI) / 2).translate(side * 0.082, 1.655, 0.006), shade);
+    head(sheet([-90, -45, 0, 45, 90].map((d) => [-0.016, 0.016].map((q) => {
+      const a = (d * Math.PI) / 180;
+      return [Math.sin(a) * 0.1, 1.68 + Math.cos(a) * 0.141, q, 0.5, kind.plastic + 0.5];
+    })), false), shade);
+  }
+
+  const legs = pick(trousers), sole = pick(["#1a1a1c", "#4a3524"]);
+  const lap = !operator && pursuit === rest && !leaning && random() < 0.6;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  for (const side of [-1, 1]) {
+    // Elbow and wrist of whatever this arm is doing, and the lift of the fingers.
+    let elbow = [side * 0.17, 0.285, lean + 0.02], wrist = [side * 0.058, lap ? 0.24 : 0.135, lean + 0.215], lift = lap ? 0.5 : 0.1;
+    const holding = pursuit === phone && side === parting;
+    if (operator) {
+      elbow = [side * 0.17, 0.268, lean + 0.02];
+      wrist = operator.control === "lever" ? [side * 0.19, 0.391, 0.307] : [side * 0.18, 0.346, 0.35];
+    } else if (leaning && side === window) {
+      elbow = [side * 0.166, 0.345, lean + 0.15];
+      wrist = [side * 0.098, 0.57, lean + 0.085];
+      lift = 1.35;
+    } else if (holding || (old && pursuit === phone)) {
+      elbow = [side * 0.168, 0.27, lean + 0.055];
+      wrist = [side * 0.062, 0.36, lean + 0.225];
+      lift = 0.75;
+    } else if (pursuit === book) {
+      elbow = [side * 0.17, 0.25, lean + 0.05];
+      wrist = [side * 0.1, 0.262, lean + 0.24];
+      lift = 0.45;
+    } else if (dozing) {
+      elbow = [side * 0.17, 0.27, lean + 0.055];
+      wrist = [side * -0.02, side > 0 ? 0.262 : 0.222, lean + (side > 0 ? 0.205 : 0.175)];
+    }
+    const shoulder = [side * 0.142 * girth, 0.522, lean - 0.022], r = 0.051 * bulk * (0.5 + 0.5 * girth);
+    emit(limb([
+      [...shoulder, r * 1.08], [...mix(shoulder, elbow, 0.45), r * 1.06], [...mix(elbow, shoulder, 0.08), r],
+      [...mix(elbow, wrist, 0.3), r * 0.93], [...wrist, r * 0.74],
+    ].filter((_, i) => fine || i !== 1), fine ? 8 : 5, type), coat);
+    if (close) {
+      // One trouser leg from under the coat to the ankle. The sole stays on
+      // the floor whatever the height of the torso.
+      const out = side * (woman ? 0.078 : 0.1), foot = side * 0.085, tuck = lap ? -0.03 : 0.02, k = 1 / height;
+      emit(limb([
+        [side * 0.085, 0.056, 0.05, 0.078], [out, 0.062, 0.36, 0.068], [out, 0.036, 0.43, 0.06],
+        [out, -0.04, 0.45, 0.056], [foot, -0.37 * k, 0.43 + tuck, 0.049],
+      ].filter((_, i) => fine || i !== 2), fine ? 8 : 4, kind.trousers), legs);
+      emit(limb([[foot, -0.375 * k, 0.4 + tuck, 0.052, 1.15], [foot * 1.05, -0.41 * k, 0.5 + tuck, 0.047, 0.8],
+        [foot * 1.1, -0.424 * k, 0.585 + tuck, 0.034, 0.7]].filter((_, i) => fine || i !== 1), 4, kind.boot, true), sole);
+    }
+    // The hand carries on from the wrist with its fingers a little bent.
+    const away = new T.Vector3(...wrist).sub(new T.Vector3(...elbow)).normalize();
+    const reach = (d, up, r, flat, across = 0) =>
+      [wrist[0] + away.x * d - side * across, wrist[1] + away.y * d + up, wrist[2] + away.z * d, r * (gloves ? 1.12 : 1), flat];
+    const wear = gloves ? kind.knit : kind.skin, dress = gloves ? "#1f2024" : skin;
+    emit(limb(fine
+      ? [reach(-0.012, 0, 0.024, 0.8), reach(0.03, 0, 0.038, 0.55), reach(0.068, -0.006 + lift * 0.012, 0.036, 0.45), reach(0.1, -0.02 + lift * 0.03, 0.026, 0.45)]
+      : [reach(0, 0, 0.034, 0.7), reach(0.094, -0.012 + lift * 0.03, 0.031, 0.5)],
+    fine ? 7 : 4, wear, true), dress);
+    if (fine)
+      emit(limb([reach(0.012, 0.012, 0.013, 1), reach(0.05, 0.02, 0.011, 1, 0.034), reach(0.08, 0.022, 0.008, 1, 0.036)], 5, wear, true), dress);
+    if (holding) {
+      const w = 0.036, h = 0.076, d = 0.005;
+      for (const [faces, type, colour] of [
+        [[[[w, -h, -d], [-w, -h, -d], [-w, h, -d], [w, h, -d]]], kind.phone, "#ffffff"],
+        [[[[-w, -h, d], [w, -h, d], [w, h, d], [-w, h, d]], [[-w, h, d], [w, h, d], [w, h, -d], [-w, h, -d]]], kind.plastic, "#1a1c20"],
+      ])
+        emit(quads(faces, type).rotateX(0.7).translate(...reach(0.07, 0.045, 0, 0, 0.012).slice(0, 3)), colour);
+    }
+  }
+  if (pursuit === book && !operator) {
+    const half = (s) => [[0, 0, 0], [s * 0.135, 0.028, 0], [s * 0.135, 0.028, 0.2], [0, 0, 0.2]];
+    const [a, b, c, d] = half(1), [e, f, g, h] = half(-1);
+    // Pages face up towards the reader, the cover faces the row in front.
+    for (const [faces, type, colour, drop] of [
+      [[[b, a, d, c], [e, f, g, h]], kind.book, "#d8d0bd", 0], [[[a, b, c, d], [f, e, h, g]], kind.bag, pick(bags), 0.004],
+    ])
+      emit(quads(faces, type).rotateX(-0.62).translate(0, 0.262 - drop, lean + 0.25), colour);
+  }
   // A bag held on the lap.
-  if (bag)
-    emit(
-      new T.BoxGeometry(0.25, 0.2, 0.11)
-        .rotateX(-0.12)
-        .translate(0, 0.19, lean + 0.19),
-      pick(bags),
-    );
+  if (lap)
+    emit(parcel(0.27, 0.23, 0.13, 0.8, kind.bag).rotateX(-0.1).translate(0, 0.075, lean + 0.205), pick(bags));
 }
