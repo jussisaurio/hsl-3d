@@ -66,7 +66,7 @@ const surface = new T.ShaderMaterial({
       }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
-        vec3(.125,.165,.235)*(.8+.35*n.y);
+        vec3(.165,.21,.285)*(.8+.35*n.y);
       // The lamps that light the ground beside a quay light its stone.
       if(!daylight&&!wild)light+=1.3*localLamp(p,n.y<0.?-n:n,normalize(cameraPosition-p),.1);
       vec3 c=vec3(.23,.245,.253);
