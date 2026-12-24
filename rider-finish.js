@@ -260,7 +260,12 @@ export const riderSurface = `
  vec3 worn=vec3(dot(n,cabinX),n.y,dot(n,cabinZ));
  bool dressed=finish==RIDER;
  if(dressed)albedo=garment(albedo,worn);
- if(finish==${headFinish.skin}.)albedo=visage(albedo);`;
+ if(finish==${headFinish.skin}.)albedo=visage(albedo);
+ if(finish==${headFinish.hair}.&&mapUV.y<.2){
+   // The tips end lock by lock instead of along one cut.
+   float turn=atan(worn.x,worn.z);
+   if(mapUV.y<.07+.04*sin(turn*23.)+.03*sin(turn*61.+2.*sin(turn*9.))+.03*sin(turn*190.)*(1.-smoothstep(.004,.016,fwidth(turn))))discard;
+ }`;
 
 // And after it, for whatever shines by itself or in strands.
 export const riderShine = `

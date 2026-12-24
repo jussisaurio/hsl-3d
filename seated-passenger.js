@@ -1,6 +1,7 @@
 import { vehicleFinish, clothKind as kind } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { activity, casts, commuterGroup, commuterPursuit, hairColours, skinColours } from "./domain/commuters.js";
+import { around as headAt, normalAt } from "./domain/face-shape.js";
 import * as T from "three";
 
 // A winter carriage: mostly dark, a few warm neutrals and the odd bright coat.
@@ -139,36 +140,29 @@ function parcel(w, h, d, top, type) {
     [a[0], e[0], e[1], a[1]], [e[1], c[1], b[1], a[1]]], type);
 }
 
-// The front of a head in millimetres above the street: height, half-width,
-// back, front, relief of the nose and depth of the eye sockets. Chin, lips,
-// nose and brow are what somebody in the next seat sees from the side.
-const visage = [
-  [1528, 47, -40, 74],
-  [1560, 37, -26, 110],
-  [1574, 50, -40, 119, 0, 0, 1],
-  [1589, 60, -54, 116, 0, 0, 1],
-  [1597, 64, -62, 123, 0, 0, 1],
-  [1605, 67, -68, 122],
-  [1612, 70, -74, 124, 1, 0, 1],
-  [1625, 74, -79, 119, 13],
-  [1636, 78, -82, 118, 31],
-  [1650, 80, -83, 118, 21, 3, 1],
-  [1667, 81, -83, 118, 11, 8],
-  [1686, 80, -76, 126, 2, 2],
-  [1712, 80, -72, 124, 0, 0, 1],
-  [1742, 70, -52, 113],
-];
-const columns = { fine: [0, 7, 14, 24, 38, 56, 82, 118], plain: [0, 13, 34, 66, 128] };
+// The head of the street, cut more coarsely: closed all round, so whoever sits
+// behind sees a nape and not the inside of a jaw. The normals are those of the
+// smooth shape, whatever the number of rows.
+const cutsOf = {
+  fine: { heights: [1532, 1549, 1562, 1577, 1593, 1605, 1616, 1626, 1636, 1650, 1666, 1684, 1712, 1742], half: [0, 7, 14, 24, 38, 56, 82, 116, 148, 180] },
+  plain: { heights: [1535, 1562, 1602, 1632, 1670, 1742], half: [0, 13, 34, 66, 115, 180] },
+};
+// Under the hair the skull draws in, so that no scalp shows between its rings.
+const under = ([x, y, z]) => {
+  const t = Math.max(0, (y - 1.66) / 0.05) * (z < 0.03 ? 1 : 0);
+  return [x * (1 - 0.18 * t), y, 0.018 + (z - 0.018) * (1 - 0.3 * t)];
+};
 const mirror = (half) => [...half.slice(1).reverse().map((a) => -a), ...half];
+const skulls = {};
 function face(fine) {
-  const angles = mirror(fine ? columns.fine : columns.plain);
-  return sheet(visage.filter((row) => fine || !row[6]).map(([y, w, back, front, nose = 0, socket = 0]) =>
-    angles.map((angle) => {
-      const a = (angle * Math.PI) / 180, x = Math.sin(a) * w, c = Math.cos(a), r = Math.abs(x);
-      const z = (front + back) / 2 + ((front - back) / 2) * (c > 0 ? c ** 0.67 : c)
-        + (c > 0 ? nose * Math.exp(-((r / 12) ** 2)) - socket * Math.exp(-(((r - 32) / 16) ** 2)) : 0);
-      return [x / 1000, y / 1000, z / 1000];
-    })), false);
+  const { heights, half } = cutsOf[fine ? "fine" : "plain"];
+  const g = (skulls[fine] ??= (() => {
+    const angles = mirror(half).slice(1).map((a) => (a * Math.PI) / 180);
+    const whole = sheet(heights.map((y) => angles.map((a) => under(headAt(y, a).map((v) => v / 1000)))));
+    whole.setAttribute("normal", new T.Float32BufferAttribute(heights.flatMap((y) => angles.flatMap((a) => normalAt(y, a))), 3));
+    return whole;
+  })());
+  return g.clone();
 }
 
 // Lower edge of each haircut from the forehead round to the nape. The shader
@@ -197,8 +191,14 @@ function dome(edge, steps, { thick = 0.008, crest = 1.802, stop = crest, fall = 
     const down = Math.max(0, 1.66 - y), nape = fall ? 1 + fall * Math.min(1, down * 9) : 1 - Math.min(0.24, down * 3.2);
     const out = (t ? thick : 0.002) + 0.03 * fall * Math.sin(angle * 0.35) * (t ? 1 : 2);
     return [s * (0.0825 * k + out) * (fall ? nape : 1 - 0.4 * (1 - nape)) + part * 0.006 * t, y,
-      0.018 + hang * Math.max(0, 1.62 - y) + (c > 0 ? 0.103 * k * c ** 0.67 : 0.101 * k * c * nape) + c * out];
+      0.018 + hang * Math.max(0, 1.62 - y) + (c > 0 ? 0.103 * k * c ** 0.67 : 0.101 * k * c * nape) + c * out, 0, 0.9 * t];
   })), true, cap);
+}
+
+function bun(detail) {
+  const g = new T.IcosahedronGeometry(1, detail);
+  g.attributes.uv.array.fill(0.5);
+  return g;
 }
 
 const { doze, phone, book, rest } = activity;
@@ -283,7 +283,9 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
       .filter((_, i) => fine || i !== 1), fine ? 8 : 5, kind.skin, false, 0.4), skin);
   }
   function head(g, color, finish = vehicleFinish.matte) {
-    if (finish !== vehicleFinish.matte) g.attributes.uv.array.fill(0);
+    // Hair keeps how far a point is from the tips. The shader frays them.
+    if (finish !== vehicleFinish.matte)
+      for (let i = 0, { uv } = g.attributes; i < uv.count; i++) uv.setXY(i, 0, finish === headFinish.hair ? uv.getY(i) : 0);
     // Keep the coordinates of the rested face before the rider turns or leans.
     if (finish === headFinish.skin) g.setAttribute("portrait", g.attributes.position.clone());
     emit(settle(g), color, close ? finish : vehicleFinish.matte);
@@ -291,8 +293,8 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
   head(face(fine), skin, headFinish.skin);
   // The eyes and mouth of a rider whose portrait has not arrived.
   for (const side of [-1, 1])
-    head(new T.PlaneGeometry(0.024, 0.007).rotateY(side * 0.285).translate(0.032 * side, 1.666, 0.1145), "#372721", headFinish.fallback);
-  head(new T.PlaneGeometry(0.034, 0.005).translate(0, 1.603, 0.1255), "#895044", headFinish.fallback);
+    head(new T.PlaneGeometry(0.024, 0.007).rotateY(side * 0.285).translate(0.032 * side, 1.666, 0.105), "#372721", headFinish.fallback);
+  head(new T.PlaneGeometry(0.034, 0.005).translate(0, 1.603, 0.1205), "#895044", headFinish.fallback);
   const parting = haircut < 0.5 ? 1 : -1, edge = between(cuts[cut]);
   const fall = cut === "long" ? 0.16 : cut === "bob" ? 0.12 : 0;
   // Long hair hangs straight down from a bowed head.
@@ -316,7 +318,7 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
     head(dome(edge, fine ? [0, 0.16, 0.42, 0.68, 0.86, 1] : [0, 0.3, 0.72, 1],
       { crest: 1.798 + haircut * 0.008, fall, hang, part: parting, thick: fall ? 0.011 : 0.006, angles }), hair, headFinish.hair);
     if (cut === "tied")
-      head(new T.IcosahedronGeometry(1, fine ? 1 : 0).scale(0.034, 0.036, 0.03)
+      head(bun(fine ? 1 : 0).scale(0.034, 0.036, 0.03)
         .translate(0, old ? 1.7 : 1.745, old ? -0.105 : -0.092), hair, headFinish.hair);
   }
   if (!hat && !fall && !headphones)

@@ -1,4 +1,5 @@
 import { railProfile } from "./rail-profile.js";
+import { seatAhead } from "./coach.js";
 // Nominal Sm5, metres above rail, -Z forward. Three-plus-two seating
 // approximated from Kallerna's 2020 interior photographs. Pair centres are
 // relative to the usable saloon, mirrored for the rear driving car.
@@ -293,7 +294,9 @@ export function compileTrain(design) {
     aisle,
   );
   // One simulated passenger per facing pair, using a stable hash to distribute
-  // window preferences. The chosen window and its neighbour stay free.
+  // window preferences. The chosen window, its neighbour and the window seat
+  // that the visitor looks towards stay free.
+  const ahead = seatAhead(seats, windowSeat);
   for (const car of cars) {
     for (let i = 0; i < car.rows.length; i += 2) {
       const candidates = car.rows
@@ -302,13 +305,15 @@ export function compileTrain(design) {
         .filter(
           (p) =>
             p.window &&
-            !(
-              p.z === windowSeat.z && Math.sign(p.x) === Math.sign(windowSeat.x)
-            ),
+            !(p.z === windowSeat.z && Math.sign(p.x) === Math.sign(windowSeat.x)) &&
+            p !== ahead,
         );
       const seed = Math.imul(candidates[0].slot + 1, 0xc2b2ae35);
-      candidates[((seed ^ (seed >>> 16)) >>> 0) % candidates.length].occupied =
-        true;
+      // Company in the visitor's own bay sits across the aisle and faces them.
+      const chosen = candidates.length < 3
+        ? candidates.find((p) => p.facing !== windowSeat.facing)
+        : candidates[((seed ^ (seed >>> 16)) >>> 0) % candidates.length];
+      chosen.occupied = true;
     }
   }
   const bogies = [
