@@ -30,12 +30,13 @@ export function pose(p, out) {
     stance = 0.53 - 0.17 * run,
     cycle = stride + 0.95 * run;
   const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.022));
-  const lift = -0.008 - (0.046 + 0.03 * run) * dip * amount;
+  const lift = -0.008 + 0.006 * (p.rested || 0) - (0.046 + 0.03 * run) * dip * amount;
   out.lift = lift;
   // Standing people rest on one leg and bend the other, then change over. The
   // figure shader moves the hips to the same side with the same clock.
   const rested = p.rested || 0;
-  const left = rested ? smooth((Math.sin((out.time ?? 0) * 0.1824 + p.skin * 61) + 0.35) / 0.7) : 0;
+  // In between they stand on both.
+  const sway = rested && Math.sin((out.time ?? 0) * 0.1824 + p.skin * 61);
   for (let side = 0; side < 2; side++) {
     const t = (phase + 0.5 * side) % 1;
     let z, y, angle;
@@ -53,7 +54,7 @@ export function pose(p, out) {
     }
     z *= amount;
     angle *= amount;
-    const free = rested * (side ? left : 1 - left);
+    const free = rested && rested * smooth(((side ? sway : -sway) - 0.05) / 0.4);
     plant(out, side, z + 0.06 * free, y * amount, angle + 0.24 * free);
   }
 }

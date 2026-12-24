@@ -1,4 +1,4 @@
-import { angleCount } from "../domain/pedestrian-rig.js";
+import { angleCount, hipHeight } from "../domain/pedestrian-rig.js";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import { entryAt } from "../domain/station-entrances.js";
@@ -112,3 +112,25 @@ assert(peak >= 15 && min > 0.48);
 walkers(tile);
 updateCrowd(141, 405, 30, 16, eye);
 assert.equal(shadows.count, 0);
+
+// Somebody who stands still rests on one leg, bends the other and changes over,
+// with both soles on the ground. The hips lean over the leg that is straight.
+{
+  const out = { angles: new Float32Array(angleCount) }, seen = [0, 0];
+  for (let time = 0; time < 70; time += 0.25) {
+    out.time = time;
+    pose({ phase: 0.3, walk: 0, rested: 1, skin: 0.4 }, out);
+    const [a, b] = [out.angles[1], out.angles[4]];
+    assert(Math.min(a, b) < 0.2, "Never crouch");
+    for (let k = 0; k < 2; k++) {
+      const [hip, knee, ankle] = out.angles.subarray(3 * k, 3 * k + 3), tilt = hip + knee + ankle;
+      const y = hipHeight + out.lift - 0.441 * Math.cos(hip) - 0.411 * Math.cos(hip + knee);
+      assert(Math.abs(y - 0.078 * Math.cos(tilt) - 0.018 - (tilt > 0 ? 0.2 : -0.099) * Math.sin(tilt)) < 0.002);
+    }
+    if (Math.abs(a - b) < 0.3) continue;
+    // Leg 0 is on the side of positive x.
+    assert.equal(b > a, Math.sin(time * 0.76 * 0.24 + 0.4 * 61) > 0);
+    seen[+(b > a)]++;
+  }
+  assert(seen[0] > 40 && seen[1] > 40, String(seen));
+}
