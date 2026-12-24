@@ -33,7 +33,7 @@ test("the weather decides the clouds, and without it nothing is claimed", () => 
   assert.equal(deckOf(quiet), null);
   setClouds({ share: 1 });
   setClouds(null);
-  assert.equal(deck.asked.share, .32);
+  assert.equal(deck.asked.share, .27);
   const clear = deckOf({ ...quiet, cloud: 0 });
   assert.equal(clear.share, 0);
   assert.equal(clear.ice, 0);
@@ -151,4 +151,21 @@ test("a change of the weather never leaves the sky without an end", async () => 
   run(update, 300_032, 5);
   assert.equal(cloudSky.cloudBlend.value.y, 1);
   setClouds(null);
+});
+
+test("the map of the sky finds the direction it was marched for", async () => {
+  // Both ways in plain JavaScript, taken from the shaders themselves.
+  const { skyRayGLSL, cloudMapGLSL, skyShare } = await import("../cloud-sky.js");
+  const vec2 = (x, y) => ({ x, y }), vec3 = (x, y, z) => ({ x, y, z });
+  const js = (glsl) => glsl.replace(/vec[23] (\w+)\((?:vec\d) (\w+)\)/, "return function $1($2)").replace(/\b(float|vec2) (?=[a-z])/g, "let ");
+  const tools = { cos: Math.cos, sin: Math.sin, sqrt: Math.sqrt, atan: Math.atan2, asin: Math.asin, max: Math.max, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), step: (e, x) => +(x >= e), vec2, vec3 };
+  const make = (glsl) => new Function(...Object.keys(tools), js(glsl))(...Object.values(tools));
+  const ray = make(skyRayGLSL), uv = make(cloudMapGLSL.slice(cloudMapGLSL.indexOf("vec2 cloudUV"), cloudMapGLSL.indexOf("// Where a ray meets")));
+  for (let up = .002; up < 1.55; up += .037) for (let side = -3.1; side < 3.14; side += .21) {
+    const to = vec3(Math.cos(side) * Math.cos(up), Math.sin(up), Math.sin(side) * Math.cos(up));
+    const at = uv(to), back = ray({ x: at.x / skyShare, y: at.y });
+    const apart = Math.hypot(to.x - back.x, to.y - back.y, to.z - back.z);
+    assert.ok(apart < 1e-4, `${up.toFixed(3)}, ${side.toFixed(2)}: ${apart}`);
+    assert.ok(at.x > 0 && at.x < skyShare && at.y > 0 && at.y < 1);
+  }
 });

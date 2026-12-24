@@ -124,6 +124,9 @@ vec3 clearSky(vec3 ray){
   float glow=max(0.,dot(ray,sunRay));
   float high=min(1.,2.*(skyParams.x+skyParams.y));
   vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high),height));
+  // A high sun leaves a blue that leans to violet, not to green.
+  vec3 noon=mix(mix(horizon,vec3(.52,.655,.825),smoothstep(0.,.15,height)),vec3(.215,.40,.68),smoothstep(.08,.80,height));
+  clear=mix(clear,noon+vec3(.10,.09,.07)*glow*glow*(1.-height),skyParams.x);
   if(skyParams.x<1.){
     float facing=max(0.,.5+.5*dot(normalize(ray.xz+.0001),sunSide)),band=exp(-pow((height-.17)*8.,2.));
     vec3 late=band*mix(vec3(.15,.035,.05)*skyParams.y,vec3(-.02,.10,.055)*(1.-high),facing*facing);
@@ -142,12 +145,15 @@ vec3 clouded(vec3 clear,vec3 ray,vec4 cloud){
     float sun=cloud.r*(.86+.5*pow(toward,6.)+1.6*thin*pow(toward,24.));
     vec3 above=mix(skyZenith,skyAway,.70);
     above=mix(vec3(dot(above,vec3(.3,.55,.15))),above,.48);
-    color=skyFire*sun*.84+above*(.88+.38*weatherAir.x)*(cloud.g+.26*cloud.b);
+    // Under a high sun, streets and sea throw much light back at the bases.
+    vec3 back=skyFire*vec3(.27,.29,.35)*skyParams.x*(1.-.75*weatherAir.x);
+    color=skyFire*sun*.62+above*(.88+.38*weatherAir.x)*(cloud.g+.26*cloud.b)+back*cloud.b;
   }else{
+    // Contrast stays low: the eye sees little more than shapes.
     float city=.5-.5*ray.z,toward=max(0.,dot(ray,moonRay));
     float moon=smoothstep(-.03,.12,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
-    color=mix(vec3(.17,.16,.20),vec3(.36,.27,.21),city)*(1.+.55*weatherAir.x)*(.30*cloud.g+cloud.b);
-    color+=vec3(.52,.58,.68)*moon*cloud.r*(.5+.6*pow(toward,6.)+2.4*(1.-cloud.a)*pow(toward,40.));
+    color=mix(vec3(.125,.125,.165),vec3(.235,.185,.165),city)*(1.+.75*weatherAir.x)*(.42*cloud.g+.62*cloud.b);
+    color+=vec3(.30,.34,.42)*moon*cloud.r*(.45+.6*pow(toward,6.)+2.*(1.-cloud.a)*pow(toward,30.));
   }
   float far=exp(-(.07+.04*weatherAir.x)*length(cloudPlace(ray)));
   color=mix(horizon*cloud.a,color,far);
@@ -232,7 +238,7 @@ export function installLook(scene) {
        vec2 fray=.62*(texture(grain,at).r*vec2(1.,0.)+texture(grain,at.yx+.37).r*vec2(0.,1.));
        at=mat2(1.9,1.7,-1.7,1.9)*at;
        fray+=.38*(texture(grain,at).r*vec2(1.,0.)+texture(grain,at.yx+.71).r*vec2(0.,1.));
-       fray=(fray-.5)*.009*min(1.,2.6/length(place));
+       fray=(fray-.5)*.004*min(1.,2.6/length(place));
        vec4 cloud=cloudsAt(normalize(ray+vec3(-ray.z,0.,ray.x)*fray.x+vec3(0.,fray.y,0.)),0.);
        vec3 clear=clearSky(ray);
        float disc=daylight?smoothstep(.99994,.99998,dot(ray,sunRay))*min(1.,sunLight.r):0.;

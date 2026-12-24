@@ -50,7 +50,7 @@ export function installStars(scene) {
         vec3 ray=starFrame*position;
         float share=skyParams.w*(1.-dayMix)*smoothstep(.02,.22,ray.y);
         if(share<=0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;glow=vec3(0.);return;}
-        float hidden=max(mistAt(ray),cloudsAt(ray,1.).a),clear=1.-smoothstep(.05,.75,hidden);
+        float hidden=max(mistAt(ray),cloudsAt(ray,1.).a),clear=(1.-hidden)*(1.-smoothstep(.6,1.,hidden));
         // Leave a little of the brightest stars through thin cloud.
         float power=pow(2.512,1.2-light.x);
         clear=max(clear,.22*min(1.,power)*(1.-smoothstep(.5,.95,hidden)));

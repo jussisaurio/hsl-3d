@@ -1,5 +1,5 @@
 import * as T from "three";
-import { cloudGround, cloudSky, deck, earth, seam, skyShare } from "./cloud-sky.js";
+import { cloudGround, cloudSky, deck, earth, skyRayGLSL, skyShare } from "./cloud-sky.js";
 import { cloudNoise, noiseSize } from "./cloud-noise.js";
 import { compactDevice } from "./device.js";
 import { workerJob } from "./infrastructure/worker-job.js";
@@ -26,10 +26,12 @@ vec2 body(vec3 p){
  vec2 at=p.xz-drift;
  float group=textureLod(noise,vec3(at/23.,.31+.02*matter.z),0.).r;
  float share=clamp(min(deck.z,1.)+(group-.5)*matter.y,0.,1.1);
+ // Heaps are smaller than the bulges of a sheet.
+ float wide=mix(4.3,6.1,deck.w);
  // Two sizes that never meet again keep the pattern from showing.
  vec2 turned=vec2(dot(at,vec2(.83,.56)),dot(at,vec2(-.56,.83)));
- float form=textureLod(noise,vec3(at.x/6.1,h*.23*(1.+.5*deck.w)+matter.z*.11,at.y/6.1),0.).r;
- form=.70*form+.30*textureLod(noise,vec3(turned.x/3.37,h*.21+.5+matter.z*.13,turned.y/3.37),0.).r;
+ float form=textureLod(noise,vec3(at.x/wide,h*.23*(1.+.5*deck.w)+matter.z*.11,at.y/wide),0.).r;
+ form=.70*form+.30*textureLod(noise,vec3(turned.x/(.553*wide),h*.21+.5+matter.z*.13,turned.y/(.553*wide)),0.).r;
  // A heap stands on a flat base and narrows upwards. A sheet is even.
  float need=1.-share+mix(.40*h*h+.10*h,.25*abs(h-.35),deck.w);
  float d=(form-need)*mix(2.3,2.,deck.w);
@@ -40,13 +42,15 @@ float cloud(vec3 p,float lod){
  vec2 b=body(p);
  if(b.x<=0.)return 0.;
  vec3 at=vec3(p.x-drift.x,p.y,p.z-drift.y);
- float fine=.70*textureLod(noise,at/1.93+vec3(0.,.17*matter.z,0.),lod).g;
- fine+=.30*textureLod(noise,at.zxy/.61+vec3(0.,.5*matter.z,0.),lod+1.6).g;
+ float fine=.58*textureLod(noise,at/1.37+vec3(0.,.17*matter.z,0.),lod).g;
+ fine+=.42*textureLod(noise,at.zxy/.47+vec3(0.,.5*matter.z,0.),lod+.7).g;
  // Wisps hang below, heaps swell above.
  fine=mix(1.-fine,fine,smoothstep(.0,.22,b.y));
- float d=b.x-(1.-b.x)*(1.-fine)*mix(.42,.30,deck.w);
+ float d=b.x-(1.-b.x)*(1.-fine)*mix(.62,.30,deck.w);
  d=max(d,1.7*(deck.z-1.)*smoothstep(.12,.55,b.y)*smoothstep(1.,.6,b.y));
- return smoothstep(0.,mix(.32,.9,deck.w),d)*matter.x;
+ // Thin at the rim, so that it ends in wisps.
+ d=clamp(d/mix(.5,.9,deck.w),0.,1.);
+ return d*d*(1.6-.6*d)*matter.x;
 }
 `;
 const vertexShader = "varying vec2 st;void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}";
@@ -55,8 +59,8 @@ precision highp float;
 varying vec2 st;
 uniform vec4 tile;
 uniform vec3 lamp;
-uniform vec2 inverseSize;
 ${matter}
+${skyRayGLSL}
 float reach(float y,float up){return ground*(sqrt(y*y+2.*up/ground)-y);}
 // How deep the light has to come: optical depth from here towards the lamp.
 float depthTo(vec3 p,float lod){
@@ -70,8 +74,7 @@ float depthTo(vec3 p,float lod){
 }
 void main(){
  vec2 at=(tile.xy+st*tile.zw);
- float around=(at.x-.5)*${(6.2831853 / (1 - 2 * seam)).toFixed(6)},up=at.y*at.y*1.5707963;
- vec3 ray=vec3(cos(around)*cos(up),sin(up),sin(around)*cos(up));
+ vec3 ray=rayAt(at);
  float from=reach(ray.y,deck.x),to=min(reach(ray.y,deck.y),from+34.);
  vec3 start=vec3(eye.x,0.,eye.y);
  float noisy=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
@@ -106,7 +109,7 @@ void main(){
   float h=(height(p)-deck.x)/(deck.y-deck.x);
   float deep=depthTo(p,lod);
   // Light that has been scattered many times gets further, and weaker.
-  float sun=.60*exp(-deep)+.26*exp(-.25*deep)+.14*exp(-.05*deep);
+  float sun=.46*exp(-deep)+.28*exp(-.22*deep)+.26*exp(-.035*deep);
   // Folds are darker than bulges: less light has gathered in thin matter.
   sun*=mix(.80,1.,smoothstep(.0,.6,d/matter.x));
   // Skylight comes from above, through what lies there.
@@ -188,8 +191,8 @@ const turning = 1.6, turningBack = .7;
 const origin = new T.Vector2(-4, -14);
 export async function createClouds(renderer) {
   const compact = compactDevice();
-  const wide = compact ? 1536 : 3072, tall = compact ? 288 : 576;
-  const columns = compact ? 8 : 16, rows = 9, side = 24;
+  const wide = compact ? 1728 : 3456, tall = compact ? 384 : 768;
+  const columns = compact ? 8 : 15, rows = compact ? 8 : 16, side = 24;
   let data;
   try {
     data = await workerJob(() => new Worker(new URL("./clouds.worker.js", import.meta.url), { type: "module" }));
@@ -220,7 +223,7 @@ export async function createClouds(renderer) {
   // decides it, so the same instant always has the same clouds.
   const wind = new T.Vector2(), here = new T.Vector2(), speed = new T.Vector2(), offset = new T.Vector2();
   // When and where each map saw the sky. The first is on show.
-  let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = true, now = 0;
+  let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = false, now = 0;
   const count = columns * rows, shades = 4;
   // The maps come back empty after a lost context.
   renderer.domElement.addEventListener("webglcontextrestored", () => {
@@ -317,8 +320,8 @@ export async function createClouds(renderer) {
       if (turn === 1) settle();
     } else {
       // One that is late already may finish first, or none ever would.
-      if (jumped || !hurry && outdated()) { step = 0; hurry = true; back ||= jumped; }
-      for (let i = hurry ? 4 : 1; i > 0 && turn === 1; i--) work();
+      if (jumped || !hurry && outdated()) { step = 0; hurry = true; back ||= jumped && marks.length > 0; }
+      for (let i = back || marks[1]?.back ? 7 : hurry ? 4 : 1; i > 0 && turn === 1; i--) work();
     }
     if (marks[0]) shown = Math.min(1, shown + dt / .8);
     const [a, b = a] = turn < 1 ? marks : [marks[0]];
