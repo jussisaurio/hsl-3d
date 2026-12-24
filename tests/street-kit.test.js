@@ -176,6 +176,31 @@ test("the crowd keeps out of the furniture without teleporting", () => {
   assert(jump < 0.4, String(jump));
 });
 
+test("what the map knows stands where the map has it, and nothing comes in sets", () => {
+  const mapped = { [kit.bin]: ["waste_basket"], [kit.rack]: ["bicycle_parking"], [kit.bollard]: ["bollard"],
+    // Tables stand along the wall of a place that serves.
+    [kit.terrace]: ["cafe", "restaurant", "bar", "pub", "biergarten"] };
+  let bins = 0, baskets = 0;
+  for (const [key, rows] of pieces) {
+    const { poi } = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
+    const points = Array.from({ length: poi?.length ?? 0 }, (_, i) => poi.feature(i)).map((f) => {
+      const [[{ x, y }]] = f.loadGeometry(), k = tileSize / f.extent;
+      return { x: x * k, z: y * k, is: f.properties.subclass };
+    });
+    baskets += points.filter(({ x, z, is }) => is === "waste_basket" && x >= 0 && z >= 0 && x < tileSize && z < tileSize).length;
+    const close = (list, p, range) => list.some((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < range);
+    const of = (...kinds) => rows.filter(({ kind }) => kinds.includes(kind));
+    for (const kind in mapped)
+      for (const p of of(+kind))
+        assert(close(points.filter(({ is }) => mapped[kind].includes(is)), p, +kind === kit.terrace ? 15.5 : 3.1), `${key} ${p.x} ${p.z} ${kind}`);
+    bins += of(kit.bin).length;
+    // A tub marks the end of a terrace, and a bench stands alone.
+    for (const p of of(kit.planter)) assert(close(of(kit.terrace), p, 2), `${key} ${p.x} ${p.z}`);
+    for (const p of of(kit.bench)) assert(!close(of(kit.bench), p, 15.9) && !close(of(kit.planter), p, 2.5), `${key} ${p.x} ${p.z}`);
+  }
+  assert(bins > 0.9 * baskets, `${bins} of ${baskets} bins`);
+});
+
 const holds = (rings, x, z) => {
   const [a, b, c, d] = rings.box ??= [0, 1].map((e) => Math.min(...rings.flat().map((p) => p[e]))).concat([0, 1].map((e) => Math.max(...rings.flat().map((p) => p[e]))));
   if (x < a || z < b || x > c || z > d) return false;
@@ -188,7 +213,7 @@ const holds = (rings, x, z) => {
 };
 // Quay, square, park and street. No bench alone on open asphalt.
 for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
-  test("seats, bins and planters stand at an edge in " + key, () => {
+  test("seats and planters stand at an edge in " + key, () => {
     const { layers, heights, occupied, trees, lanes } = scene(key);
     const areas = (layer, accept = () => true) => Array.from({ length: layer?.length ?? 0 }, (_, i) => layer.feature(i))
       .filter((f) => accept(f.properties))
@@ -212,7 +237,7 @@ for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
     // Service lanes cross yards and quays without a kerb.
     const kerb = (x, z) => occupied(x, z) && !service.some((line) => span(line, x, z) < 2.2);
     const roof = (x, z) => x >= 0 && z >= 0 && x < tileSize && z < tileSize && heights[roofCell(x, z)] > 0;
-    const seated = new Set([kit.bench, kit.bin, kit.planter]);
+    const seated = new Set([kit.bench, kit.planter]);
     const lost = pieces.get(key).filter(({ kind, x, z }) => {
       if (!seated.has(kind)) return false;
       const lawn = inside(lawns, x, z);

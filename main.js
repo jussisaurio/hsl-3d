@@ -308,7 +308,7 @@ const launch = replayCrossing || rideId
 const startTour = !launch && (tourLight === "day" || tourLight === "night");
 const linkedLight = rideId
   ? query.get("light")
-  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
+  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light ?? query.get("light");
 const linkedSky = query.has("sunset")
   ? parseHelsinki("2026-06-21T21:50")
   : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30"

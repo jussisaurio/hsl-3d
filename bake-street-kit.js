@@ -1,7 +1,8 @@
 // Furnish the pavements from the mapped streets. Every position is worked out
 // from data the city already uses: carriageways, tracks, crossings, roofs,
 // lamps, trees, walking lanes, stops and islands. Street names are the mapped
-// Finnish and Swedish ones. What stands where is illustrative.
+// Finnish and Swedish ones, and bins, bicycle racks and bollards stand where
+// the map has them. The few benches, tables, cabinets and columns are illustrative.
 import { readFileSync as read, readdirSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -318,117 +319,91 @@ export function furnish(key) {
       if (count) corners.add(x, z);
     }
 
-  // Then the kerb line of each street, in one rhythm of slots.
-  for (const s of streets) {
-    if (s.half < 3.5) continue;
-    const centre = Math.hypot(s.x + ox - 420, s.z + oz - 640);
-    const busy = centre < 1000;
-    for (const side of [-1, 1]) {
-      const nx = -s.dz * side, nz = s.dx * side;
-      const c = nz, sn = -nx;
-      const taste = hash(Math.round((s.dx * s.z - s.dz * s.x) / 40), side, 5);
-      for (let t = 4 + 5 * hash(s.x, s.z, side); t < s.d - 3; t += busy ? 5.2 : 7.5) {
-        const cx = s.x + t * s.dx, cz = s.z + t * s.dz;
-        const at = (d) => [cx + (s.half + d) * nx, cz + (s.half + d) * nz];
-        const dice = hash(cx, cz, side), look = Math.floor(hash(cx, cz, side + 9) * 16);
-        if (zebra.some(([x, z]) => {
-          const along = (x - cx) * s.dx + (z - cz) * s.dz;
-          return Math.abs(along) < 6.5 && Math.hypot(x - cx, z - cz) < s.half + 7;
-        })) continue;
-        const [px, pz] = at(1);
-        if (streets.some((o) => Math.abs(o.dx * s.dz - o.dz * s.dx) > 0.35 && toSegment(px, pz, o) < o.half + 5)) continue;
-        let room = 0;
-        for (; room < 14; room += 0.5) {
-          const [x, z] = at(0.6 + room);
-          if (roof(x, z) || wet(x, z) || occupied(x, z, 0.1)) break;
-        }
-        // Walls within reach mean a city street. Elsewhere stay sparse.
-        const built = [6, 9, 12, 15].some((d) => roof(...at(d)));
-        if (dice > (built ? (busy ? 0.97 : centre < 1900 ? 0.8 : 0.4) : 0.1)) continue;
-        const pick = (dice * 97.3) % 1;
-        const [x, z] = at(0);
-        const plan = (rows, clear) => group(x, z, c, sn, rows, clear);
-        if (built && room > 6.4 && centre < 1900 && pick < 0.5 &&
-            plan([[kit.terrace, 0, 3.1, 0, look], [kit.terrace, 2.95, 3.1, 0, look], [kit.planter, -2.35, 3.1, Math.PI / 2, look]], 2.2)) continue;
-        if (room > 4.6 && pick > 0.92 && plan([[kit.column, 0, 1.35, 0, look]])) continue;
-        if (room > 3.3 && pick < 0.3 + 0.25 * taste &&
-            plan([[kit.rack, -1.2, 1.25, 0, look], [kit.rack, 1.2, 1.25, 0, look ^ 5]], 1.6)) continue;
-        if (room > 3 && pick < 0.62 &&
-            plan([[kit.bench, 0, 0.95, 0, look], [kit.bin, 1.5, 0.85, 0, look], [kit.planter, -2.05, 0.9, 0, look]], 1.6)) continue;
-        if (room > 2.6 && pick < 0.75 && plan([[kit.planter, -1, 0.8, 0, look], [kit.planter, 1, 0.8, 0, look ^ 5]], 1.5)) continue;
-        if (room > 2.4 && pick < 0.86 && plan([[kit.cabinet, 0, 0.62, 0, look]], 1.6)) continue;
-        if (room > 2 && pick < 0.95 &&
-            plan([-2.4, -0.8, 0.8, 2.4].map((u) => [kit.bollard, u, 0.45]), 1.2)) continue;
-        if (room > 1.8) plan([[kit.bin, 0, 0.6, 0, look]], 1.2);
+  // Bins, bicycle racks and bollards stand where the map has them. The point is
+  // often a metre off, so take the nearest spot that leaves the pavement free.
+  const mapped = { waste_basket: kit.bin, bicycle_parking: kit.rack, bollard: kit.bollard };
+  const eateries = [];
+  for (let i = 0; i < (layers.poi?.length ?? 0); i++) {
+    const f = layers.poi.feature(i), k = size / f.extent, { subclass } = f.properties;
+    const [[{ x: px, y: py }]] = f.loadGeometry(), x = px * k, z = py * k;
+    if (x < 0 || z < 0 || x >= size || z >= size) continue;
+    if (["cafe", "restaurant", "bar", "pub", "biergarten"].includes(subclass)) eateries.push([x, z]);
+    const kind = mapped[subclass];
+    if (kind === undefined) continue;
+    const look = Math.floor(hash(x, z, 9) * 16), [nx, nz] = kind !== kit.bollard && edge(x, z) || [0, 1];
+    spots: for (let d = 0; d <= 3; d += 0.5)
+      for (let n = d ? 12 : 1, j = 0; j < n; j++) {
+        const u = x + d * Math.cos((2 * Math.PI * j) / n), v = z + d * Math.sin((2 * Math.PI * j) / n);
+        if (group(u, v, nz, -nx, [[kind, 0, 0, 0, look]], kind === kit.bollard ? 1.2 : passage)) break spots;
       }
-    }
   }
-  // Seats facing the wider promenades and park paths.
+
+  // Tables only outside a mapped cafe, restaurant or bar, along its wall. That
+  // this one serves outdoors is illustrative. Tubs mark the ends of the terrace.
+  for (const [x, z] of eateries) {
+    if (Math.hypot(x + ox - 420, z + oz - 640) > 1900 || hash(x, z, 6) > 0.4) continue;
+    const look = Math.floor(hash(x, z, 3) * 16);
+    const tables = [[kit.terrace, -1.4, 0, 0, look], [kit.terrace, 1.4, 0, 0, look]];
+    const tubs = [-3.2, 3.2].map((u) => [kit.planter, u, 0, Math.PI / 2, look]);
+    spots: for (const set of [[...tables, ...tubs], tables])
+      for (let d = 2; d <= 14; d += 1.5)
+        for (let j = 0; j < 16; j++) {
+          const u = x + d * Math.cos((Math.PI * j) / 8), v = z + d * Math.sin((Math.PI * j) / 8);
+          // The way along the wall stays free.
+          if (roof(u, v) || occupied(u, v, 1) || !fits(kit.terrace, u, v, 1, 0, passage)) continue;
+          const facing = edge(u, v, 5.4);
+          if (facing && [3.6, 4.4, 5.2].some((far) => roof(u - far * facing[0], v - far * facing[1])) && group(u, v, facing[1], -facing[0], set, 2.2)) break spots;
+        }
+  }
+
+  // The map has no benches. A few stand alone where people do sit: beside
+  // promenades and park paths, and on quays with the water in front.
+  const benches = buckets();
+  const seat = (x, z, c, sn, gap) => {
+    if (benches.near(x, z, Math.min(gap, 16)) || (gap > 16 && benches.count(x, z))) return;
+    if (group(x, z, c, sn, [[kit.bench, 0, 0, 0, Math.floor(hash(x, z, 4) * 16)]], passage)) benches.add(x, z);
+  };
   const paths = lines(layers.transportation, (p) =>
     p.class === "path" && ["pedestrian", "footway"].includes(p.subclass));
   for (const s of paths) {
     if (s.d < 14) continue;
     const wide = s.p.subclass === "pedestrian";
-    for (let t = 7; t < s.d - 5; t += wide ? 13 : 24) {
+    for (let t = 7; t < s.d - 5; t += wide ? 17 : 31) {
       const side = hash(s.x, s.z, Math.round(t)) < 0.5 ? -1 : 1;
       const nx = -s.dz * side, nz = s.dx * side, d = wide ? 2.6 : 2.05;
-      // The seat looks back at the path.
-      const c = -nz, sn = nx, look = Math.floor(hash(s.x + t, s.z, 3) * 16);
       const x = s.x + t * s.dx + d * nx, z = s.z + t * s.dz + d * nz;
       if (zebra.some(([u, v]) => Math.hypot(u - x, v - z) < 9) || !edge(x, z)) continue;
-      // Pavement cafes on the pedestrian streets and the Esplanadi.
-      if (wide && Math.hypot(x + ox - 420, z + oz - 740) < 1300 && hash(x, z, 6) < 0.4 &&
-          group(s.x + t * s.dx + 3.1 * nx, s.z + t * s.dz + 3.1 * nz, c, sn, [[kit.terrace, -1.5, 0, 0, look], [kit.terrace, 1.5, 0, 0, look]], 0.6)) continue;
-      if (hash(x, z, 1) < (Math.hypot(x + ox - 420, z + oz - 640) < 1900 ? 0.6 : 0.17))
-        group(x, z, c, sn, [[kit.bench, 0, 0, 0, look], ...(look % 3 ? [[kit.bin, 1.5, -0.05, 0, look]] : [])], 0.5);
+      // Outside parks a path leads past front doors and garages.
+      if (!within(parks, x, z)) continue;
+      // The seat looks back at the path.
+      seat(x, z, -nz, nx, wide ? 16 : 30);
     }
   }
-  // Squares, quays and forecourts in the centre: seats, planters and racks
-  // along their edges. The open middle stays open.
-  const groups = buckets();
-  // Courtyards are seen by nobody. Every direction meets a wall there.
-  const enclosed = (x, z) => {
-    for (let a = 0; a < 12; a++) {
-      const u = Math.cos((a * Math.PI) / 6), v = Math.sin((a * Math.PI) / 6);
-      let d = 4;
-      while (d < 44 && !roof(x + d * u, z + d * v)) d += 2;
-      if (d >= 44) return false;
-    }
-    return true;
-  };
   for (let j = 6; j < size - 6; j += 4)
     for (let i = 6; i < size - 6; i += 4) {
-      const x = i + 2.6 * (hash(i, j, 11) - 0.5), z = j + 2.6 * (hash(i, j, 12) - 0.5);
-      if (Math.hypot(x + ox - 420, z + oz - 640) > 1000 || hash(i, j, 13) > 0.8) continue;
-      if (roof(x, z) || wet(x, z) || occupied(x, z, 0.5) || groups.near(x, z, 9) || within(lawns, x, z)) continue;
-      if (zebra.some(([u, v]) => Math.hypot(u - x, v - z) < 10)) continue;
-      const look = Math.floor(hash(i, j, 14) * 16), pick = hash(i, j, 15);
-      // Nobody sits on a strip between two carriageways.
-      const strip = [0, 1, 2, 3].some((a) => {
-        const u = Math.cos((a * Math.PI) / 4), v = Math.sin((a * Math.PI) / 4);
-        const meets = (k) => [3, 4.5, 6].some((d) => occupied(x + k * d * u, z + k * d * v, 0.3));
-        return meets(1) && meets(-1);
-      });
-      if (strip) continue;
-      const facing = !enclosed(x, z) && edge(x, z, 4.2);
-      if (!facing) continue;
-      // Yards and quays nobody walks across stay clear.
-      const park = within(parks, x, z), reachable = park ? 9 : 14;
-      if (!lanes.some((lane) => toSegment(x, z, lane) < reachable)) continue;
-      const wall = [0, 1, 2, 3, 4, 5, 6, 7].some((a) =>
-        roof(x + 7 * Math.cos((a * Math.PI) / 4), z + 7 * Math.sin((a * Math.PI) / 4)));
-      // The sitter looks along +Z.
-      const c = facing[1], sn = -facing[0];
-      const sets = [
-        [[kit.bench, 0, 0, 0, look], [kit.bin, 1.5, 0, 0, look], [kit.planter, -2.05, 0, 0, look]],
-        [[kit.rack, -2.45, 0, 0, look], [kit.rack, 0, 0, 0, look ^ 5], [kit.rack, 2.45, 0, 0, look ^ 3]],
-        [[kit.terrace, -1.4, 0, 0, look], [kit.terrace, 1.4, 0, 0, look], [kit.planter, 3.2, 0, Math.PI / 2, look], [kit.planter, -3.2, 0, Math.PI / 2, look]],
-        [[kit.bench, -1.6, 0, 0, look], [kit.bench, 1.6, 0, 0, look], [kit.planter, 0, 0, Math.PI / 2, look]],
-        [[kit.planter, -0.95, 0, 0, look], [kit.planter, 0.95, 0, 0, look]],
-      ];
-      const first = park ? (pick < 0.5 ? 0 : 3) : pick < 0.25 ? 0 : pick < 0.45 ? 1 : pick < 0.65 ? (wall ? 2 : 3) : pick < 0.85 ? 3 : 4;
-      if (group(x, z, c, sn, sets[first], passage) || group(x, z, c, sn, sets[0], passage)) groups.add(x, z);
+      if (Math.hypot(i + ox - 420, j + oz - 640) > 1900 || roof(i, j) || wet(i, j) || occupied(i, j, 0.5)) continue;
+      if (![0, 1, 2, 3, 4, 5, 6, 7].some((a) => wet(i + 5 * Math.cos((a * Math.PI) / 4), j + 5 * Math.sin((a * Math.PI) / 4)))) continue;
+      const facing = edge(i, j, 4.2);
+      if (!facing || !wet(i + 5 * facing[0], j + 5 * facing[1])) continue;
+      if (lanes.some((lane) => toSegment(i, j, lane) < 14)) seat(i, j, facing[1], -facing[0], 30);
     }
+
+  // A switch cabinet or a notice column beside the kerb, now and then.
+  const columns = buckets();
+  for (const s of streets) {
+    if (s.half < 3.5) continue;
+    for (const side of [-1, 1]) {
+      const nx = -s.dz * side, nz = s.dx * side;
+      for (let t = 4 + 5 * hash(s.x, s.z, side); t < s.d - 3; t += 7.5) {
+        const x = s.x + t * s.dx + s.half * nx, z = s.z + t * s.dz + s.half * nz;
+        const dice = hash(x, z, side), look = Math.floor(hash(x, z, side + 9) * 16);
+        if (taken.near(x, z, 3.5)) continue;
+        if (dice < 0.02) group(x, z, nz, -nx, [[kit.cabinet, 0, 0.62, 0, look]], 1.6);
+        else if (dice > 0.98 && !columns.count(x, z) && Math.hypot(x + ox - 420, z + oz - 640) < 1900 &&
+          group(x, z, nz, -nx, [[kit.column, 0, 1.35, 0, look]], 2.6)) columns.add(x, z);
+      }
+    }
+  }
   return placed;
 }
 
