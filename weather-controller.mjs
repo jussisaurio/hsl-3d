@@ -9,7 +9,6 @@ import { bumpSky, setWeatherAir } from "./lighting.js";
 import { chillSea } from "./sea-winter.js";
 export function createWeather(
   {
-    skyNoise,
     scene,
     camera,
     renderer,

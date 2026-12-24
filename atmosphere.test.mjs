@@ -98,7 +98,6 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
     indoor = false;
   const weather = createWeather(
     {
-      skyNoise: new T.Texture(),
       camera,
       scene,
       renderer: { domElement: { width: 800, height: 600 } },
@@ -194,7 +193,6 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
   let loads = 0;
   const weather = createWeather(
     {
-      skyNoise: new T.Texture(),
       camera,
       scene,
       renderer: { domElement: { width: 800, height: 600 } },
@@ -290,7 +288,6 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
     {
       camera,
       scene,
-      skyNoise: new T.Texture(),
       renderer: { domElement: { width: 1024, height: 768 } },
       daylight: { value: true },
       compact: false,
@@ -467,7 +464,6 @@ test("A jump resamples before the next frame, without polling FMI again", async 
     {
       camera,
       scene: new T.Scene(),
-      skyNoise: new T.Texture(),
       renderer: { domElement: { width: 320, height: 500 } },
       heightAt: () => 0,
       roofAt: () => -Infinity,

@@ -297,11 +297,11 @@ export async function createClouds(renderer) {
     cloudSky.cloudNow.value = cloudSky.cloudNext.value = maps[0].texture;
   }
   return function update(at, position) {
-    const gone = last === undefined ? 0 : (at - last) / 1000;
+    const gone = (at - last) / 1000;
     last = at;
     now = at / 1000;
-    // The clock jumps when a tab has slept, for example.
-    const jumped = gone < 0 || gone > 3, dt = Math.min(Math.max(gone, 0), .5);
+    // The clock jumps when a tab has slept, for example, and at the start.
+    const jumped = !(gone >= 0 && gone <= 3), dt = Math.min(Math.max(gone, 0) || 0, .5);
     if (jumped && turn < 1) { turn = 1; settle(); }
     blow(jumped);
     here.set(position.x, position.z).multiplyScalar(.001);

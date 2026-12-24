@@ -187,7 +187,7 @@ async function receiveCrowd({ near, far }) {
 const traffic = roadTraffic(scene, skyline, renderer, camera, () => mapView.quality);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
-const skyNoise = installLook(scene);
+installLook(scene);
 const updateStars = onDemand(async () => {
   const { installStars } = await import("./stars.js");
   return linked(installStars);
@@ -992,7 +992,7 @@ function enterRide(v, options) {
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
 const weather = create => weatherTool ??= create({
-  skyNoise, scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
+  scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
   shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
