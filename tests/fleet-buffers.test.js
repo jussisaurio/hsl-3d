@@ -13,7 +13,7 @@ import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three
 import { closeModel } from "../cabin-model.js";
 import { model } from "../vehicle-model.js";
 import { layoutCarriage } from "../carriage-atlas.js";
-import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fleet-buffers.js";
+import { mirrorFleet, nearCorner, indexVehicle, unpackVehicle, uploadInstances } from "../fleet-buffers.js";
 
 // Compare the posed mesh inputs independently of the worker packing path.
 // Retain all original triangles except those with two identical skinning inputs.
@@ -250,6 +250,14 @@ checkMirror(0);
 batch.scale.x = -1;
 checkMirror(3);
 batch.scale.x = 1;
+// Transforms count from the corner that the batch stands on.
+batch.position.x = -98;
+checkMirror(3);
+batch.position.x = 0;
+{
+  const { x, y, z } = nearCorner({ x: 30010, z: -20033 });
+  assert.deepEqual([x, y, z], [30016, 0, -20032]);
+}
 view.setFromProjectionMatrix(new Matrix4());
 batch.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
 checkMirror(0);

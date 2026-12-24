@@ -209,12 +209,14 @@ ${bookshopFrame}
    if(bulk.x>0.)ao=max(ao,.4*capsule(load.xy,load.zw,bulk.x,.12));
    float shadow=0.;
    if(daylight){
-     float light=exposureAt(foot+vec3(offset.x,.4,offset.y),vec3(0.,1.,0.),1.)*sunThrown();
      float upper=max(capsule(.85*d,1.39*d,.239,.088),capsule(1.47*d,1.68*d,.128,.083));
      float lower=max(capsule(.93*d,knees.xy,.116,.06),capsule(.93*d,knees.zw,.116,.06));
      lower=max(lower,max(capsule(knees.xy,ankles.xy,.082,.041),capsule(knees.zw,ankles.zw,.082,.041)));
      if(bulk.x>0.)upper=max(upper,capsule(load.xy+bulk.y*d,load.zw+bulk.y*d,bulk.x,.07));
-     shadow=.45*max(upper,lower)*light*min(1.,sunLight.r);
+     shadow=.45*max(upper,lower)*min(1.,sunLight.r)*sunThrown();
+     // Only sunlit paving can show it. One comparison tells.
+     sunCoarse=true;
+     if(shadow>.004)shadow*=exposureAt(foot+vec3(offset.x,.4,offset.y),vec3(0.,1.,0.),1.);
    }
    gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
  }`,

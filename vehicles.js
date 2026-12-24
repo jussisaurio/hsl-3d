@@ -39,7 +39,7 @@ import { heightAt } from "./terrain.js";
 import { daylight, skyEpoch } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
-import { unpackVehicle, mirrorFleet } from "./fleet-buffers.js";
+import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
 
 const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
@@ -288,9 +288,16 @@ const paintShader = new T.ShaderMaterial({
  p.y+=railShift(vertical,p.z);
  nn.z-=dot(nn.xy,vec2(lateral.y-lateral.x,vertical.y-vertical.x))*sign(p.z)/wheelbase;
  #endif
- vec4 wp=m*vec4(p,1.);
+ // By way of modelViewMatrix, where only small numbers meet. World positions
+ // lose millimetres thirty kilometres out, which shakes a cabin.
+ vec4 seen=vec4(p,1.);
+ #ifdef USE_INSTANCING
+ seen=instanceMatrix*seen;
+ #endif
+ seen=modelViewMatrix*seen;
  N=mat3(m)*nn;
- V=cameraPosition-wp.xyz;
+ V=-seen.xyz*mat3(viewMatrix);
+ vec3 wp=cameraPosition-V;
  lateralView=dot(V,m[2].xyz);
  #ifdef FURNISHED
  INTERIOR_AXES;
@@ -304,7 +311,7 @@ const paintShader = new T.ShaderMaterial({
  #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
  if(coat.a>=${finishStride}.)finish=mod(coat.a,${finishStride}.);
  #endif
- gl_Position=projectionMatrix*viewMatrix*wp;
+ gl_Position=projectionMatrix*seen;
  }`,
   fragmentShader: `
  #ifdef DECK
@@ -1185,6 +1192,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     effects.count = 0;
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
+    const corner = nearCorner(eye ?? { x, z });
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
@@ -1296,6 +1304,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (rail) fit(mesh, offsets);
       if (mesh.geometry.attributes.lineCode)
         routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
+      obj.matrix.elements[12] -= corner.x;
+      obj.matrix.elements[14] -= corner.z;
       if (mesh.scale.x < 0) {
         // S (S M S) = M S. Keep instance determinants positive and
         // translations correct, including when clipping cabin ranges.
@@ -1321,6 +1331,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     uploadLights(effects, trainEffects);
     for (const mesh of batches.values()) {
       const { count, glazing } = mesh;
+      mesh.position.copy(corner);
+      glazing?.position.copy(corner);
       mesh.visible = count > 0 || (!mesh.userData.resident && !mesh.userData.linking);
       if (glazing) {
         glazing.visible = mesh.visible;

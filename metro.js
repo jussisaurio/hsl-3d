@@ -8,7 +8,7 @@ import { warmup } from "./presentation/warmup-state.js";
 import { uploadSlot } from "./uploads.js";
 import { coachFinish, vehicleFinish } from "./domain/vehicle-finishes.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
-import { indexVehicle } from "./fleet-buffers.js";
+import { indexVehicle, nearCorner } from "./fleet-buffers.js";
 import { vehicleInstances, uploadVehicle } from "./fleet-instances.js";
 import { routeCode } from "./presentation/vehicle-signs.js";
 import { assemble } from "./vehicle-model.js";
@@ -244,7 +244,11 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
   const calls = new Map();
   // Mark the services that have a body, so the map can drop their dots.
   function draw(vehicles, eye, range, time, cast) {
-    for (const mesh of meshes) mesh.count = 0;
+    const corner = nearCorner(eye);
+    for (const mesh of meshes) {
+      mesh.count = 0;
+      mesh.position.copy(corner);
+    }
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
       const spot = range < 4000 && locate(v);
@@ -260,7 +264,7 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
       bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
       const mesh = meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
       if (mesh.count === capacity) continue;
-      obj.position.set(pose.x, pose.y + bodyLift, pose.z);
+      obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
       obj.rotation.y = pose.yaw;
       obj.updateMatrix();
       const { offsets, grades, lineCode } = mesh.geometry.attributes;

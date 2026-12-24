@@ -545,7 +545,8 @@ void main(){
  vec3 glow=vec3(0.);
  if(daylight){
    // Only sunlit paving can show the shadow. A long one may reach into that
-   // of a house.
+   // of a house. One comparison tells.
+   sunCoarse=true;
    float sun=exposureAt(vec3(where.x,foot.y+.4,where.y),vec3(0.,1.,0.),1.)*min(1.,sunLight.r)*sunThrown();
    vec2 low=vec2(body.y-.04,body.x-.06);
    float thrown=max(sweep(q,low,throwing*tint.y,.05),
