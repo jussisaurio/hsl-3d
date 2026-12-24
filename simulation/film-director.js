@@ -39,7 +39,7 @@ export function createDirector({ world, still, compact, random }) {
       if (ago > 60) break;
     }
     if (last) {
-      if (last.kind === "place" && idea.kind === "place") score *= 0.22;
+      if (last.kind === "place" && idea.kind === "place") score *= 0.15;
       if (last.height !== idea.height) score *= 1.3;
       if (last.lens !== idea.lens) score *= 1.25;
       if (last.pace !== idea.pace) score *= 1.15;
@@ -74,9 +74,9 @@ export function createDirector({ world, still, compact, random }) {
         list.push({ ...kind, weight: kind.weight * share, subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
       }
     }
-    for (const idea of list) idea.score = (banned.get(idea.name + (idea.subject ?? "")) ?? 0) > now ? 0 : rate(idea, last);
+    for (const idea of list) idea.score = (banned.get(idea.name + (idea.subject ?? "")) ?? 0) > now ? 0 : rate(idea, last) * (idea.v && !world.standing(idea.x, idea.z) ? 0.4 : 1);
     counts.ideas += list.length;
-    return list.sort((a, b) => b.score - a.score).slice(0, 14);
+    return list.sort((a, b) => b.score - a.score).slice(0, 26);
   }
 
   const sees = (idea) => {

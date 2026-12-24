@@ -1,7 +1,7 @@
 import { fleetBodies } from "../domain/fleet.js";
 import { cover } from "../domain/paving-layers.js";
 import { clamp, compose, follower, lensFor, mix, smooth, travel } from "./film-path.js";
-import { bars, cluttered, crowded, freedom, parked, sheltered, sight, thicket } from "./film-clearance.js";
+import { bars, cluttered, crowded, freedom, parked, screened, sheltered, sight, thicket } from "./film-clearance.js";
 import { expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
 
 // Shots of a vehicle that runs right now. Each kind first proposes itself
@@ -81,7 +81,7 @@ export const long = {
         if (far < (v.mode === "bus" ? 95 : 105)) continue;
         // Later is better than a subject that has to be caught half way.
         const score = far - 25 * bars(world, eye, pointAt(line, m, end - 60)) + 40 * open / (far / 12) - (at + gone > end - far ? 60 : 0) - (height > 3 ? 8 : 0);
-        if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60))) best = { score, eye, end, far, side };
+        if (!(score <= best?.score) && !crowded(world, eye) && !sheltered(world, eye, pointAt(line, m, end - 60)) && ![35, 60, 95].some((d) => screened(eye, pointAt(line, m, end - d)))) best = { score, eye, end, far, side };
       }
     }
     if (!best) return;
@@ -126,7 +126,7 @@ export const kerb = {
       for (const side of sides) for (const off of [4.8, 6.4, 8.4]) {
         const eye = beside(world, p, side, off, 0.85);
         const to = pointAt(line, m, end + away * 24);
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || world.underfoot(eye.x, eye.z) === cover.yard) continue;
+        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || screened(eye, to) || world.underfoot(eye.x, eye.z) === cover.yard) continue;
         let open = 0;
         for (const d of [-60, -40, -25, -12, 12, 25, 40]) {
           const q = pointAt(line, m, end + d);
@@ -367,7 +367,7 @@ export const hold = {
         const open = sight(world, trees, eye, x, world.ground(x, z) + 1.4, z, 2), q = pointAt(line, m, near.at - 30), road = sight(world, trees, eye, q.x, world.ground(q.x, q.z) + 2, q.z, 4);
         yield;
         const score = open + road + 0.06 * Math.min(8, stop.services.length) + random() * 0.4;
-        if (open > 0.7 && road > 0.5 && !(score <= best?.score)) best = { score, eye, stop, side, end: near.at, p };
+        if (open > 0.7 && road > 0.5 && !screened(eye, { x, z }) && !screened(eye, q) && !(score <= best?.score)) best = { score, eye, stop, side, end: near.at, p };
       }
     }
     if (!best) return;

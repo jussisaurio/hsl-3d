@@ -67,8 +67,10 @@ export function orbitOf({ eye, aim }, ground) {
   for (let t = 4; t < 2200 && !hit; t *= 1.03) if (eye.y + uy * t <= ground(eye.x + ux * t, eye.z + uz * t)) hit = t;
   // From high up the ground in the middle is the natural centre.
   if (hit > 60) return at(hit, 0);
-  for (const t of [Math.min(80, hit ?? 80), 50, 30, 16, 8]) {
-    if (t > (hit ?? 80)) continue;
+  // Near the ground it turns about something close, or walls get in its way.
+  const most = Math.min(hit ?? 80, clamp(5 * (eye.y - ground(eye.x, eye.z)), 12, 80));
+  for (const t of [most, 50, 30, 16, 8]) {
+    if (t > most) continue;
     const height = eye.y + uy * t - ground(eye.x + ux * t, eye.z + uz * t);
     if (height >= -0.1 && height <= 0.8 * t) return at(t, height);
   }

@@ -53,6 +53,20 @@ async function watch({ seconds, speed, width, height, seed }) {
     small.getContext("2d").drawImage(canvas, 0, 0, width, height);
     return small;
   };
+  // Is any part of the subject in the picture, with no roof or crown before it?
+  const shown = (v, p) => v && [-0.4, 0, 0.45].some((k) => {
+    const a = v.angle * Math.PI / 180, long = { bus: 13, tram: 28, train: 74, metro: 66, ferry: 34 }[v.mode] * k, x = v.x + long * Math.sin(a), z = v.z - long * Math.cos(a), y = LAB.ground(x, z) + 2.4;
+    const at = LAB.camera.position.clone().set(x, y, z).project(LAB.camera);
+    if (Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || at.z > 1) return false;
+    const far = Math.hypot(x - p.x, z - p.z);
+    for (let d = 2; d < far - 4; d += 2.5) if (LAB.roof(p.x + (x - p.x) * d / far, p.z + (z - p.z) * d / far, false) > p.y + (y - p.y) * d / far) return false;
+    let open = true;
+    for (let d = 5; d < far - 4 && open; d += 9) LAB.crowns(p.x + (x - p.x) * d / far, p.z + (z - p.z) * d / far, 9, (tx, tz, r, h) => {
+      const along = ((tx - p.x) * (x - p.x) + (tz - p.z) * (z - p.z)) / far, off = Math.abs((tx - p.x) * (z - p.z) - (tz - p.z) * (x - p.x)) / far, up = p.y + (y - p.y) * along / far - LAB.ground(tx, tz);
+      if (along > 1 && along < far - 4 && off < 0.5 * r && up > 0.24 * h && up < h) open = false;
+    });
+    return open;
+  });
   const finish = () => {
     if (!now) return;
     const { pictures, ...facts } = now, pick = (k) => pictures[Math.min(pictures.length - 1, Math.round(k * (pictures.length - 1)))].toDataURL("image/jpeg", 0.88);
@@ -87,6 +101,7 @@ async function watch({ seconds, speed, width, height, seed }) {
       if (last?.before) { const dt = steps / 1000, a = ["x", "y", "z"].map((k) => (p[k] - 2 * last[k] + last.before[k]) / dt / dt); now.jerk = Math.max(now.jerk, Math.hypot(...a)); }
       last = { ...p, before: last && { x: last.x, y: last.y, z: last.z } };
       now.n++;
+      if (shot.subject && shown(LAB.vehicles().find((v) => v.id === shot.subject), p)) now.seen++;
       if (now.fov.at(-1) !== Math.round(lens.fov)) now.fov.push(Math.round(lens.fov));
       const age = (LAB.now - now.at) / 1000;
       if (age - now.drawn > 0.6 || !now.pictures.length) { now.pictures.push(keep()); now.drawn = age; }
@@ -184,5 +199,8 @@ function report(name, { shots, first, counts, took }) {
     console.log(`  nearest ${key}: ${worst[key].toFixed(2)} m in ${worst.shot}`);
     for (const s of shots) if (s[key] < limit) faults.push(`${name}: ${s.shot} at ${s.x},${s.z} comes to ${s[key].toFixed(2)} m of a ${key}`);
   }
+  const live = shots.filter((s) => s.subject);
+  if (live.length) console.log(`  subject in the picture: ${live.map((s) => `${s.shot} ${Math.round(100 * s.seen / s.n)} %`).join(", ")}`);
+  for (const s of live) if (s.seen < (s.kind === "kerb" ? 0.35 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
   for (const s of shots) if (!s.standing) faults.push(`${name}: cut to ${s.shot} before its streets stood`);
 }

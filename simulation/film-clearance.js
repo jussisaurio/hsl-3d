@@ -1,4 +1,5 @@
-import { footprintBlocked } from "../domain/footprints.js";
+import { anyFootprint, footprintBlocked } from "../domain/footprints.js";
+import { kit, solids } from "../domain/street-kit.js";
 
 // What is in the way of a camera, and of what it looks at. Roofs come from a
 // grid of two metres, trees as the size of their crowns.
@@ -91,6 +92,19 @@ export function cluttered({ x, z }, to, reach = 11, spread = 0.42) {
   const way = Math.atan2(to.x - x, to.z - z);
   for (let r = 1; r <= reach; r += 0.8) for (let a = -spread; a <= spread; a += spread / 3)
     if (footprintBlocked(x + r * Math.sin(way + a), z + r * Math.cos(way + a), 0.15)) return true;
+  return false;
+}
+
+// Advertising columns and parasols are as tall as a tram, and hide it from a
+// lens at the height of a person.
+const tall = [kit.column, kit.terrace].map((kind) => solids[kind]);
+export function screened(eye, to, reach = 90) {
+  const dx = to.x - eye.x, dz = to.z - eye.z, far = Math.hypot(dx, dz) || 1;
+  for (let d = 1; d < Math.min(reach, far - 3); d += 0.7) {
+    const x = eye.x + dx * d / far, z = eye.z + dz * d / far, room = 0.4 + 1.2 * d / far;
+    if (anyFootprint(x, z, (frame) => frame.boxes.some((box) => tall.some(([a, b]) => a === box.halfLength && b === box.halfDepth) &&
+      Math.hypot(x - frame.x, z - frame.z) < box.halfLength + room))) return true;
+  }
   return false;
 }
 
