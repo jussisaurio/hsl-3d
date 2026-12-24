@@ -28,19 +28,20 @@ vec2 body(vec3 p){
  float share=clamp(min(deck.z,1.)+(group-.5)*matter.y,0.,1.1);
  // Two sizes that never meet again keep the pattern from showing.
  vec2 turned=vec2(dot(at,vec2(.83,.56)),dot(at,vec2(-.56,.83)));
- float form=textureLod(noise,vec3(at.x/6.1,h*.16*(1.+deck.w)+matter.z*.11,at.y/6.1),0.).r;
+ float form=textureLod(noise,vec3(at.x/6.1,h*.23*(1.+.5*deck.w)+matter.z*.11,at.y/6.1),0.).r;
  form=.70*form+.30*textureLod(noise,vec3(turned.x/3.37,h*.21+.5+matter.z*.13,turned.y/3.37),0.).r;
  // A heap stands on a flat base and narrows upwards. A sheet is even.
- float need=1.-share+mix(.34*h*h+.10*h,.25*abs(h-.35),deck.w);
+ float need=1.-share+mix(.40*h*h+.10*h,.25*abs(h-.35),deck.w);
  float d=(form-need)*mix(2.3,2.,deck.w);
  return vec2(clamp(d,0.,1.)*smoothstep(0.,mix(.07,.30,deck.w),h-(1.-form)*.45*deck.w),h);
 }
+// lod: 0 where a texel of the larger noise, thirty metres, is worth drawing.
 float cloud(vec3 p,float lod){
  vec2 b=body(p);
  if(b.x<=0.)return 0.;
  vec3 at=vec3(p.x-drift.x,p.y,p.z-drift.y);
- float fine=.62*textureLod(noise,at/1.93+vec3(0.,.17*matter.z,0.),lod).g;
- fine+=.38*textureLod(noise,at.zxy/.61+vec3(0.,.5*matter.z,0.),lod).g;
+ float fine=.70*textureLod(noise,at/1.93+vec3(0.,.17*matter.z,0.),lod).g;
+ fine+=.30*textureLod(noise,at.zxy/.61+vec3(0.,.5*matter.z,0.),lod+1.6).g;
  // Wisps hang below, heaps swell above.
  fine=mix(1.-fine,fine,smoothstep(.0,.22,b.y));
  float d=b.x-(1.-b.x)*(1.-fine)*mix(.42,.30,deck.w);
@@ -58,10 +59,10 @@ uniform vec2 inverseSize;
 ${matter}
 float reach(float y,float up){return ground*(sqrt(y*y+2.*up/ground)-y);}
 // How deep the light has to come: optical depth from here towards the lamp.
-float depthTo(vec3 p,float jitter){
- float sum=0.,step=.045,t=step*(.35+.5*jitter);
+float depthTo(vec3 p,float lod){
+ float sum=0.,step=.045,t=step*.6;
  for(int i=0;i<6;i++){
-  sum+=cloud(p+lamp*t,min(3.,float(i)*.5))*step;
+  sum+=cloud(p+lamp*t,max(lod,min(3.,float(i)*.5)))*step;
   t+=step*(.5+.85);
   step*=1.7;
  }
@@ -76,40 +77,52 @@ void main(){
  float noisy=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
  float left=1.;
  vec3 light=vec3(0.);
- float lod=clamp(log2(from*.05+.2),0.,3.);
  // Long strides through clear air, short ones from where a cloud begins.
- float stride=(to-from)/${steps}.,fine=max(.028,max(stride*.22,from*.012)),t=from+noisy*stride;
- bool in_=false;
+ float stride=(to-from)/${steps}.,fine=max(.03,max(stride*.22,from*.012)),t=from+noisy*stride,pace=fine;
+ bool near=false,inside=false;
  int clear=0;
  for(int i=0;i<${2 * steps};i++){
   if(t>to)break;
   vec3 p=start+ray*t;
-  if(!in_){
-   if(body(p).x>0.){in_=true;clear=0;t=max(from,t-stride)+noisy*fine;continue;}
-   t+=stride;
+  if(!near){
+   if(body(p).x>0.){near=true;clear=0;t=max(from,t-stride*(.5+.5*noisy));}
+   else t+=stride;
    continue;
   }
-  float d=cloud(p,lod);
-  if(d<=0.){if(++clear>6)in_=false;t+=fine;continue;}
+  float lod=max(0.,log2(t*.07)),d=cloud(p,lod);
+  fine=max(fine,.02*t);
+  if(d<=0.){if(++clear>6)near=false;inside=false;t+=fine;continue;}
   clear=0;
+  if(!inside){
+   // Find the skin itself, or every texel lights another depth of it.
+   float a=max(from,t-fine),b=t;
+   for(int k=0;k<4;k++){float c=.5*(a+b);if(cloud(start+ray*c,lod)>0.)b=c;else a=c;}
+   inside=true;
+   pace=.03;
+   t=b+.4*pace;
+   p=start+ray*t;
+   d=cloud(p,lod);
+  }
   float h=(height(p)-deck.x)/(deck.y-deck.x);
-  float deep=depthTo(p,noisy);
+  float deep=depthTo(p,lod);
   // Light that has been scattered many times gets further, and weaker.
   float sun=.60*exp(-deep)+.26*exp(-.25*deep)+.14*exp(-.05*deep);
   // Folds are darker than bulges: less light has gathered in thin matter.
-  sun*=mix(.62,1.,smoothstep(.0,.55,d/matter.x+.5*exp(-deep)));
+  sun*=mix(.80,1.,smoothstep(.0,.6,d/matter.x));
   // Skylight comes from above, through what lies there.
-  float over=cloud(p+vec3(0.,.10,0.),1.)*.16+cloud(p+vec3(0.,.32,0.),2.)*.30;
+  float over=cloud(p+vec3(0.,.10,0.),lod+1.)*.16+cloud(p+vec3(0.,.32,0.),lod+2.)*.30;
   float open=(.47+.44*exp(-.34*over)+.09*h)*(1.-.18*d/matter.x);
   float below=exp(-mix(2.4,3.2,deck.w)*h);
-  float pass=exp(-d*fine);
+  float pass=exp(-d*pace);
   light+=left*(1.-pass)*vec3(sun,open,below);
   left*=pass;
-  t+=fine;
+  t+=pace;
   // Deep inside nothing changes much.
-  fine*=1.03;
+  pace=min(pace*1.3,fine);
   if(left<.012){left=0.;break;}
  }
+ // A closed deck has no gap, wherever the steps ran out.
+ if(deck.z>1.){light=left<.9?light/(1.-left):vec3(.12,.62,.5);left=0.;}
  // Ice, eight kilometres up: combed by the wind, thin enough to see through.
  if(matter.w>0.&&left>0.){
   vec2 q=(start+ray*reach(ray.y,8.)).xz-eye-(drift-eye)*8./deck.x;

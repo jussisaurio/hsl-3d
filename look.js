@@ -147,7 +147,7 @@ vec3 clouded(vec3 clear,vec3 ray,vec4 cloud){
     float city=.5-.5*ray.z,toward=max(0.,dot(ray,moonRay));
     float moon=smoothstep(-.03,.12,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
     color=mix(vec3(.17,.16,.20),vec3(.36,.27,.21),city)*(1.+.55*weatherAir.x)*(.30*cloud.g+cloud.b);
-    color+=vec3(.42,.47,.56)*moon*cloud.r*(.5+.6*pow(toward,6.)+2.4*(1.-cloud.a)*pow(toward,40.));
+    color+=vec3(.52,.58,.68)*moon*cloud.r*(.5+.6*pow(toward,6.)+2.4*(1.-cloud.a)*pow(toward,40.));
   }
   float far=exp(-(.05+.06*weatherAir.x)*length(cloudPlace(ray)));
   color=mix(horizon*cloud.a,color,far);
