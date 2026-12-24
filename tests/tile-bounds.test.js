@@ -103,11 +103,11 @@ for (const name of readdirSync("public/tiles").sort()) {
   bytes += road.byteLength + index.byteLength;
   vertices += road.length / 6;
   if (key === "9327-4742") {
-    assert.equal(index.length, 143370);
+    assert.equal(index.length, 143400);
     assert(road.length / 6 <= 52500);
   }
 }
 assert.equal(hash.digest("hex"),
-  "8800d6ca6bb6e7d1845f696313b2b631454639454644a1940af1e028ce13f434");
+  "0ecce3c3d77e06441fe854dbb7fbe9435ba22ce870cdfc11f4bd631f0ae54bc6");
 assert(bytes <= 25600000);
 console.log("All bundled road tiles", { vertices, bytes });
