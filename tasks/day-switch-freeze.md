@@ -1,5 +1,5 @@
 # Switching between night and day without a freeze
-status: review
+status: done
 priority: critical
 area: performance
 branch: r4/day-switch

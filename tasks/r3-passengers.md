@@ -1,5 +1,5 @@
 # Passengers and cabins
-status: review
+status: done
 priority: high
 area: rides
 branch: r3/passengers

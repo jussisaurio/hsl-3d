@@ -1,5 +1,5 @@
 # Steady live rides
-status: review
+status: done
 branch: r5/join
 priority: medium
 area: performance

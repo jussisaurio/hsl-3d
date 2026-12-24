@@ -1,5 +1,5 @@
 # Steady cabins on suburban trains
-status: review
+status: done
 branch: r5/transit
 priority: medium
 area: rides

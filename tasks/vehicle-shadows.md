@@ -1,5 +1,5 @@
 # Tram, bus and leg shadows that follow the sun
-status: review
+status: done
 branch: r5/join
 priority: high
 area: light

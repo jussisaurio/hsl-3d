@@ -1,5 +1,5 @@
 # Roofs in their real colours
-status: review
+status: done
 priority: high
 area: city
 branch: r3/roofs

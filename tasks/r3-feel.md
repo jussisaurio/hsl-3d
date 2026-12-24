@@ -1,5 +1,5 @@
 # Camera and movement feel
-status: active
+status: done
 priority: high
 area: camera
 branch: r3/feel

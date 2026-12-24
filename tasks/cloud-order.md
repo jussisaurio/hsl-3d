@@ -1,5 +1,5 @@
 # Tram wires and lamp halos under a grey sky
-status: review
+status: done
 branch: r5/join
 priority: medium
 area: light

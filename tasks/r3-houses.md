@@ -1,5 +1,5 @@
 # House fronts
-status: review
+status: done
 priority: high
 area: city
 branch: r3/houses

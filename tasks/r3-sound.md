@@ -1,5 +1,5 @@
 # The sound of the city
-status: review
+status: done
 priority: high
 area: sound
 branch: r3/sound

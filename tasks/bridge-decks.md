@@ -1,5 +1,5 @@
 # Bridges that stand above the water
-status: review
+status: done
 branch: r5/bridges
 priority: high
 area: streets

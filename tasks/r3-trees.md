@@ -1,5 +1,5 @@
 # Trees and parks
-status: review
+status: done
 priority: high
 area: city
 branch: r3/trees

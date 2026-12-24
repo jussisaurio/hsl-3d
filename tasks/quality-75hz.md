@@ -1,5 +1,5 @@
 # Full quality on 70, 72 and 75 Hz screens
-status: review
+status: done
 branch: r5/join
 priority: critical
 area: performance

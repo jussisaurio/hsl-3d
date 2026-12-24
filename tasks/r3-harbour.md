@@ -1,5 +1,5 @@
 # Harbour, ships and sea fortress
-status: review
+status: done
 priority: high
 area: city
 branch: r3/harbour

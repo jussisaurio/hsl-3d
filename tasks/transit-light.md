@@ -1,5 +1,5 @@
 # Trams and buses in the same light as the street
-status: review
+status: done
 branch: r5/transit
 priority: medium
 area: light

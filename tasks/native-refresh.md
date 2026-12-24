@@ -1,5 +1,5 @@
 # Motion at the screen's own refresh rate
-status: review
+status: done
 branch: r5/join
 priority: high
 area: performance

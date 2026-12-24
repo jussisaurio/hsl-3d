@@ -1,5 +1,5 @@
 # Buildings that look like what they are
-status: review
+status: done
 priority: high
 area: city
 branch: r4/building-kinds

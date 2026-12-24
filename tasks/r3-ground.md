@@ -1,5 +1,5 @@
 # Asphalt, kerbs and setts
-status: review
+status: done
 priority: high
 area: streets
 branch: r3/ground
