@@ -53,6 +53,8 @@ const beside = (world, p, side, off, height) => {
   const x = p.x - p.dz * off * side, z = p.z + p.dx * off * side;
   return { x, y: world.ground(x, z) + height, z };
 };
+// On its left the other track is three to five metres away.
+const oncoming = (side, off) => side < 0 && off < 6;
 // Asphalt and the setts between rails belong to traffic.
 const pavement = (world, { x, z }) => ![cover.yard, cover.rows, cover.ballast].includes(world.underfoot(x, z));
 const set = (to, from) => { to.x = from.x; to.y = from.y; to.z = from.z; };
@@ -70,6 +72,7 @@ export const long = {
       if (bend(line, m, end - 70, end) > 0.3 || halts.some((s) => s > end - 165 && s < end - 25)) continue;
       const p = pointAt(line, m, end);
       for (const side of sides) for (const off of v.mode === "train" ? [7, 11] : [4.4, 6.2, 8.4]) for (const height of [2.7, 3.5]) {
+        if (oncoming(side, off)) continue;
         const eye = beside(world, p, side, off, height);
         if (freedom(world, trees, eye) < 0.7) continue;
         let far = 0, open = 0;
@@ -128,6 +131,7 @@ export const kerb = {
       if (bend(line, m, end - 45, end + 40) > 0.35 || halts.some((s) => s > end - 75 && s < end + 28)) continue;
       const p = pointAt(line, m, end);
       for (const side of sides) for (const off of [4.8, 6.4, 8.4]) {
+        if (oncoming(side, off)) continue;
         const eye = beside(world, p, side, off, 0.85);
         const to = pointAt(line, m, end + away * 24);
         if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1.6) || cluttered(eye, to) || screened(eye, to) || !pavement(world, eye)) continue;
