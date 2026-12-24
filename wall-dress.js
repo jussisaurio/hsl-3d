@@ -57,7 +57,6 @@ export function houseStyle(finish, x, z, height, pick, look) {
     case facade.factory: name = "factory"; break;
     case facade.modernBrick: name = "modern"; break;
   }
-  if (red && height > 7.5 && !["timber", "factory", "modern"].includes(name)) name = "brick";
   // Outbuildings carry no street architecture.
   if (height < 7.5 && ["classic", "jugend", "granite"].includes(name)) name = "stucco";
   return styles[name];

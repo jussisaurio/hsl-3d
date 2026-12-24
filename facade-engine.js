@@ -373,6 +373,18 @@ Bow stepOut(Wall w,inout vec2 p){
  if(abs(b.y)<b.w)o.sky*=1.-.3*exp(-3.*max(0.,abs(b.x)-b.z));
  return o;
 }
+// Cast panels, one for each room, with sealed joints.
+float panels(Wall w,vec2 p){
+ vec2 cell=vec2(p.x/w.bay,(p.y-w.street)/w.floorH),e=(abs(fract(cell)-.5)-.5)*vec2(w.bay,w.floorH);
+ return (.95+.10*wallHash(vec3(floor(cell),w.seed*31.)))*(1.-.55*max(cover(e.x,.012,w.foot),cover(e.y,.012,w.foot)));
+}
+// The transom of a casement window, and the posts below it.
+float sashBars(vec2 d,vec2 h,vec2 px){
+ float high=h.y*.36,leaves=max(1.,floor(h.x/.33+.5)),leaf=2.*h.x/leaves;
+ float post=leaves>1.?cover(mod(d.x+h.x+leaf*.5,leaf)-leaf*.5,.028,px.x)*step(d.y,high+.02):0.;
+ return max(post,cover(d.y-high,.030,px.y));
+}
+float glint(Wall w){return .045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);}
 vec3 bulbOf(Hole o,float h2){
  // Shops that sell or cut under white light.
  if(o.shop>3)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
@@ -584,9 +596,9 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
  if(foot<.8)box=stepOut(w,p);
  #endif
  bool street=p.y<w.street&&w.street>0.;
- Hole o;o.shop=0;o.kind=1;o.head=0;o.open=false;o.clear=-9.;o.d=vec2(9.);o.h=vec2(1.);
- if(panes>0.)o=holeAt(w,p);
- else o.id=vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.);
+ // Nothing opens below the ground, which ends the search at once.
+ Hole o=holeAt(w,panes>0.?p:vec2(-1.));
+ if(panes<=0.)o.id=vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.);
  #ifndef AERIAL_ATLAS
  float drawn=blank||box.flank!=0.?0.:1.-smoothstep(.34,.6,foot);
  if(drawn>0.){
@@ -594,8 +606,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    s.sun=mix(1.,s.sun,drawn);s.sky=mix(1.,s.sky,drawn);s.trim*=drawn;
  }
  #endif
- int eaves=${part("cornice")};
- float top=w.size.y-p.y,slab=w.crown<=0.?0.:eaves==0?.18:eaves==2?.24:.20;
+ float top=w.size.y-p.y,slab=w.crown<=0.?0.:.2;
  vec3 albedo=street||p.y<.35-w.lift?granitePaint(w):wallPaint(w),trim=trimPaint(w);
  if(stuff==1||street){
    // Blocks still show while a few pixels cover each.
@@ -603,11 +614,8 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    if(shown>0.)albedo*=mix(.93,.82+.22*wallHash(vec3(floor(p.x/.86+.5*mod(row,2.)),row,w.seed*50.)),shown);
    else albedo*=.93;
  }else if(stuff==3){
-   // Cast panels keep their joints.
-   vec2 cell=vec2(p.x/w.bay,(p.y-w.street)/w.floorH),e=(abs(fract(cell)-.5)-.5)*vec2(w.bay,w.floorH);
-   albedo*=(.95+.10*wallHash(vec3(floor(cell),w.seed*31.)))*(1.-.55*max(cover(e.x,.012,px.x),cover(e.y,.012,px.y)));
+   albedo*=panels(w,p);
  }else if(stuff==5)albedo*=.80;
- // Closer by, the mouldings above draw the eaves in full.
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
    albedo=mix(albedo,trim,s.trim*(street?.7:.85));
@@ -648,7 +656,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    // The glass sits behind the wall, so a slanting view shows the reveal.
    vec2 d=o.d-w.eye.xy/max(.14,w.eye.z)*(polished?.06:.19);
    if(daylight){
-     float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
+     float fresnel=glint(w);
      if(o.shop==0&&!polished&&panes>0.){
        Hole seen=o;seen.d=d;
        vec4 cloth=curtain(seen,wallHash(o.id),wallHash(o.id+17.),wallHash(o.id+31.),0.);
@@ -671,11 +679,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
      float rim=polished?.03:.065;
      float bars=1.-min(1.,boxed(d.x,o.h.x-rim,px.x)*boxed(d.y,o.h.y-rim,px.y)/max(.001,open));
      if(o.kind==3&&d.y<-.12)bars=1.;
-     else if(${part("sash")}<2&&o.kind!=2){
-       float across=o.h.y*.36,leaves=max(1.,floor(o.h.x/.33+.5)),leaf=2.*o.h.x/leaves;
-       float post=leaves>1.?cover(mod(d.x+o.h.x+leaf*.5,leaf)-leaf*.5,.028,px.x)*step(d.y,across):0.;
-       bars=max(bars,max(post,cover(d.y-across,.030,px.y)));
-     }
+     else if(${part("sash")}<2&&o.kind!=2)bars=max(bars,sashBars(d,o.h,px));
      sashes=mix(sashes,bars,panes);
    }
    glass=mix(glass,joineryPaint(w,o.kind)*(daylight?light*.85:vec3(.16,.19,.27)),sashes);
@@ -729,9 +733,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  Bow box=stepOut(w,p);
  float flank=box.flank,hem=box.hem,shadeBow=box.sun;
  ambient*=box.sky;
- Hole o;
- if(blank){o.shop=0;o.open=false;o.clear=-1.;o.d=vec2(9.);o.h=vec2(.1);o.kind=1;o.head=0;o.id=vec3(0.);}
- else o=holeAt(w,p);
+ Hole o=holeAt(w,p);
  bool street=p.y<w.street&&w.street>0.;
  float fine=1.-smoothstep(.045,.10,foot);
  Skin s=bareSkin;
@@ -772,11 +774,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float arch=-o.clear;
      if(arch<.25&&arch>0.&&o.d.y>o.h.y-.05&&abs(o.d.x)<o.h.x+.1)albedo*=.88-.10*fine*step(.42,abs(fract(o.d.x/.09)-.5));
    }else if(stuff==3){
-     // Cast panels, one for each room, with sealed joints.
-     vec2 cell=vec2(p.x/w.bay,(p.y-w.street)/w.floorH),f=fract(cell),e=min(f,1.-f)*vec2(w.bay,w.floorH);
-     float joint=max(clamp((.012-e.x)/foot+.5,0.,1.),clamp((.012-e.y)/foot+.5,0.,1.))*min(1.,.024/foot);
-     albedo*=(.95+.10*wallHash(vec3(floor(cell),w.seed*31.)))*(1.+.22*grit*fine+.06*rain);
-     albedo*=1.-.55*joint;
+     albedo*=panels(w,p)*(1.+.22*grit*fine+.06*rain);
    }else if(stuff==4){
      float board=fract(p.y/.17);
      albedo*=1.-.42*cover((board-.93)*.17,.012,foot)+.10*rain;
@@ -911,9 +909,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        if(h.x>1.)bar=cover(local.x,.03,aa.x);
      }else if(sash==2)bar=h.x>.6?cover(local.x-h.x*(fract(o.id.z)>.5?.38:-.38),.032,aa.x):0.;
      else{
-       float transom=h.y*.36,leaves=max(1.,floor(h.x/.33+.5)),leaf=2.*h.x/leaves;
-       bar=cover(local.y-transom,.030,aa.y);
-       if(leaves>1.)bar=max(bar,cover(mod(local.x+h.x+leaf*.5,leaf)-leaf*.5,.028,aa.x)*step(local.y,transom+.02));
+       float transom=h.y*.36;
+       bar=sashBars(local,h,aa);
        // Small lights above the transom.
        if(sash==1&&local.y>transom)bar=max(bar,max(cover((fract(local.x/.24)-.5)*.24,.011,aa.x),cover((fract((local.y-transom)/.24)-.5)*.24,.011,aa.y)));
      }
@@ -938,7 +935,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
          Hole seen=o;seen.d=local;
          room=mix(room,wallRoom(w,q,lo,hi,street?5.5:4.4,seen),close);
        }
-       float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
+       float fresnel=glint(w);
        vec3 sky=paneSky(world,n,toEye,o.id);
        float mirrored=daylight?(polished?.5:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
        glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
