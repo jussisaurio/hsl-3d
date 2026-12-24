@@ -83,6 +83,17 @@ Run `node perf-lab.js` to build a temporary instrumented production app. Use `VI
 
 The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with postprocessing bypassed, 3.69 ms with contact shading disabled and 2.31 ms without materials that use the façade atlas. At the station the corresponding times were 4.00, 3.21, 4.07 and 3.82 ms. Removing instanced draws there took the result to 3.14 ms. These are diagnostic experiments. Production keeps the artwork and lighting.
 
+## Calls and loops in large shaders
+
+`tools/shader-scope.js` hands the Metal text of every program to the compiler of macOS and reads its statistics, through an option of Xcode that Apple does not document. Measured on one M4, so other cards may differ:
+
+- **A function that is not inlined** slows down the whole program. `distantRoom()` runs at night only. It crossed the limit of the compiler (cost 760, limit 744, six callers), and roofs by day took 30 % longer. The tool predicted which variants would be slow before they were timed: +30, 0 and 0 %, measured +29.6, +0.4 and +1.6 %.
+- **A loop that stays a loop** does the same, also where it never runs. The edges of a roof written out instead of looped: rooftops 10.9 to 7.3 ms, street 8.4 to 6.4, aerial 7.9 to 7.1 (quiet machine, one page, median of about 300 pairs, readings include JavaScript). Running the old loop less often gained 1 %.
+- The compiler unrolls short loops itself if their count is constant and nothing leaves them early. `break`, or a count from a uniform, keeps them. `continue` in place of `break` was not enough for bodies of 30 lines.
+- Size, registers and spilled bytes explained neither step. A program that returned early with all its code left was as quick as one without the code.
+
+The tool says what to look at, not how many milliseconds it costs. `--time` turns one program off at a time for that. On a busy machine its ratios were good to about 3 %.
+
 ## First pan after opening the map
 
 Run `node tools/cold-pan.js` against the public site or `HSL_PAN_BUILD=dist-pages node tools/cold-pan.js --slow` after a Pages build. An explicit URL may also be supplied. The tool opens the default view and Kumpula in separate Chrome contexts and repeats each visit with the same caches. It uses ordinary app traffic. A cold context clears site storage but Chrome may retain driver or shader caches. The optional slow preset applies 4× CPU throttling only.

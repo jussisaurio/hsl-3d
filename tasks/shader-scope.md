@@ -7,3 +7,10 @@ branch: r6/shaders
 One small function in the distant windows (`distantRoom` in `facade-engine.js`, five lines that run at night only) made the rooftops 30 % slower by day, 6.90 to 8.97 ms. It took six builds and an hour in the queue to find. Such steps come from the compiler: registers, spills, branches it flattens. Xcode is on this machine, so the translated Metal source of each program can be compiled and its registers, instructions and spills read off.
 
 Done when: one command prints for each program and variant what the compiler made of it and what changed against another commit, the numbers explain the known step above, a check fails when a program crosses such a step, and `tasks/facade-time.md` is reached with its help.
+
+Notes (24 December):
+
+- `node tools/shader-scope.js . main --views rooftop,street --time` prints the table. `PERFORMANCE.md`, "Calls and loops in large shaders", has the proof. The step was a function that was no longer inlined. A loop is as bad.
+- `--check` fails on a call, and on a loop in a program above 6,000 instructions. It needs macOS and Chrome, so it is not part of the offline tests.
+- Failed: registers, spills and instruction counts as an explanation. Few long readings or minima as a timing method on a busy machine: only pairs in one page held. `getTranslatedShaderSource` is empty for programs from Chrome's cache, so they are translated again in a blank page.
+- What comes next: a column that names the change against the other version, and a ride view (`cabinMirror()` is called, not inlined, in two programs of the interior).
