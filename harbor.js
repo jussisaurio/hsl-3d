@@ -119,7 +119,7 @@ const surface = new T.ShaderMaterial({
       // Below the splash line the stone is dark, then green with weed.
       float tide=(rock?wet+.12+.35*(broad-.5):p.y)+.10*wear+.12*grit;
       vec3 soaked=mix(vec3(.36,.50,.38),vec3(.52,.53,.52),smoothstep(.02,.30,tide));
-      c*=light*mix(soaked,vec3(1.),smoothstep(.26,.58,tide));
+      c*=light*mix(rock?mix(soaked,vec3(.62,.63,.60),.45):soaked,vec3(1.),smoothstep(.26,.58,tide));
       if(!daylight){
         if(kind>7.5&&kind<8.5)c=vec3(1.,.823,.53);
         // Lanterns on the sea marks blink, each in its own time.
@@ -127,7 +127,9 @@ const surface = new T.ShaderMaterial({
         if(kind>245.5&&kind<246.5)c=vec3(1.,.13,.08);
       }
       #ifdef SNOW
-      if(tide>.4)c=snowCap(c,cameraPosition-p);
+      // Spray keeps the foot of the rocks bare, higher in some places.
+      float lie=rock?smoothstep(.12,.42,tide-.35*(broad-.5)):step(.4,tide);
+      if(lie>0.)c=mix(c,snowCap(c,cameraPosition-p),lie);
       #endif
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,
@@ -175,7 +177,7 @@ async function prepare(bytes) {
 export async function harbor(scene) {
   const piers = await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);
   await furnish(scene, "/shore.json", async () => (await import("./shore-meshes.js")).shoreMeshes);
-  if (piers) (await import("./moorings.js")).mountBoats(scene, piers, heightAt);
+  if (piers) (await import("./moorings.js")).mountBoats(scene, piers(), heightAt);
 }
 
 async function furnish(scene, path, builder) {
@@ -183,12 +185,13 @@ async function furnish(scene, path, builder) {
     const response = await fetch(path);
     if (!response.ok) throw Error(response.status);
     const [bytes] = await Promise.all([response.arrayBuffer(), loadCentre()]);
-    const data = JSON.parse(new TextDecoder().decode(bytes));
+    // The worker reads its own copy, so the page seldom has to.
+    const data = () => JSON.parse(new TextDecoder().decode(bytes));
     let parts;
     try {
       parts = await prepare(bytes);
     } catch {
-      parts = (await builder())(data, heightAt);
+      parts = (await builder())(data(), heightAt);
     }
     let start = performance.now();
     for (const part of parts) {
