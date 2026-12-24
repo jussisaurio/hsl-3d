@@ -89,7 +89,7 @@ export class FlightCamera {
     )
       this.covered = false;
     // From above, a bridge is a floor. From below it is not.
-    const low = Math.max(surface, ground(eye.x, eye.z, previous.y)) + flightHeight.min;
+    const low = ground(eye.x, eye.z, previous.y) + flightHeight.min;
     eye.y = this.covered
       ? clamp(eye.y, low, surface + 1.8)
       : previous.y <= ceiling

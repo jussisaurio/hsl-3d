@@ -13,15 +13,15 @@ export function routePoints(line, height = surfaceAt) {
   }
   for (let i = 0; i < line.length; i++) {
     const [x, z] = line[i];
-    // Bridges need the direction of the route, or it would climb onto those above.
-    const [p, q] = line[Math.max(1, i) - 1], [r, s] = line[Math.max(1, i)] ?? [p, q], d = Math.hypot(r - p, s - q);
-    if (d) [dx, dz] = [(r - p) / d, (s - q) / d];
     if (!i) {
       append(x, z);
       continue;
     }
     const [a, b] = line[i - 1];
-    const n = Math.ceil(Math.hypot(x - a, z - b) / 3);
+    const d = Math.hypot(x - a, z - b), n = Math.ceil(d / 3);
+    // Without a direction the route would climb onto the bridges above it.
+    dx = (x - a) / d;
+    dz = (z - b) / d;
     for (let j = 1; j <= n; j++)
       append(a + ((x - a) * j) / n, b + ((z - b) * j) / n);
   }

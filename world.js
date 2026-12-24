@@ -832,17 +832,11 @@ async function linkTile({ group, quality, signs }, renderer, camera) {
   if (signs) renderer.initTexture(signs);
 }
 
-// The first tiles bring the bridges. Lamps and traffic follow them later.
-async function layDecks(list) {
-  const { addDecks, deckHeight } = await import("./deck-height.js");
-  addDecks(list);
-  useDecks(deckHeight);
-}
-
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
-    if (data.decks) await layDecks(data.decks);
+    // The first tiles bring the bridges. Lamps and traffic follow them later.
+    if (data.decks) useDecks((await import("./deck-height.js")).addDecks(data.decks));
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
