@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
 import { spawn } from "node:child_process";
@@ -19,8 +19,8 @@ test("a question is open until somebody else replies in its topic", () => {
 const tool = fileURLToPath(new URL("../tools/crew.js", import.meta.url));
 
 // Older versions of Node need a flag for SQL, so the forum runs as its own process.
-async function start(file) {
-  const child = spawn(process.execPath, ["--experimental-sqlite", tool, "serve", "--file", file, "--watch", "off"], { env: { ...process.env, CREW_PORT: "0" } });
+async function start(file, ...more) {
+  const child = spawn(process.execPath, ["--experimental-sqlite", tool, "serve", "--file", file, "--watch", "off", ...more], { env: { ...process.env, CREW_PORT: "0" } });
   let said = "";
   child.stderr.on("data", (part) => { said += part; });
   const base = await new Promise((ready, failed) => {
@@ -54,4 +54,30 @@ test("the forum keeps posts, threads and strangers apart", async () => {
     await server.stop();
     rmSync(folder, { recursive: true });
   }
+});
+
+const address = Object.values(networkInterfaces()).flat().find(({ family, internal }) => family === "IPv4" && !internal)?.address;
+test("a phone in the network needs the key", { skip: !address }, async () => {
+  const folder = mkdtempSync(join(tmpdir(), "crew-")), file = join(folder, "forum.db");
+  let server = await start(file);
+  const outside = (path = "/", headers = {}) => fetch(server.base.replace("localhost", address) + path, { headers, redirect: "manual" });
+  try {
+    await assert.rejects(outside());
+    await server.stop();
+    server = await start(file, "--network", "on");
+    const board = await fetch(server.base + "/events"), reader = board.body.getReader();
+    const { phone } = JSON.parse(new TextDecoder().decode((await reader.read()).value).match(/data: (.+)/)[1]);
+    await reader.cancel();
+    const key = new URL(phone).searchParams.get("key");
+    assert.match(key, /^[a-z0-9]{10}$/);
+    for (const path of ["/", "/messages", "/events", "/?key=wrong", "/?key=" + "a".repeat(10)]) assert.equal((await outside(path)).status, 403, path);
+    const welcome = await outside("/?key=" + key);
+    assert.equal(welcome.status, 303);
+    const cookie = welcome.headers.get("set-cookie");
+    assert.match(cookie, /HttpOnly; SameSite=Strict/);
+    assert.equal((await outside("/messages", { cookie: cookie.split(";")[0] })).status, 200);
+    const seen = await outside("/events", { cookie: cookie.split(";")[0] }), part = seen.body.getReader();
+    assert(!new TextDecoder().decode((await part.read()).value).includes(key), "the key is shown only on the computer itself");
+    await part.cancel();
+  } finally { await server.stop(); rmSync(folder, { recursive: true }); }
 });

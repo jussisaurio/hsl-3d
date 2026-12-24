@@ -274,6 +274,9 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
     const text = message.text();
     // public/ holds the centre. Other streets come from a public server.
     if (/Tile unavailable/.test(text) && !network) faults.add("This place needs streets that are not in public/tiles. Add --network");
+    // Chrome reports this when a page drops a program that is still linking, a bare
+    // page of 20 lines does so too. Nothing was drawn with it.
+    else if (/glGetProgramiv: Program object expected/.test(text)) return;
     else if (/Shader Error|WebGL: INVALID|GL_INVALID|Tile unavailable/.test(text)) faults.add(text.slice(0, 600));
   });
   let open = 0, quiet = Date.now();

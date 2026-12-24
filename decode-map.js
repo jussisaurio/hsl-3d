@@ -87,7 +87,7 @@ export const decodeMap = createMapDecoder(
 
 // Avoid decoding an HTMLImageElement synchronously on the first GL upload.
 // Three cannot flip ImageBitmap during upload, so request flipY at decode.
-export async function decodeTexture(url, signal) {
+export async function decodeTexture(url, signal, pixels) {
   const response = await assetFetch(url, { signal });
   if (!response.ok) throw Error(url + " HTTP " + response.status);
   const image = await decodeMap(
@@ -95,6 +95,7 @@ export async function decodeTexture(url, signal) {
     {
       imageOrientation: "flipY",
       premultiplyAlpha: "none",
+      ...(pixels && { resizeWidth: pixels, resizeHeight: pixels, resizeQuality: "high" }),
     },
     { signal },
   );

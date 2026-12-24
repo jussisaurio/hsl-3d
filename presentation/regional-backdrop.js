@@ -1,6 +1,6 @@
 import { Mesh, Texture, Sphere, Vector3 } from "three";
 import { tileSize } from "../domain/grid.js";
-import { regionSheets, regionSpan } from "../domain/region-grid.js";
+import { regionPixels, regionSheets, regionSpan } from "../domain/region-grid.js";
 import { terrainMesh } from "../terrain-mesh.js";
 import { clipRelief } from "../relief-view.js";
 import { flatRegion, flatSteps, mapRegion } from "../opening-region.js";
@@ -10,6 +10,27 @@ import { decodeTexture } from "../decode-map.js";
 import { uploadSlot } from "../uploads.js";
 
 const retryDelay = 15000;
+
+// Where the haze of look.js has swallowed the ground, seen from a camera at
+// this height. Up to there every patch has to stand, or the view has a hole.
+export const hazeEnd = (height) => Math.max(9400, 2 * height);
+// How far the nearest edge of a patch is.
+export const edgeRange = ({ dx, dz }, x, z) => Math.hypot(
+  Math.max(dx * tileSize - x, 0, x - dx * tileSize - regionSpan),
+  Math.max(dz * tileSize - z, 0, z - dz * tileSize - regionSpan),
+);
+// These load at once. The rest waits for the streets and for the programs of
+// the first minute, which each new material would join, then comes one by one,
+// nearest first.
+const near = 3000, pace = 200;
+const ahead = 600, behind = 3000;
+// Far patches lie flat behind haze. Half the resolution looks the same there
+// and takes a quarter of the memory.
+const half = regionPixels / 2;
+function pixelsFor(range, height, held) {
+  const sharp = Math.max(3500, height);
+  return range < sharp ? regionPixels : range > sharp + 2000 ? half : held ?? half;
+}
 
 // The map ends at open sea ten kilometres off the harbour. Draw its southern
 // strip on past the horizon, or the sea stops in a straight edge.
@@ -64,6 +85,8 @@ export function regionalBackdrop({
   upload = uploadSlot,
   boot = takeBoot,
   partial = terrainPending,
+  settled = () => true,
+  patience = 20000,
   failed = (key, error) =>
     console.warn("Regional photo unavailable", key, error),
   now = () => performance.now(),
@@ -77,7 +100,9 @@ export function regionalBackdrop({
       preview,
       pending,
       loading = false,
-      retryAt = 0;
+      retryAt = 0,
+      held,
+      wanted;
     const { geo, trim } = flat
       ? { geo: reachOut(flatRegion(regionSpan), sheet) }
       : relief(sheet);
@@ -122,16 +147,19 @@ export function regionalBackdrop({
           // Decoded boot photos must be visible in the very first frame.
           const image = task?.image ?? (task && (await task));
           if (image) install(image, !!small);
+          if (image && !small) held = regionPixels;
           if (signal.aborted || (image && !small)) return;
         }
         if (preview) await imagery;
         if (signal.aborted) return;
-        const full = await decode(path, signal);
+        const size = wanted;
+        const full = await decode(path, signal, size < regionPixels ? size : undefined);
         if (signal.aborted) return full.close();
         pending = full;
         await upload();
         if (signal.aborted) return;
         install(full, false);
+        held = size;
       } catch (error) {
         if (!signal.aborted) {
           retryAt = now() + retryDelay;
@@ -143,7 +171,8 @@ export function regionalBackdrop({
         loading = false;
       }
     }
-    function refresh() {
+    function refresh(range, height) {
+      wanted = pixelsFor(range, height, held ?? wanted);
       if (flat && !partial()) {
         const { geo, trim } = relief(sheet, preview);
         const old = ground.geometry;
@@ -153,7 +182,7 @@ export function regionalBackdrop({
         old.dispose();
         invalidate();
       }
-      if (!loading && (!map.image || preview) && now() >= retryAt) stream();
+      if (!loading && (!map.image || preview || held !== wanted) && now() >= retryAt) stream();
     }
     function dispose() {
       controller.abort();
@@ -174,28 +203,38 @@ export function regionalBackdrop({
     }
     return { refresh, dispose };
   }
-  return function update(x, z, dist) {
-    const margin = dist * 1.6;
+  let started, open = false, nextAt = -Infinity;
+  // `x`, `height` and `z` are those of the camera.
+  return function update({ x, y: height, z }) {
+    const time = now(), haze = hazeEnd(height);
+    started ??= time;
+    open ||= settled() || time - started > patience;
+    let next;
     for (const sheet of sheets) {
-      const range = Math.hypot(
-        sheet.dx * tileSize + regionSpan / 2 - x,
-        sheet.dz * tileSize + regionSpan / 2 - z,
-      );
-      if (range > 12000 + margin) {
+      const range = edgeRange(sheet, x, z);
+      if (range > haze + behind) {
         sheet.patch?.dispose();
         sheet.patch = undefined;
-      } else {
-        if (sheet.retryAt && sheet.retryAt > now()) continue;
-        try {
-          if (range < 9000 + margin) sheet.patch ??= create(sheet);
-          sheet.patch?.refresh();
-        } catch (error) {
-          // A failed attachment or relief upgrade must not prevent the
-          // rest of the city from loading. Keep any existing flat mesh.
-          sheet.retryAt = now() + retryDelay;
-          failed(sheet.key, error);
-        }
+        continue;
       }
+      if (sheet.retryAt > time) continue;
+      if (sheet.patch || range < near) raise(sheet, range, height);
+      else if (range < haze + ahead && !(range >= next?.range)) next = { sheet, range };
+    }
+    if (next && open && time >= nextAt) {
+      nextAt = time + pace;
+      raise(next.sheet, next.range, height);
     }
   };
+  function raise(sheet, range, height) {
+    try {
+      sheet.patch ??= create(sheet);
+      sheet.patch.refresh(range, height);
+    } catch (error) {
+      // A failed attachment or relief upgrade must not prevent the
+      // rest of the city from loading. Keep any existing flat mesh.
+      sheet.retryAt = now() + retryDelay;
+      failed(sheet.key, error);
+    }
+  }
 }
