@@ -21,11 +21,11 @@ import { span as size } from "./surface.js";
 import { countStreet, joinStreets, nodeKey } from "./street-lines.js";
 
 // Every road leaves each of its vertices in one or two directions.
-function collectArms(arms, line, half) {
+function collectArms(arms, line, half, base) {
   function arm(x, z, dx, dz, d) {
     const key = nodeKey(x, z);
     if (!arms.has(key)) arms.set(key, []);
-    arms.get(key).push({ x, z, dx, dz, d, half });
+    arms.get(key).push({ x, z, dx, dz, d, half, base });
   }
   for (const { x, y, ux, uy, d } of line) {
     arm(x, y, ux, uy, d);
@@ -40,7 +40,7 @@ function openMouths(arms, out) {
   for (const node of arms.values()) {
     if (node.length < 3) continue;
     for (const arm of node) {
-      const { x, z, dx, dz, d, half } = arm;
+      const { x, z, dx, dz, d, half, base } = arm;
       let reach = 0;
       for (const other of node) {
         const sine = Math.abs(dx * other.dz - dz * other.dx);
@@ -51,7 +51,7 @@ function openMouths(arms, out) {
       reach = arm.reach = Math.min(reach, d, 15);
       if (!reach) continue;
       const kind = stripCode(strip.junction, half);
-      const corner = (t, s) => out.push(x + dx * t - dz * s, 0.012, z + dz * t + dx * s, s, t, kind);
+      const corner = (t, s) => out.push(x + dx * t - dz * s, base, z + dz * t + dx * s, s, t, kind);
       corner(0, -half);
       corner(reach, -half);
       corner(reach, half);
@@ -152,10 +152,10 @@ export function roads(layer, lamps, key, platforms, ground) {
   const surfaces = Array.from({ length: tracksLayer + 1 }, () => []),
     segments = [],
     streets = [];
-  function lay(surfaceLine, { half, code, rail, tram, terminal, paved }) {
+  function lay(surfaceLine, { half, code, rail, tram, terminal, paved, level }) {
     const pavement = stripCode(strip.pavement, half);
     for (let j = 0; j < surfaceLine.length; j++) {
-      const { x, y, ux, uy, d, length, rate = 1 } = surfaceLine[j];
+      const { x, y, ux, uy, d, length, rate = 1, base = level } = surfaceLine[j];
       const join = (other) => other ? miter(surfaceLine[j], other) : normal(ux, uy);
       const start = join(surfaceLine[j - 1]),
         end = join(surfaceLine[j + 1]);
@@ -168,7 +168,7 @@ export function roads(layer, lamps, key, platforms, ground) {
             ? (px - terminal.stop.x) * terminal.ux +
               (pz - terminal.stop.z) * terminal.uz
             : length + t * rate;
-          buffer.push(px, 0.012, pz, side, along, kind);
+          buffer.push(px, base, pz, side, along, kind);
         }
         vertex(from, left, m);
         vertex(to, left, n);
@@ -210,6 +210,7 @@ export function roads(layer, lamps, key, platforms, ground) {
       p = f.properties;
     if (f.type !== 2) continue;
     const tunnel = p.brunnel === "tunnel";
+    const base = 0.012;
     if (
       tunnel &&
       (key !== pasilaTile || p.class !== "rail" || p.subclass !== "rail")
@@ -252,11 +253,11 @@ export function roads(layer, lamps, key, platforms, ground) {
         if (p.class === "rail" && p.subclass === "rail")
           railway.push(x, y, x + dx, y + dy);
         if (!rail) segments.push([x, y, ux, uy, d, half]);
-        line.push({ x, y, ux, uy, d, length });
+        line.push({ x, y, ux, uy, d, length, base });
         length += d;
       }
       if (!rail) {
-        collectArms(arms, line, half);
+        collectArms(arms, line, half, base);
         streets.push({ line, half });
         continue;
       }
@@ -267,7 +268,7 @@ export function roads(layer, lamps, key, platforms, ground) {
         for (const side of [0.9, -0.9])
           if (ground.paved(x + ux * d / 2 - uy * side, y + uy * d / 2 + ux * side)) inStreet += d;
       const paved = inStreet > length;
-      lay(surfaceLine, { half, code, rail, tram, terminal, paved });
+      lay(surfaceLine, { half, code, rail, tram, terminal, paved, level: base });
     }
   }
   openMouths(arms, surfaces[mouthLayer]);

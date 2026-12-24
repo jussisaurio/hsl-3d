@@ -10,7 +10,7 @@ import { span as size } from "./surface.js";
 export const nodeKey = (x, z) => Math.round(x * 64) * 1e6 + Math.round(z * 64);
 
 const end = ({ x, y, ux, uy, d }) => nodeKey(x + ux * d, y + uy * d);
-const turned = (line) => line.map(({ x, y, ux, uy, d }) => ({ x: x + ux * d, y: y + uy * d, ux: -ux, uy: -uy, d })).reverse();
+const turned = (line) => line.map((s) => ({ ...s, x: s.x + s.ux * s.d, y: s.y + s.uy * s.d, ux: -s.ux, uy: -s.uy })).reverse();
 function measured(line) {
   let length = 0;
   return line.map((s) => { const at = { ...s, length }; length += s.d; return at; });
