@@ -87,6 +87,20 @@ export function parked(feed, subject, eye, to) {
   });
 }
 
+// Will a low camera meet another vehicle within the next seconds? `eyeAt` says
+// where it is after t seconds.
+export function meets(feed, subject, eyeAt, seconds = 9) {
+  for (let t = 0; t <= seconds; t += 0.5) {
+    const eye = eyeAt(t);
+    if (feed.vehicles.some((v) => {
+      if (v.id === subject || Math.abs(v.x - eye.x) > 160 || Math.abs(v.z - eye.z) > 160) return false;
+      const a = v.angle * Math.PI / 180, dx = eye.x - v.x, dz = eye.z - v.z;
+      return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.8 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a) - (v.speed || 0) * t) < (v.mode === "bus" ? 9 : 17);
+    })) return true;
+  }
+  return false;
+}
+
 // Planters, bins and parked cars right in front of a lens near the ground.
 export function cluttered({ x, z }, to, reach = 11, spread = 0.42) {
   const way = Math.atan2(to.x - x, to.z - z);

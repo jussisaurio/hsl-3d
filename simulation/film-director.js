@@ -1,6 +1,7 @@
 import { light, sets, stage } from "./film-sets.js";
 import { live } from "./film-shots.js";
 import { locate, measure } from "./film-route.js";
+import { meets } from "./film-clearance.js";
 
 // Chooses the next shot while the present one runs, and says when to cut.
 // Every idea is rated for its light, for how long ago the city was seen like
@@ -182,7 +183,7 @@ export function createDirector({ world, still, compact, random }) {
     // One is at hand before the present shot ends, whatever happens to the plan.
     if (shot && !spare && (context.left < 4 || shot.subject) && (!ready || ready.subject)) help = labour(help ?? prepare(true), (made) => { spare = made; });
     // A subject on its mark does not wait for the end of a long hold.
-    const mark = ready?.ready(feed, now) && kept(ready);
+    const mark = ready?.ready(feed, now) && kept(ready) && !(ready.eye && meets(feed, ready.subject, () => ready.eye));
     let next;
     if (mark && (over || (ready.subject && !shot.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
     // A view of a place can last until the tram comes round the corner.

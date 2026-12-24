@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compose, follower, lensFor, orbitOf, travel } from "../simulation/film-path.js";
-import { barred, freedom, sight } from "../simulation/film-clearance.js";
+import { barred, freedom, meets, sight } from "../simulation/film-clearance.js";
 import { locate, measure, pointAt, stopsBetween } from "../simulation/film-route.js";
 import { createDirector } from "../simulation/film-director.js";
-import { meets } from "../simulation/film-shots.js";
 import { createFilm } from "../application/film.js";
 import { createMapFocus } from "../application/map-focus.js";
 import { sets } from "../simulation/film-sets.js";
