@@ -1,5 +1,5 @@
 import {prepareAerial, renderAerial, releaseAerial, desktopPad, terrainLayer} from "./aerial-cache.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, smoothTouch } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
 import { cut, detailScale } from "./lit-shader.js";
@@ -209,6 +209,8 @@ function createPipeline(samples, portrait = false) {
     const room = reconstruct ? renderer.domElement : { width: w, height: h };
     full.setSize(room.width + extra, room.height + extra);
     full.viewport.set(0, 0, moving ? full.width : w, moving ? full.height : h);
+    // Only the passes, a cached view and wet ground ask for the depth.
+    full.resolveDepthBuffer = !portrait && !!(effects || idle || wetStreet.mirror);
     renderer.setRenderTarget(full);
     if (!moving) releaseAerial(full);
     let source = full;
@@ -285,7 +287,8 @@ const nativePan = cut("pan");
 // Moving views draw three quarters of the pixels each way. A view that
 // holds still is native, where the terrain cache makes it cheap.
 let held = 0;
-let reducing = !cut("upscale");
+// A phone has few pixels to save, and no room for a second set of images.
+let reducing = !cut("upscale") && !smoothTouch;
 function prepareUpscale(renderer) {
   reducing = false;
   return import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
@@ -307,8 +310,10 @@ export function renderPortrait(renderer, scene, camera, w, h) {
 // Quality only ever takes pixels away. A slow card that lost these passes had
 // to shade every pixel of a moving view.
 function usesPipeline(renderer) {
-  return !compactDevice() && renderer.capabilities.maxSamples >= 4;
+  return (!compactDevice() || smoothTouch) && renderer.capabilities.maxSamples >= 4;
 }
+// A phone that still is too slow with far fewer pixels goes without the passes.
+const phoneFloor = 0.6;
 
 // Match the output colour space of renderCity. Three keys shader programs
 // by the current render target at compile time, including hidden meshes.
@@ -346,7 +351,7 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = usesPipeline(renderer);
+  const effects = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor);
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.
