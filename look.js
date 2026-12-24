@@ -34,7 +34,8 @@ vec3 relight(vec4 city) {
 }
 // What the light of this place and hour makes of a colour calibrated for midday.
 vec3 streetLight(vec3 p, vec4 city) {
- sunHit*=cloudSun(p);
+ float under=1.-cloudSun(p);
+ sunHit*=1.-under;
  // Sunlight sets the exposure, so shade falls to a clear step below it.
  // Without a sun, cloud spreads the light and the eye opens up instead.
  float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
@@ -42,6 +43,9 @@ vec3 streetLight(vec3 p, vec4 city) {
  vec3 grade=relight(city)*mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
  // The eye opens up under a low sun, whose long shadows fill the streets.
  grade*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
+ // The cloud that takes the sun away is bright itself: its shade is lighter
+ // than that of a house, and hardly blue.
+ grade*=1.+under*(1.-weatherAir.x)*vec3(.34,.22,.04);
  return grade*vec3(1.02,1.,.968);
 }
 // The air between the eye and a finished colour.
@@ -150,9 +154,10 @@ vec3 clouded(vec3 clear,vec3 ray,vec4 cloud){
     color=skyFire*sun*.62+above*(.88+.38*weatherAir.x)*(cloud.g+.26*cloud.b)+back*cloud.b;
   }else{
     // Contrast stays low: the eye sees little more than shapes.
+    cloud*=.25+.75*cloud.a;
     float city=.5-.5*ray.z,toward=max(0.,dot(ray,moonRay));
     float moon=smoothstep(-.03,.12,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
-    color=mix(vec3(.125,.125,.165),vec3(.235,.185,.165),city)*(1.+.75*weatherAir.x)*(.42*cloud.g+.62*cloud.b);
+    color=mix(vec3(.125,.125,.165),vec3(.265,.200,.170),city)*(1.+.75*weatherAir.x)*(.42*cloud.g+.62*cloud.b);
     color+=vec3(.30,.34,.42)*moon*cloud.r*(.45+.6*pow(toward,6.)+2.*(1.-cloud.a)*pow(toward,30.));
   }
   float far=exp(-(.07+.04*weatherAir.x)*length(cloudPlace(ray)));

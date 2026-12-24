@@ -81,10 +81,10 @@ void main(){
  float left=1.;
  vec3 light=vec3(0.);
  // Long strides through clear air, short ones from where a cloud begins.
- float stride=(to-from)/${steps}.,fine=max(.03,max(stride*.22,from*.012)),t=from+noisy*stride,pace=fine;
+ float stride=(to-from)/${steps}.,fine=max(.03,max(stride*.14,from*.009)),t=from+noisy*stride,pace=fine;
  bool near=false,inside=false;
  int clear=0;
- for(int i=0;i<${2 * steps};i++){
+ for(int i=0;i<${3 * steps};i++){
   if(t>to)break;
   vec3 p=start+ray*t;
   if(!near){
@@ -93,8 +93,8 @@ void main(){
    continue;
   }
   float lod=max(0.,log2(t*.07)),d=cloud(p,lod);
-  fine=max(fine,.02*t);
-  if(d<=0.){if(++clear>6)near=false;inside=false;t+=fine;continue;}
+  fine=max(fine,.014*t);
+  if(d<=0.){if(++clear>9)near=false;inside=false;t+=fine;continue;}
   clear=0;
   if(!inside){
    // Find the skin itself, or every texel lights another depth of it.
@@ -121,7 +121,7 @@ void main(){
   left*=pass;
   t+=pace;
   // Deep inside nothing changes much.
-  pace=min(pace*(1.1+.4*noisy),fine);
+  pace=min(pace*(1.22+.16*noisy),fine);
   if(left<.012){left=0.;break;}
  }
  // A closed deck has no gap, wherever the steps ran out.
@@ -159,10 +159,14 @@ ${matter}
 void main(){
  vec2 at=eye+(tile.xy+st*tile.zw-.5)*side;
  vec3 slope=vec3(lamp.x/lamp.y,1.,lamp.z/lamp.y);
- float sum=0.,gap=(deck.y-deck.x)/14.;
- for(int i=0;i<14;i++)sum+=cloud(vec3(at.x,0.,at.y)+slope*(deck.x+(float(i)+.5)*gap),1.5);
- // Soft at the edge, as the light of a whole sun is.
- float sun=exp(-sum*gap*length(slope)*.55);
+ float gap=(deck.y-deck.x)/10.,sun=0.;
+ // Wide and soft at the edge: light also comes round it, out of the cloud.
+ for(int k=0;k<5;k++){
+  vec2 aside=k==4?vec2(0.):.13*vec2(k<2?1:-1,k%2==0?1:-1);
+  float sum=0.;
+  for(int i=0;i<10;i++)sum+=cloud(vec3(at.x+aside.x,0.,at.y+aside.y)+slope*(deck.x+(float(i)+.5)*gap),2.);
+  sun+=.2*exp(-sum*gap*length(slope)*.35);
+ }
  // Red keeps what is on show, seen from where this map stands.
  at=clamp(tile.xy+st*tile.zw+shift,.003,.997);
  gl_FragColor=vec4(textureLod(last,vec2(mix(${skyShare.toFixed(8)},1.,at.x),at.y),0.).g,sun,0.,1.);
@@ -224,7 +228,7 @@ export async function createClouds(renderer) {
   const wind = new T.Vector2(), here = new T.Vector2(), speed = new T.Vector2(), offset = new T.Vector2();
   // When and where each map saw the sky. The first is on show.
   let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = false, now = 0;
-  const count = columns * rows, shades = 4;
+  const count = columns * rows, shades = 8;
   // The maps come back empty after a lost context.
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     marks = [];
