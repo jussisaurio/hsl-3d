@@ -17,6 +17,8 @@ export const warmup = {
   choose({ material }) {
     chosen.add(material);
   },
+  // Resolves once the first picture is there.
+  opened,
   // For what nobody can make out in the first view: it waits until that is
   // there, and the camera waits for it in turn.
   async follow(work) {

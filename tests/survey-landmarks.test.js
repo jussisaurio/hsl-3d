@@ -10,7 +10,9 @@ import {
   islandTile,
   surveyVariant,
 } from "../domain/survey-landmarks.js";
+import { kaivokatu } from "../roofs.js";
 import {
+  bringLattice,
   landmarkModels,
   mountLandmark,
   mountLandmarks,
@@ -37,6 +39,20 @@ test("survey variants follow the apron and adjacent boarding galleries", () => {
       );
   for (const [name, site] of Object.entries(surveyLandmarks))
     assert.ok(landmarksFor(keyAt(site.x, site.z)).includes(name));
+});
+
+test("the lattice comes to a station tile that already stands", async () => {
+  await landmarkModels(stationTile);
+  const entry = tile(stationTile);
+  mountLandmarks(entry);
+  assert.equal(entry.surveyModels.has("lattice"), false);
+  bringLattice(kaivokatu);
+  mountLandmarks(entry);
+  mountLandmarks(entry);
+  assert.equal(entry.surveyModels.size, 4);
+  assert.equal(entry.group.children.length, 4);
+  disposeLandmarks(entry);
+  assert.equal(entry.group.children.length, 0);
 });
 
 test("station assembly survives short, extended and reordered upload schedules", async () => {
