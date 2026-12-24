@@ -4,6 +4,7 @@ import { compose, follower, lensFor, orbitOf, travel } from "../simulation/film-
 import { barred, freedom, sight } from "../simulation/film-clearance.js";
 import { locate, measure, pointAt, stopsBetween } from "../simulation/film-route.js";
 import { createDirector } from "../simulation/film-director.js";
+import { meets } from "../simulation/film-shots.js";
 import { createFilm } from "../application/film.js";
 import { createMapFocus } from "../application/map-focus.js";
 import { sets } from "../simulation/film-sets.js";
@@ -185,4 +186,13 @@ test("a camera beside a tram cuts away before it meets a bus", () => {
   // It comes the other way in the lane of the camera, and meets it after 5 s.
   const met = cutAt((t) => ({ id: "b", mode: "bus", line: "20", x: 20, z: -300 - 15 - 45 - 5 * 18 + 9 * t, angle: 180, speed: 9 }));
   assert.ok(met > 2 && met < 7, `it cut after ${met} s`);
+});
+
+test("a lane with a bus in it is no place for a tracking camera", () => {
+  const eyeAt = (t) => ({ x: 20, z: -9 * t }), bus = (more) => ({ vehicles: [{ id: "b", mode: "bus", x: 20, z: -90, angle: 180, speed: 9, ...more }] });
+  assert.equal(meets(bus(), "t", eyeAt), true);
+  assert.equal(meets(bus({ x: 26 }), "t", eyeAt), false);
+  assert.equal(meets(bus({ angle: 0 }), "t", eyeAt), false);
+  assert.equal(meets(bus({ z: -60, angle: 0, speed: 0 }), "t", eyeAt), true);
+  assert.equal(meets(bus(), "b", eyeAt), false);
 });

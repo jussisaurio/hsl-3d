@@ -59,6 +59,20 @@ const oncoming = (side, off) => side < 0 && off < 6;
 const pavement = (world, { x, z }) => ![cover.yard, cover.rows, cover.ballast].includes(world.underfoot(x, z));
 const set = (to, from) => { to.x = from.x; to.y = from.y; to.z = from.z; };
 
+// Will a low camera beside a moving vehicle meet another one within the next
+// seconds? `eyeAt` says where it is after t seconds.
+export function meets(feed, subject, eyeAt, seconds = 9) {
+  for (let t = 0; t <= seconds; t += 0.5) {
+    const eye = eyeAt(t);
+    if (feed.vehicles.some((v) => {
+      if (v.id === subject || Math.abs(v.x - eye.x) > 160 || Math.abs(v.z - eye.z) > 160) return false;
+      const a = v.angle * Math.PI / 180, dx = eye.x - v.x, dz = eye.z - v.z;
+      return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.8 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a) - (v.speed || 0) * t) < (v.mode === "bus" ? 9 : 17);
+    })) return true;
+  }
+  return false;
+}
+
 // A long lens at the end of a street. The subject comes out of the haze,
 // grows and passes.
 export const long = {
@@ -219,7 +233,11 @@ export const track = {
     return {
       kind: "track", name: `track ${v.line} ${Math.round(from / 140)}`, subject: v.id, x: v.x, z: v.z, seconds: long ? 11 : 12, min: 5, caption: caption(v),
       first: { ...spot(line, m, from), distance: off },
-      ready(feed, now) { const one = run.follow(feed, now); return !!one && run.at >= from - 8 && run.at < from + 45 && one.speed > 2.5 && run.still < 0.3; },
+      ready(feed, now) {
+        const one = run.follow(feed, now);
+        return !!one && run.at >= from - 8 && run.at < from + 45 && one.speed > 2.5 && run.still < 0.3 &&
+          (height > 5 || !meets(feed, v.id, (t) => beside(world, pointAt(line, m, Math.min(total, run.at + lean + one.speed * t)), side, off, height)));
+      },
       lost(feed, now) { run.follow(feed, now); return run.gone || run.at > from + 48 || run.still > 6; },
       wait: () => (from - 5 - run.at) / expected(v),
       gone: () => run.gone,
