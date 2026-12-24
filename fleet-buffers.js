@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Sphere } from "three";
+import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from "three";
 
 // Keep triangle order (including the provoking vertex for flat varyings).
 // Weld only bit-identical records, including UV islands, normals and finish.
@@ -75,6 +75,11 @@ export function unpackVehicle({ index, attributes, bounds }) {
   return geometry;
 }
 
+// Fleet transforms count from a corner near the eye. The graphics card works in
+// 32 bits, and thirty kilometres out those are millimetres apart.
+const corner = new Vector3();
+export const nearCorner = ({ x, z }) => corner.set(Math.round(x / 64) * 64, 0, Math.round(z / 64) * 64);
+
 // All active instances are rewritten contiguously every frame. Replace
 // any pending range from a skipped draw instead of growing the list.
 export function uploadInstances(attribute, count) {
@@ -90,6 +95,7 @@ function reflectedCount(mesh, view) {
   for (let i = mesh.count - 1; i >= 0; i--) {
     bounds.center.fromArray(matrices, i * 16 + 12);
     if (mesh.scale.x < 0) bounds.center.x *= -1;
+    bounds.center.add(mesh.position);
     bounds.radius = mesh.userData.mirrorRadius;
     if (offsets) {
       // The train shader linearly interpolates its five bogie offsets.

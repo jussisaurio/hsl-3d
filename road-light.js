@@ -116,6 +116,9 @@ float lampPair(vec3 q, vec3 eye, vec2 slope, float spacing, float polish){
 }
 vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
  vec3 p=cameraPosition-eye;
+ // Room for the longest shadow beside the reach of the lamps.
+ vec2 throwing=sunThrow();
+ float longest=daylight?3.4*length(throwing):0.;
  for(int i=0;i<${limit};i++){
    if(i>=coachCount)break;
    vec4 pose=coachPose[i],g=coachGrade[i];
@@ -123,7 +126,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    vec2 q=frame*(p.xz-pose.xy);
    float halfBody=g.x;
    float x=abs(q.x),z=abs(q.y);
-   if(x>7.||q.y>halfBody+8.||q.y< -halfBody-22.)continue;
+   if(x>max(7.,longest+2.)||q.y>halfBody+max(8.,longest)||q.y< -halfBody-max(22.,longest))continue;
    vec4 shape=coachShape[i],lamps=coachLamps[i];
    float h=g.y-q.y*g.z+q.x*g.w-p.y;
    float width=shape.x;
@@ -145,13 +148,13 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    }
    float shade=0.;
    if(daylight){
-     vec2 shadowReach=frame*sunThrow()*max(.01,3.27+h);
+     vec2 shadowReach=frame*throwing*max(.01,3.27+h);
      vec2 axis=normalize(vec2(-shadowReach.y,shadowReach.x));
      vec2 centre=q-shadowReach*.5;
      vec2 bounds=vec2(width,halfBody);
      vec2 box=abs(centre)-bounds-abs(shadowReach)*.5;
      float edge=max(max(box.x,box.y),abs(dot(centre,axis))-dot(abs(axis),bounds));
-     shade=(1.-smoothstep(-.095,.135,edge))*sun;
+     shade=(1.-smoothstep(-.095,.135,edge))*sun*sunThrown();
    }
    base*=mix(vec3(1.),vec3(.53,.606,.719),shade)*(1.-nearBody);
    if(daylight)continue;

@@ -45,12 +45,16 @@ vec3 shown(vec3 c){
  vec3 over=max(c-.78,0.);
  return c-over+over/(1.+over*4.4);
 }
-// Ground offset of a shadow for each metre of height. Contact shadow cards
-// leave room for this much; the depth map carries longer ones.
+// Ground offset of a shadow for each metre of height. Cards are sized from
+// it, so it stops at a sun 14 degrees high. sunThrown() then fades what falls
+// short of its true length. Without a sun there is nothing to leave room for.
+const float longThrow=4.;
 vec2 sunThrow(){
+ if(dayMix<=0.)return vec2(1e-4,0.);
  vec2 d=-sunRay.xz/max(.04,sunRay.y);
- return d*min(1.,1.3/length(d));
+ return d*min(1.,longThrow/length(d));
 }
+float sunThrown(){return min(1.,longThrow*max(.04,sunRay.y)/length(sunRay.xz));}
 `;
 // Share of the sky a surface faces, from its true geometric normal. A vertex
 // has no neighbours to measure, so it counts as a wall.
@@ -73,7 +77,7 @@ uniform float detailScale;
 };
 const reset = "sunHit=sunUsed=.3;selfLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;
-const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow)\b/;
+const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow|sunThrown)\b/;
 
 // Fragment colours dissolve directly. Vertex programs dissolve their
 // interpolated outputs; positions do not depend on the lighting rig.
