@@ -1,4 +1,5 @@
 import { kit } from "../domain/street-kit.js";
+import { yardMakers } from "./yard-models.js";
 
 // Surface roles in the street kit shader.
 export const surface = Object.freeze({
@@ -210,7 +211,8 @@ function bollard(m, v, fine) {
 export const growthAt = ([leaves]) => leaves < 0.15 ? 0 : leaves < 0.7 ? 1 : 2;
 // Tables and parasols come out with the leaves and go in with them, or with
 // the first snow that lies.
-export const standsOut = (kind, growth, snowy) => kind !== kit.terrace || (growth > 0 && !snowy);
+// So do the trampolines.
+export const standsOut = (kind, growth, snowy) => kind !== kit.terrace && kind !== kit.trampoline || (growth > 0 && !snowy);
 function planter(m, look, fine) {
   const v = look & 15, growth = look >> 4;
   const next = random(v + 3);
@@ -428,21 +430,22 @@ makers[kit.screen] = (m, v, fine) => {
 };
 
 // Both blades of a name post share one plate. The variant holds its name.
-// A planter has one model for each stage of growth.
+// Planters and hedges have one model for each stage of growth.
+const grows = (kind) => kind === kit.planter || kind === kit.hedge;
 export const lookOf = (kind, variant, growth = 0) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
-  kind === kit.planter ? variant + 16 * growth : variant;
-export const modelKey = (kind, look, fine) => kind + 16 * (look + 64 * Number(fine));
+  grows(kind) ? variant + 16 * growth : variant;
+export const modelKey = (kind, look, fine) => kind + 32 * (look + 64 * Number(fine));
 // Every model that the pieces use, plain and fine.
 export function kitModels(tiles) {
   const models = new Map();
   for (const rows of tiles)
     for (const { kind, variant } of rows) {
-      for (let growth = 0; growth < (kind === kit.planter ? 3 : 1); growth++) {
+      for (let growth = 0; growth < (grows(kind) ? 3 : 1); growth++) {
         const look = lookOf(kind, variant, growth);
         if (models.has(modelKey(kind, look, true))) continue;
         for (const fine of [false, true]) {
           const m = sketch();
-          makers[kind](m, look, fine);
+          (makers[kind] ?? yardMakers[kind])(m, look, fine);
           models.set(modelKey(kind, look, fine), m.done());
         }
       }

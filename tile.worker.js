@@ -26,6 +26,7 @@ import { approachWires } from "./railway-wires.js";
 import {
   streetTrees,
   plantTrees,
+  yardOf,
   crownLight,
   lampCells,
 } from "./tree-register.js";
@@ -321,7 +322,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
     if (opening) self.postMessage({ key, generation, openingDownloaded: true });
-    const trees = packed ? packedTrees : register;
+    const known = packed ? packedTrees : register;
+    // The surveyed centre has no yards, and the opening does not wait for any.
+    const yard = local && !city?.parts?.length ? await yardOf(key, known) : undefined;
+    const trees = yard?.trees ?? known;
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
@@ -432,6 +436,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
+    if (yard) transfer.push(yard.pieces.buffer);
     transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
@@ -454,6 +459,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         cover,
         streetMask,
         lamps: lampPoints,
+        yard: yard?.pieces,
         posts: footprints,
         road,
         walks,

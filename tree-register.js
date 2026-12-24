@@ -1,6 +1,7 @@
 import { roofCell } from "./domain/roof-grid.js";
 import { tileSize } from "./domain/grid.js";
 import { shrub } from "./domain/foliage-atlas.js";
+import { openYards } from "./domain/yards.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let index;
@@ -31,6 +32,20 @@ export async function streetTrees(key) {
     console.warn("Tree register unavailable", key, e);
   }
 }
+// Crowns and pieces of the suburban yards (domain/yards.js), one file that the
+// first tile outside the surveyed centre opens.
+let yards;
+export async function yardOf(key, register) {
+  try {
+    yards ??= fetch("/yards.bin", { signal: AbortSignal.timeout(8000) }).then(async (r) => {
+      if (!r.ok) throw Error("Missing yards");
+      return openYards(await r.arrayBuffer());
+    }).catch((error) => { yards = null; throw error; });
+    return (await yards).tile(key, register);
+  } catch (e) {
+    console.warn("Yards unavailable", key, e);
+  }
+}
 // Locations and size classes come from Puuatlas. Crown spread and height
 // are estimates. Leave room under street crowns for the pedestrian corridor.
 const widths = [3.04, 1.46, 2.1, 2.94, 3.83, 4.76, 5.43];
@@ -59,6 +74,11 @@ export function plantTrees(
         size = info & 7;
       if (building(x, z) || occupied?.(x, z, 0.27)) continue;
       const t = Math.sin(x * 11 + z * 13);
+      if (genus === shrub) {
+        const r = 0.7 + 0.17 * size + 0.1 * t;
+        records.push(x, z, r, 0.55 + 0.5 * r, shrub);
+        continue;
+      }
       const conifer = [4, 12, 15, 17, 18].includes(genus);
       const slender = conifer || genus === 3 || genus === 11;
       const fruit = [6, 9, 10, 14].includes(genus);

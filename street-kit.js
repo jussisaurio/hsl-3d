@@ -1,6 +1,7 @@
 import { skipInMirrors } from "./mirror-cull.js";
 import * as T from "three";
 import { kit, openKit } from "./domain/street-kit.js";
+import { yardRows } from "./domain/yards.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { workerJob } from "./infrastructure/worker-job.js";
@@ -10,7 +11,7 @@ import { boardUniforms, guideContext } from "./boards.js";
 import { uploadSlot } from "./uploads.js";
 import { assetFetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
-import { publishPavement } from "./simulation/pavement.js";
+import { pavementChanged, publishPavement } from "./simulation/pavement.js";
 import { heightAt } from "./terrain.js";
 import { daylight, season } from "./lighting.js";
 import { snowCover } from "./snow.js";
@@ -24,7 +25,10 @@ import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 const step = 26, tallRange = 340;
 // Metres to the plain model and to nothing, in kit order. Small, busy pieces
 // change first: a spoke or a leaf is below a pixel at forty metres.
-export const spans = [[58, 210], [46, 170], [46, 190], [58, 150], [44, 200], [90, tallRange], [78, 190], [58, 190], [62, tallRange], [60, 200], [70, 240]];
+export const spans = [[58, 210], [46, 170], [46, 190], [58, 150], [44, 200], [90, tallRange], [78, 190], [58, 190], [62, tallRange], [60, 200], [70, 240],
+  // The yards, from the racks for carpets to the roofs over the doors.
+  [40, 170], [40, 150], [40, 170], [45, 220], [45, 220], [50, 260], [30, 130], [45, 230], [40, 170], [55, 280],
+  [45, 220], [40, 300], [36, 230], [36, 170], [45, 230], [32, 130], [36, 230]];
 const capacity = 96000;
 
 // Street names fill the spare strip beside each of the four stop guides, two
@@ -223,7 +227,8 @@ function lampGeometry({ position, facing, pigment, index }, simple) {
 }
 
 // `link` resolves once the programs of some meshes can draw without waiting.
-export async function streetKit(scene, resident, simple, link) {
+// `yardOf` gives the packed yard of a resident tile.
+export async function streetKit(scene, resident, simple, link, yardOf) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const bytes = await response.arrayBuffer();
@@ -231,12 +236,12 @@ export async function streetKit(scene, resident, simple, link) {
     () => new Worker(new URL("./street-kit.worker.js", import.meta.url), { type: "module" }), bytes, [bytes]);
   const { names, keys, rows } = openKit(buffer);
   const kitKeys = new Set([...keys(), ...platforms.keys()]);
-  const joined = new Map();
+  const joined = new Map(), yards = new Map();
   const pieces = {
     size: kitKeys.size,
     get(key) {
-      if (!platforms.has(key)) return rows(key);
-      if (!joined.has(key)) joined.set(key, [...(rows(key) ?? []), ...platforms.get(key)]);
+      if (!platforms.has(key) && !yards.has(key)) return rows(key);
+      if (!joined.has(key)) joined.set(key, [...(rows(key) ?? []), ...(platforms.get(key) ?? []), ...(yards.has(key) ? yardRows(yards.get(key)) : [])]);
       return joined.get(key);
     },
   };
@@ -300,6 +305,15 @@ export async function streetKit(scene, resident, simple, link) {
   const here = { x: 0, z: 0 };
   let eye = null, looked = 0, boards;
   const near = [];
+  // A yard comes and goes with its tile.
+  function yard(key) {
+    const packed = yardOf?.(key);
+    if (yards.get(key) === packed) return;
+    if (packed) yards.set(key, packed), kitKeys.add(key);
+    else yards.delete(key);
+    joined.delete(key);
+    pavementChanged(key);
+  }
   function select(x, z) {
     near.length = 0;
     for (const key of kitKeys) {
@@ -340,6 +354,7 @@ export async function streetKit(scene, resident, simple, link) {
   }
   return {
     mesh,
+    yard,
     lamps: lampMesh,
     update(x, z, distance, revision) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);

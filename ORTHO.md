@@ -14,6 +14,10 @@ Run `node bake-yard-trees.js /tmp/hsl-canopy` after baking building finishes and
 
 Helsingin seudun maanpeiteaineisto © HSY ja alueen kunnat 2024; tausta-aineistot: © Maanmittauslaitos 2024, © Väylävirasto, Digiroad 2024 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
+## Yard trees
+
+`node bake-yards.js` finds the crowns between the houses of the outer tiles in the orthophotos. For each square metre `yard-crowns.js` measures light, leaf colour, warmth and roughness over five metres, and how dark the spot is against its surroundings. `node yard-crowns.js` fits the weights on every second tile against mapped woods, registered trees, pitches and lawns, and prints how the rest are judged. At the limit in use it takes 72% of HSY's yard trees, 74% of the woods and 57% of the registered trees for crowns, and 3% of the pitches. Of the mapped lawns it takes 35%, many of which do have trees. A second fit tells conifers apart. The photographs mask roads and their edges, so trees beside a road are missing.
+
 ## Ground
 
 The renderer draws the ground [from the map](PAVING.md) and requests no aerial photographs. The full sheets and the previews stay in the repository as a source for tracing.
