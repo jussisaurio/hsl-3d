@@ -12,6 +12,7 @@ Use the same display and power settings for comparisons. The throttled preset re
 | --- | --- |
 | Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
 | Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
+| Which shader costs what, and does one have a call or a loop that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
 | May it be released? | `npm run perf:gate` |
