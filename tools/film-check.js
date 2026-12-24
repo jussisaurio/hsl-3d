@@ -80,6 +80,8 @@ async function watch({ seconds, speed, width, height, seed }) {
       if (!film) throw Error("The film ended by itself");
       const { shot, lens } = film;
       if (!shot) { first = LAB.now - from; continue; }
+      const { director } = film, held = `${director.plan?.name ?? "-"}|${director.armed ? director.armed.wait().toFixed(1) : "-"}`;
+      if (now && held !== now.held) (now.trace ??= []).push(`${film.age.toFixed(1)} ${now.held = held}`);
       const p = lens.eye, cut = now?.shot !== shot.name || film.age < 0.02;
       if (cut) {
         finish();

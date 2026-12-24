@@ -12,7 +12,7 @@ const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
   const context = {};
-  let plan, work, ready, spare, help, since = 0, askedAt = 0, overdue = 0;
+  let plan, work, ready, spare, help, since = 0, askedAt = 0, overdue = 0, idle = 0, hung = 0, trail;
   const counts = { ideas: 0, built: 0, blocked: 0, missed: 0, late: 0, understudy: 0 };
 
   // Lines come one at a time, so that the film does not cost a burst of requests.
@@ -74,7 +74,10 @@ export function createDirector({ world, still, compact, random }) {
         list.push({ ...kind, weight: kind.weight * share, subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
       }
     }
-    for (const idea of list) idea.score = (banned.get(idea.name + (idea.subject ?? "")) ?? 0) > now ? 0 : rate(idea, last) * (idea.v && !world.standing(idea.x, idea.z) ? 0.4 : 1);
+    // After a view of a place something that moves has its turn. The understudy
+    // is there if nothing does.
+    const turn = !places && last?.kind === "place" && past.length > 1;
+    for (const idea of list) idea.score = turn && !idea.v ? 0 : (banned.get(idea.name + (idea.subject ?? "")) ?? 0) > now ? 0 : rate(idea, last) * (idea.v && !world.standing(idea.x, idea.z) ? 0.4 : 1);
     counts.ideas += list.length;
     return list.sort((a, b) => b.score - a.score).slice(0, 26);
   }
@@ -119,6 +122,16 @@ export function createDirector({ world, still, compact, random }) {
     return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.2 && Math.abs(along) < (v.mode === "bus" ? 7 : 15) + 1.5 * (v.speed || 0);
   });
 
+  // The camera flies on for a second. Is there a wall?
+  function ahead(eye, dt) {
+    const from = trail;
+    trail = { x: eye.x, y: eye.y, z: eye.z };
+    if (!from || !(dt > 0)) return false;
+    const u = (eye.x - from.x) / dt, w = (eye.z - from.z) / dt, up = (eye.y - from.y) / dt;
+    if (Math.hypot(u, w) > 60) return false;
+    return [0, 0.35, 0.7, 1].some((t) => world.roof(eye.x + u * t, eye.z + w * t) > eye.y + up * t - 0.3);
+  }
+
   function labour(job, done) {
     const until = world.clock() + slice;
     do {
@@ -133,7 +146,7 @@ export function createDirector({ world, still, compact, random }) {
     Object.assign(context, given);
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
-    const hit = !!shot?.eye && age > 1 && onto(feed, shot);
+    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt)));
     // A subject that left the feed leaves an empty street behind.
     const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.()) || hit;
     overdue = over && shot ? overdue + given.dt : 0;
@@ -143,9 +156,17 @@ export function createDirector({ world, still, compact, random }) {
       banned.set(plan.name + (plan.subject ?? ""), now + 20000);
       ready = undefined;
     }
-    if (!ready) work = labour(work ?? prepare(), (made) => { ready = made; });
+    // One that waits at a stop or a light is not worth waiting for.
+    hung = ready?.subject && ready.wait() > Math.max(0, context.left) + 4 ? hung + given.dt : 0;
+    if (hung > 1.5) {
+      counts.missed++;
+      banned.set(plan.name + (plan.subject ?? ""), now + 12000);
+      ready = undefined;
+      hung = 0;
+    }
+    if (!ready && (now > idle || !shot)) work = labour(work ?? prepare(), (made) => { ready = made; if (!made) idle = now + 300; });
     // One is at hand before the present shot ends, whatever happens to the plan.
-    if (shot && !spare && context.left < 4 && (!ready || ready.subject)) help = labour(help ?? prepare(true), (made) => { spare = made; });
+    if (shot && !spare && (context.left < 4 || shot.subject) && (!ready || ready.subject)) help = labour(help ?? prepare(true), (made) => { spare = made; });
     // A subject on its mark does not wait for the end of a long hold.
     const mark = ready?.ready(feed, now);
     let next;
@@ -155,7 +176,7 @@ export function createDirector({ world, still, compact, random }) {
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;
     if (!ready) plan = undefined;
-    spare = help = undefined;
+    spare = help = trail = undefined;
     overdue = 0;
     past.push({ kind: next.kind, name: next.name, subject: next.subject, x: next.x, z: next.z, height: next.height, lens: next.lens, pace: next.pace });
     return next;

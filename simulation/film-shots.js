@@ -186,7 +186,9 @@ export const track = {
           const p = pointAt(line, m, s), eye = beside(world, pointAt(line, m, s + slip * lean * mix(1.2, 0.72, clamp((s - from) / span, 0, 1))), side, off, height);
           free = Math.min(free, freedom(world, trees, eye, 3));
           if (free < 2.4) break;
-          const seen = sight(world, trees, eye, p.x, world.ground(p.x, p.z) + 2, p.z, 3);
+          // Its middle and both ends, or a tree stands before half of it.
+          const y = world.ground(p.x, p.z) + 2, half = 0.4 * fleetBodies[v.mode].length;
+          const seen = Math.min(...[-half, 0, half].map((k) => sight(world, trees, eye, p.x + p.dx * k, y, p.z + p.dz * k, 3)));
           open += seen;
           n++;
           least = Math.min(least, seen);
@@ -254,7 +256,7 @@ export const flank = {
       let fine = true;
       for (let s = begin; s <= begin + span && fine; s += 2.5) {
         const eye = beside(world, pointAt(line, m, s + back), 1, off, height), near = world.posts(eye.x, eye.z, 4, true);
-        fine = freedom(world, trees, eye, 2) >= 0.9;
+        fine = freedom(world, trees, eye, 3) >= 1.9;
         for (let i = 0; i < near.length; i += 3) if (near[i + 2] < 0.15 && Math.hypot(near[i], near[i + 1]) < 0.9) fine = false;
         yield;
       }
