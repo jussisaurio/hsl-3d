@@ -4,12 +4,13 @@ import { compactDevice } from "./device.js";
 import { decodeMap } from "./decode-map.js";
 import { uploadSlot } from "./uploads.js";
 import * as T from "three";
-import { commuterSheet, compileCast, compilePortraits, hairTone } from "./domain/portrait-sheet.js";
+import { reliefMap } from "./domain/face-shape.js";
+import { commuterSheet, compileCast, compilePortraits } from "./domain/portrait-sheet.js";
 
-const { landmarks, traits, count } = compilePortraits(commuterSheet);
+const { landmarks, hairlines, count } = compilePortraits(commuterSheet);
 export const castCount = count;
 export const portraitProfile = `
- uniform vec3 faceTraits[${count}];
+ uniform float faceHairline[${count}];
  float faceIndex(float seed) {
    return clamp(floor(seed*${count}.),0.,${count-1}.);
  }
@@ -18,15 +19,18 @@ export const portraits = {
   fabricSheet: { value: null },
   fabricReady: { value: false },
   faceSheet: { value: null },
+  faceShape: { value: null },
+  shapeReady: { value: false },
   faceReady: { value: false },
   landmarks: { value: landmarks },
-  faceTraits: { value: traits },
+  faceHairline: { value: hairlines },
   faceCast: { value: compileCast(commuterSheet.cast) },
 };
 let requested = false;
 export function loadPortraits() {
   if (requested || typeof document === "undefined") return;
   requested = true;
+  loadShape();
   const compact =
     compactDevice();
   for (const [url, sampler, ready] of [
@@ -59,6 +63,28 @@ export function loadPortraits() {
   }
 }
 
+// The relief is small and never changes, so it needs no picture format.
+function loadShape() {
+  fetch(new URL("./face-relief.bin", import.meta.url))
+    .then((response) => {
+      if (!response.ok) throw Error(response.statusText);
+      return response.arrayBuffer();
+    })
+    .then(async (bytes) => {
+      const { width, height } = reliefMap;
+      if (bytes.byteLength !== width * height * 4) throw Error("Invalid face relief");
+      const texture = new T.DataTexture(new Uint8Array(bytes), width, height);
+      texture.magFilter = T.LinearFilter;
+      texture.minFilter = T.LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      await uploadSlot();
+      texture.needsUpdate = true;
+      portraits.faceShape.value = texture;
+      portraits.shapeReady.value = true;
+    })
+    .catch(() => {}); // The mesh still has its own shape.
+}
+
 const fallbackJoints = Object.values(headParts)
   .filter(part => part.finish === headFinish.fallback)
   .map(part => `kind==${part.joint}.`).join("||");
@@ -66,13 +92,10 @@ export const portraitVertex = `
   // Keep the eyes, mouth and skin in the head's rest coordinates, even
   // as the character looks around, bends, blinks or changes expression.
   float id=faceIndex(gait.z);
-  vec3 traits=faceTraits[int(id)];
+  float recess=faceHairline[int(id)];
   float timer=shoes.w*(.51+.27*gait.z)+gait.w*21.31;
   float blink=1.-smoothstep(.007,.045,abs(fract(timer)-.5));
   identity=vec2(id,blink);
-  if(traits.x==${hairTone.dark}.)hair*=vec3(.52,.53,.56);
-  if(traits.x==${hairTone.silver}.)hair=mix(hair,vec3(.388,.375,.354),.79);
-  if(traits.x==${hairTone.auburn}.)hair=mix(hair,vec3(.484,.346,.229),.38);
   if(faceReady){
     if(${fallbackJoints}){
       gl_Position=vec4(2.,2.,2.,1.);return;
@@ -94,8 +117,8 @@ export const portraitFragment = `
    float lift=y-1.665;
    float skinMask=smoothstep(.045,.085,coord.z)*smoothstep(1.548,1.58,y)*(1.-smoothstep(1.692,1.718,y));
    // Leave out the sheet's own jaw line and the hair at its temples.
-   skinMask*=1.-smoothstep(.0,.018,dx-mix(.036,.052,smoothstep(1.575,1.625,y))
-     +.026*smoothstep(1.672,1.703,y));
+   skinMask*=1.-smoothstep(.0,.018,dx-mix(.038,.050,smoothstep(1.575,1.625,y))
+     +.022*smoothstep(1.672,1.703,y));
    // Compress the chin projection to preserve the lower lip and crease.
    float vertical=lift+.4*max(0.,1.587-y);
    float eye=1.-smoothstep(.010,.021,abs(dx-.032));

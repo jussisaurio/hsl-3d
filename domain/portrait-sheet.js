@@ -7,46 +7,22 @@ export const commuterSheet = {
   columns: 4,
   rows: 4,
   faces: [
-    { eyes: [160, 117], spacing: 129, lip: 251, tone: "dark", cheek: "warm" },
-    {
-      eyes: [472, 108],
-      spacing: 134,
-      lip: 245,
-      tone: "dark",
-      cheek: "warm",
-    },
-    {
-      eyes: [786, 114],
-      spacing: 135,
-      lip: 244,
-      tone: "dark",
-      cheek: "warm",
-    },
-    { eyes: [1099, 114], spacing: 124, lip: 242, tone: "dark" },
-    { eyes: [162, 415], spacing: 124, lip: 553, tone: "dark" },
-    { eyes: [474, 418], spacing: 128, lip: 554, tone: "dark" },
-    { eyes: [786, 421], spacing: 117, lip: 563, tone: "dark" },
-    { eyes: [1103, 414], spacing: 124, lip: 558, tone: "dark" },
+    { eyes: [160, 117], spacing: 129, lip: 251 },
+    { eyes: [472, 108], spacing: 134, lip: 245 },
+    { eyes: [786, 114], spacing: 135, lip: 244 },
+    { eyes: [1099, 114], spacing: 124, lip: 242 },
+    { eyes: [162, 415], spacing: 124, lip: 553 },
+    { eyes: [474, 418], spacing: 128, lip: 554 },
+    { eyes: [786, 421], spacing: 117, lip: 563 },
+    { eyes: [1103, 414], spacing: 124, lip: 558 },
     { eyes: [163, 736], spacing: 125, lip: 872 },
     { eyes: [475, 725], spacing: 128, lip: 860 },
     { eyes: [787, 736], spacing: 124, lip: 875 },
-    {
-      eyes: [1105, 725],
-      spacing: 127,
-      lip: 858,
-      tone: "silver",
-      recessed: true,
-    },
-    { eyes: [156, 1048], spacing: 125, lip: 1183, tone: "auburn" },
-    { eyes: [473, 1050], spacing: 124, lip: 1187, tone: "silver" },
-    { eyes: [787, 1056], spacing: 123, lip: 1190, tone: "auburn" },
-    {
-      eyes: [1104, 1046],
-      spacing: 125,
-      lip: 1185,
-      tone: "silver",
-      recessed: true,
-    },
+    { eyes: [1105, 725], spacing: 127, lip: 858, recessed: true },
+    { eyes: [156, 1048], spacing: 125, lip: 1183 },
+    { eyes: [473, 1050], spacing: 124, lip: 1187 },
+    { eyes: [787, 1056], spacing: 123, lip: 1190 },
+    { eyes: [1104, 1046], spacing: 125, lip: 1185, recessed: true },
   ],
   // Median skin of the whole face, not its lit cheek, woman, and age from 0 to 1. The figure below the
   // face follows these, so build, hair and dress suit the portrait.
@@ -75,8 +51,6 @@ export const commuterSheet = {
 export const youngFaces = commuterSheet.cast.flatMap(([, , age], i, { length }) =>
   age <= 0.15 ? [(i + 0.5) / length] : []);
 
-export const hairTone = { natural: 0, dark: 1, silver: 2, auburn: 3 };
-
 export function compilePortraits({ width, height, rows, columns, faces }) {
   if (
     ![width, height, rows, columns].every(
@@ -87,7 +61,8 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
     throw Error("Invalid portrait sheet dimensions or empty cast");
   const count = faces.length;
   const landmarks = new Float32Array(count * 4);
-  const traits = new Float32Array(count * 3);
+  // How far the hairline has moved back, in metres.
+  const hairlines = new Float32Array(count);
   const occupied = new Set();
   const w = width / columns,
     h = height / rows;
@@ -97,9 +72,7 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
         eyes: [x, y],
         spacing,
         lip,
-        tone = "natural",
         recessed = false,
-        cheek = "neutral",
       },
       i,
     ) => {
@@ -120,25 +93,14 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
         occupied.has(cell)
       )
         throw Error("Invalid or duplicate portrait registration " + i);
-      if (
-        !Object.hasOwn(hairTone, tone) ||
-        typeof recessed !== "boolean" ||
-        !["warm", "neutral"].includes(cheek)
-      )
+      if (typeof recessed !== "boolean")
         throw Error("Invalid portrait styling " + i);
       occupied.add(cell);
       landmarks.set([x, y, spacing, lip], i * 4);
-      traits.set(
-        [
-          hairTone[tone],
-          recessed ? 0.015 : 0.004,
-          Number(cheek === "warm"),
-        ],
-        i * 3,
-      );
+      hairlines[i] = recessed ? 0.015 : 0.004;
     },
   );
-  return { landmarks, traits, count };
+  return { landmarks, hairlines, count };
 }
 
 export function compileCast(cast) {

@@ -43,16 +43,36 @@ ${bookshopFrame}
   coverage*=opacity;
   flesh=flesh||(garment.x==1.&&range>=34.)||garment.x==19.5;
   if(flesh)dye*=vec3(1.,.955,.89);
-  float lit=exposureAt(wPos,n,1.);
-  float slope=dot(n,sunVector);
-  // Light bleeds past the terminator on skin, and turns red there.
-  vec3 sun=lit*(flesh?smoothstep(vec3(-.2,-.1,-.07),vec3(1.1),vec3(slope))*.72:vec3(max(slope,0.)));
+  float slope=dot(n,sunVector),lit;
+  vec3 sun;
+  if(flesh){
+    // Light bleeds a little past the terminator on skin, red the furthest.
+    lit=exposureAt(wPos,normalize(n+.24*sunVector),1.);
+    if(garment.x==1.&&daylight&&lit>0.&&range<14.){
+      vec3 ray=vec3(dot(sunVector,headRight),dot(sunVector,headUp),dot(sunVector,cross(headRight,headUp)));
+      float own=faceShade(cloth,ray)*(1.-.8*brim*smoothstep(-.1,.4,ray.y));
+      // The jaw stands over the neck, further in front than at the sides.
+      float drop=mix(.004,.045,smoothstep(.2,.95,cloth.z/length(cloth.xz)))*max(0.,ray.y)/max(.2,length(ray.xz));
+      // Below the ear there is no edge to cast it, only a round corner.
+      float front=smoothstep(.1,.8,cloth.z/length(cloth.xz)),edge=mix(.034,.003,front);
+      own*=1.-.9*smoothstep(-.004,.004,drop-abs(1.566-cloth.y))*(1.-smoothstep(1.566-edge*.6,1.566+edge*.4,cloth.y));
+      lit*=mix(own,1.,smoothstep(9.,14.,range));
+    }
+    vec3 bleed=vec3(.22,.1,.07);
+    sun=lit*.86*pow(max(vec3(0.),(slope+bleed)/(1.+bleed)),vec3(1.2));
+    sunHit=sunUsed=lit*max(0.,slope);
+  }else{
+    lit=exposureAt(wPos,n,1.);
+    sun=vec3(lit*max(slope,0.));
+  }
   vec3 key=daylight?vec3(.56,.64,.745)*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*vec3(1.02,.87,.61)*(.6+.4*shading.x):
     (vec3(.44,.397,.38)+n.y*.18)*shading.x;
   if(gloss>0.&&daylight){
     float spec=max(0.,dot(n,normalize(sunVector+eye/range)));
     dye+=gloss*lit*pow(spec,garment.x==17.?90.:22.)*vec3(1.,.93,.8);
   }
+  // The sky gives hair a dull version of the same shine.
+  dye+=shine*(daylight?.2+lit*smoothstep(-.1,.3,slope):.3);
   if(range<52.){
     float rim=1.-max(0.,dot(n,eye/range));
     key+=.16*rim*rim*max(.0,n.y+.3)*shading.x;
@@ -83,8 +103,11 @@ ${bookshopFrame}
     key=mix(key,vec3(1.06,.852,.647)*(.76+.26*n.y+.09*cos(d*5.37)),lit);
   }
   if(flesh){
-    vec3 fill=daylight?vec3(.2,.15,.115):vec3(.162,.143,.126);
-    key+=fill*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
+    if(daylight){
+      // Paving and clothes send warm light back up under brow and chin.
+      key+=vec3(.15,.105,.07)*(.6-.4*n.y);
+      key*=mix(1.,open,.75)*(1.-.22*brim)*.86;
+    }else key+=vec3(.162,.143,.126)*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
   }
   if(garment.x==41.)key=vec3(1.);
   gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),
