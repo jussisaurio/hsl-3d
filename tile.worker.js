@@ -40,11 +40,11 @@ import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { defaultBuildingHeight } from "./building-footprints.js";
+import { buildingFootprints, fittingHeights } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false) {
+function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -195,9 +195,11 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
       );
     }
     ink.stroke();
-    paths("building", (p, s, rings) => {
-      if (s.hide_3d || pylon(rings[0])) return;
-      const height = s.render_height || defaultBuildingHeight;
+    for (const { feature, rings: outline, height } of buildingFootprints(layers.building, { heights: tops })) {
+      const k = size / feature.extent, rings = outline.map((ring) => ring.map((v) => ({ x: v.x * k, y: v.y * k })));
+      if (pylon(rings[0])) continue;
+      const p = new Path2D();
+      for (const ring of rings) for (const [j, v] of ring.entries()) p[j ? "lineTo" : "moveTo"](v.x, v.y);
       const dx = -0.72 * height,
         dy = -0.54 * height;
       ink.save();
@@ -216,7 +218,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
           ink.fill();
         }
       }
-    });
+    }
     // Alpha carries these shadows to the views that no shadow map covers.
     c.resetTransform();
     c.globalAlpha = 0.6;
@@ -252,6 +254,12 @@ function loadCanopies() {
     .then((r) => r.json())
     .catch(() => ({})));
 }
+// How high the houses of Helsinki are outside the bundle. Without it they are as
+// high as the map says.
+let suburbData;
+const suburbHeights = () => (suburbData ??= fetch("/suburbs.json", { signal: AbortSignal.timeout(6000) })
+  .then((r) => { if (!r.ok) throw Error(r.status); return r.json(); })
+  .catch(() => { suburbData = undefined; return {}; }));
 // Fetch the ground alongside its survey sheets so it doesn't cost an
 // extra network round trip after the slowest sheet has finished.
 async function groundImage(key) {
@@ -280,10 +288,11 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     // The walls ask the map which house they belong to, so it opens as soon
     // as it is here, while the survey sheets are still on their way.
     const map = Promise.all([source, local && !packed ?
-      fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : null]).then(([bytes, streetProps]) => {
-      const { vector, props, trees } = packed ? unpackTile(bytes) : { vector: new Uint8Array(bytes), props: streetProps };
+      fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : local ? null : suburbHeights()]).then(([bytes, streetProps]) => {
+      const { vector, props, trees } = packed ? unpackTile(bytes) : { vector: new Uint8Array(bytes), props: local ? streetProps : {} };
       const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
-      return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes, props?.kinds) };
+      if (!local) props.heights = fittingHeights(layers.building, streetProps[key]);
+      return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes, props?.kinds, props?.heights) };
     });
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
     const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([
@@ -305,7 +314,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
       ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
-        { x: column * size, z: row * size, kinds: props?.kinds, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
+        { x: column * size, z: row * size, kinds: props?.kinds, tops: props?.heights, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
       : {};
     const parts = city?.parts || [];
     if (parts.length) {
@@ -385,7 +394,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
     const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised,
-      (ring) => bridgePart(column * size, row * size, ring)).then(images.keep);
+      (ring) => bridgePart(column * size, row * size, ring), props?.heights).then(images.keep);
     const poles = signalVertices(key, (x,z)=>deckAt(x,z,localHeight(grid,x,z)), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);

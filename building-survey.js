@@ -9,6 +9,7 @@ import { uses } from "./building-kind.js";
 import { isChurchPlace, mapUse, registerUse } from "./building-uses.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { polled, registerLookup, winner, within } from "./register-lookup.js";
+import { readTopic } from "./tile-props.js";
 import { readSheet } from "./survey-sheet.js";
 import { houseBehind, segmentWalls, wallLook } from "./wall-frames.js";
 
@@ -19,19 +20,19 @@ export const tileKeys = () => ls("public/tiles").filter((f) => f.endsWith(".pbf"
 const features = function* (layer) { for (let i = 0; i < (layer?.length ?? 0); i++) yield layer.feature(i); };
 // What the register says about the footprints of a tile, from the extract in
 // the repository, or worked out again from a saved response of the service.
-async function registerRecords(file) {
+export async function registerRecords(file) {
   if (file) {
-    const find = await registerLookup(file);
+    const find = await registerLookup(file, true);
     return (key, house, a, b) => { const { votes, ...place } = polled(find, house, a, b); return { record: winner(votes), ...place }; };
   }
   const { tiles } = JSON.parse(read("register-extract.json")), text = (n) => n ? String(n) : null;
-  const tables = new Map(Object.entries(tiles).map(([key, rows]) => [key, new Map(rows.map(([id, record, use, year, skin, frame]) =>
-    [id, { tietopalvelu_id: record, c_kayttark: use || null, c_valmpvm: text(year), c_julkisivu: text(skin), c_rakeaine: text(frame) }]))]));
+  const tables = new Map(Object.entries(tiles).map(([key, rows]) => [key, new Map(rows.map(([id, record, use, year, skin, frame, storeys, type]) =>
+    [id, { tietopalvelu_id: record, c_kayttark: use || null, c_valmpvm: text(year), c_julkisivu: text(skin), c_rakeaine: text(frame), i_kerrlkm: storeys, tyyppi_koodi: type }]))]));
   return (key, house, a, b) => ({ ...polled(() => undefined, house, a, b), record: tables.get(key).get(house.id) });
 }
 
 export async function knownUses(file) {
-  const recorded = await registerRecords(file), tiles = new Map();
+  const recorded = await registerRecords(file), tops = readTopic("heights"), tiles = new Map();
   for (const key of tileKeys()) {
     const [a, b] = localTile(key), layers = tileLayers(key), houses = [];
     const scaled = (rings, extent) => rings.map((ring) => ring.map((p) => [(a + p.x / extent) * tileSize, (b + p.y / extent) * tileSize]));
@@ -40,7 +41,7 @@ export async function knownUses(file) {
       return { type: p.class + "/" + p.subclass, name: p.name, x: (a + at.x / f.extent) * tileSize, z: (b + at.y / f.extent) * tileSize };
     });
     const grounds = [...features(layers.landuse)].map((f) => ({ type: f.properties.class, rings: scaled(f.loadGeometry(), f.extent) }));
-    for (const house of buildingFootprints(layers.building)) {
+    for (const house of buildingFootprints(layers.building, { heights: tops[key] })) {
       const { record, x, z, area } = recorded(key, house, a, b), rings = scaled(house.rings, house.feature.extent);
       const inside = places.filter((p) => within(rings, p.x, p.z)), registered = registerUse(record, area, house.height);
       const mapped = registered === undefined ? mapUse(inside, grounds.filter((g) => within(g.rings, x, z)).map((g) => g.type), area, house.height) : undefined;

@@ -6,6 +6,24 @@ Run `npm run perf:gate` with desktop Chrome on the reference Mac, hardware accel
 
 Use the same display and power settings for comparisons. The throttled preset reports four hardware threads and slows JavaScript 4× on the same GPU. It does not emulate another GPU or measure heat or fan noise. Each browser context starts cold. The tests block the live HSL socket and use the bundled recording. They exercise the regional map, which can still contact OpenFreeMap. The city lighting is fixed during the gestures. Crowd density varies with Helsinki time.
 
+## Which tool answers which question
+
+| Question | Command |
+| --- | --- |
+| Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
+| Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
+| Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
+| May it be released? | `npm run perf:gate` |
+
+`tools/compare.js` takes two versions, each a folder with a checkout or anything git knows, and never uses a development server. It makes a production build of both with a handle for the tool, which exists only in these temporary builds. A build takes about 20 MB, because the city data comes from `public/` or straight from git. The head of the file lists the flags.
+
+- Both pages wait until no request is open and the counts of tiles, geometries, textures and programs have stood still for two seconds. Then the tool sets the clock, the second of the recording and the places of cars, cyclists and walkers, and lets both draw the same 90 frames. A version compared with itself gives the same picture, apart from a few pixels now and then.
+- The timer queries of the graphics card gave contradictory numbers whenever the load of the machine changed. So the tool draws 40 times within one frame, then waits for the card once, and takes turns between the versions. `draw` is the city image with nothing reused from the last one. `frame` is a whole frame of the app while the camera turns, script included.
+- The card also changes its speed: on 24 December the same view of the same version took 3.5 ms in one run and 4.2 in the next, and once two pages of one version stayed 14 % apart. So both versions are opened three times, in changing order, and only neighbouring readings are compared, as a ratio. The figure after ± is the larger of the disagreement between the three and the uncertainty of the middle. Do not compare milliseconds of different runs.
+- Time on a quiet machine only.
+- Both tools need an installed Chrome with a real graphics card and were tried on a Mac only. In Chrome's software renderer two of the three visits of the link check did not come to rest within a minute. The offline tests need neither and run anywhere. They check that `main.js` still has the names the handle uses.
+
 ## Release timing confirmation
 
 The release runs each power, trackpad, ride and sustained street profile

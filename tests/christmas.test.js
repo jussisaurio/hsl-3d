@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { isChristmas } from "../domain/christmas.js";
+import { tileProps } from "../tile-props.js";
 import { aisles, carousel, goods, hut, huts, signs, solidFrames, spruce, statue } from "../domain/christmas-square.js";
 import { decorate } from "../bake-christmas.js";
 import { roads } from "../road-strips.js";
@@ -16,7 +17,7 @@ import { addGarland, addHut, addCarousel, addSpruce, addTreeLights, batch, light
 const plan = JSON.parse(readFileSync("christmas-plan.json"));
 const key = "9327-4742";
 const { occupied } = roads(new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers.transportation,
-  JSON.parse(readFileSync(`public/props/${key}.json`)).lamps, key);
+  tileProps(key).lamps, key);
 const corners = ({ x, z, c, s, boxes: [{ halfLength, halfDepth }] }) =>
   [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i * halfLength, j * halfDepth])).map(([u, w]) => [x + u * c - w * s, z + u * s + w * c]);
 const toLane = (x, z, [a, b, u, v]) => {

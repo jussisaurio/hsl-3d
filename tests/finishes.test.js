@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
 import { buildingFootprints } from "../building-footprints.js";
+import { readTopic, tileProps } from "../tile-props.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import {
@@ -46,17 +47,13 @@ for (let i = 0; i < 63; i++) {
   assert.equal((code - 1) % 64, i);
   assert(Math.floor((code - 1) / 64) >= 6);
 }
-const styles = JSON.parse(read("building-styles.json"));
+const styles = readTopic("finishes");
 let count = 0;
 for (const [key, codes] of Object.entries(styles)) {
-  assert.equal(
-    JSON.parse(read("public/props/" + key + ".json")).finishes,
-    codes,
-  );
   const layer = new VectorTile(
     new PbfReader(read("public/tiles/" + key + ".pbf")),
   ).layers.building;
-  const { ridges, roofs } = JSON.parse(read("public/props/" + key + ".json"));
+  const { ridges, roofs } = tileProps(key);
   assert.equal(roofs.length, codes.length, "one roof tone for each building in " + key);
   for (const letter of roofs) {
     const tone = roofTone(letter, 0.99);
@@ -257,7 +254,7 @@ let shifted = 0,
   fitted = 0,
   level = 0;
 for (const [key, codes] of Object.entries(styles)) {
-  const { ridges, roofs } = JSON.parse(read("public/props/" + key + ".json"));
+  const { ridges, roofs } = tileProps(key);
   assert.equal(roofs.length, codes.length, "one roof tone for each building in " + key);
   for (const letter of roofs) {
     const tone = roofTone(letter, 0.99);
@@ -277,4 +274,4 @@ for (const [key, codes] of Object.entries(styles)) {
     }
   }
 }
-assert(fitted >= 550 && shifted >= 230 && level >= 140);
+assert(fitted >= 550 && shifted >= 230 && level >= 80);

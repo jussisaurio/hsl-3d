@@ -8,9 +8,9 @@ import { streetMap, onStreet } from "./shop-places.js";
 const cell = 64, across = Math.ceil(size / cell) + 2;
 const slot = (x, z) => (Math.floor(z / cell) + 1) * across + Math.floor(x / cell) + 1;
 
-export function buildingRegister(layer, finishes, kinds) {
+export function buildingRegister(layer, finishes, kinds, heights) {
   const cells = new Map();
-  for (const { id, feature, rings, finish, kind } of buildingFootprints(layer, { finishes, kinds })) {
+  for (const { id, feature, rings, finish, kind } of buildingFootprints(layer, { finishes, kinds, heights })) {
     const k = size / feature.extent;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const { x, y } of rings[0]) {
