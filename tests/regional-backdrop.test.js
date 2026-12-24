@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Group, MeshBasicMaterial } from "three";
-import { reachOut, regionalBackdrop } from "../presentation/regional-backdrop.js";
+import { readFileSync } from "node:fs";
+import { edgeRange, hazeEnd, reachOut, regionalBackdrop } from "../presentation/regional-backdrop.js";
 import { regionSheets, regionSpan } from "../domain/region-grid.js";
-import { tileSize } from "../domain/grid.js";
+import { bounds, tileSize } from "../domain/grid.js";
 import { flatRegion, openingRegions } from "../opening-region.js";
 import { regionSteps } from "../terrain-grid.js";
 
@@ -28,6 +29,8 @@ function fixture(options = {}) {
     partial: () => true,
     upload: async () => {},
     invalidate: () => changes++,
+    settled: () => false,
+    patience: Infinity,
     now: () => time,
     failed: (key, error) => errors.push([key, error.message]),
     ...options,
@@ -40,15 +43,16 @@ function fixture(options = {}) {
     },
     visit(at = 0) {
       time = at;
-      update(
-        sheet.dx * tileSize + regionSpan / 2,
-        sheet.dz * tileSize + regionSpan / 2,
-        1,
-      );
+      update({ x: sheet.dx * tileSize + regionSpan / 2, y: 1, z: sheet.dz * tileSize + regionSpan / 2 });
       return layer.children[0];
     },
     leave() {
-      update(1e6, 1e6, 1);
+      update({ x: 1e6, y: 1, z: 1e6 });
+    },
+    look(camera, at) {
+      time = at;
+      update(camera);
+      return layer.children;
     },
   };
 }
@@ -212,4 +216,61 @@ test("the open sea runs on past the last sheet and stays in view there", () => {
   const { far, geo } = reach(last);
   assert(far > span + 50000);
   assert(geo.boundingSphere.radius > 25000);
+});
+
+const at = (ground) => sheets.find((s) => s.dx * tileSize === ground.position.x && s.dz * tileSize === ground.position.z);
+const sheets = regionSheets();
+
+test("the haze closes where the backdrop believes it does", () => {
+  const look = readFileSync("look.js", "utf8");
+  assert(look.includes("smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,cameraPosition.y)"));
+  assert(look.includes("mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial))"));
+  // A ray less steep than .45 meets the ground beyond this many heights.
+  assert(Math.sqrt(1 / 0.45 ** 2 - 1) <= 2);
+  assert.equal(hazeEnd(100), 9400);
+  assert.equal(hazeEnd(6000), 12000);
+});
+
+test("no patch is missing inside the haze from anywhere over the city", () => {
+  let looked = 0;
+  for (let x = bounds.west * tileSize; x <= bounds.east * tileSize; x += 1900)
+    for (let z = bounds.north * tileSize; z <= bounds.south * tileSize; z += 1900)
+      for (const y of [30, 600, 5000]) {
+        const map = fixture({ settled: () => true, decode: async () => image() });
+        let time = 0, grounds;
+        for (let i = 0; i < sheets.length; i++) grounds = map.look({ x, y, z }, time += 200);
+        const there = new Set(grounds.map(at));
+        for (const s of sheets) if (edgeRange(s, x, z) < hazeEnd(y)) assert(there.has(s), `${s.key} from ${x},${y},${z}`);
+        map.leave();
+        assert.equal(map.layer.children.length, 0);
+        looked++;
+      }
+  assert(looked > 100);
+});
+
+test("far patches wait for the streets, come one by one, small, and grow when near", async () => {
+  let settled = false;
+  const sizes = [];
+  const map = fixture({
+    settled: () => settled,
+    decode: async (path, _, pixels) => { sizes.push([path, pixels]); return image(); },
+  });
+  const here = { x: 2800, y: 60, z: -2000 };
+  const first = map.look(here, 0).length;
+  assert(map.layer.children.every((g) => edgeRange(at(g), here.x, here.z) < 3000));
+  map.look(here, 5000);
+  assert.equal(map.layer.children.length, first);
+  settled = true;
+  map.look(here, 5016);
+  map.look(here, 5032);
+  assert.equal(map.layer.children.length, first + 1);
+  for (let t = 5300; t < 9000; t += 100) { map.look(here, t); await settle(); }
+  const far = sheets.filter((s) => edgeRange(s, here.x, here.z) > 6000 && edgeRange(s, here.x, here.z) < 9400);
+  assert(far.length);
+  for (const s of far) assert.deepEqual(sizes.filter(([p]) => p.includes(s.key)).map(([, n]) => n), [512]);
+  // Fly to one of them.
+  const goal = far[0];
+  map.look({ x: goal.dx * tileSize + 4000, y: 60, z: goal.dz * tileSize + 4000 }, 10000);
+  await settle();
+  assert.deepEqual(sizes.filter(([p]) => p.includes(goal.key)).map(([, n]) => n), [512, undefined]);
 });

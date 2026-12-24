@@ -52,8 +52,8 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
   // Where the eye belongs, without a change of view that is still under way.
   const eye = new Vector3();
   let previous, aimHeight, freeEye, owner, mode, lastMount;
-  // A tram or bus rides on the bridge that runs its way. Trains and ferries
-  // have levels of their own.
+  // A tram, bus or train rides on the bridge that runs its way. Ferries have
+  // a level of their own.
   // Without a heading it is the upper of two levels.
   let turn;
   const road = (a, b) => terrain(a, b, -Math.sin(turn), Math.cos(turn), 4);
@@ -117,7 +117,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     freeEye = free && (freeEye || Math.abs(targetDistance - distance) < 0.01);
     const riding = session.follow && vehicle;
     turn = riding ? (vehicle.angle * Math.PI) / 180 : NaN;
-    const follows = riding && !isCoach(vehicle.mode) ? bare : road;
+    const follows = riding && !isCoach(vehicle.mode) && vehicle.mode !== "train" ? bare : road;
     let surface = regional ? 0 : follows(x, z);
     // The view glides up to a bridge that comes under its centre.
     const raised = regional || riding ? 0 : surface - bare(x, z);

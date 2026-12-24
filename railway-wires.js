@@ -3,11 +3,12 @@ import { localHeight, span } from "./surface.js";
 // Infer portals on the north-south rail approach to Helsinki Central.
 // Wire centres come directly from the rendered rails. Portal spacing,
 // heights and the steelwork between them are illustrative.
-export function approachWires(key, rail, grid, base) {
+export function approachWires(key, rail, grid, base, surface = (x, z) => localHeight(grid, x, z)) {
   if (!rail.length || !/^932[67]-474[01]$/.test(key)) return base;
   const lines = [],
     portals = new Map();
-  const floor = (x, z) => localHeight(grid, x, z);
+  // These tracks run north and south.
+  const floor = (x, z) => surface(x, z, 0, 1);
   const emit = (a, b, w, kind = 0) => lines.push(...a, ...b, w, kind);
   const step = 52;
   for (let i = 0; i < rail.length; i += 4) {

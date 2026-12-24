@@ -1,6 +1,7 @@
 import { repairSheet } from "./survey-sheet.js";
 import { packSurvey } from "./survey-codec.js";
 import { magic, headerSize } from "./compiled-sheet.js";
+import { footSurvey } from "./survey-feet.js";
 import { repairOpenings } from "./survey-openings.js";
 
 // Store a run of triangles and two shared heights, not a unique pair of
@@ -37,14 +38,16 @@ export function compileSheet(raw, key, path) {
     },
     path,
   );
+  footSurvey(source, path);
+  const footed = source.slice();
   // Bake station openings. Reject future edits that would also change
   // a fitted wall, since those require the opposite operation order.
   if (repairOpenings(source, key, "tile")) {
     for (let i = 0; i < runs.length; i += 3)
       for (let j = runs[i] * 15; j < runs[i + 1] * 15; j += 5)
         if (
-          source[j + 1] !== raw.readFloatLE((j + 1) * 4) ||
-          source[j + 3] !== raw.readFloatLE((j + 3) * 4)
+          source[j + 1] !== footed[j + 1] ||
+          source[j + 3] !== footed[j + 3]
         )
           throw Error("Station opening overlaps fitted wall");
   }
