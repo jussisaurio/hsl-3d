@@ -18,7 +18,7 @@ export const slender = [1.5, 2.4, 2.4, 2.4];
 // leave the bole and end.
 const forms = [
   { middle: 1.9, half: 1.2, wide: 0.8, taper: 0.04, from: 0.72, along: 1.3, low: 1.32, high: 2.76, bole: 0.062 },
-  { middle: 2.9, half: 2.05, wide: 0.86, taper: 0.3, from: 0.95, along: 3.1, low: 2, high: 4.45, bole: 0.045 },
+  { middle: 2.9, half: 2.05, wide: 0.72, taper: 0.3, from: 0.95, along: 3.1, low: 2, high: 4.45, bole: 0.045 },
   { middle: 2.6, half: 2.3, wide: 0.3, taper: 0.7, from: 0.7, along: 3.6, low: 0.6, high: 4.4, bole: 0.05 },
   { middle: 3.8, half: 1.05, wide: 0.92, taper: -0.12, from: 2.3, along: 2, low: 2.75, high: 4.6, bole: 0.052 },
 ];

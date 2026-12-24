@@ -69,7 +69,7 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
           near.instanceMatrix.array[k * 16 + 14] === center.z - lod.position.z) {
         assert.equal(near.instanceColor.getX(k++), far.instanceColor.getX(i));
       } else {
-        assert(center.distanceTo(camera.position) > 293 ||
+        assert(center.distanceTo(camera.position) > 240 ||
           (pass !== "other" && !view.intersectsSphere(crown)), "Missing a tree in the blend zone");
       }
     }

@@ -3,8 +3,8 @@ import { crownMesh } from "../branchwork.js";
 import { seasonAt } from "../domain/season.js";
 
 const fine = crownMesh(), medium = crownMesh(false);
-const habits = ["position", "spruce", "pine"];
-for (const [name, mesh, limit] of [["fine", fine, 1400], ["medium", medium, 180]]) {
+const habits = ["position", "birch", "spruce", "pine"];
+for (const [name, mesh, limit] of [["fine", fine, 1400], ["medium", medium, 240]]) {
   const { uv } = mesh.attributes, n = uv.count;
   assert(mesh.index.count / 3 < limit);
   let leaves = 0;

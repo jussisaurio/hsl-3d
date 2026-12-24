@@ -1,5 +1,5 @@
 import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
-import { atlas } from "./domain/foliage-atlas.js";
+import { atlas, shrub } from "./domain/foliage-atlas.js";
 import { branchView } from "./branch-view.js";
 import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
@@ -30,9 +30,9 @@ function requestBark() {
 }
 
 const greens = {
-  1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.176, .236, .158],
+  1: [.226, .300, .140], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.176, .236, .158],
   7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.182, .236, .152],
-  13: [.262, .312, .195], 15: [.232, .305, .158], 17: [.155, .215, .17], 18: [.17, .232, .145],
+  5: [.198, .268, .130], 13: [.262, .312, .195], 16: [.222, .292, .152], 15: [.232, .305, .158], 17: [.155, .215, .17], 18: [.17, .232, .145], 19: [.205, .262, .13],
 };
 
 // Green's integer part holds the lamp cell. Blue's holds the genus.
@@ -55,7 +55,9 @@ float streetLight(vec3 center,vec3 p,vec3 n){
 #define genus floor(instanceColor.b)
 #define isPine (genus==4.)
 #define isLarch (genus==15.)
-#define isSpruce (genus==12.||genus>14.&&genus!=16.)
+#define isSpruce (genus==12.||genus==15.||genus==17.||genus==18.)
+// Bushes are crowns sunk to their first fork.
+#define isShrub (genus==${shrub}.)
 // Birch, and willows and poplars that share its thin, trailing twigs.
 #define isBirch (genus==3.||genus==13.||genus==11.)
 // Trees along a street do not turn on the same day.
@@ -71,10 +73,15 @@ float leafShare(){
 // No two trees stand quite straight or grow evenly round. Every level of
 // detail bends alike, or the crowns would jump as one replaces another.
 vec3 habit(float seed){return vec3(cos(seed*41.),sin(seed*41.),.24*fract(seed*57.)-.08);}
-vec3 leafColor(float seed){
- vec3 turned=genus==2.||genus==6.||genus==9.?vec3(.47,.19,.06):vec3(.45,.33,.07);
+vec3 leafColor(float seed,float id){
+ // Maples flare from orange to red, birches and aspens to gold. Oaks rust,
+ // while alders drop their leaves green.
+ vec3 turned=genus==2.?mix(vec3(.60,.36,.06),vec3(.50,.13,.05),smoothstep(.35,.75,seed)):
+  isBirch?vec3(.56,.44,.07):genus==7.||genus==5.?vec3(.40,.25,.08):genus==6.||genus==9.?vec3(.48,.17,.06):
+  genus==8.?vec3(.24,.27,.11):vec3(.50,.40,.08);
  bool stays=isPine||isSpruce&&!isLarch;
- return (.98+.22*seed)*mix(fract(instanceColor),turned*(.8+.3*seed),stays?0.:season.y*smoothstep(-.2,.6,season.y-.6*seed));
+ // Neither the trees of a street nor the boughs of a tree turn all at once.
+ return (.98+.22*seed)*mix(fract(instanceColor),turned*(.85+.3*id),stays?0.:smoothstep(0.,.6,season.y*1.35-.7*seed-.35*id));
 }
 vec3 barkColor(float y){
  if(isPine)return mix(vec3(.27,.225,.195),vec3(.43,.295,.205),smoothstep(-.55,.05,y));
@@ -133,7 +140,8 @@ const treeMaterial = new T.ShaderMaterial({
     varying float glow;
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
-      float range=distance(cameraPosition,center);
+      // Bushes end sooner than trees do, and never need the fine crown.
+      float range=distance(cameraPosition,center)*(isShrub?2.:1.);
       bool wood=uv.x<0.,medium=uv.y>32.;
       float along=medium?uv.y-64.:uv.y;
       // Whole sprays come and go. A threshold that varied within one would
@@ -175,7 +183,7 @@ const treeMaterial = new T.ShaderMaterial({
       float ndl=dot(n,sunVector);
       vec3 eye=cameraPosition-world.xyz,albedo;
       if(leafy>.5){
-        albedo=leafColor(seed)*(.89+.28*id)*(.56+.5*form.w);
+        albedo=leafColor(seed,id)*(.89+.28*id)*(.56+.5*form.w);
         st.xy=vec2(fract(uv.x),along);
         float sheet=conifer?2.:isBirch?1.:0.;
         st.xy=vec2(.25*(st.x+mod(sheet,2.)),.5*(st.y+1.-floor(sheet*.5)));
@@ -332,7 +340,7 @@ function closeGrove(parent, source, x, z) {
         anchor.copy(camera.position);
         candidateCount = 0;
         for (let i = 0; i < source.count; i++)
-          if (distance2(i) < (reach + guard + 1) ** 2) candidates[candidateCount++] = i;
+          if (distance2(i) < (reach + guard + 1) ** 2 && source.instanceColor.getZ(i) < shrub) candidates[candidateCount++] = i;
       }
       for (let k = 0; k < candidateCount; k++) {
         const i = candidates[k];
@@ -403,8 +411,8 @@ const farMaterial = new T.ShaderMaterial({
       vec3 foot=center-vec3(0.,1.143*h,0.);
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
-      float range=length(eye);
-      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,range)*(1.-smoothstep(1240.,1600.,range));
+      float range=length(eye),reach=range*(isShrub?2.:1.);
+      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,reach)*(1.-smoothstep(1240.,1600.,reach));
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
@@ -412,17 +420,18 @@ const farMaterial = new T.ShaderMaterial({
       sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
       ground=vec3(0.);
       if(position.z>.5){
-        #ifdef CUTOUT
-        gl_Position=vec4(2.,2.,2.,1.);return;
+        #ifndef CUTOUT
+        if(isShrub)
         #endif
+        {gl_Position=vec4(2.,2.,2.,1.);return;}
         // An ellipse thrown by the crown. Pull it along the view ray over
         // the kerbs and slopes that a flat triangle would sink into.
         vec2 away=1.14*sunThrow()*h;
-        float reach=length(away);
-        vec2 dir=reach>.01?away/reach:vec2(1.,0.);
-        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*reach)+vec2(-dir.y,dir.x)*position.x*r*.95;
+        float shift=length(away);
+        vec2 dir=shift>.01?away/shift:vec2(1.,0.);
+        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*shift)+vec2(-dir.y,dir.x)*position.x*r*.95;
         // Quarters cover whole samples, where other shares would show as dots.
-        ground=vec3(position.xy,mix(.25,bare>.5?.5:.75,sunny.a)*keep);
+        ground=vec3(position.xy,mix(.25,bare>.5?.25:.75,sunny.a)*keep);
         shade.rgb=airlight(eye*range,daylight?vec3(.125,.145,.160):vec3(.012,.016,.028));
         #ifdef SNOW
         shade.rgb=mix(shade.rgb,airlight(eye*range,vec3(.36,.43,.54)*(daylight?1.:.12)),snowCover);
@@ -441,7 +450,7 @@ const farMaterial = new T.ShaderMaterial({
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
         1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,smoothstep(.3,.7,fract(row)),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
-      vec3 leaf=mix(leafColor(seed)*.88,twigColor()*.85,bare),trunk=barkColor(-.5);
+      vec3 leaf=mix(leafColor(seed,.5)*.88,twigColor()*.85,bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);
@@ -482,7 +491,7 @@ const farMaterial = new T.ShaderMaterial({
       // Dissolve in clumps. An even fade would show as a screen of dots.
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
       // Two blended elevations leave a faint fringe, which would show as dots.
-      float edge=mix(clamp(2.6*m.a-.62,0.,1.),clamp(1.3*m.a-.03,0.,1.),stem.a);
+      float edge=mix(clamp(2.6*m.a-.62,0.,1.),m.a*.94,stem.a);
       gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
       #ifdef CUTOUT
       if(gl_FragColor.a<.4)discard;
@@ -538,6 +547,17 @@ const rootShade = new T.ShaderMaterial({
  varying vec2 delta,crown;
  varying vec3 origin;
  ${sunlightGLSL}
+ // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
+ // cells, so their leaves never lie twice.
+ vec4 fallen(vec2 p,float dense){
+  vec2 cell=floor(p),q=fract(p)-.5;
+  vec3 h=fract(sin(vec3(dot(cell,vec2(12.99,78.23)),dot(cell,vec2(39.35,11.14)),dot(cell,vec2(73.16,52.24))))*43758.5);
+  q-=.3*(h.xy-.5);
+  float a=h.z*6.283;
+  q=vec2(q.x*cos(a)+q.y*sin(a),(q.y*cos(a)-q.x*sin(a))*1.7);
+  float on=step(h.y,dense)*(1.-smoothstep(.3,.44,length(q)));
+  return vec4(mix(vec3(.42,.29,.17),vec3(.80,.60,.16),h.x*(.3+.7*season.x)),on);
+ }
  void main(){
  float farFade=1.-smoothstep(80.,225.,length(cameraPosition-origin));
  if(farFade<=0.)discard;
@@ -578,6 +598,20 @@ const rootShade = new T.ShaderMaterial({
    color=mix(color,grate*(daylight?1.:.45)*(1.-shade*.63),collar);
    shade=max(shade,collar);
  }
+ // The city rakes most of them up before winter.
+ float litter=season.y*(1.-.7*season.x)*(1.-smoothstep(35.,60.,length(cameraPosition-origin)))*(1.-collar);
+ #ifdef SNOW
+ litter*=1.-snowCover;
+ #endif
+ if(litter>0.){
+  float dense=litter*(.14+1.5*season.x+.12*exp(-3.*d/crown.x))*(1.-smoothstep(.5,1.35,d/crown.x));
+  vec2 at=origin.xz+delta;
+  vec4 leaf=fallen(at*7.7,dense),under=fallen(at.yx*9.1+.5,dense);
+  leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
+  leaf.a=max(leaf.a,under.a);
+  color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
+  shade=max(shade,.9*leaf.a);
+ }
  gl_FragColor=vec4(color,shade*farFade);
  }`,
 });
@@ -605,7 +639,8 @@ function branchBatch(near, source, origin) {
         const k = i * 16;
         const d2 = (m.array[k + 12] - x) ** 2 +
           (m.array[k + 13] - eye.y) ** 2 + (m.array[k + 14] - z) ** 2;
-        if (d2 > (branchRange + guard + 1) ** 2) continue;
+        const end = source.instanceColor.getZ(i) < shrub ? branchRange : branchRange / 2;
+        if (d2 > (end + guard + 1) ** 2) continue;
         if (view.outside(m.array[k + 12] + origin.x, m.array[k + 13], m.array[k + 14] + origin.z)) continue;
         indices[near.count] = i;
         near.instanceMatrix.copyAt(near.count++, m, i);
@@ -656,7 +691,7 @@ export function vegetation(
     const direct = 0.69 + 0.31 * sky;
     const hue = 0.023 * Math.sin(u * 1.81 + v * 0.45);
     const ground = heightAt(x + u, z + v);
-    obj.position.set(u - halfTile, ground + scale * 1.143, v - halfTile);
+    obj.position.set(u - halfTile, ground + scale * (genus === shrub ? 0.45 : 1.143), v - halfTile);
     // Estimated trees come from land cover, which overlaps the shore.
     if (ground < 0.3 && !genus) obj.position.y = -90;
     else centres.expandByPoint(obj.position);

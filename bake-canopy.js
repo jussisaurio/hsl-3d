@@ -208,6 +208,9 @@ function impostor({ shape, spray: sheetIndex }, elevation) {
           n = [n[0] + 0.45 * (texture[m] / 127.5 - 1), n[1] + 0.45 * (texture[m + 1] / 127.5 - 1)];
         } else light = 0.75;
         depth[at] = d;
+        // Bare twigs catch the light alike on every side of a crown. Shaded
+        // like a ball, it would pass for a dead bush.
+        if (sheetIndex === 3) n = n.map((v) => 0.3 * v);
         const l = max(1, hypot(...n));
         out[4 * at] = 128 + (127 * n[0]) / l;
         out[4 * at + 1] = 128 + (127 * n[1]) / l;

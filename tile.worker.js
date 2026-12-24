@@ -346,7 +346,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const marked = markedStrips(raw, key, points);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid);
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
-    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards);
+    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, curb);
     transfer.push(
