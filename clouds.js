@@ -319,6 +319,7 @@ export async function createClouds(renderer) {
     if (!a) { cloudSky.cloudBlend.value.y = cloudGround.cloudFrame.value.w = 0; return; }
     const from = (m) => [(here.x - m.eye.x - wind.x + m.wind.x) / height, (here.y - m.eye.y - wind.y + m.wind.y) / height];
     cloudSky.cloudDrift.value.set(...from(a), ...from(b));
+    cloudSky.cloudWind.value.copy(here).sub(wind).divideScalar(height);
     const blend = cloudSky.cloudBlend.value;
     blend.set(turn * turn * (3 - 2 * turn), shown, (2 * height) / earth, blend.w);
     // From metres to the map, whose middle has moved with the wind.

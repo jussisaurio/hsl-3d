@@ -93,6 +93,14 @@ test("one tile a frame once a sky stands, and the same clouds at the same time",
     for (const { map } of one.drawn.slice(count))
       if (!blending && cloudSky.cloudNext.value === shown) assert.notEqual(map.texture, shown);
   }
+  // The next map takes over without a jump: each instant of it moves the sky
+  // as far as the wind blows.
+  let place = cloudSky.cloudWind.value.clone();
+  for (let i = 0; i < 600; i++) {
+    update(609_120 + i * 16, { x: 0, z: 0 });
+    assert.ok(place.distanceTo(cloudSky.cloudWind.value) < 2e-4);
+    place = cloudSky.cloudWind.value.clone();
+  }
   // Another visit that arrives at the same instant finds the same sky.
   const two = bench(), other = await createClouds(two);
   run(other, 600_000, 0);

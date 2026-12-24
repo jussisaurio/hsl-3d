@@ -1,4 +1,4 @@
-import { Vector4 } from "three";
+import { Vector2, Vector4 } from "three";
 
 // What the city knows about its clouds. clouds.js fills these in, a while
 // after the start; until then every lookup finds a clear sky.
@@ -16,6 +16,8 @@ export const cloudSky = {
   cloudNext: { value: null },
   // How far the clouds have moved since each of the two, in cloud heights.
   cloudDrift: { value: new Vector4() },
+  // The way over the clouds from where the wind began, in the same measure.
+  cloudWind: { value: new Vector2() },
   // Share of the next one, strength of both, twice their height over the
   // radius of the Earth, and how much mist hides near the horizon.
   cloudBlend: { value: new Vector4(0, 0, 4e-4, 0) },

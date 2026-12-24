@@ -219,14 +219,16 @@ export function installLook(scene) {
       uniform bool daylight;
       #define SKY_BLEND
       uniform sampler2D grain;
+      uniform vec2 cloudWind;
       varying vec3 direction;
       ${atmosphereGLSL}
       ${domeGLSL}
       ${starsGLSL}
       void main(){
        vec3 ray=normalize(direction);
-       // The map is coarser than the screen. Fray it by a texel or two.
-       vec2 place=cloudPlace(ray),at=(place+cloudDrift.zw)*.21;
+       // The map is coarser than the screen. Fray it by a texel or two, in a
+       // pattern that goes with the wind and not with the map, or it jumps.
+       vec2 place=cloudPlace(ray),at=(place+cloudWind)*.21;
        vec2 fray=.62*(texture(grain,at).r*vec2(1.,0.)+texture(grain,at.yx+.37).r*vec2(0.,1.));
        at=mat2(1.9,1.7,-1.7,1.9)*at;
        fray+=.38*(texture(grain,at).r*vec2(1.,0.)+texture(grain,at.yx+.71).r*vec2(0.,1.));
@@ -243,5 +245,4 @@ export function installLook(scene) {
   sky.frustumCulled = false;
   sky.userData.first = true;
   scene.add(sky);
-  return weather;
 }
