@@ -773,19 +773,19 @@ Use `node tools/ride-profile.js --tram --targets` separately from the release ga
 
 ## The image in the resolution of the screen
 
-On a desktop the canvas has the pixels of the screen, up to 5.2 million, and `temporal.js` fills it. A drawing has at most 1.95 million pixels, each with four samples, and is shifted by a part of a pixel. At rest the last 64 drawings are averaged in the size of the screen. A moving view is drawn with 75 % of the pixels in each direction, as before, and shown enlarged. Compact devices still draw straight to the canvas.
+On a desktop the canvas has the pixels of the screen, up to 5.2 million, and `temporal.js` fills it. A drawing has at most 1.95 million pixels, each with four samples, and is shifted by a part of a pixel. At rest the last 64 drawings are averaged in the size of the screen. A moving view is drawn with 75 % of the pixels in each direction, and the collected image follows the camera by the depth of each place. Compact devices still draw straight to the canvas.
 
 A window of 1440 × 900 with two pixels for each CSS pixel, on the reference Mac, 25 December. The canvas had 1766 × 1103 pixels before and has 2880 × 1800 now.
 
 | Milliseconds per drawing | Before | Now |
 | --- | ---: | ---: |
-| Street, at rest | 2.91 | 3.94 |
-| Street, moving | 2.44 | 3.14 |
-| Rooftop, at rest | 3.50 | 4.65 |
-| Rooftop, moving | 2.92 | 3.69 |
-| Overview from 1,800 m, at rest | 4.51 | 4.61 |
-| Overview, moving | 4.01 | 4.75 |
-| Overview, sweeping sideways | 1.53 | 2.91 |
+| Street, at rest | 2.91 | 4.14 |
+| Street, moving | 2.44 | 3.25 |
+| Rooftop, at rest | 3.50 | 4.89 |
+| Rooftop, moving | 2.92 | 3.93 |
+| Overview from 1,800 m, at rest | 4.51 | 4.73 |
+| Overview, moving | 4.01 | 4.80 |
+| Overview, sweeping sideways | 1.53 | 3.07 |
 
 Measured on 8381fe22, 40 drawings within one frame, five times each.
 

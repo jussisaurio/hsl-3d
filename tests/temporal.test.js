@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { PerspectiveCamera, Scene, AdditiveBlending, CustomBlending, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from "three";
+import { PerspectiveCamera, Scene, Matrix4, Vector4, AdditiveBlending, CustomBlending, NormalBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from "three";
 import { temporalCity, markMoving } from "../temporal.js";
 import { daylight } from "../lighting.js";
 import { invalidateAerial } from "../aerial-cache.js";
@@ -25,7 +25,7 @@ function fixture() {
       if (pass === "collect") {
         assert.equal(bound.width, canvas.width);
         assert.notEqual(u.past.value, bound.texture, "read from the image it writes");
-        log.collected = { valid: u.valid.value, still: u.still.value, doubt: u.doubt.value, ripe: u.ripe.value };
+        log.collected = { valid: u.valid.value, still: u.still.value, doubt: u.doubt.value, ripe: u.ripe.value, toPast: u.toPast.value.clone() };
         log.written = bound.texture;
       }
       if (pass === "present" && log.written) assert.equal(u.past.value, log.written, "showed an old image");
@@ -74,13 +74,18 @@ test("every drawing is shifted by less than half a pixel, evenly to all sides", 
   }
 });
 
-test("the collected image is dropped where the camera jumps", () => {
+test("the collected image follows the camera and is dropped when it cannot", () => {
   const { draw, view, canvas, render } = fixture();
   assert.equal(draw().valid, false);
+  const old = new Matrix4().multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
   view.position.x += 1;
   view.rotation.y += 0.05;
   const seen = draw();
   assert.deepEqual([seen.valid, seen.still], [true, false]);
+  const world = new Vector4(23, 1, -70, 1);
+  const eye = world.clone().applyMatrix4(view.matrixWorldInverse).applyMatrix4(seen.toPast);
+  const expected = world.clone().applyMatrix4(old);
+  assert(eye.sub(expected).length() < 1e-6);
   assert.deepEqual([draw().valid, draw().still], [true, true]);
 
   view.position.x += 70;

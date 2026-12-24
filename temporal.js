@@ -7,8 +7,7 @@ import { linkPasses } from "./presentation/program-ready.js";
 
 // The city in the resolution of the screen. Each drawing has fewer pixels
 // than the screen and is shifted by a part of a pixel. `collect` adds its
-// samples to an image in the size of the screen while the camera rests. A
-// moving view shows the drawing itself, enlarged.
+// samples to an image in the size of the screen, which follows the camera.
 //
 // That image holds only what stands still. Whatever moves by itself has an
 // alpha of zero in the drawing, is not shifted and never enters the image:
@@ -18,9 +17,10 @@ const vertexShader = `
 varying vec2 st;
 void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
-// The drawing with its local contrast and contact shade, and the range of
-// these colours around each pixel. Haze and sunbeams are laid on here, where
-// colour and depth belong to the same sample.
+// The drawing with its local contrast and contact shade, the range of these
+// colours around each pixel, and the nearest depth there beside its own, so
+// that an edge can move with the thing in front. Haze and sunbeams are laid
+// on here, where colour and depth belong to the same sample.
 const survey = `
 precision highp float;
 precision highp sampler2D;
@@ -33,21 +33,22 @@ ${finishGLSL}
 layout(location=0) out vec4 low;
 layout(location=1) out vec4 high;
 layout(location=2) out vec4 lit;
+layout(location=3) out vec4 reach;
 uniform sampler2D wide;
 void main(){
   ivec2 at=ivec2(gl_FragCoord.xy),last=ivec2(size)-1;
   vec4 c=texelFetch(frame,at,0),lo=c,hi=c,sum=c;
-  float here=texelFetch(depths,at,0).r;
+  float here=texelFetch(depths,at,0).r,near=here;
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
     if(x==0&&y==0)continue;
     ivec2 p=clamp(at+ivec2(x,y),ivec2(0),last);
     vec4 d=texelFetch(frame,p,0);
     lo=min(lo,d);hi=max(hi,d);sum+=d*.5;
+    if(x==0||y==0)near=min(near,texelFetch(depths,p,0).r);
   }
-  vec2 uv=gl_FragCoord.xy/size;
-  float far=1./max(linearize.x*(2.*here-1.)+linearize.y,1e-5);
+  vec2 uv=gl_FragCoord.xy/size,far=1./max(linearize.x*(2.*vec2(near,here)-1.)+linearize.y,vec2(1e-5));
   vec4 around=nearby(glow,uv,1./size);
-  float away=far*length(rayOrigin+vec3(rayScale*(uv*2.-1.),0.));
+  float away=far.y*length(rayOrigin+vec3(rayScale*(uv*2.-1.),0.));
   vec3 haze=airAt(uv,away)+sunTint*farGlow(wide,uv,away).a;
 #define LAID(c) lifted(shade(c,around),haze)
   lit=vec4(LAID(c.rgb),c.a);
@@ -63,6 +64,7 @@ void main(){
     float change=dot(LAID(sum.rgb*.2)-.25*was,grey)/(.006+.12*dot(high.rgb-low.rgb,grey));
     high.a=.5+.125*clamp(change,-4.,4.);
   }
+  reach=vec4(log2(far),0.,1.);
 }`;
 
 // Colours at any point between the pixels of an image: five bilinear reads
@@ -90,11 +92,24 @@ ${curve("between", "vec4", "drawn")}`;
 const collect = `
 varying vec2 st;
 uniform sampler2D low,high,past;
+uniform highp sampler2D reach;
+uniform highp mat4 toPast;
+uniform highp vec2 rayScale;
+uniform highp vec3 rayOrigin;
 uniform vec2 shown;
 uniform bool still,valid,fresh;
-uniform float doubt,ripe,turn;
+uniform float doubt,ripe,turn,tight;
 ${between}
+vec4 earlier(vec2 uv){return textureLod(past,uv,0.);}
+${curve("filtered", "vec4", "earlier")}
+vec4 memory(vec2 q){return clamp(filtered(q,shown),0.,1.);}
 float stir(vec2 uv){return texture2D(high,clamp(uv,.5/size,1.-.5/size)*sourceScale).a-.5;}
+// Where a place at this depth was on the screen before.
+highp vec2 origin(highp float z){
+  highp vec4 old=toPast*vec4((rayOrigin+vec3(rayScale*(st*2.-1.),0.))*z,1.);
+  return old.w>0.?old.xy/old.w*.5+.5:vec2(-1.);
+}
+bool inside(vec2 q){return all(lessThan(abs(q-.5),vec2(.5)));}
 void main(){
   vec2 p=st*size+shift;
   ivec2 at=clamp(ivec2(p),ivec2(0),ivec2(size)-1);
@@ -102,14 +117,35 @@ void main(){
   // Even a touch of something moving would leave a trail here.
   float own=smoothstep(.01,.1,1.-now.a);
   vec4 before=vec4(0.);
-  if(valid&&still)before=texelFetch(past,ivec2(gl_FragCoord.xy),0);
+  float sure=1.;
+  if(valid){
+    if(still)before=texelFetch(past,ivec2(gl_FragCoord.xy),0);
+    else{
+      vec2 z=exp2(texelFetch(reach,at,0).rg);
+      vec2 q=origin(z.x);
+      if(inside(q))before=memory(q);
+      if(z.y>z.x*1.05){
+        // Beside a wire or a corner this may belong to what is in front or
+        // behind, which pass each other. Take more of what looks like now.
+        vec2 behind=origin(z.y),apart=(behind-q)*shown;
+        if(dot(apart,apart)>.09){
+          vec3 seen=between(st+shift/size,size).rgb;
+          vec4 other=inside(behind)?memory(behind):vec4(0.);
+          vec3 a=before.rgb-seen,b=other.rgb-seen;
+          float mine=dot(a,a)+1e-4,its=dot(b,b)+1e-4;
+          before=other.a<.1?before:before.a<.1?other:mix(before,other,mine/(mine+its));
+          sure=.35;
+        }
+      }
+    }
+  }
   // What passes in front of a resting view leaves the image as it was.
   if(still&&own>0.&&before.a>.1){gl_FragColor=before;return;}
   float level=before.a*3.;
-  float age=doubt*(level<1.?level:level<2.?2.*level-1.:mix(3.,ripe,level-2.));
+  float age=doubt*sure*(level<1.?level:level<2.?2.*level-1.:mix(3.,ripe,level-2.));
   // A sample counts for as much as it is close to this pixel.
   vec2 off=(vec2(at)+.5-p)*shown/size;
-  float weight=max(.02,exp(-2.*dot(off,off)));
+  float weight=max(.02,exp(-tight*dot(off,off)));
   vec3 c=now.rgb;
   if(!fresh)weight*=.02;
   vec4 least=texelFetch(low,at,0);
@@ -121,7 +157,12 @@ void main(){
   }
   vec4 most=texelFetch(high,at,0);
   vec3 a=least.rgb,b=most.rgb;
-  vec3 slack=(b-a)*.5+.004;
+  if(!still){
+    // A range that jumps from sample to sample would bead a moving edge.
+    vec2 q=clamp(p/size,.5/size,1.-.5/size)*sourceScale;
+    a=texture2D(low,q).rgb;b=texture2D(high,q).rgb;
+  }
+  vec3 slack=(b-a)*(still?.5:.12)+.004;
   vec3 kept=clamp(before.rgb,a-slack,b+slack);
   vec3 lost=abs(kept-before.rgb);
   age*=1.-smoothstep(.01,.2,max(lost.r,max(lost.g,lost.b)));
@@ -145,6 +186,7 @@ void main(){
 const present = `
 varying vec2 st;
 uniform sampler2D past,glow,wide;
+uniform bool still;
 ${between}
 ${finishGLSL}
 vec3 kept(ivec2 p){return texelFetch(past,clamp(p,ivec2(0),textureSize(past,0)-1),0).rgb;}
@@ -156,7 +198,7 @@ void main(){
   // Undo what the width of the drawing's own pixels took from edges.
   vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w)));
   vec3 slack=(hi-lo)*.1;
-  c=clamp(c+.7*here.a*(c-.25*(n+s+e+w)),lo-slack,hi+slack);
+  c=clamp(c+(still?.7:.5)*here.a*(c-.25*(n+s+e+w)),lo-slack,hi+slack);
   float own=1.-drawn(st).a;
   if(own>.008){
     // Moving things were not shifted, what shows through them was.
@@ -230,10 +272,12 @@ export function temporalCity() {
   });
   let images = [page(), page()];
   const around = new T.WebGLRenderTarget(1, 1, {
-    count: 3, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter,
+    count: 4, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter,
   });
-  const [low, high, lit] = around.textures;
-  for (const image of [lit, high]) image.minFilter = image.magFilter = T.LinearFilter;
+  const [low, high, lit, reach] = around.textures;
+  for (const image of [lit, low, high]) image.minFilter = image.magFilter = T.LinearFilter;
+  reach.type = T.HalfFloatType;
+  reach.format = T.RGFormat;
   const previous = new T.Matrix4(), current = new T.Matrix4();
   const projection = new T.Matrix4(), inverse = new T.Matrix4();
   const lastEye = new T.Vector3(), lastRotation = new T.Quaternion();
@@ -243,7 +287,7 @@ export function temporalCity() {
     ...shaftUniforms,
     ...airUniforms,
     ...Object.fromEntries(["frame", "depths", "glow", "wide", "past"].map((name) => [name, { value: null }])),
-    ...Object.fromEntries(Object.entries({ low, high, lit }).map(([name, value]) => [name, { value }])),
+    ...Object.fromEntries(Object.entries({ low, high, lit, reach }).map(([name, value]) => [name, { value }])),
     linearize: { value: new T.Vector2() },
     size: { value: new T.Vector2() },
     shown: { value: new T.Vector2() },
@@ -251,11 +295,13 @@ export function temporalCity() {
     sourceScale: { value: new T.Vector2(1, 1) },
     rayScale: { value: new T.Vector2() },
     rayOrigin: { value: new T.Vector3() },
+    toPast: { value: new T.Matrix4() },
     still: { value: false },
     valid: { value: false },
     fresh: { value: true },
     doubt: { value: 1 },
     ripe: { value: 1 },
+    tight: { value: 2 },
     turn: { value: 0 },
   };
   function pass(fragmentShader, options) {
@@ -294,7 +340,7 @@ export function temporalCity() {
     // affordable. Motion hides what fewer pixels miss. From high up there is
     // the least time left for the finer image.
     const scale = pan || idle ? 1 : held < 6 ? 0.75 : view.position.y >= 500 ? 0.71 : 1;
-    const detail = 1;
+    const detail = held < 6 ? 1.5 : 1;
     const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
     // A view at rest is the plain average of its last drawings. New scenery
     // or light starts it again.
@@ -315,7 +361,9 @@ export function temporalCity() {
     u.fresh.value = !repeated;
     lastWidth = w;
     const { x, y } = u.shift.value;
+    u.toPast.value.copy(previous).multiply(view.matrixWorld);
     u.still.value = still;
+    u.tight.value = still ? 2 : 0.7;
     u.valid.value = filled;
     if (still && same && !repeated) gathered++;
     u.doubt.value = same ? 1 : 0.2;
