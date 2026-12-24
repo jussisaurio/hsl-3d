@@ -559,7 +559,6 @@ function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
   rideExit.sync(session.stopRide);
   if (session.follow) {
     ({ targetDist, el, yaw } = rideCut(session.request, session.pose, mapView.width, mapView.height, yaw));
-    swing.speed = 0;
     if (motion) dist = targetDist;
   }
 }
@@ -696,7 +695,6 @@ $("#follow").onclick = () => {
 const travel = travelKeys();
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
-const swing = {};
 let sprint, onward;
 const movement = movementFeatures({
   touch: touchScreen, viewport, scene, ground: freeCameraGround, roof: walkRoof,
@@ -750,12 +748,10 @@ function getOn(offer) {
 function descend(mode) {
   const landing = mode === "walk" && session.view === "pan" && dist > 50 && !regional && motion &&
     walkLanding(x, z, walkRoof, freeCameraGround);
-  if (landing === false || landing === undefined) return steer(mode);
-  const spot = motion.landing(landing ?? { x, z }, yaw);
-  if (!motion.voyage(spot.view, () => {
+  if (landing === false || !motion?.descend(landing ?? { x, z }, (spot) => {
     steer(mode);
-    if (session.walking) ({ x, z, yaw } = spot);
-  }, 0.68)) steer(mode);
+    ({ x, z, yaw } = spot);
+  })) steer(mode);
 }
 function takeOver() {
   if (motion?.flying) leaveShip();
@@ -1197,7 +1193,7 @@ function frame(now, elapsed, targetRate, rate) {
   const tick = Math.floor(now / 250);
   if (v) {
     if (session.follow) {
-      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, elapsed * 0.001, nearbyObstacles, roofAt, swing);
+      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, elapsed * 0.001, nearbyObstacles, roofAt, motion);
       ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
@@ -1231,7 +1227,7 @@ function frame(now, elapsed, targetRate, rate) {
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
     travelling: mapFocus.tracking || mapFocus.playing || opening.playing || motion?.flying,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
-    width: w, height: h, time: waveTime.value, elapsed: elapsed * .001, ahead: swing.ahead, motion,
+    width: w, height: h, time: waveTime.value, elapsed: elapsed * .001, motion,
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
@@ -1472,6 +1468,7 @@ function startMap(restore) {
       import("./presentation/camera-motion.js").then(({ cameraMotion }) => {
         motion = cameraMotion({
           camera, canvas, roof: roofAt, ground: freeCameraGround, orbit, input: cameraInput, session, move: stepAway, turn: cameraInput.turnView,
+          zoomWork, now: () => performance.now(),
           held: () => gestures.held, tracked: () => mapFocus.tracking,
           still: matchMedia("(prefers-reduced-motion: reduce)").matches,
         });

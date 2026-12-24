@@ -5,11 +5,8 @@ import { fleetBodies } from "./domain/fleet.js";
 import { train } from "./domain/train.js";
 import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
 import { chaseBearing, sideAim } from "./domain/camera.js";
-import { spring } from "./domain/spring.js";
 
 const frontAngle = 2.99;
-// Beside the axis on either hand, or straight ahead between two walls.
-const frontOffsets = [Math.PI - frontAngle, frontAngle - Math.PI, 0.08, -0.08, 0];
 const ferryOffset = (width) => (width < 600 ? 0.225 : 0.41);
 const direction = (v) => (-v.angle * Math.PI) / 180;
 
@@ -120,28 +117,6 @@ export function rideBoom(request, distance) {
   return distance * (request.bearing === "front" ? 0.86 : 0.55);
 }
 
-// How fast the displayed vehicle moves and turns, smoothed over the straight
-// pieces of its recorded track. `ahead` is its place in three quarters of a
-// second.
-function watchVehicle(swing, v, heading, dt) {
-  const gone = Math.hypot(v.x - swing.x, v.z - swing.z);
-  if (!(dt > 0 && gone < 45 * dt)) swing.rate = swing.vx = swing.vz = 0;
-  else {
-    const blend = 1 - Math.exp(-dt * 3.5);
-    const turn = Math.atan2(Math.sin(heading - swing.heading), Math.cos(heading - swing.heading)) / dt;
-    swing.rate += (Math.max(-1, Math.min(1, turn)) - swing.rate) * blend;
-    swing.vx += ((v.x - swing.x) / dt - swing.vx) * blend;
-    swing.vz += ((v.z - swing.z) / dt - swing.vz) * blend;
-  }
-  swing.x = v.x;
-  swing.z = v.z;
-  swing.heading = heading;
-  swing.ahead ??= {};
-  swing.ahead.x = v.x + 0.75 * swing.vx;
-  swing.ahead.z = v.z + 0.75 * swing.vz;
-}
-
-const pace = 4.2;
 export function rideBearing(
   bearing,
   v,
@@ -151,35 +126,34 @@ export function rideBearing(
   elapsed,
   obstacles,
   roof,
-  swing = {},
+  motion,
 ) {
-  const heading = direction(v),
-    side = bearing === "side", front = bearing === "front";
-  const dt = Math.max(0, Math.min(elapsed, 0.1));
-  watchVehicle(swing, v, heading, dt);
+  motion?.watch(v, direction(v), elapsed);
   if (!bearing) return yaw;
+  const heading = direction(v),
+    side = bearing === "side";
   const offset = framing[v.mode].chase.offset;
   const aim = offset
     ? heading + offset(width)
-    : chaseBearing(
-        front ? heading + Math.PI : side ? heading + 2.225 : heading,
-        yaw,
-        range,
-        front ? [] : obstacles(v.x, v.z, range, side),
-        side || front
-          ? (dx, dz) => Number.isFinite(roof(v.x + dx, v.z + dz))
-          : undefined,
-        front ? frontOffsets : undefined,
-      );
+    : bearing === "front"
+      ? (motion?.front(yaw, range) ?? heading - frontAngle)
+      : chaseBearing(
+          side ? heading + 2.225 : heading,
+          yaw,
+          range,
+          obstacles(v.x, v.z, range, side),
+          side
+            ? (dx, dz) => Number.isFinite(roof(v.x + dx, v.z + dz))
+            : undefined,
+        );
   const difference = aim - yaw;
   const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
-  // Swing round with weight and look into the curve: the lead makes up for
-  // the lag of the swing and a little more.
-  const lead = Math.max(-0.3, Math.min(0.3, swing.rate * (2 / pace + (bearing === "chase" ? 0.3 : 0))));
-  swing.value = 0;
-  swing.speed ??= 0;
-  const step = spring(swing, turn + lead, pace, dt);
-  return yaw + Math.max(-1.7 * dt, Math.min(1.7 * dt, step));
+  const dt = Math.max(0, Math.min(elapsed, 0.1));
+  if (motion) return yaw + motion.swing(turn, dt, bearing);
+  return (
+    yaw +
+    Math.max(-1.7 * dt, Math.min(1.7 * dt, turn * (1 - Math.exp(-dt * 5))))
+  );
 }
 
 export function rideAim(bearing, v, yaw, radius, aspect) {

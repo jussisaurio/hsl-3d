@@ -74,7 +74,6 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
     height,
     time,
     elapsed,
-    ahead,
     motion,
   }) {
     const selection = session.follow ? session.selection : null;
@@ -114,20 +113,9 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
     if (cab) yaw = cab.yaw;
     const ride = session.request;
     if (session.walking) {
-      const y = ground(x, z), head = motion?.walk(x, z, y, yaw, elapsed);
-      camera.position.set(x, y + walkingProfile.eyeHeight, z);
+      camera.position.set(x, ground(x, z) + walkingProfile.eyeHeight, z);
       camera.rotation.set(targets.walk.pitch, yaw, 0, "YXZ");
-      if (head) {
-        camera.position.x += head.x;
-        camera.position.y += head.y - y;
-        camera.position.z += head.z;
-        camera.rotation.x += head.pitch;
-        camera.rotation.z = head.roll;
-        if (head.lens !== 1) {
-          camera.fov *= head.lens;
-          camera.updateProjectionMatrix();
-        }
-      }
+      motion?.walk(camera, yaw, elapsed);
     } else if (session.view === "fly") {
       camera.position.copy(targets.fly.eye);
       camera.rotation.set(-elevation, yaw, 0, "YXZ");
@@ -146,13 +134,16 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
             orbitRange,
             follow,
             (a, b) => Math.max(0, roof(a, b, follow) - surface),
-            previous ?? { angle: orbitPitch, lift: 0 },
+            previous ?? {},
             elapsed,
             (a, b) => (follow ? terrain : ground)(a, b) - surface,
             free,
-            rideBoom(ride, distance),
-            follow ? ahead : undefined,
-            targetDistance,
+            motion && {
+              boom: rideBoom(ride, distance),
+              ahead: motion.ahead,
+              nearing: targetDistance,
+              settle: motion.settle,
+            },
           );
       const { range, angle } = previous;
       const reach = range * Math.cos(angle);
@@ -190,7 +181,7 @@ export function cameraRig(camera, { terrain, ground, roof, entrance }) {
     }
     camera.updateMatrixWorld();
     eye.copy(camera.position);
-    motion?.blend.apply(changed, elapsed, mount?.fixed);
+    motion?.carry(changed, elapsed, mount?.fixed, selection);
     frame.x = x;
     frame.z = z;
     frame.yaw = yaw;

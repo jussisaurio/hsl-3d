@@ -1,5 +1,6 @@
 import { spring } from "../domain/spring.js";
 import { voyage } from "../domain/voyage.js";
+import { createRideMotion } from "./ride-motion.js";
 
 // What the camera does while no hand is on it. A finger, a mouse button or a
 // trackpad still moves the city directly and at once. This takes over when it
@@ -10,8 +11,20 @@ const shortWay = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const channels = 5;
 const X = 0, Z = 1, YAW = 2, PITCH = 3, ZOOM = 4;
 
-export function createCameraMotion({ orbit, input, session, held, tracked, move, turn, roof, ground, still }) {
+export function createCameraMotion({ orbit, input, session, held, tracked, move, turn, roof, ground, zoomWork, now, still }) {
   const { targets } = input;
+  // Move to a distance with the point under an anchor held in place.
+  function scaleTo(target, anchor) {
+    const before = orbit.distance;
+    target = clamp(target, targets.map.limits.min, targets.map.limits.max);
+    zoomWork(now());
+    if (anchor && !session.follow && !tracked()) {
+      const a = input.offset(anchor.x, anchor.y, before), b = input.offset(anchor.x, anchor.y, target);
+      orbit.shift(a[0] * before - b[0] * target, a[1] * before - b[1] * target);
+    }
+    orbit.distance = target;
+  }
+
   let view = session.view, wasHeld = false, time = 0;
 
   // Release. The speed is taken over the last few frames of the gesture, so a
@@ -71,7 +84,7 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
       speed[i] *= k;
     }
     if (pose[X] || pose[Z]) input.slide(pose[X], pose[Z]);
-    if (pose[ZOOM]) input.scaleTo(orbit.distance * Math.exp(pose[ZOOM]));
+    if (pose[ZOOM]) scaleTo(orbit.distance * Math.exp(pose[ZOOM]));
     if (pose[YAW] || pose[PITCH]) input.turnView(pose[YAW], -pose[PITCH]);
     coastX = orbit.x;
     coastZ = orbit.z;
@@ -88,12 +101,12 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
     const gap = Math.log(orbit.targetDistance / orbit.distance);
     if (Math.abs(gap) < 4e-4 && Math.abs(scale.speed) < 0.02) {
       scale.speed = 0;
-      if (gap) input.scaleTo(orbit.targetDistance, anchor);
+      if (gap) scaleTo(orbit.targetDistance, anchor);
       anchor = null;
       return;
     }
     scale.value = -gap;
-    input.scaleTo(orbit.targetDistance * Math.exp(spring(scale, 0, zoomPace, dt)), anchor);
+    scaleTo(orbit.targetDistance * Math.exp(spring(scale, 0, zoomPace, dt)), anchor);
   }
   function drain(s, pace, dt) {
     const before = s.value;
@@ -153,36 +166,35 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
 
   // The eye of a walker rises and falls with each step, twice as often as it
   // sways from foot to foot. Kerbs and stairs are taken in a short stride.
-  const head = { x: 0, y: 0, z: 0, roll: 0, pitch: 0, lens: 1 };
   const floor = { value: 0, speed: 0 };
   let stepX, stepZ, stride = 0, brisk = 0, side = 0;
-  function walk(x, z, ground, yaw, dt) {
-    const dx = x - stepX, dz = z - stepZ;
+  function walk(camera, yaw, seconds) {
+    const { position: p, rotation } = camera;
+    const dt = Math.min(0.1, seconds);
+    const dx = p.x - stepX, dz = p.z - stepZ;
     const gone = Math.hypot(dx, dz);
-    stepX = x;
-    stepZ = z;
-    if (!(gone < 1.5) || Math.abs(ground - floor.value) > 1.2) {
-      floor.value = ground;
+    stepX = p.x;
+    stepZ = p.z;
+    if (!(gone < 1.5) || Math.abs(p.y - floor.value) > 1.2) {
+      floor.value = p.y;
       floor.speed = brisk = side = 0;
-    } else spring(floor, ground, 16, dt);
-    head.x = head.z = head.roll = head.pitch = 0;
-    head.y = floor.value;
-    head.lens = 1;
-    if (still || !dt || !(gone < 1.5)) return head;
+    } else p.y = spring(floor, p.y, 16, dt);
+    if (still || !dt || !(gone < 1.5)) return;
     const blend = 1 - Math.exp(-dt / 0.16);
     brisk += (gone / dt - brisk) * blend;
     side += ((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / dt - side) * blend;
     const run = clamp((brisk - 1.7) / 3.3, 0, 1);
     stride += (gone / (0.74 + 0.86 * run)) * Math.PI;
     const weight = Math.min(1, brisk / 1.5);
-    const sway = Math.sin(stride) * weight * (0.011 + 0.006 * run);
-    head.x = sway * Math.cos(yaw);
-    head.z = -sway * Math.sin(yaw);
-    head.y += (Math.cos(2 * stride) - 1) * 0.5 * weight * (0.022 + 0.026 * run);
-    head.roll = -Math.sin(stride) * weight * 0.0016 - clamp(side, -5, 5) * 0.0022;
-    head.pitch = Math.sin(2 * stride) * weight * 0.0011;
-    head.lens = 1 + 0.06 * run;
-    return head;
+    const sway = Math.sin(stride) * weight;
+    p.x += sway * (0.011 + 0.006 * run) * Math.cos(yaw);
+    p.z -= sway * (0.011 + 0.006 * run) * Math.sin(yaw);
+    p.y += (Math.cos(2 * stride) - 1) * 0.5 * weight * (0.022 + 0.026 * run);
+    rotation.x += Math.sin(2 * stride) * weight * 0.0011;
+    rotation.z = -sway * 0.0016 - clamp(side, -5, 5) * 0.0022;
+    if (run < 0.01) return;
+    camera.fov *= 1 + 0.06 * run;
+    camera.updateProjectionMatrix();
   }
 
   // A chasing camera falls back as the vehicle pulls away and closes up as it
@@ -209,8 +221,45 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
     speed.fill(0);
     left.value = left.speed = down.value = down.speed = 0;
   }
+  // Where to come down for a walk: facing the longest open view near the
+  // present direction, which is along the street.
+  function landing({ x, z }, yaw) {
+    let best = -Infinity, angle = yaw;
+    for (let i = -9; i <= 9; i++) {
+      const a = yaw + (i * Math.PI) / 18, s = Math.sin(a), c = Math.cos(a);
+      let open = 4;
+      while (open < 90 && !(roof(x - s * open, z - c * open) > ground(x, z) + 2.5)) open += 3;
+      const worth = open - 2.2 * Math.abs(i);
+      if (worth > best) (best = worth), (angle = a);
+    }
+    // Look at the pavement a few steps ahead, from high over the street.
+    const view = { x: x - Math.sin(angle) * 6, z: z - Math.cos(angle) * 6, distance: 34, elevation: 1.05, yaw: angle };
+    return { x, z, yaw: angle, view };
+  }
+  // `then` may take over before the end, and carries the speed on.
+  function start(to, then, share = 1) {
+    if (still) return false;
+    handover = share;
+    stop();
+    view = session.view;
+    const from = { x: orbit.x, z: orbit.z, distance: orbit.distance, elevation: orbit.elevation, yaw: orbit.yaw };
+    flight = voyage(from, to);
+    flown = 0;
+    landed = then;
+    return true;
+  }
+  // From above, Walk first comes down to the pavement and carries on from there.
+  function descend(spot, arrive) {
+    const down = landing(spot, orbit.yaw);
+    return start(down.view, () => arrive(down), 0.68);
+  }
+  const ride = createRideMotion(roof);
   return {
-    stop, walk, trail,
+    ...ride,
+    get hopped() {
+      return ride.hopped;
+    },
+    stop, walk, trail, descend, voyage: start,
     get flying() {
       return flight !== null;
     },
@@ -219,21 +268,6 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
     },
     follow(target) {
       moored = target;
-    },
-    // Where to come down for a walk: facing the longest open view near the
-    // present direction, which is along the street.
-    landing({ x, z }, yaw) {
-      let best = -Infinity, angle = yaw;
-      for (let i = -9; i <= 9; i++) {
-        const a = yaw + (i * Math.PI) / 18, s = Math.sin(a), c = Math.cos(a);
-        let open = 4;
-        while (open < 90 && !(roof(x - s * open, z - c * open) > ground(x, z) + 2.5)) open += 3;
-        const worth = open - 2.2 * Math.abs(i);
-        if (worth > best) (best = worth), (angle = a);
-      }
-      // Look at the pavement a few steps ahead, from high over the street.
-      const view = { x: x - Math.sin(angle) * 6, z: z - Math.cos(angle) * 6, distance: 34, elevation: 1.05, yaw: angle };
-      return { x, z, yaw: angle, view };
     },
     push(right, back) {
       want[0] += right;
@@ -256,18 +290,6 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
       if (still) return input.turnView(a, b);
       left.value += shortWay(a);
       down.value += b;
-    },
-    // `then` may take over before the end, and carries the speed on.
-    voyage(to, then, share = 1) {
-      if (still) return false;
-      handover = share;
-      stop();
-      view = session.view;
-      const from = { x: orbit.x, z: orbit.z, distance: orbit.distance, elevation: orbit.elevation, yaw: orbit.yaw };
-      flight = voyage(from, to);
-      flown = 0;
-      landed = then;
-      return true;
     },
     step(ms) {
       const dt = clamp(ms, 0, 50) / 1000;

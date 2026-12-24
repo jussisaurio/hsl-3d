@@ -11,7 +11,10 @@ export function cameraMotion(options) {
   canvas.addEventListener("dblclick", (e) => {
     if (options.session.view === "pan") input.glide(0.45, e.clientX, e.clientY);
   });
-  return Object.defineProperties({ blend }, {
+  // Glide after a vehicle that hops. A seat has to stay inside it.
+  const carry = (changed, dt, fixed, riding) =>
+    blend.apply(changed || (riding && !fixed && motion.hopped), dt, fixed);
+  return Object.defineProperties({ carry }, {
     ...Object.getOwnPropertyDescriptors(motion),
     moving: { get: () => motion.moving || blend.active },
   });
