@@ -1,5 +1,6 @@
 import { cover, coverSide, tones } from "./domain/paving-layers.js";
 import { roadWidths } from "./domain/street-strips.js";
+import { soil as soils, soilSide, unpackSoil } from "./domain/soil.js";
 import { tileSize } from "./domain/grid.js";
 
 const n = coverSide, metre = n / tileSize;
@@ -54,10 +55,28 @@ function distances(plan, bits) {
   return (i) => d[i + n + 3 + 2 * ((i / n) | 0)];
 }
 
+// The photographs know where the map is silent. Their cells are wider than a
+// pixel, so the kind with the most weight around a pixel wins, which draws
+// rounded edges.
+function shownKind(cells) {
+  const scale = soilSide / n, votes = [0, 0, 0, 0];
+  return (i) => {
+    const x = Math.min(soilSide - 1.001, Math.max(0, ((i % n) + 0.5) * scale - 0.5)), y = Math.min(soilSide - 1.001, Math.max(0, (((i / n) | 0) + 0.5) * scale - 0.5));
+    const u = x | 0, v = y | 0, a = x - u, b = y - v, at = v * soilSide + u;
+    votes.fill(0);
+    votes[cells[at]] += (1 - a) * (1 - b); votes[cells[at + 1]] += a * (1 - b);
+    votes[cells[at + soilSide]] += (1 - a) * b; votes[cells[at + soilSide + 1]] += a * b;
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (votes[k] > votes[best]) best = k;
+    return best;
+  };
+}
+
 // The map is silent about courtyards and the ground between a pavement and
-// its houses. Pavements run up to the walls. A yard closed in by houses gets
-// one of the usual surfaces, larger ones with a lawn in the middle.
-function fillGaps(plan) {
+// its houses. Lawns and sand lie where the photographs show them. Elsewhere
+// pavements run up to the walls, and a yard closed in by houses gets one of the
+// usual surfaces, larger ones with a lawn in the middle if no photograph tells.
+function fillGaps(plan, shown) {
   const kinds = new Uint8Array(n * n), seen = new Uint8Array(n * n);
   const toWall = distances(plan, built), toStreet = distances(plan, street);
   const stack = new Int32Array(n * n), region = new Int32Array(n * n);
@@ -67,7 +86,10 @@ function fillGaps(plan) {
       // Under the soft outer edge of a pavement.
       if (!(plan[i] & mapped)) kinds[i] = cover.slabs;
     }
+    else if (shown(i) === soils.lawn) seen[i] = 1, kinds[i] = cover.grass;
     else if (toWall(i) + toStreet(i) < 14) seen[i] = 1, kinds[i] = cover.slabs;
+    // Pale paving in the sun looks like sand, so a pavement comes first.
+    else if (shown(i) === soils.sand) seen[i] = 1, kinds[i] = cover.gravel;
     else if (plan[i] & built) seen[i] = 1;
   for (let i = 0; i < seen.length; i++) {
     if (seen[i]) continue;
@@ -94,7 +116,7 @@ function fillGaps(plan) {
     if (open || metres2 > 5200 || walls < 1.2 * Math.sqrt(size)) continue;
     const pick = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
     const kind = pick < 0.34 ? cover.yard : pick < 0.62 ? cover.slabs : pick < 0.82 ? cover.gravel : cover.rows;
-    const lawn = metres2 > 420 && (pick * 7) % 1 < 0.62;
+    const lawn = metres2 > 420 && (pick * 7) % 1 < 0.62 && shown(i) === soils.unseen;
     for (let j = 0; j < size; j++) kinds[region[j]] = lawn && toWall(region[j]) > 4.6 ? cover.grass : kind;
   }
   // Carry the surface under the walls, which rarely stand on a pixel edge.
@@ -146,7 +168,8 @@ function settleStreets(classes, plan, lanes) {
 // widths of pavements and paths are typical ones, not surveyed. Returns the
 // classes for the ground shader, a picture of them for distant views and a
 // lookup for the kerbs: is this point of the tile raised above the street?
-export function paintCover(layers) {
+// `soil` holds what the photographs show on the ground (domain/soil.js).
+export function paintCover(layers, soil) {
   const c = sheet(), outline = sheet();
   outline.globalCompositeOperation = "lighter";
   function each(name, draw) {
@@ -222,10 +245,22 @@ export function paintCover(layers) {
     carriageway(true);
     for (const { path, p } of roads) if (p.subclass === "tram") stroke(path, cover.rows, 1.7);
   }
+  // Without a photograph the map still says where people live. Of the ground it
+  // leaves open there, the photographs of the other tiles show 80 % as green.
+  function homes() {
+    const g = sheet();
+    each("landuse", (path, p) => {
+      if (p.class !== "residential") return;
+      g.fillStyle = "#fff";
+      g.fill(path, "evenodd");
+    });
+    const { data } = g.getImageData(0, 0, n, n);
+    return (i) => (data[i * 4] > 127 ? soils.lawn : soils.unseen);
+  }
   // Once for the plan of all that is mapped, then over the filled gaps.
   paint();
   planning = false;
-  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer), kinds = fillGaps(plan);
+  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer), kinds = fillGaps(plan, soil ? shownKind(unpackSoil(soil)) : homes());
   const image = new ImageData(n, n), fills = new Uint32Array(image.data.buffer);
   for (let i = 0; i < fills.length; i++) {
     const k = kinds[i];
@@ -268,6 +303,11 @@ export function paintCover(layers) {
     const u = Math.floor(x * metre), v = Math.floor(z * metre);
     return u >= 0 && v >= 0 && u < n && v < n && settled[v * n + u] === cover.rows;
   };
+  // What the map says about a place, for bake-soil.js.
+  const known = (x, z) => {
+    const at = plan[Math.floor(z * metre) * n + Math.floor(x * metre)];
+    return at & built ? "house" : at & (mapped | street) ? "ground" : "";
+  };
   // Soften over a pixel so that slanted edges come out straight.
   const soft = new OffscreenCanvas(n, n).getContext("2d", { willReadFrequently: true });
   soft.filter = "blur(.8px)";
@@ -279,7 +319,7 @@ export function paintCover(layers) {
     packed[i] = ((v & 0xf8) << 8) | ((v & 0xf800) >> 5) | ((v & 0xf80000) >> 18) | 1;
   }
   develop(rgba);
-  return { cover: packed, picture, ground: { raised, paved } };
+  return { cover: packed, picture, ground: { raised, paved, known } };
 }
 
 // Replace each blend of classes by the same blend of their colours.

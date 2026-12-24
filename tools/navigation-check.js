@@ -57,7 +57,15 @@ try {
     if (mode === "walk") {
       const start = await position();
       assert(Math.abs(start.height - 1.7) < 1e-5);
+      // Walk starts with a free view. Pressing it again brings the dashboard.
+      await hud.waitFor({ state: "attached" });
+      assert(await hud.isHidden());
+      await page.focus("#mode-walk");
+      await page.keyboard.press("Enter");
       await hud.waitFor();
+      assert.equal(await page.getAttribute("#mode-walk", "aria-pressed"), "true");
+      // The wheel turns the view only over the picture.
+      await page.mouse.move(600, 400);
       await hud.screenshot({ path: "/tmp/commuter.png" });
       for (const [code, label] of [
         ["iddqd", "infinite"],

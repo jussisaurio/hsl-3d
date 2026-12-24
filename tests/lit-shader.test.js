@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asVariant, followVariants, holdVariants, litCompile, litKey, litSource, markBuilt, variantNow } from "../lit-shader.js";
+import { asVariant, followVariants, holdVariants, litCompile, litKey, litSource, markBuilt, markReady, variantNow } from "../lit-shader.js";
 import { ShaderMaterial } from "three";
 import { overcast } from "../weather-sky.mjs";
 import { coverFor, followSnow, loadSnow, setSnow, snowing, snowCover, snowMoving } from "../snow.js";
@@ -239,4 +239,37 @@ test("a vertex shader without a rig of its own is not dissolved at dusk", () => 
   assert.equal(dusk, litSource(source, "vertex", false));
   assert.doesNotMatch(dusk, /litMain|room=/);
   assert.match(litSource(source.replace("sunThrow()", "daylight?sunThrow():vec2(0.)"), "vertex", true), /litMain/);
+});
+
+test("a material that came late keeps its light until the other one is built", () => {
+  const make = () => new ShaderMaterial({ fragmentShader: "uniform bool daylight;void main(){gl_FragColor=vec4(daylight);}" });
+  const asked = [], known = make(), late = make();
+  setFixedLight(false);
+  followVariants();
+  holdVariants((dusk) => asked.push(dusk));
+  const plain = litKey.call(known);
+  assert.equal(litKey.call(late), plain);
+  followVariants();
+  markReady({ dusk: true, snow: false }, known);
+  markBuilt(true);
+  setSkyTime(parseHelsinki("2026-12-23T15:45"));
+  followVariants();
+  assert.notEqual(litKey.call(known), plain);
+  assert.equal(litKey.call(late), plain);
+  followVariants();
+  assert.deepEqual(asked, [true]);
+  const version = late.version;
+  markReady({ dusk: true, snow: false }, late);
+  followVariants();
+  assert.equal(litKey.call(late), litKey.call(known));
+  assert(late.version > version);
+  // What came during the dusk stays there until the day has it.
+  const guest = make(), dusk = litKey.call(guest);
+  setFixedLight(false);
+  followVariants();
+  assert.deepEqual([litKey.call(known), litKey.call(late), litKey.call(guest)], [plain, plain, dusk]);
+  markReady({ dusk: false, snow: false }, guest);
+  followVariants();
+  assert.equal(litKey.call(guest), plain);
+  holdVariants(undefined);
 });

@@ -51,6 +51,8 @@ import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { firstMinute } from "./presentation/first-minute.js";
+import { prepareMovingLayer } from "./presentation/moving-layer.js";
+import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -131,8 +133,8 @@ import {
   crossCity,
 } from "./world.js";
 import { createSkyClock } from "./application/sky-clock.js";
+import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
-import { timeText } from "./helsinki-time.js";
 import { recentRide } from "./domain/ride-candidates.js";
 import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, history, hasReports } from "./feed.js";
@@ -307,14 +309,18 @@ const launch = replayCrossing || rideId
   : null;
 const startTour = !launch && (tourLight === "day" || tourLight === "night");
 const linkedLight = rideId
-  ? query.get("light") ?? "day"
-  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
+  ? query.get("light")
+  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light ?? query.get("light");
 const linkedSky = query.has("sunset")
   ? parseHelsinki("2026-06-21T21:50")
-  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
+  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30"
+    // The rest of the year the Christmas lights need a December evening.
+    : linkedChristmas && !linkedPlace?.light && !isChristmas(Date.now()) ? "2026-12-20T17:00" : null), Date.now());
 if (linkedSky !== null) skyClock.set(linkedSky);
 else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
+// A recorded ride runs in the light of its own hour.
+else if (rideId) skyClock.set(ridePlan.departure * 1000);
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
 const linkedAurora = query.has("aurora"), linkedSnow = linkedAurora || query.has("snow");
@@ -763,6 +769,11 @@ function getOn(offer) {
 }
 // From above, Walk first comes down to the pavement.
 function descend(mode) {
+  // Already on foot: see walk-hud.js.
+  if (mode === "walk" && session.walking && !sprint) {
+    movement.hud?.toggleDashboard();
+    return wake();
+  }
   if (mode !== "walk" || regional || !motion?.descend(walkRoof, steer)) steer(mode);
 }
 function takeOver() {
@@ -1126,8 +1137,7 @@ function frame(now, elapsed, targetRate, rate) {
   followSnow(now, scene, camera, linkedAurora);
   followVariants();
   dial?.render();
-  const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +
-    (linkedSnow && winter === 1 ? " ❄ Simulated" : "");
+  const chip = skyNote(skyClock, transit.current.time * 1000, daylight.value, linkedSnow && winter === 1);
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
   updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
   gestures.step(elapsed);
@@ -1371,6 +1381,7 @@ function frame(now, elapsed, targetRate, rate) {
       cabin: mount?.sheltered ? v : null,
     });
     try {
+      drawUnseen();
       // @frame render
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, settleAge);
     } finally {
@@ -1472,6 +1483,7 @@ function startMap(restore) {
     quiet: mapQuiet,
     passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
   });
+  prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact });
   mapLoop.start(() => {
     // Automation compares pictures and positions, so it gets no camera with a
     // will of its own unless it asks.

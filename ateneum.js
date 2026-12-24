@@ -9,7 +9,7 @@ const foot = 1.1, eave = 21.4;
 const sash = [1, 3, bar, 0.1];
 
 export function ateneumModel(kit) {
-  const { at, detail, box, lathe, sweep, column, pilaster, entablature, pediment } = kit, { walls, cap, face } = massing(kit);
+  const { at, detail, box, lathe, sweep, column, pilaster, entablature, pediment } = kit, { walls, cap, face, pitched } = massing(kit);
   const ground = [[4, 3, 1.05, 2.1]], first = [[10, 4, 0, 1.5]], top = [[16, 3.4, 0.75, 1.5]];
   const windows = (l) => l < 5 ? [] :
     bays(l, 3.5, [...ground, ...first, ...top], { from: 1, to: l - 1, depth: 0.45, pane: glass, bars: sash });
@@ -38,22 +38,14 @@ export function ateneumModel(kit) {
     // The middle of the front stands forward and is drawn on its own.
     return north ? windows(l).filter(({ u }) => { const x = 31 - u; return x < -19 || x > 4; }) : windows(l);
   });
-  const roof = (x0, z0, x1, z1, ridge, turn) => {
-    const [l, d] = turn ? [z1 - z0, x1 - x0] : [x1 - x0, z1 - z0], n = Math.ceil(l / 9);
-    at((x0 + x1) / 2, 0, (z0 + z1) / 2, turn ? Math.PI / 2 : 0, () => {
-      for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
-        const [a, b] = s > 0 ? [i / n, (i + 1) / n] : [1 - i / n, 1 - (i + 1) / n], X = (t) => (t - 0.5) * l;
-        face([[X(a), eave, s * d / 2], [X(b), eave, s * d / 2], [X(b), ridge, 0], [X(a), ridge, 0]], slate);
-      }
-    });
-  };
-  roof(-45.8, -24.5, 31, -10.5, 26.4, false);
+  // The ends are closed as in the survey: hips on the square's west corner and
+  // behind the south wing, gables elsewhere.
+  const roof = (x0, z0, x1, z1, ridge, turn, hip = 0) => pitched(x0, z0, x1, z1, eave, ridge, slate, { hip, gable: plaster, turn, over: 0 });
+  roof(-45.8, -24.5, 31, -10.5, 26.4, false, [7, 0]);
   roof(-45.8, -17, -35, 25, 24.3, true);
-  roof(17, -17, 30.8, 25, 27.6, true);
+  roof(17, 9, 30.8, 25, 27.6, true);
   roof(-18, -23.4, 2.6, 9, 30.4, true);
-  face([[2.6, eave, -23.4], [-18, eave, -23.4], [-7.7, 30.4, -23.4]], plaster);
-  face([[-18, eave, 9], [2.6, eave, 9], [-7.7, 30.4, 9]], slate);
-  roof(-45, 13, 31, 25, 25.6, false);
+  roof(-45, 13, 30.8, 25, 25.6, false, 6);
   // Glazed courts behind the wings, sunk below the slates.
   cap(plan, eave - 0.1, gravel);
   for (const [x0, x1] of [[-32, -20], [4.6, 15]]) {
@@ -69,7 +61,7 @@ export function ateneumModel(kit) {
   // Dormers and chimneys on the street slopes.
   detail(() => {
     for (let i = 0; i < 7; i++) for (const x of [-43 + i * 3.8, 7 + i * 3.5]) box(x, 23.4, -21.6, 1.3, 1.5, 2, slate);
-    for (const [x, z] of [[-30, -16], [10, -16], [25.4, 2], [-41, 4], [21, 17]]) box(x, 26, z, 1.3, 4.6, 1.8, stone);
+    for (const [x, z] of [[-30, -16], [10, -16], [25.4, 13], [-41, 4], [21, 17]]) box(x, 26, z, 1.3, 4.6, 1.8, stone);
   });
 
   // North front: two end pavilions and the great centre, turned to face +z.

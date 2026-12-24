@@ -2,7 +2,7 @@ import { dayRig } from "./lighting.js";
 import { cityPrograms, solveAhead } from "./city-light.js";
 import { spareTerrainShader } from "./aerial-atlas.js";
 import { sunPrograms } from "./sunlight.js";
-import { drawOne, layoutOf } from "./presentation/first-minute.js";
+import { drawOne, layoutOf } from "./presentation/pipelines.js";
 
 // Night pays nothing for the sun, so the first day needs programs, pipelines
 // and two maps of the city. All of it is made ahead, a piece at a time, while

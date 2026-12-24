@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createCanvas, Path2D, ImageData } from "@napi-rs/canvas";
 import { cover, coverSide, tones } from "../domain/paving-layers.js";
 import { tileSize } from "../domain/grid.js";
+import { packSoil, soil, soilSide, unpackSoil } from "../domain/soil.js";
+import { readTopic } from "../tile-props.js";
 
 globalThis.OffscreenCanvas = function (w, h) { return createCanvas(w, h); };
 globalThis.Path2D = Path2D;
@@ -80,4 +82,34 @@ test("the distant picture shows the colour of each class", () => {
   for (const [x, y] of [[304, 330], [650, 250], [630, 540], [850, 850]])
     for (let i = 0; i < 3; i++)
       assert(Math.abs(picture.data[4 * index(x, y) + i] / 255 - tones[at(x, y)][i]) < 0.01);
+});
+
+test("soil keeps its cells through the packing", () => {
+  const cells = Uint8Array.from({ length: soilSide ** 2 }, (_, i) => (i % 97 < 60 ? soil.lawn : i % 5 ? soil.hard : soil.sand));
+  assert.deepEqual(unpackSoil(packSoil(cells)), cells);
+  assert.throws(() => unpackSoil("AAA"), /Mismatched soil/);
+  const baked = readTopic("soil");
+  assert.equal(Object.keys(baked).length, 56);
+  for (const text of Object.values(baked)) unpackSoil(text);
+});
+
+test("photographed ground fills what the map leaves open and nothing else", () => {
+  const read = (cover) => (x, y) => { const v = cover[index(x, y)]; return ((v >> 15) & 1) | ((v >> 9) & 2) | ((v >> 3) & 4); };
+  const all = (kind) => read(paintCover(layers, packSoil(new Uint8Array(soilSide ** 2).fill(kind))).cover);
+  const lawn = all(soil.lawn), sand = all(soil.sand), hard = all(soil.hard);
+  assert.equal(lawn(900, 950), cover.grass);
+  assert.equal(sand(900, 950), cover.gravel);
+  assert.equal(hard(900, 950), cover.yard);
+  assert.equal(lawn(350, 330), cover.grass, "a yard is what the photograph shows");
+  assert.notEqual(hard(350, 330), cover.grass, "no lawn is guessed where none is seen");
+  for (const [x, y] of [[304, 330], [311, 330], [630, 540], [1000, 600], [650, 230]]) for (const kind of [lawn, sand, hard]) assert.equal(kind(x, y), at(x, y));
+  for (let x = 317; x < 319; x++) assert.equal(sand(x, 330), cover.slabs, "a pavement still reaches the houses");
+});
+
+test("without a photograph only residential land turns green", () => {
+  const homes = { ...layers, landuse: layer([3, { class: "residential" }, box(840, 900, 100, 100)], [3, { class: "industrial" }, box(1040, 900, 100, 100)]) };
+  const { cover: map } = paintCover(homes), kind = (x, y) => { const v = map[index(x, y)]; return ((v >> 15) & 1) | ((v >> 9) & 2) | ((v >> 3) & 4); };
+  assert.equal(kind(890, 950), cover.grass);
+  assert.equal(kind(1090, 950), cover.yard);
+  assert.equal(kind(700, 950), cover.yard);
 });

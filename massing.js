@@ -73,18 +73,20 @@ export function massing(kit) {
     add(g, 0, 0, 0, mat);
   }
   // Hipped or gabled roof on a rectangle, ridge along the longer side. `hip`
-  // moves the ridge ends inwards.
+  // moves the ridge ends inwards, both alike or each its own way.
   function pitched(x0, z0, x1, z1, eave, ridge, mat, { hip = 0, gable = mat, turn = x1 - x0 < z1 - z0, over = 0.4 } = {}) {
     const [l, d] = turn ? [z1 - z0, x1 - x0] : [x1 - x0, z1 - z0], fall = (ridge - eave) / (d / 2) * over;
     at((x0 + x1) / 2, 0, (z0 + z1) / 2, turn ? Math.PI / 2 : 0, () => {
-      const u = l / 2 + (hip ? over : 0), w = d / 2 + over, r = l / 2 - hip, y = eave - fall;
-      const n = Math.max(1, Math.ceil(l / 9)), at = (t, s) => -s + 2 * s * t;
+      const hips = Array.isArray(hip) ? hip : [hip, hip], w = d / 2 + over, y = eave - fall;
+      const u = hips.map((h) => l / 2 + (h ? over : 0)), r = hips.map((h) => l / 2 - h);
+      const n = Math.max(1, Math.ceil(l / 9)), at = (t, [a, b]) => -a + (a + b) * t;
       for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
         const [a, b] = [i / n, (i + 1) / n].map((t) => s > 0 ? t : 1 - t);
         face([[at(a, u), y, s * w], [at(b, u), y, s * w], [at(b, r), ridge, 0], [at(a, r), ridge, 0]], mat);
       }
       for (const s of [-1, 1]) {
-        if (hip) face([[s * u, y, s * w], [s * u, y, -s * w], [s * r, ridge, 0]], mat);
+        const e = s > 0 ? 1 : 0;
+        if (hips[e]) face([[s * u[e], y, s * w], [s * u[e], y, -s * w], [s * r[e], ridge, 0]], mat);
         else face([[s * l / 2, eave, s * d / 2], [s * l / 2, eave, -s * d / 2], [s * l / 2, ridge, 0]], gable);
       }
     });

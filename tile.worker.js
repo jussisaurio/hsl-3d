@@ -358,7 +358,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.normals.buffer,
         ]
       : [];
-    const { cover, picture, ground: plan } = paintCover(layers);
+    const { cover, picture, ground: plan } = paintCover(layers, props?.soil);
     const {
       road: raw,
       occupied,

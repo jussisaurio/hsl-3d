@@ -1,6 +1,7 @@
 import { createElement } from "lucide";
 import { central, inBoardRange } from "../domain/rail-network.js";
 import { timeText } from "../helsinki-time.js";
+import { recordedText } from "./sky-note.js";
 import { transitModes } from "./transit-modes.js";
 
 // Scope updates to the controls we mounted. Other panels may own their
@@ -71,9 +72,9 @@ export function installTransitControls({
       status.classList.toggle("waiting", waiting);
       status.classList.toggle("marine", marine);
     }
-    if (second !== lastSecond || lastSource === undefined) {
+    if (second !== lastSecond || source !== lastSource) {
       lastSecond = second;
-      clock.textContent = ready ? timeText(second * 1000) : "";
+      clock.textContent = !ready ? "" : (feed.online ? timeText : recordedText)(second * 1000);
     }
     if (lastSource === source && now < nextCount) return;
     lastSource = source;
