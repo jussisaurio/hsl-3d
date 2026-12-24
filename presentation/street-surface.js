@@ -16,6 +16,7 @@ import { coachGLSL } from "../road-light.js";
 import { groundToneGLSL } from "./ground-tone.js";
 import { cover, tones } from "../domain/paving-layers.js";
 import { tileVertex, unpackSphere } from "./tile-vertex.js";
+import { mountCityLines } from "./city-lines.js";
 
 const streetVertex = tileVertex({
   declarations: "attribute vec3 lane; flat varying float kind, halfWidth;",
@@ -450,4 +451,5 @@ export function mountStreetSurface(entry, data, common) {
   entry.group.add(mesh);
   clipSurvey(mesh, boxes, undefined, true);
   entry.street = mesh;
+  mountCityLines(entry, geometry, data.roadLines);
 }

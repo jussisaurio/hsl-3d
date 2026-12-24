@@ -724,15 +724,23 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  c=snowLedge(c,1.-smoothstep(.16-foot,.16+foot,top),w.sun.z*exposure,world);
  #endif
  if(blank)return c;
- float panes=1.-smoothstep(.45,1.25,foot),open=0.;
+ // Bays and storeys show for as long as a few pixels cover one, each on its
+ // own: along a street the storeys outlast the bays. Then comes the mean of
+ // both. At night single bright windows would flicker, so they go sooner.
+ vec2 share=daylight?1.-smoothstep(.34,.60,px/vec2(max(w.bay,1.),w.floorH)):vec2(1.-smoothstep(.45,1.25,foot));
+ float panes=share.x*share.y,open=0.;
  Hole o;o.shop=-w.room;o.open=false;o.kind=0;
- if(panes>0.){
+ bool glazed=p.y>0.&&p.y<w.street+w.floors*w.floorH&&w.pane.x>0.;
+ if(max(share.x,share.y)>0.){
    o=holeAt(w,p);
-   open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
- }else o.id=vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.);
- if(panes<1.){
-   float share=street?.5:p.y<w.street+w.floors*w.floorH&&p.y>0.?min(.8,4.*w.pane.x*w.pane.y/(w.bay*w.floorH)):0.;
-   open=mix(share,open,panes);
+   if(glazed){
+     vec2 cover=mix(street?vec2(.71):min(vec2(.9),2.*w.pane/vec2(w.bay,w.floorH)),
+       vec2(boxed(o.d.x,o.h.x,px.x),boxed(o.d.y,o.h.y,px.y)),share);
+     open=cover.x*cover.y;
+   }
+ }else{
+   o.id=vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.);
+   if(glazed)open=street?.5:min(.8,4.*w.pane.x*w.pane.y/(w.bay*w.floorH));
  }
  // Surrounds keep a pale edge round the panes.
  if(panes>0.&&${part("surround")}>0&&!street&&w.pane.x>0.){
