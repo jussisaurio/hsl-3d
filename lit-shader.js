@@ -2,6 +2,7 @@ import { ShaderMaterial } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
+import { cloudGround, cloudSunGLSL } from "./cloud-sky.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
 // that branch on a plain uniform. In twilight a second program runs the
@@ -14,7 +15,7 @@ export const cut = (part) => globalThis.location?.search.includes("no-" + part);
 // by that share, so filters and level of detail follow the shown pixel and
 // a facade does not change when the view settles.
 export const detailScale = { value: 1 };
-const shared = { daylight, ...sky, ...celestial, ...lightField, snowCover, detailScale };
+const shared = { daylight, ...sky, ...celestial, ...lightField, ...cloudGround, snowCover, detailScale };
 const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
@@ -95,7 +96,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
   const body = source
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
-  const rig = declarations + facing[stage] + extra;
+  const rig = declarations + cloudSunGLSL + facing[stage] + extra;
   // A vertex program that never asks which rig is on has nothing to dissolve.
   if (!dusk || (stage === "vertex" && !/\b(?:daylight|sunVector)\b/.test(source)))
     return "uniform bool daylight;" + rig + body;

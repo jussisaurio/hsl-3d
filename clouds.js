@@ -1,0 +1,287 @@
+import * as T from "three";
+import { cloudGround, cloudSky, deck, earth, seam, skyShare } from "./cloud-sky.js";
+import { cloudNoise, noiseSize } from "./cloud-noise.js";
+import { compactDevice } from "./device.js";
+import { workerJob } from "./infrastructure/worker-job.js";
+import { celestial, sky } from "./lighting.js";
+import { linkPasses } from "./presentation/program-ready.js";
+
+// Clouds with volume, marched through a block of noise into two maps: the sky
+// as it looks from the ground, and the sun that reaches the ground. One tile of
+// a map each frame, so that no frame notices. A finished map fades in over the
+// last one, and the next is begun when it has.
+//
+// Kilometres and kilometres of height above the sea in here.
+const matter = `
+uniform highp sampler3D noise;
+uniform vec4 deck;    // underside, top, share of the sky (above 1 without a gap), 0 heaps to 1 sheet
+uniform vec4 matter;  // thickness of the fog in it, how it is grouped, age, veil of ice above
+uniform vec2 eye,drift;
+const float ground=${earth}.;
+float height(vec3 p){return p.y+dot(p.xz-eye,p.xz-eye)*${(0.5 / earth).toFixed(9)};}
+// The far view of a cloud, without its cauliflower. x: matter, y: height in the deck
+vec2 body(vec3 p){
+ float h=(height(p)-deck.x)/(deck.y-deck.x);
+ if(h<=0.||h>=1.)return vec2(0.,h);
+ vec2 at=p.xz-drift;
+ float group=textureLod(noise,vec3(at/23.,.31+.02*matter.z),0.).r;
+ float share=clamp(min(deck.z,1.)+(group-.5)*matter.y,0.,1.1);
+ // Two sizes that never meet again keep the pattern from showing.
+ vec2 turned=vec2(dot(at,vec2(.83,.56)),dot(at,vec2(-.56,.83)));
+ float form=textureLod(noise,vec3(at.x/6.1,h*.16*(1.+deck.w)+matter.z*.11,at.y/6.1),0.).r;
+ form=.70*form+.30*textureLod(noise,vec3(turned.x/3.37,h*.21+.5+matter.z*.13,turned.y/3.37),0.).r;
+ // A heap stands on a flat base and narrows upwards. A sheet is even.
+ float need=1.-share+mix(.34*h*h+.10*h,.25*abs(h-.35),deck.w);
+ float d=(form-need)*mix(2.3,2.,deck.w);
+ return vec2(clamp(d,0.,1.)*smoothstep(0.,mix(.07,.30,deck.w),h-(1.-form)*.45*deck.w),h);
+}
+float cloud(vec3 p,float lod){
+ vec2 b=body(p);
+ if(b.x<=0.)return 0.;
+ vec3 at=vec3(p.x-drift.x,p.y,p.z-drift.y);
+ float fine=.62*textureLod(noise,at/1.93+vec3(0.,.17*matter.z,0.),lod).g;
+ fine+=.38*textureLod(noise,at.zxy/.61+vec3(0.,.5*matter.z,0.),lod).g;
+ // Wisps hang below, heaps swell above.
+ fine=mix(1.-fine,fine,smoothstep(.0,.22,b.y));
+ float d=b.x-(1.-b.x)*(1.-fine)*mix(.42,.30,deck.w);
+ d=max(d,(deck.z-1.)*smoothstep(.30,.6,b.y)*smoothstep(1.,.6,b.y));
+ return smoothstep(0.,mix(.32,.9,deck.w),d)*matter.x;
+}
+`;
+const vertexShader = "varying vec2 st;void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}";
+const viewGLSL = (steps) => `
+precision highp float;
+varying vec2 st;
+uniform vec4 tile;
+uniform vec3 lamp;
+uniform vec2 inverseSize;
+${matter}
+float reach(float y,float up){return ground*(sqrt(y*y+2.*up/ground)-y);}
+// How deep the light has to come: optical depth from here towards the lamp.
+float depthTo(vec3 p,float jitter){
+ float sum=0.,step=.045,t=step*(.35+.5*jitter);
+ for(int i=0;i<6;i++){
+  sum+=cloud(p+lamp*t,min(3.,float(i)*.5))*step;
+  t+=step*(.5+.85);
+  step*=1.7;
+ }
+ return sum;
+}
+void main(){
+ vec2 at=(tile.xy+st*tile.zw);
+ float around=(at.x-.5)*${(6.2831853 / (1 - 2 * seam)).toFixed(6)},up=at.y*at.y*1.5707963;
+ vec3 ray=vec3(cos(around)*cos(up),sin(up),sin(around)*cos(up));
+ float from=reach(ray.y,deck.x),to=min(reach(ray.y,deck.y),from+34.);
+ vec3 start=vec3(eye.x,0.,eye.y);
+ float noisy=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+ float left=1.;
+ vec3 light=vec3(0.);
+ float lod=clamp(log2(from*.05+.2),0.,3.);
+ // Long strides through clear air, short ones from where a cloud begins.
+ float stride=(to-from)/${steps}.,fine=max(.028,max(stride*.22,from*.012)),t=from+noisy*stride;
+ bool in_=false;
+ int clear=0;
+ for(int i=0;i<${2 * steps};i++){
+  if(t>to)break;
+  vec3 p=start+ray*t;
+  if(!in_){
+   if(body(p).x>0.){in_=true;clear=0;t=max(from,t-stride)+noisy*fine;continue;}
+   t+=stride;
+   continue;
+  }
+  float d=cloud(p,lod);
+  if(d<=0.){if(++clear>6)in_=false;t+=fine;continue;}
+  clear=0;
+  float h=(height(p)-deck.x)/(deck.y-deck.x);
+  float deep=depthTo(p,noisy);
+  // Light that has been scattered many times gets further, and weaker.
+  float sun=.60*exp(-deep)+.26*exp(-.25*deep)+.14*exp(-.05*deep);
+  // Folds are darker than bulges: less light has gathered in thin matter.
+  sun*=mix(.62,1.,smoothstep(.0,.55,d/matter.x+.5*exp(-deep)));
+  // Skylight comes from above, through what lies there.
+  float over=cloud(p+vec3(0.,.10,0.),1.)*.16+cloud(p+vec3(0.,.32,0.),2.)*.30;
+  float open=(.47+.44*exp(-.34*over)+.09*h)*(1.-.18*d/matter.x);
+  float below=exp(-mix(2.4,3.2,deck.w)*h);
+  float pass=exp(-d*fine);
+  light+=left*(1.-pass)*vec3(sun,open,below);
+  left*=pass;
+  t+=fine;
+  // Deep inside nothing changes much.
+  fine*=1.03;
+  if(left<.012){left=0.;break;}
+ }
+ // Ice, eight kilometres up: combed by the wind, thin enough to see through.
+ if(matter.w>0.&&left>0.){
+  vec2 q=(start+ray*reach(ray.y,8.)).xz-eye-(drift-eye)*8./deck.x;
+  vec2 comb=vec2(dot(q,vec2(.86,.51)),dot(q,vec2(-.51,.86)));
+  float bend=textureLod(noise,vec3(comb/71.,.77),0.).r;
+  comb.y+=3.5*bend;
+  float bank=textureLod(noise,vec3(comb/vec2(118.,74.),.42+.01*matter.z),0.).r;
+  float hair=textureLod(noise,vec3(comb/vec2(46.,9.),.12),0.).r*.55+textureLod(noise,vec3(comb/vec2(21.,3.1),.61),0.).g*.45;
+  float a=matter.w*smoothstep(.46,.95,bank)*smoothstep(.30,.95,hair*(.55+.6*bank))*.62;
+  light+=left*a*vec3(.92,1.,.35);
+  left*=1.-a;
+ }
+ gl_FragColor=vec4(light,1.-left);
+}`;
+const shadeGLSL = `
+precision highp float;
+varying vec2 st;
+uniform vec4 tile;
+uniform vec3 lamp;
+uniform float side;
+uniform sampler2D last;
+uniform vec2 shift;
+${matter}
+void main(){
+ vec2 at=eye+(tile.xy+st*tile.zw-.5)*side;
+ vec3 slope=vec3(lamp.x/lamp.y,1.,lamp.z/lamp.y);
+ float sum=0.,gap=(deck.y-deck.x)/14.;
+ for(int i=0;i<14;i++)sum+=cloud(vec3(at.x,0.,at.y)+slope*(deck.x+(float(i)+.5)*gap),1.5);
+ // Soft at the edge, as the light of a whole sun is.
+ float sun=exp(-sum*gap*length(slope)*.55);
+ // Red keeps what is on show, seen from where this map stands.
+ at=clamp(tile.xy+st*tile.zw+shift,.003,.997);
+ gl_FragColor=vec4(textureLod(last,vec2(mix(${skyShare.toFixed(8)},1.,at.x),at.y),0.).g,sun,0.,1.);
+}`;
+
+const triangle = new T.BufferGeometry();
+triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+const camera = new T.Camera();
+function pass(fragmentShader, uniforms) {
+  const mesh = new T.Mesh(triangle, new T.ShaderMaterial({
+    vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+// Seconds for the next sky to fade in.
+const turning = 1.6;
+export async function createClouds(renderer) {
+  const compact = compactDevice();
+  const wide = compact ? 1536 : 3072, tall = compact ? 288 : 576;
+  const columns = compact ? 8 : 16, rows = 9, side = 24;
+  let data;
+  try {
+    data = await workerJob(() => new Worker(new URL("./clouds.worker.js", import.meta.url), { type: "module" }));
+  } catch {
+    data = cloudNoise();
+  }
+  const noise = new T.Data3DTexture(data, noiseSize, noiseSize, noiseSize);
+  noise.format = T.RGFormat;
+  noise.wrapS = noise.wrapT = noise.wrapR = T.RepeatWrapping;
+  noise.minFilter = T.LinearMipmapLinearFilter;
+  noise.magFilter = T.LinearFilter;
+  noise.generateMipmaps = true;
+  noise.unpackAlignment = 1;
+  noise.needsUpdate = true;
+  const sheet = () => new T.WebGLRenderTarget(wide, tall, {
+    depthBuffer: false, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true,
+  });
+  const u = {
+    noise: { value: noise }, deck: { value: new T.Vector4() }, matter: { value: new T.Vector4() },
+    eye: { value: new T.Vector2() }, drift: { value: new T.Vector2() }, lamp: { value: new T.Vector3() },
+    tile: { value: new T.Vector4() }, side: { value: side }, last: { value: null }, shift: { value: new T.Vector2() },
+  };
+  const view = pass(viewGLSL(compact ? 36 : 64), u), shade = pass(shadeGLSL, u);
+  const maps = [sheet(), sheet()];
+  await linkPasses(renderer, [view, shade], camera, maps[0]);
+
+  // How far the wind has carried everything, in kilometres.
+  const wind = new T.Vector2(), here = new T.Vector2();
+  // When and where each map saw the sky. The first is on show.
+  let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, now = 0;
+  const count = columns * rows, shades = 4;
+  renderer.domElement.addEventListener("webglcontextrestored", () => { restart(); });
+  function restart() {
+    marks = [];
+    step = 0;
+    turn = 1;
+    shown = 0;
+    hurry = true;
+  }
+  function begin() {
+    const { share, sheet: even, low, high, thick, groups, ice } = deck.asked;
+    u.deck.value.set(low, high, share, even);
+    u.matter.value.set(thick, groups, now / 330, ice);
+    u.eye.value.copy(here);
+    u.drift.value.copy(wind);
+    const { sunRay } = sky, { moonRay } = celestial, [x, y, z] = sunRay.value[1] > -.07 ? sunRay.value : moonRay.value;
+    u.lamp.value.set(x, y, z);
+    marks[1] = { eye: here.clone(), wind: wind.clone(), low: low + .15 };
+    const before = marks[0] ?? marks[1];
+    u.last.value = maps[0].texture;
+    u.shift.value.copy(before.wind).sub(wind).add(here).sub(before.eye).divideScalar(side);
+  }
+  // A tile of the strip that starts at `left` and is `share` of the map wide.
+  function draw(mesh, left, share, x, y, w, h) {
+    const to = maps[1];
+    // Mipmaps once, with the last tile.
+    to.texture.generateMipmaps = step === count + shades - 1;
+    to.viewport.set((left + x * share) * wide, y * tall, w * share * wide, h * tall);
+    to.scissor.copy(to.viewport);
+    to.scissorTest = true;
+    u.tile.value.set(x, y, w, h);
+    const before = renderer.getRenderTarget(), clear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(to);
+    renderer.render(mesh, camera);
+    renderer.setRenderTarget(before);
+    renderer.autoClear = clear;
+  }
+  function work() {
+    if (!step) begin();
+    if (step < count) {
+      draw(view, 0, skyShare, (step % columns) / columns, Math.floor(step / columns) / rows, 1 / columns, 1 / rows);
+    } else {
+      const row = step - count, lamp = u.lamp.value, y = lamp.y;
+      // Shadows of a sun on the horizon would leave the map.
+      lamp.y = Math.max(y, .1);
+      draw(shade, skyShare, 1 - skyShare, 0, row / shades, 1, 1 / shades);
+      lamp.y = y;
+    }
+    if (++step < count + shades) return;
+    step = 0;
+    turn = 0;
+    cloudSky.cloudNow.value = maps[0].texture;
+    cloudSky.cloudNext.value = maps[1].texture;
+    if (!marks[0]) { turn = 1; settle(); }
+  }
+  function settle() {
+    // The next one is all that shows now. Its place is free for another.
+    maps.reverse();
+    marks = [marks[1]];
+    cloudSky.cloudNow.value = cloudSky.cloudNext.value = maps[0].texture;
+  }
+  return function update(at, position) {
+    const gone = last === undefined ? 0 : (at - last) / 1000;
+    last = at;
+    now = at / 1000;
+    // After a jump of the clock, a tab that slept for example, start afresh.
+    if (gone < 0 || gone > 3) restart();
+    const dt = Math.min(Math.max(gone, 0), .5);
+    wind.x += deck.asked.windX * dt * .001;
+    wind.y += deck.asked.windZ * dt * .001;
+    here.set(position.x, position.z).multiplyScalar(.001);
+    if (turn < 1) {
+      turn = Math.min(1, turn + dt / turning);
+      if (turn === 1) settle();
+    } else for (let i = hurry ? 3 : 1; i > 0 && turn === 1; i--) work();
+    if (marks[0]) { hurry = false; shown = Math.min(1, shown + dt / 1.2); }
+    const [a, b = a] = turn < 1 ? marks : [marks[0]];
+    const height = b?.low;
+    if (!a) { cloudSky.cloudBlend.value.y = cloudGround.cloudFrame.value.w = 0; return; }
+    const from = (m) => [(here.x - m.eye.x - wind.x + m.wind.x) / height, (here.y - m.eye.y - wind.y + m.wind.y) / height];
+    cloudSky.cloudDrift.value.set(...from(a), ...from(b));
+    const blend = cloudSky.cloudBlend.value;
+    blend.set(turn * turn * (3 - 2 * turn), shown, (2 * height) / earth, blend.w);
+    // From metres to the map, whose middle has moved with the wind.
+    const g = marks.at(turn < 1 ? 1 : 0), scale = 1 / side;
+    const [, up] = sky.sunRay.value;
+    cloudGround.cloudFrame.value.set(
+      .5 - (g.eye.x + wind.x - g.wind.x) * scale, .5 - (g.eye.y + wind.y - g.wind.y) * scale, scale * .001,
+      shown * T.MathUtils.smoothstep(up, 0, .1));
+    cloudGround.cloudTurn.value = blend.x;
+  };
+}

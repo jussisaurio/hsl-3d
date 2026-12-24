@@ -43,6 +43,8 @@ export function sample(mode, cache, pos, now, online) {
     lon,
     online,
     cover,
+    // Share of the sky under cloud as observed, null when nobody has looked.
+    cloud: Number.isFinite(cloud) ? overcast : null,
     mist,
     windX: -Math.sin(angle) * wind,
     windZ: Math.cos(angle) * wind,

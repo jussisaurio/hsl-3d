@@ -1,8 +1,6 @@
+import { cloudSky } from "./cloud-sky.js";
 export const waveTime = { value: 0 };
-export const skyUniforms = {
-  cloudDome: { value: null },
-  domeReady: { value: false },
-};
+export const skyUniforms = { ...cloudSky };
 
 // The moon is about half a degree wide. Draw it 1.7 times larger, as it
 // reads to the eye in a wide lens, and light the sphere from the real sun.

@@ -172,15 +172,15 @@ export function createWeather(
     if (
       regional ||
       (mode === "live" && !online) ||
-      (!snapshot.cover && !snapshot.mist && !wet && !sky)
+      (!snapshot.cover && !snapshot.mist && snapshot.cloud === null && !wet && !sky)
     )
       return;
     if (p.y > 1600) return;
     const altitude = p.y - heightAt(p.x, p.z);
     const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
-    if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
-    if (sky) sky.update(now, snapshot, altitude);
+    if (snapshot.cover || snapshot.mist || snapshot.cloud !== null) sky ??= skyLayer();
+    sky?.update(now, snapshot, altitude);
     if (!indoor && altitude < 180) {
       const current = film(now, strength, p);
       if (snapshot.demo || snapshot.grid) roadUniforms.roadFilm.value = current;
@@ -215,7 +215,6 @@ export function createWeather(
   }
   function hide() {
     roadUniforms.roadFilm.value = 0;
-    sky?.hide();
     if (rain) rain.mesh.visible = false;
     if (spray) spray.mesh.visible = false;
     if (canopies) canopies.mesh.visible = false;

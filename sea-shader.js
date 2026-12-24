@@ -146,7 +146,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    }
  }
  vec3 sky=seaSky(s.ray);
- if(domeReady&&(daylight||s.fresnel>.05))sky=mix(sky,photographedSky(s.ray,3.8),daylight?1.:smoothstep(.05,.14,s.fresnel));
+ if(daylight||s.fresnel>.05)sky=mix(sky,photographedSky(s.ray,2.8),daylight?1.:smoothstep(.05,.14,s.fresnel));
  vec3 sea=seaSurface(s,eye,depth,bed,sky);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){

@@ -29,6 +29,10 @@ export const warmup = {
       finished = performance.now();
     }
   },
+  // The first view can be drawn without waiting.
+  get ready() {
+    return state.ready;
+  },
   get following() {
     return pending > 0 || performance.now() - finished < 250;
   },
