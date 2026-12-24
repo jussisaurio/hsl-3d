@@ -1,6 +1,7 @@
 import { compactDevice } from "./device.js";
 import { cut } from "./lit-shader.js";
 import * as T from "three";
+import { invalidateCity } from "./city-light.js";
 import { daylight, sky, skyEpoch, sunIsBaked } from "./lighting.js";
 
 // The static city only needs a new depth pass as tiles arrive or the focus
@@ -49,7 +50,7 @@ float sunTap(vec3 q,vec2 at,float lift){return texture(sunDepth,q+vec3(at,-lift)
 bool sunCoarse=false;
 float sunVisibility(vec3 p,vec3 normal,float outside){
  // Precomputed shadows belong to one sun position.
- outside=mix(.8,outside,skyParams.z);
+ outside=citySun(p,normal,mix(.8,outside,skyParams.z));
  if(sunParams.z<=0.)return outside;
  vec3 q=(sunMatrix*vec4(p+normal*sunParams.y,1.)).xyz*.5+.5;
  float edge=max(abs(q.x-.5),abs(q.y-.5));
@@ -129,6 +130,7 @@ let cache,
   lastWidth;
 const center = new T.Vector3();
 export function invalidateSun() {
+  invalidateCity();
   dirty = true;
 }
 export function updateSun(renderer, scene, x, z, range, moving = false) {

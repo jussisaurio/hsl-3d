@@ -1,6 +1,7 @@
 import { ShaderMaterial } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
+import { lightField, lightFieldGLSL } from "./light-field.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
 // that branch on a plain uniform. In twilight a second program runs the
@@ -13,7 +14,7 @@ export const cut = (part) => globalThis.location?.search.includes("no-" + part);
 // by that share, so filters and level of detail follow the shown pixel and
 // a facade does not change when the view settles.
 export const detailScale = { value: 1 };
-const shared = { daylight, ...sky, ...celestial, snowCover, detailScale };
+const shared = { daylight, ...sky, ...celestial, ...lightField, snowCover, detailScale };
 const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
@@ -54,11 +55,16 @@ vec2 sunThrow(){
 // Share of the sky a surface faces, from its true geometric normal. A vertex
 // has no neighbours to measure, so it counts as a wall.
 const facing = {
-  vertex: "float upward(vec3 eye){return .5;}",
-  fragment: `float upward(vec3 eye){
+  vertex: `uniform vec4 cityFrame;
+vec3 facingOf(vec3 eye){return vec3(0.);}
+float citySun(vec3 p,vec3 n,float outside){return outside;}
+vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
+`,
+  fragment: `vec3 facingOf(vec3 eye){
  vec3 n=cross(dFdx(eye),dFdy(eye));
- return .5+.5*n.y*(dot(n,eye)<0.?-1.:1.)/max(1e-9,length(n));
+ return n*(dot(n,eye)<0.?-1.:1.)/max(1e-9,length(n));
 }
+${lightFieldGLSL}
 uniform float detailScale;
 #define dFdx(x) (detailScale*dFdx(x))
 #define dFdy(x) (detailScale*dFdy(x))

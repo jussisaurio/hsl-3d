@@ -76,6 +76,7 @@ import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
+import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
@@ -1264,6 +1265,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";

@@ -1,0 +1,228 @@
+import * as T from "three";
+import { sky, daylight, skyEpoch } from "./lighting.js";
+import { heightAt, terrainReady } from "./terrain.js";
+import { linkPasses } from "./presentation/program-ready.js";
+import { invalidateAerial } from "./aerial-cache.js";
+import { fieldCells, fieldColumns, fieldLevels, fieldRise, fieldSize, lightField } from "./light-field.js";
+
+// Three steps, spread over frames: draw the city from above, sweep the
+// shadow of every roof along the sun, then gather sky and bounced light for
+// each cell of the volume. The last two repeat when the sun has moved.
+const snap = 128, grid = 65;
+// Mirrored, so that rows count from north to south like the world's z.
+const above = new T.OrthographicCamera(-fieldSize / 2, fieldSize / 2, -fieldSize / 2, fieldSize / 2, 1, 600);
+above.layers.set(1);
+above.up.set(0, 0, -1);
+const heights = new T.MeshBasicMaterial({ side: T.DoubleSide });
+heights.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace("void main() {", "varying float altitude;\nvoid main() {")
+    .replace("#include <project_vertex>", `#include <project_vertex>
+    altitude = 400. + mvPosition.z;`);
+  shader.fragmentShader = "varying float altitude;\nvoid main(){gl_FragColor=vec4(altitude,0.,0.,1.);}";
+};
+const half = (options) => new T.WebGLRenderTarget(fieldSize, fieldSize, {
+  format: T.RedFormat, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
+  depthBuffer: false, ...options,
+});
+const triangle = new T.BufferGeometry();
+triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+const vertexShader = "varying vec2 st;void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}";
+function pass(fragmentShader, uniforms) {
+  const mesh = new T.Mesh(triangle, new T.ShaderMaterial({
+    vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+const ground = new T.DataTexture(new Uint16Array(grid * grid), grid, grid, T.RedFormat, T.HalfFloatType);
+ground.minFilter = ground.magFilter = T.LinearFilter;
+const u = {
+  city: { value: null }, shade: { value: null }, ground: { value: ground },
+  leap: { value: new T.Vector3() }, level: { value: 0 }, base: { value: 0 },
+  ray: sky.sunRay, power: { value: new T.Vector3() }, air: { value: new T.Vector3() },
+};
+// Each pass doubles the distance over which roofs have cast their shadow.
+const sweep = pass(`
+varying vec2 st;uniform sampler2D shade;uniform vec3 leap;
+void main(){
+ vec2 q=st+leap.xy;
+ float here=textureLod(shade,st,0.).r;
+ if(all(lessThan(abs(q-.5),vec2(.5))))here=max(here,textureLod(shade,q,0.).r-leap.z);
+ gl_FragColor=vec4(here,0.,0.,1.);
+}`, { shade: u.shade, leap: u.leap });
+const gather = pass(`
+varying vec2 st;
+uniform sampler2D city,shade,ground;
+uniform float level,base;
+uniform vec3 ray,power,air;
+float roof(vec2 q){return textureLod(city,q,0.).r;}
+float land(vec2 q){return textureLod(ground,q*${(grid - 1) / grid}+${0.5 / grid},0.).r;}
+float sunAt(vec2 q,float y){return smoothstep(-1.,.4,y-textureLod(shade,q,0.).r);}
+const float metre=1./${fieldSize}.;
+void main(){
+ vec2 at=st;
+ float floorY=land(at),y=max(base+level*${fieldRise}.,floorY+1.2);
+ float own=roof(at);
+ if(own>y){
+  // A wall reads the street beside it, a roof the air above it.
+  bool found=false;
+  for(int i=0;i<16&&!found;i++){
+   float a=float(i)*.785398,r=i<8?3.:6.;
+   vec2 q=st+vec2(cos(a),sin(a))*r*metre;
+   if(roof(q)<y){at=q;found=true;}
+  }
+  if(!found)y=own+1.;
+ }
+ float open=0.;vec3 light=vec3(0.);
+ for(int i=0;i<16;i++){
+  float a=(float(i)+.5)*.39269908;
+  vec2 d=vec2(cos(a),sin(a));
+  float rise=0.,wall=160.;
+  for(int k=0;k<11;k++){
+   float r=2.+1.35*float(k)*float(k);
+   vec2 q=at+d*r*metre;
+   float h=roof(q)-y;
+   if(h<=0.)continue;
+   float s=h/sqrt(h*h+r*r);
+   if(s<=rise)continue;
+   wall=min(wall,r);
+   float mid=.5*(rise+s),hit=y+r*mid/sqrt(max(.02,1.-mid*mid));
+   float facing=max(0.,dot(-d,ray.xz));
+   light+=(s-rise)*(air*.42+power*facing*(facing>.05?sunAt(q-d*2.5*metre,hit):0.));
+   rise=s;
+  }
+  open+=1.-rise;
+  // Paving below, seen as far as the first wall.
+  float r=clamp(1.3*(y-floorY),1.5,wall*.75);
+  vec2 q=at+d*r*metre;
+  light+=.7*(air*.5+power*max(0.,ray.y)*sunAt(q,land(q)+.6));
+ }
+ gl_FragColor=vec4(light/16.,open/16.);
+}`, u);
+// Lamp posts, kiosks and wires are too thin for this lattice. Take the lowest
+// roof around each point, then the highest of those, so only houses remain.
+const open = (pick) => pass(`
+varying vec2 st;uniform sampler2D shade;
+void main(){
+ vec2 m=vec2(1.5/${fieldSize}.,0.);
+ float a=textureLod(shade,st,0.).r;
+ a=${pick}(a,${pick}(textureLod(shade,st+m.xx,0.).r,textureLod(shade,st-m.xx,0.).r));
+ a=${pick}(a,${pick}(textureLod(shade,st+m*vec2(1.,-1.).xy+m.yx*-1.,0.).r,textureLod(shade,st-m+m.yx,0.).r));
+ a=${pick}(a,${pick}(textureLod(shade,st+m,0.).r,textureLod(shade,st-m,0.).r));
+ a=${pick}(a,${pick}(textureLod(shade,st+m.yx,0.).r,textureLod(shade,st-m.yx,0.).r));
+ gl_FragColor=vec4(a,0.,0.,1.);
+}`, { shade: u.shade });
+const erode = open("min"), dilate = open("max");
+const camera = new T.Camera();
+
+let made, linked, dirty = true, since = 0, stage = 0, frame, solved = -1, centerX, centerZ;
+export function invalidateCity() {
+  dirty = true;
+  since = performance.now();
+}
+function create(renderer) {
+  const atlas = () => new T.WebGLRenderTarget(fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns, {
+    depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
+  });
+  made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
+    shades: [half(), half(), half()], houses: half(), glow: [atlas(), atlas()] };
+  linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
+    .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
+    .then(() => { linked = true; });
+}
+
+function drawCity(renderer, scene) {
+  const x = centerX, z = centerZ, base = Math.floor(heightAt(x, z) / 5) * 5 - 5;
+  frame = { x: x - fieldSize / 2, z: z - fieldSize / 2, base: Math.max(-4, Math.min(base, 0)) };
+  for (let j = 0, i = 0; j < grid; j++)
+    for (let k = 0; k < grid; k++, i++)
+      ground.image.data[i] = T.DataUtils.toHalfFloat(heightAt(frame.x + k * fieldSize / (grid - 1), frame.z + j * fieldSize / (grid - 1)));
+  ground.needsUpdate = true;
+  above.position.set(x, 400, z);
+  above.lookAt(x, 0, z);
+  above.updateMatrixWorld();
+  const { overrideMaterial, background } = scene, color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
+  scene.overrideMaterial = heights;
+  scene.background = null;
+  renderer.setClearColor(0x000000, 1);
+  renderer.setRenderTarget(made.city);
+  renderer.render(scene, above);
+  renderer.setClearColor(color, alpha);
+  for (const [screen, from, to] of [[erode, made.city, made.shades[0]], [dilate, made.shades[0], made.houses]]) {
+    const shown = u.shade.value;
+    u.shade.value = from.texture;
+    renderer.setRenderTarget(to);
+    renderer.render(screen, camera);
+    u.shade.value = shown;
+  }
+  Object.assign(scene, { overrideMaterial, background });
+}
+
+function sweepShade(renderer) {
+  const [x, y, z] = u.ray.value, level = Math.max(1e-3, Math.hypot(x, z)), slope = Math.max(0.02, y) / level;
+  const steps = Math.min(11, Math.ceil(Math.log2(90 / slope)));
+  let from = made.houses.texture;
+  const [a, b, done] = made.shades;
+  for (let k = 0; k < steps; k++) {
+    const to = k === steps - 1 ? done : k & 1 ? b : a, reach = 2 ** k;
+    u.shade.value = from;
+    u.leap.value.set(x / level * reach / fieldSize, z / level * reach / fieldSize, reach * slope);
+    renderer.setRenderTarget(to);
+    renderer.render(sweep, camera);
+    from = to.texture;
+  }
+  made.shades = [a, done, b];
+  u.shade.value = from;
+}
+
+// Called once a frame before the city is drawn. Every call does at most one
+// slice of the work, about a millisecond.
+export function updateCityLight(renderer, scene, x, z, range, busy) {
+  const strength = daylight.value && sky.dayMix.value > 0 ? 1 : 0;
+  if (!strength || !terrainReady(x, z)) return;
+  if (!made) create(renderer);
+  if (!linked) return;
+  const previous = renderer.getRenderTarget();
+  if (!stage) {
+    const nx = Math.round(x / snap) * snap, nz = Math.round(z / snap) * snap;
+    const moved = centerX === undefined || Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > snap;
+    const settled = performance.now() - since > (frame ? 400 : 0);
+    if (busy && frame) return;
+    if ((dirty && settled) || moved) {
+      if (moved) { centerX = nx; centerZ = nz; }
+      dirty = false;
+      stage = 1;
+    } else if (solved !== skyEpoch()) stage = 2;
+    else return;
+  }
+  if (stage === 1) { drawCity(renderer, scene); stage = 2; }
+  else if (stage === 2) {
+    solved = skyEpoch();
+    u.city.value = made.houses.texture;
+    const sun = sky.sunLight.value, air = sky.skyLight.value;
+    u.power.value.set(...sun).multiplyScalar(sky.sunRay.value[1] > 0 ? .5 : 0);
+    u.air.value.set(...air).multiplyScalar(.34);
+    u.base.value = frame.base;
+    sweepShade(renderer);
+    stage = 3;
+  } else {
+    const level = stage - 3, target = made.glow[1];
+    u.level.value = level;
+    const cx = level % fieldColumns, cy = Math.floor(level / fieldColumns);
+    target.viewport.set(cx * fieldCells, cy * fieldCells, fieldCells, fieldCells);
+    renderer.setRenderTarget(target);
+    const clear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(gather, camera);
+    renderer.autoClear = clear;
+    if (++stage === 3 + fieldLevels) {
+      stage = 0;
+      made.glow.reverse();
+      lightField.cityGlow.value = target.texture;
+      lightField.cityShade.value = u.shade.value;
+      lightField.cityFrame.value.set(frame.x, frame.z, frame.base, 1);
+      invalidateAerial();
+    }
+  }
+  renderer.setRenderTarget(previous);
+}

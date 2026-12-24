@@ -26,12 +26,12 @@ vec3 horizonColor(vec3 ray) {
 }
 // Materials are calibrated for one midday sun. Recover the ratio between
 // that light and the current sun and sky at the same exposure and shadow.
-vec3 relight() {
- if(skyParams.z>=1.)return vec3(1.);
+vec3 relight(vec4 city) {
+ if(skyParams.z>=1.&&cityFrame.w<=0.)return vec3(1.);
  const vec3 fill=vec3(.65,.73,.83), key=vec3(.55,.46,.35);
  // Lit walls and paving return part of the skylight without its blue.
  vec3 around=mix(vec3(dot(skyLight,vec3(.333))),skyLight,.5);
- return mix((fill*around+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
+ return mix((fill*around*city.a+.62*city.rgb+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
 }
 vec3 airlight(vec3 eye, vec3 color) {
  float rangeXZ=length(eye.xz);
@@ -43,21 +43,17 @@ vec3 airlight(vec3 eye, vec3 color) {
  haze=mix(haze, haze*.28,aerial);
  haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
+   vec3 normal=facingOf(eye);
+   vec4 city=cityLight(cameraPosition-eye,normal);
    // From the street, set the far end of a block apart from its corner.
    haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
-   color*=relight();
-   // Shade is a cool grey: skylight, warmed by the sunlit walls and street
-   // around it. Every material already tints its fill blue, so take part of
-   // that back here. Surfaces without a sun term get a middle exposure.
+   color*=relight(city);
+   // Sunlight sets the exposure, so shade falls to a clear step below it.
+   // Without a sun, cloud spreads the light and the eye opens up instead.
    float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
    vec2 p=(cameraPosition-eye).xz;
-   float up=upward(eye);
-   vec3 shade=mix(vec3(1.32,1.28,1.24),vec3(1.12,1.065,.99),up);
-   // Cloud spreads the light, so an overcast sky fills the shade.
-   shade+=vec3(.16,.115,.035)*weatherAir.x;
-   // The street throws its warm light a few storeys up.
-   shade+=vec3(.42,.32,.19)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
-   color*=mix(mix(shade,vec3(1.23,1.155,1.04),lit),vec3(1.),selfLit);
+   vec3 shade=mix(vec3(.93,.90,.87),vec3(1.30,1.20,1.05),weatherAir.x);
+   color*=mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
    // Broken cloud cover projected in world coordinates across tile boundaries.
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
    color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
