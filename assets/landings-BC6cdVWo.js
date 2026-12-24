@@ -1,0 +1,1 @@
+const o=[{osm:"563881952",x:923.7,z:777.1,connection:{mode:"tram",line:"2",pole:"H0431"}}],s=[{osm:"443717286",points:[[914,820],[915,834]]},{osm:"443717287",points:[[879,820],[880,834]]},{osm:"117426287",points:[[2492,2787],[2494,2786]]}],n={gates:o,decks:s};export{n as f};
