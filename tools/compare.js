@@ -1,0 +1,136 @@
+// Two versions of the city side by side: pictures, their difference and the time to draw.
+//   node tools/compare.js <a> <b> --views street,rooftop
+// A version is a folder with a checkout or anything git knows: main, HEAD~2, 1e5e4806.
+// Which views (all of these can be combined and repeated):
+//   --views street,coast           names from the list below
+//   --view 245,420,22,.225,1.53    x, z, distance, elevation, yaw
+//   --at 300,500                   finds a free line of sight to what stands there
+//   --vehicle 40-633@60            from its side, 60 seconds into the recording
+//   --ride tram:7:seat             a recorded ride: mode, line, view
+// How it looks:
+//   --sky day|lowsun|dusk|night|2026-12-24T15:35   --weather snow|rain   --second 60
+//   --size 1440x900 --density 2 --query "any=thing"
+// What to do:
+//   --out previews/compare         where the sheets go
+//   --no-time | --no-pictures      leave out one half
+//   --rounds 8                     timings per version, in turns
+//   --keep <folder>                builds stay there and are used again
+//   --png                          also saves both pictures in full size
+//   --network                      lets the page reach live feeds, such as ships
+//   --build-only                   stop once both builds are in --keep
+// Ends with an error when a page reports one or a shader does not link. Needs
+// Chrome with a real graphics card. Time only on a quiet machine.
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { chromium } from "playwright";
+import { alone, buildVersion, difference, median, nameOf, openPage, pin, serve, settle, skies, spread, versionOf } from "./stage.js";
+
+const views = {
+  street: "245,420,22,.225,1.53", stop: "-58,440,24,.1,.55", rooftop: "300,500,260,.42,.43", aerial: "300,500,1800,.6,.3",
+  coast: "804,752,30,.16,-1.72", harbour: "925,858,340,.235,.42", kumpula: "885,-3403,41,.35,2.1", fortress: "2300,2900,300,.35,.4",
+};
+const text = { type: "string" }, many = { type: "string", multiple: true, default: [] }, flag = { type: "boolean" };
+const { values: say, positionals } = parseArgs({ allowPositionals: true, allowNegative: true, options: {
+  views: many, view: many, at: many, vehicle: many, ride: many, query: { ...text, default: "" }, weather: text,
+  sky: { ...text, default: "day" }, second: { ...text, default: "60" }, size: { ...text, default: "1440x900" }, density: { ...text, default: "2" },
+  out: { ...text, default: "previews/compare" }, time: { ...flag, default: true }, pictures: { ...flag, default: true },
+  rounds: { ...text, default: "8" }, keep: text, "build-only": flag, png: flag, network: flag,
+} });
+if (positionals.length !== 2) throw Error("Name two versions: node tools/compare.js <a> <b> --views street");
+const place = (list) => { const [x, z, distance, elevation, yaw] = list.split(",").map(Number); return { x, z, distance, elevation, yaw }; };
+const shots = [
+  ...say.views.flatMap((s) => s.split(",")).map((name) => { if (!views[name]) throw Error(`No view ${name}. There are ${Object.keys(views).join(", ")}`); return { name, view: place(views[name]) }; }),
+  ...say.view.map((s) => ({ name: "view " + s, view: place(s) })),
+  ...say.at.map((s) => ({ name: "at " + s, at: place(s), view: { ...place(s), distance: 90, elevation: .4, yaw: 0 } })),
+  ...say.vehicle.map((s) => { const [id, second] = s.split("@"); return { name: "vehicle " + s, vehicle: id, second }; }),
+  ...say.ride.map((s) => { const [mode, line, view] = s.split(":"); return { name: "ride " + s, ride: `ride=${mode}${line ? "&line=" + line : ""}&view=${view || "seat"}` }; }),
+];
+if (!shots.length) shots.push({ name: "street", view: place(views.street) });
+
+const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-compare-"));
+process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+const versions = positionals.map(versionOf), folder = resolve(say.keep ?? temporary);
+for (const version of versions) version.built = await buildVersion(version, folder);
+if (say["build-only"]) process.exit();
+
+const query = [`sky=${skies[say.sky] ?? say.sky}`, say.weather, say.query].filter(Boolean).join("&");
+const options = { size: say.size.split("x").map(Number), density: Number(say.density), network: say.network };
+const names = versions.map(nameOf), servers = [], faults = [];
+const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", ...say.network ? [] : [alone]] });
+console.log(`a = ${names[0]}, b = ${names[1]}, ${query}, ${say.size} at density ${say.density}`);
+try {
+  for (const version of versions) servers.push(await serve(version, version.built));
+  mkdirSync(say.out, { recursive: true });
+  for (const shot of shots) {
+    const pages = [];
+    try {
+      for (const { url } of servers) pages.push(await openPage(browser, url, { ...options, view: shot.view, vehicle: shot.vehicle, query: shot.ride ? query + "&" + shot.ride : query }));
+      await Promise.all(pages.map((p) => settle(p)));
+      if (shot.at) {
+        const free = await pages[0].page.evaluate((at) => LAB.sight(at), shot.at);
+        console.log(`${shot.name}: seen from --view ${Object.values(free).map((n) => +n.toFixed(3)).join(",")}`);
+        for (const { page } of pages) await page.evaluate((view) => { LAB.aim = () => view; }, free);
+        await Promise.all(pages.map((p) => settle(p)));
+      }
+      for (const p of pages) await pin(p, Number(shot.second ?? say.second));
+      if (say.pictures) await sheet(shot, await Promise.all(pages.map(({ page }) => page.screenshot())));
+      if (say.time) await time(shot, pages);
+    } catch (error) {
+      faults.push(`${shot.name}: ${error.message}`);
+    }
+    for (const [i, p] of pages.entries()) {
+      await p.broken().catch(() => {});
+      for (const fault of p.faults) faults.push(`${shot.name}, ${"ab"[i]}: ${fault}`);
+      await p.close();
+    }
+  }
+} finally {
+  await browser.close();
+  for (const server of servers) server.close();
+}
+for (const fault of new Set(faults)) console.error("FAILED " + fault);
+process.exit(faults.length ? 1 : 0);
+
+async function time({ name }, pages) {
+  const taken = pages.map(() => ({ draw: [], frame: [] }));
+  for (let round = -1; round < Number(say.rounds); round++) for (const i of round % 2 ? [1, 0] : [0, 1]) for (const kind of ["draw", "frame"]) {
+    const ms = await pages[i].page.evaluate((k) => LAB.time40(k), kind);
+    // The first round wakes the card.
+    if (round >= 0) taken[i][kind].push(ms);
+  }
+  for (const kind of ["draw", "frame"]) {
+    const [a, b] = taken.map((t) => t[kind]), change = median(b) - median(a), noise = Math.max(spread(a), spread(b));
+    console.log(`${name.padEnd(20)} ${kind.padEnd(5)}  a ${median(a).toFixed(2)} ms ± ${spread(a).toFixed(2)}   b ${median(b).toFixed(2)} ms ± ${spread(b).toFixed(2)}   ` +
+      (Math.abs(change) <= noise ? "no difference beyond the spread" : `${change > 0 ? "+" : ""}${change.toFixed(2)} ms, ${(change / median(a) * 100).toFixed(1)} %`));
+  }
+}
+
+// a and b, the difference eight times as strong, and the place that changed most.
+async function sheet({ name }, shotsTaken) {
+  const file = join(say.out, name.replace(/[^\w.-]+/g, "_")), images = await Promise.all(shotsTaken.map((s) => loadImage(s)));
+  if (say.png) shotsTaken.forEach((bytes, i) => writeFileSync(`${file}-${"ab"[i]}.png`, bytes));
+  const { width, height } = images[0], pixels = images.map((image) => {
+    const c = createCanvas(width, height).getContext("2d");
+    c.drawImage(image, 0, 0);
+    return c.getImageData(0, 0, width, height).data;
+  });
+  const d = difference(...pixels, width, height);
+  console.log(`${name.padEnd(20)} ${d.changed ? `${(d.share * 100).toFixed(2)} % of the pixels differ, by up to ${d.most} of 255` : "the pictures are identical"}   ${file}.jpg`);
+  const w = 1440, h = Math.round(w * height / width), canvas = createCanvas(2 * w, 2 * h), c = canvas.getContext("2d");
+  const amplified = createCanvas(width, height), ink = amplified.getContext("2d"), map = ink.createImageData(width, height);
+  map.data.set(d.map);
+  ink.putImageData(map, 0, 0);
+  c.fillRect(0, 0, 2 * w, 2 * h);
+  c.drawImage(images[0], 0, 0, w, h);
+  c.drawImage(images[1], w, 0, w, h);
+  c.drawImage(amplified, 0, h, w, h);
+  if (d.changed) images.forEach((image, i) => c.drawImage(image, d.x, d.y, d.side, d.side * 2 * h / w, w + i * w / 2, h, w / 2, h));
+  const label = (words, x, y) => { c.font = "24px sans-serif"; c.fillStyle = "#000a"; c.fillRect(x, y, c.measureText(words).width + 24, 38); c.fillStyle = "#fff"; c.fillText(words, x + 12, y + 27); };
+  label("a  " + names[0], 0, 0); label("b  " + names[1], w, 0); label("difference x8", 0, h);
+  if (d.changed) { label("a, where it changed most", w, h); label("b", 1.5 * w, h); }
+  writeFileSync(file + ".jpg", canvas.toBuffer("image/jpeg", 88));
+}
