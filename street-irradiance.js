@@ -10,6 +10,8 @@ export const lampUniforms = {
   lampField: { value: map },
   lampCorner: { value: new T.Vector2(1e6, 1e6) },
 };
+// The lamps that the field was last solved for: x, height and z of each.
+export const lampHeads = { points: null, count: 0 };
 // Wall records of each mounted tile, for its lit shop fronts.
 export const shops = { walls: new Map(), stale: false };
 

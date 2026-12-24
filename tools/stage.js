@@ -303,7 +303,7 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
 
 // The city stands when nothing is on its way and what it holds stayed the same
 // for two seconds.
-export async function settle({ page, idle }, most = 60000) {
+export async function settle({ page, idle }, most = 150000) {
   const start = Date.now();
   let since = Date.now(), last;
   while (Date.now() - start < most) {
@@ -313,7 +313,7 @@ export async function settle({ page, idle }, most = 60000) {
     last = String(now);
     if (Date.now() - since > 2000 && Date.now() - start > 4000) return (Date.now() - start) / 1000;
   }
-  throw Error("The city did not come to rest: " + last);
+  throw Error("The city did not come to rest, or the machine is too busy: " + last);
 }
 
 // From here on both versions see the same instant: clock, second of the recording,

@@ -155,8 +155,10 @@ let cache,
   lastY,
   lastWidth;
 const center = new T.Vector3();
-export function invalidateSun() {
-  invalidateCity();
+// The light field smooths away what is narrower than three metres. `thin`
+// things such as stops and benches do not solve it again.
+export function invalidateSun(thin = false) {
+  if (!thin) invalidateCity();
   dirty = true;
 }
 export function updateSun(renderer, scene, x, z, range, moving = false) {
