@@ -18,11 +18,12 @@ import { markCrossings } from "./crossings.js";
 import { roadClearance } from "./road-clearance.js";
 import { railCurves } from "./rail-curves.js";
 import { span as size } from "./surface.js";
+import { countStreet, joinStreets, nodeKey } from "./street-lines.js";
 
 // Every road leaves each of its vertices in one or two directions.
 function collectArms(arms, line, half) {
   function arm(x, z, dx, dz, d) {
-    const key = Math.round(x * 64) * 1e6 + Math.round(z * 64);
+    const key = nodeKey(x, z);
     if (!arms.has(key)) arms.set(key, []);
     arms.get(key).push({ x, z, dx, dz, d, half });
   }
@@ -38,7 +39,8 @@ function collectArms(arms, line, half) {
 function openMouths(arms, out) {
   for (const node of arms.values()) {
     if (node.length < 3) continue;
-    for (const { x, z, dx, dz, d, half } of node) {
+    for (const arm of node) {
+      const { x, z, dx, dz, d, half } = arm;
       let reach = 0;
       for (const other of node) {
         const sine = Math.abs(dx * other.dz - dz * other.dx);
@@ -46,7 +48,7 @@ function openMouths(arms, out) {
         const cosine = Math.abs(dx * other.dx + dz * other.dz);
         reach = Math.max(reach, (other.half + half * cosine) / sine + 0.45);
       }
-      reach = Math.min(reach, d, 15);
+      reach = arm.reach = Math.min(reach, d, 15);
       if (!reach) continue;
       const kind = stripCode(strip.junction, half);
       const corner = (t, s) => out.push(x + dx * t - dz * s, 0.012, z + dz * t + dx * s, s, t, kind);
@@ -60,45 +62,15 @@ function openMouths(arms, out) {
   }
 }
 
-// Dashes, cracks, patches and kerb stones are laid out in metres along a street.
-// Two tiles that share it start counting at different places, so both take the
-// number at their common edge from where the street crosses it. The slope is
-// small, because their corners differ by up to 40 cm. A line that crosses two
-// edges gets one joint in the middle, in a gap between two dashes.
-const dashes = 7.5;
-export function runOn(line, column, row) {
-  const marks = [];
-  for (const { x, y, ux, uy, d, length } of line)
-    for (const [from, step, other, turn, own, across] of [[x, ux, y, uy, column, row], [y, uy, x, ux, row, column]])
-      for (const side of [0, 1]) {
-        const t = (side * size - from) / step;
-        if (!(t >= 0 && t < d)) continue;
-        const at = other + turn * t;
-        if (at < 0 || at > size) continue;
-        // The number of the edge moves streets apart that cross at one height.
-        const edge = Math.abs(own + side) % 97;
-        marks.push({ at: length + t, shift: edge * 41 + (across * size + at) * 0.2 - length - t });
-      }
-  if (!marks.length || !marks.every(({ shift }) => Number.isFinite(shift))) return line;
-  marks.sort((a, b) => a.at - b.at);
-  const out = [];
-  let mark = 0;
-  const joint = () => {
-    if (mark + 1 >= marks.length) return Infinity;
-    const { at, shift } = marks[mark], middle = (at + marks[mark + 1].at) / 2;
-    const gap = Math.round((middle + shift) / dashes) * dashes - shift;
-    return gap > at && gap < marks[mark + 1].at ? gap : middle;
+// The junction between two pieces of a line, as far as its asphalt reaches.
+function mouthOf(arms, half) {
+  const reach = (node, dx, dz) => node.find((arm) => arm.half === half && arm.dx * dx + arm.dz * dz > 0.9999)?.reach ?? 0;
+  return (last, next) => {
+    const node = arms.get(next ? nodeKey(next.x, next.y) : nodeKey(last.x + last.ux * last.d, last.y + last.uy * last.d));
+    if (!(node?.length > 2)) return;
+    const before = last ? reach(node, -last.ux, -last.uy) : 0, after = next ? reach(node, next.ux, next.uy) : 0;
+    return before || after ? { before, after } : undefined;
   };
-  for (let { x, y, ux, uy, d, length } of line) {
-    for (let cut = joint(); cut < length + d; cut = joint()) {
-      const part = cut - length;
-      if (part > 0.01) out.push({ x, y, ux, uy, d: part, length: length + marks[mark].shift });
-      if (part > 0) { x += ux * part; y += uy * part; d -= part; length = cut; }
-      mark++;
-    }
-    if (d > 0.01) out.push({ x, y, ux, uy, d, length: length + marks[mark].shift });
-  }
-  return out;
 }
 
 // The kerb and its course of setts beside a street.
@@ -178,7 +150,61 @@ export function roads(layer, lamps, key, platforms, ground) {
   const tracksLayer = mouthLayer + 1;
   const arms = new Map(), [column, row] = /^\d+-\d+$/.test(key) ? localTile(key) : [];
   const surfaces = Array.from({ length: tracksLayer + 1 }, () => []),
-    segments = [];
+    segments = [],
+    streets = [];
+  function lay(surfaceLine, { half, code, rail, tram, terminal, paved }) {
+    const pavement = stripCode(strip.pavement, half);
+    for (let j = 0; j < surfaceLine.length; j++) {
+      const { x, y, ux, uy, d, length, rate = 1 } = surfaceLine[j];
+      const join = (other) => other ? miter(surfaceLine[j], other) : normal(ux, uy);
+      const start = join(surfaceLine[j - 1]),
+        end = join(surfaceLine[j + 1]);
+      function band(buffer, left, right, kind, from = 0, to = d) {
+        const m = from ? normal(ux, uy) : start, n = to < d ? normal(ux, uy) : end;
+        function vertex(t, side, m) {
+          const px = x + ux * t + m[0] * side;
+          const pz = y + uy * t + m[1] * side;
+          const along = terminal
+            ? (px - terminal.stop.x) * terminal.ux +
+              (pz - terminal.stop.z) * terminal.uz
+            : length + t * rate;
+          buffer.push(px, 0.012, pz, side, along, kind);
+        }
+        vertex(from, left, m);
+        vertex(to, left, n);
+        vertex(to, right, n);
+        vertex(to, right, n);
+        vertex(from, right, m);
+        vertex(from, left, m);
+      }
+      if (!rail && kerbed(half)) for (const side of [-1, 1]) {
+        const raised = (t, reach) => ground.raised(x + ux * t - uy * side * reach, y + uy * t + ux * side * reach);
+        const kept = ground ? runs(d, (t) => raised(t, half + 1.1) !== false) : [[0, d]];
+        let done = 0;
+        for (const [a, b] of [...kept, [d, d]]) {
+          // Where the asphalt goes on, cover the kerb that every street
+          // of this width draws along its edge.
+          if (a - done > 0.01) band(surfaces[mouthLayer], Math.min(side * (half - 0.7), side * (half + 0.8)),
+            Math.max(side * (half - 0.7), side * (half + 0.8)), stripCode(strip.junction, half), done, a);
+          if (b > a) band(surfaces[0], side < 0 ? -half - pavementWidth : half,
+            side < 0 ? -half : half + pavementWidth, pavement, a, b);
+          done = b;
+        }
+      }
+      if (tram) {
+        if (paved) {
+          band(surfaces[tracksLayer], -bedHalf, bedHalf, stripCode(strip.tram, bedHalf));
+          continue;
+        }
+      }
+      band(
+        surfaces[rail ? tracksLayer : Math.ceil(half)],
+        -half,
+        half,
+        terminal ? stripCode(strip.terminal, half) : code,
+      );
+    }
+  }
   for (let i = 0; i < layer?.length; i++) {
     const f = layer.feature(i),
       p = f.properties;
@@ -201,7 +227,6 @@ export function roads(layer, lamps, key, platforms, ground) {
       tram ? strip.tram : rail ? strip.railway : strip.road,
       half,
     );
-    const pavement = stripCode(strip.pavement, half);
     const k = size / f.extent;
     for (const path of f.loadGeometry()) {
       const ring = tunnel ? pasilaRail(path, k) : path;
@@ -230,67 +255,24 @@ export function roads(layer, lamps, key, platforms, ground) {
         line.push({ x, y, ux, uy, d, length });
         length += d;
       }
-      if (!rail && !terminal) collectArms(arms, line, half);
-      const surfaceLine = tram ? railCurves(line) : rail || terminal ? line : runOn(line, column, row);
+      if (!rail) {
+        collectArms(arms, line, half);
+        streets.push({ line, half });
+        continue;
+      }
+      const surfaceLine = tram ? railCurves(line) : line;
       // One answer for a whole track, or its bed would widen and narrow.
       let inStreet = 0;
       if (tram && ground) for (const { x, y, ux, uy, d } of line)
         for (const side of [0.9, -0.9])
           if (ground.paved(x + ux * d / 2 - uy * side, y + uy * d / 2 + ux * side)) inStreet += d;
       const paved = inStreet > length;
-      for (let j = 0; j < surfaceLine.length; j++) {
-        const { x, y, ux, uy, d, length } = surfaceLine[j];
-        const join = (other) => other ? miter(surfaceLine[j], other) : normal(ux, uy);
-        const start = join(surfaceLine[j - 1]),
-          end = join(surfaceLine[j + 1]);
-        function band(buffer, left, right, kind, from = 0, to = d) {
-          const m = from ? normal(ux, uy) : start, n = to < d ? normal(ux, uy) : end;
-          function vertex(t, side, m) {
-            const px = x + ux * t + m[0] * side;
-            const pz = y + uy * t + m[1] * side;
-            const along = terminal
-              ? (px - terminal.stop.x) * terminal.ux +
-                (pz - terminal.stop.z) * terminal.uz
-              : length + t;
-            buffer.push(px, 0.012, pz, side, along, kind);
-          }
-          vertex(from, left, m);
-          vertex(to, left, n);
-          vertex(to, right, n);
-          vertex(to, right, n);
-          vertex(from, right, m);
-          vertex(from, left, m);
-        }
-        if (!rail && kerbed(half)) for (const side of [-1, 1]) {
-          const raised = (t, reach) => ground.raised(x + ux * t - uy * side * reach, y + uy * t + ux * side * reach);
-          const kept = ground ? runs(d, (t) => raised(t, half + 1.1) !== false) : [[0, d]];
-          let done = 0;
-          for (const [a, b] of [...kept, [d, d]]) {
-            // Where the asphalt goes on, cover the kerb that every street
-            // of this width draws along its edge.
-            if (a - done > 0.01) band(surfaces[mouthLayer], Math.min(side * (half - 0.7), side * (half + 0.8)),
-              Math.max(side * (half - 0.7), side * (half + 0.8)), stripCode(strip.junction, half), done, a);
-            if (b > a) band(surfaces[0], side < 0 ? -half - pavementWidth : half,
-              side < 0 ? -half : half + pavementWidth, pavement, a, b);
-            done = b;
-          }
-        }
-        if (tram) {
-          if (paved) {
-            band(surfaces[tracksLayer], -bedHalf, bedHalf, stripCode(strip.tram, bedHalf));
-            continue;
-          }
-        }
-        band(
-          surfaces[rail ? tracksLayer : Math.ceil(half)],
-          -half,
-          half,
-          terminal ? stripCode(strip.terminal, half) : code,
-        );
-      }
+      lay(surfaceLine, { half, code, rail, tram, terminal, paved });
     }
   }
   openMouths(arms, surfaces[mouthLayer]);
+  for (const { line, half } of joinStreets(streets, arms))
+    lay(countStreet(line, mouthOf(arms, half), column, row), { half, code: stripCode(strip.road, half) });
   if (ground && layer) mappedKerbs(layer, ground, surfaces[0]);
   const road = new Float32Array(surfaces.reduce((n, a) => n + a.length, 0));
   let offset = 0;

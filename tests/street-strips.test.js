@@ -5,14 +5,16 @@ import {
   clearedRoadWidth,
   roadWidths,
   stripCode,
+  stripStride,
   stripType,
   stripWidth,
 } from "../domain/street-strips.js";
 import { paintDecks, paintStreets } from "../street-raster.js";
 import { markCrossings } from "../crossings.js";
-import { openRails, roads, runOn } from "../road-strips.js";
+import { openRails, roads } from "../road-strips.js";
+import { countStreet, joinStreets, nodeKey } from "../street-lines.js";
 import { tileLayers, tileKeys } from "../building-survey.js";
-import { localTile, tileSize } from "../domain/grid.js";
+import { tileSize } from "../domain/grid.js";
 import { catenaryData } from "../catenary.worker.js";
 import { sampleTile } from "../surface.js";
 
@@ -167,60 +169,60 @@ const measured = (points) => {
   }
   return line;
 };
-// The metres at a place on the line, as the shader reads them.
-const metresAt = (line, x, y) => {
-  let best = Infinity, metres;
-  for (const s of line) {
-    const t = Math.max(0, Math.min(s.d, (x - s.x) * s.ux + (y - s.y) * s.uy)), off = Math.hypot(s.x + s.ux * t - x, s.y + s.uy * t - y);
-    if (off < best) { best = off; metres = s.length + t; }
-  }
-  return metres;
-};
+const last = (line) => line.at(-1).length + line.at(-1).d * line.at(-1).rate;
+const whole = (metres, unit) => Math.abs(metres / unit - Math.round(metres / unit)) * unit < 1e-6;
 
-test("dashes, cracks and kerb stones run on into the next tile", () => {
-  const west = runOn(measured([[1000, 300], [1230, 340]]), 2, -1), east = runOn(measured([[-216, 300], [14, 340], [200, 380]]), 3, -1);
-  for (const x of [1205, 1216, 1225]) {
-    const y = 300 + (x - 1000) * 40 / 230;
-    assert(Math.abs(metresAt(west, x, y) - metresAt(east, x - 1216, y)) < 1e-6);
-  }
-  // Across two edges: both ends agree with their neighbours, the joint lies in
-  // a gap between two dashes and no metre is lost.
-  const whole = measured([[-10, 500], [1230, 500]]), both = runOn(whole, 0, 0), jumps = [];
-  assert.equal(both.reduce((sum, s) => sum + s.d, 0), whole[0].d);
-  for (let i = 1; i < both.length; i++) if (Math.abs(both[i].length - both[i - 1].length - both[i - 1].d) > 1e-6) jumps.push(both[i - 1].length + both[i - 1].d);
-  assert.equal(jumps.length, 1);
-  assert(Math.abs(jumps[0] / 7.5 - Math.round(jumps[0] / 7.5)) < 1e-6);
-  const inside = measured([[20, 20], [90, 90]]);
-  assert.equal(runOn(inside, 0, 0), inside);
+test("pieces of one street join, whichever way they were drawn", () => {
+  const streets = [[[0, 0], [100, 0]], [[250, 0], [100, 0]], [[250, 0], [250, 80]]].map((points) => ({ half: 5, line: measured(points) }));
+  const arms = new Map([[nodeKey(100, 0), [1, 2]], [nodeKey(250, 0), [1, 2]]]);
+  const [joined, ...rest] = joinStreets(streets, arms);
+  assert.equal(rest.length, 0);
+  assert.equal(joined.line.reduce((sum, s) => sum + s.d, 0), 330);
+  assert.deepEqual(joined.line.map((s) => s.length), [0, 100, 250]);
+  // A third street or another width keeps them apart.
+  arms.set(nodeKey(100, 0), [1, 2, 3]);
+  assert.equal(joinStreets(streets, arms).length, 2);
+  streets[2].half = 4;
+  assert.equal(joinStreets(streets, arms).length, 3);
 });
 
-test("streets of the bundled tiles count the same metres on both sides of an edge", () => {
-  const edges = new Map();
+test("a street reaches a junction and a tile edge at a seam", () => {
+  const none = () => undefined, line = measured([[100, 500], [300, 500], [460, 500]]);
+  const mouth = (a, b) => (a && b ? { before: 7, after: 9 } : undefined);
+  const [before, after] = countStreet(line, mouth, 0, 0);
+  assert(whole(before.length + 193 * before.rate, 7.5));
+  assert(whole(after.length + 9 * after.rate, 7.5));
+  const both = countStreet(line, (a, b) => (a && b ? undefined : { before: 6, after: 6 }), 0, 0);
+  assert(whole(both[0].length + 6 * both[0].rate, 30) && whole(last(both) - 6 * both[0].rate, 30));
+  assert(Math.abs(both[0].rate - 1) < 1 / 6);
+  // Two tiles find the same number at their common edge. A line across two
+  // edges changes its count once, at a seam.
+  const west = countStreet(measured([[1000, 300], [1230, 340]]), none, 2, -1), east = countStreet(measured([[-216, 300], [14, 340], [200, 380]]), none, 3, -1);
+  const y = 300 + 216 * 40 / 230, d = Math.hypot(216, y - 300);
+  assert(Math.abs(west[0].length + d - east[0].length - d) < 1e-6);
+  const across = countStreet(measured([[-10, 500], [1230, 500]]), none, 0, 0);
+  assert.equal(across.length, 2);
+  assert(Math.abs(across[0].d + across[1].d - 1240) < 1e-6);
+  assert(whole(across[1].length, 30) && whole(last(across.slice(0, 1)), 30));
+  assert.equal(countStreet(measured([[20, 20], [90, 90]]), none, 0, 0)[0].length, 0);
+});
+
+test("lane lines of the bundled tiles meet at every edge", () => {
+  let edges = 0;
   for (const key of tileKeys()) {
-    const [column, row] = localTile(key), layer = tileLayers(key).transportation;
-    for (let i = 0; i < (layer?.length ?? 0); i++) {
-      const f = layer.feature(i), { class: kind, brunnel } = f.properties, k = tileSize / f.extent;
-      if (f.type !== 2 || !roadWidths[kind] || kind === "rail" || brunnel === "tunnel") continue;
-      for (const path of f.loadGeometry()) {
-        const line = runOn(measured(path.map((p) => [p.x * k, p.y * k])), column, row);
-        for (const { x, y, ux, uy, d, length } of line)
-          for (const [name, from, step, other, turn, own, across] of [["x", x, ux, y, uy, column, row], ["y", y, uy, x, ux, row, column]])
-            for (const side of [0, 1]) {
-              const t = (side * tileSize - from) / step, at = other + turn * t;
-              if (!(t >= 0 && t < d) || at < 0 || at > tileSize) continue;
-              const edge = name + (own + side), list = edges.get(edge) ?? [];
-              list.push({ key, kind, at: across * tileSize + at, metres: length + t });
-              edges.set(edge, list);
-            }
+    const { road } = roads(tileLayers(key).transportation, [], key);
+    for (let i = 0; i < road.length; i += stripStride) {
+      if (stripType(road[i + 5]) !== strip.road || Math.abs(road[i + 3]) < 4) continue;
+      // Both ends of the centre line and the metres there.
+      const at = (a, b) => [(road[i + a] + road[i + b]) / 2, (road[i + a + 2] + road[i + b + 2]) / 2, road[i + a + 4]], a = at(0, 24), b = at(6, 12);
+      for (const axis of [0, 1]) for (const edge of [0, tileSize]) {
+        const t = (edge - a[axis]) / (b[axis] - a[axis]), across = a[1 - axis] + (b[1 - axis] - a[1 - axis]) * t;
+        if (!(t >= 0 && t < 1) || across < 0 || across > tileSize) continue;
+        const metres = a[2] + (b[2] - a[2]) * t;
+        edges++;
+        assert(Math.abs(metres / 30 - Math.round(metres / 30)) * 30 < 0.2, `${key} ${metres}`);
       }
     }
   }
-  let pairs = 0;
-  for (const list of edges.values()) for (const a of list) {
-    const b = list.filter((q) => q.key !== a.key && q.kind === a.kind).sort((p, q) => Math.abs(p.at - a.at) - Math.abs(q.at - a.at))[0];
-    if (!b || Math.abs(b.at - a.at) > 0.5) continue;
-    pairs++;
-    assert(Math.abs(a.metres - b.metres) < 0.11, `${a.key} ${a.kind} ${a.metres} ${b.metres}`);
-  }
-  assert(pairs > 1300, String(pairs));
+  assert(edges > 300, String(edges));
 });
