@@ -63,7 +63,7 @@ function checkLayers(original, compiled, key, props) {
   function geometry(layers) {
     const buildings =
       layers.building &&
-      extrude(layers.building, key, grid, undefined, props.canopies, props.finishes, props.ridges);
+      extrude(layers.building, key, grid, undefined, props.canopies, props.finishes, props.ridges, props.roofs);
     const tracks = key === stationTile && stationTracks(layers.transportation, tileSize);
     const { road, curb, rails, railway } = roads(
       layers.transportation,

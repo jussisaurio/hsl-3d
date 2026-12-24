@@ -2,6 +2,12 @@ import { edges, kinds, roofRow, roofTexels } from "./roof-kinds.js";
 
 const is = (kind) => `abs(kind-${kinds[kind]}.)<.5`;
 const edge = (name) => `e.x<${edges[name]}500.`;
+// Smooth noise around zero with one lattice point per metre of p.
+export const clothGLSL = `float cloth(vec2 p,vec2 gx,vec2 gy){
+ vec2 i=floor(p),f=p-i;
+ return textureGrad(grain,(i+f*f*(3.-2.*f)+.5)/256.,gx/256.,gy/256.).r-.5;
+}
+`;
 // The covering of one measured roof plane, laid out in metres along the
 // eaves and down the slope. Seams and laps are thin ribs with an analytic
 // shadow, filtered over the pixel, so they settle to their mean tone from
@@ -13,7 +19,7 @@ float roofHash(vec2 p){
  vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);
  return fract((q.x+q.y)*q.z);
 }
-// Share of a pixel at x, w wide, between a and b.
+${clothGLSL}// Share of a pixel at x, w wide, between a and b.
 float within(float x,float a,float b,float w){return clamp((min(x+.5*w,b)-max(x-.5*w,a))/w,0.,1.);}
 vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  int row=int(id+.5)*${roofTexels};
@@ -64,58 +70,56 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  }
  vec3 albedo=c.rgb,m=vec3(0.,0.,1.);
  float shade=1.-.9*parapet,gloss=0.,power=30.;
- float blot=.6*textureGrad(grain,p/900.,gx/900.,gy/900.).r-.3;
- const vec2 streak=vec2(.011,.00045);
- float runs=level?0.:.6*textureGrad(grain,p*streak+seed,gx*streak,gy*streak).r-.3;
+ // Weather in patches of a few metres. The patches cross from plane to plane.
+ float blot=.62*cloth(world.xz/9.,wx.xz/9.,wy.xz/9.)+.38*cloth(world.zx/3.1,wx.zx/3.1,wy.zx/3.1);
+ // What rain carries down a slope: narrow tails that start at the ridge, and
+ // fainter ones from the joints below it.
+ float tails=0.;
+ if(!level&&!glass&&px.x<1.6){
+   vec2 o=p+seed*vec2(941.,617.);
+   const vec2 slim=vec2(1.9,.055),broad=vec2(.62,.021);
+   tails=.5*cloth(o*slim,gx*slim,gy*slim)+.62*cloth(o*broad+91.,gx*broad,gy*broad);
+   tails*=1.-smoothstep(.5,1.6,px.x);
+ }
  float grit=0.;
  #ifndef AERIAL_ATLAS
  float fine=1.-smoothstep(.03,.11,foot);
  if(fine>0.)grit=fine*(.4*textureGrad(grain,p/5.,gx/5.,gy/5.).r-.2);
  #endif
- // Flat roofs are laid in fields between expansion joints.
- float field=1.;
- if(level&&kind<1.5){
-   vec2 bay=p/vec2(11.7,8.3)+.37,edge=abs(fract(bay)-.5)*vec2(11.7,8.3)-vec2(5.85,4.15);
-   field=.93+.14*roofHash(floor(bay)+seed*47.);
-   // Wide roofs were laid in stages, and part of one may be planted.
-   if(b.x*b.y>700.){
-     float stage=roofHash(floor(bay/vec2(3.,2.))+seed*19.);
-     field*=.80+.42*fract(stage*7.);
-     if(b.x*b.y>1600.&&stage>.91)albedo=vec3(.255,.275,.20)/field;
-   }
-   field*=1.-.30*max(within(edge.x,-.07,.07,px.x),within(edge.y,-.07,.07,px.y));
- }
  if(steel||copper){
    float wide=copper?.53:.61,x=p.x/wide,tray=floor(x),r=(x-floor(x+.5))*wide;
-   float sheet=roofHash(vec2(tray,floor(p.y/1.96+roofHash(vec2(tray,seed*91.)))+seed*173.));
-   float trays=1.-smoothstep(.45,1.3,px.x/wide);
-   float reach=min(.17,.05*abs(s.x)/s.z),even=smoothstep(.25,.75,px.x/wide);
+   float trays=1.-smoothstep(.3,.8,px.x/wide);
+   float reach=min(.10,.04*abs(s.x)/s.z),even=smoothstep(.25,.6,px.x/wide);
    float shadow=mix(within(-r*sign(s.x),.01,.01+reach,px.x),reach/wide,even);
    float rib=mix(within(r,-.016,.016,px.x),.053,even);
+   float fresh=trays*(roofHash(vec2(tray,seed*91.))-.5);
    if(copper){
-     // Verdigris runs from the seams and leaves brown metal between.
-     float green=clamp(.86+1.5*runs+1.1*blot+.34*trays*(sheet-.5),0.,1.);
-     albedo=mix(vec3(.30,.235,.175),albedo*(1.+.35*runs),green);
-     gloss=.10;
+     // Even verdigris, chalky where water stands longest. Below the ridge and
+     // the joints the metal still shows as soft dark tails.
+     float down=exp(-p.y/(2.2+5.*(tails+.5)));
+     float bare=smoothstep(.02,.42,.9*tails+.35*blot+.30*down-.10);
+     albedo*=1.+.30*blot+.22*tails+.09*fresh;
+     albedo=mix(albedo,albedo*vec3(1.13,1.10,1.12)+.02,smoothstep(.05,.35,-tails-.3*blot));
+     albedo=mix(albedo,vec3(.14,.18,.175),.46*bare);
+     gloss=.08;
    }else{
-     albedo*=1.+.17*blot+.20*runs;
-     albedo=mix(albedo,vec3(dot(albedo,vec3(.3,.6,.1)))*1.25+.03,clamp(.10+.9*runs,0.,.3));
-     gloss=.34;power=46.;
+     // Paint fades unevenly and dust gathers in the runs.
+     albedo*=1.+.17*blot+.16*tails+.05*fresh;
+     gloss=.26;power=40.;
    }
-   albedo*=1.+trays*.085*(sheet-.5)+.06*(roofHash(vec2(floor(x/9.),seed*57.))-.5);
    #ifndef AERIAL_ATLAS
    if(fine>0.){
      float lap=fract(p.y/1.96+roofHash(vec2(tray,seed*91.)))*1.96;
-     albedo*=1.-fine*.34*within(lap,0.,.014,px.y)-fine*.16*within(abs(r),.011,.035,px.x);
-     m.xy+=fine*.05*vec2(grit*2.+sheet-.5,roofHash(vec2(sheet,3.))-.5);
+     albedo*=1.-fine*.26*within(lap,0.,.014,px.y)-fine*.14*within(abs(r),.011,.035,px.x);
+     m.xy+=fine*.05*vec2(grit*2.+fresh,0.);
    }
    #endif
-   albedo*=1.+.55*rib;
-   shade*=1.-.92*shadow;
+   albedo*=1.+.35*rib;
+   shade*=1.-.80*shadow;
  }else if(tiled){
    vec2 q=p/vec2(.24,.345),cell=floor(q);
    float near=1.-smoothstep(.07,.2,foot),tone=roofHash(cell+seed*77.);
-   albedo*=1.+.26*near*(tone-.5)+.12*(roofHash(floor(p/vec2(1.9,1.38))+seed*31.)-.5)+.35*blot+.30*runs;
+   albedo*=1.+.26*near*(tone-.5)+.30*blot+.22*tails;
    float wave=6.28318*q.x;
    m.x+=near*.52*sin(wave);
    float drop=fract(q.y)*.345;
@@ -123,19 +127,19 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    albedo*=1.-near*.22*(.5-.5*cos(wave));
    gloss=.05;
  }else if(${is("gravel")}){
-   albedo*=(1.+.26*blot+1.3*grit)*field;
+   albedo*=1.+.24*blot+1.3*grit;
    // A paved service path crosses the larger roofs.
    if(seed>.4&&b.y>11.){
      float path=within(p.y-b.y*.5,-.5,.5,px.y);
      vec2 slab=fract(p*2.);
      float joint=max(within(slab.x*.5,0.,.02,px.x),within(slab.y*.5,0.,.02,px.y));
-     albedo=mix(albedo,vec3(.60,.59,.57)*(1.+.12*(roofHash(floor(p*2.))-.5)-.35*joint*(1.-smoothstep(.1,.3,foot))),path);
+     albedo=mix(albedo,(c.rgb*.6+.17)*(1.+.12*(roofHash(floor(p*2.))-.5)-.35*joint*(1.-smoothstep(.1,.3,foot))),path);
    }
  }else if(${is("sedum")}){
-   float patchy=.5*textureGrad(grain,p/210.,gx/210.,gy/210.).r-.25;
-   albedo=mix(albedo,vec3(.36,.24,.16),clamp(.08+1.1*patchy,0.,.28));
-   albedo=mix(albedo,vec3(.40,.42,.23),clamp(.7*blot-.5*patchy,0.,.35))*(1.+1.3*grit);
-   albedo=mix(albedo,vec3(.52,.50,.47)*(1.+grit),within(verge,.3,.85,foot));
+   // Stonecrop turns red in dry spots and yellow where it flowers.
+   albedo=mix(albedo,vec3(.30,.215,.155),clamp(.18+1.1*blot,0.,.45));
+   albedo=mix(albedo,vec3(.33,.34,.19),clamp(-.9*blot,0.,.35))*(1.+1.3*grit);
+   albedo=mix(albedo,vec3(.42,.41,.39)*(1.+grit),within(verge,.3,.85,foot));
  }else if(${is("deck")}){
    bool wood=albedo.r>albedo.b*1.4;
    vec2 cell=wood?vec2(2.4,.145):vec2(.5),q=p/cell;
@@ -156,36 +160,37 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    vec3 frame=vec3(.62,.64,.65)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*s.z*exposure:vec3(.17,.23,.37));
    return mix(pane,frame,bar);
  }else{
-   // Bitumen felt: laps between rolls, repairs and dried puddles.
+   // Bitumen felt in rolls a metre wide, with repairs. Water stands
+   // in shallow hollows and leaves a dark, smoother bed.
    float roll=floor(p.y),end=fract(p.x/9.4+roofHash(vec2(roll,seed*61.)))*9.4;
-   float near=1.-smoothstep(.1,.42,foot);
-   albedo*=(1.+.36*blot+.17*(roofHash(vec2(roll,seed*37.))-.5)*near+.9*grit)*field;
-   float lap=max(within(fract(p.y),0.,.03,px.y),within(end,0.,.03,px.x));
-   albedo*=1.-.42*near*lap+.18*near*within(fract(p.y),.03,.12,px.y);
-   vec2 q=p/vec2(6.7,5.3),at=fract(q)*vec2(6.7,5.3);
+   float near=1.-smoothstep(.08,.3,foot);
+   albedo*=1.+.17*blot+.09*(roofHash(vec2(roll,seed*37.))-.5)*near+.9*grit;
+   float lap=max(within(fract(p.y),0.,.025,px.y),within(end,0.,.025,px.x));
+   albedo*=1.-.30*near*lap;
+   vec2 q=p/vec2(13.7,9.1)+seed*7.,at=fract(q)*vec2(13.7,9.1);
    float mended=roofHash(floor(q)+seed*83.);
-   if(mended>.80){
-     vec2 size=vec2(1.1+2.6*fract(mended*37.),.9+1.2*fract(mended*71.));
-     albedo*=1.+(fract(mended*13.)>.5?.12:-.12)*within(at.x,1.,1.+size.x,px.x)*within(at.y,1.,1.+size.y,px.y);
+   if(mended>.62){
+     vec2 size=vec2(2.+5.*fract(mended*37.),1.+2.*floor(2.9*fract(mended*71.)));
+     albedo*=1.+(fract(mended*13.)>.6?.13:-.13)*within(at.x,2.,2.+size.x,px.x)*within(at.y,1.5,1.5+size.y,px.y);
    }
-   float pond=smoothstep(.05,.36,blot+.15*grit);
-   albedo*=1.-.13*pond;
-   gloss=.05+.22*pond;power=14.;
+   float pond=smoothstep(.08,.24,blot);
+   albedo*=1.-.09*pond;
+   gloss=.05+.20*pond;power=14.;
  }
  // Folded metal along the edges.
- vec3 sheetMetal=seed*7.3-floor(seed*7.3)>.45?vec3(.44,.46,.47):vec3(.225,.235,.25);
+ vec3 sheetMetal=mix(c.rgb,vec3(.27,.28,.29),.55);
  float occlusion=1.;
  if(count>0){
    float cap=0.;
    if(level){
-     cap=within(verge,0.,.36,foot);
+     cap=within(verge,0.,.30,foot);
      #ifndef AERIAL_ATLAS
      float joints=within(fract((p.x+p.y)*.41)/.41,0.,.02,foot);
      sheetMetal*=1.-.25*joints*fine;
      #endif
-     albedo=mix(albedo,sheetMetal*1.12,cap);
+     albedo=mix(albedo,sheetMetal*1.15+.01,cap);
      shade=mix(shade,1.,cap);
-     albedo*=1.-.45*within(verge,.36,.46,foot);
+     albedo*=1.-.45*within(verge,.30,.40,foot);
      gloss=mix(gloss,.25,cap);
    }else{
      vec3 trim=steel||copper?c.rgb:tiled?c.rgb*.92:sheetMetal;
@@ -233,7 +238,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  vec3 col=albedo*(vec3(.60,.685,.81)*(.90+.14*n.y)*ambient*occlusion+vec3(.70,.585,.42)*facing*exposure*shade);
  vec3 halfway=normalize(s+eye);
  float glint=pow(max(0.,dot(m,halfway)),power);
- col+=gloss*(vec3(1.,.88,.68)*glint*exposure*shade*(.75+.8*runs));
+ col+=gloss*(vec3(1.,.88,.68)*glint*exposure*shade*(.8+.6*tails));
  col+=gloss*.42*pow(1.-clamp(eye.z,0.,1.),4.)*horizonColor(reflect(-toEye,n))*occlusion;
  return col;
 }

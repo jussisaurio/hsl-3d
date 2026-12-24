@@ -18,7 +18,7 @@ export const excluded = (x, z) => listed.some(([a, b, c, d]) => x > a && x < c &
 
 export function roofKit(planes, { vertices: v, indices }) {
   const items = [];
-  const metal = [0.52, 0.54, 0.55], dark = [0.20, 0.21, 0.225], pale = [0.69, 0.70, 0.69];
+  const metal = [0.52, 0.54, 0.55], dark = [0.20, 0.21, 0.225], pale = [0.55, 0.565, 0.57];
   for (const plane of planes) {
     const { width, length, cos, tx, tz, dx, dz, nx, ny, nz, seed, kind } = plane;
     if (plane.area < 14 || kind === kinds.glass || cos < 0.4 || plane.y0 < 4) continue;
@@ -73,7 +73,7 @@ export function roofKit(planes, { vertices: v, indices }) {
         continue;
       }
       if (area < 45) continue;
-      if (area > 220 && seed * 5.3 % 1 > 0.58 && kind !== kinds.sedum) {
+      if (area > 220 && seed * 5.3 % 1 > 0.82 && kind !== kinds.sedum) {
         const half = seed * 9.1 % 1 > 0.5 ? 1 : 0.6;
         let left = 70;
         for (let w = 2.2; w < length - 1.5; w += 1.75) for (let u = 4.3; u < width * half - 3 && left; u += 6.2)
@@ -134,7 +134,7 @@ export function roofKit(planes, { vertices: v, indices }) {
         busy.push([u, w, wide / 2 + 0.4]);
         const p = at(u, w), high = line[1] + 0.75 + 0.5 * roll(n + 64), base = p[1] - 0.75;
         const clad = seed * 17 % 1;
-        const stack = clad < 0.45 ? [0.47, 0.25, 0.19] : clad < 0.7 ? [0.68, 0.62, 0.53] : plane.color.map((c) => c * 0.72 + 0.02);
+        const stack = clad < 0.36 ? [0.37, 0.25, 0.205] : clad < 0.7 ? [0.68, 0.62, 0.53] : plane.color.map((c) => c * 0.72 + 0.02);
         add(clad < 0.7 ? parts.brick : parts.plain, [p[0], base, p[2]], wide, high - base, 0.62, stack);
         add(parts.plain, [p[0], high - 0.02, p[2]], wide - 0.16, 0.2, 0.46, [0.07, 0.07, 0.075]);
         add(parts.plain, [p[0], high + 0.17, p[2]], wide + 0.16, 0.07, 0.8, dark);
