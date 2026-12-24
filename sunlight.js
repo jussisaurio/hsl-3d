@@ -159,6 +159,7 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
       depthTexture,
     });
     params.x = 1 / size;
+    renderer.domElement.addEventListener("webglcontextrestored", () => { dirty = true; });
   }
   // Reuse the same depth allocation at street level. Hysteresis keeps
   // small zoom gestures from continually rebuilding the shadow map.
