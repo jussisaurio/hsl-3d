@@ -18,7 +18,7 @@ const kindsAtOnce = 4;
 // is watching. What is `minor` does not even ask for its program.
 export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
   const gl = renderer.getContext();
-  const shown = new WeakMap(), waiting = new Set(), linked = new WeakSet();
+  const shown = new WeakMap(), waiting = new Set(), linked = new WeakSet(), gaps = new Map();
   let programs, vital, known, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = 0, room = Infinity, drawnAt = -Infinity, kinds = 1;
 
   function guard(program) {
@@ -94,6 +94,13 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
   }
   renderer.adopt = take;
   renderer.settled = idle;
+  // Objects of the city that the last picture went without. A view with a gap
+  // is drawn again at once, so an old entry is of a view nobody uses now.
+  renderer.absent = () => {
+    let sum = 0;
+    for (const { count, at } of gaps.values()) if (clock() - at < 5000) sum += count;
+    return sum;
+  };
   follow();
 
   const { render, renderBufferDirect } = renderer;
@@ -152,6 +159,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       fresh = 0;
       renderer.hold();
     }
+    if (views.includes(root)) gaps.set(root, { count: skipped - before, at: now });
     if (skipped !== before) missed(root);
   };
 }
