@@ -48,12 +48,12 @@ vec3 inside(vec3 q,vec3 ray,float under,float slope,float lamps){
    if(max(edge.x,edge.y)<.495)open=smoothstep(-2.,2.,q.y-textureLod(cityShade,at,0.).r);
   }
   float sun=exp(-.34*deep/up)*slope*mix(.18,1.,open)*(1.-.5*damp.x);
-  day=skyFire*sun*vec3(.43,.41,.385)*(1.+.8*pow(max(0.,dot(ray,sunAt)),6.))+pale(.5)*(.66+.20*exp(-deep));
+  day=skyFire*sun*vec3(.43,.41,.385)*(1.+.8*pow(max(0.,dot(ray,sunAt)),6.))+pale(.5)*(.66+.20*exp(-deep)+.20*damp.x);
  }
  if(dayShare<1.){
   float moon=smoothstep(-.03,.12,moonRay.y)*(.5-.5*dot(moonRay,sunAt));
   // The street lamps shine into it from below.
-  night=vec3(.105,.115,.150)+vec3(.09,.11,.15)*moon*exp(-deep)*slope+vec3(.46,.285,.115)*lamps*lampMix*(.45+.55*(1.-exp(-deep)));
+  night=vec3(.105,.115,.150)+vec3(.09,.11,.15)*moon*exp(-deep)*slope+vec3(.46,.295,.135)*lamps*lampMix*(eyeToWorld[3].y<fogBank.y?.55:1.)*(.45+.55*(1.-exp(-deep)));
  }
  return mix(night,day,dayShare);
 }
@@ -86,7 +86,7 @@ vec4 column(vec3 from,vec3 ray,float far,vec4 shower){
  float lod=max(0.,log2(max(1.,near*.0012)));
  vec2 at=vec2(s+shower.x*.3,y*.10);
  float streak=1.5*textureLod(matter,vec3(at.x/2100.,.35,at.y/900.),lod).r+.9*textureLod(matter,vec3(at.x/620.,.7,at.y/420.),lod).r-1.2;
- float depth=span/radius,thick=shower.w*(b-a)*pow(depth,2.2)*max(.10,1.+streak*(1.45-.8*depth))*(1.-smoothstep(.55,1.,high));
+ float depth=span/radius,thick=shower.w*(b-a)*pow(depth,2.2)*max(.10,1.+streak*(1.45-.8*depth))*(1.-smoothstep(.84,1.,high));
  return vec4(thick,high,streak,a);
 }
 void main(){
@@ -116,17 +116,19 @@ void main(){
     at=textureLod(ground,(q.xz-groundFrame.xy)*groundFrame.z,0.);
     float lod=log2(max(1.,way*print/13.));
     vec2 w=q.xz-fogDrift;
-    float big=heap(w,lod),top=at.r*64.+fogBank.w*(2.*big-1.),under=top-q.y;
+    float big=heap(w,lod),top=at.r*64.*(1.+${(9 / 36).toFixed(3)}*(2.*big-1.)),under=top-q.y;
     if(under<=0.)continue;
     float fine=textureLod(matter,vec3(w.x,1.5*q.y-breath,w.y)/170.,log2(max(1.,way*print/2.7))).g;
-    float thick=fogBank.x*clamp(under/7.-1.1*fine,0.,1.)*(.75+.5*fine);
+    // The station measures near the ground. Fog holds more water the higher it reaches,
+    // and only its top is torn.
+    float thick=fogBank.x*clamp(under/5.-1.2*fine,0.,1.)*(.8+.4*fine)*(1.+3.*clamp(q.y/26.,0.,1.));
     if(thick<=0.)continue;
     // The side of a billow that faces the light is brighter, all the more late in the day.
     vec2 side=dayShare>.5?sunSide:moonRay.xz;
-    float slope=clamp(1.+(big-heap(w+side*70.,lod))*fogBank.w*.045/max(.12,dayShare>.5?sunAt.y:moonRay.y),.45,1.7);
+    float slope=clamp(1.+(big-heap(w+side*70.,lod))*.40/max(.12,dayShare>.5?sunAt.y:moonRay.y),.45,1.7);
     last=inside(q,ray,under,slope,at.g);
     vec3 here=last;
-    if(lampMix>0.)here+=vec3(1.,.66,.34)*1.5*lampMix*nearLamp(q);
+    if(lampMix>0.)here+=vec3(1.,.72,.44)*.75*lampMix*nearLamp(q);
     float gone=exp(-thick*part);
     sum+=left*(1.-gone)*here;
     left*=gone;
@@ -144,7 +146,7 @@ void main(){
    }
    // Seen from above, the haze lies in front and the bank ends in the horizon. What
    // is behind it has that colour already.
-   float over=smoothstep(fogBank.y,fogBank.y+30.,eye.y);
+   float over=smoothstep(fogBank.y-2.,fogBank.y+12.,eye.y);
    if(over>0.){
     float clear=1.-over*hazeShare(-ray*min(away,from+40.),eye.y,dayShare>.5,dusk.y,sunAt,damp.y);
     sum*=clear;
@@ -158,8 +160,8 @@ void main(){
   vec3 seen=(a.x*a.yzw+b.x*b.yzw)/thick;
   // With the sun behind you it is white against its cloud, against the sun grey.
   float lit=.5-.5*dot(ray.xz,sunSide)/max(.01,length(ray.xz));
-  vec3 day=pale(.60)*mix(1.10,.74,seen.x)+sunLight*vec3(.20,.185,.165)*lit*lit*(1.-.6*seen.x);
-  vec3 grey=mix(vec3(.145,.155,.19)*mix(1.12,.8,seen.x),day,dayShare)*(1.+.05*seen.y);
+  vec3 day=pale(.20)*mix(1.04,.62,seen.x)+sunLight*vec3(.24,.225,.205)*lit*lit*(1.-.7*seen.x);
+  vec3 grey=mix(vec3(.145,.155,.19)*mix(1.12,.8,seen.x),day,dayShare)*(1.+.09*seen.y);
   float share=(1.-exp(-thick))*exp2(-seen.z*.00016);
   sum+=left*share*grey;
   left*=1.-share;

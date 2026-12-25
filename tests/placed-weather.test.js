@@ -64,7 +64,7 @@ test("the bank stands high over open water, lower over the town, and hills stand
   // Water south of zero, a town at four metres north of it, one hill of 45.
   const hill = (x, z) => Math.hypot(x + 3000, z + 4000) < 500 ? 45 : z > 0 ? 0 : 4;
   const tops = fogTops(hill), at = (x, z) => tops[Math.floor((z + 6300) / 109.375) * 128 + Math.floor((x + 6500) / 109.375)];
-  assert.ok(at(0, 4000) > 35 && at(0, -4000) < 18);
+  assert.ok(at(0, 4000) > 35 && at(0, -4000) < 24);
   assert.ok(at(0, 0) > at(0, -900) && at(0, 0) < at(0, 900));
   assert.ok(at(-3000, -4000) < 45);
   const total = (list) => list.reduce((a, b) => a + b, 0), spot = new Float32Array(128 * 128);

@@ -35,7 +35,7 @@ export function fogTops(height) {
     sea[k] = land[k] < .15 ? 1 : 0;
   }
   const wide = blurred(sea, 3), hills = blurred(land, 1);
-  return wide.map((share, k) => Math.min(37, Math.max(17 + 19 * step(.08, .62, share), hills[k] + 10)));
+  return wide.map((share, k) => Math.min(37, Math.max(23 + 13 * step(.08, .55, share), hills[k] + 10)));
 }
 export function fogMap() {
   const data = new Uint8Array(cells * cells * 4), texture = new DataTexture(data, cells, cells);

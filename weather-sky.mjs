@@ -42,7 +42,7 @@ export function deckOf({ cloud, cover, mist, rate, windX, windZ }) {
 function bankTone(share) {
   const [zenith, away, sun] = ["skyZenith", "skyAway", "skyFire"].map((name) => sky[name].value), day = sky.dayMix.value;
   const dull = 0.3 * (0.7 * away[0] + 0.3 * zenith[0]) + 0.55 * (0.7 * away[1] + 0.3 * zenith[1]) + 0.15 * (0.7 * away[2] + 0.3 * zenith[2]);
-  return [...[0.13, 0.125, 0.14].map((night, i) => night + (0.7 * dull + 0.16 * sun[i] - night) * day), share];
+  return [...[0.13, 0.125, 0.14].map((night, i) => night + (0.86 * dull + 0.12 * sun[i] - night) * day), share];
 }
 // Goes to the one sky that everything mirrors.
 export function skyLayer() {
@@ -93,7 +93,7 @@ export function skyLayer() {
         slot[1] += (want.z - slot[1]) * share;
         slot[2] += (want.radius - slot[2]) * settle;
       }
-      slot[3] += ((want?.thick ?? 0) - slot[3]) * settle;
+      slot[3] += ((want?.thick ?? 0) - slot[3]) * (demo ? 1 : settle);
       if (!want && slot[3] < 2e-6) slot[3] = 0;
       return want;
     });
