@@ -80,7 +80,7 @@ export const memories = {
   "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
   "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],
 };
-const hooks = (root) => ({
+export const hooks = (root) => ({
   name: "stage", enforce: "pre",
   transform(code, id) {
     const memory = memories[relative(root, id)];

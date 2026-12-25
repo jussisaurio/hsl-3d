@@ -1,3 +1,4 @@
+import { lampBatch } from "./presentation/lamp-view.js";
 import { skipInMirrors } from "./mirror-cull.js";
 import * as T from "three";
 import { kit, openKit } from "./domain/street-kit.js";
@@ -205,8 +206,6 @@ const material = () => new T.ShaderMaterial({
   }`,
 });
 
-// Both lamp families share one instanced mesh. Vertices of the other family
-// collapse outside the view.
 const lampMaterial = new T.ShaderMaterial({
   uniforms: { daylight, ...sunUniforms },
   side: T.DoubleSide,
@@ -223,8 +222,7 @@ const lampMaterial = new T.ShaderMaterial({
     n=vec3(turn*facing.xz,facing.y).xzy;
     tint=pigment.rgb;
     role=floor(pigment.a*255.+.5);
-    // Each family stores its own height scale beside the normal.
-    gl_Position=abs(facing.w-yaw.z)<.05?projectionMatrix*viewMatrix*vec4(world,1.):vec4(2.,2.,2.,1.);
+    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
   fragmentShader: `
   uniform bool daylight;
@@ -246,21 +244,24 @@ const lampMaterial = new T.ShaderMaterial({
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
 });
-function lampGeometry({ position, facing, pigment, index }, simple) {
-  const geometry = new T.InstancedBufferGeometry();
-  geometry.setIndex(new T.BufferAttribute(index, 1));
-  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
-  geometry.setAttribute("facing", new T.BufferAttribute(facing, 4, true));
-  geometry.setAttribute("pigment", new T.BufferAttribute(pigment, 4, true));
-  for (const name of ["anchor", "yaw"]) geometry.setAttribute(name, simple.attributes[name]);
-  geometry.instanceCount = simple.instanceCount;
-  return geometry;
+// One mesh for each family in each step, see lampSheet(). They share vertices.
+function lampMeshes({ position, facing, pigment, index, ranges }) {
+  const corners = new T.BufferAttribute(index, 1);
+  const shared = { position: new T.BufferAttribute(position, 3), facing: new T.BufferAttribute(facing, 4, true), pigment: new T.BufferAttribute(pigment, 4, true) };
+  return ranges.map(([start, count], i) => {
+    const { mesh, transforms } = lampBatch(lampMaterial, [512, 512, 2048, 2048, 6000, 6000][i]);
+    mesh.geometry.setIndex(corners);
+    for (const name in shared) mesh.geometry.setAttribute(name, shared[name]);
+    mesh.geometry.setDrawRange(start, count);
+    mesh.name = "lamps " + i;
+    return { mesh, transforms };
+  });
 }
 
 // `link` resolves once the programs of some meshes can draw without waiting.
 // `yardOf` gives the packed yard of a resident tile.
 // `treesNear` calls back for every tree within some metres of a place.
-export async function streetKit(scene, resident, simple, link, yardOf, treesNear) {
+export async function streetKit(scene, resident, link, yardOf, treesNear) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const bytes = await response.arrayBuffer();
@@ -300,8 +301,8 @@ export async function streetKit(scene, resident, simple, link, yardOf, treesNear
   mesh.layers.enable(1);
   skipInMirrors(mesh);
   mesh.visible = false;
-  const lampMesh = new T.Mesh(lampGeometry(lamps, simple), lampMaterial);
-  await link?.([mesh, lampMesh]);
+  const standing = lampMeshes(lamps);
+  await link?.([mesh, standing[0].mesh]);
   // Solid from the moment it can be seen.
   publishPavement(pieces, heightAt);
   scene.add(mesh);
@@ -397,7 +398,7 @@ export async function streetKit(scene, resident, simple, link, yardOf, treesNear
   return {
     mesh,
     yard,
-    lamps: lampMesh,
+    lamps: standing,
     update(x, z, distance, revision) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);
       eye = visible && distance < 60 ? Object.assign(here, { x, z }) : null;
