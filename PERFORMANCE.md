@@ -3108,3 +3108,24 @@ Compare equal stretches: the recording ends 11 s after loading, so a later title
 Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
+
+## Every program under the title
+
+A program costs about 0.1 s when a cold driver first draws with it, a large one up to 0.5 s, and every picture stands still meanwhile. So the title now stays until each kind that the city can need has been drawn once (`presentation/first-minute.js`, `workAhead()` in `main.js`).
+
+The minute after the title on a desktop with cold shaders, one visit each on a quiet machine, eee03d41 and 6846e581: 9 s at rest above the city, 9 s in the street at 245,420, from 25 m up to 2.5 km and back in 10 s, then the sky dial with blue hour, night and noon, and a ride.
+
+| | Frames over 50 ms before | after | Longest before | after |
+| --- | --- | --- | --- | --- |
+| At rest | 20 | 4 | 367 | 100 |
+| Street | 7 | 1 | 417 | 233 |
+| Up into the air and back | 0 | 1 | 0 | 67 |
+| Sky dial, blue hour, night, noon | 24 | 3 | 383 | 317 |
+| Ride | 3 | 1 | 517 | 267 |
+| All | 54 | 10 | 517 | 317 |
+
+Programs linked in that minute: 150 before, 19 after. The title left at 3.1 s before and at its limit of 30 s after, which cut off the last work, so the limit is 42 s now and no new work starts after 35 s. The process of the graphics card held 496 MB before and 572 MB after.
+
+Main-thread time is not what makes it long: with warm shaders the thread is idle for 89 % of it and waits for the driver, which builds about two programs at a time.
+
+What still comes late: harbour, gulls, wakes, ferry and the Christmas lights on the ground, all small, and the pane of one shop window. They only exist near their place or in their light.

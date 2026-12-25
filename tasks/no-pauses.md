@@ -1,7 +1,8 @@
 # No pauses
-status: ready
+status: review
 priority: high
 area: performance
+branch: r8/title
 
 The oldest complaint of all: the picture stops, above all on the way from the air down to the station and the bus square, and when the light changes.
 
@@ -57,3 +58,13 @@ What is left of these three: the opening itself, 467 and 500 ms on a cold phone 
 What failed: a limit on new pipelines per frame first kept programs out of the queue that links them, so nothing appeared. It may only count linked ones. Drawing a whole object to build its pipeline ran its hooks twice and gave `GL_INVALID_OPERATION`. One triangle with the hooks off does the same job.
 
 A trap in the tool: starting the recording stops a throttled page for a third of a second. Phone runs before 24 December, 21:25 show that as a 300 to 400 ms frame at the start of a scene.
+
+Done since, on r8/title: what WebGL can only build at a draw is drawn under the title now, for every light, snow, rides and the street. Numbers are in PERFORMANCE.md, "Every program under the title". The program of a district that leaves is kept (walls: 78 to 256 ms when they came back), and a tile of known kinds appears whole instead of ground first and one to four houses a picture.
+
+The stop on the way up from the street (117 and 133 ms in the second audit) fits the programs for the view from above 627 m, which were linked but never drawn. They are drawn under the title now. In my own runs of that path the old version had no such frame on a quiet machine and one of 83 ms at another program on a busy one, so the cause is likely, not proven.
+
+What failed on this branch:
+- Samples for the view from above were built, and `compileCity` left them out without a word, because under the title everything needs a turn (`warmup.choose`). The same held for the vehicles from inside.
+- A list of samples for each street object would have been long and soon out of date. The camera goes down to the street behind the title instead and loads the real ones.
+- A hard limit cut the work off in the middle, and what the driver had in hand stopped the first pictures for up to 0.7 s. So no new work starts some seconds before it.
+- Three finds a program by the source of a living material. Raising the count of a program alone did not bring it back, the source has to stay as well.
