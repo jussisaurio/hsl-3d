@@ -41,8 +41,9 @@ export const below = {
     fill();
   },
 };
-// The streets are not worth any work until the way out comes near.
-export const cityWaits = () => below.deep && below.portal > 700;
+// On a ride the streets are not worth any work until the way out comes near. Whoever
+// walks down there stands on a floor that belongs to the block of the station.
+export const cityWaits = () => aboard && !afoot && below.portal > 700;
 
 // Day and night are the same down there: every material shows its night.
 export function inTheDark(draw) {
