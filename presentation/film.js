@@ -129,6 +129,7 @@ export function openFilm({ viewport, stand, cut, night, names, colors, compact, 
       whole = 0;
       if (!still) cutAt = clock;
     },
+    get warming() { return rehearsal.warming; },
     get due() { return shutAt === undefined && rehearsal.due(); },
     get ready() {
       const black = clock - shutAt - closing;

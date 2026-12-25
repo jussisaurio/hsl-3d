@@ -37,13 +37,16 @@ export function createFilm({ world, stand, cut, title, still, dissolve, curtain,
     curtain?.step(now, coming?.shot ?? director.armed);
     let next;
     if (!coming) next = director.step({ dt, now, feed, aspect, night: world.night(), shot, age: shot ? (now - started) / 1000 : 0, pose: shot && pose });
-    else if (coming.copied || (coming.dark && curtain.ready)) {
+    else if (coming.copied || (coming.dark && curtain.ready) || (coming.first && !curtain.warming)) {
       next = coming.shot;
       coming = undefined;
     }
     if (next && !next.shown) {
       next.shown = true;
-      if (shot && curtain?.due) {
+      if (!shot && curtain?.warming) {
+        coming = { shot: next, first: true };
+        next = undefined;
+      } else if (shot && curtain?.due) {
         curtain.shut();
         coming = { shot: next, dark: true };
         next = undefined;

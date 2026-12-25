@@ -1,4 +1,4 @@
-import { WebGLRenderTarget } from "three";
+import { DepthTexture, UnsignedIntType, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { warmup } from "./warmup-state.js";
 import { drawOne, kindOf, layoutOf } from "./pipelines.js";
@@ -12,6 +12,10 @@ import { drawOne, kindOf, layoutOf } from "./pipelines.js";
 const large = 13000; // characters of the shader
 // How long the dark may have lasted when another large one begins.
 const room = { any: 130, own: 260 };
+// From above the city comes out of a store without multisampling (aerial-cache.js),
+// and the driver builds each pipeline anew for that. All of them together take a
+// quarter of a second, at the first look from above. The film begins after it.
+const patience = 2500; // milliseconds
 const noticed = 45; // milliseconds. Three large ones in less, and the system has kept them.
 
 export function createRehearsal({ renderer, scene, camera, quality }) {
@@ -19,13 +23,18 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
   const canvas = cityCompileTarget(renderer);
   const target = canvas && new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
   canvas?.dispose();
+  const plain = target && new WebGLRenderTarget(4, 4, { depthTexture: new DepthTexture(4, 4, UnsignedIntType) });
+  // Nobody sees a cabin from above.
+  const inside = ({ defines = {} }) => "CABIN" in defines || "CARRIAGE" in defines;
+  const above = (object) => { if (!inside(object.material)) drawOne(renderer, object, camera, plain); };
   const seen = new WeakMap(), kinds = new Set(), queue = [], linking = [];
   // Those that wait here before they appear, and what to call then.
   const staged = new Map(), drawn = [];
   const counts = { small: 0, large: 0, longest: 0 };
   let scanned = -Infinity, drawnAt, batch = 1, handed = false, heavy = false, quick = 0;
 
-  let started = false;
+  let started = false, begun;
+  const again = [];
   const held = new Set();
   function release(material) {
     if (held.delete(material)) warmup.release(material);
@@ -44,15 +53,17 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
         // Ground that arrives during a shot can stay away until the next one, and
         // a vehicle shows its exterior until its cabin is ready. The body itself
         // never waits.
-        const cabin = "CABIN" in (material.defines ?? {}) || "CARRIAGE" in (material.defines ?? {});
         const ground = started && !object.userData.mode && material.fragmentShader?.length > large;
-        if (!fresh || quick >= 3 || !(cabin || ground)) return void linking.push(object);
+        if (!fresh || quick >= 3 || !(inside(material) || ground)) return void linking.push(object);
         warmup.hold(material);
         held.add(material);
         return void linking.unshift(object);
       }
       const program = renderer.properties.get(material).currentProgram;
-      if (program) kinds.add(kindOf(program, material, geometry));
+      if (!program) return;
+      const kind = kindOf(program, material, geometry);
+      if (!started && !kinds.has(kind)) again.push(object);
+      kinds.add(kind);
     });
   }
   const kindOfObject = (object, program) => kindOf(program, object.material, object.geometry);
@@ -85,6 +96,7 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
   function step(now, { black, shot }) {
     const dark = black >= 0;
     if (!target) return;
+    begun ??= now;
     if (now - scanned > 100) {
       scanned = now;
       scan();
@@ -102,8 +114,16 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
       const took = now - drawnAt;
       counts.longest = Math.max(counts.longest, took);
       if (heavy) quick = took > noticed ? -Infinity : quick + 1;
-      batch = dark && took < 34 ? Math.min(16, 2 * batch) : 1;
+      batch = (dark || again.length) && took < 34 ? Math.min(dark ? 16 : 3, 2 * batch) : 1;
       handed = false;
+    }
+    if (now - begun > patience) again.length = 0;
+    if (again.length) {
+      for (const object of again.splice(0, batch)) if (programOf(object)) above(object);
+      handed = true;
+      heavy = false;
+      drawnAt = now;
+      return renderer.hold();
     }
     if (dark) queue.sort((a, b) => own(b, shot) - own(a, shot));
     for (let i = 0, left = dark ? batch : 1; left && i < queue.length; i++) {
@@ -116,6 +136,7 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
         kinds.add(kind);
         counts[big ? "large" : "small"]++;
         drawOne(renderer, object, camera, target);
+        above(object);
         handed = true;
         heavy = big;
         left = big && quick < 3 ? 0 : left - 1;
@@ -131,6 +152,8 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
   }
   return {
     step, counts,
+    // Whether the first shot should wait a little.
+    get warming() { return !!target && (!started || again.length > 0 || (handed && batch > 1)); },
     // Whether something large waits for the dark.
     due: () => quick < 3 && queue.some(waits),
     // Whether the dark has done what it can.
@@ -141,6 +164,7 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
       for (const material of held) warmup.release(material);
       for (const done of [...drawn, ...staged.values()]) done();
       target?.dispose();
+      plain?.dispose();
     },
   };
 }
