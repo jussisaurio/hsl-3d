@@ -191,6 +191,9 @@ export function mountHarbor(scene, part) {
     if (far.length) lod.addLevel(distant, radius * 0.7 + 260, 0.08);
   }
   lod.addLevel(new T.Group(), radius + (part.reach ?? (part.detail ? 320 : 1700)), 0.08);
+  // Some 540 parts that never move. Work out where they stand once.
+  lod.updateMatrixWorld(true);
+  lod.updateMatrixWorld = () => {};
   scene.add(lod);
 }
 
