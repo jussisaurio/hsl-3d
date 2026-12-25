@@ -23,7 +23,22 @@ Walked at eye level on 25 December, by day (21 June, 14:00) and at dusk: Iso Roo
 4. **Twin number plates, Fleminginkatu.** Two cars side by side were both VIS-448, there were 16 plates in the whole city. Now there are 256.
 5. **Junctions that the street does not know, Itämerenkatu.** Map tiles straighten long streets and drop the points where others join them. About 3,800 side streets ended on a street that knew nothing of them, so lane dashes ran on across the mouth or were cut to a stub. `shareNodes()` in `street-lines.js` gives both a common point, and stretches below 22 m now hold whole dashes. Cut stubs go from 265 to 46.
 6. **Wine red asphalt at dusk, Museokatu, Snellmaninkatu, Iso Roobertinkatu.** The twilight mix takes the brighter of day and lamp in each channel. Amber lamplight and blue sky lack green between them, and the correction for that faded with the brightness.
-7. **Candles on the pavement, Castréninkatu at dusk.** Advent candles stood in glass fronts just above the ground.
-8. **A crease in the ground, Tehtaankatu.** Both tracks bend in one line across the street. The map has them dead straight there, so it is the slope that changes at once. Not repaired: the ground carries everything that stands on it.
+7. **A crease in the ground, Tehtaankatu.** Both tracks bend in one line across the street. The map has them dead straight there, so it is the slope that changes at once. Not repaired: the ground carries everything that stands on it.
 
-Two entries of the first list were wrong. The wedge of asphalt on Iso Roobertinkatu is a mapped driveway into the gateway of a house. The bicycles on Huvilakatu stand clear of the car, it only looks otherwise from behind. The straight shadow of a car on Fleminginkatu is right as well. So the list has eight entries and not ten.
+Four entries of the first list were wrong. The wedge of asphalt on Iso Roobertinkatu is a mapped driveway into the gateway of a house. The bicycles on Huvilakatu stand clear of the car, it only looks otherwise from behind. The straight shadow of a car on Fleminginkatu is right. The candles on Castréninkatu stand on ordinary sills, 0.82 m above the ground. The bright line round the shadows was missing from that list, because it looked like paint. So seven entries are left and not ten.
+
+## Points 1, 2 and 4
+
+- **Quay before the Palace.** Setts along the water and asphalt inside, read from the photographs. The visible quay ground has the light and warmth of the mapped paved squares (0.60 and 0.13 against 0.58 and 0.12), the asphalt beside it does not (0.54 and 0.06). The bundled data holds no rails, kerbs or markings there. The photograph shows parking lines only south of the view, and they are not drawn. Lanes of 5.5 m, joints and cracks in the asphalt are the general look of asphalt and not data. Seen from the Palace the change is small: the middle is still a large plain area.
+- **Suomenlinna gate.** The coping sinks into its slabs, the line is gone.
+- **Reflection test.** It uses no clock any more. Passed 30 of 30 under load, and fails when the lock is taken out of `reflection.js`.
+
+## What failed
+
+- Making plain wall of the slanted triangles: whole corner fronts lost their windows and their stone base.
+- Two repairs of the red asphalt. Taking the red out of the night map changed nothing, and more green alone changed hardly anything (45, 34, 35 became 44, 35, 33 on Iso Roobertinkatu). What helps is less colour on dim grey surfaces.
+- A load test of mine left 14 loops running from 05:54 to 06:27 and spoilt the measurements of others. Load tests need a time limit.
+
+## Cost, not measured
+
+Street strips have 6.8 % more vertices (835,390 to 892,288) and there are 22,921 junction covers instead of 11,594. They are made in the tile worker, nothing more is downloaded. `plumbCorners()` runs once per survey sheet in the worker. The twilight mix has about ten operations more for each pixel, only between day and night. Open asphalt has a few operations more, without a loop or a texture read.
