@@ -67,7 +67,9 @@ import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, linkReady } from "./optics.js";
+import { displayMaterial, compileCity, linkReady, sceneSize } from "./optics.js";
+import { chooseForms } from "./far-walls-view.js";
+import { metresPerPixel } from "./domain/projection.js";
 import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -741,7 +743,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.bind) {
           bindLater(entry, renderer, [...entry.concourse, entry.ground, ...entry.city.slice(0, step)]);
         }
-        entry.bindings?.push(entry.city[step]);
+        entry.bindings?.push(entry.city[step], entry.far[step]);
       }
       if (!phase.compile) return;
       entry.linking = true;
@@ -787,6 +789,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
+      link(entry.far[step]);
       if (phase.street && data.lamps?.length) prepareStreet(link);
       if (phase.buildings) {
         prepareBuildings(entry,data,entry.shadow);
@@ -1162,6 +1165,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compact || tiles.ready());
+  const pixel = metresPerPixel(1, sceneSize(renderer).height, camera.fov);
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
     if (range > retirement && !(ahead && Math.hypot((s.x + 0.5) * size - ahead.x, (s.y + 0.5) * size - ahead.z) < ahead.radius + 300)) {
@@ -1170,6 +1174,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
       continue;
     }
     s.updateGrove?.(camera);
+    chooseForms(s, camera, pixel, renderer);
     s.updateLawn(camera);
     fittings?.trimRoofs(s, camera);
     // Continue streaming base tiles through intermediate pinch levels.

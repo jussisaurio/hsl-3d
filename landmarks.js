@@ -62,7 +62,9 @@ function clear(geometry, { survey, clearing }) {
       cut = true;
     }
   }
-  if (cut) geometry.index.needsUpdate = true;
+  if (!cut) return;
+  geometry.index.needsUpdate = true;
+  geometry.userData.folded?.(array);
 }
 function upright(p) {
   const ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], vx = p[6] - p[0], vy = p[7] - p[1], vz = p[8] - p[2];

@@ -52,7 +52,7 @@ test("small values share a place on the way to the pixels", () => {
   const words = translate(head + "in vec3 position;" + lines("out") + "void main(){a=position;b=1.;c=d=a.xy;f=2.;g=h=3;gl_Position=vec4(a,1.);}",
     head + lines("in") + "out vec4 o;void main(){o=vec4(a,b)+vec4(c,d)*e+vec4(f,float(g),float(h),1.);}");
   // abb, cd, e, the flat float, both whole numbers.
-  assert.equal(words.vertex.match(/@location\(\d\)(@interpolate\(flat,either\))?v\d:/g).length, 5);
+  assert.equal(words.vertex.match(/@location\(\d\)(@interpolate\(flat,first\))?v\d:/g).length, 5);
   assert.match(words.vertex, /o\.v0=vec4<f32>\(a_,b_\);/);
   // Nobody wrote e.
   assert.match(words.vertex, /=f32\(\);/);

@@ -1,3 +1,4 @@
+import { farMaterial, farMesh } from "./far-walls-view.js";
 import { cut } from "./lit-shader.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -165,11 +166,12 @@ export function mountMunicipal(entry, data, map) {
   const { parts } = data;
   entry.signs ??= signSheet(data.signs);
   entry.city = [];
+  entry.far = [];
   entry.tables = mergeRecords(data);
   if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.userData.walls);
   shops.stale = true;
   entry.kits = parts.map((part) => part.kit);
-  for (const { vertices, indices, boxes, normals, min, max, center, radius, wall } of parts) {
+  for (const { vertices, indices, boxes, normals, min, max, center, radius, wall, far } of parts) {
       openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
@@ -204,6 +206,9 @@ export function mountMunicipal(entry, data, map) {
       clipSurvey(mesh, boxes, undefined, true);
       entry.city.push(mesh);
       entry.group.add(mesh);
+      const afar = farMesh(mesh, far, boxes, entry.far[0]?.material ?? farMaterial(mat.uniforms));
+      entry.far.push(afar);
+      entry.group.add(afar);
   }
 }
 export function disposeMunicipal(entry) {
@@ -213,7 +218,7 @@ export function disposeMunicipal(entry) {
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
   shops.walls.delete(entry.key);
-  for (const mesh of entry.city || []) {
+  for (const mesh of [...entry.city || [], ...entry.far || []]) {
     mesh.geometry.dispose();
     mesh.material.dispose();
   }
