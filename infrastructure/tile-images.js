@@ -12,10 +12,12 @@ export function pixelsOf(context, width, height = width) {
   return picture;
 }
 // The same for a file. Meant for a worker: the picture is there twice for a moment.
-export async function decodedPixels(blob) {
-  const image = await createImageBitmap(blob, { premultiplyAlpha: "none" }), { width, height } = image;
+// `side` makes it that wide and high instead.
+export async function decodedPixels(blob, side) {
+  const image = await createImageBitmap(blob, { premultiplyAlpha: "none" }), width = side ?? image.width, height = side ?? image.height;
   const canvas = new OffscreenCanvas(width, height), context = canvas.getContext("2d", { willReadFrequently: true });
-  context.drawImage(image, 0, 0);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, width, height);
   image.close();
   const pixels = pixelsOf(context, width, height);
   canvas.width = canvas.height = 0;

@@ -6,7 +6,8 @@ import { uploadSlot } from "./uploads.js";
 
 // DOM images can synchronously decode when texSubImage2D first sees them.
 // A transferred bitmap has already been decoded and oriented by the worker.
-export function streetPhoto(url, flipY, ready, anisotropy = 4) {
+// `width` makes the picture that wide instead, in the same shape.
+export function streetPhoto(url, flipY, ready, anisotropy = 4, width) {
   const texture = pictureOnly(new Texture()),
     controller = new AbortController();
   texture.flipY = false;
@@ -21,6 +22,7 @@ export function streetPhoto(url, flipY, ready, anisotropy = 4) {
     const image = await decodeMap(await res.blob(), {
       imageOrientation: flipY ? "flipY" : "none",
       premultiplyAlpha: "none",
+      ...(width && { resizeWidth: width, resizeQuality: "high" }),
     }, { signal: controller.signal });
     await uploadSlot();
     if (controller.signal.aborted) {

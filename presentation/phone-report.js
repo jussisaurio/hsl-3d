@@ -75,6 +75,7 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
       open.at += ms;
       if (open.name === "a step") open.name = "the loop";
     },
+    during(name) { extra.during = name; },
     // Uploads and shaders happen inside the others.
     within(name, value) { add(extra, name, value); },
     tick(now) {
@@ -104,6 +105,7 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
         ...slowCalls(extra),
         ...["tiles", "pipelines"].map((name) => extra[name] && `${extra[name]} ${name}`),
       ].filter(Boolean);
+      if (extra.during) said.push(`while ${extra.during} is prepared`);
       return `${round(at / 1000)} s, ${Math.round(gap)} ms: ${said.join(", ") || "?"}${inside.length ? `. In it ${inside.join(", ")}` : ""}`;
     }),
   };
@@ -316,8 +318,15 @@ function follow(book) {
   const until = () => port2.postMessage(0);
   window.requestAnimationFrame = (call) => ask((time) => {
     const { step } = globalThis.hslFaults ?? {};
-    book.begin(step ? "step " + step : "a step", now());
+    // What is prepared beside the page has a name from its turn on, also while it waits. So
+    // it says what was going on, not what took the time.
+    if (step) book.during(step);
+    book.begin("a step", now());
     call(time);
+    // After the last of ours, and after the context has sent the picture. In Safari the page
+    // stands still in here until the graphics process has worked off all that came before,
+    // pipelines too, and no call of ours shows it.
+    queueMicrotask(() => book.begin("handing over", now()));
   });
   const names = new WeakMap(), met = new WeakSet(), { addEventListener } = EventTarget.prototype, own = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage");
   const meet = (worker) => {

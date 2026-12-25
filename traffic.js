@@ -1,7 +1,7 @@
 import { workerJob } from "./infrastructure/worker-job.js";
 import { uploadSlot } from "./uploads.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, touchScreen } from "./device.js";
 import { compileCity } from "./optics.js";
 import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
@@ -37,6 +37,12 @@ async function buildModels() {
   return Object.values(carLevels()).map(indexVehicle);
 }
 
+// The worker brings four. The fifth has fourteen triangles and is only for phones.
+async function speckModel() {
+  const [{ carModel }, { indexVehicle }] = await Promise.all([import("./car-model.js"), import("./fleet-buffers.js")]);
+  return indexVehicle(carModel(4));
+}
+
 export function roadTraffic(scene, skyline, renderer, camera, quality) {
   let drive, fleet, sample, parked, cycles, deliver, actors, visit, rows, cars, place;
   const road = [], hour = { level: 1, taxis: 1 };
@@ -58,7 +64,8 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
   const prepared = Promise.all([import("./car-fleet.js"), import("./application/street-traffic.js"), index]).then((parts) => warmup.follow(() => prepare(parts)));
   async function prepare([{ carFleet }, { streetTraffic }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
-    const models = (await Promise.race([delivered, late])) ?? (await buildModels());
+    const models = [...(await Promise.race([delivered, late])) ?? (await buildModels())];
+    if (touchScreen) models.push(await speckModel());
     // Compile while the worker samples the routes. Landmark geometry can
     // arrive on the same frame as the cars, so keep setup out of that draw.
     await uploadSlot(32);

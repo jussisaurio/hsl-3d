@@ -10,9 +10,14 @@ export function makeVolume(device, encoder) {
       return Out(vec4f(p,0f,1f),vec3f(vec2f(p.x,-p.y)*.5f+.5f,(f32(slice)+.5f)/f32(deep)));
     }
     @fragment fn f(i:Out)->@location(0)vec4f{return textureSampleLevel(t,s,i.st,0f);}` });
-  return function smaller({ gpu, format, d, levels }) {
+  function shrinker(format) {
     if (!pipelines.has(format)) pipelines.set(format, device.createRenderPipeline({ layout: "auto", vertex: { module }, fragment: { module, targets: [{ format }] } }));
-    const pipeline = pipelines.get(format), at = (level) => gpu.createView({ dimension: "3d", baseMipLevel: level, mipLevelCount: 1 });
+    return pipelines.get(format);
+  }
+  // The clouds. Early, for the reason in small.js.
+  shrinker("rg8unorm");
+  return function smaller({ gpu, format, d, levels }) {
+    const pipeline = shrinker(format), at = (level) => gpu.createView({ dimension: "3d", baseMipLevel: level, mipLevelCount: 1 });
     for (let level = 1; level < levels; level++) {
       const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: at(level - 1) }, { binding: 1, resource: soft }] }), view = at(level);
       for (let slice = 0; slice < Math.max(1, d >> level); slice++) {

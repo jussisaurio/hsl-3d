@@ -11,7 +11,6 @@ export function drawEnd(g, mode) {
   const lights = [];
   const glass = [];
   g.save();
-  g.setTransform(1, 0, 0, 1, 0, 0);
   g.lineJoin = g.lineCap = "round";
 
   function ramp(x0, y0, x1, y1, ...colors) {

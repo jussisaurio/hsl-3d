@@ -69,9 +69,16 @@ export function stationary(v, time) {
 // Nobody boards through the ground: under the street only from the platform that the
 // train stands at. `eye` is the height of a walker's eyes, `below` is set by metro.js.
 // Until that is here nobody knows that a train runs in the open.
-function onLevel({ mode, below }, stop, x, z, eye) {
+// Of two platforms with the rails between them only the one beside the train counts.
+function beside({ x, z, angle }, platform, u, w) {
+  const a = angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), out = 3.2 * Math.sign((u - x) * c + (w - z) * s);
+  const along = Math.max(-36, Math.min(36, (w - z) * c - (u - x) * s));
+  return platform.floor(x - s * along + c * out, z + c * along + s * out) > -Infinity;
+}
+function onLevel(v, stop, x, z, eye) {
+  const { mode, below } = v;
   const deep = deepFloor(x, z, eye) > -Infinity, platform = mode === "metro" ? platformOf(stop.label) : undefined;
-  return platform ? isOn(platform, x, z, eye) && deep === !!platform.deep : !deep && (mode !== "metro" || below === false);
+  return platform ? isOn(platform, x, z, eye) && deep === !!platform.deep && beside(v, platform, x, z) : !deep && (mode !== "metro" || below === false);
 }
 
 export function boardingOption(v, time, x, z, stops, route, eye = Infinity) {

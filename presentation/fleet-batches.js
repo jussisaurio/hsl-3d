@@ -93,6 +93,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
     try {
       configure(mesh, mode, near, packet);
+      mesh.userData.distant = !near;
       scene.add(mesh);
       active.set(id, mesh);
       shells.delete(id);

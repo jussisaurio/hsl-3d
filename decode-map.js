@@ -107,8 +107,8 @@ export async function decodeTexture(url, signal, pixels) {
 }
 
 // As bytes, the lowest row first. For what arrives while somebody moves the map.
-export async function decodePixels(url, signal) {
+export async function decodePixels(url, signal, side) {
   const response = await assetFetch(url, { signal });
   if (!response.ok) throw Error(url + " HTTP " + response.status);
-  return decodeMap(await response.blob(), { bytes: true }, { signal });
+  return decodeMap(await response.blob(), { bytes: true, side }, { signal });
 }

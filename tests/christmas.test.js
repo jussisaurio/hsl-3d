@@ -12,7 +12,7 @@ import { solids, unpackKit, kit } from "../domain/street-kit.js";
 import { clearFootprints, footprintBlocked, footprintGrid, publishFootprints } from "../domain/footprints.js";
 import { createFootTraffic, prepareWalkers } from "../simulation/foot-traffic.js";
 import { marketFolk } from "../simulation/christmas-folk.js";
-import { addGarland, addHut, addCarousel, addSpruce, addTreeLights, batch, lightPools } from "../presentation/christmas-models.js";
+import { addGarland, addHut, addCarousel, addSpruce, addTreeLights, batch, bulbShare, lightPools, spreadBulbs } from "../presentation/christmas-models.js";
 
 const plan = JSON.parse(readFileSync("christmas-plan.json"));
 const key = "9327-4742";
@@ -119,4 +119,32 @@ test("light on the ground is brightest under its source and ends in darkness", (
     if (Math.hypot(x, z) > 16.1) assert.equal(light[i], 0);
     if (Math.hypot(x, z) < 2) assert(light[i] > 0.9);
   }
+});
+
+test("a phone draws fewer bulbs from above, none brighter than full", () => {
+  assert.deepEqual([20, 100, 200, 300, 720].map((range) => bulbShare(range, 757)), [1, 1, 2, 4, 8]);
+  for (let range = 10; range < 5000; range += 10) {
+    const part = bulbShare(range, 757);
+    if (part > 1) assert(part * ((0.3 * 757) / range / 2.6) ** 1.15 <= 1);
+  }
+});
+
+test("a part of the bulbs is an even part, and the haze stays", () => {
+  const b = batch();
+  for (let i = 0; i < 64; i++) b.bulb(i, 0, 0, 0.045, [1, 1, 1], 0, 0, i % 16 === 5 ? 9 : 0);
+  const { bulbs, glass } = b.done(), haze = spreadBulbs(bulbs, glass);
+  assert.equal(haze, 4);
+  const x = Array.from({ length: 64 }, (_, i) => bulbs[3 * i]);
+  assert.deepEqual([...x].sort((p, q) => p - q), Array.from({ length: 64 }, (_, i) => i));
+  assert(x.slice(0, haze).every((v, i) => v % 16 === 5 && glass[8 * i + 7] > 0));
+  const some = x.slice(haze, haze + 15).sort((p, q) => p - q);
+  for (let i = 1; i < some.length; i++) assert(some[i] - some[i - 1] < 8);
+});
+
+test("light on the ground in large cells keeps its strength with far fewer triangles", () => {
+  const pools = [[0, 0, 15, 0.46], [40, 12, 9, 0.34], [90, 5, 5.2, 0.5]];
+  const sum = ({ light }, area) => light.reduce((a, b) => a + b, 0) * area;
+  const fine = lightPools(pools, () => 0), wide = lightPools(pools, () => 0, { twice: true });
+  assert(wide.index.length < 0.6 * fine.index.length);
+  assert(Math.abs(sum(wide, 49) / sum(fine, 12.25) - 1) < 0.01);
 });
