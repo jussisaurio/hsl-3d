@@ -146,6 +146,15 @@ test("city cache uses the submitted camera and keeps near or multisampled street
   // Above the roofs a view at rest takes its scenery from the cache, and only
   // the traffic is drawn 60 times a second.
   assert.equal(plan({ distance: 109, samples: 4, resting: true }).settling, false);
+  // Where the picture is collected, a street at rest does the same. On a wet
+  // road traffic has mirror images, and waves need more pictures than leaves.
+  const street = { distance: 22, samples: 4, resting: true, collected: true };
+  assert.equal(plan(street).settling, true);
+  assert.equal(plan(street).settleAge, 100);
+  assert.equal(plan({ ...street, waves: true }).settleAge, 46);
+  assert.equal(plan({ ...street, mirrors: true }).settling, false);
+  assert.equal(plan({ ...street, resting: false }).settling, false);
+  assert.equal(plan({ ...street, tracking: true }).settling, false);
   // A phone keeps still scenery from the street on, also right after arriving.
   assert.equal(plan({ distance: 22, samples: 4, compact: true, resting: true }).settling, true);
   assert.equal(plan({ distance: 21, samples: 4, compact: true, resting: true }).settling, false);
