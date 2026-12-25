@@ -175,11 +175,14 @@ export function litSource(source, stage, dusk = false, extra = "") {
    float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
    vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
    // Where amber light meets the blue of the sky the sum is magenta, which
-   // the night corrects in shown(). A pink sky has no lamp in it. On asphalt
-   // both are weak, and all the eye would see is a wine red street. So what is
-   // nearly grey gets its green in full, however dark it is.
-   float amber=max(0.,lamps.r-lamps.b),grey=1.-smoothstep(.25,.5,1.-min(dusk.g,dusk.b)/max(.02,dusk.r));
-   dusk.g+=mix(.62,1.,grey)*min(1.,power*amber*max(5.,3.*grey/max(.02,lamps.r)))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
+   // the night corrects in shown(). A pink sky has no lamp in it.
+   float amber=max(0.,lamps.r-lamps.b);
+   dusk.g+=.62*min(1.,5.*power*amber)*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
+   // On asphalt both are weak, and what was left of the sum was a wine red
+   // street. The eye sees little colour in the dim: grey things stay grey.
+   float grey=1.-smoothstep(.3,.5,1.-min(dusk.g,dusk.b)/max(.02,dusk.r));
+   float dim=grey*min(1.,3.*power*amber/max(.02,lamps.r))*(1.-smoothstep(.30,.55,dusk.r));
+   dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.04,1.,.95),.8*dim);
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : guarded(fields, ({ name }, i) => `sum${i}+=share*${name};`);

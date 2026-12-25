@@ -17,13 +17,13 @@ Done when: points 1, 2 and 4 are finished, the list of ten is below with what wa
 
 Walked at eye level on 25 December, by day (21 June, 14:00) and at dusk: Iso Roobertinkatu (-68,1374), Vaasankatu (995,-1564), Fleminginkatu (765,-1797), Museokatu (-569,-49), Luotsikatu (1402,711), Huvilakatu (263,2027), Snellmaninkatu (782,44), Tehtaankatu (-123,1831), Itämerenkatu (-1575,1237) and Castréninkatu (381,-1134). Worst first.
 
-1. **Leaning windows, Tehtaankatu.** On the house at the corner whole windows, sills and courses of stone stand at a slant.
-2. **Kinked tram rails, Tehtaankatu.** The rails bend at a sharp corner where a real rail curves.
-3. **Black smears round balconies, Castréninkatu, Vaasankatu.** A dark blur lies on the wall above and beside each balcony, on the sunny side too.
-4. **Twin number plates, Fleminginkatu.** Two cars side by side are both VIS-448. There are 16 plates in the whole city.
-5. **Uneven lane dashes, Itämerenkatu.** A dash of full length is followed by a stub of a few centimetres.
-6. **A wedge of asphalt through the pavement, Iso Roobertinkatu.** It ends in a point at a house wall.
-7. **Candles behind shutters, Castréninkatu at dusk.** Advent candles stand in the blank panels of a low outbuilding.
-8. **A car's shadow with a straight edge, Fleminginkatu.** The dark patch under a car ends like cut paper.
-9. **Reddish asphalt at dusk, Museokatu, Snellmaninkatu, Iso Roobertinkatu.** The carriageway turns wine red beside a blue pavement. Night light belongs to the lead.
-10. **Bicycles in a car, Huvilakatu.** A stand with bicycles reaches into the boot of the car before it.
+1. **Leaning windows, Tehtaankatu, Huvilakatu.** Whole windows, sills and courses of stone stand at a slant. Repaired: at a cut corner the survey puts the foot of a wall up to 2.6 m beside its eaves, and the tall triangles between them passed for fronts. `plumbCorners()` in `wall-frames.js` moves such a foot under its eaves. 2,623 feet move in the city, slanted triangles go from 3,083 to 1,972, fronts that lean by more than 2.5 degrees from 937 to 498. The rest stays.
+2. **A bright line round every parked car's shadow.** By day, in shade and at dusk, in a view at rest. Reported, `sharp` repairs it.
+3. **Black smears round balconies, Castréninkatu, Vaasankatu.** They are the ambient shade of the screen: with `?no-ao` they are gone. Reported to `sharp`.
+4. **Twin number plates, Fleminginkatu.** Two cars side by side were both VIS-448, there were 16 plates in the whole city. Now there are 256.
+5. **Junctions that the street does not know, Itämerenkatu.** Map tiles straighten long streets and drop the points where others join them. About 3,800 side streets ended on a street that knew nothing of them, so lane dashes ran on across the mouth or were cut to a stub. `shareNodes()` in `street-lines.js` gives both a common point, and stretches below 22 m now hold whole dashes. Cut stubs go from 265 to 46.
+6. **Wine red asphalt at dusk, Museokatu, Snellmaninkatu, Iso Roobertinkatu.** The twilight mix takes the brighter of day and lamp in each channel. Amber lamplight and blue sky lack green between them, and the correction for that faded with the brightness.
+7. **Candles on the pavement, Castréninkatu at dusk.** Advent candles stood in glass fronts just above the ground.
+8. **A crease in the ground, Tehtaankatu.** Both tracks bend in one line across the street. The map has them dead straight there, so it is the slope that changes at once. Not repaired: the ground carries everything that stands on it.
+
+Two entries of the first list were wrong. The wedge of asphalt on Iso Roobertinkatu is a mapped driveway into the gateway of a house. The bicycles on Huvilakatu stand clear of the car, it only looks otherwise from behind. The straight shadow of a car on Fleminginkatu is right as well. So the list has eight entries and not ten.
