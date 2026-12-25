@@ -310,6 +310,8 @@ function snowfall(cover) {
 // inside, rain, the city from high above, the other light, and where snow is near
 // both lights with it. Whatever else has to do with snow is built at rest.
 function workAhead() {
+  // A phone that has lost its card builds only what it shows.
+  if (gpu.less) return [];
   const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
   const light = (dusk, snow, more) => ({ variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
@@ -1000,7 +1002,7 @@ function resetCameraInput() {
   travel.clear();
 }
 const mapLoop = mountMapLoop({
-  clock: clockRate, budget, targetRate: requestedRate, render: frame,
+  clock: clockRate, budget, targetRate: requestedRate, render: frame, held: () => renderer.getContext().behind(),
   idle() { if (!regional) bindTile(renderer, camera, true); },
   pause() {
     warmup.cancel();

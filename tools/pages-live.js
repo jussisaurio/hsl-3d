@@ -14,4 +14,5 @@ for (;;) {
   await new Promise((resolve) => setTimeout(resolve, 10000));
 }
 console.log("Live: " + site);
-execFileSync(process.execPath, ["tools/pages-check.js", "--live"], { stdio: "inherit" });
+// A browser that hangs held up every release after this one for a quarter of an hour.
+execFileSync(process.execPath, ["tools/pages-check.js", "--live"], { stdio: "inherit", timeout: 180000 });
