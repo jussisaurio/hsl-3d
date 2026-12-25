@@ -11,6 +11,7 @@ import { loadPortraits } from "./portrait.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
+import { staysAboard } from "./simulation/deck-company.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { kaisaniemi } from "./station-cache.mjs";
@@ -137,18 +138,22 @@ export function forwardCrowd(){
 const everybody = [];
 function withRiders(actors, riders) {
   if (!riders?.length) return actors;
-  everybody.length = 0;
-  for (const p of actors) everybody.push(p);
+  if (actors !== everybody) {
+    everybody.length = 0;
+    for (const p of actors) everybody.push(p);
+  }
   for (const p of riders) everybody.push(p);
   return everybody;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-export function drawCrowd({x, z, range: dist, time, radius, actors},
+export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
-  const visible = selectCrowd(withRiders(actors, riders), crowdLimit, filter, eye, pinned, benchVisible);
+  const unseen = (p) => frustum && !frustum.intersectsSphere(pedestrianBounds.set(position.set(p.px, p.y + 1, p.pz), 1.5));
+  const aboard = company?.filter((p) => staysAboard(p, unseen));
+  const visible = selectCrowd(withRiders(withRiders(actors, riders), aboard), crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
     umbrellas?.finish();
     return;

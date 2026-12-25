@@ -41,6 +41,7 @@ function scene(key) {
   return made;
 }
 const crossings = JSON.parse(readFileSync("public/crossings.json"));
+const seats = JSON.parse(readFileSync("mapped-seats.json"));
 
 test("the kit file round trips", () => {
   const rows = [
@@ -176,29 +177,31 @@ test("the crowd keeps out of the furniture without teleporting", () => {
   assert(jump < 0.4, String(jump));
 });
 
-test("what the map knows stands where the map has it, and nothing comes in sets", () => {
-  const mapped = { [kit.bin]: ["waste_basket"], [kit.rack]: ["bicycle_parking"], [kit.bollard]: ["bollard"],
+test("what the map knows stands where the map has it, and no bench or bin is invented", () => {
+  const mapped = { [kit.rack]: ["bicycle_parking"], [kit.bollard]: ["bollard"],
     // Tables stand along the wall of a place that serves.
     [kit.terrace]: ["cafe", "restaurant", "bar", "pub", "biergarten"] };
-  let bins = 0, baskets = 0;
+  const total = {}, stood = {};
   for (const [key, rows] of pieces) {
     const { poi } = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
     const points = Array.from({ length: poi?.length ?? 0 }, (_, i) => poi.feature(i)).map((f) => {
       const [[{ x, y }]] = f.loadGeometry(), k = tileSize / f.extent;
       return { x: x * k, z: y * k, is: f.properties.subclass };
     });
-    baskets += points.filter(({ x, z, is }) => is === "waste_basket" && x >= 0 && z >= 0 && x < tileSize && z < tileSize).length;
     const close = (list, p, range) => list.some((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < range);
     const of = (...kinds) => rows.filter(({ kind }) => kinds.includes(kind));
     for (const kind in mapped)
       for (const p of of(+kind))
         assert(close(points.filter(({ is }) => mapped[kind].includes(is)), p, +kind === kit.terrace ? 15.5 : 3.1), `${key} ${p.x} ${p.z} ${kind}`);
-    bins += of(kit.bin).length;
-    // A tub marks the end of a terrace, and a bench stands alone.
-    for (const p of of(kit.planter)) assert(close(of(kit.terrace), p, 2), `${key} ${p.x} ${p.z}`);
-    for (const p of of(kit.bench)) assert(!close(of(kit.bench), p, 15.9) && !close(of(kit.planter), p, 2.5), `${key} ${p.x} ${p.z}`);
+    for (const kind of [kit.bench, kit.bin, kit.table, kit.planter]) {
+      const known = (seats[key] ?? []).filter((r) => r[2] === kind).map(([x, z]) => ({ x, z })), here = of(kind);
+      total[kind] = (total[kind] ?? 0) + known.length;
+      stood[kind] = (stood[kind] ?? 0) + here.length;
+      // Only a tub may also mark the end of a terrace.
+      for (const p of here) assert(close(known, p, 3.1) || kind === kit.planter && close(of(kit.terrace), p, 2), `${key} ${p.x} ${p.z} ${kind}`);
+    }
   }
-  assert(bins > 0.9 * baskets, `${bins} of ${baskets} bins`);
+  for (const kind in total) assert(stood[kind] > 0.9 * total[kind], `${stood[kind]} of ${total[kind]} of kind ${kind}`);
 });
 
 const holds = (rings, x, z) => {
@@ -211,9 +214,9 @@ const holds = (rings, x, z) => {
           x < ((ring[j][0] - ring[i][0]) * (z - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) odd = !odd;
   return odd;
 };
-// Quay, square, park and street. No bench alone on open asphalt.
+// Quay, square, park and street. Benches stand where the map has them.
 for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
-  test("seats and planters stand at an edge in " + key, () => {
+  test("planters stand at an edge in " + key, () => {
     const { layers, heights, occupied, trees, lanes } = scene(key);
     const areas = (layer, accept = () => true) => Array.from({ length: layer?.length ?? 0 }, (_, i) => layer.feature(i))
       .filter((f) => accept(f.properties))
@@ -237,9 +240,9 @@ for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
     // Service lanes cross yards and quays without a kerb.
     const kerb = (x, z) => occupied(x, z) && !service.some((line) => span(line, x, z) < 2.2);
     const roof = (x, z) => x >= 0 && z >= 0 && x < tileSize && z < tileSize && heights[roofCell(x, z)] > 0;
-    const seated = new Set([kit.bench, kit.planter]);
+    const seated = new Set([kit.planter]), told = (seats[key] ?? []).filter((r) => r[2] === kit.planter);
     const lost = pieces.get(key).filter(({ kind, x, z }) => {
-      if (!seated.has(kind)) return false;
+      if (!seated.has(kind) || told.some(([u, v]) => Math.hypot(u - x, v - z) < 3.1)) return false;
       const lawn = inside(lawns, x, z);
       for (let d = 0.5; d <= 6.5; d += 0.5)
         for (let i = 0; i < 24; i++) {
