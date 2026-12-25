@@ -92,8 +92,8 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
 // on the night maps. Land under the same texel is redder than any water.
 vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
  float glow=clamp((chart.g-.118-1.1*max(0.,chart.r-.031))*3.64,0.,1.);
- // Every crest carries some of it, and a gust pulls it apart.
- // Single crests carry it. Near the eye the lamps have paths of their own.
+ // The crests carry it and a gust pulls it apart. Near the eye the lamps have
+ // paths of their own.
  float broken=clamp(.60+1.65*(s.swell.z+s.chop.z)+.8*(.47-s.gust),.15,2.);
  float range=length(eye);
  // From high up the crests are finer than a pixel and only their mean is left,
