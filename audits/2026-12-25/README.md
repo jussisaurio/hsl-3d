@@ -83,7 +83,7 @@ Left the city of 24 December (d2bf1d9f), right the one of 25 December (30b26eac)
 | Fault | On 24 December | Now | Verdict | Commit |
 | --- | --- | --- | --- | --- |
 | Pixel load that jumps with quality | One step down could shade 45 % more pixels | Millions of pixels at quality 0.84, 0.76, 0.70, 0.62, 0.55: before 0.77, 1.13, 0.95, 0.75, 0.59, now 0.77, 0.63, 0.54, 0.42, 0.33 (calculated by the work itself). It is not faster on an M4 Pro, which is not short of pixels | Solved | c79fd568 |
-| 70, 72 and 75 Hz screens | Quality fell to 0.55 with perfect timing | Keeps its ceiling at all three, on desktops and phones (calculated with the real module). **At 81 and 83 Hz it falls to 0.55, on phones also at 85 Hz.** Such screens are rare | Better | 77426c65 |
+| 70, 72 and 75 Hz screens | Quality fell to 0.55 with perfect timing | Keeps its ceiling at all sixteen rates tried from 50 to 240 Hz, on desktops and phones (calculated with the real module). This audit found the same fall at 81 to 85 Hz, it is gone too | Solved | 77426c65, 058842d2 |
 | Light solved again for tiles out of reach | Every tile that left restarted it | Only tiles within reach do. On a flight at 250 m the light is solved 4 times instead of 16, and at most 2 sweeps run in one frame instead of 7 (counted) | Solved | 128b8d83, 8db5e794 |
 | Large render targets | About 227 MB | @@TARGETS@@ | @@TARGETV@@ | |
 | Texture memory | No limit but distance | @@TEXTURES@@ | @@TEXV@@ | |
@@ -91,12 +91,12 @@ Left the city of 24 December (d2bf1d9f), right the one of 25 December (30b26eac)
 | Tiles dropped in bulk | Up to 20 in one call | At most 2 (read) | Solved | 280c4cef |
 | Eviction follows quality | A slow moment threw away far tiles | The radius is fixed (read) | Solved | 280c4cef |
 | Lost graphics context | The city stayed almost black for at least 10 s | The same test, 10 s after the context came back: the street looks as it did before (picture). The light on the deck of a ferry still has no such repair (read) | Solved | 56fa352c |
-| Uneven frame pacing | Uneven at 75, 90, 144 and 165 Hz | Even at all of them on a desktop, which draws every refresh, also at 120 Hz. **Phones of 90, 100 and 165 Hz still get uneven steps** (11 and 22 ms at 90 Hz, calculated). A view at rest draws 60 times a second up to 1,550 m away instead of 30 and 12 | Better | 77426c65, 7dd504e1 |
+| Uneven frame pacing | Uneven at 75, 90, 144 and 165 Hz | Even at sixteen rates from 50 to 240 Hz, on desktops and phones (calculated). A desktop draws every refresh, also at 120 Hz. A phone of 90 Hz draws every refresh only if it has time to spare, else every second one: 45 even pictures a second. A view at rest draws 60 times a second up to 1,550 m away instead of 30 and 12 | Solved | 77426c65, 7dd504e1, 058842d2 |
 | Two clocks on live rides | A late callback of 6 ms moved a vehicle by 51 mm | Under 5 mm (simulated by the work itself) | Solved | f99abfb5 |
 | No detail levels for far houses | Every triangle is drawn at any distance | The same. The roof and front shaders cost less now, see below | Unchanged | |
 | No merged far city | A flat photograph beyond 3.65 km | The same | Unchanged | |
 | Double-sided walls | Survey and roofs | The same | Unchanged | |
-| Small allocations in each frame | About 154 KB for each frame, documented | @@GC@@ | Unchanged | |
+| Small allocations in each frame | About 154 KB for each frame, documented | Not counted in KB. The collector for short-lived objects runs 83 times in a minute of walking instead of 25, so more is thrown away. Each run takes 0.5 ms at most and no picture came late | Worse | |
 | Whole buffers sent again | Tree colours and near trees | The same (read) | Unchanged | |
 | Slow walking below 20 frames | The step is cut at 50 ms | The same (read) | Unchanged | |
 | Straight lines between reports | Speed jumps at each report. In the recording trams also jumped by up to 6.6 m, 1,498 times by more than 0.1 m | A smooth way through places and speeds, along the rails. Jumps of more than 0.1 m: none left on trams, 4 on one bus. Trains still step on 4 of 39 (all counted by the work itself in the recording, no real live feed) | Better | d826165a, dc707a3f, 4af1ff89 |
@@ -108,9 +108,9 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
-| Do road markings flicker? | A little, about 40 % less than before | Same measure as in the next row, at walking speed towards the station: crossings and arrows at 20 to 60 m 4.32 before and 2.38 now, at 40 to 120 m 2.70 and 1.66 |
-| Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.57 now, tram stop with wires 3.28 and 2.61, street 2.39 and 2.27 of 255. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
-| Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 2.4, and the picture ends 80 % sharper. One small dip is left, about 0.7 s after the stop |
+| Do road markings flicker? | A little, about 35 % less than before | Same measure as in the next row, at walking speed towards the station: crossings and arrows at 20 to 60 m 4.32 before and 2.84 now, at 40 to 120 m 2.70 and 1.72 |
+| Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.52 now, tram stop with wires 3.28 and 2.61, street 2.39 and 1.99 of 255. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
+| Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 2.9, and the resting picture ends almost 80 % sharper than the resting one of before. One small dip is left, about 0.7 s after the stop |
 | Do leaves bleed into each other? | They did, solved | Leaf pictures touched their neighbours in the shared image (alpha up to 1.0 at the edge). The new ones end before the left and right edge on all cells (calculated from the image) |
 | Does light leak through thin wings? | Only through wings thinner than 4.4 m, and then at most 35 % of it | Calculated from the code, no picture was compared. A wall reads the light 2.6 m in front of it, on a lattice of 4 m. So only cells up to 1.4 m behind the wall take part, and those look for free air no further than 3 m first |
 | Steps at the shoreline? | Before yes, now mostly hidden | At a natural shore the water used to end in torn foam. Rocks and quays with real edges stand there now (pictures, 9ad44f66). Where neither stands, the old edge is left |
@@ -120,9 +120,9 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 | Are pixels shaded several times? | Not worth fixing, on this computer | The same test |
 | What do the walls cost? | A quarter over the rooftops | Survey walls and roofs took 1.32 of 5.60 ms over the rooftops and 0.57 of 4.95 ms in the street before the shaders were rebuilt (PERFORMANCE.md) |
 | How large is the scene? | Four times larger than before: worse | 2,315 objects at the station, 549 before. Going through them took 0.23 ms a picture, 0.02 before. About 540 are parts of the harbour that never move. They are worked out once since 41b50073, which this audit led to @@SCENE@@ |
-| Does garbage collection stop the picture? | No | 60 s of walking: longest pause 4.0 ms, 7.1 before. Small collections rose from 25 to 69 a minute, so more is thrown away in each frame than before |
+| Does garbage collection stop the picture? | No | 60 s of walking: longest pause 3.5 ms, 7.1 before. Small collections rose from 25 to 83 a minute, so more is thrown away in each frame than before |
 | Do tiles load and leave in turn near quality 0.8? | Cannot happen any more | The radius no longer follows quality |
-| Do large pictures stop the frame at night? | Less than before | Largest amount in one frame of a night flight: 8.0 MB, before 9.3. Frames with more than 4 MB: 8, before 22. One frame took 117 ms, one took 100 ms before, both at the start |
+| Do large pictures stop the frame at night? | Less than before | Largest amount in one frame of a night flight: 5.5 MB, before 9.3. Frames with more than 4 MB: 9, before 22. The slowest frame took 67 ms, 100 before, both at the start |
 
 ## What the first audit missed
 
@@ -135,19 +135,18 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 
 In the order in which I would take them.
 
-1. **Uneven steps on phones with a 90 Hz screen.** Pictures come 11 and 22 ms apart in turn (calculated, `cadence` in `pacing.js`). Many phones have such a screen.
+1. **The first visit on a phone.** With shaders that the phone has not stored yet it takes about a second longer than before (measured by the work itself, eaeea75f).
 2. **The dip in sharpness 0.7 s after a stop.** The resting picture begins from nothing instead of from what the moving one had.
-3. **Quality on screens of 81 to 85 Hz.** Rare, and a small change in the same file as the first.
-4. **Bands in the night sky.** The task `night-banding` has been ready since 24 December.
-5. **Tiles that appear at once.** With the city now sharp up to the horizon, a block that pops in shows more than it did.
-6. **Slats and glints that sparkle in motion.** At rest the collected image hides them now.
-7. **Houses in Espoo and Vantaa** still have the default height wherever the map has none.
+3. **Bands in the night sky.** The task `night-banding` has been ready since 24 December.
+4. **Tiles that appear at once.** With the city now sharp up to the horizon, a block that pops in shows more than it did.
+5. **Slats and glints that sparkle in motion.** At rest the collected image hides them now.
+6. **Houses in Espoo and Vantaa** still have the default height wherever the map has none.
 
 Not worth doing, after what was measured: sorting or hiding covered houses, reversed depth, the open edges of the survey, the 0.17 % of the map scale.
 
 ## How it was measured
 
-- **Subjects.** Before is d2bf1d9f. After is 30b26eac, live since the morning of 25 December. Pictures, tables and counts come from these two unless a row says otherwise.
+- **Subjects.** Before is d2bf1d9f. After is 2f03d5e6, the head of `main` on the morning of 25 December. All timing runs of the tables use it. The pictures, the tests of shimmer, stopping, waste collection and the night flight, and the scene count were made a little earlier, on 30b26eac. The two differ by the seams of the ground, a cheaper harbour at night and repairs for phones.
 - **Same tools.** The scripts of the first audit with the same 14 views, window (1440 x 900 at density 2), clock, 15 s of waiting and 10 to 25 s of recording, in Chrome on the same M4 Pro Mac at 60 Hz, with a production build and a local server. Nobody else used the graphics card during the timing runs.
 - **Two differences.** Live feeds were blocked in all runs of today. And both versions were built with one added line that places the camera, as in the first audit.
 - **Noise.** Each version was measured twice. The table shows both numbers instead of a margin.
