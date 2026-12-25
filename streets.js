@@ -3,6 +3,7 @@ import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
+import { eachPool, mastKinds, mastLanes, nearShare } from "./domain/squares.js";
 import * as T from "three";
 const props = new Map();
 const lanes = 6;
@@ -134,7 +135,8 @@ const glow = new T.Points(
 );
 glow.frustumCulled = false;
 glow.userData.first = true;
-const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
+// Six thousand lamps along the streets, then those of the squares.
+const bulbs = new T.BufferAttribute(new Float32Array(3 * 6800), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
 let prepared = false;
@@ -182,7 +184,37 @@ export function streetLights(scene, link, over = scene) {
   scene.add(near.mesh, far.mesh);
   over.add(glow);
 }
-export function setLamps(key, a, b, pts, yard) {
+// Lamps of squares, with the lanes of the others and the kind for the last one.
+function standing(a, b, masts) {
+  const batch = new Float64Array((masts?.length ?? 0) / mastLanes * lanes);
+  for (let i = 0, j = 0; j < batch.length; i += mastLanes, j += lanes) {
+    const x = a * tileSize + masts[i] / 10, z = b * tileSize + masts[i + 1] / 10, yaw = masts[i + 2] / 100;
+    batch.set([x, surfaceAt(x, z, 0, 0), z, Math.cos(yaw), Math.sin(yaw), masts[i + 3]], j);
+  }
+  return batch;
+}
+// Those in reach, and what each pool of theirs adds to the lamp field: x, height,
+// z, radius, spread and strength. Beyond the field only the ground maps have them.
+let squares = [], pools = [], posts, postsAsked;
+function lightSquares(x, z, radius, m, night) {
+  squares = [];
+  pools = [];
+  for (const { masts } of props.values())
+    for (let i = 0; i < masts.length; i += lanes) {
+      const away = Math.max(Math.abs(masts[i] - x), Math.abs(masts[i + 2] - z));
+      if (away > radius || 3 * m >= bulbs.array.length) continue;
+      const [a, foot, b, cos, sin, kind] = masts.subarray(i, i + lanes);
+      if (away < 480) squares.push(a, foot, b, cos, sin, kind);
+      if (!night) continue;
+      bulbs.setXYZ(m++, a, foot + mastKinds[kind].head, b);
+      if (away < 420) eachPool(a, b, Math.atan2(sin, cos), kind, (u, v, height, radius, spread, power) => pools.push(u, foot + height, v, radius, spread, nearShare * power));
+    }
+  if (posts) posts.show(squares, squares.length / lanes, lanes);
+  else if (squares.length) postsAsked ??= import("./masts.js").then((m) => m.mastMeshes(layer, linkKit))
+    .then((ready) => { posts = ready; prevX = Infinity; }, (error) => console.warn("Lamps of squares unavailable", error));
+  return m;
+}
+export function setLamps(key, a, b, pts, yard, masts) {
   if (yard) yards.set(key, yard);
   else yards.delete(key);
   kit?.yard(key);
@@ -210,11 +242,11 @@ export function setLamps(key, a, b, pts, yard) {
     batch[j + 4] = Math.sin(yaw);
     batch[j + 5] = family(x, z);
   }
-  props.set(key, { batch, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
+  props.set(key, { batch, masts: standing(a, b, masts), x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
 // Decorations light the ground like lamps but bring their own bulbs. Their
 // positions wait behind the lamps that are drawn.
-let festoon = [], extra = 0;
+let festoon = [], extra = 0, lone = 0;
 export function addStreetLamps(points) {
   festoon = points;
   prevX = Infinity;
@@ -242,7 +274,7 @@ function updateField(eye) {
     fieldPending = true;
     return;
   }
-  solve(prevX, prevZ, bulbs.array, lights.drawRange.count + extra);
+  solve(prevX, prevZ, bulbs.array, lights.drawRange.count + extra, pools, lights.drawRange.count - lone, lights.drawRange.count);
   fieldPending = false;
 }
 // On a settled overview, compute the pending night field once so a
@@ -316,6 +348,9 @@ export function updateStreet(x, z, dist, quality, height, eye) {
       data[offset + 5] = batch[i + 5];
     }
   }
+  const along = m;
+  m = lightSquares(x, z, radius, m, night);
+  lone = m - along;
   lights.setDrawRange(0, night ? m : 0);
   fieldPending = false;
   extra = festoon.length / 3;

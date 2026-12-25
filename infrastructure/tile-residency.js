@@ -29,7 +29,7 @@ export function createTileResidency({ layer, setLamps, walkers, tramTile, signal
     removals.set(entry, actions);
     try {
       actions.push(removeLamps);
-      setLamps(key, x, y, data.lamps, data.yard);
+      setLamps(key, x, y, data.lamps, data.yard, data.masts);
       actions.push(removeWalkers);
       walkers(entry, data.walks, data.people);
       actions.push(removeRails);

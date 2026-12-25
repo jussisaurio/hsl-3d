@@ -11,6 +11,7 @@ import { saveTopic } from "./tile-props.js";
 import { paintGlow } from "./shore-glow.js";
 import { openYards, yardRows } from "./domain/yards.js";
 import { kit } from "./domain/street-kit.js";
+import { paintSquares } from "./square-glow.js";
 // Lamps over the doors of suburban houses, which bake-yards.js has placed. They
 // light the ground on the map, for the views beyond the reach of lamp-field.js.
 const yards = openYards(new Uint8Array(fs.readFileSync("public/yards.bin")).buffer);
@@ -104,8 +105,10 @@ for (let file of fs.readdirSync("public/tiles")) {
       }
     },
   });
+  const houses = [];
   paths("building", (p, s, rings) => {
     if (!s.render_min_height && !bridgePart(column, row, rings[0])) {
+      houses.push(p);
       c.save();
       for (let j = 1; j <= 4; j++) {
         c.translate(1.3, 1.1);
@@ -135,6 +138,8 @@ for (let file of fs.readdirSync("public/tiles")) {
     c.fillRect(u - 7, v - 7, 14, 14);
   }
   c.restore();
+  // The squares last: their lamps shine on the shadow of the houses too.
+  paintSquares(c, file.slice(0, -4), houses, water);
   const low = createCanvas(384, 384);
   low.getContext("2d").drawImage(canvas, 0, 0, 384, 384);
   fs.writeFileSync(

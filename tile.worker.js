@@ -41,6 +41,7 @@ import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
 import { modelledPier } from "./domain/pier-area.js";
 import { stationTracks } from "./station.js";
+import { mastLanes } from "./domain/squares.js";
 import { trackPieces } from "./domain/track-room.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
@@ -401,8 +402,11 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz, -0.35)),
       (x, z, dx, dz) => deckAt(x, z, localHeight(grid, x, z), dx, dz),
     );
+    // Lamps of squares light walls and crowns like the others.
+    const masts = new Int32Array(props?.masts ?? []), lit = curb.slice();
+    for (let i = 0; i < masts.length; i += mastLanes) lit.push(masts[i] / 10, masts[i + 1] / 10, masts[i + 2]);
     if (geometry.horizon) {
-      geometry.horizon = streetGlow(geometry.horizon, geometry.heights, curb);
+      geometry.horizon = streetGlow(geometry.horizon, geometry.heights, lit);
       transfer.push(geometry.horizon.buffer);
     }
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
@@ -415,7 +419,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover, layers.water);
     const irradiance = crownLight(grove);
-    const lightCells = lampCells(grove, curb);
+    const lightCells = lampCells(grove, lit);
     transfer.push(
       grove.buffer,
       streetMask.buffer,
@@ -444,12 +448,12 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     // clearance only needs the footprints of upright posts.
     const lampPoints = new Float64Array(curb);
     const posts = [];
-    for (let i = 0; i < curb.length; i += 3) posts.push(curb[i], curb[i + 1]);
+    for (let i = 0; i < lit.length; i += 3) posts.push(lit[i], lit[i + 1]);
     for (let i = 0; i < wires.length; i += 8)
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, roadLines.buffer, sun, lampPoints.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, roadLines.buffer, sun, lampPoints.buffer, masts.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
@@ -471,6 +475,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         cover,
         streetMask,
         lamps: lampPoints,
+        masts,
         yard: yard?.pieces,
         posts: footprints,
         road,
