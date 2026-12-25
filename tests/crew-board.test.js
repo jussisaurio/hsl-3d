@@ -60,7 +60,7 @@ const address = Object.values(networkInterfaces()).flat().find(({ family, intern
 test("a phone in the network needs the key", { skip: !address }, async () => {
   const folder = mkdtempSync(join(tmpdir(), "crew-")), file = join(folder, "forum.db");
   let server = await start(file);
-  const outside = (path = "/", headers = {}) => fetch(server.base.replace("localhost", address) + path, { headers, redirect: "manual" });
+  const outside = (path = "/", headers = {}) => fetch(server.base.replace("127.0.0.1", address) + path, { headers, redirect: "manual" });
   try {
     await assert.rejects(outside());
     await server.stop();
