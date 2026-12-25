@@ -66,7 +66,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 | Fault | On 24 December | Now | Verdict | Commit |
 | --- | --- | --- | --- | --- |
 | Pixel load that jumps with quality | One step down could shade 45 % more pixels | Millions of pixels at quality 0.84, 0.76, 0.70, 0.62, 0.55: before 0.77, 1.13, 0.95, 0.75, 0.59, now 0.77, 0.63, 0.54, 0.42, 0.33 (calculated by the work itself). It is not faster on an M4 Pro, which is not short of pixels | Solved | c79fd568 |
-| 70, 72 and 75 Hz screens | Quality fell to 0.55 with perfect timing | Stays at 1.00 on a desktop (calculated with the real module). **Screens of 80 to 86 Hz fall to 0.55 instead**, and the phone profile holds only 0.77 at 70 to 75 Hz | Better | 77426c65 |
+| 70, 72 and 75 Hz screens | Quality fell to 0.55 with perfect timing | Keeps its ceiling at all three, on desktops and phones (calculated with the real module). **At 81 and 83 Hz it falls to 0.55, on phones also at 85 Hz.** Such screens are rare | Better | 77426c65 |
 | Light solved again for tiles out of reach | Every tile that left restarted it | Only tiles within reach do. On a flight at 250 m the light is solved 4 times instead of 16, and at most 2 sweeps run in one frame instead of 7 (counted) | Solved | 128b8d83, 8db5e794 |
 | Large render targets | About 227 MB | @@TARGETS@@ | @@TARGETV@@ | |
 | Texture memory | No limit but distance | @@TEXTURES@@ | @@TEXV@@ | |
@@ -74,7 +74,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 | Tiles dropped in bulk | Up to 20 in one call | At most 2 (read) | Solved | 280c4cef |
 | Eviction follows quality | A slow moment threw away far tiles | The radius is fixed (read) | Solved | 280c4cef |
 | Lost graphics context | The city stayed almost black for at least 10 s | @@CONTEXT@@ | @@CONTEXTV@@ | 56fa352c |
-| Uneven frame pacing | Uneven at 75, 90, 144 and 165 Hz | Even at all of them. A desktop draws every refresh, also at 120 Hz. A view at rest draws 60 times a second up to 1,550 m away instead of 30 and 12 | Solved | 77426c65, 7dd504e1 |
+| Uneven frame pacing | Uneven at 75, 90, 144 and 165 Hz | Even at all of them on a desktop, which draws every refresh, also at 120 Hz. **Phones of 90, 100 and 165 Hz still get uneven steps** (11 and 22 ms at 90 Hz, calculated). A view at rest draws 60 times a second up to 1,550 m away instead of 30 and 12 | Better | 77426c65, 7dd504e1 |
 | Two clocks on live rides | A late callback of 6 ms moved a vehicle by 51 mm | Under 5 mm (simulated by the work itself) | Solved | f99abfb5 |
 | No detail levels for far houses | Every triangle is drawn at any distance | The same. The roof and front shaders cost less now, see below | Unchanged | |
 | No merged far city | A flat photograph beyond 3.65 km | The same | Unchanged | |
@@ -87,7 +87,25 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 
 ## The questions that were still open
 
-@@OPEN@@
+The first audit left 15 items unverified. 13 are answered now, on one M4 Pro. One is answered in part, one is still open.
+
+| Question | Answer | Evidence |
+| --- | --- | --- |
+| Do road markings flicker? | A little, about 40 % less than before | Same measure as in the next row, at walking speed towards the station: crossings and arrows at 20 to 60 m 4.32 before and 2.38 now, at 40 to 120 m 2.70 and 1.66 |
+| Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.57 now, tram stop with wires 3.28 and 2.61, street 2.39 and 2.27 of 255. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
+| Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 2.4, and the picture ends 80 % sharper. One small dip is left, about 0.7 s after the stop |
+| Do leaves bleed into each other? | They did, solved | Leaf pictures touched their neighbours in the shared image (alpha up to 1.0 at the edge). The new ones end before the left and right edge on all cells (calculated from the image) |
+| Does light leak through thin wings? | Still open | The light has cells of 4 m, as before. No picture of a thin wing was compared |
+| Steps at the shoreline? | Before yes, now mostly hidden | At a natural shore the water used to end in torn foam. Rocks and quays with real edges stand there now (pictures, 9ad44f66). Where neither stands, the old edge is left |
+| Does the script leak memory? | It did, solved | See "What the first audit missed" |
+| Does graphics memory leak? | No | Geometries and textures level after the second lap of twelve places, in eight laps (measured by the work on `memory-growth`). @@TOUR@@ |
+| Would hiding covered houses help? | Hardly, on this computer | Drawing everything a second time costs 1.0 ms over the rooftops and up to 0.3 ms in the street. That is the most that sorting or hiding could save. Apple's graphics chips find the front surface before they shade. Other chips may differ |
+| Are pixels shaded several times? | Not worth fixing, on this computer | The same test |
+| What do the walls cost? | A quarter over the rooftops | Survey walls and roofs took 1.32 of 5.60 ms over the rooftops and 0.57 of 4.95 ms in the street before the shaders were rebuilt (PERFORMANCE.md) |
+| How large is the scene? | Four times larger than before: worse | 2,315 objects at the station, 549 before. About 540 of the new ones are groups for parts of the harbour. Going through them takes 0.23 ms a picture, 0.02 before |
+| Does garbage collection stop the picture? | No | 60 s of walking: longest pause 4.0 ms, 7.1 before. Small collections rose from 25 to 69 a minute, so more is thrown away in each frame than before |
+| Do tiles load and leave in turn near quality 0.8? | Cannot happen any more | The radius no longer follows quality |
+| Do large pictures stop the frame at night? | Less than before | Largest amount in one frame of a night flight: 8.0 MB, before 9.3. Frames with more than 4 MB: 8, before 22. One frame took 117 ms, one took 100 ms before, both at the start |
 
 ## What the first audit missed
 
