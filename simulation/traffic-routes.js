@@ -1,6 +1,6 @@
 import { laneSeed, stream } from "./street-random.js";
 import { isTaxi, roadCar } from "../domain/road-car.js";
-import { laneCentre } from "./signal-cycle.js";
+import { laneCentre, stopLines } from "./signal-cycle.js";
 
 // Uniform spacing in metres along the lane. The route worker transfers
 // one packed centreline per road, shared by every car on it.
@@ -48,6 +48,13 @@ function laneRecords(routes) {
 // Metres of lane per car in the fullest hour of the week. The hour then sets
 // how many of them drive, see crowd-hours.js.
 const headway = (grade) => (grade > 3 ? 27 : grade === 3 ? 34 : grade === 2 ? 62 : 110);
+// The grade is the mean of a whole route. One that passes traffic lights
+// carries a main street, however long its quiet part is.
+const litHeadway = 29;
+const lit = (path) =>
+  path.some((p) =>
+    stopLines.some(([x, z, yaw]) =>
+      Math.abs(p.x - x) < 5 && Math.abs(p.z - z) < 5 && p.dx * Math.cos(yaw) + p.dz * Math.sin(yaw) > 0.86));
 // Steps of the golden ratio spread every share of a lane's cars evenly.
 const golden = 0.6180339887498949;
 
@@ -104,7 +111,7 @@ export function makeCars(routes, retainPaths = false) {
         pace * Math.max(0.47, 1 - 1.6 * (1 - a.dx * b.dx - a.dz * b.dz));
     }
     const samples = packPath(path);
-    const count = Math.max(1, Math.floor(length / headway(grade)));
+    const count = Math.max(1, Math.floor(length / (lit(path) ? Math.min(litHeadway, headway(grade)) : headway(grade))));
     const gap = length / count,
       phase = motion();
     for (let i = 0; i < count; i++) {
