@@ -14,6 +14,8 @@ Use the same display and power settings for comparisons. The throttled preset re
 | Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
 | Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
+| Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
 | What does a first visitor on a slow link wait for? | `node tools/first-visit.js <build> <other build>` with folders from `node build-pages.js` |
 | Is the city the same whenever its late parts arrive? | `node tools/late-check.js`, with `--only=roofs --view=rooftop` for one part and one place |
