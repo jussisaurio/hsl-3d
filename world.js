@@ -80,7 +80,7 @@ import {
 import { seaGLSL, waterGLSL } from "./sea-shader.js";
 import { cut } from "./lit-shader.js";
 import * as T from "three";
-import { pylonNear } from "./domain/monuments.js";
+import { pylonNear } from "./domain/pylon.js";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
 const common = `

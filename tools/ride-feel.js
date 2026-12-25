@@ -9,7 +9,7 @@ import { Session } from "../application/session.js";
 import { RideLens, WalkLens } from "../application/camera-lens.js";
 import { createRideMotion } from "../application/ride-motion.js";
 import { addDecks } from "../deck-height.js";
-import { pylonNear } from "../domain/monuments.js";
+import { pylonNear } from "../domain/pylon.js";
 import { cameraRig } from "../presentation/camera-rig.js";
 import { rideAnchor, rideBearing, rideCut } from "../ride-framing.js";
 import { tilt } from "../presentation/rider-head.js";

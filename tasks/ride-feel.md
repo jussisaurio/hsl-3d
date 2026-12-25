@@ -15,7 +15,7 @@ Done when: the four points below hold. Points 1 and 2 are handed in first, 3 and
 
 Hand in after 1 and 2, then again after 3 and 4.
 
-Allowed area: `simulation/body-lean.js`, `cabin-sway.js`, `rail-tremor.js`, `wheel-motion.js`, `rail-ride.js`, `rejoin.js`, `application/ride-motion.js`, `camera-motion.js`, `cab-view.js`, `ride-framing.js`, `timeline.js`, `tram.js`, `lean()` in `interior-finish.js`, the poses and the vertex part of `vehicles.js`, `tools/ride-feel.js` and their tests. Added on the way, because the knocks came from there: `domain/suspension.js` (new), `coach-grade.js`, `rail-profile.js`, `motion-plan.js`, `camera.js` (`clearView`), `monuments.js` (`bridgePart`, `pylonNear`), one line in `world.js`, `deck-height.js`, `terrain.js` (`surfaceAt`), `simulation/pass-by.js` (new), `infrastructure/fleet-sampler.js`, `infrastructure/far-motion.js`, `presentation/rider-head.js` (new, the maths moved out of `interior-finish.js`) and three lines in `presentation/camera-rig.js`. Interiors belong to r8/aboard, the film to r8/film.
+Allowed area: `simulation/body-lean.js`, `cabin-sway.js`, `rail-tremor.js`, `wheel-motion.js`, `rail-ride.js`, `rejoin.js`, `application/ride-motion.js`, `camera-motion.js`, `cab-view.js`, `ride-framing.js`, `timeline.js`, `tram.js`, `lean()` in `interior-finish.js`, the poses and the vertex part of `vehicles.js`, `tools/ride-feel.js` and their tests. Added on the way, because the knocks came from there: `domain/suspension.js` (new), `coach-grade.js`, `rail-profile.js`, `motion-plan.js`, `camera.js` (`clearView`), `monuments.js` (`bridgePart`), `pylon.js` (new), one line in `world.js`, `deck-height.js`, `terrain.js` (`surfaceAt`), `simulation/pass-by.js` (new), `infrastructure/fleet-sampler.js`, `infrastructure/far-motion.js`, `presentation/rider-head.js` (new, the maths moved out of `interior-finish.js`) and three lines in `presentation/camera-rig.js`. Interiors belong to r8/aboard, the film to r8/film.
 
 ## Points 1 and 2
 
@@ -70,6 +70,8 @@ What is left: 1 % of the pictures in a tram seat still have more than 5 m/s² ac
 | 566 to 581 s | 25.7 | 18.3 | 4, 2 |
 | 590 to 605 s | 16.8 | 14.2 | 1, 0 |
 | 600 to 618 s | 21.7 | 10.7 | 2, 2 |
+
+**Size.** 449,353 bytes of opening scripts joined with r5/join at 229d1d36 (448,963 without this work, limit 449,500). `pass-by.js` loads with the first bus that is late.
 
 **Cost.** Ground samples of 100 coaches: 0.040 to 0.048 ms a picture (Node). Placing the fleet: no difference above the noise.
 

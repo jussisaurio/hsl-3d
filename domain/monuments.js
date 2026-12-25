@@ -1,4 +1,5 @@
 import { keyAt, tileSize } from "./grid.js";
+import { pylon } from "./pylon.js";
 import { stationSites } from "./landmarks.js";
 
 // Monuments that join once the map is running. Position and yaw follow the
@@ -48,13 +49,7 @@ export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
 // not lift a camera that rides past it, and stands across the edge of two tiles.
 // Then a room below its eastern end. Nobody has written down its height, and
 // with the 5 m of the map it stood out of the deck, across both tracks.
-const ofBridges = [[3480.6, 5.9, 16], [3963, 466, 16]];
-// Its foot as seen from a vehicle, for the camera behind one.
-export function pylonNear(x, z, range, obstacles) {
-  const [px, pz] = ofBridges[0], dx = px - x, dz = pz - z;
-  if (Math.abs(dx) < range && Math.abs(dz) < range) obstacles.push(dx, dz, 3.5);
-  return obstacles;
-}
+const ofBridges = [[pylon.x, pylon.z, 16], [3963, 466, 16]];
 export const bridgePart = (west, north, points) =>
   ofBridges.some(([x, z, reach]) => points.every((p) => Math.hypot(west + p.x - x, north + p.y - z) < reach));
 
