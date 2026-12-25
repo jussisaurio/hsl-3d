@@ -77,8 +77,8 @@ export function raise(scene, part, material, sites) {
   };
   scene.add(mesh);
   for (const { id } of sites) (full ? fullSites : outline ? outlined : modelledSites).add(id);
-  // Its shadow was that of the light copy.
-  if (full) { invalidateSun(); return mesh; }
+  // Its shadow was that of the light copy. The light of the city is too coarse to tell.
+  if (full) { invalidateSun(true); return mesh; }
   stand(sites);
   return mesh;
 }
