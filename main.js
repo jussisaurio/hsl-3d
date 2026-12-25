@@ -3,7 +3,8 @@ import { createRegionalMap } from "./application/regional-map.js";
 import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
-import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "./domain/fleet-assets.js";
+import { vehicleProfiles, hasBody, isCoach, interiorReady } from "./domain/fleet-assets.js";
+import { seats } from "./domain/metro-stretch.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
@@ -452,8 +453,9 @@ let dist,
   z;
 const walkObstacles = createWalkSweep();
 const walkAccess = createWalkAccess({
-  position: () => session.walking && !session.selected && !sprint && { x, z },
-  nearby: (x, z) => streetRegister.nearby(x, z),
+  position: () => session.walking && !session.selected && !sprint && { x, z, y: camera.position.y },
+  // From the platform of the metro nobody waits for a tram overhead.
+  nearby: (x, z) => below.afoot ? [] : streetRegister.nearby(x, z),
   route,
   guidance: () => !trips.active && !search.visible && !notices.visible &&
     movement.hud?.guidance(transitControls.filter),
@@ -888,7 +890,7 @@ function faceStop(angle, path) {
 function getOn(offer) {
   const v = walkAccess.resolve(offer, transit.current);
   if (!v) return;
-  if (!supportsRide(v.mode)) return followService(v);
+  if (!seats(v)) return followService(v);
   board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk", offer.station);
 }
 // From above, Walk first comes down to the pavement.
@@ -1580,7 +1582,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame overlay
   overlay.draw({
     online, path: activePath, vehicle: v, inRange, ribbon, finder: search.finder,
-    hidden: session.chasing || trips.quiet || mapFocus.playing || mapFocus.paused,
+    hidden: session.chasing || below.afoot || trips.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h, age: opening.since(now),
   });
