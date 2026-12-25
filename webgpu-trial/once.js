@@ -23,7 +23,7 @@ export async function makeOnce(gpu, scene, list) {
   // The number of the draw as a depth: each draw then only meets its own pixels.
   const sort = device.createShaderModule({ code: `@group(0)@binding(0)var ids:texture_multisampled_2d<f32>;
     @vertex fn v(@builtin(vertex_index)i:u32)->@builtin(position)vec4f{return vec4f(select(-1f,3f,i==1u),select(-1f,3f,i==2u),0f,1f);}
-    @fragment fn f(@builtin(position)p:vec4f)->@builtin(frag_depth)f32{return f32(pack4x8unorm(textureLoad(ids,vec2i(p.xy),0))>>24u)/256f;}` });
+    @fragment fn f(@builtin(position)p:vec4f)->@builtin(frag_depth)f32{return f32(pack4x8unorm(textureLoad(ids,vec2i(p.xy),0))>>24u)/255f;}` });
   const sorting = await device.createRenderPipelineAsync({ layout: "auto", vertex: { module: sort }, fragment: { module: sort, targets: [] }, depthStencil: { format: "depth16unorm", depthCompare: "always", depthWriteEnabled: true } });
   const sorted = device.createBindGroup({ layout: sorting.getBindGroupLayout(0), entries: [{ binding: 0, resource: ids }] });
   function shader(d) {
@@ -47,7 +47,7 @@ export async function makeOnce(gpu, scene, list) {
       @group(1)@binding(0)var ids:texture_multisampled_2d<f32>;@group(1)@binding(1)var<storage,read> idx:array<u32>;
       ${buffers.map((_, i) => `@group(1)@binding(${i + 2})var<storage,read> b${i}:array<u32>;`).join("")}
       fn corner(v:u32){${start.replace(/^[^;]*in;.*/, "")}${reads}Vmain_();}
-      @vertex fn v(@builtin(vertex_index)i:u32,@builtin(instance_index)n:u32)->@builtin(position)vec4f{return vec4f(select(-1f,3f,i==1u),select(-1f,3f,i==2u),f32(n+1u)/256f,1f);}
+      @vertex fn v(@builtin(vertex_index)i:u32,@builtin(instance_index)n:u32)->@builtin(position)vec4f{return vec4f(select(-1f,3f,i==1u),select(-1f,3f,i==2u),f32(n+1u)/255f,1f);}
       @fragment fn f(@builtin(position)at:vec4f)->@location(0)vec4f{
         let t=pack4x8unorm(textureLoad(ids,vec2i(at.xy),0))&0xffffffu;
         ${each}

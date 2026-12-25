@@ -95,10 +95,14 @@ window.TRIAL = {
     for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d > 2) near++; if (d > 24) wrong++; }
     for (const p of [a, b]) url.push(picture(p));
     const filledDraws = solid(draws, () => true), filledList = await gpu.arrange(filledDraws), found = await seen(gpu, scene, filledList), pixels = scene.width * scene.height;
+    // The numbers are written without discard, so what should be cut away hides what is behind it.
+    gpu.draw({ list: filledList }); await gpu.done(); const c = await gpu.pixels(); let cut = 0;
+    const apart = (p, q, i) => Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 24;
+    for (let i = 0; i < a.length; i += 4) if (apart(a, b, i) && apart(a, c, i)) cut++;
     const variants = [["WebGL2", gl, {}], ["WebGPU", gpu, {}], ["WebGL2, no discard", gl, { list: gl.arrange(filledDraws) }], ["WebGPU, no discard", gpu, { list: filledList }], ["each pixel once", once, {}], ["only the numbers", once, { only: "numbers" }]], got = variants.map(() => []);
     for (let r = -1; r < rounds; r++) for (const i of r % 2 ? variants.keys() : [...variants.keys()].reverse()) { const side = variants[i][1], [ms] = await forty({ draw: side.draw, done: side === gl ? gl.done : gpu.done }, variants[i][2]); if (r >= 0) got[i].push(ms); }
     variants.forEach(([name], i) => rows.push({ name, ms: median(got[i]), least: Math.min(...got[i]), most: Math.max(...got[i]), script: 0 }));
-    return { near: near / pixels, wrong: wrong / pixels, shading: [found.covered / pixels, found.shaded / pixels, found.quads / pixels], rows, a: url[0], b: url[1], faults: gpu.faults };
+    return { near: near / pixels, wrong: wrong / pixels, cut: cut / pixels, shading: [found.covered / pixels, found.shaded / pixels, found.quads / pixels], rows, a: url[0], b: url[1], faults: gpu.faults };
   },
   // Culling on the card against today's draws and against perfect knowledge.
   async cull(rounds = 5, moved = [0, .002, .01, .03]) {
