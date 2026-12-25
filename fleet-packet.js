@@ -2,6 +2,7 @@ import { mirrorRadius } from "./fleet-envelope.js";
 import { coaches } from "./domain/coach.js";
 import { meshSphere } from "./mesh-sphere.js";
 import { indexVehicle } from "./fleet-buffers.js";
+import { largeParts } from "./presentation/far-bodies.js";
 
 // One disposable geometry per role. Build optional clipping data after
 // welding so the triangle ranges refer to the index actually transferred.
@@ -26,7 +27,11 @@ export function sendFleetParts(
     const boxes =
       role === "body" && clip ? clip(geometry.attributes, index) : null;
     if (boxes) transfer.push(boxes.buffer);
+    // The page lets the corners go, so whatever reads them happens here.
+    const large = role === "body" && kind === "opening" ? largeParts(geometry.attributes, index) : undefined;
+    if (large) transfer.push(large.buffer);
     parts[role] = {
+      large,
       boxes,
       mirrorRadius:
         role === "body" || role === "glass"

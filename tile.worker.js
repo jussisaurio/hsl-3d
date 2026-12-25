@@ -7,6 +7,7 @@ import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
 import { decodedPixels, pixelsOf } from "./infrastructure/tile-images.js";
 import { keyAt, tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { kerbRows, packKerbs } from "./domain/snow-kerbs.js";
 import { spans, spanHalf } from "./bridge-model.js";
 import { groundWalls } from "./wall-frames.js";
 import { mappedPlaces, paintSigns, placeShops } from "./shop-places.js";
@@ -35,6 +36,7 @@ import { footways } from "./footways.js";
 import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
+import { packGround } from "./domain/ground-runs.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
@@ -292,7 +294,7 @@ async function groundImage(key) {
   return decodedPixels(await response.blob());
 }
 
-self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation, again } }) => {
+self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, snowy, generation, again } }) => {
   if (early) {
     // The neighbours ask with more urgency. They wait until this is in.
     await fetchEarly(early);
@@ -425,6 +427,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
       { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
+    const kerbs = snowy ? packKerbs(kerbRows(road, roadIndex), column * size, row * size) : null;
+    if (kerbs) transfer.push(kerbs.rows.buffer);
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
     // Bit 0 marks a tree in an iron collar. The bits from the seventh on say
@@ -475,7 +479,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         grid,
         buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadParts, roadLines, terrain,
+        roadIndex, roadBounds, roadParts, roadLines, kerbs, terrain,
         tracks,
         station, extras,
         poles,
@@ -486,6 +490,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         lawn,
         wet,
         cover,
+        footing: packGround(cover),
         streetMask,
         lamps: lampPoints,
         masts,

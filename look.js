@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { assetFetch } from "./asset-url.js";
 import { seaIce } from "./sea-winter.js";
 import { easeWind, seaWind } from "./sea-wind.js";
@@ -207,7 +208,7 @@ export function installLook(scene) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     texels[i] = seed >>> 24;
   }
-  const weather = new T.DataTexture(texels, 256, 256, T.RedFormat);
+  const weather = pictureOnly(new T.DataTexture(texels, 256, 256, T.RedFormat));
   weather.wrapS = weather.wrapT = T.RepeatWrapping;
   weather.generateMipmaps = true;
   weather.magFilter = T.LinearFilter;

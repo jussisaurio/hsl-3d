@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { headParts, headFinish } from "./domain/head-parts.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
@@ -52,7 +53,7 @@ export function loadPortraits() {
         ),
       )
       .then(async (bitmap) => {
-        const texture = new T.Texture(bitmap);
+        const texture = pictureOnly(new T.Texture(bitmap));
         texture.flipY = false;
         texture.anisotropy = 4;
         await uploadSlot();
@@ -76,7 +77,7 @@ function loadShape() {
     .then(async (bytes) => {
       const { width, height } = reliefMap;
       if (bytes.byteLength !== width * height * 4) throw Error("Invalid face relief");
-      const texture = new T.DataTexture(new Uint8Array(bytes), width, height);
+      const texture = pictureOnly(new T.DataTexture(new Uint8Array(bytes), width, height));
       texture.magFilter = T.LinearFilter;
       texture.minFilter = T.LinearMipmapLinearFilter;
       texture.generateMipmaps = true;

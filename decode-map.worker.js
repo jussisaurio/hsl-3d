@@ -4,7 +4,7 @@ self.onmessage = async ({ data }) => {
   let image;
   try {
     ({ image } = await mapPixels(data));
-    self.postMessage({ id, image }, [image?.data?.buffer ?? image]);
+    self.postMessage({ id, image }, [image?.data?.buffer ?? image?.buffer ?? image]);
   } catch (error) {
     image?.close?.();
     self.postMessage({ id, error: String(error) });

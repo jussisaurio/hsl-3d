@@ -8,9 +8,18 @@ let laid = 0;
 export const floorsLaid = () => laid;
 
 // In the worker: the marked triangles of the parts, listed by cell. What lies
-// under the terrain or under water is left out.
+// under the terrain or under water is left out. Triangles share the corners that are
+// the same to the last bit, which saves a third to a half.
 export function packFloor(parts, heightAt) {
-  const xyz = [], cells = new Map();
+  const xyz = [], corners = [], known = new Map(), cells = new Map();
+  const corner = ([x, y, z]) => {
+    let row = known.get(x);
+    if (!row) known.set(x, row = new Map());
+    let column = row.get(z);
+    if (!column) row.set(z, column = new Map());
+    if (!column.has(y)) column.set(y, xyz.push(x, y, z) / 3 - 1);
+    return column.get(y);
+  };
   for (const part of parts) if (part?.treads) for (let r = 0; r < part.treads.length; r += 2)
     for (let i = part.treads[r]; i < part.treads[r + 1]; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => { const v = 3 * part.index[i + k]; return part.xyz.subarray(v, v + 3); });
@@ -19,8 +28,8 @@ export function packFloor(parts, heightAt) {
       const uy = b[1] - a[1], vy = c[1] - a[1], area = Math.hypot(uy * vz - uz * vy, flat, ux * vy - uy * vx);
       // Nobody stands on a face steeper than 60 degrees, or on a sliver.
       if (flat < 1e-4 || flat < 0.5 * area) continue;
-      const n = xyz.length / 9;
-      xyz.push(...a, ...b, ...c);
+      const n = corners.length / 3;
+      corners.push(corner(a), corner(b), corner(c));
       const [w, e, s, t] = [Math.min(a[0], b[0], c[0]), Math.max(a[0], b[0], c[0]), Math.min(a[2], b[2], c[2]), Math.max(a[2], b[2], c[2])].map((v) => Math.floor(v / cell));
       for (let p = w; p <= e; p++) for (let q = s; q <= t; q++) {
         const list = cells.get(key(p, q));
@@ -29,7 +38,8 @@ export function packFloor(parts, heightAt) {
     }
   const keys = Float64Array.from(cells.keys()), starts = new Uint32Array(keys.length + 1);
   [...cells.values()].forEach((list, i) => { starts[i + 1] = starts[i] + list.length; });
-  return { xyz: Float32Array.from(xyz), keys, starts, list: Uint32Array.from([...cells.values()].flat()) };
+  const smallest = (most) => (most <= 65536 ? Uint16Array : Uint32Array);
+  return { xyz: Float32Array.from(xyz), corners: smallest(xyz.length / 3).from(corners), keys, starts, list: smallest(corners.length / 3).from([...cells.values()].flat()) };
 }
 
 // `name` replaces an earlier floor of the same owner, and no floor takes it away.
@@ -57,12 +67,12 @@ export function floorAt(x, z, ground) {
   const near = floors.size && floors.get(key(Math.floor(x / cell), Math.floor(z / cell)));
   if (!near) return ground;
   let height = ground;
-  for (const { floor: { xyz, list }, from, to } of near) for (let i = from; i < to; i++) {
-    const o = 9 * list[i], ax = xyz[o], az = xyz[o + 2];
-    const ux = xyz[o + 3] - ax, uz = xyz[o + 5] - az, vx = xyz[o + 6] - ax, vz = xyz[o + 8] - az, px = x - ax, pz = z - az;
+  for (const { floor: { xyz, corners, list }, from, to } of near) for (let i = from; i < to; i++) {
+    const first = 3 * list[i], a = 3 * corners[first], b = 3 * corners[first + 1], c = 3 * corners[first + 2], ax = xyz[a], az = xyz[a + 2];
+    const ux = xyz[b] - ax, uz = xyz[b + 2] - az, vx = xyz[c] - ax, vz = xyz[c + 2] - az, px = x - ax, pz = z - az;
     const area = ux * vz - uz * vx, s = (px * vz - pz * vx) / area, t = (ux * pz - uz * px) / area;
     if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
-    const y = xyz[o + 1] + s * (xyz[o + 4] - xyz[o + 1]) + t * (xyz[o + 7] - xyz[o + 1]);
+    const y = xyz[a + 1] + s * (xyz[b + 1] - xyz[a + 1]) + t * (xyz[c + 1] - xyz[a + 1]);
     if (y > height) height = y;
   }
   return height;
