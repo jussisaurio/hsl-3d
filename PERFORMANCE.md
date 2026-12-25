@@ -3175,7 +3175,9 @@ One Chrome profile, kept between the visits, desktop, day in December (`long-fra
 
 A driver that has everything gets up to eight pipelines a picture, a slow one gets one. After 12 s a return visit begins no turn but the street, the view from above and the way back up.
 
-This holds as long as the driver has kept its pipelines. Four other repeats, made minutes apart with runs of others in between, found little or nothing kept: 43 to 78 s of driver work. The likely cause is the store of macOS, which all Chrome windows of a computer share and which had grown to 8.3 GB of our test runs. Not proven.
+This holds as long as the driver has kept its pipelines. Four other repeats, made minutes apart with runs of others in between, found little or nothing kept: 43 to 78 s of driver work. The likely cause is the store of macOS, which all Chrome windows of a computer share and which had grown to 8.3 GB of our test runs. Not proven. With a part kept (7.1 s of driver work) the title took 13.0 s, and three stops were left on the way down, the longest 268 ms.
+
+Links have the title too, on a return visit with a part kept: `?station=hall` 13.2 s, `?ride=tram` 16.5 s, both without a new pipeline in the 6 s after it. Whoever clicks the title away at 4 s with most of it kept gets the city at once, 92 pipelines then come in view, and the way down had two stops of up to 86 ms. A first visit that is clicked away was not measured.
 
 ## The sea at the coast and over the harbour
 
