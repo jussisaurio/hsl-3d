@@ -3113,6 +3113,53 @@ Asking for `WEBGL_multi_draw` when the context is made frees the main thread for
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
 
+## Every program under the title
+
+A program costs about 0.1 s when a cold driver first draws with it, a large one up to 0.5 s, and every picture stands still meanwhile. So the title now stays until each kind that the city can need has been drawn once (`presentation/first-minute.js`, `workAhead()` in `main.js`).
+
+The minute after the title on a desktop with cold shaders, one visit each on a quiet machine, eee03d41 and 6846e581: 9 s at rest above the city, 9 s in the street at 245,420, from 25 m up to 2.5 km and back in 10 s, then the sky dial with blue hour, night and noon, and a ride.
+
+| | Frames over 50 ms before | after | Longest before | after |
+| --- | --- | --- | --- | --- |
+| At rest | 20 | 4 | 367 | 100 |
+| Street | 7 | 1 | 417 | 233 |
+| Up into the air and back | 0 | 1 | 0 | 67 |
+| Sky dial, blue hour, night, noon | 24 | 3 | 383 | 317 |
+| Ride | 3 | 1 | 517 | 267 |
+| All | 54 | 10 | 517 | 317 |
+
+Programs linked in that minute: 150 before, 19 after. The title left at 3.1 s before and at its limit of 30 s after, which cut off the last work. What was added later and the present limits are below. The process of the graphics card held 496 MB before and 572 MB after.
+
+Main-thread time is not what makes it long: with warm shaders the thread was idle for 89 % of ten seconds of it and waited for the driver.
+
+A pipeline depends on the blending and the format of the image as well as on the program. `long-frames.js` now tells them apart and lists each one that is first needed after the title. That showed 13 at once at blue hour, 467 ms on a busy machine: `temporal.js` blends in another way than the title had drawn. Now each kind is drawn in all its ways, and rain, both kinds of snow light, the ferry and the gulls have a turn.
+
+Cold shaders, one visit each on a quiet Mac (`long-frames.js --cold`). Longest time between two frames of the page, in ms. The live version is 1f5cf30c, before these changes.
+
+| | Title | At rest after it | Down to the station square | Golden hour, blue hour, night, noon | Rain on and off | Snow on and off | Into a tram and out | Harbour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Live, day | 3.5 s | 700 | 300 | 1000 | 17 | 450 | 267 | 17 |
+| f73f40c6, day | 78 s | | 17 | 100 | 17 | 33 | 33 | 17 |
+
+The page's clock hides a part of it: it runs on for some frames while the process of the graphics card is held up. `long-frames.js` now also counts the stops on the screen, from the times at which Chrome shows a picture. The tables above and earlier claims of "none above 50 ms" do not contain them. For f73f40c6 by day they were 58 ms on the way down, 160 at the dial and 76 with snow, and none in the other parts. The live version has no cold run with this count.
+
+6828fbb7 at dusk (14 December, 15:50), cold, one visit. Stops are longer than 34 ms, because two pictures at 60 Hz take 33.3.
+
+| | Longest on the screen | Stops |
+| --- | --- | --- |
+| Title | 2,514 ms | it leaves after 77.7 s |
+| 15 s after it | 17 ms | 0 |
+| Down to the station square | 76 ms | 2 |
+| To Pasila, not seen before | 235 ms | 3 |
+| Into a tram and out | 33 ms | 0 |
+| Sky dial | 575 ms | 1 |
+
+What is left there: the balconies on the way down; the two programs of the great hall, 166 and 125 ms, met on the way to Pasila; 235 ms in which Chrome paints its own page; and at noon a program of the walls and one of the clouded sky, 575 ms.
+
+At the sky dial Chrome builds shaders of its own, 160 to 190 ms, also in the live version. Its trace names a blur of 16 steps over a mask (`$1DBlur16`), so a soft shadow that is not a plain box. It is not the text shadow of the footer: without that the same shaders are built.
+
+The price is the title. In December snow counts as near, and its two turns take about 30 s of it. No turn starts after 75 s, which cut off the last one at dusk, and at 85 s the title leaves anyway. With shaders that macOS had kept it was still 64 and 53 s, in a new browser profile and with others on the machine. What was cut is built one by one afterwards, without a late frame in that visit. The longest standstill of the title was 7.0 s, 2.1 s once the light turns were braked too (a970272e), and 1.7 and 2.5 s in the two visits since each pipeline counts.
+
 ## The sea at the coast and over the harbour
 
 Quiet M-series laptop, 1440 x 900 at density 2, one page for each version, readings in turns, whole picture on the graphics card and in script. The 24 December version is d2bf1d9f, before is 2be76b4b, after is ccdceaf6.

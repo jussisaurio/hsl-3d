@@ -271,8 +271,8 @@ const forget = ({ target }) => {
   coverage.delete(target);
   known.delete(target);
 };
-export function markMoving(on) {
-  for (const material of coverage) {
+export function markMoving(on, materials = coverage) {
+  for (const material of materials) {
     if (!known.has(material)) {
       known.add(material);
       material.addEventListener("dispose", forget);
@@ -293,6 +293,13 @@ export function markMoving(on) {
       material.blendDstAlpha = !moves ? T.OneFactor : material.transparent ? T.OneMinusSrcAlphaFactor : T.ZeroFactor;
     } else if (material.userData.blend) Object.assign(material, material.userData.blend);
   }
+}
+
+// Another way of blending is another pipeline for the driver.
+export function drawMarked(material, draw) {
+  if (!coverage.has(material)) return;
+  markMoving(true, [material]);
+  try { draw(); } finally { markMoving(false, [material]); }
 }
 
 export function temporalCity() {

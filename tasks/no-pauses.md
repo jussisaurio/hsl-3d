@@ -1,7 +1,8 @@
 # No pauses
-status: ready
+status: review
 priority: high
 area: performance
+branch: r8/title
 
 The oldest complaint of all: the picture stops, above all on the way from the air down to the station and the bus square, and when the light changes.
 
@@ -57,3 +58,28 @@ What is left of these three: the opening itself, 467 and 500 ms on a cold phone 
 What failed: a limit on new pipelines per frame first kept programs out of the queue that links them, so nothing appeared. It may only count linked ones. Drawing a whole object to build its pipeline ran its hooks twice and gave `GL_INVALID_OPERATION`. One triangle with the hooks off does the same job.
 
 A trap in the tool: starting the recording stops a throttled page for a third of a second. Phone runs before 24 December, 21:25 show that as a 300 to 400 ms frame at the start of a scene.
+
+Done since, on r8/title: what WebGL can only build at a draw is drawn under the title now, for every light, snow, rides and the street. Numbers are in PERFORMANCE.md, "Every program under the title". The program of a district that leaves is kept (walls: 78 to 256 ms when they came back), and a tile of known kinds appears whole instead of ground first and one to four houses a picture.
+
+The stop on the way up from the street (117 and 133 ms in the second audit) fits the programs for the view from above 627 m, which were linked but never drawn. They are drawn under the title now. In my own runs of that path the old version had no such frame on a quiet machine and one of 83 ms at another program on a busy one, so the cause is likely, not proven.
+
+What failed on this branch:
+- Samples for the view from above were built, and `compileCity` left them out without a word, because under the title everything needs a turn (`warmup.choose`). The same held for the vehicles from inside.
+- A list of samples for each street object would have been long and soon out of date. The camera goes down to the street behind the title instead and loads the real ones.
+- A hard limit cut the work off in the middle, and what the driver had in hand stopped the first pictures for up to 0.7 s. So no new work starts some seconds before it.
+- Not tried, only read in Three: raising the count of a program alone would not bring it back. Three finds it by a number for the source, and that number goes with the last material. So the source has to stay as well.
+- Drawing each program once was not enough. The same program with another blending is another pipeline, and the check in the title did not know that.
+- The cold tour does not fit into a render slot of 150 s while others draw: the title alone took 64 to 80 s.
+
+- The brake under the title did not work in the light turns: `asVariant` dropped the number of pipelines drawn. And one thing drawn in four ways went to the driver as a whole.
+- "No frame above 50 ms" was wrong. The page's clock ran on while the screen stood still for 111 ms. `long-frames.js` counts the screen now.
+- The stop when the sky dial opens is not caused by linking twilight at the same time. The dial is painted first since 041a7528, and it still took 160 ms.
+
+Open on r8/title:
+- The goal is not met everywhere. Cold at dusk: 76 ms down to the square, 235 ms to Pasila, 575 ms at the dial. PERFORMANCE.md names the programs.
+- Next, by what a visitor meets first: the two programs of the great hall and the balconies under the title, then the wall and sky programs that noon asks for after dusk.
+- Chrome's own shaders at the dial and probably at the search. A trace with `disabled-by-default-skia.shaders` names them, look for `$1DBlur16`. The text shadow of the footer is not the cause.
+- The title is long, about 78 s cold in December and 53 to 64 s with kept shaders, and can stand still for 2.5 s. A repeat visit is not short.
+- Not measured: a real phone and the phone profile, a return visit with a kept browser profile, the film, a ride by `r`, and the memory of the added pipelines.
+- `late-check.js` ran into its limit of 150 s, and its pictures differ from visit to visit, see `same-still-picture.md`.
+- With snow, buses and trams ask for 17 textures where the card allows 16 (`snowLamps`). Three warns about it under the title. Not traced further, and older than this branch.

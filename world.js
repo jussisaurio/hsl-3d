@@ -23,7 +23,7 @@ import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms, shops } from "./street-irradiance.js";
-import { prepareTerrainShader } from "./aerial-atlas.js";
+import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
@@ -919,6 +919,8 @@ function linkAhead(renderer, camera) {
     for (const [geometry, material] of kinds) geometry.dispose(), material.dispose();
   });
 }
+
+export const samplesFromAbove = () => aerialSamples(active.values());
 
 export function build(root, renderer, camera) {
   scene = root;

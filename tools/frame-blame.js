@@ -58,6 +58,29 @@ function hotPath({ nodes, samples }, from, to) {
   return { path: path.slice(-5), self: [...self].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, ms]) => n + " " + ms.toFixed(0)) };
 }
 
+// The page's own clock keeps ticking for a few frames while the process of the
+// graphics card is held up. What a visitor sees stop is the time between two
+// pictures on the screen. A picture that needs no change is not a stop, so the
+// process has to be busy for half of that time.
+function stopsOf(events, gpu, thread, zero, limit) {
+  const shown = events.filter(e => thread && e.pid === thread.pid && /Surface\w*::Present$/.test(e.name))
+    .map(e => e.ts + (e.dur ?? 0)).sort((a, b) => a - b);
+  const work = gpu.filter(e => e.name === "CommandBufferService:PutChanged"), stops = [];
+  for (let i = 1; i < shown.length; i++) {
+    const from = shown[i - 1], to = shown[i];
+    if (to - from <= limit * 1000) continue;
+    const by = new Map();
+    for (const e of work) {
+      const ms = overlap(e.ts, e.ts + e.dur, from, to) / 1000;
+      const name = /WebGL/.test(e.args?.handler) ? "the city" : "the page";
+      if (ms > 0) by.set(name, (by.get(name) ?? 0) + ms);
+    }
+    const [name, ms] = [...by].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+    if (ms * 2000 >= to - from) stops.push({ at: (from - zero) / 1000, gap: (to - from) / 1000, by: name });
+  }
+  return { shown: shown.length, stops };
+}
+
 export function blame({ events, calls, gaps }, limit = 25) {
   const mark = events.filter(e => e.name.startsWith("frame-clock:")).at(-1);
   if (!mark) throw new Error("The trace has no clock mark");
@@ -102,10 +125,10 @@ export function blame({ events, calls, gaps }, limit = 25) {
         n + (count > 1 ? " x" + count : "") + " " + ms.toFixed(1) + " ms" + (bytes ? " " + (bytes / 1048576).toFixed(1) + " MB" : "")),
     });
   }
-  return { late, frames: gaps.length };
+  return { late, frames: gaps.length, ...stopsOf(events, gpu, thread, zero, limit) };
 }
 
-export function summarise(scene, { late, frames }) {
+export function summarise(scene, { late, frames, stops = [] }) {
   const lines = [`${scene}: ${late.length} late of ${frames}`];
   for (const f of late) {
     lines.push(`  ${f.gap.toFixed(0)} ms at ${(f.at / 1000).toFixed(2)} s, ${f.kind}` +
@@ -115,5 +138,6 @@ export function summarise(scene, { late, frames }) {
     if (f.notes.length) lines.push("    calls " + f.notes.join("; "));
     if (f.gpu.length) lines.push("    gpu   " + f.gpu.join(", "));
   }
+  for (const { at, gap, by } of stops) lines.push(`  the screen stood still for ${gap.toFixed(0)} ms at ${(at / 1000).toFixed(2)} s, by ${by}`);
   return lines.join("\n");
 }

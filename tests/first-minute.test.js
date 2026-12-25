@@ -6,18 +6,23 @@ performance.now = () => clock;
 globalThis.requestAnimationFrame = (run) => setImmediate(() => run((clock += 16)));
 const T = await import("three");
 const { firstMinute } = await import("../presentation/first-minute.js");
+const { isReady, litMaterials, variantNow } = await import("../lit-shader.js");
 const { warmup } = await import("../presentation/warmup-state.js");
 
+let visits = 0;
 function setup({ latency = 1, pipeline = 2 } = {}) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(), props = new Map(), drawn = [];
+  const visit = ++visits + " ";
   let bound = null, busy = 0, asked = 0;
   const renderer = {
     sceneSamples: 4, autoClear: true, capabilities: { maxSamples: 4 }, info: { programs: [] },
     extensions: { has: () => true }, properties: { get: (m) => props.get(m) ?? {}, has: (m) => props.has(m) },
     getRenderTarget: () => bound, setRenderTarget: (t) => { bound = t; },
     async compileAsync(objects) {
-      objects.traverse(({ material }) => {
-        const program = { id: material.name, left: latency, isReady: () => program.left-- <= 0,
+      objects.traverse((object) => {
+        const { material } = object;
+        if (!warmup.may(object)) return;
+        const program = { id: visit + material.name, left: latency, isReady: () => program.left-- <= 0,
           getUniforms: () => { asked++; return {}; } };
         renderer.info.programs.push(program);
         props.set(material, { currentProgram: program });
@@ -108,18 +113,55 @@ test("the work stops, and says so, once the title is gone", async () => {
   assert(states.at(-1).ready);
 });
 
-test("interiors do not hold the title, and what it missed waits for a still view", async () => {
-  const { mesh, drawn, states, run } = setup();
-  mesh("cabin");
-  mesh("ground");
-  mesh("wall");
-  let still = 0, frames = 0;
-  await run({ later: ({ name }) => name === "cabin", covered: () => ++frames < 40, quiet: () => ++still > 2 });
-  assert.equal(drawn.at(-1).name, "cabin");
-  assert.deepEqual(drawn.map(({ name }) => name).sort(), ["cabin", "ground", "wall"]);
-  const first = states.slice(1).find(({ ready }) => ready);
-  assert.equal(first.total, 3);
-  assert(states.at(-1).ready);
+test("interiors come under the title in a turn of their own, or last if it goes early", async () => {
+  for (const whole of [true, false]) {
+    const { mesh, drawn, run } = setup(), work = [];
+    mesh("cabin");
+    mesh("ground");
+    mesh("wall");
+    const stop = warmup.subscribe((state) => state.work && work.push({ ...state.work, drawn: drawn.length }));
+    let frames = 0, still = 0;
+    await run({
+      later: ({ name }) => name === "cabin", turns: () => [{ kind: "rides", name: "rides" }],
+      covered: () => whole || ++frames < 6, quiet: () => ++still > 2,
+    });
+    stop();
+    assert.equal(drawn.at(-1).name, "cabin");
+    assert.deepEqual(drawn.map(({ name }) => name).sort(), ["cabin", "ground", "wall"]);
+    const rides = work.filter(({ kind }) => kind === "rides");
+    if (whole) assert.deepEqual(rides.at(-1), { kind: "rides", name: "rides", done: 1, total: 1, drawn: 3 });
+  }
+});
+
+test("each light is linked and drawn under the title, and the present one stays", async () => {
+  const { mesh, drawn, run, renderer, states } = setup();
+  const lamp = mesh("lamp"), plain = mesh("plain");
+  litMaterials.set(lamp.material, true);
+  // Each light has a program of its own, as in Three.
+  const { compileAsync } = renderer, lights = [];
+  renderer.compileAsync = async (objects) => {
+    const { dusk, snow } = variantNow();
+    objects.traverse(({ material }) => {
+      const base = material.name;
+      lights.push([base, dusk, snow]);
+      material.name = [base, dusk, snow].join();
+      compileAsync({ traverse: (visit) => visit({ material }) });
+      material.name = base;
+    });
+  };
+  const before = variantNow(), done = [];
+  const other = { dusk: !before.dusk, snow: false }, white = { dusk: before.dusk, snow: true };
+  await run({ turns: () => [
+    { kind: "light", name: "twilight", variant: other, done: () => done.push(drawn.length) },
+    { kind: "snow", name: "snow", variant: white, prepare: () => Promise.reject(Error("offline")) },
+    { kind: "snow", name: "snow", variant: white },
+  ] });
+  assert.deepEqual(lights, [["lamp", false, false], ["plain", false, false], ["lamp", true, false], ["lamp", false, true]]);
+  assert.deepEqual(drawn.map(({ name }) => name), ["lamp", "plain", "lamp", "lamp"]);
+  assert.deepEqual(done, [3]);
+  assert.deepEqual(variantNow(), before);
+  assert(isReady(other, lamp.material) && isReady(white, lamp.material) && !isReady(white, plain.material));
+  assert(states.slice(1).every(({ done, total }) => done <= total));
 });
 
 test("one material on two vertex layouts is drawn with both", async () => {
@@ -132,39 +174,40 @@ test("one material on two vertex layouts is drawn with both", async () => {
   assert.deepEqual(drawn.map(({ name }) => name).sort(), ["exact", "packed"]);
 });
 
-test("the title only waits for what the first view shows", async () => {
+test("the title waits for all, what the first view shows first", async () => {
   const { mesh, drawn, states, run, scene } = setup();
-  mesh("ground");
-  mesh("stop").visible = false;
   mesh("behind").position.z = 500;
+  mesh("stop").visible = false;
+  mesh("ground").userData.first = true;
+  for (let i = 0; i < 6; i++) mesh("prop " + i).visible = false;
+  mesh("tram").userData.next = true;
   scene.updateMatrixWorld();
-  let open = false, atOpen;
+  let atOpen;
+  warmup.titled = true;
   await run({
     covered: () => {
-      if (!open && states.slice(1).some(({ ready }) => ready)) { open = true; atOpen = drawn.map(({ name }) => name); }
-      return !open;
+      if (atOpen === undefined && states.slice(1).some(({ ready }) => ready)) atOpen = drawn.length;
+      return atOpen === undefined;
     },
     holding: () => true,
   });
-  assert.deepEqual(atOpen, ["ground"]);
-  assert.deepEqual(drawn.map(({ name }) => name).sort(), ["behind", "ground", "stop"]);
+  assert.equal(drawn[0].name, "ground");
+  assert.equal(atOpen, 10);
+  assert.equal(drawn.length, 10);
+  assert.equal(warmup.titled, false);
 });
 
-test("on a titled visit the rest takes turns once the title has faded, vehicles first", async () => {
-  const { mesh, drawn, states, run, scene } = setup();
+test("whoever ends the title early gets the rest by turns once it has faded, vehicles first", async () => {
+  const { mesh, drawn, run, scene } = setup();
   mesh("ground").userData.first = true;
   for (let i = 0; i < 6; i++) mesh("prop " + i);
   mesh("tram").userData.next = true;
   scene.updateMatrixWorld();
   let openedAt, firstAt;
   warmup.titled = true;
-  assert.equal(warmup.may(scene.children[1]), false);
   await run({
     covered: () => {
-      if (openedAt === undefined && states.slice(1).some(({ ready }) => ready)) {
-        openedAt = clock;
-        assert.deepEqual(drawn.map(({ name }) => name), ["ground"]);
-      }
+      if (openedAt === undefined && drawn.length) openedAt = clock;
       return openedAt === undefined;
     },
     holding: () => { if (drawn.length > 1) firstAt ??= clock; return true; },
@@ -186,22 +229,101 @@ test("a measurement runs once: behind the title, or when all is complete", async
   }
 });
 
-test("on a phone the title of a cold start hides all the rest, a warm one lifts it at once", async () => {
-  for (const [pipeline, cold] of [[120, true], [40, false]]) {
-    const { mesh, drawn, states, run, scene } = setup({ pipeline });
-    mesh("ground").userData.first = true;
-    for (let i = 0; i < 5; i++) mesh("prop " + i);
-    scene.updateMatrixWorld();
-    let atOpen;
-    warmup.titled = true;
-    await run({
-      gentle: true, holding: () => true,
-      covered: () => {
-        if (atOpen === undefined && states.slice(1).some(({ ready }) => ready)) atOpen = drawn.length;
-        return atOpen === undefined;
-      },
+test("samples of a turn are drawn too, in every light, and their materials let go", async () => {
+  const { mesh, drawn, run, scene } = setup(), above = mesh("above");
+  mesh("ground");
+  scene.remove(above);
+  litMaterials.set(above.material, true);
+  let gone = 0;
+  above.material.addEventListener("dispose", () => gone++);
+  const { dusk } = variantNow(), met = [];
+  warmup.titled = true;
+  await run({ turns: () => [
+    { kind: "shaders", name: "the view from above", prepare: () => [above], done: () => met.push(drawn.length) },
+    { kind: "light", name: "twilight", variant: { dusk: !dusk, snow: false }, done: () => met.push(gone) },
+  ] });
+  assert.deepEqual(drawn.map(({ name }) => name), ["ground", "above"]);
+  assert(isReady({ dusk: !dusk, snow: false }, above.material));
+  assert.deepEqual(met, [2, 0]);
+  assert.equal(gone, 1);
+});
+
+test("when the time is spent the title ends what it has begun, and only a needed turn still comes", async () => {
+  const { mesh, drawn, run } = setup();
+  for (let i = 0; i < 60; i++) litMaterials.set(mesh("lamp " + i).material, true);
+  const { dusk } = variantNow(), log = [];
+  let spent = false;
+  await run({ spent: () => spent, turns: () => [
+    { kind: "light", name: "twilight", variant: { dusk: !dusk, snow: false }, prepare: () => { log.push("twilight"); spent = true; }, done: () => log.push("built") },
+    { kind: "rides", name: "rides", prepare: () => { log.push("rides"); } },
+    { kind: "shaders", name: "back", needed: true, prepare: () => { log.push("back"); }, done: () => log.push("done") },
+  ] });
+  assert.deepEqual(log, ["twilight", "back"]);
+  assert.equal(drawn.length, 60);
+});
+
+test("what moves and what blends in a second way is drawn in every way that the city will use", async () => {
+  const { mesh, drawn, run } = setup();
+  mesh("roof");
+  mesh("tram");
+  mesh("glass").material.transparent = true;
+  let loaded = false;
+  // As in temporal.js, whose code comes with the passes.
+  const ways = (material, draw) => {
+    assert(loaded, "drawn before the passes are here");
+    if (!material.transparent) return;
+    material.blendSrcAlpha = T.ZeroFactor;
+    draw();
+    material.blendSrcAlpha = null;
+  };
+  await run({ ways, moves: ({ name }) => name !== "roof",
+    passes: () => new Promise((resolve) => setTimeout(() => { loaded = true; resolve(); }, 30)) });
+  const times = (name) => drawn.filter((d) => d.name === name).map(({ samples }) => samples).sort().join();
+  assert.equal(times("roof"), "4");
+  assert.equal(times("tram"), "0,4");
+  assert.equal(times("glass"), "0,0,4,4");
+});
+
+test("a turn of light gives the driver a few pipelines at a time as well", async () => {
+  const { mesh, run, renderer } = setup({ pipeline: 1 }), perPicture = new Map();
+  for (let i = 0; i < 40; i++) litMaterials.set(mesh("lamp " + i).material, true);
+  const { render, compileAsync } = renderer;
+  let snowy = 0;
+  renderer.compileAsync = async (objects) => {
+    if (!variantNow().snow) return compileAsync(objects);
+    objects.traverse(({ material }) => {
+      const { name } = material;
+      material.name = name + " in snow";
+      compileAsync({ traverse: (visit) => visit({ material }) });
+      material.name = name;
     });
-    assert.equal(atOpen, cold ? 6 : 1);
-    assert.equal(drawn.length, 6);
-  }
+  };
+  renderer.render = function (object) {
+    if (variantNow().snow) {
+      snowy++;
+      perPicture.set(clock, (perPicture.get(clock) ?? 0) + 1);
+    }
+    return render.call(this, object);
+  };
+  await run({ turns: () => [{ kind: "snow", name: "snow", variant: { dusk: variantNow().dusk, snow: true } }] });
+  assert.equal(snowy, 40);
+  assert(Math.max(...perPicture.values()) <= 4, [...perPicture.values()].join());
+});
+
+test("a cold driver gets one pipeline at a time, also when one thing is drawn in several ways", async () => {
+  const { mesh, drawn, run, renderer } = setup({ pipeline: 20 }), pictures = [], states = [];
+  for (let i = 0; i < 5; i++) mesh("glass " + i).material.transparent = true;
+  const { render } = renderer;
+  renderer.render = function (object) { pictures.push(clock); return render.call(this, object); };
+  const stop = warmup.subscribe(({ done, total }) => states.push([done, total]));
+  const ways = (material, draw) => {
+    material.blending = T.AdditiveBlending;
+    draw();
+    material.blending = T.NormalBlending;
+  };
+  await run({ ways, moves: () => true });
+  stop();
+  assert(drawn.length >= 15, String(drawn.length));
+  assert.equal(new Set(pictures).size, pictures.length);
+  assert(states.every(([done, total]) => done <= total));
 });

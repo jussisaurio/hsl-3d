@@ -53,8 +53,10 @@ import { extrude } from "./buildings.js";
 export { size };
 
 function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops, ways = [], decked) {
+  // Painted here in the worker. On the card, thousands of paths would wait in
+  // the same queue as the frames of the city.
   const canvas = new OffscreenCanvas(n, n),
-    c = canvas.getContext("2d");
+    c = canvas.getContext("2d", { willReadFrequently: true });
   let seed = 123;
   function rand() {
     seed = (seed * 16807) % 2147483647;
@@ -174,7 +176,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
     // Project roof outlines along the same sun vector used by the wall shader.
     // Paint into a mask first so overlapping buildings cast a single shadow.
     const mask = new OffscreenCanvas(n, n),
-      ink = mask.getContext("2d");
+      ink = mask.getContext("2d", { willReadFrequently: true });
     ink.scale(n / size, n / size);
     ink.fillStyle = "#1d3046";
     for (let i = 0; i < grove.length; i += 5) {

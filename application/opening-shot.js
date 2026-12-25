@@ -12,16 +12,17 @@ export const firstShots = {
 // The title covers the city while it loads and links its shaders. index.html
 // marks a visit that needs one, and drops the mark on any input: then the
 // camera simply stays where the last frame put it. The title is up for long
-// enough to be read, and never past its limit once there is a map to show.
+// enough to be read. It hides all the work that would stop the city later, but
+// leaves at its limit, or when the work has not moved for a while (`stall`).
 // Times count from its first paint. With nothing new to build it leaves after
 // a second. The first visit after a release takes longer, and leaving early
 // would only freeze the city.
-export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0, limit = 7800 } = {}) {
+export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0, limit = 85000, stall = 8000 } = {}) {
   const crane = !page.contains("linked") && !page.contains("still");
   const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
   // Lift off once every shader is there, or a frame could stall on the way.
   const patience = 7000;
-  let opened, left, warm, met,
+  let opened, left, warm, met, done, moved = 0, visit,
     progress = 0,
     ended = false,
     playing = page.contains("first");
@@ -46,6 +47,11 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
     get holding() {
       return playing && crane && opened !== undefined && left === undefined;
     },
+    // Behind the title the camera can go where the city shows what it only loads
+    // from near. It is back in time for the first picture.
+    visit(pose) {
+      visit = pose;
+    },
     report(state) {
       warm = state;
     },
@@ -61,14 +67,21 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
       }
       if (!playing) {
         if (arrived) finish();
-        return;
+        // Whoever ends the title during a visit starts above the city as well.
+        const back = visit && crane && opened === undefined ? firstShot : undefined;
+        visit = undefined;
+        return back;
       }
       if (opened === undefined) {
         // The code is here, then the station, then the shaders one by one.
         // The total can still grow, so never take a step back.
         const linked = !warm || warm.ready;
+        if (done !== warm?.done) {
+          done = warm.done;
+          moved = age;
+        }
         const share = linked ? 1 : Math.min(1, warm.done / (warm.total || 1));
-        const open = (arrived && linked && age > 1200) || age > limit;
+        const open = (arrived && linked && age > 1200) || age > limit || age - moved > stall;
         const next = open ? 1 : Math.max(progress, 0.15 + (arrived ? 0.2 : 0) + 0.6 * share);
         if (next > progress) draw((progress = next));
         if (open) {
@@ -88,6 +101,7 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
       const t = Math.min(1, (now - (left ?? now)) / 7000);
       const k = t * t * t * (t * (t * 6 - 15) + 10);
       if (t === 1) page.remove("first");
+      if (opened === undefined && visit && age < limit - 1500) return visit;
       const pose = {};
       for (const key in firstShot)
         pose[key] = firstShot[key] + (homeView[key] - firstShot[key]) * k;
