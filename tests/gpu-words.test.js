@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../gpu/wgsl.js";
-import { keyOf, packWords, readWords } from "../gpu/word-table.js";
+import { keyOf, packRecipes, packWords, readWords } from "../gpu/word-table.js";
 import { createWords } from "../gpu/words.js";
 
 const head = "#version 300 es\nprecision highp float;\n";
@@ -71,4 +71,25 @@ test("a program that cannot be translated is refused, not lost", async () => {
   worker.postMessage = ({ key }) => queueMicrotask(() => worker.onmessage({ data: { key, fault: "Unknown name x" } }));
   const words = createWords({ spawn: () => worker });
   await assert.rejects(words.for(vertex, "nonsense"), /Unknown name x/);
+});
+
+test("texts that mean the same give the same object, so that a pipeline can be shared", async () => {
+  const idle = fragment.replace("in float n;", "#define NOBODY_ASKS 1\nin float n;");
+  const words = createWords({ table: packWords(new Map([entry(fragment), entry(idle)])), spawn: forbidden });
+  assert.notEqual(keyOf(vertex, fragment), keyOf(vertex, idle));
+  const first = await words.for(vertex, idle, { ints: new Set(["kind"]) });
+  assert.equal(words.now(vertex, fragment, { ints: ["kind"] }), first);
+  // Who came before the table keeps what the page made.
+  const early = createWords({ table: packWords(new Map([entry(fragment)])), spawn: forbidden }), made = early.now(vertex, fragment);
+  assert.equal(await early.for(vertex, fragment), made);
+});
+
+test("the table brings the pipelines along, each state once", async () => {
+  const state = { primitive: { topology: "triangle-list" } }, [key] = entry(fragment);
+  const recipes = [{ key, ints: ["kind"], kinds: "f", recipe: state }, { key, ints: [], kinds: "f", recipe: { ...state } }];
+  const pipelines = packRecipes(recipes);
+  assert.equal(pipelines.states.length, 1);
+  assert.deepEqual(await createWords({ table: { ...table, pipelines }, spawn: forbidden }).recipes(), recipes);
+  assert.deepEqual(await createWords({ table, spawn: forbidden }).recipes(), []);
+  assert.deepEqual(await createWords({ spawn: forbidden }).recipes(), []);
 });

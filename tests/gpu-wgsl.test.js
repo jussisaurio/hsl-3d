@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../gpu/wgsl.js";
 
-// That WebGPU takes the text and draws the same is for tools/wgsl-check.js, which needs a card.
+// That WebGPU takes the text and draws the same is for tools/wgsl-check.js and
+// tools/program-tour.js --compile, which need a card.
 const head = "#version 300 es\nprecision highp float;\n";
 const vertex = head + "in vec3 position;in float size;out float n;void main(){n=float(gl_VertexID);gl_Position=vec4(position,1.);gl_PointSize=size;}";
 
@@ -30,7 +31,7 @@ test("a point becomes a square, one instance each", () => {
   // The number of the point is the number of its instance.
   assert.match(words.vertex, /gl_VertexID_=i32\(iid\)/);
   assert.match(words.vertex, /max\(gl_PointSize_,1f\)\*p\.w\/U\.viewport_/);
-  assert.match(words.fragment, /gl_PointCoord_=i\.coord/);
+  assert.match(words.fragment, /n_=i\.v0\.z;|gl_PointCoord_=i\.v0\.xy;/);
   assert.ok(!translate(vertex, fragment).layout.length);
 });
 
@@ -43,4 +44,16 @@ test("attributes say what they are, and whole numbers may come as a list", () =>
 
 test("a matrix has no minus in WGSL", () => {
   assert.match(translate(head + "uniform mat3 m;in vec3 position;void main(){gl_Position=vec4(-m*position,1.);}", head + "out vec4 a;void main(){a=vec4(1.);}").vertex, /\(U\.m_\*-1f\)/);
+});
+
+test("small values share a place on the way to the pixels", () => {
+  const given = "vec3 a;float b;vec2 c;vec2 d;float e;", lines = (way) => given.split(";").filter(Boolean).map((line) => `${way} ${line};`).join("") + `flat ${way} float f;flat ${way} int g;flat ${way} int h;`;
+  const words = translate(head + "in vec3 position;" + lines("out") + "void main(){a=position;b=1.;c=d=a.xy;f=2.;g=h=3;gl_Position=vec4(a,1.);}",
+    head + lines("in") + "out vec4 o;void main(){o=vec4(a,b)+vec4(c,d)*e+vec4(f,float(g),float(h),1.);}");
+  // abb, cd, e, the flat float, both whole numbers.
+  assert.equal(words.vertex.match(/@location\(\d\)(@interpolate\(flat,either\))?v\d:/g).length, 5);
+  assert.match(words.vertex, /o\.v0=vec4<f32>\(a_,b_\);/);
+  // Nobody wrote e.
+  assert.match(words.vertex, /=f32\(\);/);
+  assert.match(words.fragment, /g_=i\.v\d\.x;h_=i\.v\d\.y;/);
 });

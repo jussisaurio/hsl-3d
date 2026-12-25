@@ -500,12 +500,34 @@ export function placed(list) {
   });
   return { layout, size: Math.max(16, Math.ceil(at / 16) * 16) };
 }
+// Many phones carry no more than 16 values from the vertices to the pixels, whatever
+// their size. So small ones of the same kind share a place, the wide ones first.
+function packed(values) {
+  const rows = [];
+  for (const value of [...values].sort((a, b) => b.width - a.width)) {
+    let row = rows.find(({ kind, flat, width }) => kind === value.kind && flat === value.flat && width + value.width <= 4);
+    if (!row) rows.push(row = { kind: value.kind, flat: value.flat, width: 0, items: [] });
+    row.items.push({ ...value, at: row.width });
+    row.width += value.width;
+  }
+  return rows;
+}
 // Attributes that arrive as whole numbers, bytes that count, differ in one word: the
 // shader turns every attribute into its own type anyway. So the table needs no entry
 // of its own for them.
+const wholes = new WeakMap();
 export function whole(words, ints) {
+  const names = [...ints ?? []].sort(), id = names.join();
+  if (!names.length) return words;
+  if (!wholes.has(words)) wholes.set(words, new Map());
+  const made = wholes.get(words);
+  if (!made.has(id)) made.set(id, turned(words, names));
+  return made.get(id);
+}
+function turned(words, names) {
   let { vertex } = words;
-  for (const name of ints ?? []) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fi]32`, "g"), "$1u32");
+  // "name" for bytes without a sign, "name:int" for those with one.
+  for (const [name, sign] of names.map((n) => n.split(":"))) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fiu]32`, "g"), sign ? "$1i32" : "$1u32");
   return vertex === words.vertex ? words : { ...words, vertex };
 }
 
@@ -537,10 +559,13 @@ export function translate(vertex, fragment, { ints, points = false } = {}) {
     attributes.push({ name, type: g.type, location: place, columns });
     for (let c = 0; c < columns; c++) { ins.push(`@location(${place++})${name}_a${c}:${v.wt(type)}`); fill.push(`${name}_${columns > 1 ? `[${c}]` : ""}=${v.wt(type)}(${name}_a${c});`); }
   }
-  const passed = [...f.globals].filter(([name, g]) => (g.q.in || g.q.varying) && f.used.has(name)).map(([name, g], i) => ({ name, type: g.type, flat: g.q.flat || kin(g.type) !== "float", i }));
-  const coord = points && f.used.has("gl_PointCoord") && `@location(${passed.length})coord:vec2f`;
-  const twin = (p) => `@location(${p.i})${p.flat ? "@interpolate(flat,either)" : ""}${p.name}_:${v.wt(p.type)}`;
-  const between = [...passed.map(twin), coord].filter(Boolean).join(",");
+  const passed = [...f.globals].filter(([name, g]) => (g.q.in || g.q.varying) && f.used.has(name))
+    .map(([name, g]) => ({ name, width: wide(g.type), kind: kin(g.type), flat: !!g.q.flat || kin(g.type) !== "float", from: v.used.has(name) ? name + "_" : v.wt(g.type) + "()", to: name + "_" }));
+  if (points && f.used.has("gl_PointCoord")) passed.push({ name: "gl_PointCoord", width: 2, kind: "float", flat: false, from: "vec2f(.5f+.5f*corner.x,.5f-.5f*corner.y)", to: "gl_PointCoord_" });
+  const rows = packed(passed);
+  const between = rows.map(({ kind, flat, width }, i) => `@location(${i})${flat ? "@interpolate(flat,either)" : ""}v${i}:${v.wt(vec(kind, width))}`).join(",");
+  const send = rows.map(({ kind, width, items }, i) => `o.v${i}=${items.length > 1 ? `${v.wt(vec(kind, width))}(${items.map((p) => p.from)})` : items[0].from};`).join("");
+  const receive = rows.map(({ width, items }, i) => items.map((p) => `${p.to}=i.v${i}${p.width < width ? "." + xyzw.slice(p.at, p.at + p.width) : ""};`).join("")).join("");
   // Seen from the front, whichever way the picture is stored. Sizes under a pixel
   // count as one, as in WebGL.
   const square = points ? `const corners=array<vec2f,6>(vec2f(-1f,-1f),vec2f(1f,-1f),vec2f(-1f,1f),vec2f(-1f,1f),vec2f(1f,-1f),vec2f(1f,1f));
@@ -550,8 +575,8 @@ ${square}struct Out{@builtin(position)at:vec4f,${between}}
 @vertex fn main(${[...ins, (points || v.used.has("gl_VertexID")) && "@builtin(vertex_index)vid:u32", (points ? v.used.has("gl_VertexID") : v.used.has("gl_InstanceID")) && "@builtin(instance_index)iid:u32"].filter(Boolean).join(",")})->Out{
 ${v.start}${fill.join("")}${v.used.has("gl_VertexID") ? `gl_VertexID_=i32(${points ? "iid" : "vid"});` : ""}${v.used.has("gl_InstanceID") && !points ? "gl_InstanceID_=i32(iid);" : ""}
 ${v.main}();
-var o:Out;${points ? `var p=gl_Position_;let corner=corners[vid];p=vec4f(p.xy+corner*(max(${v.used.has("gl_PointSize") ? "gl_PointSize_" : "1f"},1f)*p.w/U.viewport_),p.zw);${coord ? "o.coord=vec2f(.5f+.5f*corner.x,.5f-.5f*corner.y);" : ""}` : "let p=gl_Position_;"}o.at=vec4f(p.x,-p.y,.5f*(p.z+p.w),p.w);
-${passed.map((p) => v.used.has(p.name) ? `o.${p.name}_=${p.name}_;` : "").join("")}
+var o:Out;${points ? `var p=gl_Position_;let corner=corners[vid];p=vec4f(p.xy+corner*(max(${v.used.has("gl_PointSize") ? "gl_PointSize_" : "1f"},1f)*p.w/U.viewport_),p.zw);` : "let p=gl_Position_;"}o.at=vec4f(p.x,-p.y,.5f*(p.z+p.w),p.w);
+${send}
 return o;}`;
   const colours = [...f.globals].filter(([, g]) => g.q.out).map(([name, g]) => ({ name, type: g.type, location: g.q.location ?? 0 })).sort((a, b) => a.location - b.location);
   if (new Set(colours.map((c) => c.location)).size < colours.length) throw Error("Two outputs at one location: " + colours.map((c) => c.name).join(", "));
@@ -564,7 +589,7 @@ return o;}`;
 struct In{${given}}
 ${results.length ? `struct Result{${results.map(([field]) => field).join(",")}}` : ""}
 @fragment fn main(i:In)${results.length ? "->Result" : ""}{
-${f.start}${spot ? "gl_FragCoord_=i.at;" : ""}${front ? "gl_FrontFacing_=i.front;" : ""}${f.used.has("gl_PointCoord") ? `gl_PointCoord_=${coord ? "i.coord" : "vec2f()"};` : ""}${passed.map((p) => `${p.name}_=i.${p.name}_;`).join("")}
+${f.start}${spot ? "gl_FragCoord_=i.at;" : ""}${front ? "gl_FrontFacing_=i.front;" : ""}${receive}
 ${f.main}();
 ${results.length ? `return Result(${results.map(([, value]) => value).join(",")});` : ""}}`;
   return whole({ vertex: vs, fragment: fs, layout, size, slots, attributes, outputs: colours.map((c) => c.location) }, ints);

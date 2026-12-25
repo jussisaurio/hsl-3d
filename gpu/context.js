@@ -3,7 +3,8 @@ import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { openCard, NoWebGPU } from "./card.js";
-import { wordsNow, wordsFor } from "./words.js";
+import { wordsNow, wordsFor, wordsAt, shippedRecipes } from "./words.js";
+import { keyOf } from "./word-table.js";
 
 export { NoWebGPU };
 const constants = {}, names = globalThis.WebGL2RenderingContext ?? {};
@@ -24,8 +25,10 @@ export async function openContext(canvas, { alpha = false } = {}) {
   if (!surface) throw new NoWebGPU("The canvas has another context");
   const gl = Object.assign(Object.create(constants), { canvas });
   Object.defineProperties(gl, { drawingBufferWidth: { get: () => canvas.width }, drawingBufferHeight: { get: () => canvas.height } });
-  gl.adopt = (device) => build(gl, surface, { adapter: card.adapter, device }, alpha);
-  build(gl, surface, card, alpha);
+  // Every pipeline that a tour of the city needed is asked for now, beside all else.
+  const start = (card) => { build(gl, surface, card, alpha); gl.prepared = shippedRecipes().then(gl.prepare).catch((error) => gl.fault("Preparing: " + error.message)); };
+  gl.adopt = (device) => start({ adapter: card.adapter, device });
+  start(card);
   globalThis.HSL_GL = gl; // for the tools
   return gl;
 }
@@ -464,15 +467,49 @@ function build(gl, surface, { adapter, device }, alpha) {
   const filterable = device.features.has("float32-filterable");
   const kindFor = (s, t) => s.type.endsWith("Shadow") ? "s" : t.depth || t.format.endsWith("32float") && !filterable ? "p" : t.format.endsWith("uint") ? "u" : t.format.endsWith("sint") ? "i" : "f";
   const sampleType = { s: "depth", u: "uint", i: "sint", p: "unfilterable-float", f: "float" };
+  // Everything about pipelines depends on texts and states alone, never on objects of the
+  // scene. So a tour of the city can write all of them down (`recipes`), and a visit can
+  // ask for them at once (`prepare`), before Three.js has a single material.
+  const kits = new Map();
+  function kitOf(key, ints, words) {
+    const name = key + "|" + ints.join();
+    if (!kits.has(name)) kits.set(name, { key, ints, words, v: device.createShaderModule({ code: words.vertex }), f: device.createShaderModule({ code: words.fragment }), targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
+    return kits.get(name);
+  }
+  // `kinds` has a letter for each texture, see kindFor.
+  function layoutFor(kit, kinds) {
+    let l = kit.layouts.get(kinds);
+    if (l) return l;
+    const { slots, size } = kit.words;
+    const bindings = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: { hasDynamicOffset: true, minBindingSize: size } }, ...slots.flatMap((s, i) => [
+      { binding: s.texture, visibility: s.stages, texture: { viewDimension: viewDimension[kit.targets[i]], sampleType: sampleType[kinds[i]] } },
+      { binding: s.sampler, visibility: s.stages, sampler: { type: kinds[i] === "s" ? "comparison" : kinds[i] === "f" ? "filtering" : "non-filtering" } }])] });
+    kit.layouts.set(kinds, l = { kinds, bindings, pipeline: device.createPipelineLayout({ bindGroupLayouts: [bindings] }), id: kit.layouts.size + 1 });
+    return l;
+  }
+  function pipelineFor(kit, kinds, recipe) {
+    const name = kinds + JSON.stringify(recipe);
+    let made = kit.made.get(name);
+    if (made) return made;
+    counts.pipelines++;
+    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, key: kit.key, ints: kit.ints, kinds, recipe });
+    const { vertex, fragment, ...rest } = recipe;
+    made.done = device.createRenderPipelineAsync({ ...rest, layout: layoutFor(kit, kinds).pipeline, vertex: { ...vertex, module: kit.v }, fragment: { ...fragment, module: kit.f } }).then((gpu) => { made.gpu = gpu; }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); });
+    return made;
+  }
+  gl.recipes = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.wanted && m.gpu).map(({ key, ints, kinds, recipe }) => ({ key, ints, kinds, recipe })));
+  // In the order of the list. Resolves when all are there; `waiting` does not count them until a draw needs one.
+  gl.prepare = async (recipes) => {
+    await Promise.all(recipes.map(async ({ key, ints, kinds, recipe }) => { const words = await wordsAt(key, ints); if (words) await pipelineFor(kitOf(key, ints, words), kinds, recipe).done; }));
+  };
   // One program with one way of reading its attributes. Bytes that count need another word in the shader.
   function variant(p, ints, points) {
-    const key = ints.join() + (points ? "|points" : "");
-    let v = p.variants.get(key);
+    const name = ints.join() + (points ? "|points" : "");
+    let v = p.variants.get(name);
     if (v) return v;
-    const words = ints.length || points ? wordsNow(p.vertex, p.fragment, { ints, points }) : p.words;
-    v = { words, targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), pipelines: new Map(), groups: new Map(), last: [], group: null, chunk: null, port: points ? words.layout.find((u) => u.name === "viewport").offset / 4 : -1 };
-    v.v = device.createShaderModule({ code: words.vertex, label: nameOf(p) }); v.f = device.createShaderModule({ code: words.fragment, label: nameOf(p) });
-    p.variants.set(key, v);
+    const words = ints.length || points ? wordsNow(p.vertex, p.fragment, { ints, points }) : p.words, kit = kitOf(keyOf(p.vertex, p.fragment, points), ints, words);
+    v = { words, kit, targets: kit.targets, pipelines: new Map(), groups: new Map(), last: [], group: null, chunk: null, port: points ? words.layout.find((u) => u.name === "viewport").offset / 4 : -1 };
+    p.variants.set(name, v);
     return v;
   }
   function planOf(p, vao, points) {
@@ -486,13 +523,13 @@ function build(gl, surface, { adapter, device }, alpha) {
     vao.plans.set(p, plan);
     return plan;
   }
-  function describe(v, layout, plan, mode, target, wide) {
+  function describe(v, plan, mode, target, wide) {
     const s = state, strip = mode === 5 || mode === 3, offset = s.offsetting && mode >= 4;
     const mix = (i, j, k) => { const op = operation[s.equations[k]], least = op === "min" || op === "max"; return { srcFactor: least ? "one" : factor[s.factors[i]], dstFactor: least ? "one" : factor[s.factors[j]], operation: op }; };
     const blend = s.blending ? { color: mix(0, 1, 0), alpha: mix(2, 3, 1) } : null;
     return {
-      layout, vertex: { module: v.v, buffers: plan.layout },
-      fragment: { module: v.f, targets: target.formats.map((format, i) => format ? { format, ...(blend && !/32float|int$/.test(format) ? { blend } : {}), writeMask: v.words.outputs.includes(i) ? s.mask : 0 } : null) },
+      vertex: { buffers: plan.layout },
+      fragment: { targets: target.formats.map((format, i) => format ? { format, ...(blend && !/32float|int$/.test(format) ? { blend } : {}), writeMask: v.words.outputs.includes(i) ? s.mask : 0 } : null) },
       // The picture stands on its head, so the front turns with it.
       primitive: { topology: topology[mode], ...(strip && wide ? { stripIndexFormat: wide } : {}), frontFace: s.front === 0x0901 ? "cw" : "ccw", cullMode: !s.cull || mode === 1 || mode === 3 ? "none" : s.face === 0x0404 ? "front" : "back" },
       ...(target.depthFormat ? { depthStencil: { format: target.depthFormat, depthCompare: s.testing ? compare[s.func] : "always", depthWriteEnabled: s.testing && s.write, ...(offset ? { depthBias: Math.round(s.offset[1]), depthBiasSlopeScale: s.offset[0] } : {}) } } : {}),
@@ -510,13 +547,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       kinds += kind;
       entries.push({ binding: s.texture, resource: textures.all(t) }, { binding: s.sampler, resource: textures.sampler(t, kind === "u" || kind === "i" ? "p" : kind).gpu });
     });
-    let l = v.layouts.get(kinds);
-    if (!l) {
-      const bindings = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: { hasDynamicOffset: true, minBindingSize: size } }, ...slots.flatMap((s, i) => [
-        { binding: s.texture, visibility: s.stages, texture: { viewDimension: viewDimension[v.targets[i]], sampleType: sampleType[kinds[i]] } },
-        { binding: s.sampler, visibility: s.stages, sampler: { type: kinds[i] === "s" ? "comparison" : kinds[i] === "f" ? "filtering" : "non-filtering" } }])] });
-      v.layouts.set(kinds, l = { bindings, pipeline: device.createPipelineLayout({ bindGroupLayouts: [bindings] }), id: v.layouts.size + 1 });
-    }
+    const l = layoutFor(v.kit, kinds);
     if (v.groups.size > 400) v.groups.clear();
     counts.groups++;
     v.groups.set(key, g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l });
@@ -554,9 +585,9 @@ function build(gl, surface, { adapter, device }, alpha) {
     const key = (((stateNow() * 8 + mode) * 4096 + plan.key) * 256 + target.target) * 16 + group.l.id;
     let pipeline = v.pipelines.get(key);
     if (!pipeline) {
-      v.pipelines.set(key, pipeline = { gpu: null, failed: false });
-      waiting++; counts.pipelines++;
-      device.createRenderPipelineAsync(describe(v, group.l.pipeline, plan, mode, target, wide)).then((made) => { pipeline.gpu = made; }, (error) => { pipeline.failed = true; if (!lost) gl.fault(`Pipeline for ${nameOf(p)}: ${error.message}`); }).finally(settle);
+      v.pipelines.set(key, pipeline = pipelineFor(v.kit, group.l.kinds, describe(v, plan, mode, target, wide)));
+      pipeline.wanted = true;
+      if (!pipeline.gpu && !pipeline.failed) { waiting++; pipeline.done.finally(settle); }
     }
     if (nothing) return;
     if (!pipeline.gpu) { if (!pipeline.failed) { gl.missing++; gl.skipped++; } return; }

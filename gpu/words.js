@@ -1,14 +1,16 @@
 import { workerErrors } from "../infrastructure/worker-errors.js";
 import { translate, whole } from "./wgsl.js";
-import { keyOf, readWords } from "./word-table.js";
+import { keyOf, readRecipes, readWords } from "./word-table.js";
 
 // The WGSL of a program, see interface.js. From the table made at build time, and what
-// is not in it from a worker. `missing` lists those, for tools/program-tour.js.
+// is not in it from a worker. `missing` has the GLSL of those. A page without a table so
+// lists all of its programs, which is how tools/program-tour.js finds them.
 export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
-  let listed, worker;
-  const reading = Promise.resolve(table).then((data) => { if (data) listed = readWords(data); }).catch((error) => console.warn("No table of shaders", error));
-  const known = (key) => listed?.get(key) ?? made.get(key);
+  let listed, recipes = [], worker;
+  const reading = Promise.resolve(table).then((data) => { if (data) { listed = readWords(data); recipes = readRecipes(data); } }).catch((error) => console.warn("No table of shaders", error));
+  // What was handed out once stays, also when the table arrives later.
+  const known = (key) => made.get(key) ?? listed?.get(key);
   function miss(key, points, vertex, fragment) {
     if (missing.has(key)) return;
     missing.set(key, { key, points, vertex, fragment });
@@ -53,15 +55,23 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   }
   return {
     missing,
+    // What context.prepare() takes: every pipeline that the tour has seen drawn.
+    recipes: () => reading.then(() => recipes),
     // For whoever cannot wait.
     now(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
       let words = known(key);
       if (!words) {
-        if (listed) miss(key, points, vertex, fragment);
+        miss(key, points, vertex, fragment);
         words = here(key, vertex, fragment, points);
       }
       return whole(words, ints);
+    },
+    // By its key alone, from the table: for whoever has no GLSL yet.
+    async at(key, ints) {
+      await reading;
+      const words = known(key);
+      return words && whole(words, ints);
     },
     async for(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
@@ -76,11 +86,13 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   };
 }
 
-// index.html names the table of its own build. Without one, as in development, every
-// program goes through the worker.
-const address = globalThis.document?.querySelector("link[data-words]")?.href;
+// The release page fetches the table of its own build early, see build-pages.js. Without
+// one, as in development, every program goes through the worker.
 const city = createWords({
-  table: address && fetch(address).then((answer) => answer.ok ? answer.json() : Promise.reject(Error(`Status ${answer.status}`))),
+  table: globalThis.__hslWords,
+  // For the tools: which programs the tour did not find.
+  onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
-export const wordsNow = city.now, wordsFor = city.for, missingWords = city.missing;
+export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
+globalThis.HSL_WORDS = missingWords;
