@@ -14,7 +14,7 @@ import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
 import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
-import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
+import { streetRequests, streetRadius, retirementRange } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
@@ -171,7 +171,6 @@ float levelRoof(vec2 at,float run,bool gravel,float blot){
  return tone*(1.-.6*cover(drain,.14,foot));
 }
 void main(){
- if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  vec3 n=normalize(face),world=cameraPosition-eyeVector;
  vec3 col;
  float sunlight=max(0.,dot(n,sunVector));
@@ -324,7 +323,7 @@ function groundMaterial(key, market, tex, sun) {
  }
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
- ${spanWater()}
+ ${spanWater}
  // One broad octave keeps lawns and paving from looking printed.
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
  float broad=textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*dx,turn*dy).r-.5+.25*field;
@@ -504,7 +503,6 @@ function groundMesh(entry, data, tex) {
   ground.renderOrder = 0.5;
   // From a hall set into a slope the land comes first, see surface-platforms.js.
   ground.userData.places = [0.5, -3.3];
-  ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
@@ -660,7 +658,6 @@ async function firstBlocks(){
     uniforms:{daylight},vertexShader,
     fragmentShader:common+`
     void main(){
-      if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
       vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
       float roof=step(.7,n.y);
       float paint=fract(pos.y*.173);
@@ -740,12 +737,11 @@ export function bindTile(renderer,camera,betweenFrames = false) {
 
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
-  const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   if (!entry.compact) {
     // Start the terrain, street and survey variants on the first upload.
     // Wait offscreen while the remaining atlases arrive. Otherwise the
     // first visible draw synchronously asks for every program's uniforms.
-    if (!parallel || !data.horizon) return;
+    if (!data.horizon) return;
     // Resident materials retain Three's shared programs. Reuse them without
     // starting another compile pass. Once evicted, the next tile warms again.
     const variant = entry.key === portTile ? "port" :
@@ -794,11 +790,11 @@ function prepareTile(entry, data, tex, renderer, camera) {
     return stage;
   }
   function link(object) {
-    if (!parallel || !object) return;
+    if (!object) return;
     renderer.compile(object, camera, scene);
     if (entry.bindings && object.isMesh) entry.bindings.push(object);
   }
-  const stages = compactStages(parallel && data.landmarks && data.horizon, data.parts.length);
+  const stages = compactStages(data.landmarks && data.horizon, data.parts.length);
   return (step) => {
     const phase = stages[step] ?? {};
     if (phase.start) {
@@ -811,6 +807,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
+      entry.trims?.forEach((trim) => link(trim));
       link(entry.lines);
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
@@ -866,7 +863,7 @@ function disposeTile(entry, packet) {
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   entry.lines?.geometry.dispose();
-  for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
+  for (const mesh of [entry.ground, entry.street, ...(entry.trims ?? []), entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
   }
@@ -881,13 +878,10 @@ function disposeTile(entry, packet) {
 
 // The driver has nothing to do until the first tile is here. Hand it the large
 // programs of that tile now, on stand-ins that are never drawn.
-export const openingKinds = new T.Group();
+const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
-  // The driver also builds a pipeline for each kind of vertex. firstMinute
-  // draws a triangle of every shape here while the files still arrive, or the
-  // first picture of the station would stand still for a second.
+  // The attributes are those of the real things, or Three makes other programs.
   const shape = (own) => {
     const geometry = new T.BufferGeometry();
     for (const [name, attribute] of Object.entries({ position: new T.Float32BufferAttribute(9, 3), ...own })) geometry.setAttribute(name, attribute);
@@ -913,7 +907,6 @@ function linkAhead(renderer, camera) {
   ];
   for (const [geometry, material] of kinds) {
     const mesh = new T.Mesh(geometry, material);
-    mesh.userData.first = true;
     mesh.frustumCulled = false;
     openingKinds.add(mesh);
   }
@@ -998,6 +991,7 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
+    if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
     // between being put together and being one of the active ones.
     fit(entry);
@@ -1181,8 +1175,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   backdrop(camera.position);
   const radius = streetRadius(quality);
   const compact = compactDevice();
-  // What is loaded stays through a slow spell; only requests follow quality.
-  const retirement = streetRadius(compact ? 0 : 1) + retirementMargin;
+  const retirement = retirementRange(quality, compact);
   let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(
@@ -1249,6 +1242,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
+    for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) s.lines.visible = camera.position.y > 90;
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);

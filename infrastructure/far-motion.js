@@ -4,6 +4,7 @@ import { sample } from "../timeline.js";
 // of them at a time, and goes straight on in between. In that time even a hard
 // brake is less than two centimetres off. When a fleet first appears, only some
 // are planned in each picture. The others wait at the place of their reports.
+// The one that is `pinned`, because somebody rides or follows it, is always exact.
 const turns = 6, near = 900, longest = 0.15, newcomers = 40, degrees = Math.PI / 180;
 
 export function farMotion(observe) {
@@ -16,7 +17,7 @@ export function farMotion(observe) {
       tick++;
     }
     const { eye } = frame, { pose } = stream;
-    if (!eye?.distance || stream.mode === "ferry") return placed(stream, frame);
+    if (!eye?.distance || stream.mode === "ferry" || stream.id === eye.pinned) return placed(stream, frame);
     stream.sixth ??= seen++ % turns;
     if (stream.placed === undefined) {
       const reported = sample(stream, time, frame.online, pose);

@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { test } from "node:test";
 import { getEventListeners } from "node:events";
 import assert from "node:assert/strict";

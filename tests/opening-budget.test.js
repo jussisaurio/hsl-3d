@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { readFileSync as read, readdirSync as ls } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";

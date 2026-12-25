@@ -5,6 +5,7 @@ import { props } from "../domain/street-life.js";
 import { coats, place, smooth, trace } from "./hall-folk.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { laneSeed, stream } from "./street-random.js";
+import { footpath, newFeet, rideLasts, rideStep } from "./footpath.js";
 import { strideOf } from "./walk-cycle.js";
 
 // People between the tunnel under the square and the metro, an estimate like
@@ -17,8 +18,8 @@ const downShort = short.lanes.find(({ way }) => way > 0).w, upShort = short.lane
 const downLong = long.lanes.find(({ way }) => way > 0).w, upLong = long.lanes.filter(({ way }) => way < 0).map(({ w }) => w);
 const waiting = [[-22.6, 11.2], [-8, 7.3], [3.5, 11.3], [12, 7.4], [-3, 11.3]];
 
-function round(i, look) {
-  const [u, w] = waiting[i % waiting.length], place = [u + 2 * look() - 1, w], side = 0.5 * look(), up = upLong[i % upLong.length], out = door(up < 34 ? 0 : up < 36 ? 1 : 4), spot = [-105 - 9 * look(), 31.5 + 8 * look()];
+function round(i, look, p) {
+  const [u, w] = waiting[i % waiting.length], home = [u + 2 * look() - 1, w], side = 0.5 * look(), up = upLong[i % upLong.length], out = door(up < 34 ? 0 : up < 36 ? 1 : 4), spot = [-105 - 9 * look(), 31.5 + 8 * look()];
   const compass = [-50 + 14 * look(), 27 + 20 * look()];
   // With the doors to the platform shut they meet somebody on the compass level.
   const lower = doors.open ? [
@@ -35,35 +36,40 @@ function round(i, look) {
     { walk: [compass, [-36, 37.5 + 3 * look()], [-28.4, upShort], [short.to - 0.1, upShort]] },
   ];
   const legs = [
-    { wait: 8 + 40 * look(), at: place, turn: w > 9 ? Math.PI : 0 },
-    { walk: [place, [-14.9 - side, 10.4], [-14.9 - side, 14], [-14.9 - side, 21], [-15 - side, 31], [-16.4, downShort], [short.from + 0.1, downShort]] },
+    { wait: 8 + 40 * look(), at: home, turn: w > 9 ? Math.PI : 0 },
+    { walk: [home, [-14.9 - side, 10.4], [-14.9 - side, 14], [-14.9 - side, 21], [-15 - side, 31], [-16.4, downShort], [short.from + 0.1, downShort]] },
     { ride: short, w: downShort, way: 1 },
     ...lower,
     { ride: short, w: upShort, way: -1 },
-    { walk: [[short.from + 0.1, upShort], [-16.2, upShort], [-13 + side, 32], [-12.7 + side, 21], [-12.7 + side, 14], [-12.7 + side, 10.4], place] },
+    { walk: [[short.from + 0.1, upShort], [-16.2, upShort], [-13 + side, 32], [-12.7 + side, 21], [-12.7 + side, 14], [-12.7 + side, 10.4], home] },
   ];
   const speed = 1.15 + 0.35 * look();
+  p.speed = speed;
+  const cycle = strideOf(p);
   let total = 0;
   for (const leg of legs) {
-    if (leg.walk) { leg.line = trace(leg.walk); leg.lasts = leg.line.length / speed; }
-    else leg.lasts = leg.ride ? (leg.ride.from - leg.ride.to + 0.2) / leg.ride.speed : leg.wait;
+    if (leg.walk) {
+      const line = trace(leg.walk);
+      leg.path = footpath({ length: line.length, place: (d, out) => place(line, d, out) }, { find: stairAt, height: floorBelow, speed, cycle });
+    }
+    leg.lasts = leg.path ? leg.path.lasts : leg.ride ? rideLasts(leg.ride) : leg.wait;
     leg.starts = total;
     total += leg.lasts;
   }
   return { legs, total, speed, shift: total * look() };
 }
-// The floor under a way on foot. Only the stair is not level.
-export function floorBelow(u, w) {
+// The floors under a way on foot, and the only stair between two of them.
+export function floorBelow([u, w]) {
   if (u < long.to) return levels.platform;
   if (u < short.to) return levels.compass;
-  const t = Math.min(stair.steps, Math.max(0, Math.ceil((w - stair.from) / stair.tread)));
-  return levels.tunnel - (levels.tunnel - levels.deck) * t / stair.steps;
+  return w < stair.from + stair.steps * stair.tread / 2 ? levels.tunnel : levels.deck;
 }
+const treads = { p: stair.from + stair.steps * stair.tread, q: stair.from, low: levels.deck, high: levels.tunnel, count: stair.steps, first: 0 };
+const stairAt = ([u, w]) => (u > stair.west && u < stair.east ? { flight: treads, a: w } : undefined);
 
-// `steps(flight)` tells how far the steps have come, from 0 to 1.
-export function createMetroFolk(steps) {
+export function createMetroFolk() {
   let people, open;
-  const list = [], here = [0, 0], ahead = [0, 0];
+  const list = [], here = [0, 0], ahead = [0, 0], step = { u: 0, y: 0, settled: 0 };
   const invite = () => Array.from({ length: count }, (_, i) => {
     const look = stream(laneSeed([i, 1982]));
     look();
@@ -72,8 +78,8 @@ export function createMetroFolk(steps) {
       size: 0.92 + 0.12 * look(), skin: Math.sqrt(look()), hair: look(), choice: look(), coat: coats[Math.floor(look() * coats.length)],
     });
     p.idles = look() < 0.6 ? props.phone : props.waiting;
-    p.way = round(i, look);
-    p.speed = p.way.speed;
+    p.way = round(i, look, p);
+    p.stepping = newFeet();
     return p;
   });
   return function folk(time, level) {
@@ -85,22 +91,20 @@ export function createMetroFolk(steps) {
       while (legs[i].starts > t) i--;
       const leg = legs[i], since = t - leg.starts;
       let u, w, du = 0, dw = 1, y, walk = 0;
-      if (leg.line) {
-        const d = since * speed;
-        place(leg.line, d, here); place(leg.line, Math.min(leg.line.length, d + 0.3), ahead);
+      p.feet = undefined;
+      if (leg.path) {
+        const { length, along, step: tread, place: at } = leg.path, d = along(since);
+        at(d, here); at(Math.min(length, d + 0.3), ahead);
         [u, w] = here;
-        if (leg.line.length - d < 0.3) { const back = place(leg.line, leg.line.length - 0.3, ahead); du = u - back[0]; dw = w - back[1]; } else { du = ahead[0] - u; dw = ahead[1] - w; }
-        y = floorBelow(u, w);
+        if (length - d < 0.3) { const back = at(length - 0.3, ahead); du = u - back[0]; dw = w - back[1]; } else { du = ahead[0] - u; dw = ahead[1] - w; }
+        y = tread(d, p.feet = p.stepping);
         walk = Math.min(smooth(since / 0.6), smooth((leg.lasts - since) / 0.6));
-        p.phase = (d / strideOf(p)) % 1;
+        p.phase = p.feet.phase;
       } else if (leg.ride) {
-        const { ride: f, way } = leg, gone = since * f.speed;
-        u = way > 0 ? f.from + 0.1 - gone : f.to - 0.1 + gone; w = leg.w + 0.12; du = -way; dw = 0;
-        // Feet stay on their step, which is level.
-        const s = (f.from - u) / f.depth, moved = way * steps(f), own = Math.floor(s - moved) + 0.5 + moved;
-        y = f.height(f.from - own * f.depth);
+        rideStep(leg.ride, leg.way, since, time - since, step);
+        u = step.u; y = step.y; w = leg.w + 0.12 * step.settled; du = -leg.way; dw = 0;
       } else {
-        [u, w] = leg.at; y = floorBelow(u, w);
+        [u, w] = leg.at; y = floorBelow(leg.at);
         const a = leg.turn + 0.35 * Math.sin(time * 0.05 + shift);
         du = Math.sin(a); dw = Math.cos(a);
       }

@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
