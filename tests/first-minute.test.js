@@ -307,7 +307,7 @@ test("a turn of light gives the driver a few pipelines at a time as well", async
   };
   await run({ turns: () => [{ kind: "snow", name: "snow", variant: { dusk: variantNow().dusk, snow: true } }] });
   assert.equal(snowy, 40);
-  assert(Math.max(...perPicture.values()) <= 4, [...perPicture.values()].join());
+  assert(Math.max(...perPicture.values()) <= 8, [...perPicture.values()].join());
 });
 
 test("a cold driver gets one pipeline at a time, also when one thing is drawn in several ways", async () => {
@@ -326,4 +326,52 @@ test("a cold driver gets one pipeline at a time, also when one thing is drawn in
   assert(drawn.length >= 15, String(drawn.length));
   assert.equal(new Set(pictures).size, pictures.length);
   assert(states.every(([done, total]) => done <= total));
+});
+
+test("what needs several pipelines is finished before the next begins, so that the count moves", async () => {
+  const { mesh, run } = setup({ pipeline: 20 });
+  for (let i = 0; i < 12; i++) mesh("glass " + i).material.transparent = true;
+  let last = -1, since = 0, longest = 0;
+  const stop = warmup.subscribe(({ done }) => {
+    if (done !== last) since = clock;
+    last = done;
+    longest = Math.max(longest, clock - since);
+  });
+  await run({ moves: () => true, ways: (material, draw) => {
+    material.blending = T.AdditiveBlending;
+    draw();
+    material.blending = T.NormalBlending;
+  } });
+  stop();
+  // Four pipelines of about a tenth of a second each.
+  assert(longest < 1500, String(longest));
+});
+
+test("a driver that has everything gets more at a time, a slow one falls back to one", async () => {
+  const most = async (pipeline) => {
+    const { mesh, run, renderer } = setup({ pipeline }), pictures = new Map(), { render } = renderer;
+    for (let i = 0; i < 60; i++) mesh("kind " + i);
+    renderer.render = function (object) { pictures.set(clock, (pictures.get(clock) ?? 0) + 1); return render.call(this, object); };
+    await run();
+    return Math.max(...pictures.values());
+  };
+  assert.equal(await most(1), 8);
+  assert.equal(await most(20), 1);
+});
+
+test("a turn that is needed is finished after the time is spent, without the inside of vehicles", async () => {
+  const { mesh, drawn, run } = setup();
+  mesh("ground");
+  mesh("cabin");
+  const { mesh: apart } = setup(), above = [apart("roofs"), apart("sea")];
+  let shown;
+  const stop = warmup.subscribe(({ ready }) => { if (ready) shown ??= drawn.map(({ name }) => name).join(); });
+  shown = undefined;
+  await run({ spent: () => true, later: ({ name }) => name === "cabin", covered: () => !shown, quiet: () => true,
+    turns: () => [{ kind: "rain", name: "rain", prepare: () => assert.fail("no time for rain") },
+      { kind: "shaders", name: "the street", needed: true, prepare: () => {} },
+      { kind: "shaders", name: "from above", needed: true, prepare: () => above }] });
+  stop();
+  assert.equal(shown, "ground,roofs,sea");
+  assert.equal(drawn.at(-1).name, "cabin");
 });

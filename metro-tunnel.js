@@ -166,8 +166,8 @@ void main(){
  if(kind<.5){
   // Fine lumps, large ones, and streaks where all has run together.
   vec4 fine=tile(q,vec2(1./TILE)),large=tile(q+3.,vec2(.21/TILE));
-  float h=.62*(fine.r-.5)+.5*(large.r-.5)+.2*(tile(q,vec2(.03,1.1)/TILE).r-.5)*smoothstep(.02,.12,smear);
-  vec2 slope=(fine.gb-.5)*2.4+(large.gb-.5)*1.1;
+  float h=.85*(fine.r-.5)+.6*(large.r-.5)+.2*(tile(q,vec2(.03,1.1)/TILE).r-.5)*smoothstep(.02,.12,smear);
+  vec2 slope=(fine.gb-.5)*3.6+(large.gb-.5)*1.6;
   vec3 up=vec3(-n.y,n.x,0.);
   n=normalize(n-up*slope.y-vec3(0.,0.,1.)*slope.x);
   // Hollows of the blasted rock lie in shade.

@@ -214,7 +214,7 @@ function openings() {
 const capacity = 24;
 // Building the meshes, linking the programs and uploading the buffers each
 // take a turn between frames. Nothing shows before it can draw at once.
-export async function metroLine({ scene, renderer, camera, paint, link }) {
+export async function metroLine({ scene, paint, link }) {
   await loadTracks();
   const track = trackMesh(), mouths = openings();
   const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
@@ -231,26 +231,14 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
     mesh.count = 1;
     meshes.push(mesh);
   }
-  // Behind the title the first minute links and draws newcomers in turn.
+  // Behind the title the first minute links and draws newcomers in turn. Else
+  // they link here, and the city draws each when it comes into view. Drawing
+  // them once here made the page wait 47 ms for the driver.
   if (!warmup.titled) {
     const staging = new T.Group();
     staging.add(track, mouths.group, ...meshes);
     // The first draw can still compile if this one could not link.
     await Promise.resolve(link(staging)).catch(() => {});
-    const target = new T.WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 0 });
-    // Not the mouths: the city draws them as soon as their program is linked,
-    // and drawing them here waited 50 ms for it.
-    for (const mesh of [track, ...meshes]) {
-      await uploadSlot();
-      const { frustumCulled } = mesh;
-      mesh.frustumCulled = false;
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
-      renderer.render(mesh, camera);
-      renderer.setRenderTarget(previous);
-      mesh.frustumCulled = frustumCulled;
-    }
-    target.dispose();
   }
   for (const mesh of meshes) mesh.count = 0;
   scene.add(track, ...meshes);

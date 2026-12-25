@@ -125,7 +125,8 @@ export function blame({ events, calls, gaps }, limit = 25) {
         n + (count > 1 ? " x" + count : "") + " " + ms.toFixed(1) + " ms" + (bytes ? " " + (bytes / 1048576).toFixed(1) + " MB" : "")),
     });
   }
-  return { late, frames: gaps.length, ...stopsOf(events, gpu, thread, zero, limit) };
+  const all = list => list.reduce((sum, e) => /ThreadControllerImpl::RunTask$/.test(e.name) ? sum + e.dur / 1000 : sum, 0);
+  return { late, frames: gaps.length, busy: { page: all(main), driver: all(gpu) }, ...stopsOf(events, gpu, thread, zero, limit) };
 }
 
 export function summarise(scene, { late, frames, stops = [] }) {
