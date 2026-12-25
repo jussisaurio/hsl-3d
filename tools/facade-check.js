@@ -1,11 +1,11 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const server = await preview({
   preview: { port: 4186, host: "127.0.0.1" },
 });
 
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const prefix = process.argv[2] || "facade";
 const compact = process.argv.includes("--compact");
 try {

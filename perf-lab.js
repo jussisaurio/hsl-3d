@@ -2,7 +2,7 @@ import { exposeFrameLab, performanceFrame } from "./tools/frame-probes.js";
 // Local production-build ablations. The probe is injected at build time,
 // so Pages and the normal Vite build have no benchmark hooks.
 import { build, preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./tools/browser.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -340,7 +340,6 @@ try {
     preview: { host: "127.0.0.1", port: 4196 },
   });
   browser = await chromium.launch({
-    channel: "chrome",
     args: ["--ignore-gpu-blocklist"],
   });
   const compact = (settlePair && !desktopSettle) || (panPair && !desktopPan) || process.argv.includes("--compact");

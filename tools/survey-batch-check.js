@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 
@@ -9,7 +9,7 @@ const site = await createServer({
 await site.listen();
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch();
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));

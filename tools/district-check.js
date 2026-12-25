@@ -1,11 +1,11 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const original = process.argv.includes("--baseline");
 const compact = process.argv.includes("--compact");
 const server = await preview({ preview: { port: 4183 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const errors = [];
 try {
   const page = await browser.newPage({

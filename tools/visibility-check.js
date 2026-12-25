@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 const server = await createServer({
@@ -42,7 +42,7 @@ const server = await createServer({
   ],
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 822 },

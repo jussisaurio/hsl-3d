@@ -1,9 +1,9 @@
 // Isolate driver/browser cadence on a touch surface without HSL rendering.
-import { chromium } from "playwright";
+import { chromium } from "./tools/browser.js";
 import { dispatchDrag, summary } from "./loading-pan.js";
 import assert from "node:assert/strict";
 
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const stream of [false, true]) {
     const page = await browser.newPage({

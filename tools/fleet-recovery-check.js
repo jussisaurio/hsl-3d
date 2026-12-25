@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { lateRequest, openingRequest, shellRequest } from "../domain/fleet-assets.js";
 
 // Lose the people of the late worker and the second street interior independently.
@@ -12,9 +12,7 @@ const site = await preview({
 });
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       await check(browser);
     } finally {

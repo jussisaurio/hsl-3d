@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 
 const local = !process.argv.includes("--live");
 const server = local && await preview({configFile:false, base:"/hsl-3d/",build:{outDir:"dist-pages"}, preview:{host:"127.0.0.1",port:4188}});
 const url = local ? server.resolvedUrls.local[0] : "https://jussisaurio.github.io/hsl-3d/";
-const browser = await chromium.launch({channel:"chrome",args:["--ignore-gpu-blocklist"]});
+const browser = await chromium.launch({args:["--ignore-gpu-blocklist"]});
 try {
   const page = await browser.newPage();
   const failures = [];
