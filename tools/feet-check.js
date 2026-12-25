@@ -152,7 +152,8 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
         if (k < 0) continue;
         spans.walkingSurface(px, pz, out, ...way);
         if (Math.abs(out[0] - crowd[k]) > .3 || !counts[k]) continue;
-        const y = out[0] + raise;
+        // As in crowd.js: a platform that is drawn carries already.
+        const y = raise > 0 ? Math.max(out[0], terrain.heightAt(px, pz) + raise) : out[0] + raise;
         if (!seen[4 * k + 3]) { sum.unseen += length / steps; continue; }
         if (solid(px, pz, y)) continue;
         sum[kind] += length / steps;
