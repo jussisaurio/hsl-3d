@@ -10,11 +10,12 @@ Done when: from a bus seat and from 40 m up, five suburbs (two of the fifties, t
 
 Notes: what the map data has comes first (trees, playgrounds, parking, fences, building year and use). Everything else is illustrative, plausible for its place, never on a mapped way, and carries no names or numbers that claim to be real. Say in ARCHITECTURE.md which is which.
 
-Done in `r8/yards`: `node bake-yards.js` writes `public/yards.bin` (350 kB, 0.23 MB compressed) for the 34 tiles without survey sheets, and nothing for the centre. 10,600 trees come from the crowns in the photographs, 11,000 shrubs stand along walls. Playgrounds, recycling points, picnic places and grills stand where the map has them. Hedges, sheds, carpet racks, washing lines, bins, benches, tables, flagpoles, boulders, bicycles and the roofs over doors are illustrative and follow the use, year and size of the house. ARCHITECTURE.md ("Yards of the suburbs") says which is which.
+Done in `r8/yards`: `node bake-yards.js` writes `public/yards.bin` (310 kB, 0.22 MB compressed) for the 34 tiles without survey sheets, and nothing for the centre. 9,300 trees come from the crowns in the photographs, 5,500 shrubs stand along walls. Playgrounds, recycling points, picnic places and grills stand where the map has them. Hedges, sheds, carpet racks, washing lines, bins, benches, tables, flagpoles, boulders, bicycles and the roofs over doors are illustrative and follow the use, year and size of the house. ARCHITECTURE.md ("Yards of the suburbs") says which is which.
 
 The shore near (-4000,-2580): the outlines of mapped woods and reeds reach over the sea. Some 9,700 of their trees stood in the water, and the day map paints a crown the colour of a lawn under each. `plantTrees` leaves them out now, on every shore.
 
 What failed or is missing:
+- The first version planted 24,000 trees and 10,800 shrubs and cost 8 to 10 % of the time to draw. Only trees within 91 m are drawn in full, so the distance between trunks decides the cost, not their number in the tile.
 - Fences and hedges are not in the map, so no line of either is real. House numbers are not drawn: the map has only 3,242 points for all tiles.
 - Cars on their own plots are not done. The map has 4,004 parking points without a direction or a size, and the photographs mask the parking areas.
 - Trees beside a road are missing, because the photographs are masked there. One crown in three of the mapped lawns may be a shadow.

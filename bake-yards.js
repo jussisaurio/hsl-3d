@@ -265,7 +265,7 @@ export function yardsOf(key) {
   }
 
   // Crowns in the photograph, the widest first, where no tree stands yet. Every
-  // tree near the camera costs time, so of a dense group about half are planted.
+  // tree near the camera costs time, so of a dense group fewer than half are planted.
   function crowns() {
     const f = crownFeatures(key), score = new Float32Array(size * size), house = outline(layers.building, () => true);
     for (let i = 0; i < score.length; i++) score[i] = f.seen(i) && !house[i] ? crownScore(f.at(i)) : -9;
