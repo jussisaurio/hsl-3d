@@ -103,7 +103,7 @@ export function mountCatenary(entry, wires) {
     .getBoundingSphere(new T.Sphere());
   const mesh = new T.Mesh(g, material);
   mesh.position.set(entry.x * tileSize, 0, entry.y * tileSize);
-  clipCopies(mesh, run, (renderer) => renderer.getDrawingBufferSize(viewport).multiplyScalar(renderer.drawnShare || 1))(runs(wires));
+  clipCopies(mesh, run, (renderer) => renderer.getDrawingBufferSize(viewport).multiplyScalar(renderer.drawnShare || 1), 311)(runs(wires));
   mesh.visible = false;
   entry.group.add(mesh);
   entry.wires = mesh;

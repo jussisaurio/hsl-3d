@@ -265,15 +265,21 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
 
 // The same for a mesh of many copies that stand still: `each` neighbours in its list
 // share a box in `mesh.clusters`, and only those in the view are drawn. Whoever writes
-// the list again also gives the boxes again, with boxCopies or `fit`.
-export function clipCopies(mesh, each, before) {
+// the list again also gives the boxes again, with boxCopies or `fit`. `reach`: how far
+// from the eye the shader still draws them.
+const eye = new Vector3(), pose = new Matrix4();
+const away = (boxes, i, reach) => {
+  const x = Math.max(boxes[i] - eye.x, eye.x - boxes[i + 3], 0), y = Math.max(boxes[i + 1] - eye.y, eye.y - boxes[i + 4], 0), z = Math.max(boxes[i + 2] - eye.z, eye.z - boxes[i + 5], 0);
+  return x * x + y * y + z * z > reach * reach;
+};
+export function clipCopies(mesh, each, before, reach = Infinity) {
   const list = [], spare = each > 1 ? each : 0;
   let copies;
   mesh.clusters = { boxes: new Float32Array(0), refits: 0 };
   mesh.onBeforeRender = function (renderer, scene, camera) {
     before?.(renderer, scene, camera);
     copies = renderer.getContext().getExtension("HSL_copies");
-    const { boxes } = this.clusters, count = this.count ?? this.geometry.instanceCount;
+    const { boxes } = this.clusters, count = this.isInstancedMesh ? this.count : this.geometry.instanceCount;
     // Without a box for each of them all are drawn.
     if (!copies || boxes.length / 6 * each < count) return;
     prepareView(camera, this.matrixWorld);
@@ -281,8 +287,9 @@ export function clipCopies(mesh, each, before) {
     for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
     coverOf(this, boxes);
     list.length = 0;
+    if (reach < Infinity) eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(pose.copy(this.matrixWorld).invert());
     for (let first = 0, i = 0; first < count; first += each, i += 6) {
-      if (!open(boxes, i)) continue;
+      if (reach < Infinity && away(boxes, i, reach) || !open(boxes, i)) continue;
       const last = list.length - 2;
       if (last >= 0 && first - list[last] - list[last + 1] <= spare) list[last + 1] = first + each - list[last];
       else list.push(first, each);

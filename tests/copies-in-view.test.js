@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BoxGeometry, Box3, Frustum, InstancedMesh, Matrix4, MeshBasicMaterial, PerspectiveCamera } from "three";
+import { BoxGeometry, Box3, Frustum, InstancedBufferGeometry, InstancedMesh, Mesh, Matrix4, MeshBasicMaterial, PerspectiveCamera } from "three";
 import { boxCopies, clipCopies, veil } from "../survey-view.js";
 
 function grove(each) {
@@ -55,4 +55,32 @@ test("houses hide copies, and a list that grew without boxes is drawn whole", ()
   renderer.getContext = () => ({ getExtension: () => ({ next: (list) => { asked ||= !!list; } }) });
   mesh.onBeforeRender(renderer, null, camera);
   assert.equal(asked, false);
+});
+
+test("beyond their reach none is drawn", () => {
+  const { mesh, renderer } = grove(1), [camera] = cameras, one = new Matrix4();
+  let list;
+  renderer.getContext = () => ({ getExtension: () => ({ next: (l) => { list = l && [...l]; } }) });
+  const { boxes } = mesh.clusters;
+  clipCopies(mesh, 1, null, 120)(boxes);
+  mesh.onBeforeRender(renderer, null, camera);
+  assert.ok(list.length);
+  for (let i = 0; i < 400; i++) if (holds(list, i)) {
+    mesh.getMatrixAt(i, one);
+    const [x, y, z] = [12, 13, 14].map((k) => one.elements[k]);
+    assert.ok(Math.hypot(x + 40 - camera.position.x, y - camera.position.y, z - 25 - camera.position.z) < 124);
+  }
+});
+
+test("a plain mesh with copies of its own kind counts them, too", () => {
+  const { mesh, renderer } = grove(1), geometry = new InstancedBufferGeometry(), wires = new Mesh(geometry, mesh.material);
+  geometry.instanceCount = 400;
+  wires.position.copy(mesh.position);
+  wires.updateMatrixWorld();
+  const lists = [];
+  renderer.getContext = () => ({ getExtension: () => ({ next: (l) => { if (l) lists.push([...l]); } }) });
+  clipCopies(wires, 1)(mesh.clusters.boxes);
+  for (const one of [mesh, wires]) one.onBeforeRender(renderer, null, cameras[2]);
+  assert.deepEqual(lists[1], lists[0]);
+  assert.ok(lists[0].length > 2);
 });

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { boxCopies, clipCopies } from "./survey-view.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { daylight, season } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -183,5 +184,6 @@ export function balconies(grain) {
   });
   mesh.name = "Ruusulankatu balconies";
   mesh.layers.enable(1);
+  clipCopies(mesh, 8)(boxCopies(mesh, 8));
   return mesh;
 }
