@@ -52,14 +52,17 @@ export function placeKept({ store = globalThis.sessionStorage, now = Date.now } 
   let last;
   const born = now();
   try { last = JSON.parse(store.getItem(key)); store.removeItem(key); } catch {}
+  const again = last?.again ?? 0;
   if (!last || !(born - last.at < old)) last = undefined;
   return {
     view: last?.view,
+    // How often this visit had to start over, for ?report.
+    again,
     // Returns false when it has not helped before.
     leave(view = last?.view) {
       const times = now() - born < quick ? (last?.times ?? 0) + 1 : 1;
       if (times > most) return false;
-      try { store.setItem(key, JSON.stringify({ view, times, at: now() })); } catch { return false; }
+      try { store.setItem(key, JSON.stringify({ view, times, again: again + 1, at: now() })); } catch { return false; }
       return true;
     },
   };

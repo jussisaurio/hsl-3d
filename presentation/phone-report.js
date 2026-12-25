@@ -415,6 +415,8 @@ export function showReport(build = "?") {
       sharp.line(),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
       ...(context && "missing" in context ? [`left out ${context.missing}, being built ${context.waiting}, shaders not in the table ${missing}`] : []),
+      ...(context?.ahead ? [`workers built ${context.ahead().done} pipelines ahead, ${context.ahead().waiting} still wait`] : []),
+      ...(globalThis.hslStart?.again ? [`started over ${globalThis.hslStart.again} times after losing the graphics card`] : []),
       "",
       ...first.lines(now),
       "",

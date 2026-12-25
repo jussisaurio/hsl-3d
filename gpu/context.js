@@ -5,7 +5,7 @@ import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { openCard, NoWebGPU } from "./card.js";
-import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes } from "./words.js";
+import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes, onPhone } from "./words.js";
 import { keyOf } from "./word-table.js";
 
 export { NoWebGPU };
@@ -24,7 +24,7 @@ const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$
 // in too, "Async" or not (Device::createRenderPipelineAsync in WebKit's release branches).
 // Several at once are then only several without a picture in between.
 const oneLane = globalThis.HSL_ONE_LANE ?? (/AppleWebKit/.test(globalThis.navigator?.userAgent) && !/Chrom/.test(navigator.userAgent));
-const lanes = globalThis.HSL_AHEAD ?? (oneLane ? 2 : 0); // workers that build ahead, see ahead.js
+const lanes = globalThis.HSL_AHEAD ?? (oneLane ? onPhone() ? 1 : 2 : 0); // workers that build ahead, see ahead.js
 const atOnce = globalThis.HSL_AT_ONCE ?? (oneLane ? 1 : 3); // pipelines that are built at the same time
 const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query"], chunk = 1 << 22;
 
@@ -45,7 +45,7 @@ export async function openContext(canvas, { alpha = false } = {}) {
 function build(gl, surface, { adapter, device }, alpha) {
   const { canvas } = gl, canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   surface.configure({ device, format: canvasFormat, alphaMode: alpha ? "premultiplied" : "opaque" });
-  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, bytes: 0, translated: 0, submits: 0, groups: 0 };
+  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, bytes: 0, translated: 0, learned: 0, submits: 0, groups: 0 };
   let encoder = null, garbage = [], scheduled = false, waiting = 0, drawn = false, lost = false, whole = [], news = true;
   const settle = () => { if (!--waiting) { const w = whole; whole = []; for (const done of w) done(); } };
   Object.assign(gl, {
@@ -554,15 +554,25 @@ function build(gl, surface, { adapter, device }, alpha) {
   let building = 0, resting = false, learning = 0;
   const ahead = lanes ? openAhead({ lanes, wish }) : null;
   device.lost.then(() => ahead?.close());
-  // One more than there are workers, so that none waits for us.
+  // What no draw has asked for waits once somebody looks, until the hand is off the map.
+  const mayStart = (made) => !gl.calm || made.seen > 0 || gl.quiet();
+  let asleep = false;
+  function lookAgain() {
+    if (asleep || !gl.calm || !queue.length) return;
+    asleep = true;
+    setTimeout(() => { asleep = false; buildNext(); }, 500);
+  }
+  gl.quiet = () => true;
+  gl.ahead = () => ({ workers: lanes, done: counts.learned, waiting: queue.length });
+  // One more than there are workers, so that none waits for us. Later one at a time.
   function learnNext() {
-    while (ahead && learning <= lanes) {
+    while (ahead && (gl.calm ? learning < 1 : learning <= lanes)) {
       let best = null;
-      for (const made of queue) if (!made.asked && (!best || made.seen > best.seen)) best = made;
+      for (const made of queue) if (!made.asked && mayStart(made) && (!best || made.seen > best.seen)) best = made;
       if (!best) return;
       const { kit, kinds, recipe } = best;
       best.asked = true; learning++;
-      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe: forCard(recipe) }).then(() => { best.known = true; learning--; learnNext(); buildNext(); });
+      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe: forCard(recipe) }).then(() => { best.known = true; learning--; counts.learned++; learnNext(); buildNext(); });
     }
   }
   gl.calm = false;
@@ -571,10 +581,11 @@ function build(gl, surface, { adapter, device }, alpha) {
     let best = -1;
     for (let i = 0; i < queue.length; i++) if (queue[i].known && queue[i].seen > (best < 0 ? 0 : queue[best].seen)) best = i;
     if (best >= 0) return best;
-    return gl.calm && (building || resting) ? -1 : queue.findIndex((made) => made.known);
+    return gl.calm && (building || resting) ? -1 : queue.findIndex((made) => made.known && mayStart(made));
   }
   function buildNext() {
     learnNext();
+    lookAgain();
     for (let at; building < atOnce && (at = next()) >= 0;) {
       const [made] = queue.splice(at, 1), { kit, kinds, seen } = made, { vertex, fragment, ...rest } = forCard(made.recipe), start = performance.now();
       building++;

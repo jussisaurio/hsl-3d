@@ -14,6 +14,6 @@ export async function begin() {
     throw error;
   }
   const place = placeKept();
-  const own = globalThis.hslStart = { context, drawWhatIsThere, view: place.view };
+  const own = globalThis.hslStart = { context, drawWhatIsThere, view: place.view, again: place.again };
   whenLost({ canvas, device: context.device, ours: () => context.ended, startOver: () => place.leave(own.pose?.()) ? location.reload() : globalThis.hslRefuse?.() });
 }
