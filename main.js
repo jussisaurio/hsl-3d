@@ -36,9 +36,11 @@ import { createRideEntry } from "./application/ride-entry.js";
 import { activeMount, rideView } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
+import { streetRadius } from "./domain/street-coverage.js";
 import { createOpening } from "./application/opening-shot.js";
 import { createSelfStart } from "./application/self-start.js";
 import { warmup as shaders } from "./presentation/warmup-state.js";
+import { arrival, landing } from "./presentation/arrival.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -126,7 +128,7 @@ import {
   build,
   bindTile,
   atCentralStation,
-  tilesReady,
+  blocksInView,
   streetPending,
   trafficSignals,
   detail,
@@ -563,6 +565,7 @@ shaders.subscribe(({ complete }) => {
   globalThis.hslWarmed?.();
   otherSnow().catch((error) => console.warn("Snow not prepared", error));
 });
+const blocksHere = arrival(blocksInView);
 if (covered()) {
   const [joke, fact] = $("#title small").children;
   const tell = titleNotes((text, truth) => {
@@ -571,7 +574,7 @@ if (covered()) {
     joke.textContent = text;
     joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
   }, [
-    ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
+    ["buildings", () => !regional && blocksHere.note()],
     ["shaders", () => {
       const { ready, work } = shaders.state;
       return !ready && work && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
@@ -1300,7 +1303,7 @@ function frame(now, elapsed, targetRate, rate) {
     z += along[1] * seconds;
   }
 
-  const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
+  const shot = opening.sample(now, regional || blocksHere.stands());
   if (selfStart(now)) openFilm(true);
   if (shot) {
     ({ distance: dist, elevation: el, yaw } = shot);
@@ -1437,7 +1440,8 @@ function frame(now, elapsed, targetRate, rate) {
   // @ride scheduled
   if (work.tiles) {
     if (!city) suspendStreet(renderer, now);
-    else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead);
+    else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead ??
+      (opening.playing && x === homeView.x ? landing(camera, homeView, streetRadius(quality, gpu.less)) : undefined));
   }
   monitor?.mark('tiles');
   // @frame hud
@@ -1639,14 +1643,6 @@ function restoreLink(update) {
     failed,
   );
 }
-// The title lifts over the whole centre, never over one block on bare ground.
-// Do not wait for a lost part of it.
-let stationAt;
-function cityStands() {
-  if (!atCentralStation()) return false;
-  const now = performance.now();
-  return tilesReady(1300) || now - (stationAt ??= now) > 5000;
-}
 function startMap(restore) {
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
@@ -1661,7 +1657,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: () => x === homeView.x ? cityStands() : !streetPending(x, z), measure: measurePace || undefined,
+    arrived: () => regional || blocksHere.stands(), measure: measurePace || undefined,
     quiet: mapQuiet, turns: workAhead, ways: otherWays,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   }));

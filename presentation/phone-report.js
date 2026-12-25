@@ -1,6 +1,8 @@
 // ?report: what this device does, for one screenshot from a phone that hangs
 // on no cable. Nothing is sent anywhere. The page loads it before anything that
 // can fail, so that a city that does not come up can say why.
+import { slowCalls, timeCalls } from "../gpu/call-times.js";
+
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const high = (list, share) => [...list].sort((a, b) => a - b)[Math.floor(list.length * share)];
 const round = (value, digits = 1) => value === undefined || !Number.isFinite(value) ? "?" : +value.toFixed(digits) + "";
@@ -97,6 +99,7 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
       if (rest - busy >= 10) said.push(`nothing of ours ${Math.round(rest - busy)}`);
       const inside = [
         extra.uploads >= 5 && `uploads ${Math.round(extra.uploads)} ms`, extra.MB >= 0.5 && `${extra.MB.toFixed(1)} MB`, extra.shaders >= 5 && `shaders ${Math.round(extra.shaders)} ms`,
+        ...slowCalls(extra),
         ...["tiles", "pipelines"].map((name) => extra[name] && `${extra[name]} ${name}`),
       ].filter(Boolean);
       return `${round(at / 1000)} s, ${Math.round(gap)} ms: ${said.join(", ") || "?"}${inside.length ? `. In it ${inside.join(", ")}` : ""}`;
@@ -289,6 +292,7 @@ function listen(first, book, held, fate) {
     const { destroy } = prototype;
     prototype.destroy = function () { exits.get(this)?.(); return destroy.call(this); };
   }
+  timeCalls(book.within);
   // On top of the counting ones above.
   const timed = (owner, name, kind) => {
     const real = owner[name];
@@ -375,7 +379,7 @@ function cardClock(tell) {
         device.pushErrorScope("validation");
         set = device.createQuerySet({ type: "timestamp", count: 2 * most });
         sum = device.createBuffer({ size: 16 * most, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-        read = device.createBuffer({ size: 16 * most, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        read = device.createBuffer({ label: "report", size: 16 * most, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
         const small = device.createTexture({ size: [4, 4], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT }), encoder = device.createCommandEncoder();
         beginRenderPass.call(encoder, { colorAttachments: [{ view: small.createView(), loadOp: "clear", storeOp: "store" }], timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }).end();
         device.queue.submit([encoder.finish()]);
@@ -394,7 +398,7 @@ function cardClock(tell) {
         collect(passes).then((times) => { tell(working(times), own, times); busy = false; }, () => {});
       }
       count = -1;
-      if (busy || now - last < 1000) return;
+      if (busy || now - last < 4000) return;
       last = now;
       count = 0;
       names = [];
