@@ -8,7 +8,8 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
   let listed, worker;
   const reading = Promise.resolve(table).then((data) => { if (data) listed = readWords(data); }).catch((error) => console.warn("No table of shaders", error));
-  const known = (key) => listed?.get(key) ?? made.get(key);
+  // What was handed out once stays, also when the table arrives later.
+  const known = (key) => made.get(key) ?? listed?.get(key);
   function miss(key, points, vertex, fragment) {
     if (missing.has(key)) return;
     missing.set(key, { key, points, vertex, fragment });
@@ -82,11 +83,12 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   };
 }
 
-// index.html names the table of its own build. Without one, as in development, every
-// program goes through the worker.
-const address = globalThis.document?.querySelector("link[data-words]")?.href;
+// The release page fetches the table of its own build early, see build-pages.js. Without
+// one, as in development, every program goes through the worker.
 const city = createWords({
-  table: address && fetch(address).then((answer) => answer.ok ? answer.json() : Promise.reject(Error(`Status ${answer.status}`))),
+  table: globalThis.__hslWords,
+  // For the tools: which programs the tour did not find.
+  onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
 export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing;
