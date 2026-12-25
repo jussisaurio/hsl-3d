@@ -16,6 +16,8 @@ export async function makeOnce(gpu, scene, list) {
     @group(1)@binding(0)var<uniform> at:vec4u;
     @fragment fn main(@builtin(primitive_index)p:u32)->@location(0)vec4f{return unpack4x8unorm(at.x+p);}` });
   const bare = (m) => m.bare ??= device.createShaderModule({ code: m.vertex.replace(/struct Out\{[^}]*\}/, "struct Out{@builtin(position)at:vec4f}").replace(/(o\.at=vec4f\([^;]*;)[^]*$/, "$1return o;}") });
+  // Where the corners lie, in steps of four bytes. The few with odd steps are floats by now.
+  const source = (a) => { const bytes = a.type === 0x1406 ? 4 : 1, stride = a.stride || a.size * bytes; return stride % 4 ? { key: [a.buffer, a.offset, "wide"].join(), buffer: gpu.widened(a, bytes), step: a.size, from: 0, floats: true } : { key: String(a.buffer), buffer: gpu.buffer(a.buffer), step: stride / 4, from: a.offset / 4, floats: a.type === 0x1406 }; };
   const first = new Map(), second = new Map();
   for (const d of list) if (!first.has(d.key)) first.set(d.key, device.createRenderPipelineAsync({ ...gpu.describe(d, d.m, d.groups), layout: device.createPipelineLayout({ bindGroupLayouts: [d.m.bindings, small] }), vertex: { module: bare(d.m), buffers: d.groups }, fragment: { module: paint, targets: [{ format: "rgba8unorm" }] } }));
   // The number of the draw as a depth: each draw then only meets its own pixels.
@@ -29,12 +31,12 @@ export async function makeOnce(gpu, scene, list) {
     // Both parts share the uniforms and textures. Everything else of the vertex part gets a V.
     const seen = new Set([...inside.matchAll(/@binding\((\d+)\)var (\w+)/g)].map((x) => x[2]));
     const own = corner.replace(/@group\(0\)@binding\(\d+\)var (\w+):[^;]+;/g, (all, name) => seen.has(name) ? "" : all).replace(/(?<!U\.)\b([A-Za-z]\w*_)\b/g, "V$1").replace(/\bfn (mod_\d|inverse_\w+)\(/g, "fn V$1(").replace(/(?<!fn V)\b(mod_\d|inverse_mat\d)\(/g, "V$1(");
-    const buffers = [], place = (a) => { let i = buffers.findIndex((b) => b.buffer === a.buffer); if (i < 0) i = buffers.push({ buffer: a.buffer }) - 1; return i; };
+    const buffers = [], place = (key) => { let i = buffers.indexOf(key); if (i < 0) i = buffers.push(key) - 1; return i; };
     const reads = m.attributes.map(({ name }) => {
       const a = d.attributes.find((x) => x.name === name);
       if (!a) return "";
-      const b = `b${place(a)}`, stride = a.stride || a.size * (a.type === 0x1406 ? 4 : 1), at = `v*${stride / 4}u+${a.offset / 4}u`;
-      const type = a.type === 0x1406 ? Array.from({ length: a.size }, (_, i) => `bitcast<f32>(${b}[${at}+${i}u])`) : null, want = /var<private> V(\w+)_:([^;]+);/g;
+      const from = source(a), b = `b${place(from.key)}`, at = `v*${from.step}u+${from.from}u`;
+      const type = from.floats ? Array.from({ length: a.size }, (_, i) => `bitcast<f32>(${b}[${at}+${i}u])`) : null, want = /var<private> V(\w+)_:([^;]+);/g;
       const shape = [...own.matchAll(want)].find((x) => x[1] === name)[2], n = +(shape.match(/vec(\d)/)?.[1] ?? 1);
       return `V${name}_=${type ? n === 1 ? type[0] : `vec${n}f(${type.slice(0, n)})` : `${unpack[a.type]}(${b}[${at}])${n < 4 ? "." + "xyzw".slice(0, n) : ""}`};`;
     }).join("");
@@ -65,8 +67,8 @@ export async function makeOnce(gpu, scene, list) {
     const key = d.key + d.wide;
     if (!second.has(key)) { const s = shader(d); try { s.pipeline = await s.pipeline; } catch (e) { const info = e.message; throw Error(info + "\n" + s.code.slice(0, 200)); } second.set(key, s); }
     const s = second.get(key), order = [];
-    for (const { name } of d.m.attributes) { const a = d.attributes.find((x) => x.name === name); if (a && !order.includes(a.buffer)) order.push(a.buffer); }
-    drawn.push({ s, group: device.createBindGroup({ layout: s.layout, entries: [{ binding: 0, resource: ids }, { binding: 1, resource: { buffer: d.index } }, ...order.map((b, i) => ({ binding: i + 2, resource: { buffer: gpu.buffer(b) } }))] }) });
+    for (const { name } of d.m.attributes) { const a = d.attributes.find((x) => x.name === name); const from = a && source(a); if (a && !order.some((o) => o.key === from.key)) order.push(from); }
+    drawn.push({ s, group: device.createBindGroup({ layout: s.layout, entries: [{ binding: 0, resource: ids }, { binding: 1, resource: { buffer: d.index } }, ...order.map((b, i) => ({ binding: i + 2, resource: { buffer: b.buffer } }))] }) });
   }
   function draw({ turn = 0, only } = {}) {
     list.turn(turn);

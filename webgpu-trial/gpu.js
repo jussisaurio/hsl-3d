@@ -29,7 +29,7 @@ export async function makeGPU(scene, draws, canvas) {
     const from = new { 0x1400: Int8Array, 0x1401: Uint8Array, 0x1402: Int16Array, 0x1403: Uint16Array }[a.type](scene.buffers[a.buffer]), most = a.normalized ? { 0x1400: 127, 0x1401: 255, 0x1402: 32767, 0x1403: 65535 }[a.type] : 1, step = (a.stride || a.size * bytes) / bytes, n = Math.ceil((from.length - a.offset / bytes) / step), to = new Float32Array(n * a.size);
     for (let i = 0; i < n; i++) for (let c = 0; c < a.size; c++) to[i * a.size + c] = Math.max(-1, (from[a.offset / bytes + i * step + c] ?? 0) / most);
     if (!a.normalized) for (let i = 0; i < n * a.size; i++) to[i] = from[a.offset / bytes + Math.floor(i / a.size) * step + i % a.size] ?? 0;
-    const made = upload(to.buffer, GPUBufferUsage.VERTEX);
+    const made = upload(to.buffer, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
     wider.set(key, made);
     return made;
   }
@@ -200,7 +200,7 @@ export async function makeGPU(scene, draws, canvas) {
     device.queue.submit([e.finish()]);
   }
   return {
-    device, adapter, features, list: all, arrange, made, words, modules, plan, describe, draw, faults, upload, buffer, colour, colour4, depth4, depth1, pass, flattenDepth, record, translate,
+    device, adapter, features, list: all, arrange, made, widened, words, modules, plan, describe, draw, faults, upload, buffer, colour, colour4, depth4, depth1, pass, flattenDepth, record, translate,
     done: () => device.queue.onSubmittedWorkDone(),
     show() { const e = device.createCommandEncoder(); e.copyTextureToTexture({ texture: colour }, { texture: context.getCurrentTexture() }, [w, h]); device.queue.submit([e.finish()]); },
     async pixels(from = colour) {
