@@ -186,15 +186,15 @@ function sendOff(camera) {
 }
 const fits = ({ x, top, z }, eye) => Math.hypot(eye.x - x, eye.z - z) <= reach && eye.y <= top;
 // For what is no mesh of its own, such as one lamp or one person of many: a question
-// that says whether houses hide a round thing at x, z between two heights. Nothing
+// that says whether houses hide a thing around x, z between two heights. Nothing
 // is hidden without an answer that holds here. Only for lists that nothing but the main picture draws.
 const post = new Float64Array(6);
 export function hiddenFrom(eye) {
   const table = worker && wanted && whole && tables.find((t) => fits(t, eye));
   if (!table || eye.y < heightAt(eye.x, eye.z)) return;
-  return (x, z, low, high, radius) => {
-    post[0] = x - radius; post[1] = low; post[2] = z - radius;
-    post[3] = x + radius; post[4] = high; post[5] = z + radius;
+  return (x, z, low, high, radius, deep = radius) => {
+    post[0] = x - radius; post[1] = low; post[2] = z - deep;
+    post[3] = x + radius; post[4] = high; post[5] = z + deep;
     return hides(table.slopes, table.x, table.top, table.z, post);
   };
 }

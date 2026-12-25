@@ -11,6 +11,7 @@ import { roadUniforms } from "./road-light.js";
 import { lampUniforms } from "./street-irradiance.js";
 import { loadPortraits } from "./portrait.js";
 import { below } from "./presentation/underground.js";
+import { hiddenFrom } from "./presentation/behind-houses.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
@@ -182,6 +183,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     middle = 0,
     far = 0,
     nearestFar = Infinity;
+  const hidden = hiddenFrom(eye);
   const wardrobeRange = walkerWardrobeRange(fineRange);
   // Below the ground a phone draws 100,000 triangles in all. A figure in full has
   // 8,692 of them, one in the middle 2,579 and a far one 536. The nearest come first.
@@ -211,7 +213,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     // Cull only the draw. Keep the complete list for steering and cars.
     if (front && frustum) {
       pedestrianBounds.center.set(px, base + 1, pz);
-      if (!frustum.intersectsSphere(pedestrianBounds)) {
+      if (!frustum.intersectsSphere(pedestrianBounds) || hidden?.(px, pz, base, base + 2.4, 1.2)) {
         if (mirrorView?.intersectsSphere(pedestrianBounds))
           reflectedOnly.push(record);
         continue;

@@ -1455,7 +1455,7 @@ function frame(now, elapsed, targetRate, rate) {
     regional ? mapLens.fov : camera.fov);
   if (!regional) monitor?.gpu();
   // @ride passes
-  let cars, pedestrians;
+  let cars, pedestrians, panes = false;
   if (city) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
@@ -1477,6 +1477,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride glazing
     // No pane is seen from below the street, and none is drawn there.
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
+    panes = !!mirrorView;
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
@@ -1526,6 +1527,7 @@ function frame(now, elapsed, targetRate, rate) {
   );
   // @frame fleet
   models.draw({
+    panes,
     path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
