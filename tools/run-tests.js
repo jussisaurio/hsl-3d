@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { inventory } from "./test-plan.js";
+import { inventory, quickChecks } from "./test-plan.js";
 
 const plan = inventory();
 const [group, format] = process.argv.slice(2);
@@ -14,7 +14,9 @@ if (group === "inventory") {
     for (const [name, files] of Object.entries(plan))
       console.log(name, files.length);
 } else {
-  if (!["offline", "packed", "python"].includes(group) || !plan[group].length)
+  // A part of the offline tests, so the inventory does not count it twice.
+  if (group === "contracts") plan.contracts = quickChecks(plan);
+  if (!["offline", "contracts", "packed", "python"].includes(group) || !plan[group].length)
     throw Error("Unknown or empty test group: " + group);
   console.log(group, "test files", plan[group].length);
   if (group === "python") {

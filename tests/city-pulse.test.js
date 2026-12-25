@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { views, pulseView } from "../domain/pulse-view.js";
 import { headway } from "../domain/departure-board.js";
 import { test } from "node:test";

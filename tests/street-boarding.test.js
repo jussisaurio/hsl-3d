@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { createWalkAccess } from "../application/walk-access.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
