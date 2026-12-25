@@ -142,11 +142,14 @@ function folder(hot, locked) {
   return canvas;
 }
 // The page is drawn again with every new post, and a sound that plays goes on.
-const players = new Map(), placed = new Set();
+// The same sound can stand on a page twice, so the place counts as well. Nothing
+// loads before somebody presses play: a browser has six connections to a server.
+const players = new Map(), placed = new Map();
 function player(src) {
-  if (placed.has(src) || !players.has(src)) players.set(src, make("audio", { src, controls: true, preload: "metadata" }));
-  placed.add(src);
-  return players.get(src);
+  const nth = placed.get(src) ?? 0, key = src + "#" + nth;
+  placed.set(src, nth + 1);
+  if (!players.has(key)) players.set(key, make("audio", { src, controls: true, preload: "none" }));
+  return players.get(key);
 }
 // [quote="name"], [code], [b], [list] with [*], [img] and [sound] with the name of a file that was sent here.
 function rich(text) {
@@ -275,7 +278,12 @@ events.addEventListener("board", ({ data }) => { let phone;
   $("phone").replaceChildren(...phone ? [" On a phone in this network: ", link(phone, phone)] : []);
   draw();
 });
-events.addEventListener("post", ({ data }) => { messages.push(JSON.parse(data)); draw(); });
+events.addEventListener("post", ({ data }) => { const post = JSON.parse(data);
+  messages.push(post);
+  // Whoever reads a topic is not disturbed by what happens in another one.
+  const [, route, id] = location.hash.split("/"), root = (m) => { while (m?.re) m = messages.find((n) => n.id === m.re); return m?.id; };
+  if (route !== "topic" || root(post) === root(messages.find((m) => m.id === +id))) draw();
+});
 events.addEventListener("mark", ({ data }) => { const { id, mark, upto } = JSON.parse(data); Object.assign(messages.find((m) => m.id === id) ?? {}, { mark, upto }); draw(); });
 events.addEventListener("tasks", ({ data }) => { tasks = JSON.parse(data); draw(); });
 events.onopen = () => { $("live").textContent = "Live: new posts appear by themselves"; $("live").className = ""; };
