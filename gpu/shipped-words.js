@@ -1,19 +1,24 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Where the table of tools/program-tour.js waits for the build. It carries the mark that
-// the page has for its shaders (shader-build.js): after any change to a shader the old
-// table no longer belongs, and nobody can ship it by mistake.
-const folder = ".words";
+// The table of tools/program-tour.js, as it lies in the repository and goes into the
+// build. Each program in it is found by its own GLSL. So a table from before a change
+// is still right, only what has changed is missing and translated by each visitor.
+const place = (root) => join(root, "gpu", "words-table.json");
+// Another translator writes other WGSL for the same text.
+const translator = (root) => createHash("sha256").update(readFileSync(join(root, "gpu", "wgsl.js"))).digest("hex").slice(0, 8);
+// The mark that the page has for its shaders, see shader-build.js.
 export function markOf(html) {
   const mark = html.match(/const shaders = "([0-9a-f]{8})"/)?.[1];
   if (!mark) throw Error("The page does not name its shaders");
   return mark;
 }
-const place = (root, mark) => join(root, folder, mark + ".json");
 export function keepWords(root, mark, table) {
-  mkdirSync(join(root, folder), { recursive: true });
-  writeFileSync(place(root, mark), JSON.stringify(table));
-  return place(root, mark);
+  writeFileSync(place(root), JSON.stringify({ mark, translator: translator(root), ...table }));
+  return place(root);
 }
-export const shippedWords = (root, mark) => existsSync(place(root, mark)) ? readFileSync(place(root, mark)) : null;
+export function shippedWords(root, mark) {
+  const bytes = readFileSync(place(root)), made = JSON.parse(bytes);
+  return { bytes, current: made.mark === mark, usable: made.translator === translator(root) };
+}
