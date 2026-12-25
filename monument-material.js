@@ -171,7 +171,7 @@ ${sunlightGLSL}
         light=ambient+flood;
         #ifdef SNOW
         // Snow on the treads throws the light of the sky at the risers.
-        if(flight)light+=vec3(.16,.18,.24)*open*(1.-max(0.,N.y));
+        if(flight)light+=vec3(.26,.28,.35)*open*(1.-max(0.,N.y));
         #endif
       }
       vec3 col=stone*light;
@@ -303,8 +303,8 @@ ${sunlightGLSL}
           float high=(dial.x+1.)*2.5,row=floor((o.z-28.)/.42);
           // Long soft drifts, their own on every step.
           float drift=texture2D(grain,vec2(o.x*.0061+row*.37,row*.193)).r-.5;
-          float lip=smoothstep(.38,.92,high+.9*drift);
-          N=normalize(mix(N,vec3(0.,1.,0.),.30+.62*lip));
+          float lip=smoothstep(.38,.92,high+.5*drift);
+          N=normalize(mix(N,vec3(0.,1.,0.),.36+.56*lip));
         }
         col=snowOn(col,N,view);
       }
