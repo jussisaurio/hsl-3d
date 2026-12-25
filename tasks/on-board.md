@@ -1,5 +1,5 @@
 # Light and company on board
-status: active
+status: review
 priority: high
 area: people
 branch: r8/aboard
@@ -23,7 +23,7 @@ What failed or stays weak:
 - Riders in far vehicles are a drawn pattern, not the people who sit there once the vehicle is near.
 - The white paint of commuter trains is as bright on an unlit track as in a lit street. It was so before and is not part of this.
 
-## Part 2, people on the ferry deck: done, time not measured yet
+## Part 2, people on the ferry deck: done, time not measured by me
 
 - The figures baked into the hull, among them the tube with the cone, are gone. `simulation/deck-company.js` puts the people of the streets on the deck, and they roll and pitch with the hull. They are drawn with the crowd: no draw call of their own, the same levels of detail.
 - There are 80 places, 51 on benches and 29 at the rail. Half of the benches are taken in July, almost none in January, and fewer in rain. At the rail one in three takes a picture, others rest a hand on it. These shares are estimates, nobody counts passengers here.
