@@ -23,6 +23,19 @@ What failed or stays weak:
 - Riders in far vehicles are a drawn pattern, not the people who sit there once the vehicle is near.
 - The white paint of commuter trains is as bright on an unlit track as in a lit street. It was so before and is not part of this.
 
-## Part 2, people on the ferry deck: open
+## Part 2, people on the ferry deck: done, time not measured yet
 
-`drawCrowd` in `crowd.js` takes a list `riders` with a height of their own (`ground: 0`, `y`), which cyclists use today. Passengers of the ferry nearest to the camera can go the same way, in place of `promenade()` in `ferry.js`.
+- The figures baked into the hull, among them the tube with the cone, are gone. `simulation/deck-company.js` puts the people of the streets on the deck, and they roll and pitch with the hull. They are drawn with the crowd: no draw call of their own, the same levels of detail.
+- There are 80 places, 51 on benches and 29 at the rail. Half of the benches are taken in July, almost none in January, and fewer in rain. At the rail one in three takes a picture, others rest a hand on it. These shares are estimates, nobody counts passengers here.
+- Only the three nearest ferries within 420 m carry people. When rain begins, somebody leaves only while out of sight.
+- The seat right ahead of the visitor stays free.
+- Tests: `tests/deck-company.test.js`, `tests/ferry.test.js`.
+
+What failed or stays weak:
+
+- `roadFilm` is 0 outside of the drawing of a picture, so the deck first stayed full in rain. It now reads `puddles`.
+- A phone held in front of the middle of the chest turned the elbow into the body. The hand is now in front of the shoulder.
+- In summer rain those who stay sit in T-shirts without umbrellas.
+- Beyond 420 m a ferry is empty, and people appear at that distance.
+
+## Part 3, a seat in the metro: open

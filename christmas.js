@@ -291,8 +291,12 @@ function paintSigns() {
   return map;
 }
 
+// What turns is no part of the image that a resting view collects, see
+// temporal.js. Everything else of these materials is shared.
+const turned = (material) => Object.assign(material.clone(), { uniforms: material.uniforms, defines: { ...material.defines, MOVES: 1 } });
+
 function site(name, scene, { position, facing, pigment, st, motion, index, coarse, bulbs, glass }, near) {
-  const parts = [];
+  const parts = [], turns = motion.some(Boolean), own = turns ? turned : (material) => material;
   if (index.length) {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.BufferAttribute(position, 3));
@@ -302,7 +306,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     geometry.setAttribute("motion", new T.BufferAttribute(motion, 2, true));
     geometry.setIndex(new T.BufferAttribute(index, 1));
     geometry.computeBoundingSphere();
-    const mesh = new T.Mesh(geometry, solid);
+    const mesh = new T.Mesh(geometry, own(solid));
     mesh.name = "christmas-" + name;
     mesh.layers.enable(1);
     parts.push(mesh);
@@ -312,14 +316,14 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
   cloud.computeBoundingSphere();
-  const points = new T.Points(cloud, glow);
+  const points = new T.Points(cloud, own(glow));
   points.name = "christmas-lights-" + name;
   parts.push(points);
   scene.add(...parts);
   const { center, radius } = cloud.boundingSphere, mesh = index.length ? parts[0] : null;
   return {
     // All but the carousel stands still.
-    fixed: mesh && !motion.some(Boolean) ? [mesh] : [],
+    fixed: mesh && !turns ? [mesh] : [],
     show(eye, on) {
       const range = Math.max(0, eye.distanceTo(center) - radius);
       points.visible = on && range < 5200 && (lampsLit() || range < 60);
@@ -363,8 +367,8 @@ export async function christmas(scene, wanted) {
     const ground = heightAt(spruce.x, spruce.z);
     detail(addSpruce(b, spruce.x, ground, spruce.z, spruce.height, 4.5));
     addPresents(b, spruce.x, ground, spruce.z, spruce.radius - 0.5);
-    addCarousel(b, carousel.x, heightAt(carousel.x, carousel.z), carousel.z);
   });
+  await build("carousel", 85, async (b) => addCarousel(b, carousel.x, heightAt(carousel.x, carousel.z), carousel.z));
   // Some of the huts light people and walls, all of them their own paving.
   huts.forEach(({ x, z, yaw }, i) => {
     const u = x - 2 * Math.sin(yaw), v = z + 2 * Math.cos(yaw);
