@@ -155,6 +155,10 @@ const treeMaterial = new T.ShaderMaterial({
     varying vec3 st;
     varying vec4 shade,sunny;
     varying float glow;
+    #ifdef SNOW
+    varying vec4 snow;
+    varying vec2 fall;
+    #endif
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
       // Bushes end sooner than trees do, and never need the fine crown.
@@ -215,9 +219,13 @@ const treeMaterial = new T.ShaderMaterial({
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):-1.;
       }
       #ifdef SNOW
-      // Conifers carry snow on every tier. Rime whitens the outer twigs.
-      float load=snowCover*(leafy>.5?smoothstep(-.1,.5,n.y)*(.6+.4*fract(id*37.7)):wood?.8*smoothstep(.05,.65,n.y):.3+.45*along);
-      albedo=mix(albedo,vec3(.70,.74,.79),load);
+      // It lies along the top of the wood, and on every tier of a conifer. From
+      // below the needles stay green.
+      const vec3 fresh=vec3(.78,.85,.83);
+      vec3 white;
+      expose(fresh,eye,snow.rgb,white);
+      snow=vec4(mix(snow.rgb,white,sunny.w),wood?n.y:leafy>.5?smoothstep(-.1,.5,n.y)*(.55+.45*fract(id*37.7))*mix(.45,1.,smoothstep(-.15,.25,dot(n,normalize(eye)))):0.);
+      fall=vec2(world.y,snowCover);
       #endif
       expose(albedo,eye,shade.rgb,sunny.rgb);
       // The open sky fills shaded foliage from above.
@@ -234,6 +242,10 @@ const treeMaterial = new T.ShaderMaterial({
     varying vec3 st;
     varying vec4 shade,sunny;
     varying float glow;
+    #ifdef SNOW
+    varying vec4 snow;
+    varying vec2 fall;
+    #endif
     ${leafGLSL}
     void main(){
       if(st.x<0.){
@@ -248,6 +260,11 @@ const treeMaterial = new T.ShaderMaterial({
           rough=mix(rough,1.-.72*smoothstep(.61,.78,bands),shade.a);
         }
         gl_FragColor=vec4(mix(shade.rgb,sunny.rgb,sunny.a)*rough,st.z);
+        #ifdef SNOW
+        // Bark breaks the edge of the snow.
+        float rim=snow.a+.5*(l-.5),soft=.04+fwidth(rim);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,snow.rgb,fall.y*smoothstep(.3-soft,.3+soft,rim));
+        #endif
       }else{
         vec4 m=texture2D(leaves,st.xy);
         vec3 d=m.rgb/max(.03,m.a);
@@ -256,13 +273,24 @@ const treeMaterial = new T.ShaderMaterial({
         vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.62+.71*v);
         c=mix(c+vec3(.16,.19,.05)*sunLight*(max(0.,glow)*v*(1.-wood)),twigs(c),wood);
         // A spray seen edge-on would smear into streaks. Let it go.
-        vec2 dx=dFdx(st.xy)*vec2(2.,1.),dy=dFdy(st.xy)*vec2(2.,1.);
+        vec2 dx=dFdx(st.xy),dy=dFdy(st.xy);
         float facing=abs(dx.x*dy.y-dx.y*dy.x)/(dot(dx,dx)+dot(dy,dy)+1e-9);
+        #ifdef SNOW
+        // Twigs that lie flat hold snow, upright ones shed it. Their normals
+        // average out at a distance, and leave half of it. Between the needles
+        // it falls through.
+        if(glow<0.){
+          vec2 rise=vec2(dFdx(fall.x),dFdy(fall.x)),across=d.rg*2.-1.;
+          vec2 up=normalize(vec2(rise.x*dy.y-rise.y*dx.y,rise.y*dx.x-rise.x*dy.x)+1e-12);
+          float sharp=min(1.,length(across)*1.6);
+          c=mix(c,snow.rgb,fall.y*mix(.55,.9*smoothstep(.1,.5,abs(dot(across,up))),sharp));
+        }else c=mix(c,snow.rgb*(.8+.2*v),fall.y*(1.-wood)*smoothstep(.35,.65,v+snow.a-.5));
+        #endif
         // Leaves against the lens would only be a blur. They go one by one.
         float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
         // Leaves close up at a distance. Twigs keep the share they cover, and
         // the sky stays between them.
-        float cover=glow<0.?m.a*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.05,.17,facing);
+        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.05,.17,facing);
         gl_FragColor=vec4(c,cover*st.z*clear);
       }
       #ifdef CUTOUT
@@ -475,7 +503,7 @@ const farMaterial = new T.ShaderMaterial({
       vec3 leaf=mix(leafColor(seed,.5)*.88,twigColor()*.85,bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
-      leaf=mix(leaf,vec3(.70,.74,.79),load);
+      leaf=mix(leaf,vec3(.78,.85,.83),load);
       #endif
       vec3 away=eye*range;
       expose(leaf,away,shade.rgb,sunny.rgb);
