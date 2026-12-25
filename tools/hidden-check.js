@@ -1,9 +1,12 @@
 // Does presentation/behind-houses.js leave out anything that can be seen?
 //   node tools/hidden-check.js [--at 245,420 --at 460,740] [--eyes 40] [--sky day] [--shot folder]
+//   node tools/hidden-check.js --way walk|ride|flight [--seconds 60]
 // Puts the eye on streets, squares, tracks and in the air around each place,
 // off the middle of the answer as in motion, looks to all four sides and draws
 // the same instant with everything and without what is said to be hidden. Any
 // pixel that differs is a mistake. Says as well how much was left out.
+// A way moves the camera of the app itself, a walker's pace on Kaivokatu, beside a
+// recorded tram, or up over the roofs and down again, and compares every tenth picture.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,7 +17,7 @@ import { alone, hooks, openPage, pin, settle, skies } from "./stage.js";
 
 const { values: say } = parseArgs({ options: {
   at: { type: "string", multiple: true, default: ["245,420"] }, eyes: { type: "string", default: "40" }, sky: { type: "string", default: "day" },
-  shot: { type: "string" }, side: { type: "string", default: "1000" }, seconds: { type: "string", default: "90" }, seed: { type: "string", default: "1" },
+  shot: { type: "string" }, side: { type: "string", default: "1000" }, seconds: { type: "string", default: "90" }, seed: { type: "string", default: "1" }, way: { type: "string" },
 } });
 const root = resolve(import.meta.dirname, "..");
 const server = await createServer({
@@ -55,6 +58,23 @@ async function prepare({ x, z, side, seed }) {
     return c.toDataURL("image/png").split(",")[1];
   };
   let now = 1e7;
+  // The lens of the app, for the pictures along a way.
+  globalThis.__pair = async () => {
+    lens.copy(camera, false);
+    lens.aspect = 1;
+    lens.updateProjectionMatrix();
+    lens.updateMatrixWorld(true);
+    if (!hidingNow(lens.getWorldPosition(new __three.Vector3())).ready) return;
+    const whole = draw(false), some = draw(true), again = draw(false);
+    let pixels = 0, most = 0, noise = 0;
+    for (let i = 0; i < whole.bytes.length; i++) if (i % 4 < 3) {
+      const d = Math.abs(whole.bytes[i] - some.bytes[i]);
+      if (d > 1) { pixels++; if (d > most) most = d; }
+      if (Math.abs(whole.bytes[i] - again.bytes[i]) > 1) noise++;
+    }
+    return { pixels, most, noise, all: whole.triangles, left: some.triangles, calls: whole.calls, callsLeft: some.calls, eye: camera.position.toArray().map((v) => +v.toFixed(1)), ...(pixels ? { whole: picture(whole), some: picture(some) } : {}) };
+  };
+  globalThis.__ready = () => hidingNow(camera.position).ready;
   globalThis.__look = async (n) => {
     const high = [1.7, 1.7, 3, 6, 14, 30][n % 6], c = camera.position.clone(), bad = [];
     for (let k = 0; k < 400; k++) {
@@ -85,6 +105,33 @@ async function prepare({ x, z, side, seed }) {
     return { row, bad: bad.sort((p, q) => q.pixels - p.pixels), state: { ...hidingNow(), table: null } };
   };
 }
+// In the page: where the camera looks, by the seconds since the start.
+function ways(way) {
+  const start = LAB.now, seconds = () => (LAB.now - start) / 1000;
+  let last;
+  if (way === "walk") LAB.aim = () => ({ x: 300 - 1.4 * seconds(), z: 424 + .06 * seconds(), distance: 5, elevation: .12, yaw: 1.53 + .5 * Math.sin(seconds() / 4) });
+  else if (way === "flight") LAB.aim = () => { const s = seconds(); return { x: 245 + 9 * s, z: 420 + 11 * s, distance: 30 + 130 * Math.sin(Math.min(1, s / 40) * Math.PI) ** 2, elevation: .16 + .1 * Math.sin(s / 5), yaw: 1.53 + s / 9 }; };
+  else {
+    const near = (v) => Math.hypot(v.x - 0, v.z - 400), trams = LAB.vehicles().filter((v) => v.mode === "tram" || v.type === "tram"), { id } = (trams.length ? trams : LAB.vehicles()).sort((a, b) => near(a) - near(b))[0];
+    LAB.aim = () => { const v = LAB.vehicles().find((v) => v.id === id); if (v) last = { x: v.x, z: v.z, distance: 9, elevation: .14, yaw: -v.angle * Math.PI / 180 + 2.2 }; return last; };
+    return id;
+  }
+}
+async function travel(p) {
+  const name = await p.page.evaluate(ways, say.way), start = Date.now(), pictures = [];
+  let frames = 0, ready = 0;
+  while (Date.now() - start < Number(say.seconds) * 1000 && frames < 3000) {
+    // First at the pace of the real clock, or the worker has more time than it gets.
+    for (let i = 0; i < 10; i++) { frames++; ready += await p.page.evaluate(async () => { await LAB.run(1); return __ready() ? 1 : 0; }); }
+    const pair = await p.page.evaluate(() => __pair());
+    if (pair) pictures.push(pair);
+  }
+  const sum = (k) => pictures.reduce((n, r) => n + r[k], 0) / pictures.length, faults = pictures.filter((r) => r.pixels > r.noise);
+  console.log(`${say.way}${name ? " beside " + name : ""}: ${(frames / 60).toFixed(0)} s, an answer in ${(100 * ready / frames).toFixed(0)} % of ${frames} pictures, ${pictures.length} compared from ${pictures[0]?.eye} to ${pictures.at(-1)?.eye}`);
+  console.log(`triangles ${(sum("all") / 1e3).toFixed(0)}k, drawn ${(sum("left") / 1e3).toFixed(0)}k; draws ${sum("calls").toFixed(0)}, ${sum("callsLeft").toFixed(0)}; ${pictures.filter((r) => r.noise).length} pictures differ from themselves`);
+  for (const r of faults) { wrong++; console.log(`WRONG at ${r.eye}: ${r.pixels} values, up to ${r.most}, ${r.noise} without any change`); }
+  if (say.shot) { mkdirSync(say.shot, { recursive: true }); faults.slice(0, 6).forEach((b, i) => { for (const k of ["whole", "some"]) writeFileSync(join(say.shot, `${say.way}-${i}-${k}.png`), Buffer.from(b[k], "base64")); }); }
+}
 try {
   for (const at of say.at) {
     const [x, z] = at.split(",").map(Number);
@@ -110,6 +157,12 @@ try {
         scene.traverseVisible((m) => { if (m.isMesh && !hidingThings().has(m)) { loose++; const k = path(m) + " " + m.frustumCulled; looseList[k] = (looseList[k] ?? 0) + 1; } });
         return JSON.stringify(out) + "\n" + big.sort((a, b) => parseInt(b) - parseInt(a)).slice(0, 70).join("\n") + "\nloose " + loose + "\n" + JSON.stringify(looseList, null, 1);
       }));
+    }
+    if (say.way) {
+      await travel(p);
+      for (const fault of p.faults) console.log("FAULT", fault);
+      await p.close();
+      continue;
     }
     const found = { rows: [], bad: [], late: 0 }, start = Date.now();
     for (let n = 0; n < Number(say.eyes) && Date.now() - start < Number(say.seconds) * 1000; n++) {
