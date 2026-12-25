@@ -73,7 +73,6 @@ import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
 import {
   atmosphereGLSL,
-  domeGLSL,
   skyUniforms,
   waveTime,
   wakeUniforms,
@@ -1005,13 +1004,12 @@ const backdrop = regionalBackdrop({
   settled: () => warmup.complete && active.size > 0 && tilesReady(1300),
   material: map => new T.ShaderMaterial({
     vertexShader,
-    uniforms: { daylight, base: { value: map }, ...skyUniforms, waveTime, waveField:wakeUniforms.waveField, seaWind:wakeUniforms.seaWind },
+    uniforms: { daylight, base: { value: map }, ...skyUniforms, waveTime, waveField:wakeUniforms.waveField, skyMirror:wakeUniforms.skyMirror, seaWind:wakeUniforms.seaWind },
     fragmentShader:
       common +
       `
  uniform sampler2D base;
  ${seaGLSL}
- ${domeGLSL}
  void main(){
  vec3 c=texture2D(base,st).rgb;
  float sea=smoothstep(.115,.173,c.b-c.r)*(1.-smoothstep(.067,.10,c.r));
@@ -1023,7 +1021,7 @@ const backdrop = regionalBackdrop({
  if(sea>.001){
    Sea s=seaState(world.xz,dx,dy,eyeVector);
    float sun=daylight?cloudSun(world):1.;
-   water=seaSurface(s,eyeVector,20.,1.,photographedSky(s.ray,2.8),sun)+sun*seaGlitter(s,eyeVector);
+   water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray),sun)+sun*seaGlitter(s,eyeVector);
    if(!daylight)water+=seaGlow(s,eyeVector,c);
  }
  if(daylight){

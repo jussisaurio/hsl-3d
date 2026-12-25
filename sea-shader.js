@@ -1,11 +1,15 @@
 import { ferryLayout } from "./domain/ferry.js";
 import { wakeCapacity } from "./look.js";
-import { domeGLSL } from "./look.js";
+
+// Pixels of one half of the mirrored sky, and how far its horizon is from the
+// middle, as a share of the half. The rest is for the filter.
+export const skyMirrorSize = 256;
+export const skyMirrorEdge = .49;
 
 // Open water shared by the street tiles and the regional backdrop. Both
 // evaluate the same world-space fields, so their edge never shows at sea.
 export const seaGLSL = `
-uniform sampler2D waveField;
+uniform sampler2D waveField,skyMirror;
 uniform float waveTime;
 uniform vec4 seaWind;
 // Metres along the wind and across it.
@@ -101,8 +105,11 @@ vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
  broken=mix(broken,.55,smoothstep(700.,2200.,range));
  return vec3(.34,.180,.062)*glow*(.12+.60*glow)*broken*mix(.08,1.,smoothstep(90.,420.,range))*(1.-.45*smoothstep(700.,2200.,range));
 }
+// The sky with its clouds in this direction, painted by sea-sky.js: day on the
+// left, night on the right.
 vec3 seaSky(vec3 ray){
- return mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(0.,.77,ray.y));
+ vec2 at=.5+ray.xz*(${skyMirrorEdge.toFixed(3)}/(1.+ray.y));
+ return textureLod(skyMirror,vec2(.5*at.x+(daylight?0.:.5),at.y),0.).rgb;
 }
 // Cox and Munk's Gaussian slopes give a round patch under a high sun and a
 // long path under a low one from the same expression.
@@ -144,7 +151,6 @@ uniform float shoreStrength;
 uniform sampler2D shoreImage;
 uniform mat4 shoreProject;
 ${seaGLSL}
-${domeGLSL}
 #ifdef SNOW
 float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-vec2(x,z))/r);}
 #endif
@@ -193,7 +199,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
      s.ray.y=abs(s.ray.y);
    }
  }
- vec3 sky=photographedSky(s.ray,2.8);
+ vec3 sky=seaSky(s.ray);
  vec3 sea=seaSurface(s,eye,depth,bed,sky,sun);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
