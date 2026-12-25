@@ -559,6 +559,12 @@ function home() {
   session.releaseFollow();
 }
 home();
+// The graphics card was lost and the page had to start over: back to the same place.
+if (gpu) gpu.pose = () => ({ x, z, elevation: el, yaw, distance: dist });
+if (gpu?.view) {
+  stand(gpu.view);
+  document.body.classList.add("linked");
+}
 const say = text => { $("#loading").textContent = text; };
 const opening = createOpening(document.body.classList, {
   draw: part => globalThis.hslTitle?.(part),
@@ -1667,7 +1673,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   (gpu ? (all) => import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole(all)) : firstMinute)({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    ahead: openingKinds, arrived: cityStands, furnished: loadFurniture, measure: measurePace || undefined,
+    ahead: openingKinds, arrived: () => !gpu || x === homeView.x ? cityStands() : !streetPending(x, z), furnished: loadFurniture, measure: measurePace || undefined,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,

@@ -1,50 +1,81 @@
-// The graphics card goes away while the city is on the screen, for real: the
-// graphics process of the browser is ended. The city has to come back in
-// the same page, at the same place, with nothing missing.
+// The graphics card goes away while the city is on the screen, in two ways:
+//   the device alone, as when a phone takes it from a page in the background.
+//     The city has to come back in the same page, with the same picture.
+//   the whole graphics process of the browser. Then the 2D canvases with signs
+//     and paint are blank too, and the page has to load again at the same place.
 //   node tools/lost-card-check.js [built page, dist-pages] [folder for pictures]
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { preview } from "vite";
 import { chromium } from "./browser.js";
 
 const [dir = "dist-pages", shots] = process.argv.slice(2);
+if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ configFile: false, base: "/hsl-3d/", build: { outDir: resolve(dir) }, preview: { host: "127.0.0.1", port: 0 } });
 const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP *.digitraffic.fi ~NOTFOUND"] });
-try {
+
+// Runs in the page. Pixels that clearly differ, in percent.
+async function differ([a, b]) {
+  const read = async (data) => {
+    const picture = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
+    const pen = new OffscreenCanvas(picture.width, picture.height).getContext("2d", { willReadFrequently: true });
+    pen.drawImage(picture, 0, 0);
+    return pen.getImageData(0, 0, picture.width, picture.height).data;
+  };
+  const [one, two] = [await read(a), await read(b)];
+  let count = 0;
+  for (let i = 0; i < one.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(one[i + k] - two[i + k]))) > 40) count++;
+  return 400 * count / one.length;
+}
+
+async function lose(name, end) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } }), page = await context.newPage(), said = [];
   page.on("console", (m) => { if (/error|warn/.test(m.type())) said.push(m.text().slice(0, 200)); });
   page.on("pageerror", (e) => said.push(e.message));
   let loads = 0;
   page.on("load", () => loads++);
-  await page.goto(server.resolvedUrls.local[0] + "?webgpu&station=day&view=shelter");
-  const whole = () => page.waitForFunction(() => {
-    const gl = globalThis.HSL_GL;
-    return gl && !gl.isContextLost() && gl.counts.draws > 50 && !gl.waiting && !gl.missing;
-  }, null, { timeout: 60000 });
-  await whole();
-  await page.waitForTimeout(4000);
-  const before = await page.screenshot();
-  await page.evaluate(() => { globalThis.first = HSL_GL.device; globalThis.heard = []; HSL_GL.canvas.addEventListener("webglcontextlost", () => heard.push("lost")); HSL_GL.canvas.addEventListener("webglcontextrestored", () => heard.push("restored")); });
-  const faults = await page.evaluate(() => HSL_GL.faults.length);
-  await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
-  await page.waitForFunction(() => globalThis.heard?.includes("restored") && HSL_GL.device !== first, null, { timeout: 30000 })
-    .catch(async (error) => { console.log(await page.evaluate(() => ({ heard: globalThis.heard, lost: HSL_GL.isContextLost(), same: HSL_GL.device === globalThis.first, hidden: document.hidden })), said); throw error; });
-  await whole();
-  await page.waitForTimeout(4000);
-  const after = await page.screenshot(), state = await page.evaluate(() => ({ heard, faults: HSL_GL.faults.slice(0, 8), counts: HSL_GL.counts }));
-  if (shots) {
-    mkdirSync(shots, { recursive: true });
-    const { writeFileSync } = await import("node:fs");
-    writeFileSync(shots + "/card-before.png", before);
-    writeFileSync(shots + "/card-after.png", after);
-  }
-  console.log(JSON.stringify(state), "faults before", faults, "\n" + [...new Set(said)].slice(0, 12).join("\n"));
-  assert.equal(loads, 1, "The page was loaded again");
-  assert.deepEqual(state.heard, ["lost", "restored"]);
-  assert(after.length > before.length * 0.5, "The picture came back poorer than it was");
+  // destroy() is the only way to lose one device, but it says that we wanted it.
+  await page.addInitScript(() => {
+    const { get } = Object.getOwnPropertyDescriptor(GPUDevice.prototype, "lost");
+    Object.defineProperty(GPUDevice.prototype, "lost", { get() { return get.call(this).then(({ message }) => ({ reason: "unknown", message })); } });
+  });
+  await page.goto(server.resolvedUrls.local[0] + "?webgpu&harbor=day&view=waterline");
+  const whole = async () => {
+    await page.waitForFunction(() => {
+      const gl = globalThis.HSL_GL;
+      return gl && !gl.isContextLost() && gl.counts.draws > 50 && !gl.waiting && !gl.missing && globalThis.hslStart?.pose;
+    }, null, { timeout: 45000 });
+    await page.waitForTimeout(5000);
+    return page.screenshot();
+  };
+  const before = await whole(), pose = await page.evaluate(() => {
+    globalThis.heard = [];
+    for (const type of ["webglcontextlost", "webglcontextrestored"]) HSL_GL.canvas.addEventListener(type, () => heard.push(type.slice(12)));
+    globalThis.first = HSL_GL.device;
+    return hslStart.pose();
+  });
+  await end(page);
+  await page.waitForFunction(() => globalThis.hslStart?.pose && HSL_GL.device !== globalThis.first && !HSL_GL.isContextLost(), null, { timeout: 40000 });
+  const after = await whole();
+  const state = await page.evaluate(() => ({ heard: globalThis.heard, pose: hslStart.pose(), faults: HSL_GL.faults.slice(0, 6) }));
+  const changed = await page.evaluate(differ, [before, after].map((picture) => picture.toString("base64")));
+  if (shots) for (const [when, picture] of Object.entries({ before, after })) writeFileSync(`${shots}/${name}-${when}.png`, picture);
+  console.log(name, JSON.stringify({ ...state, loads, changed: +changed.toFixed(2) }), "\n  " + [...new Set(said)].slice(0, 8).join("\n  "));
+  for (const key in pose) assert(Math.abs(pose[key] - state.pose[key]) < 0.02 * Math.max(1, Math.abs(pose[key])), `${name}: another ${key}, ${pose[key]} and then ${state.pose[key]}`);
+  assert.deepEqual(state.faults, []);
+  // Boats, waves and trams have moved on.
+  assert(changed < 6, `${name}: ${changed.toFixed(1)} % of the picture is another`);
+  await context.close();
+  return { ...state, loads };
+}
+try {
+  const device = await lose("device", (page) => page.evaluate(() => HSL_GL.device.destroy()));
+  assert.deepEqual([device.loads, device.heard], [1, ["lost", "restored"]], "The page did not come back by itself");
+  const all = await lose("process", async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess"));
+  assert.equal(all.loads, 2, "The page did not load again");
 } finally {
   await browser.close();
   await server.close();
 }
-console.log("The city came back after the card was lost");
+console.log("The city came back both times");
