@@ -1,9 +1,8 @@
 # The city by day on WebGPU, the same picture as on WebGL
-
-- status: doing
-- priority: 1
-- area: rendering
-- branch: r8/gpu-day
+status: active
+priority: high
+area: rendering
+branch: r8/gpu-day
 
 The day views of `tools/switch-views.js` drawn twice from one build, `?webgpu` against WebGL: houses, roofs, panes, streets, marks, squares, parks, harbour and sea, from the street, the roof and the air. The largest fault first, its cause and not the symptom.
 
