@@ -175,7 +175,7 @@ scene.background = new T.Color("#314b70");
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 keepPrograms(renderer);
 (gpu?.drawWhatIsThere ?? drawWhenReady)(renderer, {
-  layoutOf,
+  layoutOf, wake: () => wake(),
   hurry: covered,
   // Phones take a new program for each picture, and none under a finger.
   gentle: touchScreen ? navigating : undefined,
