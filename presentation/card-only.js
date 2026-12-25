@@ -31,7 +31,11 @@ export function cardOnly(geometry, hold = false) {
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
   // And presentation/behind-houses.js, for small ones.
   if (!geometry.boundingBox && geometry.attributes.position?.count < 4000 && !geometry.isInstancedBufferGeometry) geometry.computeBoundingBox();
-  const all = parts(geometry);
+  return partsOnly(parts(geometry), hold);
+}
+// The same for some attributes of a shape whose others are shared or still change.
+// The caller knows its bounds.
+export function partsOnly(all, hold = false) {
   for (const part of all) {
     if (hold) holds.set(part, (holds.get(part) ?? 0) + 1);
     part.onUpload(uploaded);

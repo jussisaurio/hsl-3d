@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from "three";
+import { cardOnly } from "./presentation/card-only.js";
 
 // Keep triangle order (including the provoking vertex for flat varyings).
 // Weld only bit-identical records, including UV islands, normals and finish.
@@ -72,6 +73,7 @@ export function unpackVehicle({ index, attributes, bounds }) {
   geometry.setIndex(new BufferAttribute(index, 1));
   for (const [name, { array, itemSize }] of Object.entries(attributes))
     geometry.setAttribute(name, new BufferAttribute(array, itemSize));
+  cardOnly(geometry);
   return geometry;
 }
 
