@@ -29,6 +29,10 @@ export const below = {
   portal: Infinity,
   // What the ride sounds like, see metro.js. Undefined when nobody is aboard.
   ride: undefined,
+  // What a place on foot sounds like, see metro-way.js, and whether the street is
+  // overhead there, so that neither rain nor snow falls.
+  place: undefined,
+  sheltered: false,
   add: (...objects) => { for (const object of objects) always.add(object); fill(); },
   remove: (...objects) => { for (const object of objects) always.delete(object); fill(); },
   // The rest is told anew for every picture.

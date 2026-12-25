@@ -1440,7 +1440,7 @@ function frame(now, elapsed, targetRate, rate) {
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && rider, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
-    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot, metro: below.ride,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot, metro: below.ride ?? below.place,
   });
   // @frame lights
   if (city) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
@@ -1512,7 +1512,7 @@ function frame(now, elapsed, targetRate, rate) {
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
       collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
     });
-    activeWeather?.update(now, {
+    if (!below.sheltered) activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
       cabin: mount?.sheltered ? rider : null, outdoors: !!mapFocus.film,
     });

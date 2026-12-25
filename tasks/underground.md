@@ -4,7 +4,7 @@ priority: high
 area: station
 branch: r8/underground
 
-The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, is built, see "Stage 1 as built" at the end. Stages 2 and 3 are not.
+The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, and stage 2, the way down to the platform of Rautatientori, are built, see "as built" at the end. Stage 3, the platform halls and the ride, belongs to `metro-ride.md`.
 
 **Answer.** Yes for the central station, and its great hall first. Floor plans of the halls, doors, corridors, stairs and escalators are open data, the arch of the main window is already measured in our model, and there are free photographs and Saarinen's own drawings. For the metro stations there is a plan of the routes, platform lengths and single figures for depth, but no open source with the shape of a hall: no section, no ceiling height, no point cloud. They can be built true in plan and length and must be declared as illustrative above the floor. Rautatientori is being rebuilt from December 2026 to spring 2029, so whatever we draw there shows a past state.
 
@@ -210,4 +210,21 @@ On a86a1f93, with r8/christmas 629fee04 merged:
 - The back of the shut middle door is a plain wooden slab from the lobby.
 - By day the big window has no reflection from outside, one looks straight through.
 - From close by, the roof of the porch hides the last row of the board.
-- Next: stage 2, stage 3, and the platforms at Kalasatama, Kulosaari and Herttoniemi.
+
+## Stage 2 as built
+
+From the square by the escalators K or L into the passage under the square, down a stair to the deck over the compass level, by the short escalators to its floor, by the four long ones (51 seconds) through the vaulted shaft and out through the glass doors to the platform at y = -22. And back up. One walks or stands still and is carried. `?station=metro` opens before the mouth of K. `ARCHITECTURE.md`, "Rooms and floors over each other" and "The way down to the metro", says how it works, what is mapped and what is our drawing.
+
+**From data:** where every passage, stair and escalator runs and how long it is, that three of the four long escalators run up and one down, the outline of the compass level, the edges of the platform (OpenStreetMap), 22 m under the sea (published).
+
+**Our drawing**, looked at in free photographs of the compass level (2019, CC BY 4.0) and the platform (July 2025, CC0), from which no picture is used: all other heights, widths, tiles, columns, balustrades, vault, lamps, the drawing of the rose, the people.
+
+**Left out on purpose:** shops, adverts, ticket machines, readers, the screens, the ceramic pictures and every other passage, which ends at a plain wall. The stair from the great hall down to the passage stays shut.
+
+**What failed or was wrong on the way**
+
+- The coarse land that lies under the street tiles as a backdrop was 0.4 to 1.8 m high here and covered the floor of the passage with a navy sheet. It is 12 m lower round the station now (`overCellar` in `terrain-grid.js`).
+- The skirts of the station's walls reach down to 1.5 m and hung into the lobby behind K. Both lobbies end before them.
+- Vault, columns and one wall were wound the wrong way. The bake took their rays for rays inside a wall, and the vault came out black. A small check of every triangle against its normal found them.
+- The flat roof of the house on the platform cut through the shaft where that rises past it. The test that looks up from every place one can stand on found it.
+- The end of the handrails stood in the way of the landing. The same test found it.

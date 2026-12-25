@@ -1,7 +1,7 @@
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
-import { flights, passage, wayDown } from "./domain/metro-way.js";
+import { deck, escalators, flights, passage, wayDown } from "./domain/metro-way.js";
 import { addRoom } from "./domain/indoors.js";
 import { site } from "./domain/great-hall.js";
 import { minerals } from "./landmarks.js";
@@ -124,7 +124,10 @@ export async function metroWay(renderer, camera, scene) {
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   const folk = createMetroFolk((f) => belts[flights.indexOf(f)].w), nobody = [];
+  // For the sound. The street is muted below it and the halls ring more than the passages.
+  const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators };
   let leave, inside = false;
+  function leaveIt() { below.walk(false); below.sheltered = false; below.place = undefined; }
   return {
     group,
     open() {
@@ -137,12 +140,18 @@ export async function metroWay(renderer, camera, scene) {
       // From the street nobody down here can be seen.
       inside = eye.y < 3.6 && wayDown.floor(eye.x, eye.z, eye.y) > -Infinity;
       // Past the first corner nothing of the city shows any more.
-      below.walk(inside && eyeAt.z > passage.north + 0.4);
+      const deep = inside && eyeAt.z > passage.north + 0.4;
+      below.walk(deep);
+      below.sheltered = inside;
+      place.tunnel = deep ? 1 : 0.6;
+      place.hall = eyeAt.x < deck.east + 0.1 && eyeAt.z > deck.north ? 1 : 0.6;
+      below.place = inside ? place : undefined;
       flights.forEach((f, i) => { belts[i].w = seconds / f.seconds % 1; });
     },
+    away: leaveIt,
     release() {
       leave?.();
-      below.walk(false);
+      leaveIt();
       below.remove(group);
       baked.dispose(); picture.dispose();
       for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }

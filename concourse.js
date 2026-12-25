@@ -9,6 +9,7 @@ import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { waveTime } from "./sky-uniforms.js";
+import { uploadSlot } from "./uploads.js";
 import { below } from "./presentation/underground.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
@@ -366,32 +367,22 @@ export function concourse(entry, tracks, sections, extras) {
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
   // window stay shut until then.
-  const bringHall = (...view) => import("./great-hall.js").then(({ greatHall }) => warmup.follow(async () => {
+  const bring = (load, take, again) => load().then((make) => warmup.follow(async () => {
     if (entry.retired) return;
-    const made = await greatHall(...view);
+    const made = await make();
     await warmup.rehearsed(made.group.children);
     if (entry.retired) return made.release();
-    hall = made;
-    entry.group.add(hall.group);
-    hall.open();
+    take(made);
+    await unveil(entry.group, made.group);
+    if (!entry.retired) made.open();
   })).catch((error) => {
-    console.warn("Station hall unavailable", error);
-    setTimeout(() => { bringing = false; }, 20000);
+    console.warn("Station interior unavailable", error);
+    setTimeout(again, 20000);
   });
+  const bringHall = (...view) => bring(() => import("./great-hall.js").then(({ greatHall }) => () => greatHall(...view)), (made) => { hall = made; }, () => { bringing = false; });
   // The way down to the metro, for whoever comes near its entrances.
   let way, digging = false;
-  const bringWay = (...view) => import("./metro-way.js").then(({ metroWay }) => warmup.follow(async () => {
-    if (entry.retired) return;
-    const made = await metroWay(...view);
-    await warmup.rehearsed(made.group.children);
-    if (entry.retired) return made.release();
-    way = made;
-    entry.group.add(way.group);
-    way.open();
-  })).catch((error) => {
-    console.warn("Way to the metro unavailable", error);
-    setTimeout(() => { digging = false; }, 20000);
-  });
+  const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
@@ -403,7 +394,7 @@ export function concourse(entry, tracks, sections, extras) {
     if (way) {
       const near = way.group.visible = distance(eye, hallPlace) < 240;
       for (const mesh of entry.sham) mesh.visible = !near;
-      if (near) way.update(eye, waveTime.value); else below.walk(false);
+      if (near) way.update(eye, waveTime.value); else if (below.place) way.away();
     }
   };
   entry.releaseConcourse = () => {
@@ -464,4 +455,20 @@ export function concourse(entry, tracks, sections, extras) {
     if (!entry.retired) setTimeout(again, 20000, again);
   });
   add(add);
+}
+// A driver prepares each program again when it first draws with it. One part at a
+// time, wherever the eye looks, so that several do not fall into one frame.
+async function unveil(scene, group) {
+  const parts = group.children.filter((mesh) => mesh.visible).map((mesh) => [mesh, mesh.frustumCulled]);
+  for (const [mesh] of parts) mesh.visible = false;
+  scene.add(group);
+  for (const [mesh, culled] of parts) {
+    performance.mark("unveil", { detail: mesh.geometry.index?.count });
+    mesh.visible = true;
+    mesh.frustumCulled = false;
+    await uploadSlot();
+    await new Promise(requestAnimationFrame);
+    mesh.frustumCulled = culled;
+  }
+  performance.mark("unveil", { detail: "open" });
 }
