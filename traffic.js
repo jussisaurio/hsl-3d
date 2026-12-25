@@ -8,17 +8,25 @@ import * as T from "three";
 import { trafficRange } from "./application/street-frame.js";
 import { roadLevel, taxiLevel } from "./crowd-hours.js";
 
-async function sampleRoutes(request) {
-  await Promise.resolve();
+// The tours of these areas and the cars on them, sampled away from the camera.
+async function loadAreas(keys) {
+  const { areaPath, unpackTour } = await import("./domain/traffic-area.js");
+  const request = Promise.all(keys.map(async (key) => {
+    const answer = await fetch(areaPath(key));
+    if (!answer.ok) throw Error("No traffic for " + key);
+    return (await answer.json()).map(unpackTour);
+  }));
+  let cars;
   try {
-    return await workerJob(
+    cars = await workerJob(
       () => new Worker(new URL("./traffic.worker.js", import.meta.url), { type: "module" }),
       request,
     );
   } catch {
     const { makeCars } = await import("./simulation/traffic-routes.js");
-    return makeCars(await request, false);
+    cars = (await request).map((rows) => makeCars(rows, false));
   }
+  return (await request).map((rows, i) => ({ rows, cars: cars[i] }));
 }
 
 // Meshes normally come from the exterior worker. Build them here if it has
@@ -30,14 +38,24 @@ async function buildModels() {
 }
 
 export function roadTraffic(scene, skyline, renderer, camera, quality) {
-  let drive, fleet, sample, parked, cycles, deliver, actors;
+  let drive, fleet, sample, parked, cycles, deliver, actors, visit, rows, cars, place;
   const road = [], hour = { level: 1, taxis: 1 };
   const compact = compactDevice();
   const delivered = new Promise((resolve) => { deliver = resolve; });
   // Start the tiny sampler before survey downloads fill the request queue.
-  const routes = fetch("/traffic.json").then((r) => r.json());
-  const sampled = sampleRoutes(routes);
-  const prepared = Promise.all([import("./car-fleet.js"), import("./application/street-traffic.js"), routes]).then((parts) => warmup.follow(() => prepare(parts)));
+  const index = fetch("/traffic.json").then((r) => r.json());
+  const sampled = new Promise((resolve, reject) => {
+    Promise.all([index, import("./application/traffic-areas.js")]).then(([boxes, { population, trafficAreas }]) => {
+      visit = trafficAreas(boxes, loadAreas, (areas) => {
+        rows = areas.map((area) => area.rows);
+        cars = population(areas.map((area) => area.cars));
+        sample?.populate(cars);
+        resolve();
+      });
+      if (place) visit(place.x, place.z);
+    }).catch(reject);
+  });
+  const prepared = Promise.all([import("./car-fleet.js"), import("./application/street-traffic.js"), index]).then((parts) => warmup.follow(() => prepare(parts)));
   async function prepare([{ carFleet }, { streetTraffic }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
     const models = (await Promise.race([delivered, late])) ?? (await buildModels());
@@ -53,17 +71,17 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
   }
   // All of it joins the scene inside one `follow`, so that the first minute
   // links and draws every kind once while the camera still waits.
-  Promise.all([prepared, sampled, routes])
-    .then(([{ group, fleet: ready, streetTraffic }, cars, routes]) => warmup.follow(async () => {
+  Promise.all([prepared, sampled])
+    .then(([{ group, fleet: ready, streetTraffic }]) => warmup.follow(async () => {
       await uploadSlot(32);
       const loadPrediction = async (advance) => {
         if (navigator.connection?.saveData) return;
         const { ahead } = await import("./traffic-ahead.js");
-        return ahead(routes, cars, { advance });
+        return ahead(rows, cars, { advance });
       };
       sample = streetTraffic(cars, loadPrediction);
       fleet = ready;
-      drive = fleet.moving(cars.length);
+      drive = fleet.moving();
       scene.add(group);
       performance.mark("hsl-traffic", { detail: cars.length });
       const { kerbside } = await import("./parked-cars.js");
@@ -82,6 +100,8 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       deliver(Object.values(meshes));
     },
     sample(street, platform, people, period) {
+      place = street;
+      visit?.(street.x, street.z);
       if (!sample) return;
       // Cyclists look at the cars of the last frame, then the cars at them.
       const riders = cycles?.step(street, platform, actors, people);

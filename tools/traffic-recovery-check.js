@@ -53,7 +53,7 @@ try {
             }
           };
           worker.addEventListener("message", (e) => job.replies.push(e.data));
-          return ahead(routes, cars, { worker, advance });
+          return ahead([routes], cars, { worker, advance });
         });
         const next = async (job) => {
           if (job.replies.length) return job.replies.shift();
