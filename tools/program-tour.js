@@ -32,7 +32,9 @@ const phone = { phone: true, size: "390x844", minute: true, sky: "day" };
 const stops = {
   "phone-minute": phone, "desktop-minute": { sky: "day", minute: true }, "phone-minute-dusk": { ...phone, sky: "dusk" }, "desktop-minute-dusk": { sky: "dusk", minute: true },
   "phone-minute-snow": { ...phone, weather: "snow" },
-  "phone-minute-rain": { ...phone, weather: "rain" }, "phone-minute-plain": { ...phone, pace: .5 }, ...switchViews,
+  "phone-minute-rain": { ...phone, weather: "rain" }, "phone-minute-plain": { ...phone, pace: .5 },
+  // What the page prepares while somebody looks on: rides, rain, the other light, snow.
+  "phone-beside": { ...phone, minute: false, beside: true }, "desktop-beside": { sky: "day", beside: true }, ...switchViews,
 };
 const minute = [
   { x: 100, z: 380, distance: 900, elevation: .5, yaw: .3 }, { x: 600, z: 600, distance: 900, elevation: .5, yaw: .3 }, { x: 300, z: 500, distance: 260, elevation: .42, yaw: .43 },
@@ -114,7 +116,7 @@ async function tour() {
     server.close();
   }
 
-  async function visit(name, { view, sky, weather, query, ride, second, walk: way, yaw: turned, size = "1440x900", phone, minute: moves, pace }) {
+  async function visit(name, { view, sky, weather, query, ride, second, walk: way, yaw: turned, size = "1440x900", phone, minute: moves, pace, beside }) {
     const start = Date.now(), [x, z, distance, elevation, yaw] = view?.split(",").map(Number) ?? [], [mode, line, seat] = ride?.split(":") ?? [];
     // Says where it is, since a visit that never ends says nothing else.
     let step = "opening";
@@ -172,9 +174,21 @@ async function tour() {
         await note(light);
       };
       await note(sky);
+      if (beside) {
+        at("waiting for what is prepared");
+        const steps = await page.page.evaluate(async () => {
+          const done = () => performance.getEntriesByType("mark").filter(({ name }) => name.startsWith("hsl-beside: "));
+          const start = performance.now();
+          while (performance.now() - Math.max(start, done().at(-1)?.startTime ?? 0) < 25000 && performance.now() - start < 80000) await new Promise((next) => setTimeout(next, 500));
+          return done().map(({ name }) => name.slice(12));
+        });
+        console.log(`  ${name}: prepared ${steps.join(", ") || "nothing"}`);
+        if (!steps.length) faults.push(`${name}: the page has prepared nothing`);
+        await note(sky);
+      }
       await go(sky);
       // One that brings its own light keeps it.
-      for (const light of !sky ? [] : moves ? sky === "dusk" ? [] : ["night"] : ["day", "night", "dusk"].filter((other) => other !== sky)) {
+      for (const light of !sky || beside ? [] : moves ? sky === "dusk" ? [] : ["night"] : ["day", "night", "dusk"].filter((other) => other !== sky)) {
         at("changing to " + light);
         await page.page.evaluate(async (at) => { LAB.sky.set(at); await LAB.run(5); await LAB.compile(); await LAB.run(30); LAB.running = true; }, Date.parse(skies[light] + (skies[light].includes("-06-") ? "+03:00" : "+02:00")));
         await page.page.waitForTimeout(1500);
