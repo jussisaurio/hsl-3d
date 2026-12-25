@@ -44,28 +44,23 @@ export const paint = new T.ShaderMaterial({
 attribute float corner;
 attribute vec4 ${carDesigns.slice(1).map((_, i) => "design" + (i + 1))};
 ${instance}${outlines(carDesigns)}
-${doors}
 varying vec3 world,norm,local,inward;
 flat varying vec3 pigment;
-flat varying float finish,plate,digits;
-flat varying vec4 body,cabin,head,tail,door,state,pose;
+flat varying float finish,spin;
+flat varying vec4 state;
 void main(){
  float code=style.x;
  int k=int(mod(code,8.));
  vec4 g=vec4(position,corner);
  ${carDesigns.slice(1).map((_, i) => `if(k==${i + 1})g=design${i + 1};`).join("else ")}
  float taxi=mod(floor(code/8.),2.);
- plate=mod(floor(code/16.),16.);
- // Metallic flake or a solid coat, and a parked car under its own snow.
- float flake=mod(floor(code/256.),2.),parked=mod(floor(code/512.),2.);
- digits=floor(code/1024.);
  finish=floor(g.w/1048576.);
  float packed=g.w-finish*1048576.;
  vec2 o=vec2(floor(packed/1024.),mod(packed,1024.))/511.5-1.;
  vec3 n=vec3(o.x,1.-abs(o.x)-abs(o.y),o.y);
  if(n.y<0.)n.xz=(1.-abs(n.zx))*vec2(n.x<0.?-1.:1.,n.z<0.?-1.:1.);
  n=normalize(n);
- body=BODY[k];cabin=CABIN[k];head=HEAD[k];tail=TAIL[k];door=DOOR[k];
+ vec4 body=BODY[k],cabin=CABIN[k];
  vec3 p=g.xyz;
  if(finish==${f.sign}.&&taxi<.5)p.y=.6;
  local=p;
@@ -91,7 +86,7 @@ void main(){
  norm=turn*n;
  inward=(world-cameraPosition)*turn;
  pigment=instanceColor;
- pose=vec4(motion.x,flake,parked,taxi);
+ spin=motion.x;
  state=style;
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`,
@@ -104,8 +99,22 @@ uniform vec3 probeEye;
 uniform float probeWeight;
 varying vec3 world,norm,local,inward;
 flat varying vec3 pigment;
-flat varying float finish,plate,digits;
-flat varying vec4 body,cabin,head,tail,door,state,pose;
+flat varying float finish,spin;
+flat varying vec4 state;
+// The first number of the state names the design, the plate and the coat. So a corner
+// need not hand on five rows of a table that every pixel can look up.
+${outlines(carDesigns)}
+${doors}
+float plate,digits;
+vec4 body,cabin,head,tail,door,pose;
+void known(){
+ float code=state.x;
+ int k=int(mod(code,8.));
+ body=BODY[k];cabin=CABIN[k];head=HEAD[k];tail=TAIL[k];door=DOOR[k];
+ plate=mod(floor(code/16.),16.);digits=floor(code/1024.);
+ // Metallic flake or a solid coat, and a parked car under its own snow.
+ pose=vec4(spin,mod(floor(code/256.),2.),mod(floor(code/512.),2.),mod(floor(code/8.),2.));
+}
 ${sunlightGLSL}
 ${lampGLSL}
 ${passingLightGLSL}
@@ -189,6 +198,7 @@ vec3 interior(vec3 at,vec3 ray,vec3 outside,float hit){
 }
 void main(){
  if(state.y<.999&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))>state.y)discard;
+ known();
  vec3 eye=cameraPosition-world,n=normalize(norm),view=normalize(eye);
  float range=length(eye),px=range*.0009+.0008;
  float detail=1.-smoothstep(34.,95.,range);

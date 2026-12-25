@@ -114,4 +114,18 @@ When the graphics process dies, `device.lost` gives "destroyed" as the reason, a
 
 Memory at phone size after 47 s, one run each, finished builds: graphics process 1070 MB with 423 pipelines and two workers that stay, 648 MB with 177 and one worker that ends. The page held 969 and 816 MB, but it varied by 500 MB between runs after 20 s.
 
+Holes after the title. In WebKit 621 at phone size, every shader cold, release 92bc7ec4, busy machine (load 17 to 73), at least 45 s after the title with a zoom in. Counted are draws left out for pipelines of the shipped list:
+
+| Title waits for | One worker | Two workers |
+|---|---|---|
+| two pictures without a gap (one run each) | 783 left out, title 12.1 s | 255, 6.1 s |
+| also `context.opening`, but gives up after 8 s without progress (two runs each) | 2 and 25, 18.1 and 14.8 s | 31 and 0, 19.5 and 23.9 s |
+| `context.opening`, progress counts what is built (one and two runs) | 0, 16.3 s | 0 and 0, 18.5 and 18.2 s |
+
+The first row counts a few draws from before the title too. They were all in the list and asked for before the title, only late. The progress in the first two rows did not move while the list was built, so the title gave up. What is not in the list was left out once for each pipeline although it took up to a second to build. So no later picture wanted it: it is the warm-up for dusk and snow, off screen. The last two rows are test copies of 92bc7ec4, not the commit that is released.
+
+Memory of the graphics process in the last row: two workers 768 and 787 MB at most, 763 and 784 at 68 s; one 782 and 740. So it does not fall after the title, and one worker saves nothing that can be seen. One worker probably stays through the first minute, since the warm-up asks for a pipeline every two seconds (not measured).
+
+The longest submits while zooming in to Kluuvi, Chrome on the Mac, two runs on a noisy machine: 13.8 and 10.2 ms, ordinary whole pictures. The 170 ms of the owner's iPhone did not show here.
+
 Not known: why the iPhone lost its card after 32 s. Memory and the limit of 3 s both fit.

@@ -16,13 +16,11 @@ export function tileVertex({
 ${declarations}
 varying vec3 pos;
 varying vec2 st;
-varying vec3 eyeVector;
 void main(){
  pos=position;
  st=${uv};
  ${attributes}
  vec4 v=modelViewMatrix*vec4(position,1.);
- eyeVector=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
  gl_Position=projectionMatrix*v;
  ${depth}
 }`;
