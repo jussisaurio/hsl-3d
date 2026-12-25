@@ -1,6 +1,6 @@
 # The city by day on WebGPU, the same picture as on WebGL
 status: review
-priority: 1
+priority: high
 area: rendering
 branch: r8/gpu-day
 
