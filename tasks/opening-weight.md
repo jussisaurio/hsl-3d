@@ -1,5 +1,5 @@
 # A lighter first script
-status: done
+status: review
 priority: medium
 area: loading
 branch: r7/opening
@@ -23,10 +23,42 @@ Pictures against b53f9e7d by day: the opening view is identical to the pixel. St
 
 What failed or is weak:
 - Roofs and the lattice now come to tiles that already stand, one per upload slot. Somebody who dives to a roof within the first two seconds after the title may see them arrive. Not measured.
-- `kauppatori` (18.0 KB) and `landmark-meshes` (15.0 KB), the two largest parts named above, were left in. The goal was reached without them, and moving them was not tried.
 - The tile worker (122 KB) is not in this sum, and was not before.
 - A fault that went live with the first part, found and repaired by lead (1594f389): a tile that was built but not yet listed when the roof code arrived never got chimneys, antennas and ladders, in 4 of 5 loads. My pictures came from one load for each view and did not show it. `tools/late-check.js` now delays each late part by 0, 300, 700, 1200 and 2000 ms and compares triangles, objects and people. On 417d2ac6 it fails (842,265 or 876,543 triangles from the same place), with the repair it passes. The same search found two more: a tile worker that broke before its first tile kept its place for 30 s, and a second try of the station details would have added the track ends twice. Both are repaired, neither was seen in a browser.
 - At night the first photograph of a block now waits for a table of 5 KB. Not timed.
+
+## Landmarks and people after the first picture
+
+464,862 bytes at 72ddd68f → 437,440. The limit is 439,500 now.
+
+- `kauppatori` was the wrong name to go by. That chunk holds light, sun, terrain and the city cache, and about 1.3 KB of it is the market. The stalls themselves were already loaded late and are untouched, so the orange dots stay as they were.
+- The cathedral and the station clock are ordinary monuments now, built by the monument worker. Until their model comes they stand as a baked outline like the others (`bake-outlines.js`). `landmark-meshes.js` is gone.
+- People are built by a worker of their own, asked for when the first picture stands.
+
+The outline file grew from 57.8 to 82.2 KB and loads before the first picture. The finer cathedral, Music Centre, Oodi and parliament take most of that. The test's limit went from 15,000 to 18,000 triangles for it (17,238 now).
+
+The flight, outline against finished model, from its end point at 1,370 m, 2880 x 1800, day. Pixels that differ by more than 60 of 255:
+
+| | First outlines | Now |
+| --- | --- | --- |
+| Music Centre | 3,746 | 224 |
+| Parliament | 1,376 | 1,011 |
+| Oodi | 236 | 149 |
+
+The change is small but not invisible: the parliament gets its windows, and Oodi a different lit edge at night. In the throttled visit the models came at 10.8 to 13.0 s, after the title (7.7 to 7.9 s). The flight was photographed at its start, middle and end, not filmed.
+
+`tools/late-check.js` for the late people (forecourt), monuments (forecourt and rooftop) and roofs (rooftop): the same city for all five delays.
+
+A first visit does not get measurably faster by this step, and aerial's far trees and lines cost nothing measurable. Same method as below, three loads of each in turns:
+
+| | Title lifts, s | Station stands, s | KB before the title |
+| --- | --- | --- | --- |
+| Before aerial, a13932c0 | 8.1, 8.0, 8.1 | 6.7, 6.7, 6.7 | 6,271 to 6,285 |
+| With aerial, 6c276aea | 8.0, 7.9, 7.7 | 6.7, 6.5, 6.3 | 6,222 to 6,289 |
+| r5/join, 72ddd68f | 7.8, 7.9, 8.0 | 6.4, 6.6, 6.6 | 6,242 |
+| This step | 7.9, 7.7, 7.9 | 6.6, 6.3, 6.6 | 6,159 |
+
+These loads had the finer cathedral but not yet the round drum and the finer Music Centre, Oodi and parliament (7 KB more).
 
 ## Where the time of a first visit goes
 
