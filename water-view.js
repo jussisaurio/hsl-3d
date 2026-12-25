@@ -10,7 +10,11 @@ export const wetSide = 128;
 const cell = tileSize / wetSide, columns = 20, rows = 12;
 const tiles = new Map();
 const id = (a, b) => a * 4096 + b;
+let flooded = 0;
+// Grows with every tile, for whoever has asked too early.
+export const floods = () => flooded;
 export function floodTile(a, b, wet, heights) {
+  flooded++;
   tiles.set(id(a, b), { wet, heights });
 }
 export function drainTile(a, b, wet) {
@@ -29,6 +33,7 @@ export function wetAt(x, z) {
   const k = Math.floor(v / cell) * wetSide + Math.floor(u / cell);
   return !!(tile.wet[k >> 3] & (1 << (k & 7)));
 }
+export const roofOver = (x, z) => locate(x, z)?.heights?.[roofCell(u, v)] ?? 0;
 const tallest = 45;
 function hidden(eye, dx, dy, dz, reach) {
   // Walk back from the water and stop above the roofs.

@@ -351,7 +351,7 @@ function groundMaterial(key, market, tex, sun) {
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
  c=turf(c,p,dx,dy,park*(1.-water),broad);
- c=harbor(eyeVector,grain,c,water,chart);
+ c=harbor(eyeVector,grain,c,water,chart,exposure);
  ${terminalPavingGLSL}
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,soil),pos.xz,soil);
@@ -439,7 +439,7 @@ function groundMaterial(key, market, tex, sun) {
  straw*=1.-snowPatch((cameraPosition-eyeVector).xz*.6);
  c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared);
  #endif
- if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),exposure);groundSun(exposure);}
+ if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),mix(exposure,1.,water));groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
  Wet wet=Wet(0.,0.,vec2(0.));
@@ -954,7 +954,7 @@ const backdrop = regionalBackdrop({
   settled: () => warmup.complete && active.size > 0 && tilesReady(1300),
   material: map => new T.ShaderMaterial({
     vertexShader,
-    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
+    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField, seaWind:wakeUniforms.seaWind },
     fragmentShader:
       common +
       `
@@ -966,11 +966,12 @@ const backdrop = regionalBackdrop({
  vec3 world=cameraPosition-eyeVector;
  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
  vec3 water=c;
- vec2 wind=vec2(dot(world.xz,vec2(.8,.6)),dot(world.xz,vec2(-.6,.8)));
+ vec2 wind=seaAlong(world.xz);
  vec2 dx=dFdx(wind),dy=dFdy(wind);
  if(sea>.001){
    Sea s=seaState(world.xz,dx,dy,eyeVector);
-   water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray))+seaGlitter(s,eyeVector);
+   float sun=daylight?cloudSun(world):1.;
+   water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray),sun)+sun*seaGlitter(s,eyeVector);
  }
  if(daylight){
    float trees=smoothstep(.0,.065,c.g-c.b+.022);
