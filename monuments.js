@@ -43,6 +43,7 @@ export function gatherMonuments(scene, material, opened) {
     if (keys.has(job.key)) job.mesh = raise(scene, mesh, material, job.sites);
     else up.delete(job.id);
     if (job.sites.includes(stationSites[0])) performance.mark("hsl-landmarks");
+    performance.mark("hsl-monuments");
     done();
   }
   const paint = () => {

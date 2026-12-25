@@ -157,7 +157,7 @@ try {
       const open = seen.open ?? Infinity, shift = performance.timeOrigin + visitStart - seen.origin;
       for (const r of log) { r.start = Math.round(r.start + shift); r.end = Math.round((r.end ?? Infinity) + shift); }
       const row = { build: b, title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
-        landmarks: seen.marks.landmarks, picture: Math.round(open), home: Math.round(seen.over),
+        outlines: seen.marks.outlines, landmarks: seen.marks.landmarks, monuments: seen.marks.monuments, picture: Math.round(open), home: Math.round(seen.over),
         requests: log.filter((r) => r.start < open).length, KB: Math.round(log.reduce((sum, r) => sum + (r.end < open ? r.bytes : 0), 0) / 1024),
         links: seen.links.filter((t) => t < open).length, "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       console.log(JSON.stringify(row));

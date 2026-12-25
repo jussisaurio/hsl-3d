@@ -17,6 +17,9 @@ function planes(Kind, list, size) {
   for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) out[k * n + i] = list[i * size + k] - (i ? list[(i - 1) * size + k] : 0);
   return out;
 }
+// The cathedral stands in the middle of the opening view. With fewer triangles
+// its dome floats, since the drum below is all columns.
+const finer = { "helsinki-cathedral": 4300 };
 export function bakeOutlines(sites = outlined) {
   const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
   const colours = [], position = [], normal = [], finish = [], index = [], parts = [];
@@ -29,7 +32,7 @@ export function bakeOutlines(sites = outlined) {
     const packed = mesh.attributes.finish.array, ids = packed.filter((_, i) => i % 4 === 0);
     const near = mesh.index.slice(part.near[0], part.near[0] + part.coarse);
     // Coarser cells until the outline is light enough for its size.
-    const budget = 420 + part.radius * 6;
+    const budget = finer[site.id] ?? 420 + part.radius * 6;
     let list = near, cell = 0.8;
     while (list.length / 3 > budget && cell < 4) { cell *= 1.15; list = farIndex(points, normals, ids, near, cell); }
     const seen = new Map(), c = Math.cos(site.survey.yaw), s = Math.sin(site.survey.yaw), start = index.length;
