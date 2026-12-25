@@ -3091,6 +3091,17 @@ Late time in `long-frames.js --phone`, three visits each, before and after: open
 
 One visit each on more paths, before and after: walk 683 and 567 ms, ride 1500 and 1500, snow 1216 and 867, night 1617 and 0, twilight 33 and 0, dive 533 and 733. The old version ran first and waited for the graphics driver in snow and at night, so these gains are probably shaders that the second run found ready. The dive had 22 single missed frames instead of 16, nearly all on the main thread. One visit does not tell whether that is real.
 
-With cold shaders, on a shared machine, the title of a phone leaves at 4.3, 4.5 and 4.3 s instead of 3.1 and 3.5. Late time after it is 3.7, 5.0 and 4.4 s instead of 2.7 and 2.2. Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there, but the graphics process stays as busy and the title does not come sooner.
+The first visit with cold shaders got worse with this at first: the title left about a second later and late time after it nearly doubled. So a phone whose driver is slow with the first view keeps the title for traffic, walkers, vehicles and neighbours as well. After it comes one new program for each picture and none under a finger, unless a gap in the city has waited 1.5 s. Three visits each in turns, quiet machine, `long-frames.js --phone --scenes=open`, a4da35bc and with this:
+
+| | Title leaves | Late in the next 4 s | Longest frame |
+| --- | --- | --- | --- |
+| Cold, before | 3.4, 3.6, 3.6 s | 1.9, 2.2, 2.0 s | 400, 383, 433 ms |
+| Cold, after | 7.1, 7.1, 7.2 s | 1.1, 1.4, 1.0 s | 167, 300, 150 ms |
+| Warm, before | 2.4, 2.6, 2.9 s | 0.5, 1.1, 1.1 s | 67, 83, 83 ms |
+| Warm, after | 2.3, 2.8, 2.7 s | 0.4, 1.0, 0.5 s | 67, 83, 67 ms |
+
+Compare equal stretches: the recording ends 11 s after loading, so a later title alone makes the sum smaller. Whether the driver is cold is told by the time in which it says itself that it is busy: 0.2 to 0.4 s warm, 1.1 to 1.2 s cold. Long frames do not tell it, a slow page has them too.
+
+Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
