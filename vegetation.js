@@ -252,9 +252,9 @@ const treeMaterial = new T.ShaderMaterial({
       // The open sky fills shaded foliage from above.
       if(daylight)shade.rgb*=1.16+.2*n.y;
       if(!daylight){
-        vec3 lamps=streetLight(center,world.xyz,n);
+        float lamps=streetLight(center,world.xyz,n);
         #ifdef SNOW
-        snow.rgb+=lamps*vec3(.62,.50,.30);
+        snow.rgb+=lamps*vec3(.62,.44,.18);
         #endif
         shade.rgb+=lamps*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
       }
