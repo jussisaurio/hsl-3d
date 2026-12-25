@@ -44,6 +44,8 @@ function rewrite(f, text) {
     else text = text.replaceAll("sys.path.insert(0, str(Path(__file__).resolve().parents[1]))", 'sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bake"))').replaceAll("PYTHONPATH=.", "PYTHONPATH=bake");
   }
   if (f === "tools/corridors/README.md") text = text.replace('PYTHONPATH="$PWD:', 'PYTHONPATH="$PWD/bake:');
+  // The start page says in words where the bakes lie.
+  if (f === "ARCHITECTURE.md") text = text.replace("the older and larger part, and the bake scripts |", "the older and larger part |\n| `bake/` | What prepares data: `bake-*`, `compile-*`, `fit-*` and the Python for the city's own models. Run them from the root |").replace("Scripts called `bake-*` turn", "The scripts in `bake/` turn");
   if (f.endsWith(".md") && at === ".") text = text.replace(linked, "$1bake/$2");
   return text.replace(mention, "bake/$1");
 }
