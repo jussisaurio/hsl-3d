@@ -1,5 +1,5 @@
 # Squares that glow at night
-status: review
+status: ready
 priority: high
 area: streets
 branch: r8/squares

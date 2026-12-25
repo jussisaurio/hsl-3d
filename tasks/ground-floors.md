@@ -1,5 +1,5 @@
 # Ground floors with a life by day, and clean paving on the station square
-status: review
+status: ready
 priority: high
 area: streets
 branch: r8/floors

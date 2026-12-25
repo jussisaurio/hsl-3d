@@ -1,3 +1,4 @@
+import { braked, stopping } from "./gentle-stop.js";
 import { signalPlan, signalTick } from "../domain/signal-plan.js";
 
 // A simulated coordinated corridor. Seconds into a 48 s cycle.
@@ -65,7 +66,8 @@ export function compileStopLines(rows) {
       // Do not demand impossible braking or halt a nose inside a junction.
       if (remaining < (c.speed * c.speed) / 10 - 0.45) continue;
       const gap = Math.max(0, remaining);
-      c.desired = Math.min(c.desired, Math.sqrt(6 * gap), 1.85 * gap);
+      braked(c, stopping(gap), gap);
+      c.desired = Math.min(c.desired, stopping(gap));
       return true;
     }
     return false;
@@ -87,7 +89,8 @@ export function signalLimit(c, now) {
     // Do not demand impossible braking.
     if (remaining < (c.speed * c.speed) / 10 - 0.45) return held;
     const gap = Math.max(0, remaining);
-    c.desired = Math.min(c.desired, Math.sqrt(6 * gap), 1.85 * gap);
+    braked(c, stopping(gap), gap);
+      c.desired = Math.min(c.desired, stopping(gap));
     return true;
   }
   return held;
