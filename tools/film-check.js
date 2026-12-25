@@ -7,6 +7,7 @@
 //   --hand 8              also takes the camera over in the middle of that many shots
 //                         and says how far the picture jumps when it does
 //   --rows 6              shots on one sheet, each with its first, middle and last picture
+//   --middle              only the middle picture of each shot, three beside each other
 // Says how close the camera came to a wall, a tree or a vehicle, whether the
 // streets were there on every cut, how long shots are and how much they differ.
 // Ends with an error if the camera touched something or a cut came too early.
@@ -21,7 +22,7 @@ import { alone, buildVersion, median, openPage, serve, settle, skies, versionOf 
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say } = parseArgs({ options: {
   sky: { ...text, default: "day" }, weather: text, minutes: { ...text, default: "10" }, size: { ...text, default: "1280x720" }, seed: { ...text, default: "1" },
-  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" },
+  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, middle: flag, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" },
 } });
 const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-film-"));
 process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
@@ -72,6 +73,7 @@ async function watch({ seconds, speed, width, height, seed }) {
   });
   const finish = () => {
     if (!now) return;
+    if (!now.pictures.length) now.pictures.push(keep());
     const { pictures, ride, ...facts } = now, pick = (k) => pictures[Math.min(pictures.length - 1, Math.round(k * (pictures.length - 1)))].toDataURL("image/jpeg", 0.88);
     shots.push({ ...facts, seconds: (LAB.now - now.at) / 1000, pictures: [pick(0), pick(0.5), pick(1)] });
   };
@@ -93,16 +95,17 @@ async function watch({ seconds, speed, width, height, seed }) {
         finish();
         // temporal.js collects its image anew after a jump of 50 m or a turn of 20
         // degrees. A smaller cut would begin with traces of the shot before.
-        const quarter = LAB.camera.quaternion, trace = !!stood && Math.hypot(stood.x - p.x, stood.y - p.y, stood.z - p.z) < 50 && Math.abs(stood.turn.dot(quarter)) > 0.985;
+        const quarter = LAB.camera.quaternion, stale = !!stood && Math.hypot(stood.x - p.x, stood.y - p.y, stood.z - p.z) < 50 && Math.abs(stood.turn.dot(quarter)) > 0.985;
         const looks = [0.25, 0.5, 1].map((k) => [p.x + (lens.aim.x - p.x) * k, p.z + (lens.aim.z - p.z) * k]).map(([x, z]) => LAB.standing(x, z) || LAB.ground(x, z) < 0.3); // or open sea
         now = { shot: shot.name, kind: shot.kind, height: shot.height, lens: shot.lens, pace: shot.pace, caption: shot.caption, at: LAB.now, x: Math.round(p.x), z: Math.round(p.z),
-          standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, swerve: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0, trace };
+          standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, swerve: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0, stale };
         last = undefined;
       }
       for (let r = 0; r <= 4 && r < now.wall; r += 0.5) for (let a = 0; a < 6.28; a += 0.7) if (LAB.roof(p.x + r * Math.sin(a), p.z + r * Math.cos(a), false) > p.y) { now.wall = r; break; }
       now.ground = Math.min(now.ground, p.y - LAB.ground(p.x, p.z));
       LAB.crowns(p.x, p.z, 14, (x, z, r, h) => { const up = p.y - LAB.ground(x, z), away = Math.hypot(x - p.x, z - p.z); now.tree = Math.min(now.tree, up < 0.24 * h - 0.4 ? away - 0.4 : Math.max(away - r, up - h)); });
       for (const v of LAB.vehicles()) {
+        if (v.id === shot.aboard) continue;
         if (Math.abs(v.x - p.x) > 60 || Math.abs(v.z - p.z) > 60) continue;
         const a = v.angle * Math.PI / 180, dx = p.x - v.x, dz = p.z - v.z, half = { bus: 6.5, tram: 14, train: 37, metro: 33, ferry: 17 }[v.mode];
         const along = Math.max(0, Math.abs(dx * Math.sin(a) - dz * Math.cos(a)) - half), across = Math.max(0, Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) - 1.3);
@@ -120,10 +123,11 @@ async function watch({ seconds, speed, width, height, seed }) {
         now.ride = [{ x: ride.x, z: ride.z }, a];
       }
       now.n++;
-      if (shot.subject && shown(LAB.vehicles().find((v) => v.id === shot.subject), p)) now.seen++;
+      if (shot.aboard || (shot.subject && shown(LAB.vehicles().find((v) => v.id === shot.subject), p))) now.seen++;
       if (now.fov.at(-1) !== Math.round(lens.fov)) now.fov.push(Math.round(lens.fov));
       const age = (LAB.now - now.at) / 1000;
-      if (age - now.drawn > 0.6 || !now.pictures.length) { now.pictures.push(keep()); now.drawn = age; }
+      // The first ones are covered by the last picture of the shot before.
+      if (age - now.drawn > 0.6 || (!now.pictures.length && age > 0.25)) { now.pictures.push(keep()); now.drawn = age; }
     }
     await frame();
   }
@@ -188,11 +192,11 @@ for (const fault of new Set(faults)) console.error("FAILED " + fault);
 process.exit(faults.length ? 1 : 0);
 
 async function sheets(name, shots, w, h) {
-  const rows = Number(say.rows), across = say.phone ? 2 : 1;
+  const rows = Number(say.rows), wide = say.middle ? 1 : 3, across = say.middle ? (say.phone ? 6 : 3) : say.phone ? 2 : 1;
   for (let i = 0, page = 1; i < shots.length; i += rows * across, page++) {
-    const part = shots.slice(i, i + rows * across), canvas = createCanvas(w * 3 * across, h * Math.ceil(part.length / across)), c = canvas.getContext("2d");
+    const part = shots.slice(i, i + rows * across), canvas = createCanvas(w * wide * across, h * Math.ceil(part.length / across)), c = canvas.getContext("2d");
     for (const [k, shot] of part.entries()) {
-      const left = (k % across) * 3 * w, top = Math.floor(k / across) * h, images = await Promise.all(shot.pictures.map((p) => loadImage(Buffer.from(p.split(",")[1], "base64"))));
+      const left = (k % across) * wide * w, top = Math.floor(k / across) * h, images = await Promise.all((say.middle ? [shot.pictures[1]] : shot.pictures).map((p) => loadImage(Buffer.from(p.split(",")[1], "base64"))));
       images.forEach((image, n) => c.drawImage(image, left + n * w, top, w, h));
       c.font = "bold 15px sans-serif";
       const words = `${i + k + 1}  ${shot.shot}  ${shot.seconds.toFixed(1)} s  ${shot.fov[0]}°`;
@@ -221,13 +225,13 @@ function report(name, { shots, first, counts, took }) {
   const rough = [...shots].sort((a, b) => b.jerk - a.jerk);
   console.log(`  roughest: ${rough.slice(0, 5).map((s) => `${s.shot} ${s.jerk.toFixed(0)} m/s² (its vehicle ${s.swerve.toFixed(0)})`).join(", ")}`);
   // A tenth of a metre from one picture to the next.
-  for (const s of rough) if (!s.seam && s.jerk > 90) faults.push(`${name}: ${s.shot} jolts, ${s.jerk.toFixed(0)} m/s², its vehicle ${s.swerve.toFixed(0)}`);
+  for (const s of rough) if (!s.seam && s.jerk > (s.kind === "window" ? Math.max(90, 1.5 * s.swerve) : 90)) faults.push(`${name}: ${s.shot} jolts, ${s.jerk.toFixed(0)} m/s², its vehicle ${s.swerve.toFixed(0)}`);
   const live = shots.filter((s) => s.subject);
   if (live.length) console.log(`  subject in the picture: ${live.map((s) => `${s.shot} ${Math.round(100 * s.seen / s.n)} %`).join(", ")}`);
   // A hold is about the people at the stop. Its tram may come late. The last
   // shot is cut short by the end of the watch.
   for (const s of live) if (!s.seam && s !== shots.at(-1) && s.kind !== "hold" && s.seen < (s.kind === "kerb" ? 0.25 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
   for (const s of whole) if (!s.seam && s.seconds < 3) faults.push(`${name}: ${s.shot} lasts only ${s.seconds.toFixed(1)} s`);
-  for (const s of shots) if (s.trace) faults.push(`${name}: the cut to ${s.shot} is too small to clear the picture of the shot before`);
+  for (const s of shots) if (s.stale) faults.push(`${name}: the cut to ${s.shot} is too small to clear the picture of the shot before`);
   for (const s of shots) if (!s.standing) faults.push(`${name}: cut to ${s.shot} before its streets stood`);
 }

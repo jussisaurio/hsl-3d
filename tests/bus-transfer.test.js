@@ -81,18 +81,26 @@ test("a real stationary open-door interval must cover the whole transfer", () =>
     { speed: null },
     { doors: 0 },
     { doors: null },
-    { angle: 3 },
+    { angle: 15 },
     { time: 14 },
     { time: NaN },
     { angle: NaN },
     { z: undefined },
-    { x: 0.2 },
+    { x: 4 },
     { line: "68" },
   ]) {
     const rows = structuredClone(stream.points);
     Object.assign(rows[1], patch);
     assert.ok(!stableOpening(v, { ...stream, points: rows }, 10));
   }
+  // Fixes wander while it stands, and the drawn bus stands at the kerb.
+  const rows = structuredClone(stream.points);
+  rows.forEach((p, i) => { p.x += i % 2 ? 0.5 : -0.5; });
+  v.x += 1.8;
+  v.pace = 0;
+  assert.ok(stableOpening(v, { ...stream, points: rows }, 10));
+  v.pace = 0.3;
+  assert.ok(!stableOpening(v, { ...stream, points: rows }, 10));
 });
 test("a full street batch keeps nearby riders and drops them when the line changes", () => {
   const { world, p, v } = fixture();

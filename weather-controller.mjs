@@ -204,7 +204,7 @@ export function createWeather(
     return canopies;
   }
   function update(now, frame) {
-    const { cabin, online, regional, view, cars, actors } = frame;
+    const { cabin, online, regional, view, cars, actors, outdoors } = frame;
     audible = 0;
     roadUniforms.roadFilm.value = 0;
     if (doc.hidden) return;
@@ -219,7 +219,8 @@ export function createWeather(
       return;
     if (p.y > 1600) return;
     const altitude = p.y - heightAt(p.x, p.z);
-    const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
+    // A film stays in the street, also close beside a wall.
+    const indoor = !outdoors && altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
     if (snapshot.cover || snapshot.mist || snapshot.cloud !== null) sky ??= skyLayer();
     sky?.update(now, snapshot, altitude);

@@ -1,4 +1,5 @@
 import { warmup } from "./presentation/warmup-state.js";
+import { programReady } from "./presentation/program-ready.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
@@ -253,7 +254,6 @@ function groundMaterial(key, market, tex, sun) {
   return new T.ShaderMaterial({
       defines: {
         ...(key === stationTile && { STATION: 1 }),
-        ...(key === portTile && { PORT_APRON: 1 }),
         ...market?.defines,
       },
       vertexShader: tileVertex({
@@ -275,6 +275,7 @@ function groundMaterial(key, market, tex, sun) {
         ...market?.uniforms,
         ...spanUniforms(key),
         cover: coverSlot(),
+        portApron: { value: key === portTile },
         dayMap: { value: sun },
         base: { value: daylight.value ? sun : tex },
       },
@@ -283,6 +284,7 @@ function groundMaterial(key, market, tex, sun) {
         `
  uniform sampler2D base,dayMap;
  uniform sampler2D grain;
+ uniform bool portApron;
  ${spanDeclarations}
  ${turfGLSL}
  ${groundToneGLSL}
@@ -893,9 +895,12 @@ function linkAhead(renderer, camera) {
     openingKinds.add(mesh);
   }
   compileCity(renderer, openingKinds, camera, 1, scene);
-  warmup.follow(() => {
+  warmup.follow(() => openingKinds.clear()).then(async () => {
+    // Without a title that comes at once. A program let go before the tile uses
+    // it would have to link again.
+    for (const [, material] of kinds) await programReady(renderer, renderer.properties.get(material).currentProgram, 20000);
+    while (!(active.size && tiles.ready(1300)) && performance.now() < 30000) await new Promise((resolve) => setTimeout(resolve, 500));
     for (const [geometry, material] of kinds) geometry.dispose(), material.dispose();
-    openingKinds.clear();
   });
 }
 
