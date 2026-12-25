@@ -82,6 +82,12 @@ test("a picture is kept by what it holds, and nothing else is taken for one", as
     assert.equal((await send(png, "text/plain")).status, 415);
     assert.equal((await send(png, "image/png", { origin: "https://example.com" })).status, 403);
     assert.equal((await send(Buffer.concat([png, Buffer.alloc(12e6)]))).status, 413);
+    const wave = Buffer.concat([Buffer.from("RIFF\x24\0\0\0WAVEfmt "), Buffer.alloc(100, 7)]), sound = await (await send(wave, "audio/wav")).json();
+    assert.equal(sound.tag, "sound");
+    const part = await fetch(`${server.base}/images/${sound.name}`, { headers: { range: "bytes=4-9" } });
+    assert.deepEqual([part.status, part.headers.get("content-range"), part.headers.get("content-type")], [206, `bytes 4-9/${wave.length}`, "audio/wav"]);
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), wave.subarray(4, 10));
+    assert.equal((await fetch(`${server.base}/images/${sound.name}`, { headers: { range: "bytes=900-" } })).status, 416);
     for (const path of ["/images/forum.db", "/images/..%2fforum.db", "/images/" + "0".repeat(20) + ".png"]) assert.equal((await fetch(server.base + path)).status, 404, path);
   } finally { await server.stop(); rmSync(folder, { recursive: true }); }
 });
