@@ -41,11 +41,13 @@ vec3 streetLight(vec3 p, vec4 city) {
  // Sunlight sets the exposure, so shade falls to a clear step below it.
  // Without a sun, cloud spreads the light and the eye opens up instead.
  float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
- vec3 shade=mix(vec3(1.02,.99,.96),vec3(1.30,1.20,1.05),weatherAir.x);
- vec3 grade=relight(city)*mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
+ vec3 shade=mix(vec3(1.12,1.09,1.06),vec3(1.10,1.09,1.08),weatherAir.x);
+ // Out of the sun a road sees twice the sky that a wall sees.
+ shade*=mix(.90,1.18,skyward);
+ vec3 grade=relight(city)*mix(mix(shade,vec3(1.22,1.18,1.11),lit),vec3(1.),selfLit);
  // The eye opens up under a low sun, whose long shadows fill the streets. In
  // a December noon hardly anything else is there to set the exposure.
- grade*=1.+(1.-smoothstep(.05,.45,sunRay.y))*(.20+.60*smoothstep(-.02,.045,sunRay.y)*(1.-lit)*(1.-selfLit));
+ grade*=1.+(1.-smoothstep(.05,.45,sunRay.y))*(.14+.34*smoothstep(-.02,.045,sunRay.y)*(1.-lit)*(1.-selfLit));
  // The cloud that takes the sun away is bright itself: its shade is lighter
  // than that of a house, and hardly blue. Where no sun was, nothing changes.
  grade*=1.+smoothstep(.2,.7,taken)*(1.-weatherAir.x)*vec3(.26,.14,0.);
@@ -145,7 +147,9 @@ vec3 clouded(vec3 clear,vec3 ray,vec4 cloud){
     above=mix(vec3(dot(above,vec3(.3,.55,.15))),above,.48);
     // Under a high sun, streets and sea throw much light back at the bases.
     vec3 back=skyFire*vec3(.27,.29,.35)*skyParams.x*(1.-.75*weatherAir.x);
-    color=skyFire*sun*vec3(.635,.62,.60)+above*(.88+.38*weatherAir.x)*(cloud.g+.26*cloud.b)+back*cloud.b;
+    color=skyFire*sun*vec3(.635,.62,.60)+above*(.88+.86*weatherAir.x)*(cloud.g+.26*cloud.b)+back*cloud.b;
+    // A rain sky is one pale sheet, brighter than any wall below it.
+    color=mix(color,above*1.22*cloud.a,.5*weatherAir.x);
   }else{
     // Contrast stays low: the eye sees little more than shapes.
     cloud*=.25+.75*cloud.a;
