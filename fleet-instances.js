@@ -40,7 +40,7 @@ export function vehicleInstances(mesh, mode, near, glass) {
   }
   if (profile.cabin) add("lineCode");
   if (profile.articulated) add("hinges");
-  if (profile.family === "rail") {
+  if (profile.carriage) {
     for (const name of Object.keys(rail)) add(name);
   }
   if (profile.family === "coach") {

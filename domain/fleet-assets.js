@@ -1,17 +1,18 @@
 // The ferry carries its usable deck and seats on the near hull. Street and
-// rail vehicles stream a separate cabin. Metro is selectable on the map.
+// rail vehicles stream a separate cabin. The metro is selectable on the map.
+// It has a cabin, but only a train on the surface offers a seat in it.
 export const vehicleFamilies = {
   coach: { family: "coach", surface: "road", cabin: "street" },
-  rail: { family: "rail", surface: "rail", cabin: "rail" },
+  rail: { family: "rail", surface: "rail", cabin: "rail", carriage: true },
   ferry: { family: "ferry", surface: "water", deck: true },
-  marker: { family: "marker", surface: null },
+  metro: { family: "metro", surface: null, cabin: "metro", carriage: true },
 };
 export const vehicleProfiles = {
   bus: vehicleFamilies.coach,
   tram: { ...vehicleFamilies.coach, surface: "rail", articulated: true },
   train: vehicleFamilies.rail,
   ferry: vehicleFamilies.ferry,
-  metro: vehicleFamilies.marker,
+  metro: vehicleFamilies.metro,
 };
 
 // A followed vehicle and its attached effects survive a map filter.
@@ -39,7 +40,7 @@ export function isCoach(mode) {
 // Eligibility is independent of whether the interior is streamed yet.
 export function supportsRide(mode) {
   const profile = vehicleProfiles[mode];
-  return !!(profile?.deck || profile?.cabin);
+  return !!(profile?.surface && (profile.deck || profile.cabin));
 }
 
 export function interiorReady(profile, linked) {

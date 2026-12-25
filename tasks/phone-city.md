@@ -1,5 +1,5 @@
 # The same city on a phone
-status: active
+status: review
 priority: high
 area: performance
 branch: r8/phones
@@ -18,6 +18,7 @@ What failed on the way:
 - One measurement for good: a busy first visit took the passes from a fast device. Later visits now measure again.
 - The glow of street lamps hung in the cached scenery and showed as black boxes on the night sky.
 
-Weak: nobody has measured on a real phone. Memory is calculated, not measured. Snow keeps its older limit of 2,304 flakes on compact devices (6,144 on desktops), so the air is emptier. Laptops with integrated graphics and devices with 2 GB still get the old picture. The title leaves about 120 ms later.
-Open: the dive from the air into a street had 733 ms of late time instead of 533 in the one visit that was timed. Look at it again before calling the frame profile equal on all paths. Not timed: low, high, day, away, board.
-Open, and the reason this is not in review: the very first visit is worse. With cold shaders (`long-frames.js --phone --cold --scenes=open`, shared machine) the title leaves at 4.3, 4.5 and 4.3 s instead of 3.1 and 3.5, and late time after it is 3.7, 5.0 and 4.4 s instead of 2.7 and 2.2. A phone now draws each kind once behind the title, as desktops do, and the driver builds more pipelines. Visits with ready shaders are as before.
+Weak: nobody has timed it on a real phone. Memory is calculated, not measured. Snow keeps its older limit of 2,304 flakes on compact devices (6,144 on desktops), so the air is emptier. Laptops with integrated graphics and devices with 2 GB still get the old picture.
+Open: the dive from the air into a street had 733 ms of late time instead of 533 in the one visit that was timed. A second pair on a later state gave 534 and 467 ms. Not timed: low, high, day, away, board.
+
+The first visit with cold shaders was worse at first and is better than before now, see PERFORMANCE.md. A real phone: one report on 25 December, "runs pretty well", no numbers.

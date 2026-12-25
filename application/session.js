@@ -1,3 +1,4 @@
+import { aboveGround } from "../domain/metro-stretch.js";
 import { rememberPose } from "./held-pose.js";
 import { visibleVehicle } from "../domain/fleet-assets.js";
 import { rideView } from "./ride-view.js";
@@ -92,6 +93,10 @@ export class Session {
   get inside() {
     return !!this.request?.mount?.interior;
   }
+  // A metro has a body on its surface stretch only.
+  get buried() {
+    return this.mode === "metro" && !(this.#observed && aboveGround(this.#observed));
+  }
   get held() {
     return this.#waiting !== undefined;
   }
@@ -122,7 +127,7 @@ export class Session {
     return !this.loss && (!!this.observed || (this.follow && this.held));
   }
   canTrack(view) {
-    return this.canChangeView && !!rideView(this.mode, view);
+    return this.canChangeView && !!rideView(this.mode, view) && (view === "follow" || !this.buried);
   }
 
   track(view) {

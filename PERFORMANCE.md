@@ -809,6 +809,8 @@ From 500 metres up a resting view is drawn with 71 % of the pixels in each direc
 
 After 42 drawings the image of a resting view is complete. From then on the scenery comes from the cache of `aerial-cache.js` and only what moves is drawn over it. The scenery is drawn anew ten times a second, and 20 times below 110 m, where a flag would be seen to step, or where water fills more than 3 % of the picture. Below 110 m with that much water nothing is kept, the waves would stutter. While a tram or bus moves its shadow or its lamps through the picture, the rectangle they can reach is drawn anew each time, and for half a second after. Above 40 % of the picture that is a whole drawing.
 
+Under a moving thing the image keeps the street as it was, so that it is there when the thing has passed. That holds for a complete image only. Before, a parked car's shadow kept the first colours it was drawn over, often sunlit asphalt from before the houses had shadows, and showed them as a bright line round its thin rim. The rim, up to 5 % of cover, is collected like the street now.
+
 | Milliseconds per drawing | All drawn | Kept | Kept, a tram passing | Average without a tram, before | Now |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Street by day | 4.15 | 1.34 | 2.09 | 4.0 | 1.8 |
@@ -1950,7 +1952,8 @@ experiment stays behind `--street-settle --desktop` in the lab. Run
 
 A view at rest used to draw 30 pictures a second from 110 m and 12 from
 500 m, so vehicles stepped. Now it draws 60 (30 on compact devices) up to
-1,550 m and half of that beyond. The scenery comes from the cache: drawn
+1,550 m and 15 beyond, where a car at 50 km/h moves about half a CSS pixel
+from one picture to the next. The scenery comes from the cache: drawn
 again 20 times a second below 500 m, 10 times below 850 m, twice above.
 Measured on an M4 Pro at 2880x1800, whole frames with a wait for the card
 after each, milliseconds for one second of city:
@@ -3091,6 +3094,17 @@ Late time in `long-frames.js --phone`, three visits each, before and after: open
 
 One visit each on more paths, before and after: walk 683 and 567 ms, ride 1500 and 1500, snow 1216 and 867, night 1617 and 0, twilight 33 and 0, dive 533 and 733. The old version ran first and waited for the graphics driver in snow and at night, so these gains are probably shaders that the second run found ready. The dive had 22 single missed frames instead of 16, nearly all on the main thread. One visit does not tell whether that is real.
 
-With cold shaders, on a shared machine, the title of a phone leaves at 4.3, 4.5 and 4.3 s instead of 3.1 and 3.5. Late time after it is 3.7, 5.0 and 4.4 s instead of 2.7 and 2.2. Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there, but the graphics process stays as busy and the title does not come sooner.
+The first visit with cold shaders got worse with this at first: the title left about a second later and late time after it nearly doubled. So a phone whose driver is slow with the first view keeps the title for traffic, walkers, vehicles and neighbours as well. After it comes one new program for each picture and none under a finger, unless a gap in the city has waited 1.5 s. Three visits each in turns, quiet machine, `long-frames.js --phone --scenes=open`, a4da35bc and with this:
+
+| | Title leaves | Late in the next 4 s | Longest frame |
+| --- | --- | --- | --- |
+| Cold, before | 3.4, 3.6, 3.6 s | 1.9, 2.2, 2.0 s | 400, 383, 433 ms |
+| Cold, after | 7.1, 7.1, 7.2 s | 1.1, 1.4, 1.0 s | 167, 300, 150 ms |
+| Warm, before | 2.4, 2.6, 2.9 s | 0.5, 1.1, 1.1 s | 67, 83, 83 ms |
+| Warm, after | 2.3, 2.8, 2.7 s | 0.4, 1.0, 0.5 s | 67, 83, 67 ms |
+
+Compare equal stretches: the recording ends 11 s after loading, so a later title alone makes the sum smaller. Whether the driver is cold is told by the time in which it says itself that it is busy: 0.2 to 0.4 s warm, 1.1 to 1.2 s cold. Long frames do not tell it, a slow page has them too.
+
+Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.

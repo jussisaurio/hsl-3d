@@ -83,6 +83,13 @@ const rail = {
     title: "Ride in the passenger compartment",
   }),
 };
+// Aboard only, and only while the train is out of its tunnel.
+const metroRoof = { ...roof, family: "metro" };
+const metro = {
+  follow,
+  cab: { ...rail.cab, stops: false, mount: inside(metroRoof, "window") },
+  passenger: { ...rail.passenger, stops: false, mount: inside(metroRoof, "seat") },
+};
 const ferry = {
   ...exterior,
   alongside: {
@@ -114,7 +121,7 @@ const catalogs = {
     roof: "alongside",
   }),
   ferry: catalog(ferry, { seat: "passenger", deck: "alongside" }),
-  marker: catalog({ follow }),
+  metro: catalog(metro),
 };
 function catalogFor(mode) {
   return catalogs[vehicleProfiles[mode]?.family];
@@ -135,8 +142,8 @@ export function initialRideView(mode, view, crossing = false) {
 
 // Toggle buttons return to orbit. Seat selectors are idempotent and never
 // release the camera. Alternate recording angles share a toggle.
-export function rideActions({ mode, view, seated, inside }, folded = false) {
-  const views = catalogFor(mode)?.views;
+export function rideActions({ mode, view, seated, inside, buried }, folded = false) {
+  const views = buried ? { follow } : catalogFor(mode)?.views;
   const active = rideView(mode, view)?.toggle ?? view;
   function toggle(target, pressed, label) {
     const option = views?.[target];
