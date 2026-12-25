@@ -136,16 +136,9 @@ test("the pieces of the height map lie where the world has them", async () => {
   }
 });
 
-test("a restored context solves the field again before it is used", () => {
-  assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
-  canvas.dispatchEvent(new Event("webglcontextrestored"));
-  assert.equal(lightField.cityFrame.value.w, 0);
+test("a night can solve the day that comes next, which then costs nothing", async () => {
   clock += 1000;
   steps(300, 500);
-  assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
-});
-
-test("a night can solve the day that comes next, which then costs nothing", async () => {
   setFixedLight(false);
   assert.equal(steps(300, 500), 0);
   let done = false;

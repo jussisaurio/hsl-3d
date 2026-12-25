@@ -54,11 +54,10 @@ test("a material that is out of textures brings the share of sun as a varying", 
 
 // Counts what would be drawn. Nothing reaches a GPU.
 function bench() {
-  const drawn = [], listeners = {};
+  const drawn = [];
   let target = null;
   return {
-    drawn, listeners, autoClear: true, info: { programs: [] },
-    domElement: { addEventListener: (name, call) => { listeners[name] = call; } },
+    drawn, autoClear: true, info: { programs: [] },
     properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms() {} } }) },
     compile() {}, getContext: () => ({ whole: async () => {} }),
     getScissorTest: () => false, setScissorTest() {}, getScissor: (to) => to, setScissor() {},
@@ -144,13 +143,10 @@ test("a change of the weather never leaves the sky without an end", async () => 
     for (const v of [...cloudSky.cloudDrift.value.toArray(), ...cloudGround.cloudFrame.value.toArray()]) assert.ok(Number.isFinite(v));
   }
   assert.ok(swaps > 2, `${swaps} skies in thirty seconds`);
-  // A clock that jumps while the next one is half done, and a lost context.
+  // A clock that jumps while the next one is half done.
   update(900_000, { x: 0, z: 0 });
   update(300_000, { x: 9000, z: 0 });
-  gpu.listeners.webglcontextrestored();
-  update(300_016, { x: 9000, z: 0 });
-  assert.equal(cloudSky.cloudBlend.value.y, 0, "a clear sky until there is another");
-  run(update, 300_032, 5);
+  run(update, 300_016, 5);
   assert.equal(cloudSky.cloudBlend.value.y, 1);
   setClouds(null);
 });

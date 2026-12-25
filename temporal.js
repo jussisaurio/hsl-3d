@@ -321,7 +321,7 @@ export function temporalCity() {
   const previous = new T.Matrix4(), current = new T.Matrix4();
   const projection = new T.Matrix4(), inverse = new T.Matrix4();
   const lastEye = new T.Vector3(), lastRotation = new T.Quaternion();
-  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, wind = 0, stamp = -Infinity, repeats = 0, lastWidth, keeping = false;
+  let filled = false, day, lastSky, scenery, gathered = 0, index = 0, wind = 0, stamp = -Infinity, repeats = 0, lastWidth, keeping = false;
   const trail = coachTrail();
   const u = {
     ...trail.uniforms,
@@ -364,12 +364,7 @@ export function temporalCity() {
   // `idle` is the time when still scenery may come from its cache.
   function render(pipeline, renderer, scene, view, { width, height, idle = 0, maxAge = 490, held = 0, pan = 0 }) {
     const now = performance.now();
-    if (canvas !== renderer.domElement) {
-      canvas = renderer.domElement;
-      canvas.addEventListener("webglcontextrestored", reset);
-      reset();
-    }
-    const W = canvas.width, H = canvas.height;
+    const { width: W, height: H } = renderer.domElement;
     if (images[0].width !== W || images[0].height !== H) {
       for (const image of images) image.setSize(W, H);
       reset();
