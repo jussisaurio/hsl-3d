@@ -1,1 +1,0 @@
-function f(){let e=null,i=0,u=0;return{read(t){return e&&e.time<=t&&t-e.time<=18e5?e:null},reserve(t){return(e==null?void 0:e.time)>t&&(e=null),t<i&&i<=t+6e4?0:(i=t+6e4,++u)},finish(t,r,m){!t||t!==u||(r&&r.time<=m&&m-r.time<=18e5?(!e||r.time>=e.time)&&(e=r):i=Math.min(i,m+5e3))}}}const l=f();export{l as k};

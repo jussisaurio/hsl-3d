@@ -7,7 +7,7 @@
     <title>HSL 3D · Helsinki transit</title>
     <script>
       {
-        const everyone = false, { search } = location;
+        const everyone = true, { search } = location;
         globalThis.hslGPU = everyone || /[?&]webgpu\b/.test(search);
         globalThis.hslPlace = search.replace(/[?&](webgpu|report)\b[^&]*/g, "");
         if (/[?&]report\b/.test(search)) {
@@ -163,49 +163,6 @@
       @keyframes name { from { opacity: 0; transform: scale(0.6) } 50% { opacity: 1; transform: scale(1.25) } }
       @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
     </style>
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-DWkOksyo.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-lpf6LbEp.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/coach-_CHf2vE4.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-BQ71bzTE.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-datum-BI5ijPIe.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-D7yGZzxJ.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/portrait-sheet-D_wfvQIm.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/face-shape-hNAYFYEM.js">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-3f908703004b7d0b65b07af9.js">
-    <script>
-    const openingFiles=globalThis.openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
-    
-    if(hslPlace) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
-    globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
-      fetch(url).then(async response=>{
-        if(!response.ok)return;
-        if(url.endsWith(".webp")){
-          const image=await createImageBitmap(await response.blob(),{imageOrientation:"flipY",premultiplyAlpha:"none"});
-          const task=globalThis.__hslBoot.get(url);
-          if(task)task.image=image;
-          return image;
-        }
-        const decoded=new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
-        return decoded.arrayBuffer();
-      }).catch(()=>null)
-    ]));
-    try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-C3gKATA4.js",{type:"module"});
-      worker.opening=[];
-      worker.onmessage=event=>worker.opening.push(event.data);
-      worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
-      worker.addEventListener("messageerror",worker.onerror);
-      worker.postMessage({"kind":"opening","modes":["bus","tram","train","ferry"]});
-    } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
-    if(!hslPlace)try {
-      // Browsers put the script of a worker behind every picture.
-      fetch("/hsl-3d/assets/tile.worker-B7KMRhZw.js",{priority:"high"}).catch(()=>{});
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-B7KMRhZw.js",{type:"module"});
-      worker.onerror=()=>{worker.terminate();worker.dead=true};
-      worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
-      worker.postMessage({early:"9327-4742"});
-    } catch {globalThis.__hslTile=null}
-    </script>
   </head>
   <body>
     <p id="loading" role="status"></p>
@@ -216,7 +173,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "0373597c";
+        const shaders = "a8ac0ac6";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -238,7 +195,7 @@
           document.body.className = upright ? "failed tall" : "failed";
           const lines = asleep
             ? ["Your browser knows WebGPU, but the graphics card is not picking up.", "Try this first: turn on hardware acceleration in the browser settings, update the browser, or restart it."]
-            : ["This city runs on WebGPU, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
+            : ["Sorry, WebGPU is required here, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
           const rows = ["Chrome and Edge on Windows, Mac, ChromeOS and most phones with Android 12 or newer", "Safari on any iPhone, iPad or Mac with system version 26 or newer", "Firefox on Windows and on Macs with an Apple chip"];
           const say = document.querySelector("#title span"), help = document.querySelector("#title small");
           say.textContent = lines[0];
@@ -496,14 +453,51 @@
     <script>
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
-        const run=()=>{for(const src of ["/hsl-3d/assets/three-lpf6LbEp.js","/hsl-3d/assets/index-Cuw4Lm6-.js"])add("script",{type:"module",async:false,src})};
-        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-ChRkcbaf.js").then(({showReport})=>showReport());
+        const run=()=>{for(const src of ["/hsl-3d/assets/three-DWSVWc9P.js","/hsl-3d/assets/index-Bc3ohLqa.js"])add("script",{type:"module",async:false,src})};
+        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-BhTmHUy6.js").then(({showReport})=>showReport());
         if(!hslGPU)run();
         else hslCard.then(card=>{
           if(!card)return;
-          return import("/hsl-3d/assets/start-8tQ4xZXL.js").then(({begin})=>begin()).then(run);
+          for(const href of ["/hsl-3d/assets/core-DWkOksyo.js","/hsl-3d/assets/three-DWSVWc9P.js","/hsl-3d/assets/coach-_CHf2vE4.js","/hsl-3d/assets/fleet-buffers-BQ71bzTE.js","/hsl-3d/assets/vehicle-datum-BI5ijPIe.js","/hsl-3d/assets/kauppatori-BJhTwtze.js","/hsl-3d/assets/portrait-sheet-D_wfvQIm.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
+          return import("/hsl-3d/assets/start-D2cPp8jj.js").then(({begin})=>begin()).then(run);
         });
       }
     </script>
+  <script>hslCard.then(card=>{
+    if(!card)return;
+    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-5081ec7ad15055e9611ed54d.js"}));
+    const openingFiles=globalThis.openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
+    
+    if(hslPlace) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
+    globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
+      fetch(url).then(async response=>{
+        if(!response.ok)return;
+        if(url.endsWith(".webp")){
+          const image=await createImageBitmap(await response.blob(),{imageOrientation:"flipY",premultiplyAlpha:"none"});
+          const task=globalThis.__hslBoot.get(url);
+          if(task)task.image=image;
+          return image;
+        }
+        const decoded=new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
+        return decoded.arrayBuffer();
+      }).catch(()=>null)
+    ]));
+    try {
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-C3gKATA4.js",{type:"module"});
+      worker.opening=[];
+      worker.onmessage=event=>worker.opening.push(event.data);
+      worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
+      worker.addEventListener("messageerror",worker.onerror);
+      worker.postMessage({"kind":"opening","modes":["bus","tram","train","ferry"]});
+    } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
+    if(!hslPlace)try {
+      // Browsers put the script of a worker behind every picture.
+      fetch("/hsl-3d/assets/tile.worker-DkvzUmky.js",{priority:"high"}).catch(()=>{});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-DkvzUmky.js",{type:"module"});
+      worker.onerror=()=>{worker.terminate();worker.dead=true};
+      worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
+      worker.postMessage({early:"9327-4742"});
+    } catch {globalThis.__hslTile=null}
+    });</script>
   </body>
 </html>
