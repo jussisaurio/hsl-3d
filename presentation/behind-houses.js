@@ -113,7 +113,7 @@ function scan(scenery, now) {
   scannedAt = now;
   const visit = (mesh) => {
     // Points are wider than their places. `roomy` says that the box has room for that.
-    if (!(mesh.isMesh || mesh.isPoints && mesh.userData.roomy) || !mesh.frustumCulled || !mesh.geometry) return;
+    if (!(mesh.isMesh || mesh.isPoints && mesh.userData.roomy) || !mesh.frustumCulled || !mesh.geometry || mesh.userData.goesBelow) return;
     const thing = things.get(mesh);
     if (thing) {
       thing.seen = now;
