@@ -4,7 +4,7 @@ import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
 import { wallFrames } from "./wall-frames.js";
 import { roofFrames } from "./roof-frames.js";
-import { tileFetch as fetch } from "./early-tile.js";
+import { sendFor, tileFetch as fetch } from "./early-tile.js";
 let manifest;
 const get = (path) => fetch("/city/" + path);
 // Source datasets may also be served directly, without the Vite packer.
@@ -15,7 +15,7 @@ export async function unpackBlock(response) {
   return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 export async function municipal(key, compact, progress, register, lacks) {
-  const parts = [];
+  const parts = [], sheets = (i) => ["bin", "webp"].map((kind) => "/city/" + (kind === "bin" ? "" : files ? "compact/" : "base/") + key + "-" + i + "." + kind);
   try {
     // The Pages lookup already enumerates contiguous sheet numbers.
     // Avoid a manifest round trip and overlap coverage with the first batch.
@@ -58,7 +58,11 @@ export async function municipal(key, compact, progress, register, lacks) {
       const batch=Array.from({length:Math.min(limit,count-i)},(_,n)=>readPart(i+n));
       if (i===0) batch.push(readMask());
       const failure=(await Promise.allSettled(batch)).find(r=>r.status==="rejected");
-      if(failure) throw failure.reason;
+      if (failure) {
+        // The rest sets out too, so that the block is whole the next time.
+        if (failure.reason.late) sendFor(Array.from({ length: Math.max(0, count - i - limit) }, (_, n) => sheets(i + limit + n)).flat());
+        throw failure.reason;
+      }
     }
     return { mask, parts };
   } catch (error) {

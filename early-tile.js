@@ -16,7 +16,7 @@ export function fetchEarly(key, table = files) {
 }
 // A slow network may take minutes. The answer stays here until somebody takes it,
 // but not for good: a block that has left the map does not come for its files.
-const longest = 180000, kept = 60000;
+const longest = 180000, kept = 180000;
 function ask(path, priority) {
   const answer = assetFetch(path, { priority, signal: AbortSignal.timeout(longest) })
     .then(async (response) => response.ok && new Response(await response.blob()));
@@ -24,6 +24,10 @@ function ask(path, priority) {
   const forget = () => { if (early.get(path) === answer) early.delete(path); };
   answer.then(() => { const timer = setTimeout(forget, kept); timer.unref?.(); }, forget);
   return answer;
+}
+// Sends for files that nobody waits for yet.
+export function sendFor(paths) {
+  for (const path of paths) if (!early.has(path)) ask(path, "low");
 }
 // Waits for a file as long as a block can. What takes longer goes on travelling,
 // and whoever asks again finds it. Each answer serves once. Whatever failed is

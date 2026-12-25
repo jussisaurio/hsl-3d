@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
-import { tileFetch, waitAtMost } from "../early-tile.js";
+import { sendFor, tileFetch, waitAtMost } from "../early-tile.js";
 import { streetTrees } from "../tree-register.js";
 import { createTileScheduler } from "../infrastructure/tile-scheduler.js";
 import { createTileResidency } from "../infrastructure/tile-residency.js";
@@ -30,6 +30,15 @@ test("a file that comes late goes on travelling and is there for the next one wh
   await wait(400);
   assert.equal(await (await tileFetch("/city/a-0.bin", 40)).text(), "houses");
   assert.deepEqual(asked, ["/city/a-0.bin"], "it was sent once");
+});
+
+test("the rest of a late block sets out before anybody waits for it", async (t) => {
+  const asked = await slow(t, { "/city/b-4.bin": { after: 100, body: "more" } });
+  sendFor(["/city/b-4.bin"]);
+  sendFor(["/city/b-4.bin"]);
+  await wait(200);
+  assert.equal(await (await tileFetch("/city/b-4.bin", 10)).text(), "more");
+  assert.equal(asked.length, 1);
 });
 
 test("a file that fails is asked for again", async (t) => {
