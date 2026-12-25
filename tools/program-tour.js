@@ -4,6 +4,8 @@
 //   node tools/program-tour.js [version] --out <folder>
 //   --only street,=hall   views with such a word, or with exactly this name. Records of other views stay in the folder
 //   --keep <folder>       builds stay there, as in tools/compare.js
+//   --built <folder>      visits a release made with build-pages.js and adds what its table
+//                         lacks: the rough houses of the first second exist only there
 //   --steps               says where each visit is
 //   --table <file>        writes the WGSL of all records in the folder, in one file
 //   --ship                puts it into the repository, where build-pages.js takes it
@@ -42,12 +44,13 @@ const minute = [
 ];
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say, positionals } = parseArgs({ allowPositionals: true, allowNegative: true, options: {
-  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, steps: flag, visit: { ...flag, default: true },
+  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, steps: flag, built: text, visit: { ...flag, default: true },
 } });
 if (!say.out) throw Error("Say where the records go: --out <folder>");
 const out = resolve(say.out), sources = join(out, "programs"), faults = [];
 mkdirSync(sources, { recursive: true });
-if (say.visit) await tour();
+if (say.visit && !say.built) await tour();
+if (say.built) await release(resolve(say.built));
 const { programs, pipelines } = known();
 if (say.table || say.against || say.compile || say.ship) {
   const words = new Map();
@@ -211,6 +214,39 @@ async function tour() {
     await page.goto(server.url);
     await page.waitForFunction(() => performance.getEntriesByName("hsl-whole").length, undefined, { timeout: 60000 });
     return { page, faults, idle: () => true, close: () => context.close() };
+  }
+}
+
+async function release(folder) {
+  const html = readFileSync(join(folder, "index.html"), "utf8"), base = "/hsl-3d/";
+  if (markOf(html) !== readFileSync(join(out, "shaders"), "utf8")) throw Error("The records in this folder are from other shaders than the release");
+  const types = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", webp: "image/webp", wasm: "application/wasm" };
+  const server = createServer((request, answer) => {
+    const path = decodeURIComponent(request.url.split("?")[0]).replace(base, "/"), file = join(folder, path === "/" ? "index.html" : path);
+    if (!file.startsWith(folder) || !existsSync(file)) return answer.writeHead(404).end();
+    answer.writeHead(200, { "Content-Type": types[file.split(".").at(-1)] ?? "application/octet-stream" }).end(readFileSync(file));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] });
+  const visits = { day: `sky=${skies.day}`, dusk: `sky=${skies.dusk}`, rain: `sky=${skies.day}&rain`, snow: `sky=${skies.day}&snow`, metro: "station=metro" };
+  try {
+    for (const phone of [true, false]) await Promise.all(Object.entries(visits).map(async ([name, query]) => {
+      const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block" }), page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${server.address().port}${base}?${query}`);
+      await page.waitForFunction(() => performance.getEntriesByName("hsl-whole").length, undefined, { timeout: 60000 });
+      await page.waitForTimeout(12000);
+      const { lacking, drawn, said } = await page.evaluate(() => ({ lacking: [...HSL_WORDS.values()], drawn: HSL_GL.recipes(), said: [...HSL_GL.faults] }));
+      for (const fault of new Set(said)) faults.push(`release, ${name}: ${fault}`);
+      const keys = lacking.map(({ key }) => key), file = `built-${phone ? "phone" : "desktop"}-${name}`;
+      for (const { key, ...program } of lacking) writeFileSync(join(sources, key + ".json"), JSON.stringify(program));
+      // A second visit, with the table of the first, must not wipe out what that one found.
+      if (keys.length) writeFileSync(join(out, file + ".json"), JSON.stringify({ programs: keys, phases: [{ group: name === "dusk" ? 1 : 0, pipelines: drawn.filter(({ key }) => keys.includes(key)) }] }));
+      console.log(`${file}: the table lacks ${keys.join(", ") || "nothing"}`);
+      await context.close();
+    }));
+  } finally {
+    await browser.close();
+    server.close();
   }
 }
 
