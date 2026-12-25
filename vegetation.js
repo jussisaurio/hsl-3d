@@ -455,7 +455,7 @@ const farMaterial = new T.ShaderMaterial({
     ${speciesGLSL}
     varying vec4 st;
     varying vec4 shade,sunny,stem;
-    varying vec3 toSun,ground;
+    varying vec3 toSun,ground,haze;
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
       float r=length(instanceMatrix[0].xyz),h=instanceMatrix[1].y;
@@ -507,6 +507,7 @@ const farMaterial = new T.ShaderMaterial({
       leaf=mix(leaf,vec3(.78,.85,.83),load);
       #endif
       vec3 away=eye*range;
+      haze=inAir(away,vec3(0.));
       expose(leaf,away,shade.rgb,sunny.rgb);
       vec3 lit;
       expose(bare>.5?mix(trunk,leaf,.4):trunk,away,stem.rgb,lit);
@@ -519,7 +520,7 @@ const farMaterial = new T.ShaderMaterial({
     uniform sampler2D bough;
     varying vec4 st;
     varying vec4 shade,sunny,stem;
-    varying vec3 toSun,ground;
+    varying vec3 toSun,ground,haze;
     uniform bool daylight;
     ${leafGLSL}
     void main(){
@@ -535,9 +536,10 @@ const farMaterial = new T.ShaderMaterial({
       float wood,v=mix(.6,leafLight(d.b,wood),shade.a);
       // A lit side and a dark side give the crown its body from the air.
       float sun=sunny.a*mix(.03,.97,smoothstep(-.25,.9,ndl))*(.45+.85*v);
-      vec3 c=mix(shade.rgb*(daylight?1.1+.28*n.y:1.),sunny.rgb,sun);
-      c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.31+1.13*v);
-      c=mix(c,twigs(c),stem.a*.75);
+      // The air in front keeps its glow, whatever the crown does behind it.
+      vec3 c=mix((shade.rgb-haze)*(daylight?1.1+.28*n.y:1.),sunny.rgb-haze,sun);
+      c=mix(c,stem.rgb-haze,wood*(1.-.75*stem.a))*(.31+1.13*v);
+      c=haze+mix(c,twigs(c),stem.a*.75);
       // Dissolve in clumps. An even fade would show as a screen of dots.
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
       // Two blended elevations leave a faint fringe, which would show as dots.
