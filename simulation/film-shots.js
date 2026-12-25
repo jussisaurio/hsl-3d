@@ -2,7 +2,7 @@ import { fleetBodies } from "../domain/fleet.js";
 import { cover } from "../domain/paving-layers.js";
 import { clamp, compose, follower, lensFor, mix, smooth, travel } from "./film-path.js";
 import { barred, bars, cluttered, crowded, freedom, meets, parked, screened, sheltered, sight, thicket } from "./film-clearance.js";
-import { expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
+import { glideAt, expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
 
 // Shots of a vehicle that runs right now. Each kind first proposes itself
 // cheaply, then `build` looks for a camera position where nothing is in the
@@ -235,7 +235,7 @@ export const track = {
       done: (age) => run.at > from + span - 8 || (run.still > 1.6 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
         const one = run.follow(feed, now) ?? at3;
-        const p = pointAt(line, m, run.at), pull = pace(one);
+        const p = glideAt(line, m, run.at), pull = pace(one);
         start ??= run.at;
         dir = { dx: dx(p.dx, dt), dz: dz(p.dz, dt) };
         at3 = { x: x(one.x ?? p.x, dt, p.dx * pull), z: z(one.z ?? p.z, dt, p.dz * pull), speed: one.speed };
@@ -284,7 +284,7 @@ export const flank = {
       break;
     }
     if (from === undefined) return;
-    const dx = follower(0.5), dz = follower(0.5), level = follower(1.2), look = {};
+    const dx = follower(0.5), dz = follower(0.5), level = follower(1.2), along = follower(0.35), sx = follower(0.35), sz = follower(0.35), look = {};
     return {
       kind: "flank", name: `flank ${v.line} ${Math.round(from / 140)}`, subject: v.id, x: v.x, z: v.z, seconds: 11, min: 5, caption: caption(v),
       first: { ...spot(line, m, from), distance: 12 },
@@ -294,10 +294,10 @@ export const flank = {
       gone: () => run.gone,
       done: (age) => run.at > from + span - 6 || (run.still > 1.2 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
-        const one = run.follow(feed, now), p = pointAt(line, m, run.at), q = pointAt(line, m, run.at + back), far = pointAt(line, m, run.at + 26);
+        const one = run.follow(feed, now), at = along(run.at, dt, pace(one)), p = pointAt(line, m, at), q = glideAt(line, m, at + back), far = glideAt(line, m, at + 26);
         const wx = dx(q.dx, dt), wz = dz(q.dz, dt), n = Math.hypot(wx, wz) || 1, out1 = off + 0.35 * travel(t, 11, 3);
         // Rigid to the body that is drawn, which may stand beside its route.
-        const ox = (one?.x ?? p.x) - p.x, oz = (one?.z ?? p.z) - p.z;
+        const ox = sx((one?.x ?? p.x) - p.x, dt), oz = sz((one?.z ?? p.z) - p.z, dt);
         out.eye.x = q.x + ox - wz / n * out1;
         out.eye.z = q.z + oz + wx / n * out1;
         out.eye.y = level(world.ground(q.x, q.z) + height, dt);
@@ -354,7 +354,10 @@ export const glide = {
       done: (age) => run.at > at + span || (run.still > 1.6 && age > 5) || run.gone,
       pose(out, t, dt, feed, aspect, now) {
         const one = run.follow(feed, now), here = s(run.at, dt, pace(one)), wide = lensFor(34, aspect), share = travel(t, 12, 3);
-        const p = pointAt(line, m, here), q = pointAt(line, m, here - facing * (gap - 9 * share));
+        const p = pointAt(line, m, here), way = here - facing * (gap - 9 * share), q = pointAt(line, m, way - 6), r = pointAt(line, m, way + 6);
+        // Cuts the corners of a route made of straight pieces.
+        q.x = (q.x + r.x) / 2;
+        q.z = (q.z + r.z) / 2;
         // The front is what the picture is about, on whichever side it is.
         const nose = pointAt(line, m, here + (facing < 0 ? 0.7 : 0.2) * half);
         at3 = p;

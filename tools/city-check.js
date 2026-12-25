@@ -65,6 +65,10 @@ try {
   await button.click();
   await page.waitForFunction(() => document.querySelector("#flyover").getAttribute("aria-label").startsWith("Stop"));
   await snap("film", 2100);
+  // The buttons fade during the film and come back when the mouse moves.
+  await page.mouse.move(700, 400);
+  await page.mouse.move(720, 420);
+  await page.waitForTimeout(500);
   await button.click();
   assert.equal(await button.getAttribute("aria-pressed"), "false");
   await page.click("#lighting");

@@ -72,7 +72,7 @@ async function watch({ seconds, speed, width, height, seed }) {
   });
   const finish = () => {
     if (!now) return;
-    const { pictures, ...facts } = now, pick = (k) => pictures[Math.min(pictures.length - 1, Math.round(k * (pictures.length - 1)))].toDataURL("image/jpeg", 0.88);
+    const { pictures, ride, ...facts } = now, pick = (k) => pictures[Math.min(pictures.length - 1, Math.round(k * (pictures.length - 1)))].toDataURL("image/jpeg", 0.88);
     shots.push({ ...facts, seconds: (LAB.now - now.at) / 1000, pictures: [pick(0), pick(0.5), pick(1)] });
   };
   while (LAB.now - from < seconds * 1000) {
@@ -93,7 +93,7 @@ async function watch({ seconds, speed, width, height, seed }) {
         finish();
         const looks = [0.25, 0.5, 1].map((k) => [p.x + (lens.aim.x - p.x) * k, p.z + (lens.aim.z - p.z) * k]).map(([x, z]) => LAB.standing(x, z) || LAB.ground(x, z) < 0.3); // or open sea
         now = { shot: shot.name, kind: shot.kind, height: shot.height, lens: shot.lens, pace: shot.pace, caption: shot.caption, at: LAB.now, x: Math.round(p.x), z: Math.round(p.z),
-          standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0 };
+          standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, swerve: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0 };
         last = undefined;
       }
       for (let r = 0; r <= 4 && r < now.wall; r += 0.5) for (let a = 0; a < 6.28; a += 0.7) if (LAB.roof(p.x + r * Math.sin(a), p.z + r * Math.cos(a), false) > p.y) { now.wall = r; break; }
@@ -108,6 +108,13 @@ async function watch({ seconds, speed, width, height, seed }) {
       // How far the camera is from where an even movement would have put it.
       if (last?.before) { const dt = steps / 1000, a = ["x", "y", "z"].map((k) => (p[k] - 2 * last[k] + last.before[k]) / dt / dt); now.jerk = Math.max(now.jerk, Math.hypot(...a)); }
       last = { ...p, before: last && { x: last.x, y: last.y, z: last.z } };
+      // The same for the vehicle, whose position report may jump by itself.
+      const ride = shot.subject && LAB.vehicles().find((v) => v.id === shot.subject);
+      if (ride) {
+        const dt = steps / 1000, [a, b] = now.ride ?? [];
+        if (a && b) now.swerve = Math.max(now.swerve, Math.hypot(ride.x - 2 * a.x + b.x, ride.z - 2 * a.z + b.z) / dt / dt);
+        now.ride = [{ x: ride.x, z: ride.z }, a];
+      }
       now.n++;
       if (shot.subject && shown(LAB.vehicles().find((v) => v.id === shot.subject), p)) now.seen++;
       if (now.fov.at(-1) !== Math.round(lens.fov)) now.fov.push(Math.round(lens.fov));
@@ -207,6 +214,10 @@ function report(name, { shots, first, counts, took }) {
     console.log(`  nearest ${key}: ${worst[key].toFixed(2)} m in ${worst.shot}`);
     for (const s of shots) if (s[key] < limit) faults.push(`${name}: ${s.shot} at ${s.x},${s.z} comes to ${s[key].toFixed(2)} m of a ${key}`);
   }
+  const rough = [...shots].sort((a, b) => b.jerk - a.jerk);
+  console.log(`  roughest: ${rough.slice(0, 5).map((s) => `${s.shot} ${s.jerk.toFixed(0)} m/s² (its vehicle ${s.swerve.toFixed(0)})`).join(", ")}`);
+  // A tenth of a metre from one picture to the next.
+  for (const s of rough) if (!s.seam && s.jerk > 90) faults.push(`${name}: ${s.shot} jolts, ${s.jerk.toFixed(0)} m/s², its vehicle ${s.swerve.toFixed(0)}`);
   const live = shots.filter((s) => s.subject);
   if (live.length) console.log(`  subject in the picture: ${live.map((s) => `${s.shot} ${Math.round(100 * s.seen / s.n)} %`).join(", ")}`);
   // A hold is about the people at the stop. Its tram may come late. The last

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compose, follower, lensFor, orbitOf, travel } from "../simulation/film-path.js";
 import { barred, freedom, meets, sight } from "../simulation/film-clearance.js";
-import { locate, measure, pointAt, stopsBetween } from "../simulation/film-route.js";
+import { glideAt, locate, measure, pointAt, stopsBetween } from "../simulation/film-route.js";
 import { createDirector } from "../simulation/film-director.js";
 import { createFilm } from "../application/film.js";
 import { createMapFocus } from "../application/map-focus.js";
@@ -202,4 +202,16 @@ test("a camera learns the full height of a tree", async () => {
   // Nine metres up is among the leaves of a street tree and above a bush.
   assert.ok(freedom(world, tree, { x: 8, y: 9, z: 0 }) < 0);
   assert.equal(freedom(world, bush, { x: 10, y: 9, z: 0 }), 3);
+});
+
+test("a camera on a long arm turns evenly round the joint of a route", () => {
+  const line = [[0, 0], [0, -100], [30, -190], [30, -300]], m = measure(line);
+  let before, most = 0, jump = 0;
+  for (let s = 40; s < 250; s += 0.3) {
+    const p = glideAt(line, m, s), q = pointAt(line, m, s), eye = [p.x - p.dz * 24, p.z + p.dx * 24];
+    near(Math.hypot(p.x - q.x, p.z - q.z), 0, 1e-9);
+    if (before) { most = Math.max(most, Math.hypot(eye[0] - before[0], eye[1] - before[1])); jump = Math.max(jump, Math.hypot(q.dx - before[2], q.dz - before[3]) * 24); }
+    before = [...eye, q.dx, q.dz];
+  }
+  assert.ok(jump > 7 && most < 0.7, `${jump} becomes ${most}`);
 });

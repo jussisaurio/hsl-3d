@@ -21,6 +21,14 @@ export function pointAt(line, m, s, out = {}) {
   out.dz = dz / n;
   return out;
 }
+// The same, with a direction that turns evenly. A route is a chain of straight
+// pieces, and a camera on a long arm would jump at every joint.
+export function glideAt(line, m, s, reach = 14, out = {}) {
+  const { x: ax, z: az } = pointAt(line, m, s - reach, out), { x: bx, z: bz } = pointAt(line, m, s + reach, out), n = Math.hypot(bx - ax, bz - az);
+  pointAt(line, m, s, out);
+  if (n > 0.1) { out.dx = (bx - ax) / n; out.dz = (bz - az) / n; }
+  return out;
+}
 // Metres along the route, and how far beside it. `hint` keeps a loop apart
 // from itself.
 export function locate(line, m, v, hint) {
