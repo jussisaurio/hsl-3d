@@ -313,7 +313,7 @@ function workAhead() {
     } },
     { kind: "shaders", name: "the view from above", prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
-    { kind: "shaders", name: "the way back up", prepare: () => {
+    { kind: "shaders", name: "the way back up", needed: true, prepare: () => {
       opening.visit();
       return new Promise(resolve => setTimeout(resolve, 500));
     } },
@@ -1604,7 +1604,7 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen, turns: workAhead,
+    quiet: mapQuiet, gentle: touchScreen, turns: workAhead, spent: () => performance.now() > 26000,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

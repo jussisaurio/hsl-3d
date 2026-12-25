@@ -247,3 +247,17 @@ test("samples of a turn are drawn too, in every light, and their materials let g
   assert.deepEqual(met, [2, 0]);
   assert.equal(gone, 1);
 });
+
+test("when the time is spent the title ends what it has begun, and only a needed turn still comes", async () => {
+  const { mesh, drawn, run } = setup();
+  for (let i = 0; i < 60; i++) litMaterials.set(mesh("lamp " + i).material, true);
+  const { dusk } = variantNow(), log = [];
+  let spent = false;
+  await run({ spent: () => spent, turns: () => [
+    { kind: "light", name: "twilight", variant: { dusk: !dusk, snow: false }, prepare: () => { log.push("twilight"); spent = true; }, done: () => log.push("built") },
+    { kind: "rides", name: "rides", prepare: () => { log.push("rides"); } },
+    { kind: "shaders", name: "back", needed: true, prepare: () => { log.push("back"); }, done: () => log.push("done") },
+  ] });
+  assert.deepEqual(log, ["twilight", "back"]);
+  assert.equal(drawn.length, 60);
+});

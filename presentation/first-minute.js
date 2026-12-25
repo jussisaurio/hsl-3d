@@ -26,11 +26,13 @@ function inView(object, camera) {
 // `arrived` tells when the city is complete enough to judge, and `covered`
 // whether anything still hides the work. `ahead` holds a sample of each kind
 // that the first files will bring. `measure` runs once the first view can be
-// drawn. On a phone (`gentle`) nothing new comes under a moving finger.
+// drawn. On a phone (`gentle`) nothing new comes under a moving finger. Once the
+// time is `spent` no turn starts but one that is `needed`: what the driver has
+// in hand when the title lifts would stop the first pictures.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
   measure, later = () => false, holding = () => false, ahead, urgent = () => false, quiet, gentle = false,
-  turns,
+  turns, spent = () => false,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
@@ -42,7 +44,7 @@ export async function firstMinute({
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
   let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
   // Whether the first view is done, and what the present turn has yet to link.
-  let wide = false, inside = false, plan, base, rest = [];
+  let wide = false, inside = false, cut = false, plan, base, rest = [];
   let stage = { kind: "shaders", name: "the city" }, from = { done: 0, total: 0 };
   let drawn = 0, done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
   const within = (variant, work) => variant ? asVariant(variant, work) : work();
@@ -174,8 +176,9 @@ export async function firstMinute({
           warmup.begin();
         } else ready = true;
       } else if (!ready && idle && wide && !rest.length && !spare.size && standing && !warmup.following) {
-        stage.done?.();
+        if (!cut) stage.done?.();
         plan ??= turns?.() ?? [];
+        if (cut) plan = plan.filter(({ needed }) => needed);
         base ??= total;
         if (plan.length) {
           stage = plan.shift();
@@ -192,12 +195,13 @@ export async function firstMinute({
           scanned = -Infinity;
         } else ready = true;
       }
-      // Enough at a time for all the threads that link.
-      if (!hidden && rest.length) {
+      cut ||= hidden && wide && spent();
+      if (rest.length && (cut || !hidden)) {
         // Lights can wait until someone turns to them, see main.js.
         if (!stage.variant) last.push(...rest);
         rest = [];
       }
+      // Enough at a time for all the threads that link.
       if (rest.length && queue.length < 48) link(rest.splice(0, 16), stage.variant);
       // What a turn will add is not known before it starts, but it is about as much.
       const coming = ready || !turns ? 0 : (plan?.length ?? 5) * (base ?? total);
