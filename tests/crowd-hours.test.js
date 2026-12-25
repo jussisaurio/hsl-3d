@@ -227,3 +227,16 @@ test("the moving holidays fall on the right days", () => {
   assert.deepEqual(days(2027), ["3-26", "3-29", "5-6", "6-25"]);
   assert.deepEqual(days(2024), ["3-29", "4-1", "5-9", "6-21"]);
 });
+
+// A shop window over the station square renewed its mirror every sixth picture, and
+// the hall below was then drawn with the few figures which that window sees.
+test("every picture of the city or of the halls below has all its people again", async () => {
+  const main = (await import("node:fs")).readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(main, /mirrorView = below\.deep \? null : planGlazing\(/, "no window asks for people while the eye is below the street");
+  const packed = main.indexOf("drawCrowd(crowd"), ways = main.slice(packed).split(/\} else if \(below\.deep\) \{|\} else \{\n    updateWakes/).slice(1);
+  assert.equal(ways.length, 2);
+  for (const way of ways) {
+    const back = way.indexOf("forwardCrowd()"), drawn = way.indexOf("renderCity(renderer");
+    assert(back > 0 && back < drawn, "the counts come back before the picture");
+  }
+});

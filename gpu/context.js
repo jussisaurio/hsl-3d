@@ -489,25 +489,26 @@ function build(gl, surface, { adapter, device }, alpha) {
 
   // ---------- draws ----------
   const filterable = device.features.has("float32-filterable");
-  const kindFor = (s, t) => s.type.endsWith("Shadow") ? "s" : t.depth || t.format.endsWith("32float") && !filterable ? "p" : t.format.endsWith("uint") ? "u" : t.format.endsWith("sint") ? "i" : "f";
-  const sampleType = { s: "depth", u: "uint", i: "sint", p: "unfilterable-float", f: "float" };
+  const kindFor = (s, t) => s.type.endsWith("Shadow") ? "s" : t.depth ? "p" : t.format.endsWith("32float") ? filterable ? "l" : "p" : t.format.endsWith("uint") ? "u" : t.format.endsWith("sint") ? "i" : "f";
+  const sampleType = { s: "depth", u: "uint", i: "sint", p: "unfilterable-float", f: "float", l: "float" };
   // Everything about pipelines depends on texts and states alone, never on objects of the
   // scene. So a tour of the city can write all of them down (`recipes`), and a visit can
   // ask for them at once (`prepare`), before Three.js has a single material.
   const kits = new Map();
   function kitOf(key, ints, words) {
-    const name = key + "|" + ints.join();
-    if (!kits.has(name)) kits.set(name, { key, ints, words, v: null, f: null, targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
-    return kits.get(name);
+    // Two GLSL texts that say the same get the same words from the table, and so one pipeline.
+    if (!kits.has(words)) kits.set(words, { key, ints, words, v: null, f: null, targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
+    return kits.get(words);
   }
-  // `kinds` has a letter for each texture, see kindFor.
+  // `kinds` has a letter for each texture, see kindFor. A recipe says "l" where another
+  // card may have no filter for 32 bits, and `prepare` turns it into "p" there.
   function layoutFor(kit, kinds) {
     let l = kit.layouts.get(kinds);
     if (l) return l;
     const { slots, size } = kit.words;
     const entries = [{ binding: 0, visibility: 3, buffer: { hasDynamicOffset: true, minBindingSize: size } }, ...slots.flatMap((s, i) => [
       { binding: s.texture, visibility: s.stages, texture: { viewDimension: viewDimension[kit.targets[i]], sampleType: sampleType[kinds[i]] } },
-      { binding: s.sampler, visibility: s.stages, sampler: { type: kinds[i] === "s" ? "comparison" : kinds[i] === "f" ? "filtering" : "non-filtering" } }])];
+      { binding: s.sampler, visibility: s.stages, sampler: { type: kinds[i] === "s" ? "comparison" : kinds[i] === "f" || kinds[i] === "l" ? "filtering" : "non-filtering" } }])];
     const bindings = device.createBindGroupLayout({ entries });
     kit.layouts.set(kinds, l = { kinds, entries, bindings, pipeline: device.createPipelineLayout({ bindGroupLayouts: [bindings] }), id: kit.layouts.size + 1 });
     return l;
@@ -573,7 +574,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.recipes = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.wanted && m.gpu).map(({ key, ints, kinds, recipe }) => ({ key, ints, kinds, recipe })));
   // In the order of the list. Resolves when all are there; `waiting` does not count them until a draw needs one.
   gl.prepare = async (recipes) => {
-    await Promise.all(recipes.map(async ({ key, ints, kinds, recipe }) => { const words = await wordsAt(key, ints); if (words) await pipelineFor(kitOf(key, ints, words), kinds, recipe).done; }));
+    await Promise.all(recipes.map(async ({ key, ints, kinds, recipe }) => { const words = await wordsAt(key, ints); if (words) await pipelineFor(kitOf(key, ints, words), filterable ? kinds : kinds.replaceAll("l", "p"), recipe).done; }));
   };
   // One program with one way of reading its attributes. Bytes that count need another word in the shader.
   function variant(p, ints, points) {

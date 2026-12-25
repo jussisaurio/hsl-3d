@@ -207,7 +207,6 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
         vec2 q=(st*2.-1.)*vec2(1.,1.04);
         float reach=1.-smoothstep(.1,1.,length(q));
         alpha=daylight?0.:.30*reach*reach;
-        if(alpha<.004)discard;
         base=vec3(1.,.80,.52);
       }
       #ifdef SNOW

@@ -3,7 +3,7 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
-import { gate, gateOrigin, gateAngle } from "./domain/passage.js";
+import { gateOrigin, gateAngle, passageOutline, passageSpring } from "./domain/passage.js";
 export function jettyArch() {
   const verts = [],
     colors = [];
@@ -13,17 +13,11 @@ export function jettyArch() {
       colors.push(k);
     }
   }
-  const outline = [[-2.45, 1.58, -1, 0]];
-  for (let i = 0; i <= 32; i++) {
-    const a = Math.PI * (1 - i / 32);
-    outline.push([
-      2.45 * Math.cos(a),
-      6.04 + 2.45 * Math.sin(a),
-      Math.cos(a),
-      Math.sin(a),
-    ]);
-  }
-  outline.push([2.45, 1.58, 1, 0]);
+  // With the way out from the opening, for the stones around it.
+  const outline = passageOutline.map(([x, y]) => {
+    const up = Math.max(0, y - passageSpring), away = Math.hypot(x, up);
+    return [x, y, x / away, up / away];
+  });
   for (let i = 1; i < outline.length; i++) {
     const point = (j, r, z) => {
       const [x, y, a, b] = outline[j];
