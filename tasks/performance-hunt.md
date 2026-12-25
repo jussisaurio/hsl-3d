@@ -38,6 +38,34 @@ Notes:
 | **Tiles made again** when the view returns | `tile.worker.js` | 5.2 s of one worker in a drag of 20 s that goes to and fro | Not known | Measured, but not whether tiles repeat. Open |
 | **Ground cover painted on every visit**, although the map of the 56 tiles of the centre is the same for everybody | `ground-cover.js`, `paintCover` | A third of the work of the tile workers, 2.3 s in the first 30 s on this Mac, all beside the page | Most of it, for 21.5 KB more to download a tile (gzip, five bits a pixel). Softening and colouring would stay | Measured on 14 tiles. Open: loading may take its time, but on a phone the workers share their cores with the page |
 
+## Area A: main.js, application/, presentation/
+
+Counted at phone size, 402 x 714 at density 3 with touch, in Chromium on the busy Mac, dev server, without the feed of the ships. Bytes and calls are exact, times only compare. Nothing here was counted on an iPhone.
+
+| What | Where | How often, what it costs | State |
+| --- | --- | --- | --- |
+| **The flat map was built on phones although nobody had asked for it**: a second WebGL context, its own canvas and MapLibre with its tiles. The warm-up saw the distance of the opening, 2300 m, and took it for a visitor zooming out | `application/regional-map.js`, `warm` and `update` | Before the first touch, at the home view: canvas of 669 x 1137, 1,268 draws. This way needs `requestIdleCallback`, which Safari does not have. There one short zoom past 1800 m was enough, and the map was then built at the next rest anywhere above 1000 m | Repaired: a phone loads it from 1800 m on and builds it from 2700 m on, or at rest between 1800 and 2000 m. Zoomed out in five pinches from home to the flat map, before and after: context before the first touch, now at the third pinch; draws at 1000 to 2700 m 1,007, now 0; longest gap 17 ms in every pinch both times on this Mac. New risk: it is built during the pinch, and how long that takes on an iPhone is not measured |
+| **Three asks for every attribute of every object** in the picture whether it has changed | Three, `WebGLGeometries.update` | 0.83 of the 3.26 ms the page needs for a picture while it is dragged and pinched, the largest single function. It is the entry of the list above, at phone size a quarter of the page's time | Open. Needs a change in Three: compare the version on the attribute itself, or skip shapes marked as final |
+| **Cars are written to the card whole in every picture**, each with a matrix of 16 numbers and 11 more | `car-fleet.js` (area B) | While dragging about 32 KB a picture, 103 of the 246 MB of corners and instances in 77 s. A place, a turn and a lean would be 7 numbers instead of 16 | Open, small: writing takes under 0.1 ms a picture |
+| **Values for the shaders** are put together anew for each draw | `gpu/context.js` (webgpu) | About 41 KB a picture while dragging, 56 KB in a run with the film | Open. The report on the phone does not count them |
+| **The film visits the station**: all 22 layers of light for its hall, 17 MB on the card, though at most six are used at a time and only two at night | `great-hall.js` (area D) | Once, when the eye comes within 320 m and low | Open. Bringing the layers around the present sun would save about 12 MB |
+
+**The question from the iPhone's report, who writes about 10 MB a second late in a visit:** no single thing does it again and again. In this count it is the arriving blocks (ground pictures of 9 MB and 2.25 MB each, houses, landmarks), then the cars. The share of each on the iPhone is not known.
+
+Small ones, read and not counted unless it says so:
+
+- `presentation/behind-houses.js`, `lookAhead`: joins the names of the blocks in every picture, also high up where its answer is not used.
+- `presentation/map-overlay.js`: clears and paints the whole canvas in every picture. Counted: 0.07 ms.
+- `presentation/navigation-warmup.js`, `scan`: joins whole shader texts and starts again after each interruption. It does nothing in Safari.
+- `presentation/lamp-view.js`: new lists for each plane whenever the camera moves.
+
+What was suspected and is not so:
+
+- **People written whole in every picture** (`presentation/crowd-instances.js`): 25 MB in 115 s with the film, none worth naming from above.
+- **The sheet of line signs sent whole for each new sign** (`presentation/vehicle-signs.js`): sent once in 77 s of dragging and pinching. A walk in a busy street was not counted.
+
+Read from top to bottom: `main.js`, all of `application/`, and all of `presentation/` but for these, which were read in part: `christmas-models.js`, `street-kit-models.js`, `yard-models.js` (shapes built once), `ground-surface.js` and `poster-art.js` (shader text).
+
 ## What the main pass is made of, kind by kind
 
 One picture of the city from above, recorded in the page while it was dragged, then drawn again with one kind alone, 40 passes in a row, 12 rounds in turn. 356 x 635 with 4 samples, by day, Chrome for Testing on this Mac, 5c03a903. `tools/` has nothing for it yet. **The machine was busy**, so the best round and the best quarter are given. Under 0.1 ms they say nothing. Alone a kind also shades what others would hide, so the parts add up to more than the whole. The whole: 2.02 best, 2.67 best quarter. An empty pass: 0.00 and 0.07. Nothing of this is measured on an iPhone.
