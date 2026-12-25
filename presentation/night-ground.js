@@ -49,13 +49,14 @@ export function createNightGround({
       texture.anisotropy = 4;
       texture.needsUpdate = true;
       const { base } = tile.ground.material.uniforms;
-      if (renderer.properties.has(base.value)) await uploadStrips(renderer, texture, async () => {
-        await uploadSlot(32);
-        signal.throwIfAborted();
-      });
+      if (renderer.properties.has(base.value)) {
+        await uploadStrips(renderer, texture, async () => {
+          await uploadSlot(32);
+          signal.throwIfAborted();
+        });
+        letPictureGo(texture);
+      }
       if (signal.aborted) return;
-      // In rows it goes without the upload that lets go by itself.
-      if (renderer.properties.get(texture).__version === texture.version) letPictureGo(texture);
       base.value = state.texture = texture;
     } catch (error) {
       if (!signal.aborted) {
