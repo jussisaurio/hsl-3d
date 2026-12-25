@@ -80,7 +80,6 @@ const options = (shot, i) => ({
   network: say.network, view: shot.view, vehicle: shot.vehicle, query: address(shot, i),
 });
 const names = versions.map(nameOf), servers = [], faults = [];
-if (say.gpu) delete process.env.HSL_WEBGPU; // One of the two is WebGL.
 const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", ...say.network ? [] : [alone]] });
 if (say.gpu) names.forEach((name, i) => { names[i] = name + [" WebGL", " WebGPU"][i]; });
 console.log(`a = ${names[0]}, b = ${names[1]}${say.switch ? "" : `, ${address({}, 0)}, ${say.size} at density ${say.density}`}`);

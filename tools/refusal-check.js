@@ -2,15 +2,12 @@
 // downloads nothing else. WebKit from Playwright has no WebGPU, so it shows
 // what an older Safari does. Chrome plays the browser that has WebGPU but gets
 // no card, and at last the one that has: the same page must start the city.
-// Until everybody gets WebGPU only ?webgpu can be refused, and all others
-// must see nothing of it.
 //   node tools/refusal-check.js [built page, dist-pages]
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { extname, join, resolve } from "node:path";
 import { chromium, safari as webkit } from "./browser.js";
-import { needsCard } from "../infrastructure/gated-page.js";
 
 const root = resolve(process.argv[2] ?? "dist-pages");
 const html = readFileSync(join(root, "index.html"), "utf8");
@@ -25,16 +22,16 @@ const server = http.createServer((request, response) => {
   response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
 });
 await new Promise((done) => server.listen(0, done));
-const plain = `http://localhost:${server.address().port}${base}`, everyone = needsCard(html), url = everyone ? plain : plain + "?webgpu";
+const url = `http://localhost:${server.address().port}${base}`;
 
 // What a page may load to show its title.
 const small = /\.(css|svg|png|ico|woff2|webmanifest)$/;
-async function visit(browser, prepare, address = url) {
+async function visit(browser, prepare) {
   asked.length = 0;
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } }), errors = [];
   page.on("pageerror", ({ message }) => errors.push(message));
   if (prepare) await page.addInitScript(prepare);
-  await page.goto(address, { waitUntil: "commit" });
+  await page.goto(url, { waitUntil: "commit" });
   return { page, errors };
 }
 async function refused(browser, words, prepare) {
@@ -44,10 +41,8 @@ async function refused(browser, words, prepare) {
   await page.waitForTimeout(3000);
   assert.match(await page.locator("#title").innerText(), words);
   assert.match(await page.locator("#loading").textContent(), words, "Screen readers hear it too");
-  if (everyone) {
-    assert.deepEqual(asked.filter((path) => path !== base && !small.test(path)), [], "Downloaded for a browser that cannot show it");
-    assert.deepEqual(errors, []);
-  }
+  assert.deepEqual(asked.filter((path) => path !== base && !small.test(path)), [], "Downloaded for a browser that cannot show it");
+  assert.deepEqual(errors, []);
   console.log("Refused", browser.browserType().name(), words.source);
   await page.close();
 }
@@ -60,14 +55,6 @@ try {
   // The day it has WebGPU this check has to draw the city with it instead.
   assert(!has, "This WebKit has WebGPU: test the city in it, and take it out of here");
   await refused(safari, /missed that tram/);
-  if (!everyone) {
-    const { page } = await visit(safari, undefined, plain);
-    await page.waitForFunction(() => performance.getEntriesByType("resource").some(({ name }) => /\/assets\/index[^/]*\.js/.test(name)));
-    await page.waitForTimeout(3000);
-    assert(!/WebGPU/.test(await page.locator("#title").textContent()), "Refused without asking for WebGPU");
-    await page.close();
-    console.log("Whoever does not ask for WebGPU is not refused");
-  }
 } finally {
   await safari.close();
 }
@@ -82,4 +69,4 @@ try {
   await chrome.close();
   server.close();
 }
-console.log("Without WebGPU the title says so" + (everyone ? " and nothing else is downloaded" : " with ?webgpu, and nobody else is refused") + ". With it the city starts");
+console.log("Without WebGPU the title says so and nothing else is downloaded. With it the city starts");

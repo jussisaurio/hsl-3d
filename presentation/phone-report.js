@@ -102,9 +102,9 @@ export function showReport() {
     const { width = 0, height = 0 } = renderer?.domElement ?? {};
     const missing = performance.getEntriesByName("hsl-words-missing").length;
     panel.textContent = folded ? "report" : [
-      `${globalThis.hslGPU ? "WebGPU" : "WebGL"}, ${new Date().toISOString().slice(0, 16)}Z, up ${round(performance.now() / 1000, 0)} s`,
+      `${new Date().toISOString().slice(0, 16)}Z, up ${round(performance.now() / 1000, 0)} s`,
       navigator.userAgent.replace(/^Mozilla\/5.0 /, ""),
-      ...(globalThis.hslGPU ? cardLines(card, context?.device) : []),
+      ...cardLines(card, context?.device),
       `screen ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, drawn ${width} x ${height}, samples ${renderer?.sceneSamples ?? "?"}`,
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
