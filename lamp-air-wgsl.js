@@ -19,11 +19,12 @@ fn room(p:vec3f)->vec3f{
  let q=p/1.5-u.low;
  let at=q.xz/u.cells;
  if(any(at<vec2f(.02))||any(at>vec2f(.98))||q.y<0.||q.y>=15.){return vec3f(0.);}
- let storey=floor(q.y);
+ let level=clamp(q.y-.5,0.,14.99);let storey=floor(level);let up=level-storey;
  var all=vec4f(0.);
  for(var f=0;f<4;f++){
   let face=array<f32,4>(0.,1.,4.,5.)[f];
-  all+=textureSampleLevel(around,soft,vec2f((storey+clamp(at.x,.01,.99))/16.,${2 / 3}+(face+clamp(at.y,.01,.99))/18.),0.);
+  let row=${2 / 3}+(face+at.y)/18.;
+  all+=mix(textureSampleLevel(around,soft,vec2f((storey+at.x)/16.,row),0.),textureSampleLevel(around,soft,vec2f((min(storey+1.,15.)+at.x)/16.,row),0.),up);
  }
  // The map holds half the square root of light, and nothing inside of walls.
  let half=all.rgb/max(1.,all.a);
@@ -70,10 +71,16 @@ fn onward(c:f32)->f32{let g=max(0.,c);let h=g*g;return .55+.35*h+2.6*h*h*h*h;}
   }
  }
  var gone=vec3f(0.);var left=1.;
+ // Every second slice asks the cells, the others lie between.
+ var now=vec3f(0.);var next=vec3f(0.);
+ if(u.panes>0.){next=room(eye+ray*far(.5));}
  for(var k=0;k<N;k++){
   let t0=far(f32(k));let t1=far(f32(k)+1.);
   var here=lit[k];
-  if(u.panes>0.&&t1<70.){here+=u.panes*room(eye+ray*.5*(t0+t1));}
+  if(u.panes>0.){
+   if((k&1)==0){now=next;let on=far(f32(k)+2.5);next=vec3f(0.);if(on<90.){next=room(eye+ray*on);}here+=u.panes*now;}
+   else{here+=u.panes*.5*(now+next);}
+  }
   let share=exp(-u.depth.z*(t1-t0));
   gone+=left*(1.-share)*here;
   left*=share;
