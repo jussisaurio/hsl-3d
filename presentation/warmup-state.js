@@ -24,6 +24,8 @@ export const warmup = {
   holds: (material) => held.has(material),
   // Resolves once the first picture is there.
   opened,
+  // It is there, but the title stays for what comes next.
+  begin: () => open(),
   // New objects whose programs are linked pass here before they appear. A film
   // sets `rehearse` and draws them when nobody sees the driver stand still.
   rehearse: undefined,
