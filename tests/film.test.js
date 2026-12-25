@@ -269,11 +269,11 @@ test("a ferry under way is found among many buses and stays in the picture", () 
 test("a ferry at its quay is filmed from beside it, up to its open deck", () => {
   const director = createDirector({ world: flat(), still: false, compact: false, random: dice(4) });
   const feed = (t) => ({ time: t, vehicles: [{ id: "f", mode: "ferry", line: "19", to: "Suomenlinna", x: 600, z: 900, angle: 30, speed: 0, time: t }] });
-  let shot, started = 0, low = 99, high = 0;
+  let shot, started = 0, low = 99, high = 0, times = 0;
   const out = { eye: {}, aim: {} };
   for (let t = 0; t < 200; t += 1 / 30) {
     const next = director.step({ dt: 1 / 30, now: t * 1000, feed: feed(t), aspect: 16 / 9, night: false, shot, age: t - started });
-    if (next) { shot = next; started = t; }
+    if (next) { shot = next; started = t; times += next.kind === "berth"; }
     assert.notEqual(shot?.kind, "ferry", "it does not sail");
     if (shot?.kind !== "berth") continue;
     shot.pose(out, t - started, 1 / 30, feed(t), 16 / 9, t * 1000);
@@ -284,6 +284,7 @@ test("a ferry at its quay is filmed from beside it, up to its open deck", () => 
   }
   // Heads on the deck are about six metres above the water.
   assert.ok(low < 4 && high > 7, `from ${low} to ${high} m`);
+  assert.equal(times, 1, "and not again soon");
 });
 
 test("the last picture covers the change of place", () => {

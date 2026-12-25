@@ -9,7 +9,7 @@ import { meets } from "./film-clearance.js";
 // something is in its way, the next best has its turn.
 const slice = 1.2; // milliseconds for each frame
 const fading = 700; // milliseconds that new streets need to appear
-const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 6, berth: 12, place: 1, window: 7 };
+const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 6, berth: 25, place: 1, window: 7 };
 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
@@ -33,6 +33,8 @@ export function createDirector({ world, still, compact, random }) {
     const turns = past.length;
     for (let i = turns - 1, ago = 1; i >= 0; i--, ago++) {
       const old = past[i];
+      // Nothing is ever in its way, so it would come after every other place.
+      if (idea.rare && old.kind === idea.kind && ago < later[idea.kind]) return 0;
       if (old.kind === idea.kind && idea.kind !== "place") score *= ago < later[idea.kind] ? (ago === 1 ? 0.02 : 0.3 + 0.7 * ago / later[idea.kind]) : 1;
       if (old.name === idea.name) score *= ago < 60 ? 0.01 + 0.99 * (ago / 60) ** 3 : 1;
       const apart = Math.hypot(old.x - idea.x, old.z - idea.z);

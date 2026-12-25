@@ -1,7 +1,7 @@
 import { fleetBodies } from "../domain/fleet.js";
 import { cover } from "../domain/paving-layers.js";
 import { clamp, compose, follower, lensFor, mix, travel } from "./film-path.js";
-import { barred, bars, cluttered, crowded, freedom, meets, parked, screened, sheltered, sight, thicket } from "./film-clearance.js";
+import { barred, bars, cluttered, crowded, freedom, meets, parked, screened, sheltered, sight, split, thicket } from "./film-clearance.js";
 import { glideAt, expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
 
 // Shots of a vehicle that runs right now. Each kind first proposes itself
@@ -390,7 +390,7 @@ export const hold = {
       for (const along of [9, 12, 15]) for (const out of [-1.4, 0.6, 2.4]) {
         const eye = { x: x + p.dx * along - p.dz * side * out, z: z + p.dz * along + p.dx * side * out };
         eye.y = world.ground(eye.x, eye.z) + 1.5;
-        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1) || !pavement(world, eye)) continue;
+        if (freedom(world, trees, eye) < 0.8 || crowded(world, eye, 1) || split(world, eye, { x, z }) || !pavement(world, eye)) continue;
         const open = sight(world, trees, eye, x, world.ground(x, z) + 1.4, z, 2), q = pointAt(line, m, near.at - 30), road = sight(world, trees, eye, q.x, world.ground(q.x, q.z) + 2, q.z, 4);
         yield;
         const score = open + road + 0.06 * Math.min(8, stop.services.length) + random() * 0.4;
@@ -474,7 +474,7 @@ export const ferry = {
 // A ferry at its quay. The camera rises beside it until the people on the upper
 // deck are in the picture.
 export const berth = {
-  kind: "berth", height: "mid", lens: "normal", pace: "slow", modes: ["ferry"], weight: 0.9, steady: true, fits: (v) => !(v.speed > 0.4),
+  kind: "berth", height: "mid", lens: "normal", pace: "slow", modes: ["ferry"], weight: 0.9, steady: true, rare: true, fits: (v) => !(v.speed > 0.4),
   *build({ world, random }, v) {
     const a = v.angle * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a), trees = thicket(world, v.x, v.z, 70), look = { x: v.x, y: 5, z: v.z };
     let best;
