@@ -609,6 +609,12 @@ function build(gl, surface, { adapter, device }, alpha) {
       multisample: { count: target.samples, alphaToCoverageEnabled: s.coverage && target.samples > 1 },
     };
   }
+  // Colours where the shader compares depths would cost the whole picture. WebGL only
+  // reads something undefined there.
+  function textureFor(p, v, i) {
+    const { type } = v.words.slots[i], bound = units[p.units[i]][v.targets[i]];
+    return bound?.gpu && (bound.depth || !type.endsWith("Shadow")) ? bound : blank(type);
+  }
   function groupOf(p, v, list) {
     const key = p.c.id + "|" + list.join();
     let g = v.groups.get(key);
@@ -616,7 +622,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     const { slots, size } = v.words, entries = [{ binding: 0, resource: { buffer: p.c.gpu, size } }];
     let kinds = "";
     slots.forEach((s, i) => {
-      const bound = units[p.units[i]][v.targets[i]], t = bound?.gpu ? bound : blank(s.type), kind = kindFor(s, t);
+      const t = textureFor(p, v, i), kind = kindFor(s, t);
       kinds += kind;
       entries.push({ binding: s.texture, resource: textures.all(t) }, { binding: s.sampler, resource: textures.sampler(t, kind === "u" || kind === "i" ? "p" : kind).gpu });
     });
@@ -647,7 +653,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     const { slots, size } = v.words, list = v.last;
     let fresh = !v.group;
     for (let i = 0; i < slots.length; i++) {
-      const bound = units[p.units[i]][v.targets[i]], t = bound?.gpu ? bound : blank(slots[i].type);
+      const t = textureFor(p, v, i);
       t.used = gl.epoch;
       if (list[i * 2] !== t.id || !t.sampler || list[i * 2 + 1] !== t.sampler) {
         const kind = kindFor(slots[i], t);
