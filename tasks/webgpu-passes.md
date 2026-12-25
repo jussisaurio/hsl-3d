@@ -1,0 +1,89 @@
+# Every pass of the picture on WebGPU: what each one needs
+status: active
+priority: critical
+area: performance
+branch: r8/gpu-passes
+
+Part of `tasks/webgpu-renderer.md`. Everything that is not the main pass: shadows, mirrors, the temporal pass, finish, air, the cached scenery, clouds and light fields. They keep running through Three's `WebGLRenderer`, and `gpu/context.js` stands in for WebGL2 below it. This file says what they ask of that context.
+
+Done when: each pass shows the same picture as WebGL from the same view, by day and night, with its milliseconds of the card beside those of WebGL, and none is slower.
+
+Read from the code of 21b56572, nothing of this is run on WebGPU yet. What is a guess says so. Formats, samples and scissored clears still have to be checked against a recording of the real calls.
+
+Notes:
+
+## What will break first
+
+1. **Clears inside a scissor.** WebGPU can only clear a whole target. Three places clear a part and need the rest: the sun map in strips (`sunlight.js`, depth 16 bit), the plots of the light field (`city-light.js`, R16F and depth), the renewed part of a kept view (`presentation/kept-view.js`, RGBA8 and depth with 4 samples, then one sample). Clearing there has to be a drawn rectangle that writes colour and depth, with `loadOp: "load"`.
+2. **Images that are drawn once and kept.** A draw left out because its pipeline is not there yet leaves a hole that stays: the sun map (`dirty` is already false), deck shadows, cloud tiles, light field, sky for the sea, kept scenery. `ready-draw.js` reports only what Three itself leaves out. These passes need a number they can read directly after `renderer.render()`, such as `context.missing` counted at the draw call and not at the end of the picture. Then they stay dirty and draw again. That change is mine, in the passes.
+3. **The canvas is read in the same task.** `drawImage(canvas)` directly after the drawing: `presentation/film.js` (dissolve), `light-change.js` (`curtain`), `presentation/vehicle-portrait.js` (several tiles of one portrait, each drawn and copied in turn). If a pass is sent only at the end of the task, all three copy an old or empty picture. Needs `context.flush()`, or a flush in a wrapper that they call.
+4. **`alphaToCoverage` in targets with one sample.** The `copy` material of `aerial-cache.js` has it and is drawn into 4 samples and into one. Trees, meadow, crowd and lights have it too and are drawn into one sample while the map pans and on phones without samples. WebGL ignores it there, WebGPU refuses the pipeline. Switch it off when the target has one sample.
+5. **Depth written by the fragment shader** (`copy` in `aerial-cache.js`) together with `alphaToCoverage`, `depthFunc: Always` and different blending for colour and alpha, 4 samples. Must be one value for all samples, as in WebGL.
+6. **Depth resolved from 4 samples to 1.** WebGL gives one of the samples. The pass that does it should take sample 0 with `textureLoad`, not a mean: `finish.js`, `air.js` and `temporal.js` compare with exactly 1.0 for the sky. That WebGL on this Mac takes sample 0 is a guess, to be checked by picture.
+7. **Shadow comparison with `RepeatWrapping`** on a 16 bit depth texture, linear, `LEQUAL`. The window scrolls round in 8 × 8 cells, so clamping shows seams.
+8. **Viewport and scissor** have to be cut to the target. WebGPU treats a rectangle outside as an error.
+9. **Polygon offset** on 16 bit and 32 bit depth. One unit means a different distance per format. Three asks for `DEPTH_COMPONENT16` and `DEPTH_COMPONENT24`, on Apple cards the second is stored as `depth32float`, as far as I know. Offsets for squares made from points stay valid, for real points and lines WebGPU refuses them.
+10. **Mip levels** are asked for in every drawing of the water mirror (RGBA8) and in rain (RGBA16F, two targets), once per finished cloud map (RGBA8, 3456 × 768) and once for the cloud noise, a 3D texture.
+
+## The passes
+
+Sizes for the desktop, small devices in brackets. `s` is `renderer.sceneSamples`: 4, or 0 on small devices that are not touch screens. The main picture is 1766 × 1103 here, the canvas 2880 × 1800. Depth is a texture where it says so, otherwise a buffer nobody reads. All small targets are linear, `clear` means the whole target.
+
+| Pass | Target | Reads | When | Asks for |
+| --- | --- | --- | --- | --- |
+| **Sun map** `sunlight.js` | 2048² (1024²). R8 that nobody reads. Depth texture 16 bit, compare `LEQUAL`, linear, repeat | - | Only when the sun, the houses or the cell change. Whole, or 1 to 4 strips from the air | Scissored clear, offset 1.6 / 1, colour mask off, one material for all, multi-draw. **Survives** |
+| **Deck shadow** `deck-light.js` | 1024² (512²) per ship type. R8 that nobody reads. Depth texture 24 bit, compare `LEQUAL`, linear, clamp | - | Heading changes by 0.5° or a new hull | Clear, offset 1.1 / 3, colour mask off. **Survives** |
+| **Light field** `city-light.js` | City 2048² (1024²) R16F with depth buffer, nearest. Three of R16F, one of RGBA16F, linear. Two atlases 2048 × 1536 RGBA8, linear | Each other, R16F and RGBA16F filtered | A step per picture after the city or the sun changes: 16 plots, 2 filters, up to 11 sweeps, 12 levels | Scissored clear to (0, 0, 0, 1), drawing on without a clear, ping-pong, **blending into RGBA16F**. **Survives**, also half finished |
+| **Clouds** `clouds.js` | Two of 3456 × 768 (1728 × 384) RGBA8, trilinear | The other map, 3D noise RG8 with mip levels | One tile per picture, 240 (64) tiles and 8 strips | Viewport and scissor, no clear, mip levels with the last tile. **Survives** |
+| **Sky for the sea** `sea-sky.js` | 2 : 1 RGBA16F, linear, no depth | - | Each 200 ms or when the sky changes | Two halves of 256², no clear. **Survives** |
+| **Vehicle surroundings** `vehicle-reflections.js` | Sheet 256² (96²) RGBA8, `s` samples, depth buffer. Cube 256² (96²) RGBA8, linear, one level | - | One of 4 faces per update | `blitFramebuffer` from samples to a cube face, bound directly through `state` and `properties`. Cube **survives** |
+| **Mirror of the water** `reflection.js` | 480 × 288 (224 × 160) RGBA8, `s` samples, depth buffer, trilinear | Sun map | Each 48 to 80 ms by the water, 550 ms at rest | Clear to transparent, resolve, mip levels, front faces as in the main pass. **Survives** |
+| **Mirror of a window** `glazing.js` | 640 × 384 (320 × 192) RGBA8, `s` samples, depth buffer, linear | Sun map | Each 60 to 240 ms near a pane | Clear, resolve. **Survives** |
+| **Main picture** `optics.js` | `full` RGBA8, `s` samples, plus a border of 36 or 68 px. Depth texture 24 bit, nearest | All above, the wet mirror of the drawing before | Each picture | Resolve of colour, of depth only when somebody reads it (`resolveDepthBuffer`) |
+| **Kept scenery** `aerial-cache.js`, `presentation/kept-view.js` | RGBA8, linear, one sample. Depth texture 24 bit, nearest | `full` with its depth | At rest each 490 ms, moving vehicles renew a part, panning from the air up to 3 pictures | Writes depth, coverage, scissored clear, blending of alpha alone. Then the moving things are drawn on top, into `full` or, panning, into this target with one sample. **Survives** |
+| **Mirror on wet roads** `wet-mirror.js` | Two of up to 1080 px width, RGBA16F, trilinear, one with anisotropy 8, no depth | `full` and depth, the other one at levels 0 to 6, lamps 96² RGBA32F nearest | In rain, every second drawing | Mip levels twice. Read by the **next** drawing |
+| **Air** `air.js` | Two at 1/4, RGBA8, no depth | Depth, sun map with comparison | Each picture when the air is not clear | - |
+| **Contact shade and glow** `optics.js`, `sun-shafts.js` | 1/2, 1/6 and 1/12, RGBA8, no depth | `full`, depth, each other | Each picture, not when a kept one is shown unchanged | - |
+| **Survey** `temporal.js` | Four at once, at the size of the picture, one sample: RGBA8 × 3, RG16F. 28 bytes per pixel, the limit is 32 | `full` 9 times, depth 5 times, glow, air | Each picture | 4 outputs, own filter per texture |
+| **Collect** `temporal.js` | Two of canvas size, RGB10_A2, linear | Survey, the picture before | Each picture, not when nothing is new | Ping-pong. **Survives** |
+| **Present** `temporal.js`, or `finish.js` | Canvas | Collected image, glow, air | Each picture | Canvas turned round |
+| **Portrait of a vehicle** `optics.js`, `presentation/vehicle-portrait.js` | `full` of its own, no depth texture, then canvas | - | Once per selected vehicle | Canvas read in the same task, viewport in a corner |
+
+Without samples and passes (small devices) the city goes straight to the canvas, which then has a depth buffer of its own (`depth: !smooth` in `renderer.js`).
+
+Targets of 1 × 1 to 4 × 4 in `metro.js`, `prime-mesh.js`, `variant-warmup.js`, `world.js`, `light-change.js`, `presentation/first-minute.js`, `presentation/moving-layer.js` and `presentation/rehearsal.js` exist only to build WebGL programs. On WebGPU they still work as a way to ask for pipelines, but only if format **and** samples match those of the real target. They go when WebGL goes.
+
+## Raw calls outside Three
+
+| Call | Where | Meaning |
+| --- | --- | --- |
+| `multiDrawElementsWEBGL`, also instanced | `harbor.js`, `monument-draw.js`, `presentation/regional-backdrop.js`, `reflected-bank.js`, `survey-view.js`, `carriage-view.js` | More ranges with the state of the draw before. Without the extension each has a loop, so it can be missing |
+| `blitFramebuffer`, `__webglFramebuffer` | `vehicle-reflections.js` | See above |
+| `fenceSync`, `getSyncParameter`, `deleteSync` | `presentation/ready-draw.js`, `presentation/phone-pace.js`, `overview-programs.js` | Is the card done? `onSubmittedWorkDone` answers it. `phone-pace.js` measures with it, so nothing may be left out while it does |
+| `beginQuery(TIME_ELAPSED_EXT)` | `frame-monitor.js`, `gpu-stages.js` | Local measuring only |
+| `copyTexSubImage`, `readPixels` | nowhere in the app | - |
+| `copyTextureToTexture` | `great-hall.js` (layers of an array, R8 from an `ImageBitmap`), `presentation/night-ground.js` (strips, mip levels with the last) | Uploads |
+| `getContextAttributes().antialias` | `crowns-afar.js`, `meadow.js`, `vegetation.js` | Must be false |
+| `webglcontextrestored` | `sunlight.js`, `city-light.js`, `clouds.js`, `sea-sky.js`, `temporal.js`, `stops.js` | Marks kept images as empty |
+
+## What the core can rely on
+
+- **No buffer with 4 samples is needed after its resolve.** Everything drawn into one afterwards starts with a clear. The one that looks like an exception, the renewed part of a kept view, clears its own rectangle and nobody reads beside it. So colour and depth can be thrown away without asking (`storeOp: "discard"`). Three itself asks for that only on one headset browser, so no `invalidateFramebuffer` will come.
+- Nothing reads a target while drawing into it. All ping-pongs use two textures.
+- No integer targets, no stencil, no blending of more than one output.
+
+## What can go or be merged on WebGPU
+
+Not before the picture is the same. The savings are guesses until measured.
+
+| Change | Why |
+| --- | --- |
+| Draw vehicle surroundings straight into the cube face, resolved by the pass | Drops the sheet and the copy |
+| Sun map and deck shadow without a colour target | Drops 4 MB and 1 MB of R8 that nobody reads |
+| Survey and collect in one compute shader | Drops up to 28 bytes per pixel of the picture between the two |
+| Depth read from the 4 samples directly | Drops the pass that resolves it, where only a few pixels are read (contact shade, air) |
+| Contact shade, glow and both blurs in one compute shader | Three passes less |
+| Kept scenery with bundles for what moves | Script only |
+| All passes that only build programs, and their 1 × 1 targets | `createRenderPipelineAsync` does it without drawing |
+
+From the unfinished work on `r7/sharp` (`tasks/sharper-city.md` there), for later: a picture at rest beside water can be collected every fifth time only. At rest that took the temporal passes from 3.54 to 2.83 ms at the coast by day and from 4.47 to 3.82 ms at the harbour by night in WebGL. It is not ready.

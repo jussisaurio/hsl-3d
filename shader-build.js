@@ -67,7 +67,9 @@ export function shaderBuild() {
         for (const child of Object.values(node)) visit(child);
       }
       visit(this.parse(code));
-      sources.set(id.slice(root.length), text);
+      // Three may lie outside this folder. The mark must not change with the place of
+      // the checkout.
+      sources.set(id.startsWith(root + "/") ? id.slice(root.length) : id.slice(id.lastIndexOf("/node_modules/")), text);
       if (!edits.length) return;
       for (const [start, end, clean] of edits.sort((a, b) => b[0] - a[0]))
         code = code.slice(0, start) + clean + code.slice(end);

@@ -5,6 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
+    <script>
+      // Which renderer. WebGL, but WebGPU with ?webgpu. Once `everyone` is true
+      // all get WebGPU, and the release downloads nothing where it is missing.
+      // ?report shows what this device does. Neither is a link to a place.
+      {
+        const everyone = false, { search } = location;
+        globalThis.hslGPU = everyone || /[?&]webgpu\b/.test(search);
+        globalThis.hslPlace = search.replace(/[?&](webgpu|report)\b[^&]*/g, "");
+        if (/[?&]report\b/.test(search)) {
+          const faults = globalThis.hslFaults = [];
+          const note = text => faults.push([Math.round(performance.now()), String(text)]);
+          addEventListener("error", ({ message, target }) => note(message ?? "Not loaded: " + (target.src || target.href)), true);
+          addEventListener("unhandledrejection", ({ reason }) => note(reason?.message ?? reason));
+          for (const name of ["error", "warn"]) {
+            const say = console[name];
+            console[name] = (...words) => { note(words.map(word => word?.message ?? word).join(" ")); say.apply(console, words); };
+          }
+        }
+      }
+    </script>
     <style>
       /* The title must move in the first picture the browser paints, so its
          look comes with the page and style.css waits below it. The city then
@@ -130,7 +150,13 @@
       #title i { display: block; margin-top: 12px; color: #c3d0de; font-style: normal; animation: rise 0.6s 5s backwards }
       #title em { color: #ffd98a; animation: rise 0.5s backwards }
       #title q { font-size: 0.88em; color: #8fa6ba; font-variant-numeric: tabular-nums }
-      .failed #title small { display: none }
+      .failed #title > p { left: max(24px, 8cqw); bottom: auto; top: 50%; translate: 0 -50%; max-width: min(84cqw, 40em) }
+      .failed #title small { position: static; width: auto }
+      .failed #title span { display: block; margin-bottom: 8px; color: #ffd98a; font-size: 1.15em }
+      .failed .net { opacity: 0.28 }
+      .failed #title ul { margin: 10px 0; padding: 0 0 0 1.2em }
+      .failed #title li { margin: 4px 0 }
+      .failed #title strong { font-size: clamp(40px, 14cqmin, 120px) }
       @media (max-height: 500px) {
         #title > p { bottom: 74px }
         #title small { padding-top: 6px }
@@ -178,7 +204,7 @@
         globalThis.hslWarmed = () => { try { localStorage["hsl3d-visited"] = shaders; } catch {} };
         const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
         // The network only fits the view that home opens on.
-        const linked = !!location.search;
+        const linked = !!hslPlace;
         const upright = innerWidth < innerHeight * 0.8;
         if (!navigator.webdriver) classList.add("first");
         for (const [name, on] of Object.entries({ again: seen === shaders, still: calm, linked, tall: upright }))
@@ -189,10 +215,28 @@
         addEventListener("pointermove", ({ movementX, movementY }) => {
           if (movementX || movementY) classList.add("touched");
         }, { capture: true, passive: true });
-        // Without 3D graphics there is no map. The title stays and says so.
-        addEventListener("error", ({ message }) => {
+        // The city is drawn with WebGPU. Without it the title stays and says so.
+        // Who has it: github.com/gpuweb/gpuweb/wiki/Implementation-Status,
+        // read on 25 December 2026.
+        globalThis.hslRefuse = () => {
+          const asleep = !!navigator.gpu;
+          document.body.className = upright ? "failed tall" : "failed";
+          const lines = asleep
+            ? ["Your browser knows WebGPU, but the graphics card is not picking up.", "Try this first: turn on hardware acceleration in the browser settings, update the browser, or restart it."]
+            : ["This city runs on WebGPU, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
+          const rows = ["Chrome and Edge on Windows, Mac, ChromeOS and most phones with Android 12 or newer", "Safari on any iPhone, iPad or Mac with system version 26 or newer", "Firefox on Windows and on Macs with an Apple chip"];
+          const say = document.querySelector("#title span"), help = document.querySelector("#title small");
+          say.textContent = lines[0];
+          help.innerHTML = `${lines[1]}<ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul>On Linux it depends on the graphics card: a new Chrome has the best chances.`;
+          loading.textContent = [...lines, ...rows].join(" ");
+        };
+        if (hslGPU) {
+          globalThis.hslCard=Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null);
+          hslCard.then(card => card || hslRefuse());
+        } else addEventListener("error", ({ message }) => {
           if (!/creating WebGL/.test(message)) return;
           document.body.className = "failed";
+          document.querySelector("#title small").textContent = "";
           document.querySelector("#title span").textContent = loading.textContent =
             "This map needs 3D graphics, and the browser could not start them. Turn on hardware acceleration, or try another browser.";
         });
