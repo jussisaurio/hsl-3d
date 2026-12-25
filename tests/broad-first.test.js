@@ -14,7 +14,7 @@ test("wide surfaces come first and nothing is lost or turned round", () => {
   const list = (from) => Array.from({ length: from.length / 3 }, (_, i) => [...from.slice(3 * i, 3 * i + 3)].join());
   assert.deepEqual(list(sorted).sort(), list(index).sort());
   assert.deepEqual([...sorted.slice(0, 12)].map((v) => v >> 2), [0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3]);
-  assert.deepEqual([...ends], [12, 12, 18, 18, 18, 24]);
+  assert.deepEqual([...ends], [12, 12, 12, 12, 18, 18, 18, 24]);
 });
 const shown = (list, away) => shownFrom(list, away, 757, 0, .4);
 test("everything shows from close by, only what is wide from afar", () => {
@@ -30,5 +30,5 @@ test("everything shows from close by, only what is wide from afar", () => {
   // A computer keeps the post twice as far as a phone.
   assert.equal(shownFrom(ends, 1200, 757, 0, .2), 18);
   // Nothing goes that is wider than 0.4 pixels.
-  for (const [k, w] of widths.entries()) assert.equal(shown([1, 2, 3, 4, 5, 6], w * 757 / .4 - 1) > k + 1, true);
+  for (const [k, w] of widths.entries()) assert.equal(shown([1, 2, 3, 4, 5, 6, 7, 8], w * 757 / .4 - 1) > k + 1, true);
 });

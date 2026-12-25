@@ -2,7 +2,7 @@ import { touchScreen } from "./device.js";
 
 // Wide surfaces first in the index, wires and mullions last, so that a view from
 // afar can stop before what is thinner than a part of a pixel. The buffer stays as it is.
-export const widths = [1, .5, .25, .12, .05];
+export const widths = [1, .7, .5, .35, .25, .12, .05];
 
 // Sorts whole triangles by their smallest height, within a band in the order they
 // had. Returns how much of the index holds all that is at least as wide as each of
