@@ -11,6 +11,10 @@ import { toLocal, toWorld } from "./great-hall.js";
 // of the passages and all that stands in them are an interpretation of photographs.
 export const levels = { tunnel: 0.4, deck: -1.25, compass: -4.6, platform: -22 };
 
+// Whoever stands on the platform sees nobody on the floors over it, only those on the
+// escalators. Heights of an eye and of the feet of the others.
+export const rockBetween = (eye, feet) => eye < levels.platform + 3 && feet > levels.compass - 0.3;
+
 // Behind the last step of the entrances the shafts of entry-geometry.js end: their
 // walls here, and the lowest step of every lane there.
 const behind = 9.25;
