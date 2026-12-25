@@ -1,5 +1,5 @@
 # Sea fog under the cathedral, and a shower that crosses the bay
-status: active
+status: review
 priority: high
 area: sky
 branch: r8/fog
@@ -23,7 +23,21 @@ The first version (r8/sea b4b6d20c) put the bank into the haze that every materi
 
 `fog-air.js` marches the bank and the curtains at a quarter of the resolution in 14 steps, and `finish.js` lays the result over the finished picture by depth. No material knows of fog any more, and `car-paint.js`, `catenary.js`, `crowd-paint.js`, `vehicles.js`, `root-shade.js`, `city-lines.js`, `lit-shader.js`, `look.js`, `air.js` and `lighting.js` are as they were on r8/christmas. `fog-map.js` holds the height of the bank: high over water, lower over the town. No compute pass is in it. rain builds the light of the lamps in the air as a compute volume on r8/air, and `nearLamp()` in `fog-air.js` is the one place where it goes in.
 
-COSTS
+## What it costs
+Time of the card for each pass (`tools/pass-times.js` with these views, medians of 40 pictures, two runs each, M4 Pro). The machine was busy, so the times of whole pictures ran from 3.4 to 11.5 ms and prove nothing. The two new passes were steadier:
+
+| | march | settle | whole picture at best |
+| --- | --- | --- | --- |
+| fog, 2880x1800 | 0.11 to 0.21 ms | 0.01 to 0.04 ms | 3.4 to 5.9 ms |
+| shower, 2880x1800 | 0.02 ms, 0.11 in a disturbed run | 0.02 ms, 0.09 disturbed | 7.5 ms, disturbed |
+| fog, phone size 390x844 at 3, on the Mac | 0.07 to 0.10 ms, 0.27 disturbed | 0.01 ms, 0.34 disturbed | 1.1 to 1.7 ms |
+| shower, phone size, on the Mac | 0.02 ms | 0.01 ms | 2.0 ms |
+
+- So fog takes about 3 to 4 % of the picture on the desktop and about 7 % at phone size, more than the 3 % first asked for. A shower stays below 2 %. In fog the march of `air.js` rests, which gives a little back.
+- What laying the veil over the picture adds to the last passes is not measured: it is lost in the noise (up to 0.2 ms at 2880x1800, nothing seen at phone size).
+- When fog or a shower comes, the phone draws one new map of clouds in 15 tiles, as with any change of weather.
+- In fair weather the passes are the same as before, and `collect` and the last pass take the same time in both builds. The rest of that comparison was too noisy. One street view was compared as a picture: 0.01 % of the pixels differ clearly. That was before the last changes, which touch the fair picture only through one lookup in the water at night.
+- Not measured on a real phone. An iPhone needs many times longer for a picture than this Mac, so there it may be 1 to 2 ms. That is a guess.
 
 ## What failed on the way
 - The bank applied to the sky below the horizon gave a white strip there. From above, the sky is now left alone and the haze closes the bank.
