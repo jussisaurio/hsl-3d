@@ -11,7 +11,7 @@ export function standInCard() {
     createComputePipelineAsync: async () => { if (broken) throw Error("no such word"); return { getBindGroupLayout: () => ({}) }; },
   };
   return {
-    passes, faults, device,
+    passes, faults, device, learn: async () => {},
     breakNext() { broken = true; },
     workTexture: (format, w, h, d) => ({ format, w, h, d, gpu: {} }), deleteTexture(t) { t.gpu = null; },
     viewOf: (t) => ({ view: t }), numbers: (values) => ({ numbers: [...values] }), fault: (text) => { faults.push(text); },

@@ -48,8 +48,9 @@ export function computeOn(renderer) {
     // Until `ready` there is nothing to run. `built` resolves either way.
     kernel({ name, code, entry = "main" }) {
       let pipeline = null;
-      const module = device.createShaderModule({ label: name, code });
-      const built = device.createComputePipelineAsync({ label: name, layout: "auto", compute: { module, entryPoint: entry } })
+      // Where the pictures would wait for the compiler, a worker has it built first.
+      const built = gl.learn({ compute: { code, entry } })
+        .then(() => device.createComputePipelineAsync({ label: name, layout: "auto", compute: { module: device.createShaderModule({ label: name, code }), entryPoint: entry } }))
         .then((made) => { pipeline = made; }, (error) => gl.fault(`Compute ${name}: ${error.message}`));
       return {
         built,
