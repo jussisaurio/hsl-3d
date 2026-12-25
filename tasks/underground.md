@@ -206,14 +206,14 @@ On a86a1f93, with r8/christmas 629fee04 merged:
 
 ## Still weak or open
 
-- Not measured: frames while the hall itself arrives, about 1.1 MB of light and one layer a frame.
+- The picture stops while the hall arrives with a cold driver, see "While the station arrives" below.
 - The back of the shut middle door is a plain wooden slab from the lobby.
 - By day the big window has no reflection from outside, one looks straight through.
 - From close by, the roof of the porch hides the last row of the board.
 
 ## Stage 2 as built
 
-From the square by the escalators K or L into the passage under the square, down a stair to the deck over the compass level, by the short escalators to its floor, by the four long ones (51 seconds) through the vaulted shaft and out through the glass doors to the platform at y = -22. And back up. One walks or stands still and is carried. `?station=metro` opens before the mouth of K. `ARCHITECTURE.md`, "Rooms and floors over each other" and "The way down to the metro", says how it works, what is mapped and what is our drawing.
+From the square by the escalators K or L into the passage under the square, down a stair to the deck over the compass level, by the short escalators to its floor, by the four long ones (51 seconds) through the vaulted shaft to the glass doors of the platform at y = -22. And back up. A shutter stands behind these doors until there is a platform hall: whoever builds it sets `doors.open` in `domain/metro-way.js`. One walks or stands still and is carried. `?station=metro` opens before the mouth of K. `ARCHITECTURE.md`, "Rooms and floors over each other" and "The way down to the metro", says how it works, what is mapped and what is our drawing.
 
 **From data:** where every passage, stair and escalator runs and how long it is, that three of the four long escalators run up and one down, the outline of the compass level, the edges of the platform (OpenStreetMap), 22 m under the sea (published).
 
@@ -230,3 +230,22 @@ From the square by the escalators K or L into the passage under the square, down
 - The end of the handrails stood in the way of the landing. The same test found it.
 - After some seconds on the compass level a visitor stood in the street again. Below ground the streets are not worth any work, so the block of the station was dropped, and my floors belong to it. `cityWaits` holds for a ride only now, with a test.
 - "The longest pause is 50 ms now" in the commit "Let the parts of the station come one at a time" is wrong. I had counted by the page's clock, which runs on while the graphics process stands still. On the screen it was 65 to 75 ms, four times.
+- The great hall failed at dusk for some hours on this branch. Its shader had two entries after the glass got a program of its own, and the twilight wraps exactly one. `tools/link-check.js` found it, a test holds on to it now.
+
+## While the station arrives
+
+A driver builds a program when it first draws with it, and the screen stands still meanwhile. Count the screen and not the clock of the page (`stopsOf` in `tools/frame-blame.js`).
+
+What was done: the hall is cut into five programs, `unveil` in `concourse.js` shows one part at a time and waits until the driver is idle, and the sun in the hall asks for the shadow of the city with two lookups instead of the soft one. The pictures before and after look the same.
+
+First draw of each program alone, cold, middle of five, not on a quiet machine:
+
+| | with the soft shadow | with two lookups |
+|---|---|---|
+| Outside | 75 ms | 50 ms |
+| Plaster | 89 ms | 66 ms |
+| Floor | 100 ms | 78 ms |
+| All the rest | 96 ms | 78 ms |
+| Glass | 15 ms | 15 ms |
+
+What did not help: leaving out the reflections of the lamps, the bars of the window in the floor, the light of the evening or four of the five layers of light. Each changed less than the noise. The work is spread over the whole program.
