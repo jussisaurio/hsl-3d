@@ -60,8 +60,10 @@ export function drawOne(renderer, object, camera, target) {
     if (geometry.isInstancedBufferGeometry) geometry.instanceCount = 1;
     renderer.autoClear = false;
     renderer.setRenderTarget(target);
+    renderer.ahead = true;
     renderer.render(object, camera);
   } finally {
+    renderer.ahead = false;
     renderer.setRenderTarget(previous);
     renderer.autoClear = clear;
     if (geometry.isInstancedBufferGeometry) geometry.instanceCount = instances;

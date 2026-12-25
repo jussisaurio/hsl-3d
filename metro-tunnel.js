@@ -232,7 +232,12 @@ void main(){
 const size = 8, dots = 256;
 let rock;
 function grain() {
-  if (rock) return rock;
+  for (const step of blastRock()) void step;
+  return rock;
+}
+// In a few steps, for whoever has time before the first tunnel.
+export function* blastRock() {
+  if (rock) return;
   const height = new Float32Array(dots * dots), data = new Uint8Array(dots * dots * 4);
   function add(out, across, down, share, salt) {
     const grid = Float32Array.from({ length: across * down }, (_, i) => { const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; });
@@ -242,16 +247,18 @@ function grain() {
       out[y * dots + x] += share * ((grid[row + i] * (1 - a) + grid[row + right] * a) * (1 - b) + (grid[below + i] * (1 - a) + grid[below + right] * a) * b);
     }
   }
-  for (let k = 0, across = 6, down = 7, share = 0.5; k < 5; k++, across *= 2, down *= 2, share *= 0.62) add(height, across, down, share, k + 1);
+  for (let k = 0, across = 6, down = 7, share = 0.5; k < 5; k++, across *= 2, down *= 2, share *= 0.62) { add(height, across, down, share, k + 1); yield; }
   const water = new Float32Array(dots * dots);
   add(water, 5, 4, 0.7, 11);
   add(water, 13, 11, 0.3, 12);
+  yield;
   const at = (x, y) => height[(y & dots - 1) * dots + (x & dots - 1)], byte = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v))));
-  for (let y = 0; y < dots; y++) for (let x = 0; x < dots; x++) {
+  for (let y = 0; y < dots; y++, y % 64 || (yield)) for (let x = 0; x < dots; x++) {
     const k = (y * dots + x) * 4;
     // Slopes in height per tenth of a metre, that fits a byte.
     data.set([byte(at(x, y) * 0.8), byte((at(x + 1, y) - at(x - 1, y)) * 1.2), byte((at(x, y + 1) - at(x, y - 1)) * 1.2), byte(water[y * dots + x])], k);
   }
+  if (rock) return;
   rock = new T.DataTexture(data, dots, dots, T.RGBAFormat, T.UnsignedByteType);
   rock.wrapS = rock.wrapT = T.RepeatWrapping;
   rock.magFilter = T.LinearFilter;
@@ -259,7 +266,6 @@ function grain() {
   rock.generateMipmaps = true;
   rock.anisotropy = 8;
   rock.needsUpdate = true;
-  return rock;
 }
 
 const spot = [0, 0], next = [0, 0];

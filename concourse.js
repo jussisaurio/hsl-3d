@@ -401,7 +401,10 @@ export function concourse(entry, tracks, sections, extras) {
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
     if (!bringing && towardsHall(eye, 320, compactDevice())) { bringing = true; bringHall(renderer, camera, scene); }
-    if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
+    if (hall) {
+      const range = distance(eye, hallPlace), lit = !compactDevice() || hall.lit(range, performance.now());
+      if (hall.group.visible = lit && range < 420) hall.update(eye);
+    }
     // Nothing of it shows from farther than the steps of the entrances do.
     if (!digging && entry.sham && towardsHall(eye, 230, compactDevice())) { digging = true; bringWay(renderer, camera, scene); }
     if (way) {
