@@ -1,5 +1,5 @@
 # Yards between suburban houses
-status: review
+status: done
 priority: high
 area: suburbs
 branch: r8/yards
