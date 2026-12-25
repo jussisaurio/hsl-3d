@@ -10,7 +10,10 @@ import { areas, doors, flights, hall, house, levels, long, mouths, other, route,
 import { preset } from "../places.js";
 import { createMetroFolk } from "../simulation/metro-folk.js";
 import { tracer, tree } from "../light-rays.js";
-import { wayMeshes } from "../metro-way-meshes.js";
+import { finish, wayMeshes } from "../metro-way-meshes.js";
+import { entryGeometry } from "../entry-geometry.js";
+import { belt, entrances } from "../domain/station-entrances.js";
+import { sharedSurfaces } from "../tools/shared-surfaces.js";
 
 const eye = 1.68, street = 4.189;
 const ground = (x, z, from) => { const deep = deepFloor(x, z, from); return deep > -Infinity ? deep : street; };
@@ -94,6 +97,40 @@ test("nothing stands in the way of the route", () => {
   }
 });
 
+// What is drawn there: the walls and floors, the moving steps as metro-way-shader.js
+// places them, and the lowest metre of the shafts of K and L.
+function drawn(phase) {
+  const list = [], face = (id, ...q) => list.push({ id, p: [q[0], q[1], q[2]] }, { id, p: [q[0], q[2], q[3]] });
+  for (let i = 0; i < solid.inner; i += 3) {
+    const three = [...solid.index.subarray(i, i + 3)];
+    list.push({ id: solid.ids[three[0]], p: three.map((k) => [...solid.position.subarray(3 * k, 3 * k + 3)]) });
+  }
+  for (const { flight, way, w, half, steps } of treads) for (let j = -1; j <= steps; j++) {
+    const f = flights[flight], at = (d) => f.from - Math.max(0, Math.min(f.from - f.to, (j + way * phase + d) * f.depth)), y = f.height(at(0.5));
+    face("step", [at(0), y, w - half], [at(0), y, w + half], [at(1), y, w + half], [at(1), y, w - half]);
+  }
+  for (const m of mouths) {
+    const entry = entrances[m.code], { position, paint } = entryGeometry(entry).solid.attributes, turn = [Math.cos(entry.yaw), Math.sin(entry.yaw)];
+    const last = belt.top + belt.pitch * belt.steps + 0.17;
+    for (let i = 0; i < position.count; i += 3) {
+      const kind = paint.getW(i), p = [0, 1, 2].map((k) => {
+        const x = position.getX(i + k), z = kind === 5 || kind === 6 ? Math.max(position.getZ(i + k), -last) : position.getZ(i + k);
+        const [u, w] = toLocal(entry.x + turn[0] * x + turn[1] * z, entry.z - turn[1] * x + turn[0] * z);
+        return [u, m.street + 0.01 + position.getY(i + k), w];
+      });
+      if (Math.min(...p.map(([u]) => (u - m.u) * m.out)) > 8.4) list.push({ id: "entrance", p });
+    }
+  }
+  return list;
+}
+test("no two surfaces lie in one place, or they flicker", () => {
+  for (const phase of [0, 0.45]) {
+    // One entrance is not my model, and beams touch the ceiling where nobody sees them.
+    const bad = sharedSurfaces(drawn(phase)).filter(({ ids, alike, up }) => (alike || ids.includes("step")) && ids.some((id) => id !== "entrance") && !(up > 0.9 && ids.every((id) => id === finish.beam)));
+    assert.deepEqual(bad.map(({ ids, area, at }) => `${ids} ${area.toFixed(3)} m2 at ${at.map((v) => v.toFixed(2))}`), []);
+  }
+});
+
 test("the light map is baked from this shape", () => {
   const light = JSON.parse(readFileSync("metro-way-light.json"));
   assert.equal(createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), light.shape, "run node bake-metro-way.js");
@@ -103,10 +140,10 @@ test("the light map is baked from this shape", () => {
 });
 
 test("people walk on the floor and ride on the steps", () => {
-  const steps = (time) => (f) => time / f.seconds % 1, seen = new Set();
+  const seen = new Set();
   let before;
   for (let time = 5000; time < 5400; time += 0.5) {
-    const now = createMetroFolk(steps(time))(time, 1);
+    const now = createMetroFolk()(time, 1);
     assert(now.length > 20);
     now.forEach((p, i) => {
       if (p.px < 42) return;
@@ -131,7 +168,7 @@ test("without a platform the doors are shut and people stay above", () => {
   doors.open = false;
   const y = levels.platform + eye, before = toWorld(house.west + 1.3, 35.55), behind = toWorld(house.west - 1, 35.55);
   assert(Number.isFinite(wayDown.ceiling(...before, y)) && wayDown.ceiling(...behind, y) === -Infinity);
-  const folk = createMetroFolk(() => 0);
+  const folk = createMetroFolk();
   for (let time = 0; time < 600; time += 7) for (const p of folk(time, 1)) assert(p.y > levels.compass - 0.01);
   doors.open = true;
   const seen = new Set();

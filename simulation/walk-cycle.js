@@ -32,25 +32,29 @@ function plant(out, side, z, y, angle) {
   const hip = -Math.atan2(ahead, drop) - Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
   setLeg(out.angles, side, hip, knee, angle - knee - hip);
 }
-const landing = -0.33, push = 0.98, pushing = 6;
+// Down a stair the ball of the foot comes first.
+const landing = -0.33, tiptoe = 0.4, push = 0.98, pushing = 6;
 export function pose(p, out) {
   const phase = p.phase % 1,
     amount = p.walk,
     run = p.run || 0,
+    // On a way with stairs each foot has a place of its own, see footpath.js.
+    feet = p.feet,
+    size = p.size ?? 1,
     stance = stanceShare - runningShare * run,
     reach = reachOf(p),
     cycle = (stride + leap * run) * reach;
   // Lowest with both feet on the ground, highest over the leg that carries.
   const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.045));
-  const lift = -0.008 + 0.006 * (p.rested || 0) - (0.002 + 0.017 * run + (0.043 + 0.032 * run) * dip * reach * reach) * amount;
+  const lift = -0.008 + 0.006 * (p.rested || 0) - (0.002 + 0.017 * run + (0.043 + 0.032 * run) * dip * reach * reach) * amount - (feet ? feet.bend * amount : 0);
   out.lift = lift;
   // Standing people rest on one leg and bend the other, then change over. The
   // figure shader moves the hips to the same side with the same clock.
   const rested = p.rested || 0;
   // In between they stand on both.
   const sway = rested && Math.sin((out.time ?? 0) * 0.1824 + p.skin * 61);
-  const strike = landing * (1 - 0.7 * run);
   for (let side = 0; side < 2; side++) {
+    const strike = landing * (1 - 0.7 * run) + (feet ? (tiptoe - landing) * Math.min(1, feet.down[side] / 0.3) : 0);
     const t = (phase + 0.5 * side) % 1, w = t / stance;
     let z, y, angle;
     if (w <= 1) {
@@ -64,6 +68,17 @@ export function pose(p, out) {
       // The heel goes on rising, then the foot turns level and shows its sole.
       angle = push * (1 + 2 * k) * v * v + pushing * (1 - stance) * 0.84 * k * v * v + strike * k * k * (3 - 2 * k);
       y = (0.054 + 0.2 * run * v) * Math.sin(Math.PI * u ** 0.6) ** 2;
+    }
+    if (feet) {
+      const from = feet.from[side] / size, to = feet.to[side] / size, low = feet.low[side] / size, high = feet.high[side] / size;
+      if (w <= 1) { z = from; y = low; }
+      else {
+        // Up first and then ahead, or ahead first and then down, so that no toe
+        // or heel goes through the edge of a step.
+        const u = (t - stance) / (1 - stance), climb = high - low;
+        z = from + (to - from) * smooth(u);
+        y += low + climb * smooth(climb > 0 ? u / 0.6 : (u - 0.4) / 0.6);
+      }
     }
     z = (z - 0.035) * amount;
     angle *= amount;

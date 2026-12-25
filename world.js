@@ -171,7 +171,6 @@ float levelRoof(vec2 at,float run,bool gravel,float blot){
  return tone*(1.-.6*cover(drain,.14,foot));
 }
 void main(){
- if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  vec3 n=normalize(face),world=cameraPosition-eyeVector;
  vec3 col;
  float sunlight=max(0.,dot(n,sunVector));
@@ -324,7 +323,7 @@ function groundMaterial(key, market, tex, sun) {
  }
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
- ${spanWater()}
+ ${spanWater}
  // One broad octave keeps lawns and paving from looking printed.
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
  float broad=textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*dx,turn*dy).r-.5+.25*field;
@@ -660,7 +659,6 @@ async function firstBlocks(){
     uniforms:{daylight},vertexShader,
     fragmentShader:common+`
     void main(){
-      if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
       vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
       float roof=step(.7,n.y);
       float paint=fract(pos.y*.173);
@@ -811,6 +809,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
+      entry.trims?.forEach((trim) => link(trim));
       link(entry.lines);
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
@@ -866,7 +865,7 @@ function disposeTile(entry, packet) {
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   entry.lines?.geometry.dispose();
-  for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
+  for (const mesh of [entry.ground, entry.street, ...(entry.trims ?? []), entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
   }
@@ -1250,6 +1249,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
+    for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) s.lines.visible = camera.position.y > 90;
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);

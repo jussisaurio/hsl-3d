@@ -4,6 +4,7 @@
 //   node tools/program-tour.js [version] --out <folder>
 //   --only street,=hall   views with such a word, or with exactly this name. Records of other views stay in the folder
 //   --keep <folder>       builds stay there, as in tools/compare.js
+//   --steps               says where each visit is
 //   --table <file>        writes the WGSL of all records in the folder, in one file
 //   --ship                puts it into the repository, where build-pages.js takes it
 //   --against <file>      fails for every program that the table of this file does not have
@@ -39,7 +40,7 @@ const minute = [
 ];
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say, positionals } = parseArgs({ allowPositionals: true, allowNegative: true, options: {
-  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, visit: { ...flag, default: true },
+  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, steps: flag, visit: { ...flag, default: true },
 } });
 if (!say.out) throw Error("Say where the records go: --out <folder>");
 const out = resolve(say.out), sources = join(out, "programs"), faults = [];
@@ -115,6 +116,15 @@ async function tour() {
 
   async function visit(name, { view, sky, weather, query, ride, second, walk: way, yaw: turned, size = "1440x900", phone, minute: moves, pace }) {
     const start = Date.now(), [x, z, distance, elevation, yaw] = view?.split(",").map(Number) ?? [], [mode, line, seat] = ride?.split(":") ?? [];
+    // Says where it is, since a visit that never ends says nothing else.
+    let step = "opening";
+    const at = (now) => { step = now; if (say.steps) console.log(`  ${name}: ${now} after ${((Date.now() - start) / 1000).toFixed(0)} s`); };
+    // Most programs are there long before nothing moves any more, and a request that
+    // never ends must not cost the whole visit.
+    const rest = async (what) => {
+      at("rest " + what);
+      await settle(page, 50000).catch((error) => console.log(`  ${name}, ${what}: noted without rest, ${page.idle() ? "nothing" : "something"} is still loading. ${error.message.split(": ").at(-1)}`));
+    };
     const page = await openPage(browser, server.url, {
       // The programs do not depend on the number of pixels, so few will do.
       size: size.split("x").map((n) => Math.round(n / (phone ? 1 : 2))), phone,
@@ -123,16 +133,17 @@ async function tour() {
       query: [sky && "sky=" + skies[sky], weather, query, "webgpu", ride && `ride=${mode}${line ? "&line=" + line : ""}&view=${seat || "seat"}`].filter(Boolean).join("&"),
     });
     try {
-      await settle(page);
+      await rest("at the start");
       if (way) await walk(page, { walk: way, yaw: turned });
       if (second) {
         await page.page.evaluate((second) => LAB.seek(second, LAB.now), second);
-        await settle(page);
+        await rest("after the jump");
       }
       // In the order of time, and apart for each light.
       const seen = new Set(), phases = [];
       let found = [];
       const note = async (light) => {
+        at("waiting for pipelines, " + light);
         const all = await page.page.evaluate(async () => { await HSL_GL.whole(); return HSL_GL.recipes(); });
         const fresh = all.filter((one) => !seen.has(JSON.stringify(one)) && seen.add(JSON.stringify(one)));
         const later = light === "dusk" ? 1 : 0;
@@ -145,6 +156,7 @@ async function tour() {
       };
       const go = async (light) => {
         if (!moves) return;
+        at("moving, " + light);
         await page.page.evaluate(async (places) => {
           for (const to of places) {
             const from = LAB.aim?.() ?? to;
@@ -163,6 +175,7 @@ async function tour() {
       await go(sky);
       // One that brings its own light keeps it.
       for (const light of !sky ? [] : moves ? sky === "dusk" ? [] : ["night"] : ["day", "night", "dusk"].filter((other) => other !== sky)) {
+        at("changing to " + light);
         await page.page.evaluate(async (at) => { LAB.sky.set(at); await LAB.run(5); await LAB.compile(); await LAB.run(30); LAB.running = true; }, Date.parse(skies[light] + (skies[light].includes("-06-") ? "+03:00" : "+02:00")));
         await page.page.waitForTimeout(1500);
         await note(light);

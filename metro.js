@@ -267,7 +267,6 @@ export async function metroLine({ scene, paint, link }) {
     middle.s = spot.at;
     return middle;
   }
-  let drawnAt = -Infinity;
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
   const held = ({ track: line, s }) => bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
@@ -289,15 +288,14 @@ export async function metroLine({ scene, paint, link }) {
   // Mark the services that have a body, so the map can drop their dots.
   // `seat` is the train the camera sits in, `cabin` the open body for it.
   function draw(vehicles, eye, range, cast, seat, cabin) {
-    const now = performance.now(), spots = [];
+    const spots = [];
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
       const spot = find(v);
       v.surfaced = !!spot;
       if (spot) spots.push(spot);
     }
-    coupleMetros(spots, seat, Math.min(0.25, (now - drawnAt) / 1000));
-    drawnAt = now;
+    coupleMetros(spots, seat);
     const corner = nearCorner(eye), deep = ride.update(seat && trainAt(seat), seat, eye, held);
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
     platforms?.(eye);

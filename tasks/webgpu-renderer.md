@@ -39,6 +39,22 @@ Step (a), 25 December 2026. The first run already drew the city with live traffi
 
 Same picture, by looking at sheets of `tools/compare.js --gpu --switch`: street, rooftop and aerial by day. About 90 % of the pixels differ, nearly all by little: thin edges, leaves, some clouds. How large the small differences are is not counted yet.
 
+Step (c) on board and near people, 7035bce0, both pages at the same instant. Clear means more than 8 of 255:
+
+| View | clearly different pixels | what differs |
+| --- | --- | --- |
+| compass-level | 0.00 % | nothing |
+| bus-driver-rain | 0.02 % | nothing to the eye |
+| train from the front, by day | 0.05 % | single points far away |
+| tram-seat | 0.06 % | single points far away |
+| market square with its crowd, by day | 0.10 % | single points |
+| train compartment in low sun, train-window | 0.15 % | twigs and water behind the pane |
+| December crowd at dusk | 1.40 % | trees that WebGL leaves out |
+| ferry-deck | 14 % | the crossing was at another second in the two pages, repaired in `tools/stage.js`, not run again |
+| metro-tunnel | 47 % | the head sat differently, repaired. The light on the rock differed as well, not explained |
+
+stop-day and hall were equal by eye in an older build (18:35), with no numbers. Never compared: tram and bus compartment at dusk and night, and ferry, metro and train from outside.
+
 Times on the M4 Pro, 99f6b396, 2880x1800, by day, the camera stands still, median of 200 pictures in turns, quiet machine:
 
 | View | until the card is done, WebGL | WebGPU | script, WebGL | WebGPU |

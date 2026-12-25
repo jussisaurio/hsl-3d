@@ -2,7 +2,7 @@ import { Vector4 } from "three";
 import { keyAt } from "./domain/grid.js";
 import { standingAt as walkingHeight, surfaceAt, raisedNear, cellFooting } from "./terrain.js";
 
-import { spans } from "./bridge-model.js";
+import { spans, spanHalf } from "./bridge-model.js";
 export { spans };
 
 // Replace the base map's painted road with water only under the open spans.
@@ -22,13 +22,11 @@ export function spanUniforms(key) {
 export const spanDeclarations = `
 uniform vec4 spanLine[${slots}];
 uniform float spanLength[${slots}];`;
-export const spanWater = (road = false) => `
+export const spanWater = `
  for(int i=0;i<${slots};i++)if(spanLength[i]>0.){
    vec2 offset=(cameraPosition-eyeVector).xz-spanLine[i].zw;
    float t=dot(spanLine[i].xy,offset),side=abs(dot(vec2(-spanLine[i].y,spanLine[i].x),offset));
-   ${road
-    ? "if(side<4.5&&t>0.&&t<spanLength[i])discard;"
-    : "water=max(water,(1.-smoothstep(3.,4.5,side))*smoothstep(1.,4.,min(t,spanLength[i]-t)));"}
+   water=max(water,(1.-smoothstep(3.,${spanHalf.toFixed(1)},side))*smoothstep(1.,4.,min(t,spanLength[i]-t)));
  }`;
 
 // Where a walker stands and how the ground falls away under the feet, as
