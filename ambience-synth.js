@@ -189,14 +189,18 @@ const short = {
       hiss(out, t + 0.004, 0.05, between(2600, 3600), 1.2, 0.4 * force, knock);
     }
   },
-  // Cold snow creaks: many grains break while the weight comes down.
+  // Dry snow crunches: grains break by the hundred as the heel lands and again
+  // as the toe pushes off, each a dry tick at a strength of its own. Nothing
+  // here swells or slides upwards, or the step turns into suction.
   snow(out) {
-    hiss(out, 0.004, 0.26, 620, 0.9, 0.09, (t, s) => ease(t / 0.05) * (1 - t / s));
-    for (let t = 0.01; t < 0.28; t += between(0.002, 0.011)) {
-      const press = swell(t, 0.29);
-      hiss(out, t, 0.009, between(1500, 4300), 5, press * between(0.1, 1) ** 2 * 3, knock);
+    const toe = between(0.13, 0.165);
+    for (const [from, span, force] of [[0.004, between(0.075, 0.1), 1], [toe, between(0.09, 0.125), 0.62]]) {
+      hiss(out, from, 0.035, 240, 0.8, 0.16 * force, knock);
+      for (let t = 0; t < span; t += between(0.0003, 0.0021)) {
+        const weight = ease(t / 0.006) * (1 - t / span) ** 0.8;
+        hiss(out, from + t, 0.0045, between(2300, 7200), 0.8, force * weight * between(0.12, 1) ** 3 * 2.6, knock);
+      }
     }
-    tone(out, 0.05, 0.16, between(520, 640), between(660, 900), 0.018, swell);
   },
   gravel(out) {
     tone(out, 0.004, 0.06, 140, 90, 0.4, knock);
@@ -210,8 +214,9 @@ const short = {
   },
   wet(out) {
     short.stone(out);
-    hiss(out, 0.02, 0.13, between(2300, 3000), 0.7, 0.4, (t, s) => ease(t / 0.012) * (1 - t / s) ** 2);
-    bubble(out, 0.05, between(900, 1500), 0.12);
+    // Spray thrown aside: fine drops, falling away at once.
+    for (let t = 0.012; t < 0.12; t += between(0.001, 0.006))
+      hiss(out, t, 0.007, between(3000, 6800), 1, between(0.1, 1) ** 2 * (1 - t / 0.13) ** 2 * 2.8, knock);
   },
   // Wheel across a gap: the thud of the bogie, then ringing rail.
   joint(out) {
@@ -336,7 +341,7 @@ function murmur(out, base, syllables, turn) {
     t += span + (noise() > 0.55 ? 0.05 : 0);
   }
 }
-const loudness = { snow: 0.5, grass: 0.5, lap: 0.6, gull: 0.7, ask: 0.6, reply: 0.6, air: 0.6, release: 0.6, drive: 0.5 };
+const loudness = { snow: 0.42, grass: 0.5, lap: 0.6, gull: 0.7, ask: 0.6, reply: 0.6, air: 0.6, release: 0.6, drive: 0.5 };
 
 export function synthesize(name) {
   const pcm = new Float32Array(sampleCount(name));

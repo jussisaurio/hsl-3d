@@ -24,6 +24,14 @@ export function pedestrian(p) {
     stop: p.stop ?? -0,
     rest: p.rest ?? -0,
     face: p.face ?? -0,
+    // A longer way over several lanes (stroll.js) and the piece of it they are on.
+    // Then x, z, dx, dz, yaw and length above follow that piece.
+    tour: p.tour,
+    leg: 0,
+    // How long they linger at a dead end, in metres of their own pace, and how
+    // far from the middle of their party they walk.
+    dwell: p.dwell ?? -0,
+    beside: p.beside ?? -0,
     // What they bring along (domain/street-life.js), where they look and
     // how far they have broken into a run.
     prop: p.prop ?? 0,

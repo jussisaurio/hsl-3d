@@ -241,8 +241,9 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     feet.gone %= stride;
     feet.left = !feet.left;
     feet.length = 0.95 + 0.1 * random();
-    play(ground(x, z, frame), t + 0.01, {
-      level: 0.17 + 0.04 * clamp(pace / 4), pan: feet.left ? -0.12 : 0.12, cut: 5200, rate: 0.95 + 0.1 * random(),
+    const under = ground(x, z, frame);
+    play(under, t + 0.01, {
+      level: 0.17 + 0.04 * clamp(pace / 4), pan: feet.left ? -0.12 : 0.12, cut: under === "snow" ? 9000 : 5200, rate: 0.95 + 0.1 * random(),
     });
   }
   function ground(x, z, frame) {
@@ -286,8 +287,9 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     for (const [stride, p, r] of [[strides[0], first, near], [strides[1], second, next]]) {
       if (!p || t < stride.next) continue;
       stride.next = t + (0.68 + 0.08 * random()) / clamp(p.speed || 1.3, 0.7, 3);
-      play(ground(p.px, p.pz, frame), t + 0.01 + 0.05 * random(), {
-        level: 0.17 / (1 + r / 9), pan: side(p.px - x, p.pz - z), cut: 5600, rate: 0.9 + 0.2 * random(),
+      const under = ground(p.px, p.pz, frame);
+      play(under, t + 0.01 + 0.05 * random(), {
+        level: 0.17 / (1 + r / 9), pan: side(p.px - x, p.pz - z), cut: under === "snow" ? 8000 : 5600, rate: 0.9 + 0.2 * random(),
       });
     }
   }
