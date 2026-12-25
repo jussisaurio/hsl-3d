@@ -322,6 +322,9 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 - **What failed**: in the merge the rails in the open were laid in one go again, about 100 ms on this computer and more on a phone. They stop in between now, as they did before.
 - The ride panel, the display in the cab and the lists of the excursions said 44 km/h while the metro stood, since that was its last report. They show the speed of its way now.
 
+- Looked at in the app, by day and at night: the hall on foot with 50-123 standing, from its seat (0 km/h while it stands, 45 on the way out), and Vuosaari with 50-301 at the platform. Mellunmäki was not looked at.
+- **Vuosaari, open** (known in `metro-ride.md`): the recorded pictures were without houses, since those come from the net. With them a flat roof covers the eastbound rails along the platform and a red house stands across them, so a train goes in there through a wall.
+
 ## To check by ear
 
 Nobody has listened yet. With headphones, sound on, at Rautatientori, in this order:
