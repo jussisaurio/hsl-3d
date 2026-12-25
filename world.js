@@ -972,6 +972,7 @@ const backdrop = regionalBackdrop({
    Sea s=seaState(world.xz,dx,dy,eyeVector);
    float sun=daylight?cloudSun(world):1.;
    water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray),sun)+sun*seaGlitter(s,eyeVector);
+   if(!daylight)water+=seaGlow(s,eyeVector,c);
  }
  if(daylight){
    float trees=smoothstep(.0,.065,c.g-c.b+.022);
