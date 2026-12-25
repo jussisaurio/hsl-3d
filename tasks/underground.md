@@ -1,6 +1,6 @@
 # Walk through the central station and down to the metro
-status: idea
-priority: medium
+status: active
+priority: high
 area: station
 branch: r8/underground
 

@@ -1,4 +1,5 @@
 import { surveyLandmarks } from "./survey-landmarks.js";
+import { hallCeiling } from "./great-hall.js";
 // The surveyed recess starts at the north face. The arch lining and
 // municipal shader cut two more openings along the same local axis.
 export const gate = surveyLandmarks.jetty;
@@ -12,6 +13,9 @@ const c = Math.cos(gateAngle),
 // itself remains intact for viewpoints above the arch and for shadows.
 // A map tunnel alone is insufficient evidence of an open rendered path.
 export function passageCeiling(x, z) {
+  return Math.max(hallCeiling(x, z), archCeiling(x, z));
+}
+function archCeiling(x, z) {
   const dx = x - gateOrigin[0],
     dz = z - gateOrigin[1];
   if (Math.abs(dx) > 6 || dz < -5 || dz > 24) return -Infinity;

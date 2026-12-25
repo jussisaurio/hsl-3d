@@ -18,6 +18,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { hallFloor } from "./domain/great-hall.js";
 import { showLight, showMoment } from "./crowd-hours.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
@@ -1054,7 +1055,8 @@ export function entranceFloor(x, z) {
 // `from` is the height of the viewer. A bridge overhead is not the ground.
 export function freeCameraGround(x, z, from) {
   const y = surfaceAt(x, z);
-  return (
+  return Math.max(
+    hallFloor(x, z),
     (y <= from + 1 ? y : heightAt(x, z)) + (active.get(stationTile)?.concourse ? entryLift(x, z) : 0)
   );
 }
