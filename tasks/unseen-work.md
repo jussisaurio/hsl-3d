@@ -13,3 +13,19 @@ The city stands still and loading may take longer, so what can be seen from wher
 Done when: the table of `scene-cost.js` before and after shows it for forecourt, esplanadi, harbour and tram, the quiet queue shows milliseconds of the card saved for street and rooftop, and a comparison along a walk, a ride and a flight finds no pixel that differs because something visible was left out.
 
 Notes:
+
+## What was done (r8/unseen)
+
+- **Lamps** (`presentation/lamp-view.js`): one lamp was 1,274 triangles, both families in every one with half of it collapsed, and every lamp within 190 m was drawn, also behind the camera. Now each family has three steps by size on the screen (412/104/34 and 862/270/64 triangles) and only lamps in the view are sent.
+- **Behind houses** (`bake-solids.js`, `domain/behind-houses.js`, `behind-houses.worker.js`, `presentation/behind-houses.js`): see ARCHITECTURE.md, "What houses hide". From the bake alone 74 to 91 % of the survey pieces of the nine centre tiles are hidden for an eye at street level, 27 to 71 % at 20 m, 1 to 5 % at 45 m.
+- **Tools**: `tools/hidden-work.js` counts and times what reaches no pixel, `tools/hidden-check.js` looks for anything that is missing.
+
+## What does not pay, or did not work
+
+- **Front to back, or a depth pass.** The scenery costs 61 % of the picture on the street, 69 % on the rooftop and 57 % at the forecourt. Drawn again over its own finished depth it still costs 49, 49 and 50 %. So pixels that something later covers cost at most about 12, 20 and 7 %, before the price of the pass itself. Not tried further.
+- **Leaner people** gain little: the picture without any people is 2.3 % faster on the street and about 1 % on the rooftop. The far figure is now with r8/figures.
+- **Roof equipment** cannot be seen from the street, but without all of it the picture is only 1.8 % faster (street), so its list was not cut by what houses hide.
+- **Simulation out of view**: cars, cyclists and walkers together take about 0.6 of 4.4 ms script a frame on the street (Chrome profile, busy machine). People and cars outside the view steer those inside, so at most a part of that can go. Not touched.
+- A sample by random boxes finds no fault with an answer that holds for three metres. The geometry says it is too far (comment in `domain/behind-houses.js`), so it holds for two.
+- `tools/compare.js` shows 94.7 % changed pixels for bca82c98 against itself on the street, so it cannot judge this work there. `tools/hidden-check.js` draws both pictures in one page at the same instant.
+- The first timing ran in the working folder while a part of the culling was already in it. Its "before" is not one. Time a copy.
