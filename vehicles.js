@@ -14,6 +14,7 @@ import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
+import { bodiesAreFar, farBody } from "./presentation/far-bodies.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker, lateWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
@@ -35,7 +36,7 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { onDemand } from "./application/on-demand.js";
-import { linkCity, compileCity } from "./optics.js";
+import { linkCity, compileCity, sceneSize } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt, roadAlong } from "./terrain.js";
 import { daylight, skyEpoch } from "./lighting.js";
@@ -51,11 +52,14 @@ function surface(width, height, paint) {
   surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
   return slot;
 }
+// The tail of a bus has 320 texels a metre. Where it fills the screen of a phone, that
+// shows less than half as many, so a phone paints at half the size.
 function paintSurface(width, height, paint) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const canvas = document.createElement("canvas"), scale = compactDevice() ? 0.5 : 1;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const g = canvas.getContext("2d", textureReadback ? { willReadFrequently: true } : undefined);
+  g.scale(scale, scale);
   paint(g);
   const t = new T.CanvasTexture(canvas);
   t.wrapS = T.RepeatWrapping;
@@ -1271,8 +1275,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     const corner = nearCorner(eye ?? { x, z });
+    const far = !!lens && bodiesAreFar(eye.y, 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5]);
     for (const mesh of batches.values()) {
       mesh.count = 0;
+      if (mesh.userData.distant) farBody(mesh, far);
     }
     if (dist <= 5800) visitFleet(vehicles, selected, v => {
       const profile = vehicleProfiles[v.mode];

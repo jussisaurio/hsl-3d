@@ -120,6 +120,12 @@ test("one gets on and off at every platform by the same rule", () => {
     assert(Math.abs(height - railHeight(track, stop.s) - 1.05) < 0.3);
     assert.equal(on(height + eye)?.station, spot.station);
     assert.equal(on(height + eye + 9), undefined, "through the ground");
+    // Not across the rails, where the platforms lie on both sides of them.
+    const side = v.angle * Math.PI / 180, away = Math.hypot(spot.x - v.x, spot.z - v.z), out = Math.sign((spot.x - v.x) * Math.cos(side) + (spot.z - v.z) * Math.sin(side));
+    for (let d = 3; d < 12; d++) {
+      const [x, z] = [v.x - out * d * Math.cos(side), v.z - out * d * Math.sin(side)];
+      if (platform.floor(x, z) > -Infinity && platform.floor(v.x - out * away * Math.cos(side), v.z - out * away * Math.sin(side)) === -Infinity) assert.equal(boardingOption(v, 80, x, z, [], route, platform.floor(x, z) + eye), undefined, "across the rails");
+    }
     gone();
   }
   // Where one cannot go down, a train in the rock is out of reach from the street.

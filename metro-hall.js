@@ -4,22 +4,25 @@ import light from "./metro-hall-light.json" with { type: "json" };
 import { finish } from "./metro-way-meshes.js";
 import { crown, ends, name, platformRoom, survey } from "./domain/metro-hall.js";
 import { addRoom } from "./domain/indoors.js";
-import { loadTracks } from "./domain/metro-line.js";
+import { createTravellers } from "./simulation/metro-travellers.js";
+import { loadTracks, railHeight, trackPoint } from "./domain/metro-line.js";
 import { metro as layout } from "./domain/metro.js";
-import { doors, escalators, house, levels } from "./domain/metro-way.js";
+import { doors, escalators, house, levels, rockBetween } from "./domain/metro-way.js";
 import { addPlatform } from "./domain/platforms.js";
 import { halls } from "./metro-ride.js";
-import { tunnel } from "./metro-tunnel.js";
+import { tube, tunnel } from "./metro-tunnel.js";
 import { lightMap, metroMeshes, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
 import { toLocal, toWorld } from "./domain/great-hall.js";
+import { waveTime } from "./look.js";
 import { uploadSlot } from "./uploads.js";
+import { touchScreen } from "./device.js";
 
 // The platform hall of Rautatientori. It comes when somebody goes down there on foot
 // or rides towards it, and stays from then on: nothing of it is drawn, and nothing
 // calculated, for anybody who is somewhere else.
 // The steel, the ribs, the tiles and the sprayed vault, as photographs show them.
-const paint = { [finish.beam]: [0.33, 0.315, 0.30], [finish.ribbed]: [0.135, 0.125, 0.12], [finish.brown]: [0.40, 0.27, 0.18], [finish.rock]: [0.66, 0.645, 0.61], [finish.stone]: [0.50, 0.49, 0.47] };
+const paint = { [finish.beam]: [0.33, 0.315, 0.30], [finish.ribbed]: [0.135, 0.125, 0.12], [finish.brown]: [0.45, 0.30, 0.19], [finish.rock]: [0.66, 0.645, 0.61], [finish.stone]: [0.50, 0.49, 0.47] };
 const reach = 90, half = layout.length / 2;
 let coming;
 export const platformHall = (link) => coming ??= build(link).catch((error) => { coming = undefined; throw error; });
@@ -39,8 +42,13 @@ async function build(link) {
   const stubs = [];
   for (const { track, from, to } of plan.spans.slice(0, 2)) for (const [s, out] of [[from, -1], [to, 1]]) {
     await uploadSlot();
-    const stub = tunnel(Math.ceil(reach / 1.5) + 2), end = s + out * reach;
+    // A phone gets a ring of rock every three metres instead of every metre and a half.
+    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1)), end = s + out * reach;
     stub.place(track, Math.max(s, end), reach, Math.min(s, end), Math.max(s, end));
+    // It stays there, so it need not be drawn behind one's back.
+    const { mesh } = stub, middle = s + out * reach / 2, [x, z] = trackPoint(track, middle, [0, 0]);
+    mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(x - mesh.position.x, railHeight(track, middle) + 2, z - mesh.position.z), reach / 2 + 6);
+    mesh.frustumCulled = true;
     stubs.push({ ...stub, track, out });
   }
   // Slats in the doors to the escalators, until those are here.
@@ -52,7 +60,20 @@ async function build(link) {
   await link(parts);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   const room = platformRoom(plan), other = {};
-  addRoom(room);
+  // Who gets on and off. They go on as long as somebody is down here, also on the
+  // compass level, or they would vanish behind the back of whoever goes up.
+  const travellers = createTravellers(plan, touchScreen ? 26 : 40), nobody = [];
+  let trains = nobody, height = Infinity, told = -Infinity, passing = false;
+  function people(eye, time, level) {
+    if (!(below.afoot || below.company) || height > 0.5 || performance.now() - told > 2000) return nobody;
+    // Somebody in a train may arrive before the way up is there. Its doors are shut then.
+    const { way } = doors, list = travellers(time, level, trains, !way && below.company);
+    if (below.afoot) return list.filter((p) => !rockBetween(height, p.y));
+    // Out in the tunnel only those in the same train can be seen.
+    if (!passing) return list.filter((p) => p.doing === "aboard" && p.train.own);
+    return [...list, ...(way?.people(time, level) ?? nobody)].filter((p) => !rockBetween(height, p.y));
+  }
+  addRoom({ ...room, people });
   addPlatform({ name, deep: true, floor: (x, z) => room.floor(x, z, levels.platform + 1.68) });
   // The shutter at the foot of the escalators goes, and people come down.
   doors.open = true;
@@ -93,6 +114,7 @@ async function build(link) {
     // On the platform, or before it at the foot of the escalators, trains show. The
     // way up is not there yet for somebody who has just got off.
     sees(eye) {
+      height = eye.y; told = performance.now(); trains = nobody;
       const on = standsOn(eye);
       if (below.place === own ? !on : on && !below.place) {
         below.place = on ? own : undefined;
@@ -103,7 +125,15 @@ async function build(link) {
     },
     // `ride` is the place of the train that the visitor sits in, which brings the rock
     // on its own side of the hall.
-    update(eye, trains, ride) {
+    update(eye, down, ride) {
+      trains = down;
+      if (ride) {
+        height = eye.y; told = performance.now();
+        const at = plan.spans.find((one) => one.track === ride.track);
+        passing = !!at && ride.at > at.from - 70 && ride.at < at.to + 70;
+        for (const one of down) one.own = one.track === ride.track && Math.abs(one.s - ride.at) < half + 1;
+        doors.way?.update(eye, waveTime.value);
+      }
       eyeAt.copy(eye).applyMatrix4(back);
       const span = ride && plan.spans.find((one) => one.track === ride.track);
       const same = span && plan.spans.indexOf(span) % 2, side = !span ? 0 : ride.at < span.from ? -1 : ride.at > span.to ? 1 : 0;
@@ -116,7 +146,7 @@ async function build(link) {
         else uniforms.train.value.set(-1e5, half, 0, 0);
       });
       if (below.place) below.place.other = below.afoot ? listen(trains, eye) : undefined;
-      shutter.visible = !below.place || below.place === own;
+      shutter.visible = ride ? !doors.way : !below.place || below.place === own;
     },
   };
   halls.push(hall);

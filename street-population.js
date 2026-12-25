@@ -50,7 +50,7 @@ export function sampleCrowd(
     range < crowdRange ? Math.min(455, Math.max(245, range * 1.65 + 60)) : 0;
   if (radius && platform) invite(platform);
   // Nobody of the street is seen from below it.
-  const actors = below.afoot ? [] : population.sample(
+  const actors = below.afoot || below.company ? [] : population.sample(
     x,
     z,
     radius,

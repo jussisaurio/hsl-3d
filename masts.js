@@ -19,6 +19,11 @@ export function mastDetail(above, focal, touch = touchScreen) {
   const stem = .2 * focal / Math.max(above, 1);
   return !touch || stem > 1.5 ? full : stem > .25 ? plain : none;
 }
+// They grow out of the ground between those two heights, so that none appears at once.
+export function mastGrowth(above, focal, touch = touchScreen) {
+  const stem = .2 * focal / Math.max(above, 1);
+  return touch ? Math.max(0, Math.min(1, (stem - .25) / .15)) : 1;
+}
 const zinc = [0.36, 0.39, 0.4], iron = [0.075, 0.105, 0.095], glass = [1, 0.88, 0.7];
 const around = (count, visit) => { for (let i = 0; i < count; i++) visit(Math.cos((i + 0.5) * 2 * Math.PI / count), Math.sin((i + 0.5) * 2 * Math.PI / count)); };
 const models = [];
@@ -73,20 +78,22 @@ simple[mast.branched] = (m, { head }) => {
   flat(m, 0, head + 0.5, 0, 0.18);
 };
 
+const growth = { value: 1 };
 const material = new T.ShaderMaterial({
-  uniforms: { daylight, ...sunUniforms },
+  uniforms: { growth, daylight, ...sunUniforms },
   side: T.DoubleSide,
   vertexShader: `
   attribute vec3 anchor,tint;
   attribute vec2 turn;
   attribute float role;
+  uniform float growth;
   varying vec3 world,n,pigment;
   varying float foot;
   flat varying float part;
   void main(){
     foot=anchor.y;
     mat2 yaw=mat2(turn.x,-turn.y,turn.y,turn.x);
-    world=anchor+vec3(yaw*position.xz,position.y).xzy;
+    world=anchor+growth*vec3(yaw*position.xz,position.y).xzy;
     n=vec3(yaw*normal.xz,normal.y).xzy;
     pigment=tint;part=role;
     gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -156,6 +163,7 @@ export async function mastMeshes(scene, link) {
   return {
     meshes,
     seen(above, focal) {
+      growth.value = mastGrowth(above, focal);
       if (detail !== (detail = mastDetail(above, focal))) turnOn();
     },
     show(lamps, count, width) {

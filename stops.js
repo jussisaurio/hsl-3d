@@ -354,7 +354,8 @@ function preparePoster(dist) {
     if (!group.visible) warmRenderer?.initTexture(t);
     print.value = t;
     printed.value = true;
-  });
+    // Half the poster is still wider than the whole picture of a phone.
+  }, 4, compactDevice() ? shelterPoster.width / 2 : undefined);
 }
 export function primeStops(renderer, x, z, dist) {
   if (!streetRegister.count || !batches || group.visible) return false;

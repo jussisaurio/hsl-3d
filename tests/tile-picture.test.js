@@ -13,7 +13,7 @@ function sent(strip) {
   const canvas = { getImageData: () => new ImageData(new Uint8ClampedArray(rows.flatMap((v) => Array(width * 4).fill(v))), width, height) };
   const texture = pixelTexture(pixelsOf(canvas, width, height));
   const queue = { writeTexture({ origin }, data, { offset = 0, bytesPerRow }, [, h]) { for (let j = 0; j < h; j++) written[origin[1] + j] = data[offset + j * bytesPerRow]; } };
-  const device = { queue, createShaderModule: () => ({}), createComputePipeline: () => ({}), createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createSampler: () => ({}), features: new Set() };
+  const device = { queue, createShaderModule: () => ({}), createComputePipeline: () => ({}), createRenderPipeline: () => ({}), createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createSampler: () => ({}), features: new Set() };
   const textures = makeTextures({ device, counts: { bytes: 0 }, fault(text) { throw Error(text); } });
   const target = { gpu: {}, bytes: 1, stored: 4, channels: 4, format: "rgba8unorm" };
   const unpack = { flip: texture.flipY, premultiply: texture.premultiplyAlpha, pixels: 0, rows: 0, images: 0, image: 0, row: 0, align: 4 };
