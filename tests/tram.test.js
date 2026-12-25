@@ -3,7 +3,10 @@ import {
   prepareRails,
   tramTile,
   alignStream,
+  rideReady,
 } from "../tram.js";
+
+await rideReady();
 // Where a vehicle that was not seen before is put, if there are rails.
 function place(v, mode = "tram") {
   const stream = { mode };

@@ -15,6 +15,7 @@ export function fetchEarly(key, table = files) {
     answer.catch(() => {});
     early.set(path, answer);
   }
+  return Promise.allSettled(early.values());
 }
 // Each answer serves once. Whatever failed is asked for again.
 export async function tileFetch(path, options) {

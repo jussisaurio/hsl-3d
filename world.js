@@ -62,7 +62,7 @@ import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./op
 import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
-import { concourse } from "./concourse.js";
+import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
@@ -678,7 +678,7 @@ let pendingTile;
 export function bindTile(renderer,camera,betweenFrames = false) {
   if (!pendingTile || renderer.getRenderTarget()) return;
   const { bindings } = pendingTile;
-  const start = performance.now();
+  const start = performance.now(), room = pendingTile.first ? 12 : 2;
   // A single shader still linking must not hold up unrelated ready meshes.
   // Inspect each candidate at most once in this frame.
   for (let remaining = bindings.length; remaining > 0; remaining--) {
@@ -686,7 +686,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
     const program = renderer.properties.get(mesh.material).currentProgram;
     if (program && !(program.isReady() && program.getUniforms())) {
       bindings.push(mesh);
-      if (performance.now() - start > 2) break;
+      if (performance.now() - start > room) break;
       continue;
     }
     if (betweenFrames || pendingTile.linear) {
@@ -699,7 +699,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
         renderer.setRenderTarget(null);
       }
     } else stageDraw(renderer,camera,mesh);
-    if (performance.now()-start>2) break;
+    if (performance.now() - start > room) break;
   }
 }
 
@@ -742,6 +742,8 @@ function prepareTile(entry, data, tex, renderer, camera) {
           pendingTile = entry;
           entry.staging = cityCompileTarget(renderer);
           entry.linear = !!entry.staging;
+          // A pipeline serves only targets with as many samples.
+          if (entry.staging) entry.staging.samples = renderer.sceneSamples || 0;
           entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
         }
         entry.bindings?.push(entry.city[step]);
@@ -842,20 +844,47 @@ function disposeTile(entry, packet) {
 
 // The driver has nothing to do until the first tile is here. Hand it the large
 // programs of that tile now, on stand-ins that are never drawn.
+export const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
-  if (compactDevice() || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
-  const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length } };
-  // Three builds another program for a shape without normals.
-  const geometry = new T.BufferGeometry();
-  for (const name of ["position", "normal"]) geometry.setAttribute(name, new T.Float32BufferAttribute(9, 3));
-  const materials = [
-    surveyMaterial(), groundMaterial(stationTile, stationTile === kauppatori.tile && patches), groundMaterial(),
+  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
+  // The driver also builds a pipeline for each kind of vertex. firstMinute
+  // draws a triangle of every shape here while the files still arrive, or the
+  // first picture of the station would stand still for a second.
+  const shape = (own) => {
+    const geometry = new T.BufferGeometry();
+    for (const [name, attribute] of Object.entries({ position: new T.Float32BufferAttribute(9, 3), ...own })) geometry.setAttribute(name, attribute);
+    return geometry;
+  };
+  const three = (Kind, size, normalized) => new T.BufferAttribute(new Kind(3 * size), size, normalized);
+  const uv = three(Float32Array, 2), normal = three(Float32Array, 3), surfaceId = three(Uint8Array, 1);
+  const terrain = shape({ uv, normal }), corners = new T.InterleavedBuffer(new Float32Array(15), 5);
+  const walls = shape({
+    position: new T.InterleavedBufferAttribute(corners, 3, 0), uv: new T.InterleavedBufferAttribute(corners, 2, 3),
+    normal: three(Int8Array, 4, true), wall: three(Float32Array, 1),
+  });
+  const hall = shape({ normal, uv: three(Uint8Array, 2), surfaceId }), signs = shape({ normal, uv, surfaceId });
+  const solid = hallMaterial(false, emptyHall());
+  const kinds = [
+    [walls, surveyMaterial({
+      daylight, ...lampUniforms, ...sunUniforms, rooms, grain, roofLimit: { value: 0 }, horizon: { value: null },
+      shopSigns: { value: null }, wallRecords: { value: null }, roofRecords: { value: null }, origin: { value: new T.Vector2() },
+    })],
+    [terrain, groundMaterial(stationTile, stationTile === kauppatori.tile && patches)],
+    [terrain, groundMaterial()],
+    [hall, solid], [signs, solid], [hall, hallMaterial(true, emptyHall())],
   ];
-  const group = new T.Group();
-  for (const material of materials) group.add(new T.Mesh(geometry, material));
-  for (const { userData } of group.children) userData.first = true;
-  compileCity(renderer, group, camera, 1, scene);
-  warmup.follow(() => { for (const material of materials) material.dispose(); });
+  for (const [geometry, material] of kinds) {
+    const mesh = new T.Mesh(geometry, material);
+    mesh.userData.first = true;
+    mesh.frustumCulled = false;
+    openingKinds.add(mesh);
+  }
+  compileCity(renderer, openingKinds, camera, 1, scene);
+  warmup.follow(() => {
+    for (const [geometry, material] of kinds) geometry.dispose(), material.dispose();
+    openingKinds.clear();
+  });
 }
 
 export function build(root, renderer, camera) {
@@ -865,6 +894,7 @@ export function build(root, renderer, camera) {
   // The first tile waits for these models. Fetch them beside its data.
   landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
+  bridges().catch(() => {});
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
@@ -891,11 +921,14 @@ async function linkTile({ group, quality, signs }, renderer, camera) {
   if (signs) renderer.initTexture(signs);
 }
 
+// Asked for at the start. When the first tile stands ready, a dozen files of
+// its neighbours would be in the queue ahead of this one.
+const bridges = () => import("./deck-height.js");
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
     // The first tiles bring the bridges. Lamps and traffic follow them later.
-    if (data.decks) useDecks((await import("./deck-height.js")).addDecks(data.decks));
+    if (data.decks) useDecks((await bridges()).addDecks(data.decks));
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);

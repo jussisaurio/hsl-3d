@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { drive, fleetOf, layRails, pose, recording } from "../tools/glide-check.js";
-import { alignStream, tramTile } from "../tram.js";
+import { alignStream, tramTile, rideReady } from "../tram.js";
+
+await rideReady();
 
 test("no train of the recording hops between rails or platform tracks", () => {
   layRails();

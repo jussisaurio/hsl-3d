@@ -3,10 +3,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { createHash } from "node:crypto";
-import { tramTile, alignStream } from "../tram.js";
+import { tramTile, alignStream, rideReady } from "../tram.js";
 import assert from "node:assert/strict";
 import { stationTracks } from "../station.js";
 import { sample } from "../timeline.js";
+
+await rideReady();
 const keys = new Set();
 let platforms;
 let count = 0;
