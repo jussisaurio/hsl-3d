@@ -1,5 +1,5 @@
 import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
-import { houseStyle, kindDress, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
+import { houseColor, houseStyle, kindDress, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
 import { tileSize } from "./domain/grid.js";
 import { uses } from "./building-kind.js";
 import { outlook } from "./building-register.js";
@@ -278,9 +278,8 @@ export function wallLook(wall, { vertices: v, indices }, image) {
   return { mean, level, blue };
 }
 
-// The register names the kind of house. Photographs choose among the paints of
-// its tradition, which removes the blue afternoon shade and compression noise
-// they contain.
+// The register names the kind of house, and bake-house-paint.js has chosen its
+// paint. For a wall without a mapped house the photograph chooses here.
 function dress(wall, look, seed, house) {
   if (house?.kind?.one) return kindDress(house.kind);
   const width = wall.u1 - wall.u0, height = wall.y1 - wall.y0;
@@ -290,8 +289,8 @@ function dress(wall, look, seed, house) {
   let style;
   if (house?.finish) {
     const old = quarterStyle(wall.x, wall.z, pick) <= styles.stucco;
-    style = houseStyle(house.finish, wall.x, wall.z, height, pick, look && { warmth, level, glazed: look.blue > (old ? 0.21 : 0.13) });
-    return { color: weathered(pickPaint(paintsOf(style), look, level, seed), seed), style };
+    style = houseStyle(house.finish, wall.x, wall.z, height, pick, look && { glazed: look.blue > (old ? 0.21 : 0.13) });
+    return { color: houseColor(house.finish, seed), style };
   }
   style = quarterStyle(wall.x, wall.z, pick);
   const old = style <= styles.stucco;
