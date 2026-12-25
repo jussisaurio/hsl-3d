@@ -170,7 +170,7 @@ export function navigationWarmup({
       if (!compact) field(deadline);
       if (!scanned && !scanning) offer(scan);
       signals.warm(x, z, prime);
-      offer(cabins);
+      if (!compact) offer(cabins);
       if (!stopsReady) {
         const mesh = stops(renderer, x, z, distance);
         if (mesh) {
@@ -189,5 +189,10 @@ export function navigationWarmup({
       offer(overview);
   }
 
-  return { cancel, sample, crowd, start: () => offer(cabins) };
+  return {
+    cancel, sample, crowd,
+    // A phone sends for them when somebody comes near a vehicle or picks one: they are
+    // 8 MB on the card, and from above none is drawn.
+    start: () => { if (!compact) offer(cabins); },
+  };
 }
