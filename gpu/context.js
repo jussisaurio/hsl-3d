@@ -3,7 +3,7 @@ import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { openCard, NoWebGPU } from "./card.js";
-import { wordsNow, wordsFor, wordsAt } from "./words.js";
+import { wordsNow, wordsFor, wordsAt, shippedRecipes } from "./words.js";
 import { keyOf } from "./word-table.js";
 
 export { NoWebGPU };
@@ -25,8 +25,10 @@ export async function openContext(canvas, { alpha = false } = {}) {
   if (!surface) throw new NoWebGPU("The canvas has another context");
   const gl = Object.assign(Object.create(constants), { canvas });
   Object.defineProperties(gl, { drawingBufferWidth: { get: () => canvas.width }, drawingBufferHeight: { get: () => canvas.height } });
-  gl.adopt = (device) => build(gl, surface, { adapter: card.adapter, device }, alpha);
-  build(gl, surface, card, alpha);
+  // Every pipeline that a tour of the city needed is asked for now, beside all else.
+  const start = (card) => { build(gl, surface, card, alpha); gl.prepared = shippedRecipes().then(gl.prepare).catch((error) => gl.fault("Preparing: " + error.message)); };
+  gl.adopt = (device) => start({ adapter: card.adapter, device });
+  start(card);
   globalThis.HSL_GL = gl; // for the tools
   return gl;
 }
