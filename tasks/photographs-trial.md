@@ -29,6 +29,24 @@ Notes:
 - What a yard tree costs from above on a phone lies in how trees are drawn everywhere: crowns with 232 triangles reach 240 m, on phones too (`branchRange` in `vegetation.js`), and the card, the shade and the distant point of a tree are drawn as well. Not changed here, reported to those who work on it.
 - A first rule for conifers, dark and not green, took shaded broad trees for conifers. The older score decides now.
 
+## What it costs
+
+Bytes, packed: 17.5 KB for the tile when it is entered, 4.5 KB more in `yards.bin` for everybody who reaches the suburbs, nothing in the opening.
+
+Counted in the picture (state 5f09d5e5 and this branch on it, exact and the same in every run):
+
+| View | Triangles before | after | Draws before | after |
+| --- | --- | --- | --- | --- |
+| Phone, from above, 330 m | 195,000 | 210,000 | 182 | 183 |
+| Phone, street, beside a hedge and cars | 313,000 | 336,000 | 228 | 232 |
+| Computer, from above | 271,000 | 289,000 | 214 | 212 |
+
+Of the 15,000 from above about 13,000 are trees and 1,400 cars. At the street it is mostly hedges (10,000) and the two nearest cars (9,000).
+
+The time of the card is not settled. The machine was loaded even in the quiet turn: the same version gave 1.6 to 8.2 ms for a whole picture. In the main pass alone, at phone size, the median of five runs from above is 0.94 ms before and 0.93 after. At the street it was higher in each of four pairs, by about 0.2 ms (0.98 to 1.20). This version always ran second. Measured on a Mac, not on a phone.
+
+Phones were above the budget set on 25 December 2026 (150,000 triangles from above, 250,000 at the street) here before this change, and this adds 7 to 8 %.
+
 ## The next tiles, if this one succeeds
 
 What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.

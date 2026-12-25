@@ -134,14 +134,15 @@ export function carsOf(key, list) {
   });
 }
 
-// A car on ground that is drawn as lawn or rock stays out, even if the photograph
-// shows one: of its middle and corners at least three are on something harder.
+// A car on ground that is drawn as lawn, rock or pavement stays out, even if the
+// photograph shows one there: the streets of the map are narrower than some real
+// ones. Of its middle and corners at least three are on something else.
 export function onPaving(key, ground) {
   const { kindAt } = paintCover(tileLayers(key), tileProps(key).soil, ground).ground;
   return ({ x, z, yaw }) => {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     return [[0, 0], [-1.9, -0.75], [1.9, -0.75], [-1.9, 0.75], [1.9, 0.75]]
-      .filter(([a, b]) => ![cover.grass, cover.rock].includes(kindAt(x + a * c - b * s, z + a * s + b * c))).length > 2;
+      .filter(([a, b]) => ![cover.grass, cover.rock, cover.slabs].includes(kindAt(x + a * c - b * s, z + a * s + b * c))).length > 2;
   };
 }
 

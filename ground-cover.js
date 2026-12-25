@@ -105,7 +105,7 @@ const sliver = 3.2;
 // A survey of the plots (domain/plots.js) knows each pixel and needs no guess.
 // Hard ground along a pavement is the rest of that pavement, up to a sliver.
 // What is left behind it is a yard only if it is as large as one.
-const smallYard = 120;
+const smallYard = 200;
 function yardsBehind(hard) {
   const yard = new Uint8Array(n * n), stack = [];
   for (let i = 0; i < yard.length; i++) {
