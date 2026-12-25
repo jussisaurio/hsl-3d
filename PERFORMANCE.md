@@ -96,7 +96,7 @@ A tool that is gone since the change to WebGPU handed the Metal text of every pr
 - The compiler unrolls short loops itself if their count is constant and nothing leaves them early. `break`, or a count from a uniform, keeps them. `continue` in place of `break` was not enough for bodies of 30 lines.
 - Size, registers and spilled bytes explained none of this. A program that returned early with all its code left was as quick as one without the code.
 
-The tool says what to look at, not how many milliseconds it costs. `--time` turns one program off at a time for that. On a busy machine its ratios were good to about 3 %.
+It said what to look at, not how many milliseconds it cost.
 
 ## First pan after opening the map
 
