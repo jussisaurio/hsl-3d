@@ -240,7 +240,7 @@
             last ??= all.reduce((a, b) => (end(b) > end(a) ? b : a));
             const now = last.currentTime ?? 0;
             const rate = part === 1 ? (end(last) - now) / 600 : (2200 * part + 7000 * part ** 5 - now) / 900;
-            for (const a of all) a.updatePlaybackRate(Math.max(.3, rate));
+            for (const a of all) a.updatePlaybackRate(Math.max(.2, rate));
           };
         }
       }

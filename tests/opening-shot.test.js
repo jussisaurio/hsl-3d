@@ -66,7 +66,7 @@ test("an upright screen starts from its own view", () => {
 
 test("nothing holds the title past its limit, or when the work stands still", () => {
   for (const names of [["first"], ["first", "again"]]) for (const moves of [true, false]) {
-    const { page, opening } = open(...names), end = moves ? 30100 : 8100;
+    const { page, opening } = open(...names), end = moves ? 42100 : 8100;
     for (let now = 100; now <= end; now += 100) {
       opening.report({ done: moves ? now : 1, total: 1e6, ready: false });
       opening.sample(now, true);
@@ -148,12 +148,12 @@ test("a visit behind the title ends above the city, on time or on a press", () =
   for (const pressed of [true, false]) {
     const { page, opening } = open("first");
     const report = (now) => opening.report({ done: now, total: 1e6, ready: false });
-    for (let now = 200; now <= 28500; now += 100) { report(now); opening.sample(now, true); if (now === 1000) opening.visit(street); }
-    assert.equal(opening.sample(28550, true), street);
+    for (let now = 200; now <= 40500; now += 100) { report(now); opening.sample(now, true); if (now === 1000) opening.visit(street); }
+    assert.equal(opening.sample(40550, true), street);
     if (pressed) page.remove("first");
-    const back = opening.sample(28700, true);
+    const back = opening.sample(40700, true);
     for (const key in firstShots.wide) assert.equal(back[key], firstShots.wide[key]);
-    if (pressed) assert.equal(opening.sample(28716, true), undefined);
+    if (pressed) assert.equal(opening.sample(40716, true), undefined);
     assert.equal(page.contains("open"), false);
   }
 });
