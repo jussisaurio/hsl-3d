@@ -66,10 +66,10 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     freeEye = false;
   }
   // A film knows where its camera stands and what it looks at.
-  function shoot({ eye: from, aim, fov }, x, z, yaw, distance, motion, elapsed) {
+  function shoot({ eye: from, aim, fov, near }, x, z, yaw, distance, motion, elapsed) {
     camera.position.copy(from);
     camera.fov = fov;
-    camera.near = distance < 60 ? 0.25 : mapLens.near;
+    camera.near = near ?? (distance < 60 ? 0.25 : mapLens.near);
     camera.updateProjectionMatrix();
     camera.lookAt(aim.x, aim.y, aim.z);
     camera.updateMatrixWorld();

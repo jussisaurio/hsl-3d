@@ -7,6 +7,7 @@ import { createDirector } from "../simulation/film-director.js";
 import { createFilm } from "../application/film.js";
 import { createMapFocus } from "../application/map-focus.js";
 import { sets } from "../simulation/film-sets.js";
+import { seat } from "../simulation/film-shots.js";
 
 const near = (a, b, by, note) => assert.ok(Math.abs(a - b) <= by, `${note ?? ""} ${a} is not ${b}`);
 // A flat city without houses, trees or posts.
@@ -265,6 +266,55 @@ test("a ferry under way is found among many buses and stays in the picture", () 
   assert.ok(filmed > 150, `only ${filmed} pictures`);
 });
 
+test("a ferry at its quay is filmed from beside it, up to its open deck", () => {
+  const director = createDirector({ world: flat(), still: false, compact: false, random: dice(4) });
+  const feed = (t) => ({ time: t, vehicles: [{ id: "f", mode: "ferry", line: "19", to: "Suomenlinna", x: 600, z: 900, angle: 30, speed: 0, time: t }] });
+  let shot, started = 0, low = 99, high = 0, times = 0;
+  const out = { eye: {}, aim: {} };
+  for (let t = 0; t < 200; t += 1 / 30) {
+    const next = director.step({ dt: 1 / 30, now: t * 1000, feed: feed(t), aspect: 16 / 9, night: false, shot, age: t - started });
+    if (next) { shot = next; started = t; times += next.kind === "berth"; }
+    assert.notEqual(shot?.kind, "ferry", "it does not sail");
+    if (shot?.kind !== "berth") continue;
+    shot.pose(out, t - started, 1 / 30, feed(t), 16 / 9, t * 1000);
+    const away = Math.hypot(out.eye.x - 600, out.eye.z - 900);
+    assert.ok(away > 25 && away < 60, `${away} m away`);
+    low = Math.min(low, out.eye.y);
+    high = Math.max(high, out.eye.y);
+  }
+  // Heads on the deck are about six metres above the water.
+  assert.ok(low < 4 && high > 7, `from ${low} to ${high} m`);
+  assert.equal(times, 1, "and not again soon");
+});
+
+test("the last picture covers the change of place", () => {
+  const cuts = [], copies = [];
+  const film = createFilm({ world: flat(), stand() {}, title() {}, cut: (shot) => cuts.push(shot.name), still: false, compact: false, random: dice(6), dissolve: (copied) => copies.push(copied) });
+  let now = 0;
+  const run = (until) => { while (!until() && now < 60000) film.sample(now += 1000 / 60, { time: now / 1000, vehicles: [] }, 1600, 900); };
+  run(() => copies.length);
+  assert.equal(cuts.length, 1, "the camera leaves before the picture is copied");
+  const { x, z } = film.ahead, there = film.next;
+  assert.ok(there, "the light of the next place is forgotten");
+  copies[0]();
+  run(() => cuts.length === 2);
+  assert.equal(copies.length, 1);
+  assert.deepEqual([film.shot.x, film.shot.z], [x, z], "the streets of another place are kept");
+  assert.equal(film.shot.first, there);
+});
+
+test("streets have to stand for a while before the camera goes there", () => {
+  let from = Infinity;
+  const director = createDirector({ world: flat({ standing: () => now >= from }), still: false, compact: false, random: dice(3) });
+  let now = 0, began;
+  const run = (until) => { for (; now < until && began === undefined; now += 33) if (director.step({ dt: 0.033, now, feed: { time: now / 1000, vehicles: [] }, aspect: 1.8, night: false, age: 0 })) began = now; };
+  run(3000);
+  assert.equal(began, undefined);
+  from = 3000;
+  run(9000);
+  assert.ok(began >= 3690 && began < 5000, `began at ${began}`);
+});
+
 test("a plan keeps its name when an understudy steps in before it is ready", () => {
   // Two places of three never load and the third takes seven seconds, so that
   // the plan is often late.
@@ -282,4 +332,30 @@ test("a plan keeps its name when an understudy steps in before it is ready", () 
     started = now;
   }
   assert.ok(early, "no understudy stepped in");
+});
+
+test("a passenger looks out where the street is open, and stays in the seat", () => {
+  // Houses four metres from the track, with an open square from 300 m on.
+  const place = ({ x, z }) => ({ eye: { x: x - 2, y: 2, z: z + 1 }, aim: { x: x + 1.5, y: 1.9, z: z + 5.8 } });
+  const world = flat({ seat: place, cabin: () => true, roof: (x, z) => (z > 5 && x < 300 ? 15 : undefined) });
+  const path = { line: [[0, 0], [1200, 0]], stops: [] }, tram = (x) => ({ id: "t", mode: "tram", line: "4", x, z: 0, angle: 90, speed: 7 });
+  const search = seat.build({ world, left: 0 }, tram(100), path, 100);
+  let step;
+  do step = search.next(); while (!step.done);
+  const shot = step.value, out = { eye: {}, aim: {} };
+  assert.equal(shot.aboard, "t");
+  assert.ok(!shot.ready({ vehicles: [tram(300), { ...tram(275), id: "u" }] }, 500), "another tram is right behind");
+  let ready;
+  for (let x = 100; x < 420 && ready === undefined; x += 3) if (shot.ready({ vehicles: [tram(x)] }, 1000 + x * 140)) ready = x;
+  assert.ok(ready > 270 && ready < 360, `begins at ${ready} m`);
+  const looks = [0, 6, 13].map((t) => {
+    const at = tram(ready + 7 * t);
+    shot.pose(out, t, 1 / 60, { vehicles: [at] }, 16 / 9, 60000 + 1000 * t);
+    assert.deepEqual(out.eye, place(at).eye);
+    return Math.atan2(out.aim.z - out.eye.z, out.aim.x - out.eye.x);
+  });
+  assert.ok(looks[0] < looks[1] && looks[1] < looks[2] && looks[2] - looks[0] < 0.4, looks.join());
+  const lane = seat.build({ world: { ...world, roof: (x, z) => (z > 5 ? 15 : undefined) }, left: 0 }, tram(100), path, 100);
+  do step = lane.next(); while (!step.done);
+  assert.equal(step.value, undefined, "a wall before the pane is no view");
 });
