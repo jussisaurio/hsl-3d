@@ -338,6 +338,22 @@ test("a yellow box counts as a junction for every lane through it", async () => 
   assert.deepEqual(laneCrossings([{ ...tour, level: () => true }], [box]), [[]]);
 });
 
+test("a tour that closes inside a junction still has one stretch to keep clear", async () => {
+  const { laneCrossings } = await import("../domain/lane-crossings.js");
+  // The tour begins at 50,0 in the middle of the box.
+  const line = [[50, 0], [250, 0], [250, 200], [-150, 200], [-150, 0]], box = [[42, -4], [58, -4], [58, 4], [42, 4]];
+  const [rows] = laneCrossings([{ line, level: () => false }], [box]);
+  assert.deepEqual(rows, [[1192, 1208]]);
+  const [first, second] = makeCars([[2, [...line, line[0]].flat().map((v) => v * 10), 2, [], [], [], rows]]), advance = createTrafficSolver();
+  assert.equal(first.length, 1200);
+  Object.assign(first, { t: 13, speed: 0, alpha: 1 });
+  Object.assign(second, { t: 1150, speed: 7, alpha: 1 });
+  const people = [{ px: 50 + 13 + 3.6, pz: 0, vx: 0, vz: 0 }];
+  for (let i = 0; i < 60 * 14; i++) advance([first, second], { x: 50, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people });
+  const nose = second.t + second.half;
+  assert(nose <= 1192 && nose > 1180, "It stands before it " + nose);
+});
+
 test("a passing tram leaves the cars beside its track solid", () => {
   // Tracks beside the lane, then across it, with the car at rest before them.
   for (const [lane, from, angle] of [[[0, 0, 4000, 0], [140, 3.4], 90], [[0, 0, 4000, 0], [205.2, -60], 180]]) {
@@ -370,6 +386,27 @@ test("a queue in the way of a real bus fades while it comes closer", () => {
   const drop = Math.max(...seen.slice(1).map((v, i) => seen[i] - v));
   assert(drop < 0.1, "It fades and does not pop: " + drop);
   assert(seen.at(-1) > 0.95, "It is back behind the bus");
+});
+
+test("a block that is full all around turns, and nobody touches or vanishes", () => {
+  // Rounded corners, as the baker draws them.
+  const corner = (x, z, from) => Array.from({ length: 13 }, (_, i) => [x + 20 * Math.cos(from + (i * Math.PI) / 24), z + 20 * Math.sin(from + (i * Math.PI) / 24)]);
+  const ring = [...corner(60, 20, -Math.PI / 2), ...corner(60, 60, 0), ...corner(20, 60, Math.PI / 2), ...corner(20, 20, Math.PI)];
+  const xy = [...ring, ring[0]].flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]);
+  const [{ length }] = makeCars([[2, xy, 1]]), n = Math.floor(length / 6.9);
+  const cars = makeCars([[2, xy, n]]), advance = createTrafficSolver();
+  cars.forEach((c, i) => Object.assign(c, { t: (i * length) / n, speed: 0, alpha: 1 }));
+  let way = 0;
+  for (let i = 0; i < 60 * 60; i++) {
+    advance(cars, { ...world, dt: 1 / 60, now: 0 });
+    way += cars[0].speed / 60;
+    if (i % 6 === 0) for (const [k, a] of cars.entries()) {
+      assert(a.alpha > 0.95, `Car ${k} is faint after ${i / 60} s: ${a.alpha}`);
+      const b = cars[(k + 1) % n];
+      assert(clearance(a, b, b.x - a.x, b.z - a.z) > 0, `${k} touches after ${i / 60} s`);
+    }
+  }
+  assert(way > 10, `Rolled ${way} m in a minute`);
 });
 
 test("oncoming cars pass on a narrow street without giving way", () => {

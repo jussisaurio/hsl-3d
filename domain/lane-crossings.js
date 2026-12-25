@@ -7,11 +7,11 @@ const longest = 45;
 
 // `tours` are closed lines of [x, z] with `level(metres)`, `boxes` are convex
 // areas that stay clear as well. Gives [from, until] in whole metres along each
-// tour.
+// tour. A stretch over the point where a tour closes has its end beyond the length.
 export function laneCrossings(tours, boxes = []) {
-  const cells = new Map(), hits = tours.map(() => []);
+  const cells = new Map(), hits = tours.map(() => []), lengths = [];
   tours.forEach(({ line, level }, tour) => {
-    const whole = line.reduce((sum, p, i) => sum + Math.hypot(line[(i + 1) % line.length][0] - p[0], line[(i + 1) % line.length][1] - p[1]), 0);
+    const whole = lengths[tour] = line.reduce((sum, p, i) => sum + Math.hypot(line[(i + 1) % line.length][0] - p[0], line[(i + 1) % line.length][1] - p[1]), 0);
     let at = 0;
     line.forEach((p, i) => {
       const q = line[(i + 1) % line.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -33,7 +33,7 @@ export function laneCrossings(tours, boxes = []) {
       }
     });
   });
-  return hits.map((list) => merge(list.sort((a, b) => a[0] - b[0])));
+  return hits.map((list, tour) => merge(list.sort((a, b) => a[0] - b[0]), lengths[tour]));
 }
 // The part of a straight piece that lies in a convex area.
 function within({ p, d, length }, box) {
@@ -61,12 +61,16 @@ function cross(a, b, hits) {
   hits[a.tour].push([a.at + u - half, a.at + u + half]);
   hits[b.tour].push([b.at + v - half, b.at + v + half]);
 }
-function merge(list) {
+function merge(list, length) {
   const out = [];
   for (const [from, until] of list) {
     const last = out.at(-1);
-    if (last && from - last[1] < pocket && until - last[0] < longest) last[1] = Math.max(last[1], until);
+    if (last && joins(last, from, until)) last[1] = Math.max(last[1], until);
     else out.push([from, until]);
   }
+  // A tour has no beginning on the street: what lies before and behind the
+  // point where it closes is one stretch as well.
+  if (out.length > 1 && joins(out.at(-1), out[0][0] + length, out[0][1] + length)) out.at(-1)[1] = out.shift()[1] + length;
   return out.map(([from, until]) => [Math.max(0, Math.round(from)), Math.round(until)]);
 }
+const joins = (last, from, until) => from - last[1] < pocket && until - last[0] < longest;

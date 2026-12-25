@@ -45,10 +45,12 @@ function levelAt({ bridges }, t) {
 const clearSight = 14, queueSight = 34;
 const creeping = 2; // seconds in a ring before its drivers move
 // Does this car, over all those ahead, wait for itself? A chain that ends at a
-// red light, a bus or somebody who moves needs nothing but time.
+// red light, a bus or somebody who moves needs nothing but time. The first car
+// at a light waits for nobody. A red light within the ring changes nothing: at
+// green its driver cannot go either.
 function inRing(c) {
   let b = c.cause;
-  for (let n = 0; n < 60 && b && !b.hsl && !b.light && b.speed < 1.1; n++) {
+  for (let n = 0; n < 60 && b && !b.hsl && b.speed < 1.1; n++) {
     if (b === c) return true;
     b = b.cause;
   }
@@ -104,13 +106,16 @@ function yieldTo(a, b) {
       // a green light down the queue one car after another.
       if (a.speed < 0.2 && gap < startGap(a)) limit = 0;
     }
+    // A full ring turns only if all its drivers roll together.
+    const together = !b.hsl && a.waiting > creeping && b.waiting > creeping && gap > 0.5;
+    if (together) limit = Math.max(limit, 1.2);
     if (limit < a.desired) a.cause = b;
     a.desired = Math.min(a.desired, limit);
     // Stop short of the crossing lane even when an actor first appears
     // inside normal braking distance. Project both bodies onto its normal.
     const across = a.dx * b.dz - a.dz * b.dx;
     const offset = x * b.dz - z * b.dx;
-    if (!b.hsl && along > -0.97 && along < 0.8 && offset * across > 0) {
+    if (!b.hsl && !together && along > -0.97 && along < 0.8 && offset * across > 0) {
       const width = carHalfWidth * (1 + Math.abs(along));
       const room =
         (Math.abs(offset) - width - clearGap) / Math.abs(across) - a.half;
@@ -488,8 +493,10 @@ export function createTrafficSolver() {
       // A car that may drive but has not picked up speed is not stuck.
       const stuck = c.speed < 1.1 && c.desired < 1.1;
       // It keeps its impatience for a moment once it moves, to get past.
-      if (stuck && !c.light && inRing(c)) c.waiting += c.waiting > 4 ? dt / 60 : dt;
-      else if (!stuck || c.light) c.waiting = Math.max(0, c.waiting - dt / 2);
+      if (c.speed < 1.1 && inRing(c)) {
+        if (stuck) c.waiting += c.waiting > 4 ? dt / 60 : dt;
+        if (c.waiting > creeping) c.waiting = Math.max(c.waiting, 4);
+      } else c.waiting = Math.max(0, c.waiting - dt / 2);
       if (c.waiting > 6) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.
