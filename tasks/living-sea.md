@@ -1,5 +1,5 @@
 # A sea that belongs to this sky
-status: review
+status: done
 priority: high
 area: water
 branch: r8/sea
