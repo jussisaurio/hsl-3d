@@ -33,9 +33,14 @@ So the default device is enough, once the coach passes no more than 16 values.
 
 ## Built
 
-- `index.html` asks for the card and shows the refusal, with other advice where WebGPU exists but no card answers. `infrastructure/gated-page.js` makes every module, preload, worker and opening file of the release page wait. The answer took 1.4 ms in a Chrome window and 17 ms without a window (one try each).
-- `gpu/card.js`: `openCard()`, and `keepCard()` which brings a lost card back. Tested with stand-ins only.
-- `presentation/whole-picture.js`: what takes the place of the readiness code. Not in use yet.
+- **One switch**, `everyone` in the head of `index.html`. False: WebGL for all, WebGPU with `?webgpu`. `hslGPU` tells which, `hslPlace` is the address without these words.
+- **How the app starts**: `infrastructure/gated-page.js`. With WebGPU the page opens the card (`gpu/start.js`) and then adds the script of the app. Without it nothing waits. An `await` at the top level of any module of the app makes Rollup cut the opening into 142 files and adds 31 kB, so there must be none (`tests/gpu-start.test.js`).
+- **The refusal**: title with who has WebGPU, other advice where it exists but no card answers. After the switch such a browser downloads nothing else. Before it, only `?webgpu` can be refused. `tools/refusal-check.js`.
+- **A lost card**: `keepCard()` in `gpu/card.js`, around `context.adopt()`. `tools/lost-card-check.js` ends the graphics process of the browser.
+- **The title with WebGPU**: `presentation/first-whole.js`, instead of `first-minute.js`. It lifts when the city has arrived and two pictures in a row had no gap. Then rain, vehicles from inside and the other light are built beside the page.
+- **`?report`**: `presentation/phone-report.js`, a panel for a screenshot from a phone. Works with and without `?webgpu`. Sends nothing.
+
+First numbers, one cold visit each, 9 Mbit/s, page slowed four times, busy machine, before the pipelines were shipped with the release: title gone after 17.9 s with WebGPU, 37.5 s with WebGL. The longest stop after it was 0.97 s and 0.42 s. With an unslowed page WebGPU took 13.5 s and stopped for 1.4 s, without any script of ours running. webgpu found the likely cause: Chrome's own drawing waits behind our pipelines.
 
 ## The readiness code: what goes when the context draws
 
@@ -51,6 +56,7 @@ So the default device is enough, once the coach passes no more than 16 values.
 ## What cannot be tested on this Mac
 
 - **Safari and every iPhone.** macOS 15.7.3 has Safari 18.6, and Playwright's WebKit 27.2 has no `navigator.gpu` here. It needs macOS 26 or a device.
-- Any phone, any card but this one, a real loss of the card by the system.
+- Any phone and any card but this one.
+- **50 tools use Playwright's WebKit as their phone.** With WebGPU it shows only the refusal, so after the switch they need Chrome with touch and the size of a phone. That tests layout and touch, not Safari.
 
-What can be tested: the refusal in that same WebKit, the default limits, a loss by `device.destroy()`, a phone's size and density in Chrome.
+What can be tested: the refusal in that same WebKit, the default limits, a loss of the card, a phone's size, density and touch in Chrome.
