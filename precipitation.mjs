@@ -10,7 +10,9 @@ import { umbrellas } from "./umbrellas.mjs";
 import { seenUniforms } from "./wet-street.js";
 import { intensity } from "./fmi-weather.mjs";
 import { sky } from "./lighting.js";
-import { lampUniforms } from "./street-irradiance.js";
+import { cityHouses } from "./city-light.js";
+import { lampAir, lampAirGLSL } from "./finish.js";
+import { lightAir, prepareLampAir, rest } from "./lamp-air.js";
 
 // Fixed world-space cubes of 11, 22 and 44 m, repeated at the camera's
 // nearest periodic image. Fade before crossing an edge. Drift wraps at the
@@ -65,9 +67,11 @@ export function density(rate) {
 
 const vertexShader = `
 attribute vec4 seed;
-uniform sampler2D coverMap,lampField,seenImage;
+uniform sampler2D coverMap,seenImage,houseTops;
+uniform highp sampler3D airLight;
+uniform vec3 houseFrame;
 uniform float seenReady;
-uniform vec2 coverOrigin,lampCorner;
+uniform vec2 coverOrigin;
 uniform vec2 wind;
 uniform vec2 drift;
 uniform vec2 viewport;
@@ -83,7 +87,7 @@ uniform vec4 cabinBox;
 uniform vec2 forwardDir;
 varying vec4 particle;
 varying vec4 tint;
-
+${lampAirGLSL}
 void main(){
  float snow=1.0-step(mixSnow,seed.w);
  float variant=fract(seed.w*93.71);
@@ -107,6 +111,9 @@ void main(){
  vec3 ahead=-0.33*box*vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
  vec3 inside=mod(delta-cameraPosition-ahead+0.5*box,box)-0.5*box;
  vec3 relative=inside+ahead;
+ // Eddies as wide as a street carry whole swarms of flakes along.
+ vec2 eddy=(relative.xz+cameraPosition.xz)*.41+relative.y*.23+cameraPosition.y*.23;
+ relative.xz+=snow*(.22+.035*length(wind))*vec2(sin(eddy.y+flurry),cos(eddy.x-flurry));
  vec3 eye=mat3(viewMatrix)*relative;
  float r2=dot(relative,relative);
  float nearFalloff=smoothstep(exclusion*exclusion,(exclusion+0.75)*(exclusion+0.75),r2);
@@ -121,6 +128,8 @@ void main(){
  vec2 coverUV=(world.xz-coverOrigin)/32.0;
  float roof=texture2D(coverMap,coverUV).r;
  if(max(abs(coverUV.x-0.5),abs(coverUV.y-0.5))>0.5)roof=-1000.0;
+ // The map of the stops is small. Further out the houses of the city light count.
+ if(houseFrame.z>0.0)roof=max(roof,textureLod(houseTops,(world.xz-houseFrame.xy)*houseFrame.z,0.0).r);
  if(eye.z> -0.22 || alpha<=0.0 || world.y<roof+0.07) {
    gl_Position=vec4(2.0,2.0,2.0,1.0);
    particle=vec4(0.0);tint=vec4(0.0);return;
@@ -151,18 +160,9 @@ void main(){
  vec3 ray=normalize(relative);
  // Against the sky a flake is a grey speck, against a wall it is white.
  vec3 color=mix(vec3(0.71,0.84,0.94),vec3(0.98,0.985,1.0)*(1.0-0.22*smoothstep(0.02,0.35,ray.y)*(1.0-lamps)),snow)*shade;
- if(lamps>0.0){
-   vec2 uv=(world.xz-lampCorner)/384.0;
-   vec4 s=max(abs(uv.x-0.5),abs(uv.y-0.5))<0.49?texture2D(lampField,uv):vec4(0.0);
-   if(s.a>0.014){
-     vec3 at=s.rgb/s.a;
-     vec3 toLamp=vec3((at.x-0.5)*36.0,at.z*128.0-10.0-world.y,(at.y-0.5)*36.0);
-     // The cone under each lamp head, strongest when it is behind.
-     float cone=s.a*smoothstep(-0.3,0.9,toLamp.y/max(0.3,length(toLamp)))/(0.45+0.018*dot(toLamp,toLamp));
-     float through=0.55+0.9*pow(max(0.0,dot(ray,normalize(toLamp))),3.0);
-     color+=lamps*vec3(1.0,0.72,0.42)*min(1.6,cone*through);
-   }
- }
+ // Between the lamps a flake is as dark as the night. In their light it shines.
+ vec3 lit=airSpan.z>0.0?textureLod(airLight,vec3(clip.xy/clip.w*.5+.5,airSlice(length(relative))),0.0).rgb:vec3(0.0);
+ color=color*(1.0-.72*lamps)+lit*mix(.55,.8,snow);
  // Against the light of the street behind it a drop is hardly brighter. What
  // makes it visible is the sky or the lamp that it bends towards the eye.
  if(snow<.5&&seenReady>0.){
@@ -190,7 +190,7 @@ void main(){
 `;
 
 export function precipitation({ compact = false, noise = null } = {}) {
-  const count = compact ? 2304 : 6144;
+  const count = compact ? 6000 : 36000;
   const geometry = new T.InstancedBufferGeometry();
   geometry.setIndex([0, 1, 2, 2, 1, 3]);
   geometry.setAttribute(
@@ -209,7 +209,9 @@ export function precipitation({ compact = false, noise = null } = {}) {
     coverMap: { value: cover.texture },
     coverOrigin: { value: cover.origin },
     lamps: sky.lampMix,
-    ...lampUniforms,
+    houseTops: { value: null },
+    houseFrame: { value: new T.Vector3() },
+    ...lampAir,
     ...seenUniforms,
   };
   for (const k of [
@@ -256,7 +258,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
     width,
     height,
     altitude,
-    { indoor = false, cabin = null, day = true, eye = origin } = {},
+    { indoor = false, cabin = null, day = true, eye = origin, air } = {},
   ) {
     const amount = density(weather?.rate);
     mesh.visible = false;
@@ -269,7 +271,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
       !Number.isFinite(now)
     ) {
       last = undefined;
-      return false;
+      return rest();
     }
     const fresh = last === undefined || now < last || source !== weather.source;
     const dt = fresh ? 0 : (now - last) * 0.001;
@@ -320,6 +322,13 @@ export function precipitation({ compact = false, noise = null } = {}) {
     geometry.instanceCount = Math.ceil(count * Math.min(1, Math.max(0.09, amount * (1 + 0.4 * weather.snow))));
     splash.update(now, amount * (1 - weather.snow), u.brightness.value, altitude, eye);
     veil?.update(now, amount * (1 - weather.snow), wind, u.shade.value, altitude);
+    const houses = cityHouses();
+    if (houses) {
+      const { x, z, size } = houses.frame;
+      u.houseTops.value = houses.city;
+      u.houseFrame.value.set(x, z, 1 / size);
+    } else u.houseFrame.value.z = 0;
+    if (air) lightAir(air.renderer, air.view, { ...air, thick: amount * (0.006 + 0.02 * weather.snow) * u.brightness.value });
     mesh.visible = true;
     return true;
   }
@@ -338,7 +347,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
   return { mesh, update, dispose, cover };
 }
 
-export { tyreSpray, umbrellas };
+export { tyreSpray, umbrellas, rest };
 // Everything that rain draws, for the driver to meet before the first drop.
 export function rainSamples({ compact, noise, heightAt, roofAt }) {
   const found = [];
@@ -348,6 +357,7 @@ export function rainSamples({ compact, noise, heightAt, roofAt }) {
 }
 // Links the programs of the rain, so that its first drop costs no pause.
 export function linkRain(renderer, { mesh }, camera, scene) {
+  prepareLampAir(renderer);
   const parts = [];
   mesh.traverse((part) => parts.push(part));
   return linkReady(renderer, parts, camera, 1, scene);

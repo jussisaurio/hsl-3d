@@ -9,7 +9,7 @@ import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
 import { wetStreet } from "./wet-street.js";
 import { afterCity } from "./light-field.js";
-import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir } from "./finish.js";
+import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir, lampAir } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -129,7 +129,7 @@ void main(){
  vec2 at=sourceUV(st);
  vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
  float away=length(ray/(depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y));
- gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
+ gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)+lampsInAir(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -170,6 +170,7 @@ function createPipeline(samples, portrait = false) {
     wide: { value: null },
     ...shaftUniforms,
     ...airUniforms,
+    ...lampAir,
   };
   const camera = new T.Camera();
   function pass(fragmentShader, params = uniforms) {

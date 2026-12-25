@@ -1,4 +1,4 @@
-import { DataTexture, Vector3, Vector4 } from "three";
+import { Data3DTexture, DataTexture, Vector3, Vector4 } from "three";
 
 export const shaftUniforms = {
   sunSpot: { value: new Vector4() },
@@ -13,6 +13,18 @@ export const airUniforms = {
   airSun: { value: new Vector3() },
   airLamp: { value: new Vector3() },
 };
+// Light of lamps in the air around the eye, from lamp-air.js while something falls.
+const dark = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
+dark.needsUpdate = true;
+export const lampAir = {
+  airLight: { value: dark },
+  airSum: { value: dark },
+  // First slice, one over the logarithm of the last one, strength.
+  airSpan: { value: new Vector4(1, 1, 0, 0) },
+};
+export const lampAirGLSL = `
+uniform vec4 airSpan;
+float airSlice(float away){return log(max(away,airSpan.x)/airSpan.x)*airSpan.y;}`;
 export const clearAir = () => { airUniforms.air.value = still; airUniforms.airSun.value.setScalar(0); airUniforms.airLamp.value.setScalar(0); };
 
 // Only light sources and glints spill over their edges.
@@ -28,8 +40,10 @@ vec4 bright(vec4 c){
 export const finishGLSL = `
 uniform vec3 sunTint,airSun,airLamp;
 uniform sampler2D air;
+uniform highp sampler3D airSum;
 uniform float dayShare;
 ${glowGLSL}
+${lampAirGLSL}
 // Four bilinear reads cover the 4x4 texels that share one set of phases.
 // Start from a texel corner so every texel has the same weight; otherwise
 // the interleaving shows through as a dotted screen.
@@ -68,6 +82,9 @@ vec3 airAt(vec2 uv,float away){
  vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
  return airSun*light.x*beforeSky(away)+airLamp*light.y;
 }
+// Beams move while the street behind them stands still, so whoever collects
+// pictures adds this to the finished one.
+vec3 lampsInAir(vec2 uv,float away){return airSpan.z>0.?airSpan.z*textureLod(airSum,vec3(uv,airSlice(away)),0.).rgb:vec3(0.);}
 // Belongs to the place: local contrast and contact shade.
 vec3 shade(vec3 c,vec4 near){
  c+=clamp((c-near.rgb)*.18,-.03,.03);

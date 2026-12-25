@@ -251,6 +251,7 @@ export function createWeather(
     opts.cabin = cabin;
     opts.day = daylight.value;
     opts.eye = p;
+    opts.air = renderer.getContext && { renderer, view: camera, cars, actors, heightAt };
     // Streaks are as wide as pixels of the drawing, not of a finer canvas.
     const { width, height } = renderer.domElement, share = renderer.drawnShare || 1;
     rain.cover.refresh(now, p, roofAt, shelters?.roofs, heightAt);
@@ -260,7 +261,10 @@ export function createWeather(
   }
   function hide() {
     roadUniforms.roadFilm.value = 0;
-    if (rain) rain.mesh.visible = false;
+    if (rain) {
+      rain.mesh.visible = false;
+      precipitation.rest?.();
+    }
     if (spray) spray.mesh.visible = false;
     if (canopies) canopies.mesh.visible = false;
   }
