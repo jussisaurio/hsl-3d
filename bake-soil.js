@@ -2,12 +2,12 @@
 // map says nothing, in cells of five metres, read from the 2025 orthophotos.
 // Needs dwebp. Run it again when the photographs or the map change.
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
 import { packSoil, soil, soilSide } from "./domain/soil.js";
 import { tileLayers } from "./building-survey.js";
-import { tileSize } from "./domain/grid.js";
+import { localTile, tileSize } from "./domain/grid.js";
 import { saveTopic } from "./tile-props.js";
 
 Object.assign(globalThis, { OffscreenCanvas: function (w, h) { return createCanvas(w, h); }, ImageData, Path2D });
@@ -88,6 +88,26 @@ export function settle(cells, passes = 3) {
   return cells;
 }
 
+// The pale paving and concrete of a harbour are as warm and light as sand.
+// The photographs show parking bays, cars and lorries behind the walls. Looked
+// at one by one, two have bare ground behind them: the filled land at
+// Jätkäsaari and the landing at Suomenlinna with its paths and shrubs.
+export const quayDepth = 60, bareWalls = new Set([653692302, 117426265]);
+export function paveQuays(cells, key, walls) {
+  const [column, row] = localTile(key), out = cells.slice(), reach = Math.ceil(quayDepth / metres);
+  const at = (v, tile) => (v - tile * tileSize) / metres - 0.5;
+  for (const [id, line] of walls) for (let n = 1; n < line.length && !bareWalls.has(id); n++) {
+    const [a, b] = [line[n - 1], line[n]], steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / metres) || 1;
+    for (let s = 0; s <= steps; s++) {
+      const x = at(a[0] + (b[0] - a[0]) * s / steps, column), y = at(a[1] + (b[1] - a[1]) * s / steps, row);
+      for (let j = Math.max(0, Math.ceil(y - reach)); j <= Math.min(soilSide - 1, y + reach); j++)
+        for (let i = Math.max(0, Math.ceil(x - reach)); i <= Math.min(soilSide - 1, x + reach); i++)
+          if (out[j * soilSide + i] === soil.sand && Math.hypot(i - x, j - y) * metres < quayDepth) out[j * soilSide + i] = soil.hard;
+    }
+  }
+  return out;
+}
+
 // Cells that nobody asks for continue the run before them.
 function thin(cells, silent) {
   const reach = [0.1, 0.5, 0.9], asked = (i, j) => {
@@ -101,11 +121,11 @@ function thin(cells, silent) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const topic = {}, share = [0, 0, 0];
+  const topic = {}, share = [0, 0, 0], { walls } = JSON.parse(readFileSync("public/harbor.json"));
   for (const file of readdirSync("public/tiles").sort()) {
     if (!file.endsWith(".pbf")) continue;
     const key = file.slice(0, -4), { known } = paintCover(tileLayers(key)).ground, silent = (x, z) => !known(x, z);
-    const cells = settle(readSoil(photograph(key), known));
+    const cells = paveQuays(settle(readSoil(photograph(key), known)), key, walls);
     for (let i = 0; i < cells.length; i++) if (silent(((i % soilSide) + 0.5) * metres, (Math.floor(i / soilSide) + 0.5) * metres)) share[cells[i]]++;
     topic[key] = packSoil(thin(cells, silent));
   }

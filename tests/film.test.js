@@ -144,6 +144,32 @@ test("without motion the camera stands and a cut waits for the copy", () => {
   assert.equal(cuts.length, 2);
 });
 
+test("the picture goes dark only for work that would stop it", () => {
+  const cuts = [], feed = { time: 0, vehicles: [] }, curtain = {
+    closed: false, ready: false, due: true, step() {}, shut() { this.closed = true; }, open() { this.closed = false; },
+  };
+  const film = createFilm({ world: flat(), stand() {}, title() {}, cut: () => cuts.push(curtain.closed), curtain, still: false, compact: false, random: dice(4) });
+  let now = 0;
+  const run = (seconds) => { for (const until = now + seconds * 1000; now < until;) film.sample(now += 33, feed, 1600, 900); };
+  run(3);
+  assert.deepEqual(cuts, [false], "the first shot is over what the map has shown");
+  run(30);
+  assert.deepEqual([curtain.closed, cuts.length], [true, 1], "the cut waits in the dark");
+  curtain.ready = true;
+  curtain.due = false;
+  run(60);
+  assert.equal(cuts[1], true);
+  assert.ok(cuts.length > 3 && cuts.slice(2).every((dark) => !dark));
+});
+
+test("a film opens from the air", () => {
+  for (let seed = 1; seed < 9; seed++) {
+    const director = createDirector({ world: flat(), still: false, compact: false, random: dice(seed) });
+    const [{ name }] = play(director, 20, (time) => ({ time, vehicles: [] }));
+    assert.ok(sets.find((place) => place.name === name).height === "high", name);
+  }
+});
+
 test("leaving a film hands its last view to the map once", () => {
   const events = [], focus = createMapFocus((mode) => events.push(mode));
   let ended = 0;
@@ -237,4 +263,23 @@ test("a ferry under way is found among many buses and stays in the picture", () 
     filmed++;
   }
   assert.ok(filmed > 150, `only ${filmed} pictures`);
+});
+
+test("a plan keeps its name when an understudy steps in before it is ready", () => {
+  // Two places of three never load and the third takes seven seconds, so that
+  // the plan is often late.
+  let now = 0, goal, since = 0, turns = 0;
+  const loaded = (x) => x < 300 || (turns % 3 === 0 && now - since > 7000);
+  const director = createDirector({ world: flat({ standing: loaded }), still: false, compact: false, random: dice(5) });
+  let shot, started = 0, early = 0;
+  for (; now < 400000; now += 33) {
+    if (director.plan && director.plan.name !== goal) { goal = director.plan?.name; since = now; turns++; }
+    const next = director.step({ dt: 0.033, now, feed: { time: now / 1000, vehicles: [] }, aspect: 1.8, night: false, shot, age: (now - started) / 1000 });
+    assert.ok(!director.armed || director.plan, `no plan at ${now}`);
+    if (!next) continue;
+    if (director.plan) early++;
+    shot = next;
+    started = now;
+  }
+  assert.ok(early, "no understudy stepped in");
 });

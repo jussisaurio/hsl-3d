@@ -1,6 +1,7 @@
 // Lay out where simulated cyclists ride and where shared scooters stand.
 // The tracks and quiet streets are the mapped ones. Who rides there and which
 // scooters were left behind are illustrative.
+import { trafficRoutes } from "./tools/traffic-files.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -39,7 +40,7 @@ const distance = (s, x, z) => {
 };
 const lanes = index(), roads = index(), houses = index(), crossings = index(), stands = [];
 const seenLane = new Set();
-for (const { samples } of makeCars(await json("public/traffic.json"))) {
+for (const { samples } of makeCars(trafficRoutes())) {
   if (seenLane.has(samples)) continue;
   seenLane.add(samples);
   for (let i = 5; i < samples.length; i += 5) {

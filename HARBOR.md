@@ -3,10 +3,10 @@
 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) supply the mapped ways and point locations under ODbL via [HSL's regional extract](https://karttapalvelu.storage.hsldev.com/hsl.osm/hsl.osm.pbf). The extract used for the bundled geometry was accessed in December 2026.
 
 - The four connected shoreline runs use 14 selected OSM ways around South Harbour, Katajanokka, West Terminal 2 and Suomenlinna, covering 4.86 km. The stone coping follows the directed coast, with the sea on its right.
-- 233 mapped pier and quay features around central Helsinki provide footprints or centre lines. Line-only piers default to 2.1 m wide where a width is unavailable. The 98 life ring symbols use OSM point locations.
+- 255 mapped pier and quay features around central Helsinki provide footprints or centre lines. 22 of them, such as the sea pool deck with its three basins and the jetties off Eira, are mapped as relations and come from the vector tiles. Line-only piers default to 2.1 m wide where a width is unavailable. The 98 life ring symbols use OSM point locations.
 - Quay and deck heights follow the terrain except at the two ferry platforms on Iso Mustasaari. Their flat surfaces sit at an estimated 2.13 m to avoid dips where the 16 m terrain grid averages land and water. The western ramp slopes towards the water. Stonework, planks, iron bollards, fenders, deck pile spacing and object dimensions are illustrative. This layer is unsuitable for navigation or locating emergency equipment.
 
-Use `uv run bake-harbor.py /path/to/hsl.osm.pbf` to regenerate the data from the same regional extract used to bake transit stops. Check the listed shoreline way IDs after updating the data. Run `node tests/harbor.test.js` to verify the four connected runs, dimensions, mesh attributes and representative draw counts.
+Use `uv run bake-harbor.py /path/to/hsl.osm.pbf` to regenerate the data from the same regional extract used to bake transit stops. Then run `node bake-piers.js` to add the piers that only the vector tiles hold; they carry numbers below zero. Check the listed shoreline way IDs after updating the data. `domain/pier-area.js` holds the area in which every pier has a deck: the ground maps draw no pier there, so run `node bake.js && node region.js` after changing it. Run `node tests/harbor.test.js` to verify the four connected runs, dimensions, mesh attributes and representative draw counts.
 
 ## Shorelines, fortress walls and sea marks
 
@@ -45,6 +45,10 @@ The wind comes from the weather station when the weather is on: `sea-wind.js` ha
 Shadows of houses and clouds take the sparkle of the sun and part of the light that comes back out of the water, less the lower the sun stands. The mirrored sky is not shaded.
 
 At night `lamp-paths.js` draws the path of light of each lamp near the water into the shoreline reflection, for lamps that no roof hides from it, for the wheel at Katajanokka and for the domes of Uspenski. The lamps are those of the street map, the length and the width of a path follow the slope of the waves.
+
+`shore-glow.js` bakes the light that the lamps ashore throw on the water into the green channel of the night maps, up to 460 m out and weakened by houses. `bake.js` and `region.js` call it. The shader fades it near the eye, where the single paths take over, and from high up four wide lookups gather the light of whole quarters into long soft reflections. The brightness is chosen by eye, not measured.
+
+The wake has two arms of feathered crests, waves across the track, a race of torn foam behind the propellers and a smooth pale lane that stays behind. The foam is fixed to the water and thins with the distance astern. All of it is simulated.
 
 With settled snow the shader adds thin ice to sheltered water. The ice is simulated from the shape of the shore and the snow cover. It is not an ice chart and says nothing about where ice is safe or present.
 

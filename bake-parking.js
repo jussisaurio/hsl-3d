@@ -1,6 +1,7 @@
 // Lay out kerbside parking on streets with room for it. The rows are
 // illustrative, like the traffic: positions follow from the mapped street
 // and never enter a lane, a track, a crossing, a stop or a junction.
+import { trafficRoutes } from "./tools/traffic-files.js";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -95,7 +96,7 @@ for (const [key, points] of Object.entries(await json("public/crossings.json")))
   }
 }
 const drawn = new Set();
-for (const { samples } of makeCars(await json("public/traffic.json"))) {
+for (const { samples } of makeCars(trafficRoutes())) {
   if (drawn.has(samples)) continue;
   drawn.add(samples);
   const points = [];
@@ -113,6 +114,9 @@ function within(ring, x, z) {
 // Painted by hand around the station, with its own lane layout.
 const forecourt = (x, z) => x > -40 && x < 380 && z > 270 && z < 530;
 
+// Rows are stored in whole decimetres and milliradians.
+const rounding = 0.02;
+
 function open(car, rank = false) {
   const { x, z, dx, dz } = car;
   if (!rank && forecourt(x, z)) return false;
@@ -122,7 +126,7 @@ function open(car, rank = false) {
     for (const s of index.near(x, z)) if (points.some(([a, b]) => distance(s, a, b) < reach)) return false;
     return true;
   };
-  if (!clear(tracks, clearances.track) || !clear(lines, clearances.route) || !clear(lanes, clearances.lane)) return false;
+  if (!clear(tracks, clearances.track) || !clear(lines, clearances.route) || !clear(lanes, clearances.lane + rounding)) return false;
   for (const s of roads.near(x, z)) {
     const parallel = Math.abs(s.dx * dz - s.dz * dx) < 0.3;
     const reach = parallel ? s.half - 1.25 : s.half + clearances.junction;
