@@ -1,5 +1,5 @@
 # Trains and metro on a path along their rails
-status: review
+status: done
 priority: medium
 area: vehicles
 branch: r8/glide
