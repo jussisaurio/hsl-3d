@@ -22,3 +22,13 @@ test("a laptop with weak graphics gets nothing meant for phones", async () => {
   laptop.checkGraphics({ getExtension: () => ({}), getParameter: () => "Intel(R) UHD Graphics 620" });
   assert(laptop.compactDevice() && !laptop.smoothTouch);
 });
+
+test("a phone that proved slow gets the plain picture, and is measured again", async () => {
+  globalThis.localStorage = { "hsl3d-pace": "0.55" };
+  const phone = await device("slow", { touch: true });
+  assert(!phone.smoothTouch && phone.plainTouch);
+  localStorage["hsl3d-pace"] = "0.7";
+  const better = await device("better", { touch: true });
+  assert(better.smoothTouch && !better.plainTouch);
+  delete globalThis.localStorage;
+});

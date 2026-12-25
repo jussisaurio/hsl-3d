@@ -8,7 +8,7 @@ const T = await import("three");
 const { firstMinute } = await import("../presentation/first-minute.js");
 const { warmup } = await import("../presentation/warmup-state.js");
 
-function setup({ latency = 1 } = {}) {
+function setup({ latency = 1, pipeline = 2 } = {}) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(), props = new Map(), drawn = [];
   let bound = null, busy = 0, asked = 0;
   const renderer = {
@@ -23,7 +23,7 @@ function setup({ latency = 1 } = {}) {
         props.set(material, { currentProgram: program });
       });
     },
-    adopt() {}, settled: () => --busy <= 0, hold() { busy = 2; },
+    adopt() {}, settled: () => --busy <= 0, hold() { busy = pipeline; },
     render(object) {
       const { drawRange, instanceCount } = object.geometry;
       drawn.push({ name: object.name, count: drawRange.count, instanceCount, samples: bound?.samples, visible: object.visible });
@@ -183,5 +183,25 @@ test("a measurement runs once: behind the title, or when all is complete", async
     await run({ covered: () => titled && ++frames < 60, quiet: () => true,
       measure: async (shown) => { asked.push([shown, states.at(-1).ready]); } });
     assert.deepEqual(asked, titled ? [[false, false]] : [[true, true]]);
+  }
+});
+
+test("on a phone the title of a cold start hides all the rest, a warm one lifts it at once", async () => {
+  for (const [pipeline, cold] of [[120, true], [40, false]]) {
+    const { mesh, drawn, states, run, scene } = setup({ pipeline });
+    mesh("ground").userData.first = true;
+    for (let i = 0; i < 5; i++) mesh("prop " + i);
+    scene.updateMatrixWorld();
+    let atOpen;
+    warmup.titled = true;
+    await run({
+      gentle: true, holding: () => true,
+      covered: () => {
+        if (atOpen === undefined && states.slice(1).some(({ ready }) => ready)) atOpen = drawn.length;
+        return atOpen === undefined;
+      },
+    });
+    assert.equal(atOpen, cold ? 6 : 1);
+    assert.equal(drawn.length, 6);
   }
 });

@@ -41,6 +41,7 @@ import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
 import { modelledPier } from "./domain/pier-area.js";
 import { stationTracks } from "./station.js";
+import { trackPieces } from "./domain/track-room.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -340,7 +341,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
       ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
-        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, tops: props?.heights, outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
+        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, tops: props?.heights, tracks: trackPieces(layers.transportation, size), outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
       : {};
     const parts = city?.parts || [];
     if (parts.length) {
