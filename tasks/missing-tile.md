@@ -3,7 +3,7 @@ status: ready
 priority: high
 area: engine
 
-Twice a whole tile was missing: the houses across Kaivokatu, the kiosk and the metro entrance. View `156.9,501.4,146.1,0.0116,-2.499` at `2026-12-25T15:40` with snow, build 155e7143 (r8/squares with cfa0f4c2 inside). The page reported "Tile unavailable". Nine other visits to the same place and hour had the tile, on four builds, one of them live ddf5bd2a.
+Twice a whole tile was missing: the houses across Kaivokatu, the kiosk and the metro entrance. View `156.9,501.4,146.1,0.0116,-2.499` at `2026-12-25T15:40` with snow, build 155e7143 (r8/squares with cfa0f4c2 inside). The page reported "Tile unavailable". Eleven other visits to the same place and hour had the tile, on five builds: two more on 155e7143, six on aa5903a5, one each on cfa0f4c2, live ddf5bd2a and 3ecfbc2d.
 
 Known:
 - Every failure of a tile ends in `failed()` in `infrastructure/tile-scheduler.js`. The tile was asked for again after 30 s. Since 713f93e4 it is after 2, 8 and then 30 s, so a hole should close sooner. That is tested offline only.
