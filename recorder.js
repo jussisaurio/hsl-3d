@@ -209,9 +209,10 @@ export function recorder(stream, now, online, route, color, current) {
     (signals
       ? " · Blue shows acceleration (±3 m/s² scale). Gold marks reports with at least one door open." +
         (rows.some((p) => slowing(p, stream.mode))
-          ? " Red dots mark slowing by at least 0.65 m/s². Brake lights are simulated."
+          ? " Red dots mark slowing by at least 0.65 m/s²."
           : "") +
-        (stream.mode === "bus" ? " Individual door movements are simulated." : "")
+        " Brake lights are simulated." +
+        (stream.mode === "bus" ? " Individual door movements and indicators are simulated." : "")
       : "");
   const dispose = online && current
     ? eventPanel(panel, stream, last.line, current, watchRadio)
