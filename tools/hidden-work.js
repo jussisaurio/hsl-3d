@@ -47,9 +47,9 @@ try {
     for (const [pass, r] of Object.entries(others)) console.log(`   a frame of ${pass}: ${Object.entries(r).filter((e) => e[1] > 100).sort((a, b) => b[1] - a[1]).map(([s, n]) => s + " " + (n / 1e3).toFixed(1) + "k").join(", ")}`);
     if (say.time) {
       const modes = {
-        everything: null, "without whole hidden draws": { whole: true }, "without all hidden pieces": { pieces: true },
+        everything: null, "with what houses hide": { unhidden: true }, "without whole hidden draws": { whole: true }, "without all hidden pieces": { pieces: true },
         "drawn twice, second over its own depth": { twice: true }, "one pixel (vertices)": { tiny: true }, "no raster (vertices)": { discard: true }, "no scenery": { empty: true }, "script without its draws": { none: true },
-        "frame": { frame: true }, "frame without sun": { frame: true, pass: "shadow" }, "frame without mirrors": { frame: true, pass: "mirror" },
+        "frame": { frame: true }, "frame with what houses hide": { frame: true, unhidden: true }, "frame without sun": { frame: true, pass: "shadow" }, "frame without mirrors": { frame: true, pass: "mirror" },
         ...Object.fromEntries(Object.keys(systems).filter((s) => systems[s].k > 1 || systems[s].draws > 1).map((s) => ["no " + s, { drop: [s] }])),
       };
       if (say.modes) for (const m of Object.keys(modes)) if (m !== "everything" && !RegExp(say.modes).test(m)) delete modes[m];

@@ -40,7 +40,8 @@ export async function startHiding() {
 }
 // For comparing pictures with and without.
 export const hideBehindHouses = (on) => { wanted = on; };
-export const hidingNow = (eye) => ({ things: things.size, boxes: room, took, whole: tables[0]?.meshes.length, ready: !!eye && tables.some((t) => fits(t, eye)) });
+export const hidingThings = () => things;
+export const hidingNow = (eye) => ({ things: things.size, boxes: room, took, whole: tables[0]?.meshes.length, table: tables[0], ready: !!eye && tables.some((t) => fits(t, eye)) });
 
 const same = (thing, mesh) => thing.geometry === mesh.geometry && thing.count === mesh.count && thing.version === mesh.instanceMatrix?.version &&
   thing.refits === mesh.clusters?.refits && thing.pose.equals(mesh.matrixWorld);
@@ -161,6 +162,7 @@ export function withoutHidden(renderer, camera, draw) {
     removed.push(mesh);
   }
   veil.table = table.hidden;
+  veil.camera = camera;
   try { return draw(); } finally {
     veil.table = null;
     while (removed.length) removed.pop().visible = true;

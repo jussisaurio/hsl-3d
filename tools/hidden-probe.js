@@ -2,6 +2,10 @@
 // city image end up in a pixel, and draws the same image without chosen parts.
 import { systemOf } from "./scene-systems.js";
 
+// Older versions hide nothing.
+let hiding = () => {};
+import("/presentation/behind-houses.js").then((m) => { hiding = m.hideBehindHouses; }, () => {});
+
 const gl = WebGL2RenderingContext.prototype, chunk = 64 * 3;
 const native = Object.fromEntries(["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "clear", "invalidateFramebuffer", "depthFunc"].map((name) => [name, gl[name]]));
 let mode = null, inMain = false, object, sources, context, multi, many, based, visits = new Map(), seen = new Map(), skip = null, queries = [], tally = null, only = null;
@@ -174,8 +178,9 @@ async function look(LAB) {
   return { systems, objects: [...objects.values()].sort((a, b) => b.k - a.k).slice(0, 40) };
 }
 function time(LAB, next, kind = next?.frame ? "frame" : "draw") {
+  hiding(!next?.unhidden);
   mode = next && { ...next, no: next.none ? () => true : next.drop ? (of) => next.drop.includes(of) : next.keep ? (of) => !next.keep.includes(of) : undefined };
-  try { return LAB.time40(kind); } finally { mode = null; }
+  try { return LAB.time40(kind); } finally { mode = null; hiding(true); }
 }
 // Triangles of the other passes during some frames of the running app.
 function others(LAB, frames) {

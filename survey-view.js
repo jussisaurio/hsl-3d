@@ -9,7 +9,7 @@ const view = new Frustum(), planes = view.planes.slice(),
 let valid = false;
 // What houses hide from the eye, one number for each cluster, only while the
 // main picture is drawn. See presentation/behind-houses.js.
-export const veil = { table: null };
+export const veil = { table: null, camera: null };
 let covered = null, cover = 0;
 const open = (boxes, i) => !(covered && covered[cover + i / 6]) && inView(boxes, i);
 // Consecutive municipal sheets share a world transform. Compare the
@@ -90,6 +90,22 @@ function backward(boxes, groups, i, start) {
   return i;
 }
 
+// For meshes that choose their pieces themselves, as many as `mesh.clusters` has.
+export const veiled = (mesh, i) => !!veil.table && mesh.veilAt >= 0 && veil.table[mesh.veilAt + i] === 1;
+function coverOf(mesh, boxes) {
+  covered = veil.table && mesh.veilAt >= 0 && mesh.veilAt + boxes.length / 6 <= veil.table.length ? veil.table : null;
+  cover = mesh.veilAt;
+  return covered;
+}
+// Whether houses leave anything of it in view. Saves the draw of nothing.
+function anyLeft(mesh, boxes, groups) {
+  if (!coverOf(mesh, boxes)) return true;
+  prepareView(veil.camera, mesh.matrixWorld);
+  activePlanes = 6;
+  for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
+  return forward(boxes, groups, 0, boxes.length) < boxes.length;
+}
+
 // A sphere around a kilometre-wide sheet can reach behind the eye
 // even when its entire ground footprint misses. Reject these before
 // Three binds textures and uploads uniforms for an empty draw.
@@ -107,7 +123,7 @@ function fitSheet(mesh, boxes, groups) {
       pose.copy(this.matrixWorld);
       world.copy(local).applyMatrix4(pose);
     }
-    return frustum.intersectsBox(world);
+    return frustum.intersectsBox(world) && (!veil.table || anyLeft(this, boxes, groups));
   };
   return local;
 }
@@ -173,9 +189,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       planes[activePlanes++] = p;
     }
     hidden = g.userData.hidden;
-    covered = veil.table && this.veilAt >= 0 && this.veilAt + boxes.length / 6 <= veil.table.length ? veil.table : null;
-    cover = this.veilAt;
-    const choosy = activePlanes || covered;
+    const choosy = coverOf(this, boxes) || activePlanes;
     if (!choosy && !hidden?.length) {
       g.setDrawRange(0, count);
       return;

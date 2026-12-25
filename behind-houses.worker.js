@@ -50,7 +50,11 @@ self.onmessage = ({ data }) => {
     // The first box holds the whole thing, the others are its pieces.
     for (const { first, end } of wholes) {
       if (hides(slopes, x, top, z, boxes, first * 6)) hidden.fill(1, first, end);
-      else for (let i = first + 1; i < end; i++) hidden[i] = hides(slopes, x, top, z, boxes, i * 6) ? 1 : 0;
+      else {
+        let left = end - first - 1 || 1;
+        for (let i = first + 1; i < end; i++) if (hides(slopes, x, top, z, boxes, i * 6)) hidden[i] = 1, left--;
+        hidden[first] = left ? 0 : 1;
+      }
     }
   }
   self.postMessage({ epoch, turn: data.turn, x, top, z, hidden }, [hidden.buffer]);

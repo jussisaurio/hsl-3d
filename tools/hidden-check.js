@@ -67,7 +67,7 @@ async function prepare({ x, z, side, seed }) {
     for (let k = 0; k < 100 && !(k && hidingNow(c).ready); k++) { lookAhead(c, terrainLayer, sceneryVersion(), housesStand(), now += 1000); await wait(15); }
     const a = 6.283 * random(), r = .98 * Math.sqrt(random());
     lens.position.set(c.x + r * Math.sin(a), c.y + .5 * random(), c.z + r * Math.cos(a));
-    if (!hidingNow(lens.position).ready) return { bad, state: hidingNow() };
+    if (!hidingNow(lens.position).ready) return { bad, state: { ...hidingNow(), table: null } };
     const row = { high, eye: lens.position.toArray().map((v) => +v.toFixed(2)), absent: 0, all: 0, left: 0, calls: 0, callsLeft: 0, pixels: 0, most: 0 };
     for (let turn = 0; turn < 4; turn++) {
       lens.rotation.set(0, turn * Math.PI / 2, 0);
@@ -82,7 +82,7 @@ async function prepare({ x, z, side, seed }) {
       row.pixels += pixels; row.most = Math.max(row.most, most);
       if (pixels) bad.push({ eye: row.eye, turn, pixels, most, whole: picture(whole), some: picture(some) });
     }
-    return { row, bad: bad.sort((p, q) => q.pixels - p.pixels), state: hidingNow() };
+    return { row, bad: bad.sort((p, q) => q.pixels - p.pixels), state: { ...hidingNow(), table: null } };
   };
 }
 try {
@@ -93,6 +93,24 @@ try {
     await pin(p, 60);
     await p.page.evaluate(prepare, { x, z, side: Number(say.side), seed: Number(say.seed) });
     console.log(`\n${at}, ${say.sky}: at rest after ${rest.toFixed(0)} s`);
+    if (process.env.WHY) {
+      await p.page.evaluate(() => __look(0));
+      console.log(await p.page.evaluate(async () => {
+        const { hidingThings, hidingNow } = await import("/presentation/behind-houses.js"), { renderer, scene } = LAB, out = {}, big = [];
+        const path = (o) => { const n = []; for (; o; o = o.parent) if (o.name) n.push(o.name); return n.join("<"); };
+        const table = hidingNow().table, count = (k) => { out[k] = (out[k] ?? 0) + 1; };
+        for (const [mesh, thing] of hidingThings()) {
+          let shown = true; for (let o = mesh; o; o = o.parent) if (!o.visible) shown = false;
+          const hidden = table.hidden[thing.first], n = (mesh.geometry.index?.count ?? mesh.geometry.attributes.position?.count) / 3 * (mesh.count ?? mesh.geometry.instanceCount ?? 1);
+          let part = 0; for (let i = thing.first + 1; i < thing.first + thing.size; i++) part += table.hidden[i];
+          count((shown ? "shown " : "off ") + (hidden ? "hidden" : "open") + (renderer.knows(mesh) ? "" : " unknown") + (mesh.children.length ? " parent" : ""));
+          if (shown && (!hidden || !renderer.knows(mesh))) big.push([Math.round(n), thing.size, part, hidden, renderer.knows(mesh), mesh.material.name, path(mesh), mesh.geometry.boundingSphere?.radius.toFixed(0)].join(" "));
+        }
+        let loose = 0; const looseList = {};
+        scene.traverseVisible((m) => { if (m.isMesh && !hidingThings().has(m)) { loose++; const k = path(m) + " " + m.frustumCulled; looseList[k] = (looseList[k] ?? 0) + 1; } });
+        return JSON.stringify(out) + "\n" + big.sort((a, b) => parseInt(b) - parseInt(a)).slice(0, 70).join("\n") + "\nloose " + loose + "\n" + JSON.stringify(looseList, null, 1);
+      }));
+    }
     const found = { rows: [], bad: [], late: 0 }, start = Date.now();
     for (let n = 0; n < Number(say.eyes) && Date.now() - start < Number(say.seconds) * 1000; n++) {
       const { row, bad, state } = await p.page.evaluate((n) => __look(n), n);
@@ -100,7 +118,7 @@ try {
       if (row) found.rows.push(row); else found.late++;
       found.bad.push(...bad.slice(0, 1));
     }
-    console.log(`\n${at}, ${say.sky}: ${found.rows.length} eyes, ${found.late} without an answer, ${JSON.stringify(found.state)}`);
+    console.log(`\n${at}, ${say.sky}: ${found.rows.length} eyes, ${found.late} without an answer, ${JSON.stringify({ ...found.state, table: undefined })}`);
     for (const high of [...new Set(found.rows.map((r) => r.high))].sort((a, b) => a - b)) {
       const of = found.rows.filter((r) => r.high === high), sum = (k) => of.reduce((n, r) => n + r[k], 0) / of.length;
       console.log(`${high} m above ground: ${(sum("all") / 1e3).toFixed(0)}k triangles all around, ${(sum("left") / 1e3).toFixed(0)}k drawn; ${sum("calls").toFixed(0)} draws, ${sum("callsLeft").toFixed(0)} drawn${sum("absent") ? "; not ready, so nothing left out in some" : ""}`);
