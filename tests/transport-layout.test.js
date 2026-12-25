@@ -111,16 +111,14 @@ const reverse = compileFerry({
   pitch: 1.62,
   bankOffset: 2.12,
   passengerView: { direction: 1, side: 1, rowsBehind: 2 },
-  passengers: 10,
 });
 for (const layout of [ferryLayout, reverse])
   test(
     "ferry with " +
       layout.benches.length +
-      " benches places every rider on a bench and leaves the camera clear",
+      " benches carries nobody of its own and leaves the camera clear",
     () => {
-      const seats = new Set(),
-        riders = new Set();
+      const seats = new Set();
       ferry({
         near: true,
         layout,
@@ -132,16 +130,12 @@ for (const layout of [ferryLayout, reverse])
           seats.add(bench);
         },
         part(g, x, y, z, c, kind) {
-          if (kind !== 15) return;
-          const slot = g.attributes.uv.getX(0);
-          const p = layout.seats[slot];
-          assert(!p.reserved);
-          assert(Math.abs(z - p.z) < 0.5 && Math.abs(x - p.x) < 0.3);
-          riders.add(slot);
+          assert.notEqual(kind, 15, "people on deck come with the crowd");
         },
       });
       assert.equal(seats.size, layout.benches.length);
-      assert.deepEqual(riders, new Set(layout.riders.map((p) => p.slot)));
+      const free = (p) => layout.company.every((q) => !q.seated || q.x !== p.x || Math.abs(q.z - p.z) > 0.1);
+      assert(layout.seats.filter((p) => p.reserved).every(free));
       const v = { x: 22, z: 91, angle: 0 };
       const time = 3,
         surface = 1.7;
@@ -178,10 +172,6 @@ test("reject obstructed services before emitting geometry", () => {
   assert.throws(
     () => compileFerry({ ...ferryDesign, rows: 1 }),
     /passenger bench/,
-  );
-  assert.throws(
-    () => compileFerry({ ...ferryDesign, passengers: 61 }),
-    /passenger count/,
   );
 });
 

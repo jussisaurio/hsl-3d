@@ -36,7 +36,7 @@ export async function paceOf(gl, draw, quality, { most = quality, shown = false,
   const known = shown ? knownPace() : undefined;
   if (shown && !(known < most)) return known;
   const time = await drawingTime(gl, draw, shown ? { draws: 1, rounds: 8 } : undefined);
-  const fit = time && Math.min(most, Math.max(known ?? 0, fitting(time * spared, quality)));
+  const fit = time && Math.max(known ?? 0, fitting(time * spared, quality));
   if (fit) try { localStorage[place] = fit.toFixed(2); } catch {}
   return fit;
 }
