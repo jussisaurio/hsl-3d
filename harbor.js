@@ -8,6 +8,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { cover, layer, tones } from "./domain/paving-layers.js";
 import { pavingUniforms } from "./paving.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
+import { joinParts, nextLevel, record } from "./shore-batch.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
@@ -165,36 +166,56 @@ const surface = new T.ShaderMaterial({
     }`,
 });
 
-export function mountHarbor(scene, part) {
-  const { xyz, uv, finish, index, far, bounds: [x, y, z, radius] } = part;
-  const g = new T.BufferGeometry();
+const view = new T.Matrix4(), frustum = new T.Frustum(), ball = new T.Sphere();
+let multi;
+// Many parts in one mesh. Each still changes to its lighter copy and ends at
+// its own distance, a little later on the way out than on the way back.
+export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x, y, z, radius] }) {
+  const g = new T.BufferGeometry(), light = uv instanceof Int8Array, bytes = index.BYTES_PER_ELEMENT;
   g.setAttribute("position", new T.BufferAttribute(xyz, 3));
-  g.setAttribute("uv", new T.BufferAttribute(uv, 2, uv instanceof Int8Array));
+  g.setAttribute("uv", new T.BufferAttribute(uv, 2, light));
   g.setAttribute("finish", new T.BufferAttribute(finish, 1));
   g.setIndex(new T.BufferAttribute(index, 1));
   g.boundingSphere = new T.Sphere(new T.Vector3(x, y, z), radius);
   const mesh = new T.Mesh(g, surface);
+  const parts = ranges.length / record;
+  mesh.name = "waterfront";
   // Low rock along the water throws no shadow worth its triangles.
-  if (!far) mesh.layers.enable(1);
-  const lod = new T.LOD();
-  lod.position.copy(g.boundingSphere.center);
-  mesh.position.copy(lod.position).multiplyScalar(-1);
-  lod.addLevel(mesh, 0);
-  if (far) {
-    // The same vertices with a sparser index.
-    const plain = new T.BufferGeometry();
-    plain.attributes = g.attributes;
-    plain.setIndex(new T.BufferAttribute(far, 1));
-    plain.boundingSphere = g.boundingSphere;
-    const distant = new T.Mesh(plain, surface);
-    distant.position.copy(mesh.position);
-    if (far.length) lod.addLevel(distant, radius * 0.7 + 260, 0.08);
-  }
-  lod.addLevel(new T.Group(), radius + (part.reach ?? (part.detail ? 320 : 1700)), 0.08);
-  // Some 540 parts that never move. Work out where they stand once.
-  lod.updateMatrixWorld(true);
-  lod.updateMatrixWorld = () => {};
-  scene.add(lod);
+  if (!light) mesh.layers.enable(1);
+  const level = new Uint8Array(parts), starts = new Int32Array(parts), counts = new Int32Array(parts);
+  let runs = 0;
+  mesh.onBeforeRender = (renderer, _, camera) => {
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    const e = camera.matrixWorld.elements;
+    runs = 0;
+    for (let i = 0, k = 0; i < parts; i++, k += record) {
+      const c = ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
+      const away = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) / (camera.zoom || 1);
+      level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
+      ball.radius = ranges[k + 3];
+      if (level[i] === 2 || !frustum.intersectsSphere(ball)) continue;
+      const from = ranges[k + 6 + 2 * level[i]], count = ranges[k + 7 + 2 * level[i]];
+      if (runs && starts[runs - 1] + counts[runs - 1] === from) counts[runs - 1] += count;
+      else { starts[runs] = from; counts[runs++] = count; }
+    }
+    g.setDrawRange(runs ? starts[0] : 0, runs ? counts[0] : 0);
+  };
+  mesh.onAfterRender = (renderer) => {
+    g.setDrawRange(0, Infinity);
+    if (runs < 2 || renderer.missed) return;
+    const gl = renderer.getContext();
+    let total = 0;
+    for (let i = 1; i < runs; i++) { starts[i] *= bytes; total += counts[i]; }
+    // Asking the context itself would wait for the driver.
+    multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
+    if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, gl.UNSIGNED_SHORT, starts, 1, runs - 1);
+    else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], gl.UNSIGNED_SHORT, starts[i]);
+    renderer.info.update(total, gl.TRIANGLES, 1);
+  };
+  // It never moves. Work out where it stands once.
+  mesh.updateMatrixWorld(true);
+  mesh.updateMatrixWorld = () => {};
+  scene.add(mesh);
 }
 
 async function prepare(bytes) {
@@ -230,17 +251,23 @@ async function furnish(scene, path, builder) {
     try {
       parts = await prepare(bytes);
     } catch {
-      parts = (await builder())(data(), heightAt);
+      const slow = [];
+      let start = performance.now();
+      for (const part of (await builder())(data(), heightAt)) {
+        slow.push(part);
+        if (performance.now() - start < 3) continue;
+        await new Promise(requestAnimationFrame);
+        start = performance.now();
+      }
+      parts = joinParts(slow);
+      parts.slow = true;
     }
-    let start = performance.now();
     for (const part of parts) {
-      if (part) mountHarbor(scene, part);
-      if (performance.now() - start < 3) continue;
+      mountHarbor(scene, part);
       await new Promise(requestAnimationFrame);
-      start = performance.now();
     }
     invalidateSun();
-    performance.mark("hsl-harbor", { detail: Array.isArray(parts) ? "worker" : "fallback" });
+    performance.mark("hsl-harbor", { detail: parts.slow ? "fallback" : "worker" });
     return data;
   } catch (error) {
     console.warn("Harbour unavailable", error);
