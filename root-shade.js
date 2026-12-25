@@ -196,11 +196,11 @@ export const rootShade = (foliage) => new T.ShaderMaterial({
   leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
   leaf.a=max(leaf.a,under.a);
   // In a drift older leaves lie below, brown and matted.
-  float mat_=smoothstep(.75,1.5,dense+.5*(grit-.5));
+  float mat_=smoothstep(.85,1.7,dense+.5*(grit-.5));
   leaf.rgb=mix(vec3(.33,.225,.125)*(.7+.6*grit),leaf.rgb,leaf.a);
-  leaf.a=max(leaf.a,.8*mat_);
+  leaf.a=max(leaf.a,.65*mat_);
   // Too small for a pixel, they only tint the grass.
-  leaf=mix(leaf,vec4(mix(vec3(.46,.34,.19),shed.rgb,.3),.34*min(1.,dense)),smoothstep(.03,.08,pixel));
+  leaf=mix(leaf,vec4(mix(vec3(.46,.34,.19),shed.rgb,.45),.34*min(1.,dense)),smoothstep(.03,.08,pixel));
   color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
   shade=max(shade,.9*leaf.a);
   }

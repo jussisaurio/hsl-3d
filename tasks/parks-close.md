@@ -16,7 +16,7 @@ Step 1, the dots, is done:
 
 Steps 2 and 3:
 - Trunks stand in a ragged patch of bare earth, needles lie under pines and spruces all year, and moss creeps up the northern side of the foot. Each species has its own bark: plates on pines, furrows on oaks, willows and aspens, a smooth skin on rowans and fruit trees. The old bark was drawn out three times too long and looked like planks.
-- Fallen leaves have the shape and colour of the tree above them (stars under maples), lie in drifts and become a tint of the lawn where they are smaller than a pixel. None lie on the water any more.
+- Fallen leaves have the shape and colour of the tree above them (stars under maples), lie in drifts and become a tint of the lawn where they are smaller than a pixel. None lie on the sea and the bays any more, on small ponds inland a few still do.
 - Gravel paths have a worn, wandering edge. Lawns held in by granite keep it.
 - Winter lawns had flat patches: the winter tone took every lush green for a painted summer crown. It does that only from afar now.
 - Pine tufts between 20 and 60 m closed to the outline of maple leaves, and read as green leaves in December. They keep their needles.
@@ -25,7 +25,16 @@ Steps 2 and 3:
 - The shade of far trees drew a hatched pattern on lawns at 200 m. It is broken up like the crowns now, a little grain is left.
 - Approach to a maple from 200 to 25 m, 14 still pictures each in October and December: the mean colour of the crown moves by at most 6 of 255 from one to the next, no level of detail stands out. Nobody watched it in motion.
 
+Step 4, snow at night and leaves in autumn:
+- Spruces and pines glowed blue on snowy nights, and so did the snow on every trunk: at night `expose()` tints all it lights as dark leaves. Snow on trees now has the tone of the snow on the ground (`fresh()` in `vegetation.js`), near, far and from the air, and takes the light of the street lamps.
+- Leaves used to end at two thirds of the crown. They reach its edge now, most of them when the crowns are half bare, more on grass than on paving, few on a carriageway.
+- They gather at the nearest edge of the paving, on the side the wind blows from round the trunk, and under benches beside trees. The tile worker looks up the edge for each tree in the ground map (`domain/leaf-drift.js`). That map has a texel for every 1.6 m, so a drift can miss a kerb by as much.
+- "Swept in the busiest streets" is a guess from the map: where the carriageway beside a tree is at least 13 m wide, 0.3 to 0.35 times as many leaves lie. The number of cars is not used.
+- The wind is that of the harbour station when it reports, else the usual breeze.
+- Under drifts lies a brown mat. Seen closely it is a stain, not leaves.
+
 Open:
+- In autumn the ground card of a tree within 60 m is up to three times as large. Not timed. Dearest view: Kaisaniemi at eye height in the middle of October.
 - Not timed. The limit of 3 % for park views is not checked.
 - Seen: Kaisaniemi, the western end of Esplanadi and a wood in the north in October, June, December, the last two also in snow. The middle of Esplanadi only in October.
 - Pine tufts are better but still soft clumps in low sun. Sprays of a spruce right before the eye still smear.
