@@ -193,9 +193,9 @@ export function cabin({ part, box, layout, car, bus }) {
     }
   }
   if (!car.cab) return;
-  // Someone's coffee on the ledge, between the rider and the seat back in front.
+  // Someone's coffee on the ledge beside the rider, clear of the door ahead.
   const { eye } = layout.views.passenger;
-  coffee(part, Math.sign(layout.windowSeat.x) * (side - 0.066), 1.392, eye.z - 0.33);
+  coffee(part, Math.sign(layout.windowSeat.x) * (side - 0.066), 1.392, eye.z - 0.14);
   // Passenger side of the driver's bulkhead: next stops and a line map.
   const { x } = layout.driver, back = layout.driver.z - z + 0.421;
   const frame = pillow(rounded(0.62, 0.35, 0.03, 1), 0.05);

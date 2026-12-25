@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawWhenReady } from "../presentation/ready-draw.js";
+import { BoxGeometry, ShaderMaterial } from "three";
+import { drawWhenReady, keepPrograms } from "../presentation/ready-draw.js";
 
 // The part of Three's renderer that matters here: a draw asks its program
 // for the uniforms, and only the first question reaches the driver.
@@ -196,4 +197,46 @@ test("a phone takes one new program for each picture, and none under a finger", 
   finger = false;
   draw(city);
   assert.equal(draw(city), "0,1,2,3,4,5");
+});
+
+test("the last material of a program leaves the program behind", (t) => {
+  const { dispose } = ShaderMaterial.prototype, own = new Map();
+  t.after(() => { ShaderMaterial.prototype.dispose = dispose; });
+  keepPrograms({ properties: own });
+  const walls = { usedTimes: 2 };
+  let freed = 0;
+  const material = () => {
+    const one = new ShaderMaterial({ uniforms: { table: { value: {} } } });
+    own.set(one, { programs: new Map([["walls", walls]]) });
+    // As Three does it, and as a module that frees a texture with its material.
+    one.addEventListener("dispose", () => { own.get(one).programs?.forEach((program) => program.usedTimes--); own.delete(one); });
+    one.addEventListener("dispose", () => freed++);
+    return one;
+  };
+  const first = material(), last = material();
+  first.dispose();
+  assert.equal(walls.usedTimes, 1);
+  last.dispose();
+  assert.equal(walls.usedTimes, 1);
+  assert.equal(freed, 2);
+  assert.deepEqual(last.uniforms, {});
+});
+
+test("a tile of known kinds appears whole, whatever materials it brings", () => {
+  const { renderer, city, mesh, draw } = fake(), geometry = new BoxGeometry();
+  const wall = (name, program) => {
+    const object = mesh(name);
+    renderer.info.programs.pop();
+    return Object.assign(object, { geometry, material: { program: program ?? object.program } });
+  };
+  const first = mesh("first");
+  first.program.id = "walls of the test";
+  first.geometry = geometry;
+  city.objects.push(first);
+  draw(city);
+  assert.equal(draw(city), "first");
+  for (let i = 0; i < 9; i++) city.objects.push(wall("wall " + i, first.program));
+  assert.equal(draw(city).split(",").length, 10);
+  // Only what the renderer knows may be hidden behind houses.
+  assert.ok(city.objects.every((object) => renderer.knows(object)));
 });

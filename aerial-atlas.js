@@ -4,6 +4,7 @@ import { lampsLit } from "./lighting.js";
 import { linkCity } from "./optics.js";
 import { litCompile } from "./lit-shader.js";
 import { navigating } from "./uploads.js";
+import { layoutOf } from "./presentation/pipelines.js";
 
 // Keep the general material's source and defines intact. Close-up photo
 // pages inherit both. Three includes the compile hook in its program key.
@@ -55,6 +56,25 @@ export function prepareTerrainShader(entry, renderer, camera) {
   warmProgram(entry, renderer, camera, source, true);
 }
 
+function fromAbove({ defines, uniforms, vertexShader, fragmentShader, side }) {
+  const material = new ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader, side });
+  material.onBeforeCompile = aerial;
+  return material;
+}
+
+// The title draws these beforehand. Crossing 627 m for the first time stopped
+// the map for 0.12 s, since a program that is only linked has no pipeline yet.
+export function aerialSamples(entries) {
+  const samples = new Map();
+  for (const { ground, city, compact } of entries) for (const source of [!compact && ground, ...city ?? []]) {
+    if (!source) continue;
+    const { defines, fragmentShader } = source.material;
+    const key = JSON.stringify(defines) + layoutOf(source.geometry) + fragmentShader;
+    if (!samples.has(key)) samples.set(key, new Mesh(source.geometry, fromAbove(source.material)));
+  }
+  return [...samples.values()];
+}
+
 function warmProgram(entry, renderer, camera, source, terrain) {
   let disposed = false, warm, ticket;
   const owner = source.material;
@@ -79,9 +99,7 @@ function warmProgram(entry, renderer, camera, source, terrain) {
       else entry.atlasPending = false;
       return;
     }
-    const { defines, uniforms, vertexShader, fragmentShader, side } = source.material;
-    warm = new ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader, side });
-    warm.onBeforeCompile = aerial;
+    warm = fromAbove(source.material);
     try {
       const mesh = new Mesh(source.geometry, warm);
       linkCity(renderer, mesh, camera, entry.quality).then(() => warmup.rehearsed([mesh], () => {

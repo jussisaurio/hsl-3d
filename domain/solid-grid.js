@@ -4,7 +4,11 @@ export const solidStep = 4;
 // Halls with a model of their own that one looks into from outside, through
 // doors and windows, as [west, east, north, south] in metres of the city. The
 // walls around them belong into the box. After a change run node bake-solids.js.
-export const seenInto = [];
+export const seenInto = [
+  // The great hall of the station with its side arms, and the hall behind it
+  // across the ends of the platforms: see domain/great-hall.js.
+  [118, 162, 357, 401], [101, 176, 332, 362],
+];
 export function openUp(cells, side, west, north, halls = seenInto) {
   for (const [left, right, top, bottom] of halls)
     for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {

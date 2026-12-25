@@ -12,8 +12,8 @@ Steps, each of which can be released by itself:
 
 1. The seat stays in the tunnel: all of the line west of Herttoniemi as a track, the rock tunnel, the city not drawn below ground.
 2. Stations as rooms, Rautatientori together with the walk down from the square (`underground.md`).
-3. The platforms of Kalasatama, Kulosaari and Herttoniemi.
-4. The cabin: reflections in dark panes, the next station in the display.
+3. The platforms of Kalasatama, Kulosaari and Herttoniemi: `surface-platforms.md`, on a branch of its own.
+4. The cabin: doors that open, reflections in dark panes, the next station in the display.
 
 What is known and what is not:
 
@@ -25,3 +25,10 @@ Notes:
 
 - Reports of trains lie 0.9 m from the shape in the median, but 10 m at the 95th percentile and up to 23 m in the centre, where the two directions are 30 to 50 m apart. So a report on the wrong side counts only if it is almost on that track.
 - A stop in the middle of the platform fits the recorded reports (18 stops, 0 ± 20 m at a braking of 1 m/s²). Only Herttoniemi does not, trains stand further forward there.
+- Known to be wrong: at Herttoniemi both tracks and the platform lie in a cutting under the street (OpenStreetMap: tunnel, level -1), our profile crosses the street on its level. At Kalasatama the ground beside the platforms suggests rails 3 to 4 m higher than ours. Both come with step 3.
+- What failed: the western mouth stood 9 m too far in, so the pavement ran through the carriage for half a second. The ground has to cross the height of the rails just inside of a mouth. Look at every new mouth from the seat, on the way in and on the way out.
+- What failed: strips of the wall that push their shared seam in two directions crack, and daylight shows as thin lines that look like cables (`tests/metro-tunnel.test.js`).
+- What failed: who boards below ground came out into a city without ground, since a program that was never drawn keeps its objects out of the picture. `rehearseCity` draws the city on a stamp of 4 x 4 pixels from 450 m before the mouth.
+- `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
+
+After step 1 a train waits at an underground station in the tunnel: there is no platform and no light of a hall, the doors stay shut, and nobody can get off or on down there.

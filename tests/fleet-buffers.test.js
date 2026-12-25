@@ -164,7 +164,7 @@ late({ data: lateRequest });
 cabin({ data: interiors });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
-  "bus/cabin": "0329ff19579aa62ad76b0e378881349b6a668eccbd5c7b20ab75327bf13abfa1",
+  "bus/cabin": "45206661a73fd569f68c676fc09912a9d9e626937788c774c59aa1c8ec93576b",
   "bus/opening": "05d6416aa63cfbae2559240b11a41a46f7bd583085cde5462c9c7669a199cb24",
   "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
@@ -173,7 +173,7 @@ assert.deepEqual(snapshots, {
   "train/cabin": "fe006aa7fdbd0d751117aba7e5b9674b93fc9291f53e2def1ebbc5d3372dad50",
   "train/opening": "c07c82724ce53477e6b16f24a74c4db99564d5ae9436c84e2c37727487510ede",
   "train/shell": "fd51cfce8003176b480ede097db0c2fb701d3a50d42393e10f5051b59fb0c304",
-  "tram/cabin": "738aa02d54aa33eafe2476b032cadea3b0946cda32d45a00b7ebd0c969164688",
+  "tram/cabin": "642e0b88dc73a99b45d53893e8bf0551739f785dfe50f2788fdf31e36cb545ac",
   "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
   "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"
 });

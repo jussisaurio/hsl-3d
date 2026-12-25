@@ -36,7 +36,7 @@ export const coverScale = (coverSide - 1) / tileSize;
 // Their colours in daylight, in the order above. The distant picture, the
 // view from the roofs and the pavement underfoot all start from these.
 export const tones = Object.freeze([
-  [0.286, 0.295, 0.310],
+  [0.352, 0.357, 0.365],
   [0.368, 0.446, 0.250],
   [0.545, 0.542, 0.532],
   [0.560, 0.520, 0.455],

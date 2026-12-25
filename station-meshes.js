@@ -110,12 +110,13 @@ export function stationMeshes(tracks, grid, transfer) {
     x: 140.5, y: 12, z: 395.5, visibleWithin: 950,
     photo: { x: 194, y: 10, z: 361, within: 300, url: "/ravintola.jpg" },
   };
-  const start = solid.length;
+  const start = solid.length, closed = [];
   const east = (x, z) => detail.x + 0.998542 * x + 0.053974 * z;
   const south = (x, z) => detail.z - 0.053974 * x + 0.998542 * z;
   portal(
     (g, x, y, z, tint) => part(g, east(x, z), y, south(x, z), tint),
     (x, y, z, w, h, d, tint) => box(east(x, z), y, south(x, z), w, h, d, tint),
+    (draw) => { const from = solid.length; draw(); closed.push(...solid.splice(from)); },
   );
   stationBays(box);
   eastWing(box, part);
@@ -148,6 +149,7 @@ export function stationMeshes(tracks, grid, transfer) {
     { role: "structure", parts: solid },
     { role: "glazing", parts: panes, translucent: true },
     { role: "entrance", parts: entrance, detail },
+    { role: "shut", parts: closed, detail: { ...detail, photo: undefined } },
   ].map(({ parts, role, translucent = false, detail }) => {
     // Preserve seams and provoking vertices. Only generated triangle lists
     // need welding. The boxes and most curved parts already have indices.

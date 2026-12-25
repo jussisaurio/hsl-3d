@@ -83,7 +83,12 @@ vec3 shown(vec3 c){
   // Deepen the darks by their brightness. Taking a fixed amount from each
   // channel would turn a grey shade navy.
   c*=max(.90,1.07-.015*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
-  float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
+  float peak=max(c.r,max(c.g,c.b));
+  // An eye, and a camera, opens up for a dark road without burning out the
+  // pale wall above it: the darker, the more it gains.
+  float open=1.334/(1.+.45*peak);
+  c*=open;peak*=open;
+  float over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
   return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
  }
  c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
@@ -109,7 +114,7 @@ float sunThrown(){return min(1.,longThrow*max(.04,sunRay.y)/length(sunRay.xz));}
 const facing = {
   vertex: `uniform vec4 cityFrame;
 vec3 facingOf(vec3 eye){return vec3(0.);}
-float treeSun=1.;
+float treeSun=1.,skyward=0.;
 float citySun(vec3 p,vec3 n,float outside){return outside;}
 vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
 `,
@@ -169,8 +174,9 @@ export function litSource(source, stage, dusk = false, extra = "") {
     ? [{ type: "vec4", name: "gl_FragColor" }] : outputs(source);
   const sums = guarded(fields, ({ type }, i) => `${type} sum${i}=${type}(0.);`);
   // Lanterns show against the dusk before the light they throw does.
-  const add = stage === "fragment"
-    ? `if(daylight)sum0=gl_FragColor;else{
+  const day = stage === "fragment" ? "sum0=gl_FragColor;" : guarded(fields, ({ name }, i) => `sum${i}=dayMix*${name};`);
+  const lamps = stage === "fragment"
+    ? `{
    vec4 lamps=gl_FragColor;
    // Keep the lamp's own hue once it is brighter than the blue dusk.
    float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
@@ -187,19 +193,21 @@ export function litSource(source, stage, dusk = false, extra = "") {
    dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.04,1.,.95),.8*dim);
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
-    : guarded(fields, ({ name }, i) => `sum${i}+=share*${name};`);
+    : guarded(fields, ({ name }, i) => `sum${i}+=(1.-dayMix)*${name};`);
   const store = guarded(fields, ({ name }, i) => `${name}=sum${i};`);
   return `bool daylight;${rig}${body.replace(entry, "void litMain()")}
 void main(){
  ${sums}
- for(int rig=0;rig<2;rig++){
-  float share=rig==0?dayMix:${stage === "fragment" ? "lampMix" : "1.-dayMix"};
-  if(share<=0.)continue;
-  daylight=rig==0;
-  ${reset}
-  litMain();
-  ${add}
- }
+ // Straight on, without a loop or a way round either half: what both rigs work
+ // out alike (patterns, textures, normals) the driver then does only once.
+ daylight=true;
+ ${reset}
+ litMain();
+ ${day}
+ daylight=false;
+ ${reset}
+ litMain();
+ ${lamps}
  ${store}
 }`;
 }
@@ -323,13 +331,14 @@ export function markReady(variant, material) {
   if (!ready.has(name)) ready.set(name, new WeakSet());
   ready.get(name).add(material);
 }
+export const isReady = (variant, material) => !!ready.get(JSON.stringify(variant))?.has(material);
 // Submit the programs of another variant for `draw` without showing them.
 export const variantNow = () => ({ dusk, snow });
 export function asVariant(next, draw) {
   const previous = { dusk, snow };
   ({ dusk, snow } = next);
   exact = true;
-  try { draw(); } finally { ({ dusk, snow } = previous); exact = false; }
+  try { return draw(); } finally { ({ dusk, snow } = previous); exact = false; }
 }
 export const litMaterials = known;
 

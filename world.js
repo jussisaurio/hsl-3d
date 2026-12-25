@@ -18,11 +18,15 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { passageCeiling } from "./domain/passage.js";
+import { underPasila } from "./pasila.js";
+import { publishTrunks } from "./trunks.js";
+import { hallFloor } from "./domain/hall-door.js";
 import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms, shops } from "./street-irradiance.js";
-import { prepareTerrainShader } from "./aerial-atlas.js";
+import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
@@ -614,6 +618,7 @@ const { active, publish, evict } = createTileResidency({
   layer: terrainLayer, setLamps, walkers, tramTile, dispose: disposeTile,
   signalTile: trafficSignals.register,
 });
+publishTrunks(active, size);
 let scene;
 // Equipment on the roofs starts to show on the way down from the opening
 // view. Its code follows the first tile, and the camera waits for it. Tiles
@@ -919,6 +924,8 @@ function linkAhead(renderer, camera) {
   });
 }
 
+export const samplesFromAbove = () => aerialSamples(active.values());
+
 export function build(root, renderer, camera) {
   scene = root;
   linkAhead(renderer, camera);
@@ -1071,7 +1078,7 @@ const entrance = (x, z) => (active.get(stationTile)?.concourse ? entryLift(x, z)
 export function freeCameraGround(x, z, from) {
   if (from === undefined) throw Error("freeCameraGround needs the height of the viewer");
   const y = topAt(x, z);
-  return (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z);
+  return Math.max(hallFloor(x, z), (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z));
 }
 // For a way on foot, which says itself whether it runs along a bridge or below it.
 export function wayGround(x, z, dx, dz) {
@@ -1101,6 +1108,24 @@ export function roofAt(x, z, includeEntries = true, pedestrian = false, centre =
     height,
   );
 }
+// For somebody on foot the open deck of Pasila and the arcades are no roof, but their pillars are.
+export function walkRoof(x, z, centre) {
+  return underPasila(x, z) ? -Infinity : roofAt(x, z, false, true, centre);
+}
+// How high it is free above whoever stands at `level`: Infinity under the sky, the
+// lining of a gateway, the underside of a bridge, and -Infinity inside a house. The
+// player walks by the same roofs, with a margin for the camera (roofFloor).
+export function ceilingAt(x, z, level) {
+  if (level === undefined) throw Error("ceilingAt needs the height somebody stands at");
+  const passage = passageCeiling(x, z);
+  // Stairs lead down there. Nobody stands about on them.
+  if (entryAt(x, z) && active.get(stationTile)?.concourse) return -Infinity;
+  if (passage === -Infinity && walkRoof(x, z, true) > level) return -Infinity;
+  const deck = topAt(x, z);
+  return Math.min(passage > -Infinity ? passage : Infinity, deck > level + 1 ? deck - 1 : Infinity);
+}
+// May nobody stand here? The tallest have 1.95 m and a hat.
+export const closedAt = (x, z, level = topAt(x, z)) => ceilingAt(x, z, level) < level + 2.1;
 // The painted ground class at a point, one of `cover`, for the sound of steps.
 export function underfoot(x, z) {
   const a = Math.floor(x / size), b = Math.floor(z / size), map = active.get(tileKey(a, b))?.cover;
@@ -1194,7 +1219,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       cityDetail(s, x, z, dist, camera, renderer, baseReady);
     }
-    s.updateConcourse?.(camera.position);
+    s.updateConcourse?.(camera.position, renderer, camera, scene);
     // Tile centres and the camera target are both poor proxies for the
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);

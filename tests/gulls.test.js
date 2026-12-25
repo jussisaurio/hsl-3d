@@ -13,16 +13,17 @@ function aim(x, z, y, target) {
 }
 aim(824, 752, 240, 0);
 update(camera, 0);
-assert.equal(scene.children.length, 0);
+assert.ok(!scene.children.some((o) => o.visible));
 daylight.value = true;
 aim(824, 752, 600, 0);
 update(camera, 0);
 aim(824, 752, 240, 310);
 update(camera, 0);
-assert.equal(scene.children.length, 0);
+assert.ok(!scene.children.some((o) => o.visible));
 aim(824, 752, 240, 0);
 update(camera, 0);
 const mesh = scene.children[0];
+assert.ok(mesh.visible);
 assert.ok(mesh.isInstancedMesh);
 assert.ok(mesh.material.forceSinglePass);
 assert.ok(mesh.geometry.index.count <= 900);

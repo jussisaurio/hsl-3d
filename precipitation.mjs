@@ -5,6 +5,8 @@ import * as T from "three";
 import { rainCover } from "./rain-cover.mjs";
 import { rainSplash } from "./rain-splash.mjs";
 import { rainVeil } from "./rain-veil.mjs";
+import { tyreSpray } from "./tyre-spray.mjs";
+import { umbrellas } from "./umbrellas.mjs";
 import { seenUniforms } from "./wet-street.js";
 import { intensity } from "./fmi-weather.mjs";
 import { sky } from "./lighting.js";
@@ -336,8 +338,14 @@ export function precipitation({ compact = false, noise = null } = {}) {
   return { mesh, update, dispose, cover };
 }
 
-export { tyreSpray } from "./tyre-spray.mjs";
-export { umbrellas } from "./umbrellas.mjs";
+export { tyreSpray, umbrellas };
+// Everything that rain draws, for the driver to meet before the first drop.
+export function rainSamples({ compact, noise, heightAt, roofAt }) {
+  const found = [];
+  for (const { mesh } of [precipitation({ compact, noise }), tyreSpray(compact, heightAt, roofAt), umbrellas(compact, roofAt)])
+    mesh.traverse((part) => { if (part.material) found.push(part); });
+  return found;
+}
 // Links the programs of the rain, so that its first drop costs no pause.
 export function linkRain(renderer, { mesh }, camera, scene) {
   const parts = [];

@@ -520,7 +520,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  if(great(o))gap.x=r.x-(floor(r.x/5.)+.5)*5.;
  float fall=1.6/(1.+.55*dot(gap,gap));
  vec3 light;
- if(daylight)light=vec3(.36,.40,.45)*(w.p.y<w.street?exp(-2.4*back):1.-.75*back)+.22*lit*step(.72,h3)*bulb*fall;
+ if(daylight)light=vec3(.36,.40,.45)*exp(-(w.p.y<w.street?2.4:2.)*back)+.22*lit*step(.72,h3)*bulb*fall;
  else light=lit*bulb*(.30+1.15*fall)*(.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
  c*=light;
  // The shade itself glows.
@@ -540,22 +540,35 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    vec4 cloth=curtain(o,h,h2,h3,q.x);
    c=mix(c,cloth.rgb*lightIn,cloth.a);
    float shelf=o.d.y+o.h.y-.06;
-   if(rooms.x==1.&&fract(h2*29.)<.34){
-     // Seven candles on a wooden arch.
-     float u=o.d.x,arch=.13+.26*sqrt(max(0.,1.-u*u/.085));
-     float k=clamp(floor(u/.085+.5),-3.,3.)*.085,high=.17+.26*sqrt(max(0.,1.-k*k/.085));
-     if(abs(u)<.29&&shelf<.40&&shelf>0.){
-       if(abs(shelf-arch+.04)<.018||shelf<.03||abs(u-k)<.010&&shelf<high)c=vec3(.30,.20,.12)*(daylight?.5:.6);
+   float own=fract(h2*29.),form=fract(h2*173.);
+   if(rooms.x==1.&&own<.166){
+     float u=o.d.x,to=o.h.y*.35;
+     if(form<.72){
+       // Seven candles on a wooden arch or on two straight arms, or five.
+       float last=form<.5?3.:2.,bow=form<.25||form>.5?1.:0.;
+       float k=clamp(floor(u/.085+.5),-last,last)*.085;
+       vec2 rise=vec2(u*u,k*k)/.085,line=vec2(abs(u),abs(k))/.29;
+       vec2 up=.26*mix(1.-line,sqrt(max(vec2(0.),1.-rise)),bow);
+       float high=.17+up.y;
+       if(abs(u)<.085*last+.035&&shelf<.40&&shelf>0.&&(abs(shelf-.09-up.x)<.018||shelf<.03||abs(u-k)<.010&&shelf<high))c=vec3(.30,.20,.12)*(daylight?.5:.6);
+       float flame=length(vec2(u-k,(shelf-high)*.62));
+       c+=vec3(1.,.70,.34)*(smoothstep(.022,.010,flame)*(daylight?.8:1.5)+(daylight?0.:.20*exp(-flame*16.)));
+     }else{
+       // A paper star on its cable.
+       vec2 q5=vec2(u,o.d.y-to);
+       float turn=abs(fract(atan(q5.x,q5.y)*.7957747+.5)-.5)*1.2566,away=length(q5),edge=away*(cos(turn)+.95*sin(turn));
+       if(abs(u)<.005&&q5.y>0.)c=vec3(.10);
+       c=mix(c,vec3(1.,.72,.42)*(daylight?.55:1.25)*(.72+.28*cos(turn*5.)),smoothstep(.185,.175,edge+.05*sin(turn)));
+       if(!daylight)c+=vec3(1.,.66,.34)*.16*exp(-away*7.);
      }
-     float flame=length(vec2(u-k,(shelf-high)*.62));
-     c+=vec3(1.,.70,.34)*(smoothstep(.022,.010,flame)*(daylight?.8:1.5)+(daylight?0.:.20*exp(-flame*16.)));
-   }else if(fract(h2*29.)>.70&&o.h.y<1.2){
-     // Pot plants.
+   }else if(own>.834&&o.h.y<1.2){
+     // Pot plants: a bush, a tall one, a low broad one.
+     vec2 grown=form<.4?vec2(1.):form<.7?vec2(.62,1.75):vec2(1.5,.6);
      float u=o.d.x-(h-.5)*o.h.x;
-     float tall=.12+.12*fract(h*13.);
+     float tall=(.12+.12*fract(h*13.))*grown.y;
      if(abs(u)<.075-.12*(.13-shelf)&&shelf<.13)c=(h>.5?vec3(.52,.25,.15):vec3(.80,.78,.72))*lightIn;
      float ragged=haze(vec2(u,shelf)/.034,h*50.),shade=haze(vec2(u,shelf)/.05+7.,h*50.);
-     float bush=smoothstep(.05,-.05,length(vec2(u/.12,(shelf-.12-tall)/tall))-.66-.42*ragged)*step(.11,shelf);
+     float bush=smoothstep(.05,-.05,length(vec2(u/(.12*grown.x),(shelf-.12-tall)/tall))-.66-.42*ragged)*step(.11,shelf);
      c=mix(c,mix(vec3(.12,.25,.09),h>.6?vec3(.62,.16,.14):vec3(.22,.36,.14),smoothstep(.55,.70,ragged))*(lightIn+.08)*(.65+.6*shade),bush);
    }
  }
@@ -602,7 +615,9 @@ vec3 acrossStreet(Wall w,float height,vec3 ray){
  vec3 ground=mix(vec3(.33,.335,.34),vec3(.16,.165,.175),smoothstep(3.,3.4,out_)*smoothstep(14.,13.6,out_))*skyLight;
  return mix(ground,c,smoothstep(-soft,soft,at.y));
 }
-// height is above the ground for a pane of the street storey, else below zero.
+// What two panes of glass mirror when seen straight on, coated ones more.
+float dayMirror(bool polished){return polished?.28:.14;}
+// height is above the ground, or below zero where one tone will do for the street.
 vec3 paneSky(Wall w,float height,vec3 world,vec3 n,vec3 toEye,vec3 id){
  // Old glass is never quite flat.
  vec3 m=normalize(n+vec3(wallHash(id+3.)-.5,.6*(wallHash(id+5.)-.5),wallHash(id+7.)-.5)*.035);
@@ -618,11 +633,13 @@ vec3 paneSky(Wall w,float height,vec3 world,vec3 n,vec3 toEye,vec3 id){
 // Overlap of a pixel with an opening, as a share of the pixel.
 float boxed(float x,float half_,float px){return clamp((half_+.5*px-abs(x))/px,0.,min(1.,2.*half_/px));}
 bool sheer(Wall w){return ${part("sash")}==3;}
+// A dark house stands on dark stone, and its trim is no whiter than its stone.
+float darkPaint(Wall w){return smoothstep(.56,.40,dot(w.paint,vec3(.26,.65,.09)));}
 vec3 granitePaint(Wall w){
  if(${has("plainBase")})return ${part("material")}==2?w.paint:mix(w.paint,vec3(.86,.83,.76),.35);
- return sheer(w)?vec3(.50,.51,.52):mix(vec3(.60,.56,.52),mix(w.paint,vec3(.56,.47,.43),.6),step(.5,fract(w.seed*11.)));
+ return sheer(w)?vec3(.50,.51,.52):mix(mix(vec3(.60,.56,.52),mix(w.paint,vec3(.56,.47,.43),.6),step(.5,fract(w.seed*11.))),w.paint*.9,darkPaint(w));
 }
-vec3 trimPaint(Wall w){return mix(w.paint,vec3(.95,.93,.88),${part("material")}==4?.85:.58);}
+vec3 trimPaint(Wall w){return mix(w.paint,vec3(.95,.93,.88),${part("material")}==4?.85:.58-.36*darkPaint(w));}
 vec3 joineryPaint(Wall w,int kind){
  float pick=fract(w.seed*13.);
  if(kind==2)return mix(vec3(.13,.17,.16),vec3(.27,.16,.10),step(.6,fract(w.seed*5.)));
@@ -707,6 +724,8 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
  if(o.head>0)open=min(open,clamp(o.clear/foot+.5,0.,1.));
  if(open>0.){
    vec3 glass=distantRoom(o);
+   // By day the back of a room is dark, and its ceiling darker than what stands at the sill.
+   if(daylight&&!street)glass*=.72-.40*clamp(o.d.y/max(.1,o.h.y),-1.,1.);
    // The glass sits behind the wall, so a slanting view shows the reveal.
    vec2 d=o.d-w.eye.xy/max(.14,w.eye.z)*(polished?.06:.19);
    if(daylight){
@@ -716,7 +735,7 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
        vec4 cloth=curtain(seen,wallHash(o.id),wallHash(o.id+17.),wallHash(o.id+31.),0.);
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
-     if(o.shop!=-2)glass=mix(glass*.92,paneSky(w,street?height:-1.,world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
+     if(o.shop!=-2)glass=mix(glass*.92,paneSky(w,street?height:-1.,world,n,toEye,o.id),min(1.,dayMirror(polished)+.75*fresnel));
    }else if(o.shop!=-2){
      vec3 ray=reflect(-toEye,n);
      // Dark panes hold the lit street below and the glow of the sky above it.
@@ -830,7 +849,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      vec3 ray=reflect(-toEye,n);
      if(!polished)glass=mix(vec3(.19,.19,.18),glass,.4*panes);
      vec3 mirror=mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z));
-     if(o.shop!=-2)glass=mix(glass*.92,mirror,min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
+     if(o.shop!=-2)glass=mix(glass*.92,mirror,min(1.,dayMirror(polished)+.75*fresnel));
    }else{
     if(panes>0.&&o.shop==0)glass*=drawn(o.id,o.d,o.h);
     if(panes<1.){
@@ -1118,8 +1137,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
          room=mix(room,wallRoom(w,q,lo,hi,street?5.5:4.4,seen),close);
        }
        float fresnel=glint(w);
-       vec3 sky=paneSky(w,street?q.y+w.lift:-1.,world,n,toEye,o.id);
-       float mirrored=o.shop==-2?0.:daylight?(polished?.5:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
+       vec3 sky=paneSky(w,max(0.,q.y+w.lift),world,n,toEye,o.id);
+       float mirrored=o.shop==-2?0.:daylight?dayMirror(polished)+.75*fresnel:fresnel*.9+.05;
        glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
      }else glass=joinery;

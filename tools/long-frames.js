@@ -12,13 +12,14 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board,metro,rock,harbour,film]
 //     [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
 // visit down, but shows which draw cost what.
 // --cold changes every shader slightly, so the graphics driver has to compile
 // it as on a first visit. macOS otherwise keeps programs between runs.
+// At the end it lists every pipeline that was first needed after the title.
 const flags = process.argv.slice(2);
 const has = name => flags.includes("--" + name);
 const value = (name, fallback) =>
@@ -40,7 +41,10 @@ async function bundle(outDir) {
   const { default: config } = await import(pathToFileURL(join(root, "vite.config.js")));
   await build({
     ...config, root, configFile: false, logLevel: "error",
-    plugins: config.plugins.filter(p => !["packed-city", "local-journey-planner"].includes(p.name)),
+    plugins: [...config.plugins.filter(p => !["packed-city", "local-journey-planner"].includes(p.name)), {
+      name: "scene-for-names", enforce: "pre",
+      transform: (code, id) => id === join(root, "main.js") ? code + "\nwindow.drawnCity = { renderer, scene };" : undefined,
+    }],
     build: { ...config.build, outDir, emptyOutDir: true, copyPublicDir: false, minify: false },
   });
 }
@@ -132,48 +136,106 @@ function watch({ cold, night, exact }) {
   wrap("attachShader", function (run, [program, shader]) {
     const text = sources.get(shader) ?? "";
     const label = text.match(/#define SHADER_NAME (\S+)/)?.[1];
-    const main = text.slice(text.lastIndexOf("void main")).replace(/^[^{]*\{/, "").replace(/\s+/g, " ").trim();
+    // All lit shaders end in the same frame around their own body.
+    const body = text.indexOf("void litMain"), main = text.slice(body < 0 ? text.lastIndexOf("void main") : body).replace(/^[^{]*\{/, "").replace(/\s+/g, " ").trim();
     const old = names.get(program);
     names.set(program, [old, label && label !== "ShaderMaterial" && label !== old ? label : null,
       /#version[^]*gl_Position\s*=/.test(text) ? null : main.slice(0, 60)].filter(Boolean).join(" "));
     run();
   });
-  // Metal builds another pipeline for every mix of blending, coverage and
-  // colour mask as well.
-  let program, target = null, mask = "", state = new Set();
+  // Metal builds one pipeline for each program and way of drawing: formats and
+  // samples of the target, blending, colour mask, coverage and vertex layout.
+  // The regional map draws in a context of its own.
+  const contexts = new WeakMap(), formats = new WeakMap(), attached = new WeakMap(), layouts = new WeakMap();
+  const of = (gl) => {
+    if (!contexts.has(gl)) contexts.set(gl, { target: null, readTarget: null, vao: null, buffer: null, mask: "", how: "", equation: "", mix: "", unit: 0, state: new Set(), units: new Map(), canvas: {} });
+    return contexts.get(gl);
+  };
   const kinds = new Map([[gl.BLEND, "blended"], [gl.SAMPLE_ALPHA_TO_COVERAGE, "coverage"]]);
-  wrap("enable", function (run, [kind]) { if (kinds.has(kind)) state.add(kinds.get(kind)); run(); });
-  wrap("disable", function (run, [kind]) { state.delete(kinds.get(kind)); run(); });
-  wrap("colorMask", function (run, [r]) { mask = r ? "" : "no colour"; run(); });
-  wrap("useProgram", function (run, [p]) { program = p; run(); });
-  wrap("bindFramebuffer", function (run, [, f]) { target = f; run(); });
+  const mixed = (c) => { c.mix = [...c.state].sort().join(" ") + (c.state.has("blended") ? ` ${c.how} ${c.equation}` : "") + c.mask; };
+  wrap("enable", function (run, [kind]) { if (kinds.has(kind)) { of(this).state.add(kinds.get(kind)); mixed(of(this)); } run(); });
+  wrap("disable", function (run, [kind]) { if (of(this).state.delete(kinds.get(kind))) mixed(of(this)); run(); });
+  wrap("colorMask", function (run, on) { of(this).mask = on.every(Boolean) ? "" : " writes " + on.map(Number).join(""); mixed(of(this)); run(); });
+  for (const name of ["blendFunc", "blendFuncSeparate", "blendEquation", "blendEquationSeparate"])
+    wrap(name, function (run, args) {
+      const two = args.length < 3 ? args.flatMap(n => name === "blendFunc" ? [n] : [n, n]) : args;
+      const c = of(this);
+      if (/Func/.test(name)) c.how = (two.length === 2 ? [...two, ...two] : two).join("/"); else c.equation = two.slice(0, 2).join("/");
+      mixed(c);
+      run();
+    });
+  wrap("useProgram", function (run, [p]) { of(this).program = p; run(); });
+  wrap("bindFramebuffer", function (run, [kind, f]) {
+    if (kind !== this.READ_FRAMEBUFFER) of(this).target = f;
+    if (kind !== this.DRAW_FRAMEBUFFER) of(this).readTarget = f;
+    run();
+  });
+  wrap("bindVertexArray", function (run, [v]) { of(this).vao = v; run(); });
+  const vertex = ({ vao, canvas }, at, change) => {
+    const key = vao ?? canvas, row = layouts.get(key) ?? { slots: [], text: "" };
+    layouts.set(key, row);
+    row.slots[at] = { ...row.slots[at], ...change };
+    row.text = null;
+  };
+  wrap("vertexAttribPointer", function (run, [at, size, type, fixed, stride]) { vertex(of(this), at, { form: [size, type, +fixed, stride].join("/") }); run(); });
+  wrap("vertexAttribIPointer", function (run, [at, size, type, stride]) { vertex(of(this), at, { form: ["i" + size, type, stride].join("/") }); run(); });
+  wrap("vertexAttribDivisor", function (run, [at, step]) { vertex(of(this), at, { step }); run(); });
+  wrap("enableVertexAttribArray", function (run, [at]) { vertex(of(this), at, { on: true }); run(); });
+  wrap("disableVertexAttribArray", function (run, [at]) { vertex(of(this), at, { on: false }); run(); });
+  const layout = ({ vao, canvas }) => {
+    const row = layouts.get(vao ?? canvas);
+    if (!row) return "";
+    return row.text ??= row.slots.map((slot, at) => slot?.on ? `${at}:${slot.form}${slot.step ? "+" + slot.step : ""}` : "").filter(Boolean).join(" ");
+  };
+  // The format of an image is known when its memory is ordered.
+  wrap("activeTexture", function (run, [n]) { of(this).unit = n; run(); });
+  wrap("bindTexture", function (run, [kind, t]) { const c = of(this); c.units.set(c.unit + "/" + kind, t); run(); });
+  wrap("bindRenderbuffer", function (run, [, r]) { of(this).buffer = r; run(); });
+  const image = ({ unit, units }, kind) => units.get(unit + "/" + (kind >= 0x8515 && kind <= 0x851a ? 0x8513 : kind));
+  const order = (thing, format) => { if (thing) formats.set(thing, format.toString(16)); };
+  wrap("texImage2D", function (run, [kind, , format]) { order(image(of(this), kind), format); run(); });
+  for (const name of ["texStorage2D", "texStorage3D"]) wrap(name, function (run, [kind, , format]) { order(image(of(this), kind), format); run(); });
+  wrap("renderbufferStorage", function (run, [, format]) { order(of(this).buffer, format); run(); });
+  wrap("renderbufferStorageMultisample", function (run, [, samples, format]) { if (of(this).buffer) formats.set(of(this).buffer, format.toString(16) + "x" + samples); run(); });
+  const attach = ({ target, readTarget }, kind, point, thing) => {
+    const place = kind === 0x8ca8 ? readTarget : target;
+    if (!place) return;
+    if (!attached.has(place)) attached.set(place, new Map());
+    if (thing) attached.get(place).set(point, thing); else attached.get(place).delete(point);
+  };
+  wrap("framebufferTexture2D", function (run, [kind, point, , t]) { attach(of(this), kind, point, t); run(); });
+  wrap("framebufferTextureLayer", function (run, [kind, point, t]) { attach(of(this), kind, point, t); run(); });
+  wrap("framebufferRenderbuffer", function (run, [kind, point, , r]) { attach(of(this), kind, point, r); run(); });
+  const place = ({ target }) => target ? [...attached.get(target) ?? []].sort(([a], [b]) => a - b)
+    .map(([point, thing]) => (point < 0x8d00 ? "colour " : "depth ") + (formats.get(thing) ?? "?")).join(", ") : "canvas";
   wrap("linkProgram", function (run, [p]) {
     const start = performance.now(); run(); note("link", start, names.get(p));
   });
-  const places = new WeakMap(), canvas = {};
-  let count = 0;
+  const met = window.pipelines = [], drawnTo = new WeakSet();
+  let targets = 0;
   for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"])
-    wrap(name, function (run) {
+    wrap(name, function (run, [topology]) {
+      const c = of(this), { program, target, canvas } = c;
       if (!program) return run();
-      let used = seen.get(program);
-      if (!used) seen.set(program, used = new Set());
-      const place = target ?? canvas;
-      if (!places.has(place)) {
-        places.set(place, count++);
-        if (exact) note("target", performance.now(), `[${count - 1}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")}` +
-          ["RED", "ALPHA", "DEPTH", "STENCIL"].map(k => " " + k.toLowerCase() + this.getParameter(this[k + "_BITS"])).join("") +
-          ` samples${this.getParameter(this.SAMPLES)}`);
+      if (exact && !drawnTo.has(target ?? canvas)) {
+        drawnTo.add(target ?? canvas);
+        note("target", performance.now(), `[${targets++}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")} ${place(c)}`);
       }
-      const mix = [...state].sort().join(" ") + mask, key = places.get(place) + mix;
-      if (used.has(key)) return run();
-      const first = !used.size;
-      used.add(key);
+      let used = seen.get(program);
+      if (!used) seen.set(program, used = []);
+      // Points, lines and triangles.
+      const now = [place(c), c.mix, layout(c), topology > 3 ? "triangles" : topology ? "lines" : "points"], key = now.join("|");
+      if (used.some(row => row.key === key)) return run();
+      const near = used.map(row => now.filter((part, i) => part !== row.now[i])).sort((x, y) => x.length - y.length)[0];
+      used.push({ key, now });
       // Any answer from the driver means it has finished all before it.
       if (exact) this.getError();
       const start = performance.now();
       run();
       if (exact) this.getError();
-      note(first ? "first draw" : "new state", start, `${names.get(program)} [${places.get(place)}${mix && " " + mix}]`);
+      const detail = `${names.get(program)} [${(near ?? now.slice(0, 2)).filter(Boolean).join("; ").slice(0, 160)}]`;
+      met.push([program, start, near ? "new state" : "first draw", detail]);
+      note(near ? "new state" : "first draw", start, detail);
     });
   const bytes = args => {
     for (const a of args) {
@@ -263,8 +325,8 @@ async function press(page, day) {
 const steps = {
   async open(page, url) {
     await page.goto(url);
-    await page.waitForFunction(() => document.querySelector("#city")?.width > 300);
-    await page.waitForTimeout(11000);
+    await page.waitForFunction(() => window.titleLeft, null, { timeout: 100000 });
+    await page.waitForTimeout(6000);
   },
   // Look at the city without touching it: the time for work ahead.
   async rest(page) {
@@ -338,6 +400,25 @@ const steps = {
     await tap(page, "#ride-leave");
     await page.waitForTimeout(6000);
   },
+  // Choose a metro under the centre, look at it, take a seat in the rock, leave.
+  async metro(page) {
+    await tap(page, "#home");
+    await page.waitForTimeout(3000);
+    await tap(page, "#search");
+    await page.waitForSelector("#finder:not([hidden]) input");
+    await page.fill("#finder input", "metro ");
+    await page.locator("#results [data-mode=metro]", { hasText: value("train", "50-207") }).first().click();
+    await page.waitForTimeout(6000);
+    console.log("  boards at", ((await page.evaluate(() => performance.now())) / 1000).toFixed(1), "s");
+    await tap(page, "#seat");
+    await page.waitForTimeout(12000);
+    await tap(page, "#ride-leave");
+    await page.waitForTimeout(5000);
+  },
+  // Out of the rock into the open: --query="ride=metro&line=M2&view=seat".
+  async rock(page) {
+    await page.waitForTimeout(48000);
+  },
   // From the opening view down to the station square in one pinch.
   async dive(page, _, size) {
     await tap(page, "#home");
@@ -346,17 +427,26 @@ const steps = {
     await page.waitForTimeout(5000);
   },
   // Over the city to a district that nobody has looked at yet, and down.
-  async away(page, _, size) {
+  async away(page, _, size, place = value("place", "Pasila")) {
     await tap(page, "#home");
     await page.waitForTimeout(2000);
     await tap(page, "#search");
     await page.waitForSelector("#finder:not([hidden]) input");
-    await page.fill("#finder input", value("place", "Pasila"));
+    await page.fill("#finder input", place);
     await page.waitForTimeout(900);
     await page.keyboard.press("Enter");
     await page.waitForTimeout(7000);
     await pinch(page, size, [.5, .5], -1, 30);
     await page.waitForTimeout(5000);
+  },
+  // To the ferries and the market.
+  harbour: (page, url, size) => steps.away(page, url, size, "Kauppatori"),
+  // Its cameras see places and lenses that no visitor chooses.
+  async film(page) {
+    await page.evaluate(() => document.querySelector("#flyover").click());
+    await page.waitForTimeout(20000);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1500);
   },
   // Through all lights of a day with the sky dial.
   async twilight(page) {
@@ -384,8 +474,10 @@ const steps = {
     await page.keyboard.press("g");
     await page.click('#excursion [data-go="weather"]');
     await page.waitForSelector("#excursion.wx");
-    await page.click('#excursion [data-go="snow"]');
-    await page.waitForTimeout(5000);
+    for (const mode of ["snow", "off"]) {
+      await tap(page, `#excursion [data-go="${mode}"]`);
+      await page.waitForTimeout(6000);
+    }
   },
 };
 
@@ -463,15 +555,32 @@ try {
       console.log(summarise(scene, frames));
       if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
       const gaps = frames.late.map(f => f.gap);
-      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms` +
+      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms, on the screen ${frames.stops.length} stops of ${frames.shown} pictures, longest ${Math.max(0, ...frames.stops.map(s => s.gap)).toFixed(0)} ms` +
         (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
         (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
     }
+    const stages = await page.evaluate(() => performance.getEntriesByType("mark").filter(({ name }) => name.startsWith("hsl-ahead"))
+      .map(({ name, startTime }) => `${name.slice(11)} ${(startTime / 1000).toFixed(1)}`));
+    if (stages.length) console.log("Under the title, from second: " + stages.join(", "));
+    // What the driver built while somebody looked on, and for which object.
+    const met = await page.evaluate(() => {
+      const { renderer, scene } = window.drawnCity, owners = new Map();
+      scene.traverse((o) => {
+        const up = [];
+        for (let q = o; q && q !== scene; q = q.parent) if (q.name) up.push(q.name);
+        for (const m of [o.material].flat())
+          for (const p of m ? renderer.properties.get(m).programs?.values() ?? [] : [])
+            if (!owners.has(p.program)) owners.set(p.program, up.join(" < ") || Object.keys(o.geometry.attributes).join());
+      });
+      return window.pipelines.filter(([, at]) => at > window.titleLeft).map(([p, at, kind, detail]) => [at, kind, owners.get(p) ?? "not in the scene", detail]);
+    });
+    console.log(`${met.length} pipelines after the title`);
+    for (const [at, kind, owner, detail] of met) console.log(`  ${(at / 1000).toFixed(2)} s ${kind}, ${owner}: ${detail}`);
     await browser.close();
     browser = undefined;
   }
   if (value("json")) await writeFile(value("json"), JSON.stringify(report));
-  const worst = Math.max(0, ...report.flatMap(r => r.late.map(f => f.gap)));
+  const worst = Math.max(0, ...report.flatMap(r => [...r.late, ...r.stops].map(f => f.gap)));
   const total = report.reduce((sum, r) => sum + r.late.length, 0);
   console.log(`${total} late frames in ${runs} run${runs > 1 ? "s" : ""}, longest ${worst.toFixed(0)} ms`);
   assert.deepEqual([...faults], []);

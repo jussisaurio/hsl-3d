@@ -9,7 +9,7 @@ import { parseRouteFile } from "./domain/route-assets.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { addDecks, deckHeight } from "./deck-height.js";
 import { laneOffset } from "./domain/lane-layout.js";
-import { laneTours, linkName, streetEdges } from "./domain/lane-graph.js";
+import { laneStates, laneTours, linkName, wayHome, streetEdges } from "./domain/lane-graph.js";
 import { thin, tourLine } from "./domain/lane-path.js";
 import { signalPlan } from "./domain/signal-plan.js";
 import { yellowBox } from "./domain/yellow-box.js";
@@ -110,8 +110,9 @@ const drivable = new Map(edges.map((e) => [e.id, usable(e)]));
 // asks for it, and the tours are planned again without it.
 const tightest = 5; // metres of radius
 const posts = sites.map(([, x, z]) => [x, z]);
-function faults(line) {
-  const xy = closedLine(line), [{ path }] = makeCars([[1, xy, 1]], true), out = [];
+const driven = (line) => makeCars([[1, closedLine(line), 1]], true)[0].path; // a place every 2 m
+function faults(path) {
+  const out = [];
   path.forEach((p, i) => {
     const q = path[(i + 2) % (path.length - 1)], r = path[(i + 1) % (path.length - 1)];
     const bend = Math.abs(Math.atan2(p.dx * q.dz - p.dz * q.dx, p.dx * q.dx + p.dz * q.dz)) / 4;
@@ -120,8 +121,91 @@ function faults(line) {
   });
   return out;
 }
+// Two drivers who meet need room for both cars. A lane that leaves less to an
+// oncoming one is given up on the smaller of the two streets, or only the turn
+// if it happens at a junction. Gives [tour, metres] for each lane to give up.
+const abreast = 1.9;
+function collisions(tours, paths, ways) {
+  const cells = new Map(), out = [], key = (x, z) => Math.floor(x / 8) + "," + Math.floor(z / 8);
+  const stateAt = (i, at) => tours[i][Math.max(0, paths[i].starts.findLastIndex((d) => d <= at))];
+  const places = ways.flatMap((way, i) => way.slice(0, -1).map((p, k) => ({ i, at: k * 2, x: p.x, z: p.z, dx: p.dx, dz: p.dz, edge: stateAt(i, k * 2).edge })));
+  for (const p of places) {
+    const k = key(p.x, p.z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(p);
+  }
+  const rank = (p) => p.edge.kind * 1e6 - p.edge.id;
+  for (const p of places)
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++)
+      for (const q of cells.get(key(p.x + a * 8, p.z + b * 8)) ?? []) {
+        if (rank(p) > rank(q) || p.edge === q.edge || p.dx * q.dx + p.dz * q.dz > -0.94 || !p.edge.street.bridge !== !q.edge.street.bridge) continue;
+        const u = q.x - p.x, v = q.z - p.z;
+        if (Math.abs(u * p.dx + v * p.dz) < 1.1 && Math.abs(u * p.dz - v * p.dx) < abreast) out.push([p.i, p.at]);
+      }
+  return out;
+}
+// A corner where several tours turn back becomes a ring of cars that nobody can
+// leave. Gives the turns that make it so, each as the lanes [from, to].
+const turnBack = 44, tooMany = 3;
+function turnsBack(tours, paths, ways) {
+  const users = new Map();
+  ways.forEach((way, i) => {
+    const n = way.length - 1, { starts, length } = paths[i], seen = new Set();
+    for (let k = 0; k < n; k++) {
+      const p = way[k], q = way[(k + turnBack / 2) % n];
+      if (n * 2 < turnBack * 4 || p.dx * q.dx + p.dz * q.dz > -0.8) continue;
+      // The sharpest turn between the two.
+      let turn, most = 0;
+      starts.forEach((d, j) => {
+        if (((d - k * 2) % length + length) % length > turnBack) return;
+        const u = tours[i].at(j - 1).edge.tail, v = tours[i][j].edge.head, bend = 1 - u[0] * v[0] - u[1] * v[1];
+        if (bend > most) { most = bend; turn = [tours[i].at(j - 1), tours[i][j]]; }
+      });
+      const name = turn && linkName(...turn);
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      users.set(name, { turn, n: (users.get(name)?.n ?? 0) + 1 });
+    }
+  });
+  return [...users.values()].filter(({ n }) => n >= tooMany).map(({ turn }) => turn);
+}
 const closedLine = (line) => thin([...line, line[0]]).flatMap((p) => p.map((v) => Math.round(v * 10)));
 const barred = new Set();
+// Turns and lanes that a car could drive but that are better avoided, and those
+// that stay in use because a main street has no other way home.
+const avoided = new Set(), needed = new Set();
+function avoid(what) {
+  if (avoided.has(what) || needed.has(what) || barred.has(what)) return false;
+  avoided.add(what);
+  if (what.id === undefined) barred.add(what);
+  else drivable.set(what.id, false);
+  return true;
+}
+function takeBack(what) {
+  avoided.delete(what);
+  needed.add(what);
+  if (what.id === undefined) barred.delete(what);
+  else drivable.set(what.id, true);
+}
+// Main streets that had cars before anything was avoided keep them. Looks for
+// the way home of each one that lost them and takes back what lies on it.
+let busyLanes;
+const nameOf = ({ edge, lane }) => edge.id + ":" + lane;
+function restore(tours) {
+  const driven = new Set(tours.flat().map(nameOf)), softly = (e) => drivable.get(e.id) || avoided.has(e);
+  const all = laneStates(edges, { usable: softly, barred: new Set([...barred].filter((name) => !avoided.has(name))) });
+  const dear = (a, b) => (avoided.has(linkName(a, b)) || avoided.has(b.edge) ? 2000 : 0);
+  let taken = 0;
+  all.forEach((state, start) => {
+    if (!busyLanes.has(nameOf(state)) || driven.has(nameOf(state)) || avoided.has(state.edge)) return;
+    const way = wayHome(all, start, dear) ?? [];
+    way.forEach((from, k) => {
+      const to = way[(k + 1) % way.length];
+      for (const what of [linkName(from, to), to.edge]) if (avoided.has(what)) { takeBack(what); taken++; }
+    });
+  });
+  return taken;
+}
 // The stop line before the station on Kaivokatu, the first street people see.
 const busy = ({ edge }) => busyLights.some(([x, z]) => Math.hypot(edge.points.at(-1)[0] - x, edge.points.at(-1)[1] - z) < 6 && edge.kind > 1);
 const busyLights = [[233.1, 419.2]];
@@ -129,10 +213,11 @@ let tours, states, paths;
 for (let round = 0; ; round++) {
   ({ tours, states } = laneTours(edges, { usable: (e) => drivable.get(e.id), barred, busy }));
   paths = tours.map((tour) => tourLine(tour, posts));
-  const before = barred.size, why = { tight: 0, wall: 0 };
+  const ways = paths.map(({ line }) => driven(line)), found = ways.map(faults);
+  const before = barred.size, why = { tight: 0, wall: 0, oncoming: 0, back: 0, again: 0 }, dropped = new Set();
   let bad = 0;
   tours.forEach((tour, i) => {
-    for (const [at, reason] of faults(paths[i].line)) {
+    for (const [at, reason] of found[i]) {
       bad++;
       why[reason]++;
       // The sharpest turn close by is to blame, not the lane that leads to it.
@@ -146,19 +231,35 @@ for (let round = 0; ; round++) {
       barred.add(linkName(tour.at(k - 1), tour[k]));
     }
   });
-  console.log("Round", round, "tours", tours.length, "places where no car can drive", why, "barred", barred.size);
+  // Only once every tour can be driven alone, or they shift again anyway.
+  if (!bad && !busyLanes) busyLanes = new Set(states.filter((s) => s.shared && s.edge.kind > 1).map(nameOf));
+  if (!bad) bad += why.again = restore(tours);
+  if (!bad) for (const [i, at] of collisions(tours, paths, ways)) {
+    const { starts, length } = paths[i], k = Math.max(0, starts.findLastIndex((d) => d <= at)), { edge } = tours[i][k];
+    const from = at - starts[k], until = (starts[k + 1] ?? length) - at;
+    if (tours[i].busy || dropped.has(edge)) continue;
+    const j = from < until ? k : (k + 1) % tours[i].length;
+    if (Math.min(from, until) > 6) {
+      if (!avoid(edge)) continue;
+      dropped.add(edge);
+    } else if (!avoid(linkName(tours[i].at(j - 1), tours[i][j]))) continue;
+    bad++;
+    why.oncoming++;
+  }
+  if (!bad) for (const turn of turnsBack(tours, paths, ways)) if (avoid(linkName(...turn))) { bad++; why.back++; }
+  console.log("Round", round, "tours", tours.length, "places where no car can drive", why, "barred", barred.size, "lanes given up", dropped.size);
   if (!bad) break;
-  if (round === 40) throw Error("Still " + bad + " places where no car can drive");
-  if (barred.size === before) {
+  if (round === 60) throw Error("Still " + bad + " places where no car can drive");
+  if (barred.size === before && !dropped.size && !why.again) {
     // Every turn there is barred already: the street itself is the trouble.
-    const lost = tours.map((tour, i) => faults(paths[i].line).length > 0);
+    const lost = found.map((list) => list.length > 0);
     paths = paths.filter((_, i) => !lost[i]);
     tours = tours.filter((tour, i) => !lost[i] || (tour.forEach((s) => s.shared--), false));
     console.log("Tours left out", lost.filter(Boolean).length);
     break;
   }
 }
-console.log("Turns barred", barred.size);
+console.log("Turns barred", barred.size, "avoided", avoided.size, "kept as the way home of a main street", needed.size);
 // Metres of one lane per car in the fullest hour, by class of street, from
 // residential to motorway. An estimate. Much denser and the lights cannot
 // clear the queues: whole blocks then stand for minutes.
@@ -245,12 +346,33 @@ function layOut() {
 // tours that mostly stand and give some to those that flow.
 const trials = 14, seconds = 420, watched = 240, rate = 10;
 const allowed = share.map((v) => v * 1.6);
-let best = { jams: Infinity };
+// The busy light should have this many cars standing at the end of red. Its
+// tours share the way home with others, who have to leave them room there.
+const wantedQueue = 9;
+const busyWay = new Set(tours.flatMap((tour) => tour.busy ? tour.map((s) => s.edge) : []));
+const besides = tours.map((tour) => tour.busy ? 0 : tour.reduce((sum, { edge }) => sum + (busyWay.has(edge) ? edge.length : 0), 0) / tour.reduce((sum, { edge }) => sum + edge.length, 0));
+const [busyX, busyZ] = busyLights[0];
+// A visitor has only the 600 m around him, and beyond them nobody waits at a
+// light. So count what he sees, from several places: one alone is chance.
+const standpoints = [[170, 430], [245, 420], [300, 420], [60, 440]];
+function queueSeen(made, [x, z]) {
+  const cars = makeCars(made.map((route) => route.slice(0, 7))), drive = createTrafficSolver(), most = [];
+  let actors = [];
+  for (let step = 0; step < 20 * signalPlan.period * 11; step++) {
+    actors = drive(cars, { x, z, radius: 600, dt: 0.05, vehicles: [], now: step / 20, level: 1, taxis: 1, cut: !step }, actors);
+    if (step % 20) continue;
+    const cycle = Math.floor(step / 20 / signalPlan.period);
+    const waiting = actors.filter((c) => c.speed < 0.6 && c.dx < -0.8 && c.x > busyX - 1 && c.x < busyX + 60 && Math.abs(c.z - busyZ) < 7).length;
+    most[cycle] = Math.max(most[cycle] ?? 0, waiting);
+  }
+  return most.slice(1).reduce((a, b) => a + b, 0) / (most.length - 1);
+}
+let best = { score: Infinity };
 for (let trial = 0; trial < trials; trial++) {
   const made = layOut(), cars = makeCars(made.map((route) => route.slice(0, 7))), drive = createTrafficSolver();
   // makeCars puts the tours in an order of its own. The crossings tell them apart.
   const tourOf = new Map(made.map((route, i) => [route[6], i]));
-  const seen = made.map(() => 0), still = made.map(() => 0);
+  const seen = made.map(() => 0), still = made.map(() => 0), moved = made.map(() => 0);
   let actors = [];
   for (let step = 0; step < seconds * rate; step++) {
     actors = drive(cars, { x: 0, z: -400, radius: 6000, dt: 1 / rate, vehicles: [], now: step / rate, level: 1, taxis: 1, cut: !step }, actors);
@@ -259,16 +381,22 @@ for (let trial = 0; trial < trials; trial++) {
       const i = tourOf.get(c.crossings);
       seen[i]++;
       still[i] += c.speed < 0.6;
+      moved[i] += c.speed;
     }
   }
   const total = seen.reduce((a, b) => a + b, 0), standing = still.reduce((a, b) => a + b, 0) / total;
+  // Cars per green that the tours of the busy light bring there.
+  const brought = tours.map((tour, i) => tour.busy ? moved[i] / watched * signalPlan.period / paths[i].length : 0);
+  const queues = standpoints.map((at) => queueSeen(made, at)), queue = queues.reduce((a, b) => a + b, 0) / queues.length;
   const jams = still.filter((n, i) => n > 0.55 * seen[i]).length;
-  console.log("Trial", trial, "cars", cars.length, "standing", standing.toFixed(3), "tours that mostly stand", jams);
-  if (jams < best.jams) best = { jams, made, share: [...share] };
+  console.log("Trial", trial, "cars", cars.length, "standing", standing.toFixed(3), "tours that mostly stand", jams, "to the busy light", brought.filter(Boolean).map((v) => v.toFixed(1)).join(" "), "queue", queue.toFixed(1), "from", queues.map((v) => v.toFixed(1)).join(" "));
+  const score = jams + 5 * Math.max(0, wantedQueue - queue);
+  if (score < best.score) best = { score, made, share: [...share] };
   if (trial === trials - 1) break;
   tours.forEach((tour, i) => {
     const part = still[i] / (seen[i] || 1), most = tour.busy ? 0.55 : 0.4;
-    share[i] = Math.max(1 / 2000, Math.min(allowed[i], share[i] * Math.max(0.75, Math.min(1.08, 1 - 0.9 * (part - most)))));
+    const room = queue < wantedQueue && besides[i] > 0.05 ? 0.9 : 1;
+    share[i] = Math.max(1 / 2000, Math.min(allowed[i], room * share[i] * Math.max(0.75, Math.min(1.08, 1 - 0.9 * (part - most)))));
     runs[i].weight = share[i];
   });
   shareGreen(runs, (group) => station(group) !== undefined);

@@ -46,12 +46,12 @@ float hazeShare(vec3 eye,float height,bool day,float sunset,vec3 sun,float mist)
  haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
  if(day) {
    // From the street, set the far end of a block apart from its corner.
-   haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,height)));
+   haze=1.-(1.-haze)*exp2(-rangeXZ*.00020*(1.-smoothstep(40.,320.,height)));
    // Looking into a low sun, the lit air hides the far end of the street.
    if(sunset>0.){
    float forward=pow(max(0.,dot(ray,sun)),6.);
    float low=(1.-smoothstep(60.,420.,height))*(1.-smoothstep(.2,.8,abs(ray.y)));
-   haze=1.-(1.-haze)*exp2(-rangeXZ*sunset*low*(.0006+.0036*forward));
+   haze=1.-(1.-haze)*exp2(-rangeXZ*sunset*low*(.0002+.0015*forward));
    }
  }
  return 1.-(1.-haze)*exp2(-rangeXZ*mist*(1.-aerial));

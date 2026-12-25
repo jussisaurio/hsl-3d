@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { addFootprints } from "./domain/footprints.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -140,5 +141,7 @@ export function memorial() {
   mesh.position.set(856.37, heightAt(856.37, 739.4), 739.4);
   mesh.rotation.y = 0.046;
   mesh.layers.enable(1);
+  const { x, y, z } = mesh.position, yaw = mesh.rotation.y;
+  addFootprints([{ x, y, z, c: Math.cos(yaw), s: -Math.sin(yaw), boxes: [{ x: 0, z: 0, halfLength: 2.8, halfDepth: 2.8 }] }]);
   return mesh;
 }

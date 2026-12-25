@@ -101,7 +101,7 @@ function reachable(p, goal, platform) {
   const { row } = p.watch;
   for (let i = 1; i <= 6; i++) {
     const x = p.ax + ((goal.x - p.ax) * i) / 6, z = p.az + ((goal.z - p.az) * i) / 6;
-    if (footprintBlocked(x, z, 0.24) || insideShelter(row, x, z, shelterLayout.transfer) || Number.isFinite(platform.roof?.(x, z)))
+    if (footprintBlocked(x, z, 0.24) || insideShelter(row, x, z, shelterLayout.transfer) || platform.closed?.(x, z))
       return false;
   }
   return true;

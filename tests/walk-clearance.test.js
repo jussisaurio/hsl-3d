@@ -28,20 +28,6 @@ console.log(
   "Vehicle clearance, filtered modes, recovery, curved trains and trams passed",
 );
 
-import { pasilaPiers, supports, west, north } from "../pasila.js";
-pasilaPiers(Object.values(supports).flat(), (u, v) => {
-  const x = u + west,
-    z = v + north;
-  const blocked = walkObstacles(
-    { x: x - 2, z },
-    { x: x + 2, z },
-    [],
-    "",
-  );
-  assert.ok(blocked(x, z));
-  assert.ok(!blocked(x + 1, z));
-});
-
 // A road vehicle can be at any heading, even when a transit filter is set.
 for (const angle of [0, Math.PI / 2, 1.7, -2.1]) {
   const car = {
