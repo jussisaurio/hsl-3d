@@ -7,7 +7,7 @@ import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
-import { hingeLane, railGrades } from "./domain/rail-profile.js";
+import { hingeLane, railGrades, railLevel } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
@@ -24,7 +24,7 @@ import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits } from "./portrait.js";
-import { onGround, selectCoaches, projectCoach, coachShare } from "./road-light.js";
+import { onGround, selectCoaches, projectCoach, coachShare, litWithinGLSL } from "./road-light.js";
 import { castCoach, clearCasts } from "./coach-shade.js";
 import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
@@ -66,7 +66,7 @@ function gradient(g, h, ...stops) {
   stops.forEach((s, i) => ramp.addColorStop(i / (stops.length - 1), s));
   g.fillStyle = ramp;
 }
-// Seats, rails and the light strip seen through closed coaches across a street.
+// Seats, rails, riders and the light strip seen through closed coaches across a street.
 const interior = surface(1024, 256, (g) => {
   gradient(g, 256, "#616268", "#a09e88", "#555c64", "#1b232f");
   g.fillRect(0, 0, 1024, 256);
@@ -82,6 +82,15 @@ const interior = surface(1024, 256, (g) => {
     ].filter(Boolean)) {
       g.fillStyle = colour;
       g.fillRect(x + a, y, w, h);
+    }
+    if (i % 5 < 3) {
+      // Head and shoulders above the seat back.
+      const at = x + 46 + (i * 7) % 13, top = 92 + (i * 11) % 17;
+      g.fillStyle = ["#2b2a33", "#41352f", "#26343a", "#4b3036"][i % 4];
+      g.beginPath();
+      g.ellipse(at, top, 8, 13, 0, 0, 7);
+      g.ellipse(at, top + 46, 19, 32, 0, 0, 7);
+      g.fill();
     }
   }
 });
@@ -277,6 +286,19 @@ const paintShader = new T.ShaderMaterial({
  INTERIOR_MOTION;
  #endif
  #if defined(ARTICULATED) && defined(USE_INSTANCING)
+ // The wheels stand along the rail: where a section is not yet in the bend, or
+ // already further round, they turn under it by their share of the joint.
+ if(coat.a==${vehicleFinish.rubber}.&&p.y<.7){
+   float side=sign(p.z),far=abs(p.z),middle=far>.5*CAR_LENGTH?CAR_LENGTH:0.;
+   float axle=middle+sign(far-middle)*(middle>0.?AXLE_OFFSET:INNER_AXLE);
+   if(abs(far-axle)<.75){
+     float turn=(p.z<0.?hinges.x:hinges.y)*(axle-middle)/CAR_LENGTH;
+     vec2 hub=vec2(0.,side*axle);
+     mat2 yaw=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+     p.xz=yaw*(p.xz-hub)+hub;
+     nn.xz=yaw*nn.xz;
+   }
+ }
  float pivot=sign(p.z)*HINGE_PIVOT;
  float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(-HINGE_BLEND,HINGE_BLEND,abs(p.z)-abs(pivot));
  float cs=cos(bend),sn=sin(bend);
@@ -328,6 +350,8 @@ const paintShader = new T.ShaderMaterial({
  uniform mat4 deckProjection;
  #endif
  uniform bool daylight;
+ ${litWithinGLSL}
+ const vec3 saloonLamp=vec3(1.,.84,.64);
  uniform sampler2D stern,interior,panel,condenser,trainCab,busBack,tramBack,digits;
  #ifdef EMU
  uniform sampler2D trainDisplay;
@@ -718,7 +742,12 @@ const paintShader = new T.ShaderMaterial({
    vec2 cabinUV=vec2((local.z-.74*lateralView/length(V))/8.9,(h-1.42)/1.31);
      vec3 cabin=texture2D(interior,cabinUV).rgb;
    cabin*=cabin;
+   #ifdef PREVIEW
    vec3 light=daylight?vec3(.42,.54,.64):vec3(1.,.73,.42);
+   #else
+   float within=litWithin();
+   vec3 light=mix(vec3(.42,.54,.64),2.6*saloonLamp,within);
+   #endif
    vec3 original=c;
    c=albedo*(rear?1.06:.25)+(finish==5.?cabin*light:vec3(.003));
    #if defined(ROUTE_SIGN) && !defined(EMU)
@@ -729,6 +758,9 @@ const paintShader = new T.ShaderMaterial({
      c+=cabin*light*(1.-mullion)*.58;
      env*=1.-.7*mullion;
    }
+   #elif defined(EMU)
+   // Trains and the metro from afar: one band of glass on either side.
+   if(finish==${vehicleFinish.window}. && abs(local.x)>1.3)c+=cabin*light*.58*within;
    #endif
    if(rear){
      float paneX=(mapUV.x-.5)*2.;
@@ -905,15 +937,19 @@ const paintShader = new T.ShaderMaterial({
    float strip=pow(max(0.,dot(r,sun)),98.);
    vec3 tintGlass=daylight?vec3(.015,.044,.061):vec3(.006,.014,.026);
    vec3 shine=env*(daylight?.72:.194);
-   float alpha=(daylight?.46:.275)+.39*edgeFade;
+   // The brighter the saloon, the less a pane hides of it.
+   float within=litWithin();
+   float alpha=mix(.46,.2,within)+.39*edgeFade;
    if(!gl_FrontFacing){alpha=.73;shine*=.29;}
    #ifdef EMU
    if(!gl_FrontFacing){alpha=.136+.24*edgeFade;shine*=.52;}
-   else alpha=(daylight?.405:.257)+.38*edgeFade;
+   else alpha=mix(.405,.19,within)+.38*edgeFade;
    #endif
    // At night a clean pane hides nothing of the street.
    if(onboard){alpha=(daylight?.085:.03)+.14*edgeFade;shine*=.24;}
    vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
+   // The far row of windows mirrors the lit room to the street.
+   if(!onboard&&!gl_FrontFacing)coated+=.36*within*vec3(1.,.78,.52);
    WINDOW_FINISH;
    if(rear)coated+=albedo*.25;
    // Windscreen frit and a graduated tint under the destination hood.
@@ -1013,6 +1049,7 @@ function roadLight(scene) {
   varying vec2 contactProfile;
   varying vec2 sunCast;
   varying vec3 ground;
+  ${litWithinGLSL}
   void main(){
    float x=abs(offset.x),z=offset.y;
    float rail=max(0.,contactProfile.y),taken=max(0.,-contactProfile.y);
@@ -1023,6 +1060,8 @@ function roadLight(scene) {
    // Elevated rear markers cast only a faint spill beyond the coupler.
    float tail=exp(-length(vec2(x-.95,z-halfLength-.55*rail)*vec2(1.8,1.1)))
               *mix(1.,.24*smoothstep(-.35,.72,z-halfLength),rail);
+   // Light from the windows, on both sides of whatever road-light.js leaves out.
+   float spill=taken>0.?0.:.26*litWithin()*smoothstep(.0,.8,x-width)*(1.-smoothstep(.8,4.4,x-width))*(1.-smoothstep(halfLength-1.,halfLength+.6,abs(z)));
    if(daylight){
      // Sweep the body footprint along the light vector to meet the road.
      vec2 halfBody=vec2(width,halfLength);
@@ -1033,12 +1072,15 @@ function roadLight(scene) {
      float edge=max(diagonal,max(boxDist.x,boxDist.y));
      float shadeCoverage=(1.-smoothstep(-.19,.25,edge))*min(1.,sunLight.r)*sunThrown();
      if(shadeCoverage>0.)shadeCoverage*=citySun(ground,vec3(0.,1.,0.),1.);
-     gl_FragColor=vec4(.055,.105,.17,lightWeight*(.48*shadeCoverage+ao*(.76-.38*shadeCoverage)));
+     float dark=.48*shadeCoverage+ao*(.76-.38*shadeCoverage);
+     gl_FragColor=vec4(mix(vec3(.055,.105,.17),vec3(1.,.8,.56),spill/(dark+spill+.001)),lightWeight*(dark+spill));
      return;
    }
    vec3 color=mix(vec3(.008,.015,.037),vec3(.76,.87,1.),smoothstep(0.,.26,beam));
    color+=vec3(.95,.06,.012)*tail;
-   gl_FragColor=vec4(color,lightWeight*(ao*.79+beam*.48+tail*.36));
+   float cover=ao*.79+beam*.48+tail*.36;
+   color=mix(color,vec3(1.,.8,.56),spill/(cover+spill+.001));
+   gl_FragColor=vec4(color,lightWeight*(cover+spill));
   }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
@@ -1050,6 +1092,8 @@ function roadLight(scene) {
 
 const unpackParts = ({ parts }) => Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
 
+// Whoever asked for less motion gets bodies that stay upright.
+const still = matchMedia("(prefers-reduced-motion: reduce)"), upright = { roll: 0, pitch: 0 };
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
@@ -1268,6 +1312,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (rail) {
+        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw));
         railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades);
       } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
@@ -1282,7 +1327,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         ));
       }
       if (d < 300 && !profile.deck) {
-        const lean = bodyLean(v, yaw, waveTime.value);
+        const lean = still.matches ? upright : bodyLean(v, yaw, waveTime.value);
         // Aboard, the straps already show it. The horizon must hold still.
         if (!(v === selected && mount?.interior)) {
           bank += lean.roll;
@@ -1305,7 +1350,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         projectCoach(v, yaw, level, slope, bank, layout, braking);
         castCoach({ x: v.x, z: v.z, yaw, level, slope, hinges: v.hinges, layout, strength });
         // The card takes over what the boxes leave.
-        if (strength < 1) cast(v.mode, v.x, level, v.z, undefined, strength);
+        if (strength < 1) cast(v.mode, v.x, level, v.z, undefined, Math.max(strength, 0.001));
       } else if (d < 850 && profile.surface !== "water" && effects.count < effects.instanceMatrix.count) {
         cast(v.mode, v.x, level, v.z, rail && offsets);
         if (rail) trainEffects = effects.count;
@@ -1354,7 +1399,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, waveTime.value, castMetro);
+      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);
       if (effects.count > before) trainEffects = effects.count;
     }
     interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);

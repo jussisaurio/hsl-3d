@@ -19,14 +19,16 @@ export function createRideMotion(roof) {
   let x, z, heading, rate = 0, vx = 0, vz = 0;
   const tight = (px, pz) => roofFloor(px, pz, roof, undefined, undefined, 1.4) > -Infinity;
   function settle(name, target, previous, dt) {
-    const s = (eased[name] ??= { value: 0, speed: 0 });
+    const s = (eased[name] ??= { value: 0, speed: 0, goal: 0 });
     if (previous[name] === undefined) s.speed = 0;
     else {
-      spring(s, target, corrections[name][target > s.value ? 0 : 1], dt);
+      // On a ride it is seen in time, so the arm sets off gently.
+      s.goal = boom ? s.goal + (target - s.goal) * (1 - Math.exp(-dt / 0.2)) : target;
+      spring(s, s.goal, corrections[name][target > s.value ? 0 : 1], dt);
       if (Math.abs(s.value - target) > 5e-4) return s.value;
       s.speed = 0;
     }
-    return (s.value = target);
+    return (s.value = s.goal = target);
   }
   // A zoom past roofs: begin to rise now for the ones the eye meets within the
   // next moment, the more the closer they are in time.

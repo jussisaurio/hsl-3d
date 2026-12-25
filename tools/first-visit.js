@@ -9,14 +9,17 @@ import { gzipSync } from "node:zlib";
 
 // Where the time of a first visit goes, for one or more Pages builds in turn:
 //   node tools/first-visit.js dist-pages [another/dist-pages]
-//     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--wait=16] [--list] [--json=file] [--query=]
+//     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--again] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
 // The server speaks HTTP/2 as GitHub Pages does, sends at --mbit in all and
 // starts each answer one round trip late. Requests take turns by the urgency
 // the browser gives them. It leaves out the slow start of a connection.
 // Every visit gets a new profile and slightly changed shaders, since macOS
 // keeps the compiled ones between runs. `picture` is when the title lifts,
 // `station` when the houses around the station stand. Only the page is slowed down by
-// --cpu, its workers are not. --list prints the requests of the last visit.
+// --cpu, its workers are not. --list prints the requests of the last visit, --timeline its
+// programs, workers and uploads (this costs a little time of its own).
+// --again measures a second visit. It has no title, so look at `station`.
+// --trace=file writes a recording for the performance panel of Chrome.
 const flags = process.argv.slice(2);
 const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
 const has = (name) => flags.includes("--" + name);
@@ -36,14 +39,18 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days
 // Chrome trusts this one key. After waving through any other it would keep nothing in its cache.
 const trusted = createHash("sha256").update(new X509Certificate(readFileSync(cert)).publicKey.export({ type: "spki", format: "der" })).digest("base64");
 
-// One link for all answers. A slice every 4 ms goes to the most urgent ones.
+// One link for all answers. A slice about every 4 ms goes to the most urgent ones.
 let root, sending = [], log = [], visitStart = 0;
-const slice = (mbit * 1e6) / 8 / 250;
+// By the clock, since timers of a busy machine come late. What it missed by
+// more than 50 ms is lost.
+let pumped = performance.now();
 const pump = setInterval(() => {
-  let room = slice;
+  const now = performance.now();
+  let room = Math.floor(mbit * 125 * Math.min(50, now - pumped));
+  pumped = now;
   while (room > 0 && sending.length) {
     const urgent = Math.min(...sending.map((s) => s.urgency));
-    const turn = sending.filter((s) => s.urgency === urgent), each = Math.max(1200, room / turn.length);
+    const turn = sending.filter((s) => s.urgency === urgent), each = Math.max(1200, Math.ceil(room / turn.length));
     for (const s of turn) {
       if (room <= 0) break;
       const part = s.bytes.subarray(s.at, s.at + Math.min(each, room));
@@ -86,9 +93,9 @@ await new Promise((done) => server.listen(0, "localhost", done));
 const origin = "https://localhost:" + server.address().port;
 
 // Runs in the page.
-function watch(salt) {
+function watch([salt, timeline, light]) {
   globalThis.__HSL_REPLAY__ = true;
-  localStorage.setItem("hsl3d-light", "day");
+  localStorage.setItem("hsl3d-light", light);
   const seen = (window.visit = { late: [], frames: 0 });
   let last;
   requestAnimationFrame(function beat(now) {
@@ -120,6 +127,50 @@ function watch(salt) {
   };
   seen.links = [];
   gl.linkProgram = function (program) { seen.links.push(Math.round(performance.now())); linkProgram.call(this, program); };
+  if (!timeline) return;
+  // When each program was asked for and when it was there, when each worker
+  // answered, and how much went up to the graphics card.
+  const at = () => Math.round(performance.now()), { attachShader, linkProgram: link } = gl;
+  const texts = new WeakMap(), parts = new WeakMap(), open = new Set();
+  const { shaderSource: source } = gl;
+  gl.shaderSource = function (shader, text) { texts.set(shader, text); source.call(this, shader, text); };
+  gl.attachShader = function (program, shader) { parts.set(program, [...(parts.get(program) ?? []), texts.get(shader) ?? ""]); attachShader.call(this, program, shader); };
+  seen.programs = [];
+  gl.linkProgram = function (program) {
+    link.call(this, program);
+    const [v, f] = parts.get(program) ?? ["", ""];
+    const own = [...(v + f).matchAll(/uniform \w+ (?:\w+ )?(\w+)/g)].map((m) => m[1])
+      .filter((n) => !/^(modelMatrix|modelViewMatrix|projectionMatrix|viewMatrix|normalMatrix|cameraPosition|isOrthographic|toneMapping\w*)$/.test(n));
+    const row = { asked: at(), KB: Math.round((v.length + f.length) / 1024), name: /SHADER_NAME (\S+)/.exec(f)?.[1] ?? "", own: [...new Set(own)].slice(0, 6).join(" ") };
+    seen.programs.push(row);
+    open.add([this, program, row]);
+  };
+  requestAnimationFrame(function poll() {
+    for (const item of open) {
+      const [ctx, program, row] = item;
+      if (!ctx.isProgram(program) || ctx.getProgramParameter(program, 0x91b1)) { row.there = at(); open.delete(item); }
+    }
+    requestAnimationFrame(poll);
+  });
+  seen.uploads = {};
+  const count = (kind, bytes) => { const k = Math.floor(performance.now() / 500) * 500; ((seen.uploads[k] ??= {})[kind] ??= 0); seen.uploads[k][kind] += bytes; };
+  for (const name of ["texImage2D", "texSubImage2D", "texSubImage3D", "bufferData", "bufferSubData"]) {
+    const call = gl[name];
+    gl[name] = function (...list) {
+      const data = list.find((x) => ArrayBuffer.isView(x)) ?? list.find((x) => x?.width);
+      if (data) count(name.startsWith("buffer") ? "buffers" : "textures", data.byteLength ?? data.width * data.height * 4);
+      return call.apply(this, list);
+    };
+  }
+  seen.workers = [];
+  globalThis.Worker = class extends Worker {
+    constructor(url, options) {
+      super(url, options);
+      const row = { url: String(url).split("/").pop(), made: at(), answers: [] };
+      seen.workers.push(row);
+      this.addEventListener("message", ({ data }) => row.answers.length < 14 && row.answers.push([at(), data?.key ?? data?.kind ?? data?.mode ?? ""].join(" ")));
+    }
+  };
 }
 
 // What the hashed files hold.
@@ -135,14 +186,22 @@ try {
     const profile = mkdtempSync(join(scratch, "profile-"));
     const context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: !has("window"),
       viewport: size, deviceScaleFactor: has("phone") ? 3 : 2, hasTouch: has("phone"), isMobile: has("phone"),
-      args: ["--ignore-certificate-errors-spki-list=" + trusted, "--disable-blink-features=AutomationControlled", "--use-angle=metal"] });
+      args: ["--ignore-certificate-errors-spki-list=" + trusted, "--disable-blink-features=AutomationControlled", "--use-angle=metal",
+        // Playwright's own way of blocking the other hosts turns the cache off, and
+        // then the workers fetch what the page already has.
+        "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost"] });
     try {
       const page = await context.newPage(), errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => { if (/error|warn/.test(m.type())) errors.push(m.text()); });
-      await context.route((url) => url.origin !== origin, (route) => route.abort());
-      await page.addInitScript(watch, 1e6 + Math.floor(Math.random() * 1e8));
+      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day")]);
       const cdp = await context.newCDPSession(page);
+      const trace = [];
+      if (value("trace")) {
+        cdp.on("Tracing.dataCollected", ({ value }) => trace.push(...value));
+        await cdp.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories:
+          ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-v8.cpu_profiler", "gpu", "blink.user_timing", "toplevel"] } });
+      }
       if (cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpu });
       log = [];
       sending = [];
@@ -150,16 +209,30 @@ try {
       await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
       await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 }).catch(() => {});
       await page.waitForTimeout(wait * 1000);
-      const seen = await page.evaluate(() => ({ ...window.visit, origin: performance.timeOrigin,
+      if (has("again")) {
+        log = [];
+        visitStart = performance.now();
+        await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
+        await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length, null, { timeout: 60000 });
+        await page.waitForTimeout(wait * 1000);
+      }
+      const seen = await page.evaluate(() => ({ ...window.visit, kinds: globalThis.__kinds, origin: performance.timeOrigin,
         paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
+      if (value("trace")) {
+        const over = new Promise((done) => cdp.once("Tracing.tracingComplete", done));
+        await cdp.send("Tracing.end");
+        await over;
+        writeFileSync(value("trace"), JSON.stringify({ traceEvents: trace }));
+      }
       if (value("shot")) await page.screenshot({ path: value("shot") + "-" + b + "-" + run + ".png" });
       const open = seen.open ?? Infinity, shift = performance.timeOrigin + visitStart - seen.origin;
       for (const r of log) { r.start = Math.round(r.start + shift); r.end = Math.round((r.end ?? Infinity) + shift); }
       const row = { build: b, title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
-        outlines: seen.marks.outlines, landmarks: seen.marks.landmarks, monuments: seen.marks.monuments, picture: Math.round(open), home: Math.round(seen.over),
+        arrived: seen.marks.arrived, linked: seen.marks.linked, outlines: seen.marks.outlines, landmarks: seen.marks.landmarks, monuments: seen.marks.monuments, picture: Math.round(open), home: Math.round(seen.over),
         requests: log.filter((r) => r.start < open).length, KB: Math.round(log.reduce((sum, r) => sum + (r.end < open ? r.bytes : 0), 0) / 1024),
-        links: seen.links.filter((t) => t < open).length, "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
+        links: seen.links.filter((t) => t < open).length, // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
+        "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       console.log(JSON.stringify(row));
       rows[b].push({ ...row, seen, log, errors });
       if (errors.length) console.log("  ", [...new Set(errors)].slice(0, 6).join("\n   "));
@@ -178,6 +251,15 @@ if (has("list")) for (const [b, list] of rows.entries()) {
   for (const { path, start, end, bytes, urgency } of log.toSorted((a, b) => a.start - b.start))
     console.log(String(start).padStart(6), String(end).padStart(6), String(Math.round(bytes / 1024)).padStart(5) + " KB", "u" + urgency, names[b].get(path.slice(base.length)) ?? (path.slice(base.length) || "the page"));
   console.log("late", JSON.stringify(seen.late), "\ntasks", seen.tasks.map((t) => t.join(" ")).join("\n      "));
+}
+if (has("timeline")) for (const [b, list] of rows.entries()) {
+  const { seen, picture } = list.at(-1);
+  console.log("build", b, "marks", JSON.stringify(seen.marks), "title lifts", picture);
+  for (const p of seen.programs.toSorted((x, y) => x.asked - y.asked)) if (p.asked < picture)
+    console.log("program", String(p.asked).padStart(6), String(p.there ?? "-").padStart(6), String(p.KB).padStart(4) + " KB", p.name, p.own);
+  for (const k of seen.kinds ?? []) if (parseInt(k) < picture + 9000) console.log("kind", k);
+  for (const w of seen.workers) console.log("worker", String(w.made).padStart(6), w.url, w.answers.join(", "));
+  console.log("uploads", Object.entries(seen.uploads).map(([k, v]) => k + ": " + Object.entries(v).map(([n, x]) => n + " " + (x / 1048576).toFixed(1)).join(" ")).join("\n        "));
 }
 if (value("json")) writeFileSync(value("json"), JSON.stringify(rows));
 process.exit(0);
