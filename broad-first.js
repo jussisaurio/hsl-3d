@@ -29,10 +29,10 @@ export function broadFirst(position, index) {
 }
 
 // How much of the index shows at a distance. `focal` is the pixels of a metre at a
-// distance of one metre.
-export function shownFrom(ends, away, focal) {
+// distance of one metre. The list may stand in a longer one from `first` on.
+export function shownFrom(ends, away, focal, first = 0) {
   const least = .4 * Math.max(away, 0) / focal;
-  let k = ends.length - 1;
+  let k = widths.length;
   while (k > 0 && widths[k - 1] <= least) k--;
-  return ends[k];
+  return ends[first + k];
 }
