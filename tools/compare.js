@@ -124,7 +124,7 @@ async function visit(shot, load, taken) {
     if (!p) continue;
     if (say.gpu && i && !await p.page.evaluate(() => !!LAB.device).catch(() => true)) p.faults.add("Was asked for WebGPU and drew without it");
     for (const mistake in await p.broken().catch(() => ({}))) p.faults.add("Shader does not link: " + mistake);
-    for (const fault of p.faults) faults.push(`${shot.name}, ${"ab"[i]}: ${fault}`);
+    for (const fault of p.faults) if (!shot.buried || !/^Tile unavailable/.test(fault)) faults.push(`${shot.name}, ${"ab"[i]}: ${fault}`);
     await p.close();
   }
 }

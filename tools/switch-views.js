@@ -31,7 +31,8 @@ export const switchViews = {
   "tram-seat": { ride: "tram:7:seat", sky: "day" }, // cabin, panes, passengers
   "bus-driver-rain": { ride: "bus::driver", sky: "night", weather: "rain" }, // drops on the pane
   "train-window": { ride: "train::window", sky: "lowsun" },
-  "metro-tunnel": { ride: "metro:M1:passenger", sky: "day", second: 30 }, // rock, lamps, the cabin's own light
+  // Rock, lamps, the cabin's own light. The streets over it are not in public/ and not seen.
+  "metro-tunnel": { ride: "metro:M2:passenger", sky: "day", second: 9, buried: true },
   "ferry-deck": { query: "crossing=day&view=deck" },
   "phone-street-day": { view: street, sky: "day", ...phone },
   "phone-street-night": { view: street, sky: "night", ...phone },
