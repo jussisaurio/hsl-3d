@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { reportWarmup } from "../presentation/warmup-state.js";
 import { PerspectiveCamera, Vector4 } from "three";
 import assert from "node:assert/strict";

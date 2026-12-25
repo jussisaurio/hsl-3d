@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { streetStop } from "./domain/street-stop.js";
 import test from "node:test";
 import assert from "node:assert/strict";

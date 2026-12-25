@@ -69,6 +69,8 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
         while (queue.length && performance.now() - start < 4) {
           object = queue.pop();
           const { material } = object;
+          // Its tile has left meanwhile, and keepPrograms has emptied its uniforms.
+          if (!litMaterials.has(material)) { finish(object); continue; }
           renderer.compile({ traverse: (visit) => visit(object), traverseVisible() {} }, camera, scene);
           program = renderer.properties.get(material).currentProgram;
           // Return to the current program before the next frame.

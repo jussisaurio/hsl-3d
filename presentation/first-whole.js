@@ -57,6 +57,8 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
         const object = queue.pop();
         if (!object) return false;
         if (!object.material || !object.geometry) return true;
+        // Its tile has left meanwhile, and keepPrograms has emptied its uniforms.
+        if (variant && !litMaterials.has(object.material)) return true;
         within(() => {
           compileCity(renderer, { traverse: (visit) => visit(object), traverseVisible() {} }, camera, quality(), scene);
           const program = renderer.properties.get(object.material).currentProgram;

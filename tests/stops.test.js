@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { compileStopFurniture } from "../presentation/stop-furniture.js";
 import {
   compileShelter,

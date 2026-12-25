@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +11,7 @@ import {
 } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
-import { inventory } from "../tools/test-plan.js";
+import { inventory, quickChecks, quickMark } from "../tools/test-plan.js";
 import { build, checks, performance, prepare } from "../tools/release-steps.js";
 import { runSteps } from "../tools/run-steps.js";
 
@@ -56,19 +57,21 @@ test("discover colocated tests without executing tools or walking generated outp
   });
 });
 
-test("development contracts are covered by release discovery and packed tests follow the build", () => {
+test("a quick check says so in its first line, and only there", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "hsl-quick-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "tests"));
+  writeFileSync(join(root, "tests/quick.test.js"), quickMark + "\nthrow 1;");
+  writeFileSync(join(root, "tests/late.test.js"), "import 1;\n" + quickMark);
+  writeFileSync(join(root, "tests/plain.test.js"), "");
+  assert.deepEqual(quickChecks(inventory(root), root), ["tests/quick.test.js"]);
+});
+
+test("quick checks are named nowhere else, and packed tests follow the build", () => {
   const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+  assert(scripts["test:contracts"].endsWith("node tools/run-tests.js contracts"));
   const plan = inventory();
-  const contracts = scripts["test:contracts"]
-    .split(/\s+/)
-    .filter((file) => /\.test\.[cm]?js$/.test(file));
-  assert(contracts.length);
-  assert.equal(contracts.length, new Set(contracts).size);
-  for (const path of contracts)
-    assert(
-      plan.offline.includes(path),
-      "Contract missing from offline release suite: " + path,
-    );
+  assert(quickChecks(plan).length);
   for (const path of plan.packed) assert(!plan.offline.includes(path));
   const builds = build.flat(), later = checks.flat();
   assert(builds.includes("npm run test:offline"));

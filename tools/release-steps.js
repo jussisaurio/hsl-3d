@@ -25,7 +25,9 @@ export const checks = [
   // color-check.js and overview-ride-check.js are out until they can judge a
   // picture of WebGPU, see tasks/checks-on-webgpu.md.
   [browser("terrain-stream-check.js")],
-  [browser("refusal-check.js"), browser("lost-card-check.js"), browser("pages-check.js")],
+  [browser("pages-check.js")],
+  // Without WebGPU, and when the graphics card goes away. Any free port
+  [browser("refusal-check.js"), browser("lost-card-check.js")],
 ];
 const profile = (name) => `node tools/release-profile.js ${name}`;
 export const performance = [[
