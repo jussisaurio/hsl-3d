@@ -2,7 +2,8 @@ import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
 import { airUniforms, finishGLSL, shaftUniforms } from "./finish.js";
 import { sceneryVersion } from "./aerial-cache.js";
-import { ownMotion, coverage } from "./lit-shader.js";
+import { calm, ownMotion, coverage } from "./lit-shader.js";
+import { waveTime } from "./sky-uniforms.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // The city in the resolution of the screen. Each drawing has fewer pixels
@@ -282,7 +283,7 @@ export function temporalCity() {
   const previous = new T.Matrix4(), current = new T.Matrix4();
   const projection = new T.Matrix4(), inverse = new T.Matrix4();
   const lastEye = new T.Vector3(), lastRotation = new T.Quaternion();
-  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, stamp = -Infinity, repeats = 0, lastWidth;
+  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, wind = 0, stamp = -Infinity, repeats = 0, lastWidth;
   const u = {
     dayShare: sky.dayMix,
     ...shaftUniforms,
@@ -347,6 +348,9 @@ export function temporalCity() {
     // or light starts it again.
     const same = day === daylight.value && lastSky === skyEpoch() && scenery === sceneryVersion();
     if (!still || !same) gathered = 0;
+    // The wind in the trees dies down with the view and goes on from there.
+    calm.value.x += Math.max(0, waveTime.value - wind) * Math.min(1, gathered / 20);
+    wind = waveTime.value;
     // Scenery from a cache brings nothing new until it is drawn again, which
     // a new shift demands. Let it rest only when the image is complete.
     const age = now - stamp;
@@ -386,6 +390,7 @@ export function temporalCity() {
       clip[9] -= 2 * y / h;
       view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
       ownMotion.value.set(2 * x / w, 2 * y / h, 0);
+      calm.value.y = index % 64 + 1;
       markMoving(true);
       let inputs;
       renderer.drawnShare = w / W;
@@ -394,6 +399,7 @@ export function temporalCity() {
       } finally {
         markMoving(false);
         ownMotion.value.set(0, 0, 1);
+        calm.value.y = 0;
         view.projectionMatrix.copy(projection);
         view.projectionMatrixInverse.copy(inverse);
       }

@@ -9,10 +9,10 @@ import { signShader } from "./presentation/vehicle-signs.js";
 import { cabDisplay } from "./cab-display.js";
 import { cabLighting, cabLightingGLSL } from "./cab-light.js";
 import { carriageLighting } from "./carriage-light.js";
+import { tilt } from "./presentation/rider-head.js";
 import { cabinSway } from "./simulation/cabin-sway.js";
 import { roadUniforms } from "./road-light.js";
 import { snowCover } from "./snow.js";
-import { Quaternion, Vector3 } from "three";
 
 // Everything a passenger sees from their seat. The module arrives with the
 // first cabin, so none of it weighs on the opening map. `vehicles.js` keeps
@@ -31,27 +31,10 @@ export function instruments(v, path, time, priority, next) {
   dashboard.update(v, path, time, priority, next);
 }
 
-// A seated rider gives a little to every stop and curve. The head moves by a
-// few centimetres and tips by less than a degree. Nobody who asked the system
-// for less motion gets any.
+// Nobody who asked the system for less motion gets any.
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const ahead = new Vector3(), right = new Vector3(), tip = new Quaternion();
-export function lean(camera, now) {
-  const { side, along, shake, heading } = sway.lean;
-  if (still.matches || !(side || along || shake)) return;
-  // Rails and joints: a slow roll of the body with a fine tremor on top.
-  const roll = shake * (0.6 * Math.sin(now * 0.0043) + 0.4 * Math.sin(now * 0.0101 + 2));
-  const heave = shake * (Math.sin(now * 0.0127) + 0.5 * Math.sin(now * 0.0311 + 1));
-  // In the frame of the vehicle, so a look out of the side window feels a
-  // right-hand bend as a pull backwards and not as a tilt.
-  const s = Math.sin(heading), c = Math.cos(heading);
-  ahead.set(s, 0, -c);
-  right.set(c, 0, s);
-  camera.position.addScaledVector(right, -0.13 * side + 0.004 * roll).addScaledVector(ahead, -0.16 * along);
-  camera.position.y += 0.0011 * heave;
-  camera.quaternion.premultiply(tip.setFromAxisAngle(right, 0.045 * along + 0.0003 * heave))
-    .premultiply(tip.setFromAxisAngle(ahead, -0.06 * side + 0.0012 * roll));
-  camera.updateMatrixWorld();
+export function lean(camera) {
+  if (!still.matches) tilt(camera, sway.lean);
 }
 
 // Glazing and lamps of a coach section, in the frame of the straight body.

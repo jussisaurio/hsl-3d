@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { crownMesh } from "../branchwork.js";
+import { atlas } from "../domain/foliage-atlas.js";
 import { seasonAt } from "../domain/season.js";
 
 const fine = crownMesh(), medium = crownMesh(false);
@@ -70,3 +72,24 @@ assert.deepEqual(leaves("2026-02-01"), [0, 0]);
 assert.deepEqual(leaves("2026-06-21"), [1, 0]);
 const [share, colour] = leaves("2026-10-06");
 assert(share > 0.5 && share < 1 && colour > 0.8);
+
+// Winter branches are mostly sky and end inside their card.
+{
+  const image = await loadImage("public/foliage.webp"), { bare, width, height } = atlas;
+  assert.deepEqual([image.width, image.height], [width, height]);
+  const pen = createCanvas(width, height).getContext("2d");
+  pen.drawImage(image, 0, 0);
+  for (const x of [0, bare]) {
+    const { data } = pen.getImageData(x, height - bare, bare, bare);
+    const cover = (u, v) => data[4 * (u + bare * v) + 3] / 255;
+    let sum = 0;
+    for (let i = 3; i < data.length; i += 4) sum += data[i] / 255;
+    const all = sum / bare ** 2;
+    // The branch before this one covered 0.114 and closed to a puff.
+    assert(all > 0.03 && all < 0.09, "covers " + all);
+    for (let v = 0; v < bare; v++) {
+      const t = 1 - v / bare, half = t < 0.5 ? 0.1 + 0.8 * t : 0.5 - 0.26 * (t - 0.5);
+      for (const u of [0.5 - half, 0.5 + half]) assert(cover(Math.min(bare - 1, Math.max(0, Math.round(u * bare))), v) < 0.1, "cut at the card's edge");
+    }
+  }
+}
