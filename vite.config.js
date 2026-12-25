@@ -1,6 +1,5 @@
 import { transitOperation } from "./api-contract.js";
 import { rendererShaders } from "./renderer-shaders.js";
-import { threeFields } from "./infrastructure/three-fields.js";
 import { shaderBuild } from "./shader-build.js";
 import { cityPack } from "./city-pack.js";
 import { joinedProps } from "./tile-props.js";
@@ -25,7 +24,6 @@ export default defineConfig({
         );
       },
     },
-    threeFields(),
     shaderBuild(),
     rendererShaders(),
     cityPack(),
