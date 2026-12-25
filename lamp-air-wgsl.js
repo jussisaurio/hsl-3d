@@ -50,7 +50,7 @@ fn onward(c:f32)->f32{let g=max(0.,c);let h=g*g;return .55+.35*h+2.6*h*h*h*h;}
    // The middle of a slice may miss a lamp that stands close to the sight.
    let t0=far(f32(k));let t1=far(f32(k)+1.);let t=clamp(mid,t0,t1)*.5+.25*(t0+t1);
    var d=a.xyz-(eye+ray*t);
-   var shape=1.;
+   var shape=1.;var core=.10;
    if(b.w>1.5){
     // Along the lit panes of a tram or a bus.
     d+=b.xyz*clamp(-dot(d,b.xyz)/dot(b.xyz,b.xyz),-1.,1.);
@@ -61,13 +61,15 @@ fn onward(c:f32)->f32{let g=max(0.,c);let h=g*g;return .55+.35*h+2.6*h*h*h*h;}
     let ahead=-dot(d,b.xyz);
     if(ahead<=0.){continue;}
     let aside=length(d+b.xyz*ahead)/ahead;
+    // A headlight is a hand wide, and its beam only opens in front of it.
+    core=.8;
     // Dipped: hardly anything above the height of the lamp.
     shape=exp(-aside*aside*c.w)*(1.-.85*smoothstep(-.01,.05,-d.y/ahead));
    }
    let fade=max(0.,1.-r2/(a.w*a.w));
    // What a slice sees of a light that is closer than the slice is thick.
    let thick=.12*(t1-t0);
-   lit[k]+=c.rgb*shape*fade*fade*onward(dot(ray,d)/max(.05,away))/(r2+.10+thick*thick);
+   lit[k]+=c.rgb*shape*fade*fade*onward(dot(ray,d)/max(.05,away))/(r2+core+thick*thick);
   }
  }
  var gone=vec3f(0.);var left=1.;
