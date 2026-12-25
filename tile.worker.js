@@ -6,7 +6,8 @@ import { cover, tones } from "./domain/paving-layers.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
 import { tileImages } from "./infrastructure/tile-images.js";
-import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { keyAt, tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { spans, spanHalf } from "./bridge-model.js";
 import { groundWalls } from "./wall-frames.js";
 import { mappedPlaces, paintSigns, placeShops } from "./shop-places.js";
 import { buildingRegister, wallOutlook } from "./building-register.js";
@@ -50,6 +51,8 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { buildingFootprints, fittingHeights } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
+import { clipHouses } from "./domain/tile-clip.js";
+import { openGate } from "./gate-opening.js";
 export { size };
 
 function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops, ways = [], decked) {
@@ -345,8 +348,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
-      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
-        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, tops: props?.heights, tracks: trackPieces(layers.transportation, size), outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
+      ? clipHouses(extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
+        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, tops: props?.heights, tracks: trackPieces(layers.transportation, size), outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) }))
       : {};
     const parts = city?.parts || [];
     if (parts.length) {
@@ -355,6 +358,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
       // The plans hold all that the page needs.
       for (const part of parts) delete part.kinds, delete part.eaves, delete part.whole, delete part.spires;
+      for (const [i, part] of parts.entries()) parts[i] = openGate(part, key);
     }
     const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);
@@ -391,6 +395,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const { cover, picture, ground: plan } = await covering;
     const {
       road: raw,
+      rims,
       occupied,
       curb,
       rails,
@@ -416,10 +421,13 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     transfer.push(railway.buffer, rails.buffer, walks.buffer, strolls.buffer, wires.buffer);
     const { strips: beds, paths: ways } = gardens(tables, plan.kindAt);
     const streets = markedStrips(raw, key, points), marked = new Float32Array(streets.length + beds.length);
-    marked.set(streets);
-    marked.set(beds, streets.length);
-    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
-      (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
+    // What is painted or set into the streets comes last, and so lies on top.
+    marked.set(raw);
+    marked.set(beds, raw.length);
+    marked.set(streets.subarray(raw.length), raw.length + beds.length);
+    const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines: roadLines} = roadMesh(marked, grid,
+      (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
+      { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
     // Bit 0 marks a tree in an iron collar. The bits from the seventh on say
@@ -461,7 +469,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, roadLines.buffer, sun, lampPoints.buffer, masts.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, sun, lampPoints.buffer, masts.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
@@ -470,7 +478,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         grid,
         buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadBoxes, roadLines, terrain,
+        roadIndex, roadBounds, roadParts, roadLines, terrain,
         tracks,
         station, extras,
         poles,
