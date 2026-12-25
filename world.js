@@ -9,6 +9,7 @@ import { marketGround, marketDeclarations, marketPaving } from "./presentation/m
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
+import { landmarksFrom } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
@@ -1223,6 +1224,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
   }
+  landmarksFrom(camera.position);
   followRooms();
   tiles.pump();
 }

@@ -1,10 +1,11 @@
 import * as T from "three";
 import { veiled } from "./survey-view.js";
 import { stand, leave, updateClock } from "./landmarks.js";
+import { invalidateSun } from "./sunlight.js";
 import { cardOnly } from "./presentation/card-only.js";
 export { monumentMaterial } from "./monument-material.js";
 
-// Beyond 420 m a light copy stands in, and farther on one with larger cells, as long as
+// Beyond fullRange a light copy stands in, and farther on one with larger cells, as long as
 // they stay about two pixels wide. From high above a phone the first copy alone was
 // a sixth of all triangles of the picture, most of them smaller than a pixel.
 export function farRange({ far, stages = [] }, pixel) {
@@ -14,12 +15,15 @@ export function farRange({ far, stages = [] }, pixel) {
 }
 const port = new T.Vector4();
 const ball = new T.Sphere(), frustum = new T.Frustum(), view = new T.Matrix4();
-// Sites whose full model stands, and those with a resident outline.
-const modelledSites = new Set(), outlined = new Set();
+// Sites whose model stands, those with a resident outline, and those whose full
+// form is on the card. Without it the light copy is drawn from close by too.
+const modelledSites = new Set(), outlined = new Set(), fullSites = new Set();
+// Up to here the full form is drawn.
+export const fullRange = 420;
 export function raise(scene, part, material, sites) {
   // The functions below live as long as the mesh and must not hold on to `part`,
   // which has all the arrays.
-  const geometry = new T.BufferGeometry(), { parts, clock, outline } = part, size = part.index.BYTES_PER_ELEMENT;
+  const geometry = new T.BufferGeometry(), { parts, clock, outline, full } = part, size = part.index.BYTES_PER_ELEMENT;
   for (const [name, { array, itemSize, normalized, half }] of Object.entries(part.attributes))
     geometry.setAttribute(name, new (half ? T.Float16BufferAttribute : T.BufferAttribute)(array, itemSize, normalized));
   geometry.setIndex(new T.BufferAttribute(part.index, 1));
@@ -30,7 +34,7 @@ export function raise(scene, part, material, sites) {
   mesh.rotation.y = part.yaw;
   mesh.position.set(part.x, part.y, part.z);
   mesh.layers.enable(1);
-  // Each monument picks its own range: a light copy beyond 420 m, mouldings
+  // Each monument picks its own range: a light copy beyond fullRange, mouldings
   // and figures within 260 m, solid parts alone between and for shadows. Neighbouring
   // ranges join, and whatever is left follows in a single multi-draw.
   const starts = new Int32Array(parts.length), counts = new Int32Array(parts.length);
@@ -53,7 +57,9 @@ export function raise(scene, part, material, sites) {
       if (!frustum.intersectsSphere(ball)) continue;
       const e = camera.matrixWorld.elements, c = ball.center;
       const away = solid ? 0 : Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z);
-      const range = away > 420 ? farRange(parts[i], pixel * (away - radius)) : near, size = away > 420 ? range[1] : solid || away > 260 ? coarse : near[1];
+      const close = away <= fullRange;
+      if (full ? !close : close && !outline && fullSites.has(site)) continue;
+      const range = !close ? farRange(parts[i], pixel * (away - radius)) : near, size = !close ? range[1] : solid || away > 260 ? coarse : near[1];
       if (runs && starts[runs - 1] + counts[runs - 1] === range[0]) counts[runs - 1] += size;
       else { starts[runs] = range[0]; counts[runs++] = size; }
     }
@@ -68,10 +74,17 @@ export function raise(scene, part, material, sites) {
     for (let i = 1; i < runs; i++) total += counts[i];
     renderer.info.update(total, gl.TRIANGLES, 1);
   };
-  for (const { id } of sites) (outline ? outlined : modelledSites).add(id);
   scene.add(mesh);
+  for (const { id } of sites) (full ? fullSites : outline ? outlined : modelledSites).add(id);
+  // Its shadow was that of the light copy.
+  if (full) { invalidateSun(); return mesh; }
   stand(sites);
   return mesh;
+}
+export function razeFull(mesh, site) {
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  fullSites.delete(site.id);
 }
 export function raze(mesh, sites) {
   mesh.removeFromParent();
