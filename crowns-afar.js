@@ -113,6 +113,9 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
   list.userData.levels = levels;
   for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
+  // A crown is wider than its place. With the box houses can hide all of them.
+  list.computeBoundingBox();
+  list.boundingBox.expandByScalar(15);
   cardOnly(list);
   return list;
 }
@@ -121,6 +124,7 @@ export function crownsAfar(cards, species, uniforms, bounds) {
   const points = new T.Points(listOf(cards), material);
   const { levels } = points.geometry.userData;
   points.name = "Crowns from afar";
+  points.userData.roomy = true;
   points.visible = false;
   points.raycast = () => {};
   points.onBeforeRender = (renderer, _, camera) => {

@@ -14,6 +14,8 @@ import { heightAt } from "../terrain.js";
 
 const above = 0.6, highest = 60, box = new Box3(), part = new Box3(), corner = new Vector3();
 const things = new Map(), waiting = new Set(), removed = [];
+// What stands still outside of the scenery, such as strings of lights.
+export const alsoHidden = new Set();
 // Not drawn yet since they came.
 const unsent = new Set(), view = new Frustum(), clip = new Matrix4();
 let worker, solidKeys, epoch = 0, room = 0, wasted = 0, turn = 0, busy = false, scanned = -1, scannedAt = -Infinity;
@@ -109,8 +111,9 @@ function forget(mesh, thing) {
 }
 function scan(scenery, now) {
   scannedAt = now;
-  scenery.traverse((mesh) => {
-    if (!mesh.isMesh || !mesh.frustumCulled || !mesh.geometry) return;
+  const visit = (mesh) => {
+    // Points are wider than their places. `roomy` says that the box has room for that.
+    if (!(mesh.isMesh || mesh.isPoints && mesh.userData.roomy) || !mesh.frustumCulled || !mesh.geometry) return;
     const thing = things.get(mesh);
     if (thing) {
       thing.seen = now;
@@ -121,7 +124,9 @@ function scan(scenery, now) {
     } else if (mesh.veilMoves > 4) return;
     mesh.veilAsked = now;
     waiting.add(mesh);
-  });
+  };
+  scenery.traverse(visit);
+  for (const mesh of alsoHidden) visit(mesh);
   for (const [mesh, thing] of things) if (thing.seen !== now) forget(mesh, thing);
   for (const mesh of waiting) if (mesh.veilAsked !== now) waiting.delete(mesh);
   if (wasted > 20000 && wasted > room / 2) restart();
