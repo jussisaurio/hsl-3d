@@ -5,7 +5,7 @@ import { createDoorMotion } from "../simulation/bus-door-motion.js";
 
 // The local street simulation has a bounded footprint. Door state and
 // existing riders continue across changes in detail and transport filters.
-export function createStreetPlatform({ history, height, ground = height, obstacles, roof, shelterHeight = height, sampleCars },
+export function createStreetPlatform({ history, height, ground = height, closed, shelterHeight = height, sampleCars },
   loadTransfers = () => import("../simulation/bus-transfer.js")) {
   const shelters = createShelterLife();
   const wheels = createWheelMotion();
@@ -13,7 +13,7 @@ export function createStreetPlatform({ history, height, ground = height, obstacl
   const offscreen = [];
   let loading = false, retryAt = 0;
   const platform = {
-    history, height, obstacles, roof, shelterHeight,
+    history, height, closed, shelterHeight,
     wheels, doors, shelters, sample, resolve,
     transfers: null,
     cars: undefined,

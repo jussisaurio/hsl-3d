@@ -62,3 +62,17 @@ test("snow measured today does not lie on a day in June", () => {
   const april = Date.parse("2026-04-20T10:00Z");
   assert(snowKeeps(april, april));
 });
+
+test("snow is got ready for in winter air or when the station measures some", async () => {
+  const { snowNear } = await import("../season.js"), { kaisaniemi } = await import("../station-cache.mjs");
+  const now = Date.parse("2026-12-25T12:00Z"), july = Date.parse("2026-07-10T12:00Z"), read = (reading, at) =>
+    kaisaniemi.finish(kaisaniemi.reserve(at), { time: at, ...reading }, at);
+  assert(snowNear(now, now));
+  assert(!snowNear(july, july));
+  // July shown in December, with snow on the ground today.
+  assert(!snowNear(july, now));
+  read({ t2m: 6 }, now);
+  assert(!snowNear(now, now));
+  read({ t2m: 3, snow_aws: 4 }, now + 120000);
+  assert(snowNear(now + 120000, now + 120000));
+});

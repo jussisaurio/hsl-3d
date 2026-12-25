@@ -1440,8 +1440,18 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);
     },
-    warmCabins() {
-      for (const group of Object.keys(cabinGroups)) if (group !== "metro") prepareCabins(group);
+    // Also the bodies of kinds that nobody has met yet, such as the ferry.
+    warmFleet() {
+      for (const mode of Object.keys(vehicleProfiles)) if (mode !== "metro")
+        for (const tier of [detail.distant, detail.exterior]) batch(mode, tier);
+      return this.warmCabins();
+    },
+    // Resolves when all are there, or not to be had soon.
+    async warmCabins() {
+      const groups = Object.keys(cabinGroups).filter(group => group !== "metro");
+      groups.forEach(prepareCabins);
+      const end = performance.now() + 6000, modes = groups.flatMap(group => cabinGroups[group]);
+      while (performance.now() < end && !modes.every(cabinLinked)) await new Promise(resolve => setTimeout(resolve, 50));
     },
   };
 }

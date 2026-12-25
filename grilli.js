@@ -4,6 +4,7 @@ import * as T from "three";
 import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
+import { addFootprints } from "./domain/footprints.js";
 import { heightAt } from "./terrain.js";
 
 // Square steel frame in the municipal survey, with a much smaller
@@ -126,7 +127,20 @@ export function grillGeometry(height) {
     geo.setAttribute(name, new T.Float32BufferAttribute(data, size));
   return geo;
 }
+// The stand itself, the four posts of its roof and the round bin.
+function solidParts() {
+  const y = heightAt(kiosk.x, kiosk.z), post = (x, z, half = 0.13) => ({ x, z, halfLength: half, halfDepth: half });
+  const frame = (yaw, boxes) => ({ x: kiosk.x, z: kiosk.z, y, c: Math.cos(yaw), s: -Math.sin(yaw), boxes });
+  return [
+    frame(counterYaw, [{ x: 0, z: 0.12, halfLength: 1.39, halfDepth: 1.28 }]),
+    frame(kiosk.yaw, [post(3.84, 3.84), post(-3.84, 3.84), post(3.84, -3.84), post(-3.84, -3.84), post(3.172, 3.657, 0.28)]),
+  ];
+}
+let solid = false;
 export function stationGrill(grain) {
+  // It is built again on every return to the square, but stands there once.
+  if (!solid) addFootprints(solidParts());
+  solid = true;
   const picture = { value: null },
     ready = { value: false };
   const mat = new T.ShaderMaterial({

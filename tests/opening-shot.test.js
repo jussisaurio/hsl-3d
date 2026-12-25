@@ -64,14 +64,15 @@ test("an upright screen starts from its own view", () => {
   assert.deepEqual(opening.sample(200, false), firstShots.tall);
 });
 
-test("nothing holds the title past its limit", () => {
-  for (const names of [["first"], ["first", "again"]]) {
-    const limit = 7800;
-    const { page, opening } = open(...names);
-    opening.report({ done: 1, total: 9, ready: false });
-    opening.sample(limit, false);
-    assert.equal(page.contains("open"), false);
-    opening.sample(limit + 101, false);
+test("nothing holds the title past its limit, or when the work stands still", () => {
+  for (const names of [["first"], ["first", "again"]]) for (const moves of [true, false]) {
+    const { page, opening } = open(...names), end = moves ? 85100 : 8100;
+    for (let now = 100; now <= end; now += 100) {
+      opening.report({ done: moves ? now : 1, total: 1e6, ready: false });
+      opening.sample(now, true);
+      assert.equal(page.contains("open"), false, String(now));
+    }
+    opening.sample(end + 100, true);
     assert.equal(page.contains("open"), true);
   }
   // If the first frame comes later still, the map comes up at home.
@@ -82,8 +83,9 @@ test("nothing holds the title past its limit", () => {
 
 test("one long frame at the limit does not cost the visitor the way down", () => {
   const { opening, page } = open("first");
+  opening.report({ done: 1, total: 9, ready: false });
   opening.sample(7700, false);
-  assert(opening.sample(8650, true), "the camera still starts above the city");
+  assert(opening.sample(15750, true), "the camera still starts above the city");
   assert(page.contains("open") && page.contains("first"));
 });
 
@@ -141,12 +143,17 @@ test("the camera holds still until the shaders for the way down are there", () =
   assert.equal(slow.holding, false);
 });
 
-test("a phone ends the title earlier when the work does not", () => {
-  const set = new Set(["first"]), page = { contains: (n) => set.has(n), add: (n) => set.add(n), remove: (n) => set.delete(n) };
-  const opening = createOpening(page, { limit: 7000 });
-  opening.report({ done: 1, total: 9, ready: false });
-  opening.sample(6990, true);
-  assert(!set.has("open"));
-  opening.sample(7010, true);
-  assert(set.has("open"));
+test("a visit behind the title ends above the city, on time or on a press", () => {
+  const street = { distance: 40, elevation: .2, yaw: 1 };
+  for (const pressed of [true, false]) {
+    const { page, opening } = open("first");
+    const report = (now) => opening.report({ done: now, total: 1e6, ready: false });
+    for (let now = 200; now <= 83500; now += 100) { report(now); opening.sample(now, true); if (now === 1000) opening.visit(street); }
+    assert.equal(opening.sample(83550, true), street);
+    if (pressed) page.remove("first");
+    const back = opening.sample(83700, true);
+    for (const key in firstShots.wide) assert.equal(back[key], firstShots.wide[key]);
+    if (pressed) assert.equal(opening.sample(83716, true), undefined);
+    assert.equal(page.contains("open"), false);
+  }
 });

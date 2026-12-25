@@ -191,7 +191,10 @@ export function installGulls(scene) {
     sphere = new T.Sphere(bird.position, 0.8);
   const clip = new T.Matrix4(),
     frustum = new T.Frustum();
-  let mesh, count;
+  let count;
+  const mesh = flock();
+  mesh.visible = false;
+  scene.add(mesh);
   // Bank with centripetal acceleration. The wing tips lag behind the
   // shoulders during bursts of flapping between glides.
   function fly(i, phase, t, drift, vx, vz, climb, curve, effort) {
@@ -208,16 +211,11 @@ export function installGulls(scene) {
     mesh.geometry.attributes.bend.setXYZW(count++, Math.cos(arm), Math.sin(arm), Math.cos(wrist), Math.sin(wrist));
   }
   function seen(eye) {
-    if (count === flockSize || bird.position.distanceToSquared(eye) > 286 ** 2 || !frustum.intersectsSphere(sphere)) return false;
-    if (!mesh) {
-      mesh = flock();
-      scene.add(mesh);
-    }
-    return true;
+    return count < flockSize && bird.position.distanceToSquared(eye) <= 286 ** 2 && frustum.intersectsSphere(sphere);
   }
   return (camera, t, vehicles) => {
     const eye = camera.position;
-    if (mesh) mesh.visible = false;
+    mesh.visible = false;
     if (!daylight.value || eye.y > 320 || eye.x < -1800 || eye.z < -700 || eye.x > 3100 || eye.z > 4400) return;
     count = 0;
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

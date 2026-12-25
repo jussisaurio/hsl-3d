@@ -42,3 +42,12 @@ test("collections, a blocked driver and an idle machine are told apart", () => {
 test("a trace without its clock is refused", () => {
   assert.throws(() => blame({ events: [], calls: [], gaps }), /clock/);
 });
+
+test("a stop on the screen counts although the page's clock went on", () => {
+  const shown = [100, 117, 228, 245, 400].map((at) => span(driver, "ImageTransportSurfaceOverlayMac::Present", at, 0));
+  const flush = (at, dur, handler) => ({ ...span(driver, "CommandBufferService:PutChanged", at, dur), args: { handler } });
+  const { stops, late } = blame({ calls: [], gaps: [[100, 116.7]], events: [...clock, ...shown,
+    flush(120, 91, ".RendererRasterWorker-0x1"), flush(212, 5, ".WebGL-0x1"), flush(300, 9, ".WebGL-0x1")] });
+  // Nothing changed between 245 and 400, so there was nothing to show.
+  assert.deepEqual([late.length, stops], [0, [{ at: 117, gap: 111, by: "the page" }]]);
+});

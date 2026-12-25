@@ -35,6 +35,7 @@ function classify(kind, votes, x, z, h) {
 }
 // The register numbers its records anew from time to time, and the shade of a
 // house hangs on that number. Keep the shade as long as the family stays.
+// Run bake-house-paint.js afterwards: it chooses the paints of mapped houses.
 function keepShades(codes, before) {
   if (before?.length !== codes.length) return codes;
   return [...codes].map((c, i) => alphabet.indexOf(c) % familyCount === alphabet.indexOf(before[i]) % familyCount ? before[i] : c).join("");

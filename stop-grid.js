@@ -140,7 +140,7 @@ export function stopGrid(
       return;
     }
     pages.set(key, stops);
-    changed(stops.length);
+    changed(stops.length, stops);
   }
   function request(key) {
     if (pages.has(key)) return;

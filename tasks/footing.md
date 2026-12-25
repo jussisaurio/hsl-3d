@@ -1,5 +1,5 @@
 # Feet stand on what is drawn
-status: active
+status: review
 priority: critical
 area: people
 branch: r8/footing
@@ -37,8 +37,12 @@ Street furniture: of 11,784 pieces 153 stood more than 30 cm below the upper lev
 
 Placing one walker takes 45 to 67 ns in the street, 62 on Pitkäsilta, at most 287 on the shore rock of Suomenlinna. A lookup in the street takes 31 ns with it, at the shore 56 to 95. The grid holds 5,606 triangles of the harbour (0.4 MB) and 160,328 of the shore (7.3 MB), made in the worker in 11 and 124 ms.
 
+In the running city, 15 windows of 192 m at Ruoholahti and Jätkäsaari: 1,320 m of ways apart from the drawn ground before the levels, 140 m after. Of the rest 136 m are the bridge Jaalasilta, where feet hang 11 to 15 cm above the bank of the ramp.
+
 ## Weak points
 
+- The sweep of the whole city in the browser is not finished: 30 of about 240 windows of the inner city with the last state. The numbers for the whole city above are offline and know piers, quays, shore and bridges only.
+- On the bare asphalt of a bridge feet hang 6 cm above it, because the mesh keeps that far below the street strips. On the banks of ramps it is up to 15 cm.
 - Shelters at stops stand on a slab 7 cm high that does not carry: about 105 m of walks in six parts of the inner city cross one. Registering it means that stops, shelter guests and company must not add the slab a second time.
 - Feet reach up to 1 m beyond the edge of a bridge, because lanes are not exact. Railings that stop people belong to `tasks/solid-things.md`, as do boulders, boats, monuments and stairs.
 - A lane that crosses below a bridge at less than 37 degrees to it would be put on top.

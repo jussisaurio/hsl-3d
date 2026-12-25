@@ -20,6 +20,7 @@
     "test:recorder": "node --test tests/recorder.test.js tests/vehicle-instruments.test.js tests/hfp-batch.test.js tests/hfp-stream.test.js tests/hfp-events.test.js && npm run build && node tools/recorder-check.js && node tools/instruments-check.js",
     "test:ride-stops": "node tests/ride-progress.test.js && node tools/ride-stops-check.js",
     "bake:finishes": "node bake-building-styles.js",
+    "bake:paint": "node bake-house-paint.js",
     "bake:register": "node bake-register-extract.js",
     "bake:kinds": "node bake-building-kinds.js",
     "bake:heights": "uv run bake-ridges.py",
