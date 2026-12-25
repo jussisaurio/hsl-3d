@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
 import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
+import { addRoom, cutFloor } from "../domain/indoors.js";
 import { platformFolk } from "../simulation/platform-folk.js";
 
 const oldFetch = globalThis.fetch;
@@ -75,6 +76,21 @@ test("the roofs of the survey let a walker up to every door on the street", () =
         assert.ok(x > x0 && x < x1 && z > z0 && z < z1, `${at.station.name}: outside of the room's box`);
       }
     }
+  }
+});
+
+test("a hill does not lift a walker off the floor of a hall", () => {
+  for (const at of surveys) {
+    const walk = walkway(at), away = addRoom(walk);
+    let seen = 0;
+    for (const [a, w, y] of reach(at)) if (at.plan.rooms.some(({ box: [p, q, l, r] }) => a > p && a < q && w > l && w < r)) {
+      seen++;
+      assert.ok(Math.abs(cutFloor(...at.world(a, w), y + 1.65) - y) < 0.3, `${at.station.name}: lifted at ${a.toFixed(1)}, ${w.toFixed(1)}`);
+    }
+    assert.ok(seen > 200);
+    const door = at.plan.rooms[0].box[0] - 2;
+    assert.equal(cutFloor(...at.world(door, 0), at.plan.rooms[0].floor + 1.65), -Infinity);
+    away();
   }
 });
 

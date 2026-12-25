@@ -190,5 +190,9 @@ export function walkway(at) {
     }
     return best;
   }
-  return { box, areas, floor, ceiling: (x, z, eye) => floor(x, z, eye) + 2.2 };
+  function cut(x, z) {
+    const [a, w] = at.local(x, z);
+    return plan.rooms.some(({ box: [p, q, l, r] }) => a > p - 0.1 && a < q + 0.1 && w > l - 0.1 && w < r + 0.1);
+  }
+  return { box, areas, floor, cut, ceiling: (x, z, eye) => floor(x, z, eye) + 2.2 };
 }
