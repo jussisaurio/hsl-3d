@@ -198,7 +198,7 @@ export function createMapOverlay({
         targets.dot(p.x, p.y, 6.5, v);
         continue;
       }
-      if (!hasBody(v.mode) && !(v.surfaced && dist < 250)) {
+      if (!hasBody(v.mode) && !(v.surfaced && !v.below && dist < 250)) {
         ctx.globalAlpha = marker.opacity;
         const radius = v.id === selected ? 9 : 6;
         ctx.fillStyle = c;
