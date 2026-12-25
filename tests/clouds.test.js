@@ -60,11 +60,13 @@ function bench() {
     drawn, listeners, autoClear: true, info: { programs: [] },
     domElement: { addEventListener: (name, call) => { listeners[name] = call; } },
     properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms() {} } }) },
-    compile() {}, getContext: () => ({ getExtension: () => null }),
-    extensions: { get: () => null, has: () => false },
+    compile() {}, getContext: () => ({ whole: async () => {} }),
+    getScissorTest: () => false, setScissorTest() {}, getScissor: (to) => to, setScissor() {},
     getRenderTarget: () => target,
     setRenderTarget(to) { target = to; },
     render(mesh) {
+      // Asks for the pipeline and covers nothing.
+      if (target.scissorTest && !target.scissor.z) return;
       const { drift, eye, tile } = mesh.material.uniforms;
       drawn.push({ map: target, drift: drift.value.toArray(), eye: eye.value.toArray(), tile: tile.value.toArray() });
     },

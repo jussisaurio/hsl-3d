@@ -739,12 +739,11 @@ export function bindTile(renderer,camera,betweenFrames = false) {
 
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
-  const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   if (!entry.compact) {
     // Start the terrain, street and survey variants on the first upload.
     // Wait offscreen while the remaining atlases arrive. Otherwise the
     // first visible draw synchronously asks for every program's uniforms.
-    if (!parallel || !data.horizon) return;
+    if (!data.horizon) return;
     // Resident materials retain Three's shared programs. Reuse them without
     // starting another compile pass. Once evicted, the next tile warms again.
     const variant = entry.key === portTile ? "port" :
@@ -793,11 +792,11 @@ function prepareTile(entry, data, tex, renderer, camera) {
     return stage;
   }
   function link(object) {
-    if (!parallel || !object) return;
+    if (!object) return;
     renderer.compile(object, camera, scene);
     if (entry.bindings && object.isMesh) entry.bindings.push(object);
   }
-  const stages = compactStages(parallel && data.landmarks && data.horizon, data.parts.length);
+  const stages = compactStages(data.landmarks && data.horizon, data.parts.length);
   return (step) => {
     const phase = stages[step] ?? {};
     if (phase.start) {
@@ -882,7 +881,6 @@ function disposeTile(entry, packet) {
 // programs of that tile now, on stand-ins that are never drawn.
 const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
   // The attributes are those of the real things, or Three makes other programs.
   const shape = (own) => {

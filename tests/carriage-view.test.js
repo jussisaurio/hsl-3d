@@ -61,7 +61,6 @@ export function checkCarriage(geometry, boxes, mode = "train") {
   }
   const renderer = {
     extensions: {
-      has: () => false,
       get: () => ({
         multiDrawElementsInstancedWEBGL(
           mode,
@@ -89,10 +88,8 @@ export function checkCarriage(geometry, boxes, mode = "train") {
       submit(geometry.drawRange.start, geometry.drawRange.count);
     },
   };
-  for (const multi of [false, true])
     for (const count of [1, 2]) {
       mesh.count = count;
-      renderer.extensions.has = () => multi;
       for (let a = 0; a < 12; a++) {
         camera.position.set(x, 2, z);
         camera.lookAt(

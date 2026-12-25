@@ -61,9 +61,8 @@ drainTile(0, 0, new Uint8Array(1));
 assert.equal(lookForWater(camera, 500).share, share);
 let target = null,
   draws = 0;
-let parallel = false, compiled;
+let compiled, link = Promise.resolve();
 const renderer = {
-  extensions: { has: () => parallel },
   properties: new Map([[bank.material, {}], [grove.material, {}]]),
   compileAsync(set, c, s) {
     compiled = [];
@@ -93,6 +92,12 @@ const render = (t) => {
 Object.defineProperty(globalThis, "navigator", {
   value: { hardwareConcurrency: 8 },
 });
+// Its materials link first.
+globalThis.requestAnimationFrame = queueMicrotask;
+render(0);
+assert.equal(draws, 0);
+assert.deepEqual(compiled, [bank]);
+await new Promise(setImmediate);
 render(0);
 assert.equal(draws, 1);
 assert.equal(reflectionUniforms.shoreStrength.value, 1);
@@ -127,16 +132,12 @@ render(270);
 assert.equal(draws, 7, "a moving sun refreshes the water");
 // New mirror materials link first, and the old picture stays meanwhile.
 let done;
-const link = new Promise((resolve) => (done = resolve));
-// Frames as microtasks: all that follows the link is over by the next turn of
-// the event loop, however busy the machine is.
-globalThis.requestAnimationFrame = queueMicrotask;
-parallel = true;
+link = new Promise((resolve) => (done = resolve));
 scene.add(bank, grove);
 invalidateReflection();
 render(400);
 assert.equal(draws, 7);
-assert.deepEqual(compiled, [bank, grove]);
+assert.deepEqual(compiled, [grove]);
 assert.equal(reflectionUniforms.shoreStrength.value, 1);
 done();
 await new Promise(setImmediate);

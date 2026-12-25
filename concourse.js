@@ -457,9 +457,8 @@ export function concourse(entry, tracks, sections, extras) {
   });
   add(add);
 }
-// A driver prepares each program again when it first draws with it, and the picture
-// stands still meanwhile. So one part appears at a time, wherever the eye looks, and
-// the next one when the driver is idle.
+// One part appears at a time, wherever the eye looks, and the next one when the
+// pipelines of the last are built.
 async function unveil(renderer, scene, group) {
   const parts = group.children.map((mesh) => [mesh, mesh.frustumCulled]), frame = () => new Promise(requestAnimationFrame);
   for (const [mesh] of parts) mesh.visible = false;
@@ -469,7 +468,6 @@ async function unveil(renderer, scene, group) {
     mesh.frustumCulled = false;
     await uploadSlot();
     await frame();
-    renderer.hold?.();
     for (let i = 0; i < 60 && !(renderer.settled?.() ?? true); i++) await frame();
     mesh.frustumCulled = culled;
   }

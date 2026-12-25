@@ -10,8 +10,9 @@ const { renderCity } = await import("../optics.js");
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(45, 390 / 844, 1, 9000);
 let output = null, drawn = [];
 const renderer = {
-  domElement: { width: 480, height: 1039 }, sceneSamples: 4, capabilities: { maxSamples: 4 }, extensions: { has: () => false },
-  properties: { get: () => ({}) }, info: { programs: [] },
+  domElement: { width: 480, height: 1039 }, sceneSamples: 4, capabilities: { maxSamples: 4 },
+  properties: { get: () => ({}) }, info: { programs: [] }, compile() {}, getContext: () => ({ whole: async () => {} }),
+  getScissorTest: () => false, setScissorTest() {}, getScissor: (to) => to, setScissor() {},
   getRenderTarget: () => output, setRenderTarget(target) { output = target; },
   render(root) { drawn.push([root === scene ? "city" : "pass", output && [output.width, output.height], output]); },
 };
@@ -24,7 +25,10 @@ function frame(quality) {
   return drawn;
 }
 
-test("a phone gets the passes of the finished picture, in its own small size", () => {
+test("a phone gets the passes of the finished picture, in its own small size", async () => {
+  globalThis.requestAnimationFrame = queueMicrotask;
+  assert.equal(frame(0.77).length, 0, "its passes are not there yet");
+  await new Promise((done) => setTimeout(done, 20));
   const [city, ...passes] = frame(0.77);
   assert.equal(city[0], "city");
   assert.equal(city[2].samples, 4);

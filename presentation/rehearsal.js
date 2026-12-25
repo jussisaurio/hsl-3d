@@ -95,7 +95,6 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
       compileCity(renderer, { traverse: (visit) => some.forEach(visit), traverseVisible() {} }, camera, quality(), scene);
       queue.push(...some);
     }
-    renderer.adopt();
     if (!renderer.settled()) return;
     for (const done of drawn.splice(0)) done();
     if (handed) {
@@ -127,7 +126,6 @@ export function createRehearsal({ renderer, scene, camera, quality }) {
     }
     if (!handed) return;
     drawnAt = now;
-    renderer.hold();
   }
   return {
     step, counts,

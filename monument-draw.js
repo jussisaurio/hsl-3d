@@ -6,7 +6,6 @@ export { monumentMaterial } from "./monument-material.js";
 const ball = new T.Sphere(), frustum = new T.Frustum(), view = new T.Matrix4();
 // Sites whose full model stands, and those with a resident outline.
 const modelledSites = new Set(), outlined = new Set();
-let multi;
 export function raise(scene, part, material, sites) {
   const geometry = new T.BufferGeometry(), { parts } = part;
   for (const [name, { array, itemSize, normalized, half }] of Object.entries(part.attributes))
@@ -49,10 +48,7 @@ export function raise(scene, part, material, sites) {
     if (runs < 2 || renderer.missed) return;
     const gl = renderer.getContext(), size = part.index.BYTES_PER_ELEMENT, type = size > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     for (let i = 1; i < runs; i++) starts[i] *= size;
-    // Asking the context itself would wait for the driver.
-    multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
-    if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
-    else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
+    renderer.extensions.get("WEBGL_multi_draw").multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
     let total = 0;
     for (let i = 1; i < runs; i++) total += counts[i];
     renderer.info.update(total, gl.TRIANGLES, 1);

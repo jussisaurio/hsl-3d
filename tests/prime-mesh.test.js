@@ -9,7 +9,6 @@ let target = initial,
   disposed = 0;
 const mesh = { parent: {}, visible: false };
 const renderer = {
-  extensions: { has: () => true },
   capabilities: { maxSamples: 4 },
   compileAsync: async () => {},
   getRenderTarget: () => target,

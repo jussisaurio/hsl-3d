@@ -66,8 +66,6 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
   // Whether it has been drawn before, so that it will not leave a gap.
   renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   renderer.settled = () => context.waiting === 0;
-  // Nothing has to be handed over one at a time.
-  renderer.hold = renderer.adopt = () => {};
 }
 
 // The title lifts once the city has arrived and two pictures in a row had no

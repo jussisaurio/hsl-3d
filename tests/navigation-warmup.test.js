@@ -21,7 +21,6 @@ function fixture(options = {}) {
   };
   const renderer = {
     properties: new Map(),
-    extensions: { has: () => true },
     sceneSamples: 2,
     getRenderTarget: () => target,
     setRenderTarget: (value) => (target = value),

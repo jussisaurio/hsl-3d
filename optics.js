@@ -359,7 +359,7 @@ export function linkCity(renderer, object, camera, quality, scene) {
 }
 // Resolves once the meshes can be drawn without waiting for a program.
 export async function linkReady(renderer, meshes, camera, quality, scene) {
-  if (!meshes.length || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  if (!meshes.length) return;
   compileCity(renderer, { traverse: (visit) => meshes.forEach(visit), traverseVisible() {} }, camera, quality, scene);
   const programs = new Set(meshes.map(({ material }) => renderer.properties.get(material).currentProgram));
   await Promise.all([...programs].map((program) => program && programReady(renderer, program)));
@@ -392,10 +392,8 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   }
   if (!pipeline) {
     pipeline = createPipeline(renderer.sceneSamples || 4);
-    if (renderer.extensions?.has("KHR_parallel_shader_compile")) {
-      linking = true;
-      pipeline.link(renderer, effects).finally(() => { linking = false; });
-    }
+    linking = true;
+    pipeline.link(renderer, effects).finally(() => { linking = false; });
   }
   // Nothing is on screen yet, so a frame without its last pass can wait.
   if (linking) return;
