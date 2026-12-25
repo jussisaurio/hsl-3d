@@ -488,9 +488,9 @@ function build(gl, surface, { adapter, device }, alpha) {
   // ask for them at once (`prepare`), before Three.js has a single material.
   const kits = new Map();
   function kitOf(key, ints, words) {
-    const name = key + "|" + ints.join();
-    if (!kits.has(name)) kits.set(name, { key, ints, words, v: device.createShaderModule({ code: words.vertex }), f: device.createShaderModule({ code: words.fragment }), targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
-    return kits.get(name);
+    // Two GLSL texts that say the same get the same words from the table, and so one pipeline.
+    if (!kits.has(words)) kits.set(words, { key, ints, words, v: device.createShaderModule({ code: words.vertex }), f: device.createShaderModule({ code: words.fragment }), targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
+    return kits.get(words);
   }
   // `kinds` has a letter for each texture, see kindFor. A recipe says "l" where another
   // card may have no filter for 32 bits, and `prepare` turns it into "p" there.

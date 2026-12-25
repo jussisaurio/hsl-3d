@@ -2,7 +2,7 @@
 // build can ship their WGSL. Goes to the opening and to the views of
 // tools/switch-views.js, each of them by day, at dusk and at night.
 //   node tools/program-tour.js [version] --out <folder>
-//   --only street,hall    views with such a word. Records of other views stay in the folder
+//   --only street,=hall   views with such a word, or with exactly this name. Records of other views stay in the folder
 //   --keep <folder>       builds stay there, as in tools/compare.js
 //   --table <file>        writes the WGSL of all records in the folder, in one file
 //   --ship                puts it into the repository, where build-pages.js takes it
@@ -29,7 +29,8 @@ import { switchViews } from "./switch-views.js";
 // phone that was slow on its last visit goes without the passes (`pace`, see device.js).
 const phone = { phone: true, size: "390x844", minute: true, sky: "day" };
 const stops = {
-  "phone-minute": phone, "desktop-minute": { sky: "day", minute: true }, "phone-minute-snow": { ...phone, weather: "snow" },
+  "phone-minute": phone, "desktop-minute": { sky: "day", minute: true }, "phone-minute-dusk": { ...phone, sky: "dusk" }, "desktop-minute-dusk": { sky: "dusk", minute: true },
+  "phone-minute-snow": { ...phone, weather: "snow" },
   "phone-minute-rain": { ...phone, weather: "rain" }, "phone-minute-plain": { ...phone, pace: .5 }, ...switchViews,
 };
 const minute = [
@@ -75,10 +76,11 @@ function known() {
       if (!programs.has(key)) programs.set(key, { ...JSON.parse(readFileSync(join(sources, key + ".json"), "utf8")), views: [] });
       programs.get(key).views.push(file.slice(0, -5));
     }
+    const use = stops[file.slice(0, -5)]?.pace ? 2 : 1;
     for (const { group, pipelines: list } of seen.phases) for (const pipeline of list) {
       const id = JSON.stringify(pipeline), known = pipelines.get(id);
-      if (known) known.group = Math.min(known.group, group);
-      else pipelines.set(id, { ...pipeline, group });
+      if (known) Object.assign(known, { group: Math.min(known.group, group), use: known.use | use });
+      else pipelines.set(id, { ...pipeline, group, use });
     }
   }
   // Few shaders have a name, but most have functions that nobody else has.
@@ -100,7 +102,7 @@ async function tour() {
   if (!existsSync(noted)) writeFileSync(noted, mark);
   else if (readFileSync(noted, "utf8") !== mark) throw Error("The records in this folder are from other shaders. Take another folder");
   const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] }), wanted = say.only?.split(",");
-  const list = Object.entries(stops).filter(([name]) => !wanted || wanted.some((word) => name.includes(word)));
+  const list = Object.entries(stops).filter(([name]) => !wanted || wanted.some((word) => word[0] === "=" ? name === word.slice(1) : name.includes(word)));
   if (!list.length) throw Error("No view has such a word. There are " + Object.keys(stops).join(", "));
   console.log(nameOf(version));
   try {
@@ -129,11 +131,17 @@ async function tour() {
       }
       // In the order of time, and apart for each light.
       const seen = new Set(), phases = [];
+      let found = [];
       const note = async (light) => {
         const all = await page.page.evaluate(async () => { await HSL_GL.whole(); return HSL_GL.recipes(); });
         const fresh = all.filter((one) => !seen.has(JSON.stringify(one)) && seen.add(JSON.stringify(one)));
         const later = light === "dusk" ? 1 : 0;
         phases.push({ group: weather === "snow" ? moves ? 1 : 4 : moves ? later : 2 + later, pipelines: fresh });
+        // Now, since the queue for the card stops a visit that takes too long.
+        found = await page.page.evaluate(() => [...HSL_WORDS.values()]);
+        for (const { key, ...program } of found) writeFileSync(join(sources, key + ".json"), JSON.stringify(program));
+        writeFileSync(join(out, name + ".json"), JSON.stringify({ programs: found.map(({ key }) => key), phases }));
+        console.log(`  ${name}, ${light ?? "its own light"}: ${seen.size} pipelines after ${((Date.now() - start) / 1000).toFixed(0)} s`);
       };
       const go = async (light) => {
         if (!moves) return;
@@ -146,24 +154,20 @@ async function tour() {
               await LAB.run(1);
             }
             LAB.running = true;
-            await new Promise((done) => setTimeout(done, 1500));
+            await new Promise((done) => setTimeout(done, 2500));
           }
         }, minute);
-        await settle(page);
         await note(light);
       };
       await note(sky);
       await go(sky);
       // One that brings its own light keeps it.
-      for (const light of sky ? ["day", "night", "dusk"].filter((other) => other !== sky) : []) {
+      for (const light of !sky ? [] : moves ? sky === "dusk" ? [] : ["night"] : ["day", "night", "dusk"].filter((other) => other !== sky)) {
         await page.page.evaluate(async (at) => { LAB.sky.set(at); await LAB.run(5); await LAB.compile(); await LAB.run(30); LAB.running = true; }, Date.parse(skies[light] + (skies[light].includes("-06-") ? "+03:00" : "+02:00")));
         await page.page.waitForTimeout(1500);
         await note(light);
-        if (light === "dusk") await go(light);
       }
-      const { found, said } = await page.page.evaluate(() => ({ found: [...HSL_WORDS.values()], said: [...HSL_GL.faults] }));
-      for (const { key, ...program } of found) writeFileSync(join(sources, key + ".json"), JSON.stringify(program));
-      writeFileSync(join(out, name + ".json"), JSON.stringify({ programs: found.map(({ key }) => key), phases }));
+      const said = await page.page.evaluate(() => [...HSL_GL.faults]);
       for (const fault of new Set(said)) faults.push(`${name}: ${fault}`);
       console.log(`${name}: ${found.length} programs, ${seen.size} pipelines (${phases.map(({ group, pipelines }) => `${pipelines.length} in group ${group}`).join(", ")}). ${((Date.now() - start) / 1000).toFixed(0)} s`);
     } catch (error) { faults.push(`${name}: ${error.message}`); }
