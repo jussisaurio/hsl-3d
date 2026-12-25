@@ -6,7 +6,8 @@ branch: r8/traffic
 
 The first lie a local sees (critic #947, #948): at rush hour Kaivokatu has three empty lanes and two cars. Causes: `headway()` in `simulation/traffic-routes.js` is fixed at 62 to 165 m whatever the hour; `bake-traffic.js` gives every road one lane for each direction, however wide it is; and routes exist only within 2.4 km of the centre, so suburbs have no moving car at all.
 
-Done when: all four hold.
+Done when: all four points hold.
+
 1. The number of cars follows hour and weekday, as people do: queues at the lights of the main streets at 8 and 16:30, a steady stream at noon, few at 3 at night, taxis in weekend nights. Nobody appears or vanishes in view.
 2. Wide streets use the lanes that are painted: Kaivokatu, Mannerheimintie, Hämeentie, Sörnäisten rantatie. Cars line up in them at red, change lane only where there is room, and turn from the lane with the arrow where that is simple.
 3. Every tile with streets has traffic, main roads and motorways (Länsiväylä, Itäväylä, Kehä I) as streams. Routes and samples load and leave with the area, memory stays level.

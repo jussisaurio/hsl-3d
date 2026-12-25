@@ -45,7 +45,7 @@ function identity(v) {
   let hash = 0;
   for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-  const number = id.split("-").at(-1);
+  const number = id.split("/")[0].split("-").at(-1);
   return {
     service: instrumentSample(v),
     number: /^[0-9]{1,4}$/.test(number) ? number : "",

@@ -118,7 +118,8 @@ function observe(v, { online, connected, time, seconds, ferry }) {
   }
   const vehicle = interpolate(v, time, online);
   if (!vehicle) return;
-  sampleTelemetry(vehicle, v.points[v.cursor], time);
+  // Doors belong to the report that the picture is at, also when it runs late.
+  sampleTelemetry(vehicle, v.points[v.cursor], time - (v.shown?.late ?? 0));
   if (v.mode === "ferry")
     sampleFerry(v, vehicle, time, online, replay.crossingFor(v.id));
   if (v.mode === "tram" || v.mode === "train")

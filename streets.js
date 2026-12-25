@@ -147,17 +147,19 @@ export function prepareStreet(link) {
   }
 }
 // Benches, bins, racks and signs load on the first visit to street level.
+const yards = new Map();
 let layer, linkKit, kit, retryAt = 0, revision = 0;
 export function loadFurniture() {
   if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     import("./street-kit.js")
-      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit))
+      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit, (key) => yards.get(key)))
       .then((ready) => {
         ready.lamps.geometry.instanceCount = near.mesh.geometry.instanceCount;
         near.mesh.geometry = ready.lamps.geometry;
         near.mesh.material = ready.lamps.material;
         kit = ready;
+        for (const key of yards.keys()) kit.yard(key);
         prevX = Infinity;
       })
       .catch((error) => {
@@ -177,7 +179,10 @@ export function streetLights(scene, link) {
   linkKit = link;
   scene.add(near.mesh, glow, far.mesh);
 }
-export function setLamps(key, a, b, pts) {
+export function setLamps(key, a, b, pts, yard) {
+  if (yard) yards.set(key, yard);
+  else yards.delete(key);
+  kit?.yard(key);
   // Distant tile arrivals must not rebuild every street light near the camera.
   const old = props.get(key);
   const dx = Math.max(0, Math.abs(prevX - (old?.x ?? (a + 0.5) * tileSize)) - halfTile);

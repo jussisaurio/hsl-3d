@@ -11,6 +11,7 @@ import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { marketFolk } from "./simulation/christmas-folk.js";
 import { walkers } from "./street-population.js";
 import { addStreetLamps } from "./streets.js";
+import { snowCover } from "./snow.js";
 import { uploadSlot } from "./uploads.js";
 import { compactDevice } from "./device.js";
 import { heightAt, loadCentre } from "./terrain.js";
@@ -217,16 +218,19 @@ const glow = new T.ShaderMaterial({
 
 // The ground carries baked lamp light, so new lamps need a layer of their own.
 // It follows the terrain and brightens what is under it. The first pass
-// doubles the paving with its texture, the second adds the warm light.
+// doubles the paving with its texture, the second adds the warm light, less
+// of it where the ground is bright already. Snow is lit by the second alone
+// and never burns out.
 const spill = (add) => new T.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   polygonOffset: true,
   polygonOffsetFactor: -2,
   polygonOffsetUnits: -4,
+  uniforms: { snowCover },
   blending: T.CustomBlending,
   blendEquation: T.AddEquation,
-  blendSrc: add ? T.OneFactor : T.DstColorFactor,
+  blendSrc: add ? T.OneMinusDstColorFactor : T.DstColorFactor,
   blendDst: T.OneFactor,
   vertexShader: `
   attribute float light;
@@ -241,9 +245,10 @@ const spill = (add) => new T.ShaderMaterial({
   }`,
   fragmentShader: `
   varying float level,far;
+  uniform float snowCover;
   void main(){
     float w=level*level*(3.-2.*min(1.,level));
-    gl_FragColor=vec4(${add ? "mix(vec3(.33,.185,.058),vec3(.74,.40,.085),far)*w" : "min(vec3(1.),vec3(1.,.70,.36)*w*.95)*(1.-.7*far)"},0.);
+    gl_FragColor=vec4(${add ? "min(vec3(.92),mix(mix(vec3(.36,.20,.062),vec3(.58,.36,.13),snowCover),vec3(.80,.43,.09),far)*w)" : "min(vec3(1.),vec3(1.,.70,.36)*w*.95)*(1.-.7*far)*(1.-.9*snowCover)"},0.);
   }`,
 });
 function lightLayer(scene, pools) {

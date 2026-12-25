@@ -20,6 +20,15 @@ export function doorsOf(r, o) {
   return out;
 }
 
+// The top of a door above the foot of its wall, as holeAt() draws it.
+export function doorTop(r, o) {
+  const storey = r[o + 14], bay = r[o + 17];
+  if (r[o + 12] > 0) return 0.2 + 2 * (unpack(r[o + 22], "arcade") ? 1.55 : 1.42);
+  return 0.12 + 2 * Math.min(r[o + 23] === 1 && bay > 3.6 && storey > 3.4 ? 1.7 : 1.2, storey * 0.35);
+}
+// The middle of the roof over a door in presentation/yard-models.js.
+export const porchHigh = 2.62;
+
 // `tables` holds wall records, each with the offset of its places in the tile.
 // `kindAt` gives the class of the ground at a place, or -1 inside a house.
 export function gardens(tables, kindAt) {
