@@ -16,6 +16,9 @@ export const renderer = new WebGLRenderer({
 });
 renderer.sceneSamples = smooth ? Math.min(4, renderer.capabilities.maxSamples) : 0;
 checkGraphics(renderer.getContext());
+// The first question about an extension waits until the driver has done all it
+// was given, 0.7 s of the main thread while shaders build. Now it is idle.
+renderer.extensions.has("WEBGL_multi_draw");
 
 // Map shaders emit display colours themselves, including displayMaterial
 // and the route stripes. Keep the compact canvas and the idle terrain
