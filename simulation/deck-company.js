@@ -38,8 +38,8 @@ function board(id, layout) {
       p.turn = (look() - 0.5) * 0.7;
       // What the hands do when dry. In rain some let go and open an umbrella.
       p.dry = { grip: p.grip, prop: p.prop };
-      // A mix of earlier draws: the twelfth of this stream is much alike for neighbours.
-      p.umbrella = (p.hair * 7.3 + p.choice * 3.1) % 1 < 0.6;
+      // The same draw as in umbrellas.mjs, so nobody lets go without getting one.
+      p.umbrella = (p.attendance * 73.37) % 1 < 0.7;
     } else p.turn = (look() - 0.5) * 0.24;
     return p;
   });

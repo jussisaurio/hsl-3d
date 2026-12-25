@@ -72,5 +72,7 @@ test("in rain some let go of the rail to hold an umbrella, and take it again whe
   const before = standing(0).filter((p) => p.grip).length;
   const wet = standing(0.9);
   assert(free(wet) > 8 && free(wet) < wet.length);
+  // umbrellas.mjs draws the same number. Whoever lets go gets one.
+  for (const p of wet) assert.equal(!p.locked, (p.attendance * 73.37) % 1 < 0.7);
   assert.equal(standing(0).filter((p) => p.grip).length, before);
 });
