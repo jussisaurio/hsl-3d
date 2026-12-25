@@ -2,7 +2,10 @@ import { laneAhead, laneGroups, samplePose, placeOn } from "./traffic-routes.js"
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
-const brakingRate = 5; // metres per second squared
+import { braked, gentle, stopping } from "./gentle-stop.js";
+const headway = 0.5; // seconds more between cars that roll
+const brakingRate = 5; // metres per second squared, when it must be
+
 const carHalfWidth = 1.04;
 const clearGap = 1.35; // full separation between padded envelopes
 // Everybody leaves a little more or less room in a queue, and lets the car
@@ -48,7 +51,7 @@ function levelAt({ bridges }, t) {
   }
   return level;
 }
-const clearSight = 14, queueSight = 34;
+const clearSight = 22, queueSight = 34;
 const creeping = 2; // seconds in a ring before its drivers move
 // Does this car, over all those ahead, wait for itself? A chain that ends at a
 // red light, a bus or somebody who moves needs nothing but time. The first car
@@ -90,6 +93,7 @@ function yieldTo(a, b) {
     const gap = clearance(a, b, x, z), look = 1 + a.speed * 0.8;
     if (b.speed > 0.5 || !b.held || b.held === a || gap < 0 || (a.waiting > creeping && gap > 0.12) || clearance(a, b, x - a.dx * look, z - a.dz * look) > 0) return;
     const limit = Math.max(0, gap - 0.3) * 0.8;
+    braked(a, limit, gap - 0.3);
     if (limit < a.desired) a.cause = b;
     a.desired = Math.min(a.desired, limit);
     return;
@@ -109,11 +113,14 @@ function yieldTo(a, b) {
     a.desired = Math.min(a.desired, 1.8);
     return;
   }
-  if (gap < 1.6 || clearance(a, b, x + time * vx, z + time * vz) < 0.85) {
-    const queue = along > 0.85;
+  const queue = along > 0.85;
+  // Whoever drives ahead in the same lane is always followed, or the rule
+  // would switch on and off with every step.
+  const follows = !b.hsl && along > 0.95 && Math.abs(x * a.dz - z * a.dx) < 1.2;
+  if (follows || gap < 1.6 || clearance(a, b, x + time * vx, z + time * vz) < 0.85) {
     let limit = queue
-      ? Math.max(0, (gap - queueGap(a)) * 0.75 + 0.6 * b.speed)
-      : Math.max(0, (gap - 2) * 0.41);
+      ? stopping(gap - queueGap(a) - headway * b.speed, b.speed)
+      : stopping(gap - 2);
     if (queue) {
       // A car at rest sleeps until the one ahead has drawn away. That passes
       // a green light down the queue one car after another.
@@ -122,6 +129,7 @@ function yieldTo(a, b) {
     // A full ring turns only if all its drivers roll together.
     const together = !b.hsl && a.waiting > creeping && b.waiting > creeping && gap > 0.5;
     if (together) limit = Math.max(limit, 1.2);
+    braked(a, limit, gap - 0.8, along > 0.3 ? b.speed : 0);
     // Of two equal reasons to wait the one counts that does not wait for this car.
     if (limit < a.desired || (limit === a.desired && a.cause?.held === a)) a.cause = b;
     a.desired = Math.min(a.desired, limit);
@@ -134,6 +142,8 @@ function yieldTo(a, b) {
       const room =
         (Math.abs(offset) - width - clearGap) / Math.abs(across) - a.half;
       a.crossingRoom = Math.min(a.crossingRoom, Math.max(0, room));
+      braked(a, stopping(room), room);
+      a.desired = Math.min(a.desired, stopping(room));
     }
   }
 }
@@ -152,7 +162,8 @@ function giveWay(a, b, x, z, along) {
   const leaves = (ahead + width + a.half) / Math.max(3, a.speed);
   if (arrives > tramWarning || arrives > leaves + 0.8) return;
   a.crossingRoom = Math.min(a.crossingRoom, room);
-  a.desired = Math.min(a.desired, Math.sqrt(6 * room));
+  braked(a, stopping(room), room);
+  a.desired = Math.min(a.desired, stopping(room));
 }
 
 // Both the 46 m lookahead and the 24 m overlap test fit inside
@@ -338,8 +349,27 @@ export function createTrafficSolver() {
       if (tail > c.half + 0.3) return;
       const left = Math.max(0, before - c.half - 0.3);
       c.crossingRoom = Math.min(c.crossingRoom, left);
-      if (left * 0.6 < c.desired) c.cause = last;
-      c.desired = Math.min(c.desired, left * 0.6);
+      const limit = stopping(left);
+      braked(c, limit, left);
+      if (limit < c.desired) c.cause = last;
+      c.desired = Math.min(c.desired, limit);
+      return;
+    }
+  }
+  // The next car on the same tour, however the street bends between them.
+  function follow(c, cars) {
+    if (c.last - c.first < 2) return;
+    for (let k = 1; k < 6 && k < c.last - c.first; k++) {
+      let i = c.id + k;
+      if (i >= c.last) { if (!c.closed) return; i -= c.last - c.first; }
+      const b = cars[i];
+      if (b.away || b.alpha < 0.25) continue;
+      const gap = (b.t - c.t + (b.t < c.t ? c.length : 0)) - c.half - b.half;
+      if (gap > 40 || gap < 0) return;
+      const together = c.waiting > creeping && b.waiting > creeping && gap > 0.5;
+      const limit = Math.max(stopping(gap - queueGap(c) - headway * b.speed, b.speed), together ? 1.2 : 0);
+      braked(c, limit, gap - 0.8, b.speed);
+      if (limit < c.desired) { c.desired = limit; c.cause = b; }
       return;
     }
   }
@@ -481,6 +511,9 @@ export function createTrafficSolver() {
         c.crossingRoom = Infinity;
         // For whom it waited in the last step, whatever the order of the cars.
         c.held = c.cause;
+        c.force = 0;
+        c.first = group.from;
+        c.last = group.until;
         c.cause = null;
         c.seen = c.alpha;
         insert(c);
@@ -489,16 +522,18 @@ export function createTrafficSolver() {
     }
     near.length = count;
     companions = 0;
-    for (const a of near) look(a);
+    for (const a of near) { look(a); follow(a, cars); }
     for (const c of near) {
       if (c.crossings?.length) keepClear(c);
       c.light = signalLimit(c, now);
     }
     for (const c of near) {
+      const planned = c.desired;
       const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
-      const braking = c.speed - c.desired > 1;
+      const rate = c.desired < planned ? brakingRate : Math.min(brakingRate, Math.max(gentle, c.force * 1.1));
+      const before = c.speed;
       c.speed += Math.max(
-        -brakingRate * dt,
+        -rate * dt,
         Math.min(pickUp(c.speed) * dt, c.desired - c.speed),
       );
       if (dt > 0 && c.crossingRoom < Infinity) {
@@ -516,7 +551,8 @@ export function createTrafficSolver() {
         if (c.waiting > creeping) c.waiting = Math.max(c.waiting, 4);
       } else c.waiting = Math.max(0, c.waiting - dt / 2);
       if (c.waiting > 6) c.speed = 5;
-      c.braking = braking || c.speed < 1.2;
+      // The lamps show what the car does: they go out as soon as it pulls away.
+      c.braking = before - c.speed > 0.6 * dt || (c.speed < 1.2 && c.speed <= before);
       // Hide only the simulated car if live GPS places transit inside its envelope.
       // Whoever walks past sees a solid car, and one that stands stays. Only a
       // car that drives into somebody has to go, until they are out of it.
