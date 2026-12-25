@@ -3,6 +3,15 @@ import { veiled } from "./survey-view.js";
 import { stand, leave, updateClock } from "./landmarks.js";
 export { monumentMaterial } from "./monument-material.js";
 
+// Beyond 420 m a light copy stands in, and farther on one with larger cells, as long as
+// they stay about two pixels wide. From high above a phone the first copy alone was
+// a sixth of all triangles of the picture, most of them smaller than a pixel.
+export function farRange({ far, stages = [] }, pixel) {
+  let range = far;
+  for (const stage of stages) if (stage.cell <= 2 * pixel) ({ range } = stage);
+  return range;
+}
+const port = new T.Vector4();
 const ball = new T.Sphere(), frustum = new T.Frustum(), view = new T.Matrix4();
 // Sites whose full model stands, and those with a resident outline.
 const modelledSites = new Set(), outlined = new Set();
@@ -28,9 +37,11 @@ export function raise(scene, part, material, sites) {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     // Shadow and reflection cameras see solid parts only.
     const solid = camera.layers.mask === 2;
+    // Metres that a pixel covers one metre away.
+    const pixel = 2 / (renderer.getCurrentViewport(port).w * camera.projectionMatrix.elements[5]);
     runs = 0;
     for (let i = 0; i < parts.length; i++) {
-      const { site, centre, radius, far, near, coarse } = parts[i];
+      const { site, centre, radius, near, coarse } = parts[i];
       if (veiled(mesh, i)) continue;
       if (part.outline && modelledSites.has(site)) continue;
       ball.center.fromArray(centre).applyMatrix4(mesh.matrixWorld);
@@ -38,7 +49,7 @@ export function raise(scene, part, material, sites) {
       if (!frustum.intersectsSphere(ball)) continue;
       const e = camera.matrixWorld.elements, c = ball.center;
       const away = solid ? 0 : Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z);
-      const range = away > 420 ? far : near, size = away > 420 ? far[1] : solid || away > 260 ? coarse : near[1];
+      const range = away > 420 ? farRange(parts[i], pixel * (away - radius)) : near, size = away > 420 ? range[1] : solid || away > 260 ? coarse : near[1];
       if (runs && starts[runs - 1] + counts[runs - 1] === range[0]) counts[runs - 1] += size;
       else { starts[runs] = range[0]; counts[runs++] = size; }
     }

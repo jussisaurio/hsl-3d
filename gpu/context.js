@@ -1,10 +1,11 @@
 // A WebGL2 context that draws with WebGPU. See interface.js for the plan.
 import { openAhead } from "./ahead.js";
+import { backlog } from "./backlog.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { openCard, NoWebGPU } from "./card.js";
-import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes } from "./words.js";
+import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes, onPhone } from "./words.js";
 import { keyOf } from "./word-table.js";
 
 export { NoWebGPU };
@@ -12,7 +13,7 @@ const constants = {}, names = globalThis.WebGL2RenderingContext ?? {};
 for (const name in names) if (typeof names[name] === "number") constants[name] = names[name];
 const factor = { 0: "zero", 1: "one", 0x0300: "src", 0x0301: "one-minus-src", 0x0302: "src-alpha", 0x0303: "one-minus-src-alpha", 0x0304: "dst-alpha", 0x0305: "one-minus-dst-alpha", 0x0306: "dst", 0x0307: "one-minus-dst", 0x0308: "src-alpha-saturated", 0x8001: "constant", 0x8002: "one-minus-constant" };
 const operation = { 0x8006: "add", 0x800a: "subtract", 0x800b: "reverse-subtract", 0x8007: "min", 0x8008: "max" };
-const topology = { 0: "triangle-list", 1: "line-list", 3: "line-strip", 4: "triangle-list", 5: "triangle-strip" };
+const topology = { 0: "triangle-strip", 1: "line-list", 3: "line-strip", 4: "triangle-list", 5: "triangle-strip" };
 const types = { float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8, bool: 0x8b56, bvec2: 0x8b57, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, sampler2D: 0x8b5e, sampler3D: 0x8b5f, samplerCube: 0x8b60, sampler2DShadow: 0x8b62, sampler2DArray: 0x8dc1, sampler2DArrayShadow: 0x8dc4, isampler2D: 0x8dca, usampler2D: 0x8dd2 };
 const numbers = { float: 1, int: 1, uint: 1, bool: 1, vec2: 2, ivec2: 2, uvec2: 2, bvec2: 2, vec3: 3, ivec3: 3, uvec3: 3, vec4: 4, ivec4: 4, uvec4: 4, mat2: 4, mat3: 9, mat4: 16 };
 const samplerTarget = (type) => /Cube/.test(type) ? 0x8513 : /Array/.test(type) ? 0x8c1a : /3D/.test(type) ? 0x806f : 0x0de1;
@@ -23,7 +24,7 @@ const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$
 // in too, "Async" or not (Device::createRenderPipelineAsync in WebKit's release branches).
 // Several at once are then only several without a picture in between.
 const oneLane = globalThis.HSL_ONE_LANE ?? (/AppleWebKit/.test(globalThis.navigator?.userAgent) && !/Chrom/.test(navigator.userAgent));
-const lanes = globalThis.HSL_AHEAD ?? (oneLane ? 2 : 0); // workers that build ahead, see ahead.js
+const lanes = globalThis.HSL_AHEAD ?? (oneLane ? onPhone() ? 1 : 2 : 0); // workers that build ahead, see ahead.js
 const atOnce = globalThis.HSL_AT_ONCE ?? (oneLane ? 1 : 3); // pipelines that are built at the same time
 const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query"], chunk = 1 << 22;
 
@@ -65,14 +66,18 @@ function build(gl, surface, { adapter, device }, alpha) {
   const command = () => { schedule(); return encoder ??= device.createCommandEncoder(); };
   gl.encoder = () => { end(); return command(); };
   const small = gl.small = makeSmall(device, command), textures = makeTextures(gl), vertices = makeVertices(gl);
+  const line = backlog();
+  gl.behind = line.behind;
   function schedule() { if (!scheduled) { scheduled = true; queueMicrotask(finish); } }
   // The end of the task: what was drawn goes to the screen.
   function finish() {
     if (lost) return;
     scheduled = true;
     end();
-    if (drawn && screen.gpu) { small.copy({ from: textures.all(screen), to: surface.getCurrentTexture().createView(), format: canvasFormat, flip: true }); drawn = false; }
+    const shown = drawn && screen.gpu;
+    if (shown) { small.copy({ from: textures.all(screen), to: surface.getCurrentTexture().createView(), format: canvasFormat, flip: true }); drawn = false; }
     submit();
+    if (shown) line.sent(device.queue.onSubmittedWorkDone());
     scheduled = false; news = true;
   }
   function submit() {
@@ -100,10 +105,6 @@ function build(gl, surface, { adapter, device }, alpha) {
 
   // ---------- buffers ----------
   const { VERTEX, INDEX, STORAGE, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage, bound = {};
-  // Two triangles over four corners, for every point. The shader runs once for each corner.
-  const square = device.createBuffer({ size: 12, usage: INDEX, mappedAtCreation: true });
-  new Uint16Array(square.getMappedRange()).set([0, 1, 2, 2, 1, 3]);
-  square.unmap();
   const newBuffer = (size) => device.createBuffer({ size: Math.max(4, Math.ceil(size / 4) * 4), usage: VERTEX | INDEX | STORAGE | COPY_DST | COPY_SRC });
   const bufferAt = (target) => target === 0x8893 ? state.vao.index : bound[target];
   const bytes = (data, from, size) => new Uint8Array(data.buffer ?? data, (data.byteOffset ?? 0) + from, size);
@@ -314,7 +315,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (d.index) {
         if (d.index !== index) e.setIndexBuffer(index = d.index, d.wide);
         for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) e.drawIndexed(ranges[i + 1], d.instances, ranges[i]);
-      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) { if (index !== square) e.setIndexBuffer(index = square, "uint16"); e.drawIndexed(6, ranges[i + 1], 0, 0, ranges[i]); } else e.draw(ranges[i + 1], d.instances, ranges[i]); }
+      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
     // Nobody needs the four samples again after they were joined.
@@ -553,11 +554,22 @@ function build(gl, surface, { adapter, device }, alpha) {
   let building = 0, resting = false, learning = 0;
   const ahead = lanes ? openAhead({ lanes, wish }) : null;
   device.lost.then(() => ahead?.close());
-  // One more than there are workers, so that none waits for us.
+  // What no draw has asked for waits once somebody looks, until the hand is off the map.
+  const mayStart = (made) => !gl.calm || made.seen > 0 || gl.quiet();
+  let asleep = false;
+  function lookAgain() {
+    if (asleep || !gl.calm || !queue.length) return;
+    asleep = true;
+    setTimeout(() => { asleep = false; buildNext(); }, 500);
+  }
+  gl.quiet = () => true;
+  // `waiting` is everything that is still to be built, also what no worker has yet.
+  gl.ahead = () => ahead && { ...ahead.state(), waiting: queue.length };
+  // One more than there are workers, so that none waits for us. Later one at a time.
   function learnNext() {
-    while (ahead && learning <= lanes) {
+    while (ahead && (gl.calm ? learning < 1 : learning <= lanes)) {
       let best = null;
-      for (const made of queue) if (!made.asked && (!best || made.seen > best.seen)) best = made;
+      for (const made of queue) if (!made.asked && mayStart(made) && (!best || made.seen > best.seen)) best = made;
       if (!best) return;
       const { kit, kinds, recipe } = best;
       best.asked = true; learning++;
@@ -570,10 +582,11 @@ function build(gl, surface, { adapter, device }, alpha) {
     let best = -1;
     for (let i = 0; i < queue.length; i++) if (queue[i].known && queue[i].seen > (best < 0 ? 0 : queue[best].seen)) best = i;
     if (best >= 0) return best;
-    return gl.calm && (building || resting) ? -1 : queue.findIndex((made) => made.known);
+    return gl.calm && (building || resting) ? -1 : queue.findIndex((made) => made.known && mayStart(made));
   }
   function buildNext() {
     learnNext();
+    lookAgain();
     for (let at; building < atOnce && (at = next()) >= 0;) {
       const [made] = queue.splice(at, 1), { kit, kinds, seen } = made, { vertex, fragment, ...rest } = forCard(made.recipe), start = performance.now();
       building++;
@@ -749,7 +762,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       multiDrawArraysWEBGL: (mode, firsts, a, sizes, b, n) => { const r = pairs(firsts, a, sizes, b, n); if (r.length) draw(mode, r, 1); },
       multiDrawElementsInstancedWEBGL: (mode, sizes, a, type, offsets, b, instances, c, n) => { for (let i = 0; i < n; i++) if (sizes[a + i]) draw(mode, [offsets[b + i], sizes[a + i]], instances[c + i], type); },
     },
-    WEBGL_lose_context: { loseContext: () => device.destroy(), restoreContext() {} },
+    WEBGL_lose_context: { loseContext: () => { gl.ended = true; device.destroy(); }, restoreContext() {} },
   };
   gl.getExtension = (name) => extensions[name] ?? null;
   gl.getSupportedExtensions = () => Object.keys(extensions);

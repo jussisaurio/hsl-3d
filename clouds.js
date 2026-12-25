@@ -231,7 +231,13 @@ export async function createClouds(renderer, { compact = compactDevice(), touch 
   // A tile costs a phone as much as half the city. So a finished map stays for
   // a while there, and only the wind moves it. A new sky does not wait for that.
   const pause = touch ? 10 : 0;
-  let since = 0;
+  let since = 0, beat = 0;
+  // How many tiles this picture draws. A phone never draws more than one, and
+  // that in every second picture unless somebody waits for the sky.
+  const share = () => {
+    const wanted = back || marks[1]?.back ? 7 : hurry ? 4 : 1;
+    return !touch ? wanted : wanted > 1 ? 1 : ++beat % 2;
+  };
   const count = columns * rows, shades = 8;
   function blow(jumped) {
     const before = wind.clone(), { windX, windZ } = deck.asked;
@@ -325,7 +331,7 @@ export async function createClouds(renderer, { compact = compactDevice(), touch 
       // One that is late already may finish first, or none ever would.
       if (jumped || !hurry && outdated()) { step = 0; hurry = true; back ||= jumped && marks.length > 0; }
       const resting = !seen || !step && !hurry && now - since < pause;
-      for (let i = resting ? 0 : back || marks[1]?.back ? 7 : hurry ? 4 : 1; i > 0 && turn === 1; i--) work();
+      for (let i = resting ? 0 : share(); i > 0 && turn === 1; i--) work();
     }
     if (marks[0]) shown = Math.min(1, shown + dt / .8);
     const [a, b = a] = turn < 1 ? marks : [marks[0]];

@@ -17,4 +17,11 @@ export function openHall(hall) {
 }
 // For the one visitor who wants in and still stands before the doors.
 export const onceOpen = (enter) => { if (away) enter(); else waiting = enter; };
+// The middle of the hall, and whether an eye is on its way there. It comes with
+// 30 MB for the card. A phone that looks down on the city from above does not
+// need it: until the hall stands its doors and its window are drawn shut.
+export const hallPlace = { x: 139, y: 12, z: 370 };
+const overhead = 60;
+export const towardsHall = ({ x, y, z }, reach, phone) =>
+  Math.hypot(x - hallPlace.x, y - hallPlace.y, z - hallPlace.z) < reach && !(phone && y > hallPlace.y + overhead);
 export const doorstep = { x: 143.4, z: 403.2, yaw: 0.054, elevation: 0.12 };

@@ -535,7 +535,7 @@ function turned(words, names) {
 }
 
 // The picture stays the way WebGL stores it: upside down, depth from 0 to 1.
-// WebGPU knows points of one pixel only, so with `points` each is a square of four vertices, drawn by the index 0 1 2 2 1 3: attributes step
+// WebGPU knows points of one pixel only, so with `points` each is a strip of four vertices: attributes step
 // once for each instance, and U.viewport_ is the size of the viewport in pixels.
 export function translate(vertex, fragment, { ints, points = false } = {}) {
   const textures = new Map(), uniforms = new Map(), about = { textures, uniforms };

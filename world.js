@@ -31,7 +31,8 @@ import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
-import { stageDraw } from "./stage-draw.js";
+import { bindLater, stopBinding } from "./presentation/tile-binding.js";
+export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
@@ -65,7 +66,7 @@ import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
+import { displayMaterial, compileCity, linkReady } from "./optics.js";
 import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -495,6 +496,8 @@ function groundMesh(entry, data, tex) {
   entry.marketLight = market?.light;
   entry.cover = data.cover;
   entry.sun = new T.Texture(data.sun);
+  // The worker has turned the bytes already. Three only leaves an ImageBitmap as it is.
+  entry.sun.flipY = false;
   entry.sun.anisotropy = 4;
   entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
@@ -706,46 +709,6 @@ function retireOpening(key){
   mesh.geometry.dispose();
   if(!opening.size)mesh.material.dispose();
 }
-// Keep the opening mesh until all the incoming tile's pieces are ready.
-// Link the exact production materials between texture uploads, for the kind of
-// target that the city is drawn into. Only a device without a smooth scene draws
-// to the canvas. A pipeline serves only targets with as many samples.
-let pendingTile;
-function bindLater(entry, renderer, meshes) {
-  pendingTile = entry;
-  entry.staging = cityCompileTarget(renderer);
-  entry.linear = !!entry.staging;
-  if (entry.staging) entry.staging.samples = renderer.sceneSamples || 0;
-  entry.bindings = meshes;
-}
-export function bindTile(renderer,camera,betweenFrames = false) {
-  if (!pendingTile || renderer.getRenderTarget()) return;
-  const { bindings } = pendingTile;
-  const start = performance.now(), room = pendingTile.first ? 12 : 2;
-  // A single shader still linking must not hold up unrelated ready meshes.
-  // Inspect each candidate at most once in this frame.
-  for (let remaining = bindings.length; remaining > 0; remaining--) {
-    const mesh = bindings.shift();
-    const program = renderer.properties.get(mesh.material).currentProgram;
-    if (program && !(program.isReady() && program.getUniforms())) {
-      bindings.push(mesh);
-      if (performance.now() - start > room) break;
-      continue;
-    }
-    if (betweenFrames || pendingTile.linear) {
-      // The visible canvas must remain untouched until the next real draw.
-      const target = pendingTile.staging ??= new T.WebGLRenderTarget(1,1);
-      renderer.setRenderTarget(target);
-      try {
-        stageDraw(renderer,camera,mesh,target);
-      } finally {
-        renderer.setRenderTarget(null);
-      }
-    } else stageDraw(renderer,camera,mesh);
-    if (performance.now() - start > room) break;
-  }
-}
-
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
   if (!entry.compact) {
@@ -875,7 +838,7 @@ function disposeTile(entry, packet) {
   entry.marketLight?.dispose();
   entry.sun?.dispose();
   entry.tex?.dispose();
-  (entry.sun?.image ?? packet?.sun)?.close();
+  (entry.sun?.image ?? packet?.sun)?.close?.();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
 }
 
@@ -972,6 +935,7 @@ async function stageTile(entry, data, renderer, camera) {
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
     tex = entry.tex = new T.Texture(data.bitmap);
+    tex.flipY = false;
     tex.needsUpdate = true;
     await landmarkModels(entry.key);
     await undergrowth();
@@ -1008,11 +972,9 @@ async function stageTile(entry, data, renderer, camera) {
     if (entry.key === stationTile)
       performance.mark("hsl-station", { detail: data.parts.length });
   } finally {
-    if (pendingTile === entry) pendingTile = undefined;
     try {
-      entry.staging?.dispose();
+      stopBinding(entry);
     } finally {
-      entry.staging = entry.bindings = undefined;
       if (active.get(entry.key) !== entry) disposeTile(entry, data);
     }
   }
@@ -1176,9 +1138,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   const moving = deferDetail();
   requestPaving(dist);
   backdrop(camera.position);
-  const radius = streetRadius(quality);
+  const { less } = globalThis.hslStart ?? {}, radius = streetRadius(quality, less);
   const compact = compactDevice();
-  const retirement = retirementRange(quality, compact);
+  const retirement = retirementRange(quality, compact, less);
   let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(

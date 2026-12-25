@@ -117,14 +117,17 @@ test("on a phone a finished sky rests, but not when another one is asked for", a
   setClouds(null);
   const phone = bench(), update = await createClouds(phone, { compact: true, touch: true });
   const still = [];
+  let most = 0;
   for (let i = 0; i < 40 * 60; i++) {
     const count = phone.drawn.length;
     update(600_000 + i * 1000 / 60, { x: 0, z: 0 });
+    most = Math.max(most, phone.drawn.length - count);
     if (i > 5 * 60) still.push(phone.drawn.length === count);
   }
   const share = still.filter(Boolean).length / still.length;
   assert.ok(share > .85, `nothing is drawn in ${share} of the pictures`);
   assert.ok(share < 1, "the clouds go on");
+  assert.ok(most <= 2, `${most} draws in one picture`);
   // It rests now. The weather changes, and the next picture begins a new sky.
   const at = 640_000;
   setClouds({ share: 1 });
