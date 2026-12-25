@@ -25,3 +25,33 @@ const overhead = 60;
 export const towardsHall = ({ x, y, z }, reach, phone) =>
   Math.hypot(x - hallPlace.x, y - hallPlace.y, z - hallPlace.z) < reach && !(phone && y > hallPlace.y + overhead);
 export const doorstep = { x: 143.4, z: 403.2, yaw: 0.054, elevation: 0.12 };
+
+// The light of the hall takes 17 MB of the card. Who has been far off for a minute
+// lets go of it, and has it back before the hall can be seen again, at 420 m.
+export function farLight({ bring, drop, retry = 5000 }) {
+  let state = "there", near = 0, ended = false;
+  return {
+    // Whether it is there, for an eye `range` metres away at `now`.
+    there(range, now) {
+      if (range < 900) near = now;
+      if (state === "there" && now - near > 60000) {
+        state = "gone";
+        drop();
+      } else if (state === "gone" && range < 700) {
+        state = "coming";
+        bring().then(() => {
+          state = "there";
+          if (ended) drop();
+        }, (error) => {
+          console.warn("Light of the station hall unavailable", error);
+          setTimeout(() => { state = "gone"; }, retry);
+        });
+      }
+      return state === "there";
+    },
+    end() {
+      ended = true;
+      if (state === "there") drop();
+    },
+  };
+}

@@ -223,12 +223,13 @@ try {
 
 import { reliefIndex } from "../relief-index.js";
 assert.equal(regionSteps % 8, 0);
-let visibleTriangles = 0;
+let visibleTriangles = 0, highest = 0, lowest = 0;
+const column = (i) => i % stride, row = (i) => Math.floor(i / stride);
 for (const dx of [-7, 1])
   for (const dz of [-6, 2]) {
     const grid = regionGrid(dx, dz);
     const indices = new Uint16Array(regionSteps * regionSteps * 6);
-    const count = reliefIndex(indices, grid, regionSteps);
+    const lines = dx === 1 ? [] : [19, 114], count = reliefIndex(indices, grid, regionSteps, null, { columns: lines, rows: lines });
     visibleTriangles += count / 3;
     let area = 0;
     const edges = new Set();
@@ -242,7 +243,16 @@ for (const dx of [-7, 1])
         (Math.floor(b / stride) - y) * ((c % stride) - x) -
         ((b % stride) - x) * (Math.floor(c / stride) - y);
       assert(cross > 0);
-      if (cross > 1) assert(grid[a] === grid[b] && grid[b] === grid[c]);
+      for (let v = Math.min(...[a, b, c].map(row)); v <= Math.max(...[a, b, c].map(row)); v++)
+        for (let u = Math.min(...[a, b, c].map(column)); u <= Math.max(...[a, b, c].map(column)); u++) {
+          const over = (p, q) => ((row(p) - v) * (column(q) - u) - (column(p) - u) * (row(q) - v)) / cross;
+          const [atC, atA, atB] = [over(a, b), over(b, c), over(c, a)];
+          if (Math.min(atA, atB, atC) < -1e-9) continue;
+          const lift = atA * grid[a] + atB * grid[b] + atC * grid[c] - grid[v * stride + u];
+          highest = Math.max(highest, lift);
+          lowest = Math.min(lowest, lift);
+        }
+      for (const line of lines) for (const at of [column, row]) assert(!(Math.min(at(a), at(b), at(c)) < line && Math.max(at(a), at(b), at(c)) > line));
       area += cross;
       for (const [u, v] of [
         [a, b],
@@ -255,7 +265,9 @@ for (const dx of [-7, 1])
     assert.equal(edges.size, 4 * regionSteps);
   }
 console.log("Regional backdrop triangles", visibleTriangles);
-assert(visibleTriangles < 130000);
+assert(visibleTriangles < 48000);
+// It lies two metres under the lowest of the real ground and must not come through.
+assert(highest < 1.6 && lowest > -1.6, `backdrop off by ${highest} and ${lowest}`);
 
 // A reflection or a re-entry from another direction must restore all rows.
 import { clipRelief } from "../relief-view.js";

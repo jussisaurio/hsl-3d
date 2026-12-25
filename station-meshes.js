@@ -1,3 +1,4 @@
+import { broadFirst } from "./broad-first.js";
 import { signs } from "./central-layout.js";
 import { surfacePalette } from "./surface-palette.js";
 import { surveyBounds } from "./survey-view.js";
@@ -160,8 +161,11 @@ export function stationMeshes(tracks, grid, transfer) {
     const uv = merged.attributes.uv.array;
     if (uv.every(v => Object.is(v, 0) || v === 1))
       merged.setAttribute("uv", new T.BufferAttribute(new Uint8Array(uv), 2));
+    // Glass is drawn in the order it was built.
+    const ends = translucent ? undefined : broadFirst(merged.attributes.position.array, index);
     merged.setIndex(new T.BufferAttribute(index, 1));
     const section = pack(merged, transfer);
+    section.ends = ends;
     section.role = role;
     if (role === "structure") section.floor = floor;
     section.translucent = translucent;

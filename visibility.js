@@ -57,6 +57,11 @@ export function walkerDetailRange(height, projectionY) {
   return 3 * walkerMeshError * focalPixels;
 }
 
+// Where a figure is 8 pixels tall. Three centimetres are a seventh of one there.
+export function walkerCoarseRange(fineRange) {
+  return (1.75 * fineRange) / (3 * walkerMeshError) / 8;
+}
+
 // Keep the full silhouette and wardrobe for figures over 40 pixels tall.
 // Bound the transition to the existing street band at either extreme.
 export function walkerWardrobeRange(fineRange) {

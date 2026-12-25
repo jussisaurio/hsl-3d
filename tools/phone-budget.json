@@ -1,0 +1,7 @@
+{
+  "aim": {
+    "above, moving": { "triangles": 150000, "draws": 100 },
+    "street, moving": { "triangles": 250000, "draws": 150 }
+  },
+  "limits": {}
+}

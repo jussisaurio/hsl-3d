@@ -142,18 +142,23 @@ What was done for phones:
 - **Clouds rest.** A finished sky stays for 10 s, then one tile in every second picture, and never more than one a picture, where a flight of over 2 km asked for 4 to 7. Nothing is drawn below the ground, on a computer neither. Counted: 848 to 202 passes in 32 s at rest.
 - **Masts.** The lamps of squares have 196 to 970 triangles each. Where their stem is thinner than 1.5 pixels, on that screen from 100 m up, a phone draws plain ones of at most 20, and none below a quarter of a pixel, from 600 m up. 278 masts from 316 m: 86,990 to 4,326 triangles. The first picture of a visit: 400,625 to 312,107 triangles for everything. Pictures from 316 m by day and night and from 720 m differ by 0.02 of 255 in the mean. Not looked at: the moment when they go at 600 m.
 
-What is left of the 312,000 triangles from above, largest first. The budget is 150,000:
+**Counts before this line are too low or too high.** Three leaves out what walls, landmarks and the harbour draw in further ranges after an object (144,000 triangles in 99 draws of that view), and the tool took a point for 1.33 triangles where the card gets 2. Both are repaired, `counts.triangles` in `gpu/context.js` too, and all three ways give the same number now: 566,676 by night.
 
-| What | Triangles | Draws |
+The first picture of a visit on a phone, camera moving, triangles that the card gets:
+
+| | Before | After |
 | --- | --- | --- |
-| Meshes of the tiles, two groups, mostly walls | 117,000 | 45 |
-| Landmarks, three groups | 85,000 | 3 |
-| City lines | 35,000 | 6 |
-| Cars, trams and trains | 33,000 | 4 |
-| Waterfront | 10,000 | 13 |
-| Roofs | 7,000 | 3 |
+| By night, in the Christmas season | 566,676 | 422,986 |
+| By day | 452,274 | 405,062 |
 
-By night the same view has about 115,000 triangles more than by day (686,000 and 571,000 with the masts). What they are has not been looked at.
+- **The night** was dearer by the Christmas lights (109,000) and stars (3,600). A bulb is a third of a pixel there. A phone draws one for eight, four or two with their light, the ground light in cells of 7 m instead of 3.5, and no garlands or lanterns below three pixels: 109,000 to 16,000. Nobody draws stars while the picture shows no sky.
+- **City lines**, 34,800 to 8,000. Four fifths were marks of large roads. The shader multiplies them with zero at night, so no device draws them then, and on a phone they are a fifth of a pixel by day.
+- **Vehicles**, 34,000 to 13,400. Cars below twelve pixels have 14 triangles instead of 46, trams, trains and buses lose the parts below 60 cm.
+- **Masts** grow out of the ground between 380 and 600 m. Before, one saw them go at 600 m by day.
+
+Old and new pictures at the owner's size, opening and 300 m by day and night and 150 m by night, differ by 0.01 to 0.09 of 255 in the mean.
+
+What is left by night, largest first: walls 105,500 in 31 draws, landmarks 62,000 in 5, crowns of trees from afar 40,300 in 7, one mesh of a tile with `surfaceId` 34,400 in 3, one of a group with only places and `uv` 32,100 in 4, waterfront 21,600 in 16. The two without a name have not been looked up. The budget of 150,000 is still far away.
 
 Still open: the depth of the city pass is stored with all 4 samples only to be resolved in a pass of its own. No time saved on phones has been measured on a phone.
 

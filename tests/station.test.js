@@ -238,10 +238,10 @@ function streamHash(buffers) {
   return hash.digest("hex");
 }
 // The last four hold the floor of the platforms.
-assert.equal(streamHash(transfers.slice(0, -4)), "d62fac10014c1f96a7fc08dddd3e11225486958576485e086a60f54c0b5d5172");
+assert.equal(streamHash(transfers.slice(0, -4)), "64720385a3dd55c3022b8dfc0740c8a5fba6fd6722d8c7a1baf7ab462ccfc38a");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers.slice(0, -4)), "6333163bcaae8bf821f018caac90b13682be865d025f1c7d9f103529689ee767");
+assert.equal(streamHash(terrainTransfers.slice(0, -4)), "32cd731f7430b5cfc3bff11b11a116f0b5cdb75c6368695174f9c74e51ef8bbe");
 // The last section is what opens for the hall: the window pane and the doors.
 assert.equal(sections.length, 4);
 const restored = structuredClone(sections, { transfer: transfers });
