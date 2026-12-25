@@ -31,6 +31,9 @@ Notes:
 - What failed: the western mouth stood 9 m too far in, so the pavement ran through the carriage for half a second. The ground has to cross the height of the rails just inside of a mouth. Look at every new mouth from the seat, on the way in and on the way out.
 - What failed: strips of the wall that push their shared seam in two directions crack, and daylight shows as thin lines that look like cables (`tests/metro-tunnel.test.js`).
 - What failed: who boards below ground came out into a city without ground, since a program that was never drawn keeps its objects out of the picture. `rehearseCity` draws the city on a stamp of 4 x 4 pixels from 450 m before the mouth.
+- The older metros run as two coupled units, and each reports by itself, 0 to 50 m apart. Until 25 December each got a whole train, and whoever sat in one had the other around them: its pale deck at the height of the cushions, its dark panes before the windows (`domain/metro-pairs.js`, `tests/metro-pairs.test.js`). All rides before that were checked in 50-306, which reports alone. Check with a couple as well, such as 50-205 with 50-207.
+- What failed: the units were first compared by their place along a track. Both western tracks end in Kivenlahti on the same rails, and in a third of the reports the units of a westbound train were found on two of them. Compare positions on the map.
+- What failed: pictures of the repair with the second unit 48 m behind the seat. There the old version looks right as well. A picture proves a repair only beside one of the old version at the same place that shows the fault.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
 
 Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:

@@ -1,6 +1,6 @@
 # What the city asks of WebGL2
 
-Made by `node tools/gl-calls.js`, version 06b128b6, 27 views of `tools/switch-views.js` in Chrome for Testing on a Mac: loading, 20 pictures while the camera turns, 60 at rest. Not edited by hand.
+Made on 25 December 2026 by a tool that is gone since, version 06b128b6, 27 views of `tools/switch-views.js` in Chrome for Testing on a Mac: loading, 20 pictures while the camera turns, 60 at rest. Not edited by hand.
 
 **all** counts every call of all views together, **picture** is the most in one picture of one view while the camera turns, **views** says how many views have it, or names them.
 

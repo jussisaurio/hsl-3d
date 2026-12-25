@@ -8,7 +8,6 @@ import { metroRide } from "./metro-ride.js";
 import { section, tunnel } from "./metro-tunnel.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
-import { warmup } from "./presentation/warmup-state.js";
 import { uploadSlot } from "./uploads.js";
 import { mountedOrbit } from "./cab-view.js";
 import { lateMounts } from "./ride-framing.js";
@@ -233,15 +232,10 @@ export async function metroLine({ scene, paint, link }) {
     mesh.count = 1;
     meshes.push(mesh);
   }
-  // Behind the title the first minute links and draws newcomers in turn. Else
-  // they link here, and the city draws each when it comes into view. Drawing
-  // them once here made the page wait 47 ms for the driver.
-  if (!warmup.titled) {
-    const staging = new T.Group();
-    staging.add(track, mouths.group, ...meshes);
-    // The first draw can still compile if this one could not link.
-    await Promise.resolve(link(staging)).catch(() => {});
-  }
+  const staging = new T.Group();
+  staging.add(track, mouths.group, ...meshes);
+  // The first draw can still compile if this one could not link.
+  await Promise.resolve(link(staging)).catch(() => {});
   for (const mesh of meshes) mesh.count = 0;
   scene.add(track, ...meshes);
   terrainLayer.add(mouths.group);
@@ -267,7 +261,6 @@ export async function metroLine({ scene, paint, link }) {
     middle.s = spot.at;
     return middle;
   }
-  let drawnAt = -Infinity;
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
   const held = ({ track: line, s }) => bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
@@ -289,15 +282,14 @@ export async function metroLine({ scene, paint, link }) {
   // Mark the services that have a body, so the map can drop their dots.
   // `seat` is the train the camera sits in, `cabin` the open body for it.
   function draw(vehicles, eye, range, cast, seat, cabin) {
-    const now = performance.now(), spots = [];
+    const spots = [];
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
       const spot = find(v);
       v.surfaced = !!spot;
       if (spot) spots.push(spot);
     }
-    coupleMetros(spots, seat, Math.min(0.25, (now - drawnAt) / 1000));
-    drawnAt = now;
+    coupleMetros(spots, seat);
     const corner = nearCorner(eye), deep = ride.update(seat && trainAt(seat), seat, eye, held);
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
     platforms?.(eye);

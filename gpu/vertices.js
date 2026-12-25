@@ -5,6 +5,17 @@ const counted = { 0x1400: "sint8", 0x1401: "uint8", 0x1402: "sint16", 0x1403: "u
 const real = (a) => a.type === 0x1406 || a.type === 0x140b;
 export const bytesOf = (type) => kinds[type][1];
 
+// Safari 26.0 has no format of a single part. A wider one gives the same first part, as
+// long as it stays within the stride. The recipes keep what the city said.
+const single = /^([us](?:int|norm))(8|16)$/;
+export function widen(buffer) {
+  if (!buffer?.attributes.some((a) => single.test(a.format))) return buffer;
+  return { ...buffer, attributes: buffer.attributes.map((a) => {
+    const [, kind, bits] = a.format.match(single) ?? [], bytes = bits / 8, room = buffer.arrayStride - a.offset;
+    const parts = [4, 2].find((n) => kind && room >= n * bytes && a.offset % Math.min(4, n * bytes) === 0);
+    return parts ? { ...a, format: kind + bits + "x" + parts } : a;
+  }) };
+}
 export function makeVertices(gl) {
   const { device } = gl, most = device.limits.maxVertexBuffers;
   // Copies one attribute of every corner to a new place, byte by byte. For steps
@@ -97,10 +108,14 @@ export function makeVertices(gl) {
       }
       return { groups, bind };
     };
-    const there = wanted.filter((w) => w.a).map((w) => w.a), each = (list) => [false, true].map((rate) => list.filter((a) => a.divisor > 0 === rate)).filter((l) => l.length).map(join);
+    const there = wanted.filter((w) => w.a).map((w) => w.a), corner = (a) => !a.divisor;
+    const each = (list) => [list.filter(corner), list.filter((a) => !corner(a))].filter((l) => l.length).map(join);
     const odd = (a) => { const bytes = bytesOf(a.type), size = a.size * bytes, stride = a.stride || size, room = bytes < 4 && a.size === 3 ? 4 * bytes : size, inside = a.offset % stride; return stride % 4 || inside % Math.min(4, room) || inside + room > stride; };
     joined = each(there.filter(odd));
     let { groups, bind } = lay();
+    // The corners of a mesh stay as they are, so they are joined first, once. What
+    // goes with each instance changes with every picture and would be joined as often.
+    if (groups.length > most) { joined = each(there.filter((a) => corner(a) || odd(a))); ({ groups, bind } = lay()); }
     if (groups.length > most) { joined = each(there); ({ groups, bind } = lay()); }
     const key = JSON.stringify(groups);
     if (!names.has(key)) names.set(key, names.size + 1);

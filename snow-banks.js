@@ -306,7 +306,8 @@ export function snowBanks(scene) {
     const streets = [];
     scene.traverse((o) => { if (isStreet(o)) streets.push(o); });
     const near = [];
-    for (const { geometry: street, position: origin } of streets) {
+    for (const { geometry, position: origin } of streets) {
+      const street = geometry.userData.strips ?? geometry;
       const { x: ox, y: oy, z: oz } = origin;
       if (eyeX < ox - reach || eyeZ < oz - reach || eyeX > ox + 1216 + reach || eyeZ > oz + 1216 + reach) continue;
       let runs = known.get(street);

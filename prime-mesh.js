@@ -3,7 +3,6 @@ import { linkCity } from "./optics.js";
 import { navigating } from "./uploads.js";
 
 export function primeHiddenMesh(renderer, scene, camera, object, defer, quality) {
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   let link;
   try {
     link = linkCity(renderer, object, camera, quality, scene);

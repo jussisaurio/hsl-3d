@@ -215,7 +215,6 @@ export function regionalBackdrop({
       ground.geometry.dispose();
     }
     try {
-      ground.userData.first = true;
       layer.add(ground);
     } catch (error) {
       dispose();

@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { wheelInput, trackpadZoom, twoFingerMotion } from "../application/gestures.js";
 import { travelKeys, travelHint } from "../application/travel.js";
 import assert from "node:assert/strict";

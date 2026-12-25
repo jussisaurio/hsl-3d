@@ -176,7 +176,6 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
     cache = sunTarget();
     if (cache.width === 1024) scrollRange = 1300;
     params.x = 1 / cache.width;
-    renderer.domElement.addEventListener("webglcontextrestored", () => { dirty = true; });
   }
   // Reuse the same depth allocation at street level. Hysteresis keeps
   // small zoom gestures from continually rebuilding the shadow map.

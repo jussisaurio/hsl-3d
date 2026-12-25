@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BufferAttribute, Mesh, Raycaster, Vector3, DoubleSide } from "three";

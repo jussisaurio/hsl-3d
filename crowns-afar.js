@@ -116,7 +116,7 @@ export function crownsAfar(cards, species, uniforms) {
   points.raycast = () => {};
   points.onBeforeRender = (renderer, _, camera) => {
     const target = renderer.getRenderTarget();
-    material.uniforms.single.value = target ? !target.samples : !renderer.getContext().getContextAttributes()?.antialias;
+    material.uniforms.single.value = !target?.samples;
     material.uniforms.pixels.value = .5 * renderer.getCurrentViewport(size).w * camera.projectionMatrix.elements[5];
     material.uniformsNeedUpdate = true;
   };
