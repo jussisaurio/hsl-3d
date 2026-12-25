@@ -2,6 +2,8 @@ import { compactDevice } from "./device.js";
 import { hallPlace, towardsHall } from "./domain/hall-door.js";
 import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
+import { shownFrom } from "./broad-first.js";
+import { sceneSize } from "./optics.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
 import { warmup } from "./presentation/warmup-state.js";
@@ -363,7 +365,7 @@ ${hallLighting}
 export function concourse(entry, tracks, sections, extras) {
   const signs = platformSigns(extras.signs);
   const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
-  const details = [];
+  const details = [], sorted = [];
   let ends, hall, bringing;
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
@@ -387,6 +389,11 @@ export function concourse(entry, tracks, sections, extras) {
   let way, digging = false;
   const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), ...view, (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
+    const focal = .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5];
+    for (const mesh of sorted) {
+      const { center, radius } = mesh.geometry.boundingSphere;
+      mesh.userData.shown = shownFrom(mesh.userData.ends, distance(eye, center) - radius, focal);
+    }
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
@@ -435,7 +442,15 @@ export function concourse(entry, tracks, sections, extras) {
     if (!translucent) {
       mesh.layers.enable(1);
       skipInWater(mesh);
-      clipSurvey(mesh, section.boxes, before, true);
+      mesh.userData.ends = section.ends;
+      mesh.userData.shown = Infinity;
+      sorted.push(mesh);
+      // The sun sees all of it, for its map stays when the eye comes nearer.
+      const prepare = before;
+      clipSurvey(mesh, section.boxes, (renderer, scene, camera) => {
+        prepare(renderer, scene, camera);
+        geometry.setDrawRange(0, camera.isOrthographicCamera ? Infinity : mesh.userData.shown);
+      }, true);
     }
     entry.group.add(mesh);
   }
