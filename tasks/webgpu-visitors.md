@@ -36,11 +36,13 @@ So the default device is enough, once the coach passes no more than 16 values.
 - **One switch**, `everyone` in the head of `index.html`. False: WebGL for all, WebGPU with `?webgpu`. `hslGPU` tells which, `hslPlace` is the address without these words.
 - **How the app starts**: `infrastructure/gated-page.js`. With WebGPU the page opens the card (`gpu/start.js`) and then adds the script of the app. Without it nothing waits. An `await` at the top level of any module of the app makes Rollup cut the opening into 142 files and adds 31 kB, so there must be none (`tests/gpu-start.test.js`).
 - **The refusal**: title with who has WebGPU, other advice where it exists but no card answers. After the switch such a browser downloads nothing else. Before it, only `?webgpu` can be refused. `tools/refusal-check.js`.
-- **A lost card**: `keepCard()` in `gpu/card.js`, around `context.adopt()`. `tools/lost-card-check.js` ends the graphics process of the browser.
+- **A lost card**: `gpu/card.js`. Is only the device gone, the city comes back in the same page. If the whole graphics process of the browser ended, the 2D canvases with signs and paint are blank as well (seen: a bus without its blue). Then the page loads again at the same place, at most twice in a row. What was selected, a ride or a walk is lost. `tools/lost-card-check.js` does both for real.
 - **The title with WebGPU**: `presentation/first-whole.js`, instead of `first-minute.js`. It lifts when the city has arrived and two pictures in a row had no gap. Then rain, vehicles from inside and the other light are built beside the page.
 - **`?report`**: `presentation/phone-report.js`, a panel for a screenshot from a phone. Works with and without `?webgpu`. Sends nothing.
 
-First numbers, one cold visit each, 9 Mbit/s, page slowed four times, busy machine, before the pipelines were shipped with the release: title gone after 17.9 s with WebGPU, 37.5 s with WebGL. The longest stop after it was 0.97 s and 0.42 s. With an unslowed page WebGPU took 13.5 s and stopped for 1.4 s, without any script of ours running. webgpu found the likely cause: Chrome's own drawing waits behind our pipelines.
+webgpu, 25 December, cold, quiet machine, r8/gpu 8940076f, one run (forum #2236): title gone after 4.5 s, longest stop while opening 50 ms, 33 ms on the sky dial.
+
+My first numbers, before that, one cold visit each, 9 Mbit/s, page slowed four times, busy machine, before the pipelines were shipped with the release: title gone after 17.9 s with WebGPU, 37.5 s with WebGL. The longest stop after it was 0.97 s and 0.42 s. With an unslowed page WebGPU took 13.5 s and stopped for 1.4 s, without any script of ours running. webgpu found the likely cause: Chrome's own drawing waits behind our pipelines.
 
 ## The readiness code: what goes when the context draws
 
