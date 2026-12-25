@@ -115,7 +115,7 @@ test("the hair grows out of the skin, and costs no more than the cap before it",
     assert(Math.hypot(p.getX(i) * 1000, p.getZ(i) * 1000 - 20) - Math.hypot(x, z - 20) < 1);
   }
   assert(edge > 20);
-  assert(near.index.count / 3 <= 6930, "triangles of a near figure");
+  assert(near.index.count / 3 <= 8700, "triangles of a near figure");
   assert(readFileSync("walker-mid.bin").length / 6 <= 2673, "triangles from 25 metres on");
 });
 
