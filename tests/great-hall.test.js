@@ -11,6 +11,9 @@ import { createHallFolk, ways } from "../simulation/hall-folk.js";
 import { placeLink } from "../application/place-link.js";
 import { preset } from "../places.js";
 import { slideEye } from "../domain/camera.js";
+import { litSource } from "../lit-shader.js";
+import { hallFragment, hallVertex } from "../great-hall-shader.js";
+import { wayFragment, wayVertex } from "../metro-way-shader.js";
 
 // Municipal walls and roofs round the station, in the hall's own metres:
 // west, east, north, south, height. Everything in them is roofed for the map.
@@ -138,4 +141,9 @@ test("the board shows the trains that still leave, and nothing without news", ()
   assert.deepEqual(shown.map((r) => [r.time, r.late, r.track]), [["12:01", "", "3"], ["12:04", "~12:09", "3"], ["12:06", "", ""]]);
   assert.deepEqual(boardRows({ rows, received: now - 200000 }, now), []);
   assert.deepEqual(boardRows(undefined, now), []);
+});
+
+test("the twilight can wrap every shader of the station", () => {
+  for (const [stage, ...sources] of [["vertex", hallVertex, wayVertex], ["fragment", hallFragment, wayFragment]])
+    for (const source of sources) assert.doesNotThrow(() => litSource(source, stage, true));
 });

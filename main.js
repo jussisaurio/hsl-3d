@@ -1089,6 +1089,7 @@ function goToPlace(a, b, d, angle, elevation, aim, indoors) {
       wake();
     };
     steer("walk");
+    if (indoors === "mouth") return arrive(a, b, angle, elevation);
     // Until the hall is there one waits before its doors, and goes in unless
     // one has walked on meanwhile.
     arrive(doorstep.x, doorstep.z, doorstep.yaw, doorstep.elevation);
@@ -1487,7 +1488,7 @@ function frame(now, elapsed, targetRate, rate) {
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && rider, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
-    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot, metro: below.ride,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot, metro: below.ride ?? below.place,
   });
   // @frame lights
   if (city) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
@@ -1561,7 +1562,7 @@ function frame(now, elapsed, targetRate, rate) {
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
       collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
     });
-    activeWeather?.update(now, {
+    if (!below.sheltered) activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
       cabin: mount?.sheltered ? rider : null, outdoors: !!mapFocus.film,
     });
@@ -1670,9 +1671,9 @@ function startMap(restore) {
     holding: () => opening.holding,
     urgent: () => !!session.follow,
     quiet: mapQuiet, gentle: touchScreen, turns: workAhead,
-    // On a return visit only the way down and the street have to be ready. The
-    // rest comes if the driver is quick, or else at rest.
-    spent: () => performance.now() > (document.body.classList.contains("again") ? 12000 : 75000),
+    // Only the way down and the street have to be ready. The rest comes if the
+    // driver is quick, or else at rest. Nobody should wait for all of it.
+    spent: () => performance.now() > 12000,
     ways: otherWays, moves: (object) => !compact && !under(terrainLayer, object),
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });

@@ -9,6 +9,7 @@ import { heightAt } from "./terrain.js";
 import { roadUniforms } from "./road-light.js";
 import { lampUniforms } from "./street-irradiance.js";
 import { loadPortraits } from "./portrait.js";
+import { below } from "./presentation/underground.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
@@ -54,6 +55,7 @@ export function installMiddle(indices) {
   middleWalker = new CrowdBatch(g, paint?.figure ?? unpainted, "middle");
   batches.push(middleWalker);
   crowdScene.add(middleWalker);
+  below.people(middleWalker);
 }
 function requestMiddle() {
   if (requestedMiddle || typeof document === "undefined") return;
@@ -93,6 +95,7 @@ function createCrowd(near, far) {
   walker.userData.next = closeWalker.userData.next = true;
   batches = [walker, closeWalker, shadows];
   crowdScene.add(walker, closeWalker, shadows);
+  below.people(walker, closeWalker, shadows);
 }
 const frame = pedestrianFrame();
 const { position, footing } = frame;

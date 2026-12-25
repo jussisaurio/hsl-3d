@@ -31,14 +31,14 @@ export const ways = [
   [[15.2, -14.6], [8, -17], [-6, -23.5], [-15.2, -21]],
 ];
 // Rounded corners, then a point every so often with its distance from the start.
-function trace(points) {
+export function trace(points) {
   for (let round = 0; round < 3; round++)
     points = [points[0], ...points.slice(1).flatMap(([x, z], i) => { const [a, b] = points[i]; return [[a + 0.25 * (x - a), b + 0.25 * (z - b)], [a + 0.75 * (x - a), b + 0.75 * (z - b)]]; }), points.at(-1)];
   const at = [0];
   for (let i = 1; i < points.length; i++) at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
   return { points, at, length: at.at(-1) };
 }
-function place({ points, at }, d, out) {
+export function place({ points, at }, d, out) {
   let i = 1, j = at.length - 1;
   while (i < j) { const m = (i + j) >> 1; if (at[m] < d) i = m + 1; else j = m; }
   const t = Math.min(1, Math.max(0, (d - at[i - 1]) / (at[i] - at[i - 1] || 1)));

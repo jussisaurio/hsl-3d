@@ -8,6 +8,9 @@ import { stationHands, minerals, updateClock } from "./landmarks.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { waveTime } from "./sky-uniforms.js";
+import { uploadSlot } from "./uploads.js";
+import { below } from "./presentation/underground.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
@@ -364,27 +367,41 @@ export function concourse(entry, tracks, sections, extras) {
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
   // window stay shut until then.
-  const bringHall = (...view) => import("./great-hall.js").then(({ greatHall }) => warmup.follow(async () => {
+  const bring = (load, renderer, camera, scene, take, again) => load().then((make) => warmup.follow(async () => {
     if (entry.retired) return;
-    const made = await greatHall(...view);
+    const made = await make();
     await warmup.rehearsed(made.group.children);
     if (entry.retired) return made.release();
-    hall = made;
-    entry.group.add(hall.group);
-    hall.open();
+    made.update(camera.position, 0);
+    await unveil(renderer, entry.group, made.group);
+    if (entry.retired) return made.release();
+    take(made);
+    made.open();
   })).catch((error) => {
-    console.warn("Station hall unavailable", error);
-    setTimeout(() => { bringing = false; }, 20000);
+    console.warn("Station interior unavailable", error);
+    setTimeout(again, 20000);
   });
+  const bringHall = (...view) => bring(() => import("./great-hall.js").then(({ greatHall }) => () => greatHall(...view)), ...view, (made) => { hall = made; }, () => { bringing = false; });
+  // The way down to the metro, for whoever comes near its entrances.
+  let way, digging = false;
+  const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), ...view, (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
     if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(renderer, camera, scene); }
     if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
+    // Nothing of it shows from farther than the steps of the entrances do.
+    if (!digging && entry.sham && distance(eye, hallPlace) < 230) { digging = true; bringWay(renderer, camera, scene); }
+    if (way) {
+      const near = way.group.visible = distance(eye, hallPlace) < 260;
+      for (const mesh of entry.sham) mesh.visible = !near;
+      if (near) way.update(eye, waveTime.value); else if (below.place) way.away();
+    }
   };
   entry.releaseConcourse = () => {
     hall?.release();
+    way?.release();
     layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();
@@ -440,4 +457,21 @@ export function concourse(entry, tracks, sections, extras) {
     if (!entry.retired) setTimeout(again, 20000, again);
   });
   add(add);
+}
+// A driver prepares each program again when it first draws with it, and the picture
+// stands still meanwhile. So one part appears at a time, wherever the eye looks, and
+// the next one when the driver is idle.
+async function unveil(renderer, scene, group) {
+  const parts = group.children.map((mesh) => [mesh, mesh.frustumCulled]), frame = () => new Promise(requestAnimationFrame);
+  for (const [mesh] of parts) mesh.visible = false;
+  scene.add(group);
+  for (const [mesh, culled] of parts) {
+    mesh.visible = true;
+    mesh.frustumCulled = false;
+    await uploadSlot();
+    await frame();
+    renderer.hold?.();
+    for (let i = 0; i < 60 && !(renderer.settled?.() ?? true); i++) await frame();
+    mesh.frustumCulled = culled;
+  }
 }

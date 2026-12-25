@@ -434,7 +434,7 @@ Run `npm run test:street` for traffic and geometry tests followed by desktop and
 
 ### Rautatientori street views
 
-Search for **Rautatientori** to choose [entrance K](http://localhost:5173/?station=night&view=k), [entrance L](http://localhost:5173/?station=day&view=l) or [the escalators](http://localhost:5173/?station=day&view=stairs). Use the sun or moon control to change lighting in place. See [the data notes](STOPS.md#rautatientori-entrances-k-and-l) for the limits of the reconstruction.
+Search for **Rautatientori** to choose [entrance K](http://localhost:5173/?station=night&view=k), [entrance L](http://localhost:5173/?station=day&view=l) or [the escalators](http://localhost:5173/?station=day&view=stairs). [Start before entrance K](http://localhost:5173/?station=metro) on foot to walk or ride down to the metro platform. Use the sun or moon control to change lighting in place. See [the data notes](STOPS.md#rautatientori-entrances-k-and-l) for the limits of the reconstruction.
 
 Run `npm run test:entries` to capture both lighting states and rotate the camera in desktop and compact Chrome. The compact test throttles the CPU and uses four logical cores. It still uses the host GPU.
 
