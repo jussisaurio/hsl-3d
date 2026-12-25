@@ -19,7 +19,7 @@ import { markCrossings } from "./crossings.js";
 import { roadClearance } from "./road-clearance.js";
 import { railCurves } from "./rail-curves.js";
 import { span as size } from "./surface.js";
-import { countStreet, joinStreets, nodeKey } from "./street-lines.js";
+import { countStreet, joinStreets, nodeKey, shareNodes } from "./street-lines.js";
 
 // Every road leaves each of its vertices in one or two directions.
 function collectArms(arms, line, half, base) {
@@ -204,7 +204,7 @@ export function roads(layer, lamps, key, platforms, ground) {
   const arms = new Map(), [column, row] = /^\d+-\d+$/.test(key) ? localTile(key) : [];
   const surfaces = Array.from({ length: tracksLayer + 1 }, () => []),
     segments = [],
-    streets = [];
+    mapped = [];
   const carriageways = places(), pavements = places();
   function lay(surfaceLine, { half, code, rail, tram, terminal, paved, level }) {
     const pavement = stripCode(strip.pavement, half);
@@ -318,8 +318,7 @@ export function roads(layer, lamps, key, platforms, ground) {
         length += d;
       }
       if (!rail) {
-        collectArms(arms, line, half, base);
-        streets.push({ line, half });
+        mapped.push({ line, half, base });
         continue;
       }
       const surfaceLine = tram ? railCurves(line) : line;
@@ -332,6 +331,8 @@ export function roads(layer, lamps, key, platforms, ground) {
       lay(surfaceLine, { half, code, rail, tram, terminal, paved, level: base });
     }
   }
+  const streets = shareNodes(mapped);
+  for (const { line, half, base } of streets) collectArms(arms, line, half, base);
   openMouths(arms, surfaces[mouthLayer]);
   const joined = joinStreets(streets, arms).map(({ line, half }) => ({ half, line: countStreet(line, mouthOf(arms, half), column, row) }));
   for (const { line, half } of joined)
