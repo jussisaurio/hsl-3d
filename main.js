@@ -87,7 +87,7 @@ import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { invalidateSun, updateSun } from "./sunlight.js";
+import { missedLight, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -180,7 +180,7 @@ gpu.drawWhatIsThere(renderer, {
   minor: ({ material }) => shaders.holds(material),
   views: [scene, terrainLayer, below.scene],
   missed(root) {
-    root.overrideMaterial ? invalidateSun() : invalidateAerial();
+    root.overrideMaterial ? missedLight(root.overrideMaterial) : invalidateAerial();
     wake();
   },
 });

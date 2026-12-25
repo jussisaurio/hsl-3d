@@ -159,6 +159,8 @@ const center = new T.Vector3();
 // things such as stops and benches do not solve it again, nor does a change
 // whose `area` lies outside the field.
 export function invalidateSun(thin = false, area) {
+// Something was left out of one of the two maps from above. The other is whole.
+export const missedLight = (material) => material === depth ? invalidateSun(true) : invalidateCity();
   if (!thin) invalidateCity(area);
   dirty = true;
 }
