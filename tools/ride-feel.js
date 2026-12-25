@@ -9,6 +9,7 @@ import { Session } from "../application/session.js";
 import { RideLens, WalkLens } from "../application/camera-lens.js";
 import { createRideMotion } from "../application/ride-motion.js";
 import { addDecks } from "../deck-height.js";
+import { pylonNear } from "../domain/pylon.js";
 import { cameraRig } from "../presentation/camera-rig.js";
 import { rideAnchor, rideBearing, rideCut } from "../ride-framing.js";
 import { tilt } from "../presentation/rider-head.js";
@@ -26,7 +27,7 @@ export const seats = { tram: ["passenger", "operator", "chase"], bus: ["passenge
 const rate = 60, dt = 1 / rate, width = 1280, height = 720;
 // Calls watch(time, camera, vehicle) for each picture of a ride.
 export function rideAlong(stream, view, watch, { bare = false, from = stream.points[0].time, to = stream.points.at(-1).time } = {}) {
-  const camera = new PerspectiveCamera(45, width / height), roof = () => 0;
+  const camera = new PerspectiveCamera(45, width / height), roof = () => -Infinity;
   const rig = cameraRig(camera, { terrain: surfaceAt, bare: heightAt, ground: surfaceAt, roof, entrance: () => -Infinity });
   const targets = { ride: new RideLens(), walk: new WalkLens() }, sway = cabinSway(), session = new Session();
   const motion = { ...createRideMotion(roof), trail: () => 0, carry() {} };
@@ -43,7 +44,7 @@ export function rideAlong(stream, view, watch, { bare = false, from = stream.poi
       yaw = cut.yaw;
     }
     const { request } = session;
-    yaw = rideBearing(request.bearing, v, yaw, cut.targetDist, width, dt, () => [], roof, motion);
+    yaw = rideBearing(request.bearing, v, yaw, cut.targetDist, width, dt, (x, z, range) => pylonNear(x, z, range + 9, []), roof, motion);
     const { x, z } = rideAnchor(request, v);
     rig.place({ session, targets, mount: request.mount, vehicle: v, x, z, yaw, distance: cut.targetDist, targetDistance: cut.targetDist,
       elevation: cut.el, pitch: cut.el, width, height, time: time % 1e4, elapsed: dt, motion });
