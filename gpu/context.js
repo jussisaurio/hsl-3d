@@ -508,7 +508,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     let made = kit.made.get(name);
     if (made) return made;
     counts.pipelines++;
-    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
+    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, skips: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
     made.done = new Promise((done) => { made.finish = done; });
     queue.push(made);
     queueMicrotask(buildNext); // the draw says first that it waits
@@ -540,6 +540,8 @@ function build(gl, surface, { adapter, device }, alpha) {
         });
     }
   }
+  // What was left out, for the tools: how many draws each pipeline missed.
+  gl.gaps = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.skips).map(({ key, skips, program, recipe }) => ({ key, skips, name: nameOf(program), body: program.fragment.slice(program.fragment.lastIndexOf("void main")).replace(/\s+/g, " ").slice(0, 160), blend: !!recipe.fragment.targets[0]?.blend, targets: recipe.fragment.targets.map((t) => t?.format).join(), depth: recipe.depthStencil?.format, samples: recipe.multisample.count })));
   gl.recipes = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.wanted && m.gpu).map(({ key, ints, kinds, recipe }) => ({ key, ints, kinds, recipe })));
   // In the order of the list. Resolves when all are there; `waiting` does not count them until a draw needs one.
   gl.prepare = async (recipes) => {
@@ -639,7 +641,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (!pipeline.gpu && !pipeline.failed) { waiting++; pipeline.done.finally(settle); }
     }
     if (nothing) return;
-    if (!pipeline.gpu) { if (!pipeline.failed) { pipeline.seen = gl.epoch + 1; gl.missing++; gl.skipped++; } return; }
+    if (!pipeline.gpu) { if (!pipeline.failed) { pipeline.seen = gl.epoch + 1; pipeline.skips++; pipeline.program ??= p; gl.missing++; gl.skipped++; } return; }
     const buffers = [];
     let copies = instances, corners = Infinity;
     for (let i = 0; i < bind.length; i++) {
