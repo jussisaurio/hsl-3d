@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { alone, buildVersion, nameOf, openPage, serve, settle, skies, versionOf } from "./stage.js";
 
 const { values: say, positionals } = parseArgs({ allowPositionals: true, options: { keep: { type: "string" } } });
@@ -17,7 +17,7 @@ process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 const start = Date.now(), seconds = () => ((Date.now() - start) / 1000).toFixed(0) + " s";
 const version = versionOf(positionals[0] ?? "."), server = await serve(version, await buildVersion(version, resolve(say.keep ?? temporary)));
-const browser = await chromium.launch({ channel: "chrome", args: [alone, "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] });
 const faults = new Set(), broken = new Map(), counts = [];
 // What every card grants one stage. Both together have 32 places.
 const places = 16, crowded = new Map();

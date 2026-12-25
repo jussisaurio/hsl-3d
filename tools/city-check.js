@@ -1,9 +1,9 @@
 import { stationTile } from "../domain/grid.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 const server = await preview({ preview: { port: 4179 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 940 },

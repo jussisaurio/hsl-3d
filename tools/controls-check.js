@@ -1,10 +1,10 @@
 import { readFrames } from "./frame-csv.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { port: 4189 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });

@@ -1,8 +1,8 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { host: "127.0.0.1", port: 4195 } });
-const browser = await chromium.launch({ channel: "chrome", args:["--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ args:["--ignore-gpu-blocklist"] });
 try {
   for (const [width, height] of [[1440,900],[390,844],[844,390]]) {
     const page = await browser.newPage({viewport:{width,height}, hasTouch:width<900});

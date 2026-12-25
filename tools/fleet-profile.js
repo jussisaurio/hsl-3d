@@ -35,7 +35,7 @@ function profileBuilders() {
 // Include module loading, atlas layout, indexing and message transfer.
 async function profileWorkers() {
   const { preview } = await import("vite");
-  const { chromium } = await import("playwright");
+  const { chromium } = await import("./browser.js");
   const { readdir } = await import("node:fs/promises");
   const files = await readdir("dist-pages/assets");
   const cabin = files.find(f => f.startsWith("cabin.worker-"));
@@ -48,7 +48,7 @@ async function profileWorkers() {
   });
   let browser;
   try {
-    browser = await chromium.launch({ channel: "chrome" });
+    browser = await chromium.launch();
     const page = await browser.newPage({ serviceWorkers: "block" });
     await page.goto(server.resolvedUrls.local[0] + "credits.html");
     const runs = await page.evaluate(async ({cabin,exterior,late,openingRequest,shellRequest,lateRequest,cabinGroups}) => {

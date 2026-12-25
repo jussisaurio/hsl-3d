@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { alone, buildVersion, median, openPage, serve, settle, skies, versionOf } from "./stage.js";
 
 const text = { type: "string" }, flag = { type: "boolean" };
@@ -29,7 +29,7 @@ process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force
 const version = versionOf(resolve(import.meta.dirname, ".."));
 version.built = await buildVersion(version, resolve(say.keep ?? temporary));
 const server = await serve(version, version.built);
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
 const size = say.phone ? [390, 844] : say.size.split("x").map(Number), faults = [];
 mkdirSync(say.out, { recursive: true });
 

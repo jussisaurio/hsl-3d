@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 
 // Hold the actual module evaluation until the user has changed their mind.
@@ -53,7 +53,7 @@ const server = await createServer({
 await server.listen();
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch();
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));

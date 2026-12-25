@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { rideFor } from "../domain/replay.js";
@@ -20,7 +20,7 @@ const shot =
         ? "/tmp/front-"
         : "/tmp/ride-") + (compact ? "mobile-" : "");
 const server = await preview({ preview: { port: 4192 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const [mode, light, line] of [
     ["tram", "night", "12"],

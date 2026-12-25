@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { build } from "vite";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -509,7 +509,7 @@ try {
   const report = [], faults = new Set();
   for (let k = 0; k < runs; k++) {
     // A new process per run also empties Chrome's own store of programs.
-    const start = { channel: "chrome", args: ["--ignore-gpu-blocklist",
+    const start = { args: ["--ignore-gpu-blocklist",
       // The opening shot stays away from automated browsers.
       "--disable-blink-features=AutomationControlled"] };
     // Only a touch screen gets what phones get.

@@ -6,7 +6,7 @@ import { previewDir, timing } from "../release-timing.js";
 import { rideRenderLab, reportRideRender } from "../ride-render-lab.js";
 import { opticsLab, reportOptics } from "../optics-lab.js";
 import { gpuStages, stageNames } from "../gpu-stages.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { build, preview } from "vite";
 import assert from "node:assert/strict";
 import { appendFile, readFile, mkdtemp, rm } from "node:fs/promises";
@@ -96,7 +96,6 @@ const site = await preview({
   preview: { host: "127.0.0.1", port: 4198 },
 });
 const browser = await chromium.launch({
-  channel: "chrome",
   args: ["--ignore-gpu-blocklist"],
 });
 const gate = process.argv.includes("--gate");

@@ -1,5 +1,5 @@
 import { build, preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ let browser, site;
 try {
   await build({ plugins: [plugin], logLevel: "error", build: { outDir } });
   site = await preview({ build: { outDir }, preview: { host: "127.0.0.1", port: 4199 } });
-  browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
+  browser = await chromium.launch({ args: ["--ignore-gpu-blocklist"] });
   for (const [name, path] of Object.entries({
     station: "station=day&view=forecourt",
     night: "station=night&view=forecourt",

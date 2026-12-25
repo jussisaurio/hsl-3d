@@ -4,7 +4,7 @@ import { previewDir, timing } from "../release-timing.js";
 import assert from "node:assert/strict";
 import { countDraws, sampleDevice, joinLoad } from "../gesture-load.js";
 import { readFile, writeFile } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer, preview } from "vite";
 
 const profile = process.argv.includes("--profile");
@@ -26,7 +26,6 @@ const site = profile
     });
 if (profile) await site.listen();
 const browser = await chromium.launch({
-  channel: "chrome",
   args: ["--ignore-gpu-blocklist"],
 });
 try {

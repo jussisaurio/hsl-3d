@@ -1,5 +1,5 @@
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "../tools/browser.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { decode, serviceStart } from "./reach-engine.mjs";
@@ -27,7 +27,7 @@ const url =
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       const p = await browser.newPage({
         viewport: phone

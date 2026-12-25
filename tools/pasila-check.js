@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer, preview } from "vite";
 import assert from "node:assert/strict";
 const remote = process.argv.includes("--live");
@@ -16,7 +16,7 @@ const server = remote
         server: { host: "127.0.0.1", port: 4199, hmr: false },
       });
 if (!packed) await server?.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
