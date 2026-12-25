@@ -1,27 +1,50 @@
 import { latitude, longitude } from "./domain/grid.js";
 import { destination } from "./radar-cell.mjs";
 import { intensity } from "./fmi-weather.mjs";
+import { findShowers, previewShower, rateIn } from "./showers.mjs";
 const minute = 60000,
   cap = (x) => Math.max(0, Math.min(1, x));
 const demos = {
   rain: { t2m: 8, ws_10min: 5, wd_10min: 242, rate: 6, vis: 3000, n_man: 8 },
   snow: { t2m: -5, ws_10min: 2, wd_10min: 55, rate: 2, vis: 3400, n_man: 6, cover: 0.64 },
+  // Sea fog, with a clear sky above it.
+  fog: { t2m: 4, ws_10min: 2, wd_10min: 190, rate: 0, vis: 170, n_man: 1 },
+  // One snow shower that crosses the bay, sun beside it.
+  shower: { t2m: -1, ws_10min: 5, wd_10min: 232, vis: 30000, n_man: 3 },
   // Lying snow under a clear sky, for the ?aurora link.
   frost: { t2m: -14, ws_10min: 1, wd_10min: 20, rate: 0, vis: 30000, n_man: 0, cover: 0 },
 };
 const fresh = (item, age, now) =>
   item && item.time <= now && now - item.time <= age * minute ? item : null;
+// The radar brings a new picture every five minutes. Look again only then, or
+// after a longer way.
+let looked = {};
+function near(grid, { x, z }) {
+  if (looked.grid !== grid || Math.hypot(looked.x - x, looked.z - z) > 1500)
+    looked = { grid, x, z, found: findShowers(grid, x, z) };
+  return looked.found;
+}
 export function sample(mode, cache, pos, now, online) {
-  const live = mode === "live" && online,
-    demo = demos[mode];
+  const live = mode === "live" && online;
+  let demo = demos[mode], showers = [];
   const station = live ? fresh(cache.station, 30, now) : null;
   const grid = live ? fresh(cache.grid, 20, now) : null;
   const lat = latitude(pos.z), lon = longitude(pos.x);
+  if (mode === "shower") {
+    const from = (demo.wd_10min * Math.PI) / 180;
+    showers = [previewShower(now, -Math.sin(from) * demo.ws_10min, Math.cos(from) * demo.ws_10min)];
+    demo = { ...demo, rate: rateIn(showers, pos.x, pos.z) };
+  }
   const rate = demo?.rate ?? intensity(grid, lat, lon, now);
+  if (live) showers = near(grid, pos);
   const reading = demo || station;
-  const vis = reading?.vis,
-    cloud = reading?.n_man;
-  const mist = Number.isFinite(vis) ? cap((7500 - vis) / 7000) : 0;
+  const vis = reading?.vis;
+  // Below a kilometre it is fog, unless snow or rain takes the view. Fog lies
+  // on the ground, so it gets a top, and the rest of the air stays clear.
+  const fog = vis < 1000 && !rate && !(reading.ri_10min > 0) ? 3.9 / Math.max(80, vis) : 0;
+  // Who stands in it cannot count the clouds.
+  const cloud = fog && reading.n_man === 9 ? null : reading?.n_man;
+  const haze = Number.isFinite(vis) ? cap((7500 - vis) / 7000) : 0, mist = fog ? 0.12 : haze;
   const overcast = cloud === 9 ? 1 : cap((cloud ?? 0) / 8);
   const cover = demo?.cover ?? Math.max(
     overcast * overcast * 0.87,
@@ -46,6 +69,10 @@ export function sample(mode, cache, pos, now, online) {
     // Share of the sky under cloud as observed, null when nobody has looked.
     cloud: Number.isFinite(cloud) ? overcast : null,
     mist,
+    fog,
+    // The same view as an even haze, for a screen that cannot draw the bank.
+    haze,
+    showers,
     windX: -Math.sin(angle) * wind,
     windZ: Math.cos(angle) * wind,
   };

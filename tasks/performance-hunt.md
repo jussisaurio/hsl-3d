@@ -75,15 +75,32 @@ Corners are what the draws ask for, distinct ones what is left when each is used
 | `Keisarinnankivi position,normal,finish` | 1 | 15,192 | 3,948 | 221 / 0 / 0 | 0.01 | 0.08 |
 | `masts position,normal,tint,role,anchor,turn` | 2 | 15,792 | 3,999 | 388 / 0 / 0 | 0.01 | 0.01 |
 
-- **Walls of the tiles are about half of the pass.** `placeWall` in `facade-engine.js` reads six texels of the wall records for each corner and hands five flat vec4 on to every pixel. That is about 2.3 million reads a picture for walls a few pixels high. Neighbours share few corners: 65 of 100 are distinct. Not tried: a plain wall from above without the records, or reading them in the fragment shader.
+- **Walls of the tiles are about half of the pass.** `placeWall` in `facade-engine.js` read six texels of the wall records for each corner and handed five flat vec4 on to every pixel. (On phones each pixel reads them since ba215a42.) That is about 2.3 million reads a picture for walls a few pixels high. Neighbours share few corners: 65 of 100 are distinct. Not tried: a plain wall from above without the records, or reading them in the fragment shader.
 - **Distant trees** ran the light of the city six times each. With four corners and one look at the sun map: 0.51 to 0.14 ms best, 0.80 to 0.27 best quarter, one run each at the same size. At 29 x 52 pixels they still showed 0.76, so the number is not settled. Not built: working out light and shade once for each tile when the sun moves, and reading one colour.
 - **A kind left out of the running page** was the first way. It is worthless on a busy machine: leaving out nothing gave up to 0.18 ms, and walls came out near zero although they had been left out.
+
+### Walls and Christmas lights, later the same evening
+
+Measured with `tools/replay-picture.js`: it records one picture, stops the page and draws each kind alone, versions in turns. 353 x 628, from 1,800 m, opened as a phone, this Mac under load. Best round and best quarter in ms. Nothing of it is measured on an iPhone.
+
+| What | Before | After | Whole main pass |
+| --- | --- | --- | --- |
+| Christmas lights at night, 37792edc | 1.52 + 1.40 + 0.53 + 0.08 for the four sites | 0.08 + 0.10 + 0.03 + 0.01 | 2.20 to 0.74 (quarter 2.43 to 0.79) |
+| Walls by day, shared corners, d282245b | 0.365 (0.578) | 0.320 (0.527) | no change that stands out of the noise |
+| Walls by day, a far form of their own, c1aff574, not taken | 0.365 (0.578) | 0.160 (0.273) | 0.85 to 0.65 (1.40 to 1.04) |
+
+- **Christmas lights.** 44,336 bulbs were drawn one by one from any height, each an eighth of a pixel wide, blown up to 2.6 pixels and dimmed to a hundredth. Now some stand for all while they are that fine (`presentation/bulb-share.js`).
+- **Two repairs of the same bulbs.** 88252f01 had drawn one for 2, 4 or 8, on phones only. Both rules for every device on the same base, whole main pass at night: from 1,800 m all bulbs 1.77, that one 0.81, this one 0.78 ms. In a view from 500 m every bulb is still drawn, 0.86, 0.89 and 0.83. This one stayed, it also changes bulb by bulb and not by half at once. In heights between, where the other draws fewer bulbs, the time was not measured. Its larger cells of ground light and its hidden garlands stayed too.
+- **Shared corners** (`first-corners.js`). What a face carries is flat, so only its first corner has to know it. All 39 sheets: 981,229 to 367,208 corners, 31.3 to 13.2 MB with their indices, 1 to 2 ms a sheet in Node. Every face is the same, a test compares them.
+- **The far form** lies on the branch `r8/plain-far-form`. It is faster because its pixels do less, not because of its corners. It lit other windows than the full form, so a house would have changed its windows while one zooms in, and it took 8.5 MB more. Not tried: a short program on the shared corners that reads the seed of the wall at night and so lights the same windows.
+- **One look at the sun map** for walls from afar, as the ground does it: nothing (quarter 0.589 and 0.590). Taken back.
+- **Stars and street lamps** at night: 0.01 and at most 0.03 ms.
 
 ## Small ones
 
 | What | Where | Costs | Sure |
 | --- | --- | --- | --- |
-| Clouds and the sky for the sea are drawn on while the flat map covers the city from high up and no picture of the city is drawn | `main.js`, `updateClouds` and `paintSeaSky` in `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s | Counted. Open |
+| Clouds and the sky for the sea are drawn on while the flat map covers the city from high up and no picture of the city is drawn | `main.js`, `updateClouds` and `paintSeaSky` in `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s | Counted. Repaired, 743bee5c, not counted again |
 | Depth with 4 samples is stored and joined by a pass of its own, for one value a pixel | `gpu/context.js`, `small.depth` in `end` | A store and a load of 3.5 MB at 353 x 628, one pass more | Counted, its time on a phone not known. Open |
 | Each cloud tile loads and stores the whole map of 1728 x 384 for a 64th of it | `clouds.js` | Three times the pixels of the main picture, in 4 to 6 of 10 pictures | Counted. Its time on a phone not known. Open |
 | The flat map keeps its canvas of 1338 x 2280 after one is back in the street | `overview.js` | 12 MB for one image, more if the browser holds several | It is still there, its real memory not measured. Open |
@@ -104,6 +121,42 @@ By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest part
 | Two cloud maps | 28 |
 
 The depth buffer of the light field (16.8 MB) is needed only while a plot is drawn. Open.
+
+## Area B: people, vehicles, ferries, their insides, simulation and reach
+
+Read file by file at 76ef507a. **Nothing here explains a slow phone.** From above few of these things are in view and the page spends under a millisecond on them. Counted in Node with the real lanes of three places and the recorded fleet, picture 353 x 628, 45 degrees. No time on a card and nothing on an iPhone was measured.
+
+| What | Where | How often and how much | Repaired or open |
+| --- | --- | --- | --- |
+| People of 2.5 to 3.7 pixels drawn with 536 triangles | `crowd.js`, `writeCrowd` | Each picture. 40 to 195 people at 350 to 530 m: 22,000 to 105,000 triangles | 284580e4 and the commit after it: 214 triangles under 8 pixels, so 9,000 to 42,000. Counted |
+| Seats and cabs of buses and trams built from 500 m on, though drawn within 63 m only | `vehicles.js`, `draw` | Once a visit. About 4 MB, a worker, new shaders | 239a886e: phones wait until 220 m, an eye under 130 m or a ride. The size is counted, the gain is not |
+| Shells of vehicles to 302 m, whatever the pixels | `domain/fleet-detail.js`, `fleetTier` | Each picture. To 121 m on phones would save about 5,600 triangles in the mean at 220 m | Open, belongs with the vehicles from above. Counted |
+| Buffers for street furniture sized for the busiest place | `street-kit.js:35` | Always. 3.2 MB on the card and again in memory, 0.07 to 0.45 MB used on a phone (yards not counted) | Open. Needs a count with yards |
+| Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
+| 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
+| Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture | Open. Only read |
+| From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
+| New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |
+
+Looked at and not guilty:
+
+- **Vehicles from above:** 0 to 10 in view, 7,700 triangles in the mean, 15,216 at most. Shells hold about 3 MB, insides of bus and tram about 4 MB, so they are not the 125 MB of geometry in the phone's report.
+- **Cars:** 161 to 639 solved, 0 to 270 in view, about 1 ms or less for the page. From high up at most 700 boxes with 46 triangles.
+- **Street furniture:** at most 4 fine pieces on a phone, about 700 triangles.
+- **Reach** works in a worker, and only when its panel is open. **The camera crew of the film** holds itself to 1.2 ms a picture. The way of a vehicle is worked out once for each report.
+
+Files read whole:
+
+- People and vehicles at the top level: crowd, crowd-hours, crowd-live, crowd-draw, crowd-paint, street-population, street-crowd, street-company, compile-walker, pedestrian-model, pedestrian-head, wardrobe, passengers, seated-passenger, portrait, vehicles, vehicle-model, vehicle-shell, vehicle-front, vehicle-ends, vehicle-roofs, vehicle-reflections, fleet-buffers, fleet-instances, fleet-packet, fleet-envelope, fleet-radar, idle-fleet, exterior.worker, late.worker, traffic, traffic-ahead with its worker, traffic.worker, car-fleet, car-model, car-paint, parked-cars, road-light, bus-wheel, bus-apertures, suspension, sm5, train-cab, train-cushion, train-door, train-nose, ferry, promenade, deck-light, gulls, cycles, cycle-model, street-cycles.
+- Insides: cabin, cabin-loader, cabin-model, cabin.worker, cabin-clutter, coach-door, coach-seat, coach-shade, carriage, carriage-atlas, carriage-light, carriage-probe, carriage-view, cab-view, cab-light, cab-display, cab-radio, cab-shapes, driver-hands.
+- Metro: metro, metro-ride, metro-hall, metro-hall-meshes, metro-model, metro-cabin, metro-mesh.worker, metro-way, metro-way-shader, metro-tunnel, station-flow.
+- Rides, walks and street: ride-camera, ride-framing, ride-links, ride-exit, ride-reminder, ride-notices, ride-connections, ride-stops, ride-postcard, ride-render-lab, tramspotting, walk-hud, walk-board, walk-departure, walk-doors, walk-guide, walk-height, walk-trail, street-kit with its worker, street-register, island-spans, visibility, uploads.
+- `simulation/`: traffic-motion, traffic-routes, foot-traffic, cyclists, waiting, bus-transfer, ferry-motion, ferry-link, shelter-life, footpath, metro-folk, metro-drive, platform-folk, hall-folk, christmas-folk, wheel-motion, walk-cycle, pavement, bench, bus-door-motion, body-lean, cabin-sway, pedestrian-state, stroll, rejoin, route-progress, trail-progress, pass-by, rail-ride, rail-tremor, ride-pose, gentle-stop, flyover, street-random, sound-field, film-path, film-route, film-clearance, film-sets.
+- `domain/`: fleet, fleet-detail, fleet-assets, footprints, vehicle-instruments, motion-plan, lane-graph, lane-path, lane-crossings, junction-lights, behind-houses, camera, coach-grade, ferry, rail-profile, boarding. `reach/`: reach-engine, reach.worker, meeting, destination, deadline, shore.
+
+Read in part: tram, metro-way-meshes, streets, street-sound, metro-synth, interior-finish, rider-finish, pedestrian-shader, driver-cab, walk-corridor, walk-clearance, subway-entry, surface-platforms; `simulation/` deck-company, signal-cycle, street-audio, film-director; `domain/` service, metro-way, prediction, surface-stations, parking, street-kit; reach.mjs.
+
+In the files read last, lines were cut off after 170 to 200 characters. **Not read:** `simulation/` film-shots; most other tables in `domain/`; the bakes and checks in `reach/`.
 
 ## What failed
 

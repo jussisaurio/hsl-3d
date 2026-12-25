@@ -225,6 +225,11 @@ export function setLamps(key, a, b, pts, yard, masts) {
   }
   props.set(key, { batch, masts: mastPlaces(a, b, masts), x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
+// Every street lamp of the tiles that are here, and a number that changes with them.
+export function visitLamps(visit) {
+  for (const { batch } of props.values()) for (let i = 0; i < batch.length; i += lanes) visit(batch[i], batch[i + 2]);
+}
+export const lampsNow = () => revision;
 // Decorations light the ground like lamps but bring their own bulbs. Their
 // positions wait behind the lamps that are drawn.
 let festoon = [], extra = 0, lone = 0;

@@ -57,6 +57,27 @@ else
     bytes,
     "Regenerate with node compile-walker.js --write",
   );
+// People further off are a few pixels tall. They get the far figure with its
+// parts cut down to three centimetres: a second list of corners into the same mesh.
+const far = person(), farJoint = far.attributes.joint, farSource = far.index.array, coarse = [];
+// Arms and hands are thinner. Backpack, hood and drums stay whole: the shader makes
+// dogs, prams and cases of them, where each ring stands for something else.
+const coarseError = { 7: 0.023, 9: 0.024, 3: 0, 26: 0, 35: 0 };
+const farPart = (i) => farJoint.getX(i) * 9 + (farJoint.getX(i) === 10 ? 0 : farJoint.getY(i));
+for (let start = 0, end; start < farSource.length; start = end) {
+  const id = farPart(farSource[start]), allowed = coarseError[farJoint.getX(farSource[start])] ?? 0.032;
+  end = start + 3;
+  while (end < farSource.length && farPart(farSource[end]) === id) end += 3;
+  const [indices] = MeshoptSimplifier.simplifyWithAttributes(farSource.slice(start, end), far.attributes.position.array, 3,
+    far.attributes.normal.array, 3, [0.004, 0.004, 0.004], null, 0, allowed, ["ErrorAbsolute"]);
+  assert(indices.length > 0 && indices.every((i) => farPart(i) === id));
+  coarse.push(...indices);
+}
+const table = new URL("./walker-coarse.js", import.meta.url);
+const text = `// Written by compile-walker.js: the far figure for people of a few pixels.\nexport const coarseWalker = [${coarse}];\n`;
+if (process.argv.includes("--write")) writeFileSync(table, text);
+else assert.equal(readFileSync(table, "utf8"), text, "Regenerate with node compile-walker.js --write");
+console.log("Far figure", farSource.length / 3, "→", coarse.length / 3, "vertices", far.attributes.position.count, "→", new Set(coarse).size);
 console.log(
   "Walker triangles",
   source.length / 3,

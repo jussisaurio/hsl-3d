@@ -1,6 +1,6 @@
 import { aerialRange, cachedRange, cityCache, createStreetSchedule, overviewRange, streetSampling } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
-import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
+import { regionalStart, mapLens, mapPitch, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, hasBody, isCoach, interiorReady } from "./domain/fleet-assets.js";
@@ -87,7 +87,7 @@ import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { invalidateSun, updateSun } from "./sunlight.js";
+import { missedLight, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -130,6 +130,7 @@ import {
   atCentralStation,
   blocksInView,
   streetPending,
+  housesComing,
   trafficSignals,
   detail,
   suspendStreet,
@@ -180,7 +181,7 @@ gpu.drawWhatIsThere(renderer, {
   minor: ({ material }) => shaders.holds(material),
   views: [scene, terrainLayer, below.scene],
   missed(root) {
-    root.overrideMaterial ? invalidateSun() : invalidateAerial();
+    root.overrideMaterial ? missedLight(root.overrideMaterial) : invalidateAerial();
     wake();
   },
 });
@@ -291,8 +292,8 @@ let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 // A film draws what it needs beforehand, when it does not show.
-const mapQuiet = () => twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
-  dist >= overviewRange && clockRate.rests(performance.now()));
+const mapQuiet = () => !gpu.held && (twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
+  dist >= overviewRange && clockRate.rests(performance.now())));
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
   .catch(error => console.warn("Shader warmup failed", error));
@@ -312,8 +313,10 @@ function snowfall(cover) {
 // inside, rain, the city from high above, the other light, and where snow is near
 // both lights with it. Whatever else has to do with snow is built at rest.
 function workAhead() {
-  // A phone that has lost its card builds only what it shows.
-  if (gpu.less) return [];
+  // A phone builds only what it shows. On the owner's iPhone these steps stopped the
+  // picture for up to 1.5 s each, on a night without rain. Rain, the other light and
+  // snow are built when they come.
+  if (compact) return [];
   const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
   const light = (dusk, snow, more) => ({ variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
@@ -329,7 +332,7 @@ function workAhead() {
 }
 let snowLeft = !navigator.webdriver;
 async function otherSnow() {
-  if (!snowLeft) return;
+  if (!snowLeft || compact) return;
   snowLeft = false;
   await loadSnow();
   const { dusk, snow } = variantNow();
@@ -547,7 +550,7 @@ function home() {
 }
 home();
 // The graphics card was lost and the page had to start over: back to the same place.
-gpu.pose = () => ({ x, z, elevation: el, yaw, distance: dist });
+Object.assign(gpu, { stand, pose: () => ({ x, z, elevation: el, yaw, distance: dist }) });
 if (gpu.view) {
   stand(gpu.view);
   document.body.classList.add("linked");
@@ -1251,8 +1254,9 @@ const platform = createStreetPlatform({
   history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
-if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
+const linkedWeather = linkedAurora ? "frost" : linkedSnow ? "snow" : ["rain", "fog", "shower"].find((key) => query.has(key));
+if (linkedWeather)
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedWeather));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1286,7 +1290,7 @@ function frame(now, elapsed, targetRate, rate) {
   dial?.render();
   const chip = skyNote(skyClock, transit.current.time * 1000, daylight.value, linkedSnow && winter === 1);
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
-  updateStars(regional ? 0 : sky.skyParams.value[3], sceneSize(renderer).height);
+  updateStars(regional ? 0 : sky.skyParams.value[3], sceneSize(renderer).height, camera);
   gestures.step(elapsed);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, motion?.push ?? moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);
@@ -1304,7 +1308,8 @@ function frame(now, elapsed, targetRate, rate) {
   }
 
   const shot = opening.sample(now, regional || blocksHere.stands());
-  if (selfStart(now)) openFilm(true);
+  // The test of ?report=parts holds the camera and the quality.
+  if (!gpu.held && selfStart(now)) openFilm(true);
   if (shot) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
@@ -1495,10 +1500,14 @@ function frame(now, elapsed, targetRate, rate) {
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
   if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
-  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
-  updateClouds(now, camera.position, !below.deep);
-  paintSeaSky(now);
+  // Houses that arrive together bring their light together, under the title at its end.
+  const coming = city && housesComing();
+  // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
+  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : 0);
+  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming ? 6000 : 0);
+  // The flat map covers the sky and the sea. Under it the wind goes on.
+  updateClouds(now, camera.position, !regional && !below.deep);
+  if (!regional) paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
@@ -1519,6 +1528,12 @@ function frame(now, elapsed, targetRate, rate) {
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
   });
+  // The people of a platform, seen from the train. It has its place by now.
+  if (!city && below.company) {
+    const eye = camera.position;
+    roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    drawCrowd(sampleCrowd({ x: eye.x, z: eye.z, range: 20 }, now * 0.001), { eye, frustum: roadView, filter, date: skyClock.time, fineRange: walkerDetailRange(sceneSize(renderer).height, camera.projectionMatrix.elements[5]) });
+  }
   const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
     ribbon ? activePath : null,
@@ -1563,6 +1578,7 @@ function frame(now, elapsed, targetRate, rate) {
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
       collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
+      pixel: metresPerPixel(dist, sceneSize(renderer).height),
     });
     if (!below.sheltered) activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
@@ -1600,7 +1616,8 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
   const cached = resting && dist >= cachedRange;
-  if (now > 2700 && !regional) {
+  if (gpu.held) nextQuality = gpu.held(nextQuality);
+  else if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
     nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.spacing(targetRate), () => clockRate.ease(now));

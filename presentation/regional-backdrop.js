@@ -5,7 +5,7 @@ import { terrainMesh } from "../terrain-mesh.js";
 import { clipRelief } from "../relief-view.js";
 import { surveyBounds } from "../survey-bounds.js";
 import { clipSurvey, veil } from "../survey-view.js";
-import { flatRegion, flatSteps, mapRegion } from "../opening-region.js";
+import { flatRegion, flatSteps, mapRegion, previewLines } from "../opening-region.js";
 import { regionSteps, regionGrid, terrainPending } from "../terrain.js";
 import { takeBoot } from "../boot-assets.js";
 import { decodeTexture } from "../decode-map.js";
@@ -68,7 +68,7 @@ function relief(sheet, preview) {
       Math.hypot(regionSpan, regionSpan, max - min) / 2 + 0.001,
     );
     if (preview) mapRegion(geo, regionSteps, preview);
-    const trim = clipRelief(geo, values, regionSteps, regionSpan);
+    const trim = clipRelief(geo, values, regionSteps, regionSpan, previewLines(sheet.key, regionSteps));
     return { geo: reachOut(geo, sheet), trim };
   } catch (error) {
     geo.dispose();

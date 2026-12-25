@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { arms, axis, concourse, crown, floorAt, inside as hall, nave, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
 import { indoorCeiling as hallCeiling, indoorFloor as hallFloor, peopleIndoors as hallPeople } from "../domain/indoors.js";
-import { doorstep, hallPlace, onceOpen, openHall, towardsHall } from "../domain/hall-door.js";
+import { doorstep, farLight, hallPlace, onceOpen, openHall, towardsHall } from "../domain/hall-door.js";
 import { hallMeshes } from "../great-hall-meshes.js";
 import { boardRows } from "../great-hall-board.js";
 import { createHallFolk, ways } from "../simulation/hall-folk.js";
@@ -158,4 +158,27 @@ test("a phone brings the hall for whoever goes there, not for a look from above"
   }
   assert.ok(towardsHall(at(0, 200, 150), 320, false));
   assert.ok(!towardsHall(at(0, 200, 150), 320, true));
+});
+
+test("a phone lets go of the light of the hall far away, and has it back on the way", async () => {
+  const done = [];
+  let arrive;
+  const light = farLight({ bring: () => { done.push("bring"); return new Promise((next) => { arrive = next; }); }, drop: () => done.push("drop") });
+  assert(light.there(200, 1000));
+  assert(light.there(3000, 60000), "not at once");
+  assert(!light.there(3000, 62000));
+  assert(!light.there(800, 63000));
+  assert(!light.there(650, 64000));
+  assert(!light.there(400, 65000));
+  assert.deepEqual(done, ["drop", "bring"]);
+  arrive();
+  await new Promise(setImmediate);
+  assert(light.there(400, 66000));
+  light.there(3000, 67000);
+  light.there(3000, 140000);
+  light.there(500, 141000);
+  light.end();
+  arrive();
+  await new Promise(setImmediate);
+  assert.deepEqual(done, ["drop", "bring", "drop", "bring", "drop"], "what arrives after the end goes as well");
 });

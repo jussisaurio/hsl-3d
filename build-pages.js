@@ -186,7 +186,8 @@ const { output: bundle } = await build({
   plugins:[lookup(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
-    if (id.endsWith("/three.core.js")) return "core";
+    // With Vite's few lines for import(): the report needs them before the renderer may load.
+    if (id.endsWith("/three.core.js") || id.includes("vite/preload-helper")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
   }}}},
 });
@@ -253,10 +254,10 @@ for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + p
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
 // The WGSL and the pipelines of the whole city, see tools/program-tour.js.
 const mark = markOf(await readFile(out + "/index.html", "utf8")), { bytes: words, current, usable } = shippedWords(".", mark);
-if (!usable) throw Error("gpu/wgsl.js has changed since the table was made: node tools/program-tour.js --out <folder> --ship");
+if (!usable) throw Error("gpu/wgsl.js has changed since the table was made: node tools/make-words.js");
 const wordsFile = `assets/words-${hash(words)}.json`;
 await writeFile(out + "/" + wordsFile, words);
-if (!current) console.log("Some shaders have changed since the table of WGSL was made. Visitors translate those themselves, until somebody runs: node tools/program-tour.js --out <folder> --ship");
+if (!current) console.log("Some shaders have changed since the table of WGSL was made. Visitors translate those themselves. node tools/make-words.js builds with a new table");
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack",...openingPhotos()];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");

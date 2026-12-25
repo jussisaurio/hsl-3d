@@ -9,7 +9,7 @@ const table = JSON.parse(bytes), words = readWords(table), recipes = readRecipes
 // Programs whose GLSL has changed since are only missing. Another translator is a fault:
 // its repairs would not reach anybody.
 test("the table was made with the translator of today", () => {
-  assert.ok(usable, "gpu/wgsl.js has changed: node tools/program-tour.js --out <folder> --ship");
+  assert.ok(usable, "gpu/wgsl.js has changed: node tools/make-words.js");
 });
 
 test("every program of the table keeps to what phones allow", () => {

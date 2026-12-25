@@ -77,6 +77,18 @@ test("A gap says what filled it, and what is left over was busy or free", () => 
   assert.deepEqual(book.lines(), ["0 s, 5184 ms: drawing 1400, word from tile 500, the loop 100, busy, unnamed 2034, nothing of ours 1150. In it uploads 300 ms, 12.0 MB, 1 tiles"]);
 });
 
+test("What stands still after the last of our calls has a name of its own", () => {
+  const book = gapBook();
+  book.picture(0, { lifted: true });
+  book.during("rain");
+  book.begin("a step", 1);
+  book.drew(5);
+  book.begin("handing over", 6);
+  book.end(1490);
+  book.picture(1500, { lifted: true });
+  assert.deepEqual(book.lines(), ["0 s, 1500 ms: handing over 1484, nothing of ours 11, while rain is prepared"]);
+});
+
 test("Only the longest gaps stay, without those of a page out of sight or after the end", () => {
   const book = gapBook({ most: 2 });
   let now = 0;

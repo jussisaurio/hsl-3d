@@ -55,15 +55,16 @@ function strips() {
   }
   return list;
 }
-function tube(rings) {
-  const list = strips(), at = [], shape = [], index = [];
+// `every` how many rings of 1.5 m, and `plain` without what one only sees close by.
+export function tube(rings, every = 1, plain = false) {
+  const list = strips().filter(({ kind }) => !plain || kind !== part.cable && kind !== part.guard), at = [], shape = [], index = [], count = Math.ceil((rings - 1) / every) + 1;
   for (const { a, b, kind, u0, u1, normals } of list) {
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]), first = at.length / 3, flat = [(a[1] - b[1]) / d, (b[0] - a[0]) / d], [na, nb] = normals ?? [flat, flat];
-    for (let i = 0; i < rings; i++) for (const [p, u, n] of [[a, u0, na], [b, u1, nb]]) {
-      at.push(p[0], p[1], i);
+    for (let i = 0; i < count; i++) for (const [p, u, n] of [[a, u0, na], [b, u1, nb]]) {
+      at.push(p[0], p[1], Math.min(rings - 1, i * every));
       shape.push(n[0], n[1], kind, u);
     }
-    for (let i = 0; i < rings - 1; i++) {
+    for (let i = 0; i < count - 1; i++) {
       const k = first + 2 * i;
       index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
     }
@@ -231,7 +232,12 @@ void main(){
 const size = 8, dots = 256;
 let rock;
 function grain() {
-  if (rock) return rock;
+  for (const step of blastRock()) void step;
+  return rock;
+}
+// In a few steps, for whoever has time before the first tunnel.
+export function* blastRock() {
+  if (rock) return;
   const height = new Float32Array(dots * dots), data = new Uint8Array(dots * dots * 4);
   function add(out, across, down, share, salt) {
     const grid = Float32Array.from({ length: across * down }, (_, i) => { const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; });
@@ -241,16 +247,18 @@ function grain() {
       out[y * dots + x] += share * ((grid[row + i] * (1 - a) + grid[row + right] * a) * (1 - b) + (grid[below + i] * (1 - a) + grid[below + right] * a) * b);
     }
   }
-  for (let k = 0, across = 6, down = 7, share = 0.5; k < 5; k++, across *= 2, down *= 2, share *= 0.62) add(height, across, down, share, k + 1);
+  for (let k = 0, across = 6, down = 7, share = 0.5; k < 5; k++, across *= 2, down *= 2, share *= 0.62) { add(height, across, down, share, k + 1); yield; }
   const water = new Float32Array(dots * dots);
   add(water, 5, 4, 0.7, 11);
   add(water, 13, 11, 0.3, 12);
+  yield;
   const at = (x, y) => height[(y & dots - 1) * dots + (x & dots - 1)], byte = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v))));
-  for (let y = 0; y < dots; y++) for (let x = 0; x < dots; x++) {
+  for (let y = 0; y < dots; y++, y % 64 || (yield)) for (let x = 0; x < dots; x++) {
     const k = (y * dots + x) * 4;
     // Slopes in height per tenth of a metre, that fits a byte.
     data.set([byte(at(x, y) * 0.8), byte((at(x + 1, y) - at(x - 1, y)) * 1.2), byte((at(x, y + 1) - at(x, y - 1)) * 1.2), byte(water[y * dots + x])], k);
   }
+  if (rock) return;
   rock = new T.DataTexture(data, dots, dots, T.RGBAFormat, T.UnsignedByteType);
   rock.wrapS = rock.wrapT = T.RepeatWrapping;
   rock.magFilter = T.LinearFilter;
@@ -258,13 +266,12 @@ function grain() {
   rock.generateMipmaps = true;
   rock.anisotropy = 8;
   rock.needsUpdate = true;
-  return rock;
 }
 
 const spot = [0, 0], next = [0, 0];
 // One tunnel, bent along the rails in the vertex shader. Only the few points
 // that come into reach are read and sent.
-export function tunnel(rings) {
+export function tunnel(rings, geometry = tube(rings)) {
   const data = new Float32Array(slots * 2 * 4);
   const way = new T.DataTexture(data, slots, 2, T.RGBAFormat, T.FloatType);
   const uniforms = {
@@ -273,7 +280,7 @@ export function tunnel(rings) {
     smear: { value: 0 }, gain: { value: 1 }, grain: { value: grain() },
   };
   const material = new T.ShaderMaterial({ defines: { MOVES: 1, TILE: size.toFixed(1) }, side: T.DoubleSide, uniforms, vertexShader, fragmentShader });
-  const mesh = new T.Mesh(tube(rings), material), corner = mesh.position;
+  const mesh = new T.Mesh(geometry, material), corner = mesh.position;
   mesh.frustumCulled = false;
   mesh.name = "Metro tunnel";
   let held, from = 0, until = -1;

@@ -1,11 +1,16 @@
+import { execFileSync } from "node:child_process";
 // What a release must prove. Steps in one lane share a port or depend on the
 // step before. Each Node test runs once, in the offline suite. Timing lives
 // in `performance`, which needs a quiet machine and does not block a release.
 export const prepare = [
   ["node compile-entrances.js", "node compile-walker.js"],
 ];
+// HSL_TESTED names the commit on which the offline suite has just passed. The same
+// commit without changes is not tested a second time.
+const git = (...words) => execFileSync("git", words, { encoding: "utf8" }).trim();
+export const tested = (hash = process.env.HSL_TESTED, ask = git) => !!hash && ask("rev-parse", "HEAD") === hash && !ask("status", "--porcelain");
 export const build = [
-  ["npm run test:offline"],
+  ...tested() ? [] : [["npm run test:offline"]],
   ["npm run build:pages", "npm run build"],
 ];
 const browser = (name) => "node tools/" + name;

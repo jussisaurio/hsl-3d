@@ -290,9 +290,41 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 
 **Open**
 
-- The look. Against the photographs of July 2025 the tiles of the house have too much contrast, the vault is too even, and the band with the name should run round the corner of the house. In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
-- The people wait and walk, but nobody gets on or off a train.
+- In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
 - The sound was not listened to. Its facts were read: the train that comes is named from 72 m before the stop, with its speed.
 - The hall was not timed on a quiet machine or on a phone.
 - The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
 - The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.
+
+## Stage 3, second step: the look, the travellers, phones
+
+- **Look**, compared with the photograph of July 2025: tiles of 9 x 13 cm in calm shades with a few darker columns, a plinth of stone, crumbs and holes in the sprayed vault, and the red and white band over the whole front and 4.9 m round both corners. The text is only the name that was there before. How long the band is on the sides is our estimate.
+- **Travellers**: a test runs 25 minutes with trains on both tracks: 70 got off and 84 on, nobody appeared, vanished, leapt or went through a shut door. In the app I saw them get on, with doors that only my test build called open: the trains do not tell about their doors yet (`metro-ride.md`), and until then people wait and nobody gets on or off. Nobody was seen getting off in the app.
+- **Triangles below ground at phone size** (402x714, all passes, 11 places, 12 directions each, one train in the hall): 94,404 at most, before the doors, and 32,000 to 65,000 in the mean. The first count of this day at the same doors was 127,000. The compass level has 53,500 at most.
+- The hall itself is only 14,500 of them, and its tiles are paint, not geometry. So a coarser vault would have saved about 2,000 and needed a light map of its own. The savings are elsewhere, see `ARCHITECTURE.md`.
+- **The sun map of the city was drawn for somebody under the ground**, 288,000 to 333,000 triangles in single pictures, whenever one had walked some metres or a tile had come. Neither it nor the light field is made there now. On the way up it is drawn once.
+- **Kalasatama** in the app: up the four flights, 50-306 comes in and stands for 20 s, "Board", the seat, "Get off", and one stands on the platform again. **Kulosaari**: walked up to the platform in the app, but no train of the recording stands there long enough to board, so that is only tested with a made-up train.
+- Found there: a train was offered from the opposite platform too, across the other track. `domain/boarding.js` asks now whether the platform lies beside the train.
+
+**Open**: no milliseconds, neither on a quiet machine nor on a phone. With a second train in the hall the count was not taken. Computers still draw up to about 180,000 triangles there.
+
+## Stage 3, third step: people seen from the train
+
+- From a seat one sees who waits, gets on and gets off, and whoever got on stands by the doors and rides along. Seen in the app from both seats of 50-123, standing and up to 59 km/h in the tunnel, with doors that only my test build called open.
+- **Triangles from the seat at phone size**: 77,144 at most in 11 directions, standing at the platform. The cabin is about 47,700 of the mesh, so the people are the smaller part. On a computer 131,000 at most.
+- **What failed**: whoever stood in the train was placed by the edge of the platform, slid out of the train in the first bend and was gone 150 m on. They follow the rails now, and a test holds them within the sides of the train.
+- If the way up is not loaded, which is so for somebody who comes by train from far, its foot is shut. Those who get off then stay on the platform. Only a test has seen that, not the app.
+- **Open**: 480 m from the hall whoever still stands in the visitor's train is gone, also if one looks at him. They go before that when nobody looks. The panel of the ride says 44 km/h while the train stands, since that is its last report.
+
+## To check by ear
+
+Nobody has listened yet. With headphones, sound on, at Rautatientori, in this order:
+
+1. **Down from the square**: the street gets quiet behind the first corner and is gone at the compass level. The escalators hum louder as one comes near them, from their own direction. No click or gap where one floor passes into the next.
+2. **On the platform with no train**: a hall with a long echo, low voices, no traffic, no gulls, no rain.
+3. **A train comes in**: first from the side of its tunnel, then past the ear and along the platform. It gets louder without a jump, the pitch falls as it brakes, and it is quiet when it stands.
+4. **Doors** (only when the trains open them): the opening, the signal before they close, the closing, each at the moment one sees it, and from the train and not from everywhere.
+5. **It leaves**: the pitch climbs with the speed, the sound goes away into the other tunnel and does not stop at once.
+6. **From the seat**: the hall is muffled. On the way out it changes to the closer, louder tunnel when the wall comes up to the window. Wheels and motor rise with the speed, and nothing repeats that one can count.
+7. **Get off and go up**: the sound of the cabin ends as one steps out, and the street comes back only near the top.
+8. **Loudness**: nothing in the hall is louder than a tram that passes close in the street, and one can leave the sound on for five minutes.
