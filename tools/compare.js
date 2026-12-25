@@ -113,6 +113,10 @@ async function visit(shot, load, taken) {
       for (const { page } of pages) await page.evaluate((view) => { LAB.aim = () => view; }, free);
       await Promise.all(pages.map((p) => settle(p)));
     }
+    if (shot.walk) {
+      await Promise.all(pages.map(({ page }) => page.evaluate(([way, yaw]) => LAB.walk(way, yaw), [shot.walk, shot.yaw])));
+      await Promise.all(pages.map((p) => settle(p)));
+    }
     for (const p of pages) await pin(p, Number(shot.second ?? say.second));
     if (!load && say.pictures) await sheet(shot, await Promise.all(pages.map(({ page }) => page.screenshot())));
     if (say.time) await time(shot, pages, load, taken);
