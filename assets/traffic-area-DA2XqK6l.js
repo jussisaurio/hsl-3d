@@ -1,0 +1,1 @@
+function e([n,o,...r]){const a=o.slice();for(let t=2;t<a.length;t++)a[t]+=a[t-2];return[n,a,...r]}function h([n,o,r,a],t,c){return Math.hypot(Math.max(n-t,0,t-o),Math.max(r-c,0,c-a))}const u=n=>"/traffic/"+n+".json";export{u as areaPath,h as awayFrom,e as unpackTour};
