@@ -51,6 +51,7 @@ import {
   pavingGLSL,
   forecourtGLSL,
   layerGLSL,
+  groundStoneGLSL,
   dryLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
@@ -289,6 +290,7 @@ function groundMaterial(key, market, tex, sun) {
  ${turfGLSL}
  ${groundToneGLSL}
  ${pavingGLSL}
+ ${groundStoneGLSL}
  #ifndef AERIAL_ATLAS
  ${dryLampGLSL}
  ${groundDeclarations}
@@ -343,16 +345,13 @@ function groundMaterial(key, market, tex, sun) {
  sunTrees=0.;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
- vec2 bump=vec2(soil,field)*.045;
- float grit=.3*soil;
- vec3 lamplight=vec3(0.);
+ bump=vec2(soil,field)*.045;
  if(dist<150.&&water<.01&&classes.a>.5){
    Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
-   grit+=1.6*close.stone.x;
-   if(!daylight&&dist<110.&&roadFilm<=0.)
-     lamplight=dryLamps(eyeVector,close.stone)*close.gloss*(1.-smoothstep(70.,110.,dist));
+   mineral=close.stone;
+   shine=close.gloss;
  }
  #endif
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
@@ -378,9 +377,9 @@ function groundMaterial(key, market, tex, sun) {
    float stepEdge=length(max(abs(walk-vec2(.91,0.))-vec2(1.22,1.1),vec2(0.)));
    float contact=.29*exp(-gap*1.67)+.43*exp(-stepEdge*4.8);
    vec3 tint=daylight?vec3(.522,.528,.529):vec3(.121,.142,.185);
-   vec2 slope;
+   vec3 scan;
    mat2 tiles=eastFrame/.603;
-   vec3 slab=flagstone(walk/.603,tiles*dx,tiles*dy,tint,sunVector.xz,slope);
+   vec3 slab=flagstone(walk/.603,tiles*dx,tiles*dy,tint,sunVector.xz,scan);
    float strip=abs(walk.x-kerb+.26);
    slab*=1.+.117*(1.-smoothstep(.064,.12,strip))+.105*soil;
    if(!daylight){
@@ -388,12 +387,14 @@ function groundMaterial(key, market, tex, sun) {
      vec3 toHall=vec3(-2.51-walk.x,5.9,bay-walk.y);
      vec3 toDoor=vec3(1.25-walk.x,2.52,-walk.y);
      vec3 ray=normalize(vec3(eastFrame*eyeVector.xz,eyeVector.y).xzy);
-     vec3 n=normalize(vec3(slope.x,1.,slope.y));
+     vec3 n=normalize(vec3(scan.y,1.,scan.z));
      float door=exp(-.51*length(toDoor.xz))*(.34+.85*pow(max(0.,dot(n,normalize(ray+normalize(toDoor)))),26.));
      float light=exp(-.25*length(toHall.xz))*(.26+.43*pow(max(0.,dot(n,normalize(ray+normalize(toHall)))),32.));
      slab+=vec3(.91,.527,.236)*(door+light);
    }
-   c=mix(c,slab*(1.-contact),(1.-smoothstep(.25,.3,limit))*(1.-smoothstep(102.,210.,dist)));
+   float laid=(1.-smoothstep(.25,.3,limit))*(1.-smoothstep(102.,210.,dist));
+   c=mix(c,slab*(1.-contact),laid);
+   paveOver(scan,laid);
  }
  // Paving under the former flower stand. The diagonal hot counter
  // casts light past the roof, with contact at each measured support.
@@ -407,13 +408,15 @@ function groundMaterial(key, market, tex, sun) {
    float shadow=.48*exp(-5.*gap)+.65*exp(-8.*min(foot,barrel));
    float spill=length(vec2(max(0.,abs(grill.x)-1.12),grill.y-1.6));
    vec3 tint=daylight?vec3(.520,.524,.522):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill);
-   vec2 slope;
+   vec3 scan;
    mat2 pavement=mat2(.99833,.05783,-.05783,.99833)/.59;
-   vec3 slab=flagstone(booth/.59,pavement*dx,pavement*dy,tint,sunVector.xz,slope);
+   vec3 slab=flagstone(booth/.59,pavement*dx,pavement*dy,tint,sunVector.xz,scan);
    vec2 drain=abs(abs(booth)-vec2(3.85,3.85));
    float grate=step(min(drain.x,drain.y),.075)*step(canopyEdge,3.85);
    slab*=1.-grate*.56;
-   c=mix(c,slab*(1.-shadow),(1.-smoothstep(5.2,5.25,canopyEdge))*(1.-smoothstep(114.,180.,dist)));
+   float laid=(1.-smoothstep(5.2,5.25,canopyEdge))*(1.-smoothstep(114.,180.,dist));
+   c=mix(c,slab*(1.-shadow),laid);
+   paveOver(scan,laid);
  }
  #endif
  vec2 q=pos.xz-vec2(140.5,395.5);
@@ -439,6 +442,9 @@ function groundMaterial(key, market, tex, sun) {
    // The drives in front of the station keep their asphalt.
    if(classes.a>.5)fade*=clamp((max(classes.r,max(classes.g,classes.b))-.5)*3.4/max(foot,.02)+.5,0.,1.);
    c=mix(c,paving,fade);
+ #ifndef AERIAL_ATLAS
+   paveOver(slab,fade);
+ #endif
  }
  #endif
  // Winter grass is less blue in shade than stone is. Snow is not.
@@ -452,8 +458,8 @@ function groundMaterial(key, market, tex, sun) {
  float gloss=.16;
  Wet wet=Wet(0.,0.,vec2(0.));
  bool rained=roadFilm>0.&&water<.01;
- if(rained)wet=damp(c,eyeVector,grain,bump,gloss,grit,-.10,mix(.9,.25,min(1.,2.*park)));
- c+=lamplight;
+ if(rained)wet=damp(c,eyeVector,grain,bump,gloss,.3*soil+1.6*mineral.x,-.10,mix(.9,.25,min(1.,2.*park)));
+ else if(!daylight&&shine>0.&&dist<110.&&water<.01)c+=dryLamps(eyeVector,mineral)*shine*(1.-smoothstep(70.,110.,dist));
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss);
  #endif
  #ifndef AERIAL_ATLAS
