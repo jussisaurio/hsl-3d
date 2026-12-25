@@ -1,9 +1,8 @@
 import * as T from "three";
 import { assetFetch } from "./asset-url.js";
 import light from "./metro-hall-light.json" with { type: "json" };
-import { crown, hallMeshes } from "./metro-hall-meshes.js";
 import { finish } from "./metro-way-meshes.js";
-import { ends, inHall, name, platformRoom, survey } from "./domain/metro-hall.js";
+import { crown, ends, name, platformRoom, survey } from "./domain/metro-hall.js";
 import { addRoom } from "./domain/indoors.js";
 import { loadTracks } from "./domain/metro-line.js";
 import { metro as layout } from "./domain/metro.js";
@@ -11,7 +10,7 @@ import { doors, escalators, house, levels } from "./domain/metro-way.js";
 import { addPlatform } from "./domain/platforms.js";
 import { halls } from "./metro-ride.js";
 import { tunnel } from "./metro-tunnel.js";
-import { lightMap, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
+import { lightMap, metroMeshes, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
 import { toLocal, toWorld } from "./domain/great-hall.js";
 import { uploadSlot } from "./uploads.js";
@@ -26,18 +25,24 @@ let coming;
 export const platformHall = (link) => coming ??= build(link).catch((error) => { coming = undefined; throw error; });
 
 async function build(link) {
-  const [tracks, baked] = await Promise.all([loadTracks(assetFetch), lightMap("/metro-hall-light.webp")]);
-  const plan = survey(tracks), { solid, signs } = hallMeshes(plan), group = stationGroup(), eyeAt = new T.Vector3();
+  const [tracks, baked, { solid, signs }] = await Promise.all([loadTracks(assetFetch), lightMap("/metro-hall-light.webp"), assetFetch("/metro.bin").then(async (response) => {
+    if (!response.ok) throw Error("Metro line " + response.status);
+    return metroMeshes(await response.arrayBuffer());
+  })]);
+  await uploadSlot();
+  const plan = survey(tracks), group = stationGroup(), eyeAt = new T.Vector3();
   const none = [new T.Vector4(0, 1, 1, 0), new T.Vector4(0, 1, 1, 0)];
   const picture = signPicture();
   group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none, paint))), signPlates(signs, picture));
   group.name = "Platform hall of " + name;
   // The rock behind the four openings. A ride brings its own up to there.
-  const stubs = plan.spans.slice(0, 2).flatMap(({ track, from, to }) => [[from, -1], [to, 1]].map(([s, out]) => {
+  const stubs = [];
+  for (const { track, from, to } of plan.spans.slice(0, 2)) for (const [s, out] of [[from, -1], [to, 1]]) {
+    await uploadSlot();
     const stub = tunnel(Math.ceil(reach / 1.5) + 2), end = s + out * reach;
     stub.place(track, Math.max(s, end), reach, Math.min(s, end), Math.max(s, end));
-    return { ...stub, track, out };
-  }));
+    stubs.push({ ...stub, track, out });
+  }
   // Slats in the doors to the escalators, until those are here.
   const shutter = slats();
   group.add(shutter);

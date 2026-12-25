@@ -1,4 +1,4 @@
-import { benches, edge, ends, grid, lift, mouth, mouthTop, vault } from "./domain/metro-hall.js";
+import { benches, edge, ends, grid, lift, mouth, mouthTop } from "./domain/metro-hall.js";
 import { bore } from "./domain/metro.js";
 import { house, levels } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
@@ -133,4 +133,3 @@ export function hallMeshes(plan) {
   }
   return { ...light(solid), solid: pack(solid), lamps, signs };
 }
-export const crown = platform + vault.spring + vault.rise;

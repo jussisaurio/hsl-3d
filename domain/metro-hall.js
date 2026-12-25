@@ -17,6 +17,7 @@ const { platform } = levels;
 // From the middle of the rails to the edge, and to the wall on the other side.
 export const edge = 1.65, beyond = 2.95;
 export const vault = { spring: 3.2, rise: 3 };
+export const crown = platform + vault.spring + vault.rise;
 // Steel under the ceiling that carries the lamps, over the platform.
 export const grid = { height: 4.35, lines: [24.95, 28.6, 31.9, 35.55, 39.2, 42.5, 46.15], from: ends.west + 2, pitch: 5 };
 export const benches = [-139, -122, -49, -34].flatMap((u) => [30.6, 40.5].map((w) => ({ u, w, long: 2.4, deep: 0.55 })));

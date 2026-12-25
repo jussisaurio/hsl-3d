@@ -5,7 +5,7 @@ import { deck, doors, escalators, house, levels, flights, passage, wayDown } fro
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { site } from "./domain/great-hall.js";
 import { minerals } from "./landmarks.js";
-import { wayMeshes } from "./metro-way-meshes.js";
+import { workerJob } from "./infrastructure/worker-job.js";
 import { wayFragment, wayVertex } from "./metro-way-shader.js";
 import { below } from "./presentation/underground.js";
 import { linkReady } from "./optics.js";
@@ -87,6 +87,8 @@ function signGeometry(signs) {
   return geometry;
 }
 
+// The surfaces of the way, or with the rails those of the platform hall.
+export const metroMeshes = (rails = null) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), rails, rails ? [rails] : []);
 // What the way and the hall of the platform share: their surfaces and signs.
 export function partGeometry(part, count = part.inner) {
   const geometry = new T.BufferGeometry();
@@ -126,7 +128,7 @@ export function stationGroup() {
 }
 
 export async function metroWay(renderer, camera, scene) {
-  const { solid, clear, treads, signs } = wayMeshes(), baked = await lightMap("/metro-way-light.webp");
+  const [{ solid, clear, treads, signs }, baked] = await Promise.all([metroMeshes(), lightMap("/metro-way-light.webp")]);
   const group = stationGroup(), eyeAt = new T.Vector3();
   const belts = flights.map((f) => new T.Vector4(f.flat, f.run, f.depth, 0));
   const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
