@@ -1,0 +1,114 @@
+// What run.js asks of the page. Both sides draw the same captured picture.
+import { choose, loadScene } from "./scene.js";
+import { makeGL } from "./gl.js";
+import { makeGPU } from "./gpu.js";
+import { keep, seen } from "./seen.js";
+
+const now = () => performance.now(), frame = () => new Promise(requestAnimationFrame), median = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1];
+let scene, draws, gl, gpu;
+const canvases = [0, 1].map(() => document.body.appendChild(document.createElement("canvas")));
+
+// Forty in a row and one wait for the card, as tools/compare.js does it.
+async function forty(side, options, n = 40) {
+  for (let i = 0; i < 6; i++) side.draw({ ...options, turn: 1e-5 * i });
+  await side.done();
+  const start = now();
+  for (let i = 0; i < n; i++) side.draw({ ...options, turn: 1e-5 * i });
+  const script = now() - start;
+  await side.done();
+  return [(now() - start) / n, script / n];
+}
+window.TRIAL = {
+  async open(folder, set, sides = ["gl", "gpu"]) {
+    scene = await loadScene(folder);
+    draws = choose(scene, set);
+    const out = { size: scene.width + "x" + scene.height, draws: draws.length, programs: new Set(draws.map((d) => d.program)).size, triangles: Math.round(draws.reduce((n, d) => n + d.instances * d.ranges.reduce((m, r) => m + r[1] / 3, 0), 0)) };
+    if (sides.includes("gl")) { const t = now(); gl = makeGL(scene, draws, canvases[0]); gl.draw(); await gl.done(); out.glReady = now() - t; out.glError = gl.error(); }
+    if (sides.includes("gpu")) { const t = now(); gpu = await makeGPU(scene, draws, canvases[1]); gpu.draw(); await gpu.done(); out.gpuReady = now() - t; out.gpuFaults = gpu.faults; out.features = gpu.features; }
+    return out;
+  },
+  // The largest and the usual difference, and both pictures for the eye.
+  async compare() {
+    gl.draw(); gpu.draw();
+    const [a, b] = [await gl.pixels(), await gpu.pixels()], bins = [0, 0, 0, 0];
+    let sum = 0, differ = 0;
+    for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); sum += d; if (d) differ++; bins[d < 2 ? 0 : d < 8 ? 1 : d < 32 ? 2 : 3]++; }
+    const n = a.length / 4, url = (p) => { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = scene.width; c.height = scene.height; const image = x.createImageData(c.width, c.height); for (let y = 0; y < c.height; y++) image.data.set(p.subarray((c.height - 1 - y) * c.width * 4, (c.height - y) * c.width * 4), y * c.width * 4); for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255; x.putImageData(image, 0, 0); return c.toDataURL("image/png"); };
+    return { mean: sum / n, differ: differ / n, shares: bins.map((x) => x / n), a: url(a), b: url(b), faults: gpu.faults };
+  },
+  // Every variant in turn, `rounds` times, each round in the other order.
+  async time(variants, rounds = 6) {
+    const got = variants.map(() => []), script = variants.map(() => []);
+    for (let r = -1; r < rounds; r++) for (const i of r % 2 ? variants.keys() : [...variants.keys()].reverse()) {
+      const [ms, js] = await forty(variants[i].api === "gl" ? gl : gpu, variants[i].options ?? {});
+      if (r >= 0) { got[i].push(ms); script[i].push(js); }
+    }
+    return variants.map((v, i) => ({ name: v.name, ms: median(got[i]), least: Math.min(...got[i]), most: Math.max(...got[i]), script: median(script[i]), all: got[i] }));
+  },
+  // The most that culling can save, on both sides: only what somebody sees.
+  async ceiling(rounds = 5) {
+    const found = await seen(gpu, scene), variants = [], about = {}, count = (list) => Math.round(list.reduce((n, d) => n + d.instances * d.ranges.reduce((m, r) => m + r[1] / 3, 0), 0));
+    gl.draw(); await gl.done();
+    const before = await gl.pixels();
+    for (const [name, grain] of [["today", -1], ["whole draws", 0], ["groups of 32", 32], ["single triangles", 1]]) {
+      const list = grain < 0 ? draws : keep(scene, draws, found, grain), a = gl.arrange(list), b = await gpu.arrange(list);
+      gl.draw({ list: a }); await gl.done();
+      const after = await gl.pixels();
+      let wrong = 0;
+      for (let i = 0; i < after.length; i += 4) if (Math.max(Math.abs(after[i] - before[i]), Math.abs(after[i + 1] - before[i + 1]), Math.abs(after[i + 2] - before[i + 2])) > 1) wrong++;
+      about[name] = { draws: list.length, triangles: count(list), wrong };
+      variants.push({ name: "WebGL2, " + name, api: "gl", options: { list: a } }, { name: "WebGPU, " + name, api: "gpu", options: { list: b } });
+    }
+    const pixels = scene.width * scene.height;
+    return { opaque: found.total, visible: found.visible, covered: found.covered / pixels, shaded: found.shaded / pixels, quads: found.quads / pixels, about, rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
+  },
+  // The camera moves while the wall program is built anew, and then it is drawn.
+  // `salt` changes a number in the source, or macOS would find the old one.
+  async pause(way, salt, kind = "walls") {
+    const side = way.startsWith("gl") ? gl : gpu, target = draws.find((d) => scene.programs[d.program].kind === kind), index = target.program, source = scene.programs[index];
+    const change = (text) => { const at = text.lastIndexOf("}"); const out = text.match(/out \w*p? *vec4 (\w+)/)[1]; return text.slice(0, at) + `${out}.rgb*=${(1 + salt * 1e-7).toFixed(9)};\n}`; };
+    const gaps = [], marks = {}, done = [];
+    let running = true, i = 0, swap, last = now();
+    const loop = (async () => {
+      while (running) {
+        await frame();
+        const t = now();
+        gaps.push([t, t - last]); last = t;
+        side.draw({ turn: .02 * Math.sin(i++ / 20), swap, depth: true, bundled: false });
+        side.show();
+        // When the card is through with this picture.
+        if (way.startsWith("gpu")) gpu.done().then(() => done.push(now()));
+      }
+    })();
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(1200);
+    const calm = [...gaps];
+    marks.start = now();
+    if (way.startsWith("gl")) {
+      const { gl: g, parallel } = gl, p = gl.link(source.vertex, change(source.fragment), source.attributes.map((a) => [a.name, a.at]));
+      marks.handed = now();
+      if (way !== "gl-at-once") while (!g.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) await wait(4);
+      marks.built = now();
+      // The caller takes the place of the old one at the next picture.
+      await frame();
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
+      const known = gl.know(p, source);
+      swap = new Map([[index, known]]);
+    } else {
+      const m = gpu.modules(index, Object.assign((x) => change(x), { toString: () => "salt" + salt })), entries = [...new Map(gpu.list.filter((d) => d.program === index).map((d) => [d.key, d])).values()];
+      marks.handed = now();
+      const make = (d) => { const about = gpu.describe(d, m, d.groups); about.layout = d.m.pipelineLayout; return way === "gpu-at-once" ? gpu.device.createRenderPipeline(about) : gpu.device.createRenderPipelineAsync(about); };
+      const built = await Promise.all(entries.map(make));
+      marks.built = now();
+      swap = new Map(entries.map((d, k) => [d.key, built[k]]));
+    }
+    marks.used = now();
+    await wait(1500);
+    running = false;
+    await loop;
+    const longest = (list) => Math.max(0, ...list), during = gaps.filter(([t]) => t > marks.start).map((g) => g[1]);
+    const doneGaps = done.slice(1).map((t, k) => [t, t - done[k]]).filter(([t]) => t > marks.start).map((g) => g[1]);
+    return { way, salt, size: source.fragment.length, calm: longest(calm.slice(20).map((g) => g[1])), longest: longest(during), over20: during.filter((g) => g > 20).length, late: during.reduce((n, g) => n + Math.max(0, g - 17), 0), cardGap: longest(doneGaps), handed: marks.handed - marks.start, build: marks.built - marks.start, faults: gpu?.faults ?? [] };
+  },
+};
+document.title = "ready";
