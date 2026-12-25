@@ -26,6 +26,7 @@ import { approachWires } from "./railway-wires.js";
 import {
   streetTrees,
   plantTrees,
+  yardOf,
   crownLight,
   lampCells,
 } from "./tree-register.js";
@@ -38,6 +39,7 @@ import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
 import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
+import { modelledPier } from "./domain/pier-area.js";
 import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
@@ -46,7 +48,7 @@ import { buildingFootprints, fittingHeights } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops, ways = []) {
+function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops, ways = [], decked) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -143,7 +145,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
   });
   if (day) paintShoals(c, water, wet);
   paintDecks({ c, paths, day, raised });
-  paintStreets({ c, paths, stroke, day, lamps, rand, raised });
+  paintStreets({ c, paths, stroke, day, lamps, rand, raised, decked });
   if (day) {
     // A one-bit coarse admission mask. The vertex shader checks exact
     // colour at each blade so neighbouring roads and paths stay clear.
@@ -287,7 +289,8 @@ async function groundImage(key) {
 
 self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
   if (early) {
-    fetchEarly(early);
+    // The neighbours ask with more urgency. They wait until this is in.
+    await fetchEarly(early);
     return self.postMessage({ early });
   }
   const images = tileImages();
@@ -310,6 +313,10 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (!local) props.heights = fittingHeights(layers.building, streetProps[key]);
       return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes, props?.kinds, props?.heights) };
     });
+    // A third of the work on a tile. It needs the map alone, so it is done
+    // while the sheets still travel.
+    const covering = map.then(({ layers, props }) => paintCover(layers, props?.soil));
+    covering.catch(() => {});
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
     const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([
       map,
@@ -325,7 +332,10 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
     if (opening) self.postMessage({ key, generation, openingDownloaded: true });
-    const trees = packed ? packedTrees : register;
+    const known = packed ? packedTrees : register;
+    // The surveyed centre has no yards, and the opening does not wait for any.
+    const yard = local && !city?.parts?.length ? await yardOf(key, known) : undefined;
+    const trees = yard?.trees ?? known;
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
@@ -372,7 +382,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
           geometry.normals.buffer,
         ]
       : [];
-    const { cover, picture, ground: plan } = paintCover(layers, props?.soil);
+    const { cover, picture, ground: plan } = await covering;
     const {
       road: raw,
       occupied,
@@ -402,7 +412,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
-    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
+    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover, layers.water);
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, curb);
     transfer.push(
@@ -414,7 +424,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
     const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised,
-      (ring) => bridgePart(column * size, row * size, ring), props?.heights, ways).then(images.keep);
+      (ring) => bridgePart(column * size, row * size, ring), props?.heights, ways,
+      (x, z) => modelledPier(x + column * size, z + row * size)).then(images.keep);
     const poles = signalVertices(key, (x,z)=>deckAt(x,z,localHeight(grid,x,z)), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
@@ -424,6 +435,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     transfer.push(lawn.buffer, cover.buffer, wet.buffer, shops.buffer);
     if (signs) transfer.push(signs.data.buffer);
+    if (yard) transfer.push(yard.pieces.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
         part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
@@ -458,6 +470,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         cover,
         streetMask,
         lamps: lampPoints,
+        yard: yard?.pieces,
         posts: footprints,
         road,
         walks,

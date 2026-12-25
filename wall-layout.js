@@ -49,6 +49,10 @@ export function shopBays(r, o, visit) {
     if (cell) visit(col, cell & 15, (cell >> 4) & 15, cell >> 8);
   }
 }
+// Homes on three storeys or more share a stair behind the windows over the
+// door. holeAt() in facade-engine.js draws it.
+// Balcony rails take the place of the room, and only homes have those.
+export const stairwell = (r, o) => r[o + 13] > 2.5 && (r[o + 23] === rooms.home || r[o + 23] >= 512);
 const frac = (x) => x - Math.floor(x);
 // Courtyards are lighter than the street front of the same house.
 const yards = [[.90, .84, .70], [.88, .75, .50], [.80, .77, .70], [.92, .89, .82], [.84, .72, .56]];

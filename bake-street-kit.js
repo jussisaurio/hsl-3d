@@ -1,8 +1,9 @@
 // Furnish the pavements from the mapped streets. Every position is worked out
 // from data the city already uses: carriageways, tracks, crossings, roofs,
 // lamps, trees, walking lanes, stops and islands. Street names are the mapped
-// Finnish and Swedish ones, and bins, bicycle racks and bollards stand where
-// the map has them. The few benches, tables, cabinets and columns are illustrative.
+// Finnish and Swedish ones. Benches, bins, picnic tables, tubs, bicycle racks and
+// bollards stand where the map has them (bake-seats.js has the first four). The
+// tables of cafes, cabinets and columns are illustrative.
 import { readFileSync as read, readdirSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -29,7 +30,8 @@ const crossings = json("crossings.json"),
   canopies = json("canopies.json"),
   stops = json("stops.json"),
   islands = json("islands.json"),
-  treeCounts = json("trees/index.json");
+  treeCounts = json("trees/index.json"),
+  mappedSeats = JSON.parse(read("mapped-seats.json"));
 const reach = footprints.map(([a, b]) => Math.hypot(a, b));
 
 // Squares with their own handmade furniture, in world metres.
@@ -319,9 +321,33 @@ export function furnish(key) {
       if (count) corners.add(x, z);
     }
 
-  // Bins, bicycle racks and bollards stand where the map has them. The point is
+  // What the map has stands first, and where the map has it. The point is
   // often a metre off, so take the nearest spot that leaves the pavement free.
-  const mapped = { waste_basket: kit.bin, bicycle_parking: kit.rack, bollard: kit.bollard };
+  const near = (x, z, kind, look, facing, clear = passage) => {
+    for (let d = 0; d <= 3; d += 0.5)
+      for (let n = d ? 12 : 1, j = 0; j < n; j++) {
+        const u = x + d * Math.cos((2 * Math.PI * j) / n), v = z + d * Math.sin((2 * Math.PI * j) / n);
+        if (group(u, v, facing[1], -facing[0], [[kind, 0, 0, 0, look]], clear)) return true;
+      }
+    return false;
+  };
+  // The map rarely says where a sitter looks. Without an edge it is the next path.
+  const outlook = (x, z) => {
+    let best = 18, facing = [0, 1];
+    for (const lane of lanes) {
+      const d = toSegment(x, z, lane);
+      if (d >= best) continue;
+      best = d;
+      const side = Math.sign((x - lane.x) * lane.dz - (z - lane.z) * lane.dx) || 1;
+      facing = [-side * lane.dz, side * lane.dx];
+    }
+    return facing;
+  };
+  for (const [x, z, kind, look, compass] of mappedSeats[key] ?? []) {
+    const a = (compass * Math.PI) / 180;
+    near(x, z, kind, look, compass === undefined ? edge(x, z) || outlook(x, z) : [Math.sin(a), -Math.cos(a)]);
+  }
+  const mapped = { bicycle_parking: kit.rack, bollard: kit.bollard };
   const eateries = [];
   for (let i = 0; i < (layers.poi?.length ?? 0); i++) {
     const f = layers.poi.feature(i), k = size / f.extent, { subclass } = f.properties;
@@ -331,21 +357,18 @@ export function furnish(key) {
     const kind = mapped[subclass];
     if (kind === undefined) continue;
     const look = Math.floor(hash(x, z, 9) * 16), [nx, nz] = kind !== kit.bollard && edge(x, z) || [0, 1];
-    spots: for (let d = 0; d <= 3; d += 0.5)
-      for (let n = d ? 12 : 1, j = 0; j < n; j++) {
-        const u = x + d * Math.cos((2 * Math.PI * j) / n), v = z + d * Math.sin((2 * Math.PI * j) / n);
-        if (group(u, v, nz, -nx, [[kind, 0, 0, 0, look]], kind === kit.bollard ? 1.2 : passage)) break spots;
-      }
+    near(x, z, kind, look, [nx, nz], kind === kit.bollard ? 1.2 : passage);
   }
 
   // Tables only outside a mapped cafe, restaurant or bar, along its wall. That
-  // this one serves outdoors is illustrative. Tubs mark the ends of the terrace.
+  // this one serves outdoors is illustrative. Tubs mark the ends
+  // of every other terrace.
   for (const [x, z] of eateries) {
     if (Math.hypot(x + ox - 420, z + oz - 640) > 1900 || hash(x, z, 6) > 0.4) continue;
     const look = Math.floor(hash(x, z, 3) * 16);
     const tables = [[kit.terrace, -1.4, 0, 0, look], [kit.terrace, 1.4, 0, 0, look]];
     const tubs = [-3.2, 3.2].map((u) => [kit.planter, u, 0, Math.PI / 2, look]);
-    spots: for (const set of [[...tables, ...tubs], tables])
+    spots: for (const set of hash(x, z, 7) < 0.5 ? [[...tables, ...tubs], tables] : [tables])
       for (let d = 2; d <= 14; d += 1.5)
         for (let j = 0; j < 16; j++) {
           const u = x + d * Math.cos((Math.PI * j) / 8), v = z + d * Math.sin((Math.PI * j) / 8);
@@ -355,50 +378,6 @@ export function furnish(key) {
           if (facing && [3.6, 4.4, 5.2].some((far) => roof(u - far * facing[0], v - far * facing[1])) && group(u, v, facing[1], -facing[0], set, 2.2)) break spots;
         }
   }
-
-  // The map has no benches. A few stand alone where people do sit: beside
-  // promenades and park paths, and on quays with the water in front.
-  const benches = buckets();
-  const seat = (x, z, c, sn, gap) => {
-    if (benches.near(x, z, Math.min(gap, 16)) || (gap > 16 && benches.count(x, z))) return false;
-    if (!group(x, z, c, sn, [[kit.bench, 0, 0, 0, Math.floor(hash(x, z, 4) * 16)]], passage)) return false;
-    benches.add(x, z);
-    return true;
-  };
-  const paths = lines(layers.transportation, (p) =>
-    p.class === "path" && ["pedestrian", "footway"].includes(p.subclass));
-  for (const s of paths) {
-    if (s.d < 14) continue;
-    const wide = s.p.subclass === "pedestrian";
-    for (let t = 7; t < s.d - 5; t += wide ? 17 : 31) {
-      const first = hash(s.x, s.z, Math.round(t)) < 0.5 ? -1 : 1;
-      sides: for (const side of [first, -first]) {
-        const nx = -s.dz * side, nz = s.dx * side;
-        const at = (d) => [s.x + t * s.dx + d * nx, s.z + t * s.dz + d * nz];
-        const grass = (d) => within(lawns, ...at(d));
-        // Beside the lawn, not in the middle of a wide promenade.
-        let rim = wide ? 2.6 : 2.05;
-        if (wide && !grass(rim)) for (let d = rim; d <= 9; d += 0.3) if (grass(d + 0.9)) { rim = d; break; }
-        for (const back of wide ? [0, 0.6, 1.2, 1.8] : [0]) {
-          const [x, z] = at(rim - back);
-          if (rim - back < 2 || zebra.some(([u, v]) => Math.hypot(u - x, v - z) < 9) || !edge(x, z)) continue;
-          // Outside parks a path leads past front doors and garages.
-          if (!within(parks, x, z)) continue;
-          // The seat looks back at the path.
-          if (seat(x, z, -nz, nx, wide ? 16 : 30)) break sides;
-        }
-        if (!wide) break;
-      }
-    }
-  }
-  for (let j = 6; j < size - 6; j += 4)
-    for (let i = 6; i < size - 6; i += 4) {
-      if (Math.hypot(i + ox - 420, j + oz - 640) > 1900 || roof(i, j) || wet(i, j) || occupied(i, j, 0.5)) continue;
-      if (![0, 1, 2, 3, 4, 5, 6, 7].some((a) => wet(i + 5 * Math.cos((a * Math.PI) / 4), j + 5 * Math.sin((a * Math.PI) / 4)))) continue;
-      const facing = edge(i, j, 4.2);
-      if (!facing || !wet(i + 5 * facing[0], j + 5 * facing[1])) continue;
-      if (lanes.some((lane) => toSegment(i, j, lane) < 14)) seat(i, j, facing[1], -facing[0], 30);
-    }
 
   // A switch cabinet or a notice column beside the kerb, now and then.
   const columns = buckets();

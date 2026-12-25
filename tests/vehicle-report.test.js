@@ -117,7 +117,7 @@ test("a seated rider leans outwards in a bend, back when pulling away, smoothly 
   assert(Math.abs(lean.along) < 1e-3 && Math.abs(lean.side) < 1e-3);
   // A cut to another vehicle is not a manoeuvre.
   sway.update({ id: "b", x: 900, z: 0, angle: 90 }, now + 16);
-  assert.equal(lean.side + lean.along + lean.shake, 0);
+  assert.equal(lean.side + lean.along + lean.roll + lean.heave, 0);
 });
 
 import { Session } from "../application/session.js";

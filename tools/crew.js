@@ -1,5 +1,5 @@
 // The crew board: a local message board for everyone who works on the project.
-//   npm run crew                                  http://localhost:5300
+//   npm run crew                                  http://127.0.0.1:5300
 //   npm run crew -- --network on                  also for phones in this network, by a link with a key
 //   node tools/crew.js status "what I do now" --as roofs --task r3-roofs
 //   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat|release]
@@ -152,7 +152,7 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
 async function main([command, ...rest]) {
   const options = {}, words = [];
   for (let i = 0; i < rest.length; i++) rest[i].startsWith("--") ? options[rest[i].slice(2)] = rest[++i] : words.push(rest[i]);
-  const base = `http://localhost:${process.env.CREW_PORT ?? 5300}`;
+  const base = `http://127.0.0.1:${process.env.CREW_PORT ?? 5300}`;
   if (command === "serve") {
     const shared = dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim());
     // "--network on" opens it to phones in the same network. The key stays the same.
@@ -160,7 +160,7 @@ async function main([command, ...rest]) {
     if (options.network === "on" && !existsSync(keep)) { mkdirSync(dirname(keep), { recursive: true }); writeFileSync(keep, newKey(), { mode: 0o600 }); }
     const key = options.network === "on" ? readFileSync(keep, "utf8").trim() : undefined;
     const server = await serve({ key, port: +(process.env.CREW_PORT ?? 5300), file, tasks: options.tasks, watch: options.watch !== "off" });
-    console.log("Crew forum: http://localhost:" + server.address().port + (key ? " (link for phones at the foot of the page)" : ""));
+    console.log("Crew forum: http://127.0.0.1:" + server.address().port + (key ? " (link for phones at the foot of the page)" : ""));
   } else if (command === "say" || command === "status") {
     const response = await fetch(base + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       from: options.as ?? process.env.CREW_NAME, kind: command === "status" ? "status" : options.kind, title: options.title, text: words.join(" "), task: options.task, re: options.re }) });

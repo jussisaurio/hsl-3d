@@ -147,17 +147,19 @@ export function prepareStreet(link) {
   }
 }
 // Benches, bins, racks and signs load on the first visit to street level.
+const yards = new Map();
 let layer, linkKit, kit, retryAt = 0, revision = 0;
 export function loadFurniture() {
   if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     import("./street-kit.js")
-      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit))
+      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit, (key) => yards.get(key)))
       .then((ready) => {
         ready.lamps.geometry.instanceCount = near.mesh.geometry.instanceCount;
         near.mesh.geometry = ready.lamps.geometry;
         near.mesh.material = ready.lamps.material;
         kit = ready;
+        for (const key of yards.keys()) kit.yard(key);
         prevX = Infinity;
       })
       .catch((error) => {
@@ -172,12 +174,18 @@ function furnish(x, z, dist, eye) {
   if (eye && dist < 140) ({ x, z } = eye);
   kit?.update(x, z, dist, revision);
 }
-export function streetLights(scene, link) {
+// The glow adds light to whatever is behind it, the sky too. A view at rest keeps
+// `scene` without its sky, so the glow belongs into what is drawn `over` that.
+export function streetLights(scene, link, over = scene) {
   layer = scene;
   linkKit = link;
-  scene.add(near.mesh, glow, far.mesh);
+  scene.add(near.mesh, far.mesh);
+  over.add(glow);
 }
-export function setLamps(key, a, b, pts) {
+export function setLamps(key, a, b, pts, yard) {
+  if (yard) yards.set(key, yard);
+  else yards.delete(key);
+  kit?.yard(key);
   // Distant tile arrivals must not rebuild every street light near the camera.
   const old = props.get(key);
   const dx = Math.max(0, Math.abs(prevX - (old?.x ?? (a + 0.5) * tileSize)) - halfTile);
@@ -216,9 +224,10 @@ let prevX = Infinity,
   range = 0,
   previousDay = false,
   fieldPending = false;
-let solve, loading;
+let solve, paths, loading;
 export const prepareField = () => loading ??= import("./lamp-field.js")
-  .then((m) => { solve = m.relight; }, () => { loading = null; });
+  .then((m) => { solve = m.relight; paths = m.lampPaths; }, () => { loading = null; });
+let around;
 function updateField(eye) {
   if (!solve) {
     fieldPending = true;
@@ -257,6 +266,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;
+  if (night && paths) { paths(layer, around, lanes); around = null; }
   glow.material.uniforms.scale.value = height * 11;
   const radius = quality < 0.78 ? 470 : dist < 820 ? 870 : 1480;
   if (
@@ -274,6 +284,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   range = radius;
   let m = 0;
   near.mesh.geometry.instanceCount = far.mesh.geometry.instanceCount = 0;
+  around = [];
   for (const tile of props.values()) {
     if (
       Math.abs(tile.x - x) > radius + 624 ||
@@ -281,6 +292,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     )
       continue;
     const batch = tile.batch;
+    around.push(batch);
     for (let i = 0; i < batch.length; i += lanes) {
       const a = batch[i], b = batch[i + 2];
       const d = (a - x) ** 2 + (b - z) ** 2;

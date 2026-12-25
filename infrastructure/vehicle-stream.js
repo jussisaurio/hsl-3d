@@ -7,6 +7,18 @@ import { deckHeading } from "../simulation/ferry-motion.js";
 export const appendLive = append.bind(null, true);
 export const appendRecorded = append.bind(null, false);
 
+// Two vehicles of one operator can report under the same number, on two lines
+// in two parts of the city. The second one gets a stream of its own, or both
+// would be drawn as one that leaps from place to place.
+const quickest = 60, slack = 300, silence = 120;
+function ownerOf(store, id, mode, line, time, x, z) {
+  const second = id + "/" + line;
+  if (time - (store.get(second)?.points.at(-1).time ?? -Infinity) < silence) return second;
+  const first = store.get(id), last = first?.points.at(-1);
+  if (!last || first.mode !== mode || last.line === line || time <= last.time) return id;
+  return Math.hypot(x - last.x, z - last.z) > quickest * (time - last.time) + slack ? second : id;
+}
+
 function append(live, store,
   time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration, routeId, ais,
 ) {
@@ -14,6 +26,7 @@ function append(live, store,
       !modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
   const [x, z] = project(lat, lon);
   if (x < limits[0] || x > limits[1] || z < limits[2] || z > limits[3]) return;
+  if (!ais && mode !== "ferry") id = ownerOf(store, id, mode, line, time, x, z);
   let v = store.get(id);
   // Supplemental positions cannot establish or reassign a service.
   if (ais && (!live || mode !== "ferry" || !v?.hfp || v.hfp.line !== line)) return;
@@ -25,6 +38,14 @@ function append(live, store,
     v.points.pop();
   }
 
+  // A unit that lost its connection repeats itself: the same speed to the digit
+  // and the same heading, but hardly any way. The metro does so by design.
+  if (v?.mode === mode && mode !== "metro" && mode !== "ferry" && speed > 3 && speed === latest.speed && angle === latest.angle &&
+      Math.hypot(x - latest.x, z - latest.z) < 0.3 * speed * (time - latest.time)) return;
+  // A fix that says neither where the vehicle heads nor how fast, and is out of
+  // its reach, is an error of the receiver.
+  if (v?.mode === mode && mode !== "ferry" && !Number.isFinite(angle) && !Number.isFinite(speed) && Number.isFinite(latest.speed) &&
+      Math.hypot(x - latest.x, z - latest.z) > 1.5 * latest.speed * (time - latest.time) + 80) return;
   if (v && v.mode !== mode) {
     // A replay cursor must remain seekable in both directions. Its mode
     // is fixed by the recording. A new live assignment gets a fresh pose.

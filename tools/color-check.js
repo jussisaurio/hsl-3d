@@ -24,7 +24,12 @@ try {
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   });
-  await page.addInitScript(() => (window.__HSL_REPLAY__ = true));
+  await page.addInitScript(() => {
+    window.__HSL_REPLAY__ = true;
+    // A phone with little memory draws the city straight onto the screen, where
+    // its bytes can be read before the glow and the edges change them.
+    Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => 2 });
+  });
   for (const q of harbor ? [
     "harbor=day&view=quay",
     "harbor=night&view=market",
@@ -132,6 +137,9 @@ try {
               throw Error("Reference shader did not expand material IDs");
             mat.needsUpdate = true;
           }
+          // While the driver is busy the city leaves out what it has not drawn
+          // before. Both pictures need everything.
+          s.traverse((mesh) => (mesh.userData.vital = true));
           const space = station || harbor ? colorspace : "srgb";
           snapshot(space);
           const a = snapshot(space);

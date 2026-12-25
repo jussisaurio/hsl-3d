@@ -2,7 +2,10 @@ import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
 import { airUniforms, finishGLSL, shaftUniforms } from "./finish.js";
 import { sceneryVersion } from "./aerial-cache.js";
-import { ownMotion, coverage } from "./lit-shader.js";
+import { calm, ownMotion, coverage } from "./lit-shader.js";
+import { waveTime } from "./sky-uniforms.js";
+import { coachTrail, trailGLSL } from "./presentation/coach-trail.js";
+import { forgetGround, groundStirs, keepGround, renewPart } from "./presentation/kept-view.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // The city in the resolution of the screen. Each drawing has fewer pixels
@@ -17,6 +20,9 @@ const vertexShader = `
 varying vec2 st;
 void main(){st=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
+// The part of the picture whose scenery was drawn just now.
+const newIn = `uniform vec4 part;
+bool newIn(vec2 uv,vec2 slack){return all(greaterThanEqual(uv,part.xy-slack))&&all(lessThan(uv,part.zw+slack));}`;
 // The drawing with its local contrast and contact shade, the range of these
 // colours around each pixel, and the nearest depth there beside its own, so
 // that an edge can move with the thing in front. Haze and sunbeams are laid
@@ -30,6 +36,7 @@ uniform bool still,valid;
 uniform vec2 rayScale;
 uniform vec3 rayOrigin;
 ${finishGLSL}
+${newIn}
 layout(location=0) out vec4 low;
 layout(location=1) out vec4 high;
 layout(location=2) out vec4 lit;
@@ -39,7 +46,9 @@ void main(){
   ivec2 at=ivec2(gl_FragCoord.xy),last=ivec2(size)-1;
   vec4 c=texelFetch(frame,at,0),lo=c,hi=c,sum=c;
   float here=texelFetch(depths,at,0).r,near=here;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  // A kept view is not collected again. Only what moves needs its colours.
+  bool fresh=newIn(gl_FragCoord.xy/size,2./size);
+  if(!still||fresh)for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
     if(x==0&&y==0)continue;
     ivec2 p=clamp(at+ivec2(x,y),ivec2(0),last);
     vec4 d=texelFetch(frame,p,0);
@@ -55,7 +64,7 @@ void main(){
   // Light lifts a colour as a whole, so the ends may close in on it.
   low=vec4(min(LAID(lo.rgb),lit.rgb),lo.a);
   high=vec4(max(LAID(hi.rgb),lit.rgb),.5);
-  if(still&&valid&&lo.a>.99){
+  if(still&&fresh&&valid&&lo.a>.99){
     // How much brighter this place is than what was collected, in shares of
     // what its own colours make likely.
     const vec3 grey=vec3(.3,.59,.11);
@@ -97,8 +106,12 @@ uniform highp mat4 toPast;
 uniform highp vec2 rayScale;
 uniform highp vec3 rayOrigin;
 uniform vec2 shown;
-uniform bool still,valid,fresh;
+uniform bool still,valid;
+${newIn}
 uniform float doubt,ripe,turn,tight;
+uniform highp sampler2D depths;
+uniform vec2 linearize;
+${trailGLSL}
 ${between}
 vec4 earlier(vec2 uv){return textureLod(past,uv,0.);}
 ${curve("filtered", "vec4", "earlier")}
@@ -111,6 +124,8 @@ highp vec2 origin(highp float z){
 }
 bool inside(vec2 q){return all(lessThan(abs(q-.5),vec2(.5)));}
 void main(){
+  bool fresh=newIn(st,vec2(0.));
+  if(still&&!fresh){gl_FragColor=texelFetch(past,ivec2(gl_FragCoord.xy),0);return;}
   vec2 p=st*size+shift;
   ivec2 at=clamp(ivec2(p),ivec2(0),ivec2(size)-1);
   vec4 now=texelFetch(lit,at,0);
@@ -143,6 +158,11 @@ void main(){
   if(still&&own>0.&&before.a>.1){gl_FragColor=before;return;}
   float level=before.a*3.;
   float age=doubt*sure*(level<1.?level:level<2.?2.*level-1.:mix(3.,ripe,level-2.));
+  if(trailing){
+    highp float far=1./max(linearize.x*(2.*texelFetch(depths,at,0).r-1.)+linearize.y,1e-5);
+    vec2 seen=(vec2(at)+.5)/size;
+    age=min(age,notOlder((toWorld*vec4((rayOrigin+vec3(rayScale*(seen*2.-1.),0.))*far,1.)).xyz));
+  }
   // A sample counts for as much as it is close to this pixel.
   vec2 off=(vec2(at)+.5-p)*shown/size;
   float weight=max(.02,exp(-tight*dot(off,off)));
@@ -175,10 +195,11 @@ void main(){
     age*=1.-.9*smoothstep(.8,1.8,abs(change)*2.);
   }
   if(still)weight*=1.-own;else age*=1.-own;
-  c=mix(kept,c,weight/(age+weight));
+  // Something moving may stand where nothing was collected: no weight at all.
+  c=age+weight>0.?mix(kept,c,weight/(age+weight)):now.rgb;
   age+=weight;
   level=age<1.?max(age,.7):age<3.?.5*age+.5:2.+min(1.,(age-3.)*.5);
-  if(!still&&own>.5)level=0.;
+  if(own>.5)level=0.;
   // Spread what the few bits cannot hold.
   float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy+turn*5.588238,vec2(.06711056,.00583715))));
   gl_FragColor=vec4(c+(noise-.5)/1023.,floor(level+noise)/3.);
@@ -281,8 +302,10 @@ export function temporalCity() {
   const previous = new T.Matrix4(), current = new T.Matrix4();
   const projection = new T.Matrix4(), inverse = new T.Matrix4();
   const lastEye = new T.Vector3(), lastRotation = new T.Quaternion();
-  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, stamp = -Infinity, repeats = 0, lastWidth;
+  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, wind = 0, stamp = -Infinity, repeats = 0, lastWidth, keeping = false;
+  const trail = coachTrail();
   const u = {
+    ...trail.uniforms,
     dayShare: sky.dayMix,
     ...shaftUniforms,
     ...airUniforms,
@@ -298,7 +321,7 @@ export function temporalCity() {
     toPast: { value: new T.Matrix4() },
     still: { value: false },
     valid: { value: false },
-    fresh: { value: true },
+    part: { value: new T.Vector4(0, 0, 1, 1) },
     doubt: { value: 1 },
     ripe: { value: 1 },
     tight: { value: 2 },
@@ -346,10 +369,28 @@ export function temporalCity() {
     // or light starts it again.
     const same = day === daylight.value && lastSky === skyEpoch() && scenery === sceneryVersion();
     if (!still || !same) gathered = 0;
+    // The wind in the trees dies down with the view and goes on from there.
+    calm.value.x += Math.max(0, waveTime.value - wind) * Math.min(1, gathered / 20);
+    wind = waveTime.value;
+    // The cache pays once the image is complete, and holds no moving shadow.
+    if (idle && !pan && (!still || gathered <= 40)) idle = 0;
+    if (!idle) forgetGround();
+    // While a tram passes, its shadow needs a part of the scenery each time.
+    let part = idle && !pan ? groundStirs(view, now) : null;
+    if (part && (part[2] - part[0]) * (part[3] - part[1]) > 0.4) idle = 0;
     // Scenery from a cache brings nothing new until it is drawn again, which
     // a new shift demands. Let it rest only when the image is complete.
     const age = now - stamp;
-    const repeated = w === lastWidth && (still ? idle && gathered > 40 && age < maxAge : pan && repeats < 2 && age < 37);
+    const repeated = w === lastWidth && (still ? idle && keeping && age < maxAge : pan && repeats < 2 && age < 37);
+    // The cache follows this alone. An older picture in it may have the same
+    // shift, and a shadow that is gone.
+    keeping = !!idle;
+    if (!repeated || !still) part = null;
+    if (!repeated || part) {
+      keepGround();
+      trail.step(view);
+    }
+    render.kept = !!(still && repeated && !part);
     if (repeated) repeats++;
     else {
       repeats = 0;
@@ -358,7 +399,7 @@ export function temporalCity() {
       const phases = 32;
       u.shift.value.set(radical(index % phases + 1, 2) - 0.5, radical(index % phases + 1, 3) - 0.5);
     }
-    u.fresh.value = !repeated;
+    u.part.value.fromArray(part ?? (repeated ? [2, 2, 2, 2] : [0, 0, 1, 1]));
     lastWidth = w;
     const { x, y } = u.shift.value;
     u.toPast.value.copy(previous).multiply(view.matrixWorld);
@@ -385,14 +426,16 @@ export function temporalCity() {
       clip[9] -= 2 * y / h;
       view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
       ownMotion.value.set(2 * x / w, 2 * y / h, 0);
+      calm.value.y = index % 64 + 1;
       markMoving(true);
       let inputs;
       renderer.drawnShare = w / W;
       try {
-        inputs = pipeline(renderer, scene, view, pan || idle, true, w, h, { width, height, turn: index % 32, detail }, pan ? 37 : idle ? maxAge : undefined, !!pan);
+        inputs = pipeline(renderer, scene, view, pan || idle, true, w, h, { width, height, turn: index % 32, detail, part, renew: renewPart }, pan ? 37 : idle ? repeated ? Infinity : 0 : undefined, !!pan);
       } finally {
         markMoving(false);
         ownMotion.value.set(0, 0, 1);
+        calm.value.y = 0;
         view.projectionMatrix.copy(projection);
         view.projectionMatrixInverse.copy(inverse);
       }
@@ -404,7 +447,7 @@ export function temporalCity() {
       u.past.value = images[0].texture;
       renderer.setRenderTarget(around);
       renderer.render(surveyed, camera);
-      if (!still || !repeated) {
+      if (!still || !repeated || part) {
         const [from, to] = images;
         u.past.value = from.texture;
         renderer.setRenderTarget(to);

@@ -1,18 +1,7 @@
 import { kit } from "../domain/street-kit.js";
-
-// Surface roles in the street kit shader.
-export const surface = Object.freeze({
-  paint: 0,
-  metal: 1,
-  wood: 2,
-  leaf: 3,
-  cloth: 4,
-  light: 5,
-  poster: 6,
-  name: 7,
-  stone: 8,
-  sheet: 9,
-});
+import { surface } from "./kit-surfaces.js";
+import { yardMakers } from "./yard-models.js";
+export { surface };
 
 // Templates in local metres: +X follows the kerb, +Z points away from it.
 // Rows hold position, normal, colour, role and texture coordinates.
@@ -130,18 +119,32 @@ const random = (seed) => {
 const iron = [0.105, 0.125, 0.125], graphite = [0.2, 0.215, 0.22], steel = [0.56, 0.59, 0.6];
 const oak = [0.56, 0.37, 0.21], granite = [0.5, 0.48, 0.455];
 
+// The look of a bench: one for a seat without a back, two for stone and four for
+// metal instead of wood.
 function bench(m, v, fine) {
+  const open = v & 1, kind = v >> 1 & 3;
+  if (kind === 1) {
+    m.use(granite, surface.stone).box(0, 0.4, 0, 1.8, 0.12, 0.46);
+    for (const x of [-0.6, 0.6]) m.box(x, 0.17, 0, 0.26, 0.34, 0.36);
+    if (!open) m.box(0, 0.65, -0.2, 1.8, 0.38, 0.1, -0.1);
+    return;
+  }
+  const slat = kind === 2 ? [steel.map((c) => 0.7 * c), surface.metal] : [oak, surface.wood];
   if (!fine) {
-    m.use(oak, surface.wood).box(0, 0.44, 0.03, 1.8, 0.05, 0.4);
-    m.box(0, 0.7, -0.24, 1.8, 0.28, 0.04, -0.2, 3);
+    m.use(...slat).box(0, 0.44, 0.03, 1.8, 0.05, 0.4);
+    if (!open) m.box(0, 0.7, -0.24, 1.8, 0.28, 0.04, -0.2, 3);
     m.use(iron).box(0, 0.21, -0.02, 1.4, 0.42, 0.05, 0, 3);
     return;
   }
-  m.use(oak, surface.wood);
+  m.use(...slat);
   for (let i = 0; i < 4; i++) m.box(0, 0.445 - 0.012 * Math.sin((i * Math.PI) / 3), 0.2 - i * 0.108, 1.82, 0.034, 0.09);
-  for (let i = 0; i < 3; i++) m.box(0, 0.57 + i * 0.118, -0.225 - i * 0.03, 1.82, 0.092, 0.03, -0.24);
+  if (!open) for (let i = 0; i < 3; i++) m.box(0, 0.57 + i * 0.118, -0.225 - i * 0.03, 1.82, 0.092, 0.03, -0.24);
   m.use(iron, surface.metal);
   for (const x of [-0.72, 0.72]) {
+    if (open) {
+      m.bar([[x, 0.02, 0.24], [x, 0.41, 0.2], [x, 0.41, -0.13], [x, 0.02, -0.17]], 0.023);
+      continue;
+    }
     m.bar([[x, 0.02, 0.25], [x, 0.3, 0.19], [x, 0.42, 0.2], [x, 0.415, -0.17], [x, 0.6, -0.25], [x, 0.85, -0.315]], 0.021);
     m.bar([[x, 0.02, -0.3], [x, 0.3, -0.12], [x, 0.41, -0.05]], 0.021);
     m.bar([[x, 0.42, 0.2], [x, 0.61, 0.2], [x, 0.65, 0.12], [x, 0.64, -0.24]], 0.017);
@@ -210,7 +213,8 @@ function bollard(m, v, fine) {
 export const growthAt = ([leaves]) => leaves < 0.15 ? 0 : leaves < 0.7 ? 1 : 2;
 // Tables and parasols come out with the leaves and go in with them, or with
 // the first snow that lies.
-export const standsOut = (kind, growth, snowy) => kind !== kit.terrace || (growth > 0 && !snowy);
+// So do the trampolines.
+export const standsOut = (kind, growth, snowy) => kind !== kit.terrace && kind !== kit.trampoline || (growth > 0 && !snowy);
 function planter(m, look, fine) {
   const v = look & 15, growth = look >> 4;
   const next = random(v + 3);
@@ -428,21 +432,22 @@ makers[kit.screen] = (m, v, fine) => {
 };
 
 // Both blades of a name post share one plate. The variant holds its name.
-// A planter has one model for each stage of growth.
+// Planters and hedges have one model for each stage of growth.
+const grows = (kind) => kind === kit.planter || kind === kit.hedge;
 export const lookOf = (kind, variant, growth = 0) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
-  kind === kit.planter ? variant + 16 * growth : variant;
-export const modelKey = (kind, look, fine) => kind + 16 * (look + 64 * Number(fine));
+  grows(kind) ? variant + 16 * growth : variant;
+export const modelKey = (kind, look, fine) => kind + 32 * (look + 64 * Number(fine));
 // Every model that the pieces use, plain and fine.
 export function kitModels(tiles) {
   const models = new Map();
   for (const rows of tiles)
     for (const { kind, variant } of rows) {
-      for (let growth = 0; growth < (kind === kit.planter ? 3 : 1); growth++) {
+      for (let growth = 0; growth < (grows(kind) ? 3 : 1); growth++) {
         const look = lookOf(kind, variant, growth);
         if (models.has(modelKey(kind, look, true))) continue;
         for (const fine of [false, true]) {
           const m = sketch();
-          makers[kind](m, look, fine);
+          (makers[kind] ?? yardMakers[kind])(m, look, fine);
           models.set(modelKey(kind, look, fine), m.done());
         }
       }

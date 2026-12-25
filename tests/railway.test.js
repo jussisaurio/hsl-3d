@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { tramTile, alignRailway } from "../tram.js";
-import { stationTracks, alignTrain } from "../station.js";
+import { tramTile, alignStream, rideReady } from "../tram.js";
+import { stationTracks } from "../station.js";
 import { approachWires } from "../railway-wires.js";
 import { sampleTile, localHeight } from "../surface.js";
 import { sm5 } from "../sm5.js";
 import * as T from "three";
+await rideReady();
 
 const tracks = [];
 for (const y of [0, -1]) {
@@ -58,9 +59,8 @@ for (const y of [0, -1]) {
 const rows = JSON.parse(readFileSync("public/replay.json")).filter(
   (r) => r[2] === "90-1020" && r[0] >= 1797190573,
 );
-let track,
-  rail,
-  prior,
+const stream = { mode: "train" };
+let prior,
   worst = 0,
   bend = 0,
   steps = 0;
@@ -75,9 +75,8 @@ for (let i = 1; i < rows.length; i++)
       mode = "train";
     const [x, z] = project(lat, lon);
     const v = { mode, x, z, angle };
-    track = alignTrain(v, tracks, track);
-    rail = track ? { x: v.x, z: v.z } : alignRailway(v, rail);
-    assert.ok(rail);
+    alignStream(stream, v, rows[i - 1][0] + ((rows[i][0] - rows[i - 1][0]) * frame) / 60, tracks);
+    assert.ok(stream.rail);
     assert.ok(Math.hypot(x - v.x, z - v.z) <= 9);
     if (prior)
       worst = Math.max(worst, Math.hypot(v.x - prior.x, v.z - prior.z));

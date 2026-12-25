@@ -11,6 +11,7 @@ import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { marketFolk } from "./simulation/christmas-folk.js";
 import { walkers } from "./street-population.js";
 import { addStreetLamps } from "./streets.js";
+import { snowCover } from "./snow.js";
 import { uploadSlot } from "./uploads.js";
 import { compactDevice } from "./device.js";
 import { heightAt, loadCentre } from "./terrain.js";
@@ -19,6 +20,7 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { foliage } from "./vegetation.js";
+import { sprayGLSL } from "./domain/foliage-atlas.js";
 
 // Christmas in the centre: the market and spruce on Senate Square, garlands
 // across the shopping streets, lights in the trees of Esplanadi. Each site is
@@ -61,6 +63,7 @@ const solid = new T.ShaderMaterial({
   fragmentShader: `
   uniform bool daylight;
   uniform sampler2D lettering,foliage;
+  ${sprayGLSL}
   varying vec4 world;
   varying vec3 n,tint;
   varying vec2 st;
@@ -119,7 +122,7 @@ const solid = new T.ShaderMaterial({
       if(alpha<.02)discard;
     }
     if(kind==${role.needles}.){
-      vec4 m=texture2D(foliage,st*vec2(.25,.5));
+      vec4 m=texture2D(foliage,leafySpray(st,2.));
       vec3 d=m.rgb/max(.03,m.a);
       float wood=smoothstep(.42,.34,d.b),light=clamp(mix((d.b-.4)*1.667,d.b*2.857,wood),0.,1.);
       base=mix(base*(.45+1.15*light),vec3(.20,.14,.10)*(.5+light),wood);
@@ -217,16 +220,19 @@ const glow = new T.ShaderMaterial({
 
 // The ground carries baked lamp light, so new lamps need a layer of their own.
 // It follows the terrain and brightens what is under it. The first pass
-// doubles the paving with its texture, the second adds the warm light.
+// doubles the paving with its texture, the second adds the warm light, less
+// of it where the ground is bright already. Snow is lit by the second alone
+// and never burns out.
 const spill = (add) => new T.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   polygonOffset: true,
   polygonOffsetFactor: -2,
   polygonOffsetUnits: -4,
+  uniforms: { snowCover },
   blending: T.CustomBlending,
   blendEquation: T.AddEquation,
-  blendSrc: add ? T.OneFactor : T.DstColorFactor,
+  blendSrc: add ? T.OneMinusDstColorFactor : T.DstColorFactor,
   blendDst: T.OneFactor,
   vertexShader: `
   attribute float light;
@@ -241,9 +247,10 @@ const spill = (add) => new T.ShaderMaterial({
   }`,
   fragmentShader: `
   varying float level,far;
+  uniform float snowCover;
   void main(){
     float w=level*level*(3.-2.*min(1.,level));
-    gl_FragColor=vec4(${add ? "mix(vec3(.33,.185,.058),vec3(.74,.40,.085),far)*w" : "min(vec3(1.),vec3(1.,.70,.36)*w*.95)*(1.-.7*far)"},0.);
+    gl_FragColor=vec4(${add ? "min(vec3(.92),mix(mix(vec3(.36,.20,.062),vec3(.58,.36,.13),snowCover),vec3(.80,.43,.09),far)*w)" : "min(vec3(1.),vec3(1.,.70,.36)*w*.95)*(1.-.7*far)*(1.-.9*snowCover)"},0.);
   }`,
 });
 function lightLayer(scene, pools) {
@@ -284,8 +291,12 @@ function paintSigns() {
   return map;
 }
 
+// What turns is no part of the image that a resting view collects, see
+// temporal.js. Everything else of these materials is shared.
+const turned = (material) => Object.assign(material.clone(), { uniforms: material.uniforms, defines: { ...material.defines, MOVES: 1 } });
+
 function site(name, scene, { position, facing, pigment, st, motion, index, coarse, bulbs, glass }, near) {
-  const parts = [];
+  const parts = [], turns = motion.some(Boolean), own = turns ? turned : (material) => material;
   if (index.length) {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.BufferAttribute(position, 3));
@@ -295,7 +306,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     geometry.setAttribute("motion", new T.BufferAttribute(motion, 2, true));
     geometry.setIndex(new T.BufferAttribute(index, 1));
     geometry.computeBoundingSphere();
-    const mesh = new T.Mesh(geometry, solid);
+    const mesh = new T.Mesh(geometry, own(solid));
     mesh.name = "christmas-" + name;
     mesh.layers.enable(1);
     parts.push(mesh);
@@ -305,14 +316,14 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
   cloud.computeBoundingSphere();
-  const points = new T.Points(cloud, glow);
+  const points = new T.Points(cloud, own(glow));
   points.name = "christmas-lights-" + name;
   parts.push(points);
   scene.add(...parts);
   const { center, radius } = cloud.boundingSphere, mesh = index.length ? parts[0] : null;
   return {
     // All but the carousel stands still.
-    fixed: mesh && !motion.some(Boolean) ? [mesh] : [],
+    fixed: mesh && !turns ? [mesh] : [],
     show(eye, on) {
       const range = Math.max(0, eye.distanceTo(center) - radius);
       points.visible = on && range < 5200 && (lampsLit() || range < 60);
@@ -356,8 +367,8 @@ export async function christmas(scene, wanted) {
     const ground = heightAt(spruce.x, spruce.z);
     detail(addSpruce(b, spruce.x, ground, spruce.z, spruce.height, 4.5));
     addPresents(b, spruce.x, ground, spruce.z, spruce.radius - 0.5);
-    addCarousel(b, carousel.x, heightAt(carousel.x, carousel.z), carousel.z);
   });
+  await build("carousel", 85, async (b) => addCarousel(b, carousel.x, heightAt(carousel.x, carousel.z), carousel.z));
   // Some of the huts light people and walls, all of them their own paving.
   huts.forEach(({ x, z, yaw }, i) => {
     const u = x - 2 * Math.sin(yaw), v = z + 2 * Math.cos(yaw);

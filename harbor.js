@@ -145,8 +145,9 @@ const surface = new T.ShaderMaterial({
       else if(kind<6.5)c=vec3(1.,.232,.057);
       else if(kind>8.5&&kind<9.5)c=vec3(.62,.55,.42);
       else c=vec3(.93,.93,.84);
-      // Below the splash line the stone is dark, then green with weed.
-      float tide=(rock?wet+.12+.35*(broad-.5):p.y)+.10*wear+.12*grit;
+      // Below the splash line the stone is dark, then green with weed. The
+      // swell climbs it and falls back, in step with the sea beside it.
+      float tide=(rock?wet+.12+.35*(broad-.5):p.y)+.10*wear+.12*grit-.09*sin(waveTime*.75+p.x*.31-p.z*.23+2.*sin(p.x*.07+p.z*.11));
       vec3 soaked=mix(vec3(.36,.50,.38),vec3(.52,.53,.52),smoothstep(.02,.30,tide));
       c*=light*mix(rock?mix(soaked,vec3(.62,.63,.60),.45):soaked,vec3(1.),smoothstep(.26,.58,tide));
       if(!daylight){
@@ -190,6 +191,9 @@ export function mountHarbor(scene, part) {
     if (far.length) lod.addLevel(distant, radius * 0.7 + 260, 0.08);
   }
   lod.addLevel(new T.Group(), radius + (part.reach ?? (part.detail ? 320 : 1700)), 0.08);
+  // Some 540 parts that never move. Work out where they stand once.
+  lod.updateMatrixWorld(true);
+  lod.updateMatrixWorld = () => {};
   scene.add(lod);
 }
 

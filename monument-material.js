@@ -155,6 +155,10 @@ ${sunlightGLSL}
       float facing=max(0.,dot(N,L));
       float sun=facing>0.?facing*exposureAt(p,G,1.):0.;
       float open=baked.x;
+      // The light on a flight is traced over its ramp. Unfolded, a riser
+      // stands above a tread that lies open to the sky.
+      bool flight=kind>6.5&&kind<8.5;
+      if(flight)open=.45+.55*open;
       vec3 ambient,light;
       // Uplights stand below and in front of the wall they wash.
       float graze=clamp(1.+1.4*(G.y-N.y),.4,1.7);
@@ -165,6 +169,10 @@ ${sunlightGLSL}
       }else{
         ambient=vec3(.17,.215,.32)*(.75+.35*N.y)*(.3+.7*open);
         light=ambient+flood;
+        #ifdef SNOW
+        // Snow on the treads throws the light of the sky at the risers.
+        if(flight)light+=vec3(.26,.28,.35)*open*(1.-max(0.,N.y));
+        #endif
       }
       vec3 col=stone*light;
       if(gloss>0.){
@@ -288,7 +296,18 @@ ${sunlightGLSL}
         }
       }
       #ifdef SNOW
-      if(kind<2.5||(kind>4.5&&kind<12.5)||(kind>13.5&&kind<14.5)||kind>15.5)col=snowOn(col,N,view);
+      if(kind<2.5||(kind>4.5&&kind<12.5)||(kind>13.5&&kind<14.5)||kind>15.5){
+        // Seen from the square a flight is all risers. Their snow is the
+        // front of what lies on the tread above, and what the wind left.
+        if(flight&&N.y<.6&&dial.y<0.){
+          float high=(dial.x+1.)*2.5,row=floor((o.z-28.)/.42);
+          // Long soft drifts, their own on every step.
+          float drift=texture2D(grain,vec2(o.x*.0061+row*.37,row*.193)).r-.5;
+          float lip=smoothstep(.38,.92,high+.5*drift);
+          N=normalize(mix(N,vec3(0.,1.,0.),.36+.56*lip));
+        }
+        col=snowOn(col,N,view);
+      }
       #endif
       gl_FragColor=vec4(airlight(view,col),1.);
     }`,

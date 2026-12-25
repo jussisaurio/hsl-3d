@@ -1,6 +1,8 @@
+export { lampPaths } from "./lamp-paths.js";
 import { lampHeads, lampUniforms, shops } from "./street-irradiance.js";
-import { recordFloats, shopBays } from "./wall-layout.js";
+import { recordFloats, shopBays, stairwell } from "./wall-layout.js";
 import { rooms } from "./facade-engine.js";
+import { doorsOf, doorTop } from "./garden.js";
 
 // Snap the field to a two-metre world lattice, preserving samples across
 // the 85 m camera moves that refresh the street furniture.
@@ -26,6 +28,33 @@ function shopPoints(walls) {
   }
   points = new Float32Array(points);
   cache.set(walls, points);
+  return points;
+}
+
+// The lamp beside each door of a suburban tile, as the wall shader draws it, and
+// the lit stairs of a house with three storeys of homes: x, height and z in
+// metres, radius, spread and strength. A step from the wall, so that the light
+// falls on the snow or grass before the house.
+const doorLanes = 6, doorCache = new WeakMap();
+export function doorPoints({ walls, x, z }) {
+  let points = doorCache.get(walls);
+  if (points) return points;
+  points = [];
+  for (let o = 0; o < walls.length; o += recordFloats) {
+    // The same walls as in bake-yards.js: the others stand on a roof or hold no door.
+    if (!walls[o + 6] || walls[o + 7] < 2.8 || walls[o + 21] > 2.5) continue;
+    const ux = walls[o + 4], uz = walls[o + 5], foot = walls[o + 2], stairs = stairwell(walls, o);
+    for (const t of doorsOf(walls, o)) {
+      const at = (out) => [x + walls[o] + ux * t + uz * out, z + walls[o + 1] + uz * t - ux * out];
+      const [a, b] = at(0.9);
+      points.push(a, foot + doorTop(walls, o), b, 8, 9, 0.8);
+      if (!stairs) continue;
+      const [c, d] = at(1.6);
+      points.push(c, foot + 5.2, d, 11, 30, 0.22);
+    }
+  }
+  points = new Float32Array(points);
+  doorCache.set(walls, points);
   return points;
 }
 
@@ -55,6 +84,17 @@ export function relight(x, z, points, count) {
       const u = fronts[i] - left, v = fronts[i + 2] - top;
       if (u > 0 && v > 0 && u < 2 * size && v < 2 * size)
         addLamp(u, v, fronts[i + 1], 8, 20, fronts[i + 3]);
+    }
+  }
+  // The doors of a new tile take a millisecond or more: one tile a frame.
+  let fresh = 0;
+  for (const tile of shops.doors.values()) {
+    if (!doorCache.has(tile.walls) && fresh++) { shops.stale = true; continue; }
+    const lamps = doorPoints(tile);
+    for (let i = 0; i < lamps.length; i += doorLanes) {
+      const u = lamps[i] - left, v = lamps[i + 2] - top;
+      if (u > 0 && v > 0 && u < 2 * size && v < 2 * size)
+        addLamp(u, v, lamps[i + 1], lamps[i + 3], lamps[i + 4], lamps[i + 5]);
     }
   }
   data.fill(0);

@@ -35,7 +35,7 @@ export function platformFurniture() {
           if (!tiles.has(key)) tiles.set(key, []);
           tiles.get(key).push({
             x: u - col * tileSize, z: v - row * tileSize, raise: platformRaise,
-            yaw: back < 0 ? turn + Math.PI : turn, kind, variant: pair ? 1 : Math.abs(Math.round(bay / 32)) % 4,
+            yaw: back < 0 ? turn + Math.PI : turn, kind, variant: pair ? 0 : Math.abs(Math.round(bay / 32)) % 4,
           });
         }
       }

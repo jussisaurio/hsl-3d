@@ -29,7 +29,7 @@ export function ahead(
     cz,
     range;
   function predict(frame) {
-    const { x, z, radius, now, period, vehicles } = frame ?? {};
+    const { x, z, radius, now, period, vehicles, level, taxis, cut } = frame ?? {};
     const state = channel.buffer;
     if (!period || !state) {
       valid = false;
@@ -44,6 +44,7 @@ export function ahead(
     const project = active && valid && dx * dx + dz * dz <= 16 ** 2;
     const hit =
       valid &&
+      !cut &&
       (active
         ? (cx - x) ** 2 + (cz - z) ** 2 <= 0.25 ** 2
         : cx === x && cz === z) &&
@@ -76,6 +77,8 @@ export function ahead(
       radius,
       dt: period,
       now: expected,
+      level,
+      taxis,
       count,
       reset,
     });
@@ -84,6 +87,7 @@ export function ahead(
   }
   return {
     predict,
+    close: channel.close,
     get failed() {
       return channel.failed;
     },

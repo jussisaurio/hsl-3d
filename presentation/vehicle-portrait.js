@@ -7,7 +7,9 @@ import { train as trainLayout } from "../domain/train.js";
 export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
   // Three defines USE_INSTANCING only in the vertex program. A separate
   // fragment define keeps scene shadow and reflection maps out of previews.
-  const previewPaint = paintShader.clone();
+  // It shares the uniforms below. A copy of them would warn, as the city has
+  // put its own maps into them by now.
+  const previewPaint = new paintShader.constructor().copy(Object.create(paintShader, { uniforms: { value: {} } }));
   const panel = new T.Vector3();
   previewPaint.uniforms = { ...paintShader.uniforms, previewPanel: { value: panel } };
   previewPaint.defines = { PREVIEW: 1 };

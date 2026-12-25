@@ -1,4 +1,4 @@
-import { ShaderMaterial, Vector3, CustomBlending, OneFactor } from "three";
+import { ShaderMaterial, Vector2, Vector3, CustomBlending, OneFactor } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
@@ -30,6 +30,19 @@ export function setDetail(scale, own = scale) {
 // something that moves by itself: it takes the shift back (x and y, in clip
 // space) and leaves no alpha (z is 0) to say so. See temporal.js.
 export const ownMotion = { value: new Vector3(0, 0, 1) };
+// Trees stand still while their image is collected, or the average would smear
+// their twigs. x counts the seconds they stood, y the drawings and is zero when
+// nothing is collected.
+export const calm = { value: new Vector2() };
+// The card spreads coverage in a pattern that stays with the pixels, and so would
+// stay in the average. Round to its four samples with a noise that changes.
+export const coveredGLSL = `
+uniform vec2 calm;
+float covered(float a){
+ if(calm.y<.5)return a;
+ return floor(clamp(a,0.,1.)*4.+fract(52.9829189*fract(dot(gl_FragCoord.xy+calm.y*5.588238,vec2(.06711056,.00583715)))))*.25;
+}
+`;
 // A shader cannot do that where alpha means coverage. temporal.js blends these.
 export const coverage = new Set();
 export function moving(shader, material) {
@@ -119,14 +132,25 @@ const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|sky
 
 // Fragment colours dissolve directly. Vertex programs dissolve their
 // interpolated outputs; positions do not depend on the lighting rig.
+// One declared inside #ifdef keeps that condition wherever it is summed.
 function outputs(source) {
-  const result = [];
+  const result = [], within = [];
   const plain = source.replace(/\/\/[^\n]*/g, "");
-  for (const [, type, names] of
-    plain.matchAll(/(?<=^|[;}\n])\s*varying\s+(float|vec[234])\s+([^;]+);/g))
-    for (const name of names.split(",")) result.push({ type, name: name.trim() });
+  for (const [, directive, condition, type, names] of
+    plain.matchAll(/(?<=^|\n)[ \t]*#(if\w*|else|endif)\b([^\n]*)|(?<=^|[;}\n])\s*varying\s+(float|vec[234])\s+([^;]+);/g)) {
+    if (directive === "endif") within.pop();
+    else if (directive === "else") {
+      const last = within.pop();
+      within.push(last.startsWith("#ifdef") ? last.replace("#ifdef", "#ifndef") : last.replace("#ifndef", "#ifdef"));
+    } else if (directive) within.push(`#${directive}${condition}`.trim());
+    else for (const name of names.split(",")) result.push({ type, name: name.trim(), within: [...within] });
+  }
   return result;
 }
+const guarded = (fields, line) => fields.map((field, i) => {
+  const { within = [] } = field;
+  return within.length ? `\n${within.join("\n")}\n${line(field, i)}${"\n#endif".repeat(within.length)}\n` : line(field, i);
+}).join("");
 
 export function litSource(source, stage, dusk = false, extra = "") {
   if (!lit.test(source)) return source;
@@ -141,7 +165,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
   if (mains?.length !== 1) throw Error("Expected one shader entry point");
   const fields = stage === "fragment"
     ? [{ type: "vec4", name: "gl_FragColor" }] : outputs(source);
-  const sums = fields.map(({ type }, i) => `${type} sum${i}=${type}(0.);`).join("");
+  const sums = guarded(fields, ({ type }, i) => `${type} sum${i}=${type}(0.);`);
   // Lanterns show against the dusk before the light they throw does.
   const add = stage === "fragment"
     ? `if(daylight)sum0=gl_FragColor;else{
@@ -155,8 +179,8 @@ export function litSource(source, stage, dusk = false, extra = "") {
    dusk.g+=.62*min(1.,5.*power*max(0.,lamps.r-lamps.b))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
-    : fields.map(({ name }, i) => `sum${i}+=share*${name};`).join("");
-  const store = fields.map(({ name }, i) => `${name}=sum${i};`).join("");
+    : guarded(fields, ({ name }, i) => `sum${i}+=share*${name};`);
+  const store = guarded(fields, ({ name }, i) => `${name}=sum${i};`);
   return `bool daylight;${rig}${body.replace(entry, "void litMain()")}
 void main(){
  ${sums}
