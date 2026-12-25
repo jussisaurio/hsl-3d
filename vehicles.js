@@ -1,5 +1,7 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
+import { nearRails } from "./domain/metro-stretch.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
@@ -47,14 +49,15 @@ import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
 const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
-function surface(width, height, paint) {
+function surface(width, height, paint, later) {
   const slot = { value: null };
-  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
+  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint, later); }));
   return slot;
 }
+// With `later` more is painted on it, and the canvas has to stay until then.
 // The tail of a bus has 320 texels a metre. Where it fills the screen of a phone, that
 // shows less than half as many, so a phone paints at half the size.
-function paintSurface(width, height, paint) {
+function paintSurface(width, height, paint, later) {
   const canvas = document.createElement("canvas"), scale = compactDevice() ? 0.5 : 1;
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -62,6 +65,7 @@ function paintSurface(width, height, paint) {
   g.scale(scale, scale);
   paint(g);
   const t = new T.CanvasTexture(canvas);
+  if (!later) pictureOnly(t);
   t.wrapS = T.RepeatWrapping;
   t.anisotropy = 4;
   return t;
@@ -154,9 +158,9 @@ function tail(mode, colour, height = 896, width = 768) {
     artwork ??= import("./vehicle-ends.js");
     artwork.then(({ drawEnd }) => {
       drawEnd(g, mode);
-      slot.value.needsUpdate = true;
+      pictureOnly(slot.value).needsUpdate = true;
     }, (error) => console.warn("Tail artwork unavailable", error));
-  });
+  }, true);
   return slot;
 }
 const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
@@ -1412,7 +1416,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {

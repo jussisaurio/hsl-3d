@@ -2,7 +2,7 @@ import { tileSize as span } from "./domain/grid.js";
 import { surfacePalette } from "./surface-palette.js";
 import { localHeight } from "./surface.js";
 import { monumentKit } from "./monument-kit.js";
-import { joinSites } from "./monument-parts.js";
+import { fullForm, joinSites, lightForm } from "./monument-parts.js";
 import { classical } from "./classical.js";
 import { clockTower } from "./domain/landmarks.js";
 import { cathedralModel, cathedralLamps } from "./cathedral.js";
@@ -47,6 +47,18 @@ const models = {
 // and one material serve every model. The page passes the palette so far,
 // since the worker retires between tiles.
 export function monumentTile(sites, grid, finishes, plain) {
+  const { meshes, ...rest } = modelSites(sites, grid, finishes, plain);
+  return { mesh: joined(sites, meshes), ...rest };
+}
+const joined = (sites, meshes) => ({ ...joinSites(meshes), clock: sites.some(({ id }) => id === clockTower.id) });
+// What the page asks for: the light copies of a batch in one mesh, unless they stand
+// already, and the full form of every site in `near`, each on its own.
+export function monumentForms(sites, grid, finishes, near, light = true) {
+  const { meshes, finishes: grown } = modelSites(sites, grid, finishes);
+  return { finishes: grown, light: light ? lightForm(joined(sites, meshes)) : null,
+    full: sites.flatMap((site, i) => near.includes(site.id) ? [fullForm(joined([site], [meshes[i]]))] : []) };
+}
+function modelSites(sites, grid, finishes, plain) {
   const colours = surfacePalette(256, finishes?.palette, finishes?.used);
   const meshes = sites.map((site) => {
     const [model, lamps] = models[site.id];
@@ -57,5 +69,5 @@ export function monumentTile(sites, grid, finishes, plain) {
     model(classical(kit), surface);
     return kit.finish(site, lamps(surface));
   });
-  return { mesh: { ...joinSites(meshes), clock: sites.some(({ id }) => id === clockTower.id) }, finishes: { palette: colours.palette, used: colours.used } };
+  return { meshes, finishes: { palette: colours.palette, used: colours.used } };
 }

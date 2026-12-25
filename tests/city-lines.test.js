@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { roadWidths, strip, stripCode, stripType, stripWidth, tracks, vertexStride } from "../domain/street-strips.js";
-import { roadMesh } from "../tile-bounds.js";
+import { ownCorners, roadMesh } from "../tile-bounds.js";
 import { sampleTile } from "../surface.js";
 
 const band = (kind, half, z) => {
@@ -74,4 +74,13 @@ test("tracks come first, and only they are drawn at night and on a phone", async
   const drawn = (day, touch) => { sky.dayMix.value = day; showCityLines(entry.lines, 700, touch); return entry.lines.geometry.drawRange.count; };
   assert.deepEqual([drawn(1, false), drawn(1, true), drawn(0, false)], [Infinity, count, count]);
   sky.dayMix.value = was;
+});
+
+test("the lines have their own few corners, and draw the same", () => {
+  const strips = new Float32Array([...band(strip.road, roadWidths.primary / 2, 300), ...band(strip.pavement, 6, 300), ...band(strip.railway, tracks.railway.halfWidth, 200)]);
+  const { road, lines } = roadMesh(strips, grid, flat), own = ownCorners(road, lines, vertexStride);
+  assert.equal(own.index.length, lines.length);
+  assert(own.corners.length < road.length);
+  lines.forEach((from, i) => assert.deepEqual(own.corners.slice(own.index[i] * vertexStride, (own.index[i] + 1) * vertexStride), road.slice(from * vertexStride, (from + 1) * vertexStride)));
+  assert.equal(ownCorners(road, new Uint16Array(), vertexStride).corners.length, 0);
 });

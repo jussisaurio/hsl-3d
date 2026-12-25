@@ -1,6 +1,8 @@
 import { localHour } from "./helsinki-time.js";
 import { invalidateSun } from "./sunlight.js";
 import * as T from "three";
+import { clearings } from "./domain/monuments.js";
+import { cardOnly } from "./presentation/card-only.js";
 
 // A mipmapped grain field supplies stone aggregate, weather stains and
 // brushed metal variation without introducing subpixel noise.
@@ -38,11 +40,25 @@ export function updateClock() {
 
 // Surveyed walls give way to a model once it stands. Either can arrive
 // first, and a tile can be evicted and return during a ride.
-const standing = new Set(), surveys = new Set(), wanted = new Map();
+// A survey keeps its arrays on the page only as long as a model may still come.
+const standing = new Set(), surveys = new Map(), wanted = new Map();
+const placeOf = ({ survey: { x, z } }) => x + "," + z;
+// The farthest corner of any clearing, so most triangles leave early.
+function reachOver({ boundingBox: { min, max } }, { survey, clearing }) {
+  const reach = Math.max(0, ...clearing.map(([a, b, c, d]) => Math.hypot(Math.max(-a, b), Math.max(-c, d))));
+  return reach && min.x <= survey.x + reach && max.x >= survey.x - reach && min.z <= survey.z + reach && max.z >= survey.z - reach ? reach : 0;
+}
+function give(geometry, site) {
+  const state = surveys.get(geometry);
+  clear(geometry, site);
+  state.coming.delete(placeOf(site));
+  if (state.coming.size) return;
+  surveys.delete(geometry);
+  state.release();
+}
 function clear(geometry, { survey, clearing }) {
-  // The farthest corner of any clearing, so most triangles leave early.
-  const { min, max } = geometry.boundingBox, reach = Math.max(0, ...clearing.map(([a, b, c, d]) => Math.hypot(Math.max(-a, b), Math.max(-c, d))));
-  if (min.x > survey.x + reach || max.x < survey.x - reach || min.z > survey.z + reach || max.z < survey.z - reach) return;
+  const reach = reachOver(geometry, { survey, clearing });
+  if (!reach) return;
   const { array } = geometry.index, points = geometry.attributes.position.data.array;
   const c = Math.cos(survey.yaw), s = Math.sin(survey.yaw), p = new Float64Array(9);
   let cut = false;
@@ -70,21 +86,27 @@ function upright(p) {
   return Math.abs(y) < 0.3 * Math.hypot(x, y, z);
 }
 export function claimSurvey(geometry, key) {
-  surveys.add(geometry);
+  const coming = new Set(clearings.filter((site) => reachOver(geometry, site)).map(placeOf));
+  const release = cardOnly(geometry, true);
+  if (coming.size) surveys.set(geometry, { coming, release });
+  else release();
   if (key) wanted.set(key, (wanted.get(key) ?? 0) + 1);
   geometry.addEventListener("dispose", () => {
     surveys.delete(geometry);
     // Monuments leave with the last surveyed sheet of their tile.
     if (key && !wanted.set(key, wanted.get(key) - 1).get(key)) { wanted.delete(key); gather?.(wanted); }
   });
-  for (const site of standing) clear(geometry, site);
+  for (const site of standing) if (surveys.has(geometry)) give(geometry, site);
   gather?.(wanted);
 }
 let gather;
+// In every picture: whose full form is worth its memory.
+export const landmarksFrom = (eye) => gather?.approach(eye);
+export const landmarksComing = () => !!gather?.coming();
 export function stand(sites) {
   for (const site of sites) {
     standing.add(site);
-    for (const survey of surveys) clear(survey, site);
+    for (const survey of [...surveys.keys()]) give(survey, site);
   }
   invalidateSun();
 }

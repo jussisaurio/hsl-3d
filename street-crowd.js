@@ -6,18 +6,11 @@ import { crowdRange } from "./domain/street.js";
 const near = 1.6 * crowdRange, retry = 5000;
 const lanes = new Map();
 const nobody = Object.freeze([]);
-let code, live, loading, failed = -Infinity;
-const frame = () => new Promise((resolve) => (globalThis.requestAnimationFrame ?? setTimeout)(resolve));
+let live, loading, failed = -Infinity;
 
 export function loadCrowd(load = () => import("./crowd-live.js")) {
-  return loading ??= load().then(async (crowd) => {
-    code = crowd;
-    // The people of one tile at a time. Tiles come and go meanwhile.
-    for (const [entry, kept] of lanes) {
-      const { packed, strolls } = kept, people = crowd.prepareWalkers(entry, packed, strolls);
-      await frame();
-      if (lanes.get(entry) === kept) crowd.walkers(entry, packed, people);
-    }
+  return loading ??= load().then((crowd) => {
+    for (const [entry, { packed, strolls }] of lanes) crowd.walkers(entry, packed, undefined, strolls);
     lanes.clear();
     return (live = crowd);
   }).catch((error) => {
@@ -32,13 +25,10 @@ export async function peopleReady() {
   for (;;) try { return await loadCrowd(); } catch { await new Promise((resolve) => setTimeout(resolve, 20000)); }
 }
 
-export const prepareWalkers = (entry, packed, strolls) => live?.prepareWalkers(entry, packed, strolls);
 export function walkers(entry, packed, prepared, strolls) {
   if (live) return live.walkers(entry, packed, prepared, strolls);
   if (packed) return void lanes.set(entry, { packed, strolls });
-  // It can leave while the others are still being placed.
   lanes.delete(entry);
-  code?.walkers(entry);
 }
 
 export function sampleCrowd(focus, time, platform) {

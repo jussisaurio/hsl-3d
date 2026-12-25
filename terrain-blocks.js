@@ -1,3 +1,4 @@
+import { partsOnly } from "./presentation/card-only.js";
 import { BufferGeometry, BufferAttribute, Sphere, Vector3 } from "three";
 import { subdivisions, step, span, terrainNormals } from "./surface.js";
 import { terrainMesh } from "./terrain-mesh.js";
@@ -173,6 +174,7 @@ export function terrainGeometry({ position, normal, low, high, index, uv }) {
     g.setAttribute("uv", new BufferAttribute(uv, 2));
   }
   g.setAttribute("normal", new BufferAttribute(normal, 3));
+  partsOnly([points, g.attributes.normal]);
   g.boundingSphere = new Sphere(
     new Vector3(span / 2, (low + high) / 2, span / 2),
     Math.hypot(span, span, high - low) / 2 + 0.001,

@@ -40,7 +40,7 @@ export function rendererShaders() {
       needed.clear();
     },
     moduleParsed({ id, code }) {
-      if (!code || id === renderer || id === core) return;
+      if (!code || id === renderer || id === core || id.includes("/three/src/")) return;
       includes(code, needed);
       // The RoundedBoxGeometry documentation demonstrates a Standard
       // material. Only real imports, identifiers and string lookups count.

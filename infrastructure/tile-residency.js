@@ -23,8 +23,10 @@ export function createTileResidency({ layer, setLamps, walkers, tramTile, signal
   const removeGroup = entry => layer.remove(entry.group);
 
   function publish(entry, data) {
-    const { key, x, y } = entry;
-    if (active.has(key)) throw Error("Duplicate tile " + key);
+    const { key, x, y } = entry, old = active.get(key);
+    if (old && !entry.again) throw Error("Duplicate tile " + key);
+    // Both in one step, so that no picture is without the block.
+    if (old) evict(old);
     const actions = [];
     removals.set(entry, actions);
     try {
