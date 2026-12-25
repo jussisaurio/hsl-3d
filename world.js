@@ -252,7 +252,6 @@ function groundMaterial(key, market, tex, sun) {
   return new T.ShaderMaterial({
       defines: {
         ...(key === stationTile && { STATION: 1 }),
-        ...(key === portTile && { PORT_APRON: 1 }),
         ...market?.defines,
       },
       vertexShader: tileVertex({
@@ -274,6 +273,7 @@ function groundMaterial(key, market, tex, sun) {
         ...market?.uniforms,
         ...spanUniforms(key),
         cover: coverSlot(),
+        portApron: { value: key === portTile },
         dayMap: { value: sun },
         base: { value: daylight.value ? sun : tex },
       },
@@ -282,6 +282,7 @@ function groundMaterial(key, market, tex, sun) {
         `
  uniform sampler2D base,dayMap;
  uniform sampler2D grain;
+ uniform bool portApron;
  ${spanDeclarations}
  ${turfGLSL}
  ${groundToneGLSL}
