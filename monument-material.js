@@ -300,9 +300,11 @@ ${sunlightGLSL}
         // Seen from the square a flight is all risers. Their snow is the
         // front of what lies on the tread above, and what the wind left.
         if(flight&&N.y<.6&&dial.y<0.){
-          float high=(dial.x+1.)*2.5,rough=texture2D(grain,vec2(o.x*.21,floor(high)+o.z*2.1)).r-.5;
-          float lip=smoothstep(.62,.80,high+.7*rough),blown=.42*smoothstep(.05,.3,rough+.12);
-          N=normalize(mix(N,vec3(0.,1.,0.),max(lip,blown)));
+          float high=(dial.x+1.)*2.5,row=floor((o.z-28.)/.42);
+          // Long soft drifts, their own on every step.
+          float drift=texture2D(grain,vec2(o.x*.0061+row*.37,row*.193)).r-.5;
+          float lip=smoothstep(.38,.92,high+.9*drift);
+          N=normalize(mix(N,vec3(0.,1.,0.),.30+.62*lip));
         }
         col=snowOn(col,N,view);
       }
