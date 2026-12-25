@@ -112,6 +112,39 @@ test("one tile a frame once a sky stands, and the same clouds at the same time",
   assert.deepEqual(one.drawn[from].drift, two.drawn[0].drift);
 });
 
+test("on a phone a finished sky rests, but not when another one is asked for", async () => {
+  setSkyTime(parseHelsinki("2026-06-21T14:00"));
+  setClouds(null);
+  const phone = bench(), update = await createClouds(phone, { compact: true, touch: true });
+  const still = [];
+  for (let i = 0; i < 40 * 60; i++) {
+    const count = phone.drawn.length;
+    update(600_000 + i * 1000 / 60, { x: 0, z: 0 });
+    if (i > 5 * 60) still.push(phone.drawn.length === count);
+  }
+  const share = still.filter(Boolean).length / still.length;
+  assert.ok(share > .85, `nothing is drawn in ${share} of the pictures`);
+  assert.ok(share < 1, "the clouds go on");
+  // It rests now. The weather changes, and the next picture begins a new sky.
+  const at = 640_000;
+  setClouds({ share: 1 });
+  const before = phone.drawn.length;
+  for (let i = 0; i < 5; i++) update(at + i * 16, { x: 0, z: 0 });
+  assert.ok(phone.drawn.length > before);
+  setClouds(null);
+});
+
+test("below the ground no cloud is drawn, and the sky goes on afterwards", async () => {
+  setSkyTime(parseHelsinki("2026-06-21T14:00"));
+  setClouds(null);
+  const down = bench(), update = await createClouds(down, { compact: false, touch: false });
+  let at = 600_000;
+  const run = (seconds, seen) => { const from = down.drawn.length; for (let i = 0; i < seconds * 60; i++) update(at += 1000 / 60, { x: 0, z: 0 }, seen); return down.drawn.length - from; };
+  assert.ok(run(5, true) > 0);
+  assert.equal(run(30, false), 0);
+  assert.ok(run(5, true) > 0);
+});
+
 test("pages with different pasts show one sky ninety frames after the clock is set", async () => {
   setSkyTime(parseHelsinki("2026-06-21T14:00"));
   setClouds(null);
