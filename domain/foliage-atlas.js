@@ -1,5 +1,5 @@
 // Layout of foliage.webp, shared by the bake and the shaders. Leafy sprays fill
-// the upper left. Each tree column beside them holds one view per elevation.
+// the upper left: broad, birch, spruce and pine. Each tree column beside them holds one view per elevation.
 // The lower half holds a bare winter branch of a broad crown and one of a birch.
 export const atlas = Object.freeze({
   width: 1024, height: 1024, spray: 256, bare: 512, tree: [85, 170],

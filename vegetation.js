@@ -206,11 +206,12 @@ const treeMaterial = new T.ShaderMaterial({
       if(leafy>.5){
         albedo=leafColor(seed,id)*(.89+.28*id)*(.56+.5*form.w);
         st.xy=vec2(fract(uv.x),along);
-        float sheet=conifer?2.:isBirch?1.:0.;
+        float sheet=isPine?3.:conifer?2.:isBirch?1.:0.;
         st.xy=leafySpray(st.xy,sheet);
         // Leaves scatter, so light wraps well past the terminator.
         sunny.w=beam*(.3+.74*smoothstep(-.35,.8,ndl));
-        glow=beam*pow(max(0.,dot(-normalize(eye),sunVector)),5.)*(conifer?.25:1.);
+        // They let light through, most of all against the sun.
+        glow=beam*(pow(max(0.,dot(-normalize(eye),sunVector)),5.)+.4*smoothstep(.2,-.7,ndl))*(conifer?.2:1.);
       }else{
         albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):twigColor();
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
@@ -688,6 +689,12 @@ const rootShade = new T.ShaderMaterial({
   color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
   shade=max(shade,.9*leaf.a);
  }
+ #ifdef SNOW
+ // Snow throws light into the shade, also into the hollow round a trunk.
+ float hollow=snowCover*(1.-collar);
+ shade*=1.-.45*hollow;
+ color=mix(color,daylight?vec3(.10,.145,.24):color,hollow);
+ #endif
  gl_FragColor=vec4(color,shade*fading.x);
  }`,
 });

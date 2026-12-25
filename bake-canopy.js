@@ -106,19 +106,15 @@ function branch({ shoots, angle, curl, reach, wiggle }) {
   fork(0.5, 1, -PI / 2, 0.95, 0.015, 0, 0);
   return list.sort((a, b) => b.order - a.order);
 }
-const habits = {
-  broad: { shoots: [13, 7, 4], angle: 0.85, curl: 0.5, reach: [0.62, 0.46, 0.45], wiggle: 0.24 },
-  birch: { shoots: [15, 5], angle: 0.42, curl: 0.25, reach: [0.8, 0.5], wiggle: 0.12 },
-  fir: { shoots: [18, 6], angle: 0.9, curl: 0.35, reach: [0.6, 0.34], wiggle: 0.05 },
-};
+const fir = { shoots: [18, 6], angle: 0.9, curl: 0.35, reach: [0.6, 0.34], wiggle: 0.05 };
 // The card of a spray, as branchwork.js cuts it.
-const within = (x, y) => {
+const within = (x, y, margin) => {
   const v = 1 - y, half = v < 0.5 ? 0.1 + 0.8 * v : 0.5 - 0.26 * (v - 0.5);
-  return v > -0.01 && v < 0.985 && abs(x - 0.5) < half - 0.015;
+  return v > -0.01 && v < 1 - margin && (v < 0.1 || abs(x - 0.5) < half - margin);
 };
 // A bare branch. A shoot that would leave the card grows shorter instead, so
 // every one ends in a twig and no outline shows.
-function bare({ orders, angle, reach, wiggle, rise, thick }) {
+function bare({ orders, angle, reach, wiggle, rise, thick }, margin = 0.015) {
   const list = [];
   function grow(x, y, heading, length, width, order) {
     const n = order === 0 ? 16 : order === 1 ? 9 : 5, bends = Array.from({ length: n }, () => rand() - 0.5);
@@ -134,7 +130,7 @@ function bare({ orders, angle, reach, wiggle, rise, thick }) {
       return path;
     };
     let path = walk(length);
-    for (let i = 0; i < 14 && !path.every(([u, v]) => within(u, v)); i++) path = walk((length *= 0.86));
+    for (let i = 0; i < 14 && !path.every(([u, v]) => within(u, v, margin)); i++) path = walk((length *= 0.86));
     if (length < 0.012) return;
     const tip = max(0.0021, width * (order ? 0.35 : 0.2));
     list.push({ path, from: width, to: tip, order });
@@ -151,41 +147,50 @@ function bare({ orders, angle, reach, wiggle, rise, thick }) {
 const winter = {
   broad: { orders: [15, 8, 4], angle: [0.9, 0.8, 0.75], reach: [0.66, 0.56, 0.5], wiggle: 0.34, rise: 0.35, thick: 0.0125 },
   // Whips: long, thin and nearly side by side.
+  pine: { orders: [11, 5], angle: [0.85, 0.7], reach: [0.62, 0.6], wiggle: 0.3, rise: 0.4, thick: 0.017 },
   birch: { orders: [15, 6, 2], angle: [0.5, 0.42, 0.5], reach: [0.78, 0.6, 0.4], wiggle: 0.2, rise: 0.45, thick: 0.0085 },
 };
-const wood = (line, list, thin = 1) => { for (const { path, width, order } of list) line(path, max(0.0036, width * thin), 0.5 + 0.12 * order + 0.25 * rand()); };
 const sprays = [
   // Linden and other broad leaves. They hang from the shoots in layers.
-  spray(({ line, leaf }) => {
-    const list = branch(habits.broad), fine = list.filter((p) => p.order > 0);
-    wood(line, list, 0.8);
-    for (let layer = 0; layer < 4; layer++) for (const { path, order } of fine) {
-      const n = order === 1 ? 3 : rand() < 0.36 ? 1 : 0;
-      for (let i = 0; i < n; i++) {
+  spray(({ shoot, leaf }) => {
+    const list = bare({ ...winter.broad, orders: [13, 7, 3] }, 0.05);
+    for (const { path, from, to } of list) shoot(path, from * 1.1, to, 0.5 + 0.3 * rand());
+    for (let layer = 0; layer < 4; layer++) for (const { path, order } of list) {
+      const n = [1, 3.4, 1.2, 0.3][order];
+      for (let i = rand(); i < n; i++) {
         const [x, y, a] = along(path, 0.15 + 0.95 * rand()), s = rand() < 0.5 ? 1 : -1, l = 0.027 + 0.021 * rand();
         leaf(x + 0.03 * (rand() - 0.5), y + 0.03 * (rand() - 0.5), a + s * (0.4 + rand()), l, l * 0.6, 0.02 + 0.2 * layer + 0.36 * rand());
       }
     }
   }),
   // Birch: whips with small leaves and air between them.
-  spray(({ line, leaf }) => {
-    const list = branch(habits.birch);
-    wood(line, list, 0.7);
-    for (let layer = 0; layer < 4; layer++) for (const { path, order } of list) for (let i = 0; i < (order === 2 ? 2 : order ? 4 : 5); i++) {
+  spray(({ shoot, leaf }) => {
+    const list = bare(winter.birch, 0.035);
+    for (const { path, from, to } of list) shoot(path, from, to, 0.5 + 0.3 * rand());
+    for (let layer = 0; layer < 4; layer++) for (const { path, order } of list) for (let i = rand(); i < [3, 5, 2, 0.6][order]; i++) {
       const [x, y, a] = along(path, 0.12 + 0.88 * rand()), l = 0.017 + 0.012 * rand();
       leaf(x + 0.014 * (rand() - 0.5), y, a + (rand() < 0.5 ? 1 : -1) * (0.4 + 0.8 * rand()), l, l * 0.6, 0.1 + 0.2 * layer + 0.3 * rand());
     }
   }),
   // Needles crowd both sides of flat, forked conifer branchlets.
   spray(({ line, leaf }) => {
-    const list = branch(habits.fir);
-    wood(line, list, 0.75);
+    const list = branch(fir);
+    for (const { path, width, order } of list) line(path, max(0.0036, width * 0.75), 0.5 + 0.12 * order + 0.25 * rand());
     for (let layer = 0; layer < 3; layer++) for (const { path, order } of list) {
       const n = [70, 34, 15][order];
       for (let i = 0; i < n; i++) {
         const t = i / n, [x, y, a] = along(path, t), s = i % 2 ? 1 : -1;
         leaf(x, y, a + s * (0.45 + 0.45 * rand()), 0.028 + 0.014 * rand(), 0.0062, 0.16 + 0.2 * layer + 0.25 * rand() + 0.2 * t);
       }
+    }
+  }),
+  // A pine: long needles in tufts round the ends of its shoots.
+  spray(({ shoot, leaf }) => {
+    const list = bare(winter.pine, 0.065);
+    for (const { path, from, to } of list) shoot(path, from, to, 0.5 + 0.3 * rand());
+    for (let layer = 0; layer < 3; layer++) for (const { path, order } of list) if (order) for (let i = 0; i < 26; i++) {
+      const t = 1 - 0.5 * rand() ** 1.4, [x, y, a] = along(path, t), s = i % 2 ? 1 : -1;
+      leaf(x, y, a + s * (1.25 * rand() ** 0.7) * (1.35 - 0.55 * t), 0.05 + 0.022 * rand(), 0.0064, 0.1 + 0.2 * layer + 0.25 * rand() + 0.2 * t);
     }
   }),
   // The branches of winter.
@@ -213,15 +218,15 @@ function reduce(source, sw, k, x0, y0, w, h) {
 }
 sprays.forEach(({ data, S }, i) => {
   const size = S / over;
-  if (i < 3) reduce(data, S, over, (i % 2) * cell, floor(i / 2) * cell, size, size);
-  else reduce(data, S, over, (i - 3) * size, H - size, size, size);
+  if (i < 4) reduce(data, S, over, (i % 2) * cell, floor(i / 2) * cell, size, size);
+  else reduce(data, S, over, (i - 4) * size, H - size, size, size);
 });
 
 // Rasterise the fine tree orthographically into one impostor cell.
 const mesh = crownMesh(), { uv } = mesh.attributes;
 const views = [
-  { shape: 0, spray: 0 }, { shape: 1, spray: 1 }, { shape: 2, spray: 2 }, { shape: 3, spray: 2 },
-  { shape: 0, spray: 3 }, { shape: 1, spray: 4 },
+  { shape: 0, spray: 0 }, { shape: 1, spray: 1 }, { shape: 2, spray: 2 }, { shape: 3, spray: 3 },
+  { shape: 0, spray: 4 }, { shape: 1, spray: 5 },
 ];
 function impostor({ shape, spray: sheetIndex }, elevation) {
   const tall = slender[shape];
@@ -229,7 +234,7 @@ function impostor({ shape, spray: sheetIndex }, elevation) {
   const position = mesh.attributes[["position", "birch", "spruce", "pine"][shape]], form = mesh.attributes["form" + shape];
   const out = new Uint8ClampedArray(w * h * 4), depth = new Float32Array(w * h).fill(-99);
   const ce = cos(elevation), se = sin(elevation), high = atlas.high * tall * ce + atlas.wide * se;
-  const { data: texture, S } = sprays[sheetIndex], winter = sheetIndex > 2;
+  const { data: texture, S } = sprays[sheetIndex], winter = sheetIndex > 3;
   const point = (i) => {
     const x = position.getX(i), z = position.getZ(i);
     let y = position.getY(i);
