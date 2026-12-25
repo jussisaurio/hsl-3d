@@ -142,3 +142,18 @@ test("the camera holds still until the shaders for the way down are there", () =
   slow.sample(8500, true);
   assert.equal(slow.holding, false);
 });
+
+test("a visit behind the title ends above the city, on time or on a press", () => {
+  const street = { distance: 40, elevation: .2, yaw: 1 };
+  for (const pressed of [true, false]) {
+    const { page, opening } = open("first");
+    const report = (now) => opening.report({ done: now, total: 1e6, ready: false });
+    for (let now = 200; now <= 28500; now += 100) { report(now); opening.sample(now, true); if (now === 1000) opening.visit(street); }
+    assert.equal(opening.sample(28550, true), street);
+    if (pressed) page.remove("first");
+    const back = opening.sample(28700, true);
+    for (const key in firstShots.wide) assert.equal(back[key], firstShots.wide[key]);
+    if (pressed) assert.equal(opening.sample(28716, true), undefined);
+    assert.equal(page.contains("open"), false);
+  }
+});

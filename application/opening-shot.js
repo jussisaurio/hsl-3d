@@ -67,7 +67,10 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
       }
       if (!playing) {
         if (arrived) finish();
-        return;
+        // Whoever ends the title during a visit starts above the city as well.
+        const back = visit && crane && opened === undefined ? firstShot : undefined;
+        visit = undefined;
+        return back;
       }
       if (opened === undefined) {
         // The code is here, then the station, then the shaders one by one.
