@@ -12,6 +12,12 @@ export const overviewRange = 500;
 // unless its picture is collected over many drawings, see temporal.js.
 export const cachedRange = 110;
 const cacheWarmup = 5500;
+// Trees, waves and the shade of clouds move in the kept picture, and nothing else:
+// vehicles only change the ground close by, see road-light.js. A desktop that rests
+// just over `aerialRange` keeps it for half a second, with a third of a metre to a
+// pixel. A phone has coarser pixels, so there the same step takes longer.
+const keptAge = 490, keptPixel = 0.35, longest = 4000;
+const ageOf = (pixel) => Math.round(Math.min(longest, keptAge * pixel / keptPixel));
 
 // Before transit sampling we only have the previous frustum. Input, cuts
 // and resize wake the clock, so reuse it only for settled local views.
@@ -56,6 +62,8 @@ export function cityCache({
   collected = false,
   mirrors = false,
   waves = false,
+  // Metres across one pixel in the middle of the picture.
+  pixel = 0,
 }) {
   const aerial = distance > aerialRange;
   const warm = now > cacheWarmup;
@@ -74,7 +82,8 @@ export function cityCache({
     !tracking &&
     !travelling &&
     !gesturing;
-  return { parked, panning, settling, settleAge: distance >= overviewRange || collected && !waves && distance >= cachedRange ? 100 : 46 };
+  const age = parked ? keptAge : distance >= overviewRange || collected && !waves && distance >= cachedRange ? 100 : 46;
+  return { parked, panning, settling, settleAge: compact && distance >= overviewRange ? Math.max(age, ageOf(pixel)) : age };
 }
 
 // These numbers are also the public rideFrame column in local frame captures.

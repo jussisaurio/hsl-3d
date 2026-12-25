@@ -1,6 +1,6 @@
 import { aerialRange, cachedRange, cityCache, createStreetSchedule, overviewRange, streetSampling } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
-import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
+import { regionalStart, mapLens, mapPitch, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, hasBody, isCoach, interiorReady } from "./domain/fleet-assets.js";
@@ -1567,6 +1567,7 @@ function frame(now, elapsed, targetRate, rate) {
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
       collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
+      pixel: metresPerPixel(dist, sceneSize(renderer).height),
     });
     if (!below.sheltered) activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
