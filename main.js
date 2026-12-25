@@ -1491,7 +1491,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame sun
   if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
-  updateClouds(now, camera.position);
+  updateClouds(now, camera.position, !below.deep);
   paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
