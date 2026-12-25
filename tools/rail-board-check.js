@@ -1,5 +1,5 @@
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 const remote = process.argv.includes("--live");
 const real = process.argv.includes("--rail");
@@ -14,9 +14,7 @@ const server = remote
       preview: { host: "127.0.0.1", port: 4198 },
     });
 const engine = process.argv.includes("--webkit") ? webkit : chromium;
-const browser = await engine.launch(
-  engine === webkit ? {} : { channel: "chrome" },
-);
+const browser = await engine.launch();
 try {
   for (const width of real ? [1360] : [1360, 390, 320]) {
     const page = await browser.newPage({

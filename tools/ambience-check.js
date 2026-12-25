@@ -1,10 +1,10 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 const dev = process.argv.includes("--dev");
 const live = process.argv.includes("--live");
 const server = dev || live ? null : await preview({ preview: { port: 4198 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const errors = [];

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 const server = await preview({ preview: { port: 4173 } });
 const browser = await chromium.launch({
-  channel: "chrome",
   args: ["--enable-webgl", "--ignore-gpu-blocklist"],
 });
 try {

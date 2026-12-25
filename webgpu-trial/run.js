@@ -11,7 +11,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "../tools/browser.js";
 
 const text = { type: "string" };
 const { values: say, positionals: [captures, what = "same"] } = parseArgs({ allowPositionals: true, options: { views: { ...text, default: "street" }, set: { ...text, default: "all" }, out: text, rounds: { ...text, default: "6" }, loads: { ...text, default: "2" }, salt: text, json: text, flags: { ...text, default: "" } } });
@@ -23,7 +23,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${server.address().port}/index.html`;
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", ...say.flags.split(" ").filter(Boolean)] }), results = [];
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", ...say.flags.split(" ").filter(Boolean)] }), results = [];
 async function open(view, sides) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(120000);

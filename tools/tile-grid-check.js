@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { sampleTile } from "../surface.js";
 
 const script = (await readdir("dist-pages/assets")).find((name) =>
@@ -17,7 +17,7 @@ try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch(
       engine === chromium
-        ? { channel: "chrome" }
+        ? {}
         : { executablePath: process.env.WEBKIT_PATH },
     );
     try {

@@ -20,7 +20,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { alone, buildVersion, median, nameOf, openPage, pin, serve, settle, skies, versionOf } from "./stage.js";
 
 const meter = String.raw`
@@ -236,7 +236,7 @@ if (process.argv[1] === import.meta.filename) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
   const versions = (positionals.length ? positionals : ["."]).map(versionOf), all = [];
   for (const version of versions) version.built = await buildVersion(version, resolve(say.keep ?? temporary));
-  const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+  const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
   let bad = 0;
   try {
     for (const name of say.views.split(",")) for (const version of versions) {

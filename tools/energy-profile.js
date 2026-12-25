@@ -1,5 +1,5 @@
 import { readIntervals } from "./frame-csv.js";
-import { chromium, webkit, devices } from "playwright";
+import { chromium, webkit, devices } from "./browser.js";
 import { preview } from "vite";
 import { spawn, execFile } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -70,7 +70,7 @@ try {
   });
   browser = portrait
     ? await webkit.launch()
-    : await chromium.launch({ channel: "chrome" });
+    : await chromium.launch();
   const page = await browser.newPage(
     portrait
       ? devices["iPhone 13"]

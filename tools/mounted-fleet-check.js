@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 import { openingModes, vehicleProfiles } from "../domain/fleet-assets.js";
 
@@ -88,9 +88,7 @@ const server = await createServer({
 await server.listen();
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       for (const mode of openingModes) {
         const mobile = engine === webkit;

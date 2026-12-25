@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { webkit, chromium } from "playwright";
+import { webkit, chromium } from "./browser.js";
 import assert from "node:assert/strict";
 
 // Stand beside Lasipalatsi H0102 with no vehicles. Use the actual Walk
@@ -33,7 +33,7 @@ await site.listen();
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: phone

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import config from "../vite.config.js";
 import { createServer } from "vite";
-import { webkit } from "playwright";
+import { webkit } from "./browser.js";
 import assert from "node:assert/strict";
 const cacheDir = await mkdtemp(join(tmpdir(), "passage-vite-"));
 const server = await createServer({

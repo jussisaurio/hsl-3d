@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -6,7 +6,6 @@ const local = !process.argv.includes("--live");
 const server =
   local && (await preview({ preview: { host: "127.0.0.1", port: 4196 } }));
 const browser = await chromium.launch({
-  channel: "chrome",
   args: ["--ignore-gpu-blocklist"],
 });
 try {

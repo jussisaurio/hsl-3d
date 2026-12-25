@@ -1,9 +1,9 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 
 const site = await preview({ preview: { host: "127.0.0.1", port: 4195 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const { promise: resume, resolve: release } = Promise.withResolvers();
 try {
   const page = await browser.newPage({

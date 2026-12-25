@@ -7,7 +7,7 @@
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import { alone, hooks, median, openPage, pin, settle, skies, spread } from "./stage.js";
 
@@ -29,7 +29,7 @@ const server = await createServer({
 });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", "--enable-webgl-draft-extensions", alone] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", "--enable-webgl-draft-extensions", alone] });
 const show = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)).toString().padStart(8);
 try {
   for (const [name, view] of views) {
@@ -56,7 +56,7 @@ try {
       const taken = Object.fromEntries(Object.keys(modes).map((m) => [m, []])), base = [];
       for (let round = Number(say.rounds) > 1 ? -1 : 0; round < Number(say.rounds); round++) for (const [m, mode] of Object.entries(modes)) {
         // Every reading stands beside one of the whole image: the card changes its speed.
-        const [all, ms] = await p.page.evaluate((mode) => [__hidden.time(LAB, null), __hidden.time(LAB, mode)], mode);
+        const [all, ms] = await p.page.evaluate(async (mode) => [await __hidden.time(LAB, null), await __hidden.time(LAB, mode)], mode);
         if (round >= 0) { taken[m].push(ms / all); base.push(all); }
       }
       const ms = median(base);

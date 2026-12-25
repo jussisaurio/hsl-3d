@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 const balconies = process.argv.includes("--balconies");
@@ -7,7 +7,7 @@ const site = await createServer({
   server: { port: 4185, hmr: false },
 });
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1250, height: 800 },

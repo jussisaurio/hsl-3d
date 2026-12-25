@@ -1,6 +1,6 @@
 import { searchRows } from "../street-stop-codec.js";
 import { preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -20,7 +20,7 @@ const server = await preview({
   build: { outDir: "dist-pages" },
   preview: { host: "127.0.0.1", port: 4192 },
 });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const width of [1360, 390]) {
     const page = await browser.newPage({

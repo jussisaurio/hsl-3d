@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { regionSteps } from "../terrain.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 const before = process.argv.includes("--before"),
   mobile = process.argv.includes("--compact");
 const server = before ? null : await preview({ preview: { port: 4186 } });
 const root = server?.resolvedUrls.local[0] ?? "http://localhost:5173/";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: mobile
