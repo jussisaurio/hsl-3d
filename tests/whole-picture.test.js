@@ -4,12 +4,12 @@ import { BoxGeometry } from "three";
 import { buildBeside, drawWhatIsThere, wholePicture } from "../presentation/whole-picture.js";
 
 function city({ minor } = {}) {
-  const context = { missing: 0, waiting: 0 }, built = new Set(), again = [], drawn = [], scene = { things: [] }, map = { things: [] };
+  const context = { skipped: 0, waiting: 0 }, built = new Set(), again = [], drawn = [], scene = { things: [] }, map = { things: [] };
   const renderer = {
     render(root) { for (const thing of root.things) renderer.renderBufferDirect(null, root, thing.geometry, thing.material, thing); },
     renderBufferDirect(camera, root, geometry, material, object) {
       if (built.has(material.kind)) return void drawn.push(object);
-      context.missing++;
+      context.skipped++;
     },
   };
   let now = 0;
@@ -47,7 +47,7 @@ test("What is minor asks for nothing and leaves no gap", () => {
   const { renderer, scene, context, thing } = city({ minor: () => true });
   scene.things = [thing("lamp")];
   renderer.render(scene);
-  assert.equal(context.missing, 0);
+  assert.equal(context.skipped, 0);
   assert.equal(renderer.absent(), 0);
   assert(renderer.missed);
 });

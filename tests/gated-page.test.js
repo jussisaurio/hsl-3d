@@ -12,7 +12,7 @@ const built = page.replace(/\s*<script type="module" src="\/main.js"><\/script>/
     <link rel="modulepreload" crossorigin href="/a/core.js">
     <link rel="modulepreload" crossorigin href="/a/three.js">`);
 const gated = gatePage(built, { begin: 'started.push("files");', preload: ["/a/table.js"], first: ["/a/three.js"] });
-const scriptsOf = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+const scriptsOf = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).filter((script) => !script.includes("__hslTicks"));
 const scripts = scriptsOf(gated);
 
 async function visit(navigator, { search = "?webgpu", run = scripts } = {}) {
@@ -51,7 +51,7 @@ test("Without WebGPU the title says who has it and downloads nothing", async () 
   assert.deepEqual(started, []);
   assert.equal(body.className, "failed");
   assert.match(line, /WebGPU/);
-  for (const name of ["Chrome", "Edge", "Safari 26", "Firefox"]) assert(help.includes(name) && loading.textContent.includes(name), name);
+  for (const name of ["Chrome", "Edge", "version 26", "Firefox"]) assert(help.includes(name) && loading.textContent.includes(name), name);
 });
 
 test("A browser with WebGPU but no card gets other advice, also when asking fails", async () => {

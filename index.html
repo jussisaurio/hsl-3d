@@ -218,7 +218,8 @@
         // The city is drawn with WebGPU. Without it the title stays and says so.
         // Who has it: github.com/gpuweb/gpuweb/wiki/Implementation-Status,
         // read on 25 December 2026.
-        globalThis.hslRefuse = asleep => {
+        globalThis.hslRefuse = () => {
+          const asleep = !!navigator.gpu;
           document.body.className = upright ? "failed tall" : "failed";
           const lines = asleep
             ? ["Your browser knows WebGPU, but the graphics card is not picking up.", "Try this first: turn on hardware acceleration in the browser settings, update the browser, or restart it."]
@@ -231,7 +232,7 @@
         };
         if (hslGPU) {
           globalThis.hslCard=Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null);
-          hslCard.then(card => card || hslRefuse(!!navigator.gpu));
+          hslCard.then(card => card || hslRefuse());
         } else addEventListener("error", ({ message }) => {
           if (!/creating WebGL/.test(message)) return;
           document.body.className = "failed";

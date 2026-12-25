@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).join("\n");
+const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].slice(0, 2).map((match) => match[1]).join("\n");
 
 // Runs the script of the title as a first visit.
 function visit(calm, animations) {

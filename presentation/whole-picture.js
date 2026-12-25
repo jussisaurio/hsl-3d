@@ -15,7 +15,7 @@ const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedM
 
 // `views` are the roots of the city, `missed` runs after a render that left
 // something out. What is `minor` is not even asked for. The context counts in
-// `missing` at the call of a draw.
+// `skipped` at the call of a draw, from the start and never back.
 export function drawWhatIsThere(renderer, { context, views, missed, minor = () => false, clock = () => performance.now() }) {
   const shown = new WeakMap(), gaps = new Map();
   let city = false, left = 0;
@@ -23,9 +23,9 @@ export function drawWhatIsThere(renderer, { context, views, missed, minor = () =
   renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
     renderer.missed = city && !object.userData.vital && minor(object);
     if (renderer.missed) return;
-    const before = context.missing;
+    const before = context.skipped;
     renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
-    if (context.missing > before) {
+    if (context.skipped > before) {
       renderer.missed = true;
       left++;
     } else if (shown.has(material)) shown.get(material).add(kindKey(geometry, object));

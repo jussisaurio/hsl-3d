@@ -8,12 +8,14 @@ import "./lit-shader.js";
 // full-screen triangle, including when adaptive quality skips the effects.
 const smooth = !compactDevice() || smoothTouch;
 const canvas = document.getElementById("city");
+// Before anything here can fail.
+if (globalThis.hslFaults) import("./presentation/phone-report.js").then(({ showReport }) => showReport());
 // With ?webgpu Three.js is given a WebGL2 context that draws with WebGPU.
 let context;
-if (new URLSearchParams(location.search).has("webgpu")) {
+if (globalThis.hslGPU) {
   const { openContext, NoWebGPU } = await import("./gpu/context.js");
   try { context = await openContext(canvas); } catch (error) {
-    if (error instanceof NoWebGPU) globalThis.hslRefuse?.(true);
+    if (error instanceof NoWebGPU) globalThis.hslRefuse?.();
     throw error;
   }
 }
