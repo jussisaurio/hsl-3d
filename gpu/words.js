@@ -1,0 +1,98 @@
+import { workerErrors } from "../infrastructure/worker-errors.js";
+import { translate, whole } from "./wgsl.js";
+import { keyOf, readRecipes, readWords } from "./word-table.js";
+
+// The WGSL of a program, see interface.js. From the table made at build time, and what
+// is not in it from a worker. `missing` has the GLSL of those. A page without a table so
+// lists all of its programs, which is how tools/program-tour.js finds them.
+export function createWords({ table, spawn, onMissing = () => {} } = {}) {
+  const made = new Map(), waiting = new Map(), missing = new Map();
+  let listed, recipes = [], worker;
+  const reading = Promise.resolve(table).then((data) => { if (data) { listed = readWords(data); recipes = readRecipes(data); } }).catch((error) => console.warn("No table of shaders", error));
+  // What was handed out once stays, also when the table arrives later.
+  const known = (key) => made.get(key) ?? listed?.get(key);
+  function miss(key, points, vertex, fragment) {
+    if (missing.has(key)) return;
+    missing.set(key, { key, points, vertex, fragment });
+    onMissing(missing.get(key));
+  }
+  function here(key, vertex, fragment, points) {
+    if (!made.has(key)) made.set(key, translate(vertex, fragment, { points }));
+    return made.get(key);
+  }
+  function settle(key, words, fault) {
+    const job = waiting.get(key);
+    waiting.delete(key);
+    if (!job) return;
+    if (fault) return job.reject(Error(fault));
+    // It may have been needed on the spot meanwhile.
+    if (!made.has(key)) made.set(key, words);
+    job.resolve(made.get(key));
+  }
+  function stop() {
+    if (worker) worker.terminate();
+    worker = null;
+    // Without a worker the page does it itself: late, but no fault.
+    for (const [key, { vertex, fragment, points }] of [...waiting]) {
+      try { settle(key, here(key, vertex, fragment, points)); } catch (error) { settle(key, null, error.message); }
+    }
+  }
+  function far(key, vertex, fragment, points) {
+    if (waiting.has(key)) return waiting.get(key).promise;
+    const job = { vertex, fragment, points };
+    job.promise = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
+    waiting.set(key, job);
+    try {
+      if (worker === undefined) {
+        worker = spawn();
+        worker.onmessage = ({ data }) => settle(data.key, data.words, data.fault);
+        workerErrors(worker, stop);
+      }
+      if (worker) worker.postMessage({ key, vertex, fragment, points });
+      else stop();
+    } catch { stop(); }
+    return job.promise;
+  }
+  return {
+    missing,
+    // What context.prepare() takes: every pipeline that the tour has seen drawn.
+    recipes: () => reading.then(() => recipes),
+    // For whoever cannot wait.
+    now(vertex, fragment, { ints, points = false } = {}) {
+      const key = keyOf(vertex, fragment, points);
+      let words = known(key);
+      if (!words) {
+        miss(key, points, vertex, fragment);
+        words = here(key, vertex, fragment, points);
+      }
+      return whole(words, ints);
+    },
+    // By its key alone, from the table: for whoever has no GLSL yet.
+    async at(key, ints) {
+      await reading;
+      const words = known(key);
+      return words && whole(words, ints);
+    },
+    async for(vertex, fragment, { ints, points = false } = {}) {
+      const key = keyOf(vertex, fragment, points);
+      if (!known(key)) await reading;
+      let words = known(key);
+      if (!words) {
+        miss(key, points, vertex, fragment);
+        words = await far(key, vertex, fragment, points);
+      }
+      return whole(words, ints);
+    },
+  };
+}
+
+// The release page fetches the table of its own build early, see build-pages.js. Without
+// one, as in development, every program goes through the worker.
+const city = createWords({
+  table: globalThis.__hslWords,
+  // For the tools: which programs the tour did not find.
+  onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
+  spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
+});
+export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
+globalThis.HSL_WORDS = missingWords;

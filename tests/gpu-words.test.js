@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { translate } from "../gpu/wgsl.js";
+import { keyOf, packRecipes, packWords, readWords } from "../gpu/word-table.js";
+import { createWords } from "../gpu/words.js";
+
+const head = "#version 300 es\nprecision highp float;\n";
+const vertex = head + "in vec4 kind;in vec3 position;uniform mat4 view;uniform vec2 far[3];uniform bool on;out float n;void main(){n=on?kind.x:far[1].y;gl_Position=view*vec4(position,1.);gl_PointSize=2.;}";
+const fragment = head + "in float n;uniform sampler2D image;out vec4 a;void main(){a=texture(image,vec2(n))*vec4(gl_PointCoord,1.,1.);}";
+const other = fragment.replace("1.,1.);}", "1.,.5);}");
+const entry = (f, points = false) => [keyOf(vertex, f, points), translate(vertex, f, { points })];
+const table = JSON.parse(JSON.stringify(packWords(new Map([entry(fragment), entry(other), entry(fragment, true)]))));
+const forbidden = () => { throw Error("No worker expected"); };
+// Answers like the worker, a moment later.
+const helper = (jobs = []) => {
+  const worker = { jobs, addEventListener() {}, terminate() { worker.ended = true; }, postMessage(job) { jobs.push(job); queueMicrotask(() => worker.onmessage?.({ data: { key: job.key, words: translate(job.vertex, job.fragment, job) } })); } };
+  return worker;
+};
+
+test("the table gives back what the translator said, and holds equal functions once", () => {
+  const read = readWords(table);
+  assert.equal(read.keys.length, 3);
+  for (const [key, words] of [entry(fragment), entry(other), entry(fragment, true)]) assert.deepEqual(read.get(key), words);
+  assert.equal(new Set(table.parts).size, table.parts.length);
+  assert.equal(read.get("nobody"), undefined);
+});
+
+test("the key knows the two texts apart, and points", () => {
+  const keys = [keyOf("ab", "c"), keyOf("a", "bc"), keyOf("c", "ab"), keyOf("ab", "c", true)];
+  assert.equal(new Set(keys).size, 4);
+});
+
+test("a listed program needs neither worker nor translator", async () => {
+  const words = createWords({ table: Promise.resolve(table), spawn: forbidden });
+  const said = await words.for(vertex, fragment, { ints: new Set(["kind"]) });
+  assert.deepEqual(said, translate(vertex, fragment, { ints: ["kind"] }));
+  assert.match(said.vertex, /kind_a0:vec4<u32>/);
+  // Who asks without whole numbers gets the other text.
+  assert.match(words.now(vertex, fragment).vertex, /kind_a0:vec4<f32>/);
+  assert.equal(words.missing.size, 0);
+});
+
+test("a missing program is reported once and comes from the worker once", async () => {
+  const worker = helper(), told = [];
+  const words = createWords({ table: { parts: [], table: {} }, spawn: () => worker, onMissing: ({ key }) => told.push(key) });
+  const [a, b] = await Promise.all([words.for(vertex, fragment), words.for(vertex, fragment, { ints: ["kind"] })]);
+  await words.for(vertex, fragment);
+  assert.equal(a.fragment, b.fragment);
+  assert.equal(worker.jobs.length, 1);
+  assert.deepEqual(told, [keyOf(vertex, fragment)]);
+});
+
+test("without a table or a worker the page translates by itself", async () => {
+  const quiet = console.warn;
+  console.warn = () => {};
+  try {
+    const words = createWords({ table: Promise.reject(Error("offline")), spawn: forbidden });
+    assert.deepEqual(await words.for(vertex, fragment), translate(vertex, fragment));
+    assert.deepEqual(await words.for(vertex, other), translate(vertex, other));
+  } finally { console.warn = quiet; }
+});
+
+test("a worker that breaks down leaves nobody waiting", async () => {
+  const worker = { addEventListener() {}, terminate() {}, postMessage() { queueMicrotask(() => worker.onerror({ message: "gone", preventDefault() {} })); } };
+  const words = createWords({ spawn: () => worker });
+  assert.deepEqual(await words.for(vertex, fragment), translate(vertex, fragment));
+});
+
+test("a program that cannot be translated is refused, not lost", async () => {
+  const worker = helper();
+  worker.postMessage = ({ key }) => queueMicrotask(() => worker.onmessage({ data: { key, fault: "Unknown name x" } }));
+  const words = createWords({ spawn: () => worker });
+  await assert.rejects(words.for(vertex, "nonsense"), /Unknown name x/);
+});
+
+test("texts that mean the same give the same object, so that a pipeline can be shared", async () => {
+  const idle = fragment.replace("in float n;", "#define NOBODY_ASKS 1\nin float n;");
+  const words = createWords({ table: packWords(new Map([entry(fragment), entry(idle)])), spawn: forbidden });
+  assert.notEqual(keyOf(vertex, fragment), keyOf(vertex, idle));
+  const first = await words.for(vertex, idle, { ints: new Set(["kind"]) });
+  assert.equal(words.now(vertex, fragment, { ints: ["kind"] }), first);
+  // Who came before the table keeps what the page made.
+  const early = createWords({ table: packWords(new Map([entry(fragment)])), spawn: forbidden }), made = early.now(vertex, fragment);
+  assert.equal(await early.for(vertex, fragment), made);
+});
+
+test("the table brings the pipelines along, each state once", async () => {
+  const state = { primitive: { topology: "triangle-list" } }, [key] = entry(fragment);
+  const recipes = [{ key, ints: ["kind"], kinds: "f", recipe: state }, { key, ints: [], kinds: "f", recipe: { ...state } }];
+  const pipelines = packRecipes(recipes);
+  assert.equal(pipelines.states.length, 1);
+  assert.deepEqual(await createWords({ table: { ...table, pipelines }, spawn: forbidden }).recipes(), recipes);
+  assert.deepEqual(await createWords({ table, spawn: forbidden }).recipes(), []);
+  assert.deepEqual(await createWords({ spawn: forbidden }).recipes(), []);
+});

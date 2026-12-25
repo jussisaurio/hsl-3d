@@ -48,6 +48,14 @@ function mark(...codes) {
 assert.match(mark(sample), /^[0-9a-f]{8}$/);
 assert.equal(mark(sample), mark(sample.replace("const src", "// moved\nconst text")));
 assert.notEqual(mark(sample), mark(sample.replace("float x", "float y")));
+// Three lies elsewhere in a copy of the project, and the mark stays the same.
+const elsewhere = (folder) => {
+  const plugin = shaderBuild();
+  for (const [id, code] of [[resolve("part.js"), sample], [folder + "/node_modules/three/build/three.module.js", sample.replace("float x", "float z")]])
+    plugin.transform.call({ parse: parseAst }, code, id);
+  return plugin.transformIndexHtml("__SHADERS__");
+};
+assert.equal(elsewhere("/a"), elsewhere("/a/much/longer/path/that/ends/in/another/place/with/many/letters/more/than/this/project/has/itself/z"));
 // The first picture is the title, which must not wait for the style sheet.
 assert.equal(shaderBuild().transformIndexHtml(
   '<head>\n  <link rel="stylesheet" crossorigin href="/a.css">\n</head><div id="title"></div><!-- styles --><main>'),
