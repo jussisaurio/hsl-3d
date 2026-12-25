@@ -86,7 +86,9 @@ test("The rest is built beside the page, after the view and a few at a time", ()
   assert.equal(todo.length, 8, "the view goes first");
   gap = 0;
   step();
-  assert.equal(todo.length, 2);
+  assert.equal(todo.length, 5);
+  for (let i = 0; i < 2; i++) { context.waiting = 0; step(); }
+  assert.equal(todo.length, 0);
   context.waiting = 0;
   assert(step());
 });

@@ -35,6 +35,8 @@ if (window.LAB) Object.assign(window.LAB, {
     dist = targetDist = view.distance;
     el = view.elevation;
   },
+  // Blocks around the view that have been asked for and do not stand yet.
+  late: () => typeof tilesReady !== "undefined" && !tilesReady(),
   // A program that takes long to link changes no count, but its objects are missing.
   // WebGPU leaves out what has no pipeline yet, and counts it.
   whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0),
@@ -76,8 +78,11 @@ export function labSeek(second, now) {
 }
 `;
 // Cars, cyclists and walkers remember where they have been. Keep how they began,
-// so that they can begin again at the same instant in both versions.
+// so that they can begin again at the same instant in both versions. The smoothing
+// keeps its last pictures and the wind in the trees, the clouds their last map.
 export const memories = {
+  "temporal.js": ["const collected = pass(collect), presented = pass(present);", "if (globalThis.LAB) LAB.fresh = () => { filled = false; index = gathered = repeats = stamp = calm.value.x = 0; };"],
+  "clouds.js": ["let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = false, now = 0;", "if (globalThis.LAB) LAB.clear = () => { marks = []; step = shown = 0; turn = 1; hurry = true; back = false; offset.set(0, 0); };"],
   "application/street-traffic.js": ["export function streetTraffic(cars, loadPrediction) {", "globalThis.LAB?.remember(cars);"],
   "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
   "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],
@@ -183,6 +188,7 @@ function prepare({ view, vehicle }) {
   const steps = "gaze run haste chase glance checked blocked time dt vx vz px pz lastX lastZ lastAx lastAz avoidX avoidZ lean walk shuffle phase".split(" ");
   lab.remember = (list, walker) => { for (const one of list) began.push([new WeakRef(one), walker ? Object.fromEntries(steps.map((key) => [key, one[key]])) : { ...one }, walker]); };
   lab.restart = () => {
+    lab.clear?.();
     for (const [held, first, walker] of began) {
       const one = held.deref();
       if (!one) continue;
@@ -335,8 +341,13 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("requestfailed", count(-1));
   await page.addInitScript(prepare, { view, vehicle });
   if (before) await page.addInitScript(before);
+  const said = [];
+  page.on("console", (message) => { if (/error|warning/.test(message.type())) said.push(message.text().slice(0, 300)); });
   await page.goto(url + "?" + query);
-  await page.waitForFunction(() => window.LAB?.state);
+  try { await page.waitForFunction(() => window.LAB?.state); } catch (error) {
+    await context.close();
+    throw Error(`The city never started: ${[...faults, ...said].slice(0, 5).join("; ") || "the page says nothing, the machine may be too busy"}`, { cause: error });
+  }
   await page.addStyleTag({ content: "body *:not(#city){visibility:hidden!important}#city{visibility:visible!important}" });
   return {
     page, faults, idle: () => open <= 0 && Date.now() - quiet > 500,
@@ -352,14 +363,15 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
 }
 
 // The city stands when nothing is on its way and what it holds stayed the same
-// for two seconds.
+// for two seconds. A block that never comes, because public/ does not have it, is
+// not waited for longer than 40 seconds. The page reports it.
 export async function settle({ page, idle }, most = 150000) {
   const start = Date.now();
   let since = Date.now(), last;
   while (Date.now() - start < most) {
     await page.waitForTimeout(200);
-    const now = await page.evaluate(() => LAB.state());
-    if (now[0] || !idle() || String(now) !== last) since = Date.now();
+    const [late, ...now] = await page.evaluate(() => [LAB.late?.(), ...LAB.state()]);
+    if (now[0] || late && Date.now() - start < 40000 || !idle() || String(now) !== last) since = Date.now();
     last = String(now);
     if (Date.now() - since > 2000 && Date.now() - start > 4000) return (Date.now() - start) / 1000;
   }
@@ -376,6 +388,10 @@ export async function pin({ page }, second, frames = 90, tries = 5) {
     // The first frame takes the jump of the clock, the rest start from there.
     LAB.tick();
     LAB.restart();
+    // New clouds take 112 frames to come up. The still image is an average of many
+    // frames, and may only begin when nothing changes any more.
+    await LAB.run(130);
+    LAB.fresh?.();
     await LAB.run(frames);
     return LAB.whole?.() ?? true;
   }, [second, frames]);
@@ -406,18 +422,19 @@ export function verdict(loads) {
 // Compares two pictures as RGBA bytes. Finds the square with the most change.
 export function difference(a, b, width, height) {
   const map = new Uint8ClampedArray(a.length), side = Math.max(1, Math.round(width / 6)), sums = new Map();
-  let changed = 0, most = 0;
+  let changed = 0, clear = 0, most = 0;
   for (let i = 0, p = 0; i < a.length; i += 4, p++) {
     const d = [0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k])), top = Math.max(...d);
     map.set([d[0] * 8, d[1] * 8, d[2] * 8, 255], i);
     if (!top) continue;
     changed++;
+    if (top > 8) clear++;
     most = Math.max(most, top);
     const cell = Math.floor((p % width) / side) + "," + Math.floor(Math.floor(p / width) / side);
     sums.set(cell, (sums.get(cell) ?? 0) + top);
   }
   const [x, y] = ([...sums].sort((p, q) => q[1] - p[1])[0]?.[0] ?? "0,0").split(",").map((n) => n * side);
-  return { map, changed, most, share: changed / (width * height), x: Math.min(x, width - side), y: Math.min(y, Math.max(0, height - side)), side };
+  return { map, changed, most, share: changed / (width * height), clear: clear / (width * height), x: Math.min(x, width - side), y: Math.min(y, Math.max(0, height - side)), side };
 }
 
 export const nameOf = ({ name, label, commit }) => commit ? (name.startsWith(commit) ? commit : `${name} ${commit}`) : `${basename(resolve(name))} ${label}`;
