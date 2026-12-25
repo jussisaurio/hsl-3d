@@ -3,7 +3,8 @@ import { createRegionalMap } from "./application/regional-map.js";
 import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
-import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "./domain/fleet-assets.js";
+import { vehicleProfiles, hasBody, isCoach, interiorReady } from "./domain/fleet-assets.js";
+import { seats } from "./domain/metro-stretch.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
@@ -452,8 +453,9 @@ let dist,
   z;
 const walkObstacles = createWalkSweep();
 const walkAccess = createWalkAccess({
-  position: () => session.walking && !session.selected && !sprint && { x, z },
-  nearby: (x, z) => streetRegister.nearby(x, z),
+  position: () => session.walking && !session.selected && !sprint && { x, z, y: camera.position.y },
+  // From the platform of the metro nobody waits for a tram overhead.
+  nearby: (x, z) => below.afoot ? [] : streetRegister.nearby(x, z),
   route,
   guidance: () => !trips.active && !search.visible && !notices.visible &&
     movement.hud?.guidance(transitControls.filter),
@@ -888,7 +890,7 @@ function faceStop(angle, path) {
 function getOn(offer) {
   const v = walkAccess.resolve(offer, transit.current);
   if (!v) return;
-  if (!supportsRide(v.mode)) return followService(v);
+  if (!seats(v)) return followService(v);
   board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk", offer.station);
 }
 // From above, Walk first comes down to the pavement.
@@ -1467,7 +1469,7 @@ function frame(now, elapsed, targetRate, rate) {
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
-    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? (targetRate === 60 ? clockRate.interval / 1000 : 1 / targetRate) : 0);
+    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? clockRate.spacing(targetRate) / 1000 : 0);
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
@@ -1491,7 +1493,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame sun
   if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
-  updateClouds(now, camera.position);
+  updateClouds(now, camera.position, !below.deep);
   paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
@@ -1580,7 +1582,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame overlay
   overlay.draw({
     online, path: activePath, vehicle: v, inRange, ribbon, finder: search.finder,
-    hidden: session.chasing || trips.quiet || mapFocus.playing || mapFocus.paused,
+    hidden: session.chasing || below.afoot || trips.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h, age: opening.since(now),
   });
@@ -1597,7 +1599,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
-    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.interval, () => clockRate.ease(now));
+    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.spacing(targetRate), () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (!cached) sampleCounts(rate,online);

@@ -167,3 +167,20 @@ for (const compact of [false, true]) {
   const slow = pacing(compact, opening.slice(0, 5));
   assert.equal(exercise(slow, 1000 / 30), 0.55);
 }
+
+// A phone at rest near the street draws 30 pictures a second on purpose. They are
+// not late, so they must not cost sharpness.
+{
+  const clock = cadence(true), budget = pacing(true);
+  let now = 0, quality, drawn = 0;
+  for (let i = 0; i < 60 * 20; i++) {
+    now += 1000 / 60;
+    budget.tick(now, false);
+    const rate = clock.rate(now, false, 22);
+    if (!clock.ready(now, rate)) continue;
+    drawn++;
+    quality = budget.sample(now, false, clock.spacing(rate), () => clock.ease(now));
+  }
+  assert(drawn > 580 && drawn < 620, `${drawn} pictures in 20 s`);
+  assert.equal(quality, budget.most);
+}

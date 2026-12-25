@@ -38,6 +38,7 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   performance.mark("hsl-whole");
   // From here on somebody looks: what no picture asks for is built slowly.
   context.calm = true;
+  if (quiet) context.quiet = quiet;
   // Nothing that follows can stop the picture, so nobody waits for it.
   reportWarmup(counts.pipelines, counts.pipelines, true, true);
   await warmup.opened;

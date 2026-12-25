@@ -1,7 +1,7 @@
 import * as T from "three";
 import { cloudGround, cloudSky, deck, earth, skyRayGLSL, skyShare } from "./cloud-sky.js";
 import { cloudNoise, noiseSize } from "./cloud-noise.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, touchScreen } from "./device.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { celestial, sky } from "./lighting.js";
 import { linkPasses } from "./presentation/program-ready.js";
@@ -194,8 +194,7 @@ const turning = 1.6, turningBack = .7;
 // shades 27 % of the centre in June, 23 % on a December noon and 13 % in
 // February. At zero no shadow comes for an hour.
 const origin = new T.Vector2(-9, -19);
-export async function createClouds(renderer) {
-  const compact = compactDevice();
+export async function createClouds(renderer, { compact = compactDevice(), touch = touchScreen } = {}) {
   const wide = compact ? 1728 : 3456, tall = compact ? 384 : 768;
   const columns = compact ? 8 : 15, rows = compact ? 8 : 16, side = 24;
   let data;
@@ -229,6 +228,16 @@ export async function createClouds(renderer) {
   const wind = new T.Vector2(), here = new T.Vector2(), speed = new T.Vector2(), offset = new T.Vector2();
   // When and where each map saw the sky. The first is on show.
   let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = false, now = 0;
+  // A tile costs a phone as much as half the city. So a finished map stays for
+  // a while there, and only the wind moves it. A new sky does not wait for that.
+  const pause = touch ? 10 : 0;
+  let since = 0, beat = 0;
+  // How many tiles this picture draws. A phone never draws more than one, and
+  // that in every second picture unless somebody waits for the sky.
+  const share = () => {
+    const wanted = back || marks[1]?.back ? 7 : hurry ? 4 : 1;
+    return !touch ? wanted : wanted > 1 ? 1 : ++beat % 2;
+  };
   const count = columns * rows, shades = 8;
   function blow(jumped) {
     const before = wind.clone(), { windX, windZ } = deck.asked;
@@ -302,9 +311,11 @@ export async function createClouds(renderer) {
     // The next one is all that shows now. Its place is free for another.
     maps.reverse();
     marks = [marks[1]];
+    since = now;
     cloudSky.cloudNow.value = cloudSky.cloudNext.value = maps[0].texture;
   }
-  return function update(at, position) {
+  // `seen` is false below the ground: the wind goes on, but no tile is drawn.
+  return function update(at, position, seen = true) {
     const gone = (at - last) / 1000;
     last = at;
     now = at / 1000;
@@ -319,7 +330,8 @@ export async function createClouds(renderer) {
     } else {
       // One that is late already may finish first, or none ever would.
       if (jumped || !hurry && outdated()) { step = 0; hurry = true; back ||= jumped && marks.length > 0; }
-      for (let i = back || marks[1]?.back ? 7 : hurry ? 4 : 1; i > 0 && turn === 1; i--) work();
+      const resting = !seen || !step && !hurry && now - since < pause;
+      for (let i = resting ? 0 : share(); i > 0 && turn === 1; i--) work();
     }
     if (marks[0]) shown = Math.min(1, shown + dt / .8);
     const [a, b = a] = turn < 1 ? marks : [marks[0]];
