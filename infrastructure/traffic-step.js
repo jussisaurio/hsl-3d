@@ -9,7 +9,9 @@ function layout(...names) {
     stride: names.length,
   };
 }
-const car = layout("t", "speed", "alpha", "waiting", "away");
+const car = layout("t", "speed", "alpha", "waiting", "away", "cause");
+// For whom a car waits: its number, or one of these.
+const nobody = -1, transit = -2, someTransit = Object.freeze({ hsl: true });
 const pose = layout("id", "x", "z", "dx", "dz", "braking");
 const report = layout("mode", "angle", "speed", "x", "z");
 export const transitStride = report.stride;
@@ -25,6 +27,7 @@ export function snapshot(cars, state) {
     state[k + car.alpha] = c.alpha;
     state[k + car.waiting] = c.waiting;
     state[k + car.away] = +c.away;
+    state[k + car.cause] = c.cause ? c.cause.id ?? transit : nobody;
     k += car.stride;
   }
 }
@@ -36,6 +39,8 @@ function restore(cars, state) {
     c.alpha = state[k + car.alpha];
     c.waiting = state[k + car.waiting];
     c.away = !!state[k + car.away];
+    const cause = state[k + car.cause];
+    c.cause = cause === nobody ? null : cause === transit ? someTransit : cars[cause];
     c.shown = false;
     k += car.stride;
   }
@@ -106,7 +111,8 @@ export function trafficStep(cars) {
         speed = state[k + car.speed],
         alpha = state[k + car.alpha],
         waiting = state[k + car.waiting],
-        away = state[k + car.away];
+        away = state[k + car.away],
+        cause = state[k + car.cause];
       if (!(
         t >= 0 &&
         t < cars[k / car.stride].length &&
@@ -115,6 +121,9 @@ export function trafficStep(cars) {
         alpha <= 1 &&
         waiting >= 0 &&
         (away === 0 || away === 1) &&
+        Number.isInteger(cause) &&
+        cause >= transit &&
+        cause < cars.length &&
         Number.isFinite(speed + waiting)
       ))
         return false;

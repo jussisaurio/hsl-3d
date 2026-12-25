@@ -88,6 +88,7 @@ import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
+import { seaSky } from "./sea-sky.js";
 import { loadTerrain, heightAt, surfaceAt } from "./terrain.js";
 import {
   hiddenByBuilding,
@@ -218,6 +219,7 @@ const updateStars = onDemand(async () => {
 const updateClouds = onDemand(async () => (await import("./clouds.js")).createClouds(renderer), {
   needed: () => shaders.ready && !regional, ready: () => wake(),
 });
+const paintSeaSky = seaSky(renderer);
 let weatherTool, activeWeather;
 const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
@@ -1421,6 +1423,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position);
+  paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
