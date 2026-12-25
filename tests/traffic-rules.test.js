@@ -274,6 +274,18 @@ test("a queue leaves a junction clear", () => {
   assert(nose <= 200 && nose > 190, "It stands before it " + nose);
 });
 
+test("room for one behind a junction lets one car through, not the one that follows it", () => {
+  const cars = makeCars([[2, [0, 0, 4000, 0], 3, [], [], [], [[200, 212]]]]), advance = createTrafficSolver();
+  const [held, next, last] = cars;
+  Object.assign(held, { t: 223, speed: 0, alpha: 1 });
+  Object.assign(next, { t: 180, speed: 7, alpha: 1 });
+  Object.assign(last, { t: 169, speed: 7, alpha: 1 });
+  const people = [{ px: 226.6, pz: 0, vx: 0, vz: 0 }];
+  for (let i = 0; i < 60 * 16; i++) advance(cars, { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people });
+  assert(next.t - next.half > 211, "The first one is through " + next.t);
+  assert(last.t + last.half <= 200, "The second one waits before it " + last.t);
+});
+
 test("lanes cross only on one level, and not where they merge", async () => {
   const { laneCrossings } = await import("../domain/lane-crossings.js");
   const square = (x, z, size) => [[x, z], [x + size, z], [x + size, z + size], [x, z + size]];
