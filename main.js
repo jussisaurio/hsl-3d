@@ -562,7 +562,7 @@ const opening = createOpening(document.body.classList, {
   painted: performance.getEntriesByType("paint")[0]?.startTime,
 });
 shaders.subscribe(opening.report);
-// Only then the next visit can do without a title.
+// Only then has this browser seen it all.
 shaders.subscribe(({ complete }) => {
   if (!complete) return;
   globalThis.hslWarmed?.();

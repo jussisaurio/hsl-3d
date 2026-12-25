@@ -307,7 +307,7 @@ test("a turn of light gives the driver a few pipelines at a time as well", async
   };
   await run({ turns: () => [{ kind: "snow", name: "snow", variant: { dusk: variantNow().dusk, snow: true } }] });
   assert.equal(snowy, 40);
-  assert(Math.max(...perPicture.values()) <= 4, [...perPicture.values()].join());
+  assert(Math.max(...perPicture.values()) <= 8, [...perPicture.values()].join());
 });
 
 test("a cold driver gets one pipeline at a time, also when one thing is drawn in several ways", async () => {
@@ -345,4 +345,16 @@ test("what needs several pipelines is finished before the next begins, so that t
   stop();
   // Four pipelines of about a tenth of a second each.
   assert(longest < 1500, String(longest));
+});
+
+test("a driver that has everything gets more at a time, a slow one falls back to one", async () => {
+  const most = async (pipeline) => {
+    const { mesh, run, renderer } = setup({ pipeline }), pictures = new Map(), { render } = renderer;
+    for (let i = 0; i < 60; i++) mesh("kind " + i);
+    renderer.render = function (object) { pictures.set(clock, (pictures.get(clock) ?? 0) + 1); return render.call(this, object); };
+    await run();
+    return Math.max(...pictures.values());
+  };
+  assert.equal(await most(1), 8);
+  assert.equal(await most(20), 1);
 });
