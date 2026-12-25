@@ -1,5 +1,6 @@
 import * as T from "three";
 import { bore, metro as layout } from "./domain/metro.js";
+import { coupleMetros } from "./domain/metro-pairs.js";
 import { bodyPose, loadTracks, locate, railHeight, trackPoint, tracks, way, wayAt } from "./domain/metro-line.js";
 import { assetFetch } from "./asset-url.js";
 import { underSea } from "./metro-cabin.js";
@@ -266,17 +267,27 @@ export async function metroLine({ scene, paint, link }) {
   function find(v) {
     const old = last.get(v), spot = locate(v, old?.track, old?.s);
     if (!spot) return void last.delete(v);
-    if (old) return Object.assign(old, spot);
-    const kept = { ...spot };
-    last.set(v, kept);
+    const kept = Object.assign(old ?? { v }, spot);
+    kept.at = kept.s + (kept.shift ?? 0);
+    if (!old) last.set(v, kept);
     return kept;
   }
+  // Where the train of this report is, see metro-pairs.js.
+  const middle = { track: null, s: 0 };
+  function trainAt(v) {
+    const spot = find(v);
+    if (!spot) return;
+    middle.track = spot.track;
+    middle.s = spot.at;
+    return middle;
+  }
+  let drawnAt = -Infinity;
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
   const held = ({ track: line, s }) => bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
   // A seat hangs on the same pose as the body, bend and gradient included.
   lateMounts.metro = (v, surface, portrait, view) => {
-    const spot = find(v);
+    const spot = trainAt(v);
     if (!spot) return null;
     held(spot);
     const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw);
@@ -292,7 +303,16 @@ export async function metroLine({ scene, paint, link }) {
   // Mark the services that have a body, so the map can drop their dots.
   // `seat` is the train the camera sits in, `cabin` the open body for it.
   function draw(vehicles, eye, range, cast, seat, cabin) {
-    const corner = nearCorner(eye), own = seat && find(seat), deep = ride.update(own, seat, eye, held);
+    const now = performance.now(), spots = [];
+    for (const v of vehicles) {
+      if (v.mode !== "metro") continue;
+      const spot = find(v);
+      v.surfaced = !!spot;
+      if (spot) spots.push(spot);
+    }
+    coupleMetros(spots, seat, Math.min(0.25, (now - drawnAt) / 1000));
+    drawnAt = now;
+    const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
     if (own) askHall(own);
     const hall = halls.find((one) => deep ? one.near(eye) : one.sees(eye));
     down.length = 0;
@@ -302,15 +322,12 @@ export async function metroLine({ scene, paint, link }) {
       mesh.count = 0;
       mesh.position.copy(corner);
     }
-    for (const v of vehicles) {
-      if (v.mode !== "metro") continue;
-      const spot = find(v);
-      v.surfaced = !!spot;
-      v.below = !!spot && [-33, 33].every((d) => wayAt(spot.track, spot.s + d) === way.tunnel);
+    for (const { v, track, at, drawn } of spots) {
+      v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
       // The hill hides who is all inside, but not from somebody down there.
-      if (!spot || range >= 4000 || v.below && v !== seat && !deep && !hall) continue;
-      if (hall && v.below) down.push({ v, track: spot.track, s: spot.s });
-      held(spot);
+      if (!drawn || range >= 4000 || v.below && v !== seat && !deep && !hall) continue;
+      if (hall && v.below) down.push({ v, track, s: at });
+      held({ track, s: at });
       if ((deep || hall) && v !== seat && Math.hypot(pose.x - eye.x, pose.z - eye.z) > 420) continue;
       const mesh = v === seat ? cabin : meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
       if (mesh.count >= capacity) continue;
@@ -323,7 +340,7 @@ export async function metroLine({ scene, paint, link }) {
       routeCode(lineCode, mesh.count, v.line, false, v === seat);
       mesh.setMatrixAt(mesh.count++, obj.matrix);
       // On a bridge a ground shadow would hang in the air beside it.
-      if (wayAt(spot.track, spot.s) === way.ground) cast(pose);
+      if (wayAt(track, at) === way.ground) cast(pose);
     }
     for (const mesh of meshes) {
       mesh.visible = mesh.count > 0;

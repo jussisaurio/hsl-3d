@@ -16,7 +16,7 @@ void tread(out vec3 place,out vec3 normal,out vec2 spot,out float along){
  // A step stays level, and its front reaches down to the next one.
  float own=clamp((j+.5+step.w)*deep,0.,all);
  place=vec3(ends[k].x-s,drop(k,ends[k].x-own),lane.z+step.z*lane.w);
- along=step.x+step.y;
+ along=step.y;
  normal=abs(step.y-1.)<.5&&step.w>=0.&&chart.x<0.?vec3(-1.,0.,0.):vec3(0.,1.,0.);
  vec4 c=abs(chart);
  spot=vec2(c.x+.5+(step.z*.5+.5)*(c.z-1.),c.y+.5+s/all*(c.w-1.));
@@ -124,8 +124,9 @@ void main(){
  else if(kind==${finish.tread}.){
   float comb=at.z/.0091,rib=abs(fract(comb)-.5)*2.,fine=1.-smoothstep(.3,.9,fwidth(comb));
   c*=1.+.7*(rib-.5)*fine;
-  float lip=fract(nose);
-  if(normal.y>.5)c=mix(c,vec3(.80,.62,.12),smoothstep(.90,.93,lip)*(1.-smoothstep(16.,30.,far)));else c*=.55;
+  // How far one is on this step. Past its edge by a hair is still the edge.
+  float soft=clamp(fwidth(nose),.015,.3);
+  if(normal.y>.5)c=mix(c,vec3(.80,.62,.12),smoothstep(.915-soft,.915+soft,nose)*(1.-smoothstep(16.,30.,far)));else c*=.55;
  }
  c*=light;
  if(kind==${finish.lamp}.)c=vec3(1.28,1.30,1.27);
