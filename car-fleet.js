@@ -37,8 +37,8 @@ const taxiColours = [colours[3], colours[1], colours[4], colours[0]];
 export function carLook({ shape, paint: tone }, parked = false) {
   const kind = carKind(shape), taxi = !parked && isTaxi(shape);
   const [rgb, flake] = taxi ? taxiColours[Math.floor(tone * 4)] : colourOf(tone, carDesigns[kind].cargo);
-  const plate = Math.floor((tone * 7919) % 16);
-  return { kind, rgb, code: kind + 8 * taxi + 16 * plate + 256 * flake + 512 * parked };
+  const plate = Math.floor((tone * 7919) % 16), digits = Math.floor((tone * 104729) % 16);
+  return { kind, rgb, code: kind + 8 * taxi + 16 * plate + 256 * flake + 512 * parked + 1024 * digits };
 }
 
 // Metres from the eye at which each mesh takes over, and instances it holds.
