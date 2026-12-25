@@ -321,12 +321,12 @@ function workAhead() {
   return [
     { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
     { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
-    { kind: "shaders", name: "the street", prepare: () => {
+    { kind: "shaders", name: "the street", needed: true, prepare: () => {
       const parts = [updateStops, updateStars, updateGulls, updateClouds].map((feature) => feature.prepare());
       opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
       return Promise.all([...parts, new Promise(resolve => setTimeout(resolve, 2500))]).then(() => {});
     } },
-    { kind: "shaders", name: "the view from above", prepare: samplesFromAbove },
+    { kind: "shaders", name: "the view from above", needed: true, prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
     { kind: "shaders", name: "the way back up", needed: true, prepare: () => {
       opening.visit();
@@ -1652,7 +1652,10 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen, turns: workAhead, spent: () => performance.now() > 75000,
+    quiet: mapQuiet, gentle: touchScreen, turns: workAhead,
+    // On a return visit only the way down and the street have to be ready. The
+    // rest comes if the driver is quick, or else at rest.
+    spent: () => performance.now() > (document.body.classList.contains("again") ? 12000 : 75000),
     ways: otherWays, moves: (object) => !compact && !under(terrainLayer, object),
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });

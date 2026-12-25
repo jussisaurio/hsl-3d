@@ -358,3 +358,20 @@ test("a driver that has everything gets more at a time, a slow one falls back to
   assert.equal(await most(1), 8);
   assert.equal(await most(20), 1);
 });
+
+test("a turn that is needed is finished after the time is spent, without the inside of vehicles", async () => {
+  const { mesh, drawn, run } = setup();
+  mesh("ground");
+  mesh("cabin");
+  const { mesh: apart } = setup(), above = [apart("roofs"), apart("sea")];
+  let shown;
+  const stop = warmup.subscribe(({ ready }) => { if (ready) shown ??= drawn.map(({ name }) => name).join(); });
+  shown = undefined;
+  await run({ spent: () => true, later: ({ name }) => name === "cabin", covered: () => !shown, quiet: () => true,
+    turns: () => [{ kind: "rain", name: "rain", prepare: () => assert.fail("no time for rain") },
+      { kind: "shaders", name: "the street", needed: true, prepare: () => {} },
+      { kind: "shaders", name: "from above", needed: true, prepare: () => above }] });
+  stop();
+  assert.equal(shown, "ground,roofs,sea");
+  assert.equal(drawn.at(-1).name, "cabin");
+});

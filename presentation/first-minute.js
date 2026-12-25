@@ -27,8 +27,9 @@ function inView(object, camera) {
 // whether anything still hides the work. `ahead` holds a sample of each kind
 // that the first files will bring. `measure` runs once the first view can be
 // drawn. On a phone (`gentle`) nothing new comes under a moving finger. Once the
-// time is `spent` no turn starts but one that is `needed`: what the driver has
-// in hand when the title lifts would stop the first pictures. `ways` draws with
+// time is `spent` no turn starts but one that is `needed`, and such a one is
+// finished: what the driver has in hand when the title lifts would stop the
+// first pictures. `ways` draws with
 // the other blending of the city, and what `moves` is also drawn alone, over a
 // kept city.
 export async function firstMinute({
@@ -202,7 +203,7 @@ export async function firstMinute({
           const own = await Promise.resolve(stage.prepare?.()).then((own) => own ?? [], (error) => void console.warn("Not prepared: " + stage.name, error));
           if (own?.length) samples.add(...rest = own);
           else if (stage.variant) rest = own ? lit() : [];
-          else {
+          else if (!cut) {
             inside = true;
             rest = last.splice(0);
           }
@@ -212,7 +213,7 @@ export async function firstMinute({
         } else ready = true;
       }
       cut ||= hidden && wide && spent();
-      if (rest.length && (cut || !hidden)) {
+      if (rest.length && ((cut && !stage.needed) || !hidden)) {
         // Lights can wait until someone turns to them, see main.js.
         if (!stage.variant) last.push(...rest);
         rest = [];
