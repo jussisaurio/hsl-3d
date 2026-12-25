@@ -81,6 +81,8 @@ try {
         addEventListener("error", (e) => reject(e.error ?? Error(e.message)));
         const timeout = setTimeout(() => reject(Error("No main scene")), 3500);
         r.render = function (s, c) {
+          // With WebGPU the frames after this one must wait until all is read.
+          if (resolve.taken) return;
           if (
             !s.isScene ||
             r.getRenderTarget() ||
@@ -89,9 +91,37 @@ try {
           )
             return render.call(r, s, c);
           clearTimeout(timeout);
-          r.render = render;
+          if (gl.read) resolve.taken = true; else r.render = render;
+          try { Promise.resolve(run(compare(s, c))).then(resolve, reject); } catch (error) { reject(error); }
+        };
+        // All in this one frame. Only WebGPU gives its pixels later.
+        function run(steps, last) {
+          for (;;) {
+            const { done, value } = steps.next(last);
+            if (done) return value;
+            if (value instanceof Promise) return value.then((v) => run(steps, v));
+            last = value;
+          }
+        }
+        // WebGPU leaves out what has no pipeline yet.
+        async function whole(draw) {
+          const { autoClear } = r;
+          for (let tries = 0; tries < 100; tries++) {
+            r.setRenderTarget(null);
+            r.autoClear = true;
+            draw();
+            const left = gl.missing || gl.waiting, { pixels } = await gl.read();
+            r.autoClear = autoClear;
+            if (!left) return pixels;
+            await gl.whole();
+            await new Promise((done) => setTimeout(done, 50));
+          }
+          throw Error("The picture never became whole");
+        }
+        function* compare(s, c) {
           function snapshot(space) {
             r.outputColorSpace = space;
+            if (gl.read) return whole(() => { r.outputColorSpace = space; render.call(r, s, c); });
             render.call(r, s, c);
             const bytes = new Uint8Array(
               gl.drawingBufferWidth * gl.drawingBufferHeight * 4,
@@ -141,8 +171,8 @@ try {
           // before. Both pictures need everything.
           s.traverse((mesh) => (mesh.userData.vital = true));
           const space = station || harbor ? colorspace : "srgb";
-          snapshot(space);
-          const a = snapshot(space);
+          yield snapshot(space);
+          const a = yield snapshot(space);
           let draws = 0, visible = 0;
           if (station || harbor) {
             const [id, label, table] = signals ? ["fixture"] : landmarks
@@ -163,7 +193,7 @@ try {
                 target.visible = false;
               }
             });
-            const without = snapshot(space);
+            const without = yield snapshot(space);
             for (const mesh of parts) mesh.visible = true;
             for (let i = 0; i < a.length; i++) if (without[i] !== a[i]) visible++;
             // Expand the exact original attributes and bypass palette lookup
@@ -187,7 +217,7 @@ try {
               };
             });
           }
-          const b = snapshot(colorspace);
+          const b = yield snapshot(colorspace);
           delete performance.now;
           Date.now = clock;
           let changed = 0,
@@ -197,7 +227,7 @@ try {
               changed++;
               peak = Math.max(peak, Math.abs(a[i] - b[i]));
             }
-          resolve({
+          return {
             colorspace,
             draws,
             visible,
@@ -205,8 +235,8 @@ try {
             peak,
             total: a.length,
             calls: r.info.render.calls,
-          });
-        };
+          };
+        }
       });
     }, { station, landmarks, signals, harbor });
     console.log(q, result);

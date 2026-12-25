@@ -3,7 +3,8 @@
 // A version is a folder with a checkout or anything git knows: main, HEAD~2, 1e5e4806.
 //   node tools/compare.js <a> --gpu --switch
 // One version: a is drawn with WebGL, b with WebGPU (?webgpu in the address), in all
-// views of tools/switch-views.js. --only street,hall takes those with such a word.
+// views of tools/switch-views.js. --only street,hall takes those with such a word,
+// --only =street-day that one alone.
 // Which views (all of these can be combined and repeated):
 //   --views street,coast           names from the list below
 //   --view 245,420,22,.225,1.53    x, z, distance, elevation, yaw
@@ -52,7 +53,7 @@ const riding = (s) => { const [mode, line, view] = s.split(":"); return `ride=${
 const wanted = say.only?.split(",");
 const shots = [
   // One that names no sky has it in its address.
-  ...say.switch ? Object.entries(switchViews).filter(([name]) => !wanted || wanted.some((word) => name.includes(word)))
+  ...say.switch ? Object.entries(switchViews).filter(([name]) => !wanted || wanted.some((word) => word[0] === "=" ? name === word.slice(1) : name.includes(word)))
     .map(([name, { view, ride, ...own }]) => ({ name, sky: "", ...own, view: view && place(view), ride: ride && riding(ride) })) : [],
   ...say.views.flatMap((s) => s.split(",")).map((name) => { if (!views[name]) throw Error(`No view ${name}. There are ${Object.keys(views).join(", ")}`); return { name, view: place(views[name]) }; }),
   ...say.view.map((s) => ({ name: "view " + s, view: place(s) })),
@@ -79,6 +80,7 @@ const options = (shot, i) => ({
   network: say.network, view: shot.view, vehicle: shot.vehicle, query: address(shot, i),
 });
 const names = versions.map(nameOf), servers = [], faults = [];
+if (say.gpu) delete process.env.HSL_WEBGPU; // One of the two is WebGL.
 const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", ...say.network ? [] : [alone]] });
 if (say.gpu) names.forEach((name, i) => { names[i] = name + [" WebGL", " WebGPU"][i]; });
 console.log(`a = ${names[0]}, b = ${names[1]}${say.switch ? "" : `, ${address({}, 0)}, ${say.size} at density ${say.density}`}`);
@@ -158,7 +160,7 @@ async function sheet({ name }, shotsTaken) {
     return c.getImageData(0, 0, width, height).data;
   });
   const d = difference(...pixels, width, height);
-  console.log(`${name.padEnd(20)} ${d.changed ? `${(d.share * 100).toFixed(2)} % of the pixels differ, by up to ${d.most} of 255` : "the pictures are identical"}   ${file}.jpg`);
+  console.log(`${name.padEnd(20)} ${d.changed ? `${(d.clear * 100).toFixed(2)} % of the pixels clearly differ (more than 8 of 255), ${(d.share * 100).toFixed(2)} % at all, by up to ${d.most}` : "the pictures are identical"}   ${file}.jpg`);
   const w = 1440, h = Math.round(w * height / width), canvas = createCanvas(2 * w, 2 * h), c = canvas.getContext("2d");
   const amplified = createCanvas(width, height), ink = amplified.getContext("2d"), map = ink.createImageData(width, height);
   map.data.set(d.map);
