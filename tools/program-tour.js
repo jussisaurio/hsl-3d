@@ -103,7 +103,7 @@ async function tour() {
       // The programs do not depend on the number of pixels, so few will do.
       size: size.split("x").map((n) => Math.round(n / (phone ? 1 : 2))), phone,
       view: view && { x, z, distance, elevation, yaw },
-      query: [sky && "sky=" + skies[sky], weather, query, "webgpu", ride && `ride=${mode}${line ? "&line=" + line : ""}&view=${seat || "seat"}`].filter(Boolean).join("&"),
+      query: [sky && "sky=" + skies[sky], weather, query, ride && `ride=${mode}${line ? "&line=" + line : ""}&view=${seat || "seat"}`].filter(Boolean).join("&"),
     });
     try {
       await settle(page);

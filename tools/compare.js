@@ -1,9 +1,8 @@
 // Two versions of the city side by side: pictures, their difference and the time to draw.
 //   node tools/compare.js <a> <b> --views street,rooftop
 // A version is a folder with a checkout or anything git knows: main, HEAD~2, 1e5e4806.
-//   node tools/compare.js <a> --gpu --switch
-// One version: a is drawn with WebGL, b with WebGPU (?webgpu in the address), in all
-// views of tools/switch-views.js. --only street,hall takes those with such a word,
+//   node tools/compare.js <a> <b> --switch
+// All views of tools/switch-views.js. --only street,hall takes those with such a word,
 // --only =street-day that one alone.
 // Which views (all of these can be combined and repeated):
 //   --views street,coast           names from the list below
@@ -44,10 +43,9 @@ const { values: say, positionals } = parseArgs({ args, allowPositionals: true, a
   views: many, view: many, at: many, vehicle: many, ride: many, query: { ...text, default: "" }, weather: text,
   sky: { ...text, default: "day" }, second: { ...text, default: "60" }, size: { ...text, default: "1440x900" }, density: { ...text, default: "2" },
   out: { ...text, default: "previews/compare" }, time: { ...flag, default: true }, pictures: { ...flag, default: true },
-  loads: { ...text, default: "3" }, rounds: { ...text, default: "6" }, keep: text, "build-only": flag, png: flag, network: flag, gpu: flag, switch: flag, only: text,
+  loads: { ...text, default: "3" }, rounds: { ...text, default: "6" }, keep: text, "build-only": flag, png: flag, network: flag, switch: flag, only: text,
 } });
-if (say.gpu && positionals.length === 1) positionals.push(positionals[0]);
-if (positionals.length !== 2) throw Error("Name two versions: node tools/compare.js <a> <b> --views street, or one with --gpu");
+if (positionals.length !== 2) throw Error("Name two versions: node tools/compare.js <a> <b> --views street");
 const place = (list) => { const [x, z, distance, elevation, yaw] = list.split(",").map(Number); return { x, z, distance, elevation, yaw }; };
 const riding = (s) => { const [mode, line, view] = s.split(":"); return `ride=${mode}${line ? "&line=" + line : ""}&view=${view || "seat"}`; };
 const wanted = say.only?.split(",");
@@ -71,18 +69,17 @@ for (const version of versions) version.built = await buildVersion(version, fold
 if (say["build-only"]) process.exit();
 
 // What a view of the list says about itself goes before the command.
-const address = (shot, i) => {
+const address = (shot) => {
   const sky = shot.sky ?? say.sky;
-  return [sky && `sky=${skies[sky] ?? sky}`, shot.weather ?? say.weather, say.query, shot.query, shot.ride, say.gpu && i && "webgpu"].filter(Boolean).join("&");
+  return [sky && `sky=${skies[sky] ?? sky}`, shot.weather ?? say.weather, say.query, shot.query, shot.ride].filter(Boolean).join("&");
 };
-const options = (shot, i) => ({
+const options = (shot) => ({
   size: (shot.size ?? say.size).split("x").map(Number), density: Number(shot.density ?? say.density), phone: shot.phone,
-  network: say.network, view: shot.view, vehicle: shot.vehicle, query: address(shot, i),
+  network: say.network, view: shot.view, vehicle: shot.vehicle, query: address(shot),
 });
 const names = versions.map(nameOf), servers = [], faults = [];
 const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", ...say.network ? [] : [alone]] });
-if (say.gpu) names.forEach((name, i) => { names[i] = name + [" WebGL", " WebGPU"][i]; });
-console.log(`a = ${names[0]}, b = ${names[1]}${say.switch ? "" : `, ${address({}, 0)}, ${say.size} at density ${say.density}`}`);
+console.log(`a = ${names[0]}, b = ${names[1]}${say.switch ? "" : `, ${address({})}, ${say.size} at density ${say.density}`}`);
 try {
   for (const version of versions) servers.push(await serve(version, version.built));
   mkdirSync(say.out, { recursive: true });
@@ -103,7 +100,7 @@ async function visit(shot, load, taken) {
   const pages = [];
   try {
     for (const i of load % 2 ? [1, 0] : [0, 1])
-      pages[i] = await openPage(browser, servers[i].url, options(shot, i));
+      pages[i] = await openPage(browser, servers[i].url, options(shot));
     await Promise.all(pages.map((p) => settle(p)));
     if (shot.at) {
       const free = await pages[0].page.evaluate((at) => LAB.sight(at), shot.at);
@@ -122,7 +119,6 @@ async function visit(shot, load, taken) {
   }
   for (const [i, p] of pages.entries()) {
     if (!p) continue;
-    if (say.gpu && i && !await p.page.evaluate(() => !!LAB.device).catch(() => true)) p.faults.add("Was asked for WebGPU and drew without it");
     for (const mistake in await p.broken().catch(() => ({}))) p.faults.add("Shader does not link: " + mistake);
     for (const fault of p.faults) if (!shot.buried || !/^Tile unavailable/.test(fault)) faults.push(`${shot.name}, ${"ab"[i]}: ${fault}`);
     await p.close();

@@ -40,7 +40,7 @@ async function lose(name, end) {
     const { get } = Object.getOwnPropertyDescriptor(GPUDevice.prototype, "lost");
     Object.defineProperty(GPUDevice.prototype, "lost", { get() { return get.call(this).then(({ message }) => ({ reason: "unknown", message })); } });
   });
-  await page.goto(server.resolvedUrls.local[0] + "?webgpu&harbor=day&view=waterline");
+  await page.goto(server.resolvedUrls.local[0] + "?harbor=day&view=waterline");
   const whole = async () => {
     await page.waitForFunction(() => {
       const gl = globalThis.HSL_GL;
