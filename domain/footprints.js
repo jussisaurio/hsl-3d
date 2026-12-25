@@ -1,4 +1,5 @@
 import { walkingProfile } from "./street.js";
+import { tileKey, tileSize } from "./grid.js";
 
 // Solid things that stand on the ground: street furniture, parked cars and
 // bicycle racks. One frame format, the one shelters already use, and one set
@@ -17,6 +18,7 @@ export function publishFootprints(name, near) {
   if (near) owners.set(name, near);
   else owners.delete(name);
   finders = [...owners.values()];
+  around.clear();
 }
 export const hasFootprints = () => finders.length > 0;
 
@@ -41,6 +43,112 @@ export function footprintGrid() {
   };
 }
 
+// What never moves and belongs to no tile: stalls, a kiosk, stop poles. They share one
+// index, because every walker asks every owner.
+let fixed;
+export function addFootprints(frames) {
+  if (!fixed) publishFootprints("fixed", (fixed = footprintGrid()).near);
+  for (const frame of frames) fixed.add(frame);
+}
+
+// Solid pieces that come and go with the tiles, indexed as they are asked for. The
+// first question about a tile only sorts its pieces into blocks. A block is indexed
+// on the first question about it: the whole of the station's tile at once would stop
+// the picture just when the crowd appears.
+//   pieces(key) lists { x, z, ... } in metres of the tile, frame(piece, x, z) makes a
+//   frame from one or nothing, state(key) is another object once the pieces are others.
+// No piece matters further away than the margin. Each tile has a ring of blocks around
+// it, for whoever walks beside the seam and has to mind what stands beyond.
+const block = 32, blocks = Math.ceil(tileSize / block) + 2, margin = 6, across = block / cell;
+export function footprintTiles({ pieces, frame, state = () => pieces }) {
+  const tiles = new Map();
+  let lastCol, lastRow, lastKey, last;
+  const blockAt = (v) => Math.floor(v / block) + 1;
+  function sort(key, now) {
+    const lists = new Map();
+    for (const piece of pieces(key))
+      for (let j = blockAt(piece.z - margin); j <= blockAt(piece.z + margin); j++)
+        for (let i = blockAt(piece.x - margin); i <= blockAt(piece.x + margin); i++) {
+          const list = lists.get(i + blocks * j);
+          if (list) list.push(piece);
+          else lists.set(i + blocks * j, [piece]);
+        }
+    const tile = { lists, near: [], state: now };
+    tiles.set(key, tile);
+    return tile;
+  }
+  // The tile as it stands now, or nothing while it is not there.
+  function current(key, tile) {
+    const now = state(key);
+    if (tile && tile.state === now) return tile;
+    if (now !== undefined) return sort(key, now);
+    tiles.delete(key);
+  }
+  function index(tile, id, col, row) {
+    const list = tile.lists.get(id), cells = [];
+    if (list) {
+      const grid = footprintGrid(), ox = col * tileSize, oz = row * tileSize;
+      for (const piece of list) {
+        const solid = frame(piece, piece.x + ox, piece.z + oz);
+        if (solid) grid.add(solid);
+      }
+      const x = ox + (id % blocks - 1) * block, z = oz + (Math.floor(id / blocks) - 1) * block;
+      for (let i = 0; i < across * across; i++) cells.push(grid.near(x + (i % across + 0.5) * cell, z + (Math.floor(i / across) + 0.5) * cell));
+    }
+    return (tile.near[id] = cells);
+  }
+  function look(tile, col, row, x, z) {
+    const u = x - col * tileSize, v = z - row * tileSize, i = blockAt(u), j = blockAt(v);
+    const id = i + blocks * j, cells = tile.near[id] ?? index(tile, id, col, row);
+    return cells[Math.floor((u - (i - 1) * block) / cell) + across * Math.floor((v - (j - 1) * block) / cell)];
+  }
+  return {
+    near(x, z) {
+      const col = Math.floor(x / tileSize), row = Math.floor(z / tileSize);
+      if (col !== lastCol || row !== lastRow) {
+        lastKey = tileKey((lastCol = col), (lastRow = row));
+        last = tiles.get(lastKey);
+      }
+      last = current(lastKey, last);
+      let found = last && look(last, col, row, x, z);
+      const u = x - col * tileSize, v = z - row * tileSize;
+      if (u >= margin && v >= margin && u < tileSize - margin && v < tileSize - margin) return found;
+      const west = u < margin ? -1 : 0, east = u >= tileSize - margin ? 1 : 0;
+      const north = v < margin ? -1 : 0, south = v >= tileSize - margin ? 1 : 0;
+      for (let j = north; j <= south; j++) for (let i = west; i <= east; i++) {
+        if (!i && !j) continue;
+        const key = tileKey(col + i, row + j), tile = current(key, tiles.get(key));
+        const more = tile && look(tile, col + i, row + j, x, z);
+        if (more) found = found ? found.concat(more) : more;
+      }
+      return found;
+    },
+    forget(key) {
+      tiles.delete(key);
+      if (key === lastKey) last = undefined;
+    },
+  };
+}
+
+// The crowd asks twice per person and step, so it shares what all owners have in a cell
+// for about a second. Whoever needs to know at once takes anyFootprint().
+const around = new Map(), lasts = 40;
+let steps = 0;
+function piecesNear(x, z) {
+  const key = Math.floor(x / cell) + 65536 * Math.floor(z / cell);
+  let known = around.get(key);
+  if (known && known.until > steps) return known.frames;
+  if (!known) around.set(key, (known = { until: 0, frames: undefined }));
+  // Cells that are found together do not all come due together.
+  known.until = steps + lasts + (around.size % 16);
+  known.frames = undefined;
+  for (const near of finders) {
+    const frames = near(x, z);
+    if (frames?.length) known.frames = known.frames ? known.frames.concat(frames) : frames;
+  }
+  return known.frames;
+}
+
 export function anyFootprint(x, z, test) {
   for (const near of finders) {
     const frames = near(x, z);
@@ -63,11 +171,10 @@ const steers = (p) => !(p.locked || p.seated || p.raise > 0.6);
 let right, left;
 export function skirtFootprints(p) {
   if (!steers(p)) return;
+  const frames = piecesNear(p.ax, p.az);
+  if (!frames) return;
   right = left = 0;
-  for (const near of finders) {
-    const frames = near(p.ax, p.az);
-    if (frames) for (const frame of frames) skirt(p, frame);
-  }
+  for (const frame of frames) skirt(p, frame);
   const shift = right + left;
   if (!shift) return;
   p.ax += p.dz * shift;
@@ -93,18 +200,30 @@ function skirt(p, { x, z, c, s, boxes }) {
 // Steering between walkers may still end inside a piece. Put them beside it.
 export function clearFootprints(actors) {
   if (!finders.length) return;
+  steps++;
+  if (around.size > 4000) around.clear();
   for (const p of actors) {
     if (!steers(p)) continue;
-    for (const near of finders) {
-      const frames = near(p.px, p.pz);
-      if (!frames) continue;
-      // Two rounds settle a walker between neighbouring pieces.
-      for (let round = 0; round < 2; round++) for (const frame of frames) clear(p, frame);
-    }
+    const frames = piecesNear(p.px, p.pz);
+    // Two rounds settle a walker between neighbouring pieces.
+    if (frames) for (let round = 0; round < 2; round++) for (const frame of frames) clear(p, frame);
   }
+}
+// A box pushes to its nearest side, and round a post the nearest side changes at every
+// corner. A round push lets people slide past it.
+const slim = 0.5;
+function slide(p, x, z, half) {
+  const u = p.px - x, v = p.pz - z, away = Math.hypot(u, v), gap = half + room - away;
+  if (gap <= 0) return;
+  p.px += (away > 0.01 ? u / away : p.dz) * gap;
+  p.pz += (away > 0.01 ? v / away : -p.dx) * gap;
 }
 function clear(p, { x, z, c, s, boxes }) {
   for (const box of boxes) {
+    if (box.halfLength === box.halfDepth && box.halfLength < slim) {
+      slide(p, x + box.x * c - box.z * s, z + box.x * s + box.z * c, box.halfLength);
+      continue;
+    }
     const u = (p.px - x) * c + (p.pz - z) * s - box.x, v = (p.pz - z) * c - (p.px - x) * s - box.z;
     const du = box.halfLength + room - Math.abs(u), dv = box.halfDepth + room - Math.abs(v);
     if (du <= 0 || dv <= 0) continue;

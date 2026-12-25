@@ -5,6 +5,7 @@ import { decodeStops } from "../street-stop-codec.js";
 import { createStreetPlatform } from "../application/street-platform.js";
 import { coachDesigns } from "../domain/coach-designs.js";
 import { createCrowdDrawList } from "../crowd-draw.js";
+import { publishFootprints } from "../domain/footprints.js";
 import { createDoorMotion } from "../simulation/bus-door-motion.js";
 import { coaches, compileCoach } from "../domain/coach.js";
 import { locate, steer } from "../simulation/walk-cycle.js";
@@ -18,6 +19,8 @@ import {
   transfers,
 } from "../simulation/bus-transfer.js";
 const door = coaches.bus.doors.at(-1);
+// Something slim in the way, where p stands or beside it.
+const post = (x, z) => publishFootprints("post", () => [{ x, z, c: 1, s: 0, boxes: [{ x: 0, z: 0, halfLength: 0.1, halfDepth: 0.1 }] }]);
 
 const select = createCrowdDrawList();
 function frame(update, actors, eye, world) {
@@ -51,8 +54,7 @@ function fixture() {
     history: () => stream,
     stops: decodeStops([[3, -2, -Math.PI / 2, 0, "H1234", "Test", "67 69"]]),
     cars: [],
-    obstacles: () => [],
-    roof: () => -Infinity,
+    closed: () => false,
     height: () => 0,
   };
   const p = pedestrian({
@@ -132,8 +134,7 @@ test("reject unsafe approaches, obstacles, opposite platforms and cars entering 
     { stops: decodeStops([[2, door, -Math.PI / 2, 0, "H", "Test", "67"]]) },
     { stops: decodeStops([[3, -2, -Math.PI / 2, 2, "H", "Test", "67", 2.4, door]]) },
     { cars: undefined },
-    { roof: (x) => (x > 1 && x < 2 ? 5 : -Infinity) },
-    { obstacles: () => [-0.5, 0, 0.1] },
+    { closed: (x) => x > 1 && x < 2 },
     { cars: [{ x: 3, z: -2, dx: 0, dz: 1, half: 2.5, speed: 0 }] },
     { cars: [{ x: 2, z: -12, dx: 0, dz: 1, half: 2, speed: 9 }] },
     { vehicles: [v, { ...v, x: 3 }] },
@@ -143,6 +144,10 @@ test("reject unsafe approaches, obstacles, opposite platforms and cars entering 
       undefined,
       JSON.stringify(patch),
     );
+  post(p.px - 0.5, p.pz);
+  assert.equal(candidate(v, [p], world), undefined);
+  publishFootprints("post");
+  assert.ok(candidate(v, [p], world));
   for (const patch of [
     { px: 4 },
     { px: -2.3 },
@@ -288,9 +293,9 @@ test("no alighting at the same stop, through a closing door, into cars or withou
     ({ lane }) => (lane.corridor.retired = true),
     ({ world }) => (world.sidewalks = []),
     ({ world }) => (world.cars = [{ x: 62.4, z: -10, dx: 0, dz: 1, speed: 6 }]),
-    ({ world }) => (world.obstacles = () => [0, 0, 0.4]),
+    () => post(62.5, door),
     ({ world }) => (world.stops[0].mode = "tram"),
-    ({ world }) => (world.roof = () => 12),
+    ({ world }) => (world.closed = () => true),
   ]) {
     const fixture = nextStop();
     block(fixture);
@@ -300,6 +305,7 @@ test("no alighting at the same stop, through a closing door, into cars or withou
     frame(update, [walker], eye, world);
     assert.equal(body.px, 60.68, String(block));
     assert.equal(update.released.length, 0);
+    publishFootprints("post");
   }
 });
 test("an interrupted display cannot drag a landed rider off the kerb", () => {
