@@ -48,8 +48,8 @@ My first numbers, before that, one cold visit each, 9 Mbit/s, page slowed four t
 
 | File | Then |
 | --- | --- |
-| `presentation/ready-draw.js`, `presentation/program-ready.js` | go, `whole-picture.js` instead |
-| `presentation/first-minute.js` | goes. The title waits for a whole first view, `buildBeside` does the rest behind the visitor's back |
+| `presentation/ready-draw.js` | gone, `whole-picture.js` instead. `program-ready.js` stays, it asks for the pipelines of the passes |
+| `presentation/first-minute.js` | gone. The title waits for a whole first view, `buildBeside` does the rest behind the visitor's back |
 | `variant-warmup.js` | shrinks to a list of things to build for another light or snow |
 | `application/opening-shot.js` | keeps the camera, loses the limits of 85 s and the wait for `complete` |
 | `presentation/rehearsal.js`, `light-change.js`, `presentation/moving-layer.js` | lose the waiting for the driver |

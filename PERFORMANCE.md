@@ -3107,13 +3107,13 @@ The first visit with cold shaders got worse with this at first: the title left a
 
 Compare equal stretches: the recording ends 11 s after loading, so a later title alone makes the sum smaller. Whether the driver is cold is told by the time in which it says itself that it is busy: 0.2 to 0.4 s warm, 1.1 to 1.2 s cold. Long frames do not tell it, a slow page has them too.
 
-Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
-
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
 
 ## Every program under the title
 
-A program costs about 0.1 s when a cold driver first draws with it, a large one up to 0.5 s, and every picture stands still meanwhile. So the title now stays until each kind that the city can need has been drawn once (`presentation/first-minute.js`, `workAhead()` in `main.js`).
+This was WebGL. Since 25 December 2026 the city is drawn with WebGPU, which builds beside the picture, and `presentation/first-minute.js` is gone.
+
+A program cost about 0.1 s when a cold driver first drew with it, a large one up to 0.5 s, and every picture stood still meanwhile. So the title stayed until each kind that the city can need had been drawn once.
 
 The minute after the title on a desktop with cold shaders, one visit each on a quiet machine, eee03d41 and 6846e581: 9 s at rest above the city, 9 s in the street at 245,420, from 25 m up to 2.5 km and back in 10 s, then the sky dial with blue hour, night and noon, and a ride.
 
