@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Script, createContext } from "node:vm";
-import { gatePage, needsCard } from "../infrastructure/gated-page.js";
+import { cardFirst, gatePage, needsCard } from "../infrastructure/gated-page.js";
 
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const after = page.replace("const everyone = false", "const everyone = true");
@@ -87,4 +87,11 @@ test("The words for the renderer are no link to a place", async () => {
   assert.equal(await place("?webgpu&report"), "");
   assert.match(await place("?webgpu&view=harbor"), /view=harbor/);
   assert.equal(await place("?view=webgpu"), "?view=webgpu");
+});
+
+test("A release takes the two files from the checkout that is built, wherever the build was started", () => {
+  const asked = [], plugin = cardFirst();
+  plugin.configResolved({ base: "/", root: "/another/checkout", command: "build" });
+  plugin.buildStart.call({ emitFile: ({ id }) => asked.push(id) });
+  assert.deepEqual(asked, ["/another/checkout/gpu/start.js", "/another/checkout/presentation/phone-report.js"]);
 });
