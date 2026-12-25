@@ -13,7 +13,7 @@ import { phase } from "./simulation/signal-cycle.js";
 import { soundField } from "./simulation/sound-field.js";
 import { streetAudio } from "./simulation/street-audio.js";
 import { snowCover } from "./snow.js";
-import { surfaceAt } from "./terrain.js";
+import { topAt } from "./terrain.js";
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const crossings = sites.filter((s) => s[5] !== null);
@@ -375,7 +375,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     const closed = !frame.aboard ? 0
       : (mount?.interior ? (deck ? 0.6 : 1) : mount?.view === "windscreen" ? 0.85 : 0) * (frame.aboard.doors === 1 ? 0.45 : 1);
     context.closed = closed;
-    const field = soundField({ x, y, z, rightX: m[0], rightZ: m[2] }, vehicles, cars, crowdLevel(), surfaceAt);
+    const field = soundField({ x, y, z, rightX: m[0], rightZ: m[2] }, vehicles, cars, crowdLevel(), topAt);
     const { height } = field;
 
     if (ride && stop && !naming) {

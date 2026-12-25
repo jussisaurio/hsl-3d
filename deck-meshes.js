@@ -102,15 +102,21 @@ function railing(out, posts, a, b, open) {
 // The street climbs to the bridge on an earth bank with paved sides.
 function ramp(out, a, b, ground, deck) {
   out.quad(spot(a, a.lo, a.h - sunk), spot(b, b.lo, b.h - sunk), spot(b, b.hi, b.h - sunk), spot(a, a.hi, a.h - sunk), bed(deck));
-  for (const [side, way] of [["lo", -1], ["hi", 1]]) {
-    const foot = (n) => {
-      const p = spot(n, n[side] + way * slope, 0);
-      p[1] = Math.min(n.h, ground(p[0], p[2])) - 0.12;
-      return p;
-    };
-    out.quad(foot(a), foot(b), spot(b, b[side], b.h - sunk), spot(a, a[side], a.h - sunk), deck.land ? bed(deck) : paint.granite,
-      a.t, b.t, slope);
-  }
+  // The banks fall to the ground as deckHeight() says, which follows its bends.
+  const rows = 3, steps = Math.max(1, Math.ceil((b.t - a.t) / 6)), n = {};
+  const place = (i, j, side, way) => {
+    for (const k of ["x", "z", "h", "lo", "hi", "u", "v"]) n[k] = mix(a[k], b[k], i / steps);
+    const f = j / rows, p = spot(n, n[side] + way * slope * f, 0), y = Math.min(n.h, ground(p[0], p[2]));
+    p[1] = mix(n.h, y, f) - (j < rows ? sunk : 0.12);
+    return p;
+  };
+  for (const [side, way] of [["lo", -1], ["hi", 1]])
+    for (let i = 0; i < steps; i++) for (let j = 0; j < rows; j++) {
+      const [s, t] = [i, i + 1].map((k) => mix(a.t, b.t, k / steps));
+      out.quad(place(i, j + 1, side, way), place(i + 1, j + 1, side, way), place(i + 1, j, side, way), place(i, j, side, way),
+        deck.land ? bed(deck) : paint.granite, s, t, slope * (1 - j / rows), slope * (1 - (j + 1) / rows));
+      out.tread();
+    }
 }
 
 // The wall that ends the water or the street below.

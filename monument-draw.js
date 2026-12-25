@@ -53,6 +53,9 @@ export function raise(scene, part, material, sites) {
     multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
     if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
     else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
+    let total = 0;
+    for (let i = 1; i < runs; i++) total += counts[i];
+    renderer.info.update(total, gl.TRIANGLES, 1);
   };
   for (const { id } of sites) (part.outline ? outlined : modelledSites).add(id);
   mesh.userData.first = true;

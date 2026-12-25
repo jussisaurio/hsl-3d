@@ -20,7 +20,7 @@ const server = await createServer({
         if (!id.endsWith("/main.js")) return;
         return source.replace(
           "  monitor?.mark('camera');",
-          `window.pose = { x:camera.position.x, y:camera.position.y, z:camera.position.z, walking:session.walking, flyingFree, clearance:camera.position.y - freeCameraGround(camera.position.x,camera.position.z) };`,
+          `window.pose = { x:camera.position.x, y:camera.position.y, z:camera.position.z, walking:session.walking, flyingFree, clearance:camera.position.y - freeCameraGround(camera.position.x,camera.position.z,camera.position.y) };`,
         );
       },
     },

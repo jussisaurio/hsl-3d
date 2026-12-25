@@ -10,7 +10,7 @@ export function navigationPose(
   session,
   targets,
   eye,
-  { terrain, ground },
+  { top, ground },
   { x, z, yaw, elevation, distance, regional },
 ) {
   const { fly, walk } = targets;
@@ -21,7 +21,7 @@ export function navigationPose(
       // Land at the map centre from above, or at the existing eye nearby.
       if (
         distance < 50 ||
-        (distance < 150 && eye.y - ground(eye.x, eye.z) < 15)
+        (distance < 150 && eye.y - ground(eye.x, eye.z, eye.y) < 15)
       ) {
         x = eye.x;
         z = eye.z;
@@ -41,7 +41,7 @@ export function navigationPose(
         z -= Math.cos(yaw) * reach;
       } else if (session.view === "fly" && !regional) {
         ({ elevation, distance } = fly.orbit(
-          terrain(x, z),
+          top(x, z),
           distance,
           elevation,
         ));

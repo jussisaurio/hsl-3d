@@ -91,13 +91,18 @@ test("current staging errors back off without blocking other streets or boarding
   assert.equal(f.scheduler.pending("west"), false);
   assert.equal(f.scheduler.ready(), false);
   await f.sent[1].finish();
-  f.tick(29999);
-  f.plan(["west"], ["east"]);
-  assert.equal(f.sent.length, 2);
-  f.tick(1);
-  f.plan(["west"], ["east"]);
-  assert(f.scheduler.pending("west"));
-  await f.sent[2].finish();
+  // Soon at first, then more and more patiently.
+  let sent = 2;
+  for (const wait of [2000, 8000, 30000, 30000]) {
+    f.tick(wait - 1);
+    f.plan(["west"], ["east"]);
+    assert.equal(f.sent.length, sent);
+    f.tick(1);
+    f.plan(["west"], ["east"]);
+    assert(f.scheduler.pending("west"));
+    await f.sent[sent++].finish();
+    assert.equal(f.scheduler.pending("west"), false);
+  }
 });
 
 test("opening priority follows the nearest street and discards an obsolete queue", async () => {

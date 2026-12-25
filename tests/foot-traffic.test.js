@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { tread } from "./tread.js";
 import {
   createFootTraffic,
   prepareWalkers,
@@ -199,10 +200,7 @@ test("companions walk, turn and stop beside each other with everyone's usual cle
       if (p.party) parties.set(p.party, [...(parties.get(p.party) ?? []), p]);
       pose(p, out);
       for (let k = 0; k < 2; k++) {
-        const [hip, knee] = out.angles.subarray(3 * k, 3 * k + 2);
-        const z = -p.size * (0.441 * Math.sin(hip) + 0.411 * Math.sin(hip + knee));
-        const yaw = p.dir + p.lean, down = (p.phase + 0.5 * k) % 1 < 0.53;
-        const at = [p.px + Math.sin(yaw) * z, p.pz + Math.cos(yaw) * z, down];
+        const at = tread(p, out, k), [, , down] = at;
         const key = people.indexOf(p) * 2 + k, last = feet.get(key);
         if (down && last?.[2]) {
           slip += Math.hypot(at[0] - last[0], at[1] - last[1]) * 60;

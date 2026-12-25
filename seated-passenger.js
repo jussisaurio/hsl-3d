@@ -375,7 +375,7 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
     emit(limb([
       [...shoulder, r * 1.08], [...mix(shoulder, elbow, 0.45), r * 1.06], [...mix(elbow, shoulder, 0.08), r],
       [...mix(elbow, wrist, 0.3), r * 0.93], [...wrist, r * 0.74],
-    ].filter((_, i) => fine || i !== 1), fine ? 8 : 5, type), coat);
+    ].filter((_, i) => fine || i !== 1), fine ? 8 : 5, type + kind.sleeve), coat);
     if (close) {
       // One trouser leg from under the coat to the ankle. The sole stays on
       // the floor whatever the height of the torso.

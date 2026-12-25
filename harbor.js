@@ -9,6 +9,7 @@ import { cover, layer, tones } from "./domain/paving-layers.js";
 import { pavingUniforms } from "./paving.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { joinParts, nextLevel, record } from "./shore-batch.js";
+import { layFloor, packFloor } from "./floor-grid.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
@@ -250,9 +251,9 @@ async function furnish(scene, path, builder) {
     const [bytes] = await Promise.all([response.arrayBuffer(), loadCentre()]);
     // The worker reads its own copy, so the page seldom has to.
     const data = () => JSON.parse(new TextDecoder().decode(bytes));
-    let parts;
+    let parts, floor;
     try {
-      parts = await prepare(bytes);
+      ({ parts, floor } = await prepare(bytes));
     } catch {
       const slow = [];
       let start = performance.now();
@@ -263,12 +264,14 @@ async function furnish(scene, path, builder) {
         start = performance.now();
       }
       parts = joinParts(slow);
+      floor = packFloor(slow, heightAt);
       parts.slow = true;
     }
     for (const part of parts) {
       mountHarbor(scene, part);
       await new Promise(requestAnimationFrame);
     }
+    layFloor(path, floor);
     invalidateSun();
     performance.mark("hsl-harbor", { detail: parts.slow ? "fallback" : "worker" });
     return data;

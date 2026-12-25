@@ -25,7 +25,7 @@ export function roofFloor(x, z, roof, eyeY, walkGround, reach = walkGround ? 1.5
     const cap = passageCeiling(x, z);
     // A long downhill sweep must use local terrain at the arch, not
     // the walker's eye height at the top of the hill. Fly keeps its Y.
-    if (cap > -Infinity && (walkGround ? walkGround(x, z) + walkingProfile.eyeHeight : eyeY) <= cap)
+    if (cap > -Infinity && (walkGround ? walkGround(x, z, eyeY) + walkingProfile.eyeHeight : eyeY) <= cap)
       return -Infinity;
   }
   let floor = -Infinity;
@@ -271,9 +271,10 @@ export function translateGround(point, yaw, right, back) {
 
 // Search outwards from the requested landing if a roof is under the
 // pointer. A newly streamed building can also cover a previous landing.
-export function walkLanding(x, z, roof, ground) {
+// `from` is the height that somebody comes from, Infinity from the sky.
+export function walkLanding(x, z, roof, ground, from) {
   function clear(a, b) {
-    const y = ground(a,b) + walkingProfile.eyeHeight;
+    const y = ground(a, b, from) + walkingProfile.eyeHeight;
     return roofFloor(a, b, roof, y, ground) <= y;
   }
   if (clear(x, z)) return null;

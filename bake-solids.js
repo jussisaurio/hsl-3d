@@ -12,7 +12,7 @@ import { bundledKeys } from "./domain/map-source.js";
 import { surveySheet, tileLayers } from "./building-survey.js";
 import { extrude } from "./buildings.js";
 import { localTile, tileSize } from "./domain/grid.js";
-import { solidStep } from "./domain/solid-grid.js";
+import { openUp, solidStep } from "./domain/solid-grid.js";
 import { monuments } from "./domain/monuments.js";
 import { sampleTile } from "./surface.js";
 import { heightAt, loadTerrain } from "./terrain.js";
@@ -106,7 +106,7 @@ export function solidTile(key, keys) {
     for (let v = 0; v < solidStep; v++) for (let u = 0; u < solidStep; u++) least = Math.min(least, solid[(border + j * solidStep + v) * side + border + i * solidStep + u]);
     out[j * cells + i] = Math.min(255, Math.floor(least));
   }
-  return out;
+  return openUp(out, cells, a * tileSize, b * tileSize);
 }
 // The highest roof over the centre of each square metre.
 function cover(roof, x, y, z) {

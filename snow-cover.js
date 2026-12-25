@@ -21,14 +21,13 @@ const bounds = [0, 1].map((k) => [Math.min, Math.max].map((pick) =>
 // Everything a surface needs to carry snow. Loaded with the first snow and
 // spliced into fragment programs of the winter variant, so other days
 // neither download nor compile it. Materials call in from #ifdef SNOW.
-export const snowUniforms = {
-  snowLamps: lampUniforms.lampField,
-  snowLampCorner: lampUniforms.lampCorner,
-};
+// The lamps keep the names they have in street-irradiance.js: many programs read
+// them for both, and a second name would take a second of 16 textures.
+export const snowUniforms = { lampField: lampUniforms.lampField, lampCorner: lampUniforms.lampCorner };
 
 export const snowLibrary = `
-uniform sampler2D snowLamps;
-uniform vec2 snowLampCorner;
+uniform sampler2D lampField;
+uniform vec2 lampCorner;
 float snowHash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -47,9 +46,9 @@ float snowPatch(vec2 at){
 }
 // Lamp light falling on open snow. The field ends 96 m from the eye.
 float snowLamp(vec3 p){
- vec2 uv=(p.xz-snowLampCorner)/384.;
+ vec2 uv=(p.xz-lampCorner)/384.;
  if(any(lessThan(uv,vec2(.01)))||any(greaterThan(uv,vec2(.99))))return 0.;
- vec4 s=textureLod(snowLamps,uv,0.);
+ vec4 s=textureLod(lampField,uv,0.);
  if(s.a<.014)return 0.;
  vec3 at=s.rgb/s.a;
  vec3 l=vec3((at.x-.5)*36.,at.z*128.-10.-p.y,(at.y-.5)*36.);
@@ -177,7 +176,8 @@ vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slo
 const vec4 snowWays[${snowRoutes.length}]=vec4[](${snowRoutes.map((r) => `vec4(${r.slice(0, 4).map(f)})`)});
 const float snowWidths[${snowRoutes.length}]=float[](${snowRoutes.map((r) => f(r[4]))});
 // Parks, squares and yards. Paths are packed, the rest is left to drift.
-vec3 snowPlain(vec3 c,vec3 p,vec3 eye,float park,vec2 tilt,float water,float cleared){
+// 'pools' is the light of the lamps that the night map holds.
+vec3 snowPlain(vec3 c,vec3 p,vec3 eye,float park,vec2 tilt,float water,float cleared,float pools){
  // The map blurs the shore over some metres. Snow needs firm ground.
  float dry=(1.-smoothstep(.0,.22,water))*smoothstep(.12,.45,p.y);
  if(dry<=0.)return c;
@@ -206,6 +206,8 @@ vec3 snowPlain(vec3 c,vec3 p,vec3 eye,float park,vec2 tilt,float water,float cle
  if(plaza>0.){trodden=max(trodden,.80*plaza);dir=vec2(.9985,-.054);}
  vec2 way=vec2(dot(at,vec2(dir.y,-dir.x)),dot(at,dir));
  vec3 s=snowGround(c,p,eye,mix(.97,.10,trodden),.96*trodden,.13*trodden,tilt*(park>.3?1.4:.8),.04+.80*trodden,way,dir);
+ // The pools stay the same whether the lamps are near or far.
+ if(!daylight)s+=max(vec3(0.),pools*vec3(.52,.355,.12)-max(vec3(0.),s-vec3(.215,.230,.305)));
  return mix(c,s,snowPatch(at*.6)*dry*mix(1.,.16,cleared));
 }
 // Streets, measured across (st.x) and along (st.y) in metres.
