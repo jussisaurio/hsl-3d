@@ -56,7 +56,7 @@ export function addFootprints(frames) {
 // on the first question about it: the whole of the station's tile at once would stop
 // the picture just when the crowd appears.
 //   pieces(key) lists { x, z, ... } in metres of the tile, frame(piece, x, z) makes a
-//   frame from one, state(key) is another object once the pieces are others.
+//   frame from one or nothing, state(key) is another object once the pieces are others.
 // No piece matters further away than the margin. Each tile has a ring of blocks around
 // it, for whoever walks beside the seam and has to mind what stands beyond.
 const block = 32, blocks = Math.ceil(tileSize / block) + 2, margin = 6, across = block / cell;
@@ -88,7 +88,10 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
     const list = tile.lists.get(id), cells = [];
     if (list) {
       const grid = footprintGrid(), ox = col * tileSize, oz = row * tileSize;
-      for (const piece of list) grid.add(frame(piece, piece.x + ox, piece.z + oz));
+      for (const piece of list) {
+        const solid = frame(piece, piece.x + ox, piece.z + oz);
+        if (solid) grid.add(solid);
+      }
       const x = ox + (id % blocks - 1) * block, z = oz + (Math.floor(id / blocks) - 1) * block;
       for (let i = 0; i < across * across; i++) cells.push(grid.near(x + (i % across + 0.5) * cell, z + (Math.floor(i / across) + 0.5) * cell));
     }
