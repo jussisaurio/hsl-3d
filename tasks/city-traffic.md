@@ -73,7 +73,33 @@ A driver with the right of way used to ignore a car that already stood in his la
 
 Recorded real buses and trams at five places: a car stands behind a standing one, or rolls up to it, in 285 seconds of observation, one of them with a faint car. No moving bus or tram was inside a solid car. In 175 s they turn 21 cars faint at the station and 35 at 620,-100.
 
+## Even braking and better tours (fifth hand-in)
+
+Same measure as above, sums of the three starts.
+
+| | fourth hand-in | now | target |
+| --- | --- | --- | --- |
+| Cars that turn faint | 2,000 | 926 | below 1,000 |
+| Mean speed, m/s | 3.69 | 4.05 | 3.9 |
+| Standing cars that stand on a junction | 1.6 % | 1.3 % | 1.4 % |
+| Queue on Kaivokatu westbound, mean | 8.7 | 7.4 | 6 to 10 |
+| Hardest braking before a stop, median, m/s² | 5.0 | 2.8 | |
+| Brake lamps on before the stop, median, s | 1.8 | 3.7 | |
+| Lamp switches per car and minute | 34 | 14 | |
+| Metres of lane with an oncoming lane closer than 1.9 m | 1,362 | 618 | |
+
+- `simulation/gentle-stop.js` gives the speed from which a car comes to rest evenly. Queues, lights, crossings and the right of way use it. A driver follows the next car of his tour around bends, and the brake lamps show what the car does.
+- `bake-traffic.js` keeps oncoming lanes apart and bars corners where three or more tours turn back. The jam at 600,60 was such a corner: three tours turned back at 610,25 and closed a ring around the block, while the light there was green for 29 of 48 s.
+- 364 tours, 707 km, 5,390 cars, 9,604 lanes. As many 20 m cells of street have traffic as before (14,104). No street with a pace of 12 m/s or more lost a direction. 125 cells of smaller streets lost their cars, others gained some.
+- Processor time of the simulation in Node on a busy machine, before and now, two runs each: Kaivokatu 0.15 and 0.17 ms, now 0.12 and 0.15; 900,-1500 0.24 and 0.33, now 0.27 and 0.22; from the air 0.70 and 0.95, now 0.85 and 0.92. No clear difference.
+- With recorded buses and trams no solid car is inside a moving one, and the cars behind a standing one stay solid.
+- The light of car lamps on the road reached only 620 m at dusk although the street lamps were on, because it waited for `daylight` to switch. It follows the lamps now (found by the auditor, #1688).
+
 ## What failed, and what it taught
+
+- The first tours with these bars had 992 faint cars, but the motorway to the west was empty for 2.9 km: one barred turn was its only way home. Only the comparison of driven streets with the tours before showed it, no test did. There is one now.
+- Barring a turn only where a detour of 3 km exists kept 109 turns, and 1,163 cars turned faint. Barring first and giving back what lies on the way home of a main street reaches both.
+- Fewer cars alone do not help: with 55 % of them 322 turn faint instead of 693, and Kaivokatu is empty.
 
 - Six tours close in the middle of a junction, those through the yellow box among them. Their stretch to keep clear was cut in two there, and the farther half came first in the list, so the driver forgot the nearer one 3 m before it. Follow one car step by step before inventing a rule.
 - Reckoning with cars that still roll up to a red light passed its own test and changed nothing in the city (faint cars 1,061 instead of 1,002, cars on junctions 1.4 % both). Taken out again.
@@ -96,8 +122,10 @@ Recorded real buses and trams at five places: a car stands behind a standing one
 - After some seven minutes at one place the westbound queue on Kaivokatu thins to one to five cars.
 - Only the junctions at the station have lamps. At all others the cars stop for a light that nobody sees.
 - Kehä I and most of Itäväylä lie outside the 56 tiles with drawn streets, so they have no cars. Länsiväylä has a stream.
-- 9,752 of 17,876 mapped lanes are driven, mostly the small two-way streets in one direction only.
-- Cars still turn faint in view, about two a second within 500 m of eight places together.
-- The traffic is 6 % slower than before the rule for the right of way.
+- 9,604 of 17,875 mapped lanes are driven, mostly the small two-way streets in one direction only.
+- Cars still turn faint in view, about one a second within 500 m of eight places together.
+- 18 places keep oncoming lanes that overlap, because a main street needs them, such as 150,-2490 and -1620,-1200.
+- The way back over 600,80 is still slow.
+- The tours are the best of 14 trials, and the trials differ. Measure again after every bake.
 - One car in ten of the queue on Kaivokatu still reaches over the far edge of the yellow box.
 - Two limits in the tests were loosened: cars that share a lane with trams (0.3 to 1.5 %, some main streets have no other lane) and blinking (0.06 to 0.13).
