@@ -26,7 +26,8 @@ try {
       Object.defineProperty(navigator, "hardwareConcurrency", {
         value: compact ? 4 : 8,
       });
-      const { vegetation } = await import("/vegetation.js");
+      const { undergrowth, vegetation } = await import("/vegetation.js");
+      await undergrowth();
       const { setFixedLight } = await import("/lighting.js");
       const T = await import("/node_modules/.vite/deps/three.js");
       setFixedLight(true);

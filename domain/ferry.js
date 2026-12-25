@@ -11,7 +11,6 @@ export const ferryDesign = {
   bankOffset: 2.04,
   benchWidth: 2.6,
   seatPitch: 0.68,
-  passengers: 6,
   passengerView: { direction: -1, side: -1, rowsBehind: 1 },
 };
 
@@ -44,7 +43,6 @@ export function compileFerry(design) {
     bankOffset,
     benchWidth,
     seatPitch,
-    passengers,
     passengerView,
   } = design;
   const { height, sideRail, endRail, towerEnd } = deck;
@@ -161,17 +159,24 @@ export function compileFerry(design) {
     }
   }
   if (!reserved) throw Error("Missing ferry passenger bench");
-  const available = seats.filter((p) => !p.reserved);
-  if (
-    !Number.isInteger(passengers) ||
-    passengers < 0 ||
-    passengers > available.length
-  )
-    throw Error("Invalid ferry passenger count");
-  const rank = (p) => Math.imul(p.slot + 1, 0x9e3779b1) >>> 0;
-  const riders = available
-    .sort((a, b) => rank(a) - rank(b))
-    .slice(0, passengers);
+  // Where people can be on the open deck. Who is there is decided on the way,
+  // see simulation/deck-company.js. `facing` turns from +Z, as a heading does.
+  // Whoever sits right ahead of the camera would fill the view.
+  const ahead = (p) => Math.abs(p.x - reserved.x) < 1.4 && Math.abs(p.z - reserved.z - reserved.direction * 1.5) < 1.5;
+  const company = seats.filter((p) => !p.reserved && !ahead(p)).map((p) => ({
+    x: p.x, y: height, z: p.z - p.direction * 0.05, facing: p.direction > 0 ? 0 : Math.PI, seated: true, height: p.y - height,
+  }));
+  const at = { x: sideRail - 0.34, z: endRail - 0.36 }, viewer = reserved;
+  for (const side of [-1, 1]) {
+    for (const direction of [-1, 1]) {
+      // Along the sides, clear of the raft, and not beside the camera.
+      for (let z = firstRow + 0.3; z < endRail - 1.2; z += 1.13)
+        if (side !== viewer.side || direction !== viewer.direction || Math.abs(z - Math.abs(viewer.z)) > 1.7)
+          company.push({ x: side * at.x, y: height, z: direction * z, facing: (side * Math.PI) / 2, rail: 1.1 });
+      for (const x of [0.45, 1.5])
+        company.push({ x: side * x, y: height, z: direction * at.z, facing: direction > 0 ? 0 : Math.PI, rail: 1.1 });
+    }
+  }
   const bench = {
     x: reserved.x,
     y: reserved.y + 0.745,
@@ -206,7 +211,7 @@ export function compileFerry(design) {
     seating,
     views,
     benches,
-    riders,
+    company,
     seats,
   };
 }

@@ -390,6 +390,6 @@ test("the seat ahead of the visitor is free in every kind of vehicle", () => {
   }
   // On the ferry nobody sits between the bench of the camera and the bow.
   const { eye, aim } = ferryLayout.views.bench;
-  for (const { x, z } of ferryLayout.riders)
+  for (const { x, z } of ferryLayout.company)
     assert((z - eye.z) * (aim.z - eye.z) < 0 || Math.abs(x - eye.x) > 1.4 || Math.abs(z - eye.z) > 2.9, `${x}, ${z}`);
 });
