@@ -261,3 +261,25 @@ test("when the time is spent the title ends what it has begun, and only a needed
   assert.deepEqual(log, ["twilight", "back"]);
   assert.equal(drawn.length, 60);
 });
+
+test("what moves and what blends in a second way is drawn in every way that the city will use", async () => {
+  const { mesh, drawn, run } = setup();
+  mesh("roof");
+  mesh("tram");
+  mesh("glass").material.transparent = true;
+  let loaded = false;
+  // As in temporal.js, whose code comes with the passes.
+  const ways = (material, draw) => {
+    assert(loaded, "drawn before the passes are here");
+    if (!material.transparent) return;
+    material.blendSrcAlpha = T.ZeroFactor;
+    draw();
+    material.blendSrcAlpha = null;
+  };
+  await run({ ways, moves: ({ name }) => name !== "roof",
+    passes: () => new Promise((resolve) => setTimeout(() => { loaded = true; resolve(); }, 30)) });
+  const times = (name) => drawn.filter((d) => d.name === name).map(({ samples }) => samples).sort().join();
+  assert.equal(times("roof"), "4");
+  assert.equal(times("tram"), "0,4");
+  assert.equal(times("glass"), "0,0,4,4");
+});

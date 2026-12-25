@@ -1,7 +1,7 @@
 import { WebGLRenderTarget } from "three";
 import { asVariant, litMaterials, markReady } from "./lit-shader.js";
-import { cityCompileTarget } from "./optics.js";
-import { drawOne, drawnKinds as drawn, kindOf, layoutOf } from "./presentation/pipelines.js";
+import { cityCompileTarget, otherWays } from "./optics.js";
+import { drawAhead, drawOne, drawnKinds as drawn, kindOf, layoutOf } from "./presentation/pipelines.js";
 import { programReady } from "./presentation/program-ready.js";
 import { unseen } from "./presentation/unseen.js";
 
@@ -81,7 +81,7 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
         }
       });
       if (!program) continue;
-      drawn.add(kind);
+      if (direct) drawn.add(kind);
       // A tile can leave while its programs link.
       const alive = () => renderer.info.programs.includes(program);
       renderer.hold?.();
@@ -94,7 +94,8 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
       await turn(quiet);
       const draw = () => alive() && object.material && submit(() => {
         object.material.needsUpdate = true;
-        drawOne(renderer, object, camera, target);
+        if (direct) drawOne(renderer, object, camera, target);
+        else drawAhead(renderer, object, program, camera, [[target, drawn]], otherWays);
         object.material.needsUpdate = true;
       });
       await (direct ? unseen(draw) : draw());

@@ -1429,6 +1429,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);
     },
+    // Also the bodies of kinds that nobody has met yet, such as the ferry.
+    warmFleet() {
+      for (const mode of Object.keys(vehicleProfiles)) if (mode !== "metro")
+        for (const tier of [detail.distant, detail.exterior]) batch(mode, tier);
+      return this.warmCabins();
+    },
     // Resolves when all are there, or not to be had soon.
     async warmCabins() {
       const groups = Object.keys(cabinGroups).filter(group => group !== "metro");

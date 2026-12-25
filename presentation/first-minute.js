@@ -3,7 +3,7 @@ import { cityCompileTarget, compileCity } from "../optics.js";
 import { reportWarmup, warmup } from "./warmup-state.js";
 import { navigating } from "../uploads.js";
 import { asVariant, litMaterials, markReady } from "../lit-shader.js";
-import { drawOne, drawnKinds as kinds, kindOf, layoutOf } from "./pipelines.js";
+import { drawAhead, drawnKinds, flatKinds, layoutOf } from "./pipelines.js";
 
 const frame = () => new Promise(requestAnimationFrame);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,15 +28,18 @@ function inView(object, camera) {
 // that the first files will bring. `measure` runs once the first view can be
 // drawn. On a phone (`gentle`) nothing new comes under a moving finger. Once the
 // time is `spent` no turn starts but one that is `needed`: what the driver has
-// in hand when the title lifts would stop the first pictures.
+// in hand when the title lifts would stop the first pictures. `ways` draws with
+// the other blending of the city, and what `moves` is also drawn alone, over a
+// kept city.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
   measure, later = () => false, holding = () => false, ahead, urgent = () => false, quiet, gentle = false,
-  turns, spent = () => false,
+  turns, spent = () => false, ways, moves = () => false,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
+  const flat = target && new WebGLRenderTarget(4, 4), usual = [[target, drawnKinds]], both = [...usual, [flat, flatKinds]];
   // Objects by material and vertex layout. One material can serve several.
   const seen = new WeakMap(), spare = new Set(), last = [], queue = [];
   // What the turns bring to be drawn here only. A turn of light needs them too.
@@ -143,16 +146,16 @@ export async function firstMinute({
         const { object, variant, program } = queue[i];
         const alive = program && object.parent && renderer.info.programs.includes(program);
         if (alive && !(program.isReady() && program.getUniforms())) continue;
+        // The other way of blending comes with the passes.
+        if (alive && waiting && target) continue;
         queue.splice(i--, 1);
         if (!ready) done++;
         if (variant && alive) markReady(variant, object.material);
         if (!alive || !target) continue;
-        const kind = kindOf(program, object.material, object.geometry);
-        if (kinds.has(kind)) continue;
-        kinds.add(kind);
         if (variant) object.material.needsUpdate = true;
-        within(variant, () => drawOne(renderer, object, camera, target));
+        const count = within(variant, () => drawAhead(renderer, object, program, camera, hidden && moves(object) ? both : usual, ways));
         if (variant) object.material.needsUpdate = true;
+        if (!count) continue;
         drawnAt = now;
         left--;
       }
@@ -212,6 +215,7 @@ export async function firstMinute({
     }
   } finally {
     target?.dispose();
+    flat?.dispose();
     // Their programs stay, see keepPrograms.
     for (const { material } of samples.children) material.dispose();
     warmup.titled = false;

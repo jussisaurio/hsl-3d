@@ -144,66 +144,68 @@ function watch({ cold, night, exact }) {
   });
   // Metal builds one pipeline for each program and way of drawing: formats and
   // samples of the target, blending, colour mask, coverage and vertex layout.
-  let program, target = null, readTarget = null, vao = null, mask = "", blending = "", mix = "", unit = 0;
-  const state = new Set(), units = new Map(), formats = new WeakMap(), attached = new WeakMap(), layouts = new WeakMap(), canvas = {};
+  // The regional map draws in a context of its own.
+  const contexts = new WeakMap(), formats = new WeakMap(), attached = new WeakMap(), layouts = new WeakMap();
+  const of = (gl) => {
+    if (!contexts.has(gl)) contexts.set(gl, { target: null, readTarget: null, vao: null, buffer: null, mask: "", how: "", equation: "", mix: "", unit: 0, state: new Set(), units: new Map(), canvas: {} });
+    return contexts.get(gl);
+  };
   const kinds = new Map([[gl.BLEND, "blended"], [gl.SAMPLE_ALPHA_TO_COVERAGE, "coverage"]]);
-  const mixed = () => { mix = [...state].sort().join(" ") + (state.has("blended") ? " " + blending : "") + mask; };
-  wrap("enable", function (run, [kind]) { if (kinds.has(kind)) { state.add(kinds.get(kind)); mixed(); } run(); });
-  wrap("disable", function (run, [kind]) { if (state.delete(kinds.get(kind))) mixed(); run(); });
-  wrap("colorMask", function (run, on) { mask = on.every(Boolean) ? "" : " writes " + on.map(Number).join(""); mixed(); run(); });
-  let how = "", equation = "";
+  const mixed = (c) => { c.mix = [...c.state].sort().join(" ") + (c.state.has("blended") ? ` ${c.how} ${c.equation}` : "") + c.mask; };
+  wrap("enable", function (run, [kind]) { if (kinds.has(kind)) { of(this).state.add(kinds.get(kind)); mixed(of(this)); } run(); });
+  wrap("disable", function (run, [kind]) { if (of(this).state.delete(kinds.get(kind))) mixed(of(this)); run(); });
+  wrap("colorMask", function (run, on) { of(this).mask = on.every(Boolean) ? "" : " writes " + on.map(Number).join(""); mixed(of(this)); run(); });
   for (const name of ["blendFunc", "blendFuncSeparate", "blendEquation", "blendEquationSeparate"])
     wrap(name, function (run, args) {
       const two = args.length < 3 ? args.flatMap(n => name === "blendFunc" ? [n] : [n, n]) : args;
-      if (/Func/.test(name)) how = (two.length === 2 ? [...two, ...two] : two).join("/"); else equation = two.slice(0, 2).join("/");
-      blending = how + " " + equation;
-      mixed();
+      const c = of(this);
+      if (/Func/.test(name)) c.how = (two.length === 2 ? [...two, ...two] : two).join("/"); else c.equation = two.slice(0, 2).join("/");
+      mixed(c);
       run();
     });
-  wrap("useProgram", function (run, [p]) { program = p; run(); });
+  wrap("useProgram", function (run, [p]) { of(this).program = p; run(); });
   wrap("bindFramebuffer", function (run, [kind, f]) {
-    if (kind !== this.READ_FRAMEBUFFER) target = f;
-    if (kind !== this.DRAW_FRAMEBUFFER) readTarget = f;
+    if (kind !== this.READ_FRAMEBUFFER) of(this).target = f;
+    if (kind !== this.DRAW_FRAMEBUFFER) of(this).readTarget = f;
     run();
   });
-  wrap("bindVertexArray", function (run, [v]) { vao = v; run(); });
-  const vertex = (at, change) => {
+  wrap("bindVertexArray", function (run, [v]) { of(this).vao = v; run(); });
+  const vertex = ({ vao, canvas }, at, change) => {
     const key = vao ?? canvas, row = layouts.get(key) ?? { slots: [], text: "" };
     layouts.set(key, row);
     row.slots[at] = { ...row.slots[at], ...change };
     row.text = null;
   };
-  wrap("vertexAttribPointer", function (run, [at, size, type, fixed, stride]) { vertex(at, { form: [size, type, +fixed, stride].join("/") }); run(); });
-  wrap("vertexAttribIPointer", function (run, [at, size, type, stride]) { vertex(at, { form: ["i" + size, type, stride].join("/") }); run(); });
-  wrap("vertexAttribDivisor", function (run, [at, step]) { vertex(at, { step }); run(); });
-  wrap("enableVertexAttribArray", function (run, [at]) { vertex(at, { on: true }); run(); });
-  wrap("disableVertexAttribArray", function (run, [at]) { vertex(at, { on: false }); run(); });
-  const layout = () => {
+  wrap("vertexAttribPointer", function (run, [at, size, type, fixed, stride]) { vertex(of(this), at, { form: [size, type, +fixed, stride].join("/") }); run(); });
+  wrap("vertexAttribIPointer", function (run, [at, size, type, stride]) { vertex(of(this), at, { form: ["i" + size, type, stride].join("/") }); run(); });
+  wrap("vertexAttribDivisor", function (run, [at, step]) { vertex(of(this), at, { step }); run(); });
+  wrap("enableVertexAttribArray", function (run, [at]) { vertex(of(this), at, { on: true }); run(); });
+  wrap("disableVertexAttribArray", function (run, [at]) { vertex(of(this), at, { on: false }); run(); });
+  const layout = ({ vao, canvas }) => {
     const row = layouts.get(vao ?? canvas);
     if (!row) return "";
     return row.text ??= row.slots.map((slot, at) => slot?.on ? `${at}:${slot.form}${slot.step ? "+" + slot.step : ""}` : "").filter(Boolean).join(" ");
   };
   // The format of an image is known when its memory is ordered.
-  wrap("activeTexture", function (run, [n]) { unit = n; run(); });
-  wrap("bindTexture", function (run, [kind, t]) { units.set(unit + "/" + kind, t); run(); });
-  let buffer = null;
-  wrap("bindRenderbuffer", function (run, [, r]) { buffer = r; run(); });
-  const image = kind => units.get(unit + "/" + (kind >= 0x8515 && kind <= 0x851a ? 0x8513 : kind));
+  wrap("activeTexture", function (run, [n]) { of(this).unit = n; run(); });
+  wrap("bindTexture", function (run, [kind, t]) { const c = of(this); c.units.set(c.unit + "/" + kind, t); run(); });
+  wrap("bindRenderbuffer", function (run, [, r]) { of(this).buffer = r; run(); });
+  const image = ({ unit, units }, kind) => units.get(unit + "/" + (kind >= 0x8515 && kind <= 0x851a ? 0x8513 : kind));
   const order = (thing, format) => { if (thing) formats.set(thing, format.toString(16)); };
-  wrap("texImage2D", function (run, [kind, , format]) { order(image(kind), format); run(); });
-  for (const name of ["texStorage2D", "texStorage3D"]) wrap(name, function (run, [kind, , format]) { order(image(kind), format); run(); });
-  wrap("renderbufferStorage", function (run, [, format]) { order(buffer, format); run(); });
-  wrap("renderbufferStorageMultisample", function (run, [, samples, format]) { order(buffer, format); if (buffer) formats.set(buffer, format.toString(16) + "x" + samples); run(); });
-  const attach = (kind, point, thing) => {
+  wrap("texImage2D", function (run, [kind, , format]) { order(image(of(this), kind), format); run(); });
+  for (const name of ["texStorage2D", "texStorage3D"]) wrap(name, function (run, [kind, , format]) { order(image(of(this), kind), format); run(); });
+  wrap("renderbufferStorage", function (run, [, format]) { order(of(this).buffer, format); run(); });
+  wrap("renderbufferStorageMultisample", function (run, [, samples, format]) { if (of(this).buffer) formats.set(of(this).buffer, format.toString(16) + "x" + samples); run(); });
+  const attach = ({ target, readTarget }, kind, point, thing) => {
     const place = kind === 0x8ca8 ? readTarget : target;
     if (!place) return;
     if (!attached.has(place)) attached.set(place, new Map());
     if (thing) attached.get(place).set(point, thing); else attached.get(place).delete(point);
   };
-  wrap("framebufferTexture2D", function (run, [kind, point, , t]) { attach(kind, point, t); run(); });
-  wrap("framebufferTextureLayer", function (run, [kind, point, t]) { attach(kind, point, t); run(); });
-  wrap("framebufferRenderbuffer", function (run, [kind, point, , r]) { attach(kind, point, r); run(); });
-  const place = () => target ? [...attached.get(target) ?? []].sort(([a], [b]) => a - b)
+  wrap("framebufferTexture2D", function (run, [kind, point, , t]) { attach(of(this), kind, point, t); run(); });
+  wrap("framebufferTextureLayer", function (run, [kind, point, t]) { attach(of(this), kind, point, t); run(); });
+  wrap("framebufferRenderbuffer", function (run, [kind, point, , r]) { attach(of(this), kind, point, r); run(); });
+  const place = ({ target }) => target ? [...attached.get(target) ?? []].sort(([a], [b]) => a - b)
     .map(([point, thing]) => (point < 0x8d00 ? "colour " : "depth ") + (formats.get(thing) ?? "?")).join(", ") : "canvas";
   wrap("linkProgram", function (run, [p]) {
     const start = performance.now(); run(); note("link", start, names.get(p));
@@ -212,15 +214,16 @@ function watch({ cold, night, exact }) {
   let targets = 0;
   for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"])
     wrap(name, function (run, [topology]) {
+      const c = of(this), { program, target, canvas } = c;
       if (!program) return run();
       if (exact && !drawnTo.has(target ?? canvas)) {
         drawnTo.add(target ?? canvas);
-        note("target", performance.now(), `[${targets++}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")} ${place()}`);
+        note("target", performance.now(), `[${targets++}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")} ${place(c)}`);
       }
       let used = seen.get(program);
       if (!used) seen.set(program, used = []);
       // Points, lines and triangles.
-      const now = [place(), mix, layout(), topology > 3 ? "triangles" : topology ? "lines" : "points"], key = now.join("|");
+      const now = [place(c), c.mix, layout(c), topology > 3 ? "triangles" : topology ? "lines" : "points"], key = now.join("|");
       if (used.some(row => row.key === key)) return run();
       const near = used.map(row => now.filter((part, i) => part !== row.now[i])).sort((x, y) => x.length - y.length)[0];
       used.push({ key, now });

@@ -75,7 +75,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept, otherWays } from "./optics.js";
 import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
@@ -301,19 +301,24 @@ function snowfall(cover) {
     wake();
   });
 }
-// Behind the title, after the city as it is: the vehicles from inside, what is
-// only there from near, the city from high above, the other light, and then both
+function under(root, object) {
+  while (object && object !== root) object = object.parent;
+  return !!object;
+}
+// Behind the title, after the city as it is: the vehicles from inside, rain, what
+// is only there from near, the city from high above, the other light, and then both
 // lights with snow, or without it if it lies.
 function workAhead() {
   const { dusk, snow } = variantNow(), prepare = loadSnow;
   const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : kind === "snow" ? " without snow" : "") });
   return [
-    { kind: "rides", name: "rides", prepare: models.warmCabins },
+    { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
+    { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
     { kind: "shaders", name: "the street", prepare: () => {
-      for (const feature of [updateStops, updateStars, updateGulls, updateClouds]) feature.prepare();
+      const parts = [updateStops, updateStars, updateGulls, updateClouds].map((feature) => feature.prepare());
       opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
-      return new Promise(resolve => setTimeout(resolve, 2500));
+      return Promise.all([...parts, new Promise(resolve => setTimeout(resolve, 2500))]).then(() => {});
     } },
     { kind: "shaders", name: "the view from above", prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
@@ -550,7 +555,7 @@ if (covered()) {
     joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
   }, [
     ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
-    ...["shaders", "rides", "light", "snow"].map(kind => [kind, () => {
+    ...["shaders", "rides", "rain", "light", "snow"].map(kind => [kind, () => {
       const { ready, work } = shaders.state;
       return !ready && work?.kind === kind && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
     }]),
@@ -1614,7 +1619,8 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen, turns: workAhead, spent: () => performance.now() > 35000,
+    quiet: mapQuiet, gentle: touchScreen, turns: workAhead, spent: () => performance.now() > 75000,
+    ways: otherWays, moves: (object) => !compact && !under(terrainLayer, object),
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

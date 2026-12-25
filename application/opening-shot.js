@@ -17,7 +17,7 @@ export const firstShots = {
 // Times count from its first paint. With nothing new to build it leaves after
 // a second. The first visit after a release takes longer, and leaving early
 // would only freeze the city.
-export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0, limit = 42000, stall = 8000 } = {}) {
+export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0, limit = 85000, stall = 8000 } = {}) {
   const crane = !page.contains("linked") && !page.contains("still");
   const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
   // Lift off once every shader is there, or a frame could stall on the way.

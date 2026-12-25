@@ -20,6 +20,11 @@ export const jokes = {
     "Vacuuming the number 4 tram, end to end",
     "Explaining to a tourist that the 2 becomes the 3",
   ],
+  rain: [
+    "Turning umbrellas inside out on the Long Bridge",
+    "Putting on a second raincoat over the first",
+    "Filling the puddles by hand",
+  ],
   light: [
     "Ordering eleven minutes of daylight for December",
     "Dimming the sun, it was only visiting",
