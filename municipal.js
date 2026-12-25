@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { cut } from "./lit-shader.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -77,7 +78,7 @@ void main(){
  float exposure=(.04+.96*exposureAt(world,n,openSky))*step(1e-6,facing);
  float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
  vec3 c;
- if(wallId>=0.)c=facade(world,n,view,facing/max(.02,facing)*exposure,ambient);
+ if(wallId>=0.){placeWall(wallId,world);c=facade(world,n,view,facing/max(.02,facing)*exposure,ambient);}
  else if(wallId<-1.5)c=roofing(-2.-wallId,world,n,view,exposure,ambient);
  // Soffits and the undersides of bridges between houses.
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
@@ -135,7 +136,7 @@ function mergeRecords({ parts, shops: cells }) {
     row += part.recordRows;
     at += part.roofRows;
   }
-  const table = new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType);
+  const table = pictureOnly(new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType));
   table.needsUpdate = true;
   // Modelled shopfronts bring their own architecture.
   for (let o = 0; o < walls.length; o += recordFloats) {

@@ -186,7 +186,8 @@ const { output: bundle } = await build({
   plugins:[lookup(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
-    if (id.endsWith("/three.core.js")) return "core";
+    // With Vite's few lines for import(): the report needs them before the renderer may load.
+    if (id.endsWith("/three.core.js") || id.includes("vite/preload-helper")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
   }}}},
 });

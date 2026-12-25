@@ -76,7 +76,9 @@ test("day cancels work, preserves cached detail and stays selected through evict
   await update();
   ground.lighting(tile, true);
   ground.lighting(tile, false);
-  assert.equal(base.value.image, images[1]);
+  // The card has it, the page keeps only the size.
+  assert.equal(base.value.image.width, 1536);
+  assert.equal(images[1].closed, 1);
   ground.lighting(tile, true);
   update(2000);
   ground.release(tile);
@@ -102,7 +104,9 @@ test("failed GL upload releases both resources and retries after backoff", async
   advance();
   renderer.initTexture = () => {};
   await update();
-  assert.equal(base.value.image, images[1]);
+  // The card has it, the page keeps only the size.
+  assert.equal(base.value.image.width, 1536);
+  assert.equal(images[1].closed, 1);
   update(2000);
   assert.equal(base.value, tile.tex);
 });

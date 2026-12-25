@@ -34,6 +34,7 @@ import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { bindLater, stopBinding } from "./presentation/tile-binding.js";
 export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -42,6 +43,7 @@ import { createNightGround } from "./presentation/night-ground.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
+import { snowNear } from "./season.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
@@ -95,7 +97,9 @@ const common = `
 uniform bool daylight;
 varying vec3 pos;
 varying vec2 st;
-varying vec3 eyeVector;
+// A tile is only moved, never turned.
+uniform mat4 modelMatrix;
+#define eyeVector (cameraPosition-modelMatrix[3].xyz-pos)
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
@@ -183,6 +187,7 @@ void main(){
  if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
  if(skin>=0.){
    float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
+   placeWall(skin,pos);
    gl_FragColor=atmosphere(facade(world,n,normalize(eyeVector),sunlight>0.?sunlight/max(.02,dot(n,sunVector)):0.,ambient));
    return;
  }
@@ -493,7 +498,7 @@ function groundMesh(entry, data, tex) {
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
   entry.cover = data.cover;
-  entry.sun = pixelTexture(data.sun);
+  entry.sun = pictureOnly(pixelTexture(data.sun));
   entry.sun.anisotropy = 4;
   tex.anisotropy = 4;
   const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
@@ -511,7 +516,7 @@ function groundMesh(entry, data, tex) {
 }
 
 function horizonMap(entry, data) {
-  const map = new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat);
+  const map = pictureOnly(new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat));
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   entry.shadow = map;
@@ -561,6 +566,7 @@ function prepareBuildings(entry, data, map) {
   geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
   geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
+  cardOnly(geo);
   const material = buildings.clone();
   entry.frames = wallTexture(frames, data.shops);
   if (data.yard) {
@@ -898,7 +904,11 @@ export function build(root, renderer, camera) {
   const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
   const adapters = {
     spawn: early.spawn,
-    sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
+    sample: (entry, grid) => {
+      // With snow about, the worker looks for the kerbs that it is ploughed against.
+      entry.snowy = snowNear(Date.now());
+      return sampleTile(entry.x, entry.y, heightAt, grid);
+    },
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
   };
   tiles.start(early.here ? 1 : concurrency, adapters);
@@ -929,7 +939,7 @@ async function stageTile(entry, data, renderer, camera) {
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
-    tex = entry.tex = pixelTexture(data.bitmap);
+    tex = entry.tex = pictureOnly(pixelTexture(data.bitmap));
     await landmarkModels(entry.key);
     await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);

@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { bore } from "./domain/metro.js";
 import { railHeight, trackPoint } from "./domain/metro-line.js";
@@ -251,7 +252,7 @@ function grain() {
     // Slopes in height per tenth of a metre, that fits a byte.
     data.set([byte(at(x, y) * 0.8), byte((at(x + 1, y) - at(x - 1, y)) * 1.2), byte((at(x, y + 1) - at(x, y - 1)) * 1.2), byte(water[y * dots + x])], k);
   }
-  rock = new T.DataTexture(data, dots, dots, T.RGBAFormat, T.UnsignedByteType);
+  rock = pictureOnly(new T.DataTexture(data, dots, dots, T.RGBAFormat, T.UnsignedByteType));
   rock.wrapS = rock.wrapT = T.RepeatWrapping;
   rock.magFilter = T.LinearFilter;
   rock.minFilter = T.LinearMipmapLinearFilter;

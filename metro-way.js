@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
@@ -24,7 +25,7 @@ export async function lightMap(file) {
   const response = await fetch(file);
   if (!response.ok) throw Error(file + " " + response.status);
   const picture = await createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const map = new T.Texture(picture);
+  const map = pictureOnly(new T.Texture(picture));
   map.format = T.RedFormat;
   map.minFilter = map.magFilter = T.LinearFilter;
   map.generateMipmaps = map.flipY = false;
@@ -69,7 +70,7 @@ export function signPicture() {
   text("Ulos", 100, 295, "bold 46px Arial", "#fff"); text("Ut   Exit", 218, 295, "44px Arial", "#fff");
   for (const [i, code] of ["K", "L"].entries()) { g.fillStyle = "#17305a"; g.fillRect(100 + i * 74, 336, 58, 44); text(code, 116 + i * 74, 360, "bold 36px Arial", "#fff"); }
   text("↑", 26, 359, "bold 44px Arial", "#17305a");
-  const map = new T.CanvasTexture(canvas);
+  const map = pictureOnly(new T.CanvasTexture(canvas));
   map.anisotropy = 4;
   return map;
 }

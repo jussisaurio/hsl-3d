@@ -21,6 +21,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { foliage } from "./vegetation.js";
 import { sprayGLSL } from "./domain/foliage-atlas.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 
 // Christmas in the centre: the market and spruce on Senate Square, garlands
 // across the shopping streets, lights in the trees of Esplanadi. Each site is
@@ -282,7 +283,7 @@ function paintSigns() {
   g.letterSpacing = "2px";
   signs.forEach((name, i) => g.fillText(name, 128 + 256 * (i % 2), 32 * (i >> 1) + 17, 236));
   const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
-  const map = new T.DataTexture(Uint8Array.from({ length: pixels.length / 4 }, (_, i) => pixels[4 * i]), canvas.width, canvas.height, T.RedFormat);
+  const map = pictureOnly(new T.DataTexture(Uint8Array.from({ length: pixels.length / 4 }, (_, i) => pixels[4 * i]), canvas.width, canvas.height, T.RedFormat));
   map.minFilter = T.LinearMipmapLinearFilter;
   map.magFilter = T.LinearFilter;
   map.generateMipmaps = true;
@@ -305,7 +306,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     geometry.setAttribute("uv", new T.BufferAttribute(st, 2));
     geometry.setAttribute("motion", new T.BufferAttribute(motion, 2, true));
     geometry.setIndex(new T.BufferAttribute(index, 1));
-    geometry.computeBoundingSphere();
+    cardOnly(geometry);
     const mesh = new T.Mesh(geometry, own(solid));
     mesh.name = "christmas-" + name;
     mesh.layers.enable(1);
@@ -315,7 +316,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
   cloud.setAttribute("position", new T.BufferAttribute(bulbs, 3));
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
-  cloud.computeBoundingSphere();
+  cardOnly(cloud);
   const points = new T.Points(cloud, own(glow));
   points.name = "christmas-lights-" + name;
   parts.push(points);

@@ -1,27 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BufferAttribute, BufferGeometry, Mesh } from "three";
-import { bankHeight, isStreet, kerbRows, section } from "../snow-banks.js";
+import { bankHeight, kerbRows, packKerbs, unpackKerb } from "../domain/snow-kerbs.js";
+import { isStreet, section } from "../snow-banks.js";
 import { streetName, strip, stripCode } from "../domain/street-strips.js";
 import { precipitation } from "../precipitation.mjs";
 import { sample } from "../weather-state.mjs";
 
 // Streets along x: quads from x0 to x1, z0 to z1 around an axis.
 function banks(...quads) {
-  const position = [], lane = [], index = [];
+  const road = [], index = [];
   for (const [kind, half, x0, x1, axis = 0, low = -half, high = half] of quads) {
-    const n = position.length / 3, code = stripCode(kind, half);
+    const n = road.length / 6, code = stripCode(kind, half);
     for (const [x, u] of [[x0, low], [x0, high], [x1, high], [x1, low]]) {
-      position.push(x, 0, axis + u);
-      lane.push(u, x, code);
+      road.push(x, 0, axis + u, u, x, code);
     }
     index.push(n, n + 1, n + 2, n + 2, n + 3, n);
   }
-  const found = kerbRows(new BufferAttribute(new Float32Array(position), 3),
-    new BufferAttribute(new Uint16Array(index), 1), new BufferAttribute(new Float32Array(lane), 3));
-  let step;
-  while (!(step = found.next()).done);
-  return step.value.map((run) => Array.from({ length: run.length / 6 }, (_, i) => run.slice(6 * i, 6 * i + 6)));
+  return kerbRows(new Float32Array(road), new Uint16Array(index)).map((run) => Array.from({ length: run.length / 6 }, (_, i) => run.slice(6 * i, 6 * i + 6)));
 }
 const snow = (runs) => runs.flat().filter((row) => row[5]);
 
@@ -83,6 +79,14 @@ test("a bank runs out at both ends and has no smooth back", () => {
     for (let k = 0; k < 9; k++) assert((out[3 * k + 2] - run[i][1]) * side > -0.7);
   }
   assert(Math.max(...crest) - Math.min(...crest) > 0.15, "lumps");
+});
+
+test("the page gets the rows of a kerb as the worker found them", () => {
+  const run = Float32Array.from([[-30, 1230, 12.34, 0.6, -0.8, 0.312], [600.5, 0, -1.5, -1, 0, 0]].flat());
+  const kerbs = packKerbs([new Float32Array(6), run], 24320, -1216);
+  assert.deepEqual([...kerbs.starts], [0, 1, 3]);
+  const back = unpackKerb(kerbs, 1, 3);
+  run.forEach((v, i) => assert(Math.abs(back[i] - v - [24320, -1216, 0, 0, 0, 0][i % 6]) < 0.011, `${i}: ${back[i]} ${v}`));
 });
 
 test("banks stay below a car bonnet and have gaps", () => {

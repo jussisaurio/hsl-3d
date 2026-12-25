@@ -1,6 +1,7 @@
 import * as T from "three";
 import { atlas } from "./domain/foliage-atlas.js";
 import { coveredGLSL } from "./lit-shader.js";
+import { cardOnly } from "./presentation/card-only.js";
 
 // Trees from high above, where a crown is ten pixels wide or less: one point
 // each, lit as a ball with a dark side. A point takes one vertex in WebGL and four
@@ -109,6 +110,7 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
   const list = new T.BufferGeometry();
   for (const [name, values] of Object.entries({ position, build, tint })) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
+  cardOnly(list);
   return list;
 }
 export function crownsAfar(cards, species, uniforms) {
