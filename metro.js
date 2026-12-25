@@ -1,77 +1,22 @@
 import * as T from "three";
-import { doorway, train, windowBays } from "./domain/train.js";
+import { metro as layout } from "./domain/metro.js";
 import {
   bodyPose, locate, portal, railHeight, raised, trackPoint, tracks,
 } from "./domain/metro-line.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { uploadSlot } from "./uploads.js";
-import { coachFinish, vehicleFinish } from "./domain/vehicle-finishes.js";
+import { mountedOrbit } from "./cab-view.js";
+import { lateMounts } from "./ride-framing.js";
+import { railShift } from "./domain/rail-profile.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
 import { indexVehicle, nearCorner } from "./fleet-buffers.js";
 import { vehicleInstances, uploadVehicle } from "./fleet-instances.js";
 import { routeCode } from "./presentation/vehicle-signs.js";
-import { assemble } from "./vehicle-model.js";
+import { buildMetro } from "./metro-model.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { sm5 } from "./sm5.js";
-
-const orange = "#f2600c", ink = "#0c1016";
-// The metro shares the train's sections, joints and shader. Three doors a
-// side, a black mask around the windscreen and orange from sill to roof.
-const layout = {
-  ...train,
-  cars: train.cars.map((car) => {
-    const doors = [-5.4, 0, 5.4].map((z) => doorway(car.centre + z, 1.5));
-    return { ...car, doors, windows: windowBays(car.lo, car.hi, doors, 2.1) };
-  }),
-};
-function nose(part, box, half) {
-  return (cab, sign) => {
-    const index = cab.index.array, { uv } = cab.attributes;
-    const zones = { paint: [], mask: [], glass: [], skirt: [] };
-    for (let i = 0; i < index.length; i += 3) {
-      let f = 0, y = 0;
-      for (let k = 0; k < 3; k++) {
-        f = Math.max(f, Math.abs(uv.getX(index[i + k]) - 0.5) * 2);
-        y += (uv.getY(index[i + k]) * 3.735 + 0.29) / 3;
-      }
-      const zone = y < 0.76 ? "skirt" : f > 0.88 || y < 1.58 || y > 3.72 ? "paint" : f > 0.77 || y < 1.75 || y > 3.42 ? "mask" : "glass";
-      zones[zone].push(index[i], index[i + 1], index[i + 2]);
-    }
-    for (const [zone, colour, finish] of [["paint", orange, 0], ["mask", ink, 0], ["glass", "#26394a", vehicleFinish.window], ["skirt", "#202533", 0]]) {
-      const g = cab.clone();
-      g.setIndex(zones[zone]);
-      part(g, 0, 0, sign * half, colour, finish);
-    }
-    const display = new T.PlaneGeometry(1.15, 0.25).rotateX(-0.6);
-    if (sign < 0) display.rotateY(Math.PI);
-    part(display, 0, 3.58, sign * (half - 1.46), "#04060a", coachFinish.frontDisplay);
-    // Grab rails below the mask.
-    for (const s of [-1, 1]) box(s * 1.36, 1.42, sign * (half - 0.72), 0.05, 0.5, 0.05, "#c9ced2");
-  };
-}
-export function metroModel(near) {
-  const parts = [];
-  const cubes = new Map();
-  const part = (g, x, y, z, c, finish = 0) => parts.push({ g, x, y, z, c, finish, sx: 1, sy: 1, sz: 1 });
-  const box = (x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) => {
-    const key = [a, b, d, rz].join();
-    let g = cubes.get(key);
-    if (!g) {
-      g = new T.BoxGeometry(a, b, d);
-      if (rz) g.rotateZ(rz);
-      cubes.set(key, g);
-    }
-    part(g, x, y, z, c, finish);
-  };
-  sm5({
-    box, part, near, layout,
-    livery: { white: orange, paint: orange, trim: "#8f969c", sill: "#d8dcde", nose: nose(part, box, train.length / 2) },
-  });
-  return indexVehicle(assemble(parts, "metro"));
-}
 
 // Ballast, sleepers, conductor rail and running rails in one mesh, on an
 // embankment that becomes a concrete viaduct over the streets and the sea.
@@ -211,7 +156,7 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
   const meshes = [];
   for (const near of [false, true]) {
     await uploadSlot();
-    const mesh = new T.InstancedMesh(metroModel(near), paint, capacity);
+    const mesh = new T.InstancedMesh(indexVehicle(buildMetro(near).body), paint, capacity);
     vehicleInstances(mesh, "train", near);
     mesh.frustumCulled = false;
     mesh.setMatrixAt(0, new T.Matrix4());
@@ -240,8 +185,25 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
   scene.add(track, ...meshes);
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
+  const held = ({ track: line, s }) => bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
+  // A seat hangs on the same pose as the body, bend and gradient included.
+  lateMounts.metro = (v, surface, portrait, view) => {
+    const spot = locate(v);
+    if (!spot) return null;
+    held(spot);
+    const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw);
+    return mountedOrbit(layout, view, portrait, ({ x: side, y, z }) => {
+      const x = side + railShift(layout.rail, pose.offsets, z);
+      return {
+        x: pose.x - v.x + x * c + z * s,
+        y: y + pose.y + bodyLift + railShift(layout.rail, pose.grades, z) - surface,
+        z: pose.z - v.z + z * c - x * s,
+      };
+    });
+  };
   // Mark the services that have a body, so the map can drop their dots.
-  function draw(vehicles, eye, range, cast) {
+  // `seat` is the train the camera sits in, `cabin` the open body for it.
+  function draw(vehicles, eye, range, cast, seat, cabin) {
     const corner = nearCorner(eye);
     for (const mesh of meshes) {
       mesh.count = 0;
@@ -249,20 +211,19 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
     }
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
-      const spot = range < 4000 && locate(v);
+      const spot = locate(v);
       v.surfaced = !!spot;
-      if (!spot) continue;
-      const { track: line, s } = spot;
-      bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
-      const mesh = meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
-      if (mesh.count === capacity) continue;
+      if (!spot || range >= 4000) continue;
+      held(spot);
+      const mesh = v === seat ? cabin : meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
+      if (mesh.count >= capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
       obj.rotation.y = pose.yaw;
       obj.updateMatrix();
       const { offsets, grades, lineCode } = mesh.geometry.attributes;
       offsets.setXYZW(mesh.count, ...pose.offsets);
       grades.setXYZW(mesh.count, ...pose.grades);
-      routeCode(lineCode, mesh.count, v.line);
+      routeCode(lineCode, mesh.count, v.line, false, v === seat);
       mesh.setMatrixAt(mesh.count++, obj.matrix);
       // On a bridge a ground shadow would hang in the air beside it.
       if (!raised(pose.x)) cast(pose);

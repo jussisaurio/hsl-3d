@@ -1,4 +1,5 @@
 import { keyAt, tileSize } from "./grid.js";
+import { pylon } from "./pylon.js";
 import { stationSites } from "./landmarks.js";
 
 // Monuments that join once the map is running. Position and yaw follow the
@@ -43,12 +44,14 @@ export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
   const west = Math.floor(m.survey.x / tileSize) * tileSize, north = Math.floor(m.survey.z / tileSize) * tileSize;
   return points.every((p) => within(m, p.x + west, p.y + north));
 });
-// The city map lists the pylon of Kruunuvuorensilta as three buildings. It
-// comes with the bridge, and must not lift a camera that rides past it.
-// It stands across the edge of two tiles.
-const pylon = { x: 3480.6, z: 5.9, reach: 16 };
+// Buildings of the city map that a bridge brings along or covers. First the
+// pylon of Kruunuvuorensilta, which the map lists as three buildings. It must
+// not lift a camera that rides past it, and stands across the edge of two tiles.
+// Then a room below its eastern end. Nobody has written down its height, and
+// with the 5 m of the map it stood out of the deck, across both tracks.
+const ofBridges = [[pylon.x, pylon.z, 16], [3963, 466, 16]];
 export const bridgePart = (west, north, points) =>
-  points.every((p) => Math.hypot(west + p.x - pylon.x, north + p.y - pylon.z) < pylon.reach);
+  ofBridges.some(([x, z, reach]) => points.every((p) => Math.hypot(west + p.x - x, north + p.y - z) < reach));
 
 // Surveyed walls without house windows, as [x, z, radius, paint, greatest
 // height]: the white stands of the stadium, the granite podium of Parliament and the quarried

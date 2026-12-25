@@ -21,7 +21,7 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
   const viewport = new T.Vector4();
   let trainSign, captured;
   return function show(v, family, display, light, hidden) {
-    const marker = family === "marker";
+    const marker = family === "metro";
     if (card.hidden !== marker) card.hidden = marker;
     if (!v || marker) {
       preview.clear();

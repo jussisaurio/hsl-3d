@@ -21,6 +21,7 @@ import { navigationPose } from "./application/navigation-pose.js";
 import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
+import { quietFeed, recordedEvening } from "./presentation/quiet-feed.js";
 import { travelKeys } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { colors, labels as names } from "./presentation/transit-modes.js";
@@ -53,6 +54,7 @@ import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
+import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
@@ -504,6 +506,20 @@ const opening = createOpening(document.body.classList, {
   painted: performance.getEntriesByType("paint")[0]?.startTime,
 });
 shaders.subscribe(opening.report);
+if (covered()) {
+  const [joke, fact] = $("#title small").children;
+  const tell = titleNotes((text, truth) => {
+    if (fact.textContent !== truth) fact.textContent = truth;
+    if (joke.textContent === text) return;
+    joke.textContent = text;
+    joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
+  }, [
+    ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
+    ["shaders", () => !shaders.ready && `compiling shaders, done so far: ${renderer.info.programs.length}`],
+    ["feed", () => !transit.current.online && "connecting to the live HSL feed"],
+  ]);
+  const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
+}
 const selfStart = createSelfStart(document.body.classList, { saveData: () => navigator.connection?.saveData });
 function playTour() {
   leaveShip();
@@ -576,6 +592,7 @@ const rides = createRideSelection({
   publish: syncRide,
 });
 const { selectVehicle, trackCamera, untrack } = rides;
+let buried = false;
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
   load: () => import("./ride-exit.js"),
@@ -662,6 +679,7 @@ const notices = installMapNotices({
   },
 });
 const popup = notices.message;
+const tellQuiet = quietFeed((text, label) => notices.suggest(text, label, recordedEvening));
 const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
 const search = installSearchPanel({
   root: $("#finder"), trigger: $("#search"), navigation,
@@ -1247,6 +1265,13 @@ function frame(now, elapsed, targetRate, rate) {
     const message = rides.retire(lost);
     if (message) popup(message);
   }
+  if (session.buried !== buried) {
+    buried = session.buried;
+    if (session.chasing && v?.surfaced === false) {
+      trackCamera("follow");
+      popup("The metro goes underground here.");
+    } else rideControls.render();
+  }
   // A held pose is visual only. Sound, traffic and boarding must not
   // treat the last camera position as a fresh transit observation.
   const { filter } = transitControls;
@@ -1258,6 +1283,8 @@ function frame(now, elapsed, targetRate, rate) {
   const showLive = session.canReturnLive(feed.connected, boarding.pending);
   if (backLive.hidden === showLive) backLive.hidden = !showLive;
   transitControls.update(now, feed, session);
+  tellQuiet(now, feed, covered() || opening.playing || mapFocus.playing || !!session.selected || session.walking ||
+    search.visible || notices.visible || trips.active || document.hidden);
   const activePath = route(v);
   const ride = session.request;
   const priority = radioReading(online && ride?.radio ? session.observed : null, feedTime);

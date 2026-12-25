@@ -1,12 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PerspectiveCamera } from "three";
+import { clearView } from "../domain/camera.js";
+import { coachGrade } from "../domain/coach-grade.js";
+import { bridgePart } from "../domain/monuments.js";
+import { tileSize } from "../domain/grid.js";
 import { suspend } from "../domain/suspension.js";
 import { tilt } from "../presentation/rider-head.js";
 import { bodyLean } from "../simulation/body-lean.js";
+import { passBy } from "../simulation/pass-by.js";
 import { cabinSway } from "../simulation/cabin-sway.js";
 import { jolt, roll } from "../simulation/rail-tremor.js";
 import { offset, part, rejoin } from "../simulation/rejoin.js";
+import { roadAlong } from "../terrain.js";
+import { layGround } from "../tools/ride-feel.js";
 import { fleetOf, layRails, pose, recording } from "../tools/glide-check.js";
 
 const dt = 1 / 60;
@@ -94,4 +101,50 @@ test("body and head move on every tram of the recording, but less than makes any
   const degrees = 180 / Math.PI;
   assert(head > 0.005 && head < 0.06, `head moves ${head} m`);
   assert(tip * degrees < 1.2 && body * degrees > 0.1 && body * degrees < 2.1, `${tip * degrees}, ${body * degrees}`);
+});
+
+test("a bus without reports goes round one that stands in its way, and comes back", () => {
+  const parked = { mode: "bus", x: 1, z: -60, angle: 0, pace: 0 }, reports = [{}];
+  const drive = (others) => {
+    const shown = { time: 0, pace: 8, late: 5 }, out = [];
+    let turn = 0, last = 0;
+    for (let i = 0; i < 60 * 16; i++) {
+      shown.time = i / 60;
+      const pose = { mode: "bus", x: 0, z: -8 * shown.time, angle: 0, pace: 8 };
+      passBy({ shown, points: reports, cursor: 0 }, pose, others);
+      const angle = (pose.angle + 180) % 360 - 180;
+      turn = Math.max(turn, Math.abs(angle - last) * 60);
+      last = angle;
+      out.push(pose);
+    }
+    return { out, turn };
+  };
+  const { out, turn } = drive([parked]), beside = out.filter((p) => Math.abs(p.z - parked.z) < 12);
+  assert(beside.length > 100 && beside.every((p) => Math.abs(p.x - parked.x) > 2.5), "drives through it");
+  assert(turn < 40 && Math.abs(out.at(-1).x) < 0.05, `${turn} degrees/s, ends ${out.at(-1).x} m aside`);
+  assert(drive([{ ...parked, pace: 5 }]).out.every((p) => p.x === 0), "gives way to one that drives");
+});
+
+test("vehicles keep to the deck where it bends and where they turn onto it", async () => {
+  await layGround();
+  const level = (x, z, heading, up) => roadAlong(Math.sin(-heading * Math.PI / 180), Math.cos(heading * Math.PI / 180))(x, z, up);
+  // Naurissalmen silta, 9 m beside the axis at a bend of its deck.
+  for (let i = 0; i <= 40; i++) assert(level(4339 - i * 0.4, -1760.4 + i * 0.26, 238) > 5.8, `falls through at ${i}`);
+  // Pasilansilta: the nose of a tram that still heads across, and somebody below.
+  const deck = level(-245.5, -2653.8, 239), nose = level(-254.8, -2648.2, 239, deck);
+  assert(Math.abs(nose - deck) < 1 && deck - level(-254.8, -2648.2, 239, 27) > 1.5);
+  const v = { mode: "tram", x: -245.5, z: -2653.8, angle: 239.4 }, yaw = -v.angle * Math.PI / 180, road = roadAlong(Math.sin(yaw), Math.cos(yaw));
+  assert(coachGrade(v, yaw, 27.6, road, road(v.x, v.z)).slope > 0, "dips on the way up");
+});
+
+test("no house stands on the tracks at the end of the bridge", () => {
+  const west = Math.floor(3963 / tileSize) * tileSize, north = Math.floor(466 / tileSize) * tileSize, corner = (x, z) => ({ x: x - west, y: z - north });
+  assert(bridgePart(west, north, [corner(3953, 460), corner(3966, 457), corner(3972, 472), corner(3958, 475)]));
+  assert(!bridgePart(west, north, [corner(3990, 460), corner(4000, 457), corner(3995, 472)]));
+});
+
+test("ground below the windows does not lift the view behind a vehicle, higher ground does", () => {
+  const at = (rise) => clearView(0, 0, 0, 0.2, 36, true, () => -Infinity, {}, 1 / 60, (x, z) => z > 3 && z < 8 ? rise : 0, false, { ahead: { x: 0, z: -5 }, settle: (_, target) => target }).angle;
+  assert(Math.abs(at(1.5) - 0.2) < 1e-6);
+  assert(at(5) > 0.4);
 });
