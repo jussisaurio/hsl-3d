@@ -1,5 +1,6 @@
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
+import { boxCopies, clipCopies } from "./survey-view.js";
 import { addFootprints } from "./domain/footprints.js";
 import { kauppatori } from "./domain/kauppatori.js";
 const { stalls } = kauppatori;
@@ -350,14 +351,15 @@ export function market(scene) {
       batch.setMatrixAt(i, obj.matrix);
       batch.setColorAt(i, new T.Color(...s.canopy.color));
     }
-    if (close)
-      batch.onBeforeRender = () => {
-        batch.onBeforeRender = () => {};
-        streetPhoto("/torikauppa.webp", true, (t) => {
-          signs.value = t;
-          ready.value = true;
-        });
-      };
+    let asked = !close;
+    clipCopies(batch, 1, () => {
+      if (asked) return;
+      asked = true;
+      streetPhoto("/torikauppa.webp", true, (t) => {
+        signs.value = t;
+        ready.value = true;
+      });
+    })(boxCopies(batch, 1, 1));
     batch.layers.enable(1);
     batch.name = close ? "Kauppatori stalls" : "Kauppatori roofs";
     lod.addLevel(batch, close ? 0 : 145, 0.1);

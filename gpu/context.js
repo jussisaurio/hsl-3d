@@ -332,7 +332,8 @@ function build(gl, surface, { adapter, device }, alpha) {
       const { ranges } = d;
       if (d.index) {
         if (d.index !== index) e.setIndexBuffer(index = d.index, d.wide);
-        for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; e.drawIndexed(ranges[i + 1], d.instances, ranges[i]); }
+        if (d.some) for (let i = 0; i < d.some.length; i += 2) { counts.calls++; e.drawIndexed(ranges[1], d.some[i + 1], ranges[0], 0, d.some[i]); }
+        else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; e.drawIndexed(ranges[i + 1], d.instances, ranges[i]); }
       } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
@@ -699,7 +700,10 @@ function build(gl, surface, { adapter, device }, alpha) {
     v.groups.set(key, g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l });
     return g;
   }
+  let chosen = null;
   function draw(mode, ranges, instances, type) {
+    const wanted = chosen;
+    chosen = null;
     const p = state.program, { vao } = state;
     if (!p || instances < 1 || !known(p)) return;
     const points = mode === 0, plan = planOf(p, vao, points);
@@ -758,6 +762,13 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (stepMode === "vertex" || points) corners = Math.min(corners, fit); else copies = Math.min(copies, fit);
     }
     if (copies < 1) return;
+    let some = null;
+    if (wanted && type) {
+      some = [];
+      let sum = 0;
+      for (let i = 0; i < wanted.length; i += 2) { const n = Math.min(wanted[i + 1], copies - wanted[i]); if (n > 0) some.push(wanted[i], n), sum += n; }
+      if (!(copies = sum)) return;
+    }
     let index = null, most = corners;
     if (type) {
       const b = vao.index, unit = bytesOf(type);
@@ -769,7 +780,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     counts.draws++;
     if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
     if (type && mode === 4 && gl.lasting) ranges = lasting(ranges);
-    target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
+    target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, some, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
   }
   gl.drawArrays = (mode, first, count) => draw(mode, [first, count], 1);
   gl.drawArraysInstanced = (mode, first, count, instances) => draw(mode, [first, count], instances);
@@ -786,6 +797,8 @@ function build(gl, surface, { adapter, device }, alpha) {
       multiDrawArraysWEBGL: (mode, firsts, a, sizes, b, n) => { const r = pairs(firsts, a, sizes, b, n); if (r.length) draw(mode, r, 1); },
       multiDrawElementsInstancedWEBGL: (mode, sizes, a, type, offsets, b, instances, c, n) => { for (let i = 0; i < n; i++) if (sizes[a + i]) draw(mode, [offsets[b + i], sizes[a + i]], instances[c + i], type); },
     },
+    // The next draw of copies takes only these: first, how many, first, how many. WebGL has no such thing.
+    HSL_copies: { next: (list) => { chosen = list; } },
     WEBGL_lose_context: { loseContext: () => { gl.ended = true; device.destroy(); }, restoreContext() {} },
   };
   gl.getExtension = (name) => extensions[name] ?? null;
