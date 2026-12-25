@@ -271,6 +271,7 @@ const forget = ({ target }) => {
   coverage.delete(target);
   known.delete(target);
 };
+const blend = ["blending", "blendSrc", "blendDst", "blendSrcAlpha", "blendDstAlpha"];
 export function markMoving(on, materials = coverage) {
   for (const material of materials) {
     if (!known.has(material)) {
@@ -281,8 +282,8 @@ export function markMoving(on, materials = coverage) {
     // What is see-through and stands still blends as it always does.
     if (!moves && material.transparent) continue;
     if (on) {
-      const { blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha } = material;
-      material.userData.blend = { blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha };
+      const { blending } = material, kept = material.userData.blend ??= {};
+      for (const key of blend) kept[key] = material[key];
       if (blending === T.AdditiveBlending || blending === T.NormalBlending) {
         material.blendSrc = material.transparent ? T.SrcAlphaFactor : T.OneFactor;
         material.blendDst = !material.transparent ? T.ZeroFactor

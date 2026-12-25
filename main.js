@@ -1336,8 +1336,10 @@ function frame(now, elapsed, targetRate, rate) {
   });
   const idleLocal = !sampling.moving;
   // @frame feed
+  // `sampling` says 0 for the distance when every vehicle is wanted. How far
+  // the eye is decides how often each of them is planned.
   const { feed, vehicle: v, waitingChanged, lost } = transit.sample(now, {
-    x, z, ...sampling, ferry: sea.ferry,
+    x, z, ...sampling, ferry: sea.ferry, eye: { x, z, distance: dist, pinned: session.selected },
   });
   const { vehicles, online, time: feedTime } = feed;
   const feedSecond = transit.second;

@@ -5,6 +5,7 @@ import * as T from "three";
 import { daylight, sky } from "./lighting.js";
 import { cut, setDetail } from "./lit-shader.js";
 import { warmup } from "./presentation/warmup-state.js";
+import { sizedTargets } from "./presentation/sized-targets.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
 import { wetStreet } from "./wet-street.js";
@@ -144,10 +145,8 @@ function createPipeline(samples, portrait = false) {
     resolveDepthBuffer: !portrait,
     samples,
   });
-  const flat = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  // A gesture alternates between the native and the reduced image. Give
-  // each its own small targets, so neither switch reallocates.
-  const native = [flat(), flat(), flat(), flat(), flat()], reduced = [flat(), flat(), flat(), flat(), flat()];
+  const flat = (width = 1, height = 1) => new T.WebGLRenderTarget(width, height, { depthBuffer: false });
+  const targetsFor = sizedTargets(flat, [2, 6, 12, 4, 4]);
   const tri = new T.BufferGeometry();
   tri.setAttribute(
     "position",
@@ -230,13 +229,10 @@ function createPipeline(samples, portrait = false) {
       renderer.render(resolve, camera);
       return;
     }
-    const [half, halo, wide, raw, mist] = reconstruct ? reduced : native;
+    const [half, halo, wide, raw, mist] = targetsFor(w, h);
     uniforms.glow.value = half.texture;
     bright.value = halo.texture;
     uniforms.wide.value = wide.texture;
-    half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
-    halo.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
-    wide.setSize(Math.ceil(w / 12), Math.ceil(h / 12));
     uniforms.pixel.value.set(1 / w, 1 / h);
     uniforms.sourceScale.value.set(w / source.width, h / source.height);
     const m = view.projectionMatrixInverse.elements;
@@ -265,7 +261,6 @@ function createPipeline(samples, portrait = false) {
       }).catch(console.warn);
     }
     if (aimAir?.(view)) {
-      for (const target of [raw, mist]) target.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
       renderer.setRenderTarget(raw);
       renderer.render(march, camera);
       settle.material.uniforms.air.value = raw.texture;
