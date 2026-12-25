@@ -66,7 +66,8 @@ export const ramp = 1.3;
 const pivot = 1.3;
 const lead = (ramp + pivot) / 2;
 export const eased = (u) => (u <= 0 ? 0 : u < ramp ? (u * u) / (2 * ramp) : u - ramp / 2);
-const lap = (p) => 2 * (p.length + 2 * lead) + (p.rest ? p.rest + ramp : 0);
+const span = (p) => (p.tour ? p.tour.total : p.length);
+const lap = (p) => (p.tour?.closed ? p.tour.total : 2 * (span(p) + 2 * lead + (p.dwell || 0))) + (p.rest ? p.rest + ramp : 0);
 
 // Start a walker so that they pass a point of the lane at a given time.
 export function enterLane(p, at, time) {
@@ -85,20 +86,57 @@ function hasten(p) {
 // The lane is the long-term route. Local offsets let walkers pass without
 // moving the corridor, accumulating drift or depending on the camera yaw.
 // Members of a party share a lap, so a companion stays beside the leader.
+const corner = 1.5;
+const turned = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+// The lateral place on a piece of the route. Narrow ones take less.
+function besideOn(p, leg) {
+  const room = Math.max(0, leg.room - Math.abs(p.beside));
+  return p.beside + Math.max(-room, Math.min(room, p.offset - p.beside));
+}
+// Put a walker d metres along the route, round its corners in a curve.
+function follow(p, d) {
+  const { legs, closed } = p.tour, n = legs.length;
+  let i = Math.min(p.leg, n - 1);
+  while (i > 0 && d < legs[i].at) i--;
+  while (i < n - 1 && d >= legs[i].at + legs[i].length) i++;
+  const leg = legs[i], s = d - leg.at, late = s > leg.length / 2;
+  p.leg = i;
+  p.x = leg.x;
+  p.z = leg.z;
+  p.dx = leg.dx;
+  p.dz = leg.dz;
+  p.yaw = leg.yaw;
+  p.length = leg.length;
+  const side = besideOn(p, leg);
+  p.ax = leg.x + leg.dx * s + leg.dz * side;
+  p.az = leg.z + leg.dz * s - leg.dx * side;
+  if (!closed && (late ? i === n - 1 : i === 0)) return;
+  const other = legs[(i + (late ? 1 : n - 1)) % n];
+  const r = Math.min(corner, 0.45 * Math.min(leg.length, other.length));
+  const far = late ? leg.length - s : s;
+  if (far >= r) return;
+  const k = late ? (r - far) / (2 * r) : 0.5 + far / (2 * r), a = late ? leg : other, b = late ? other : leg;
+  const u = besideOn(p, a), v = besideOn(p, b), l = a.length - r;
+  const w0 = (1 - k) * (1 - k), w1 = 2 * k * (1 - k), w2 = k * k;
+  p.ax = w0 * (a.x + a.dx * l + a.dz * u) + w1 * (b.x + (a.dz * u + b.dz * v) / 2) + w2 * (b.x + b.dx * r + b.dz * v);
+  p.az = w0 * (a.z + a.dz * l - a.dx * u) + w1 * (b.z - (a.dx * u + b.dx * v) / 2) + w2 * (b.z + b.dz * r - b.dx * v);
+  p.yaw = a.yaw + turned(a.yaw, b.yaw) * smooth(k);
+}
 export function locate(p, time) {
   const dt = time - p.time;
   p.dt = dt > 0 && dt < 0.2 ? dt : 0;
   p.time = time;
   if (p.chase || p.haste) hasten(p);
   const speed = p.haste ? p.speed * (1 + p.haste) : p.speed;
-  const way = p.length + 2 * lead;
+  const length = span(p), dwell = p.dwell || 0, ring = p.tour?.closed, run = ring ? 0 : lead;
+  const way = ring ? Infinity : length + 2 * lead + dwell;
   let u = (p.start + time * p.speed) % lap(p);
   let gait = 1,
     halt = 0,
     settled = 0,
     d;
   if (p.rest) {
-    const middle = p.stop + lead + (p.rest + ramp) / 2;
+    const middle = p.stop + run + (p.rest + ramp) / 2;
     const away = Math.abs(u - middle) - p.rest / 2;
     if (away < ramp) {
       d = p.stop + (u < middle ? -1 : 1) * eased(away);
@@ -109,19 +147,23 @@ export function locate(p, time) {
     if (u >= middle) u -= p.rest + ramp;
   }
   const sign = d !== undefined || u < way ? 1 : -1;
-  if (d === undefined) {
+  if (d === undefined && ring) d = u;
+  else if (d === undefined) {
     const s = sign > 0 ? u : u - way;
-    const near = Math.min(s, way - s) - pivot / 2;
+    // They arrive, look about for a while and only then turn round.
+    const near = Math.min(s, way - dwell - s) - pivot / 2;
     const edge = eased(near);
-    d = (s < way / 2) === sign > 0 ? edge : p.length - edge;
+    d = (s < (way - dwell) / 2) === sign > 0 ? edge : length - edge;
     gait = clamp(near / ramp);
+    settled = dwell && smooth(Math.min(s - way + dwell + pivot / 2, way - pivot / 2 - s) / 0.6);
   }
   const end = Math.min(u, Math.abs(u - way), 2 * way - u);
-  const turning = halt ? 0 : 1 - smooth(end / (pivot / 2 + 0.3));
+  const turning = halt || ring ? 0 : 1 - smooth(end / (pivot / 2 + 0.3));
+  if (p.tour) follow(p, d);
   p.dir =
     p.yaw +
     (sign < 0 ? Math.PI : 0) +
-    sign * (d > p.length * 0.5 ? 1 : -1) * turning * Math.PI * 0.5 +
+    sign * (d > length * 0.5 ? 1 : -1) * turning * Math.PI * 0.5 +
     // A pair stops to face each other.
     p.face * halt * 1.25;
   // They settle on one leg once they stand, and are up again before they go.
@@ -132,10 +174,12 @@ export function locate(p, time) {
   // Small steps carry a turn on the spot.
   p.shuffle = Math.min(1, 4 * Math.max(turning * (1 - turning), halt * (1 - halt)));
   p.walk = Math.max(p.walk, 0.26 * p.shuffle);
-  p.vx = sign * p.dx * speed * gait;
-  p.vz = sign * p.dz * speed * gait;
-  p.ax = p.x + p.dx * d + p.dz * p.offset;
-  p.az = p.z + p.dz * d - p.dx * p.offset;
+  p.vx = sign * speed * gait * (p.tour ? Math.sin(p.yaw) : p.dx);
+  p.vz = sign * speed * gait * (p.tour ? Math.cos(p.yaw) : p.dz);
+  if (!p.tour) {
+    p.ax = p.x + p.dx * d + p.dz * p.offset;
+    p.az = p.z + p.dz * d - p.dx * p.offset;
+  }
   if (!p.dt) {
     p.px = p.ax;
     p.pz = p.az;
