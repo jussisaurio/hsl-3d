@@ -1,5 +1,5 @@
 # Trees that hold up from a tram window
-status: review
+status: done
 priority: high
 area: trees
 branch: r8/trees
