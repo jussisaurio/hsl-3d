@@ -135,8 +135,8 @@ let layer, linkKit, kit, retryAt = 0, revision = 0;
 export function loadFurniture() {
   if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
-    import("./street-kit.js")
-      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), linkKit, (key) => yards.get(key)))
+    Promise.all([import("./street-kit.js"), import("./world.js")])
+      .then(([{ streetKit }, { treesNear }]) => streetKit(layer, (key) => props.has(key), linkKit, (key) => yards.get(key), treesNear))
       .then((ready) => {
         kit = ready;
         layer.add(...kit.lamps.map(({ mesh }) => mesh));

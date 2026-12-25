@@ -13,13 +13,12 @@ export const firstShots = {
 // marks a visit that needs one, and drops the mark on any input: then the
 // camera simply stays where the last frame put it. The title is up for long
 // enough to be read, and never past its limit once there is a map to show.
-// Times count from its first paint.
-export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0 } = {}) {
+// Times count from its first paint. With nothing new to build it leaves after
+// a second. The first visit after a release takes longer, and leaving early
+// would only freeze the city.
+export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0, limit = 7800 } = {}) {
   const crane = !page.contains("linked") && !page.contains("still");
   const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
-  // With nothing new to build it leaves after a second. The first visit after
-  // a release takes longer, and leaving early would only freeze the city.
-  const limit = 7800;
   // Lift off once every shader is there, or a frame could stall on the way.
   const patience = 7000;
   let opened, left, warm, met,

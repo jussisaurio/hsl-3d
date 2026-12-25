@@ -11,8 +11,10 @@ function inside([left, right, near, far]) {
   return `(uv.x>float(${left})&&uv.x<float(${right})&&uv.y>float(${near})&&uv.y<float(${far}))`;
 }
 
+// A branch, not a define: a ground program of its own stopped the map for a
+// quarter of a second as soon as the harbour came into range.
 export const terminalPavingGLSL = `
- #ifdef PORT_APRON
+ if(portApron){
  // The survey sees the top of the elevated departure lounge. Keep the
  // photographed roof off the vehicle lanes and the covered entrance.
  vec2 hall=${projection("pos.xz", terminal.tileOrigin)}-vec2(${terminal.hallAxis},0.);
@@ -35,7 +37,7 @@ export const terminalPavingGLSL = `
     }
     c=mix(c,tint,1.-smoothstep(.3,5.,pavement));
  }
- #endif
+ }
 `;
 
 export const westTerminalGLSL = `

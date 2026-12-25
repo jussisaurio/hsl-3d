@@ -58,10 +58,13 @@ function crossings(line, column, row) {
 }
 
 // How much longer or shorter a metre is, so that whole laps fit, or at least
-// whole dashes on a short stretch. At most a sixth.
+// whole dashes on a short stretch. At most a sixth, and a third below 20 m.
+const shortest = 5.6;
 function rate(from, to) {
   const free = to - from, unit = free >= 90 ? lap : dashes;
-  return free < 22 ? 1 : (Math.round(free / unit) * unit) / free;
+  // A few metres between two junctions stay in the gap before a first dash.
+  if (free < shortest) return Math.min(1, (0.28 * dashes) / Math.max(free, 0.1));
+  return (Math.max(1, Math.round(free / unit)) * unit) / free;
 }
 
 // `mouth` gives the reach of a junction at a corner of the line, before and
@@ -96,4 +99,69 @@ export function countStreet(line, mouth, column, row) {
     before = after;
   }
   return out;
+}
+
+// Map tiles straighten long streets and drop the points where others join
+// them, so a third of all side streets ended on a street that knew nothing of
+// the junction. Its lane dashes ran on across it. Give both a shared point.
+// A service road has neither a kerb nor a lane line to clear away.
+const marked = (street) => street.half >= 3.5;
+const touching = 0.75, block = 64;
+export function shareNodes(streets) {
+  const cells = new Map(), cuts = new Map(), ends = new Map();
+  const round = (v) => Math.round(v * 64) / 64;
+  const put = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
+  const segments = streets.flatMap(({ line }, street) => line.map((s, i) => ({ ...s, street, i })));
+  function* around({ x, y, ux, uy, d }, room) {
+    const u = x + ux * d, v = y + uy * d;
+    for (let i = Math.floor((Math.min(x, u) - room) / block); i <= (Math.max(x, u) + room) / block; i++)
+      for (let j = Math.floor((Math.min(y, v) - room) / block); j <= (Math.max(y, v) + room) / block; j++) yield i * 4096 + j;
+  }
+  for (const [n, s] of segments.entries()) for (const key of around(s, 0)) put(cells, key, n);
+  // A street that ends beside another one ends on it.
+  for (const [n, { line, base }] of streets.entries()) for (const first of [true, false]) {
+    if (!line.length) continue;
+    const s = first ? line[0] : line.at(-1), x = first ? s.x : s.x + s.ux * s.d, y = first ? s.y : s.y + s.uy * s.d;
+    let best = touching, hit;
+    for (const key of new Set(around({ x, y, ux: 0, uy: 0, d: 0 }, touching))) for (const m of cells.get(key) ?? []) {
+      const o = segments[m], t = (x - o.x) * o.ux + (y - o.y) * o.uy, off = Math.abs((x - o.x) * o.uy - (y - o.y) * o.ux);
+      if (o.street !== n && marked(streets[o.street]) && streets[o.street].base === base && t > 0.5 && t < o.d - 0.5 && off < best) { best = off; hit = { m, t }; }
+    }
+    if (!hit) continue;
+    const o = segments[hit.m], at = { x: round(o.x + o.ux * hit.t), y: round(o.y + o.uy * hit.t), t: hit.t };
+    put(cuts, hit.m, at);
+    ends.set(n * 2 + (first ? 0 : 1), at);
+  }
+  // Two that cross on one level meet.
+  for (const [n, s] of segments.entries()) for (const m of new Set([...around(s, 0)].flatMap((key) => cells.get(key) ?? []))) {
+    const o = segments[m], sine = s.ux * o.uy - s.uy * o.ux;
+    if (m <= n || o.street === s.street || Math.abs(sine) < 0.2 || streets[o.street].base !== streets[s.street].base || !(marked(streets[o.street]) || marked(streets[s.street]))) continue;
+    const t = ((o.x - s.x) * o.uy - (o.y - s.y) * o.ux) / sine, r = ((o.x - s.x) * s.uy - (o.y - s.y) * s.ux) / sine;
+    if (!(t > 1 && t < s.d - 1 && r > 1 && r < o.d - 1)) continue;
+    const at = { x: round(s.x + s.ux * t), y: round(s.y + s.uy * t) };
+    put(cuts, n, { ...at, t });
+    put(cuts, m, { ...at, t: r });
+  }
+  if (!cuts.size) return streets;
+  let n = 0;
+  return streets.map((street, k) => {
+    const { line } = street, from = n, points = [];
+    n += line.length;
+    if (!line.length || (!ends.has(k * 2) && !ends.has(k * 2 + 1) && !line.some((_, i) => cuts.has(from + i)))) return street;
+    for (const [i, s] of line.entries()) {
+      points.push(i ? s : ends.get(k * 2) ?? s);
+      let last = 0;
+      for (const at of (cuts.get(from + i) ?? []).sort((a, b) => a.t - b.t)) if (at.t - last > 0.3 || !last) { points.push(at); last = at.t; }
+    }
+    const s = line.at(-1);
+    points.push(ends.get(k * 2 + 1) ?? { x: s.x + s.ux * s.d, y: s.y + s.uy * s.d });
+    let length = 0;
+    return { ...street, line: points.slice(1).flatMap(({ x, y }, i) => {
+      const a = points[i], dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy);
+      if (d < 0.02) return [];
+      const piece = { x: a.x, y: a.y, ux: dx / d, uy: dy / d, d, length, base: s.base };
+      length += d;
+      return [piece];
+    }) };
+  });
 }

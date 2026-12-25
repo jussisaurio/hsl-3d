@@ -15,7 +15,7 @@ import { pedestrian } from "./pedestrian-state.js";
 import { enterLane } from "./walk-cycle.js";
 
 const duration = 1.65;
-const maxPavementGap = 1.58;
+const maxPavementGap = 1.58, wander = 3;
 const smooth = (t) => {
   t = Math.min(1, Math.max(0, t));
   return t * t * (3 - 2 * t);
@@ -32,7 +32,9 @@ export function stableOpening(v, stream, time) {
     !(time >= first.time) ||
     !Number.isFinite(v.angle) ||
     v.doors !== 1 ||
-    !stoppedSpeed(v.speed)
+    !stoppedSpeed(v.speed) ||
+    // The picture goes its own way between the reports. It has to stand, too.
+    v.pace > 0.02
   )
     return false;
   let previous;
@@ -51,8 +53,9 @@ export function stableOpening(v, stream, time) {
       !Number.isFinite(p.z) ||
       p.doors !== 1 ||
       !stoppedSpeed(p.speed) ||
-      Math.hypot(p.x - v.x, p.z - v.z) > 0.12 ||
-      Math.cos(((p.angle - v.angle) * Math.PI) / 180) < 0.99985
+      // Fixes wander a little while a bus stands, and the picture ignores that.
+      Math.hypot(p.x - first.x, p.z - first.z) > wander ||
+      Math.cos(((p.angle - first.angle) * Math.PI) / 180) < 0.98
     )
       return false;
     if (p.time >= time + duration) return true;

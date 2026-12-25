@@ -11,3 +11,7 @@ export const surface = Object.freeze({
   stone: 8,
   sheet: 9,
 });
+// Metres of hedge in the unit of a texture coordinate, which the kit stores in
+// 16 bits. Beyond `twigs` metres the hedge is bare.
+export const patch = 128;
+export const twigs = 100;

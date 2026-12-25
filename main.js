@@ -30,7 +30,7 @@ import { installRideControls } from "./presentation/ride-controls.js";
 import { dismissMap } from "./application/map-dismissal.js";
 import { createTransitFrame } from "./application/transit-frame.js";
 import { createRideEntry } from "./application/ride-entry.js";
-import { activeMount } from "./application/ride-view.js";
+import { activeMount, rideView } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
 import { createOpening } from "./application/opening-shot.js";
@@ -61,7 +61,7 @@ import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
-import { compactDevice, smoothTouch, touchScreen } from "./device.js";
+import { compactDevice, phoneFloor, plainTouch, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
@@ -75,7 +75,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
 import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
@@ -165,6 +165,8 @@ scene.background = new T.Color("#314b70");
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 drawWhenReady(renderer, {
   hurry: covered,
+  // Phones take a new program for each picture, and none under a finger.
+  gentle: touchScreen ? navigating : undefined,
   minor: (object) => !shaders.may(object),
   views: [scene, terrainLayer],
   missed(root) {
@@ -385,8 +387,9 @@ const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
 let nextQuality = budget.ceiling;
 // A visit with a title measures what the phone can afford, others remember it
-// and look again if that was little. The passes cost up to half a drawing.
-const pace = smoothTouch && import("./presentation/phone-pace.js").then((found) => {
+// and look again if that was little. The passes cost up to half a drawing, the
+// samples as well.
+const pace = (smoothTouch || plainTouch) && import("./presentation/phone-pace.js").then((found) => {
   if (!covered()) affords(found.knownPace());
   return found;
 });
@@ -396,7 +399,7 @@ function affords(found) {
 }
 const measurePace = pace && ((shown) => pace.then(({ paceOf }) =>
   paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality,
-    { most: budget.most, shown, spared: mapView.quality < phoneFloor ? 1.5 : 1 })).then(affords).catch(console.warn));
+    { most: budget.most, shown, spared: plainTouch ? 2 : mapView.quality < phoneFloor ? 1.5 : 1 })).then(affords).catch(console.warn));
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -506,8 +509,12 @@ const opening = createOpening(document.body.classList, {
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
+  // All of a cold start belongs under the title there, so it needs an end.
+  limit: touchScreen ? 7000 : undefined,
 });
 shaders.subscribe(opening.report);
+// Only then the next visit can do without a title.
+shaders.subscribe(({ complete }) => { if (complete) globalThis.hslWarmed?.(); });
 if (covered()) {
   const [joke, fact] = $("#title small").children;
   const tell = titleNotes((text, truth) => {
@@ -547,7 +554,7 @@ function openFilm(alone = false) {
     leaveShip();
     mapFocus.show(openFilm({
       viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
-      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
+      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, terrain: surfaceAt, cabin: (mode) => models.cabinLinked(mode), trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
       drawn: (run) => { afterRender = run; wake(); }, compact, renderer, scene, camera, quality: () => mapView.quality, alone,
     }));
   }, () => alone || popup("The film is unavailable. Try again."));
@@ -1311,7 +1318,10 @@ function frame(now, elapsed, targetRate, rate) {
     document.body.classList.toggle("regional", regional);
   }
   // Compose above the vehicle panel without moving the tracked ground point.
-  const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
+  // A film can sit in a vehicle as well. Nobody has chosen that one.
+  const { aboard } = mapFocus.film ?? {}, carriage = aboard && vehicles.find(({ id }) => id === aboard), rider = carriage || v;
+  const mount = carriage ? activeMount(rideView(carriage.mode, "passenger"), 0, models.cabinLinked(carriage.mode)) :
+    activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const seated = !!mount?.interior;
   document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
@@ -1333,7 +1343,7 @@ function frame(now, elapsed, targetRate, rate) {
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
-  if (seated) models.lean(camera, now);
+  if (seated && !carriage) models.lean(camera);
   transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkSurvey, getOn, faceStop, history, feed);
@@ -1393,7 +1403,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
   // @ride sound
   updateAmbience(now, camera, {
-    vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && v, roofAt, underfoot,
+    vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && rider, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
@@ -1416,14 +1426,14 @@ function frame(now, elapsed, targetRate, rate) {
     dist,
     quality,
     now,
-    work.reflections && v && hasBody(v.mode),
+    work.reflections && rider && hasBody(rider.mode),
     !!windscreen,
   );
   // @frame fleet
   models.draw({
     path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
-    vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
-    hidePreview: session.chasing || rideControls.folded || h <= 650,
+    vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
+    hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
   });
   const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
@@ -1468,7 +1478,7 @@ function frame(now, elapsed, targetRate, rate) {
     });
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
-      cabin: mount?.sheltered ? v : null,
+      cabin: mount?.sheltered ? rider : null, outdoors: !!mapFocus.film,
     });
     try {
       drawUnseen();
@@ -1505,7 +1515,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
-    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
+    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.interval, () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (!cached) sampleCounts(rate,online);
@@ -1574,7 +1584,7 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet,
+    quiet: mapQuiet, gentle: touchScreen,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

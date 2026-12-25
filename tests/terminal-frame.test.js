@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as T from "three";
 import { terminalFrame, terminalParts } from "../terminal-frame.js";
+import { terminalPavingGLSL } from "../west-terminal.js";
 const parts = terminalParts(),
   mesh = terminalFrame(new T.Texture());
 assert.equal(mesh.count, parts.length);
@@ -138,3 +139,6 @@ assert.throws(
     }),
   /face/,
 );
+// A define here gives the harbour a ground program of its own, and the map
+// stands still for a quarter of a second while the driver builds it.
+assert(terminalPavingGLSL.includes("if(portApron)") && !terminalPavingGLSL.includes("#if"));

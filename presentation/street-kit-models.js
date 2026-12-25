@@ -120,8 +120,9 @@ const iron = [0.105, 0.125, 0.125], graphite = [0.2, 0.215, 0.22], steel = [0.56
 const oak = [0.56, 0.37, 0.21], granite = [0.5, 0.48, 0.455];
 
 // The look of a bench: one for a seat without a back, two for stone and four for
-// metal instead of wood.
+// metal instead of wood. Sixteen lays autumn leaves under it.
 function bench(m, v, fine) {
+  if (v >> 4 && fine) drifted(m);
   const open = v & 1, kind = v >> 1 & 3;
   if (kind === 1) {
     m.use(granite, surface.stone).box(0, 0.4, 0, 1.8, 0.12, 0.46);
@@ -215,6 +216,20 @@ export const growthAt = ([leaves]) => leaves < 0.15 ? 0 : leaves < 0.7 ? 1 : 2;
 // the first snow that lies.
 // So do the trampolines.
 export const standsOut = (kind, growth, snowy) => kind !== kit.terrace && kind !== kit.trampoline || (growth > 0 && !snowy);
+// Leaves that the wind has pushed under a seat: thick behind the front legs, a
+// few on the open ground before them.
+function drifted(m) {
+  const next = random(41);
+  for (let i = 0; i < 32; i++) {
+    const x = 1.9 * next() - 0.95, z = i < 25 ? 0.42 * next() * next() - 0.3 : 0.1 + 0.45 * next();
+    const a = 6.283 * next(), long = 0.045 + 0.02 * next(), c = Math.cos(a), s = Math.sin(a), y = 0.014 + 0.018 * next();
+    const at = (u, w, up) => [x + long * (u * c - w * s), y + up, z + long * (u * s + w * c)];
+    m.use([[0.84, 0.63, 0.16], [0.72, 0.50, 0.15], [0.52, 0.35, 0.18]][i % 3], surface.leaf);
+    m.quad(at(-1, 0, 0), at(0, 0.6, 0.008), at(1.1, 0, 0.004), at(0, -0.6, 0), [0, 1, 0]);
+  }
+}
+// While the trees let go of them, and until they are swept up.
+export const leavesLie = ([leaves, turned]) => turned > 0.5 && leaves > 0.01 && leaves < 0.95;
 function planter(m, look, fine) {
   const v = look & 15, growth = look >> 4;
   const next = random(v + 3);
@@ -467,16 +482,16 @@ makers[kit.screen] = (m, v, fine) => {
 // Both blades of a name post share one plate. The variant holds its name.
 // Planters and hedges have one model for each stage of growth.
 const grows = (kind) => kind === kit.planter || kind === kit.hedge;
-export const lookOf = (kind, variant, growth = 0) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
-  grows(kind) ? variant + 16 * growth : variant;
+export const lookOf = (kind, variant, growth = 0, littered = false) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
+  grows(kind) ? variant + 16 * growth : kind === kit.bench && littered ? variant + 16 : variant;
 export const modelKey = (kind, look, fine) => kind + 32 * (look + 64 * Number(fine));
 // Every model that the pieces use, plain and fine.
 export function kitModels(tiles) {
   const models = new Map();
   for (const rows of tiles)
     for (const { kind, variant } of rows) {
-      for (let growth = 0; growth < (grows(kind) ? 3 : 1); growth++) {
-        const look = lookOf(kind, variant, growth);
+      for (let growth = 0; growth < (grows(kind) ? 3 : kind === kit.bench ? 2 : 1); growth++) {
+        const look = lookOf(kind, variant, growth, growth > 0);
         if (models.has(modelKey(kind, look, true))) continue;
         for (const fine of [false, true]) {
           const m = sketch();

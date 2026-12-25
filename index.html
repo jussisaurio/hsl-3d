@@ -172,8 +172,8 @@
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
-          localStorage["hsl3d-visited"] = shaders;
         } catch {}
+        globalThis.hslWarmed = () => { try { localStorage["hsl3d-visited"] = shaders; } catch {} };
         const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
         // The network only fits the view that home opens on.
         const linked = !!location.search;
