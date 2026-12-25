@@ -12,6 +12,7 @@ import { shownFrom, widths } from "./broad-first.js";
 import { sceneSize } from "./optics.js";
 import { joinParts, nextLevel, record } from "./shore-batch.js";
 import { layFloor, packFloor } from "./floor-grid.js";
+import { cardOnly } from "./presentation/card-only.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
@@ -179,6 +180,7 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   g.setAttribute("finish", new T.BufferAttribute(finish, 1));
   g.setIndex(new T.BufferAttribute(index, 1));
   g.boundingSphere = new T.Sphere(new T.Vector3(x, y, z), radius);
+  cardOnly(g);
   const mesh = new T.Mesh(g, surface);
   const parts = ranges.length / record;
   mesh.name = "waterfront";

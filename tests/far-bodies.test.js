@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { carModel } from "../car-model.js";
-import { indexVehicle } from "../fleet-buffers.js";
+import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
 import { bodiesAreFar, farBody, largeParts } from "../presentation/far-bodies.js";
 import { model } from "../vehicle-model.js";
 
@@ -37,4 +37,14 @@ test("only a phone changes the bodies, and it changes them back", () => {
   farBody(mesh, true);
   farBody(mesh, false);
   assert.equal(mesh.geometry, geometry);
+});
+
+test("the short list of a vehicle survives that its corners leave the page", () => {
+  const { index, attributes } = indexVehicle(model("bus", false)), large = largeParts(attributes, index.array);
+  const parts = Object.fromEntries(Object.entries(attributes).map(([name, { array, itemSize }]) => [name, { array, itemSize }]));
+  const geometry = unpackVehicle({ index: index.array, attributes: parts, bounds: [0, 0, 0, 9], large }), mesh = { geometry };
+  for (const part of [geometry.index, ...Object.values(geometry.attributes)]) part.onUploadCallback();
+  assert(geometry.attributes.position.array.length < attributes.position.array.length);
+  farBody(mesh, true);
+  assert.deepEqual(mesh.geometry.index.array, large);
 });

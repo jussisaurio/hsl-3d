@@ -4,6 +4,9 @@ import { regionalStart } from "../domain/projection.js";
 // reversals so oscillating at the boundary cannot churn the street scene.
 const approach = 2700,
   hysteresis = 100;
+// It is a second WebGL context with a canvas of its own. A phone has it only
+// once somebody has zoomed out this far, and not because the opening came from there.
+const phoneStart = 1800;
 
 export function createRegionalMap({
   load,
@@ -44,10 +47,10 @@ export function createRegionalMap({
 
   function update(x, z, yaw, width, height, idleLocal) {
     const range = distance();
-    if (range > approach || target() >= (touch ? 1800 : regionalStart))
+    if (range > approach || target() >= (touch ? phoneStart : regionalStart))
       prepare();
     // Import completion can race boarding. Only a frame can mount the map.
-    if (mount && (needed() || (idleLocal && idle()))) {
+    if (mount && (needed() || (idleLocal && idle() && (!touch || range >= phoneStart)))) {
       try {
         map = mount();
         if (range < regionalStart)
@@ -72,7 +75,7 @@ export function createRegionalMap({
       return !!(loading || mount || map);
     },
     warm(saveData) {
-      if (!saveData && distance() > (touch ? 1800 : 1000)) return prepare();
+      if (!saveData && (touch ? target() >= phoneStart : distance() > 1000)) return prepare();
     },
     draw(x, z, yaw, width, height) {
       if (active) map(x, z, distance(), yaw, width, height, true);

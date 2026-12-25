@@ -54,6 +54,8 @@ export function installMiddle(indices) {
   for (const name of ["position", "normal", "joint"])
     g.setAttribute(name, closeWalker.geometry.attributes[name]);
   g.setIndex(new T.BufferAttribute(indices, 1));
+  // The points may have gone to the card already, see card-only.js.
+  g.boundingSphere = closeWalker.geometry.boundingSphere;
   middleWalker = new CrowdBatch(g, paint?.figure ?? unpainted, "middle");
   batches.push(middleWalker);
   crowdScene.add(middleWalker);

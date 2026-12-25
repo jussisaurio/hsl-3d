@@ -21,6 +21,7 @@ import { compileSheet } from "./compile-sheet.js";
 import {splitReplay} from "./replay-columns.js";
 import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-assets.js";
 import { build } from "vite";
+import { threeChunk, threeClasses, threeParts } from "./infrastructure/three-parts.js";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -166,7 +167,7 @@ const sharedCabin = {
     // Import geometry directly. Routing it through the renderer's barrel
     // would pull the page-only WebGL context into the worker for side effects.
     if (source === "three" && !/\/(renderer|vehicle-reflections|LineMaterial)\.js$/.test(importer))
-      return fileURLToPath(new URL("./three.core.js", import.meta.resolve("three")));
+      return threeClasses;
   },
   load(id) {
     if (!id.endsWith("/cabin-loader.js")) return;
@@ -183,12 +184,13 @@ const sharedCabin = {
 };
 const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
-  plugins:[lookup(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
+  plugins:[lookup(),threeParts(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
     // With Vite's few lines for import(): the report needs them before the renderer may load.
-    if (id.endsWith("/three.core.js") || id.includes("vite/preload-helper")) return "core";
+    if (id.includes("vite/preload-helper")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
+    return threeChunk(id);
   }}}},
 });
 await mkdir(out + "/data", {recursive:true});
