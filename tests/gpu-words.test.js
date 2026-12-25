@@ -72,3 +72,14 @@ test("a program that cannot be translated is refused, not lost", async () => {
   const words = createWords({ spawn: () => worker });
   await assert.rejects(words.for(vertex, "nonsense"), /Unknown name x/);
 });
+
+test("texts that mean the same give the same object, so that a pipeline can be shared", async () => {
+  const idle = fragment.replace("in float n;", "#define NOBODY_ASKS 1\nin float n;");
+  const words = createWords({ table: packWords(new Map([entry(fragment), entry(idle)])), spawn: forbidden });
+  assert.notEqual(keyOf(vertex, fragment), keyOf(vertex, idle));
+  const first = await words.for(vertex, idle, { ints: new Set(["kind"]) });
+  assert.equal(words.now(vertex, fragment, { ints: ["kind"] }), first);
+  // Who came before the table keeps what the page made.
+  const early = createWords({ table: packWords(new Map([entry(fragment)])), spawn: forbidden }), made = early.now(vertex, fragment);
+  assert.equal(await early.for(vertex, fragment), made);
+});

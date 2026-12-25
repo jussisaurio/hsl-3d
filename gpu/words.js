@@ -8,7 +8,8 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
   let listed, worker;
   const reading = Promise.resolve(table).then((data) => { if (data) listed = readWords(data); }).catch((error) => console.warn("No table of shaders", error));
-  const known = (key) => listed?.get(key) ?? made.get(key);
+  // What was handed out once stays, also when the table arrives later.
+  const known = (key) => made.get(key) ?? listed?.get(key);
   function miss(key, points, vertex, fragment) {
     if (missing.has(key)) return;
     missing.set(key, { key, points, vertex, fragment });

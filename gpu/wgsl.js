@@ -515,9 +515,18 @@ function packed(values) {
 // Attributes that arrive as whole numbers, bytes that count, differ in one word: the
 // shader turns every attribute into its own type anyway. So the table needs no entry
 // of its own for them.
+const wholes = new WeakMap();
 export function whole(words, ints) {
+  const names = [...ints ?? []].sort(), id = names.join();
+  if (!names.length) return words;
+  if (!wholes.has(words)) wholes.set(words, new Map());
+  const made = wholes.get(words);
+  if (!made.has(id)) made.set(id, turned(words, names));
+  return made.get(id);
+}
+function turned(words, names) {
   let { vertex } = words;
-  for (const name of ints ?? []) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fi]32`, "g"), "$1u32");
+  for (const name of names) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fi]32`, "g"), "$1u32");
   return vertex === words.vertex ? words : { ...words, vertex };
 }
 

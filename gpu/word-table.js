@@ -36,17 +36,22 @@ export function packWords(programs) {
     .map(([key, [...lists]]) => [key, [...lists.slice(0, 5).map((list) => list.map((part) => at.get(part))), lists[5]]])) };
 }
 export function readWords({ parts, table }) {
-  const read = new Map(), text = (list) => list.map((n) => parts[n]).join("\n"), facts = (list) => list.map((n) => JSON.parse(parts[n]));
+  const read = new Map(), same = new Map(), text = (list) => list.map((n) => parts[n]).join("\n"), facts = (list) => list.map((n) => JSON.parse(parts[n]));
   return {
     keys: Object.keys(table),
     get(key) {
       if (read.has(key) || !Object.hasOwn(table, key)) return read.get(key);
       const [vertex, fragment, fields, slots, attributes, outputs] = table[key];
+      // GLSL that differs only in unused defines is one program here, and its pipeline
+      // can be shared.
+      const id = JSON.stringify(table[key]);
+      if (same.has(id)) return read.set(key, same.get(id)).get(key);
       const words = {
         vertex: text(vertex), fragment: text(fragment),
         ...placed(fields.map((n) => { const [name, type, size] = parts[n].split(","); return { name, type, size: +size }; })),
         slots: facts(slots), attributes: facts(attributes), outputs,
       };
+      same.set(id, words);
       read.set(key, words);
       return words;
     },
