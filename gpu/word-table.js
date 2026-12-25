@@ -63,14 +63,18 @@ export function readWords({ parts, table }) {
   };
 }
 
-// Pipelines, see `recipes` in context.js. Many share their state, which is written once.
+// Pipelines, see `recipes` in context.js, in the order in which a visit needs them. Many
+// share their state, which is written once. `group` says when: 0 in the first minute, 1 in
+// the first minute at dusk or with snow, 2 elsewhere, 3 elsewhere at dusk, 4 with snow.
+// `use` is 1 for visits with four samples, 2 for slow phones with one (plainTouch in
+// device.js), 3 for both.
 export function packRecipes(recipes) {
   const states = [], at = new Map();
-  const list = recipes.map(({ key, ints, kinds, recipe }) => {
+  const list = recipes.map(({ key, ints, kinds, recipe, group = 0, use = 1 }) => {
     const text = JSON.stringify(recipe);
     if (!at.has(text)) at.set(text, states.push(recipe) - 1);
-    return [key, ints, kinds, at.get(text)];
+    return [key, ints, kinds, at.get(text), group, use];
   });
   return { states, list };
 }
-export const readRecipes = ({ pipelines }) => pipelines?.list.map(([key, ints, kinds, state]) => ({ key, ints, kinds, recipe: pipelines.states[state] })) ?? [];
+export const readRecipes = ({ pipelines }) => pipelines?.list.map(([key, ints, kinds, state, group, use]) => ({ key, ints, kinds, recipe: pipelines.states[state], group, use })) ?? [];
