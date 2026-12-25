@@ -5,7 +5,10 @@ import {
   alignTram,
   alignRailway,
   alignStream,
+  rideReady,
 } from "../tram.js";
+
+await rideReady();
 const tile = { key: "9327-4742", x: 0, y: 0 };
 const track = [20, 10, 20, 40, 20, 40, 20, 60, 20, 60, 28, 76, 28, 76, 40, 88];
 const graph = prepareRails(tile, track);

@@ -5,7 +5,6 @@ import { tileSize, stationTile } from "./domain/grid.js";
 import { train as trainLayout } from "./domain/train.js";
 import { coaches } from "./domain/coach.js";
 import { alignTrain } from "./station.js";
-import { createRide, ride, spot } from "./simulation/rail-ride.js";
 import { offset, rejoin } from "./simulation/rejoin.js";
 // Station tracks belong to the rail index, independent of the scene.
 // Keep the last station survey when its render tile leaves the view.
@@ -359,7 +358,13 @@ function alignTrainStream(v, vehicle, time, platforms) {
 }
 
 const raw = { x: 0, z: 0, angle: 0, pace: 0 };
+// The ride comes with the first tram, behind the scripts of the first picture.
+// Until it is here a tram stands where the data puts it.
+let createRide, ride, spot, coming;
+export const rideReady = () => coming ??= import("./simulation/rail-ride.js")
+  .then((m) => { ({ createRide, ride, spot } = m); }, () => { coming = null; });
 function rideRails(v, vehicle, time) {
+  if (!ride) return void rideReady();
   const state = (v.ride ??= createRide()), dt = time - (v.lastTime ?? -Infinity), { shown } = state;
   v.lastTime = time;
   // It keeps its place while nothing moves.

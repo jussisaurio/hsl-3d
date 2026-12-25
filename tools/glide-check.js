@@ -10,7 +10,9 @@ import { roads } from "../road-strips.js";
 import { sampleFerry } from "../simulation/ferry-motion.js";
 import { stationTracks } from "../station.js";
 import { interpolate } from "../timeline.js";
-import { alignStream, tramTile } from "../tram.js";
+import { alignStream, tramTile, rideReady } from "../tram.js";
+
+await rideReady();
 
 const at = (path) => new URL("../public/" + path, import.meta.url);
 export const recording = (name = "replay") => { const data = JSON.parse(readFileSync(at(name + ".json"))); return data.rows ?? data; };
