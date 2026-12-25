@@ -3128,11 +3128,23 @@ The minute after the title on a desktop with cold shaders, one visit each on a q
 | Ride | 3 | 1 | 517 | 267 |
 | All | 54 | 10 | 517 | 317 |
 
-Programs linked in that minute: 150 before, 19 after. The title left at 3.1 s before and at its limit of 30 s after, which cut off the last work, so the limit is 42 s now and no new work starts after 35 s. The process of the graphics card held 496 MB before and 572 MB after.
+Programs linked in that minute: 150 before, 19 after. The title left at 3.1 s before and at its limit of 30 s after, which cut off the last work. What was added later and the present limits are below. The process of the graphics card held 496 MB before and 572 MB after.
 
 Main-thread time is not what makes it long: with warm shaders the thread was idle for 89 % of ten seconds of it and waited for the driver.
 
-What still comes late: harbour, gulls, wakes, ferry and the Christmas lights on the ground, all small, and the pane of one shop window. They only exist near their place or in their light.
+A pipeline depends on the blending and the format of the image as well as on the program. `long-frames.js` now tells them apart and lists each one that is first needed after the title. That showed 13 at once at blue hour, 467 ms on a busy machine: `temporal.js` blends in another way than the title had drawn. Now each kind is drawn in all its ways, and rain, both kinds of snow light, the ferry and the gulls have a turn.
+
+The tour of 9a433c97 with cold shaders, one visit on a quiet Mac, longest frame of each part (`long-frames.js --cold --scenes=open,dive,twilight,rain,snow,board,harbour`). There is no run of the live version with this tour.
+
+| Down to the station square | Golden hour, blue hour, night, noon | Rain on and off | Snow on and off | Into a tram and out | Harbour |
+| --- | --- | --- | --- | --- | --- |
+| 33 ms | 200 ms | 17 ms | 17 ms | 33 ms | 17 ms |
+
+The 200 ms are the only frame above 50 ms. The trace shows Chrome painting its own page then (`RasterDecoderImpl::DoEndRaster`), and no new pipeline of the city.
+
+The price is the title: 65 s in that visit, of which twilight takes 11 s and snow 25 s. On a warm driver, with others on the machine, it was 24, 41 and 53 s. No turn starts after 75 s, and at 85 s the title leaves anyway. It also stood still for up to 4.9 s at a time. 10dd52fa gives the driver four pipelines at once instead of sixteen, which is not measured.
+
+What still comes late, all without a late frame in that visit: the regional map, some shadows, snow banks, the metro track, the Christmas lights on the ground and the two passes of the wet mirror.
 
 ## The sea at the coast and over the harbour
 

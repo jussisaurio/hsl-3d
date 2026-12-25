@@ -1,5 +1,5 @@
 # No pauses
-status: review
+status: active
 priority: high
 area: performance
 branch: r8/title
@@ -68,3 +68,14 @@ What failed on this branch:
 - A list of samples for each street object would have been long and soon out of date. The camera goes down to the street behind the title instead and loads the real ones.
 - A hard limit cut the work off in the middle, and what the driver had in hand stopped the first pictures for up to 0.7 s. So no new work starts some seconds before it.
 - Not tried, only read in Three: raising the count of a program alone would not bring it back. Three finds it by a number for the source, and that number goes with the last material. So the source has to stay as well.
+- Drawing each program once was not enough. The same program with another blending is another pipeline, and the check in the title did not know that.
+- The cold tour does not fit into a render slot of 150 s while others draw: the title alone took 64 to 80 s.
+
+Open on r8/title, stopped on 25 December at the usage limit:
+- The full test run has not seen anything after the merge of r5/join (ac8ec9d3). The last full pass, 1,419 tests, was on 43b24198. Since then only the tests of the changed files ran.
+- color-, pages-, display-, canvas- and link-check passed on 43b24198 or 73340e4e, not on the present state.
+- The title is long: 65 s cold on a quiet Mac. To decide: whether snow belongs in it when none is near. The turns are in `workAhead()`, the limits in `main.js` (`spent`) and `opening-shot.js` (`limit`).
+- Not measured: the stops under the title since 10dd52fa, the same tour on the live version, a return visit with a kept browser profile, the phone profile, the film, a ride by `r`, and the memory of the added pipelines.
+- One frame of 200 ms at golden hour, Chrome's own painting by the trace. Seen in one of one cold quiet visit, and not in one warm visit.
+- The zoom from the street to 2.5 km and back had no frame above 50 ms on a quiet machine, before or after. The stop of the second audit was not reproduced.
+- With snow, buses and trams ask for 17 textures where the card allows 16 (`snowLamps`). Three warns about it under the title. Not traced further, and older than this branch.
