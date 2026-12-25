@@ -25,6 +25,7 @@ import { blame, summarise } from "./frame-blame.js";
 // --words=file ships the table of tools/program-tour.js, as a release does, and
 // --before="HSL_AT_ONCE=1" runs in the page before the app.
 // At the end it lists every pipeline that was first needed after the title.
+// --built=folder keeps the build there and takes it again. --scenes= only builds.
 // --gpu makes the same visit with WebGPU. No picture waits for a pipeline there,
 // but whatever needs one that is not built yet is left out. So it also counts the
 // pictures after the title in which something was missing.
@@ -123,6 +124,16 @@ function watch({ cold, night, exact, release }) {
     return result;
   };
   window.pipelines = [];
+  // The same for WebGPU (gpu/wgsl.js writes these heads).
+  if (cold && globalThis.GPUDevice) {
+    const { createShaderModule } = GPUDevice.prototype;
+    GPUDevice.prototype.createShaderModule = function (about) {
+      let { code } = about;
+      code = code.replace(/@fragment fn main\(i:In\)(->Result)?\{/, (head, result) => `${head}if(i.at.x< -${cold}f){return ${result ? "Result()" : ""};}`);
+      code = code.replace(/@vertex fn main\(([^]*?)\)->Out\{/, (head, given) => /\bvid:u32/.test(given) ? `${head}if(vid==${cold}u){return Out();}` : `@vertex fn main(${given}${given ? "," : ""}@builtin(vertex_index)vid:u32)->Out{if(vid==${cold}u){return Out();}`);
+      return createShaderModule.call(this, { ...about, code });
+    };
+  }
   const gl = WebGL2RenderingContext.prototype;
   const sources = new WeakMap(), names = new WeakMap(), seen = new WeakMap();
   const wrap = (name, run) => {
@@ -274,16 +285,12 @@ function watch({ cold, night, exact, release }) {
 }
 
 // The same for WebGPU, where shaders and pipelines are asked for on the device.
-function watchCard({ cold }) {
+function watchCard() {
   const device = globalThis.GPUDevice?.prototype, codes = new WeakMap(), met = window.pipelines, log = window.frameLog;
   if (!device) return;
   const { createShaderModule } = device;
   device.createShaderModule = function (asked) {
-    let { code } = asked;
-    // Every pixel lies right of the first line, and no vertex has the second depth.
-    if (cold) code = code.replace(/(@fragment fn main\([^]*?)\bmain_\(\);/, `$1if(i.at.x>-${cold}.0f){main_();}`)
-      .replace(/(@vertex fn main\([^]*?)\bmain_\(\);/, `$1main_();if(gl_Position_.w==-${cold}.0f){gl_Position_.w=1.0f;}`);
-    const module = createShaderModule.call(this, { ...asked, code });
+    const { code } = asked, module = createShaderModule.call(this, asked);
     // Named after its last functions of its own.
     codes.set(module, asked.label || [...code.matchAll(/^fn (\w+?)_?\(/gm)].map(([, name]) => name).filter((name) => name !== "main").slice(-3).join(" ") || code.slice(0, 60).replace(/\s+/g, " "));
     return module;
@@ -565,16 +572,16 @@ async function traced(session, page, run) {
   return { events, ...end };
 }
 
-const outDir = await mkdtemp(join(tmpdir(), "hsl-frames-"));
+const outDir = has("built") ? resolve(value("built")) : await mkdtemp(join(tmpdir(), "hsl-frames-"));
 let server, browser;
 try {
-  await bundle(outDir);
+  if (!existsSync(join(outDir, "index.html"))) await bundle(outDir);
   if (has("words")) await writeFile(join(outDir, "__words"), await readFile(value("words")));
   server = await serve(outDir);
   const url = `http://127.0.0.1:${server.address().port}/?` + [value("query"), gpu && "webgpu"].filter(Boolean).join("&");
   const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
   const report = [], faults = new Set();
-  for (let k = 0; k < runs; k++) {
+  for (let k = 0; k < runs && scenes[0]; k++) {
     // A new process per run also empties Chrome's own store of programs.
     const start = { args: ["--ignore-gpu-blocklist",
       // The opening shot stays away from automated browsers.
@@ -607,7 +614,7 @@ try {
     if (has("words")) await page.addInitScript(() => { globalThis.__hslWords = fetch("/__words").then((answer) => answer.json()); });
     if (has("before")) await page.addInitScript(value("before"));
     await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, exact: has("exact"), release: has("release") });
-    if (gpu) await page.addInitScript(watchCard, { cold: has("cold") ? Number(value("cold")) || seed : 0 });
+    if (gpu) await page.addInitScript(watchCard);
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
@@ -668,5 +675,5 @@ try {
   await browser?.close();
   server?.close();
   server?.closeAllConnections();
-  await rm(outDir, { recursive: true });
+  if (!has("built")) await rm(outDir, { recursive: true });
 }

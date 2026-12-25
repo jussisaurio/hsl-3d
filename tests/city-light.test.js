@@ -18,7 +18,7 @@ performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
 const canvas = new EventTarget();
 const renderer = {
-  domElement: canvas,
+  domElement: canvas, getContext: () => ({}),
   autoClear: true, info: { programs: { includes: () => true } },
   properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
   compile() {}, getClearColor: (c) => c.copy(new Color()), getClearAlpha: () => 1, setClearColor() {},
