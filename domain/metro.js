@@ -21,4 +21,4 @@ export const metro = compileTrain(metroDesign);
 // Its course is that of the rails. Its section, the lamps and the cables are
 // drawn as such tunnels are built, not from a survey of this one. Metres from
 // the middle of the rails and above them.
-export const bore = { wall: 2.75, spring: 2.6, crown: 4.9, bed: -0.28, lamp: { every: 24, side: 2.52, height: 3.15 } };
+export const bore = { wall: 2.75, spring: 2.6, crown: 4.9, bed: -0.28, lamp: { every: 32, side: 2.52, height: 3.15 } };

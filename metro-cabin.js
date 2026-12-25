@@ -53,23 +53,29 @@ vec3 tunnelSweep(vec3 p,vec3 n){
  return sum*tunnelRun.y;
 }
 `;
-function swap(text, from, to) {
-  if (!text.includes(from)) throw Error("The metro cabin no longer finds: " + from);
-  return text.replace(from, to);
+// The build takes the spaces out of shaders, and a part can stand in one for
+// every kind of vehicle.
+export function swap(text, from, to) {
+  const words = from.split(/\s+/).map((word) => word.split(/(\W)/).filter(Boolean).map((part) => part.replace(/[^\w]/g, "\\$&")).join("\\s*"));
+  const found = new RegExp(words.join("\\s*"), "g");
+  if (text.search(found) < 0) throw Error("A shader of the metro has changed: " + from);
+  return text.replace(found, () => to);
 }
+// Made for mirror images in the sea, this would cut off all that lies below it.
+const cut = "if(cameraPosition.y<0. && V.y>cameraPosition.y)discard;";
+export const underSea = (fragmentShader) => swap(fragmentShader, cut, "");
 function compile(shader) {
   litCompile.call(this, shader);
   Object.assign(shader.uniforms, own);
 }
 export function tunnelCabin(body, glass) {
   for (const material of [body, glass]) {
-    // Made for mirror images in the sea, it would cut off all that lies below it.
-    material.fragmentShader = swap(material.fragmentShader, "if(cameraPosition.y<0. && V.y>cameraPosition.y)discard;", "");
+    material.fragmentShader = underSea(material.fragmentShader);
     material.uniforms = { ...material.uniforms, outside, tunnelRun };
     material.onBeforeCompile = compile;
   }
   let text = body.fragmentShader;
-  text = swap(text, " vec3 lampSweep(", sweep + " vec3 lampSweep(");
+  text = swap(text, "vec3 lampSweep(", sweep + " vec3 lampSweep(");
   // Where the day ends, the lamps have reached the strength of the night.
   text = swap(text, "(.47+2.4*seen)*lamp", "(mix(1.55,.47,outside)+2.4*seen)*lamp");
   text = swap(text, "lit+=2.1*lampSweep(cameraPosition-V,p,cn);", "lit+=2.1*(tunnelRun.y>0.?tunnelSweep(p,cn):lampSweep(cameraPosition-V,p,cn));");
