@@ -35,7 +35,7 @@ export async function firstMinute({
   const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
   let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
-  let done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
+  let drawn = 0, done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
   const link = (objects) => {
     if (!objects.length) return;
     compileCity(renderer, { traverse: (visit) => objects.forEach(visit), traverseVisible() {} }, camera, quality(), scene);
@@ -125,7 +125,9 @@ export async function firstMinute({
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
-      if (!ready && idle) {
+      // Without a target nothing was drawn ahead, and the driver builds it all in
+      // the first pictures with the station. That stop belongs under the title.
+      if (!ready && idle && (target || !hidden || ++drawn > 3)) {
         ready = true;
         performance.mark("hsl-linked");
       }
