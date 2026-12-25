@@ -127,7 +127,7 @@ async function tour() {
       at("rest " + what);
       await settle(page, 50000).catch((error) => console.log(`  ${name}, ${what}: noted without rest, ${page.idle() ? "nothing" : "something"} is still loading. ${error.message.split(": ").at(-1)}`));
     };
-    const page = await openPage(browser, server.url, {
+    const page = beside ? await openPlainly(phone, size) : await openPage(browser, server.url, {
       // The programs do not depend on the number of pixels, so few will do.
       size: size.split("x").map((n) => Math.round(n / (phone ? 1 : 2))), phone,
       before: pace && ((pace) => { localStorage.setItem("hsl3d-pace", pace); }), given: pace,
@@ -135,7 +135,7 @@ async function tour() {
       query: [sky && "sky=" + skies[sky], weather, query, ride && `ride=${mode}${line ? "&line=" + line : ""}&view=${seat || "seat"}`].filter(Boolean).join("&"),
     });
     try {
-      await rest("at the start");
+      if (!beside) await rest("at the start");
       if (way) await walk(page, { walk: way, yaw: turned });
       if (second) {
         await page.page.evaluate((second) => LAB.seek(second, LAB.now), second);
@@ -179,7 +179,7 @@ async function tour() {
         const steps = await page.page.evaluate(async () => {
           const done = () => performance.getEntriesByType("mark").filter(({ name }) => name.startsWith("hsl-beside: "));
           const start = performance.now();
-          while (performance.now() - Math.max(start, done().at(-1)?.startTime ?? 0) < 25000 && performance.now() - start < 80000) await new Promise((next) => setTimeout(next, 500));
+          while (performance.now() - Math.max(start, done().at(-1)?.startTime ?? 0) < 45000 && performance.now() - start < 115000) await new Promise((next) => setTimeout(next, 500));
           return done().map(({ name }) => name.slice(12));
         });
         console.log(`  ${name}: prepared ${steps.join(", ") || "nothing"}`);
@@ -200,6 +200,17 @@ async function tour() {
     } catch (error) { faults.push(`${name}: ${error.message}`); }
     for (const fault of page.faults) faults.push(`${name}: ${fault}`);
     await page.close();
+  }
+
+// The app prepares only while nothing moves, by its own clock. The one of stage.js
+// goes on with every picture, so here is the page as a visitor gets it.
+  async function openPlainly(phone, size) {
+    const [width, height] = size.split("x").map(Number), context = await browser.newContext({ viewport: { width, height }, isMobile: !!phone, hasTouch: !!phone, serviceWorkers: "block" });
+    const page = await context.newPage(), faults = new Set();
+    page.on("pageerror", (error) => faults.add("Page error: " + error.message));
+    await page.goto(server.url);
+    await page.waitForFunction(() => performance.getEntriesByName("hsl-whole").length, undefined, { timeout: 60000 });
+    return { page, faults, idle: () => true, close: () => context.close() };
   }
 }
 
