@@ -39,6 +39,7 @@ import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
+import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
@@ -47,7 +48,7 @@ import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
 import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
-import { decodeTexture } from "./decode-map.js";
+import { decodePixels } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
   coverSlot,
@@ -492,11 +493,8 @@ function groundMesh(entry, data, tex) {
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
   entry.cover = data.cover;
-  entry.sun = new T.Texture(data.sun);
-  // The worker has turned the bytes already. Three only leaves an ImageBitmap as it is.
-  entry.sun.flipY = false;
+  entry.sun = pixelTexture(data.sun);
   entry.sun.anisotropy = 4;
-  entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
   const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
   clipSurvey(ground, data.terrain.boxes);
@@ -647,7 +645,7 @@ function fitRoofs() {
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
 }
-const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
+const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
@@ -931,9 +929,7 @@ async function stageTile(entry, data, renderer, camera) {
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
-    tex = entry.tex = new T.Texture(data.bitmap);
-    tex.flipY = false;
-    tex.needsUpdate = true;
+    tex = entry.tex = pixelTexture(data.bitmap);
     await landmarkModels(entry.key);
     await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
