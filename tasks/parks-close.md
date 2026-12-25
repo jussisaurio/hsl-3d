@@ -21,7 +21,7 @@ Steps 2 and 3:
 - Winter lawns had flat patches: the winter tone took every lush green for a painted summer crown. It does that only from afar now.
 - Pine tufts between 20 and 60 m closed to the outline of maple leaves, and read as green leaves in December. They keep their needles.
 - Benches, bins, tubs and picnic tables come from OpenStreetMap (`bake-seats.js`, `mapped-seats.json`): 3,039 mapped benches instead of 2,449 invented ones, with or without a back and in the material that is tagged. Of ours, tubs stand at every other terrace only, and fewer tables and bins in the yards. The map rarely says where a sitter looks, so that is still a guess.
-- What lies under the trees moved out of the opening scripts into `root-shade.js`, fetched beside the first tile. Opening scripts: 448,402 bytes, limit 448,500.
+- What lies under the trees moved out of the opening scripts into `root-shade.js`, fetched beside the first tile. Opening scripts: 448,389 bytes, limit in build-pages.js 449,500.
 - The shade of far trees drew a hatched pattern on lawns at 200 m. It is broken up like the crowns now, a little grain is left.
 - Approach to a maple from 200 to 25 m, 14 still pictures each in October and December: the mean colour of the crown moves by at most 6 of 255 from one to the next, no level of detail stands out. Nobody watched it in motion.
 
