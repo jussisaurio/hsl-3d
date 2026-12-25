@@ -59,7 +59,6 @@ const viewGLSL = (steps) => `
 precision highp float;
 varying vec2 st;
 uniform vec4 tile;
-uniform vec2 corner;
 uniform vec3 lamp;
 ${matter}
 ${skyRayGLSL}
@@ -79,7 +78,7 @@ void main(){
  vec3 ray=rayAt(at);
  float from=reach(ray.y,deck.x),to=min(reach(ray.y,deck.y),from+34.);
  vec3 start=vec3(eye.x,0.,eye.y);
- float noisy=fract(sin(dot(gl_FragCoord.xy+corner,vec2(12.9898,78.233)))*43758.5453);
+ float noisy=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
  float left=1.;
  vec3 light=vec3(0.);
  // Long strides through clear air, short ones from where a cloud begins.
@@ -219,18 +218,11 @@ export async function createClouds(renderer) {
   const u = {
     noise: { value: noise }, deck: { value: new T.Vector4() }, matter: { value: new T.Vector4() },
     eye: { value: new T.Vector2() }, drift: { value: new T.Vector2() }, lamp: { value: new T.Vector3() },
-    tile: { value: new T.Vector4() }, corner: { value: new T.Vector2() }, side: { value: side }, last: { value: null }, shift: { value: new T.Vector2() },
+    tile: { value: new T.Vector4() }, side: { value: side }, last: { value: null }, shift: { value: new T.Vector2() },
   };
   const view = pass(viewGLSL(compact ? 36 : 64), u), shade = pass(shadeGLSL, u);
   const maps = [sheet(), sheet()];
-  // A tile is drawn beside the map and copied into it. A pass into the map itself
-  // reads and writes all 10 MB of it for one tile, in every picture.
-  const piece = new T.WebGLRenderTarget(Math.round(Math.max(skyShare / columns, 1 - skyShare) * wide), Math.round(Math.max(1 / rows, 1 / 8) * tall), {
-    depthBuffer: false, magFilter: T.NearestFilter, minFilter: T.NearestFilter, generateMipmaps: false,
-  });
-  const cut = new T.Box2(new T.Vector2(), new T.Vector2());
-  for (const map of maps) renderer.initRenderTarget(map);
-  await linkPasses(renderer, [view, shade], camera, piece);
+  await linkPasses(renderer, [view, shade], camera, maps[0]);
 
   // How far the wind has carried everything, in kilometres. The clock alone
   // decides it, so the same instant always has the same clouds.
@@ -283,18 +275,16 @@ export async function createClouds(renderer) {
     const to = maps[1];
     // Mipmaps once, with the last tile.
     to.texture.generateMipmaps = step === count + shades - 1;
-    piece.viewport.set(0, 0, Math.round(w * share * wide), Math.round(h * tall));
+    to.viewport.set((left + x * share) * wide, y * tall, w * share * wide, h * tall);
+    to.scissor.copy(to.viewport);
+    to.scissorTest = true;
     u.tile.value.set(x, y, w, h);
-    // The grain of the steps goes by the place on the map.
-    u.corner.value.set(Math.round((left + x * share) * wide), Math.round(y * tall));
     const before = renderer.getRenderTarget(), clear = renderer.autoClear;
-    renderer.autoClear = true;
-    renderer.setRenderTarget(piece);
+    renderer.autoClear = false;
+    renderer.setRenderTarget(to);
     renderer.render(mesh, camera);
     renderer.setRenderTarget(before);
     renderer.autoClear = clear;
-    cut.max.set(piece.viewport.z, piece.viewport.w);
-    renderer.copyTextureToTexture(piece.texture, to.texture, cut, u.corner.value);
   }
   function work() {
     if (!step) begin();
