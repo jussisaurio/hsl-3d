@@ -46,14 +46,17 @@ function grow(habit) {
     const knee = start.clone().lerp(end, out).setY(start.y + (end.y - start.y) * (habit === 1 ? 0.62 : habit === 3 ? 0.2 : 0.34));
     knee.addScaledVector(V(-sin(a), 0, cos(a)), 0.2 * (hash(i, 5) - 0.5));
     if (habit === 1) end.y -= 0.12;
-    const at = (u) => bend(start, knee, end, u);
+    // Wood that grew towards the light changes its mind on the way.
+    const sway = (p, u, size, k) => p.addScaledVector(V(-sin(a), 0.7 * cos(3 * k), cos(a)), size * u * sin(5.5 * u + 6.3 * hash(i, k)));
+    const crooked = [0.055, 0.03, 0.01, 0.05][habit];
+    const at = (u) => sway(bend(start, knee, end, u), u, crooked, 20);
     const boughs = [0, 1, 2].map((j) => {
       const u = 0.3 + 0.24 * j + 0.08 * hash(i, j + 6), s = (i + j) % 2 ? 1 : -1;
       const foot = at(u), b = a + s * (0.95 - 0.2 * j) * (0.75 + 0.5 * hash(i, j + 9));
       const top = min(form.middle + 0.93 * form.half, foot.y + (habit === 3 ? 0.3 : 0.62) * (0.5 + 0.8 * hash(i, j + 12)));
       const tip = turned(b, reachAt(form, top) * (0.72 + 0.2 * hash(i, j + 15)), top);
       const elbow = foot.clone().lerp(tip, 0.55).addScaledVector(V(0, -1, 0), habit === 1 ? -0.1 : 0.07);
-      return (v) => bend(foot, elbow, tip, v);
+      return (v) => sway(bend(foot, elbow, tip, v), v, crooked, 21 + j);
     });
     tree.push({ a, t, at, boughs });
   }
@@ -129,20 +132,26 @@ export function crownMesh(fine = true, g = new T.BufferGeometry()) {
     }
     const top = form.middle + form.half * [0.78, 0.82, 1, 0.7][habit];
     const girth = (y) => 0.003 + form.bole * max(0, 1 - y / (top * 1.06)) ** (habit === 0 ? 0.95 : 0.8);
-    const rings = fine ? [-0.12, 0, 0.09, 0.26, 0.55, 0.3 * top, 0.5 * top, 0.72 * top, top] : [-0.03, 0.4 * top, 0.92 * top];
-    tube(rings.map((y) => [stem(habit, y), girth(max(0, y))]), fine ? 11 : 4, fine);
+    // The bole of a broad crown is used up by its limbs. Only a conifer and a
+    // birch keep a leader to the top.
+    const end = habit ? top : form.from + 1.08 * form.along;
+    const bole = (y) => girth(y) * (habit ? 1 : 0.06 + 0.94 * sqrt(max(0, 1 - (y / end) ** 4)));
+    const rings = fine ? [-0.12, 0, 0.09, 0.26, 0.55, 0.38 * end, 0.6 * end, 0.8 * end, end] : [-0.03, 0.45 * end, 0.95 * end];
+    tube(rings.map((y) => [stem(habit, y), bole(max(0, y))]), fine ? 11 : 4, fine);
     const heart = V(0, form.middle - 0.25 * form.half, 0);
     let made = 0, kept = 0;
     for (const [i, { a, t, at, boughs }] of grow(habit).entries()) {
-      const thick = habit === 2 ? 0.008 : min(0.6 * form.bole, 0.86 * girth(at(0).y)) * (0.8 + 0.3 * hash(i, 3));
-      const coarse = fine ? [0, 0.3, 0.64, 1] : i % 3 === 2 ? [0, 1] : [0, 0.5, 1];
-      tube(coarse.map((u) => [at(u), thick * (1 - 0.82 * u) * (fine ? 1 : 1.25)]), fine ? 5 : 3);
+      const thick = habit === 2 ? 0.008 : min(0.52 * form.bole, 0.8 * girth(at(0).y)) * (0.75 + 0.35 * hash(i, 3));
+      // A limb gives a share of its wood to every bough and ends as a twig.
+      const left = (u) => 0.05 + 0.95 * (1 - u) ** 1.15;
+      const coarse = fine ? [0, 0.2, 0.45, 0.72, 1] : i % 3 === 2 ? [0, 1] : [0, 0.5, 1];
+      tube(coarse.map((u) => [at(u), thick * left(u) * (fine ? 1 : 1.25)]), fine ? 5 : 3);
       // Two sprays end the limb and four sit along each bough. The coarse
       // crown keeps the last and the second of a bough, drawn larger.
       const sites = [[at, 1, 0], [at, 0.86, 1]];
       for (const [j, bough] of boughs.entries()) {
-        const w = thick * (0.5 - 0.09 * j);
-        if (fine) tube([0, 0.5, 1].map((v) => [bough(v), w * (1 - 0.75 * v)]), 3);
+        const w = 0.72 * thick * left(0.3 + 0.24 * j);
+        if (fine) tube([0, 0.45, 1].map((v) => [bough(v), w * left(v)]), 3);
         for (const [k, v] of [0.36, 0.62, 0.84, 1].entries()) sites.push([bough, v, k + 2]);
       }
       for (const [way, u, k] of sites) {

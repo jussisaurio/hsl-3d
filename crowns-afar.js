@@ -40,7 +40,7 @@ function crownMaterial(species, uniforms) {
       toSun=vec3(dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
       vec3 leaf=mix(leafColor(seed,.5)*.88,twigColor()*.85,bare);
       #ifdef SNOW
-      leaf=mix(leaf,vec3(.70,.74,.79),snowCover*(bare>.5?.5:.85));
+      leaf=mix(leaf,vec3(.78,.85,.83),snowCover*(bare>.5?.5:.85));
       #endif
       // As expose() does it, but looking up the light of the place once.
       vec3 way=eye*range,at=center;
