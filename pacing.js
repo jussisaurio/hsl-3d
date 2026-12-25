@@ -106,7 +106,9 @@ export function cadence(compact) {
     // Missed refreshes only ever lengthen an interval. A screen slower than
     // 60 Hz looks the same as an overloaded one, which pacing() tells apart.
     intervals.sort((a, b) => a - b);
-    beat = Math.min(intervals[6], 1000 / 60);
+    // A warm phone that misses every second refresh still has the same screen.
+    const missed = compact && beat ? intervals[6] / beat : 1;
+    if (!(missed > 1.5 && Math.abs(missed - Math.round(missed)) < 0.06)) beat = Math.min(intervals[6], 1000 / 60);
     intervals.length = 0;
   }
   function stride() {
