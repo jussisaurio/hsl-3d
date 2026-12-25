@@ -63,6 +63,12 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
       }
       return whole(words, ints);
     },
+    // By its key alone, from the table: for whoever has no GLSL yet.
+    async at(key, ints) {
+      await reading;
+      const words = known(key);
+      return words && whole(words, ints);
+    },
     async for(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
       if (!known(key)) await reading;
@@ -83,4 +89,4 @@ const city = createWords({
   table: address && fetch(address).then((answer) => answer.ok ? answer.json() : Promise.reject(Error(`Status ${answer.status}`))),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
-export const wordsNow = city.now, wordsFor = city.for, missingWords = city.missing;
+export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing;
