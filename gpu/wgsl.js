@@ -1,6 +1,5 @@
-// Turns the GLSL that Three.js hands to WebGL2 into WGSL, so that both sides of the
-// trial shade with the same words. Knows what the shaders of this city use, not all of GLSL.
-//   translate(vertex, fragment, { ints }) -> { vertex, fragment, uniforms, textures, size }
+// Turns the GLSL that Three.js hands to WebGL2 into WGSL. Knows what the shaders of this city use, not all of GLSL.
+//   translate(vertex, fragment, variant) -> words, see interface.js
 
 // ---------- words ----------
 const word = /\s+|\/\/[^\n]*|\/\*[^]*?\*\/|([A-Za-z_]\w*)|((?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?[fF]?|\d+[eE][+-]?\d+[fF]?|\d+[fF])|(0[xX][\da-fA-F]+[uU]?|\d+[uU]?)|(<<=|>>=|&&|\|\||\^\^|<=|>=|==|!=|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|>>|[-+*\/%<>=!&|^~?:;,.(){}\[\]#])/y;
@@ -82,7 +81,7 @@ function parse(list) {
   function quals() {
     const q = {};
     for (;;) {
-      if (peek("layout")) { at++; want("("); while (!take(")")) at++; }
+      if (peek("layout")) { at++; want("("); while (!take(")")) { if (peek("location") && peek("=", 1)) q.location = parseInt(list[at + 2].v); at++; } }
       else if (list[at]?.k === "id" && qualifiers.has(list[at].v)) q[next().v] = true;
       else return q;
     }
@@ -204,7 +203,7 @@ function write(tree, stage, about) {
     else if (n.s === "function") { if (!functions.has(n.name)) functions.set(n.name, []); functions.get(n.name).push(n); }
     else globals.set(n.name, n);
   }
-  const special = { gl_FragCoord: "vec4", gl_FrontFacing: "bool", gl_VertexID: "int", gl_InstanceID: "int", gl_Position: "vec4", gl_FragDepth: "float", gl_PointSize: "float" };
+  const special = { gl_FragCoord: "vec4", gl_FrontFacing: "bool", gl_VertexID: "int", gl_InstanceID: "int", gl_Position: "vec4", gl_FragDepth: "float", gl_PointSize: "float", gl_PointCoord: "vec2" };
   const wt = (t) => typeof t === "object" ? `array<${wt(t.array)},${sizeOf(t)}>` : w1[t] ?? (isVec(t) ? `vec${wide(t)}<${w1[kin(t)]}>` : isMat(t) ? `mat${t[3]}x${t[3]}<f32>` : t + "_");
   const constant = (e) => { if (e.e === "int") return parseInt(e.v); if (e.e === "id") return constant(globals.get(e.name).init); if (e.e === "bin") return Math.trunc(Function("a", "b", `return a${e.op}b`)(constant(e.a), constant(e.b))); throw Error("Not a constant size"); };
   const sizeOf = (t) => constant(t.size);
@@ -356,7 +355,7 @@ function write(tree, stage, about) {
         if (typeof t === "object") return [`${a}[${i}]${u && wide(t.array) < 3 && !isMat(t.array) ? "." + xyzw.slice(0, wide(t.array)) : ""}`, t.array];
         return [`${a}[${i}]`, isMat(t) ? "vec" + t[3] : kin(t)];
       }
-      case "un": { const [a, t] = expr(e.a, pre); return e.op === "+" ? [a, t] : [`(${e.op}${a})`, t]; }
+      case "un": { const [a, t] = expr(e.a, pre); return e.op === "+" ? [a, t] : [isMat(t) ? `(${a}*-1f)` : `(${e.op}${a})`, t]; }
       case "bin": return binaryOp(e.op, expr(e.a, pre), e.b, pre);
       case "if": {
         const [c] = expr(e.c, pre), p = [], q = [], a = expr(e.a, p), b = expr(e.b, q);
@@ -491,11 +490,18 @@ const orderConstants = (heads) => heads; // WGSL does not mind the order.
 const align = { float: 4, int: 4, uint: 4, bool: 4, vec2: 8, ivec2: 8, uvec2: 8, bvec2: 8, vec3: 16, ivec3: 16, vec4: 16, ivec4: 16, mat2: 8, mat3: 16, mat4: 16 };
 const bytes = { float: 4, int: 4, uint: 4, bool: 4, vec2: 8, ivec2: 8, uvec2: 8, bvec2: 8, vec3: 12, ivec3: 12, vec4: 16, ivec4: 16, mat2: 16, mat3: 48, mat4: 64 };
 
-// `flat` keeps the picture the way WebGL stores it: upside down, depth from 0 to 1.
-export function translate(vertex, fragment, { ints = new Set(), fragmentOnly } = {}) {
-  void fragmentOnly;
+// The picture stays the way WebGL stores it: upside down, depth from 0 to 1.
+// `ints` names the attributes that arrive as whole numbers. WebGPU knows points of
+// one pixel only, so with `points` each is a square of six vertices: attributes step
+// once for each instance, and U.viewport_ is the size of the viewport in pixels.
+export function translate(vertex, fragment, { ints = [], points = false } = {}) {
+  ints = new Set(ints);
   const textures = new Map(), uniforms = new Map(), about = { textures, uniforms };
   const v = write(parse(preprocess(vertex)), "vertex", about), f = write(parse(preprocess(fragment)), "fragment", about);
+  if (points) {
+    if (uniforms.has("viewport")) throw Error("A shader for points has a uniform named viewport, which is taken");
+    uniforms.set("viewport", { type: "vec2", size: 0 });
+  }
   let at = 0;
   const layout = [], fields = [];
   for (const [name, { type, size }] of uniforms) {
@@ -517,26 +523,38 @@ export function translate(vertex, fragment, { ints = new Set(), fragmentOnly } =
   for (const [name, g] of v.globals) {
     if (!(g.q.in || g.q.attribute) || !v.used.has(name)) continue;
     const columns = isMat(g.type) ? +g.type[3] : 1, type = columns > 1 ? "vec" + columns : g.type, raw = ints.has(name) ? vec("uint", wide(type)) : type;
-    attributes.push({ name, location: place, columns });
+    attributes.push({ name, type: g.type, location: place, columns });
     for (let c = 0; c < columns; c++) { ins.push(`@location(${place++})${name}_a${c}:${v.wt(raw)}`); fill.push(`${name}_${columns > 1 ? `[${c}]` : ""}=${raw === type ? "" : v.wt(type)}(${name}_a${c});`); }
   }
   const passed = [...f.globals].filter(([name, g]) => (g.q.in || g.q.varying) && f.used.has(name)).map(([name, g], i) => ({ name, type: g.type, flat: g.q.flat || kin(g.type) !== "float", i }));
+  const coord = points && f.used.has("gl_PointCoord") && `@location(${passed.length})coord:vec2f`;
   const twin = (p) => `@location(${p.i})${p.flat ? "@interpolate(flat,either)" : ""}${p.name}_:${v.wt(p.type)}`;
+  const between = [...passed.map(twin), coord].filter(Boolean).join(",");
+  // Seen from the front, whichever way the picture is stored. Sizes under a pixel
+  // count as one, as in WebGL.
+  const square = points ? `const corners=array<vec2f,6>(vec2f(-1f,-1f),vec2f(1f,-1f),vec2f(-1f,1f),vec2f(-1f,1f),vec2f(1f,-1f),vec2f(1f,1f));
+` : "";
   const vs = common(1) + v.code + `
-struct Out{@builtin(position)at:vec4f,${passed.map(twin).join(",")}}
-@vertex fn main(${[...ins, v.used.has("gl_VertexID") && "@builtin(vertex_index)vid:u32", v.used.has("gl_InstanceID") && "@builtin(instance_index)iid:u32"].filter(Boolean).join(",")})->Out{
-${v.start}${fill.join("")}${v.used.has("gl_VertexID") ? "gl_VertexID_=i32(vid);" : ""}${v.used.has("gl_InstanceID") ? "gl_InstanceID_=i32(iid);" : ""}
+${square}struct Out{@builtin(position)at:vec4f,${between}}
+@vertex fn main(${[...ins, (points || v.used.has("gl_VertexID")) && "@builtin(vertex_index)vid:u32", (points ? v.used.has("gl_VertexID") : v.used.has("gl_InstanceID")) && "@builtin(instance_index)iid:u32"].filter(Boolean).join(",")})->Out{
+${v.start}${fill.join("")}${v.used.has("gl_VertexID") ? `gl_VertexID_=i32(${points ? "iid" : "vid"});` : ""}${v.used.has("gl_InstanceID") && !points ? "gl_InstanceID_=i32(iid);" : ""}
 ${v.main}();
-var o:Out;let p=gl_Position_;o.at=vec4f(p.x,-p.y,.5f*(p.z+p.w),p.w);
+var o:Out;${points ? `var p=gl_Position_;let corner=corners[vid];p=vec4f(p.xy+corner*(max(${v.used.has("gl_PointSize") ? "gl_PointSize_" : "1f"},1f)*p.w/U.viewport_),p.zw);${coord ? "o.coord=vec2f(.5f+.5f*corner.x,.5f-.5f*corner.y);" : ""}` : "let p=gl_Position_;"}o.at=vec4f(p.x,-p.y,.5f*(p.z+p.w),p.w);
 ${passed.map((p) => v.used.has(p.name) ? `o.${p.name}_=${p.name}_;` : "").join("")}
 return o;}`;
-  const colour = [...f.globals].find(([, g]) => g.q.out)[0], depth = f.used.has("gl_FragDepth");
+  const colours = [...f.globals].filter(([, g]) => g.q.out).map(([name, g]) => ({ name, type: g.type, location: g.q.location ?? 0 })).sort((a, b) => a.location - b.location);
+  if (new Set(colours.map((c) => c.location)).size < colours.length) throw Error("Two outputs at one location: " + colours.map((c) => c.name).join(", "));
+  const depth = f.used.has("gl_FragDepth");
+  // What a shader declares and never writes has no variable to take it from.
+  const results = [...colours.map((c) => [`@location(${c.location})c${c.location}:${f.wt(c.type)}`, f.used.has(c.name) ? c.name + "_" : f.wt(c.type) + "()"]), ...(depth ? [["@builtin(frag_depth)d:f32", "gl_FragDepth_"]] : [])];
+  const front = f.used.has("gl_FrontFacing"), spot = f.used.has("gl_FragCoord");
+  const given = ["@builtin(position)at:vec4f", front && "@builtin(front_facing)front:bool", between].filter(Boolean).join(",");
   const fs = common(2) + f.code + `
-struct In{@builtin(position)at:vec4f,${f.used.has("gl_FrontFacing") ? "@builtin(front_facing)front:bool," : ""}${passed.map(twin).join(",")}}
-${depth ? "struct Result{@location(0)c:vec4f,@builtin(frag_depth)d:f32}" : ""}
-@fragment fn main(i:In)->${depth ? "Result" : "@location(0)vec4f"}{
-${f.start}${f.used.has("gl_FragCoord") ? "gl_FragCoord_=i.at;" : ""}${f.used.has("gl_FrontFacing") ? "gl_FrontFacing_=i.front;" : ""}${passed.map((p) => `${p.name}_=i.${p.name}_;`).join("")}
+struct In{${given}}
+${results.length ? `struct Result{${results.map(([field]) => field).join(",")}}` : ""}
+@fragment fn main(i:In)${results.length ? "->Result" : ""}{
+${f.start}${spot ? "gl_FragCoord_=i.at;" : ""}${front ? "gl_FrontFacing_=i.front;" : ""}${f.used.has("gl_PointCoord") ? `gl_PointCoord_=${coord ? "i.coord" : "vec2f()"};` : ""}${passed.map((p) => `${p.name}_=i.${p.name}_;`).join("")}
 ${f.main}();
-return ${depth ? `Result(${colour}_,gl_FragDepth_)` : colour + "_"};}`;
-  return { vertex: vs, fragment: fs, layout, size, slots, attributes };
+${results.length ? `return Result(${results.map(([, value]) => value).join(",")});` : ""}}`;
+  return { vertex: vs, fragment: fs, layout, size, slots, attributes, outputs: colours.map((c) => c.location) };
 }
