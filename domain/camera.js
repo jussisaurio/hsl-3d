@@ -97,6 +97,8 @@ export function clearView(
   };
   const ease = (name, target) => (next[name] = settle(name, target, previous, seconds));
   const pulled = (following && wall?.(x, z, dx, dz, distance, pitch, roof)) || 0;
+  // Behind a vehicle, ground below its windows hides nothing worth a swing.
+  const riding = following && ahead, sill = riding ? 1.8 : 0;
   let excess = 0;
   function survey(from) {
     for (let d = 4; d < distance * Math.cos(pitch) - pulled; d += 1.5) {
@@ -104,7 +106,7 @@ export function clearView(
         b = from.z + dz * d;
       const rise = ground(a, b), h = roof(a, b);
       // Only solid obstacles require the three-metre sightline buffer.
-      const top = Math.max(rise > 0 ? rise + 0.12 : 0, h ? h + 3 : 0);
+      const top = Math.max(rise > sill ? rise - sill + 0.12 : 0, h ? h + 3 : 0);
       if (top > 0)
         excess = Math.max(excess, Math.min(Math.atan2(top, d), Math.acos(d / distance)) - pitch);
     }
@@ -120,7 +122,7 @@ export function clearView(
   const desired = distance * Math.cos(angle);
   const y = distance * Math.sin(angle);
   // On a ride the eye keeps some room for its spring above rough ground.
-  const riding = following && ahead, above = riding ? 2.4 : 1.4;
+  const above = riding ? 2.4 : 1.4;
   function clearance(reach, from) {
     const ex = (from?.x ?? x) + dx * reach, ez = (from?.z ?? z) + dz * reach;
     return Math.max(0, roofFloor(ex, ez, roof, undefined, undefined, wall ? 0.5 : 2), ground(ex, ez) + above);

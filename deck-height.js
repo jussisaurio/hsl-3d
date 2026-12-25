@@ -13,12 +13,19 @@ export function addDecks(list) {
     const nodes = Float64Array.from(line, (v) => v / 100), below = new Set(under);
     const entry = { ...deck, nodes, count, first, last };
     decks.push(entry);
+    // Half the bend at a node, as a tangent. Positive turns towards the positive side.
+    const bend = (i) => {
+      if (i < 1 || i > count - 2) return 0;
+      const at = (n, k) => nodes[n * stride + k], ax = at(i, 0) - at(i - 1, 0), az = at(i, 1) - at(i - 1, 1);
+      const bx = at(i + 1, 0) - at(i, 0), bz = at(i + 1, 1) - at(i, 1);
+      return Math.max(-0.5, Math.min(0.5, (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + ax * bx + az * bz)));
+    };
     for (let i = 1; i < count; i++) {
       const a = (i - 1) * stride, b = i * stride;
       const x = nodes[a], z = nodes[a + 1], dx = nodes[b] - x, dz = nodes[b + 1] - z, d = Math.hypot(dx, dz);
       // On a ramp the ground rises to the road, so its sides slope down instead of ending.
       const ramp = i <= first || i > last;
-      const s = { entry, nodes, a, x, z, d, ux: dx / d, uz: dz / d, ramp, under: below.has(i - 1 - first) };
+      const s = { entry, nodes, a, x, z, d, ux: dx / d, uz: dz / d, ramp, under: below.has(i - 1 - first), from: bend(i - 1), to: bend(i) };
       const pad = 12 + Math.max(nodes[a + 4], nodes[b + 4], -nodes[a + 3], -nodes[b + 3]);
       for (let p = Math.floor((Math.min(x, nodes[b]) - pad) / cell); p <= (Math.max(x, nodes[b]) + pad) / cell; p++)
         for (let q = Math.floor((Math.min(z, nodes[b + 1]) - pad) / cell); q <= (Math.max(z, nodes[b + 1]) + pad) / cell; q++) {
@@ -43,10 +50,12 @@ export function deckHeight(x, z, ground, dx, dz, reach = 1, part) {
   let height = ground;
   for (const s of near) {
     const u = x - s.x, v = z - s.z, t = u * s.ux + v * s.uz;
-    if (t < -0.4 || t > s.d + 0.4) continue;
+    // Outside a bend two pieces leave a wedge open, which belongs to both.
+    const side = v * s.ux - u * s.uz;
+    if (t < -0.4 - Math.max(0, -side * s.from) || t > s.d + 0.4 + Math.max(0, -side * s.to)) continue;
     const along = Math.abs(dx * s.ux + dz * s.uz), { land, turn = 0.8 } = s.entry;
     if (s.under && along < turn) continue;
-    const { nodes, a } = s, f = Math.min(1, Math.max(0, t / s.d)), side = v * s.ux - u * s.uz;
+    const { nodes, a } = s, f = Math.min(1, Math.max(0, t / s.d));
     const over = Math.max(nodes[a + 3] + (nodes[a + 8] - nodes[a + 3]) * f - side,
       side - nodes[a + 4] - (nodes[a + 9] - nodes[a + 4]) * f);
     if (over > (s.ramp ? slope : reach)) continue;

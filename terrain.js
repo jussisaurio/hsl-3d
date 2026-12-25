@@ -166,13 +166,19 @@ export function heightAt(x, z) {
 // streets. Without a direction this is the upper of two levels.
 let decked;
 export const useDecks = (lookup) => { decked = lookup; };
-export function surfaceAt(x, z, dx, dz, reach) {
+// Whatever turns onto a bridge still heads across it. With the `level` it
+// stands on, it gets the one of the two levels that is closer.
+export function surfaceAt(x, z, dx, dz, reach, level) {
   const y = heightAt(x, z);
-  return decked ? decked(x, z, y, dx, dz, reach) : y;
+  if (!decked) return y;
+  const h = decked(x, z, y, dx, dz, reach);
+  if (level === undefined) return h;
+  const upper = decked(x, z, y, undefined, undefined, reach);
+  return Math.abs(upper - level) < Math.abs(h - level) ? upper : h;
 }
 // For whatever travels in one direction. Positions from GPS drift past the edge.
 let headingX, headingZ;
-const roadAt = (x, z) => surfaceAt(x, z, headingX, headingZ, 4);
+const roadAt = (x, z, level) => surfaceAt(x, z, headingX, headingZ, 4, level);
 export function roadAlong(dx, dz) {
   headingX = dx;
   headingZ = dz;

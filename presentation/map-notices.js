@@ -125,6 +125,17 @@ export function installMapNotices({
         if (current === view) close();
       };
     },
+    // A message with a way on. Closes only itself.
+    suggest(text, label, address) {
+      const view = show(text);
+      const link = doc.createElement("a");
+      link.textContent = label;
+      link.href = address;
+      panel.append(link);
+      return () => {
+        if (current === view) close();
+      };
+    },
     dispose() {
       close();
       for (const trigger of [help, status]) {
