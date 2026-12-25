@@ -25,6 +25,7 @@ Steps, each committed and compared with WebGL from the same view:
 | `discard` out of opaque shaders: `island-walls.js`, `world.js`, `presentation/street-surface.js`, `presentation/city-lines.js` and the meshes | unseen | r8/gpu-discard |
 | Every pass: `optics.js`, `temporal.js`, `finish.js`, `aerial-cache.js`, shadows, mirrors. First a table of what each needs, then checking each against WebGL, then what WebGPU can do cheaper | sharp | r8/gpu-passes |
 | `tools/`: test browser, comparison view by view, tools that read pixels | engine | r8/gpu-tools |
+| `gpu/calls.md` and `gpu/calls.json` (what the city really calls), `tools/gl-calls.js`, `tools/gl-listen.js`, `tools/gl-cases.js`, `tools/gl-proof.js` (each call on WebGL2 and on the context, pixels compared), script time of the context | clouds | r8/gpu-proof |
 | Page for browsers without WebGPU, phones, lost device, resize, `main.js` around the title, the readiness code that exists only because of WebGL | opening | r8/gpu-visitors |
 
 Notes:
