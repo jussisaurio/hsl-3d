@@ -1,21 +1,23 @@
 import * as T from "three";
 import { shelterLayout } from "./domain/shelter.js";
 import { sky } from "./lighting.js";
-import { lampUniforms } from "./street-irradiance.js";
+import { lampAir, lampAirGLSL } from "./finish.js";
 
 // Where rain lands: rings that spread on wet ground, the crown of droplets
 // each one throws up, and drops falling from the eaves of the nearest stop.
 const { roof } = shelterLayout;
 const vertexShader = `
 attribute vec4 seed;
-uniform sampler2D coverMap,lampField;
+uniform sampler2D coverMap;
+uniform highp sampler3D airLight;
 uniform highp sampler2D groundMap;
-uniform vec2 coverOrigin,lampCorner,viewport;
-uniform float seconds,lamps,day,power;
+uniform vec2 coverOrigin,viewport;
+uniform float seconds,day,power;
 uniform vec4 eave;   // x, z, underside of the roof, ground
 uniform vec2 eaveTurn;
 varying vec4 shape;  // card position, kind, softness
 varying vec4 tint;
+${lampAirGLSL}
 float ground(vec2 at){
  vec2 q=(at-coverOrigin)/2.-.5,i=floor(q),f=q-i;
  ivec2 k=ivec2(clamp(i,0.,14.));
@@ -41,14 +43,14 @@ void main(){
    size=vec2(.0045,.0045+.030*fall);
    alpha=.85*smoothstep(0.,hang,life);
  }else{
-   // A new spot for each drop, on a lattice that repeats every 16 m.
+   // A new spot for each drop, on a lattice that repeats every 24 m.
    vec2 jump=fract(seed.xy+turn*vec2(.7548777,.5698403));
-   vec2 relative=mod(jump*16.-cameraPosition.xz+8.,16.)-8.;
+   vec2 relative=mod(jump*24.-cameraPosition.xz+12.,24.)-12.;
    p.xz=cameraPosition.xz+relative;
    float y=ground(p.xz);
    if(texture2D(coverMap,(p.xz-coverOrigin)/32.).r>y+1.)return;
    float reach=length(vec3(relative.x,cameraPosition.y-y,relative.y));
-   alpha=(1.-smoothstep(5.5,8.,length(relative)))*(1.-smoothstep(9.,22.,reach));
+   alpha=(1.-smoothstep(8.,12.,length(relative)))*(1.-smoothstep(9.,22.,reach));
    if(alpha<=0.)return;
    p.y=y+.045;
    if(kind<.5){
@@ -68,11 +70,7 @@ void main(){
  gl_Position=projectionMatrix*eye;
  shape=vec4(card,kind>.5&&kind<1.5?1.+.4*fract(seed.x*7.3+turn*.618):kind,life);
  vec3 light=mix(vec3(.30,.36,.48),vec3(.80,.87,.93),day);
- if(lamps>0.){
-   vec2 uv=(p.xz-lampCorner)/384.;
-   float a=max(abs(uv.x-.5),abs(uv.y-.5))<.49?texture2D(lampField,uv).a:0.;
-   light+=lamps*a*vec3(1.,.70,.40);
- }
+ if(airSpan.z>0.)light+=textureLod(airLight,vec3(gl_Position.xy/gl_Position.w*.5+.5,airSlice(length(eye.xyz))),0.).rgb;
  tint=vec4(light,alpha*power);
 }`;
 const fragmentShader = `
@@ -101,7 +99,7 @@ void main(){
 }`;
 
 export function rainSplash(compact, cover, viewport) {
-  const count = compact ? 420 : 1100;
+  const count = compact ? 700 : 3200;
   const geometry = new T.InstancedBufferGeometry();
   geometry.setIndex([0, 1, 2, 2, 1, 3]);
   geometry.setAttribute("position",
@@ -118,8 +116,7 @@ export function rainSplash(compact, cover, viewport) {
     coverOrigin: { value: cover.origin },
     groundMap: { value: cover.ground },
     viewport,
-    ...lampUniforms,
-    lamps: sky.lampMix,
+    ...lampAir,
     day: sky.dayMix,
     seconds: { value: 0 },
     power: { value: 0 },

@@ -9,7 +9,7 @@ The owner wants the move to WebGPU finished first (`tasks/webgpu-renderer.md`) a
 In order of what a visitor would notice most. None of it is measured unless it says so:
 
 1. Light that bounces: a sunlit wall lights the street, shop windows and headlights light walls and wet asphalt. Many real lamps per view, sorted into tiles or clusters by a compute pass.
-2. Light in the air: glow around lamps in snowfall, beams between houses, sea fog over the harbour, in one coarse volume that is filled per frame.
+2. Light in the air: glow around lamps in snowfall, beams between houses, sea fog over the harbour, in one coarse volume that is filled per frame. The lamps are in `tasks/lamp-air.md`.
 3. Surfaces that remember: tracks of trams and people in snow that fill again, puddles that grow and dry, wakes in the harbour.
 4. Large crowds and flocks that are moved and sorted on the card.
 5. A sharper picture for less: better smoothing of edges, one sample instead of four (a fifth to a third of the main pass in WebGL2, edges unsolved), fewer pixels shaded.
