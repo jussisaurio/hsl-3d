@@ -140,9 +140,11 @@ export async function firstMinute({
       renderer.adopt();
       let left = 0;
       if (renderer.settled() && (hidden || !gentle || !moving)) {
-        left = batch = gentle && !hidden || complete || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(16, 2 * batch) : 1;
+        left = batch = gentle && !hidden || complete || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(4, 2 * batch) : 1;
       }
-      for (let i = 0; left && i < queue.length; i++) {
+      // Not more at once: asking about the next program waits for the draw before
+      // it, and the title would stand still for seconds.
+      for (let i = 0; left > 0 && i < queue.length; i++) {
         const { object, variant, program } = queue[i];
         const alive = program && object.parent && renderer.info.programs.includes(program);
         if (alive && !(program.isReady() && program.getUniforms())) continue;
@@ -157,7 +159,7 @@ export async function firstMinute({
         if (variant) object.material.needsUpdate = true;
         if (!count) continue;
         drawnAt = now;
-        left--;
+        left -= count;
       }
       if (drawnAt === now) renderer.hold();
       const standing = furnished();
