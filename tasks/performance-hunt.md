@@ -90,6 +90,47 @@ Corners are what the draws ask for, distinct ones what is left when each is used
 | The class of the page's body is written again with each move of the finger | listener that adds `touched` | About one write a picture, no time measured | Counted. Open |
 | Landmarks drew cells of 1.2 m where a pixel covers more | `monument-draw.js` | About 91,000 to 55,000 triangles a picture at 495 x 882 | Repaired, b0f34498. 0.15 % of the pixels clearly differ |
 
+## What the page itself holds
+
+`node tools/page-memory.js <out.json> --built <folder> --scenes load`, Chromium at phone size (390 x 844 at density 3), by day, one run each on a busy Mac on 25 December. Before is r8/christmas 76ef507a, after is r8/memory 5b285e28. MB on the page, without the workers:
+
+| Scene | Arrays before | after | Pictures and canvases before | after | Objects before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| After the start | 222.7 | 96.6 | 43.0 | 10.3 | 66.4 | 66.1 |
+| After a drag | 250.5 | 106.5 | 42.4 | 13.0 | 71.8 | 71.8 |
+| After a zoom | 321.8 | 122.1 | 74.5 | 21.0 | 92.0 | 90.3 |
+
+So the arrays are less than half and grow by 26 instead of 99 MB from the first scene to the last. **The objects did not get smaller.** Much of them is code and the text of the shaders. Not measured on an iPhone or in Safari. In an earlier pair (54329f15 against 5f4eae38, two runs each) the buffers of Chromium's allocator fell from 338 and 320 to 202 and 218 MB, but the footprint of the page's process only from 571 and 615 to 549 and 527, so a phone may gain less than the table says.
+
+Nearly all of it was one thing: Three keeps the arrays of every shape and every decoded picture after the card has them. `presentation/card-only.js` lets both go after the upload. A lost card starts the page over, so nobody needs them again. The rest: the search for kerbs under snow banks runs in the tile worker (`domain/snow-kerbs.js`), and the lanes of the cars are in single precision (8.9 to 4.5 MB in their worker).
+
+**Whoever writes a new shape:** `cardOnly(geometry)` if nobody reads or changes it later and it is not drawn after `dispose()`. An array that has gone reads as a few zeros, without an error.
+
+Still held. Sizes after a zoom, mostly from state 5f4eae38, all open:
+
+| What | Where | MB |
+| --- | --- | --- |
+| Way of each walker, about 1.4 KB a person | `simulation/foot-traffic.js` | 7 to 10 |
+| Map of the ground cover, 1.18 MB a tile, also read for the steps | `world.js`, `cover` | 8 to 12 |
+| Floors, 36 bytes a triangle with every corner repeated | `floor-grid.js` | 8.8 |
+| Recorded trips of the replay | `application/replay.js` | 7 |
+| Picture of the night, held by day too, 0.59 a tile, 2.36 for one outside the bundle | `world.js`, `tex` | 5.9 |
+| Models of the street furniture | `street-kit.js` | 5.9 |
+| Terrain of the region, packed already | `regional-backdrop.js` | 5.6 |
+| Decoded pictures of the backdrop that wait for the card | `regional-backdrop.js` | 5 to 9 |
+| Parked cars in a table of cells, each in about nine | `cells` of the footprints | 4.9 |
+| Samples of the cars | `car-fleet.js` | 4.4 |
+| Ring for the uniforms | `gpu/context.js` | 4.2 |
+| Sheet of the stop names | `stops.js` | 4.2 |
+| Canvas of the guide boards, 1024 x 1024, printed on again when the stops change | `boards.js`, `guideContext` | 4.2 |
+| Canvas of the flat map | `overview.js` | 3.4 |
+| Canvas of the board in the great hall | `great-hall.js`, `hallBoard` | 2.6 |
+
+Passed by on the way, not memory of the page:
+
+- Buffers sent whole again although little changed, `street-kit.js` (`lampBatch`), `vehicle-model.js` (`assemble`), instance matrices. Counted by the size of the array, so perhaps too high: 298 MB, 146 MB and 1,564 MB in about 100 s.
+- `drawOne` (`presentation/pipelines.js`) also draws shapes of a tile that has just left, which makes their buffers anew. In eight scenes that was all that asked for an array after it had gone, and nothing of it is in the picture.
+
 ## What the card holds
 
 By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
@@ -107,6 +148,8 @@ The depth buffer of the light field (16.8 MB) is needed only while a plot is dra
 
 ## What failed
 
+- **Rows of kerbs sent from the worker as plain numbers.** 0.95 MB for the largest tile. They are packed to 10 bytes a row now, and only made when snow is near.
+- **Less in the workers.** A tile worker has 9 to 10 MB of objects, mostly its own code, and under 1 MB of arrays. Nothing cheap there.
 - **Smaller cells for floors** (`floor-grid.js`). 4 m instead of 8 m cells answer in 262 instead of 372 ns, but take twice the memory. Sorting by height brought nothing.
 - **Looking up a car's sideways lean only every 3 m** from 140 m on. One look takes 0.15 µs, so it brings less than 0.1 ms. In one of a hundred places the lean would have been off by 1.75 degrees or more, up to 10.
 - `getImageData` in `ground-cover.js` looks expensive (0.7 s in a drag), but its canvas already draws on the processor. The time is the drawing itself.
