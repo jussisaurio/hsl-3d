@@ -13,7 +13,7 @@ const constants = {}, names = globalThis.WebGL2RenderingContext ?? {};
 for (const name in names) if (typeof names[name] === "number") constants[name] = names[name];
 const factor = { 0: "zero", 1: "one", 0x0300: "src", 0x0301: "one-minus-src", 0x0302: "src-alpha", 0x0303: "one-minus-src-alpha", 0x0304: "dst-alpha", 0x0305: "one-minus-dst-alpha", 0x0306: "dst", 0x0307: "one-minus-dst", 0x0308: "src-alpha-saturated", 0x8001: "constant", 0x8002: "one-minus-constant" };
 const operation = { 0x8006: "add", 0x800a: "subtract", 0x800b: "reverse-subtract", 0x8007: "min", 0x8008: "max" };
-const topology = { 0: "triangle-list", 1: "line-list", 3: "line-strip", 4: "triangle-list", 5: "triangle-strip" };
+const topology = { 0: "triangle-strip", 1: "line-list", 3: "line-strip", 4: "triangle-list", 5: "triangle-strip" };
 const types = { float: 0x1406, vec2: 0x8b50, vec3: 0x8b51, vec4: 0x8b52, int: 0x1404, ivec2: 0x8b53, ivec3: 0x8b54, ivec4: 0x8b55, uint: 0x1405, uvec2: 0x8dc6, uvec3: 0x8dc7, uvec4: 0x8dc8, bool: 0x8b56, bvec2: 0x8b57, mat2: 0x8b5a, mat3: 0x8b5b, mat4: 0x8b5c, sampler2D: 0x8b5e, sampler3D: 0x8b5f, samplerCube: 0x8b60, sampler2DShadow: 0x8b62, sampler2DArray: 0x8dc1, sampler2DArrayShadow: 0x8dc4, isampler2D: 0x8dca, usampler2D: 0x8dd2 };
 const numbers = { float: 1, int: 1, uint: 1, bool: 1, vec2: 2, ivec2: 2, uvec2: 2, bvec2: 2, vec3: 3, ivec3: 3, uvec3: 3, vec4: 4, ivec4: 4, uvec4: 4, mat2: 4, mat3: 9, mat4: 16 };
 const samplerTarget = (type) => /Cube/.test(type) ? 0x8513 : /Array/.test(type) ? 0x8c1a : /3D/.test(type) ? 0x806f : 0x0de1;
@@ -315,7 +315,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (d.index) {
         if (d.index !== index) e.setIndexBuffer(index = d.index, d.wide);
         for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) e.drawIndexed(ranges[i + 1], d.instances, ranges[i]);
-      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) e.draw(6, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
+      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
     // Nobody needs the four samples again after they were joined.
