@@ -12,7 +12,7 @@ const oldFetch = globalThis.fetch;
 globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
 try {
   await loadTerrain();
-  await loadTracks();
+  await loadTracks(fetch);
 } finally {
   globalThis.fetch = oldFetch;
 }
