@@ -73,7 +73,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 | Uncompressed textures | RGBA8 everywhere | The same | Unchanged | |
 | Tiles dropped in bulk | Up to 20 in one call | At most 2 (read) | Solved | 280c4cef |
 | Eviction follows quality | A slow moment threw away far tiles | The radius is fixed (read) | Solved | 280c4cef |
-| Lost graphics context | The city stayed almost black for at least 10 s | @@CONTEXT@@ | @@CONTEXTV@@ | 56fa352c |
+| Lost graphics context | The city stayed almost black for at least 10 s | The same test, 10 s after the context came back: the street looks as it did before (picture). The light on the deck of a ferry still has no such repair (read) | Solved | 56fa352c |
 | Uneven frame pacing | Uneven at 75, 90, 144 and 165 Hz | Even at all of them on a desktop, which draws every refresh, also at 120 Hz. **Phones of 90, 100 and 165 Hz still get uneven steps** (11 and 22 ms at 90 Hz, calculated). A view at rest draws 60 times a second up to 1,550 m away instead of 30 and 12 | Better | 77426c65, 7dd504e1 |
 | Two clocks on live rides | A late callback of 6 ms moved a vehicle by 51 mm | Under 5 mm (simulated by the work itself) | Solved | f99abfb5 |
 | No detail levels for far houses | Every triangle is drawn at any distance | The same. The roof and front shaders cost less now, see below | Unchanged | |
@@ -116,7 +116,18 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 
 ## Still open, and worth doing
 
-@@TODO@@
+In the order in which I would take them.
+
+1. **Uneven steps on phones with a 90 Hz screen.** Pictures come 11 and 22 ms apart in turn (calculated, `cadence` in `pacing.js`). Many phones have such a screen.
+2. **2,315 objects at the station.** The parts of the harbour never move, and still their places are worked out for every picture. One line for each part should end it.
+3. **The dip in sharpness 0.7 s after a stop.** The resting picture begins from nothing instead of from what the moving one had.
+4. **Quality on screens of 81 to 85 Hz.** Rare, and a small change in the same file as the first.
+5. **Bands in the night sky.** The task `night-banding` has been ready since 24 December.
+6. **Tiles that appear at once.** With the city now sharp up to the horizon, a block that pops in shows more than it did.
+7. **Slats and glints that sparkle in motion.** At rest the collected image hides them now.
+8. **Houses in Espoo and Vantaa** still have the default height wherever the map has none.
+
+Not worth doing, after what was measured: sorting or hiding covered houses, reversed depth, the open edges of the survey, the 0.17 % of the map scale.
 
 ## How it was measured
 
