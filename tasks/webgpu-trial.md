@@ -73,6 +73,27 @@ Guess, not measured: 3,000 to 5,000 new lines, most of the effort in shadows, mi
 
 Stay in WebGL and draw every program once behind the loading screen, since loading may take longer. That should move the half second to where nobody sees it. Untested here: how many programs are met only later today, how long all of them take, and whether the driver keeps them. If pauses remain after that, the next step is the stand-in renderer behind a switch in the address, with WebGL as the default.
 
+## One sample instead of four, in WebGL2
+
+Asked afterwards: does one sample bring the saving without a port? Yes, **21 to 33 % of the main pass, and `discard` can stay.** Same replay, milliseconds of the card.
+
+| WebGL2 | Street | Rooftop | Aerial |
+| --- | ---: | ---: | ---: |
+| Four samples, as today | 3.00 | 3.69 | 3.84 |
+| One sample, `discard` as today | **2.36** | **2.76** | **2.59** |
+| One sample, no `discard` in opaque shaders | 2.22 | 2.70 | 2.52 |
+| One sample, no `discard`, depth first | 3.06 | 2.82 | 2.63 |
+| For comparison: WebGPU, four samples, no `discard` | 2.15 | 2.94 | 3.11 |
+
+A depth pass first makes it worse and doubles the calls. WebGPU with one sample was not measured, so this is no race between the two.
+
+Open, nothing of it is built or tried:
+
+- **Edges.** `temporal.js` collects only what stands still. What moves by itself has an alpha of zero, is not shifted and never enters the image. So trams, cars and people would lose their smooth edges altogether and need another way to get them. That follows from the comment at the top of the file, no picture was made.
+- To look at with whoever owns `temporal.js`: the same picture at rest, and no crawling edges while turning and beside moving trams, above all on wires, railings and window frames.
+- Phones: `device.js` and `renderer.js` give them four samples too, because their cards are said to resolve them for little time. Not measured here.
+- What the smoothing would cost, and the gain in the whole picture instead of the main pass alone.
+
 ## How it was measured
 
 `webgpu-trial/` is not part of the release. `capture.js` takes one drawing of the main pass out of the running city with every draw, buffer, texture and uniform (base 75abe680). `run.js` repeats it in bare WebGL2 and bare WebGPU: forty drawings in a row, one wait for the card, the ways in alternating order. The WGSL was not written by hand as planned but translated from our GLSL, so both sides run the same shaders.
@@ -82,9 +103,12 @@ node webgpu-trial/capture.js <folder> --views street
 node webgpu-trial/run.js <folder> same|pause|ceiling|cull|once|front|share --views street
 ```
 
+The captures are 300 to 400 MB each and stay out of the repository. `capture.js` and `run.js` may be useful again, for any question about one picture of the city.
+
 ## What failed, and what is open
 
 - **Unexplained: why WebGL gains so little without `discard`.** Chrome's translated shaders write a sample mask when the target has several samples, which looked like the reason. With one sample the gain is just as small (street 2.38 to 2.22 ms, others under 0.05), so it is not, or not alone.
+- One sample without the copy at the end came out at twice the time (street 5.2 ms). That variant also skips `invalidateFramebuffer`, so it is probably a fault of the test. Do not use it.
 - Depth drawn first in WebGL2: street 3.29 ms (worse), rooftop 3.50, aerial 3.36, for 1.1 ms more script. No clear win.
 - The first culling mixed up the order of triangles and lost the lines on the road, which lie in the plane of the asphalt. Groups now keep their order. 26 to 104 pixels of the street still differ, 303 to 469 in the other views.
 - Two of the three quiet runs began after six minutes of waiting without full quiet, probably because of a test run that went on (seen in the third). The street came out the same as in the first run (3.01 against 3.05 ms).
