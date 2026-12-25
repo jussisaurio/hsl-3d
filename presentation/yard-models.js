@@ -190,7 +190,8 @@ make(kit.grill, (m, v, fine) => {
   m.use([0.44, 0.43, 0.41], surface.stone).turn(0, 0, [[0, 0.36], [0.6, 0.34], [0.62, 0.27], [0.5, 0.25], [0.5, 0]], fine ? 12 : 6);
   if (fine) m.use(dark, surface.metal).box(0, 0.63, 0, 0.62, 0.02, 0.5);
 });
-// A flat roof on two stays, and a lamp under it. The wall is at -Z.
+// A flat roof on two stays, and a lamp under it. The wall is at -Z, the roof at
+// porchHigh (garden.js) before the row lifts it over its door.
 make(kit.porch, (m, v, fine) => {
   m.use([[0.33, 0.35, 0.36], [0.62, 0.62, 0.59], [0.24, 0.2, 0.17], [0.3, 0.38, 0.34]][v]).box(0, 2.62, 0.02, 1.7, 0.11, 1.24);
   if (fine) { m.use(steel, surface.metal); for (const x of [-0.7, 0.7]) m.bar([[x, 3.05, -0.58], [x, 2.68, 0.45]], 0.014, 4); }

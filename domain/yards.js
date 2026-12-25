@@ -90,6 +90,14 @@ export function openYards(buffer) {
 export const yardLooks = Object.values(kit).filter((kind) => kind >= kit.carpet || [kit.bench, kit.bin, kit.rack].includes(kind))
   .flatMap((kind) => Array.from({ length: kind === kit.rack ? 16 : 4 }, (_, variant) => ({ kind, variant })));
 
+// A door stands on the level of its house, not on the ground before it, so the
+// roof over it brings its height above the ground: six bits above the look.
+const riseStep = 0.06, riseFrom = -0.6;
+export function porchVariant(look, rise) {
+  const k = Math.round((rise - riseFrom) / riseStep);
+  return k >= 0 && k < 64 ? look + 4 * k : undefined;
+}
+
 // The pieces of a tile as rows of the street kit. A hedge is stored once and
 // drawn as a run of segments. An odd look is a spruce hedge.
 export function yardRows(bytes) {
@@ -98,6 +106,7 @@ export function yardRows(bytes) {
     u += bytes[i] | bytes[n + i] << 8;
     const x = u / unit, z = (bytes[2 * n + i] | bytes[3 * n + i] << 8) / unit;
     const yaw = (bytes[4 * n + i] * 2 * Math.PI) / turn, kind = bytes[5 * n + i], variant = bytes[6 * n + i];
+    if (kind === kit.porch) { rows.push({ x, z, yaw, kind, variant: variant & 3, raise: riseFrom + riseStep * (variant >> 2) }); continue; }
     if (kind !== kit.hedge) { rows.push({ x, z, yaw, kind, variant }); continue; }
     const c = Math.cos(yaw), s = Math.sin(yaw), look = variant & 3;
     for (let k = 0; k <= variant >> 2; k++) rows.push({ x: x + c * k * hedgeStep, z: z + s * k * hedgeStep, yaw, kind, variant: look & 1 | (k & 1) << 1 });

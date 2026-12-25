@@ -11,14 +11,15 @@ import { buildingFootprints } from "./building-footprints.js";
 import { registerRecords, tileKeys, tileLayers } from "./building-survey.js";
 import { tileProps } from "./tile-props.js";
 import { roads } from "./road-strips.js";
-import { sampleTile } from "./surface.js";
+import { localHeight, sampleTile } from "./surface.js";
+import { loadTerrain, heightAt } from "./terrain.js";
 import { plantTrees } from "./tree-register.js";
-import { doorsOf, pathHalf } from "./garden.js";
+import { doorsOf, doorTop, pathHalf, porchHigh } from "./garden.js";
 import { recordFloats } from "./wall-layout.js";
 import { cover } from "./domain/paving-layers.js";
 import { shrub } from "./domain/foliage-atlas.js";
 import { footprints, kit, openKit } from "./domain/street-kit.js";
-import { hedgeStep, packYards } from "./domain/yards.js";
+import { hedgeStep, packYards, porchVariant } from "./domain/yards.js";
 import { localTile, tileSize as size } from "./domain/grid.js";
 import { roofCell } from "./domain/roof-grid.js";
 import { coniferScore, crownFeatures, crownScore, outline, registered } from "./yard-crowns.js";
@@ -30,6 +31,10 @@ const { abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt, PI } = Math;
 const json = (path) => JSON.parse(read("public/" + path));
 const manifest = json("city/index.json"), canopies = json("canopies.json"), parking = json("parking.json"), stops = json("stops.json");
 const recordOf = await registerRecords();
+// The height of a door roof above the ground needs the terrain of the page.
+const { fetch } = globalThis;
+globalThis.fetch = async (path) => new Response(read("public" + path));
+try { await loadTerrain(); } finally { globalThis.fetch = fetch; }
 const file = read("public/street-kit.bin"), street = openKit(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 // The surveyed centre has courtyards of its own kind and no lawns.
 export const yardKeys = () => tileKeys().filter((key) => !manifest[key]?.parts);
@@ -51,8 +56,8 @@ const hash = (x, z, k = 0) => { const v = sin(x * 12.9898 + z * 78.233 + k * 37.
 
 export function yardsOf(key) {
   const layers = tileLayers(key), props = tileProps(key), [col, row] = localTile(key), ox = col * size, oz = row * size;
-  const flat = sampleTile(0, 0, () => 0);
-  const { heights, frames } = extrude(layers.building, key, flat, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, kinds: props.kinds, levels: props.levels, tops: props.heights });
+  const ground = sampleTile(col, row, heightAt);
+  const { heights, frames } = extrude(layers.building, key, ground, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, kinds: props.kinds, levels: props.levels, tops: props.heights });
   const { ground: { kindAt } } = paintCover(layers, props.soil), { occupied, curb } = roads(layers.transportation, props.lamps, key);
   const register = registered(key), standing = crowd(), trunks = crowd();
   const bytes = register.length && read(`public/trees/${key}.bin`);
@@ -163,7 +168,9 @@ export function yardsOf(key) {
         if (kind === undefined || kind === -1 || x < 1 || z < 1 || x > size - 1 || z > size - 1) continue;
         // A roof over the pavement of a street would need a permit. Skip it.
         if (kind === cover.slabs && occupied(x + nx * 6, z + nz * 6, 0)) continue;
-        pieces.push({ x: x + nx * 0.6, z: z + nz * 0.6, yaw: atan2(-nx, nz), kind: kit.porch, variant: floor(hash(x, z, 3) * 4) });
+        const rise = frames[o + 2] + doorTop(frames, o) + 0.3 - porchHigh - localHeight(ground, x + nx * 0.6, z + nz * 0.6);
+        const variant = porchVariant(floor(hash(x, z, 3) * 4), rise);
+        if (variant !== undefined) pieces.push({ x: x + nx * 0.6, z: z + nz * 0.6, yaw: atan2(-nx, nz), kind: kit.porch, variant });
         // Nothing else may stand in the way to the door.
         for (let d = 0.5; d < 6; d += 1.2) standing.add(x + nx * d, z + nz * d, pathHalf + 0.3);
         // Bicycles beside it.
