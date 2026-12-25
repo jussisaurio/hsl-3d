@@ -149,9 +149,11 @@ window.TRIAL = {
       marks.built = now();
       // The caller takes the place of the old one at the next picture.
       await frame();
+      marks.linked = now();
       if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
       const known = gl.know(p, source);
       if (way === "gl-careful") { await wait(50); gl.once(known, target); const fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); do await frame(); while (g.getSyncParameter(fence, g.SYNC_STATUS) !== g.SIGNALED); }
+      marks.drawn = now();
       swap = new Map([[index, known]]);
     } else {
       const m = gpu.modules(index, salted), entries = [...new Map(gpu.list.filter((d) => d.program === index).map((d) => [d.key, d])).values()];
@@ -167,7 +169,9 @@ window.TRIAL = {
     await loop;
     const longest = (list) => Math.max(0, ...list), during = gaps.filter(([t]) => t > marks.start).map((g) => g[1]);
     const doneGaps = done.slice(1).map((t, k) => [t, t - done[k]]).filter(([t]) => t > marks.start).map((g) => g[1]);
-    return { way, salt, size: source.fragment.length, calm: longest(calm.slice(20).map((g) => g[1])), longest: longest(during), over20: during.filter((g) => g > 20).length, late: during.reduce((n, g) => n + Math.max(0, g - 17), 0), cardGap: longest(doneGaps), handed: marks.handed - marks.start, build: marks.built - marks.start, faults: gpu?.faults ?? [] };
+    const worst = gaps.filter(([t]) => t > marks.start).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, g]) => [Math.round(t - g - marks.start), Math.round(g)]);
+    const steps = Object.fromEntries(Object.entries(marks).map(([k, t]) => [k, Math.round(t - marks.start)]));
+    return { worst, steps, way, salt, size: source.fragment.length, calm: longest(calm.slice(20).map((g) => g[1])), longest: longest(during), over20: during.filter((g) => g > 20).length, late: during.reduce((n, g) => n + Math.max(0, g - 17), 0), cardGap: longest(doneGaps), handed: marks.handed - marks.start, build: marks.built - marks.start, faults: gpu?.faults ?? [] };
   },
 };
 document.title = "ready";

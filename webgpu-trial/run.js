@@ -81,7 +81,7 @@ try {
       for (let load = 0; load < +say.loads; load++) for (const way of ["gl-careful", "gpu", "gl", "gl-at-once", "gpu-at-once"]) {
         const { page } = await open(view, [way.slice(0, way.startsWith("gl") ? 2 : 3)]);
         const r = await page.evaluate(([w, s]) => TRIAL.pause(w, s), [way, ++salt]);
-        console.log(`  ${view} ${way.padEnd(12)} before ${n(r.calm, 1)}   longest ${n(r.longest, 1)} ms   ${r.over20} over 20 ms   late in all ${n(r.late, 0)} ms   ready after ${n(r.build, 0)} ms, asking took ${n(r.handed, 1)}   ${r.faults.join(" ")}`);
+        console.log(`  ${view} ${way.padEnd(12)} before ${n(r.calm, 1)}   longest ${n(r.longest, 1)} ms   ${r.over20} over 20 ms   late in all ${n(r.late, 0)} ms   ready after ${n(r.build, 0)} ms, asking took ${n(r.handed, 1)}   worst [from, ms] ${JSON.stringify(r.worst)}   steps ${JSON.stringify(r.steps)}   card's longest gap ${n(r.cardGap, 0)}   ${r.faults.join(" ")}`);
         results.push({ view, ...r });
         await page.close();
       }
