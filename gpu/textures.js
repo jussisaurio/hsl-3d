@@ -1,4 +1,6 @@
 // Textures as WebGL knows them, kept in WebGPU. Row 0 is the bottom of the picture.
+import { makeVolume } from "./volume.js";
+
 const { COPY_SRC, COPY_DST, TEXTURE_BINDING, RENDER_ATTACHMENT } = globalThis.GPUTextureUsage ?? {};
 // WebGL's inner format: [format, channels, bytes of a channel]
 const formats = {
@@ -26,7 +28,7 @@ const views = { 0x0de1: "2d", 0x8c1a: "2d-array", 0x806f: "3d", 0x8513: "cube" }
 const unrenderable = /snorm|rgb9e5/;
 
 export function makeTextures(gl) {
-  const { device } = gl, samplers = new Map();
+  const { device } = gl, samplers = new Map(), shrink = makeVolume(device, () => gl.encoder());
   let ids = 0;
   const create = () => ({ id: ++ids, params: { 0x2801: 0x2702, 0x2800: 0x2601, 0x2802: 0x2901, 0x2803: 0x2901, 0x8072: 0x2901, 0x884c: 0, 0x884d: 0x0203, 0x84fe: 1 }, sampler: null, gpu: null, used: -1 });
   function allocate(t, target, internal, w, h, d, levels) {
@@ -34,7 +36,7 @@ export function makeTextures(gl) {
     const f = formatOf(internal), volume = target === 0x806f, usable = !unrenderable.test(f.format) && (f.format !== "rg11b10ufloat" || device.features.has("rg11b10ufloat-renderable"));
     if (t.gpu) gl.later(t.gpu);
     Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), renderable: usable && !volume });
-    t.gpu = device.createTexture({ size: [w, h, t.d], dimension: volume ? "3d" : "2d", mipLevelCount: levels, format: f.format, usage: TEXTURE_BINDING | COPY_DST | COPY_SRC | (t.renderable ? RENDER_ATTACHMENT : 0) });
+    t.gpu = device.createTexture({ size: [w, h, t.d], dimension: volume ? "3d" : "2d", mipLevelCount: levels, format: f.format, usage: TEXTURE_BINDING | COPY_DST | COPY_SRC | (usable ? RENDER_ATTACHMENT : 0) });
     return t;
   }
   const most = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
@@ -118,6 +120,7 @@ export function makeTextures(gl) {
       gl.encoder().copyTextureToTexture({ texture: old }, { texture: t.gpu }, [w, h, t.d]);
       gl.later(old);
     }
+    if (t.target === 0x806f) return shrink(t);
     if (!t.renderable) return void gl.fault("No smaller levels for " + t.format);
     for (let layer = 0; layer < t.d; layer++) for (let level = 1; level < t.levels; level++) gl.small.copy({ from: part(t, level - 1, layer), to: part(t, level, layer), format: t.format, linear: true });
   }

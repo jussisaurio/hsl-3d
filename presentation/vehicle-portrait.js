@@ -95,6 +95,7 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
         for (let x = 0; x < 2 * pw; x += tw) {
           camera.setViewOffset(2 * pw, 2 * ph, x, y, tw, th);
           renderPortrait(renderer, preview, camera, tw, th);
+          renderer.getContext().flush();
           picture.drawImage(source, 0, source.height - th, tw, th, x / 2, y / 2, tw / 2, th / 2);
         }
       captured = { id: v.id, mode: v.mode, line: v.line, to: v.to, light };
