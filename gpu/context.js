@@ -721,7 +721,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       multiDrawArraysWEBGL: (mode, firsts, a, sizes, b, n) => { const r = pairs(firsts, a, sizes, b, n); if (r.length) draw(mode, r, 1); },
       multiDrawElementsInstancedWEBGL: (mode, sizes, a, type, offsets, b, instances, c, n) => { for (let i = 0; i < n; i++) if (sizes[a + i]) draw(mode, [offsets[b + i], sizes[a + i]], instances[c + i], type); },
     },
-    WEBGL_lose_context: { loseContext: () => device.destroy(), restoreContext() {} },
+    WEBGL_lose_context: { loseContext: () => { gl.ended = true; device.destroy(); }, restoreContext() {} },
   };
   gl.getExtension = (name) => extensions[name] ?? null;
   gl.getSupportedExtensions = () => Object.keys(extensions);

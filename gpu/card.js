@@ -31,10 +31,12 @@ export async function openCard({ wish = [], gpu = globalThis.navigator?.gpu } = 
 // does not stays wrong without an error. The sea lost its reflections, and when
 // the whole graphics process ended the 2D canvases with signs and paint were blank.
 //   startOver    called once, when somebody looks at the page
-export async function whenLost({ canvas, device, startOver, page = globalThis.document }) {
-  const { reason, message } = await device.lost;
-  // We only destroy it ourselves when the page goes.
-  if (reason === "destroyed") return;
+//   ours         whether we ended the device ourselves. The reason does not tell: when
+//                Safari's graphics process dies, as on a phone without memory, it says
+//                "destroyed" as well, and the city stood still for good
+export async function whenLost({ canvas, device, startOver, ours = () => false, page = globalThis.document }) {
+  const { message } = await device.lost;
+  if (ours()) return;
   console.warn("The graphics card is gone", message);
   // Three.js stops drawing.
   canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
