@@ -9,6 +9,7 @@ import {
   typeUnit,
   metresToMm,
   tracks,
+  streetName,
   vertexStride,
 } from "../domain/street-strips.js";
 import { clipSurvey } from "../survey-view.js";
@@ -469,6 +470,7 @@ export function mountStreetSurface(entry, data, common) {
  }`,
   });
   const mesh = new T.Mesh(geometry, material);
+  mesh.name = streetName;
   mesh.renderOrder = 1;
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);

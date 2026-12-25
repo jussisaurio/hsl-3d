@@ -171,6 +171,7 @@ void main(){
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;
+const greyed = new T.Vector3();
 const fragmentShader = `
 varying vec4 particle;
 varying vec4 tint;
@@ -307,6 +308,11 @@ export function precipitation({ compact = false, noise = null } = {}) {
     const [r, g, b] = sky.skyLight.value, mix = sky.dayMix.value;
     u.shade.value.set(0.52 + (Math.min(1, r) - 0.52) * mix, 0.58 + (Math.min(1, g) - 0.58) * mix,
       0.72 + (Math.min(1, b) - 0.72) * mix);
+    // A flake is white. It carries the brightness of the dusk, not its blue.
+    if (weather.snow) {
+      const grey = 0.3 * u.shade.value.x + 0.55 * u.shade.value.y + 0.15 * u.shade.value.z;
+      u.shade.value.lerp(greyed.set(grey, grey, grey * 1.03), Math.min(1, 1.5 * weather.snow));
+    }
     u.densityAlpha.value = Math.min(1, amount / 0.09);
     // Slow flakes need more of them than rain for the same water.
     geometry.instanceCount = Math.ceil(count * Math.min(1, Math.max(0.09, amount * (1 + 0.4 * weather.snow))));

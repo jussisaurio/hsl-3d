@@ -7,7 +7,7 @@ import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
-import { hingeLane, railGrades } from "./domain/rail-profile.js";
+import { hingeLane, railGrades, railLevel } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
@@ -286,6 +286,19 @@ const paintShader = new T.ShaderMaterial({
  INTERIOR_MOTION;
  #endif
  #if defined(ARTICULATED) && defined(USE_INSTANCING)
+ // The wheels stand along the rail: where a section is not yet in the bend, or
+ // already further round, they turn under it by their share of the joint.
+ if(coat.a==${vehicleFinish.rubber}.&&p.y<.7){
+   float side=sign(p.z),far=abs(p.z),middle=far>.5*CAR_LENGTH?CAR_LENGTH:0.;
+   float axle=middle+sign(far-middle)*(middle>0.?AXLE_OFFSET:INNER_AXLE);
+   if(abs(far-axle)<.75){
+     float turn=(p.z<0.?hinges.x:hinges.y)*(axle-middle)/CAR_LENGTH;
+     vec2 hub=vec2(0.,side*axle);
+     mat2 yaw=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+     p.xz=yaw*(p.xz-hub)+hub;
+     nn.xz=yaw*nn.xz;
+   }
+ }
  float pivot=sign(p.z)*HINGE_PIVOT;
  float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(-HINGE_BLEND,HINGE_BLEND,abs(p.z)-abs(pivot));
  float cs=cos(bend),sn=sin(bend);
@@ -1079,6 +1092,8 @@ function roadLight(scene) {
 
 const unpackParts = ({ parts }) => Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
 
+// Whoever asked for less motion gets bodies that stay upright.
+const still = matchMedia("(prefers-reduced-motion: reduce)"), upright = { roll: 0, pitch: 0 };
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
@@ -1297,6 +1312,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (rail) {
+        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw));
         railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades);
       } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
@@ -1311,7 +1327,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         ));
       }
       if (d < 300 && !profile.deck) {
-        const lean = bodyLean(v, yaw, waveTime.value);
+        const lean = still.matches ? upright : bodyLean(v, yaw, waveTime.value);
         // Aboard, the straps already show it. The horizon must hold still.
         if (!(v === selected && mount?.interior)) {
           bank += lean.roll;
@@ -1383,7 +1399,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, waveTime.value, castMetro);
+      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);
       if (effects.count > before) trainEffects = effects.count;
     }
     interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);

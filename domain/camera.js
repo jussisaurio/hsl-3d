@@ -119,9 +119,11 @@ export function clearView(
   // roof.
   const desired = distance * Math.cos(angle);
   const y = distance * Math.sin(angle);
-  function clearance(reach) {
-    const ex = x + dx * reach, ez = z + dz * reach;
-    return Math.max(0, roofFloor(ex, ez, roof, undefined, undefined, wall ? 0.5 : 2), ground(ex, ez) + 1.4);
+  // On a ride the eye keeps some room for its spring above rough ground.
+  const riding = following && ahead, above = riding ? 2.4 : 1.4;
+  function clearance(reach, from) {
+    const ex = (from?.x ?? x) + dx * reach, ez = (from?.z ?? z) + dz * reach;
+    return Math.max(0, roofFloor(ex, ez, roof, undefined, undefined, wall ? 0.5 : 2), ground(ex, ez) + above);
   }
   let offset = desired - pulled;
   let floor = clearance(offset);
@@ -138,11 +140,13 @@ export function clearView(
   }
   // A zoom over roofs meets the next, higher one fast.
   const rise = !following && foresee ? foresee(clearance, offset, y, distance) : 0;
-  const lift = ease("lift", Math.max(rise, floor - y));
+  // Behind a vehicle, a bank or a deck is seen before the eye is upon it.
+  const soon = pulled || !riding ? 0 : Math.max(clearance(offset, ahead), clearance(offset, { x: (x + ahead.x) / 2, z: (z + ahead.z) / 2 }));
+  const lift = ease("lift", Math.max(rise, floor - y, soon - y));
   offset = Math.max(1, desired - ease("retraction", desired - offset));
   // The swing stays within the margin above a roof. Never enter the roof.
   const ex = x + dx * offset, ez = z + dz * offset;
-  const height = Math.max(y + lift, (roof(ex, ez) || 0) + 0.6, ground(ex, ez) + Math.min(1.4, y));
+  const height = Math.max(y + lift, (roof(ex, ez) || 0) + 0.6, ground(ex, ez) + Math.min(riding ? 0.7 : 1.4, y));
   next.angle = Math.atan2(height, offset);
   next.range = Math.hypot(height, offset);
   next.lift = height - y;

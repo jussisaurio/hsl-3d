@@ -115,7 +115,7 @@ import {
   build,
   bindTile,
   atCentralStation,
-  tilesReady,
+  openingKinds,
   streetPending,
   trafficSignals,
   detail,
@@ -424,7 +424,8 @@ let motion;
 const atlas = createRegionalMap({
   touch: touchScreen,
   distance: () => dist,
-  target: () => targetDist,
+  // The opening looks from high up on a phone, but it is on its way down.
+  target: () => opening.playing ? 0 : targetDist,
   clock: () => performance.now(),
   idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
     dist > 1000 && !navigating() && clockRate.rests(performance.now()),
@@ -1486,13 +1487,6 @@ function restoreLink(update) {
     failed,
   );
 }
-// The blocks around the station follow it closely. Do not wait for a lost one.
-let stationAt;
-function cityStands() {
-  if (!atCentralStation()) return false;
-  const now = performance.now();
-  return tilesReady(1300) || now - (stationAt ??= now) > 1500;
-}
 function startMap(restore) {
   shaders.titled = covered() && !rideId;
   // A passenger can restore the planner on top of a ride. Let the camera
@@ -1510,7 +1504,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: cityStands, furnished: loadFurniture,
+    ahead: openingKinds, arrived: atCentralStation, furnished: loadFurniture,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,

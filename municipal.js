@@ -8,7 +8,7 @@ import { jettyGLSL, churchGLSL, churchRotation } from "./island-walls.js";
 import { centre as churchCentre } from "./domain/island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
 import {lampGLSL,lampUniforms,shops} from "./street-irradiance.js";
-import { uploadSlot } from "./uploads.js";
+import { navigating, uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { facadeEngine, rooms, wallVertex } from "./facade-engine.js";
 import { roofEngine } from "./roof-engine.js";
@@ -100,8 +100,14 @@ void main(){
 // before committing the tile atomically.
 export async function stageMunicipal(parts, renderer, wanted, prepare, opening) {
   if (!renderer) return;
+  let began = -Infinity;
   for (const [step, part] of parts.entries()) {
-    await uploadSlot(opening ? 64 : prepare && part.small ? 48 : 125, opening);
+    // As long as nobody moves the map, the steps of the first tile share a
+    // frame as far as they fit. One each kept a finished station waiting.
+    if (!opening || navigating() || performance.now() - began > 12) {
+      await uploadSlot(opening ? 64 : prepare && part.small ? 48 : 125, opening);
+      began = performance.now();
+    }
     if (!wanted()) return;
     prepare?.(step);
   }

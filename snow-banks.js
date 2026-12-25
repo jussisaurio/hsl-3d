@@ -1,9 +1,10 @@
 import * as T from "three";
-import { strip, stripType, stripWidth } from "./domain/street-strips.js";
+import { streetName, strip, stripType, stripWidth } from "./domain/street-strips.js";
 import { compactDevice } from "./device.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 
 // Ploughed snow along the kerbs around the camera. The kerb lines come from
 // the street mesh that is already on screen, so every bank follows the same
@@ -32,6 +33,8 @@ export function bankHeight(x, z) {
 
 // What is driven on, and where people cross. Paint lies on the carriageway.
 const crossings = new Set([strip.zebra, strip.tactile]);
+// Nobody ploughs snow onto a sign that drivers have to read.
+const keptClear = new Set([...crossings, strip.speed30]);
 const driven = new Set([strip.road, strip.junction, strip.tram, strip.exposedTram, strip.railway, strip.terminal,
   strip.line, strip.hatch, strip.border, strip.speed30, ...crossings]);
 // Metres from the axis of a mapped kerb strip to its stone.
@@ -45,7 +48,7 @@ export function* kerbRows(position, index, lane) {
   const grid = new Map(), segments = [];
   const cover = (v, kind) => {
     const t = [position.getX(v[0]), position.getZ(v[0]), position.getX(v[1]), position.getZ(v[1]),
-      position.getX(v[2]), position.getZ(v[2]), crossings.has(kind), kind === strip.road];
+      position.getX(v[2]), position.getZ(v[2]), keptClear.has(kind), kind === strip.road];
     const [x0, z0, x1, z1, x2, z2] = t;
     for (let i = Math.floor(Math.min(x0, x1, x2) / cell); i <= Math.max(x0, x1, x2) / cell; i++)
       for (let j = Math.floor(Math.min(z0, z1, z2) / cell); j <= Math.max(z0, z1, z2) / cell; j++) {
@@ -102,7 +105,7 @@ export function* kerbRows(position, index, lane) {
     }
     return false;
   };
-  const crossing = 6, road = 7;
+  const clear = 6, road = 7;
   const chains = yield* join(segments);
   // Kerbs of roads come first. A mapped kerb beside one of them is the same.
   const taken = new Set(), spot = (x, z) => Math.round(x) * 4096 + Math.round(z);
@@ -115,7 +118,7 @@ export function* kerbRows(position, index, lane) {
     const isFree = ([x, z, , nx, nz]) => {
       const on = (d, which) => inside(x + nx * d, z + nz * d, which);
       if (on(0.55) || on(1.4) || on(2.2)) return false;
-      for (const d of [0, 0.9, 1.7, -0.9, -1.7]) if (on(d, crossing)) return false;
+      for (const d of [0, 0.9, 1.7, -0.45, -0.9, -1.7]) if (on(d, clear)) return false;
       if (kind === strip.junction && on(-0.3, road)) return false;
       if (kind !== strip.kerb) return true;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (taken.has(spot(x + i, z + j))) return false;
@@ -219,41 +222,59 @@ export function section(run, i, out, o) {
 
 const vertexShader = `
 attribute float rise;
-varying vec3 pos,N;
-varying float high;
+varying vec3 pos,N,lamp;
+varying float high,foot;
+uniform bool daylight;
+${lampGLSL}
 void main(){
- pos=position;N=normal;high=rise;
+ // The rise goes on past the crest, from one to two at the far foot.
+ pos=position;N=normal;high=min(rise,1.);foot=min(rise,2.-rise);
+ // Lamp light is as soft as the rows are close, so it is read here.
+ lamp=daylight?vec3(0.):localLamp(position,normalize(normal+vec3(0.,1.,0.)),vec3(0.,1.,0.),0.);
  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
 uniform bool daylight;
-varying vec3 pos,N;
-varying float high;
+varying vec3 pos,N,lamp;
+varying float high,foot;
 ${sunlightGLSL}
 ${atmosphereGLSL}
 void main(){
  vec3 c=vec3(0.);
+ float cover=0.;
  #ifdef SNOW
  vec3 eye=cameraPosition-pos;
  float range=length(eye),near=1.-smoothstep(12.,45.,range);
- // Lumps the plough turned over, fused by later snow.
- vec3 lump=snowDrift(pos.xz*2.6+pos.y*3.),clod=near>0.?snowDrift(pos.xz*9.+pos.y*11.):vec3(.5,0.,0.);
+ // Lumps the plough turned over, fused by later snow. The steep sides are
+ // rolled out along their own slope, or the lumps would run down in streaks.
+ vec2 rolled=pos.xz+N.xz*(1.-high)*.45;
+ vec3 lump=snowDrift(rolled*2.6),clod=near>0.?snowDrift(rolled*9.):vec3(.5,0.,0.);
  vec3 n=normalize(normalize(N)-vec3(lump.y,0.,lump.z)*.22-near*vec3(clod.y,0.,clod.z)*.13);
  float seen=daylight?exposureAt(pos,normalize(N),1.):0.;
  float sun=clamp(max(0.,dot(n,sunVector))/max(.35,sunVector.y),0.,1.25)*seen;
  sunUsed=seen*.743;
  sunHit=sunUsed*max(sqrt(max(0.,sunRay.y)/.743),max(0.,dot(n,sunVector))/.743);
- c=snowLit(vec3(.20,.19,.18),pos,eye,sun,.8);
+ // The night map gives a lit street this tone, and the snow beside the bank
+ // reflects it. Lamps are known near the eye only; further off, half of it.
+ float lit=daylight?0.:max(smoothstep(.01,.22,lamp.r),.5*smoothstep(55.,95.,range));
+ c=snowLit(mix(vec3(.20,.19,.18),vec3(.404,.29,.255),lit),pos,eye,sun,.8);
  // Less of the sky reaches the sides.
- c*=.66+.34*n.y;
+ c*=daylight?.66+.34*n.y:.80+.20*n.y;
  // Spray from passing wheels greys the side of the road in patches, and
  // sand gathers at its foot.
- float reach=1.-high+.55*(lump.x-.5)+.40*(clod.x-.5)*near;
+ float reach=1.-high+.40*(lump.x-.5)+.16*(clod.x-.5)*near;
  float grime=.55*smoothstep(.22,.80,reach)+.30*smoothstep(.78,1.05,reach);
- c*=mix(vec3(1.),vec3(.56,.525,.49),grime);
+ c*=mix(vec3(1.),daylight?vec3(.56,.525,.49):vec3(.74,.70,.66),grime);
+ c+=(.7*c+.075)*lamp;
+ // It thins out to the ground at both feet.
+ cover=smoothstep(.02,.42,foot+.12*(lump.x-.5));
  #endif
- gl_FragColor=vec4(airlight(cameraPosition-pos,c),1.);
+ gl_FragColor=vec4(airlight(cameraPosition-pos,c),cover);
 }`;
+
+// The strips of a tile. The lines for views from the air borrow the same
+// vertices with a few of the triangles, and would put kerbs inside the lanes.
+export const isStreet = (o) => o.isMesh && o.name === streetName;
 
 export function snowBanks(scene) {
   const compact = compactDevice();
@@ -270,7 +291,7 @@ export function snowBanks(scene) {
   geometry.setIndex(index);
   geometry.setDrawRange(0, 0);
   const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
-    uniforms: { daylight, ...sunUniforms }, vertexShader, fragmentShader, side: T.DoubleSide,
+    uniforms: { daylight, ...sunUniforms, ...lampUniforms }, vertexShader, fragmentShader, side: T.DoubleSide, transparent: true,
   }));
   mesh.name = "Snow banks";
   mesh.frustumCulled = false;
@@ -283,7 +304,7 @@ export function snowBanks(scene) {
   // eye, closest first, and draws distant ones with fewer rows.
   function* build(eyeX, eyeZ) {
     const streets = [];
-    scene.traverse((o) => { if (o.isMesh && o.geometry.attributes.lane) streets.push(o); });
+    scene.traverse((o) => { if (isStreet(o)) streets.push(o); });
     const near = [];
     for (const { geometry: street, position: origin } of streets) {
       const { x: ox, y: oy, z: oz } = origin;
@@ -324,7 +345,7 @@ export function snowBanks(scene) {
           M[o + v] = mx / l;
           M[o + v + 1] = my / l;
           M[o + v + 2] = mz / l;
-          R[rows * across + k] = k < 4 ? profile[k][1] : 1;
+          R[rows * across + k] = k < 4 ? profile[k][1] : 2 - profile[k][1];
         }
         if (i > from) for (let k = 0; k < across - 1; k++) {
           const q = (rows - 1) * across + k, r = q + across;

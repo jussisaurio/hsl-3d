@@ -5,7 +5,8 @@ import { PerspectiveCamera, Scene, Matrix4, Vector4, AdditiveBlending, CustomBle
 import { temporalCity, markMoving } from "../temporal.js";
 import { daylight } from "../lighting.js";
 import { invalidateAerial } from "../aerial-cache.js";
-import { ownMotion, litCompile, detailScale } from "../lit-shader.js";
+import { calm, ownMotion, litCompile, detailScale } from "../lit-shader.js";
+import { waveTime } from "../sky-uniforms.js";
 
 const scene = new Scene();
 function fixture() {
@@ -137,6 +138,25 @@ test("a view at rest is the average of its drawings until the scenery changes", 
   assert(draw().ripe > first);
   view.position.x += 1;
   assert(draw().ripe < first);
+});
+
+test("the wind in the trees dies down with the view and goes on without a jump", () => {
+  const { draw, view } = fixture();
+  const blown = () => waveTime.value - calm.value.x;
+  const step = (turn) => {
+    const before = blown();
+    waveTime.value += 1 / 60;
+    if (turn) view.rotateY(0.001);
+    draw();
+    assert.equal(calm.value.y, 0, "nothing is collected between drawings");
+    return blown() - before;
+  };
+  for (let i = 0; i < 5; i++) assert(Math.abs(step(true) - 1 / 60) < 1e-9);
+  for (let i = 0; i < 30; i++) step();
+  assert(Math.abs(step()) < 1e-9, "twigs would smear in the average");
+  step(true);
+  assert(Math.abs(step(true) - 1 / 60) < 1e-9);
+  waveTime.value = 0;
 });
 
 test("cached scenery keeps its shift and is collected once, what moves over it is always new", () => {

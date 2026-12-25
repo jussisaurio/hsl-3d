@@ -273,3 +273,23 @@ test("a material that came late keeps its light until the other one is built", (
   assert.equal(litKey.call(guest), plain);
   holdVariants(undefined);
 });
+
+test("an output that only snow declares is summed only with snow", () => {
+  const dusk = litSource(`uniform bool daylight;
+varying vec3 room;
+#ifdef SNOW
+varying vec4 snow;
+#endif
+varying float after;
+void main(){room=daylight?vec3(1.):vec3(0.);
+#ifdef SNOW
+snow=vec4(room,1.);
+#endif
+after=1.;}`, "vertex", true);
+  assert.match(dusk, /#ifdef SNOW\nvec4 sum1=vec4\(0\.\);\n#endif/);
+  assert.match(dusk, /#ifdef SNOW\nsum1\+=share\*snow;\n#endif/);
+  assert.match(dusk, /#ifdef SNOW\nsnow=sum1;\n#endif/);
+  assert.match(dusk, /after=sum2;/);
+  // Without snow nothing outside a condition may name it.
+  assert.doesNotMatch(dusk.replace(/#ifdef SNOW[\s\S]*?#endif/g, ""), /snow\b(?!Cover)|sum1/);
+});
