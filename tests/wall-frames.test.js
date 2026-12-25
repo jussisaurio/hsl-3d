@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groundWalls, segmentWalls, wallFrames } from "../wall-frames.js";
+import { groundWalls, plumbCorners, segmentWalls, wallFrames } from "../wall-frames.js";
 import { balconyColumns, layoutWall, recordFloats, recordTexels, shopBays, styles, unpack } from "../wall-layout.js";
 
 // A closed box: two triangles per side, five floats per vertex, no photograph.
@@ -149,14 +149,19 @@ test("a steep face that reaches the pavement is wall, not roof", () => {
   assert.equal(segmentWalls(with_([[4, 15, -4], [14, 15, -4], [9, 29, 0]])).owner.at(-1), -1, "a steep roof stays a roof");
 });
 
-test("a tall triangle that closes a cut corner carries no windows", () => {
-  // The foot of the corner stands 1.7 m out from its eaves, as on Tehtaankatu.
-  const piece = (points) => ({ vertices: new Float32Array(points.flatMap((p) => [...p, -1, 0])),
-    indices: new Uint16Array(points.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]), normals: new Int8Array(points.length * 4) });
-  const plain = (points) => segmentWalls(piece(points)).walls.map((w) => w.lean);
-  assert.deepEqual(plain([[0, 0, 1.7], [5.6, 0, 1.7], [5.6, 16, 0]]), [true]);
-  assert.deepEqual(plain([[0, 0, 0], [3, 0, 0], [3, 13, 0]]), [true]);
-  // A whole front may lean, and the gable of a house is a broad triangle.
-  assert.deepEqual(plain([[0, 0, 1], [9, 0, 1], [9, 16, 0], [0, 16, 0]]), [false]);
-  assert.deepEqual(plain([[0, 0, 0], [12, 0, 0], [6, 7, 0]]), [false]);
+test("the foot of a cut corner moves under its eaves", () => {
+  // As on Tehtaankatu: one foot stands 1.7 m out from its eaves, so that two
+  // tall triangles lean between fronts that are upright.
+  const mesh = house(20, 15, 12), out = Float32Array.from(mesh.vertices), foot = [0, 1, 2, 3, 4, 5, 6, 7].find((i) => out[i * 5] === 20 && out[i * 5 + 1] === 0 && out[i * 5 + 2] === 0);
+  out[foot * 5 + 2] = -1.7;
+  const leaning = { ...mesh, vertices: out }, plumb = plumbCorners(leaning);
+  assert.deepEqual(plumb.vertices, mesh.vertices);
+  assert.equal(out[foot * 5 + 2], Math.fround(-1.7), "the sheet itself stays as it was");
+  assert.equal(segmentWalls(plumb).walls.length, 4);
+  // Each vertex of a wall faces along the plane of that wall.
+  const { normals, wall, records } = wallFrames(leaning), stride = normals.length / wall.length;
+  for (const [i, id] of wall.entries()) if (id >= 0)
+    assert(Math.abs(normals[i * stride] * records[id * recordTexels * 4 + 4] + normals[i * stride + 2] * records[id * recordTexels * 4 + 5]) < 2 && normals[i * stride + 1] === 0);
+  // A house without a cut corner keeps its very mesh.
+  assert.equal(plumbCorners(mesh), mesh);
 });

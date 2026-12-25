@@ -99,10 +99,49 @@ function places({ vertices: v, indices }) {
     if (id === undefined) points.set(key, (id = points.size));
     point[i] = id;
   }
-  return { edge(i, k) {
+  return { point, count: points.size, edge(i, k) {
     const a = point[i * 3 + k], b = point[i * 3 + ((k + 1) % 3)];
     return a < b ? a * points.size + b : b * points.size + a;
   } };
+}
+
+// A corner of a house has its foot under its eaves. Where the survey cuts a
+// corner, both can stand up to a few metres apart, joined by tall triangles
+// that lean. Each of them passed for a front, with windows at a slant. Move
+// such a foot under its eaves, for all that meets there, so nothing opens.
+const cornerReach = 2.6, cornerRise = 5;
+export function plumbCorners(mesh) {
+  const { vertices: v, indices } = mesh, { point, count } = places(mesh), at = new Int32Array(count);
+  for (let i = 0; i < indices.length; i++) at[point[i]] = indices[i] * 5;
+  const plumb = new Uint8Array(count), pairs = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const corners = [0, 1, 2].map((k) => at[point[i + k]]), [a, b, c] = corners;
+    const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+    const y = Math.abs(uz * wx - ux * wz), slope = y / Math.hypot(uy * wz - uz * wy, y, ux * wy - uy * wx);
+    if (!(slope < 0.5)) continue;
+    for (let k = 0; k < 3; k++) {
+      let low = point[i + k], high = point[i + (k + 1) % 3];
+      if (v[at[low] + 1] > v[at[high] + 1]) [low, high] = [high, low];
+      const p = at[low], q = at[high], rise = v[q + 1] - v[p + 1], apart = Math.hypot(v[q] - v[p], v[q + 2] - v[p + 2]);
+      if (apart < 0.35 && rise > 2.5) plumb[low] = plumb[high] = 1;
+      else if (slope > 0.04 && rise > cornerRise && apart < cornerReach) pairs.push([apart, low, high]);
+    }
+  }
+  const moved = new Map();
+  for (const [, low, high] of pairs.sort((a, b) => a[0] - b[0])) if (!plumb[low] && !plumb[high]) {
+    plumb[low] = plumb[high] = 1;
+    moved.set(low, at[high]);
+  }
+  if (!moved.size) return mesh;
+  const vertices = Float32Array.from(v), shifted = new Set();
+  for (let i = 0; i < indices.length; i++) {
+    const to = moved.get(point[i]);
+    if (to === undefined) continue;
+    vertices[indices[i] * 5] = v[to];
+    vertices[indices[i] * 5 + 2] = v[to + 2];
+    shifted.add(indices[i]);
+  }
+  return { ...mesh, vertices, shifted };
 }
 
 const tallRoof = 8;
@@ -175,18 +214,7 @@ export function segmentWalls(mesh, kindAt) {
     wall.z = wall.u0 * tz + (w * nz) / l;
     walls.push(wall);
   }
-  const fronts = joinFronts(owner, walls);
-  for (const wall of fronts.walls) wall.lean ||= slanted(wall, faces);
-  return { ...fronts, spires };
-}
-
-// Where the survey cuts a corner, tall single triangles stand between the
-// fronts. Windows on them would end at a slanted edge, and lean with it.
-function slanted({ members, area, u0, u1, y0, y1 }, { normal, area: areas }) {
-  const wide = u1 - u0, tall = y1 - y0;
-  if (tall < 5 || area > 0.62 * wide * tall) return false;
-  const tilt = members.reduce((sum, i) => sum + areas[i] * Math.abs(normal[i * 3 + 1]), 0) / area;
-  return tilt > 0.04 || tall > 2 * wide;
+  return { ...joinFronts(owner, walls), spires };
 }
 
 // The survey also cuts fronts where a corner of one triangle meets the middle
@@ -367,7 +395,8 @@ export function houseBehind(w, find) {
 }
 
 // `find` gives the mapped house at a place in the scene, if there is one.
-export function wallFrames(mesh, image, find) {
+export function wallFrames(sheet, image, find) {
+  const mesh = plumbCorners(sheet);
   const { owner, walls, spires } = segmentWalls(mesh, find && ((x, z) => find(x, z)?.kind));
   const houses = walls.map((w) => find && houseBehind(w, find));
   adopt(walls, mesh, houses);
@@ -393,7 +422,14 @@ export function wallFrames(mesh, image, find) {
       i * recordFloats);
   }
   const whole = Uint8Array.from(walls, (w) => w.area > 0.93 * (w.u1 - w.u0) * (w.y1 - w.y0));
-  return { ...splitVertices(mesh, owner), records, recordRows: height, whole, spires,
+  const split = splitVertices(mesh, owner);
+  // A wall that was turned upright faces along its own plane.
+  if (mesh.shifted) {
+    const turned = new Set(), stride = split.normals.length / split.wall.length;
+    for (const [i, w] of walls.entries()) if (w.members.some((m) => [0, 1, 2].some((k) => mesh.shifted.has(mesh.indices[m * 3 + k])))) turned.add(i);
+    for (const [i, id] of split.wall.entries()) if (turned.has(id)) split.normals.set([Math.round(walls[id].tz * 127), 0, Math.round(-walls[id].tx * 127)], i * stride);
+  }
+  return { ...split, records, recordRows: height, whole, spires,
     kinds: houses.map((house) => house?.kind), eaves: Float32Array.from(walls, (w, i) => !houses[i]?.kind?.one ? 0 : w.lean ? -1 : eavesOf(w, mesh) - w.y0) };
 }
 
