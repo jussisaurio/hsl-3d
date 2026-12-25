@@ -75,8 +75,8 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
         metroLoading = true;
         import("./presentation/metro-sound.js").then(({ metroSound }) => {
           metro = metroSound(ctx, out, layers, random);
-        }, noMetro).finally(() => { metroLoading = false; });
-        layers.load("metro", noMetro);
+          layers.load("metro", noMetro);
+        }).catch(noMetro).finally(() => { metroLoading = false; });
       }
       return 0;
     }
@@ -88,7 +88,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
         return best;
       },
     });
-    return clamp(Math.max(facts.tunnel ?? 0, facts.deep ?? 0));
+    return clamp(Math.max(facts.tunnel || 0, facts.deep || 0));
   }
   function noMetro(error) {
     metroRetry = ctx.currentTime + 30;

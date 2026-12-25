@@ -66,7 +66,7 @@ export const soundGroups = {
     rumble: 9.7, wheels: 8.3, skim: 7.9, boom: 10.9, grind: 5.9, pads: 6.3, vent: 8.7, compressor: 4.4, stairs: 9.6, draught: 9.1,
     // Two echoes, left ear then right ear.
     tunnel: 2.8,
-    cavern: 5.2,
+    cavern: 4.4,
     metroCues: metroSeconds,
   },
 };
