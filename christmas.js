@@ -19,6 +19,7 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { foliage } from "./vegetation.js";
+import { sprayGLSL } from "./domain/foliage-atlas.js";
 
 // Christmas in the centre: the market and spruce on Senate Square, garlands
 // across the shopping streets, lights in the trees of Esplanadi. Each site is
@@ -61,6 +62,7 @@ const solid = new T.ShaderMaterial({
   fragmentShader: `
   uniform bool daylight;
   uniform sampler2D lettering,foliage;
+  ${sprayGLSL}
   varying vec4 world;
   varying vec3 n,tint;
   varying vec2 st;
@@ -119,7 +121,7 @@ const solid = new T.ShaderMaterial({
       if(alpha<.02)discard;
     }
     if(kind==${role.needles}.){
-      vec4 m=texture2D(foliage,st*vec2(.25,.5));
+      vec4 m=texture2D(foliage,leafySpray(st,2.));
       vec3 d=m.rgb/max(.03,m.a);
       float wood=smoothstep(.42,.34,d.b),light=clamp(mix((d.b-.4)*1.667,d.b*2.857,wood),0.,1.);
       base=mix(base*(.45+1.15*light),vec3(.20,.14,.10)*(.5+light),wood);

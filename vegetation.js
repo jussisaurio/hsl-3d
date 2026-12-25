@@ -1,5 +1,5 @@
 import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
-import { atlas, shrub } from "./domain/foliage-atlas.js";
+import { atlas, shrub, sprayGLSL } from "./domain/foliage-atlas.js";
 import { branchView } from "./branch-view.js";
 import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
@@ -151,6 +151,7 @@ const treeMaterial = new T.ShaderMaterial({
     attribute vec4 form0,form1,form2,form3;
     uniform float detail;
     ${speciesGLSL}
+    ${sprayGLSL}
     varying vec3 st;
     varying vec4 shade,sunny;
     varying float glow;
@@ -202,15 +203,16 @@ const treeMaterial = new T.ShaderMaterial({
         albedo=leafColor(seed,id)*(.89+.28*id)*(.56+.5*form.w);
         st.xy=vec2(fract(uv.x),along);
         float sheet=conifer?2.:isBirch?1.:0.;
-        st.xy=vec2(.25*(st.x+mod(sheet,2.)),.5*(st.y+1.-floor(sheet*.5)));
+        st.xy=leafySpray(st.xy,sheet);
         // Leaves scatter, so light wraps well past the terminator.
         sunny.w=beam*(.3+.74*smoothstep(-.35,.8,ndl));
         glow=beam*pow(max(0.,dot(-normalize(eye),sunVector)),5.)*(conifer?.25:1.);
       }else{
         albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):twigColor();
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
-        st.xy=wood?vec2(uv.x,along*.16*size.y+seed):vec2(.25*(fract(uv.x)+1.),.5*along);
-        glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):0.;
+        st.xy=wood?vec2(uv.x,along*.16*size.y+seed):bareSpray(vec2(fract(uv.x),along),isBirch);
+        // Below zero the fragment knows a bare spray.
+        glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):-1.;
       }
       #ifdef SNOW
       // Conifers carry snow on every tier. Rime whitens the outer twigs.
@@ -252,13 +254,16 @@ const treeMaterial = new T.ShaderMaterial({
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
         vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.62+.71*v);
-        c=mix(c+vec3(.16,.19,.05)*sunLight*(glow*v*(1.-wood)),twigs(c),wood);
+        c=mix(c+vec3(.16,.19,.05)*sunLight*(max(0.,glow)*v*(1.-wood)),twigs(c),wood);
         // A spray seen edge-on would smear into streaks. Let it go.
         vec2 dx=dFdx(st.xy)*vec2(2.,1.),dy=dFdy(st.xy)*vec2(2.,1.);
         float facing=abs(dx.x*dy.y-dx.y*dy.x)/(dot(dx,dx)+dot(dy,dy)+1e-9);
         // Leaves against the lens would only be a blur. They go one by one.
         float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
-        gl_FragColor=vec4(c,clamp(m.a*1.55-.12,0.,1.)*st.z*clear*smoothstep(.05,.17,facing));
+        // Leaves close up at a distance. Twigs keep the share they cover, and
+        // the sky stays between them.
+        float cover=glow<0.?m.a*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.05,.17,facing);
+        gl_FragColor=vec4(c,cover*st.z*clear);
       }
       #ifdef CUTOUT
       // Limbs share one fade. Peel them in strips, not all in one frame.
@@ -580,6 +585,7 @@ const rootShade = new T.ShaderMaterial({
  flat varying vec4 thrown;
  flat varying vec2 fading;
  ${sunlightGLSL}
+ ${sprayGLSL}
  // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
  // cells, so their leaves never lie twice.
  vec4 fallen(vec2 p,float dense){
@@ -602,14 +608,16 @@ const rootShade = new T.ShaderMaterial({
    q+=.043*sin(dot(origin.xz,vec2(.34,.23))-waveTime*1.52);
    vec2 st=q/vec2(thrown.w,crown.x);
    float leaves=1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.));
-   vec2 dx=dFdx(st)*vec2(.105,.21),dy=dFdy(st)*vec2(.105,.21);
+   bool leafy=season.x>.5;
+   float span=leafy?.105:.21;
+   vec2 dx=dFdx(st)*span,dy=dFdy(st)*span;
    // Most of a long card is bare. Nothing is read there.
    if(max(leaves,trunk)>.004){
     // Broken light under leaves, or the lace of a bare crown.
     if(leaves>0.){
-     vec2 sheet=season.x>.5?vec2(0.,.5):vec2(.25,0.);
-     float mottling=textureGrad(foliage,clamp(st*.42+.5,.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
-     mottling+=textureGrad(foliage,clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(waveTime*vec2(1.9,2.3)+origin.xz),.03,.97)*vec2(.25,.5)+sheet,dx,dy).a;
+     vec2 one=clamp(st*.42+.5,.03,.97),two=clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(waveTime*vec2(1.9,2.3)+origin.xz),.03,.97);
+     float mottling=textureGrad(foliage,leafy?leafySpray(one,0.):bareSpray(one,false),dx,dy).a;
+     mottling+=textureGrad(foliage,leafy?leafySpray(two,0.):bareSpray(two,false),dx,dy).a;
      leaves*=.38+.53*mottling;
     }
     // One comparison will do under so soft a shadow.
