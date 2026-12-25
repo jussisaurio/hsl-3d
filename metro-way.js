@@ -1,7 +1,7 @@
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
-import { deck, escalators, flights, passage, wayDown } from "./domain/metro-way.js";
+import { deck, doors, escalators, house, levels, flights, passage, wayDown } from "./domain/metro-way.js";
 import { addRoom } from "./domain/indoors.js";
 import { site } from "./domain/great-hall.js";
 import { minerals } from "./landmarks.js";
@@ -116,7 +116,13 @@ export async function metroWay(renderer, camera, scene) {
     vertexShader: "varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",
     fragmentShader: "uniform sampler2D picture;varying vec2 st;void main(){gl_FragColor=vec4(texture2D(picture,st).rgb*.96,1.);}",
   }));
-  group.add(steps, plates);
+  // Slats before the platform, while there is none.
+  const shutter = new T.Mesh(new T.PlaneGeometry(house.panes[1] - house.panes[0], 2.6).rotateY(Math.PI / 2), new T.ShaderMaterial({
+    vertexShader: "varying float y;void main(){y=position.y;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",
+    fragmentShader: "varying float y;void main(){float d=fract(y/.09);gl_FragColor=vec4(vec3(.20,.205,.21)*(.55+.45*smoothstep(0.,.25,d))*(1.-.3*smoothstep(.7,1.,d)),1.);}",
+  }));
+  shutter.position.set(house.west + 0.12, levels.platform + 1.3, (house.panes[0] + house.panes[1]) / 2);
+  group.add(steps, plates, shutter);
   await uploadSlot();
   renderer.initTexture(baked);
   await uploadSlot();
@@ -137,6 +143,7 @@ export async function metroWay(renderer, camera, scene) {
     // `seconds` moves the steps, at the speed that carries a walker.
     update(eye, seconds) {
       eyeAt.copy(eye).applyMatrix4(back);
+      shutter.visible = !doors.open;
       // From the street nobody down here can be seen.
       inside = eye.y < 3.6 && wayDown.floor(eye.x, eye.z, eye.y) > -Infinity;
       // Past the first corner nothing of the city shows any more.

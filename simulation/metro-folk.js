@@ -1,6 +1,6 @@
 import { attendance } from "../domain/attendance.js";
 import { toWorld } from "../domain/great-hall.js";
-import { doorways, levels, long, short, stair } from "../domain/metro-way.js";
+import { doors, doorways, levels, long, short, stair } from "../domain/metro-way.js";
 import { props } from "../domain/street-life.js";
 import { coats, place, smooth, trace } from "./hall-folk.js";
 import { pedestrian } from "./pedestrian-state.js";
@@ -19,10 +19,9 @@ const waiting = [[-22.6, 11.2], [-8, 7.3], [3.5, 11.3], [12, 7.4], [-3, 11.3]];
 
 function round(i, look) {
   const [u, w] = waiting[i % waiting.length], place = [u + 2 * look() - 1, w], side = 0.5 * look(), up = upLong[i % upLong.length], out = door(up < 34 ? 0 : up < 36 ? 1 : 4), spot = [-105 - 9 * look(), 31.5 + 8 * look()];
-  const legs = [
-    { wait: 8 + 40 * look(), at: place, turn: w > 9 ? Math.PI : 0 },
-    { walk: [place, [-14.9 - side, 10.4], [-14.9 - side, 14], [-14.9 - side, 21], [-15 - side, 31], [-16.4, downShort], [short.from + 0.1, downShort]] },
-    { ride: short, w: downShort, way: 1 },
+  const compass = [-50 + 14 * look(), 27 + 20 * look()];
+  // With the doors to the platform shut they meet somebody on the compass level.
+  const lower = doors.open ? [
     { walk: [[short.to - 0.1, downShort], [-28, downShort], [-38, 32.5 + 7 * look()], [-52, 35.5 + look()], [-59.5, downLong], [long.from + 0.1, downLong]] },
     { ride: long, w: downLong, way: 1 },
     { walk: [[long.to - 0.1, downLong], [-96.6, downLong], [-98.2, door(3)], [-100.6, door(3)], [-103, 36], spot] },
@@ -30,6 +29,16 @@ function round(i, look) {
     { walk: [spot, [-102.6, out], [-100.6, out], [-98.2, out], [-96.6, up], [long.to - 0.1, up]] },
     { ride: long, w: up, way: -1 },
     { walk: [[long.from + 0.1, up], [-59.5, up], [-50, 38.6 + 2 * look()], [-36, 37.5 + 3 * look()], [-28.4, upShort], [short.to - 0.1, upShort]] },
+  ] : [
+    { walk: [[short.to - 0.1, downShort], [-28, downShort], [-36, 32.5 + 7 * look()], compass] },
+    { wait: 20 + 60 * look(), at: compass, turn: 6 * look() },
+    { walk: [compass, [-36, 37.5 + 3 * look()], [-28.4, upShort], [short.to - 0.1, upShort]] },
+  ];
+  const legs = [
+    { wait: 8 + 40 * look(), at: place, turn: w > 9 ? Math.PI : 0 },
+    { walk: [place, [-14.9 - side, 10.4], [-14.9 - side, 14], [-14.9 - side, 21], [-15 - side, 31], [-16.4, downShort], [short.from + 0.1, downShort]] },
+    { ride: short, w: downShort, way: 1 },
+    ...lower,
     { ride: short, w: upShort, way: -1 },
     { walk: [[short.from + 0.1, upShort], [-16.2, upShort], [-13 + side, 32], [-12.7 + side, 21], [-12.7 + side, 14], [-12.7 + side, 10.4], place] },
   ];
@@ -53,7 +62,7 @@ export function floorBelow(u, w) {
 
 // `steps(flight)` tells how far the steps have come, from 0 to 1.
 export function createMetroFolk(steps) {
-  let people;
+  let people, open;
   const list = [], here = [0, 0], ahead = [0, 0];
   const invite = () => Array.from({ length: count }, (_, i) => {
     const look = stream(laneSeed([i, 1982]));
@@ -69,7 +78,7 @@ export function createMetroFolk(steps) {
   });
   return function folk(time, level) {
     list.length = 0;
-    people ??= invite();
+    if (open !== doors.open) { open = doors.open; people = invite(); }
     for (const p of people) {
       const { legs, total, speed, shift } = p.way, t = (time + shift) % total;
       let i = legs.length - 1;

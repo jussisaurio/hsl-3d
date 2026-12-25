@@ -6,7 +6,7 @@ import { placeLink } from "../application/place-link.js";
 import { slideEye } from "../domain/camera.js";
 import { toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, carried, deepFloor } from "../domain/indoors.js";
-import { areas, flights, hall, house, levels, long, mouths, other, route, short, wayDown } from "../domain/metro-way.js";
+import { areas, doors, flights, hall, house, levels, long, mouths, other, route, short, wayDown } from "../domain/metro-way.js";
 import { preset } from "../places.js";
 import { createMetroFolk } from "../simulation/metro-folk.js";
 import { tracer, tree } from "../light-rays.js";
@@ -33,6 +33,7 @@ function walk(line, start = street) {
 }
 
 test("one walks from the square to the platform and back", () => {
+  doors.open = true;
   const away = addRoom(wayDown);
   for (const [line, end] of [[route, levels.platform], [other, levels.tunnel], [[...other.slice(0, 6), ...route.slice(6)], levels.platform]]) {
     const [y, step] = walk(line);
@@ -123,4 +124,18 @@ test("a link opens before the mouth of K, looking down", () => {
   const shot = preset(placeLink(new URLSearchParams("station=metro")), 1440, 900), [u, w] = toLocal(shot.x, shot.z), K = mouths[0];
   assert(u < K.at(-3) && u > K.at(-9) && Math.abs(w - K.w) < 0.4);
   assert(Math.abs(shot.yaw - (0.054 - Math.PI / 2)) < 1e-6 && shot.indoors === "mouth");
+});
+
+test("without a platform the doors are shut and people stay above", () => {
+  const away = addRoom(wayDown);
+  doors.open = false;
+  const y = levels.platform + eye, before = toWorld(house.west + 1.3, 35.55), behind = toWorld(house.west - 1, 35.55);
+  assert(Number.isFinite(wayDown.ceiling(...before, y)) && wayDown.ceiling(...behind, y) === -Infinity);
+  const folk = createMetroFolk(() => 0);
+  for (let time = 0; time < 600; time += 7) for (const p of folk(time, 1)) assert(p.y > levels.compass - 0.01);
+  doors.open = true;
+  const seen = new Set();
+  for (let time = 0; time < 600; time += 7) for (const p of folk(time, 1)) seen.add(Math.round(p.y));
+  assert(seen.has(levels.platform));
+  away();
 });

@@ -97,6 +97,10 @@ export const doorways = Array.from({ length: house.doors }, (_, i) => {
   const [a, b] = house.panes, wide = (b - a) / house.doors;
   return [a + wide * i + 0.09, a + wide * (i + 1) - 0.09];
 });
+// Whoever builds the platform hall opens the doors to it, and shuts them on leaving.
+// Until then a shutter stands there and nobody waits for a train.
+export const doors = { open: false };
+const inner = areas.length;
 for (const [a, b] of doorways) add([house.west - 3, house.west + 1.2, a + clear, b - clear], level(platform), platform + 2.5);
 
 const posts = columns.places.map(([u, w]) => [u, w, columns.radius + 0.42]);
@@ -106,7 +110,8 @@ const head = 2.3;
 function find(x, z, eye) {
   const [u, w] = toLocal(x, z);
   let floor = -Infinity, best;
-  for (const a of areas) {
+  for (let i = 0, count = doors.open ? areas.length : inner; i < count; i++) {
+    const a = areas[i];
     if (!holds(a.area, u, w)) continue;
     const y = a.floor(u, w);
     if (y > floor && stands(y, eye)) { floor = y; best = a; }
