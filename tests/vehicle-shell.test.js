@@ -222,3 +222,24 @@ test("the contact strips move with the specified collector section", () => {
     /roof equipment/,
   );
 });
+
+test("a portrait is taken again as long as WebGPU leaves something out of it", () => {
+  let gaps = 2, copies = 0;
+  const context = { skipped: 7, flush() {} };
+  const show = vehiclePortrait({
+    renderer: {
+      domElement: { width: 1600, height: 900 }, getContext: () => context, getPixelRatio: () => 2,
+      getViewport() {}, setViewport() {}, render() { if (gaps > 0) { gaps--; context.skipped++; } },
+    },
+    card: { getContext: () => ({ drawImage() { copies++; } }) },
+    paintShader: new T.ShaderMaterial(), geometry: () => new T.BufferGeometry(),
+  });
+  const v = { mode: "bus", id: "A", line: "67", to: "Kamppi" }, taken = [];
+  for (let i = 0; i < 6; i++) {
+    const before = copies;
+    show(v, "coach", null, true, false);
+    taken.push(copies > before);
+  }
+  assert(taken[0] && taken[1], "again after a gap");
+  assert(!taken[4] && !taken[5], "once it is whole it stays");
+});

@@ -21,7 +21,7 @@ import { packRecipes, packWords, readWords } from "../gpu/word-table.js";
 import { translate } from "../gpu/wgsl.js";
 import { keepWords, markOf } from "../gpu/shipped-words.js";
 import { chromium } from "./browser.js";
-import { alone, buildVersion, nameOf, openPage, serve, settle, skies, versionOf } from "./stage.js";
+import { alone, buildVersion, nameOf, openPage, serve, settle, skies, versionOf, walk } from "./stage.js";
 import { switchViews } from "./switch-views.js";
 
 // Everybody begins at the opening, so its programs and pipelines stand first.
@@ -97,7 +97,7 @@ async function tour() {
     server.close();
   }
 
-  async function visit(name, { view, sky, weather, query, ride, size = "1440x900", phone }) {
+  async function visit(name, { view, sky, weather, query, ride, second, walk: way, yaw: turned, size = "1440x900", phone }) {
     const start = Date.now(), [x, z, distance, elevation, yaw] = view?.split(",").map(Number) ?? [], [mode, line, seat] = ride?.split(":") ?? [];
     const page = await openPage(browser, server.url, {
       // The programs do not depend on the number of pixels, so few will do.
@@ -107,6 +107,11 @@ async function tour() {
     });
     try {
       await settle(page);
+      if (way) await walk(page, { walk: way, yaw: turned });
+      if (second) {
+        await page.page.evaluate((second) => LAB.seek(second, LAB.now), second);
+        await settle(page);
+      }
       // One that brings its own light keeps it.
       for (const light of sky ? [sky, ...["day", "dusk", "night"].filter((other) => other !== sky)] : [null])
         await page.page.evaluate(async (at) => { if (at) LAB.sky.set(at); await LAB.run(5); await LAB.compile(); await LAB.run(10); }, light && Date.parse(skies[light] + (skies[light].includes("-06-") ? "+03:00" : "+02:00")));

@@ -82,4 +82,4 @@ try {
   await chrome.close();
   server.close();
 }
-console.log("Without WebGPU the title says so and nothing else is downloaded, with it the city starts");
+console.log("Without WebGPU the title says so" + (everyone ? " and nothing else is downloaded" : " with ?webgpu, and nobody else is refused") + ". With it the city starts");

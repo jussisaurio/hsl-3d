@@ -91,14 +91,16 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
       const picture = card.getContext("2d");
       picture.imageSmoothingQuality = "high";
       renderer.setViewport(0, 0, tw / ratio, th / ratio);
+      const context = renderer.getContext(), { skipped } = context;
       for (let y = 0; y < 2 * ph; y += th)
         for (let x = 0; x < 2 * pw; x += tw) {
           camera.setViewOffset(2 * pw, 2 * ph, x, y, tw, th);
           renderPortrait(renderer, preview, camera, tw, th);
-          renderer.getContext().flush();
+          context.flush();
           picture.drawImage(source, 0, source.height - th, tw, th, x / 2, y / 2, tw / 2, th / 2);
         }
-      captured = { id: v.id, mode: v.mode, line: v.line, to: v.to, light };
+      // WebGPU leaves out what it is still building. Then the next frame tries again.
+      if (context.skipped === skipped) captured = { id: v.id, mode: v.mode, line: v.line, to: v.to, light };
     } finally {
       renderer.setViewport(viewport);
       preview.clear();
