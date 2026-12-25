@@ -1,4 +1,4 @@
-import { laneAhead, laneGroups, samplePose, placeOn } from "./traffic-routes.js";
+import { laneAhead, laneGroups, pieceBeyond, samplePose, placeOn } from "./traffic-routes.js";
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
@@ -14,6 +14,10 @@ export const queueGap = ({ priority = 0.5 }) => 1.55 + 1.3 * priority;
 export const startGap = (c) => queueGap(c) + 0.9 + 0.9 * (((c.priority ?? 0.5) * 7) % 1);
 // Soft starts: half of full acceleration at first, all of it at 2.5 m/s.
 export const pickUp = (speed) => 2.1 * Math.min(1, 0.5 + 0.2 * speed);
+// Nobody sees a car beyond the reach of the solver. It drives there a few times a second,
+// each at a time of its own, and is up to date as soon as its piece of lane is in reach.
+const farPause = (c) => 0.15 + 0.2 * c.rank; // seconds
+const farMargin = 15; // metres, more than anybody drives in that time
 const tramWarning = 4.5; // seconds before a tram reaches a car's lane
 
 // Separating axes for two oriented vehicles, expanded by a safety margin.
@@ -480,6 +484,10 @@ export function createTrafficSolver() {
           c.shown = false;
           continue;
         }
+        if (c.late >= 0 && !cut && c.late + dt < farPause(c) && pieceBeyond(group.pieces, c.t, x, z, reach + farMargin)) {
+          c.late += dt;
+          continue;
+        }
         if (player && dt > 0 && c.alpha >= roadClearance.solidAlpha) {
           const dx = player.px - c.x,
             dz = player.pz - c.z;
@@ -494,13 +502,14 @@ export function createTrafficSolver() {
           }
         }
         c.shown = false;
-        c.t += c.speed * dt;
+        c.t += c.speed * (c.late > 0 ? dt + c.late : dt);
         const ended = c.t >= c.length;
         if (ended) c.t %= c.length;
         const inRange = samplePose(c, x, z, reach ** 2);
         // Drivers set out or go home where nobody sees it: at the end of the
         // lane, out of range, or while the clock itself jumps.
         if ((ended && !c.closed) || cut || !inRange) c.away = c.rank >= (c.taxi ? taxis : level);
+        c.late = inRange ? -1 : 0;
         if (!inRange || c.away) {
           c.alpha = 0;
           c.speed = c.desired;
