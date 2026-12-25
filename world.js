@@ -645,6 +645,8 @@ function fitRoofs() {
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
 }
+// How large a point of the picture is, one metre away.
+const pointSize = (camera, renderer) => 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
 const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
@@ -1211,7 +1213,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) s.lines.visible = camera.position.y > 90;
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
-    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
+    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? eyeRange * pointSize(camera, renderer) : 0);
   }
   followRooms();
   tiles.pump();
