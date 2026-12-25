@@ -196,8 +196,8 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 // direction, the middle in map metres and a radius. One rides through them as
 // through the covered stations.
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
-// At Mellunmäki the station house lies under the rails, its roof this far over our ground.
-const roofs = { "Mellunmäki": 1.4 };
+// At the ends of the line the station house lies under the rails, its roof this far over our ground.
+const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.2 };
 // Height of the rails where they run above ground, by map x: out of the rock,
 // through the Kalasatama canopy at platform level, over the strait, then with
 // the terrain. An estimate as well.
