@@ -992,6 +992,7 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
+    if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
     // between being put together and being one of the active ones.
     fit(entry);

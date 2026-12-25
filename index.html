@@ -221,7 +221,7 @@
           document.body.className = upright ? "failed tall" : "failed";
           const lines = asleep
             ? ["Your browser knows WebGPU, but the graphics card is not picking up.", "Try this first: turn on hardware acceleration in the browser settings, update the browser, or restart it."]
-            : ["This city runs on WebGPU, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
+            : ["Sorry, WebGPU is required here, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
           const rows = ["Chrome and Edge on Windows, Mac, ChromeOS and most phones with Android 12 or newer", "Safari on any iPhone, iPad or Mac with system version 26 or newer", "Firefox on Windows and on Macs with an Apple chip"];
           const say = document.querySelector("#title span"), help = document.querySelector("#title small");
           say.textContent = lines[0];
