@@ -36,6 +36,8 @@ function crownMaterial(species, uniforms) {
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
+      // A crown out there is a few pixels wide, so one look at the sun map tells.
+      sunCoarse=true;
       sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
       vec3 right=normalize(vec3(eye.z,0.,-eye.x)+vec3(.00001,0.,0.)),up=cross(eye,right);
       toSun=vec3(dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));

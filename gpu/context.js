@@ -100,6 +100,10 @@ function build(gl, surface, { adapter, device }, alpha) {
 
   // ---------- buffers ----------
   const { VERTEX, INDEX, STORAGE, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage, bound = {};
+  // Two triangles over four corners, for every point. The shader runs once for each corner.
+  const square = device.createBuffer({ size: 12, usage: INDEX, mappedAtCreation: true });
+  new Uint16Array(square.getMappedRange()).set([0, 1, 2, 2, 1, 3]);
+  square.unmap();
   const newBuffer = (size) => device.createBuffer({ size: Math.max(4, Math.ceil(size / 4) * 4), usage: VERTEX | INDEX | STORAGE | COPY_DST | COPY_SRC });
   const bufferAt = (target) => target === 0x8893 ? state.vao.index : bound[target];
   const bytes = (data, from, size) => new Uint8Array(data.buffer ?? data, (data.byteOffset ?? 0) + from, size);
@@ -310,7 +314,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (d.index) {
         if (d.index !== index) e.setIndexBuffer(index = d.index, d.wide);
         for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) e.drawIndexed(ranges[i + 1], d.instances, ranges[i]);
-      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) e.draw(6, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
+      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) { if (index !== square) e.setIndexBuffer(index = square, "uint16"); e.drawIndexed(6, ranges[i + 1], 0, 0, ranges[i]); } else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
     // Nobody needs the four samples again after they were joined.

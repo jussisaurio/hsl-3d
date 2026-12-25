@@ -535,7 +535,7 @@ function turned(words, names) {
 }
 
 // The picture stays the way WebGL stores it: upside down, depth from 0 to 1.
-// WebGPU knows points of one pixel only, so with `points` each is a square of six vertices: attributes step
+// WebGPU knows points of one pixel only, so with `points` each is a square of four vertices, drawn by the index 0 1 2 2 1 3: attributes step
 // once for each instance, and U.viewport_ is the size of the viewport in pixels.
 export function translate(vertex, fragment, { ints, points = false } = {}) {
   const textures = new Map(), uniforms = new Map(), about = { textures, uniforms };
@@ -571,7 +571,7 @@ export function translate(vertex, fragment, { ints, points = false } = {}) {
   const receive = rows.map(({ width, items }, i) => items.map((p) => `${p.to}=i.v${i}${p.width < width ? "." + xyzw.slice(p.at, p.at + p.width) : ""};`).join("")).join("");
   // Seen from the front, whichever way the picture is stored. Sizes under a pixel
   // count as one, as in WebGL.
-  const square = points ? `const corners=array<vec2f,6>(vec2f(-1f,-1f),vec2f(1f,-1f),vec2f(-1f,1f),vec2f(-1f,1f),vec2f(1f,-1f),vec2f(1f,1f));
+  const square = points ? `const corners=array<vec2f,4>(vec2f(-1f,-1f),vec2f(1f,-1f),vec2f(-1f,1f),vec2f(1f,1f));
 ` : "";
   const vs = common(1) + v.code + `
 ${square}struct Out{@builtin(position)at:vec4f,${between}}
