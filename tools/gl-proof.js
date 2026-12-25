@@ -36,7 +36,7 @@ try {
   await page.addInitScript(listen);
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const names = await page.evaluate(async (self) => {
-    const { cases, kit } = await import("/tools/gl-cases.js"), { openContext } = self ? {} : await import("/gpu/context.js");
+    const { cases, kit, spare } = await import("/tools/gl-cases.js"), { openContext } = self ? {} : await import("/gpu/context.js");
     const canvas = () => Object.assign(document.createElement("canvas"), { width: 33, height: 25 }), wait = () => new Promise((done) => setTimeout(done));
     const real = () => canvas().getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true });
     const turned = (c) => { // a canvas as rows from the bottom
@@ -92,40 +92,45 @@ try {
       const right = size && share <= a.rough && !b.faults.length;
       return { ...out, state: right ? "right" : "wrong", worst, share, why: right ? "" : [!size && `size ${b.width} x ${b.height}`, off && `${(share * 100).toFixed(1)} % of the pixels, by up to ${worst}, ${first}`, upside && "it is UPSIDE DOWN", ...b.faults.slice(0, 2)].filter(Boolean).join("; ").slice(0, 600), a: [...a.pixels], b: [...b.pixels] };
     };
-    return Object.keys(cases);
+    return Object.keys(cases).map((name) => ({ name, spare: spare.test(name) }));
   }, say.self);
   results = [];
-  for (const name of names.filter((n) => !words.length || words.some((w) => n.includes(w)))) {
+  for (const { name, spare } of names.filter(({ name }) => !words.length || words.some((w) => name.includes(w)))) {
     noise.length = 0;
     const one = await page.evaluate((n) => proof(n), name).catch((error) => ({ name, state: "wrong", why: error.message.split("\n")[0] }));
     if (one.state !== "right" && noise.length) one.why += "; " + noise.slice(0, 2).join(" ").replace(/\s+/g, " ").slice(0, 400);
-    results.push(one);
-    if (one.state !== "right") console.log(one.state.toUpperCase().padEnd(8), name, "\n         " + one.why);
+    results.push(Object.assign(one, { spare }));
+    if (one.state !== "right") console.log(one.state.toUpperCase().padEnd(8), name + (spare ? "  (the city does not need it)" : ""), "\n         " + one.why);
     if (one.unsound?.length || one.colors < 2) console.log("UNSOUND ", name, one.colors, "colors", one.unsound?.join(" "));
     if (say.pictures && one.b && (one.state === "wrong" || words.length)) await picture(page, one);
   }
   used = await page.evaluate(() => GLCALLS.take().sections);
 } finally { await browser.close(); server.close(); }
 
+const needed = () => results.filter((r) => r.state !== "right" && !r.spare).length;
 const count = (state) => results.filter((r) => r.state === state).length;
-console.log(`${count("right")} right, ${count("wrong")} wrong, ${count("missing")} missing, of ${results.length}`);
+console.log(`${count("right")} right, ${count("wrong")} wrong, ${count("missing")} missing, of ${results.length}. Wrong or missing and needed by the city: ${needed()}`);
 // What the city does and no case has done, by the list of tools/gl-calls.js.
 const untested = [];
 try {
   const { sections } = JSON.parse(readFileSync(join(here, "gpu/calls.json")));
   for (const section of ["methods", "draws", "blend", "depth", "raster", "polygon offset (factor, units)", "color mask", "vertex attributes", "textures at a draw", "texture uploads", "blits", "clears", "mip levels made", "uniform calls"])
-    for (const what of sections[section] ?? []) if (!(what in (used[section] ?? {}))) untested.push(`${section}: ${what}`);
+  {
+    // How bytes lie in memory and what a clear says about a stencil nobody has are no kinds of their own.
+    const plain = (what) => what.replace(/;(?!.*row length).*/, "").replace(/; .*(row length.*)/, "; $1").replace("+STENCIL", "").replace(/TEXTURE_CUBE_MAP RGBA |ARRAY RGBA |3D RGBA |2D RGBA /, (m) => m.replace("RGBA", "RGBA8")), done = new Set(Object.keys(used[section] ?? {}).map(plain));
+    for (const what of new Set((sections[section] ?? []).map(plain))) if (!done.has(what) && !/ in nothing$/.test(what)) untested.push(`${section}: ${what}`);
+  }
 } catch { /* no list yet */ }
 if (untested.length && !words.length) console.log("The city does it, no case does:\n  " + untested.join("\n  "));
 if (say.write) {
-  const groups = Map.groupBy(results, (r) => r.name.split(":")[0]), rows = ["# Is the WebGPU context the WebGL2 it stands in for?", "", `Made by \`node tools/gl-proof.js --write\`, not edited by hand. ${count("right")} right, ${count("wrong")} wrong, ${count("missing")} missing, of ${results.length}.`, "", "| Group | right | wrong | missing |", "| --- | ---: | ---: | ---: |"];
+  const groups = Map.groupBy(results, (r) => r.name.split(":")[0]), rows = ["# Is the WebGPU context the WebGL2 it stands in for?", "", `Made by \`node tools/gl-proof.js --write\`, not edited by hand. ${count("right")} right, ${count("wrong")} wrong, ${count("missing")} missing, of ${results.length}. Wrong or missing and needed by the city: ${needed()}.`, "", "| Group | right | wrong | missing |", "| --- | ---: | ---: | ---: |"];
   for (const [name, list] of groups) rows.push(`| ${name} | ${["right", "wrong", "missing"].map((s) => list.filter((r) => r.state === s).length).join(" | ")} |`);
   const bad = results.filter((r) => r.state !== "right");
-  if (bad.length) rows.push("", "| Case | State | What |", "| --- | --- | --- |", ...bad.map((r) => `| ${r.name} | ${r.state} | ${r.why.replace(/[|\n]/g, " ")} |`));
+  if (bad.length) rows.push("", "| Case | State | Needed | What |", "| --- | --- | --- | --- |", ...bad.map((r) => `| ${r.name} | ${r.state} | ${r.spare ? "no" : "yes"} | ${r.why.replace(/[|\n]/g, " ")} |`));
   if (untested.length) rows.push("", "## What the city does and no case has done", "", ...untested.map((u) => `- ${u}`));
   writeFileSync(say.write, rows.join("\n") + "\n");
 }
-process.exitCode = count("right") === results.length ? 0 : 1;
+process.exitCode = needed() ? 1 : 0;
 
 // WebGL on the left, the context on the right, eight times as large.
 async function picture(page, { name, width, height, a, b }) {
