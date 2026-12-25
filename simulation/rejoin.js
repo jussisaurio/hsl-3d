@@ -1,5 +1,5 @@
 const degrees = Math.PI / 180;
-const patience = 1.6, effort = 1.2, hardest = 2.4, swerve = 0.12;
+const patience = 1.6, effort = 1.2, hardest = 2.4, swerve = 0.12, circle = 9;
 // What the picture is off its way: in place, in speed along it, in steering
 // (the way aside for each metre ahead) and in where the nose points.
 export const offset = Object.freeze({ dx: 0, dz: 0, gain: 0, lean: 0, twist: 0 });
@@ -49,7 +49,10 @@ export function rejoin(shown, dt, planned) {
     // The wheel turns in and back again.
     const pace = shown.pace + shown.gain, steer = Math.max(-swerve, Math.min(swerve, 0.375 * aside / Math.max(1, pace)));
     const before = Math.hypot(1, shown.lean);
-    shown.lean += (steer - shown.lean) * 1.5 * t * Math.min(1, pace);
+    const turn = Math.atan(shown.lean + (steer - shown.lean) * 1.5 * t * Math.min(1, pace)) - Math.atan(shown.lean);
+    // Not tighter than its turning circle.
+    const tight = pace * before * t / circle;
+    shown.lean = Math.tan(Math.atan(shown.lean) + Math.max(-tight, Math.min(tight, turn)));
     // Straightening up takes no speed away.
     shown.gain = pace * before / Math.hypot(1, shown.lean) - shown.pace;
     aside -= shown.lean * pace * t;
