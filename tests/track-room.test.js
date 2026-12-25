@@ -27,7 +27,7 @@ function columns(key, tracks, shifted) {
 }
 
 test("no column of an open roof stands in the way of a train, a metro or a tram", () => {
-  const counts = { "left out": 0, moved: 0 };
+  const counts = { "left out": 0, moved: 0, roof: 0 };
   let kept = 0, before = 0, closest = Infinity, metroClosest = Infinity;
   for (const file of readdirSync("public/tiles").filter((name) => name.endsWith(".pbf"))) {
     const key = file.slice(0, -4);
@@ -41,10 +41,11 @@ test("no column of an open roof stands in the way of a train, a metro or a tram"
       metroClosest = Math.min(metroClosest, trackDistance(line, x + ox, z + oz) - half);
     }
   }
-  console.log(`Columns of open roofs: ${before} without tracks, ${counts.moved} moved, ${counts["left out"]} left out, ${kept} stand.`);
+  console.log(`Columns of open roofs: ${before} without tracks, ${counts.moved} moved, ${counts["left out"]} left out, ${kept} stand. ${counts.roof} roofs without any are not drawn.`);
   console.log(`Closest to a mapped track ${closest.toFixed(2)} m, to the line of the metro ${metroClosest.toFixed(2)} m.`);
   assert(counts.moved + counts["left out"] > 0 && kept > before / 2);
   assert(closest >= clearance);
+  assert(counts.roof < 5);
   // The bodies of the metro are 3.2 m wide.
   assert(metroClosest > 1.7);
 });

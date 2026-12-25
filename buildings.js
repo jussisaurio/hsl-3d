@@ -239,6 +239,8 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
         (c, p) => [c[0] + p.x / ring.length, c[1] + p.y / ring.length],
         [0, 0],
       );
+      const standing = supports.length;
+      let missing = 0;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i],
           b = ring[(i + 1) % ring.length];
@@ -254,11 +256,19 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
           const wanted = (j + 0.5) / count;
           const t = tracks?.length ? freePlace(tracks, place, wanted, 1 / count, length, 0.069) : wanted;
           if (t !== wanted) town.shifted?.(t === undefined ? "left out" : "moved", ...place(wanted));
-          if (t === undefined) continue;
+          if (t === undefined) {
+            missing++;
+            continue;
+          }
           const [x, y] = place(t);
           supports.push(x, y);
           column(x, y, 0.069, level - 1, min, h);
         }
+      }
+      // It would float, and right over a track.
+      if (missing && supports.length === standing) {
+        town.shifted?.("roof", centre[0], centre[1]);
+        continue;
       }
       nx = nz = 0;
     }
