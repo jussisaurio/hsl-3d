@@ -274,8 +274,12 @@ export function createTrafficSolver() {
             v = p.pz - c.z;
           if (corner && u * u + v * v < (cornerSight + 8) ** 2) yieldRound(c, p);
           const forward = u * c.dx + v * c.dz;
-          if (forward < -c.half - 1 || forward > 32) continue;
           const side = v * c.dx - u * c.dz;
+          // Whoever touches the car keeps it where it is, also behind the driver.
+          if (Math.abs(forward) < c.half + 0.3 && (Math.abs(side) < carHalfWidth + 0.35 ||
+            (c.speed < 1 && Math.abs(side) < 2.2 && ((p.vz || 0) * c.dx - (p.vx || 0) * c.dz) * side < -0.3)))
+            c.desired = 0;
+          if (forward < -c.half - 1 || forward > 32) continue;
           if (Math.abs(side) > 7) continue;
           nearest = Math.min(
             nearest,

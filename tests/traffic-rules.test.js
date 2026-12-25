@@ -201,3 +201,22 @@ test("the real streets run for minutes without a collision or a jam", async () =
   assert(shown.length > 100, "Enough cars for a stream");
   assert(still / seen < 0.01 && faded / seen < 0.01, `${still / seen} ${faded / seen}`);
 });
+
+test("a car does not set off while somebody passes through its place", () => {
+  // It stands, and a walker slips past behind its middle. The road ahead is free.
+  for (const along of [-1.8, -0.6, 0.6, 1.8]) {
+    const [car] = makeCars([[2, [0, 0, 4000, 0]]]), advance = createTrafficSolver();
+    Object.assign(car, { t: 100, speed: 0, alpha: 1 });
+    const person = { px: 100 + along, pz: -2.4, vx: 0, vz: 1.2 };
+    let moved = 0;
+    for (let i = 0; i < 60 * 8; i++) {
+      person.pz += person.vz / 60;
+      advance([car], { x: 100, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people: [person] });
+      const inside = Math.abs(person.px - car.x) < 2.2 && Math.abs(person.pz - car.z) < 0.9;
+      if (inside) moved = Math.max(moved, car.speed);
+      assert(!inside || car.alpha > 0.9, "She sees a solid car");
+    }
+    assert(moved < 0.35, `Speed ${moved} with somebody ${along} m from the middle`);
+    assert(car.speed > 5, "And it drives on afterwards");
+  }
+});
