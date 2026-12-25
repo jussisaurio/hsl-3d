@@ -6,11 +6,7 @@ branch: r8/sea-cost
 
 The audit compared the state before all the work (d2bf1d9f) with a4da35bc, everything drawn anew: the coast by day (804,752,30) went from 4.22 to 6.71 ms, the harbour at night from the air (1000,1000,700) from 5.38 to 7.80. Each release looked harmless, the sum is not.
 
-Done when
-1. a table says what each part of the water costs in both views, timed on a quiet machine,
-2. both views cost at most 15 % more than d2bf1d9f, timed with `tools/compare.js`,
-3. before and after pictures by day, with a low sun and at night, from the quay and from the air, that a visitor cannot tell apart,
-4. all tests pass and all shaders link.
+Done when: a table says what each part of the water costs in both views, both views cost at most 15 % more than d2bf1d9f on a quiet machine, before and after pictures by day, with a low sun, at dusk and at night cannot be told apart, all tests pass and all shaders link.
 
 Allowed: `sea-shader.js`, `look.js` and `world.js` (what the ground does under water), their tests, PERFORMANCE.md.
 
@@ -39,3 +35,24 @@ Parts of the water, ms saved without them, coast and harbour. About 0.03 is nois
 
 - The first claim, that the new version draws 2.7 times the pixels, was wrong: that is the size of the canvas. Both draw the sea with the same number.
 - Timing the parts on a busy machine gave nonsense, lamp paths "cost" 13 % by day.
+- The joined waterfront lost the shadows of its bollards: the sun's camera chose the levels of detail anew, from its own distance. Levels are now chosen only for the viewer's eye, and the sun and the mirror use the same ones. A test holds it.
+- A part without a lighter copy flickered at the edge of its range until it got the same slack as the others.
+
+## Where it stands
+
+Quiet machine, the versions in turns in one run, 72 and 58 rounds, whole picture in ms and against 24 December. "Before" is r5/join at 2be76b4b, "after" is ccdceaf6.
+
+| | Coast by day | Harbour at night from the air |
+|---|---|---|
+| 24 December (d2bf1d9f) | 2.21 | 2.93 |
+| Before | 3.48, +57 % | 4.28, +46 % |
+| After | 3.42, +55 % | 4.06, +39 % |
+| After, without collecting (`?no-upscale`) | 2.45, +11 % | 3.04, +4 % |
+| Script alone, before to after | 0.70 to 0.56 | 0.57 to 0.47 |
+| Draws, before to after | 169 to 137 | 159 to 146 |
+
+The goal of 15 % is **not met** as the app runs. What is left is almost all in the three passes of temporal.js that collect the sharp picture: 0.97 ms at the coast, 1.02 over the harbour. They are not part of the sea.
+
+Not built, because the timing gave no reason: shore distance, depth, foam and glow in a baked texture (0.04 ms or less each), wave normals as tiles (0.04 at the coast, 0.12 over the harbour), water as a mesh of its own (the audit found the street only 1 % dearer).
+
+Weak: from the air at night the lamp patches near the terminals are slightly paler than before. The mirrored sky moves in steps of 200 ms, which I could not see. Only this laptop was timed, no phone.
