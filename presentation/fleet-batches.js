@@ -112,7 +112,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     }
     let timer;
     try {
-      const rail = vehicleProfiles[mode].family === "rail";
+      const rail = vehicleProfiles[mode].carriage;
       const base = paint(mode, true);
       const body = own(unpackVehicle(parts.body));
       const pane = own(unpackVehicle(parts.glass));

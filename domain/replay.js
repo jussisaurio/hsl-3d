@@ -13,6 +13,8 @@ export const recordedRides = [
   { mode: "tram", id: "40-645", line: "11", to: "Kruunuvuori", departure: 1797190533 },
   { mode: "bus", id: "6-1082", line: "67", to: "Torpparinmäki", departure: 1797190558 },
   { mode: "train", id: "90-1020", line: "I", to: "Lentoasema", departure: 1797190573 },
+  // From Herttoniemi over Kulosaari, all of it above ground.
+  { mode: "metro", id: "50-319", line: "M1", to: "Kivenlahti", departure: 1797190533 },
   { mode: "ferry", id: "60-4", line: "19", to: "Suomenlinna, päälait", departure: 1797190564 },
 ];
 

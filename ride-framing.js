@@ -77,7 +77,7 @@ export function rideCut(request, v, width, height, yaw) {
   if (request.orbit) return followCut(v, width, height, yaw);
   const { length } = fleetBodies[v.mode];
   const heading = direction(v);
-  if (request.mount?.family === "rail")
+  if (request.mount?.family === "rail" || request.mount?.family === "metro")
     return { targetDist: 6.2, el: 1.04, yaw };
   if (request.mount?.family === "ferry")
     return { targetDist: 8.35, el: 0.9, yaw: heading + Math.PI };
@@ -164,10 +164,14 @@ export function rideAim(bearing, v, yaw, radius, aspect) {
   );
 }
 
+// The metro line brings its own view, once it is there.
+export const lateMounts = {};
 export function mountView(mount, v, heightAt, portrait, time, surface) {
   switch (mount?.family) {
     case "rail":
       return roofView(v, heightAt, portrait, mount.view);
+    case "metro":
+      return lateMounts.metro?.(v, surface, portrait, mount.view) ?? null;
     case "ferry":
       return deckView(v, time, surface, mount.view, portrait);
     case "coach":
