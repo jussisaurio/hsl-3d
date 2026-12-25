@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import * as T from "three";
 import { entryGeometry } from "../entry-geometry.js";
