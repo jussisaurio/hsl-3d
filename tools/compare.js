@@ -158,7 +158,7 @@ async function sheet({ name }, shotsTaken) {
     return c.getImageData(0, 0, width, height).data;
   });
   const d = difference(...pixels, width, height);
-  console.log(`${name.padEnd(20)} ${d.changed ? `${(d.share * 100).toFixed(2)} % of the pixels differ, by up to ${d.most} of 255` : "the pictures are identical"}   ${file}.jpg`);
+  console.log(`${name.padEnd(20)} ${d.changed ? `${(d.clear * 100).toFixed(2)} % of the pixels clearly differ (more than 8 of 255), ${(d.share * 100).toFixed(2)} % at all, by up to ${d.most}` : "the pictures are identical"}   ${file}.jpg`);
   const w = 1440, h = Math.round(w * height / width), canvas = createCanvas(2 * w, 2 * h), c = canvas.getContext("2d");
   const amplified = createCanvas(width, height), ink = amplified.getContext("2d"), map = ink.createImageData(width, height);
   map.data.set(d.map);

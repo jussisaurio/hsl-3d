@@ -24,6 +24,22 @@ export function lowpass(ctx, hz) {
   return filter;
 }
 
+// Echoes are recorded by the worker at its own rate, left ear then right ear.
+// A convolver wants the rate of the context.
+export function echoBuffer(ctx, recorded) {
+  const from = recorded.getChannelData(0), half = from.length >> 1;
+  const ratio = recorded.sampleRate / ctx.sampleRate, n = Math.floor((half - 1) / ratio);
+  const tail = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ear = 0; ear < 2; ear++) {
+    const to = tail.getChannelData(ear);
+    for (let i = 0; i < n; i++) {
+      const u = i * ratio, k = Math.floor(u);
+      to[i] = (from[ear * half + k] * (1 - u + k) + from[ear * half + k + 1] * (u - k)) * Math.sqrt(ratio);
+    }
+  }
+  return tail;
+}
+
 // One vehicle: loops that share a treble filter and a place, and a door to
 // the street and another to the cabin for whoever sits inside.
 function voice(ctx, buffers, names, street, cabin) {
@@ -92,16 +108,16 @@ export function voicePool(ctx, buffers, names, count, street, cabin, tune) {
 // Short sounds. The gain, filter and panner of each strip are reused. Only
 // the one-shot player itself is new, because Web Audio allows no other way.
 // When every strip is busy the sound is left out.
-export function shots(ctx, buffers, count, out) {
+export function shots(ctx, buffers, count, out, bank = cues, name = "cues") {
   const strips = [];
   const last = {};
-  return function play(name, at, { level, pan = 0, cut = 9000, rate = 1, take }) {
-    const takes = cues[name];
-    if (!(level > 0.0015) || !buffers.has("cues")) return 0;
+  function play(cue, at, { level, pan = 0, cut = 9000, rate = 1, take }) {
+    const takes = bank[cue];
+    if (!(level > 0.0015) || !buffers.has(name)) return 0;
     if (take === undefined) {
       // Never the same take twice running.
       const n = takes.length;
-      take = n > 1 ? (last[name] = ((last[name] ?? 0) + 1 + Math.floor(Math.random() * (n - 1))) % n) : 0;
+      take = n > 1 ? (last[cue] = ((last[cue] ?? 0) + 1 + Math.floor(Math.random() * (n - 1))) % n) : 0;
     }
     const { at: from, seconds } = takes[take];
     const length = seconds / rate;
@@ -114,7 +130,7 @@ export function shots(ctx, buffers, count, out) {
     }
     strip.until = at + length + 0.02;
     const source = ctx.createBufferSource();
-    source.buffer = buffers.get("cues");
+    source.buffer = buffers.get(name);
     source.playbackRate.value = rate;
     strip.gain.gain.setValueAtTime(level, at);
     strip.pan.pan.setValueAtTime(Math.max(-0.95, Math.min(0.95, pan)), at);
@@ -122,5 +138,10 @@ export function shots(ctx, buffers, count, out) {
     source.connect(strip.cut);
     source.start(at, from, seconds);
     return length;
+  }
+  play.dispose = () => {
+    for (const { gain, cut, pan } of strips) for (const node of [gain, cut, pan]) node.disconnect();
+    strips.length = 0;
   };
+  return play;
 }

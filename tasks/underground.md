@@ -1,10 +1,10 @@
 # Walk through the central station and down to the metro
-status: active
+status: review
 priority: high
 area: station
 branch: r8/underground
 
-The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, is built, see "Stage 1 as built" at the end. Stages 2 and 3 are not.
+The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, and stage 2, the way down to the platform of Rautatientori, are built, see "as built" at the end. Stage 3, the platform halls and the ride, belongs to `metro-ride.md`.
 
 **Answer.** Yes for the central station, and its great hall first. Floor plans of the halls, doors, corridors, stairs and escalators are open data, the arch of the main window is already measured in our model, and there are free photographs and Saarinen's own drawings. For the metro stations there is a plan of the routes, platform lengths and single figures for depth, but no open source with the shape of a hall: no section, no ceiling height, no point cloud. They can be built true in plan and length and must be declared as illustrative above the floor. Rautatientori is being rebuilt from December 2026 to spring 2029, so whatever we draw there shows a past state.
 
@@ -206,8 +206,64 @@ On a86a1f93, with r8/christmas 629fee04 merged:
 
 ## Still weak or open
 
-- Not measured: frames while the hall itself arrives, about 1.1 MB of light and one layer a frame.
+- The picture stops while the hall arrives with a cold driver, see "While the station arrives" below.
 - The back of the shut middle door is a plain wooden slab from the lobby.
 - By day the big window has no reflection from outside, one looks straight through.
 - From close by, the roof of the porch hides the last row of the board.
-- Next: stage 2, stage 3, and the platforms at Kalasatama, Kulosaari and Herttoniemi.
+
+## Stage 2 as built
+
+From the square by the escalators K or L into the passage under the square, down a stair to the deck over the compass level, by the short escalators to its floor, by the four long ones (51 seconds) through the vaulted shaft to the glass doors of the platform at y = -22. And back up. A shutter stands behind these doors until there is a platform hall: whoever builds it sets `doors.open` in `domain/metro-way.js`. One walks or stands still and is carried. `?station=metro` opens before the mouth of K. `ARCHITECTURE.md`, "Rooms and floors over each other" and "The way down to the metro", says how it works, what is mapped and what is our drawing.
+
+**From data:** where every passage, stair and escalator runs and how long it is, that three of the four long escalators run up and one down, the outline of the compass level, the edges of the platform (OpenStreetMap), 22 m under the sea (published).
+
+**Our drawing**, looked at in free photographs of the compass level (2019, CC BY 4.0) and the platform (July 2025, CC0), from which no picture is used: all other heights, widths, tiles, columns, balustrades, vault, lamps, the drawing of the rose, the people.
+
+**Left out on purpose:** shops, adverts, ticket machines, readers, the screens, the ceramic pictures and every other passage, which ends at a plain wall. The stair from the great hall down to the passage stays shut.
+
+**What failed or was wrong on the way**
+
+- The coarse land that lies under the street tiles as a backdrop was 0.4 to 1.8 m high here and covered the floor of the passage with a navy sheet. It is 12 m lower round the station now (`overCellar` in `terrain-grid.js`).
+- The skirts of the station's walls reach down to 1.5 m and hung into the lobby behind K. Both lobbies end before them.
+- Vault, columns and one wall were wound the wrong way. The bake took their rays for rays inside a wall, and the vault came out black. A small check of every triangle against its normal found them.
+- The flat roof of the house on the platform cut through the shaft where that rises past it. The test that looks up from every place one can stand on found it.
+- The end of the handrails stood in the way of the landing. The same test found it.
+- After some seconds on the compass level a visitor stood in the street again. Below ground the streets are not worth any work, so the block of the station was dropped, and my floors belong to it. `cityWaits` holds for a ride only now, with a test.
+- "The longest pause is 50 ms now" in the commit "Let the parts of the station come one at a time" is wrong. I had counted by the page's clock, which runs on while the graphics process stands still. On the screen it was 65 to 75 ms, four times.
+- The great hall failed at dusk for some hours on this branch. Its shader had two entries after the glass got a program of its own, and the twilight wraps exactly one. `tools/link-check.js` found it, a test holds on to it now.
+
+## While the station arrives
+
+A driver builds a program when it first draws with it, and the screen stands still meanwhile. Count the screen and not the clock of the page (`stopsOf` in `tools/frame-blame.js`).
+
+What was done: the hall is cut into five programs, `unveil` in `concourse.js` shows one part at a time and waits until the driver is idle, and the sun in the hall asks for the shadow of the city with two lookups instead of the soft one. The pictures before and after look the same.
+
+First draw of each program alone, cold, middle of five, not on a quiet machine:
+
+| | with the soft shadow | with two lookups |
+|---|---|---|
+| Outside | 75 ms | 50 ms |
+| Plaster | 89 ms | 66 ms |
+| Floor | 100 ms | 78 ms |
+| All the rest | 96 ms | 78 ms |
+| Glass | 15 ms | 15 ms |
+
+What did not help: leaving out the reflections of the lamps, the bars of the window in the floor, the light of the evening or four of the five layers of light. Each changed less than the noise. The work is spread over the whole program.
+
+The work on these stops ended here on purpose, because the city moves to WebGPU, where pipelines are built beside the page. How long the picture stops with the two lookups was not measured on the screen, only the programs alone.
+
+## Stage 2, checked on 25 December 2026
+
+- Walked in the running app from the mouths of K and of L down to the shutter, in March and June light, in rain and on a December evening. With snow only down to the passage behind K: none falls inside. The way back up is walked by a test, not in the app.
+- `npm run test:offline`: 1,540 of 1,540 on 5712097f. Opening scripts 466,068 bytes, limit 470 kB. That state has the metro as of 53dfbffe inside.
+- `tools/link-check.js`: every shader links by day, dusk and night and with snow, 16 textures at most.
+- Time for a frame, 1440x900 at density 2, median of six, **not on a quiet machine**: square 3.9 to 4.3 ms, deck 2.2, compass level 2.8, long escalators 3.0, platform doors 2.5.
+- The lights of the way are one file of 35 kB.
+
+## Stage 2, missing or weak
+
+- The platform hall and the trains, so one cannot board yet. `metro-ride.md` has them. The seam: the hall answers for the floor from x = 43.2 westwards at y = -22, sets `doors.open`, and `cityWaits()` has to turn false about 900 m before a rider gets off, or the way up is not loaded.
+- The square with and without the way was not timed against each other, nor were the stops on the screen during the whole walk.
+- `tools/hidden-check.js` was not run again after stage 2.
+- The sounds on the way were not listened to.
+- Whoever is moved more than about 0.8 m up or down in one step falls out of a room below ground and stands in the street. Walking and riding do not do that, a frame counts for 0.1 s at most.
