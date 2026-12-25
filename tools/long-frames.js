@@ -324,7 +324,7 @@ async function press(page, day) {
 const steps = {
   async open(page, url) {
     await page.goto(url);
-    await page.waitForFunction(() => window.titleLeft, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.titleLeft, null, { timeout: 100000 });
     await page.waitForTimeout(6000);
   },
   // Look at the city without touching it: the time for work ahead.
@@ -539,6 +539,9 @@ try {
         (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
         (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
     }
+    const stages = await page.evaluate(() => performance.getEntriesByType("mark").filter(({ name }) => name.startsWith("hsl-ahead"))
+      .map(({ name, startTime }) => `${name.slice(11)} ${(startTime / 1000).toFixed(1)}`));
+    if (stages.length) console.log("Under the title, from second: " + stages.join(", "));
     // What the driver built while somebody looked on, and for which object.
     const met = await page.evaluate(() => {
       const { renderer, scene } = window.drawnCity, owners = new Map();

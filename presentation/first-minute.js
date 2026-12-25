@@ -185,6 +185,7 @@ export async function firstMinute({
         base ??= total;
         if (plan.length) {
           stage = plan.shift();
+          performance.mark("hsl-ahead: " + stage.name);
           from = { done, total };
           const own = await Promise.resolve(stage.prepare?.()).then((own) => own ?? [], (error) => void console.warn("Not prepared: " + stage.name, error));
           if (own?.length) samples.add(...rest = own);
