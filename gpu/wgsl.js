@@ -526,7 +526,8 @@ export function whole(words, ints) {
 }
 function turned(words, names) {
   let { vertex } = words;
-  for (const name of names) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fi]32`, "g"), "$1u32");
+  // "name" for bytes without a sign, "name:int" for those with one.
+  for (const [name, sign] of names.map((n) => n.split(":"))) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fiu]32`, "g"), sign ? "$1i32" : "$1u32");
   return vertex === words.vertex ? words : { ...words, vertex };
 }
 
