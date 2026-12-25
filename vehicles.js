@@ -30,7 +30,7 @@ import { loadPortraits, portraits } from "./portrait.js";
 import { onGround, selectCoaches, projectCoach, coachShare, litWithinGLSL } from "./road-light.js";
 import { castCoach, clearCasts } from "./coach-shade.js";
 import { createDeckLight } from "./deck-light.js";
-import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
+import { cabinRange, detail, detailedTrains, shellReach, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { bodyLean } from "./simulation/body-lean.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
@@ -1281,7 +1281,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     deckLight.shipCenter.value.set(0, -100, 0);
     const corner = nearCorner(eye ?? { x, z });
     // Pixels of one metre, one metre away.
-    const pixels = lens ? 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5] : Infinity;
+    const rows = sceneSize(renderer).height, shells = shellReach(rows);
+    const pixels = lens ? 0.5 * rows * lens.projectionMatrix.elements[5] : Infinity;
     const far = !!lens && bodiesAreFar(eye.y, pixels);
     for (const mesh of batches.values()) {
       mesh.count = 0;
@@ -1317,7 +1318,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const apparent = Math.max(0, d - length * .25) * lensScale;
       const tier = vehicleTier({
         profile, range: apparent, previous: tiers.get(v), linked: cabinLinked(v.mode),
-        selected: v === selected, mount, closeTrain,
+        selected: v === selected, mount, closeTrain, reach: shells,
       });
       tiers.set(v, tier);
       const open = tier === detail.interior;
