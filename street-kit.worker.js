@@ -9,6 +9,6 @@ self.onmessage = ({ data: buffer }) => {
   const models = kitModels([...pieces.values(), ...platforms.values(), yardLooks]);
   const lamps = lampSheet();
   self.postMessage({ buffer, platforms, models, lamps }, [buffer,
-    ...Object.values(lamps).map((array) => array.buffer),
+    ...Object.values(lamps).flatMap(({ buffer }) => buffer ?? []),
     ...[...models.values()].flatMap(({ points, corners }) => [points.buffer, corners.buffer])]);
 };

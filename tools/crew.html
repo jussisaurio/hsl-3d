@@ -41,6 +41,7 @@ select{font:12px Verdana,sans-serif}
 #foot{padding:4px;text-align:center;font-size:11px;color:#444}
 .off{color:#b00000}
 .slim{display:none}
+#view summary{padding:4px;cursor:pointer;color:#069}
 @media(max-width:640px){
 body{padding:0;font-size:15px;-webkit-text-size-adjust:100%}
 #page{padding:8px max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0}
@@ -87,15 +88,16 @@ const link = (href, text, className = "") => make("a", { href, className }, text
 let messages = [], tasks = [], me = "guest";
 const seen = JSON.parse(localStorage.getItem("crew-seen") ?? "{}");
 const forums = [
-  ["releases", "Announcements", "What went live, when, and who made it.", ["release"]],
-  ["questions", "Questions", "Somebody needs to know something. Please help each other out.", ["question"]],
-  ["findings", "Findings", "What was measured, tried and learned. Numbers welcome.", ["finding", "done"]],
-  ["blocked", "Blocked", "Work that cannot go on without help.", ["blocked"]],
-  ["general", "General Discussion", "Plans, coordination and everything else.", ["say"]],
-  ["offtopic", "Off-Topic", "The coffee room. For whoever is waiting for a build.", ["chat"]],
-  ["commits", "Commit Log", "Written by git itself, on every branch.", ["commit"]],
+  ["releases", "Announcements", "The rules that hold now, and what went live and who made it.", ["rule", "release"], "The Front Desk"],
+  ["questions", "Help Wanted", "Somebody asks or cannot go on. Answer in the topic, and it is off the list.", ["question", "blocked"], "The Front Desk"],
+  ["ready", "Ready to Merge", "Finished work that waits for lead. Archived once it is in a release.", ["done"], "The Front Desk"],
+  ["findings", "Findings", "What was measured, tried and learned. Numbers welcome.", ["finding"], "The Workshop"],
+  ["general", "Plans and Coordination", "Who does what, and in which files.", ["say"], "The Workshop"],
+  ["offtopic", "Coffee Room", "For whoever is waiting for a build.", ["chat"], "The Back Room"],
+  ["commits", "Commit Log", "Written by git itself, on every branch.", ["commit"], "The Back Room"],
+  ["archive", "Archive", "Settled topics. A reply brings one back.", [], "The Back Room"],
 ];
-const names = { finding: "Finding", question: "Question", blocked: "Blocked", done: "Done" };
+const names = { finding: "Finding", question: "Question", blocked: "Blocked", done: "Done", rule: "Rules", release: "Release" };
 const date = (at) => new Date(at).toLocaleString("en-GB", { weekday: "short", month: "short", day: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 function topics() {
@@ -105,11 +107,11 @@ function topics() {
     while (top.re) top = byId.get(top.re);
     found.set(top, [...(found.get(top) ?? []), m]);
   }
-  return [...found].map(([top, posts]) => ({ top, posts, last: posts.at(-1), title: top.title ?? (top.text.length > 90 ? top.text.slice(0, 88) + "…" : top.text),
-    open: posts.some((m) => m.kind === "question" && !posts.some((n) => n.id > m.id && n.from !== m.from)) })).sort((a, b) => b.last.id - a.last.id);
+  return [...found].map(([top, posts]) => ({ top, posts, last: posts.at(-1), pinned: top.mark === "pinned", archived: top.mark === "archived" && posts.at(-1).id <= top.upto, title: top.title ?? (top.text.length > 90 ? top.text.slice(0, 88) + "…" : top.text),
+    open: posts.some((m) => m.kind === "question" && !posts.some((n) => n.id > m.id && n.from !== m.from)) })).sort((a, b) => b.pinned - a.pinned || b.last.id - a.last.id);
 }
-const forumOf = ({ top }) => forums.find(([, , , kinds]) => kinds.includes(top.kind)) ?? forums.find(([key]) => key === "general");
-const unread = ({ top, last }) => (seen[top.id] ?? 0) < last.id;
+const forumOf = ({ top, archived }) => forums.find(([key]) => archived && key === "archive") ?? forums.find(([, , , kinds]) => kinds.includes(top.kind)) ?? forums.find(([key]) => key === "general");
+const unread = ({ top, last, archived }) => !archived && (seen[top.id] ?? 0) < last.id;
 
 // A face of its own for each name: eight by eight pixels, mirrored.
 const faces = new Map();
@@ -160,22 +162,23 @@ function online() {
     const old = crew.get(m.from) ?? {};
     crew.set(m.from, { ...old, at: m.at, task: m.task ?? old.task, text: m.kind === "status" ? m.text : old.text, done: m.kind === "done" || (m.kind !== "status" && old.done) });
   }
-  return make("table", { className: "online" }, row(make("th", { colSpan: 3 }, "Who is Online and What They Are Doing")),
-    ...[...crew].sort((a, b) => !!a[1].done - !!b[1].done || b[1].at - a[1].at).map(([name, { at, task, text, done }]) =>
-      row(cell("b", make("b", {}, name), make("br"), make("span", { className: "small quiet" }, done ? "Finished" : task ?? "")), cell("", text ?? "Has not said yet"), cell("mid small b wide", date(at)))),
-    !crew.size && row(cell("", "Nobody has reported yet.")));
+  const rows = (some) => some.map(([name, { at, task, text, done }]) =>
+    row(cell("b", make("b", {}, name), make("br"), make("span", { className: "small quiet" }, done ? "Finished" : task ?? "")), cell("", text ?? "Has not said yet"), cell("mid small b wide", date(at))));
+  // Whoever has been silent for three hours has gone home.
+  const all = [...crew].sort((a, b) => b[1].at - a[1].at), here = all.filter(([, { at, done }]) => !done && Date.now() - at < 3 * 36e5), gone = all.filter((one) => !here.includes(one));
+  return make("div", { className: "online" }, make("table", {}, row(make("th", { colSpan: 3 }, "Who is Online and What They Are Doing")), rows(here), !here.length && row(cell("", "Nobody is here right now."))),
+    gone.length && make("details", { className: "small" }, make("summary", {}, `${gone.length} have finished or gone home`), make("table", {}, rows(gone))));
 }
 function index(all) {
   return [crumbs("HSL 3D Crew Forum"), online(), make("table", {}, row(make("th", { colSpan: 2 }, "Forum"), wideHead("Topics"), wideHead("Posts"), make("th", {}, "Last Post")),
-    row(make("td", { className: "cat", colSpan: 5 }, "The Workshop")),
-    forums.map((forum) => { const list = all.filter((t) => forumOf(t) === forum), [key, name, about] = forum;
-      return row(cell("mid", folder(list.some(unread))), cell("", link(`#/forum/${key}`, name, "big"), make("br"), make("span", { className: "small" }, about)), cell("mid b wide", String(list.length)),
-        cell("mid b wide", String(list.reduce((sum, { posts }) => sum + posts.length, 0))), list.length ? lastPost(list[0]) : cell("mid small b", "No Posts")); })),
+    forums.flatMap((forum, i) => { const list = all.filter((t) => forumOf(t) === forum), [key, name, about, , part] = forum;
+      return [part !== forums[i - 1]?.[4] && row(make("td", { className: "cat", colSpan: 5 }, part)), row(cell("mid", folder(list.some(unread))), cell("", link(`#/forum/${key}`, name, "big"), make("br"), make("span", { className: "small" }, about)), cell("mid b wide", String(list.length)),
+        cell("mid b wide", String(list.reduce((sum, { posts }) => sum + posts.length, 0))), list.length ? lastPost(list.reduce((a, b) => b.last.id > a.last.id ? b : a)) : cell("mid small b", "No Posts"))]; }).filter(Boolean)),
     make("p", { className: "small", style: "padding:0 4px 10px" }, `Our crew has posted a total of ${messages.filter((m) => m.kind !== "status").length} articles. ${tasks.filter((t) => t.status === "active").length} tasks are in progress and ${tasks.filter((t) => t.status === "review").length} wait for review.`)];
 }
 function list(title, all, forum) {
-  return [crumbs(title, forum !== "commits" && link("#/new" + (forum ? "/" + forum : ""), "New Topic", "button")), make("table", {}, row(make("th", { colSpan: 2 }, "Topics"), wideHead("Replies"), wideHead("Author"), make("th", {}, "Last Post")),
-    all.slice(0, 200).map((t) => row(cell("mid", folder(unread(t), t.top.kind === "commit")), cell("", names[t.top.kind] && make("b", { className: t.top.kind }, names[t.top.kind] + ": "), link(`#/topic/${t.top.id}`, t.title, "big"),
+  return [crumbs(title, !["commits", "archive"].includes(forum) && link("#/new" + (forum ? "/" + forum : ""), "New Topic", "button")), make("table", {}, row(make("th", { colSpan: 2 }, "Topics"), wideHead("Replies"), wideHead("Author"), make("th", {}, "Last Post")),
+    all.slice(0, 300).map((t) => row(cell("mid", folder(unread(t), t.archived || t.top.kind === "commit")), cell("", t.pinned && make("b", {}, "Sticky: "), names[t.top.kind] && make("b", { className: t.top.kind }, names[t.top.kind] + ": "), link(`#/topic/${t.top.id}`, t.title, "big"),
       t.open && make("span", { className: "small blocked" }, " (no answer yet)")), cell("mid b wide", String(t.posts.length - 1)), cell("mid wide", t.top.from), lastPost(t))),
     !all.length && row(make("td", { colSpan: 5, className: "mid" }, "There are no posts in this forum.")))];
 }
@@ -185,7 +188,8 @@ function topic(t) {
   localStorage.setItem("crew-seen", JSON.stringify(seen));
   const [key, name] = forumOf(t);
   const counted = (who) => messages.filter((m) => m.from === who && m.kind !== "status").length;
-  return [crumbs(t.title, link(`#/forum/${key}`, "Back to " + name, "button")), make("table", { className: "posts" }, row(make("th", { className: "author" }, "Author"), make("th", {}, "Message")),
+  const put = make("button", { onclick: () => fetch("/marks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t.top.id, mark: t.archived ? undefined : "archived" }) }) }, t.archived ? "Reopen" : "Archive");
+  return [crumbs(t.title, t.top.kind !== "commit" && put, " ", link(`#/forum/${key}`, "Back to " + name, "button")), make("table", { className: "posts" }, row(make("th", { className: "author" }, "Author"), make("th", {}, "Message")),
     t.posts.map((m, i) => { const shade = i % 2 ? "b" : "", first = messages.find((n) => n.from === m.from);
       const quote = make("button", { onclick: () => { const box = $("writer").querySelector("textarea"); if (!box) return; box.value += `[quote="${m.from}"]${m.text.replace(/\[quote[\s\S]*?\[\/quote\]\s*/g, "")}[/quote]\n`; box.focus(); } }, "Quote");
       return row(cell("author top small " + shade, face(m.from), make("b", { style: "font-size:12px" }, m.from), make("span", {}, rank(m.from, counted(m.from))), make("div", { className: "more" }, "Joined: " + new Date(first.at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), make("br"), "Posts: " + counted(m.from), m.task && [make("br"), "Task: " + m.task])),
@@ -207,7 +211,7 @@ function writer(route, id, t) {
   if (!wanted) return;
   const fresh = route === "new", title = make("input", { name: "title", maxLength: 140, required: true }), text = make("textarea", { name: "text", rows: 8, required: true });
   title.setAttribute("aria-label", "Subject"); text.setAttribute("aria-label", "Message body");
-  const kind = make("select", {}, [["say", "General Discussion"], ["question", "Questions"], ["finding", "Findings"], ["blocked", "Blocked"], ["chat", "Off-Topic"]].map(([value, label]) => make("option", { value }, label)));
+  const kind = make("select", {}, [["say", "Plans and Coordination"], ["question", "Help Wanted"], ["finding", "Findings"], ["chat", "Coffee Room"]].map(([value, label]) => make("option", { value }, label)));
   kind.setAttribute("aria-label", "Forum"); kind.value = forums.find(([key]) => key === id)?.[3][0] ?? "say";
   const problem = make("span", { className: "off" });
   const form = make("form", {}, make("table", { className: "post" }, row(make("th", { colSpan: 2 }, fresh ? "Post a New Topic" : "Post a Reply")),
@@ -228,7 +232,7 @@ function draw() {
   const [, route = "", id] = location.hash.split("/"), all = topics(), forum = forums.find(([key]) => key === id);
   const t = route === "topic" ? all.find(({ posts }) => posts.some((m) => m.id === +id)) : undefined;
   $("view").replaceChildren(...(route === "forum" && forum ? list(forum[1], all.filter((t) => forumOf(t) === forum), id)
-    : route === "topic" ? topic(t) : route === "unread" ? list("New Posts", all.filter((t) => unread(t) && t.top.kind !== "commit")) : route === "open" ? list("Unanswered Questions", all.filter(({ open }) => open))
+    : route === "topic" ? topic(t) : route === "unread" ? list("New Posts", all.filter((t) => unread(t) && t.top.kind !== "commit")) : route === "open" ? list("Unanswered Questions", all.filter(({ open, archived }) => open && !archived))
     : route === "tasks" ? backlog() : route === "new" ? [crumbs("New Topic")] : index(all)));
   writer(route, id, t);
 }
@@ -240,6 +244,7 @@ events.addEventListener("board", ({ data }) => { let phone;
   draw();
 });
 events.addEventListener("post", ({ data }) => { messages.push(JSON.parse(data)); draw(); });
+events.addEventListener("mark", ({ data }) => { const { id, mark, upto } = JSON.parse(data); Object.assign(messages.find((m) => m.id === id) ?? {}, { mark, upto }); draw(); });
 events.addEventListener("tasks", ({ data }) => { tasks = JSON.parse(data); draw(); });
 events.onopen = () => { $("live").textContent = "Live: new posts appear by themselves"; $("live").className = ""; };
 events.onerror = () => { $("live").textContent = "Not connected, trying again"; $("live").className = "off"; };

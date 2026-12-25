@@ -5,9 +5,9 @@ import { createDirector } from "../simulation/film-director.js";
 // be seen: its streets stand, nothing is in the way of the camera and its
 // subject is on its mark. The camera belongs to the film between show() and
 // end(), and ends where it stands.
-// Without motion each shot is one still picture in which only the city moves,
-// and `dissolve` fades it into the next one. It calls back once it has a copy
-// of the picture that is about to go.
+// Without motion each shot is one still picture in which only the city moves.
+// `dissolve` leads from one shot to the next. It calls back once it has a copy
+// of the picture that is about to go, which hides the first drawings of the next.
 // Behind the `curtain` the next place gets ready to be drawn. It only shuts for a
 // shot that would make the picture stand still.
 export function createFilm({ world, stand, cut, title, still, dissolve, curtain, compact, random = Math.random }) {
@@ -47,7 +47,7 @@ export function createFilm({ world, stand, cut, title, still, dissolve, curtain,
         curtain.shut();
         coming = { shot: next, dark: true };
         next = undefined;
-      } else if (still && shot) {
+      } else if (dissolve && shot) {
         const waiting = coming = { shot: next, copied: false };
         next = undefined;
         dissolve(() => { waiting.copied = true; });
@@ -69,6 +69,7 @@ export function createFilm({ world, stand, cut, title, still, dissolve, curtain,
       shot.pose(fresh ? pose : unseen, shot.seconds * 0.55, fresh ? 0 : dt, feed, aspect, now);
     }
     shape = aspect;
+    pose.near = shot.near;
     return frame(width, height);
   }
   // Leaves the map with the same eye. Returns what it looks at above the ground.
@@ -85,9 +86,11 @@ export function createFilm({ world, stand, cut, title, still, dissolve, curtain,
     sample, end, log, director,
     get lens() { return shot && !over ? pose : undefined; },
     get shot() { return shot; },
+    // The vehicle whose passenger holds the camera.
+    get aboard() { return over ? undefined : shot?.aboard; },
     get age() { return (last - started) / 1000; },
     // What the light of the next shot is solved for.
-    get next() { return over ? undefined : director.armed?.first; },
+    get next() { return over ? undefined : (coming?.shot ?? director.armed)?.first; },
     get ahead() { return over ? undefined : director.ahead; },
   };
 }

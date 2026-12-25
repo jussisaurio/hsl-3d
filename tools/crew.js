@@ -2,10 +2,13 @@
 //   npm run crew                                  http://127.0.0.1:5300
 //   npm run crew -- --network on                  also for phones in this network, by a link with a key
 //   node tools/crew.js status "what I do now" --as roofs --task r3-roofs
-//   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat|release]
+//   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat|release|rule]
 //   node tools/crew.js say "answer" --as houses --re 12
 //   node tools/crew.js read [--since 12] [--topic 12]
 //   node tools/crew.js open                       questions without an answer
+//   node tools/crew.js rules                      what holds for everybody now
+//   node tools/crew.js find "tram shadow"         also looks through the archive
+//   node tools/crew.js archive 12 15              settled; a reply brings a topic back. Also: pin, reopen
 // Messages stay on this computer, in .crew/forum.db (SQLite) beside the main checkout.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -16,7 +19,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const kinds = ["say", "status", "finding", "question", "blocked", "done", "chat", "release", "commit"];
+export const kinds = ["say", "status", "finding", "question", "blocked", "done", "chat", "release", "rule", "commit"];
+export const marks = ["archived", "pinned"];
 
 // Keeps what a caller sent only where it has the right shape.
 export function entry({ from, kind = "say", title, text, task, re }, known = () => true) {
@@ -29,6 +33,8 @@ export function entry({ from, kind = "say", title, text, task, re }, known = () 
     if (!known(+re)) throw Error("No message " + re);
     message.re = +re;
   } else if (title) message.title = line(title, 140);
+  // Answers without --re used to become topics of their own that nobody found again.
+  else if (kind !== "status" && kind !== "commit") throw Error("Answer a post with --re <number>, or give a new topic a --title");
   return message;
 }
 
@@ -37,6 +43,8 @@ export const topics = (messages) => (message) => {
   while (message.re) message = messages.find(({ id }) => id === message.re);
   return message;
 };
+// A topic is archived until somebody writes in it again.
+export const archived = (top, last) => top.mark === "archived" && last.id <= top.upto;
 // Somebody other than the one who asked has to reply.
 export const unanswered = (message, messages) => message.kind === "question" &&
   !messages.some(({ id, re, from }) => id > message.id && from !== message.from && (re === message.id || (message.re && re === topics(messages)(message).id)));
@@ -59,17 +67,32 @@ export async function openForum(file) {
       id INTEGER PRIMARY KEY, at INTEGER NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL,
       title TEXT, body TEXT NOT NULL, task TEXT, re INTEGER REFERENCES posts (id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS marks (
+      topic INTEGER PRIMARY KEY REFERENCES posts (id), mark TEXT NOT NULL, upto INTEGER NOT NULL
+    ) STRICT;
     CREATE INDEX IF NOT EXISTS replies ON posts (re) WHERE re IS NOT NULL;`);
   const insert = db.prepare("INSERT INTO posts (id, at, author, kind, title, body, task, re) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-  const since = db.prepare("SELECT * FROM posts WHERE id > ? ORDER BY id");
+  const since = db.prepare("SELECT * FROM posts LEFT JOIN marks ON topic = id WHERE id > ? ORDER BY id");
   const topic = db.prepare("SELECT 1 FROM posts WHERE id = ? AND kind <> 'status'");
+  const first = db.prepare("SELECT 1 FROM posts WHERE id = ? AND re IS NULL AND kind NOT IN ('status', 'commit')");
+  const newest = db.prepare("SELECT max(id) AS id FROM posts");
+  const setMark = db.prepare("INSERT OR REPLACE INTO marks (topic, mark, upto) VALUES (?, ?, ?)"), clearMark = db.prepare("DELETE FROM marks WHERE topic = ?");
   return {
     add({ id = null, at = Date.now(), from, kind, title = null, text, task = null, re = null }) {
       const { lastInsertRowid } = insert.run(id, at, from, kind, title, text, task, re);
       return { id: Number(lastInsertRowid), at, from, kind, text, ...(title && { title }), ...(task && { task }), ...(re && { re }) };
     },
-    since: (id = 0) => since.all(id).map(({ id, at, author, kind, title, body, task, re }) =>
-      ({ id, at, from: author, kind, text: body, ...(title && { title }), ...(task && { task }), ...(re && { re }) })),
+    since: (id = 0) => since.all(id).map(({ id, at, author, kind, title, body, task, re, mark, upto }) =>
+      ({ id, at, from: author, kind, text: body, ...(title && { title }), ...(task && { task }), ...(re && { re }), ...(mark && { mark, upto }) })),
+    // Nothing is deleted: a mark only says where a topic is shown.
+    mark(id, mark) {
+      if (!first.get(id)) throw Error("No topic starts with post " + id);
+      if (!mark) return clearMark.run(id), { id };
+      if (!marks.includes(mark)) throw Error("Unknown mark: " + marks.join(", "));
+      const upto = newest.get().id;
+      setMark.run(id, mark, upto);
+      return { id, mark, upto };
+    },
     has: (id) => !!topic.get(id),
     close: () => db.close(),
   };
@@ -108,11 +131,16 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
       if (given && same(given, key)) return response.writeHead(303, { location: "/", "set-cookie": `crew=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`, "cache-control": "no-store" }).end();
       if (!same(cookie.match(/(?:^|; )crew=([a-z0-9]+)/)?.[1] ?? "", key)) return reply(403, "Open the forum with the whole link, including its key. It stands at the foot of the forum on the computer.", "text/plain; charset=utf-8");
     }
-    if (request.method === "POST" && url.pathname === "/messages") {
+    if (request.method === "POST" && ["/messages", "/marks"].includes(url.pathname)) {
       if (!request.headers["content-type"]?.startsWith("application/json")) return reply(415, { error: "Send JSON" });
       let body = "";
       for await (const part of request) if ((body += part).length > 20000) return reply(413, { error: "Too long" });
-      try { return reply(201, post(JSON.parse(body))); } catch (error) { return reply(400, { error: error.message }); }
+      try {
+        if (url.pathname === "/messages") return reply(201, post(JSON.parse(body)));
+        const { id, mark } = JSON.parse(body), done = forum.mark(Math.trunc(id), mark);
+        send("mark", done);
+        return reply(200, done);
+      } catch (error) { return reply(400, { error: error.message }); }
     }
     if (request.method !== "GET") return reply(405, { error: "Not possible" });
     if (url.pathname === "/") return reply(200, page(), "text/html; charset=utf-8");
@@ -167,16 +195,27 @@ async function main([command, ...rest]) {
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
     console.log("Posted " + result.id);
-  } else if (command === "read" || command === "open") {
+  } else if (["archive", "pin", "reopen"].includes(command)) {
+    const mark = { archive: "archived", pin: "pinned" }[command];
+    for (const id of words) {
+      const response = await fetch(base + "/marks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: +id, mark }) });
+      if (!response.ok) throw Error((await response.json()).error);
+    }
+    console.log(`${words.length} topics: ${mark ?? "open again"}`);
+  } else if (["read", "open", "rules", "find"].includes(command)) {
     const all = await (await fetch(base + "/messages")).json(), topic = topics(all);
     let list = all.filter(({ kind }) => kind !== "status" && kind !== "commit");
-    if (command === "open") list = list.filter((message) => unanswered(message, all));
+    const last = new Map(list.map((message) => [topic(message).id, message])), put = (message) => archived(topic(message), last.get(topic(message).id));
+    const wanted = words.join(" ").toLowerCase();
+    if (command === "rules") list = list.filter((message) => topic(message).kind === "rule" && !put(message));
+    else if (command === "find") list = list.filter(({ title = "", text }) => wanted && (title + " " + text).toLowerCase().includes(wanted));
+    else if (command === "open") list = list.filter((message) => unanswered(message, all) && !put(message));
     else if (options.topic) list = list.filter((message) => topic(message).id === topic({ id: +options.topic, ...all.find(({ id }) => id === +options.topic) }).id);
     else list = list.filter(({ id }) => id > +(options.since ?? 0)).slice(options.since ? 0 : -40);
     for (const { id, at, from, kind, title, text, re, task } of list)
       console.log(`#${id} ${new Date(at).toTimeString().slice(0, 5)} ${from} [${kind}${task ? ", " + task : ""}${re ? ", reply to #" + re : ""}] ${title ? title + ": " : ""}${text}`);
     if (!list.length) console.log("Nothing new.");
-  } else console.log("Use: serve, status, say, read or open. See the top of tools/crew.js.");
+  } else console.log("Use: serve, status, say, read, open, rules, find, archive, pin or reopen. See the top of tools/crew.js.");
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((error) => {
   console.error(error.cause?.code === "ECONNREFUSED" ? "The forum is not running: npm run crew" : error.message);

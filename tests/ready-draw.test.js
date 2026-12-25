@@ -4,7 +4,7 @@ import { drawWhenReady } from "../presentation/ready-draw.js";
 
 // The part of Three's renderer that matters here: a draw asks its program
 // for the uniforms, and only the first question reaches the driver.
-function fake({ hurry, minor } = {}) {
+function fake({ hurry, minor, gentle } = {}) {
   let now = 0;
   const log = [], driver = { busy: false };
   const gl = {
@@ -23,7 +23,7 @@ function fake({ hurry, minor } = {}) {
     },
   };
   const missed = [], city = { objects: [] }, pass = { objects: [] };
-  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now, hurry, minor });
+  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now, hurry, minor, gentle });
   const mesh = (name, ready = true) => {
     const program = { ready, asked: 0, isReady: () => program.ready, getUniforms() {
       if (!program.uniforms) program.asked++;
@@ -176,4 +176,24 @@ test("a shadow pass does not wait for a kind of object that is new to its materi
   assert.equal(draw(city), "wall");
   assert.equal(cars.program.asked, 0);
   assert.deepEqual(missed, [city]);
+});
+
+test("a phone takes one new program for each picture, and none under a finger", () => {
+  let finger = false;
+  const { city, mesh, draw } = fake({ gentle: () => finger });
+  for (let i = 0; i < 6; i++) city.objects.push(mesh(String(i)));
+  let shown = 0;
+  while (shown < 4) {
+    const now = draw(city).split(",").filter(Boolean).length;
+    assert(now <= shown + 1, `${now} after ${shown}`);
+    shown = now;
+  }
+  finger = true;
+  for (let i = 0; i < 80; i++) assert.equal(draw(city), "0,1,2,3");
+  // A hole in the city does not wait for the end of a long drag.
+  for (let i = 0; i < 40; i++) draw(city);
+  assert.equal(draw(city), "0,1,2,3,4");
+  finger = false;
+  draw(city);
+  assert.equal(draw(city), "0,1,2,3,4,5");
 });

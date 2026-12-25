@@ -3,6 +3,7 @@ import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { vehicleProfiles } from "./domain/fleet-assets.js";
 import { headFinish } from "./domain/head-parts.js";
 import { train } from "./domain/train.js";
+import { metro } from "./domain/metro.js";
 import { riderDeclare, riderDefines, riderDye, riderMotion, riderShine, riderSurface, riderVaryings, seatUniforms } from "./rider-finish.js";
 import { coaches } from "./domain/coach.js";
 import { signShader } from "./presentation/vehicle-signs.js";
@@ -528,7 +529,7 @@ const carriageLight = `
      vec2 g=p.xz*95.;
      vec3 chip=hash3(floor(g));
      surface*=1.+(1.-smoothstep(.5,1.6,length(fwidth(g))))*(chip.x>.82?.7*chip.y:-.12*chip.z);
-     float aisle=1.-smoothstep(.18,.37,abs(p.x-.235));
+     float aisle=1.-smoothstep(.18,.37,abs(p.x-AISLE));
      if(!baked){
        surface*=.43+.58*aisle;
        shadow*=.53+.47*aisle;
@@ -538,7 +539,7 @@ const carriageLight = `
    if(finish==${railFinish.upholstery}.){
      // Seat pitch is 47 cm in both banks. Bolsters turn away at each side
      // and channels run across the backrest, like a real sewn cover.
-     float across=(p.x+(p.x<.18?.29:-.755))/.47+.5;
+     float across=(p.x+(p.x<AISLE-.055?SEAT_LEFT:SEAT_RIGHT))/.47+.5;
      float centre=abs(fract(across)-.5);
      vec2 q=vec2(p.x,abs(cn.y)>.62?p.z:h);
      vec2 g=vec2(q.x+q.y,q.x-q.y)*74.;
@@ -547,7 +548,7 @@ const carriageLight = `
      vec3 seed=hash3(floor(g));
      float check=smoothstep(.36-aa,.36+aa,max(f.x,f.y));
      surface*=1.+(1.-smoothstep(.4,1.2,aa))*(.34*(seed.x-.45)-.3*check);
-     surface=mix(surface,vec3(.42,.055,.1),(1.-smoothstep(.2,.7,aa))*step(.9,seed.y)*(1.-check)*.75);
+     surface=mix(surface,FLECK,(1.-smoothstep(.2,.7,aa))*step(.9,seed.y)*(1.-check)*.75);
      vec2 yarn=q*1050.;
      surface*=1.+.16*sin(yarn.x)*sin(yarn.y)*(1.-smoothstep(.7,2.4,length(fwidth(yarn))));
      if(!baked)surface*=.65+.35*smoothstep(1.28,1.62,h);
@@ -560,7 +561,7 @@ const carriageLight = `
    }
    if(finish==${railFinish.headrest}.){
      // Dyed leather. Grain, a double row of stitches and a soft lamp sheen.
-     float centre=abs(fract((p.x+(p.x<.18?.29:-.755))/.47+.5)-.5)*.47;
+     float centre=abs(fract((p.x+(p.x<AISLE-.055?SEAT_LEFT:SEAT_RIGHT))/.47+.5)-.5)*.47;
      vec2 g=(abs(cn.y)>.6?p.xz:abs(cn.x)>.6?p.zy:p.xy)*610.;
      float grain=sin(g.x+1.7*sin(g.y*.7))*sin(g.y+1.3*sin(g.x*.6))*(1.-smoothstep(.8,2.6,length(fwidth(g))));
      surface*=1.+.16*grain;
@@ -880,17 +881,24 @@ const slots = {
 };
 const slot = new RegExp("\\b(" + Object.keys(slots).join("|") + ");", "g");
 
+// Where the covers of a carriage are sewn, the middle of the worn floor and
+// the coloured thread in the cloth.
+const seating = {
+  train: { SEAT_LEFT: ".29", SEAT_RIGHT: "(-.755)", AISLE: ".235", FLECK: "vec3(.42,.055,.1)" },
+  metro: { SEAT_LEFT: ".795", SEAT_RIGHT: "(-.795)", AISLE: "0.", FLECK: "vec3(.62,.16,.02)" },
+};
+
 // Furnish the two layers of a cabin before their programs link. Returns the
 // loader for the lighting baked for this vehicle.
 export function furnish(mode, body, glass, layout) {
-  const rail = vehicleProfiles[mode].family === "rail";
+  const rail = !!vehicleProfiles[mode].carriage;
   const lighting = rail ? carriageLighting(layout) : cabLighting(mode);
   const { roadFilm } = roadUniforms;
-  const riders = rail ? seatUniforms(train.seats, 5) : seatUniforms(coaches[mode].seats, 4);
+  const riders = mode === "metro" ? seatUniforms(metro.seats, 4) : rail ? seatUniforms(train.seats, 5) : seatUniforms(coaches[mode].seats, 4);
   for (const material of [body, glass]) {
     for (const key of ["vertexShader", "fragmentShader"])
       material[key] = material[key].replace(slot, (_, name) => slots[name]);
-    Object.assign(material.defines, { FURNISHED: 1 }, !rail && saloonDefines(coaches[mode]),
+    Object.assign(material.defines, { FURNISHED: 1 }, seating[mode], !rail && saloonDefines(coaches[mode]),
       material === body && { ...riders.defines, ...riderDefines(rail) });
     material.uniforms = {
       ...material.uniforms, roadFilm, frost: snowCover, halt: dashboard.uniforms.halt, sway: sway.uniform,

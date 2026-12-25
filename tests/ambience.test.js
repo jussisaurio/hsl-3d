@@ -1,3 +1,4 @@
+import test from "node:test";
 import assert from "node:assert/strict";
 import { synthesize } from "../ambience-synth.js";
 import { cues, durations, sampleRate, soundGroups } from "../domain/sound-layers.js";
@@ -240,3 +241,17 @@ delete globalThis.window;
 console.log(
   "Brake, bell, Finnish announcements, speech cancellation and local-only voices verified",
 );
+
+// A step in snow that swelled and slid upwards sounded like suction.
+test("a step in snow lands at once and is dry", () => {
+  const pcm = synthesize("cues");
+  for (const { at, seconds } of cues.snow) {
+    const step = pcm.subarray(Math.round(at * sampleRate), Math.round((at + seconds) * sampleRate));
+    const power = (from, to) => step.subarray(Math.round(from * sampleRate), Math.round(to * sampleRate)).reduce((sum, v) => sum + v * v, 0);
+    assert(power(0, 0.05) > 0.3 * power(0, seconds), "the heel comes first");
+    // Neighbouring samples differ strongly where the sound is dry and bright.
+    let change = 0;
+    for (let i = 1; i < step.length; i++) change += (step[i] - step[i - 1]) ** 2;
+    assert(change > power(0, seconds), "dry grains, no swell of low noise");
+  }
+});

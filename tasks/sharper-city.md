@@ -38,4 +38,6 @@ Notes:
 - At night a passing tram lights two thirds of a street view, so little is saved then.
 - The Christmas carousel turned inside the collected image, half ghost, because it shared a mesh with the still huts. It has its own mesh with `MOVES` now, and the huts are kept.
 - Since the windows of trams light the road, also under dark cloud by day, the rectangle is wider then.
-- Still to look at: flags, awnings and water belong to the still scenery and are drawn anew 10 times a second, 20 where water fills more than 3 % of the picture.
+- Bright lines round the shadows of cars, seen by two people on the live site: whatever something moving covered was kept from the first drawing on, with the light of that moment. It showed only where cars stand before the image is complete, and the checks used moving ones.
+- Still walls flickered beside windows and cornices, before the cache as well as with it. The contact shade turns with each drawing, and both checks for changes took it for one.
+- Still to look at: flags, awnings and water belong to the still scenery and are drawn anew 10 times a second, 20 below 110 m or where water fills more than 3 % of the picture. Below 110 m with that much water nothing is kept.

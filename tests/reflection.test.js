@@ -128,7 +128,9 @@ assert.equal(draws, 7, "a moving sun refreshes the water");
 // New mirror materials link first, and the old picture stays meanwhile.
 let done;
 const link = new Promise((resolve) => (done = resolve));
-globalThis.requestAnimationFrame = (f) => setTimeout(f);
+// Frames as microtasks: all that follows the link is over by the next turn of
+// the event loop, however busy the machine is.
+globalThis.requestAnimationFrame = queueMicrotask;
 parallel = true;
 scene.add(bank, grove);
 invalidateReflection();
@@ -137,7 +139,7 @@ assert.equal(draws, 7);
 assert.deepEqual(compiled, [bank, grove]);
 assert.equal(reflectionUniforms.shoreStrength.value, 1);
 done();
-await new Promise((resolve) => setTimeout(resolve, 40));
+await new Promise(setImmediate);
 render(410);
 assert.equal(draws, 8);
 // A puddle of sea in a corner of the picture is not worth a second view.

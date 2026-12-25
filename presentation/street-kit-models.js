@@ -120,8 +120,9 @@ const iron = [0.105, 0.125, 0.125], graphite = [0.2, 0.215, 0.22], steel = [0.56
 const oak = [0.56, 0.37, 0.21], granite = [0.5, 0.48, 0.455];
 
 // The look of a bench: one for a seat without a back, two for stone and four for
-// metal instead of wood.
+// metal instead of wood. Sixteen lays autumn leaves under it.
 function bench(m, v, fine) {
+  if (v >> 4 && fine) drifted(m);
   const open = v & 1, kind = v >> 1 & 3;
   if (kind === 1) {
     m.use(granite, surface.stone).box(0, 0.4, 0, 1.8, 0.12, 0.46);
@@ -215,6 +216,20 @@ export const growthAt = ([leaves]) => leaves < 0.15 ? 0 : leaves < 0.7 ? 1 : 2;
 // the first snow that lies.
 // So do the trampolines.
 export const standsOut = (kind, growth, snowy) => kind !== kit.terrace && kind !== kit.trampoline || (growth > 0 && !snowy);
+// Leaves that the wind has pushed under a seat: thick behind the front legs, a
+// few on the open ground before them.
+function drifted(m) {
+  const next = random(41);
+  for (let i = 0; i < 32; i++) {
+    const x = 1.9 * next() - 0.95, z = i < 25 ? 0.42 * next() * next() - 0.3 : 0.1 + 0.45 * next();
+    const a = 6.283 * next(), long = 0.045 + 0.02 * next(), c = Math.cos(a), s = Math.sin(a), y = 0.014 + 0.018 * next();
+    const at = (u, w, up) => [x + long * (u * c - w * s), y + up, z + long * (u * s + w * c)];
+    m.use([[0.84, 0.63, 0.16], [0.72, 0.50, 0.15], [0.52, 0.35, 0.18]][i % 3], surface.leaf);
+    m.quad(at(-1, 0, 0), at(0, 0.6, 0.008), at(1.1, 0, 0.004), at(0, -0.6, 0), [0, 1, 0]);
+  }
+}
+// While the trees let go of them, and until they are swept up.
+export const leavesLie = ([leaves, turned]) => turned > 0.5 && leaves > 0.01 && leaves < 0.95;
 function planter(m, look, fine) {
   const v = look & 15, growth = look >> 4;
   const next = random(v + 3);
@@ -365,23 +380,56 @@ function terrace(m, v, fine) {
 }
 
 // Street lamps. Both heads hang 0.92 m out along +X, over the light pools
-// painted on the ground and in the shared lamp field.
-function lampModels() {
-  const modern = sketch(), classic = sketch();
-  const zinc = [0.36, 0.39, 0.4], cast = [0.075, 0.105, 0.095];
-  modern.use(zinc, surface.metal).turn(0, 0, [[0, 0.15, 0.55], [0.03, 0.15, 0.7], [0.05, 0.1, 0.8], [1.05, 0.098], [1.1, 0.082], [6.35, 0.052]], 10);
-  modern.use([0.17, 0.185, 0.19]).box(0, 0.62, 0.094, 0.085, 0.42, 0.014);
-  modern.use(zinc, surface.metal).bar([[0, 6.35, 0], [0.012, 6.7, 0], [0.085, 6.93, 0], [0.24, 7.05, 0], [0.56, 7.085, 0]], 0.046, 8);
-  modern.use([0.19, 0.205, 0.21], surface.metal).turn(0.92, 0, [[7.03, 0.98], [7.05, 1.02], [7.085, 0.99], [7.115, 0.8], [7.13, 0.4], [7.133, 0]], 18, 0.41, 0.165);
-  modern.use([1, 0.9, 0.73], surface.light).turn(0.95, 0, [[7.03, 0.86], [7.018, 0.8], [7.012, 0]], 14, 0.38, 0.145);
-
-  classic.use(cast, surface.metal).turn(0, 0, [[0, 0.215, 0.6], [0.1, 0.215], [0.13, 0.17], [0.52, 0.135], [0.56, 0.16], [0.6, 0.16], [0.64, 0.105], [0.92, 0.074], [0.96, 0.098], [1, 0.098], [1.04, 0.062], [4.72, 0.045], [4.76, 0.075], [4.81, 0.075], [4.85, 0.044], [5.56, 0.036], [5.6, 0.06], [5.66, 0.05], [5.74, 0.018], [5.86, 0]], 10);
-  classic.bar([[0.03, 4.86, 0], [0.2, 4.98, 0], [0.33, 5.2, 0], [0.45, 5.47, 0], [0.64, 5.62, 0], [0.82, 5.62, 0], [0.92, 5.54, 0]], 0.022, 6);
-  classic.bar(arc(10, (t) => [0.17 + (0.13 - 0.07 * t) * Math.cos(1.2 + 7 * t), 5.3 + (0.13 - 0.07 * t) * Math.sin(1.2 + 7 * t), 0]), 0.012, 4);
-  classic.bar([[0.03, 5.42, 0], [0.42, 5.42, 0]], 0.013, 5);
-  classic.turn(0.92, 0, [[5.55, 0.03], [5.5, 0.045], [5.47, 0.13], [5.41, 0.235], [5.375, 0.26], [5.355, 0.255]], 16);
-  classic.use([1, 0.84, 0.58], surface.light).turn(0.92, 0, [[5.37, 0.2], [5.3, 0.225], [5.2, 0.215], [5.1, 0.155], [5.05, 0.07], [5.04, 0]], 16);
-  return [modern.done(), classic.done()];
+// painted on the ground and in the shared lamp field. Three steps each: for
+// arm's length, for a lamp of some hundred pixels, and for one a pixel wide.
+export const lampSteps = 3;
+function modernLamp(step) {
+  const m = sketch(), zinc = [0.36, 0.39, 0.4], box = [0.19, 0.205, 0.21], light = [1, 0.9, 0.73];
+  if (!step) {
+    m.use(zinc, surface.metal).turn(0, 0, [[0, 0.15, 0.55], [0.03, 0.15, 0.7], [0.05, 0.1, 0.8], [1.05, 0.098], [1.1, 0.082], [6.35, 0.052]], 10);
+    m.use([0.17, 0.185, 0.19]).box(0, 0.62, 0.094, 0.085, 0.42, 0.014);
+    m.use(zinc, surface.metal).bar([[0, 6.35, 0], [0.012, 6.7, 0], [0.085, 6.93, 0], [0.24, 7.05, 0], [0.56, 7.085, 0]], 0.046, 8);
+    m.use(box, surface.metal).turn(0.92, 0, [[7.03, 0.98], [7.05, 1.02], [7.085, 0.99], [7.115, 0.8], [7.13, 0.4], [7.133, 0]], 18, 0.41, 0.165);
+    m.use(light, surface.light).turn(0.95, 0, [[7.03, 0.86], [7.018, 0.8], [7.012, 0]], 14, 0.38, 0.145);
+  } else if (step === 1) {
+    m.use(zinc, surface.metal).turn(0, 0, [[0, 0.1, 0.8], [1.05, 0.1], [1.1, 0.084], [6.35, 0.054]], 6);
+    m.bar([[0, 6.35, 0], [0.05, 6.88, 0], [0.24, 7.05, 0], [0.56, 7.085, 0]], 0.047, 4);
+    m.use(box, surface.metal).turn(0.92, 0, [[7.03, 1], [7.09, 1], [7.13, 0.4]], 10, 0.41, 0.165);
+    m.quad([0.55, 7.13, 0.05], [1.29, 7.13, 0.05], [1.29, 7.13, -0.05], [0.55, 7.13, -0.05], [0, 1, 0]);
+    m.use(light, surface.light).quad([0.63, 7.02, -0.1], [1.27, 7.02, -0.1], [1.27, 7.02, 0.1], [0.63, 7.02, 0.1], [0, -1, 0]);
+  } else {
+    m.use(zinc, surface.metal).turn(0, 0, [[0, 0.115, 0.8], [6.4, 0.066], [7.05, 0.06]], 3);
+    m.box(0.33, 7.05, 0, 0.6, 0.08, 0.08, 0, 51);
+    m.use(box, surface.metal).box(0.92, 7.08, 0, 0.76, 0.1, 0.3);
+    m.use(light, surface.light).quad([0.6, 7.02, -0.12], [1.28, 7.02, -0.12], [1.28, 7.02, 0.12], [0.6, 7.02, 0.12], [0, -1, 0]);
+  }
+  return m.done();
+}
+function classicLamp(step) {
+  const m = sketch(), cast = [0.075, 0.105, 0.095], light = [1, 0.84, 0.58];
+  m.use(cast, surface.metal);
+  if (!step) {
+    m.turn(0, 0, [[0, 0.215, 0.6], [0.1, 0.215], [0.13, 0.17], [0.52, 0.135], [0.56, 0.16], [0.6, 0.16], [0.64, 0.105], [0.92, 0.074], [0.96, 0.098], [1, 0.098], [1.04, 0.062], [4.72, 0.045], [4.76, 0.075], [4.81, 0.075], [4.85, 0.044], [5.56, 0.036], [5.6, 0.06], [5.66, 0.05], [5.74, 0.018], [5.86, 0]], 10);
+    m.bar([[0.03, 4.86, 0], [0.2, 4.98, 0], [0.33, 5.2, 0], [0.45, 5.47, 0], [0.64, 5.62, 0], [0.82, 5.62, 0], [0.92, 5.54, 0]], 0.022, 6);
+    m.bar(arc(10, (t) => [0.17 + (0.13 - 0.07 * t) * Math.cos(1.2 + 7 * t), 5.3 + (0.13 - 0.07 * t) * Math.sin(1.2 + 7 * t), 0]), 0.012, 4);
+    m.bar([[0.03, 5.42, 0], [0.42, 5.42, 0]], 0.013, 5);
+    m.turn(0.92, 0, [[5.55, 0.03], [5.5, 0.045], [5.47, 0.13], [5.41, 0.235], [5.375, 0.26], [5.355, 0.255]], 16);
+    m.use(light, surface.light).turn(0.92, 0, [[5.37, 0.2], [5.3, 0.225], [5.2, 0.215], [5.1, 0.155], [5.05, 0.07], [5.04, 0]], 16);
+  } else if (step === 1) {
+    m.turn(0, 0, [[0, 0.215, 0.6], [0.11, 0.2], [0.13, 0.17], [0.6, 0.15], [0.64, 0.105], [1.04, 0.066], [4.74, 0.048], [5.56, 0.04], [5.66, 0.055], [5.86, 0]], 6);
+    m.bar([[0.03, 4.86, 0], [0.33, 5.2, 0], [0.47, 5.49, 0], [0.7, 5.63, 0], [0.92, 5.54, 0]], 0.022, 3);
+    m.bar(arc(7, (t) => [0.17 + (0.13 - 0.07 * t) * Math.cos(1.2 + 7 * t), 5.3 + (0.13 - 0.07 * t) * Math.sin(1.2 + 7 * t), 0]), 0.012, 3);
+    m.bar([[0.03, 5.42, 0], [0.42, 5.42, 0]], 0.013, 3);
+    m.turn(0.92, 0, [[5.55, 0.03], [5.47, 0.13], [5.365, 0.26]], 9);
+    m.use(light, surface.light).turn(0.92, 0, [[5.365, 0.2], [5.25, 0.225], [5.1, 0.155], [5.04, 0]], 9);
+  } else {
+    m.turn(0, 0, [[0, 0.2, 0.7], [0.62, 0.16], [0.7, 0.085], [5.7, 0.048]], 3);
+    m.box(0.3, 5.3, 0, 0.5, 0.05, 0.05, 0, 51);
+    m.box(0.66, 5.6, 0, 0.5, 0.05, 0.05, 0, 51);
+    m.turn(0.92, 0, [[5.55, 0.03], [5.365, 0.26]], 5);
+    m.use(light, surface.light).turn(0.92, 0, [[5.365, 0.21], [5.22, 0.21], [5.04, 0.03]], 5);
+  }
+  return m.done();
 }
 
 const makers = [];
@@ -434,16 +482,16 @@ makers[kit.screen] = (m, v, fine) => {
 // Both blades of a name post share one plate. The variant holds its name.
 // Planters and hedges have one model for each stage of growth.
 const grows = (kind) => kind === kit.planter || kind === kit.hedge;
-export const lookOf = (kind, variant, growth = 0) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
-  grows(kind) ? variant + 16 * growth : variant;
+export const lookOf = (kind, variant, growth = 0, littered = false) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) :
+  grows(kind) ? variant + 16 * growth : kind === kit.bench && littered ? variant + 16 : variant;
 export const modelKey = (kind, look, fine) => kind + 32 * (look + 64 * Number(fine));
 // Every model that the pieces use, plain and fine.
 export function kitModels(tiles) {
   const models = new Map();
   for (const rows of tiles)
     for (const { kind, variant } of rows) {
-      for (let growth = 0; growth < (grows(kind) ? 3 : 1); growth++) {
-        const look = lookOf(kind, variant, growth);
+      for (let growth = 0; growth < (grows(kind) ? 3 : kind === kit.bench ? 2 : 1); growth++) {
+        const look = lookOf(kind, variant, growth, growth > 0);
         if (models.has(modelKey(kind, look, true))) continue;
         for (const fine of [false, true]) {
           const m = sketch();
@@ -454,23 +502,26 @@ export function kitModels(tiles) {
     }
   return models;
 }
-// Both lamp families in one set of buffers.
+// Both lamp families, in every step, in one set of buffers. `ranges` tells
+// where the triangles of family f in step s begin and how many there are:
+// ranges[2 * s + f].
 export function lampSheet() {
-  const models = lampModels(), count = models[0].count + models[1].count;
+  const models = Array.from({ length: lampSteps }, (_, step) => [modernLamp(step), classicLamp(step)]).flat();
+  const count = models.reduce((sum, model) => sum + model.count, 0);
   const position = new Float32Array(3 * count), facing = new Int8Array(4 * count), pigment = new Uint8Array(4 * count);
-  const triangles = [];
+  const triangles = [], ranges = [];
   let v = 0;
-  for (const [family, { points, corners }] of models.entries()) {
-    for (const i of corners) triangles.push(v + i);
+  for (const { points, corners } of models) {
+    ranges.push([triangles.length, corners.length]);
+    for (const corner of corners) triangles.push(v + corner);
     for (let k = 0; k < points.length; k += 12, v++) {
       position.set(points.subarray(k, k + 3), 3 * v);
       for (let e = 0; e < 3; e++) {
         facing[4 * v + e] = 126 * points[k + 3 + e];
         pigment[4 * v + e] = Math.min(255, 255 * points[k + 6 + e]);
       }
-      facing[4 * v + 3] = Math.round(127 * (family ? 0.77 : 1));
       pigment[4 * v + 3] = points[k + 9];
     }
   }
-  return { position, facing, pigment, index: new Uint16Array(triangles) };
+  return { position, facing, pigment, index: new Uint16Array(triangles), ranges };
 }

@@ -15,7 +15,16 @@ export function compactDevice(device = navigator, touch = touchScreen) {
 
 // Tiled graphics of phones and tablets resolve several samples in their own
 // memory, for little time. The smallest devices lack the room for it.
-export const smoothTouch = touchScreen && !(globalThis.navigator?.deviceMemory <= 2);
+const roomyTouch = touchScreen && !(globalThis.navigator?.deviceMemory <= 2);
+// Below this share of the pixels a phone goes without the passes, and from its
+// next visit on without the samples. phone-pace.js measures the share and
+// keeps it, then looks again on every visit.
+export const phoneFloor = 0.6, pacePlace = "hsl3d-pace";
+function slow() {
+  try { return Number(localStorage[pacePlace] || 1) < phoneFloor; } catch { return false; }
+}
+export const smoothTouch = roomyTouch && !slow();
+export const plainTouch = roomyTouch && !smoothTouch;
 
 // A laptop may report many logical CPUs even with integrated graphics.
 // Use the renderer string locally, only once, without storing identifiers.

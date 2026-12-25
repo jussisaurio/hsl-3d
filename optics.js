@@ -1,5 +1,6 @@
+import { withoutHidden } from "./presentation/behind-houses.js";
 import {prepareAerial, renderAerial, releaseAerial, desktopPad, terrainLayer} from "./aerial-cache.js";
-import { compactDevice, smoothTouch } from "./device.js";
+import { compactDevice, phoneFloor, smoothTouch } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
 import { cut, setDetail } from "./lit-shader.js";
@@ -219,7 +220,7 @@ function createPipeline(samples, portrait = false) {
     uniforms.turn.value = reconstruct?.turn ?? 0;
     if (reconstruct) setDetail(w / renderer.domElement.width * room.detail, w / room.width);
     if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { ...reconstruct, width: w, height: h });
-    else renderer.render(scene, view);
+    else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
@@ -329,8 +330,6 @@ export function renderPortrait(renderer, scene, camera, w, h) {
 function usesPipeline(renderer) {
   return (!compactDevice() || smoothTouch) && renderer.capabilities.maxSamples >= 4;
 }
-// A phone that still is too slow with far fewer pixels goes without the passes.
-export const phoneFloor = 0.6;
 
 // Match the output colour space of renderCity. Three keys shader programs
 // by the current render target at compile time, including hidden meshes.

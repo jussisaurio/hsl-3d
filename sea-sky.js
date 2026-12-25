@@ -1,0 +1,60 @@
+import * as T from "three";
+import { lampsLit, daylight, sky, skyEpoch } from "./lighting.js";
+import { atmosphereGLSL, domeGLSL, skyUniforms, wakeUniforms } from "./look.js";
+import { litAlone } from "./lit-shader.js";
+import { skyMirrorEdge, skyMirrorSize } from "./sea-shader.js";
+import { linkPasses } from "./presentation/program-ready.js";
+
+// The sky that water mirrors: gradient, glow round the sun and clouds, for every
+// direction above the horizon. It is the same for all water, so it is painted
+// into a small image a few times a second, and each pixel of the sea needs one
+// lookup. At dusk the sea is computed by day and by night and then dissolved,
+// so the image has a half for each.
+const vertexShader = `varying vec2 at;void main(){at=position.xy*${(0.5 / skyMirrorEdge).toFixed(8)};gl_Position=vec4(position.xy,0.,1.);}`;
+const fragmentShader = `
+uniform bool daylight;
+varying vec2 at;
+${atmosphereGLSL}
+${domeGLSL}
+void main(){
+ // The zenith is in the middle. The horizon is the rim, and goes on outwards for the filter.
+ vec2 q=at/max(1.,length(at));
+ float up=(1.-dot(q,q))/(1.+dot(q,q));
+ gl_FragColor=vec4(photographedSky(normalize(vec3(q.x*(1.+up),max(.0005,up),q.y*(1.+up))),2.8),1.);
+}`;
+// Milliseconds between two images. Clouds creep, and here they are blurred.
+const pause = 200;
+
+export function seaSky(renderer) {
+  const triangle = new T.BufferGeometry(), camera = new T.Camera(), half = { value: true };
+  triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const material = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...skyUniforms }, depthTest: false, depthWrite: false });
+  litAlone(material, half);
+  const mesh = new T.Mesh(triangle, material);
+  mesh.frustumCulled = false;
+  const image = new T.WebGLRenderTarget(2 * skyMirrorSize, skyMirrorSize, { depthBuffer: false, type: T.HalfFloatType });
+  image.scissorTest = true;
+  wakeUniforms.skyMirror.value = image.texture;
+  let ready = false, drawn = -Infinity, state;
+  linkPasses(renderer, [mesh], camera, image).then(() => { ready = true; });
+  renderer.domElement.addEventListener("webglcontextrestored", () => { drawn = -Infinity; });
+  function paint(day) {
+    half.value = day;
+    image.viewport.set(day ? 0 : skyMirrorSize, 0, skyMirrorSize, skyMirrorSize);
+    image.scissor.copy(image.viewport);
+    renderer.setRenderTarget(image);
+    renderer.render(mesh, camera);
+  }
+  return function follow(now) {
+    const day = daylight.value || sky.dayMix.value > 0, night = !daylight.value || lampsLit(), next = `${day} ${night} ${skyEpoch()}`;
+    if (!ready || Math.abs(now - drawn) < pause && next === state) return;
+    drawn = now;
+    state = next;
+    const before = renderer.getRenderTarget(), clear = renderer.autoClear;
+    renderer.autoClear = false;
+    if (day) paint(true);
+    if (night) paint(false);
+    renderer.autoClear = clear;
+    renderer.setRenderTarget(before);
+  };
+}

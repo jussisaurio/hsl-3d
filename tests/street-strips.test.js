@@ -12,7 +12,7 @@ import {
 import { paintDecks, paintStreets } from "../street-raster.js";
 import { markCrossings } from "../crossings.js";
 import { openRails, roads } from "../road-strips.js";
-import { countStreet, joinStreets, nodeKey } from "../street-lines.js";
+import { countStreet, joinStreets, nodeKey, shareNodes } from "../street-lines.js";
 import { tileLayers, tileKeys } from "../building-survey.js";
 import { tileSize } from "../domain/grid.js";
 import { catenaryData } from "../catenary.worker.js";
@@ -251,6 +251,31 @@ test("a street reaches a junction and a tile edge at a seam", () => {
   assert(Math.abs(across[0].d + across[1].d - 1240) < 1e-6);
   assert(whole(across[1].length, 30) && whole(last(across.slice(0, 1)), 30));
   assert.equal(countStreet(measured([[20, 20], [90, 90]]), none, 0, 0)[0].length, 0);
+});
+
+test("a side street without a point on the long one still makes a junction", () => {
+  const street = (half, ...points) => ({ half, base: 0.012, line: measured(points) });
+  const long = street(4.5, [0, 0], [200, 1]), side = street(3.5, [80, 60], [80, 0.6]), over = street(3.5, [140, -50], [140, 50]);
+  const [a, b, c] = shareNodes([long, side, over]);
+  const points = ({ line }) => [...line.map(({ x, y }) => nodeKey(x, y)), nodeKey(line.at(-1).x + line.at(-1).ux * line.at(-1).d, line.at(-1).y + line.at(-1).uy * line.at(-1).d)];
+  assert.equal(a.line.length, 3);
+  assert.equal(points(a)[1], points(b)[1], "the side street ends on the long one");
+  assert.equal(points(a)[2], points(c)[1], "two that cross share the point");
+  assert(Math.abs(last({ at: (i) => ({ ...a.line.at(i), rate: 1 }) }) - Math.hypot(200, 1)) < 0.01, "the long one keeps its length");
+  // Nothing joins a bridge from below, or a street it only passes by.
+  const bridge = { ...long, base: 1 }, aside = street(3.5, [120, 60], [120, 3]);
+  assert.deepEqual(shareNodes([bridge, side, aside]), [bridge, side, aside]);
+});
+
+test("a short stretch between two junctions holds whole dashes or none", () => {
+  const both = () => ({ before: 5, after: 5 });
+  for (let free = 1; free < 30; free += 0.7) {
+    const [s] = countStreet(measured([[100, 500], [110 + free, 500]]), both, 0, 0), from = (s.length + 5 * s.rate) / 7.5, to = (s.length + (5 + free) * s.rate) / 7.5;
+    assert(whole(from * 7.5, 7.5));
+    // A dash covers the laps from .29 to .71.
+    if (free < 5.6) assert(to - from < 0.29, String(free));
+    else assert(whole(to * 7.5, 7.5) && s.rate > 0.66 && s.rate < 1.36, `${free} ${s.rate}`);
+  }
 });
 
 test("lane lines of the bundled tiles meet at every edge", () => {

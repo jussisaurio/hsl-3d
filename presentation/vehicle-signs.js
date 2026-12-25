@@ -149,7 +149,7 @@ export function selectedSign(front, rail, create = panel) {
   const previous = {};
   let sheet;
   return function sync(v, family) {
-    const target = family === "coach" ? front : family === "rail" ? rail : null;
+    const target = family === "coach" ? front : family === "rail" || family === "metro" ? rail : null;
     if (!target) {
       if (sheet) {
         front.value = rail.value = null;

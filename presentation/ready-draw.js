@@ -11,13 +11,16 @@ const share = { time: 4, count: 8, quick: 34 };
 // A linked program still gets a pipeline for every vertex layout it meets, at
 // its first draw. The cabins of a train brought four into one frame.
 const kindsAtOnce = 4;
+const patience = 1500;
 const kindKey = (geometry, object) => (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
-// since shadow maps and the like would keep the gap. `hurry` tells that nobody
+// since shadow maps and the like would keep the gap. `gentle` tells that a finger
+// moves the map: nothing new then, unless a gap has waited long, and a single
+// kind per picture otherwise. `hurry` tells that nobody
 // is watching. What is `minor` does not even ask for its program.
-export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
+export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, gentle, clock = () => performance.now() }) {
   const gl = renderer.getContext();
   const shown = new WeakMap(), waiting = new Set(), linked = new WeakSet(), gaps = new Map();
   let programs, vital, known, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = 0, room = Infinity, drawnAt = -Infinity, kinds = 1;
@@ -67,10 +70,13 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     gl.flush();
   };
   let last = -Infinity, handed = -Infinity, batch = 1;
+  // A long drag must not go on over a hole in the city.
+  const barred = () => gentle?.() && clock() - drawnAt < patience;
   function take() {
     const start = clock();
+    if (!hurry() && barred()) return;
     if (!waiting.size || start - last < 8 || !idle()) return;
-    batch = start - handed < share.quick ? Math.min(share.count, 2 * batch) : 1;
+    batch = !gentle && start - handed < share.quick ? Math.min(share.count, 2 * batch) : 1;
     last = start;
     const rush = hurry(), outer = patient;
     let count = 0;
@@ -146,8 +152,8 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     const rush = hurry(), now = clock(), wide = room;
     patient = rush || city;
     if (city && !rush) {
-      kinds = now - drawnAt < share.quick ? Math.min(kindsAtOnce, 2 * kinds) : 1;
-      room = idle() ? kinds : 0;
+      kinds = !gentle && now - drawnAt < share.quick ? Math.min(kindsAtOnce, 2 * kinds) : 1;
+      room = idle() && !barred() ? kinds : 0;
     } else room = Infinity;
     try {
       render.call(renderer, root, camera);

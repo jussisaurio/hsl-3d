@@ -64,13 +64,23 @@ void main(){
   // Light lifts a colour as a whole, so the ends may close in on it.
   low=vec4(min(LAID(lo.rgb),lit.rgb),lo.a);
   high=vec4(max(LAID(hi.rgb),lit.rgb),.5);
+  // Contact shade is gathered in another direction each time. The average has
+  // to hold all of them, so the range spans what it may come to, with none of
+  // it and with nearly twice as much. Else a wall would follow every drawing.
+  vec4 bare=vec4(around.rgb,0.),deep=vec4(around.rgb,min(.8,around.a*1.8+.04));
+#define SHADED(c,near) lifted(shade(c,near),haze)
+  if(still&&fresh){
+    low.rgb=min(low.rgb,SHADED(lo.rgb,deep));
+    high.rgb=max(high.rgb,SHADED(hi.rgb,bare));
+  }
   if(still&&fresh&&valid&&lo.a>.99){
     // How much brighter this place is than what was collected, in shares of
     // what its own colours make likely.
     const vec3 grey=vec3(.3,.59,.11);
     vec2 mid=(vec2(at)+.5-shift)/size,d=.6/size,e=vec2(d.x,-d.y);
     vec3 was=texture(past,mid+d).rgb+texture(past,mid-d).rgb+texture(past,mid+e).rgb+texture(past,mid-e).rgb;
-    float change=dot(LAID(sum.rgb*.2)-.25*was,grey)/(.006+.12*dot(high.rgb-low.rgb,grey));
+    float old=.25*dot(was,grey),least=dot(SHADED(sum.rgb*.2,deep),grey),most=dot(SHADED(sum.rgb*.2,bare),grey);
+    float change=(max(0.,least-old)-max(0.,old-most))/(.006+.12*dot(high.rgb-low.rgb,grey));
     high.a=.5+.125*clamp(change,-4.,4.);
   }
   reach=vec4(log2(far),0.,1.);
@@ -106,7 +116,7 @@ uniform highp mat4 toPast;
 uniform highp vec2 rayScale;
 uniform highp vec3 rayOrigin;
 uniform vec2 shown;
-uniform bool still,valid;
+uniform bool still,valid,complete;
 ${newIn}
 uniform float doubt,ripe,turn,tight;
 uniform highp sampler2D depths;
@@ -154,8 +164,10 @@ void main(){
       }
     }
   }
-  // What passes in front of a resting view leaves the image as it was.
-  if(still&&own>0.&&before.a>.1){gl_FragColor=before;return;}
+  // What passes in front of a complete image leaves it as it was. Until then
+  // the place may be older than the light around it. The thin rim of a parked
+  // car's shadow would show that, so it goes on being collected.
+  if(still&&complete&&own>.5&&before.a>.1){gl_FragColor=before;return;}
   float level=before.a*3.;
   float age=doubt*sure*(level<1.?level:level<2.?2.*level-1.:mix(3.,ripe,level-2.));
   if(trailing){
@@ -192,7 +204,7 @@ void main(){
     // while the shift of the drawing makes some places brighter, some darker.
     vec2 mid=p/size,d=1.5/size,e=vec2(d.x,-d.y);
     float change=stir(mid+d)+stir(mid-d)+stir(mid+e)+stir(mid-e);
-    age*=1.-.9*smoothstep(.8,1.8,abs(change)*2.);
+    if(own==0.)age*=1.-.9*smoothstep(.8,1.8,abs(change)*2.);
   }
   if(still)weight*=1.-own;else age*=1.-own;
   // Something moving may stand where nothing was collected: no weight at all.
@@ -321,6 +333,7 @@ export function temporalCity() {
     toPast: { value: new T.Matrix4() },
     still: { value: false },
     valid: { value: false },
+    complete: { value: false },
     part: { value: new T.Vector4(0, 0, 1, 1) },
     doubt: { value: 1 },
     ripe: { value: 1 },
@@ -409,6 +422,7 @@ export function temporalCity() {
     if (still && same && !repeated) gathered++;
     u.doubt.value = same ? 1 : 0.2;
     u.ripe.value = Math.min(64, 5 + gathered);
+    u.complete.value = gathered > 40;
     u.turn.value = index % 64;
     u.size.value.set(w, h);
     u.shown.value.set(W, H);

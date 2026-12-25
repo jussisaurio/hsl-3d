@@ -176,7 +176,13 @@ export function litSource(source, stage, dusk = false, extra = "") {
    vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
    // Where amber light meets the blue of the sky the sum is magenta, which
    // the night corrects in shown(). A pink sky has no lamp in it.
-   dusk.g+=.62*min(1.,5.*power*max(0.,lamps.r-lamps.b))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
+   float amber=max(0.,lamps.r-lamps.b);
+   dusk.g+=.62*min(1.,5.*power*amber)*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
+   // On asphalt both are weak, and what was left of the sum was a wine red
+   // street. The eye sees little colour in the dim: grey things stay grey.
+   float grey=1.-smoothstep(.3,.5,1.-min(dusk.g,dusk.b)/max(.02,dusk.r));
+   float dim=grey*min(1.,3.*power*amber/max(.02,lamps.r))*(1.-smoothstep(.22,.42,dusk.r));
+   dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.04,1.,.95),.8*dim);
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : guarded(fields, ({ name }, i) => `sum${i}+=share*${name};`);
@@ -227,6 +233,17 @@ export function litCompile(shader) {
   shader.fragmentShader = prefix + fragment;
   Object.assign(shader.uniforms, shared, white && snowKit?.snowUniforms);
   moving(shader, this);
+}
+
+// For an image that keeps day and night apart also at dusk. `day` says which
+// of the two this material draws now.
+export function litAlone(material, day) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = litSource(shader.vertexShader, "vertex");
+    shader.fragmentShader = litSource(shader.fragmentShader, "fragment");
+    Object.assign(shader.uniforms, shared, { daylight: day });
+  };
+  material.customProgramCacheKey = () => "alone";
 }
 
 // Materials with a program and whether they carry snow, so a change of light can reach the ones that

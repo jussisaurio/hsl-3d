@@ -224,3 +224,4 @@ export async function run(frames) {
   return performance.now() - start;
 }
 globalThis.__cost = { measure, run };
+globalThis.__sources = sources;

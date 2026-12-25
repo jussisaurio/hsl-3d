@@ -1,10 +1,12 @@
+import { pacePlace } from "../device.js";
+
 // How many pixels a phone can afford, from one measurement behind the title.
 // Phones grow warm and then slow down, so a drawing may take two thirds of the
 // time between two pictures and no more. Safari has no timer for the graphics
 // card. A fence tells when it is done, a little late, so time several drawings
 // in a row where nobody sees them. The first round also wakes the card up.
 export const allowance = 1000 / 60 * 2 / 3;
-const place = "hsl3d-pace", most = 500;
+const most = 500;
 
 export async function drawingTime(gl, draw, { draws = 4, rounds = 3, clock = () => performance.now() } = {}) {
   const began = clock();
@@ -37,10 +39,10 @@ export async function paceOf(gl, draw, quality, { most = quality, shown = false,
   if (shown && !(known < most)) return known;
   const time = await drawingTime(gl, draw, shown ? { draws: 1, rounds: 8 } : undefined);
   const fit = time && Math.max(known ?? 0, fitting(time * spared, quality));
-  if (fit) try { localStorage[place] = fit.toFixed(2); } catch {}
+  if (fit) try { localStorage[pacePlace] = fit.toFixed(2); } catch {}
   return fit;
 }
 // What earlier visits found, for those that open without a title.
 export function knownPace() {
-  try { return Number(localStorage[place]) || undefined; } catch {}
+  try { return Number(localStorage[pacePlace]) || undefined; } catch {}
 }

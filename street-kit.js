@@ -1,3 +1,4 @@
+import { lampBatch } from "./presentation/lamp-view.js";
 import { skipInMirrors } from "./mirror-cull.js";
 import * as T from "three";
 import { kit, openKit } from "./domain/street-kit.js";
@@ -5,7 +6,8 @@ import { yardRows } from "./domain/yards.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { workerJob } from "./infrastructure/worker-job.js";
-import { growthAt, lookOf, modelKey, standsOut, surface } from "./presentation/street-kit-models.js";
+import { growthAt, leavesLie, lookOf, modelKey, standsOut, surface } from "./presentation/street-kit-models.js";
+import { patch, twigs } from "./presentation/kit-surfaces.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
 import { boardUniforms, guideContext } from "./boards.js";
 import { uploadSlot } from "./uploads.js";
@@ -105,15 +107,45 @@ const material = () => new T.ShaderMaterial({
   ${sunlightGLSL}
   ${lampGLSL}
   ${posterArtGLSL}
+  // The uppermost of the leaves around a point, each turned its own way, and
+  // the dark between them.
+  void hedgeLeaves(vec2 q,bool bare,float near,inout vec3 base,inout vec3 N){
+    vec2 cell=floor(q),tilt=vec2(0.);
+    float top=0.,tone=.42;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+      vec2 o=cell+vec2(i,j);
+      vec3 r=fract(sin(vec3(dot(o,vec2(12.99,78.23)),dot(o,vec2(39.35,11.14)),dot(o,vec2(73.16,52.24))))*43758.55);
+      float a=bare?1.57+1.3*(r.z-.5):6.283*r.z,c=cos(a),s=sin(a),order=fract(r.z*7.3+r.x)+.01;
+      vec2 d=q-o-r.xy;
+      d=vec2(c*d.x+s*d.y,c*d.y-s*d.x)*(bare?vec2(.62,5.):vec2(1.05,1.9));
+      if(order>top&&dot(d,d)<1.){
+        top=order;
+        tilt=r.xy-.5+vec2(-s,c)*d.y*.4;
+        tone=(.86+.46*r.y)*(1.-.25*dot(d,d));
+      }
+    }
+    base*=mix(1.,tone,near);
+    N=normalize(N+near*vec3(tilt.x,.5*tilt.y,tilt.y));
+  }
   void main(){
     vec3 eye=cameraPosition-world,view=normalize(eye);
     vec3 N=normalize(n);
-    if(dot(N,view)<0.)N=-N;
     float kind=role.x;
+    // A hedge is a closed body. Its far edge leans away and still faces the sky.
+    bool hedge=kind==${surface.leaf}.&&st.x>0.;
+    if(dot(N,view)<0.&&!hedge)N=-N;
     vec3 base=tint;
     float gloss=.10,glow=0.;
     float close=1.-smoothstep(9.,30.,length(eye));
     if(kind==${surface.metal}.)gloss=.42;
+    // A hedge brings metres along and round it. See yard-models.js.
+    vec2 leafAt=st*${patch}.*vec2(24.,26.);
+    float leafFoot=max(length(dFdx(leafAt)),length(dFdy(leafAt)));
+    if(hedge){
+      gloss=.03;
+      float near=1.-smoothstep(.3,1.1,leafFoot);
+      if(near>0.)hedgeLeaves(leafAt,st.x*${patch}.>${twigs}.,near,base,N);
+    }
     if(kind==${surface.wood}.&&close>0.){
       float grain=sin(world.x*61.+world.z*57.+4.*sin(world.y*190.+world.x*7.))*.5+.5;
       base*=1.+close*(.15*grain-.10);
@@ -174,8 +206,6 @@ const material = () => new T.ShaderMaterial({
   }`,
 });
 
-// Both lamp families share one instanced mesh. Vertices of the other family
-// collapse outside the view.
 const lampMaterial = new T.ShaderMaterial({
   uniforms: { daylight, ...sunUniforms },
   side: T.DoubleSide,
@@ -192,8 +222,7 @@ const lampMaterial = new T.ShaderMaterial({
     n=vec3(turn*facing.xz,facing.y).xzy;
     tint=pigment.rgb;
     role=floor(pigment.a*255.+.5);
-    // Each family stores its own height scale beside the normal.
-    gl_Position=abs(facing.w-yaw.z)<.05?projectionMatrix*viewMatrix*vec4(world,1.):vec4(2.,2.,2.,1.);
+    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
   fragmentShader: `
   uniform bool daylight;
@@ -215,20 +244,24 @@ const lampMaterial = new T.ShaderMaterial({
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
 });
-function lampGeometry({ position, facing, pigment, index }, simple) {
-  const geometry = new T.InstancedBufferGeometry();
-  geometry.setIndex(new T.BufferAttribute(index, 1));
-  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
-  geometry.setAttribute("facing", new T.BufferAttribute(facing, 4, true));
-  geometry.setAttribute("pigment", new T.BufferAttribute(pigment, 4, true));
-  for (const name of ["anchor", "yaw"]) geometry.setAttribute(name, simple.attributes[name]);
-  geometry.instanceCount = simple.instanceCount;
-  return geometry;
+// One mesh for each family in each step, see lampSheet(). They share vertices.
+function lampMeshes({ position, facing, pigment, index, ranges }) {
+  const corners = new T.BufferAttribute(index, 1);
+  const shared = { position: new T.BufferAttribute(position, 3), facing: new T.BufferAttribute(facing, 4, true), pigment: new T.BufferAttribute(pigment, 4, true) };
+  return ranges.map(([start, count], i) => {
+    const { mesh, transforms } = lampBatch(lampMaterial, [512, 512, 2048, 2048, 6000, 6000][i]);
+    mesh.geometry.setIndex(corners);
+    for (const name in shared) mesh.geometry.setAttribute(name, shared[name]);
+    mesh.geometry.setDrawRange(start, count);
+    mesh.name = "lamps " + i;
+    return { mesh, transforms };
+  });
 }
 
 // `link` resolves once the programs of some meshes can draw without waiting.
 // `yardOf` gives the packed yard of a resident tile.
-export async function streetKit(scene, resident, simple, link, yardOf) {
+// `treesNear` calls back for every tree within some metres of a place.
+export async function streetKit(scene, resident, link, yardOf, treesNear) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const bytes = await response.arrayBuffer();
@@ -268,8 +301,8 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
   mesh.layers.enable(1);
   skipInMirrors(mesh);
   mesh.visible = false;
-  const lampMesh = new T.Mesh(lampGeometry(lamps, simple), lampMaterial);
-  await link?.([mesh, lampMesh]);
+  const standing = lampMeshes(lamps);
+  await link?.([mesh, standing[0].mesh]);
   // Solid from the moment it can be seen.
   publishPavement(pieces, heightAt);
   scene.add(mesh);
@@ -302,7 +335,7 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
 
   // A phone keeps the same street with a shorter reach.
   const reach = compactDevice() ? 0.62 : 1;
-  let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0, snowy = false;
+  let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0, snowy = false, littered = false;
   // Live minutes for the departure display closest to the eye.
   const here = { x: 0, z: 0 };
   let eye = null, looked = 0, boards;
@@ -315,6 +348,11 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
     else yards.delete(key);
     joined.delete(key);
     pavementChanged(key);
+  }
+  function underTree(piece, x, z) {
+    if (!littered || piece.raise) return false;
+    if (!piece.shaded) treesNear?.(x, z, 7, () => { piece.shaded = true; });
+    return piece.shaded === true;
   }
   function select(x, z) {
     near.length = 0;
@@ -344,7 +382,9 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
       let tag = variant;
       if (kind === kit.nameplate) tag = plate.slot(variant & 0x7fff);
       else if (kind === kit.column) tag = 64 + variant;
-      add(models.get(modelKey(kind, lookOf(kind, variant, growth), d < spans[kind][0] * reach)), x, y, z, yaw, tag);
+      const fine = d < spans[kind][0] * reach;
+      const look = lookOf(kind, variant, growth, kind === kit.bench && fine && underTree(piece, x, z));
+      add(models.get(modelKey(kind, look, fine)), x, y, z, yaw, tag);
     }
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
@@ -358,7 +398,7 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
   return {
     mesh,
     yard,
-    lamps: lampMesh,
+    lamps: standing,
     update(x, z, distance, revision) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);
       eye = visible && distance < 60 ? Object.assign(here, { x, z }) : null;
@@ -366,11 +406,13 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
       if (eye) boards ??= import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
         .catch((error) => console.warn("Live displays unavailable", error));
       const grown = growthAt(season.value), white = snowCover.value >= 0.1;
-      const turned = growth !== grown || snowy !== white;
+      const fallen = leavesLie(season.value) && !white;
+      const turned = growth !== grown || snowy !== white || littered !== fallen;
       if (visible && (seen !== revision || turned || Math.hypot(x - lastX, z - lastZ) > step)) {
         const fresh = seen !== revision || turned || !mesh.visible;
         growth = grown;
         snowy = white;
+        littered = fallen;
         lastX = x;
         lastZ = z;
         seen = revision;

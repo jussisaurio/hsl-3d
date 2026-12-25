@@ -1,5 +1,5 @@
 import { laneSeed, stream } from "./street-random.js";
-import { forEachFootway } from "../domain/footway.js";
+import { footwayRoom, sortedFootways } from "../domain/footway.js";
 import { tileSize } from "../domain/grid.js";
 import { attendance } from "../domain/attendance.js";
 import { kauppatori } from "../domain/kauppatori.js";
@@ -8,6 +8,7 @@ import { locate, steer } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
 import { clearMarketStalls } from "./market.js";
+import { packStrolls, unpackStrolls } from "./stroll.js";
 import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 
 const maxOffset = 1.27;
@@ -36,10 +37,12 @@ const coat = [
 
 // The packed lane format is produced by footways in tile-local metres.
 // Preparing a replacement must not affect the lifetime of a mounted group.
-export function prepareWalkers(entry, lanes) {
+export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   const corridor = { retired: false };
   const people = [];
   const sidewalks = [];
+  // Which people started on which lane, for the longer routes.
+  const homes = [];
   // Use world millimetres so an unrelated tile or lane insertion cannot
   // move a walker. Attendance, movement and clothing evolve independently.
   function seedAt(...coordinates) {
@@ -57,7 +60,8 @@ export function prepareWalkers(entry, lanes) {
     if (!market) {
       const lane = { x: originX, z: originZ, dx, dz, length, raise, corridor };
       if (entry.key !== kauppatori.tile || !kauppatori.crossesStalls({ ...lane, offset: 0 }))
-        sidewalks.push(lane);
+          sidewalks.push(lane);
+      homes.push({ length, seed, first: people.length, last: people.length, stays: sidewalks.at(-1) !== lane });
     }
     const first = people.length;
     const n = Math.floor((length * density) / 24 + random());
@@ -90,13 +94,14 @@ export function prepareWalkers(entry, lanes) {
     if (!market) {
       befriend(first, length, density, seed);
       bring(first, seed, streetLife((originX + u - x + originX) / 2, (originZ + v - z + originZ) / 2));
+      homes.at(-1).last = people.length;
     }
   }
   // Some walkers belong together. The head count stays the same: the next
   // one or two take the pace and lane of the first and walk beside them.
   function befriend(first, length, density, seed) {
     const chance = stream(seed ^ 0x51ed270b);
-    const room = (density > 2 ? maxOffset : 0.425) - beside / 2;
+    const room = footwayRoom(density) - beside / 2;
     for (let i = first; i + 1 < people.length; ) {
       const leader = people[i];
       const size = chance() > 0.27 ? 1 : i + 2 < people.length && chance() < 0.22 ? 3 : 2;
@@ -115,6 +120,7 @@ export function prepareWalkers(entry, lanes) {
           p.attendance = leader.attendance;
           p.speed = speed;
           p.offset = middle + (k === 2 ? 0 : (k ? 0.5 : -0.5) * beside);
+          p.beside = p.offset - middle;
           p.start = start - behind;
           p.rest = rest;
           p.stop = stop - behind;
@@ -137,14 +143,14 @@ export function prepareWalkers(entry, lanes) {
         second.skin = youngFaces[Math.floor(other * 97) % youngFaces.length];
         p.attendance = second.attendance = 0.45 + 0.55 * p.attendance;
         const middle = (p.offset + second.offset) / 2;
-        p.offset = middle - 0.3;
-        second.offset = middle + 0.3;
+        p.offset = middle + (p.beside = -0.3);
+        second.offset = middle + (second.beside = 0.3);
         p.speed = second.speed = Math.min(p.speed, 1.02);
         hold(p, second);
       } else if (pair && roll < life.child + life.couple) {
         const middle = (p.offset + second.offset) / 2;
-        p.offset = middle - 0.35;
-        second.offset = middle + 0.35;
+        p.offset = middle + (p.beside = -0.35);
+        second.offset = middle + (second.beside = 0.35);
         hold(p, second);
       } else if (!p.party || pair) {
         if (other < life.luggage) p.prop = props.luggage;
@@ -164,48 +170,42 @@ export function prepareWalkers(entry, lanes) {
     }
     people.length = kept;
   }
+  // Everybody gets a longer way, and a party goes the same one.
+  function sendOut() {
+    const routes = unpackStrolls(strolls, entry.x * tileSize, entry.y * tileSize);
+    homes.forEach(({ length, seed, first, last, stays }, i) => {
+      const chance = stream(seed ^ 0x6c1f93a5);
+      for (let j = first; j < last; ) {
+        const leader = people[j], start = leader.start, pick = chance(), pause = chance();
+        // Who crosses the market keeps to that lane, which is empty by day.
+        const tour = stays ? undefined : routes[i][Math.floor(pick * routes[i].length)];
+        const dwell = leader.speed * (5 + 25 * pause * pause);
+        const longest = tour?.legs.reduce((a, b) => (a.length > b.length ? a : b));
+        do {
+          const p = people[j], behind = start - p.start;
+          if (tour) {
+            p.tour = tour;
+            const whole = tour.closed ? tour.total + p.rest : 2 * (tour.total + dwell) + p.rest;
+            p.start = (start / (2 * length)) * whole - behind;
+            // They stop to talk on a straight, never in a corner.
+            if (p.rest) p.stop = longest.at + longest.length * (0.3 + 0.4 * pick) - behind;
+          }
+          p.dwell = dwell;
+          j++;
+        } while (j < last && people[j].party && people[j].party === leader.party);
+      }
+    });
+  }
   function hold(a, b) {
     a.mate = b;
     b.mate = a;
     a.grip = new Float32Array(4);
     b.grip = new Float32Array(4);
   }
-  // Steering resolves overlapping neighbours in actor order. Canonicalize
-  // once at preparation, away from the frame loop.
-  const paths = [];
-  forEachFootway(lanes, (x, z, u, v, density, raise) => {
-    if (
-      ![x, z, u, v, density, raise].every(Number.isFinite) ||
-      density < 0 ||
-      (x === u && z === v)
-    )
-      throw Error("Invalid walking lane");
-    paths.push({ x, z, u, v, density, raise });
-  });
-  paths.sort(
-    (a, b) =>
-      a.x - b.x ||
-      a.z - b.z ||
-      a.u - b.u ||
-      a.v - b.v ||
-      a.raise - b.raise ||
-      b.density - a.density,
-  );
-  let previous;
-  for (const path of paths) {
-    const { x, z, u, v, density, raise } = path;
-    if (
-      previous &&
-      previous.x === x &&
-      previous.z === z &&
-      previous.u === u &&
-      previous.v === v &&
-      previous.raise === raise
-    )
-      continue;
-    populate(x, z, u, v, density, raise, false);
-    previous = path;
-  }
+  // Steering resolves overlapping neighbours in actor order, so the lanes come
+  // sorted. This happens once at preparation, away from the frame loop.
+  sortedFootways(lanes).forEach(({ x, z, u, v, density, raise }) => populate(x, z, u, v, density, raise, false));
+  sendOut();
   if (entry.key === kauppatori.tile) {
     for (const p of people) p.crosses = kauppatori.crossesStalls(p);
     for (const lane of kauppatori.lanes) populate(...lane, true);
@@ -261,11 +261,8 @@ function collectWalkers(
 ) {
   for (const p of people) {
     if (p.attendance >= level || used?.has(p)) continue;
-    if (
-      Math.abs(p.x - x) > radius + p.length + Math.abs(p.offset) ||
-      Math.abs(p.z - z) > radius + p.length + Math.abs(p.offset)
-    )
-      continue;
+    const { tour } = p, reach = radius + Math.abs(p.offset) + (tour ? tour.reach : p.length);
+    if (Math.abs((tour ? tour.x : p.x) - x) > reach || Math.abs((tour ? tour.z : p.z) - z) > reach) continue;
     if (daylight ? p.crosses : p.market) continue;
     if (p.seller) {
       p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
@@ -293,10 +290,10 @@ export function createFootTraffic(stations = new Map()) {
   const paths = new Map();
   let ordered;
   const actors = [];
-  function walkers(entry, lanes, prepared) {
+  function walkers(entry, lanes, prepared, strolls) {
     const current = paths.get(entry);
     const group = lanes
-      ? (prepared ?? prepareWalkers(entry, lanes))
+      ? (prepared ?? prepareWalkers(entry, lanes, strolls))
       : undefined;
     if (current === group) return group;
     if (group && group.entry !== entry)

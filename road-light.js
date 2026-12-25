@@ -95,7 +95,7 @@ export function projectCoach(v, yaw, level, slope, bank, layout, braking = false
 // How far the lamps of a saloon outshine the street: fully at night, partly
 // under a low sun or dark cloud, and not at all on a bright day.
 export const litWithinGLSL = `
-float litWithin(){return daylight?1.-smoothstep(.52,.86,skyLight.g):1.;}`;
+float litWithin(){return daylight?1.-smoothstep(.59,.869,skyLight.g):1.;}`;
 const lightUniforms = `
 uniform int coachCount;
 uniform float tailPower[${limit}];
