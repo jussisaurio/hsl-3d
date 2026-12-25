@@ -135,18 +135,20 @@ export function forwardCrowd(){
 const everybody = [];
 function withRiders(actors, riders) {
   if (!riders?.length) return actors;
-  everybody.length = 0;
-  for (const p of actors) everybody.push(p);
+  if (actors !== everybody) {
+    everybody.length = 0;
+    for (const p of actors) everybody.push(p);
+  }
   for (const p of riders) everybody.push(p);
   return everybody;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-export function drawCrowd({x, z, range: dist, time, radius, actors},
+export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
-  const visible = selectCrowd(withRiders(actors, riders), crowdLimit, filter, eye, pinned, benchVisible);
+  const visible = selectCrowd(withRiders(withRiders(actors, riders), company), crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
     umbrellas?.finish();
     return;

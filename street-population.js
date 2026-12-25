@@ -1,5 +1,10 @@
 import { crowdRange } from "./domain/street.js";
 import { mildness } from "./crowd.js";
+import { ferryLayout } from "./domain/ferry.js";
+import { bodyLift } from "./domain/vehicle-datum.js";
+import { waveTime } from "./look.js";
+import { roadUniforms } from "./road-light.js";
+import { createDeckCompany } from "./simulation/deck-company.js";
 import { crowdLevel } from "./crowd-hours.js";
 import { stationTile } from "./domain/grid.js";
 import { createFootTraffic } from "./simulation/foot-traffic.js";
@@ -14,6 +19,7 @@ const stations = new Map([
 ]);
 const population = createFootTraffic(stations);
 export const walkers = population.walkers;
+const aboard = createDeckCompany(ferryLayout, bodyLift);
 
 // People at stops, benches and lights follow once the street stands.
 let company, retryAt = 0;
@@ -47,5 +53,7 @@ export function sampleCrowd(
     level,
     platform,
   );
-  return { x, z, range, radius, time, actors, nearbySidewalks: population.nearbySidewalks };
+  // They ride with the hull, so they swell with the same clock as it does.
+  const company = radius ? aboard(platform?.vehicles, { x, z }, waveTime.value, mildness(), roadUniforms.roadFilm.value) : undefined;
+  return { x, z, range, radius, time, actors, company, nearbySidewalks: population.nearbySidewalks };
 }
