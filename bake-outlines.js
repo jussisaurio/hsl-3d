@@ -18,7 +18,7 @@ function planes(Kind, list, size) {
   return out;
 }
 // The cathedral stands in the middle of the opening view. With fewer triangles
-// its dome floats, since the drum below is all columns.
+// it loses its corner towers and the steps.
 const finer = { "helsinki-cathedral": 4300 };
 export function bakeOutlines(sites = outlined) {
   const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
