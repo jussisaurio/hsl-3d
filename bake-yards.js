@@ -66,7 +66,8 @@ const hash = (x, z, k = 0) => { const v = sin(x * 12.9898 + z * 78.233 + k * 37.
 export function yardsOf(key) {
   const layers = tileLayers(key), props = tileProps(key), [col, row] = localTile(key), ox = col * size, oz = row * size;
   const ground = sampleTile(col, row, heightAt);
-  const { heights, frames } = extrude(layers.building, key, ground, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, kinds: props.kinds, levels: props.levels, tops: props.heights });
+  // With the corner of the tile, since paint and style of a house go by its place in the city.
+  const { heights, frames } = extrude(layers.building, key, ground, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: ox, z: oz, kinds: props.kinds, levels: props.levels, tops: props.heights });
   const survey = surveyOf(key), { ground: { kindAt } } = paintCover(layers, props.soil, survey?.ground), { occupied, curb } = roads(layers.transportation, props.lamps, key);
   const register = registered(key), standing = crowd(), trunks = crowd();
   const bytes = register.length && read(`public/trees/${key}.bin`);
@@ -311,9 +312,11 @@ export function yardsOf(key) {
   // Every crown of the survey, unless it stands in a wood, which the map plants.
   // The photograph of the page tells conifers where it is not masked.
   function surveyedTrees(list) {
-    const f = crownFeatures(key);
+    const f = crownFeatures(key), paved = new Set([cover.yard, cover.slabs, cover.rows, cover.fan]);
     for (const [x, z, width] of list) {
       if (flag(wood, x, z) || flag(water, x, z) || trunks.near(x, z, 1.4) || standing.near(x, z, 0.5) || !free(x, z, 0.5) || !(kindAt(x, z) >= 0)) continue;
+      // The survey gives the middle of a crown. In the midst of asphalt it is not the trunk.
+      if ([0, 1, 2, 3, 4, 5, 6, 7].every((a) => paved.has(kindAt(x + 2 * cos((a * PI) / 4), z + 2 * sin((a * PI) / 4))))) continue;
       const i = floor(z) * size + floor(x), dark = f.seen(i) && coniferScore(f.at(i)) > 1.6;
       trunks.add(x, z, [0, 0, 2, 2.8, 3.8, 4.8][width]);
       standing.add(x, z, 0.5);

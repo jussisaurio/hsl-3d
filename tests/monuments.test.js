@@ -134,10 +134,14 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
     while (!posted.length) await new Promise((done) => setTimeout(done, 1));
     const [outline] = scene.children;
     assert.equal(scene.children.length, 1);
+    // The light of the city waits for the last of them.
+    assert(gather.coming());
     const first = answer();
     gather(on(...tiles));
     await first;
+    assert(gather.coming());
     await answer();
+    assert(!gather.coming());
     assert.deepEqual(posted.map(({ key }) => key), tiles);
     assert.equal(scene.children.length, 3);
     const [, , stays] = scene.children;

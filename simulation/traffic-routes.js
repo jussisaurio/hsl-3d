@@ -9,7 +9,8 @@ const fields = ["x", "z", "speed", "dx", "dz"];
 const stride = fields.length;
 const field = Object.fromEntries(fields.map((name, i) => [name, i]));
 export function packPath(path) {
-  const samples = new Float64Array(path.length * stride);
+  // Two millimetres exact at the far ends of the city. The worker holds them once more.
+  const samples = new Float32Array(path.length * stride);
   let k = 0;
   for (const point of path) {
     samples[k + field.x] = point.x;

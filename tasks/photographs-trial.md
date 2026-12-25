@@ -26,24 +26,24 @@ Notes:
 - Cars: of 364 finds that had not been judged before, 328 were cars in the right place (90 %). Wrong were boats on land, containers, roofs and shadows. Only the 571 that were looked at are used, and 505 of them stand clear of streets, lanes, bays and the walls of the map. 140 of those stood, with at least three of five points, on ground that is drawn as lawn or rock (55) or as pavement (85), although the photograph shows them there: the streets of the map are narrower than some real ones. They are left out, so 365 remain, none with a trunk in it. Cars in deep shade or under crowns are missed. How many is not measured.
 - Only places are taken from the photograph. Which car stands there is illustrative.
 - `find-cars.js` is the tidy form of the scripts that found these cars. Run once from start to end it proposed 557 places, 428 of them among the 571, so it finds a quarter fewer than the scripts did. Dropping weak candidates later (limit -6 instead of -2.5) was stopped twice, after 8 and 6 minutes of computing, without a result. `--sure` and the mark for car parks were added after the full run and have not been run.
-- Trees: 1,641 at surveyed places instead of about 620 estimated ones. Thinning them out was tried on paper and dropped. Mapped woods are left to the layer of woods anyway, and the trees between the houses stand so far apart that even a strict rule (at most two larger ones within 8 m) would take away only 136 of the 1,745 trees of the yards.
+- Trees: 1,572 in the yards, instead of about 620 estimated ones. Thinning them out was tried on paper and dropped. Mapped woods are left to the layer of woods anyway, and the trees between the houses stand so far apart that even a strict rule (at most two larger ones within 8 m) would take away only 136 of the 1,745 trees of the yards.
 - What a yard tree costs from above on a phone lies in how trees are drawn everywhere: crowns with 232 triangles reach 240 m, on phones too (`branchRange` in `vegetation.js`), and the card, the shade and the distant point of a tree are drawn as well. Not changed here, reported to those who work on it.
-- Open: 175 of the 1,745 trees of the yards have hard ground for 2 m all round. The survey gives the middle of a crown, not the trunk, and the ground under a crown is worked out from what lies around it. None stands in a street of the map, but in a drive it can look wrong. Leaving these out would be one line in `surveyedTrees()` and a new bake.
+- The survey gives the middle of a crown, not the trunk. 173 trees with hard ground for 2 m all round looked wrong in a drive and are left out.
 - `bake.js` was not run. The lamps at doors in `public/ground/9324-4743.webp` still belong to the 1,525 porches of before, now there are 1,622.
 - A first rule for conifers, dark and not green, took shaded broad trees for conifers. The older score decides now.
 
 ## What it costs
 
-Bytes, packed: 17.0 KB for the tile when it is entered, 4.5 KB more in `yards.bin` for everybody who reaches the suburbs, nothing in the opening.
+Bytes, packed: 17.0 KB for the tile when it is entered, 4.1 KB more in `yards.bin` for everybody who reaches the suburbs, nothing in the opening.
 
-A phone (390 x 844 at 3), state 423aa12b without and with this branch, counted twice with the same result. Triangles and draws are what the page asks for in one picture, in all passes:
+A phone (390 x 844 at 3), state 8501e0a7. Triangles are what the page asks for in one picture, in all passes. The middle column has only the repair of the trees, without the new tile:
 
-| View | Triangles before | after | Draws | MB on the card before | after |
+| View | Before | Trees repaired | With the tile | MB on the card before | after |
 | --- | --- | --- | --- | --- | --- |
-| From above, 330 m | 166,773 | 180,626 (+8 %) | 49, 49 | 140.5 | 141.0 |
-| Street, beside a hedge and cars | 303,123 | 321,262 (+6 %) | 95, 96 | 194.3 | 195.3 |
+| From above, 330 m | 166,812 | 116,077 | 119,649 (+3.1 % of the middle) | 140.8 | 141.0 |
+| Street, beside a hedge and cars | 303,378 | 303,378 | 317,179 (+4.5 %) | 194.4 | 192.5 to 195.3 |
 
-Both views were above the aim (150,000 and 250,000) before. From above nearly all of it is trees, at the street hedges and the nearest cars.
+The first count from above showed 13,859 triangles more for the tile. Most of them were never seen: crowns with branches (232 triangles each) and the shade at their roots were drawn for the whole tile as soon as its box was within 240 m of the eye, while from 268 m up no tree was. It also kept trees outside the picture from being left out. `nearestCrown()` in `vegetation.js` asks for the nearest tree instead. Four views at phone size with and without it: at most 0.01 % of the pixels clearly differ. What is left are the cards of more trees, their shade in the light of the city, and 17 cars, most of 14 triangles each.
 
 The time of the card is not settled. Measured on the older state 5f09d5e5 with 505 cars, on a loaded Mac: the same version gave 1.6 to 8.2 ms for a whole picture. In the main pass alone the median from above is 0.94 ms before and 0.93 after (five runs each). At the street it was higher in each of four pairs, by about 0.2 ms. This version always ran second. Nothing was measured on a phone.
 

@@ -1,13 +1,15 @@
 // node read-plots.js <folder> <tile ...> reads trees and hedges for bake-yards.js
 // from what plot-sources.js fetched, into plots/<tile>.json: a tree is [x, z, size
 // class of the register], a hedge its mapped line, in metres of the tile. The cars in that
-// file, which were looked at one by one, stay as they are.
+// file stay as they are: looked at one by one, or taken over with --cars from what
+// `find-cars.js --sure` left in the folder, after a look at its sheet.
 //
 // HSY's land cover of 2024 says where trees stand and in which class of height,
 // beside and above streets too. In a closed canopy the photograph of 2025 tells
 // one crown from the next: each is light on the side of the sun, dark between.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { tileLayers } from "./building-survey.js";
 import { tileSize } from "./domain/grid.js";
 import { landCover, outlines, photograph } from "./plot-sources.js";
@@ -76,9 +78,10 @@ export async function treesOf(folder, key) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [folder, ...keys] = process.argv.slice(2);
+  const { values: { cars: found }, positionals: [folder, ...keys] } = parseArgs({ allowPositionals: true, options: { cars: { type: "boolean" } } });
   for (const key of keys) {
-    const file = `plots/${key}.json`, { cars = [] } = existsSync(file) ? JSON.parse(readFileSync(file)) : {};
+    const file = `plots/${key}.json`, { cars: known = [] } = existsSync(file) ? JSON.parse(readFileSync(file)) : {};
+    const cars = found ? JSON.parse(readFileSync(`${folder}/cars-${key}.json`)).map((car) => car.slice(0, 3)) : known;
     const trees = await treesOf(folder, key), hedges = outlines(folder, key).hedges.map((line) => line.map((p) => p.map((v) => round(v * 10) / 10)));
     const list = (name, rows) => `"${name}": [\n${rows.map((row) => JSON.stringify(row)).join(",\n")}\n]`;
     writeFileSync(file, `{\n${[["cars", cars], ["trees", trees], ["hedges", hedges]].map(([name, rows]) => list(name, rows)).join(",\n")}\n}\n`);

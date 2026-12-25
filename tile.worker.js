@@ -7,6 +7,7 @@ import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
 import { decodedPixels, pixelsOf } from "./infrastructure/tile-images.js";
 import { keyAt, tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { kerbRows, packKerbs } from "./domain/snow-kerbs.js";
 import { spans, spanHalf } from "./bridge-model.js";
 import { groundWalls } from "./wall-frames.js";
 import { mappedPlaces, paintSigns, placeShops } from "./shop-places.js";
@@ -18,7 +19,7 @@ import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
 import { meshSphere, roadMesh } from "./tile-bounds.js";
-import { fetchEarly, tileFetch as fetch } from "./early-tile.js";
+import { fetchEarly, tileFetch as fetch, waitAtMost } from "./early-tile.js";
 import {signalVertices} from "./signal-geometry.js";
 import { stationMeshes, stationExtras } from "./station-meshes.js";
 import { bakeMarketLight } from "./market-light.js";
@@ -36,6 +37,7 @@ import { footways } from "./footways.js";
 import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
+import { packGround } from "./domain/ground-runs.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
@@ -269,45 +271,45 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
 }
 // The page needs the same decks. Each worker sends them along once.
 let deckData, deckMail;
-const loadDecks = () => (deckData ??= fetch("/decks.json", { signal: AbortSignal.timeout(12000) })
-  .then((r) => { if (!r.ok) throw Error(r.status); return r.json(); })
+const loadDecks = () => (deckData ??= fetch("/decks.json", 12000)
+  .then((r) => r.json())
   .then((list) => { addDecks(list); deckMail = list; }, () => { deckData = undefined; }));
 let canopyData, crossingData;
+const loadCrossings = () => (crossingData ??= fetch("/crossings.json", 6000).then((r) => r.json())
+  .catch(() => { crossingData = undefined; }));
 function loadCanopies() {
-  return (canopyData ??= fetch("/canopies.json", {
-    signal: AbortSignal.timeout(6000),
-  })
+  return (canopyData ??= fetch("/canopies.json", 6000)
     .then((r) => r.json())
-    .catch(() => ({})));
+    .catch(() => { canopyData = undefined; }));
 }
 // How high the houses of Helsinki are outside the bundle. Without it they are as
 // high as the map says.
 let suburbData;
-const suburbHeights = () => (suburbData ??= fetch("/suburbs.json", { signal: AbortSignal.timeout(6000) })
-  .then((r) => { if (!r.ok) throw Error(r.status); return r.json(); })
-  .catch(() => { suburbData = undefined; return {}; }));
+const suburbHeights = () => (suburbData ??= fetch("/suburbs.json", 6000)
+  .then((r) => r.json())
+  .catch(() => { suburbData = undefined; }));
 // Fetch the ground alongside its survey sheets so it doesn't cost an
 // extra network round trip after the slowest sheet has finished.
 async function groundImage(key) {
-  const response = await fetch("/low/" + key + ".webp", {
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw Error(response.status);
+  const response = await fetch("/low/" + key + ".webp");
   return decodedPixels(await response.blob());
 }
 
-self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
+self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, snowy, generation, again } }) => {
   if (early) {
     // The neighbours ask with more urgency. They wait until this is in.
     await fetchEarly(early);
     return self.postMessage({ early });
   }
+  // What did not come in time. The block is drawn without it and asked for again,
+  // see tile-scheduler.js.
+  const lacking = [], lacks = (what) => { lacking.push(what); };
+  waitAtMost(again ? 1000 : Infinity);
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
     const progress = opening ? () => self.postMessage({ key, generation, openingProgress: true }) : undefined;
     const [column, row] = localTile(key);
-    const source = fetch(url, { signal: AbortSignal.timeout(12000) }).then(async response => {
-      if (!response.ok) throw Error(response.status);
+    const source = fetch(url, 12000).then(async response => {
       const vector = await response.arrayBuffer();
       progress?.();
       return vector;
@@ -315,7 +317,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     // The walls ask the map which house they belong to, so it opens as soon
     // as it is here, while the survey sheets are still on their way.
     const map = Promise.all([source, local && !packed ?
-      fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : local ? null : suburbHeights()]).then(([bytes, streetProps]) => {
+      fetch("/props/" + key + ".json").then(r=>r.json()) : local ? null : suburbHeights().then((heights) => heights ?? (lacks("heights"), {}))]).then(([bytes, streetProps]) => {
       const { vector, props, trees } = packed ? unpackTile(bytes) : { vector: new Uint8Array(bytes), props: local ? streetProps : {} };
       const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
       if (!local) props.heights = fittingHeights(layers.building, streetProps[key]);
@@ -329,21 +331,20 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
     const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([
       map,
-      local ? municipal(key, compact, progress, houses) : null,
-      packed ? null : loadCanopies(),
-      packed ? null : streetTrees(key),
-      packed ? null : (crossingData ??= fetch("/crossings.json", {
-        signal: AbortSignal.timeout(6000),
-      }).then(r=>r.json()).catch(()=>({}))),
+      local ? municipal(key, compact, progress, houses, lacks) : null,
+      packed ? null : loadCanopies().then((all) => all ?? (lacks("canopies"), {})),
+      packed ? null : streetTrees(key, lacks),
+      packed ? null : loadCrossings().then((all) => all ?? (lacks("crossings"), {})),
       local ? groundImage(key) : null,
-      local ? loadDecks() : null,
+      local ? loadDecks().then(() => { if (!deckData) lacks("bridges"); }) : null,
     ]);
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
     if (opening) self.postMessage({ key, generation, openingDownloaded: true });
     const known = packed ? packedTrees : register;
     // The surveyed centre has no yards, and the opening does not wait for any.
-    const yard = local && !city?.parts?.length ? await yardOf(key, known) : undefined;
+    const yard = local && !city?.parts?.length ? await yardOf(key, known, lacks) : undefined;
+    if (again && lacking.length) throw Error("Still without " + lacking);
     const trees = yard?.trees ?? known;
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
@@ -428,6 +429,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
       { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
+    const kerbs = snowy ? packKerbs(kerbRows(road, roadIndex), column * size, row * size) : null;
+    if (kerbs) transfer.push(kerbs.rows.buffer);
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
     // Bit 0 marks a tree in an iron collar. The bits from the seventh on say
@@ -473,12 +476,12 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     if (bitmap) transfer.push(bitmap.data.buffer);
     self.postMessage(
       {
-        key, generation,
+        key, generation, lacking,
         ...geometry,
         grid,
         buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadParts, roadLines, terrain,
+        roadIndex, roadBounds, roadParts, roadLines, kerbs, terrain,
         tracks,
         station, extras,
         poles,
@@ -489,6 +492,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         lawn,
         wet,
         cover,
+        footing: packGround(cover),
         streetMask,
         lamps: lampPoints,
         masts,

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { atlas } from "./domain/foliage-atlas.js";
 import { coveredGLSL } from "./lit-shader.js";
+import { cardOnly } from "./presentation/card-only.js";
 import { touchScreen } from "./device.js";
 import { crownLevel, crownLevels, usualCrown } from "./presentation/crown-groups.js";
 
@@ -112,6 +113,7 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
   list.userData.levels = levels;
   for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
+  cardOnly(list);
   return list;
 }
 export function crownsAfar(cards, species, uniforms, bounds) {

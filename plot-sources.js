@@ -28,8 +28,13 @@ export const classes = Object.freeze({
 const wms = (service, layer, format, box, side) => `${service}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&FORMAT=image/${format}&SRS=EPSG:3857&BBOX=${box}&WIDTH=${side}&HEIGHT=${side}`;
 function download(file, magic, ...how) {
   if (existsSync(file)) return;
-  execFileSync("curl", ["-fsS", "--max-time", "120", "--retry", "2", "--max-filesize", "30000000", ...how, "-o", file + ".part"]);
-  if (!readFileSync(file + ".part").subarray(0, magic.length).equals(Buffer.from(magic))) throw Error("Not what was asked for: " + file);
+  // The city's server now and then answers a good question with an error.
+  for (let left = 3; ; left--) {
+    execFileSync("curl", ["-fsS", "--max-time", "120", "--retry", "2", "--max-filesize", "30000000", ...how, "-o", file + ".part"]);
+    if (readFileSync(file + ".part").subarray(0, magic.length).equals(Buffer.from(magic))) break;
+    if (!left) throw Error("Not what was asked for: " + file);
+    execFileSync("sleep", ["5"]);
+  }
   renameSync(file + ".part", file);
 }
 

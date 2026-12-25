@@ -8,7 +8,8 @@
 // Under and on a bridge it looks twice. Leaves of trees are no ground and left out.
 // Without a place it takes the three that were reported in forum #1627. Fails when
 // a way runs more than 6 cm apart from the ground. White in the pictures agrees,
-// orange is drawn above the feet, blue below, grey is solid.
+// orange is drawn above the feet, blue below, grey is solid. Undersides of bridges
+// less than 1.9 m above the feet are listed as low ceilings and do not fail.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
@@ -79,9 +80,11 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
   };
   const who = (mesh) => { const names = []; for (let o = mesh; o; o = o.parent) if (o.name) names.push(o.name); let from = ""; for (let o = mesh; o && !from; o = o.parent) from = o.__from ?? ""; return [names.join("<"), mesh.material.name, from].filter(Boolean).join(" "); };
   const living = /vegetation\.js|crowd|pedestrian|vehicle|car-fleet|street-cycles|seated|gull|bird/;
+  // Asphalt and pavements write no depth, but they are what one stands on, above the lower bed of a bridge.
+  const street = (material) => !!material.vertexShader?.includes("varying float kind, halfWidth");
   // The lower of two levels first, then the upper one where there is one.
-  globalThis.__survey = (cx, cz, paths) => {
-    const low = survey(cx, cz, paths, false), high = low.bridged && survey(cx, cz, paths, true);
+  globalThis.__survey = async (cx, cz, paths) => {
+    const low = await survey(cx, cz, paths, false), high = low.bridged && await survey(cx, cz, paths, true);
     if (high) {
       for (const k in low.sum) low.sum[k] += high.sum[k];
       low.places = [...low.places, ...high.places.map((p) => ({ ...p, kind: p.kind + " on a bridge" }))].sort((a, b) => b.size - a.size);
@@ -89,7 +92,7 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
     }
     return low;
   };
-  const survey = (cx, cz, paths, upper) => {
+  const survey = async (cx, cz, paths, upper) => {
     const west = cx - side / 2, north = cz - side / 2, crowd = feet.image.data, player = new Float32Array(n * n), out = [0, 0, 0];
     let top = -Infinity, bridged = 0;
     const counts = new Uint8Array(n * n);
@@ -107,37 +110,51 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
     top = shared.feetTop.value = top + high;
     eye.position.set(cx, top, cz);
     eye.updateMatrixWorld(true);
-    const swaps = [], names = [], autoClear = renderer.autoClear;
-    scene.traverse((mesh) => {
-      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-      const label = who(mesh);
-      const shown = !living.test(label) && mesh.material.depthWrite !== false;
-      swaps.push([mesh, mesh.material, mesh.onBeforeRender, mesh.layers.mask, mesh.userData.vital]);
-      if (!shown) { mesh.layers.mask = 0; return; }
-      // Otherwise the city leaves out what it has not drawn before.
-      mesh.userData.vital = true;
-      const m = swapped(mesh.material), id = names.push(label), before = mesh.onBeforeRender;
-      mesh.material = m;
-      mesh.onBeforeRender = function (...a) { const r = before.apply(this, a); m.uniforms.feetMesh.value = id; m.uniformsNeedUpdate = true; return r; };
-    });
-    renderer.setRenderTarget(target);
-    renderer.getClearColor(clear);
-    const alpha = renderer.getClearAlpha();
-    renderer.setClearColor(0, 0);
-    renderer.autoClear = true;
-    renderer.render(scene, eye);
+    // A draw whose pipeline is not built yet is left out, so again until the picture is whole.
     const seen = new Float32Array(4 * n * n);
-    renderer.readRenderTargetPixels(target, 0, 0, n, n, seen);
-    renderer.setRenderTarget(null);
-    renderer.setClearColor(clear, alpha);
-    renderer.autoClear = autoClear;
-    for (const [mesh, material, before, mask, vital] of swaps) { mesh.material = material; mesh.onBeforeRender = before; mesh.layers.mask = mask; mesh.userData.vital = vital; }
+    let names;
+    for (let round = 0; ; round++) {
+      const swaps = [], autoClear = renderer.autoClear, { background } = scene, skipped = gl.skipped;
+      names = [];
+      scene.traverse((mesh) => {
+        if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+        const label = who(mesh);
+        const shown = !living.test(label) && (mesh.material.depthWrite !== false || street(mesh.material));
+        swaps.push([mesh, mesh.material, mesh.onBeforeRender, mesh.layers.mask, mesh.userData.vital]);
+        if (!shown) { mesh.layers.mask = 0; return; }
+        // Otherwise the city leaves out what it has not drawn before.
+        mesh.userData.vital = true;
+        const m = swapped(mesh.material), id = names.push(label), before = mesh.onBeforeRender;
+        mesh.material = m;
+        mesh.onBeforeRender = function (...a) { const r = before.apply(this, a); m.uniforms.feetMesh.value = id; m.uniformsNeedUpdate = true; return r; };
+      });
+      scene.background = null;
+      renderer.setRenderTarget(target);
+      renderer.getClearColor(clear);
+      const alpha = renderer.getClearAlpha();
+      renderer.setClearColor(0, 0);
+      renderer.autoClear = true;
+      renderer.render(scene, eye);
+      // The copy is ordered at once. The city gets its materials back before the pixels are here.
+      const arrived = renderer.readRenderTargetPixelsAsync(target, 0, 0, n, n, seen);
+      renderer.setRenderTarget(null);
+      renderer.setClearColor(clear, alpha);
+      renderer.autoClear = autoClear;
+      scene.background = background;
+      for (const [mesh, material, before, mask, vital] of swaps) { mesh.material = material; mesh.onBeforeRender = before; mesh.layers.mask = mask; mesh.userData.vital = vital; }
+      await arrived;
+      if (gl.skipped === skipped) break;
+      if (round > 60) throw Error(`still ${gl.skipped - skipped} draws left out`);
+      await gl.whole();
+    }
     // What is drawn at a place: [height, mesh], if it is level enough there to stand on.
     if (globalThis.__why) { const h = {}; for (let k = 0; k < n * n; k++) { const key = seen[4 * k + 1] + " " + (names[seen[4 * k + 1] - 1] ?? "?") + " alpha " + seen[4 * k + 3]; const e = h[key] ??= [0, 1e9, -1e9]; e[0]++; e[1] = Math.min(e[1], seen[4 * k]); e[2] = Math.max(e[2], seen[4 * k]); } globalThis.__why = { h, names, glsl: gl.getError(), top }; }
     const cell = (x, z) => { const i = Math.floor((x - west) * 4), j = n - 1 - Math.floor((z - north) * 4); return i < 1 || j < 1 || i > n - 2 || j > n - 2 ? -1 : j * n + i; };
     const level = (k) => { const h = seen[4 * k]; for (const d of [1, -1, n, -n]) if (seen[4 * (k + d) + 3] && Math.abs(seen[4 * (k + d)] - h) > .14) return false; return seen[4 * k + 3] > 0; };
+    // Seen from its back and high above the feet: the underside of a bridge. The ground is hidden there.
+    const ceiling = (k, d) => !seen[4 * k + 2] && d > .6;
     const solid = (x, z, y) => LAB.roof(x, z) > y + .6 || prints.footprintBlocked(x, z, .05);
-    const places = new Map(), sum = { lane: 0, laneWrong: 0, stroll: 0, strollWrong: 0, path: 0, pathWrong: 0, area: 0, areaWrong: 0, player: 0, unseen: 0, steep: 0 };
+    const places = new Map(), sum = { lane: 0, laneWrong: 0, stroll: 0, strollWrong: 0, path: 0, pathWrong: 0, area: 0, areaWrong: 0, player: 0, unseen: 0, steep: 0, low: 0 };
     const note = (kind, x, z, d, k, size) => {
       const mesh = names[seen[4 * k + 1] - 1] ?? "?", key = kind + "|" + mesh, p = places.get(key) ?? { kind, mesh, size: 0, worst: 0, at: null };
       p.size += size;
@@ -145,12 +162,12 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
       places.set(key, p);
     };
     const off = .06;
-    const along = (kind, x, z, u, v, raise, share = 1, level = 0) => {
+    const along = (kind, x, z, u, v, raise, share = 1, storey = 0) => {
       const whole = Math.hypot(u - x, v - z) || 1, length = share * whole, steps = Math.ceil(length * 2 / share), way = [(u - x) / whole, (v - z) / whole];
       for (let s = 0; s < steps; s++) {
         const px = x + (u - x) * (s + .5) / steps, pz = z + (v - z) * (s + .5) / steps, k = cell(px, pz);
         if (k < 0) continue;
-        spans.walkingSurface(px, pz, out, ...way, level);
+        spans.walkingSurface(px, pz, out, ...way, storey);
         if (Math.abs(out[0] - crowd[k]) > .3 || !counts[k]) continue;
         // As in crowd.js: a platform that is drawn carries already.
         const y = raise > 0 ? Math.max(out[0], terrain.heightAt(px, pz) + raise) : out[0] + raise;
@@ -159,13 +176,14 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
         sum[kind] += length / steps;
         if (!level(k)) { sum.steep += length / steps; continue; }
         const d = seen[4 * k] - y;
+        if (ceiling(k, d)) { sum.low += length / steps; note("low ceiling, " + kind, px, pz, d, k, length / steps); continue; }
         if (Math.abs(d) > off) { sum[kind + "Wrong"] += length / steps; note(kind, px, pz, d, k, length / steps); }
       }
     };
     // People spread over the width of a lane and join lanes to longer walks.
-    const wide = (kind, x, z, u, v, room, raise, level) => {
+    const wide = (kind, x, z, u, v, room, raise, storey) => {
       const l = Math.hypot(u - x, v - z) || 1, a = (v - z) / l, b = (x - u) / l;
-      for (const s of [-room, 0, room]) along(kind, x + a * s, z + b * s, u + a * s, v + b * s, raise, 1 / 3, level);
+      for (const s of [-room, 0, room]) along(kind, x + a * s, z + b * s, u + a * s, v + b * s, raise, 1 / 3, storey);
     };
     for (const [key, tile] of globalThis.__lanes ?? new Map()) if (tile) {
       const ox = tile.x * tileSize, oz = tile.y * tileSize;
@@ -183,6 +201,7 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
       const c = blocked ? [70, 70, 70] : Math.abs(d) <= off ? [225, 225, 225] : !flat ? [180, 180, 120] : d > 0 ? [255, 160 - 100 * Math.min(1, d), 0] : [0, 110, 255];
       map.set([...c, 255], o);
       if (blocked) continue;
+      if (ceiling(k, d)) continue;
       sum.area += 1 / 16;
       if (Math.abs(e) > off) { sum.player += 1 / 16; note("player apart from crowd", x, z, e, k, 1 / 16); }
       if (flat && Math.abs(d) > off) { sum.areaWrong += 1 / 16; note("area", x, z, d, k, 1 / 16); }

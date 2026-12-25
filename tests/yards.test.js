@@ -6,7 +6,7 @@ import { hedgeStep, openYards, packYards, yardLooks, yardRows } from "../domain/
 import { shrub } from "../domain/foliage-atlas.js";
 import { cover } from "../domain/paving-layers.js";
 import { roofCell } from "../domain/roof-grid.js";
-import { tileSize } from "../domain/grid.js";
+import { localTile, tileSize } from "../domain/grid.js";
 import { kitModels, lookOf, modelKey } from "../presentation/street-kit-models.js";
 import { spans } from "../street-kit.js";
 import { plantTrees } from "../tree-register.js";
@@ -18,6 +18,8 @@ import { sampleTile } from "../surface.js";
 import { roads } from "../road-strips.js";
 import { paintCover } from "../ground-cover.js";
 import { outline } from "../yard-crowns.js";
+import { doorsOf } from "../garden.js";
+import { recordFloats } from "../wall-layout.js";
 
 const file = readFileSync("public/yards.bin"), stored = openYards(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 const treeRows = ({ trees }) => Array.from({ length: trees.byteLength / 6 }, (_, i) =>
@@ -78,6 +80,23 @@ for (const key of ["9323-4739", "9324-4743"]) test("yards keep off ways, walls a
   assert.deepEqual(new Uint8Array(fresh.trees.buffer), new Uint8Array(yard.trees.buffer));
 });
 
+test("a roof hangs only over a door that the city draws", () => {
+  const canopies = JSON.parse(readFileSync("public/canopies.json"));
+  // The second tile has the station house of Kulosaari, which is no block of flats.
+  for (const key of ["9324-4743", "9330-4740"]) {
+    const props = tileProps(key), [col, row] = localTile(key), doors = [];
+    // As in tile.worker.js: the paint and so the style of a house go by its place in the city.
+    const { frames } = extrude(tileLayers(key).building, key, sampleTile(0, 0, () => 0), undefined, canopies[key], props.finishes, props.ridges, props.roofs,
+      { x: col * tileSize, z: row * tileSize, kinds: props.kinds, levels: props.levels, tops: props.heights });
+    for (let o = 0; o < frames.length; o += recordFloats) if (frames[o + 6])
+      for (const t of doorsOf(frames, o)) doors.push([frames[o] + frames[o + 4] * t + frames[o + 5] * 0.6, frames[o + 1] + frames[o + 5] * t - frames[o + 4] * 0.6]);
+    const roofs = yardRows(stored.tile(key).pieces).filter(({ kind }) => kind === kit.porch);
+    assert(roofs.length > 50, `${key} has ${roofs.length}`);
+    const lost = roofs.filter(({ x, z }) => !doors.some(([u, v]) => Math.hypot(u - x, v - z) < 0.1)).map(({ x, z }) => `${key} ${x} ${z}`);
+    assert.deepEqual(lost, []);
+  }
+});
+
 test("yard trees push no other tree out", () => {
   for (const key of ["9323-4739", "9323-4742"]) {
     const { grove } = tileProps(key), { trees } = stored.tile(key), alone = plantTrees(undefined, grove), together = plantTrees(trees, grove);
@@ -96,8 +115,7 @@ test("no tree of a mapped wood stands in the water", () => {
 test("a door lights the ground before it, and nothing once its tile has gone", async () => {
   const { lampUniforms, shops } = await import("../street-irradiance.js");
   const { doorPoints, relight } = await import("../lamp-field.js");
-  const { layoutWall, recordFloats, styles } = await import("../wall-layout.js");
-  const { doorsOf } = await import("../garden.js");
+  const { layoutWall, styles } = await import("../wall-layout.js");
   const house = (height) => {
     const r = new Float32Array(recordFloats);
     // Along x, with its outside towards smaller z.
