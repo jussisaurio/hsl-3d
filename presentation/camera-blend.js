@@ -22,7 +22,8 @@ export function createCameraBlend(camera, roof) {
     lens = Math.log(shownLens / camera.fov);
     if (reach < 0.02 && angle < 0.002 && Math.abs(lens) < 0.002) return (phase = 0);
     drift.copy(speed).addScaledVector(at.subVectors(camera.position, target), -1 / dt);
-    seconds = clamp(0.42 + 0.2 * Math.log1p(reach / 2) + 0.14 * angle, 0.45, 2.2);
+    // A long lens opens slowly, or the city would jump away.
+    seconds = clamp(0.42 + 0.2 * Math.log1p(reach / 2) + 0.14 * angle + 0.6 * Math.max(0, Math.abs(lens) - 0.3), 0.45, 2.2);
     // Come down into a street from above it, and leave it upwards first.
     flat = gap.y > 6 ? seconds / 1.3 : seconds;
     high = gap.y < -6 ? seconds / 1.3 : seconds;
