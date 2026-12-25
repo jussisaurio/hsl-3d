@@ -15,8 +15,12 @@ Done so far:
 - Wind. Waves, streaks and whitecaps follow the direction and the force the station reports (`sea-wind.js`), without a reading the breeze of before. When the wind turns the sea falls calm first, otherwise the whole pattern would swing around. Water behind houses and hills upwind lies calmer, from the open sky in the light field.
 - No tiles from above: swell and chop are two sets each that never line up.
 - Colour: less green, grey under a closed sky, and a low sun leaves the water to the colours of the sky.
+- Night. `lamp-paths.js` draws the path of light of every lamp near open water into the small picture that the sea mirrors, also for the wheel and for Uspenski. The waves break it up. The moon leaves softer glints.
+- Shore. The wet band on the quays climbs and falls with the swell, foam at stone grows with the wind and stays away from the lee.
 
 What failed:
 - The dark ragged shapes on the harbour at sunset were first blamed on the lightened cloud shade in `streetLight()` and then on the haze. Neither was it: one build and one picture with `?no-air` showed no difference. The shade of houses was multiplied on the finished water in `world.js`, mirrored sky included.
 - Pushing the short waves about with the squalls, to hide their tiles, curled them like marble, worst in a light wind.
 - At sunset the first darker body turned the harbour black. It mirrors more of the sky now instead.
+- Lamp paths that add up made a searchlight of a row of lamps seen from its end. The brightest one wins now.
+- Lamps beyond the far plane of the mirror picture were cut away, which was most of Kaivopuisto as seen from the market.

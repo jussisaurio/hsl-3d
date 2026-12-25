@@ -216,9 +216,10 @@ let prevX = Infinity,
   range = 0,
   previousDay = false,
   fieldPending = false;
-let solve, loading;
+let solve, paths, loading;
 export const prepareField = () => loading ??= import("./lamp-field.js")
-  .then((m) => { solve = m.relight; }, () => { loading = null; });
+  .then((m) => { solve = m.relight; paths = m.lampPaths; }, () => { loading = null; });
+let around;
 function updateField(eye) {
   if (!solve) {
     fieldPending = true;
@@ -257,6 +258,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;
+  if (night && paths) { paths(layer, around, lanes); around = null; }
   glow.material.uniforms.scale.value = height * 11;
   const radius = quality < 0.78 ? 470 : dist < 820 ? 870 : 1480;
   if (
@@ -274,6 +276,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   range = radius;
   let m = 0;
   near.mesh.geometry.instanceCount = far.mesh.geometry.instanceCount = 0;
+  around = [];
   for (const tile of props.values()) {
     if (
       Math.abs(tile.x - x) > radius + 624 ||
@@ -281,6 +284,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     )
       continue;
     const batch = tile.batch;
+    around.push(batch);
     for (let i = 0; i < batch.length; i += lanes) {
       const a = batch[i], b = batch[i + 2];
       const d = (a - x) ** 2 + (b - z) ** 2;

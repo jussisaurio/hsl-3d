@@ -104,7 +104,7 @@ vec3 seaGlitter(Sea s,vec3 eye){
  // Break the unresolved path into sparks of neighbouring crests.
  float spark=clamp(.55+3.4*max(s.swell.w+s.chop.w,0.)+1.6*(s.swell.z+s.chop.z),.12,2.6);
  glint=.66*(1.-exp(-1.5*glint*.21*mix(1.,spark,smoothstep(.05,.8,s.span))));
- return glint*(daylight?vec3(1.,.95,.83)*sunLight:moonlit?vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)):vec3(.035,.048,.062));
+ return glint*(daylight?vec3(1.,.95,.83)*sunLight:moonlit?vec3(.30,.31,.31)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)):vec3(.035,.048,.062));
 }
 vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky,float sun){
  vec3 c=seaBody(depth,floorTone);
@@ -203,10 +203,8 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
    if(!daylight){
      // Facets that lean this way carry a lamp far down the water.
      vec3 lamps=vec3(0.);
-     for(int i=0;i<4;i++){
-       float t=float(i);
-       lamps+=exp2(-.55*t)*max(textureLod(shoreImage,lookup+offset*1.6-vec2(0.,(.016+.014*t)*t),lod+.3+1.3*rough+.3*t).rgb-mix(.36,.15,rough),vec3(0.));
-     }
+${[0, 1, 2, 3].map((t) => `
+     lamps+=${(2 ** (-.55 * t)).toFixed(4)}*max(textureLod(shoreImage,lookup+offset*1.6-vec2(0.,${((.016 + .014 * t) * t).toFixed(4)}),lod+${(.3 + .3 * t).toFixed(1)}+1.3*rough).rgb-mix(.36,.15,rough),vec3(0.));`).join("")}
      // Only lamps gain from this. Snowy roofs are bright too, but blue, and
      // from the quay a floodlit wall must not pass for a lamp either.
      vec3 glow=(max(reflected.rgb-mix(.45,.27,rough),vec3(0.))*.6+lamps*1.3)*min(1.,.25+1.2*s.fresnel+rough);
@@ -227,14 +225,13 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
      float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
      vec2 across=vec2(-look.y,look.x);
      float wander=.16*(s.swell.x+s.chop.x);
-     vec3 lamps=vec3(0.);
-     for(int i=0;i<6;i++){
-       float t=float(i), d=(.004+.005*t+.0040*t*t)*slant;
-       vec2 at=st+look*d+across*d*wander;
-       if(max(abs(at.x-.5),abs(at.y-.5))>.5)break;
-       vec3 lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
-       lamps+=exp(-.20*t)*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b);
-     }
+     vec3 lamps=vec3(0.),lit;
+     vec2 at;
+     float d;${[0, 1, 2, 3, 4, 5].map((t) => `
+     d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
+     at=st+look*d+across*d*wander;
+     lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
+     lamps+=${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.03,.5-max(abs(st.x-.5),abs(st.y-.5)));
      float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
      sea+=streaks*lamps*broken*3.;
@@ -253,9 +250,10 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
    froth=smoothstep(.36,.52,ridge+torn*.3)*smoothstep(.16,.22,ridge)*.5*smoothstep(.06,.3,s.span);
    if(offshore<9.){
      float lace=clamp(1.+torn-fleck,0.,1.);
-     float surge=sin(waveTime*.7+lace*9.);
+     // A windward shore gets more of it than a lee one.
+     float surge=sin(waveTime*.7+lace*9.)*min(1.6,seaWind.w);
      float line=1.-smoothstep(0.,.5+1.1*lace,abs(offshore-1.-.5*surge-1.4*(fleck-.5)));
-     froth+=line*smoothstep(.46,.74,lace)*(.2+.7*fleck);
+     froth+=line*smoothstep(.40,.68,lace)*(.2+.7*fleck)*min(1.7,seaWind.w*(.35+1.4*s.gust));
    }
    froth*=1.-smoothstep(3.,7.,s.span);
  }
