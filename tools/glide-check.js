@@ -60,7 +60,7 @@ export function* liveFeed(rows, random) {
       const lost = time < silent || random() < 0.04, wrong = time < off;
       // One connection carries all, so what comes late holds up what follows.
       blocked = Math.max(blocked, time + 0.6 + random() * 1.2 + (random() < 0.03 ? random() * 6 : 0));
-      if (!lost) mail.push({ at: blocked, point: { time, x: x + (random() - 0.5) * 1.2 + (wrong ? dx : 0), z: z + (random() - 0.5) * 1.2 + (wrong ? dz : 0), angle: Math.round(angle) % 360, headingKnown: true, speed: +pace.toFixed(2), line, to } });
+      if (!lost) mail.push({ at: blocked, point: { time, x: x + (random() - 0.5) * 1.2 + (wrong ? dx : 0), z: z + (random() - 0.5) * 1.2 + (wrong ? dz : 0), angle: Math.round(angle) % 360, headingKnown: true, speed: +pace.toFixed(2), doors: pace < 0.05 ? 1 : 0, line, to } });
     }
     const live = { id: stream.id, mode: stream.mode, points: [], pose: {} };
     let next = 0;
