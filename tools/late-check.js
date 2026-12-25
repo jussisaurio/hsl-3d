@@ -11,7 +11,7 @@ import { alone, buildVersion, openPage, pin, serve, settle, skies, versionOf } f
 // beginning of a file name, such as roofs for assets/roofs-1a2b3c4d.js.
 const flags = process.argv.slice(2);
 const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
-const parts = value("only", "roofs,concourse-details,stops,crowd-live,terrain").split(",");
+const parts = value("only", "roofs,concourse-details,stops,crowd-live,late,monument,terrain").split(",");
 const delays = value("delays", "0,300,700,1200,2000").split(",").map(Number);
 const version = versionOf(flags.find((s) => !s.startsWith("--")) ?? ".");
 const folder = value("keep") ? resolve(value("keep")) : mkdtempSync(join(tmpdir(), "hsl-late-"));
