@@ -179,7 +179,7 @@ try {
   Date.now = now;
 }
 walkers(tile);
-group=walkers(tile, lanes);
+group=walkers(tile, lanes, prepareWalkers(tile, lanes));
 daylight.value = !daylight.value;
 assert.equal(sample(sleepy).people, quiet.people);
 walkers(tile);

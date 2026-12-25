@@ -657,6 +657,7 @@ test("an empty mapped sidewalk supports alighting without a passing pedestrian",
   const paths = [];
   appendFootway(paths, 62.5, 0, 62.5, 18, 0, 0);
   const group = traffic.walkers(tile, new Float32Array(paths));
+  traffic.sample(60, 0, 100, 80, true, 1);
   assert.equal(group.people.filter((p) => !p.market).length, 0);
   function sample(time) {
     platform.sample({ time, online: true, actors: world.vehicles }, time, 30, world.stops);
