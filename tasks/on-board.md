@@ -49,5 +49,5 @@ What failed or stays weak:
 What stays weak:
 
 - The light in the metro's cabin is not traced, as it is for the commuter train. It is a little flat.
-- Columns of the station roof at Kulosaari stand on the track and go through the train, inside and outside. `buildings.js` places them along the edge of the mapped roof without looking at rails. Not repaired here.
+- Repaired after the first hand-in: a column of the station roof at Kulosaari went through the cabin. Columns of open roofs now keep 2.3 m from the middle of every mapped train, metro and tram track (`domain/track-room.js`). Of 5,581 in the city 26 moved along their edge and 87 are left out. One roof of 1.4 by 4 m beside a tram track lost both of its columns and is not drawn. The piers at Pasila are surveyed and were not touched. Test: `tests/track-room.test.js`.
 - Riders in cabins wear caps and coats in June, in the commuter train too.
