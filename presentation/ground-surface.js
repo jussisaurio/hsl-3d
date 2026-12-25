@@ -48,13 +48,16 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
    stone*=1.+(kind==${cover.yard}?1.45:1.45)*m.x+.8*rake+stain;
    if(kind==${cover.slabs})stone*=1.+slabTone(q/.6,reach);
    if(kind==${cover.yard}){
-     // A paver leaves strips five and a half metres wide, with a faint seam.
-     float pass=floor(q.x/5.5),wide=max(length(qx),length(qy));
-     stone*=.985+.03*fract(sin(pass*12.99)*4375.85);
-     stone*=1.-.13*scoreLine(abs(fract(q.x/5.5)-.5)*5.5-2.75+.05*soil,.012,wide);
+     // A paver leaves strips five and a half metres wide, with a faint seam. It
+     // stops somewhere along each, and the next load is a little different.
+     float pass=floor(q.x/5.5),lot=fract(sin(pass*12.99)*4375.85),wide=max(length(qx),length(qy));
+     float run=q.y/38.+lot*7.,load=fract(sin(pass*12.99+floor(run)*78.23)*4375.85);
+     stone*=.95+.10*load;
+     stone*=1.-.17*scoreLine(abs(fract(q.x/5.5)-.5)*5.5-2.75+.05*soil,.016,wide);
+     stone*=1.-.14*scoreLine((abs(fract(run)-.5)-.5)*38.+.05*soil,.014,wide);
      // Most yards are sound. Here and there one has cracked or been dug up.
      vec2 cell=floor(q/26.),own=fract(sin(cell*mat2(12.99,78.23,39.35,11.14))*4375.85);
-     float worn=step(.74,own.x)*(1.-smoothstep(5.,12.,length(q-cell*26.-13.+own.yx*3.)));
+     float worn=step(.55,own.x)*(1.-smoothstep(5.,12.,length(q-cell*26.-13.+own.yx*3.)));
      if(worn>0.&&reach<.07){
        float turn=6.28*own.y;
        mat2 lay=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
