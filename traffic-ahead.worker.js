@@ -12,9 +12,9 @@ self.onmessage = ({ data }) => {
     self.postMessage(null);
     return;
   }
-  const { state, x, z, radius, dt, now } = data;
+  const { state, x, z, radius, dt, now, level, taxis } = data;
   const vehicles = step.readRequest(data);
-  advance(cars, { x, z, radius, dt, vehicles, now }, actors);
+  advance(cars, { x, z, radius, dt, vehicles, now, level, taxis }, actors);
   step.writeResult(state, actors);
   self.postMessage({ sequence: data.sequence, state }, [state.buffer]);
 };

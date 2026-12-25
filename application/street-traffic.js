@@ -17,14 +17,18 @@ export function trafficOpacity(car, street, radius) {
 }
 
 const retrySeconds = 15;
+// The level of the hour creeps. A larger step is another chosen moment.
+const levelJump = 0.03;
 
 // One authoritative population. Cameras, reflections, audio and weather
 // borrow the same actor list until the next sample. No draw budgets here.
-export function streetTraffic(cars, loadPrediction) {
+export function streetTraffic(cars, loadPrediction, hour) {
   const local = [],
     frame = {},
     advance = createTrafficSolver();
   let previous = 0,
+    level,
+    taxis,
     predictor,
     loading = false,
     retryAt = 0;
@@ -74,6 +78,12 @@ export function streetTraffic(cars, loadPrediction) {
     frame.period = tick;
     frame.vehicles = vehicles;
     frame.people = people;
+    if (hour) {
+      const cars = hour.cars(), cabs = hour.taxis();
+      frame.cut = !(Math.abs(cars - level) < levelJump && Math.abs(cabs - taxis) < levelJump);
+      frame.level = level = cars;
+      frame.taxis = taxis = cabs;
+    }
     return predictor?.predict(frame) ?? advance(cars, frame, local);
   };
 }

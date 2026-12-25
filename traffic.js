@@ -8,6 +8,7 @@ import * as T from "three";
 import { streetTraffic } from "./application/street-traffic.js";
 import { trafficRange } from "./application/street-frame.js";
 import { makeCars } from "./simulation/traffic-routes.js";
+import { roadLevel, taxiLevel } from "./crowd-hours.js";
 
 async function sampleRoutes(request) {
   await Promise.resolve();
@@ -61,7 +62,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
         const { ahead } = await import("./traffic-ahead.js");
         return ahead(routes, cars, { advance });
       };
-      sample = streetTraffic(cars, loadPrediction);
+      sample = streetTraffic(cars, loadPrediction, { cars: roadLevel, taxis: taxiLevel });
       fleet = ready;
       drive = fleet.moving(cars.length);
       scene.add(group);

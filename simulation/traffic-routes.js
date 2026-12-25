@@ -1,5 +1,5 @@
 import { laneSeed, stream } from "./street-random.js";
-import { roadCar } from "../domain/road-car.js";
+import { isTaxi, roadCar } from "../domain/road-car.js";
 import { laneCentre } from "./signal-cycle.js";
 
 // Uniform spacing in metres along the lane. The route worker transfers
@@ -45,9 +45,11 @@ function laneRecords(routes) {
     });
 }
 
-// Metres of lane per car. Main streets carry enough of them to queue at a
-// light and to read as a stream from the air.
-const headway = (grade) => (grade > 3 ? 62 : grade === 3 ? 74 : grade === 2 ? 118 : 165);
+// Metres of lane per car in the fullest hour of the week. The hour then sets
+// how many of them drive, see crowd-hours.js.
+const headway = (grade) => (grade > 3 ? 27 : grade === 3 ? 34 : grade === 2 ? 62 : 110);
+// Steps of the golden ratio spread every share of a lane's cars evenly.
+const golden = 0.6180339887498949;
 
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
@@ -108,6 +110,7 @@ export function makeCars(routes, retainPaths = false) {
     for (let i = 0; i < count; i++) {
       const paint = appearance(),
         shape = appearance();
+      const taxi = isTaxi(shape);
       cars.push({
         id: cars.length,
         path: retainPaths ? path : null,
@@ -120,6 +123,10 @@ export function makeCars(routes, retainPaths = false) {
         engine: engine(),
         paint,
         shape,
+        taxi,
+        // Drives while the level of the hour is above its rank.
+        rank: (phase + i * golden) % 1,
+        away: false,
         alpha: 0,
         waiting: 0,
         crossingRoom: Infinity,
