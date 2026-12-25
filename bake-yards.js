@@ -93,7 +93,8 @@ export function yardsOf(key) {
     return !standing.near(x, z, hypot(...footprints[kind]) * 0.9 + 0.2);
   }
   function put(kind, x, z, yaw, variant = 0) {
-    pieces.push({ x, z, yaw, kind, variant });
+    // A yard has wooden benches, some without a back.
+    pieces.push({ x, z, yaw, kind, variant: kind === kit.bench ? variant & 1 : variant });
     standing.add(x, z, hypot(...footprints[kind]) * 0.9);
   }
   const tryPut = (kind, x, z, yaw, variant, how) => fits(kind, x, z, yaw, how) && (put(kind, x, z, yaw, variant), true);
@@ -205,7 +206,7 @@ export function yardsOf(key) {
     if (small) {
       if (chance(10) < 0.5) place(kit.shed, { least: 6, room: 0.8 });
       if (chance(11) < 0.45) place(kit.line, { least: 3 });
-      if (chance(12) < 0.55) place(kit.table, { most: 7, loose: true });
+      if (chance(12) < 0.28) place(kit.table, { most: 7, loose: true });
       if (chance(13) < 0.28) place(kit.trampoline, { least: 6 });
       if (chance(14) < 0.4) place(kit.flagpole, { least: 6, room: 1.2 });
       if (chance(15) < 0.25) place(kit.grill, { most: 7, loose: true });
@@ -220,7 +221,7 @@ export function yardsOf(key) {
       if (chance(20 + i) < 0.75) { const at = place(kit.bins, { least: 6, room: 0.6 }); beside(at, kit.bins, 4.3, 0); }
       if (chance(30 + i) < (old ? 0.8 : 0.3)) { const at = place(kit.carpet, { least: 6 }); if (chance(40 + i) < 0.6) beside(at, kit.line, 0, 2.6); }
       if (chance(50 + i) < 0.5) { const at = place(kit.sandpit, { least: 6 }); beside(at, kit.bench, 0, 2.2); if (chance(60 + i) < 0.5) beside(at, kit.swing, 5, 0); }
-      if (chance(70 + i) < 0.45) { const at = place(kit.bench, { most: 9 }); beside(at, kit.bin, 1.6, 0); }
+      if (chance(70 + i) < 0.45) { const at = place(kit.bench, { most: 9 }); if (chance(75 + i) < 0.3) beside(at, kit.bin, 1.6, 0); }
       if (chance(80 + i) < 0.4) place(kit.table, { least: 6, loose: true });
     }
     if (seed < 0.35) place(kit.flagpole, { least: 6, room: 1.5 });
