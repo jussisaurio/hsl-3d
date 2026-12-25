@@ -193,6 +193,7 @@ function openings() {
   for (const track of tracks.slice(0, 2)) for (const { s, into } of track.mouths) {
     const top = crownOf(track, { s, into }) - 0.35, shape = new T.ShapeGeometry(new T.Shape(section().map(([x, y]) => new T.Vector2(x, Math.min(y, top)))));
     const stub = tunnel(40), f = frame(track, s), lid = new T.Mesh(shape, lids[+into]);
+    if (top < bore.crown) stub.uniforms.lid.value = top - 0.03;
     stub.place(track, into ? s + 24 : s - 24, 27, into ? s : 0, into ? 1e6 : s);
     const { mesh } = stub, inner = frame(track, into ? s + 28 : s - 28);
     mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(inner.x, inner.y, inner.z).sub(mesh.position), 40);

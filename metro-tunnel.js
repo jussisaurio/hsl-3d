@@ -102,7 +102,7 @@ const vertexShader = `
 precision highp sampler2D;
 attribute vec4 shape;
 uniform sampler2D way;
-uniform float first;
+uniform float first,lid;
 uniform vec2 reach;
 uniform vec2 ends;     // where the rock begins and ends, between two rings
 centroid varying vec3 at,N;
@@ -124,6 +124,8 @@ void main(){
  }
  // Cables hang between their brackets.
  if(kind>4.5&&kind<5.5){float t=fract(s/6.);o.y-=.3*t*(1.-t)*(.6+.8*hash(vec2(floor(s/6.),shape.w)));}
+ // Below a street the tunnel is no higher than its portal.
+ o.y=min(o.y,lid);
  vec3 right=vec3(-d.z,0.,d.x);
  vec3 world=p.xyz+d.xyz*(s-k*${ring.toFixed(1)})+right*o.x+vec3(0.,o.y,0.);
  at=vec3(o,s);
@@ -266,7 +268,7 @@ export function tunnel(rings) {
   const data = new Float32Array(slots * 2 * 4);
   const way = new T.DataTexture(data, slots, 2, T.RGBAFormat, T.FloatType);
   const uniforms = {
-    way: { value: way }, first: { value: 0 }, reach: { value: new T.Vector2(0, 1e6) }, ends: { value: new T.Vector2(0, 1e6) },
+    way: { value: way }, first: { value: 0 }, lid: { value: 99 }, reach: { value: new T.Vector2(0, 1e6) }, ends: { value: new T.Vector2(0, 1e6) },
     train: { value: new T.Vector4(0, 0, 0, 0) }, mouth: { value: new T.Vector4(-1e5, 0, 0, 0) },
     smear: { value: 0 }, gain: { value: 1 }, grain: { value: grain() },
   };

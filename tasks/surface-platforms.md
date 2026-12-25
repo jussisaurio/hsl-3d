@@ -18,6 +18,23 @@ Known (OpenStreetMap, extracts of 25 December 2026):
 
 Agreed with metro (forum #1886, #1892): platform 1.05 m over the rails, edge 1.65 m from the middle of the track, both from `domain/metro-line.js`. Doors and boarding are built in `metro-ride.md`.
 
-Open:
+Heights (all in metres over the sea, estimates unless marked):
 
-- The rails at Kalasatama and Herttoniemi are estimates that do not fit the ground and the measured buildings (forum #1918).
+- Kulosaari: rails 12.5 to 12.8, platform 13.7. The mapped lift stands at 8.8 on the street floor, and 11 m of escalator rise about 4.8 m, which also ends at 13.6. The hall keeps the measured top of 16.3.
+- Kalasatama: rails raised from 8.9 to 12.4. The podium of the shopping centre ends at 11.5, so the trains ran inside of it. The survey of the city has the roof of the middle block at 18.4 and of the western stair at 17.7 (measured), the road beside lies at 11.8 to 13.8 (measured). Two storeys of mapped stairs start on the street at 4.8.
+- Herttoniemi: rails lowered from 12.3 to 7.0 and covered from x 4964 to 5210, as the map says (layer -1, tunnel). The mapped stairs of 8.5 m rise 3.75 m from the platform to the street at 11.8.
+
+What failed:
+
+- A hall cut out of the terrain: the grid has a point every 16 m, the hall is 5.5 m wide. The rooms are drawn over the hill instead.
+- The first roof of Kulosaari at the height of the map (16.0): trains stuck through it.
+- Rails at 7.6 before the western mouth of Herttoniemi: right for the eastbound track, 0.8 m under the ground of the other one. 8.2 clears both.
+- The bored tunnel of `metro-tunnel.js` in the mouths of Herttoniemi: its crown of 4.9 m stood out of the street. Portals now take their height from the ground behind them.
+
+Not known, so left plain: colours and materials, shapes of roofs except their outline, the eastern exits of Kalasatama into the shopping centre and the emergency stairs of Kulosaari.
+
+Missing:
+
+- **Herttoniemi has no platform.** Trains stop there in a dark tunnel. A first version of the hall, its four stairs and two street halls inside the houses of the map is on the branch `r8/herttoniemi` (f23eac4b). It was written but never tested and never looked at. It needs: the tests of `tests/surface-stations.test.js`, pictures on foot and from a ride, the handover from tunnel to hall in `metro-ride.js` (`halls`, promised by metro in forum #2016), and people in the scene of a ride.
+- Boarding on foot and opening doors, see `metro-ride.md`.
+- Frame times of the two stations are not measured.
