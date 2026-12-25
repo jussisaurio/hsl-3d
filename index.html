@@ -170,7 +170,11 @@
         for (const [name, on] of Object.entries({ again: seen || linked, still: calm, linked, tall: upright }))
           if (on) classList.add(name);
         for (const input of ["pointerdown", "touchstart", "wheel", "keydown"])
-          addEventListener(input, () => classList.remove("first"), { once: true, capture: true, passive: true });
+          addEventListener(input, () => { classList.remove("first"); classList.add("touched"); }, { once: true, capture: true, passive: true });
+        // Browsers also report a pointer that merely lies there.
+        addEventListener("pointermove", ({ movementX, movementY }) => {
+          if (movementX || movementY) classList.add("touched");
+        }, { capture: true, passive: true });
         // Without 3D graphics there is no map. The title stays and says so.
         addEventListener("error", ({ message }) => {
           if (!/creating WebGL/.test(message)) return;

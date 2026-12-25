@@ -83,7 +83,8 @@ function warmProgram(entry, renderer, camera, source, terrain) {
     warm = new ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader, side });
     warm.onBeforeCompile = aerial;
     try {
-      linkCity(renderer, new Mesh(source.geometry, warm), camera, entry.quality).then(() => {
+      const mesh = new Mesh(source.geometry, warm);
+      linkCity(renderer, mesh, camera, entry.quality).then(() => warmup.rehearsed([mesh], () => {
         if (disposed) return;
         // Every sheet in a tile shares its program but has its own bounds.
         // Recheck the drawing camera, including reflections and camera cuts.
@@ -101,7 +102,7 @@ function warmProgram(entry, renderer, camera, source, terrain) {
             }
           };
         }
-      }).catch(release);
+      })).catch(release);
     } catch (error) {
       // A context loss or synchronous compile failure must leave the
       // normal survey program usable after the context is restored.

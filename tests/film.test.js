@@ -144,6 +144,32 @@ test("without motion the camera stands and a cut waits for the copy", () => {
   assert.equal(cuts.length, 2);
 });
 
+test("the picture goes dark only for work that would stop it", () => {
+  const cuts = [], feed = { time: 0, vehicles: [] }, curtain = {
+    closed: false, ready: false, due: true, step() {}, shut() { this.closed = true; }, open() { this.closed = false; },
+  };
+  const film = createFilm({ world: flat(), stand() {}, title() {}, cut: () => cuts.push(curtain.closed), curtain, still: false, compact: false, random: dice(4) });
+  let now = 0;
+  const run = (seconds) => { for (const until = now + seconds * 1000; now < until;) film.sample(now += 33, feed, 1600, 900); };
+  run(3);
+  assert.deepEqual(cuts, [false], "the first shot is over what the map has shown");
+  run(30);
+  assert.deepEqual([curtain.closed, cuts.length], [true, 1], "the cut waits in the dark");
+  curtain.ready = true;
+  curtain.due = false;
+  run(60);
+  assert.equal(cuts[1], true);
+  assert.ok(cuts.length > 3 && cuts.slice(2).every((dark) => !dark));
+});
+
+test("a film opens from the air", () => {
+  for (let seed = 1; seed < 9; seed++) {
+    const director = createDirector({ world: flat(), still: false, compact: false, random: dice(seed) });
+    const [{ name }] = play(director, 20, (time) => ({ time, vehicles: [] }));
+    assert.ok(sets.find((place) => place.name === name).height === "high", name);
+  }
+});
+
 test("leaving a film hands its last view to the map once", () => {
   const events = [], focus = createMapFocus((mode) => events.push(mode));
   let ended = 0;

@@ -749,6 +749,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (!phase.compile) return;
       entry.linking = true;
       compileCity(renderer, entry.group, camera, entry.quality, scene)
+        .then(() => warmup.rehearsed([entry.ground]))
         .then(() => { entry.linking = false; });
     }
     // A fallback tile has no survey uploads to trigger the callback.
