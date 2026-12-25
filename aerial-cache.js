@@ -1,5 +1,6 @@
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
+import { calm } from "./lit-shader.js";
 import { withoutHidden } from "./presentation/behind-houses.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
@@ -72,6 +73,12 @@ function keepAlpha(material, on) {
   material.blendDstAlpha = on ? T.ZeroFactor : T.OneFactor;
 }
 const cleared = new T.Color();
+// Leaves write the share that they cover into the alpha of just the samples they
+// cover: a quarter on one of four leaves a sixteenth. While the image is
+// collected they add it to what is there, in steps of a quarter. Over an empty
+// ground of three quarters every covered sample is then full, and the average of
+// the four tells the share. Otherwise the ground is zero, as it was.
+export const emptyGround = () => (calm.value.y ? 0.75 : 0);
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -96,6 +103,7 @@ function createCache() {
         toNew: { value: new T.Matrix4() },
         fresh: { value: true },
         raw: { value: false },
+        ground: { value: 0 },
       },
       vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `
@@ -106,9 +114,15 @@ function createCache() {
     uniform float border;
     uniform bool cubic;
     uniform bool fresh,raw;
+    uniform float ground;
     // The rim of the map covers part of a pixel. Its alpha tells how much, so
     // take the empty rest out again, or the horizon shows a dashed line.
     vec4 whole(vec4 c){return c.a>0.?vec4(c.rgb/c.a,1.):vec4(0.);}
+    // Less than the ground is something that moves, and leaves no alpha.
+    vec4 shared(vec4 c){
+      if(ground==0.)return c;
+      return vec4(c.rgb,c.a<ground-.01?1.:clamp((c.a-ground)/(1.-ground),0.,1.));
+    }
     float depthAt(ivec2 p){return texelFetch(depths,p,0).r;}
     vec4 resolveCity(vec2 uv) {
       // Five bilinear samples approximate a separable Catmull-Rom kernel.
@@ -134,8 +148,11 @@ function createCache() {
         gl_FragDepth=depth;
         gl_FragColor=raw?c:vec4(c.rgb,1.);
         if(raw)return;
+        c=shared(c);
         float r=depthAt(px+ivec2(1,0)),l=depthAt(px-ivec2(1,0)),t=depthAt(px+ivec2(0,1)),b=depthAt(px-ivec2(0,1));
-        if(max(depth,max(max(l,r),max(t,b)))<1.)return;
+        // The depth is that of one sample. In a crown before the sky all five may
+        // have one, though the twigs cover a quarter: the alpha knows better.
+        if(ground>0.?c.a>.99:max(depth,max(max(l,r),max(t,b)))<1.)return;
         // Against the sky the city covers part of a pixel, and its alpha tells
         // how much. Cover as many samples, the sky fills the others. Where the
         // stored depth is the sky's, continue the plane beside it.
@@ -160,7 +177,7 @@ function createCache() {
       z=textureLod(depths,uv,0.).r;
       back=toNew*vec4(uv*2.-1.,z*2.-1.,1.);
       gl_FragDepth=z==1.?1.:back.z/back.w*.5+.5;
-      vec4 c=cubic?resolveCity(uv):textureLod(image,uv,0.);
+      vec4 c=shared(cubic?resolveCity(uv):textureLod(image,uv,0.));
       // Beside the sky alone the alpha tells how much of a pixel the map
       // covers. Elsewhere it is left over from the edges of trees.
       vec2 s=2.*inverseSize;
@@ -216,7 +233,7 @@ function capture(renderer, camera, lens, full, borrowed) {
     renderer.setRenderTarget(full || target);
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(cleared);
-    renderer.setClearColor(0, 0);
+    renderer.setClearColor(0, uniforms.ground.value = emptyGround());
     try { withoutHidden(renderer, lens, () => renderer.render(terrainLayer, lens)); }
     finally { renderer.setClearColor(cleared, alpha); }
     if (full && !borrowed) {
