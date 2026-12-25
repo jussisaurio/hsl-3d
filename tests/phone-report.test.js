@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLine, cardLines, faultLines, firstSeconds, pace } from "../presentation/phone-report.js";
+import { browserLine, cardLines, faultLines, firstSeconds, gapBook, pace, sharpness, working } from "../presentation/phone-report.js";
 
 test("The pace tells the title, the longest gaps and the usual picture apart", () => {
   const own = pace();
@@ -45,9 +45,9 @@ test("The first ninety seconds stand in tens, fit a phone and stay", () => {
   first.lift(30000);
   first.add(200000, "late");
   const [head, one, two, ...rest] = first.lines(12600);
-  assert.equal(head, "from late   gap draw card pipe wgsl    MB tile");
-  assert.equal(one, "  0s    7   412    0    0    0    0   0.0    0");
-  assert.equal(two, " 10T    0     0    0    0   41    0  18.3    0");
+  assert.equal(head, "from late   gap draw  gpu done pipe wgsl    MB tile");
+  assert.equal(one, "  0s    7   412    0    0    0    0    0   0.0    0");
+  assert.equal(two, " 10T    0     0    0    0    0   41    0  18.3    0");
   assert.equal(rest.length, 1);
   assert.equal(first.lines(500000).length, 11);
   // 402 points wide, 11 px of a font whose letters take 0.6 of that.
@@ -57,4 +57,51 @@ test("The first ninety seconds stand in tens, fit a phone and stay", () => {
 test("System and browser fit one line", () => {
   assert.equal(browserLine("Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1"), "iPhone OS 26_2, Version/26.2");
   assert.equal(browserLine("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"), "Android 16, Chrome/158.0.0.0");
+});
+
+test("A gap says what filled it, and what is left over was busy or free", () => {
+  const book = gapBook();
+  const free = (from, to) => { for (let at = from; at <= to; at += 50) book.tick(at); };
+  book.picture(0, { lifted: true });
+  book.begin("a step", 1);
+  book.drew(1400);
+  book.within("uploads", 300);
+  book.within("MB", 12);
+  book.end(1501);
+  book.begin("word from tile", 1501);
+  book.end(2001);
+  // Something without a name until 4000, then nothing.
+  free(4000, 5150);
+  book.within("tiles", 1);
+  book.picture(5184, { lifted: true });
+  assert.deepEqual(book.lines(), ["0 s, 5184 ms: drawing 1400, word from tile 500, the loop 100, busy, unnamed 2034, nothing of ours 1150. In it uploads 300 ms, 12.0 MB, 1 tiles"]);
+});
+
+test("Only the longest gaps stay, without those of a page out of sight or after the end", () => {
+  const book = gapBook({ most: 2 });
+  let now = 0;
+  const picture = (gap, more = {}) => book.picture(now += gap, { lifted: true, ...more });
+  for (const gap of [16, 16, 100, 300, 16, 200]) picture(gap);
+  picture(9000, { visible: false });
+  picture(9000);
+  picture(500, { lifted: false });
+  now = 100000;
+  picture(4000);
+  assert.deepEqual(book.lines().map((line) => line.split(":")[0]), ["0.1 s, 300 ms", "0.4 s, 200 ms"]);
+  assert.equal(book.lines("title").length, 1);
+});
+
+test("Passes that overlap are not counted twice, an empty one not at all", () => {
+  assert.equal(working([0n, 4000000n, 2000000n, 6000000n, 8000000n, 9000000n, 5n, 5n]), 7);
+});
+
+test("The sharpness tells when it went down", () => {
+  const own = sharpness();
+  own.see(0, NaN);
+  assert.equal(own.line(), "nothing drawn yet");
+  own.see(1000, 1.2);
+  own.see(1016, 1.2);
+  assert.equal(own.line(), "sharpness 1.20, never changed");
+  own.see(14000, 0.88);
+  assert.equal(own.line(), "sharpness 0.88, began at 1.20, then 0.88 at 14 s");
 });
