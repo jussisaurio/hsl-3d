@@ -22,10 +22,11 @@ function inView(object, camera) {
 // `arrived` tells when the city is complete enough to judge, and `covered`
 // whether anything still hides the work. The
 // title does not wait until the streets are `furnished`.
-// What `later` picks comes last of all.
+// `ahead` holds a sample of each kind that the first files will bring. What
+// `later` picks comes last of all.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
-  later = () => false, holding = () => false, urgent = () => false, quiet,
+  later = () => false, holding = () => false, ahead, urgent = () => false, quiet,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
@@ -46,7 +47,7 @@ export async function firstMinute({
     spare.clear();
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    scene.traverse((object) => {
+    const visit = (object) => {
       const { material } = object;
       if (!material?.isMaterial || !object.geometry?.attributes.position) return;
       const layout = layoutOf(object.geometry);
@@ -60,7 +61,9 @@ export async function firstMinute({
         fresh.push(object);
       }
       seen.get(material).add(layout);
-    });
+    };
+    ahead?.traverse(visit);
+    scene.traverse(visit);
     link(fresh);
   }
   try {

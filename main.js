@@ -115,6 +115,7 @@ import {
   build,
   bindTile,
   atCentralStation,
+  openingKinds,
   tilesReady,
   streetPending,
   trafficSignals,
@@ -1510,7 +1511,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: cityStands, furnished: loadFurniture,
+    ahead: openingKinds, arrived: cityStands, furnished: loadFurniture,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
