@@ -6,7 +6,7 @@ import { createSelfStart, wait } from "../application/self-start.js";
 
 // The marks as the script in index.html sets them, on a page that takes input.
 const script = readFileSync(new URL("../index.html", import.meta.url), "utf8")
-  .match(/<script>\s*\/\/ Every visit[\s\S]*?(?=\n\s*\/\/ Without 3D graphics)/)[0].replace("<script>", "") + "\n}";
+  .match(/<script>\s*\/\/ Every visit[\s\S]*?(?=\n\s*\/\/ The city is drawn with WebGPU)/)[0].replace("<script>", "") + "\n}";
 function visit({ search = "", calm = false, seen, saveData = false } = {}) {
   const marks = new Set(), listeners = [], storage = seen ? { "hsl3d-visited": seen } : {};
   const page = { contains: (name) => marks.has(name), add: (name) => marks.add(name), remove: (name) => marks.delete(name) };

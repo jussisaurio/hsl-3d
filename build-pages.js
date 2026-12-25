@@ -3,6 +3,7 @@ import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
+import { gatePage } from "./infrastructure/gated-page.js";
 import { packWindows } from "./window-records.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
@@ -258,9 +259,7 @@ for (const page of ["index.html","credits.html"]) {
     if (dest == null) throw Error("Unknown page link " + path);
     return 'href="' + base + dest + '"';
   });
-  const hints = [
-    '<link rel="modulepreload" crossorigin href="'+base+index+'">',
-    `<script>
+  const begin = `
     const openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
     if(location.search) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
@@ -291,13 +290,9 @@ for (const page of ["index.html","credits.html"]) {
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:${JSON.stringify(stationTile)}});
-    } catch {globalThis.__hslTile=null}
-    </script>`
-  ];
-  const renderer = `<script type="module" crossorigin src="${base}assets/${engine}"></script>`;
-  const prepared = page !== "index.html" ? linked : linked
-    .replace('<script type="module"', renderer + '\n    <script type="module"')
-    .replace("</head>", hints.join("\n    ") + "\n  </head>");
+    } catch {globalThis.__hslTile=null}`;
+  const prepared = page !== "index.html" ? linked
+    : gatePage(linked, { begin, preload: [base + index], first: [base + "assets/" + engine] });
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);
