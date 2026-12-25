@@ -66,7 +66,7 @@ try {
       if (gl.missing) faults.push(`${gl.missing} draws never came`);
       if (gl.faults?.length) faults.push(...gl.faults.splice(0).map((f) => String(f.message ?? f)));
       k.rest();
-      return { ...picture, faults, tolerance: one.tolerance ?? 1, rough: one.rough ?? 0 };
+      return { ...picture, faults, said: one.said?.sort().join(" "), tolerance: one.tolerance ?? 1, rough: one.rough ?? 0 };
     }
     globalThis.proof = async (name) => {
       globalThis.web ??= real();
@@ -90,7 +90,7 @@ try {
       // What the card finds wrong with one case must not count for the next.
       if (b.faults.length && !self) { ours.device?.destroy(); globalThis.ours = undefined; }
       const right = size && share <= a.rough && !b.faults.length;
-      return { ...out, state: right ? "right" : "wrong", worst, share, why: right ? "" : [!size && `size ${b.width} x ${b.height}`, off && `${(share * 100).toFixed(1)} % of the pixels, by up to ${worst}, ${first}`, upside && "it is UPSIDE DOWN", ...b.faults.slice(0, 2)].filter(Boolean).join("; ").slice(0, 600), a: [...a.pixels], b: [...b.pixels] };
+      return { ...out, state: right ? "right" : "wrong", worst, share, why: right ? "" : [!size && `size ${b.width} x ${b.height}`, off && `${(share * 100).toFixed(1)} % of the pixels, by up to ${worst}, ${first}`, upside && "it is UPSIDE DOWN", a.said !== b.said && `WebGL says ${a.said}, here ${b.said}`, ...b.faults.slice(0, 2)].filter(Boolean).join("; ").slice(0, 600), a: [...a.pixels], b: [...b.pixels] };
     };
     return Object.keys(cases).map((name) => ({ name, spare: spare.test(name) }));
   }, say.self);
