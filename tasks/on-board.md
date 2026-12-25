@@ -35,7 +35,19 @@ What failed or stays weak:
 
 - `roadFilm` is 0 outside of the drawing of a picture, so the deck first stayed full in rain. It now reads `puddles`.
 - A phone held in front of the middle of the chest turned the elbow into the body. The hand is now in front of the shoulder.
-- In summer rain those who stay sit in T-shirts without umbrellas.
+- In summer rain those who stay on a bench sit in T-shirts. About half of those who stand open an umbrella.
 - Beyond 420 m a ferry is empty, and people appear at that distance.
 
-## Part 3, a seat in the metro: open
+## Part 3, a seat in the metro: done
+
+- The card of a metro has "Seat" and "Window" while the train is above ground, between Kalasatama and Herttoniemi. When it enters the tunnel, the camera goes back outside with a word about it. Lists, random rides and trains underground keep "Follow".
+- `domain/metro.js` holds the layout: three doors a side, pairs of seats on both sides. `metro-model.js` builds the body and the cabin with the carriage of the commuter train in other colours. The seats, colours and signs are an approximation, no survey of one series.
+- The cabin loads when a metro above ground is selected, not before. The cabin of the commuter train is the same to the byte.
+- `?ride=metro&view=passenger` starts behind Kulosaari and crosses the strait to Kalasatama.
+- Tests: `tests/metro-seat.test.js`.
+
+What stays weak:
+
+- The light in the metro's cabin is not traced, as it is for the commuter train. It is a little flat.
+- Columns of the station roof at Kulosaari stand on the track and go through the train, inside and outside. `buildings.js` places them along the edge of the mapped roof without looking at rails. Not repaired here.
+- Riders in cabins wear caps and coats in June, in the commuter train too.
