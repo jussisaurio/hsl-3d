@@ -12,8 +12,11 @@ const canvas = document.getElementById("city");
 if (globalThis.hslFaults) import("./presentation/phone-report.js").then(({ showReport }) => showReport());
 // With ?webgpu Three.js is given a WebGL2 context that draws with WebGPU.
 let context;
+// What takes the place of the waiting that only WebGL needs.
+export let own;
 if (globalThis.hslGPU) {
   const { openContext, NoWebGPU } = await import("./gpu/context.js");
+  own = { ...await import("./presentation/whole-picture.js"), ...await import("./gpu/card.js") };
   try { context = await openContext(canvas); } catch (error) {
     if (error instanceof NoWebGPU) globalThis.hslRefuse?.();
     throw error;

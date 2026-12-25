@@ -48,10 +48,11 @@ import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { mountMapLoop } from "./presentation/map-loop.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
-import { renderer } from "./renderer.js";
+import { own as gpu, renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady, keepPrograms } from "./presentation/ready-draw.js";
+import { layoutOf } from "./presentation/pipelines.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
@@ -171,7 +172,8 @@ scene.background = new T.Color("#314b70");
 
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 keepPrograms(renderer);
-drawWhenReady(renderer, {
+(gpu?.drawWhatIsThere ?? drawWhenReady)(renderer, {
+  layoutOf,
   hurry: covered,
   // Phones take a new program for each picture, and none under a finger.
   gentle: touchScreen ? navigating : undefined,
@@ -321,14 +323,14 @@ function workAhead() {
   return [
     { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
     { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
-    { kind: "shaders", name: "the street", needed: true, prepare: () => {
+    { kind: "shaders", name: "the street", needed: true, visits: true, prepare: () => {
       const parts = [updateStops, updateStars, updateGulls, updateClouds].map((feature) => feature.prepare());
       opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
       return Promise.all([...parts, new Promise(resolve => setTimeout(resolve, 2500))]).then(() => {});
     } },
     { kind: "shaders", name: "the view from above", needed: true, prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
-    { kind: "shaders", name: "the way back up", needed: true, prepare: () => {
+    { kind: "shaders", name: "the way back up", needed: true, visits: true, prepare: () => {
       opening.visit();
       return new Promise(resolve => setTimeout(resolve, 500));
     } },
@@ -1631,7 +1633,7 @@ function cityStands() {
   return tilesReady(1300) || now - (stationAt ??= now) > 5000;
 }
 function startMap(restore) {
-  shaders.titled = covered() && !rideId;
+  shaders.titled = covered() && !rideId && !gpu;
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
@@ -1645,7 +1647,7 @@ function startMap(restore) {
   landmarks(terrainLayer, shaders.opened).catch((error) => console.warn("Landmarks unavailable", error));
   import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
-  firstMinute({
+  (gpu ? (all) => import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole(all)) : firstMinute)({
     renderer, scene, camera, covered, quality: () => mapView.quality,
     ahead: openingKinds, arrived: cityStands, furnished: loadFurniture, measure: measurePace || undefined,
     // Nobody sees the inside of a vehicle from the air.

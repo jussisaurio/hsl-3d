@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { extname, join, resolve } from "node:path";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { needsCard } from "../infrastructure/gated-page.js";
 
 const root = resolve(process.argv[2] ?? "dist-pages");
@@ -71,7 +71,7 @@ try {
 } finally {
   await safari.close();
 }
-const chrome = await chromium.launch({ channel: "chrome", args: ["--host-resolver-rules=MAP *.digitraffic.fi ~NOTFOUND"] });
+const chrome = await chromium.launch({ args: ["--host-resolver-rules=MAP *.digitraffic.fi ~NOTFOUND"] });
 try {
   await refused(chrome, /not picking up/, () => Object.defineProperty(navigator, "gpu", { get: () => ({ requestAdapter: async () => null }) }));
   const { page } = await visit(chrome);

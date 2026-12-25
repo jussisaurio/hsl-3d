@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BoxGeometry } from "three";
+import { layoutOf } from "../presentation/pipelines.js";
 import { buildBeside, drawWhatIsThere, wholePicture } from "../presentation/whole-picture.js";
 
 function city({ minor } = {}) {
@@ -13,7 +14,7 @@ function city({ minor } = {}) {
     },
   };
   let now = 0;
-  drawWhatIsThere(renderer, { context, views: [scene], missed: (root) => again.push(root), minor, clock: () => now });
+  drawWhatIsThere(renderer, { context, layoutOf, views: [scene], missed: (root) => again.push(root), minor, clock: () => now });
   const thing = (kind) => ({ geometry: new BoxGeometry(), material: { kind }, userData: {} });
   return { context, built, again, drawn, scene, map, renderer, thing, pass: (ms) => { now += ms; } };
 }
@@ -62,13 +63,17 @@ test("An old gap of a view nobody draws any more does not count", () => {
 
 test("The title waits for the city and two whole pictures in a row", () => {
   let here = false, gap = 0;
-  const lift = wholePicture({ absent: () => gap }, { arrived: () => here });
+  const context = { missing: 0 };
+  const lift = wholePicture({ absent: () => gap, getContext: () => context }, { arrived: () => here });
   assert(!lift() && !lift());
   here = true;
   assert(!lift());
   gap = 1;
   assert(!lift());
   gap = 0;
+  context.missing = 1;
+  assert(!lift(), "a pass has a gap");
+  context.missing = 0;
   assert(!lift());
   assert(lift());
 });
