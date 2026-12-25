@@ -377,7 +377,7 @@ function groundMaterial(key, market, tex, sun) {
    float gap=max(0.,walk.x-base);
    float stepEdge=length(max(abs(walk-vec2(.91,0.))-vec2(1.22,1.1),vec2(0.)));
    float contact=.29*exp(-gap*1.67)+.43*exp(-stepEdge*4.8);
-   vec3 tint=daylight?vec3(.522,.528,.529):vec3(.121,.142,.185)+.53*groundLamps(chart);
+   vec3 tint=daylight?vec3(.522,.528,.529):vec3(.121,.142,.185)+.38*groundLamps(chart);
    vec2 slope;
    mat2 tiles=eastFrame/.603;
    vec3 slab=flagstone(walk/.603,tiles*dx,tiles*dy,tint,sunVector.xz,slope);
@@ -406,7 +406,7 @@ function groundMaterial(key, market, tex, sun) {
    float barrel=max(0.,length(booth-vec2(3.172,3.657))-.273);
    float shadow=.48*exp(-5.*gap)+.65*exp(-8.*min(foot,barrel));
    float spill=length(vec2(max(0.,abs(grill.x)-1.12),grill.y-1.6));
-   vec3 tint=daylight?vec3(.520,.524,.522):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill)+.53*groundLamps(chart);
+   vec3 tint=daylight?vec3(.520,.524,.522):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill)+.38*groundLamps(chart);
    vec2 slope;
    mat2 pavement=mat2(.99833,.05783,-.05783,.99833)/.59;
    vec3 slab=flagstone(booth/.59,pavement*dx,pavement*dy,tint,sunVector.xz,slope);
@@ -422,7 +422,7 @@ function groundMaterial(key, market, tex, sun) {
  if(q.x> -99. && q.x<66. && q.y> -22. && q.y<27.){
    float pattern=smoothstep(.03,.16,abs(fract(q.x*.094)-.5));
    float spill=exp(-abs(q.y-2.)*.16)*(.4+.16*cos(q.x*.34))*(1.-smoothstep(41.,60.,abs(q.x)));
-   vec3 paving=daylight?vec3(.525,.531,.532):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill+.53*groundLamps(chart);
+   vec3 paving=daylight?vec3(.525,.531,.532):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill+.38*groundLamps(chart);
    paving*=.94+.06*pattern+.085*soil;
    vec2 canopy=vec2(min(abs(q.x)-10.5,abs(abs(q.x)-29.5)-5.),abs(q.y-1.8)-mix(2.41,3.28,step(15.,q.x)));
    paving*=.57+.43*smoothstep(-.4,1.3,max(canopy.x,canopy.y));
@@ -433,7 +433,14 @@ function groundMaterial(key, market, tex, sun) {
      paving+=vec3(.48,.263,.102)*light*(.72+.35*streak+soil*.32);
    }
  #ifndef AERIAL_ATLAS
+   #ifdef SNOW
+   vec3 evenly=paving;
+   #endif
    ${forecourtGLSL}
+   #ifdef SNOW
+   // Snow hides the joints that the light would show through it.
+   if(!daylight)paving=mix(paving,evenly,snowCover);
+   #endif
  #endif
    float fade=1.-smoothstep(1.35,1.4,max(max(-q.x-96.,q.x-63.),max(q.y-24.,-q.y-19.)));
    // The drives in front of the station keep their asphalt.
@@ -445,7 +452,7 @@ function groundMaterial(key, market, tex, sun) {
  float straw=min(1.,2.*park)*(1.-season.x);
  #ifdef SNOW
  straw*=1.-snowPatch((cameraPosition-eyeVector).xz*.6);
- c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared);
+ c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared,groundLamps(chart).r);
  #endif
  if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),mix(exposure,1.,water));groundSun(exposure);}
  #ifndef AERIAL_ATLAS
