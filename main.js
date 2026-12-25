@@ -297,16 +297,25 @@ function snowfall(cover) {
     wake();
   });
 }
-// Behind the title, after the city as it is: the vehicles from inside, the city
-// from high above, the other light, then both with snow, or without it if it lies.
+// Behind the title, after the city as it is: the vehicles from inside, what is
+// only there from near, the city from high above, the other light, then both with snow, or without it if it lies.
 function workAhead() {
   const { dusk, snow } = variantNow(), prepare = loadSnow;
   const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : kind === "snow" ? " without snow" : "") });
   return [
     { kind: "rides", name: "rides", prepare: models.warmCabins },
+    { kind: "shaders", name: "the street", prepare: () => {
+      for (const feature of [updateStops, updateStars, updateGulls, updateClouds]) feature.prepare();
+      opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
+      return new Promise(resolve => setTimeout(resolve, 2500));
+    } },
     { kind: "shaders", name: "the view from above", prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
+    { kind: "shaders", name: "the way back up", prepare: () => {
+      opening.visit();
+      return new Promise(resolve => setTimeout(resolve, 500));
+    } },
     light("snow", dusk, !snow, { prepare }),
     light("snow", !dusk, !snow, { prepare }),
   ];

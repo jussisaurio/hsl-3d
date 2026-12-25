@@ -66,7 +66,7 @@ function fromAbove({ defines, uniforms, vertexShader, fragmentShader, side }) {
 // the map for 0.12 s, since a program that is only linked has no pipeline yet.
 export function aerialSamples(entries) {
   const samples = new Map();
-  for (const { ground, city = [], compact } of entries) for (const source of [!compact && ground, ...city]) {
+  for (const { ground, city, compact } of entries) for (const source of [!compact && ground, ...city ?? []]) {
     if (!source) continue;
     const { defines, fragmentShader } = source.material;
     const key = JSON.stringify(defines) + layoutOf(source.geometry) + fragmentShader;

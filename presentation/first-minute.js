@@ -180,13 +180,14 @@ export async function firstMinute({
         if (plan.length) {
           stage = plan.shift();
           from = { done, total };
-          const own = await Promise.resolve(stage.prepare?.()).then((own) => own ?? [], () => null);
+          const own = await Promise.resolve(stage.prepare?.()).then((own) => own ?? [], (error) => void console.warn("Not prepared: " + stage.name, error));
           if (own?.length) samples.add(...rest = own);
           else if (stage.variant) rest = own ? lit() : [];
           else {
             inside = true;
             rest = last.splice(0);
           }
+          for (const object of rest) warmup.choose(object);
           total += rest.length;
           scanned = -Infinity;
         } else ready = true;
@@ -197,9 +198,9 @@ export async function firstMinute({
         if (!stage.variant) last.push(...rest);
         rest = [];
       }
-      if (rest.length && queue.length < 16) link(rest.splice(0, 8), stage.variant);
+      if (rest.length && queue.length < 48) link(rest.splice(0, 16), stage.variant);
       // What a turn will add is not known before it starts, but it is about as much.
-      const coming = ready || !turns ? 0 : (plan?.length ?? 4) * (base ?? total);
+      const coming = ready || !turns ? 0 : (plan?.length ?? 5) * (base ?? total);
       reportWarmup(ready ? total : done, total + coming, ready, complete,
         { kind: stage.kind, name: stage.name, done: done - from.done, total: total - from.total });
       if (complete) warmup.titled = false;

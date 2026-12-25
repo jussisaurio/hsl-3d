@@ -19,7 +19,9 @@ function setup({ latency = 1, pipeline = 2 } = {}) {
     extensions: { has: () => true }, properties: { get: (m) => props.get(m) ?? {}, has: (m) => props.has(m) },
     getRenderTarget: () => bound, setRenderTarget: (t) => { bound = t; },
     async compileAsync(objects) {
-      objects.traverse(({ material }) => {
+      objects.traverse((object) => {
+        const { material } = object;
+        if (!warmup.may(object)) return;
         const program = { id: visit + material.name, left: latency, isReady: () => program.left-- <= 0,
           getUniforms: () => { asked++; return {}; } };
         renderer.info.programs.push(program);
@@ -235,6 +237,7 @@ test("samples of a turn are drawn too, in every light, and their materials let g
   let gone = 0;
   above.material.addEventListener("dispose", () => gone++);
   const { dusk } = variantNow(), met = [];
+  warmup.titled = true;
   await run({ turns: () => [
     { kind: "shaders", name: "the view from above", prepare: () => [above], done: () => met.push(drawn.length) },
     { kind: "light", name: "twilight", variant: { dusk: !dusk, snow: false }, done: () => met.push(gone) },
