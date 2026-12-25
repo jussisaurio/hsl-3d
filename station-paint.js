@@ -2,6 +2,7 @@ import {
   strip,
   stripCode,
 } from "./domain/street-strips.js";
+import { yellowBox as box } from "./domain/yellow-box.js";
 
 // Digitized from Helsinki Ortoilmakuva_2025_5cm, EPSG:3857.
 // 5120 x 3520, 10 pixels per simulation metre, north-west (0,304).
@@ -166,13 +167,7 @@ export function stationPaint() {
   line(233.5, 418.99, 239.7, 418.71);
   line(233.5, 421.86, 239.7, 421.58);
   // Yellow box bounded by the diagonal exit from the bus terminal.
-  const box = [
-    [251.9, 415],
-    [269, 414.45],
-    [275.6, 422.9],
-    [260.6, 423.65],
-  ];
-  const xy = box.map(([x, z]) => [x, z, x - 251.9, z - 415]);
+  const xy = box.map(([x, z]) => [x, z, x - box[0][0], z - box[0][1]]);
   quad(...xy, stripCode(strip.hatch));
   for (let i = 0; i < 4; i++)
     line(...box[i], ...box[(i + 1) % 4], 0.17, stripCode(strip.border));
