@@ -88,7 +88,17 @@ vec3 leafColor(float seed,float id){
 vec3 barkColor(float y){
  if(isPine)return mix(vec3(.27,.225,.195),vec3(.43,.295,.205),smoothstep(-.55,.05,y));
  if(genus==3.)return mix(vec3(.66,.65,.61),vec3(.36,.29,.26),smoothstep(-.1,.7,y));
- return isSpruce?vec3(.255,.205,.175):vec3(.285,.262,.232);
+ if(isSpruce)return vec3(.255,.205,.175);
+ // Oak and alder are dark, cherry is red, rowan, maple, ash and aspen are pale.
+ return genus==7.?vec3(.250,.228,.198):genus==8.?vec3(.225,.208,.186):genus==9.?vec3(.290,.215,.185):
+  genus==6.||genus==16.?vec3(.350,.334,.300):genus==11.?vec3(.352,.350,.298):genus==2.?vec3(.292,.280,.260):vec3(.258,.247,.230);
+}
+// How often the bark repeats round the stem, how far it is drawn out along it,
+// and how deep it is cut. Pines carry plates, oaks and willows furrows, and the
+// fruit trees and rowans have a skin.
+vec3 barkCut(){
+ return isPine?vec3(1.,.30,1.25):genus==7.||genus==5.||genus==13.||genus==11.?vec3(1.,.24,1.35):genus==3.?vec3(2.,.16,1.):
+  genus==6.||genus==9.||genus==10.||genus==14.?vec3(2.,.36,.38):isSpruce?vec3(3.,.62,.8):vec3(2.,.36,1.);
 }
 // Bare shoots: wine red on birches, olive on willows, grey-brown on the rest.
 vec3 twigColor(){return genus==3.?vec3(.255,.200,.195):genus==13.?vec3(.31,.27,.15):vec3(.262,.228,.200);}
@@ -215,9 +225,15 @@ const treeMaterial = new T.ShaderMaterial({
         // They let light through, most of all against the sun.
         glow=beam*(pow(max(0.,dot(-normalize(eye),sunVector)),5.)+.4*smoothstep(.2,-.7,ndl))*(conifer?.2:1.);
       }else{
-        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):twigColor();
+        albedo=wood?barkColor(p.y):twigColor();
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
-        st.xy=wood?vec2(uv.x,along*.16*size.y+seed):bareSpray(vec2(fract(uv.x),along),isBirch);
+        vec3 cut=barkCut();
+        if(wood){
+          // Damp earth darkens the foot, and moss creeps up its northern side.
+          float foot=1.-smoothstep(.05,.6,(p.y+1.143)*instanceMatrix[1].y);
+          albedo=mix(albedo*(1.-(genus==3.?.7:.35)*foot),vec3(.165,.180,.090),foot*(.22-.42*n.z));
+        }
+        st.xy=wood?vec2(uv.x*cut.x,along*cut.y*size.y+seed):bareSpray(vec2(fract(uv.x),along),isBirch);
         // Below zero the fragment knows a bare spray.
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):-1.;
       }
@@ -237,7 +253,7 @@ const treeMaterial = new T.ShaderMaterial({
         shade.rgb+=streetLight(center,world.xyz,n)*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
       }
       // Leaf contrast sinks into the haze.
-      shade.a=wood?(genus==3.?1.-smoothstep(-.3,.3,p.y):0.):exp2(-range*.0012);
+      shade.a=wood?(genus==3.?1.-smoothstep(-.3,.3,p.y):-barkCut().z):exp2(-range*.0012);
       gl_Position=projectionMatrix*viewMatrix*world;
     }`,
   fragmentShader: `
@@ -253,14 +269,14 @@ const treeMaterial = new T.ShaderMaterial({
     ${leafGLSL}
     void main(){
       if(st.x<0.){
-        vec3 b=texture2D(bark,vec2(-2.*st.x,st.y)).rgb;
+        vec3 b=texture2D(bark,vec2(-st.x,st.y)).rgb;
         float l=dot(b,vec3(.299,.587,.114));
         if(l<.01)l=.5;
         float relief=dot(b.rb-l,vec2(glow,.4));
-        float rough=clamp(1.+1.7*(l-.5)+.9*relief,.3,1.8);
+        float rough=clamp(1.+(shade.a<0.?-shade.a:1.)*(1.7*(l-.5)+.9*relief),.25,1.8);
         if(shade.a>.01){
           // Birch bark splits across the stem in dark, broken bands.
-          float bands=texture2D(bark,vec2(st.y*1.7,-st.x*.31)).g;
+          float bands=texture2D(bark,vec2(st.y*1.7,-st.x*.155)).g;
           rough=mix(rough,1.-.72*smoothstep(.61,.78,bands),shade.a);
         }
         gl_FragColor=vec4(mix(shade.rgb,sunny.rgb,sunny.a)*rough,covered(st.z));
@@ -270,7 +286,10 @@ const treeMaterial = new T.ShaderMaterial({
         gl_FragColor.rgb=mix(gl_FragColor.rgb,snow.rgb,fall.y*smoothstep(.3-soft,.3+soft,rim));
         #endif
       }else{
-        vec4 m=texture2D(leaves,st.xy);
+        // Needles stay needles at a distance. Filtered, a tuft of them has the
+        // outline of a maple leaf.
+        bool needles=glow>=0.&&st.y<.75;
+        vec4 m=texture(leaves,st.xy,detailBias-(needles?2.:0.));
         vec3 d=m.rgb/max(.03,m.a);
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
@@ -294,7 +313,7 @@ const treeMaterial = new T.ShaderMaterial({
         float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
         // Leaves close up at a distance. Twigs keep the share they cover, and
         // the sky stays between them.
-        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.08,.26,facing);
+        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):(needles?m.a*.85:clamp(m.a*1.55-.12,0.,1.))*smoothstep(.12,.32,facing);
         gl_FragColor=vec4(c,covered(cover*st.z*clear));
       }
       #ifdef CUTOUT
@@ -312,6 +331,9 @@ function within(range) {
   detail.value = range;
   treeMaterial.uniformsNeedUpdate = true;
 }
+
+const byWater = (x, z, r) => heightAt(x, z) < 5 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) =>
+  heightAt(x + 1.2 * r * Math.cos(k * 0.785), z + 1.2 * r * Math.sin(k * 0.785)) < 0.3);
 
 // Compact the camera neighbourhood into a single draw. The same membership
 // flag suppresses the low-detail crown so rapid pans cannot open gaps.
@@ -530,7 +552,7 @@ const farMaterial = new T.ShaderMaterial({
     void main(){
       if(ground.z>0.){
         float rim=length(ground.xy)+.07*sin(ground.x*11.)*sin(ground.y*9.);
-        gl_FragColor=vec4(shade.rgb,ground.z*clamp((.86-rim)/max(.06,fwidth(rim))+.5,0.,1.));
+        gl_FragColor=vec4(shade.rgb,covered(ground.z*clamp((.86-rim)/max(.06,fwidth(rim))+.5,0.,1.)));
         return;
       }
       vec4 m=mix(texture2D(bough,st.xy),texture2D(bough,st.xy-vec2(0.,${atlas.tree[1] / atlas.height})),st.z);
@@ -572,139 +594,12 @@ export function checkSamples(renderer) {
   }
 }
 
-// Ground contact and broken shadows. Projected onto the pavement just
-// above the draped road layer. Fade before distant shadows become subpixel.
-const rootGeometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-const rootShade = new T.ShaderMaterial({
-  uniforms: { daylight, ...sunUniforms, foliage, waveTime, calm, season },
-  transparent: true,
-  depthWrite: false,
-  vertexShader: `
- varying vec2 delta;
- varying float street;
- varying vec3 origin;
- varying vec2 crown;
- flat varying vec4 thrown;
- flat varying vec2 fading;
- void main(){
-  street=instanceColor.z;
-  crown=vec2(length(instanceMatrix[0].xyz),instanceMatrix[1].y);
-  origin=(modelMatrix*instanceMatrix*vec4(0.,-1.143,0.,1.)).xyz;
-  // The far card takes over with its own shadow.
-  float range=distance(cameraPosition,origin);
-  fading=vec2(1.-smoothstep(140.,225.,range),1.-smoothstep(55.,115.,range));
-  if(range>225.){
-    gl_Position=vec4(2.,2.,2.,1.);return;
-  }
-  // Cover the crown's shadow wherever this sun throws it.
-  // A crown is as tall as it is wide, so a low sun draws its shadow out.
-  vec2 away=1.14*sunThrow()*crown.y,dir=normalize(away);
-  thrown=vec4(dir,length(away),length(vec2(crown.x,.614*length(away))));
-  float reach=thrown.z+1.21*thrown.w;
-  delta=dir*(position.x*(reach+1.33*crown.x)+.5*(reach-1.33*crown.x))+vec2(-dir.y,dir.x)*position.z*2.54*crown.x;
-  vec3 p=origin+vec3(delta.x,.049+dot(delta,instanceColor.xy),delta.y);
-  // The street bends away from this plane further out. Pull that end along
-  // the view ray, which does not move it on the screen.
-  p+=normalize(cameraPosition-p)*.012*length(delta);
-  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
- }`,
-  fragmentShader: `
- uniform bool daylight;
- uniform sampler2D foliage;
- uniform float waveTime;
- uniform vec2 season,calm;
- varying float street;
- varying vec2 delta,crown;
- varying vec3 origin;
- // Direction, distance and half length of the crown's shadow.
- flat varying vec4 thrown;
- flat varying vec2 fading;
- ${sunlightGLSL}
- ${sprayGLSL}
- // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
- // cells, so their leaves never lie twice.
- vec4 fallen(vec2 p,float dense){
-  vec2 cell=floor(p),q=fract(p)-.5;
-  vec3 h=fract(sin(vec3(dot(cell,vec2(12.99,78.23)),dot(cell,vec2(39.35,11.14)),dot(cell,vec2(73.16,52.24))))*43758.5);
-  q-=.3*(h.xy-.5);
-  float a=h.z*6.283;
-  q=vec2(q.x*cos(a)+q.y*sin(a),(q.y*cos(a)-q.x*sin(a))*1.7);
-  float on=step(h.y,dense)*(1.-smoothstep(.3,.44,length(q)));
-  return vec4(mix(vec3(.42,.29,.17),vec3(.80,.60,.16),h.x*(.3+.7*season.x)),on);
- }
- void main(){
- float d=length(delta);
- float shade=.68*(1.-smoothstep(.11,.66,d))+.15*exp(-d*.8);
- if(daylight){
-   vec2 fall=thrown.xy,side=vec2(-fall.y,fall.x);
-   vec2 q=vec2(dot(delta,fall),dot(delta,side));
-   float trunk=1.-smoothstep(.05,.17,length(vec2(q.x-clamp(q.x,0.,thrown.z),q.y)));
-   q.x-=thrown.z;
-   float blown=waveTime-calm.x;
-   q+=.043*sin(dot(origin.xz,vec2(.34,.23))-blown*1.52);
-   vec2 st=q/vec2(thrown.w,crown.x);
-   float leaves=1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.));
-   bool leafy=season.x>.5;
-   float span=leafy?.105:.21;
-   vec2 dx=dFdx(st)*span,dy=dFdy(st)*span;
-   // Most of a long card is bare. Nothing is read there.
-   if(max(leaves,trunk)>.004){
-    // Broken light under leaves, or the lace of a bare crown.
-    if(leaves>0.){
-     vec2 one=clamp(st*.42+.5,.03,.97),two=clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(blown*vec2(1.9,2.3)+origin.xz),.03,.97);
-     float mottling=textureGrad(foliage,leafy?leafySpray(one,0.):bareSpray(one,false),dx,dy).a;
-     mottling+=textureGrad(foliage,leafy?leafySpray(two,0.):bareSpray(two,false),dx,dy).a;
-     leaves*=.38+.53*mottling;
-    }
-    // One comparison will do under so soft a shadow.
-    sunCoarse=true;
-    sunTrees=0.;
-    shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(delta.x,.4,delta.y),vec3(0.,1.,0.),1.)*min(1.,sunLight.r)*sunThrown());
-   }
- }
- // Street register entries get a ventilated iron collar. Filter the
- // concentric slots by pixel footprint at shallow viewing angles.
- float pixel=max(.001,fwidth(d));
- float outer=clamp(.53+.08*crown.x,.66,.97);
- float rim=1.-smoothstep(outer-pixel,outer+pixel,d);
- float collar=street*rim*fading.y;
- vec3 color=vec3(.036,.054,.072);
- if(collar>.001){
-   float ring=abs(fract(d*16.)-.5);
-   float holes=1.-smoothstep(.11,.23,ring);
-   holes*=smoothstep(.03,.07,abs(fract(atan(delta.y,delta.x)*2.54648)-.5));
-   holes=mix(holes,.28,smoothstep(.011,.068,pixel));
-   vec3 iron=vec3(.247,.255,.263)*(1.-.77*holes);
-   iron+=.11*smoothstep(outer-.045,outer-.023,d);
-   vec3 soil=vec3(.172,.127,.089);
-   float inside=max(.29,crown.x*.102);
-   vec3 grate=mix(soil,iron,smoothstep(inside-pixel,inside+pixel,d));
-   color=mix(color,grate*(daylight?1.:.45)*(1.-shade*.63),collar);
-   shade=max(shade,collar);
- }
- // The city rakes most of them up before winter.
- float litter=season.y*(1.-.7*season.x)*(1.-smoothstep(35.,60.,length(cameraPosition-origin)))*(1.-collar);
- #ifdef SNOW
- litter*=1.-snowCover;
- #endif
- if(litter>0.){
-  float dense=litter*(.14+1.5*season.x+.12*exp(-3.*d/crown.x))*(1.-smoothstep(.5,1.35,d/crown.x));
-  vec2 at=origin.xz+delta;
-  vec4 leaf=fallen(at*7.7,dense),under=fallen(at.yx*9.1+.5,dense);
-  leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
-  leaf.a=max(leaf.a,under.a);
-  color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
-  shade=max(shade,.9*leaf.a);
- }
- #ifdef SNOW
- // Snow throws light into the shade, also into the hollow round a trunk.
- float hollow=snowCover*(1.-collar);
- shade*=1.-.45*hollow;
- color=mix(color,daylight?vec3(.10,.145,.24):color,hollow);
- #endif
- gl_FragColor=vec4(color,shade*fading.x);
- }`,
-});
+// What lies under the trees is asked for before the first of them stands. See
+// root-shade.js.
+let roots, asked;
+export const undergrowth = () => asked ??= import("./root-shade.js").then(({ rootGeometry, rootShade }) => {
+  roots = [rootGeometry, rootShade(foliage)];
+}).catch((error) => console.warn("Shade under the trees unavailable", error));
 // Keep a 40 m guard band around the camera. Within it the GPU handles
 // the exact crossfade, without rescanning trees or uploading transforms.
 // Update the fine-tree membership bits independently of the transforms.
@@ -802,26 +697,27 @@ export function vegetation(
   // batch ahead of the branches throughout the alpha-to-coverage fade.
   const partial = new T.InstancedMesh(far.geometry, far.material, 0);
   const near = new T.InstancedMesh(midTree, treeMaterial, far.count);
-  const roots = new T.InstancedMesh(rootGeometry, rootShade, 0);
-  roots.count = far.count;
-  roots.instanceMatrix = far.instanceMatrix;
+  const under = new T.InstancedMesh(...(roots ?? [new T.BufferGeometry(), undefined]), 0);
+  under.count = far.count;
+  under.instanceMatrix = far.instanceMatrix;
   // Approximate the terrain tangent under the projected canopy to keep
   // its soft footprint attached even on Helsinki's sloping streets.
   for (let i = 0; i < points.length; i += 5) {
     const u = x + points[i],
       v = z + points[i + 1];
-    roots.setColorAt(
+    under.setColorAt(
       i / 5,
       color.setRGB(
         (heightAt(u + 2, v) - heightAt(u - 2, v)) * 0.25,
         (heightAt(u, v + 2) - heightAt(u, v - 2)) * 0.25,
-        streetMask[i / 5] ?? 0,
+        // A half says that the crown hangs over the water, where no leaf lies.
+        (streetMask[i / 5] ?? 0) + 2 * points[i + 4] + (byWater(u, v, points[i + 2]) ? 0.5 : 0),
       ),
     );
   }
-  roots.frustumCulled = false;
+  under.frustumCulled = false;
   const planted = new T.Group();
-  planted.add(near, roots);
+  planted.add(near, under);
   // Bound both passes by the original tile, including expanded crowns.
   // Computing from a moving subset would leave stale bounds after a pan.
   far.boundingSphere = centres.getBoundingSphere(new T.Sphere());
@@ -862,7 +758,7 @@ export function vegetation(
     if (planted.visible) {
       close.draw(camera);
       branches(camera, primary === camera || camera.isGlazingCamera === true);
-      roots.visible = distance < 245;
+      under.visible = roots && distance < 245;
     }
   };
   return (camera)=>{

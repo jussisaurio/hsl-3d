@@ -47,7 +47,8 @@ vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
  if(chill<=0.)return c;
  // The painted map holds summer crowns in a stronger green. Bare ones let the
  // lawn through, and stand in as twigs only where the trees have faded out.
- float crown=smoothstep(1.27,1.35,c.g/max(.001,c.r));
+ // Nearer than that the ground has its own tones and no crowns, only lush spots.
+ float crown=smoothstep(1.27,1.35,c.g/max(.001,c.r))*smoothstep(.5,1.2,pixel);
  if(daylight)light=mix(light,mix(.37,.24,smoothstep(.7,1.4,pixel)),crown);
  // Without snow a winter lawn is a patchwork: dull green where it is sheltered,
  // bleached straw, and trodden soil in the thin spots and along the paths.
