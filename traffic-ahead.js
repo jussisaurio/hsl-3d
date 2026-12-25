@@ -87,6 +87,7 @@ export function ahead(
   }
   return {
     predict,
+    close: channel.close,
     get failed() {
       return channel.failed;
     },
