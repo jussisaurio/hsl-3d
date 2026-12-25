@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { laneLinks, laneOffsets, laneTours, streetEdges } from "../domain/lane-graph.js";
+import { laneLinks, laneOffsets, laneTours, laneStates, linkName, streetEdges, wayHome } from "../domain/lane-graph.js";
 
 const near = (a, b) => assert(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9), `${a} is not ${b}`);
 const street = (nodes, xz, more) => ({ class: 3, nodes, xz: xz.map((v) => v * 10), one: 1, lanes: [1, 0], ...more });
@@ -51,4 +51,20 @@ test("every tour comes home and uses one direction of a small street", () => {
       used.add(edge.id);
     });
   for (const id of used) assert(!used.has(edges[id].twin.id));
+});
+
+test("the way home prefers a detour to a turn that is better avoided", () => {
+  // Out along the first street, home through the short cut or around the block.
+  const edges = streetEdges([
+    street([1, 2], [0, 0, 100, 0]), street([2, 5], [100, 0, 100, 100]),
+    street([2, 3], [100, 0, 200, 0]), street([3, 4], [200, 0, 200, 100]), street([4, 5], [200, 100, 100, 100]),
+    street([5, 6], [100, 100, 0, 100]), street([6, 1], [0, 100, 0, 0]),
+  ]);
+  const cut = linkName({ edge: edges[0], lane: 0 }, { edge: edges[1], lane: 0 });
+  const way = (states, metres = 0) => wayHome(states, states.findIndex((s) => s.edge === edges[0]), (a, b) => (linkName(a, b) === cut ? metres : 0))?.map((s) => s.edge.id);
+  assert.deepEqual(way(laneStates(edges)), [0, 1, 5, 6]);
+  assert.deepEqual(way(laneStates(edges), 150), [0, 1, 5, 6], "A detour of 200 m is too long");
+  assert.deepEqual(way(laneStates(edges), 2000), [0, 2, 3, 4, 5, 6]);
+  assert.deepEqual(way(laneStates(edges, { usable: (e) => e.id !== 3 }), 2000), [0, 1, 5, 6], "The only way home stays");
+  assert.equal(way(laneStates(edges, { usable: (e) => e.id !== 3, barred: new Set([cut]) })), undefined);
 });
