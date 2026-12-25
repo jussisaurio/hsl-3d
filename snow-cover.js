@@ -21,14 +21,13 @@ const bounds = [0, 1].map((k) => [Math.min, Math.max].map((pick) =>
 // Everything a surface needs to carry snow. Loaded with the first snow and
 // spliced into fragment programs of the winter variant, so other days
 // neither download nor compile it. Materials call in from #ifdef SNOW.
-export const snowUniforms = {
-  snowLamps: lampUniforms.lampField,
-  snowLampCorner: lampUniforms.lampCorner,
-};
+// The lamps keep the names they have in street-irradiance.js: many programs read
+// them for both, and a second name would take a second of 16 textures.
+export const snowUniforms = { lampField: lampUniforms.lampField, lampCorner: lampUniforms.lampCorner };
 
 export const snowLibrary = `
-uniform sampler2D snowLamps;
-uniform vec2 snowLampCorner;
+uniform sampler2D lampField;
+uniform vec2 lampCorner;
 float snowHash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
  q+=dot(q,q.yzx+33.33);
@@ -47,9 +46,9 @@ float snowPatch(vec2 at){
 }
 // Lamp light falling on open snow. The field ends 96 m from the eye.
 float snowLamp(vec3 p){
- vec2 uv=(p.xz-snowLampCorner)/384.;
+ vec2 uv=(p.xz-lampCorner)/384.;
  if(any(lessThan(uv,vec2(.01)))||any(greaterThan(uv,vec2(.99))))return 0.;
- vec4 s=textureLod(snowLamps,uv,0.);
+ vec4 s=textureLod(lampField,uv,0.);
  if(s.a<.014)return 0.;
  vec3 at=s.rgb/s.a;
  vec3 l=vec3((at.x-.5)*36.,at.z*128.-10.-p.y,(at.y-.5)*36.);
