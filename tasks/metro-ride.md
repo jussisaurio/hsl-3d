@@ -1,0 +1,27 @@
+# Ride the metro through the rock and stop at its stations
+status: active
+priority: high
+area: rides
+branch: r8/metro
+
+A visitor could sit in a metro only on the 4.5 km above ground from Kalasatama to past Herttoniemi and was put outside at the portal. Most of M1 and M2 runs in the rock.
+
+Done when: somebody boards a metro at Kulosaari towards the centre, stays seated into the tunnel, passes lamps and rock, stops exactly at the platforms of Sörnäinen to Kamppi with open doors on the right side, comes out again on a train the other way, and no frame of it takes over 50 ms because of the metro (`node --test tests/metro-line.test.js tests/metro-seat.test.js` for the rails and the seat).
+
+Steps, each of which can be released by itself:
+
+1. The seat stays in the tunnel: all of the line west of Herttoniemi as a track, the rock tunnel, the city not drawn below ground.
+2. Stations as rooms, Rautatientori together with the walk down from the square (`underground.md`).
+3. The platforms of Kalasatama, Kulosaari and Herttoniemi.
+4. The cabin: reflections in dark panes, the next station in the display.
+
+What is known and what is not:
+
+- **Published:** the course of the rails (route shapes of M1 and M2 from HSL, mapped rails and platforms of OpenStreetMap), and single figures for depth. Rautatientori lies 22 m under the sea, that is published (Finnish Wikipedia, 27 m under the street). So are Kamppi (15 m under the sea), Sörnäinen (3 m), Hakaniemi (21 m, without a source there), Ruoholahti (26 m under the street) and Urheilupuisto (27 m, without a source there). For Finnoo (34.5 m) and Koivusaari (33.5 m) only the rise of the escalators is published, and we take it for the depth.
+- **Our estimates:** the depth of every other underground station (25 m under the street, less where the rock allows less), every height of the rails between two stations, that rails lie 1.05 m under the edge of a platform, the slopes (4 % at most), the profile above ground, where exactly the tunnel starts at Sörnäinen, and the whole section of the tunnel with its lamps, cables and portal.
+- East of map x 5393, past Herttoniemi, the rails are in the data but not built. A metro there is a map mark, and a ride ends there.
+
+Notes:
+
+- Reports of trains lie 0.9 m from the shape in the median, but 10 m at the 95th percentile and up to 23 m in the centre, where the two directions are 30 to 50 m apart. So a report on the wrong side counts only if it is almost on that track.
+- A stop in the middle of the platform fits the recorded reports (18 stops, 0 ± 20 m at a braking of 1 m/s²). Only Herttoniemi does not, trains stand further forward there.

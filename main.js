@@ -56,6 +56,7 @@ import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
+import { below, cityWaits, inTheDark } from "./presentation/underground.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -171,7 +172,7 @@ drawWhenReady(renderer, {
   // Phones take a new program for each picture, and none under a finger.
   gentle: touchScreen ? navigating : undefined,
   minor: (object) => !shaders.may(object),
-  views: [scene, terrainLayer],
+  views: [scene, terrainLayer, below.scene],
   missed(root) {
     root.overrideMaterial ? invalidateSun() : invalidateAerial();
     wake();
@@ -1282,7 +1283,7 @@ function frame(now, elapsed, targetRate, rate) {
     buried = session.buried;
     if (session.chasing && v?.surfaced === false) {
       trackCamera("follow");
-      popup("The metro goes underground here.");
+      popup("The ride ends here for now.");
     } else rideControls.render();
   }
   // A held pose is visual only. Sound, traffic and boarding must not
@@ -1358,11 +1359,13 @@ function frame(now, elapsed, targetRate, rate) {
   }
   monitor?.mark('camera');
   // @frame tiles
+  // A long way from the open air a metro needs no street above it.
+  const city = !regional && !cityWaits();
   const work = streetSchedule.sample(now, session, regional, idleLocal, dist);
   if (work.rideCut) rideUploadCut(now);
   // @ride scheduled
   if (work.tiles) {
-    if (regional) suspendStreet(renderer, now);
+    if (!city) suspendStreet(renderer, now);
     else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead);
   }
   monitor?.mark('tiles');
@@ -1372,7 +1375,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (!regional) monitor?.gpu();
   // @ride passes
   let cars, pedestrians;
-  if (!regional) {
+  if (city) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
     // @frame stops
@@ -1383,7 +1386,7 @@ function frame(now, elapsed, targetRate, rate) {
     ? streetRegister.nearby(street.x, street.z)
     : undefined;
   platform.sample(feed, now * 0.001, localRange, transferStops);
-  if (!regional) {
+  if (city) {
     // @ride signals
     trafficSignals.update(street.x, street.z, street.range, platform.clock);
     // Include offscreen actors only on frames that redraw a visible pane.
@@ -1409,15 +1412,15 @@ function frame(now, elapsed, targetRate, rate) {
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && rider, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
-    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot, metro: below.ride,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
+  if (city) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
-  if (!regional) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
+  if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
-  if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
+  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position);
   paintSeaSky(now);
   // @ride street-ready
@@ -1431,7 +1434,7 @@ function frame(now, elapsed, targetRate, rate) {
     dist,
     quality,
     now,
-    work.reflections && rider && hasBody(rider.mode),
+    work.reflections && !below.deep && rider && hasBody(rider.mode),
     !!windscreen,
   );
   // @frame fleet
@@ -1452,7 +1455,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (regional) {
     activeWeather?.update(now, { online, regional });
     atlas.draw(x, z, yaw, w, h);
-  }
+  } else if (below.deep) inTheDark(() => renderCity(renderer, below.scene, camera, quality));
   else {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
