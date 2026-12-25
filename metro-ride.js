@@ -2,7 +2,8 @@ import { metro as layout } from "./domain/metro.js";
 import { nextStation, trackPoint, way, wayAt } from "./domain/metro-line.js";
 import { sky } from "./lighting.js";
 import { lightCabin } from "./metro-cabin.js";
-import { daylightAhead, tunnel } from "./metro-tunnel.js";
+import { compactDevice } from "./device.js";
+import { daylightAhead, tube, tunnel } from "./metro-tunnel.js";
 import { below } from "./presentation/underground.js";
 
 // The ride through the rock, for the train that the visitor sits in: when the
@@ -51,7 +52,7 @@ function bendAt(track, s) {
   return (ux * wz - uz * wx) / (Math.hypot(ux, uz) * Math.hypot(wx, wz) || 1) / 12;
 }
 
-export function metroRide({ clock = () => performance.now() } = {}) {
+export function metroRide({ clock = () => performance.now(), phone = compactDevice() } = {}) {
   let sleeve, end, used = -Infinity, before, open = 1;
   const parts = [];
   const facts = {}, place = { track: undefined, at: 0 };
@@ -94,7 +95,8 @@ export function metroRide({ clock = () => performance.now() } = {}) {
     const at = s - (eye.x - pose.x) * Math.sin(pose.yaw) - (eye.z - pose.z) * Math.cos(pose.yaw);
     const rock = rockAt(track, at), into = rock?.into ?? -Infinity;
     if (into > -ready && !sleeve) {
-      sleeve = tunnel(rings);
+      // A phone gets a ring every six metres, without cables.
+      sleeve = phone ? tunnel(rings, tube(rings, 4, true)) : tunnel(rings);
       end = daylightAhead();
       parts.push(sleeve.mesh, end);
     }

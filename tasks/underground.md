@@ -314,7 +314,16 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 - **Triangles from the seat at phone size**: 77,144 at most in 11 directions, standing at the platform. The cabin is about 47,700 of the mesh, so the people are the smaller part. On a computer 131,000 at most.
 - **What failed**: whoever stood in the train was placed by the edge of the platform, slid out of the train in the first bend and was gone 150 m on. They follow the rails now, and a test holds them within the sides of the train.
 - If the way up is not loaded, which is so for somebody who comes by train from far, its foot is shut. Those who get off then stay on the platform. Only a test has seen that, not the app.
-- **Open**: 480 m from the hall whoever still stands in the visitor's train is gone, also if one looks at him. They go before that when nobody looks. The panel of the ride says 44 km/h while the train stands, since that is its last report.
+- **Open**: 480 m from the hall whoever still stands in the visitor's train is gone, also if one looks at him. They go before that when nobody looks.
+
+## With the line to Vuosaari and Mellunmäki
+
+- The rails in the hall moved by at most 1 cm, so its light was baked again.
+- **What failed**: in the merge the rails in the open were laid in one go again, about 100 ms on this computer and more on a phone. They stop in between now, as they did before.
+- The ride panel, the display in the cab and the lists of the excursions said 44 km/h while the metro stood, since that was its last report. They show the speed of its way now.
+
+- Looked at in the app, by day and at night: the hall on foot with 50-123 standing, from its seat (0 km/h while it stands, 45 on the way out), and Vuosaari with 50-301 at the platform. Mellunmäki was not looked at.
+- **Vuosaari, open** (known in `metro-ride.md`): the recorded pictures were without houses, since those come from the net. With them a flat roof covers the eastbound rails along the platform and a red house stands across them, so a train goes in there through a wall.
 
 ## To check by ear
 
