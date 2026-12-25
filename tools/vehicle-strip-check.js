@@ -1,4 +1,4 @@
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const live = process.argv.includes("--live");
@@ -7,9 +7,7 @@ const url =
   server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
@@ -134,7 +132,8 @@ try {
       await tap("#close");
       assert(await page.isHidden("#info"));
       await select("metro");
-      assert(await page.isHidden("#seat"));
+      // The nearest one is under the centre, and has a seat there too.
+      assert(await page.isVisible("#seat"));
       await tap("#vehicle-details");
       assert(await page.isVisible("#follow"));
       assert.equal(await copies(), 1);

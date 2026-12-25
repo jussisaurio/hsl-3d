@@ -1,5 +1,5 @@
 import { surveyLandmarks } from "./survey-landmarks.js";
-import { hallCeiling } from "./hall-door.js";
+import { indoorCeiling } from "./indoors.js";
 // The surveyed recess starts at the north face. The arch lining and
 // municipal shader cut two more openings along the same local axis.
 export const gate = surveyLandmarks.jetty;
@@ -22,8 +22,9 @@ passageOutline.push([passageRadius, 1.58]);
 // once, before the conservative nine-sample roof footprint. The roof
 // itself remains intact for viewpoints above the arch and for shadows.
 // A map tunnel alone is insufficient evidence of an open rendered path.
-export function passageCeiling(x, z) {
-  return Math.max(hallCeiling(x, z), archCeiling(x, z));
+// Several floors can lie under a roof, so a walker says how high the eye is.
+export function passageCeiling(x, z, eye) {
+  return Math.max(indoorCeiling(x, z, eye), archCeiling(x, z));
 }
 function archCeiling(x, z) {
   const dx = x - gateOrigin[0],

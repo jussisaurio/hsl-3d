@@ -21,7 +21,8 @@ import { walkingHeight } from "./walk-height.js";
 import { passageCeiling } from "./domain/passage.js";
 import { underPasila } from "./pasila.js";
 import { publishTrunks } from "./trunks.js";
-import { hallFloor } from "./domain/hall-door.js";
+import { deepFloor, indoorFloor } from "./domain/indoors.js";
+import { walkingProfile } from "./domain/street.js";
 import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
@@ -1066,8 +1067,10 @@ const backdrop = regionalBackdrop({
 });
 // Include entrance canopies in horizontal collision checks without treating
 // ordinary sloped terrain as a wall.
-export function entranceFloor(x, z) {
+// `eye` is a walker's, who may go down where a room is.
+export function entranceFloor(x, z, eye) {
   const lift = entryLift(x, z);
+  if (lift && eye !== undefined && deepFloor(x, z, eye) > -Infinity) return -Infinity;
   return lift && active.get(stationTile)?.concourse
     ? heightAt(x, z) + lift + 1.4 : -Infinity;
 }
@@ -1076,8 +1079,10 @@ const entrance = (x, z) => (active.get(stationTile)?.concourse ? entryLift(x, z)
 // sky it is Infinity, and -Infinity is the land or water below every bridge.
 export function freeCameraGround(x, z, from) {
   if (from === undefined) throw Error("freeCameraGround needs the height of the viewer");
+  const deep = deepFloor(x, z, from);
+  if (deep > -Infinity) return deep;
   const y = topAt(x, z);
-  return Math.max(hallFloor(x, z), (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z));
+  return Math.max(indoorFloor(x, z, from), (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z));
 }
 // For a way on foot, which says itself whether it runs along a bridge or below it.
 export function wayGround(x, z, dx, dz) {
@@ -1116,7 +1121,7 @@ export function walkRoof(x, z, centre) {
 // player walks by the same roofs, with a margin for the camera (roofFloor).
 export function ceilingAt(x, z, level) {
   if (level === undefined) throw Error("ceilingAt needs the height somebody stands at");
-  const passage = passageCeiling(x, z);
+  const passage = passageCeiling(x, z, level + walkingProfile.eyeHeight);
   // Stairs lead down there. Nobody stands about on them.
   if (entryAt(x, z) && active.get(stationTile)?.concourse) return -Infinity;
   if (passage === -Infinity && walkRoof(x, z, true) > level) return -Infinity;

@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 const site = await createServer({
   server: { host: "127.0.0.1", port: 4198, hmr: false },
   plugins: [
@@ -41,7 +41,7 @@ const site = await createServer({
   ],
 });
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   await page.goto(site.resolvedUrls.local[0] + "?recording&station=day");

@@ -1,5 +1,5 @@
 // Run each camera twice in a fresh Chrome context, sharing HTTP and SW caches.
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const dir = process.env.HSL_PAN_BUILD;
@@ -60,7 +60,7 @@ function attribute(profile, epoch, gaps) {
       return { start, ms, top };
     });
 }
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const query of opening || process.argv.includes("--station")
     ? [""]

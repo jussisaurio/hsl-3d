@@ -1,8 +1,8 @@
 // Distinguish application stalls from a browser already limited to 30 Hz.
 // No overrides or synthetic frames. A failure leaves every release gate intact.
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const stats = await page.evaluate(async () => {

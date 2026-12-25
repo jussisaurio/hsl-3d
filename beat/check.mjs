@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "../tools/browser.js";
 import { createServer } from "vite";
 
 const out = resolve(
@@ -205,7 +205,7 @@ try {
     plugins: [{ name: "beat-check", enforce: "pre", transform }],
   });
   await server.listen();
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch();
   await run(false);
   await run(true);
 } finally {

@@ -1,11 +1,11 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const repeat = process.argv.includes("--repeat-orbit");
 const paint = process.argv.includes("--street");
 const compact = process.argv.includes("--compact");
 const server = await preview({ preview: { port: 4195 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const errors = [];
   const page = await browser.newPage({

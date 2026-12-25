@@ -19,13 +19,13 @@
 //   --network                      lets the page reach live feeds, such as ships
 //   --build-only                   stop once both builds are in --keep
 // Ends with an error when a page reports one or a shader does not link. Needs
-// Chrome with a real graphics card. Time only on a quiet machine.
+// a real graphics card. Time only on a quiet machine.
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { alone, buildVersion, difference, nameOf, openPage, pin, serve, settle, skies, verdict, versionOf } from "./stage.js";
 
 const views = {
@@ -62,7 +62,7 @@ if (say["build-only"]) process.exit();
 const query = [`sky=${skies[say.sky] ?? say.sky}`, say.weather, say.query].filter(Boolean).join("&");
 const options = { size: say.size.split("x").map(Number), density: Number(say.density), network: say.network };
 const names = versions.map(nameOf), servers = [], faults = [];
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", ...say.network ? [] : [alone]] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", ...say.network ? [] : [alone]] });
 console.log(`a = ${names[0]}, b = ${names[1]}, ${query}, ${say.size} at density ${say.density}`);
 try {
   for (const version of versions) servers.push(await serve(version, version.built));

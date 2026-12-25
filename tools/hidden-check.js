@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import { alone, hooks, openPage, pin, settle, skies } from "./stage.js";
 
@@ -31,13 +31,13 @@ const server = await createServer({
 });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
 let wrong = 0;
 // In the page.
 async function prepare({ x, z, side, seed, hall }) {
   const [{ lookAhead, withoutHidden, hidingNow }, { terrainLayer, sceneryVersion }, { housesStand }] = await Promise.all(["/presentation/behind-houses.js", "/aerial-cache.js", "/world.js"].map((m) => import(m)));
-  const { hallCeiling } = await import("/domain/hall-door.js"), { renderer, scene, camera } = LAB, { info } = renderer;
-  if (hall && hallCeiling(138.7, 367.6) === -Infinity) throw Error("The hall is not there");
+  const { indoorCeiling } = await import("/domain/indoors.js"), { renderer, scene, camera } = LAB, { info } = renderer;
+  if (hall && indoorCeiling(138.7, 367.6) === -Infinity) throw Error("The hall is not there");
   const target = new __three.WebGLRenderTarget(side, side, { samples: 4 }), lens = camera.clone();
   lens.clearViewOffset();
   Object.assign(lens, { fov: 91, aspect: 1, near: .3 });
@@ -84,7 +84,7 @@ async function prepare({ x, z, side, seed, hall }) {
       c.x = x + 260 * (random() - .5); c.z = z + 260 * (random() - .5);
       const ground = LAB.ground(c.x, c.z);
       c.y = ground + high;
-      if (hall) { if (hallCeiling(c.x, c.z) > -Infinity) break; continue; }
+      if (hall) { if (indoorCeiling(c.x, c.z) > -Infinity) break; continue; }
       // In the open, as every camera is.
       if ([-1.5, 0, 1.5].every((u) => [-1.5, 0, 1.5].every((w) => !(LAB.roof(c.x + u, c.z + w) > ground + 1)))) break;
     }

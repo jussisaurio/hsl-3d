@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 const server = await preview({ preview: { port: 4188 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const mode of process.argv.slice(2)) {
     const small = mode.includes("phone"),

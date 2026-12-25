@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { synthesize } from "../ambience-synth.js";
-import { cues, durations, sampleRate, soundGroups } from "../domain/sound-layers.js";
+import { cueBanks, cues, durations, echoes, sampleRate, soundGroups } from "../domain/sound-layers.js";
 import { soundField } from "../simulation/sound-field.js";
 import { loadTerrain, heightAt } from "../terrain.js";
 import { readFile } from "node:fs/promises";
@@ -11,9 +11,9 @@ for (const name in durations) {
   const pcm = synthesize(name);
   assert.equal(pcm.length, Math.round(durations[name] * sampleRate));
   assert.ok(pcm.every((s) => Math.abs(s) < 0.85), name);
-  if (name === "cues") {
+  if (cueBanks[name]) {
     // A short sound begins and ends in silence, so no cut can click.
-    for (const [kind, takes] of Object.entries(cues))
+    for (const [kind, takes] of Object.entries(cueBanks[name]))
       for (const { at, seconds } of takes) {
         const from = Math.round(at * sampleRate), to = from + Math.round(seconds * sampleRate);
         assert.ok(Math.abs(pcm[from]) < 0.02 && Math.abs(pcm[to - 1]) < 0.001, kind);
@@ -22,13 +22,13 @@ for (const name in durations) {
     continue;
   }
   // A loop closes with no larger step than it takes elsewhere.
-  if (name !== "street" && name !== "hall") {
+  if (!echoes.has(name)) {
     let step = 0;
     for (let i = 1; i < pcm.length; i++) step = Math.max(step, jump(pcm, i));
     assert.ok(jump(pcm, 0) <= step, name);
   }
   const rms = Math.sqrt(pcm.reduce((s, n) => s + n * n, 0) / pcm.length);
-  if (!["street", "hall", "wait", "walk"].includes(name))
+  if (!echoes.has(name) && name !== "wait" && name !== "walk")
     assert.ok(rms > 0.1 && rms < 0.12, name);
 }
 

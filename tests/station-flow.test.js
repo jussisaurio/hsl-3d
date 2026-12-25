@@ -32,11 +32,10 @@ try {
 // The underground passage must not break through the paving beyond
 // the end of each pavilion, including where the terrain slopes away.
 for (const p of portals) {
-  const { solid } = entryGeometry(p);
-  const position = solid.attributes.position;
+  const { solid, behind } = entryGeometry(p);
   const s = Math.sin(p.yaw),
     c = Math.cos(p.yaw);
-  for (let i = 0; i < position.count; i++) {
+  for (const { attributes: { position } } of [solid, behind]) for (let i = 0; i < position.count; i++) {
     const u = position.getX(i),
       v = position.getZ(i);
     if (v >= -9.8) continue;

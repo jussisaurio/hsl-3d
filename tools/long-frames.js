@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { build } from "vite";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -12,7 +12,7 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board,harbour,film]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board,metro,rock,harbour,film]
 //     [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
@@ -409,6 +409,25 @@ const steps = {
     await tap(page, "#ride-leave");
     await page.waitForTimeout(6000);
   },
+  // Choose a metro under the centre, look at it, take a seat in the rock, leave.
+  async metro(page) {
+    await tap(page, "#home");
+    await page.waitForTimeout(3000);
+    await tap(page, "#search");
+    await page.waitForSelector("#finder:not([hidden]) input");
+    await page.fill("#finder input", "metro ");
+    await page.locator("#results [data-mode=metro]", { hasText: value("train", "50-207") }).first().click();
+    await page.waitForTimeout(6000);
+    console.log("  boards at", ((await page.evaluate(() => performance.now())) / 1000).toFixed(1), "s");
+    await tap(page, "#seat");
+    await page.waitForTimeout(12000);
+    await tap(page, "#ride-leave");
+    await page.waitForTimeout(5000);
+  },
+  // Out of the rock into the open: --query="ride=metro&line=M2&view=seat".
+  async rock(page) {
+    await page.waitForTimeout(48000);
+  },
   // From the opening view down to the station square in one pinch.
   async dive(page, _, size) {
     await tap(page, "#home");
@@ -509,7 +528,7 @@ try {
   const report = [], faults = new Set();
   for (let k = 0; k < runs; k++) {
     // A new process per run also empties Chrome's own store of programs.
-    const start = { channel: "chrome", args: ["--ignore-gpu-blocklist",
+    const start = { args: ["--ignore-gpu-blocklist",
       // The opening shot stays away from automated browsers.
       "--disable-blink-features=AutomationControlled"] };
     // Only a touch screen gets what phones get.

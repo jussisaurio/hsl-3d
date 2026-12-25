@@ -7,24 +7,24 @@ import { metro } from "../domain/metro.js";
 import { train } from "../domain/train.js";
 import { buildMetro } from "../metro-model.js";
 
-test("a metro offers its seat above ground only", () => {
+test("a metro offers its seat wherever its rails are laid", () => {
   const v = { id: "50-1", mode: "metro", line: "M1", x: 3000, z: -1300, angle: 90 };
   const session = new Session();
   session.select(v, false);
-  for (const [surfaced, x] of [[undefined, 900], [false, 3000]]) {
+  for (const [surfaced, x] of [[undefined, 6000], [false, 3000]]) {
     Object.assign(v, { surfaced, x });
     assert(!session.canTrack("passenger") && !session.canTrack("cab"));
     assert(session.canTrack("follow"));
     assert.equal(rideActions(session).seat, undefined);
   }
   // Before the line has loaded, the place decides.
-  v.surfaced = undefined;
+  Object.assign(v, { surfaced: undefined, x: 231, z: 434 });
   assert(session.canTrack("passenger"));
   v.surfaced = true;
   assert.equal(rideActions(session).seat.target, "passenger");
   assert(session.track("passenger") && session.inside);
   assert.equal(rideActions(session).operator, undefined);
-  // Back in the tunnel only the way out remains.
+  // Beyond the end of the rails only the way out remains.
   v.surfaced = false;
   assert(!session.canTrack("passenger") && session.track("follow"));
 });

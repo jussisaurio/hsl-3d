@@ -1,9 +1,9 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 const site = await createServer({ server: { port: 4188, hmr: false } });
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const mobile of [false, true]) {
     const page = await browser.newPage({

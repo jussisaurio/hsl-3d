@@ -1,6 +1,6 @@
 import { unproject } from "../domain/grid.js";
 import { createServer } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 const direction = process.argv.includes("--direction");
 const waitLine = process.argv.includes("--line") || direction;
@@ -15,7 +15,7 @@ await site?.listen();
 try {
   for (const engine of [webkit, chromium]) {
     const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         serviceWorkers: "block",
