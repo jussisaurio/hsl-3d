@@ -256,7 +256,7 @@ void main(){
     c=mix(c,now,solid);
   }
   float away=1.;
-  if(airSpan.z>0.){
+  if(airSpan.w>0.){
     highp float d=texelFetch(depths,clamp(ivec2(st*size+shift),ivec2(0),ivec2(size)-1),0).r;
     away=length(rayOrigin+vec3(rayScale*(st*2.-1.),0.))/max(linearize.x*(2.*d-1.)+linearize.y,1e-5);
   }

@@ -25,7 +25,7 @@ function create(renderer) {
   kit = { work, columns, rows, light: volume(), sum: volume(), fill: work.kernel({ name: "light in the air", code: lampAirWGSL(columns, rows) }) };
   lampAir.airLight.value = kit.light;
   lampAir.airSum.value = kit.sum;
-  renderer.domElement.addEventListener("webglcontextrestored", () => { kit = undefined; lampAir.airSpan.value.z = 0; }, { once: true });
+  renderer.domElement.addEventListener("webglcontextrestored", () => { kit = undefined; rest(); }, { once: true });
 }
 export const prepareLampAir = (renderer) => { if (!kit) create(renderer); return kit.fill.built; };
 
@@ -79,10 +79,11 @@ function drivers(eye, cars, actors, heightAt) {
 }
 
 // Before the city is drawn. `thick` is the share of light that falling snow, rain
-// or haze turns aside on each metre. Returns whether there is light to see.
-export function lightAir(renderer, view, { cars, actors, heightAt, thick }) {
+// or haze turns aside on each metre. In fog, whoever marches through it adds up the
+// light, so `gather` is false. Returns whether there is light to see.
+export function lightAir(renderer, view, { cars, actors, heightAt, thick, gather = true }) {
   const lit = sky.lampMix.value;
-  if (!(lit > 0.02) || !(thick > 0) || cut("lampair")) return rest();
+  if (!(lit > 0.02) || (gather && !(thick > 0)) || cut("lampair")) return rest();
   if (!kit) create(renderer);
   if (!kit.fill.ready || !lightField.cityGlow.value) return rest();
   const eye = view.position, { work, columns, rows, light, sum, fill } = kit;
@@ -100,11 +101,11 @@ export function lightAir(renderer, view, { cars, actors, heightAt, thick }) {
   numbers.set([near.x, near.y, near.z, near.w, 0, 0, 0, near.w > 0 ? 1 : 0], 24);
   all.forEach((l, i) => { for (let k = 0; k < 12; k++) numbers[32 + i * 12 + k] = k > 7 && k < 11 ? l[k] * lit : l[k]; });
   fill.run([{ bind: [work.numbers(numbers), lightField.cityGlow.value, work.soft, light, sum], groups: [Math.ceil(columns / 8), Math.ceil(rows / 8)] }]);
-  lampAir.airSpan.value.set(nearest, 1 / (rate * slices), 1, 0);
+  lampAir.airSpan.value.set(nearest, 1 / (rate * slices), 1, gather ? 1 : 0);
   return true;
 }
 // Nothing in the air is lit until the next call.
 export function rest() {
-  lampAir.airSpan.value.z = 0;
+  lampAir.airSpan.value.z = lampAir.airSpan.value.w = 0;
   return false;
 }

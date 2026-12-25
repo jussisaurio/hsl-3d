@@ -19,12 +19,22 @@ dark.needsUpdate = true;
 export const lampAir = {
   airLight: { value: dark },
   airSum: { value: dark },
-  // First slice, one over the logarithm of the last one, strength.
+  // First slice, one over the logarithm of the last one, whether the light is known
+  // and whether the last pass lays over what has gathered.
   airSpan: { value: new Vector4(1, 1, 0, 0) },
 };
 export const lampAirGLSL = `
 uniform vec4 airSpan;
 float airSlice(float away){return log(max(away,airSpan.x)/airSpan.x)*airSpan.y;}`;
+// For whoever marches through fog or a shower: the light of lamps, windows and cars
+// at a distance along the sight through that place of the picture, 0 out of reach.
+export const lampLightGLSL = `
+uniform highp sampler3D airLight;
+${lampAirGLSL}
+vec3 lampLight(vec2 uv,float away){
+ float k=airSlice(away);
+ return airSpan.z>0.&&k<1.?textureLod(airLight,vec3(uv,k),0.).rgb*(1.-smoothstep(.85,1.,k)):vec3(0.);
+}`;
 export const clearAir = () => { airUniforms.air.value = still; airUniforms.airSun.value.setScalar(0); airUniforms.airLamp.value.setScalar(0); };
 
 // Only light sources and glints spill over their edges.
@@ -84,7 +94,7 @@ vec3 airAt(vec2 uv,float away){
 }
 // Beams move while the street behind them stands still, so whoever collects
 // pictures adds this to the finished one.
-vec3 lampsInAir(vec2 uv,float away){return airSpan.z>0.?airSpan.z*textureLod(airSum,vec3(uv,airSlice(away)),0.).rgb:vec3(0.);}
+vec3 lampsInAir(vec2 uv,float away){return airSpan.w>0.?textureLod(airSum,vec3(uv,airSlice(away)),0.).rgb:vec3(0.);}
 // Belongs to the place: local contrast and contact shade.
 vec3 shade(vec3 c,vec4 near){
  c+=clamp((c-near.rgb)*.18,-.03,.03);
