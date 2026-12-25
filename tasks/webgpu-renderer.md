@@ -29,3 +29,18 @@ Steps, each committed and compared with WebGL from the same view:
 | Page for browsers without WebGPU, phones, lost device, resize, `main.js` around the title, the readiness code that exists only because of WebGL | opening | r8/gpu-visitors |
 
 Notes:
+
+## Tools at the switch
+
+`HSL_WEBGPU=1 node tools/<name>.js` lets any tool see the city drawn with WebGPU. The calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype` then, so the tools that count or change calls there still work (`tools/browser.js`). After the switch this must stay on for all.
+
+| Tool | Why | What to do |
+| --- | --- | --- |
+| `link-check.js` | Links GLSL and counts textures for the WebGL driver | Delete. `program-tour.js --compile` builds every program with WebGPU |
+| `shader-cost.js`, `shader-scope.js` | Read what ANGLE makes of GLSL, and its link times | Delete, or write anew for WGSL when somebody needs it |
+| `gl-cases.js`, `gl-proof.js`, `gl-calls.js`, `gl-listen.js`, `wgsl-check.js` | Compare the context with real WebGL2 | Keep as long as Chrome has WebGL2: they prove `gpu/context.js`, not the old renderer |
+| `compare.js --gpu`, `webgpu-trial/` | Compare or try both | Delete with WebGL. `compare.js` with two versions stays |
+| `long-frames.js --exact`, and its part for WebGL | Asks the WebGL driver to finish | Delete that part |
+| `canvas-check.js` | Loses and restores a WebGL context, reads pixels at once | Write anew for a lost device and `context.read()` |
+| `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
+| `survey-batch-lab.js`, `frame-monitor.js` | Timer queries of WebGL | Work if the timer of the context measures whole passes, not tried |
