@@ -172,10 +172,13 @@ function furnish(x, z, dist, eye) {
   if (eye && dist < 140) ({ x, z } = eye);
   kit?.update(x, z, dist, revision);
 }
-export function streetLights(scene, link) {
+// The glow adds light to whatever is behind it, the sky too. A view at rest keeps
+// `scene` without its sky, so the glow belongs into what is drawn `over` that.
+export function streetLights(scene, link, over = scene) {
   layer = scene;
   linkKit = link;
-  scene.add(near.mesh, glow, far.mesh);
+  scene.add(near.mesh, far.mesh);
+  over.add(glow);
 }
 export function setLamps(key, a, b, pts) {
   // Distant tile arrivals must not rebuild every street light near the camera.

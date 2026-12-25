@@ -163,7 +163,7 @@ drawWhenReady(renderer, {
     wake();
   },
 });
-streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene));
+streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene), scene);
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
   const group = new T.Group();
