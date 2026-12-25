@@ -23,6 +23,7 @@ import { blame, summarise } from "./frame-blame.js";
 // return visit. Give both the same --cold=number. --release makes that visit
 // the first one after a release, and --press=5 clicks the title away then.
 // At the end it lists every pipeline that was first needed after the title.
+// --built=folder keeps the build there and takes it again. --scenes= only builds.
 // --gpu makes the same visit with WebGPU. No picture waits for a pipeline there,
 // but whatever needs one that is not built yet is left out. So it also counts the
 // pictures after the title in which something was missing.
@@ -563,15 +564,15 @@ async function traced(session, page, run) {
   return { events, ...end };
 }
 
-const outDir = await mkdtemp(join(tmpdir(), "hsl-frames-"));
+const outDir = has("built") ? resolve(value("built")) : await mkdtemp(join(tmpdir(), "hsl-frames-"));
 let server, browser;
 try {
-  await bundle(outDir);
+  if (!existsSync(join(outDir, "index.html"))) await bundle(outDir);
   server = await serve(outDir);
   const url = `http://127.0.0.1:${server.address().port}/?` + [value("query"), gpu && "webgpu"].filter(Boolean).join("&");
   const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
   const report = [], faults = new Set();
-  for (let k = 0; k < runs; k++) {
+  for (let k = 0; k < runs && scenes[0]; k++) {
     // A new process per run also empties Chrome's own store of programs.
     const start = { args: ["--ignore-gpu-blocklist",
       // The opening shot stays away from automated browsers.
@@ -663,5 +664,5 @@ try {
   await browser?.close();
   server?.close();
   server?.closeAllConnections();
-  await rm(outDir, { recursive: true });
+  if (!has("built")) await rm(outDir, { recursive: true });
 }
