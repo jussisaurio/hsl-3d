@@ -97,7 +97,9 @@ const common = `
 uniform bool daylight;
 varying vec3 pos;
 varying vec2 st;
-varying vec3 eyeVector;
+// A tile is only moved, never turned.
+uniform mat4 modelMatrix;
+#define eyeVector (cameraPosition-modelMatrix[3].xyz-pos)
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
@@ -185,6 +187,7 @@ void main(){
  if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
  if(skin>=0.){
    float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
+   placeWall(skin,pos);
    gl_FragColor=atmosphere(facade(world,n,normalize(eyeVector),sunlight>0.?sunlight/max(.02,dot(n,sunVector)):0.,ambient));
    return;
  }

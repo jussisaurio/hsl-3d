@@ -1,6 +1,7 @@
 // What does each kind of thing cost the graphics card in the main picture?
 //   node tools/replay-picture.js <version> [<version>] --view 300,500,1800,.6,.3 --sky day|dusk|night --size 402x714 --density .88
 //   --only wall        times just the kinds with such a word, and the whole
+//   --phone           with a touch screen, for which some shaders are others
 //   --rounds 12 --times 40   how often, --builds <folder> keeps the builds, --write result.json
 // Records the commands of one picture and then stops the page. After that every kind is
 // drawn alone, 40 times in one go, with the timer of WebGPU around it. Leaving things out of
@@ -161,12 +162,12 @@ export function rank(kinds, rounds) {
 if (process.argv[1] === import.meta.filename) {
   const text = { type: "string" }, args = process.argv.slice(2).reduce((list, arg) => /^-[\d.]/.test(arg) ? [...list.slice(0, -1), list.at(-1) + "=" + arg] : [...list, arg], []);
   const { values: say, positionals } = parseArgs({ args, allowPositionals: true, options: { view: { ...text, default: "300,500,1800,.6,.3" }, sky: { ...text, default: "day" }, size: { ...text, default: "402x714" }, density: { ...text, default: ".88" },
-    grade: text, only: text, rounds: { ...text, default: "12" }, times: { ...text, default: "40" }, builds: { ...text, default: join(tmpdir(), "hsl-builds") }, write: text } });
+    grade: text, only: text, phone: { type: "boolean" }, rounds: { ...text, default: "12" }, times: { ...text, default: "40" }, builds: { ...text, default: join(tmpdir(), "hsl-builds") }, write: text } });
   const [x, z, distance, elevation, yaw] = say.view.split(",").map(Number), pages = [];
   const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", "--enable-webgpu-developer-features", alone] });
   for (const name of positionals.length ? positionals : ["."]) {
     const version = versionOf(name), site = await serve(version, await buildVersion(version, say.builds));
-    const p = await openPage(browser, site.url, { query: `sky=${skies[say.sky] ?? say.sky}`, view: { x, z, distance, elevation, yaw }, size: say.size.split("x").map(Number), density: Number(say.density), before: listen });
+    const p = await openPage(browser, site.url, { query: `sky=${skies[say.sky] ?? say.sky}`, view: { x, z, distance, elevation, yaw }, size: say.size.split("x").map(Number), density: Number(say.density), phone: say.phone, before: listen });
     if (say.grade) await p.page.evaluate((grade) => { LAB.grade = grade; }, Number(say.grade));
     await settle(p);
     await pin(p, 60);

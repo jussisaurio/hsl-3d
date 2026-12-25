@@ -1,6 +1,6 @@
 // A face of a house is flat and belongs to one wall, so what it carries is the
 // same at its three corners. The card takes such values from the first corner
-// of a triangle alone (`flat,first` in gpu/wgsl.js). The other two may then belong
+// of a triangle alone (`flat` in WGSL). The other two may then belong
 // to any face around, and a corner is needed about once for each place instead
 // of once for each face that meets there: a third of them for all walls.
 //
