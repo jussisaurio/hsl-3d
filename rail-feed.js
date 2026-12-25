@@ -105,3 +105,5 @@ export function createRailFeed(request = fetch, now = Date.now) {
     },
   };
 }
+// The board on the screen and the one in the hall ask only once.
+export const railFeed = createRailFeed();
