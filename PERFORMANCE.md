@@ -807,7 +807,7 @@ From 500 metres up a resting view is drawn with 71 % of the pixels in each direc
 
 ## A city at rest
 
-After 42 drawings the image of a resting view is complete. From then on the scenery comes from the cache of `aerial-cache.js` and only what moves is drawn over it. The scenery is drawn anew ten times a second, 20 times where water fills more than 3 % of the picture. While a tram or bus moves its shadow or its lamps through the picture, the rectangle they can reach is drawn anew each time, and for half a second after. Above 40 % of the picture that is a whole drawing.
+After 42 drawings the image of a resting view is complete. From then on the scenery comes from the cache of `aerial-cache.js` and only what moves is drawn over it. The scenery is drawn anew ten times a second, and 20 times below 110 m, where a flag would be seen to step, or where water fills more than 3 % of the picture. Below 110 m with that much water nothing is kept, the waves would stutter. While a tram or bus moves its shadow or its lamps through the picture, the rectangle they can reach is drawn anew each time, and for half a second after. Above 40 % of the picture that is a whole drawing.
 
 | Milliseconds per drawing | All drawn | Kept | Kept, a tram passing | Average without a tram, before | Now |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -815,7 +815,7 @@ After 42 drawings the image of a resting view is complete. From then on the scen
 | Street at night | 3.92 | 1.29 | 2.20 | 4.0 | 1.7 |
 | Rooftop | 5.04 | 1.23 | 1.67 | 2.7 | 1.8 |
 
-Measured on 81a9e5be with this change, 2880x1800, 40 drawings within one frame, five times each, before and after in turns. The averages are calculated: at 60 pictures a second 15 % of them draw the scenery. Before it was all of them on the street and a third on the rooftop. In the case with a tram one moves in the middle of the view and its rectangle is drawn anew each time. A tram ride never rests and costs the same as before (4.42 and 4.35).
+Measured on 81a9e5be with this change, 2880x1800, 40 drawings within one frame, five times each, before and after in turns. The averages are calculated for ten scenery drawings a second: at 60 pictures a second 15 % of them draw it. With the 20 a street has now it is a third, which makes 2.3 ms by day and 2.2 at night. Before it was all of them on the street and a third on the rooftop. In the case with a tram one moves in the middle of the view and its rectangle is drawn anew each time. A tram ride never rests and costs the same as before (4.42 and 4.35).
 
 - **The cache used to start at 110 m**, because the extra resolve cost more than it saved while the scenery was drawn anew every third time. One in six pays.
 - **Two clocks** for the age of the cache drew the scenery twice with the same shift. `temporal.js` alone decides now.

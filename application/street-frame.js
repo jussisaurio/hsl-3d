@@ -63,10 +63,10 @@ export function cityCache({
   const panning = aerial && !tracking && pan;
   // Multisampled street draws need a separate depth resolve, which pays once
   // the view rests above the roofs, or where few drawings need the scenery.
-  // On a wet road everything that moves has a mirror image. A phone also
-  // spares its processor, as soon as the eye stands still. Near glass and
-  // walking views always stay native.
-  const streetCache = samples && !compact ? resting && (distance >= cachedRange || collected && !mirrors) : distance >= 22;
+  // On a wet road everything that moves has a mirror image, and near the eye
+  // waves would be seen to step. A phone also spares its processor, as soon as
+  // the eye stands still. Near glass and walking views always stay native.
+  const streetCache = samples && !compact ? resting && (distance >= cachedRange || collected && !mirrors && !waves) : distance >= 22;
   const settling =
     warm &&
     !parked &&
@@ -74,7 +74,7 @@ export function cityCache({
     !tracking &&
     !travelling &&
     !gesturing;
-  return { parked, panning, settling, settleAge: distance >= overviewRange || collected && !waves ? 100 : 46 };
+  return { parked, panning, settling, settleAge: distance >= overviewRange || collected && !waves && distance >= cachedRange ? 100 : 46 };
 }
 
 // These numbers are also the public rideFrame column in local frame captures.
