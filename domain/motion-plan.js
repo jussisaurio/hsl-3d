@@ -19,12 +19,17 @@ const sudden = 1.7;
 // A report of standing still, followed by one at full speed, was late.
 // So is one after which the vehicle stands somewhere else.
 const stale = (p, next) => next && (next.speed - p.speed > sudden * (next.time - p.time) || p.speed <= resting && next.speed <= resting && Math.hypot(next.x - p.x, next.z - p.z) > 15);
-// Some compasses turn by themselves. On the move the heading lies near the way
-// from the last report to the next.
+// Some compasses turn by themselves. In a bend the heading lies between the
+// way from the last report and the way to the next.
+const loose = Math.sin(30 * degrees), least = 6;
 const astray = (last, p, next) => {
   if (!last || !next) return false;
-  const u = next.x - last.x, w = next.z - last.z, h = p.angle * degrees;
-  return Math.hypot(u, w) > 12 && u * Math.sin(h) - w * Math.cos(h) < Math.hypot(u, w) / 2;
+  const h = p.angle * degrees, s = Math.sin(h), c = -Math.cos(h);
+  const u = p.x - last.x, w = p.z - last.z, a = Math.hypot(u, w), e = next.x - p.x, f = next.z - p.z, b = Math.hypot(e, f);
+  if (a < least || b < least) return a + b > 2 * least && (u + e) * s + (w + f) * c < Math.hypot(u + e, w + f) / 2;
+  // How far either way leads to the right of it.
+  const before = (u * c - w * s) / -a, after = (e * c - f * s) / -b;
+  return u * s + w * c < 0 && e * s + f * c < 0 || before > loose && after > loose || before < -loose && after < -loose;
 };
 const measured = (mode, p, next, last) => !astray(last, p, next) && mode !== "metro" && Number.isFinite(p.speed) && p.speed >= 0 && p.headingKnown !== false && Number.isFinite(p.angle) && !stale(p, next);
 const rests = (mode, p, next) => mode !== "metro" && p.speed >= 0 && p.speed <= resting && !stale(p, next);
@@ -72,7 +77,7 @@ const wrap = (a) => ((a + 540) % 360 + 360) % 360 - 180;
 const round = (a) => (a % 360 + 360) % 360;
 // What a driver does on a hard day: getting away, braking, and the tightest
 // corner. A leap of the fixes is caught up a little faster than they report.
-const most = { gain: 1.4, brake: 2.2, radius: 8, rails: 15, hurry: 1.25, extra: 1.5 };
+const most = { gain: 1.4, brake: 2.2, radius: { tram: 15, train: 150, other: 8 }, hurry: 1.25, extra: 1.5 };
 
 // The knot of report i: a place, a heading and a speed. It is settled when a
 // picture first needs it, from what is known by then, and later reports do not
@@ -122,7 +127,7 @@ function reach(mode, points, j, before, still) {
   const heading = speed > 0.8 ? Math.atan2(vx, -vz) / degrees : p.headingKnown === false ? a.angle : p.angle;
   // Ahead and to the right of the last knot.
   let ahead = (x - a.x) * s + (z - a.z) * c, aside = (z - a.z) * s - (x - a.x) * c, turn = wrap(heading - a.angle);
-  const radius = mode === "tram" ? most.rails : most.radius, far = Math.hypot(ahead, aside), bearing = Math.atan2(aside, ahead);
+  const radius = most.radius[mode] ?? most.radius.other, far = Math.hypot(ahead, aside), bearing = Math.atan2(aside, ahead);
   if (Math.abs(bearing) > 0.7) {
     // Fixes that fell behind are waited for. Towards others it has to turn.
     const waits = still || far < 1 || (Math.abs(bearing) > 1.6 && Math.abs(turn) < 90);
