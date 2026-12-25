@@ -13,7 +13,7 @@ import { veil } from "../survey-view.js";
 import { heightAt } from "../terrain.js";
 
 const above = 0.6, highest = 60, box = new Box3(), part = new Box3(), corner = new Vector3();
-const things = new Map(), removed = [];
+const things = new Map(), waiting = new Set(), removed = [];
 let worker, solidKeys, epoch = 0, room = 0, wasted = 0, turn = 0, busy = false, scanned = -1, scannedAt = -Infinity;
 let standing = "", fresh = [], tables = [], wanted = true;
 const last = new Vector3(), speed = new Vector3();
@@ -56,32 +56,47 @@ function bounds(mesh) {
   const { geometry } = mesh;
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
   geometry.boundingSphere.getBoundingBox(box);
-  if (!geometry.isInstancedBufferGeometry && geometry.attributes.position && !geometry.attributes.position.isInstancedBufferAttribute) {
+  // A large one without a box is not worth a pause of the picture.
+  const { position } = geometry.attributes;
+  if (!geometry.isInstancedBufferGeometry && position && (geometry.boundingBox || position.count < 4000)) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     part.copy(geometry.boundingBox).expandByScalar(1);
     if (!part.isEmpty()) box.intersect(part);
   }
   return box;
 }
-function write(out, i, from, pose) {
-  from.applyMatrix4(pose);
-  from.min.toArray(out, i * 6);
-  from.max.toArray(out, i * 6 + 3);
-}
 function register(mesh) {
   const { clusters, matrixWorld } = mesh, n = clusters ? clusters.boxes.length / 6 : 0, boxes = new Float32Array((n + 1) * 6);
-  write(boxes, 0, bounds(mesh), matrixWorld);
-  if (!boxes.every(Number.isFinite)) return;
-  for (let i = 0; i < n; i++) {
+  bounds(mesh).applyMatrix4(matrixWorld);
+  box.min.toArray(boxes, 0);
+  box.max.toArray(boxes, 3);
+  if (!boxes.every(Number.isFinite)) return 0;
+  const m = matrixWorld.elements;
+  if (m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[1] && !m[2] && !m[4]) {
+    // Tiles are only moved, never turned.
+    for (let i = 0; i < n * 6; i++) boxes[i + 6] = clusters.boxes[i] + m[12 + i % 3];
+  } else for (let i = 0; i < n; i++) {
     part.min.fromArray(clusters.boxes, i * 6);
     part.max.fromArray(clusters.boxes, i * 6 + 3);
-    write(boxes, i + 1, part, matrixWorld);
+    part.applyMatrix4(matrixWorld);
+    part.min.toArray(boxes, i * 6 + 6);
+    part.max.toArray(boxes, i * 6 + 9);
   }
   const thing = { first: room, size: n + 1, geometry: mesh.geometry, count: mesh.count, version: mesh.instanceMatrix?.version, refits: clusters?.refits, pose: new Matrix4().copy(matrixWorld), seen: scannedAt };
   room += n + 1;
   things.set(mesh, thing);
   mesh.veilAt = thing.first + 1;
   fresh.push({ first: thing.first, boxes });
+  return n + 1;
+}
+// A few thousand pieces in one picture. A new tile has as many.
+function registerSome() {
+  let n = 0;
+  for (const mesh of waiting) {
+    waiting.delete(mesh);
+    if (!things.has(mesh)) n += register(mesh);
+    if (n > 3000) break;
+  }
 }
 function forget(mesh, thing) {
   things.delete(mesh);
@@ -97,12 +112,14 @@ function scan(scenery, now) {
       thing.seen = now;
       if (same(thing, mesh)) return;
       forget(mesh, thing);
-      // What moves is drawn. It gets another chance once it rests.
+      // What keeps moving is drawn.
       if ((mesh.veilMoves = (mesh.veilMoves ?? 0) + 1) > 4) return;
     } else if (mesh.veilMoves > 4) return;
-    register(mesh);
+    mesh.veilAsked = now;
+    waiting.add(mesh);
   });
   for (const [mesh, thing] of things) if (thing.seen !== now) forget(mesh, thing);
+  for (const mesh of waiting) if (mesh.veilAsked !== now) waiting.delete(mesh);
   if (wasted > 20000 && wasted > room / 2) restart();
 }
 // Numbers in the table are never used twice. Now and then it begins anew.
@@ -137,6 +154,7 @@ export function lookAhead(eye, scenery, version, keys, now) {
       scan(scenery, now);
     }
   }
+  registerSome();
   // Ahead by as long as the answer takes, but so that it still holds here.
   const ahead = corner.copy(speed).multiplyScalar(took + 40), far = Math.hypot(ahead.x, ahead.z);
   if (far > 6) ahead.multiplyScalar(6 / far);
