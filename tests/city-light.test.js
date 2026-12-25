@@ -66,6 +66,12 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   invalidateCity();
   assert.equal(steps(0, 0, true), 0, "a zoom is not interrupted");
   assert.equal(steps(0, 0), houses + winter + fieldLevels);
+  const box = (x, z) => ({ min: { x, z }, max: { x: x + 1216, z: z + 1216 } });
+  invalidateCity(box(1100, 0));
+  invalidateCity(box(0, -2400));
+  assert.equal(steps(0, 0), 0, "a tile outside the field changes nothing in it");
+  invalidateCity(box(1000, 0));
+  assert.equal(steps(0, 0), houses + winter + fieldLevels, "one that reaches into it does");
 });
 
 test("the field follows the view in steps", () => {

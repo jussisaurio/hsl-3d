@@ -135,7 +135,11 @@ void main(){gl_FragColor=vec4(textureLod(shade,st,0.).r,0.,0.,0.);}`, { shade: u
 const oneCrown = crownSample();
 
 let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
-export function invalidateCity() {
+// `area` is where something changed, a box of the world. The field ends sharply:
+// what lies outside is not drawn into it, and a field that moves is drawn anew.
+export function invalidateCity(area) {
+  if (area && frame && (area.max.x < frame.x || area.min.x > frame.x + frame.size ||
+    area.max.z < frame.z || area.min.z > frame.z + frame.size)) return;
   dirty = true;
   since = performance.now();
 }
