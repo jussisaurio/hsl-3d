@@ -1,6 +1,7 @@
 import { WebGLRenderer, LinearSRGBColorSpace } from "three";
 import { compactDevice, checkGraphics, smoothTouch } from "./device.js";
 import "./lit-shader.js";
+import { report, start } from "./gpu/door.js";
 
 // Pages evaluates this module as soon as Three loads, in parallel with
 // downloading the larger application module. ES modules run only once.
@@ -9,18 +10,20 @@ import "./lit-shader.js";
 const smooth = !compactDevice() || smoothTouch;
 const canvas = document.getElementById("city");
 // Before anything here can fail.
-if (globalThis.hslFaults) import("./presentation/phone-report.js").then(({ showReport }) => showReport());
+if (globalThis.hslFaults) report().then(({ showReport }) => showReport());
 // With ?webgpu Three.js is given a WebGL2 context that draws with WebGPU.
 let context;
 // What takes the place of the waiting that only WebGL needs.
 export let own;
 if (globalThis.hslGPU) {
-  const { openContext, NoWebGPU } = await import("./gpu/context.js");
-  own = { ...await import("./presentation/whole-picture.js"), ...await import("./gpu/card.js") };
+  own = await start();
+  const { openContext, keepCard, openCard, NoWebGPU } = own;
   try { context = await openContext(canvas); } catch (error) {
     if (error instanceof NoWebGPU) globalThis.hslRefuse?.();
     throw error;
   }
+  const { device } = context;
+  keepCard({ canvas, context, device, again: () => openCard({ wish: [...device.features] }), giveUp: () => location.reload() });
 }
 export const renderer = new WebGLRenderer({
   canvas,
