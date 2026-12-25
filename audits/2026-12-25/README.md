@@ -4,6 +4,23 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 
 @@TOP@@
 
+## Pictures
+
+Left the city of 24 December (d2bf1d9f), right the one of 25 December (30b26eac). Same place, same direction, same fixed clock. The window has 1440 x 900 points at density 2, the pictures here are smaller, so the gain in sharpness hardly shows in them.
+
+| | |
+| --- | --- |
+| ![Kruunuvuorensilta before and after](kruunuvuorensilta.jpg) | **Kruunuvuorensilta.** The road lay on the water and the pylon was drawn as a house with windows. Now it has its deck, piers and cables. |
+| ![Kulosaarensilta before and after](kulosaari.jpg) | **Kulosaarensilta.** The motorway stands above the sea, next to the metro bridge that always did. |
+| ![Hakaniemensilta before and after](hakaniemi.jpg) | **Hakaniemensilta.** From the street, with cars on it. |
+| ![Pasila before and after](pasila.jpg) | **Pasila.** Measured heights for houses, tracks on the railway yard, and a road that passes over it. |
+| ![Kallio church before and after](kallio.jpg) | **Kallio.** The church had the windows of a block of flats. |
+| ![Street at the station before and after](street.jpg) | **Kaivokatu.** Dark asphalt, true lane arrows, more cars. |
+| ![Rooftops before and after](rooftops.jpg) | **Rooftops.** The dark stains on the square on the left are the fault in the map of light, see "What the first audit missed". |
+| ![Natural shore before and after](shore.jpg) | **A shore at Suomenlinna.** Rock where a flat strip met the water. |
+| ![Centre from the air before and after](air.jpg) | **From the air.** The dark ground on the left is the same fault. Streets and tracks can be told apart now. |
+| ![Street at night before and after](street-night.jpg) | **Night.** The lamps light walls and paving more evenly. |
+
 ## What each old fault looks like now
 
 **Solved** means the cause is gone and a calculation, a test or a picture shows it. **Better** means that a part is left, and the row names the part. **Unchanged** means the code still does the same. *Calculated* means worked out with the modules and data of the app. *Measured* means timed or counted in the running app. *Read* means found in the source only. Numbers with a commit come from the work that made it, all others were worked out again for this report.
@@ -130,4 +147,8 @@ Not worth doing, after what was measured: sorting or hiding covered houses, reve
 
 ## How it was measured
 
-@@HOW@@
+- **Subjects.** Before is d2bf1d9f. After is 30b26eac, live since the morning of 25 December. Pictures, tables and counts come from these two unless a row says otherwise.
+- **Same tools.** The scripts of the first audit with the same 14 views, window (1440 x 900 at density 2), clock, 15 s of waiting and 10 to 25 s of recording, in Chrome on the same M4 Pro Mac at 60 Hz, with a production build and a local server. Nobody else used the graphics card during the timing runs.
+- **Two differences.** Live feeds were blocked in all runs of today. And both versions were built with one added line that places the camera, as in the first audit.
+- **Noise.** Each version was measured twice. The table shows both numbers instead of a margin.
+- **Fixed work.** The timer of the graphics card depends on the clock speed that the card chooses, and at 60 pictures a second it chooses a low one. So the same view can take twice as long a day later. `tools/compare.js` draws forty pictures in a row, in turns between both versions, which keeps the card awake. Its numbers decide which version is faster.
