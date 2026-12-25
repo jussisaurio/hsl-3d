@@ -1,3 +1,4 @@
+import { spring } from "../domain/spring.js";
 import { carried, closing, offset, part, rejoin, wrap } from "./rejoin.js";
 
 // A tram keeps to its track. Fixes wander by some metres, so the nearest rail
@@ -235,7 +236,7 @@ export function ride(state, rails, v, raw, dt, body, dock) {
   if (replaced) Object.assign(shown, offset);
   else if (changed && steady) {
     part(shown, was, shown);
-    state.joints = shown.bends?.map((bend, i) => (bends?.[i] ?? 0) - bend);
+    state.joints = shown.bends?.map((bend, i) => ({ value: (bends?.[i] ?? 0) - bend, speed: 0 }));
   }
   rejoin(shown, steady && !changed ? dt : 0, 0);
   if (!steady || replaced) state.joints = undefined;
@@ -246,7 +247,7 @@ export function ride(state, rails, v, raw, dt, body, dock) {
 // The joints fold to a new track as the tram moves onto it.
 function straighten({ shown, joints }, way) {
   for (let i = 0; i < joints.length; i++) {
-    joints[i] *= Math.exp(-way / 5);
-    if (shown.bends) shown.bends[i] += joints[i];
+    spring(joints[i], 0, 0.4, way);
+    if (shown.bends) shown.bends[i] += joints[i].value;
   }
 }

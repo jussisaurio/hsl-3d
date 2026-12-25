@@ -88,6 +88,15 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
  s.ray=normalize(s.ray);
  return s;
 }
+// Light of the lamps ashore. shore-glow.js bakes it into the green of the water
+// on the night maps. Land under the same texel is redder than any water.
+vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
+ float glow=clamp((chart.g-.118-1.1*max(0.,chart.r-.031))*3.64,0.,1.);
+ // Every crest carries some of it, and a gust pulls it apart.
+ // Single crests carry it. Near the eye the lamps have paths of their own.
+ float broken=clamp(.60+1.65*(s.swell.z+s.chop.z)+.8*(.47-s.gust),.15,2.);
+ return vec3(.40,.198,.050)*glow*(.18+.82*glow)*broken*mix(.08,1.,smoothstep(90.,420.,length(eye)));
+}
 vec3 seaSky(vec3 ray){
  return mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(0.,.77,ray.y));
 }
@@ -117,7 +126,7 @@ vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky,float sun){
  if(daylight)c=mix(c,vec3(dot(c,vec3(.2,.5,.3)))*vec3(.92,1.,1.04),.55*weatherAir.x)*seaShade(sun)*mix(.68,1.,smoothstep(.02,.42,sunRay.y));
  // Steep facets and spray add a little sky to every view, so the open sea
  // carries the clouds and pales towards the horizon.
- return mix(c,sky,min(.97,s.fresnel+(daylight?mix(.15,.062,smoothstep(.02,.42,sunRay.y)):.02)));
+ return mix(c,sky,min(.97,s.fresnel+(daylight?mix(.15,.062,smoothstep(.02,.42,sunRay.y)):.10)));
 }
 `;
 
@@ -180,8 +189,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
      s.ray.y=abs(s.ray.y);
    }
  }
- vec3 sky=seaSky(s.ray);
- if(daylight||s.fresnel>.05)sky=mix(sky,photographedSky(s.ray,2.8),daylight?1.:smoothstep(.05,.14,s.fresnel));
+ vec3 sky=photographedSky(s.ray,2.8);
  vec3 sea=seaSurface(s,eye,depth,bed,sky,sun);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
@@ -215,26 +223,38 @@ ${[0, 1, 2, 3].map((t) => `
  // Draw the lamps of the night map out into streaks that run from the shore
  // towards the camera. The reflection capture is too coarse for far lamps.
  float streaks=daylight?0.:(1.-.5*shoreStrength)*smoothstep(.08,.45,s.span);
+ if(!daylight)sea+=seaGlow(s,eye,chart);
  if(streaks>0.){
    float level=max(1.,length(eye.xz));
    vec2 look=vec2(-eye.x,eye.z)/level;
-   // One coarse texel tells the open sea from water off a lit street.
-   vec3 hint=textureLod(base,st+look*.045,5.).rgb;
-   if(hint.r-hint.b>-.176){
+   // The glow, or one coarse texel, tells the open sea from water off a lit street.
+   bool shore=chart.g>.13;
+   if(!shore){vec3 hint=textureLod(base,st+look*.045,5.).rgb;shore=hint.r-hint.b>-.176;}
+   if(shore){
      // A low view meets more facets tilted towards a far lamp.
      float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
      vec2 across=vec2(-look.y,look.x);
      float wander=.16*(s.swell.x+s.chop.x);
      vec3 lamps=vec3(0.),lit;
      vec2 at;
-     float d;${[0, 1, 2, 3, 4, 5].map((t) => `
+     float d,warm=0.;${[0, 1, 2, 3, 4, 5].map((t) => `
      d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
      at=st+look*d+across*d*wander;
      lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
      lamps+=${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
-     lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.03,.5-max(abs(st.x-.5),abs(st.y-.5)));
+     // From high up the lamps of a quarter run together, and reach further.
+     // Only their warmth is left of them, the ground around them is blue.
+     float high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
+     if(high>0.){${[.07, .115, .17, .235].map((d, t) => `
+       at=st+look*${d.toFixed(3)}+across*wander*.12;
+       lit=textureGrad(base,at,look*${(.03 + .012 * t).toFixed(3)},across*${(.010 + .004 * t).toFixed(3)}).rgb;
+       warm+=${(1 - .17 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+       lamps+=high*warm*.95;
+     }
+     lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.05,.5-max(abs(st.x-.5),abs(st.y-.5)));
      float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
-     sea+=streaks*lamps*broken*3.;
+     lamps*=streaks*broken*3.;
+     sea+=lamps/(1.+.75*lamps.r);
    }
  }
  sea+=pock*(daylight?vec3(.30,.33,.34)*skyLight:vec3(.10,.12,.16));

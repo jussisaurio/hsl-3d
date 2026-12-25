@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { tramTile, alignStream } from "../tram.js";
+import { tramTile, alignStream, rideReady } from "../tram.js";
 import { stationTracks } from "../station.js";
 import { approachWires } from "../railway-wires.js";
 import { sampleTile, localHeight } from "../surface.js";
 import { sm5 } from "../sm5.js";
 import * as T from "three";
+await rideReady();
 
 const tracks = [];
 for (const y of [0, -1]) {

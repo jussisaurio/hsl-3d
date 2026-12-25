@@ -19,7 +19,14 @@ const sudden = 1.7;
 // A report of standing still, followed by one at full speed, was late.
 // So is one after which the vehicle stands somewhere else.
 const stale = (p, next) => next && (next.speed - p.speed > sudden * (next.time - p.time) || p.speed <= resting && next.speed <= resting && Math.hypot(next.x - p.x, next.z - p.z) > 15);
-const measured = (mode, p, next) => mode !== "metro" && Number.isFinite(p.speed) && p.speed >= 0 && p.headingKnown !== false && Number.isFinite(p.angle) && !stale(p, next);
+// Some compasses turn by themselves. On the move the heading lies near the way
+// from the last report to the next.
+const astray = (last, p, next) => {
+  if (!last || !next) return false;
+  const u = next.x - last.x, w = next.z - last.z, h = p.angle * degrees;
+  return Math.hypot(u, w) > 12 && u * Math.sin(h) - w * Math.cos(h) < Math.hypot(u, w) / 2;
+};
+const measured = (mode, p, next, last) => !astray(last, p, next) && mode !== "metro" && Number.isFinite(p.speed) && p.speed >= 0 && p.headingKnown !== false && Number.isFinite(p.angle) && !stale(p, next);
 const rests = (mode, p, next) => mode !== "metro" && p.speed >= 0 && p.speed <= resting && !stale(p, next);
 // A hull keeps moving when its line or destination changes, but a number can
 // also turn up on another vehicle far away.
@@ -35,7 +42,7 @@ function course(p) {
 // What the reports from `j` on say of the knot there: y'Py - 2q'y with
 // y = (place, speed), P shared by both axes.
 function view(mode, points, j, last) {
-  const p = points[j], still = rests(mode, p, points[j + 1]), known = still || measured(mode, p, points[j + 1]);
+  const p = points[j], still = rests(mode, p, points[j + 1]), known = still || measured(mode, p, points[j + 1], points[j - 1]);
   const w = still ? weigh.rest : known ? weigh.speed : 1e-6, [u, v] = known && !still ? course(p) : [0, 0];
   const out = { a: weigh.place, b: 0, c: w, x: p.x * weigh.place, vx: u * w, z: p.z * weigh.place, vz: v * w };
   // A stop hides what follows: it is left with a speed of nothing.
@@ -65,7 +72,7 @@ const wrap = (a) => ((a + 540) % 360 + 360) % 360 - 180;
 const round = (a) => (a % 360 + 360) % 360;
 // What a driver does on a hard day: getting away, braking, and the tightest
 // corner. A leap of the fixes is caught up a little faster than they report.
-const most = { gain: 1.4, brake: 2.2, radius: 8, hurry: 1.25, extra: 1.5 };
+const most = { gain: 1.4, brake: 2.2, radius: 8, rails: 15, hurry: 1.25, extra: 1.5 };
 
 // The knot of report i: a place, a heading and a speed. It is settled when a
 // picture first needs it, from what is known by then, and later reports do not
@@ -115,25 +122,25 @@ function reach(mode, points, j, before, still) {
   const heading = speed > 0.8 ? Math.atan2(vx, -vz) / degrees : p.headingKnown === false ? a.angle : p.angle;
   // Ahead and to the right of the last knot.
   let ahead = (x - a.x) * s + (z - a.z) * c, aside = (z - a.z) * s - (x - a.x) * c, turn = wrap(heading - a.angle);
-  const far = Math.hypot(ahead, aside), bearing = Math.atan2(aside, ahead);
+  const radius = mode === "tram" ? most.rails : most.radius, far = Math.hypot(ahead, aside), bearing = Math.atan2(aside, ahead);
   if (Math.abs(bearing) > 0.7) {
     // Fixes that fell behind are waited for. Towards others it has to turn.
     const waits = still || far < 1 || (Math.abs(bearing) > 1.6 && Math.abs(turn) < 90);
-    const way = waits ? 0 : Math.min(far, Math.max(speed, a.speed) * h), tight = way / most.radius, bend = Math.max(-tight, Math.min(tight, 2 * bearing));
+    const way = waits ? 0 : Math.min(far, Math.max(speed, a.speed) * h), tight = way / radius, bend = Math.max(-tight, Math.min(tight, 2 * bearing));
     ahead = way && way * Math.sin(bend) / bend;
     aside = way && way * (1 - Math.cos(bend)) / bend;
     turn = bend / degrees;
   } else {
-    const corner = far / most.radius / degrees;
+    const corner = far / radius / degrees;
     turn = Math.max(-corner, Math.min(corner, turn));
     // Changing lanes takes two corners, so a short way leaves little room.
-    const lane = Math.max(0, ahead) * Math.tan(turn * degrees / 2), room = far * far / 6 / most.radius;
+    const lane = Math.max(0, ahead) * Math.tan(turn * degrees / 2), room = far * far / 6 / radius;
     aside = lane + Math.max(-room, Math.min(room, aside - lane));
   }
   const curve = bow(a, { x: a.x + s * ahead - c * aside, z: a.z + c * ahead + s * aside, angle: a.angle + turn });
   const pace = drive(a.speed, curve.length, speed, h, cap), end = {};
   curve.at(pace.way, end);
-  return { ...end, speed: pace.end, way: { curve, pace, h } };
+  return { ...end, speed: pace.end, bend: curve.bend, way: { curve, pace, h } };
 }
 // The way and the speeds of a stretch follow from its first and last
 // acceleration. Hold both to what a driver does, and never go backwards.
@@ -161,11 +168,14 @@ function drive(v, way, w, h, cap) {
   return { way: v * h + h * h * (2 * first + final) / 6, end: Math.max(0, v + h * (first + final) / 2), at: (t) => [v * t + first * t * t / 2 + rise * t ** 3 / 6, Math.max(0, v + first * t + rise * t * t / 2)] };
 }
 // A curve that leaves one place along its heading and arrives along the other,
-// walked by its length.
-const steps = 12;
+// walked by its length. It also leaves as bent as the last one ended, or the
+// front seats would be thrown sideways at every report.
+const steps = 12, unbend = 20;
 function bow(a, b) {
   const chord = Math.hypot(b.x - a.x, b.z - a.z);
   const s = Math.sin(a.angle * degrees), c = -Math.cos(a.angle * degrees), u = Math.sin(b.angle * degrees), w = -Math.cos(b.angle * degrees);
+  const off = (b.x - a.x) * -c + (b.z - a.z) * s, over = (b.x - a.x) * -w + (b.z - a.z) * u, cross = s * w - c * u, square = chord * chord || 1;
+  const reach = Math.min(chord, unbend), more = a.bend === undefined || chord < 0.5 ? 0 : (a.bend - (6 * off - 2 * chord * cross) / square) * reach * reach / 2;
   const along = new Float64Array(steps + 1), quick = new Float64Array(steps + 1);
   const spot = (f, out) => {
     const g = 1 - f, k = f * f * (3 - 2 * f), p = chord * f * g * g, q = -chord * f * f * g;
@@ -174,6 +184,13 @@ function bow(a, b) {
     const dk = 6 * f * g, dp = chord * g * (1 - 3 * f), dq = chord * f * (3 * f - 2);
     out.dx = (b.x - a.x) * dk + s * dp + u * dq;
     out.dz = (b.z - a.z) * dk + c * dp + w * dq;
+    const e = f * chord / reach, r = 1 - e;
+    if (!more || e >= 1) return;
+    const side = more * e * e * r * r * r, turn = more * e * r * r * (2 - 5 * e) * chord / reach;
+    out.x -= c * side;
+    out.z += s * side;
+    out.dx -= c * turn;
+    out.dz += s * turn;
   };
   const o = {}, pace = (f) => { spot(f, o); return Math.hypot(o.dx, o.dz); };
   quick[0] = pace(0);
@@ -184,7 +201,7 @@ function bow(a, b) {
   }
   const length = along[steps];
   return {
-    length,
+    length, bend: Math.max(-0.12, Math.min(0.12, (-6 * over - 2 * chord * cross) / square)),
     at(way, out) {
       if (!(length > 1e-6) || way >= length) {
         const past = Math.max(0, way - length);

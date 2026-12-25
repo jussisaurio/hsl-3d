@@ -185,7 +185,8 @@ console.log("Pasila", {
   triangles: [original.xyz.length / 9, mesh.xyz.length / 9],
 });
 
-import { tramTile, alignStream } from "../tram.js";
+import { tramTile, alignStream, rideReady } from "../tram.js";
+await rideReady();
 function alignRailway(v) {
   const stream = { mode: "train" };
   alignStream(stream, v, 0, []);

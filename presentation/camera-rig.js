@@ -2,6 +2,7 @@ import { Euler, Vector3 } from "three";
 import { projectLens } from "../application/camera-lens.js";
 import { mapLens } from "../domain/projection.js";
 import { clearView, landmarkAim, slideEye } from "../domain/camera.js";
+import { suspend } from "../domain/suspension.js";
 import { isCoach } from "../domain/fleet-assets.js";
 import { walkingProfile } from "../domain/street.js";
 import { mountView, rideAim, rideAimHeight } from "../ride-framing.js";
@@ -134,7 +135,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     const riding = session.follow && vehicle;
     turn = riding ? (vehicle.angle * Math.PI) / 180 : NaN;
     const follows = riding && !isCoach(vehicle.mode) && vehicle.mode !== "train" ? bare : road;
-    let surface = regional ? 0 : follows(x, z);
+    let surface = regional ? 0 : riding && !mount ? suspend(vehicle, "view", follows(x, z), 2.5, 0.15) : follows(x, z);
     // The view glides up to a bridge that comes under its centre.
     const raised = regional || riding ? 0 : surface - bare(x, z);
     const behind = changed ? 0 : (lift ?? raised) - raised;

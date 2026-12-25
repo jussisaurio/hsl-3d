@@ -116,5 +116,7 @@ export function interpolate(v, time, online) {
   pose.x = shown.x;
   pose.z = shown.z;
   pose.angle = shown.angle;
+  pose.clock = time;
+  pose.pace = shown.pace;
   return pose;
 }

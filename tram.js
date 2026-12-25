@@ -5,7 +5,6 @@ import { tileSize, stationTile } from "./domain/grid.js";
 import { train as trainLayout } from "./domain/train.js";
 import { coaches } from "./domain/coach.js";
 import { alignTrain } from "./station.js";
-import { createRide, ride, spot } from "./simulation/rail-ride.js";
 // Station tracks belong to the rail index, independent of the scene.
 // Keep the last station survey when its render tile leaves the view.
 let stationTracks = [];
@@ -164,10 +163,17 @@ function trainPose(path, at, out) {
 }
 const middle = [0, 0];
 
+// The ride comes with the first vehicle, behind the scripts of the first
+// picture. Until it is here a vehicle stands where the data puts it.
+let createRide, ride, spot, coming;
+export const rideReady = () => coming ??= import("./simulation/rail-ride.js")
+  .then((m) => { ({ createRide, ride, spot } = m); }, () => { coming = null; });
+
 // Each live or replay stream owns its render buffers. A vehicle without rails
 // goes by its reports, without discarding the storage.
 const raw = { x: 0, z: 0, angle: 0, pace: 0, speed: 0 }, berthed = { mode: "train", x: 0, z: 0, angle: 0 };
 export function alignStream(v, vehicle, time, platforms = stationTracks) {
+  if (!ride) return void rideReady();
   const isTrain = v.mode === "train", state = (v.ride ??= createRide()), dt = time - (v.lastTime ?? -Infinity), { shown } = state;
   v.lastTime = time;
   const channel = isTrain ? "railOffsets" : "hinges";

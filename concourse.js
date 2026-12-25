@@ -46,37 +46,20 @@ function unpackSection({index,attributes,center,radius}) {
     geometry.boundingSphere = new T.Sphere(new T.Vector3().fromArray(center),radius);
     return geometry;
 }
-export function concourse(entry, tracks, sections, extras) {
-  const signs = platformSigns(extras.signs);
-  const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
-  const details = [];
-  let ends;
-  entry.concourse = [];
-  entry.updateConcourse = eye => {
-    if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
-    for (const { mesh, detail } of details)
-      mesh.visible = distance(eye, detail) < detail.visibleWithin;
-  };
-  entry.releaseConcourse = () => {
-    signs.dispose();
-    for (const item of details) item.texture?.dispose();
-  };
-  for (const section of sections) {
-    const { translucent, detail } = section;
-    const granitePhoto = { value: null }, graniteReady = { value: false };
-    const geometry = unpackSection(section);
-    const mat = new T.ShaderMaterial({
+// The start of the page links both kinds before the station is here.
+export const emptyHall = () => ({
+  granitePhoto: { value: null }, graniteReady: { value: false }, signs: { value: null },
+  plateGrid: { value: new T.Vector2(1, 1) }, finishes: { value: new Float32Array(256) },
+});
+export function hallMaterial(translucent, own) {
+  return new T.ShaderMaterial({
       uniforms: {
         daylight,
         ...sunUniforms,
         hands: stationHands,
         minerals,
         ...glazingUniforms,
-        granitePhoto,
-        graniteReady,
-        signs: { value: signs },
-        plateGrid: { value: plateGrid },
-        finishes: { value: section.palette },
+        ...own,
       },
       transparent: translucent,
       depthWrite: !translucent,
@@ -369,6 +352,29 @@ ${hallLighting}
  if(P.y>6.5)c=snowCap(c,eye);
  #endif
  gl_FragColor=vec4(airlight(eye,c),${translucent ? ".43" : "1."});}`,
+    });
+}
+export function concourse(entry, tracks, sections, extras) {
+  const signs = platformSigns(extras.signs);
+  const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
+  const details = [];
+  let ends;
+  entry.concourse = [];
+  entry.updateConcourse = eye => {
+    if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
+    for (const { mesh, detail } of details)
+      mesh.visible = distance(eye, detail) < detail.visibleWithin;
+  };
+  entry.releaseConcourse = () => {
+    signs.dispose();
+    for (const item of details) item.texture?.dispose();
+  };
+  for (const section of sections) {
+    const { translucent, detail } = section;
+    const granitePhoto = { value: null }, graniteReady = { value: false };
+    const geometry = unpackSection(section);
+    const mat = hallMaterial(translucent, {
+      granitePhoto, graniteReady, signs: { value: signs }, plateGrid: { value: plateGrid }, finishes: { value: section.palette },
     });
     const mesh = new T.Mesh(geometry, mat);
     entry.concourse.push(mesh);
