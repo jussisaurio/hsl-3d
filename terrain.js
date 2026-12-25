@@ -187,6 +187,8 @@ export const standingAt = (x, z) => surfaceAt(x, z, 0, 0);
 export const topAt = (x, z) => surfaceAt(x, z, NaN, NaN);
 // Below every bridge, whether or not a way is mapped there.
 export const belowDecks = (x, z) => floorAt(x, z, heightAt(x, z));
+// For whoever knows the level of the way, see domain/footway.js.
+export const levelAt = (x, z, dx, dz, level) => (level > 0 ? topAt(x, z) : level < 0 ? belowDecks(x, z) : surfaceAt(x, z, dx, dz));
 // Is there anything but bare earth to ask for?
 export const raisedNear = (x, z) => floorNear(x, z) || !!decked?.near?.(x, z);
 // A lane or a piece can know by itself how far above bare earth it lies, before the

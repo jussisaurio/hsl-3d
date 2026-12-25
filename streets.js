@@ -278,6 +278,7 @@ export function primeStreetField(deadline) {
 // `view` holds the eye, the frustum and the pixels in a radian.
 export function updateStreet(x, z, dist, quality, height, eye, view) {
   const fresh = choose(x, z, dist, quality, height, eye);
+  if (view) posts?.seen(view.eye.y, view.focal);
   if (kit && view) inView(standing, poles, kit.lamps, view, fresh);
 }
 let floors = 0;
