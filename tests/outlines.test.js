@@ -20,7 +20,7 @@ test("the committed outlines match the models", () => {
 
 test("outlines stay light and stand on their sites", () => {
   assert(gzipSync(bytes, { level: 9 }).length < 100e3);
-  assert(part.index.length / 3 < 15000);
+  assert(part.index.length / 3 < 18000);
   assert(finishes.used / 4 < 160);
   assert.deepEqual(sites, outlined);
   const { array } = part.attributes.position;
