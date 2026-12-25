@@ -42,7 +42,28 @@ Processor time in Node at rush hour, cars that stand at the end of red.
 
 23 of 70 approaches within 600 m of the station have a queue of four or more.
 
+## The yellow box, trams and buses (third hand-in)
+
+Simulation in Node, rush hour, live state a7d3f7f1 against this one.
+
+| | before | now |
+| --- | --- | --- |
+| Queued cars on Kaivokatu that stand on the yellow box | 30 % | 10 to 12 % |
+| Queue westbound, mean of ten cycles from four places | 9.4 | 8.1 |
+| Cars that a real bus or tram turns faint, 175 s, station / 620,-100 | 67 / 109 | 22 / 32 |
+| Cars that turn faint in 400 s at the three places watched so far | 590 | 508 |
+| The same within 500 m of eight places, 350 s | 995 | 1,002 |
+
+The last two lines belong together: the gain at the three places does not hold for the city. Faint cars are not solved. Of 890 cases at six places about 295 are two cars where lanes merge, 180 in one lane, 116 oncoming, 108 turning against each other, 102 crossing.
+
+`bake-crossings.js` recomputes the stretches to keep clear without a new bake of the tours.
+
 ## What failed, and what it taught
+
+- Six tours close in the middle of a junction, those through the yellow box among them. Their stretch to keep clear was cut in two there, and the farther half came first in the list, so the driver forgot the nearer one 3 m before it. Follow one car step by step before inventing a rule.
+- Reckoning with cars that still roll up to a red light passed its own test and changed nothing in the city (faint cars 1,061 instead of 1,002, cars on junctions 1.4 % both). Taken out again.
+- Letting each driver look along his lane for standing cars doubled the cost, and more cars stood.
+- Three places are too few to judge a rule by. Eight told another story.
 
 - Density by the average class of a tour left Kaivokatu empty: in OpenStreetMap it is only a secondary road. The cars per tour are now fitted to the class of each lane.
 - More cars did not fill the main streets, they jammed them. Half of the traffic stood behind seven pairs of merging cars that each waited for the other, and oncoming cars gave way to each other on narrow streets. Look for who waits for whom before changing the number of cars.
@@ -58,5 +79,6 @@ Processor time in Node at rush hour, cars that stand at the end of red.
 - Only the junctions at the station have lamps. At all others the cars stop for a light that nobody sees.
 - Kehä I and most of Itäväylä lie outside the 56 tiles with drawn streets, so they have no cars. Länsiväylä has a stream.
 - 9,752 of 17,876 mapped lanes are driven, mostly the small two-way streets in one direction only.
-- A car held before a full junction for some hundred seconds fades out in view.
+- Cars whose outlines touch still turn faint in view, some three a second within 500 m of eight places together, mostly where lanes merge.
+- One car in ten of the queue on Kaivokatu still reaches over the far edge of the yellow box.
 - Two limits in the tests were loosened: cars that share a lane with trams (0.3 to 1.5 %, some main streets have no other lane) and blinking (0.06 to 0.13).

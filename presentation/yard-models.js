@@ -1,5 +1,5 @@
 import { kit } from "../domain/street-kit.js";
-import { surface } from "./kit-surfaces.js";
+import { surface, patch, twigs } from "./kit-surfaces.js";
 
 // Pieces of the suburban yards (domain/yards.js), drawn by the street kit.
 // Nothing carries a name, a number or a sign.
@@ -135,17 +135,24 @@ make(kit.flagpole, (m, v, fine) => {
   if (fine) m.use([0.5, 0.48, 0.455], surface.stone).turn(0, 0, [[0, 0.17], [0.1, 0.16], [0.11, 0]], 9);
 });
 // Two metres of a clipped hedge. The look holds the season in its high bits.
-// Odd ones are spruce and stay green.
+// Odd ones are spruce and stay green. The texture coordinates count metres
+// along the hedge and round it, `patch` to the unit. The shader lays single
+// leaves on them, or bare twigs beyond `twigs`. Without these a hedge looked
+// like a green tarpaulin.
 make(kit.hedge, (m, look, fine) => {
-  const v = look & 3, spruce = v & 1, bare = look < 16 && !spruce, high = spruce ? 1.3 : 1.1, n = fine ? 5 : 1, tint = spruce ? [0.1, 0.19, 0.09] : bare ? [0.4, 0.34, 0.29] : look < 32 ? [0.27, 0.42, 0.13] : [0.13, 0.27, 0.09];
-  m.use(tint, bare ? surface.wood : surface.leaf);
+  const v = look & 3, spruce = v & 1, bare = look < 16 && !spruce, high = spruce ? 1.3 : 1.1, n = fine ? 5 : 1, tint = spruce ? [0.12, 0.2, 0.1] : bare ? [0.4, 0.34, 0.29] : look < 32 ? [0.27, 0.42, 0.13] : [0.15, 0.27, 0.1];
+  m.use(tint, surface.leaf);
   const bump = (i, j) => (fine ? 0.09 : 0.03) * (noise(i * 7.3 + j * 3.1 + v * 11) - 0.5);
   // The profile runs up one side, over the top and down the other.
   const profile = [[0, 0.3], [0.5, 0.36], [0.94, 0.33], [1, 0.2], [1, -0.2], [0.94, -0.33], [0.5, -0.36], [0, -0.3]];
+  const round = [1];
+  for (let j = 1; j < 8; j++) round.push(round[j - 1] + Math.hypot((profile[j][0] - profile[j - 1][0]) * high, profile[j][1] - profile[j - 1][1]));
+  const along = (x) => x + 2 + 4 * v + (bare ? twigs : 0);
   const first = [];
   for (let i = 0; i <= 2 * n; i++) for (const [j, [y, z]] of profile.entries()) {
+    // Every piece ends alike, so that the joints of a run do not show.
     const edge = i % (2 * n) === 0, x = -1 + i / n, d = edge ? 0 : bump(i, j);
-    first.push(m.vertex([x, y * high + (j > 1 && j < 6 ? d : 0), z + Math.sign(z) * d], [0, y > 0.9 ? 0.8 : 0.1, Math.sign(z) * (y > 0.98 ? 0.3 : 1)], 0, 0, (0.55 + 0.45 * y) * (0.75 + 0.5 * noise(i * 3.7 + j * 5.9 + v))));
+    first.push(m.vertex([x, y * high + (j > 1 && j < 6 ? d : 0), z + Math.sign(z) * d], [0, y > 0.9 ? 0.8 : 0.1, Math.sign(z) * (y > 0.98 ? 0.3 : 1)], along(x) / patch, round[j] / patch, (0.55 + 0.45 * y) * (edge ? 1 : 0.85 + 0.3 * noise(i * 3.7 + j * 5.9 + v))));
   }
   for (let i = 0; i < 2 * n; i++) for (let j = 0; j < 7; j++) {
     const q = first[i * 8 + j], r = q + 8;
@@ -153,17 +160,23 @@ make(kit.hedge, (m, look, fine) => {
   }
   // Closed ends, seen where a run stops.
   for (const side of [-1, 1]) {
-    const cap = profile.map(([y, z]) => m.vertex([side, y * high, z], [side, 0.1, 0], 0, 0, 0.6 + 0.35 * y));
+    const cap = profile.map(([y, z]) => m.vertex([side, y * high, z], [side, 0.1, 0], along(z) / patch, (1 + y * high) / patch, 0.6 + 0.35 * y));
     for (let j = 1; j < 7; j++) m.link(cap[0], cap[j], cap[j + 1]);
   }
   if (!fine) return;
-  // Loose shoots break up the clipped outline.
-  for (let i = 0; i < 40; i++) {
-    const x = 1.9 * (noise(i + v * 40) - 0.5), z = 0.6 * (noise(i * 2.3 + v) - 0.5), y = high - 0.03, h = 0.05 + 0.1 * noise(i * 5.1), w = bare ? 0.006 : 0.025;
-    const p = m.vertex([x - w, y, z], [0, 0.8, 0.5], 0, 0, 0.8);
-    m.vertex([x + w, y, z], [0, 0.8, 0.5], 0, 0, 0.8);
-    m.vertex([x + 0.04 * (noise(i) - 0.5), y + h, z + 0.05 * (noise(i * 9) - 0.5)], [0, 0.8, 0.5], 0, 0, 1.2);
-    m.link(p, p + 1, p + 2);
+  // Leaves or twigs that the shears missed fray the clipped edges.
+  for (let i = 0; i < 56; i++) {
+    const at = noise(i * 1.7 + v * 40), side = i % 2 ? 1 : -1, over = i % 3, x = 1.96 * (at - 0.5), turn = 6.28 * noise(i * 2.9 + v);
+    const y = over ? high - 0.02 : high * (0.35 + 0.58 * noise(i * 4.1)), z = side * (over ? 0.34 * noise(i * 2.3 + v) : 0.345), out = over ? [0, 0.9, side * 0.4] : [0, 0.3, side];
+    const long = bare ? 0.07 + 0.08 * noise(i * 5.1) : 0.035 + 0.03 * noise(i * 5.1), wide = bare ? 0.004 : 0.016;
+    const c = Math.cos(turn), s = Math.sin(turn), shade = 0.75 + 0.5 * noise(i * 6.7);
+    const tip = [x + 0.6 * long * c, y + long * (over ? 0.9 : 0.35), z + side * long * (over ? 0.25 : 0.8)];
+    const middle = [(x + tip[0]) / 2, (y + tip[1]) / 2, (z + tip[2]) / 2];
+    const p = m.vertex([x, y, z], out, 0, 0, shade);
+    m.vertex([middle[0] - wide * s, middle[1], middle[2] + wide * c], out, 0, 0, shade);
+    m.vertex([middle[0] + wide * s, middle[1], middle[2] - wide * c], out, 0, 0, shade);
+    m.vertex(tip, out, 0, 0, shade * 1.1);
+    m.link(p, p + 1, p + 2, p + 1, p + 3, p + 2);
   }
 });
 // Bedrock that breaks through the lawn, half sunk.

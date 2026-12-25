@@ -253,7 +253,6 @@ function groundMaterial(key, market, tex, sun) {
   return new T.ShaderMaterial({
       defines: {
         ...(key === stationTile && { STATION: 1 }),
-        ...(key === portTile && { PORT_APRON: 1 }),
         ...market?.defines,
       },
       vertexShader: tileVertex({
@@ -275,6 +274,7 @@ function groundMaterial(key, market, tex, sun) {
         ...market?.uniforms,
         ...spanUniforms(key),
         cover: coverSlot(),
+        portApron: { value: key === portTile },
         dayMap: { value: sun },
         base: { value: daylight.value ? sun : tex },
       },
@@ -283,6 +283,7 @@ function groundMaterial(key, market, tex, sun) {
         `
  uniform sampler2D base,dayMap;
  uniform sampler2D grain;
+ uniform bool portApron;
  ${spanDeclarations}
  ${turfGLSL}
  ${groundToneGLSL}
@@ -744,7 +745,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (data.station) {
         if (phase.concourse) concourse(entry,data.tracks,data.station,data.extras);
         if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-        if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+        if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
         if (phase.market && entry.marketLight) renderer.initTexture(entry.marketLight);
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
@@ -790,7 +791,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
       if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-      if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+      if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
       if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
     }
     if (data.station && phase.concourse) {

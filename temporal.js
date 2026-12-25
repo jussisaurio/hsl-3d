@@ -64,13 +64,23 @@ void main(){
   // Light lifts a colour as a whole, so the ends may close in on it.
   low=vec4(min(LAID(lo.rgb),lit.rgb),lo.a);
   high=vec4(max(LAID(hi.rgb),lit.rgb),.5);
+  // Contact shade is gathered in another direction each time. The average has
+  // to hold all of them, so the range spans what it may come to, with none of
+  // it and with nearly twice as much. Else a wall would follow every drawing.
+  vec4 bare=vec4(around.rgb,0.),deep=vec4(around.rgb,min(.8,around.a*1.8+.04));
+#define SHADED(c,near) lifted(shade(c,near),haze)
+  if(still&&fresh){
+    low.rgb=min(low.rgb,SHADED(lo.rgb,deep));
+    high.rgb=max(high.rgb,SHADED(hi.rgb,bare));
+  }
   if(still&&fresh&&valid&&lo.a>.99){
     // How much brighter this place is than what was collected, in shares of
     // what its own colours make likely.
     const vec3 grey=vec3(.3,.59,.11);
     vec2 mid=(vec2(at)+.5-shift)/size,d=.6/size,e=vec2(d.x,-d.y);
     vec3 was=texture(past,mid+d).rgb+texture(past,mid-d).rgb+texture(past,mid+e).rgb+texture(past,mid-e).rgb;
-    float change=dot(LAID(sum.rgb*.2)-.25*was,grey)/(.006+.12*dot(high.rgb-low.rgb,grey));
+    float old=.25*dot(was,grey),least=dot(SHADED(sum.rgb*.2,deep),grey),most=dot(SHADED(sum.rgb*.2,bare),grey);
+    float change=(max(0.,least-old)-max(0.,old-most))/(.006+.12*dot(high.rgb-low.rgb,grey));
     high.a=.5+.125*clamp(change,-4.,4.);
   }
   reach=vec4(log2(far),0.,1.);

@@ -13,10 +13,10 @@ export function loadCrowd(load = () => import("./crowd-live.js")) {
   return loading ??= load().then(async (crowd) => {
     code = crowd;
     // The people of one tile at a time. Tiles come and go meanwhile.
-    for (const [entry, packed] of lanes) {
-      const people = crowd.prepareWalkers(entry, packed);
+    for (const [entry, kept] of lanes) {
+      const { packed, strolls } = kept, people = crowd.prepareWalkers(entry, packed, strolls);
       await frame();
-      if (lanes.get(entry) === packed) crowd.walkers(entry, packed, people);
+      if (lanes.get(entry) === kept) crowd.walkers(entry, packed, people);
     }
     lanes.clear();
     return (live = crowd);
@@ -32,10 +32,10 @@ export async function peopleReady() {
   for (;;) try { return await loadCrowd(); } catch { await new Promise((resolve) => setTimeout(resolve, 20000)); }
 }
 
-export const prepareWalkers = (entry, packed) => live?.prepareWalkers(entry, packed);
-export function walkers(entry, packed, prepared) {
-  if (live) return live.walkers(entry, packed, prepared);
-  if (packed) return void lanes.set(entry, packed);
+export const prepareWalkers = (entry, packed, strolls) => live?.prepareWalkers(entry, packed, strolls);
+export function walkers(entry, packed, prepared, strolls) {
+  if (live) return live.walkers(entry, packed, prepared, strolls);
+  if (packed) return void lanes.set(entry, { packed, strolls });
   // It can leave while the others are still being placed.
   lanes.delete(entry);
   code?.walkers(entry);

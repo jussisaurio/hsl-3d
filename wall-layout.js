@@ -71,7 +71,12 @@ export function layoutWall(r, o, lift = 0, whole = true, seen = 0, kind = undefi
   }
   const plan = plans[name];
   // A party wall was built to stand against the next house, and has no windows.
-  if (!plan || height < 2.6 || seen === 2) return clearWall(r, o);
+  if (!plan || height < 2.6 || seen === 2) {
+    clearWall(r, o);
+    // A timber house is boarded all round, and so is its shed.
+    if (name === "timber") r[o + 22] = pack({ material: boards });
+    return;
+  }
   // Canted corners and the cheeks of a bay stay part of their house. They
   // carry its bands and stone, and a slender window where one fits.
   const slim = width < 2.1;
