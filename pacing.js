@@ -140,8 +140,9 @@ export function cadence(compact) {
       if (moving || now < awakeUntil) return 60;
       if (distance > regionalStart) return 8;
       // Vehicles have to glide past a view at rest, while the scenery comes
-      // from its cache. Farther up they move by a quarter of a pixel.
-      return (distance < glideRange ? 60 : 30) / (compact ? 2 : 1);
+      // from its cache. Farther up a car moves by half a CSS pixel in 1/15 s,
+      // and every drawing costs the card a pass over the whole picture.
+      return distance < glideRange ? (compact ? 30 : 60) : 15;
     },
     get interval() {
       return stride() * beat || 1000 / 60;
