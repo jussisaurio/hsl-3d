@@ -87,7 +87,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 
 ## The questions that were still open
 
-The first audit left 15 items unverified. 13 are answered now, on one M4 Pro. One is answered in part, one is still open.
+The first audit left 15 items unverified. All have an answer now, for one computer, an M4 Pro. Two of them rest on calculation or on the source alone, the row says so.
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ The first audit left 15 items unverified. 13 are answered now, on one M4 Pro. On
 | Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.57 now, tram stop with wires 3.28 and 2.61, street 2.39 and 2.27 of 255. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
 | Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 2.4, and the picture ends 80 % sharper. One small dip is left, about 0.7 s after the stop |
 | Do leaves bleed into each other? | They did, solved | Leaf pictures touched their neighbours in the shared image (alpha up to 1.0 at the edge). The new ones end before the left and right edge on all cells (calculated from the image) |
-| Does light leak through thin wings? | Still open | The light has cells of 4 m, as before. No picture of a thin wing was compared |
+| Does light leak through thin wings? | Only through wings thinner than 4.4 m, and then at most 35 % of it | Calculated from the code, no picture was compared. A wall reads the light 2.6 m in front of it, on a lattice of 4 m. So only cells up to 1.4 m behind the wall take part, and those look for free air no further than 3 m first |
 | Steps at the shoreline? | Before yes, now mostly hidden | At a natural shore the water used to end in torn foam. Rocks and quays with real edges stand there now (pictures, 9ad44f66). Where neither stands, the old edge is left |
 | Does the script leak memory? | It did, solved | See "What the first audit missed" |
 | Does graphics memory leak? | No | Geometries and textures level after the second lap of twelve places, in eight laps (measured by the work on `memory-growth`). @@TOUR@@ |
