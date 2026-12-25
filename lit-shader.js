@@ -1,4 +1,4 @@
-import { ShaderMaterial, Vector3, CustomBlending, OneFactor } from "three";
+import { ShaderMaterial, Vector2, Vector3, CustomBlending, OneFactor } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
@@ -30,6 +30,19 @@ export function setDetail(scale, own = scale) {
 // something that moves by itself: it takes the shift back (x and y, in clip
 // space) and leaves no alpha (z is 0) to say so. See temporal.js.
 export const ownMotion = { value: new Vector3(0, 0, 1) };
+// Trees stand still while their image is collected, or the average would smear
+// their twigs. x counts the seconds they stood, y the drawings and is zero when
+// nothing is collected.
+export const calm = { value: new Vector2() };
+// The card spreads coverage in a pattern that stays with the pixels, and so would
+// stay in the average. Round to its four samples with a noise that changes.
+export const coveredGLSL = `
+uniform vec2 calm;
+float covered(float a){
+ if(calm.y<.5)return a;
+ return floor(clamp(a,0.,1.)*4.+fract(52.9829189*fract(dot(gl_FragCoord.xy+calm.y*5.588238,vec2(.06711056,.00583715)))))*.25;
+}
+`;
 // A shader cannot do that where alpha means coverage. temporal.js blends these.
 export const coverage = new Set();
 export function moving(shader, material) {
