@@ -806,7 +806,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
-      entry.trims.forEach(link);
+      entry.trims?.forEach((trim) => link(trim));
       link(entry.lines);
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
