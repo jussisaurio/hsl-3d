@@ -15,6 +15,7 @@ import { staysAboard } from "./simulation/deck-company.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { clothing, usualAir } from "./domain/usual-air.js";
+import { localHour } from "./helsinki-time.js";
 import { kaisaniemi } from "./station-cache.mjs";
 import { sunUniforms } from "./sunlight.js";
 
@@ -112,7 +113,7 @@ let dressed = false;
 function dressing(date = Date.now()) {
   const now = Date.now();
   const air = Math.abs(date - now) < 3600000 ? kaisaniemi.read(now)?.t2m : undefined;
-  return clothing(Number.isFinite(air) ? air : usualAir(date));
+  return clothing(Number.isFinite(air) ? air : usualAir(date, localHour(date).h));
 }
 // Riders share these figures. Their bicycles wait until somebody can sit on them.
 export const crowdDressed = () => !!(walker && paint);

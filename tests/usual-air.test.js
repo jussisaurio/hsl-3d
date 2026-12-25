@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { clothing, usualAir } from "../domain/usual-air.js";
+import { localHour } from "../helsinki-time.js";
 
-const dress = (utc) => clothing(usualAir(Date.parse(utc)));
+const air = (ms) => usualAir(ms, localHour(ms).h);
+const dress = (utc) => clothing(air(Date.parse(utc)));
 
 test("people dress for the month and the hour when no thermometer answers", () => {
   // Below 0.3 most wear a T-shirt, below 0.22 some wear shorts.
@@ -16,10 +18,10 @@ test("people dress for the month and the hour when no thermometer answers", () =
 });
 
 test("the usual air changes little from one hour or day to the next", () => {
-  let last = usualAir(Date.parse("2026-01-01T00:00Z"));
+  let last = air(Date.parse("2026-01-01T00:00Z"));
   for (let h = 1; h <= 366 * 24; h++) {
-    const air = usualAir(Date.parse("2026-01-01T00:00Z") + h * 3600000);
-    assert(Math.abs(air - last) < 1.2, h + ": " + last + " to " + air);
-    last = air;
+    const next = air(Date.parse("2026-01-01T00:00Z") + h * 3600000);
+    assert(Math.abs(next - last) < 1.2, h + ": " + last + " to " + next);
+    last = next;
   }
 });
