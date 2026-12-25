@@ -88,13 +88,18 @@ export function settle(cells, passes = 3) {
   return cells;
 }
 
-// The pale paving and concrete of a harbour are as warm and light as sand.
-// The photographs show parking bays, cars and lorries behind the walls. Looked
-// at one by one, two have bare ground behind them: the filled land at
+// The old paving of a harbour is as warm and light as sand. The photographs show
+// cars and lorries on it. Its colour (light 0.60, warm 0.13 in the middle of 252
+// cells) is that of the squares that the map calls paved (0.58 and 0.12), which
+// are drawn as setts, and not that of the asphalt beside it (0.54 and 0.06).
+// Looked at one by one, two walls have bare ground behind them: the filled land at
 // Jätkäsaari and the landing at Suomenlinna with its paths and shrubs.
 export const quayDepth = 60, bareWalls = new Set([653692302, 117426265]);
-export function paveQuays(cells, key, walls) {
-  const [column, row] = localTile(key), out = cells.slice(), reach = Math.ceil(quayDepth / metres);
+// `seen` tells which cells the photograph shows on ground that the map leaves
+// open: 1 shown, 0 masked, undefined for ground that the map names. A masked
+// stretch takes the kind that is shown most along its edge.
+export function paveQuays(cells, key, walls, seen = () => 1) {
+  const [column, row] = localTile(key), out = cells.slice(), reach = Math.ceil(quayDepth / metres), zone = new Uint8Array(cells.length);
   const at = (v, tile) => (v - tile * tileSize) / metres - 0.5;
   for (const [id, line] of walls) for (let n = 1; n < line.length && !bareWalls.has(id); n++) {
     const [a, b] = [line[n - 1], line[n]], steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / metres) || 1;
@@ -102,11 +107,56 @@ export function paveQuays(cells, key, walls) {
       const x = at(a[0] + (b[0] - a[0]) * s / steps, column), y = at(a[1] + (b[1] - a[1]) * s / steps, row);
       for (let j = Math.max(0, Math.ceil(y - reach)); j <= Math.min(soilSide - 1, y + reach); j++)
         for (let i = Math.max(0, Math.ceil(x - reach)); i <= Math.min(soilSide - 1, x + reach); i++)
-          if (out[j * soilSide + i] === soil.sand && Math.hypot(i - x, j - y) * metres < quayDepth) out[j * soilSide + i] = soil.hard;
+          if (Math.hypot(i - x, j - y) * metres < quayDepth) zone[j * soilSide + i] = 1;
     }
   }
-  return out;
+  for (let i = 0; i < out.length; i++) if (zone[i] && out[i] === soil.sand) out[i] = soil.setts;
+  const done = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) {
+    if (!zone[i] || done[i] || seen(i) !== 0) continue;
+    const part = [i], votes = [0, 0, 0, 0];
+    done[i] = 1;
+    for (const k of part) for (const [j, inside] of [[k - 1, k % soilSide > 0], [k + 1, k % soilSide < soilSide - 1], [k - soilSide, k >= soilSide], [k + soilSide, k < out.length - soilSide]]) {
+      if (!inside) continue;
+      if (seen(j) === 1) votes[out[j]]++;
+      else if (seen(j) === 0 && zone[j] && !done[j]) { done[j] = 1; part.push(j); }
+    }
+    const most = votes.indexOf(Math.max(...votes));
+    if (votes[most]) for (const k of part) out[k] = most;
+  }
+  // The rim of the mask leaves threads of one cell. The most common kind around
+  // a cell wins, as in settle(), and only open ground has a vote.
+  let last = out;
+  for (let pass = 0; pass < 3; pass++) {
+    const next = last.slice();
+    for (let i = 0; i < next.length; i++) {
+      if (!zone[i] || seen(i) === undefined) continue;
+      const votes = [0, 0, 0, 0], x = i % soilSide, y = Math.floor(i / soilSide);
+      for (let v = Math.max(0, y - 1); v <= Math.min(soilSide - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(soilSide - 1, x + 1); u++)
+        if (seen(v * soilSide + u) !== undefined) votes[last[v * soilSide + u]] += u === x && v === y ? 1.5 : 1;
+      next[i] = votes.indexOf(Math.max(...votes));
+    }
+    last = next;
+  }
+  // The middle of a cell at the edge can lie in the water or in a house. Its
+  // open part continues the ground beside it.
+  let sure = Uint8Array.from(last, (_, i) => seen(i) !== undefined);
+  for (let pass = 0; pass < 2; pass++) {
+    const next = last.slice(), more = sure.slice();
+    for (let i = 0; i < next.length; i++) {
+      if (!zone[i] || sure[i]) continue;
+      const votes = [0, 0, 0, 0], x = i % soilSide, y = Math.floor(i / soilSide);
+      for (let v = Math.max(0, y - 1); v <= Math.min(soilSide - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(soilSide - 1, x + 1); u++)
+        if (sure[v * soilSide + u]) votes[last[v * soilSide + u]] += u === x || v === y ? 2 : 1;
+      const best = votes.indexOf(Math.max(...votes));
+      if (votes[best]) { next[i] = best; more[i] = 1; }
+    }
+    last = next; sure = more;
+  }
+  return last;
 }
+
+const open = (i, silent) => silent(((i % soilSide) + 0.5) * metres, (Math.floor(i / soilSide) + 0.5) * metres);
 
 // Cells that nobody asks for continue the run before them.
 function thin(cells, silent) {
@@ -121,14 +171,15 @@ function thin(cells, silent) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const topic = {}, share = [0, 0, 0], { walls } = JSON.parse(readFileSync("public/harbor.json"));
+  const topic = {}, share = [0, 0, 0, 0], { walls } = JSON.parse(readFileSync("public/harbor.json"));
   for (const file of readdirSync("public/tiles").sort()) {
     if (!file.endsWith(".pbf")) continue;
     const key = file.slice(0, -4), { known } = paintCover(tileLayers(key)).ground, silent = (x, z) => !known(x, z);
-    const cells = paveQuays(settle(readSoil(photograph(key), known)), key, walls);
-    for (let i = 0; i < cells.length; i++) if (silent(((i % soilSide) + 0.5) * metres, (Math.floor(i / soilSide) + 0.5) * metres)) share[cells[i]]++;
+    const raw = readSoil(photograph(key), known);
+    const cells = paveQuays(settle(raw), key, walls, (i) => open(i, silent) ? +(raw[i] !== unknown) : undefined);
+    for (let i = 0; i < cells.length; i++) if (open(i, silent)) share[cells[i]]++;
     topic[key] = packSoil(thin(cells, silent));
   }
   saveTopic("soil", topic);
-  console.log(Object.fromEntries(Object.keys(soil).slice(0, 3).map((name, i) => [name, (share[i] / share.reduce((a, b) => a + b)).toFixed(3)])));
+  console.log(Object.fromEntries(Object.keys(soil).slice(0, 4).map((name, i) => [name, (share[i] / share.reduce((a, b) => a + b)).toFixed(3)])));
 }
