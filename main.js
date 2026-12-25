@@ -1396,7 +1396,8 @@ function frame(now, elapsed, targetRate, rate) {
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
+    { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);

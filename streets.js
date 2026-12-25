@@ -1,18 +1,16 @@
-import { skipInMirrors } from "./mirror-cull.js";
+import { classic, lampBatch, lampView, lanes, show } from "./presentation/lamp-view.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
 const props = new Map();
-const lanes = 6;
 const palettes = [
   ["#596175", "#947758", "#404758", "#ffe6b2"],
   ["#939ca0", "#555e62", "#687173", "#c5ced4"],
 ].map((row) => row.map((hex) => new T.Color(hex)));
 // Two lamp families. Cast iron lanterns light the old centre and the sea
 // fortress, taller LED masts the rest. The last lane is the height scale.
-const classic = 0.77;
 const family = (x, z) =>
   (x > 330 && z > 230 && z < 1750) || (x > 1800 && z > 2300) ? classic : 1;
 // The simple fixture: every lamp until the models arrive, distant ones after.
@@ -72,7 +70,7 @@ function fixtures(count) {
       }
     }
   }
-  const geometry = new T.InstancedBufferGeometry();
+  const batch = lampBatch(hardware, 6000), { geometry } = batch.mesh;
   geometry.setIndex(indices);
   geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute(
@@ -80,28 +78,13 @@ function fixtures(count) {
     new T.Float32BufferAttribute(colours[0], 3),
   );
   geometry.setAttribute("dayTint", new T.Float32BufferAttribute(colours[1], 3));
-  const transforms = new T.InstancedInterleavedBuffer(
-    new Float32Array(6000 * lanes),
-    lanes,
-  );
-  transforms.setUsage(T.DynamicDrawUsage);
-  geometry.setAttribute(
-    "anchor",
-    new T.InterleavedBufferAttribute(transforms, 3, 0),
-  );
-  geometry.setAttribute(
-    "yaw",
-    new T.InterleavedBufferAttribute(transforms, 3, 3),
-  );
-  geometry.instanceCount = 0;
-  const mesh = new T.Mesh(geometry, hardware);
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  skipInMirrors(mesh);
-  return { mesh, transforms };
+  return batch;
 }
 const near = fixtures(5),
   far = fixtures(2);
+// Every lamp that a solid fixture may stand for, before the view decides.
+const standing = new Float32Array(6000 * lanes), inView = lampView();
+let poles = 0;
 const lights = new T.BufferGeometry();
 // Lamps do not strike together, but all burn before the dusk has passed.
 const glow = new T.Points(
@@ -153,12 +136,10 @@ export function loadFurniture() {
   if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     import("./street-kit.js")
-      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit, (key) => yards.get(key)))
+      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), linkKit, (key) => yards.get(key)))
       .then((ready) => {
-        ready.lamps.geometry.instanceCount = near.mesh.geometry.instanceCount;
-        near.mesh.geometry = ready.lamps.geometry;
-        near.mesh.material = ready.lamps.material;
         kit = ready;
+        layer.add(...kit.lamps.map(({ mesh }) => mesh));
         for (const key of yards.keys()) kit.yard(key);
         prevX = Infinity;
       })
@@ -262,7 +243,13 @@ export function primeStreetField(deadline) {
   fieldWarmed = !fieldPending;
 }
 
-export function updateStreet(x, z, dist, quality, height, eye) {
+// `view` holds the eye, the frustum and the pixels in a radian.
+export function updateStreet(x, z, dist, quality, height, eye, view) {
+  const fresh = choose(x, z, dist, quality, height, eye);
+  if (kit && view) inView(standing, poles, kit.lamps, view, fresh);
+}
+// Returns whether other lamps stand around now.
+function choose(x, z, dist, quality, height, eye) {
   furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;
@@ -276,14 +263,14 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   ) {
     // A zoom or orbit can bring the camera back without moving focus.
     if (fieldPending || (night && shops.stale)) updateField(eye);
-    return;
+    return false;
   }
   previousDay = !night;
   prevX = x;
   prevZ = z;
   range = radius;
-  let m = 0;
-  near.mesh.geometry.instanceCount = far.mesh.geometry.instanceCount = 0;
+  let m = 0, n = 0, f = 0;
+  poles = 0;
   around = [];
   for (const tile of props.values()) {
     if (
@@ -305,15 +292,14 @@ export function updateStreet(x, z, dist, quality, height, eye) {
       if (night)
         bulbs.setXYZ(m - 1, a + cos * 0.92, base + 7 * batch[i + 5] - 0.02, b - sin * 0.92);
       if (d > 660 ** 2) continue;
-      const fixture = d < (kit ? 190 : 375) ** 2 ? near : far;
-      const offset = fixture.mesh.geometry.instanceCount++ * lanes;
-      const data = fixture.transforms.array;
-      data[offset] = a;
-      data[offset + 1] = base;
-      data[offset + 2] = b;
-      data[offset + 3] = cos;
-      data[offset + 4] = sin;
-      data[offset + 5] = batch[i + 5];
+      const to = kit ? standing : d < 375 ** 2 ? near.transforms.array : far.transforms.array;
+      const offset = lanes * (kit ? poles++ : d < 375 ** 2 ? n++ : f++);
+      to[offset] = a;
+      to[offset + 1] = base;
+      to[offset + 2] = b;
+      to[offset + 3] = cos;
+      to[offset + 4] = sin;
+      to[offset + 5] = batch[i + 5];
     }
   }
   lights.setDrawRange(0, night ? m : 0);
@@ -325,14 +311,9 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     updateField(eye);
     updatePrefix(bulbs, m);
   }
-  finish(near);
-  finish(far);
-}
-
-function finish({ mesh, transforms }) {
-  const count = mesh.geometry.instanceCount;
-  mesh.visible = count > 0;
-  updatePrefix(transforms, count, lanes);
+  show(near, n);
+  show(far, f);
+  return true;
 }
 
 function updatePrefix(attribute, count, width = attribute.itemSize) {
