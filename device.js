@@ -26,8 +26,16 @@ function slow() {
 export const smoothTouch = roomyTouch && !slow();
 export const plainTouch = roomyTouch && !smoothTouch;
 
-// A laptop may report many logical CPUs even with integrated graphics.
-// Use the renderer string locally, only once, without storing identifiers.
+// A laptop may report many logical CPUs even with integrated graphics. WebGPU
+// tells the family of the card, which is enough for Intel and for drawing without
+// a card. AMD gives the same family to small and large cards, and some browsers
+// say nothing: undefined then.
+export function modestFamily({ vendor = "", architecture = "", isFallbackAdapter } = {}) {
+  if (isFallbackAdapter || /swiftshader|warp|software/i.test(architecture)) return true;
+  if (/apple|nvidia|qualcomm|arm|img|samsung/i.test(vendor)) return false;
+  if (/intel/i.test(vendor) && architecture) return /^gen-(\d|11|12-?lp)$/i.test(architecture);
+}
+// The full name, for the others. Used here only, once, without storing it.
 export function modestGPU(name) {
   return /SwiftShader|llvmpipe|Microsoft Basic Render|Intel.*(?:UHD|HD Graphics|Iris)|AMD Radeon\(TM\) Graphics/i.test(
     name,
@@ -35,10 +43,17 @@ export function modestGPU(name) {
 }
 
 let integrated = false;
-export function checkGraphics(gl) {
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  integrated =
-    !!info && modestGPU(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+export function checkGraphics(card, name = cardName) {
+  integrated = modestFamily(card) ?? modestGPU(name());
+}
+// Only WebGL tells it. The context is gone again at once.
+function cardName() {
+  try {
+    const gl = new OffscreenCanvas(1, 1).getContext("webgl"), info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return name;
+  } catch { return ""; }
 }
 
 // Static paint and stop labels are read back by WebGL. WebKit avoids a
