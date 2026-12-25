@@ -110,15 +110,29 @@ fn unpack(v:u32)->vec3f{let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.
  let c=u.low+vec3i(id);
  let i=slot(c);
  let mine=mark(c);
- let old=light[i][6]>>1u==mine;
+ let old=light[i][6]>>2u==mine;
  // A quarter of the cells each time, and at once those that are new.
  if(old&&((u32(c.x)+2u*u32(c.z)+u32(c.y))&3u)!=u32(u.turn)){return;}
  let p=(vec3f(c)+.5)*u.cell;
  let floorY=land(p.xz);
  let own=roof(p.xz);
- light[i][6]=mine<<1u;
- if(p.y<floorY-.1||(own>p.y&&own>floorY+2.)){for(var f=0;f<6;f++){light[i][f]=0u;}return;}
- light[i][6]=(mine<<1u)|1u;
+ light[i][6]=mine<<2u;
+ if(p.y<floorY-.1||(own>p.y&&own>floorY+2.)){
+  // In a house, or under one: an arcade takes what stands at its mouth, less
+  // with every cell. A wall never asks here while a cell in the open is near.
+  var given=array<vec3f,6>();var count=0.;
+  if(p.y>=floorY-.1){for(var k=0;k<4;k++){
+   let j=c+array<vec3i,4>(vec3i(1,0,0),vec3i(-1,0,0),vec3i(0,0,1),vec3i(0,0,-1))[k];
+   let o=slot(j);let flags=light[o][6];
+   if(!inside(j)||flags>>2u!=mark(j)||(flags&3u)==0u){continue;}
+   count+=1.;
+   for(var f=0;f<6;f++){given[f]+=unpack(light[o][f]);}
+  }}
+  for(var f=0;f<6;f++){light[i][f]=pack(given[f]*.7/max(1.,count));}
+  if(count>0.){light[i][6]|=2u;}
+  return;
+ }
+ light[i][6]=(mine<<2u)|1u;
  let high=max(.3,p.y-floorY);
  var sum=array<vec3f,6>();
  for(var a=0;a<16;a++){
@@ -174,5 +188,5 @@ export const unrollWGSL = (n) => `${common(n)}
  let i=slot(c);
  let v=light[i][id.y/N];
  let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.,f32(v>>22u)/1023.);
- textureStore(glow,vec2i(id.xy)+vec2i(0,i32(u.row)),vec4f(s,f32(light[i][6]&1u)));
+ textureStore(glow,vec2i(id.xy)+vec2i(0,i32(u.row)),vec4f(s,array<f32,4>(0.,1.,.16,1.)[light[i][6]&3u]));
 }`;
