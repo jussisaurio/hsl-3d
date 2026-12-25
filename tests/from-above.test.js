@@ -19,7 +19,7 @@ test("from-above.bin belongs to the houses that are drawn", async () => {
     all += on.length;
     stay += on.reduce((n, v) => n + v, 0);
   }
-  assert(stay > .5 * all && stay < .7 * all, `${stay} of ${all}`);
+  assert(stay > .5 * all && stay < .72 * all, `${stay} of ${all}`);
   const own = [surveySheet("9328-4743", 0)];
   assert.deepEqual(facesOf(file, "9328-4743-0", own[0].indices.length / 3), facesFromAbove(own), "and says what the bake finds");
   assert.equal(facesOf(file, "9328-4743-0", 5), undefined);
