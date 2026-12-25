@@ -283,6 +283,40 @@ In the files read last, lines were cut off after 170 to 200 characters. **Not re
 - **City lines and cars with fewer triangles, withdrawn.** a52a7122 does both.
 - **The nine sheets with `uv,position,normal` are the ground**, one grid of 76 x 76 cells for each block. Found by reading the code and from the attributes, not in the running page. Counted in Node: joining cells of 16 m that lie in one plane leaves at least 8,940 of 11,552 triangles a block in the nine blocks around the station, so at most 23 % fewer, before the seams between large and small cells are closed. With 10 cm of error it is 28 %, and then the ground could come through the streets that lie on it. Not built. That most of its 0.34 ms is pixels and not corners is a guess: the ground is drawn after walls and roofs, so alone it also paints what they hide.
 
+## Area C: tiles and everything a tile brings
+
+Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 and density 3 by day. Not an iPhone. "Above" is the opening view after 45 s, "street" 12 s after zooming down to the pavement.
+
+| State | Above | Street |
+| --- | --- | --- |
+| Before the sweep | 109.7 MB | 122.2 MB |
+| Waterfront split (5663a9e9) | 103.2 | 114.1 |
+| Landmarks and strips (c0f1fc94, e28f74e2) | 70.9 | 103.5 |
+| With r8/christmas 055ff3ae, whose walls share corners, and strips from 650 m (31c8acce) | **57.2** | **93.4** |
+
+| What | Where | Costs | State |
+| --- | --- | --- | --- |
+| **Landmarks went to the card whole** although above 420 m only the light copies are drawn | `monuments.js`, `monument-parts.js` | 19.4 MB for all models, 4.2 of them light copies (counted in Node) | Repaired, c0f1fc94. The full form is built when the eye is within 700 m and goes 15 s after it is beyond 1,000 m. After a jump the light copy shows until the worker is done |
+| **Street strips on the card from the start**, though they show from 520 m only | `world.js`, `detail`; `presentation/street-surface.js` | 9.2 MB of corners and 1.8 of index | Repaired, e28f74e2 and 31c8acce: sent from 650 m, one tile in a picture. The city lines have corners of their own, 1 MB |
+| **Bollards and ladders shared meshes with walls that show from far** | `shore-batch.js` | 17.3 MB of the waterfront on the card, 10.5 after | Repaired, 5663a9e9 |
+| **Edges of roofs tried against every other edge** | `roof-frames.js`, `nearEdges` | 1,057 ms of a worker for the 39 sheets of the centre, 124 after. All roofs 3,281 to 2,315 (Node, one run, busy machine) | Repaired, ee3156a2, same output for 567,232 cells |
+| **Walls and roofs of surveyed houses worked out on every visit**, the same for everybody | `municipal.worker.js`, `wall-frames.js`, `roof-frames.js` | About 4.3 and 5 to 7 s of the workers for 22 tiles (Node, busy machine) | Open: bake them |
+| **Vehicles that are never shown from above lie on the card** | drawn once by the warm-up, `presentation/pipelines.js`, `drawOne` | 4.1 MB: a coach with moving doors 2.5, another 1.6 | Open. A tiny shape with the same layout would build the same pipeline |
+| **Joined copies of attributes beside the originals** | `gpu/vertices.js`, `join` | 3.2 MB above, 7.4 street, 2.1 of them one coach with more than eight buffers | Open. The originals may not go: a shadow pass that comes later reads them. Better one interleaved buffer from the start |
+| **Positions of the waterfront in full precision** | `harbor-meshes.js` | 12 of 21 bytes a corner, 4.2 MB above | Open. Sixteen bits over a mesh of 3 km are steps of 5 cm, too coarse where parts lie on each other |
+| **Normals of the halls as three floats** | `station-meshes.js`, mesh with `surfaceId` | 1.9 MB, a third as bytes | Open, read from the count |
+| **Photographs of the survey fetched and decoded only to choose paint** | `municipal.worker.js:47` | 39 pictures of 512 px, 1,928 KB for the centre. At 128 px 152 KB | Open: bake the colours |
+| **Night picture fetched by day** for every bundled tile | `tile.worker.js:294` | 24.8 KB a tile on average, 59 files | Open |
+| **Banks of snow made and sent again whole** every 21 m on a phone | `snow-banks.js:117` | About 0.5 MB each time, with a walk through the whole scene. Snow only | Open |
+| **One changed label makes the small copies of all 64 layers again** | `stops.js:234` | Not counted | Open, only read |
+| **Lawn mask read back twice**, heights of patches and lamps looked up on the page | `tile.worker.js`, `terrain-blocks.js`, `vegetation.js` | Not counted | Open, only read |
+
+**Joining the originals away** was the first plan for the joined copies. It fails where a second program with fewer attributes comes later.
+
+**Files read from top to bottom**: world.js, tile.worker.js, infrastructure/tile-scheduler.js, infrastructure/tile-residency.js, domain/street-coverage.js, municipal.js, municipal.worker.js, survey-view.js, survey-codec.js, survey-landmarks.js, survey-index.js, survey-feet.js, survey-sheet.js, survey-openings.js, survey-envelope.js, survey-bounds.js, survey-normals.js, aerial-cache.js, aerial-atlas.js, vegetation.js, crowns-afar.js, crown-shade.js, grove-view.js, branch-view.js, branchwork.js, root-shade.js, reflected-bank.js, turf.js, meadow.js, street-kit.js, street-kit.worker.js, streets.js, street-raster.js, street-photo.js, street-irradiance.js, street-lines.js, road-strips.js, ground-cover.js, paving.js, roofs.js, roof-kit.js, roof-frames.js, roof-kinds.js, roof-tones.js, roof-profile.js, roof-engine.js, pitched-roof.js, buildings.js, building-mesh.js, building-kind.js, building-footprints.js, building-survey.js, building-style.js, building-uses.js, wall-record.js, wall-frames.js, wall-layout.js, wall-props.js, wall-dress.js, wall-height.js, wall-style.js, wall-twins.js, wall-kinds.js, wall-clock.js, harbor.js, harbor.worker.js, harbor-meshes.js, shore-batch.js, moorings.js, jetty.js, islands.js, island-walls.js, masts.js, deck-meshes.js, floor-grid.js, domain/squares.js, snow-banks.js, landmarks.js, monuments.js, domain/monuments.js, monument-draw.js, monument-meshes.js, monument.worker.js, monument-outlines.js, monument-parts.js, monument-kit.js, monument-material.js, stops.js, stop-grid.js, stop-label.js, stop-label.worker.js, stop-led.js, stop-register.js, stop-search.js, stop-source.js, signals.js, terrain.js, terrain-grid.js, terrain-blocks.js, terrain-mesh.js, terrain-profile.js, terrain.worker.js, lane-levels.js, tile-package.js, tile-layers.js, tile-props.js, early-tile.js, opening-stream.js, skyline-lod.js, tree-register.js, footways.js, tram.js, shoal.js, garden.js, catenary.js, parked-cars.js, shop-places.js, street-notices.js, yard-crowns.js, survey-ride-lab.js, history/time-machine.mjs, time-machine-core.mjs, viewpoints.mjs, lost-time.mjs; in presentation/: tile-binding.js, stage-draw.js, tile-bounds.js, uploads.js, street-kit-models.js, night-ground.js, regional-backdrop.js, stop-card.js, stop-furniture.js, stop-guide.js, stop-label-cache.js, stop-pin.js, stop-surfaces.js, stop-watch.js.
+
+**Read only in part:** presentation/street-surface.js (its shader), building-register.js (without the first part), facade-engine.js (without the last 2 KB), shore-meshes.js (without the crane), catenary.worker.js (first 100 lines), balconies.js (the start). **Not read:** history/check.mjs, the styles, the data files and the models of the single landmarks.
+
 ## What failed
 
 - **Rows of kerbs sent from the worker as plain numbers.** 0.95 MB for the largest tile. They are packed to 10 bytes a row now, and only made when snow is near.

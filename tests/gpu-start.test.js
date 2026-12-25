@@ -17,11 +17,12 @@ test("What runs before the app imports nothing of the app", () => {
   // It may bring its timers, which have to be there before the card is opened. They import
   // nothing, and nobody else may, or every visitor would load them.
   const timers = "gpu/call-times.js", inner = /\bimport\b.*["(]/;
-  // The names of the passes and the tour of ?report=parts import nothing either.
-  const report = read("presentation/phone-report.js").replace(/^import .* from "\.\.\/gpu\/(call-times|pass-name|city-counts)\.js";$/gm, "").replace('import("./parts-tour.js")', "");
-  assert.doesNotMatch(report, inner);
-  for (const path of [timers, "gpu/pass-name.js", "presentation/parts-tour.js"]) assert.doesNotMatch(read(path), inner, path);
-  assert.doesNotMatch(read("gpu/city-counts.js").replace('import { passName } from "./pass-name.js";', ""), inner);
+  // The parts of the report may import each other, and nothing else.
+  const parts = [timers, "gpu/pass-name.js", "gpu/city-counts.js", "presentation/phone-report.js", "presentation/parts-tour.js"];
+  for (const path of parts) {
+    const text = read(path).replace(/^import .* from "([^"]+)";$/gm, (line, from) => parts.includes(new URL(from, new URL(path, root)).pathname.slice(root.pathname.length)) ? "" : line);
+    assert.doesNotMatch(text.replace('import("./parts-tour.js")', ""), inner, path);
+  }
   assert(!seen.has(new URL(timers, root).href));
   const others = ["", "gpu/", "presentation/", "infrastructure/", "application/", "domain/", "simulation/"].flatMap((folder) => readdirSync(new URL(folder, root)).filter((name) => /\.m?js$/.test(name)).map((name) => folder + name));
   assert.deepEqual(others.filter((path) => read(path).includes("call-times.js")), ["presentation/phone-report.js"]);
