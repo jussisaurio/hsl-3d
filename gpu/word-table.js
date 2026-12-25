@@ -24,24 +24,29 @@ const pieces = (text) => text.split(/\n(?=fn |@|struct |const |var<)/);
 // The web server packs with gzip, which only remembers the last 32 KB. Functions of the
 // same name are variants of each other, so they stand together. That saves a quarter.
 const title = (part) => part.match(/^(?:fn|struct|const) (\w+)|^@group\S*?var(?:<\w+>)? ?(\w+)|^var<private> ?(\w+)/)?.slice(1).find(Boolean) ?? "~";
+// By day `daylight` is a uniform, at dusk a variable: the one word in which the two
+// programs of a material differ. It is written like the variable in both, and a sixth
+// list says which programs have to be changed back.
+const uniform = "(U.daylight_!=0u)", variable = /\bdaylight_\b(?!:)/g;
 export function packWords(programs) {
-  const table = {}, all = new Set(), note = (text) => { all.add(text); return text; };
+  const table = {}, all = new Set(), note = (text) => { text = text.replaceAll(uniform, "daylight_"); all.add(text); return text; };
   for (const [key, { vertex, fragment, layout, slots, attributes, outputs }] of programs)
     table[key] = [pieces(vertex).map(note), pieces(fragment).map(note), layout.map(({ name, type, size }) => note([name, type, size].join())),
-      slots.map((slot) => note(JSON.stringify(slot))), attributes.map((attribute) => note(JSON.stringify(attribute))), outputs];
+      slots.map((slot) => note(JSON.stringify(slot))), attributes.map((attribute) => note(JSON.stringify(attribute))), outputs, +(vertex + fragment).includes(uniform)];
   const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const parts = [...all].map((part) => [title(part), part]).sort(([a, x], [b, y]) => order(a, b) || x.length - y.length || order(x, y)).map(([, part]) => part);
   const at = new Map(parts.map((part, i) => [part, i]));
   return { parts, table: Object.fromEntries(Object.entries(table).sort(([a], [b]) => order(a, b))
-    .map(([key, [...lists]]) => [key, [...lists.slice(0, 5).map((list) => list.map((part) => at.get(part))), lists[5]]])) };
+    .map(([key, [...lists]]) => [key, [...lists.slice(0, 5).map((list) => list.map((part) => at.get(part))), ...lists.slice(5)]])) };
 }
 export function readWords({ parts, table }) {
-  const read = new Map(), same = new Map(), text = (list) => list.map((n) => parts[n]).join("\n"), facts = (list) => list.map((n) => JSON.parse(parts[n]));
+  const read = new Map(), same = new Map(), facts = (list) => list.map((n) => JSON.parse(parts[n]));
   return {
     keys: Object.keys(table),
     get(key) {
       if (read.has(key) || !Object.hasOwn(table, key)) return read.get(key);
-      const [vertex, fragment, fields, slots, attributes, outputs] = table[key];
+      const [vertex, fragment, fields, slots, attributes, outputs, byDay] = table[key];
+      const text = (list) => list.map((n) => byDay && !parts[n].startsWith("struct Uniforms") ? parts[n].replace(variable, uniform) : parts[n]).join("\n");
       // GLSL that differs only in unused defines is one program here, and its pipeline
       // can be shared.
       const id = JSON.stringify(table[key]);

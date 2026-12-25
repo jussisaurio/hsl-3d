@@ -18,6 +18,7 @@ const samplerTarget = (type) => /Cube/.test(type) ? 0x8513 : /Array/.test(type) 
 const viewDimension = { 0x0de1: "2d", 0x8c1a: "2d-array", 0x806f: "3d", 0x8513: "cube" };
 const texels = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, "rgba8unorm-srgb": 4, r16float: 2, rg16float: 4, rgba16float: 8, r32float: 4, rg32float: 8, rgba32float: 16, depth32float: 4, depth16unorm: 2, rg11b10ufloat: 4 };
 const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$/); return bits / 8 * (n ?? 1); };
+const atOnce = globalThis.HSL_AT_ONCE ?? 3; // pipelines that are built at the same time
 const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query"], chunk = 1 << 22;
 
 export async function openContext(canvas, { alpha = false } = {}) {
@@ -211,6 +212,9 @@ function build(gl, surface, { adapter, device }, alpha) {
 
   // ---------- targets ----------
   const screen = textures.create(), screenDepth = textures.create();
+  // The canvas gets a depth with the first draw that tests one. The last pass of the
+  // picture does not, and would clear and store 20 MB for nothing each time.
+  let deep = false;
   let renderbuffer = null;
   gl.createRenderbuffer = () => ({ gpu: null, live: false, used: -1 });
   gl.bindRenderbuffer = (_, r) => { renderbuffer = r; };
@@ -236,6 +240,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   function imageOf(f, place) {
     if (!f) {
       if (place === 0x8d00) {
+        if (!deep) return null;
         const { w, h } = imageOf(null, 0x8ce0), t = screenDepth;
         if (!t.gpu || t.w !== w || t.h !== h) { textures.allocate(t, 0x0de1, 0x81a6, w, h, 1, 1); t.image = { object: t, texture: t.gpu, view: textures.part(t), format: t.format, samples: 1, w, h, level: 0, layer: 0 }; }
         return t.image;
@@ -351,17 +356,28 @@ function build(gl, surface, { adapter, device }, alpha) {
   };
 
   // ---------- state ----------
+  const numbered = (list) => Object.assign(list, { id: 0 });
   const state = {
     program: null, vao: plainVao, draw: null, read: null, view: [0, 0, canvas.width, canvas.height], scissor: [0, 0, canvas.width, canvas.height], cutting: false,
-    clearColour: [0, 0, 0, 0], clearDepth: 1, constant: [0, 0, 0, 0], id: 0,
-    mask: 15, cull: false, face: 0x0405, front: 0x0901, testing: false, func: 0x0201, write: true, blending: false, factors: [1, 0, 1, 0], equations: [0x8006, 0x8006], coverage: false, offsetting: false, offset: [0, 0],
+    clearColour: [0, 0, 0, 0], clearDepth: 1, constant: [0, 0, 0, 0], id: -1,
+    mask: 15, cull: false, face: 0x0405, front: 0x0901, testing: false, func: 0x0201, write: true, blending: false, factors: numbered([1, 0, 1, 0]), equations: numbered([0x8006, 0x8006]), coverage: false, offsetting: false, offset: numbered([0, 0]),
   };
-  const stateNames = new Map(), change = (key, v) => { if (state[key] !== v) { state[key] = v; state.id = 0; } }, changeList = (key, list) => { if (list.some((v, i) => v !== state[key][i])) change(key, list); };
+  // The state of a draw as one number. Lists that change seldom get a number of their own.
+  const lists = new Map(), stateIds = new Map(), change = (key, v) => { if (state[key] !== v) { state[key] = v; state.id = -1; } };
+  function changeList(key, list) {
+    const old = state[key];
+    if (list.every((v, i) => v === old[i])) return;
+    const name = list.join();
+    if (!lists.has(name)) lists.set(name, Object.assign(list, { id: lists.size + 1 }));
+    state[key] = lists.get(name); state.id = -1;
+  }
   function stateNow() {
-    if (state.id) return state.id;
-    const s = state, name = [s.cull && s.face, s.front, s.testing && s.func, s.testing && s.write, s.mask, s.blending && [s.factors, s.equations], s.coverage, s.offsetting && s.offset].join("|");
-    if (!stateNames.has(name)) stateNames.set(name, stateNames.size + 1);
-    return state.id = stateNames.get(name);
+    const s = state;
+    if (s.id >= 0) return s.id;
+    const how = (((s.cull ? s.face - 0x0403 : 0) * 2 + (s.front & 1)) * 9 + (s.testing ? s.func - 0x01ff : 0)) * 4 + (s.testing && s.write ? 2 : 0) + (s.coverage ? 1 : 0);
+    const all = ((s.blending ? s.factors.id * 64 + s.equations.id : 0) * 1024 + (s.offsetting ? s.offset.id : 0)) * 8192 + how * 16 + s.mask;
+    if (!stateIds.has(all)) stateIds.set(all, stateIds.size);
+    return s.id = stateIds.get(all);
   }
   const caps = { 0x0b44: "cull", 0x0b71: "testing", 0x0be2: "blending", 0x809e: "coverage", 0x8037: "offsetting" };
   const turn = (cap, on) => { if (cap === 0x0c11) state.cutting = on; else if (caps[cap]) change(caps[cap], on); };
@@ -492,10 +508,37 @@ function build(gl, surface, { adapter, device }, alpha) {
     let made = kit.made.get(name);
     if (made) return made;
     counts.pipelines++;
-    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, key: kit.key, ints: kit.ints, kinds, recipe });
-    const { vertex, fragment, ...rest } = recipe;
-    made.done = device.createRenderPipelineAsync({ ...rest, layout: layoutFor(kit, kinds).pipeline, vertex: { ...vertex, module: kit.v }, fragment: { ...fragment, module: kit.f } }).then((gpu) => { made.gpu = gpu; }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); });
+    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
+    made.done = new Promise((done) => { made.finish = done; });
+    queue.push(made);
+    queueMicrotask(buildNext); // the draw says first that it waits
     return made;
+  }
+  // A few at a time, first what the newest picture misses. macOS compiles all in one line,
+  // and Chrome stands in it too when it draws the page: with 100 of ours ahead, the screen
+  // stood still for 12 s. Once somebody looks (`calm`), what no draw has asked for comes one
+  // by one, with a pause after each as long as it took.
+  const queue = [];
+  let building = 0, resting = false;
+  gl.calm = false;
+  function next() {
+    let best = -1;
+    for (let i = 0; i < queue.length; i++) if (queue[i].seen > (best < 0 ? 0 : queue[best].seen)) best = i;
+    if (best >= 0) return best;
+    return queue.length && !(gl.calm && (building || resting)) ? 0 : -1;
+  }
+  function buildNext() {
+    for (let at; building < atOnce && (at = next()) >= 0;) {
+      const [made] = queue.splice(at, 1), { kit, kinds, seen, recipe: { vertex, fragment, ...rest } } = made, start = performance.now();
+      building++;
+      device.createRenderPipelineAsync({ ...rest, layout: layoutFor(kit, kinds).pipeline, vertex: { ...vertex, module: kit.v }, fragment: { ...fragment, module: kit.f } })
+        .then((gpu) => { made.gpu = gpu; }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); })
+        .finally(() => {
+          building--; made.finish();
+          if (gl.calm && !seen) { resting = true; setTimeout(() => { resting = false; buildNext(); }, Math.max(50, performance.now() - start)); }
+          buildNext();
+        });
+    }
   }
   gl.recipes = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.wanted && m.gpu).map(({ key, ints, kinds, recipe }) => ({ key, ints, kinds, recipe })));
   // In the order of the list. Resolves when all are there; `waiting` does not count them until a draw needs one.
@@ -559,8 +602,14 @@ function build(gl, surface, { adapter, device }, alpha) {
     const points = mode === 0, plan = planOf(p, vao, points), { v, bind } = plan;
     // A submit may come out of these, so before the pass is opened.
     for (const j of plan.joined) vertices.refresh(j);
-    const target = open();
+    let target = open();
     if (!target) return;
+    if (!state.draw && !deep && state.testing) {
+      deep = true;
+      end();
+      target = open();
+      target.depth.clear = 1;
+    }
     const [, , vw, vh] = state.view, cut = cutNow(target);
     // A draw into nothing only asks for the pipeline.
     const nothing = vw <= 0 || vh <= 0 || cut && (!cut[2] || !cut[3]);
@@ -586,11 +635,11 @@ function build(gl, surface, { adapter, device }, alpha) {
     let pipeline = v.pipelines.get(key);
     if (!pipeline) {
       v.pipelines.set(key, pipeline = pipelineFor(v.kit, group.l.kinds, describe(v, plan, mode, target, wide)));
-      pipeline.wanted = true;
+      pipeline.wanted = true; pipeline.seen = gl.epoch + 1;
       if (!pipeline.gpu && !pipeline.failed) { waiting++; pipeline.done.finally(settle); }
     }
     if (nothing) return;
-    if (!pipeline.gpu) { if (!pipeline.failed) { gl.missing++; gl.skipped++; } return; }
+    if (!pipeline.gpu) { if (!pipeline.failed) { pipeline.seen = gl.epoch + 1; gl.missing++; gl.skipped++; } return; }
     const buffers = [];
     let copies = instances, corners = Infinity;
     for (let i = 0; i < bind.length; i++) {

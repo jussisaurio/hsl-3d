@@ -35,6 +35,8 @@ if (window.LAB) Object.assign(window.LAB, {
     dist = targetDist = view.distance;
     el = view.elevation;
   },
+  // Blocks around the view that have been asked for and do not stand yet.
+  late: () => typeof tilesReady !== "undefined" && !tilesReady(),
   // A program that takes long to link changes no count, but its objects are missing.
   // WebGPU leaves out what has no pipeline yet, and counts it.
   whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0),
@@ -339,8 +341,13 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("requestfailed", count(-1));
   await page.addInitScript(prepare, { view, vehicle });
   if (before) await page.addInitScript(before);
+  const said = [];
+  page.on("console", (message) => { if (/error|warning/.test(message.type())) said.push(message.text().slice(0, 300)); });
   await page.goto(url + "?" + query);
-  await page.waitForFunction(() => window.LAB?.state);
+  try { await page.waitForFunction(() => window.LAB?.state); } catch (error) {
+    await context.close();
+    throw Error(`The city never started: ${[...faults, ...said].slice(0, 5).join("; ") || "the page says nothing, the machine may be too busy"}`, { cause: error });
+  }
   await page.addStyleTag({ content: "body *:not(#city){visibility:hidden!important}#city{visibility:visible!important}" });
   return {
     page, faults, idle: () => open <= 0 && Date.now() - quiet > 500,
@@ -356,14 +363,15 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
 }
 
 // The city stands when nothing is on its way and what it holds stayed the same
-// for two seconds.
+// for two seconds. A block that never comes, because public/ does not have it, is
+// not waited for longer than 40 seconds. The page reports it.
 export async function settle({ page, idle }, most = 150000) {
   const start = Date.now();
   let since = Date.now(), last;
   while (Date.now() - start < most) {
     await page.waitForTimeout(200);
-    const now = await page.evaluate(() => LAB.state());
-    if (now[0] || !idle() || String(now) !== last) since = Date.now();
+    const [late, ...now] = await page.evaluate(() => [LAB.late?.(), ...LAB.state()]);
+    if (now[0] || late && Date.now() - start < 40000 || !idle() || String(now) !== last) since = Date.now();
     last = String(now);
     if (Date.now() - since > 2000 && Date.now() - start > 4000) return (Date.now() - start) / 1000;
   }
