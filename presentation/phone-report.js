@@ -1,6 +1,7 @@
 // ?report: what this device does, for one screenshot from a phone that hangs
 // on no cable. Nothing is sent anywhere. The page loads it before anything that
 // can fail, so that a city that does not come up can say why.
+import { passName } from "../gpu/pass-name.js";
 import { slowCalls, timeCalls } from "../gpu/call-times.js";
 
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
@@ -12,6 +13,7 @@ export function pace() {
   const recent = [], gaps = { title: 0, after: 0 };
   let last, lifted;
   return {
+    get open() { return lifted !== undefined; },
     beat(now, { open, visible = true }) {
       if (open) lifted ??= now;
       if (last !== undefined && visible) {
@@ -334,8 +336,37 @@ function follow(book) {
       names.set(this, String(url).split("/").at(-1).split(/[.-]/)[0]);
     }
   };
+  // The test of the parts keeps back what goes to those that build tiles.
+  const { postMessage } = Worker.prototype;
+  let kept;
+  Worker.prototype.postMessage = function (...rest) {
+    if (kept && (this === globalThis.__hslTile || /^(tile|decode)/.test(names.get(this)))) kept.push([this, rest]);
+    else postMessage.apply(this, rest);
+  };
+  function hold(on) {
+    const late = kept ?? [];
+    kept = on ? [] : undefined;
+    for (const [worker, rest] of late) postMessage.apply(worker, rest);
+  }
   const ticks = setInterval(() => { book.tick(now()); if (now() > 91000) clearInterval(ticks); }, 50);
-  return { ask, until };
+  return { ask, until, hold };
+}
+
+// The regional map is MapLibre's and still draws with WebGL, in a canvas of its own.
+function watchWebGL() {
+  const { getContext } = HTMLCanvasElement.prototype, seen = { maps: 0, draws: 0, uploads: 0 };
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    const gl = getContext.call(this, kind, ...rest);
+    if (!/^(experimental-)?webgl/.test(kind) || !gl || gl.hslSeen) return gl;
+    gl.hslSeen = true;
+    seen.maps++;
+    for (const [name, what] of [["drawElements", "draws"], ["drawArrays", "draws"], ["bufferData", "uploads"], ["texImage2D", "uploads"], ["texSubImage2D", "uploads"]]) {
+      const real = gl[name];
+      gl[name] = function (...all) { seen[what]++; return real.apply(gl, all); };
+    }
+    return gl;
+  };
+  return seen;
 }
 
 // The card's own time for one picture a second. Safe only where a first try goes
@@ -347,12 +378,16 @@ function cardClock(tell) {
   let names = [];
   if (createView) GPUTexture.prototype.createView = function (...rest) {
     const view = createView.apply(this, rest);
-    seen.set(view, this);
+    seen.set(view, [this, rest[0]?.baseMipLevel ?? 0]);
     return view;
   };
-  const nameOf = ({ colorAttachments: [first] = [], depthStencilAttachment: depth }) => {
-    const texture = seen.get(first?.view ?? depth?.view);
-    return texture ? `${texture.width}x${texture.height} ${texture.format}${texture.sampleCount > 1 ? " x" + texture.sampleCount : ""}` : "?";
+  const drawnInto = (one) => {
+    const [texture, level] = seen.get(one?.view) ?? [];
+    return texture && { w: texture.width, h: texture.height, format: texture.format, samples: texture.sampleCount, level };
+  };
+  const nameOf = ({ colorAttachments = [], depthStencilAttachment }) => {
+    const colours = [...colorAttachments].map(drawnInto), depth = drawnInto(depthStencilAttachment), first = colours.find(Boolean) ?? depth;
+    return first ? `${passName({ colours, depth })}, ${first.w}x${first.h}${first.samples > 1 ? " x" + first.samples : ""}` : "?";
   };
   let device, set, sum, read, count = -1, busy = true, last = 0;
   if (beginRenderPass) GPUCommandEncoder.prototype.beginRenderPass = function (wish) {
@@ -427,7 +462,9 @@ export function showReport(build = "?") {
   const own = pace(), draws = [], waits = [], works = [], empty = [], first = firstSeconds(), book = gapBook(), sharp = sharpness();
   const held = holdings(), zoom = places(), costs = new Map(), fate = {};
   listen(first, book, held, fate);
-  const { ask, until } = follow(book);
+  const { ask, until, hold } = follow(book), webgl = watchWebGL();
+  const parts = /[?&]report=parts\b/.test(location.search) && import("./parts-tour.js");
+  let test, result, status, calm = 0;
   const clock = cardClock((ms, names, times) => {
     works.push([ms, names.length]);
     const own = shares(names, times);
@@ -443,7 +480,19 @@ export function showReport(build = "?") {
     line.style.display = open ? "none" : "block";
     if (open) text.textContent = whole();
   };
-  line.addEventListener("click", () => show(true));
+  line.addEventListener("click", () => { if (!parts || result) show(true); });
+  async function tour() {
+    const { draws, uploads } = webgl;
+    status = "getting ready";
+    try { result = await test.run(); } catch (error) {
+      hslFaults.push([Math.round(performance.now()), "The test failed: " + error.message]);
+      result = ["The test did not finish: " + error.message];
+    }
+    globalThis.hslStart.held = undefined;
+    result.push(webgl.maps ? `regional map (WebGL): there, ${webgl.draws - draws} draws and ${webgl.uploads - uploads} uploads during the test` : "regional map (WebGL): not there");
+    status = undefined;
+    show(true);
+  }
   fold.addEventListener("click", () => show(false));
   copy.addEventListener("click", async () => {
     const all = whole();
@@ -467,6 +516,12 @@ export function showReport(build = "?") {
     context.device?.addEventListener("uncapturederror", ({ error }) => hslFaults.push([Math.round(performance.now()), error.message]));
     clock.meet(context.device);
     context.device?.lost.then(({ reason, message }) => { fate.lost ??= [performance.now(), `${reason ?? "no reason"}${message ? ", " + message : ""}`]; fate.keep(); });
+    if (parts) parts.then(({ cityParts, mountTour }) => {
+      // No film, and nothing built beside the page, from now on.
+      const city = globalThis.hslStart;
+      city.held = (quality) => quality;
+      test = mountTour({ renderer, context, city, ask, parts: cityParts({ renderer, context, city, hold, line }), say(text) { status = text; write(); } });
+    });
     // Time of the page itself in each picture.
     const { render } = renderer;
     let depth = 0;
@@ -547,6 +602,7 @@ export function showReport(build = "?") {
       ...(fate.lost ? [`THE CARD WAS LOST at ${round(fate.lost[0] / 1000)} s: ${fate.lost[1]}`] : []),
       ...(fate.threw ? [`the card refused for the first time at ${round(fate.threw[0] / 1000)} s: ${fate.threw[1]}`] : []),
       ...(globalThis.hslStart?.again ? [`loaded again because of a lost card, ${hslStart.again} in a row, ${hslStart.less ? "with less" : "with everything"}`] : []),
+      ...(result ? ["", ...result, ""] : []),
       offered ? `the browser offers ${round(1000 / offered, 0)} pictures a second (one every ${round(offered)} ms, under the title)` : "no picture under the title yet",
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
       `the page draws ${round(median(draws))} ms${waits.length ? `, the card is done ${round(median(waits))} ms later` : ""}, ${works.length ? `works ${round(median(works.map(([ms]) => ms)))} ms itself in ${median(works.map(([, passes]) => passes))} passes` : "its own time is not known"}`,
@@ -573,15 +629,24 @@ export function showReport(build = "?") {
     ].join("\n");
   }
   const whole = () => report() + (earlier ? "\n\n======== the visit before ========\n" + earlier : "");
-  let since = performance.now(), kept = 0;
+  let since = performance.now(), kept = 0, calmTiles = 0;
   function write() {
     const now = performance.now(), rate = 1000 * beats / (now - since), done = now > 90000;
     beats = 0;
     since = now;
     try { sessionStorage[place] = JSON.stringify([visits, now]); } catch {}
+    if (parts && !result) {
+      // Only once no tiles come any more. The test itself waits for pipelines.
+      const { tiles = 0 } = globalThis.hslFaults ?? {};
+      calm = own.open && !document.body.classList.contains("first") && tiles === calmTiles ? calm + 1 : 0;
+      calmTiles = tiles;
+      if (test && !status && calm > 4) tour();
+      line.textContent = status ?? (test && calm ? `the test starts by itself, ${test.seconds} s, do not touch` : "the test waits for the city");
+      return;
+    }
     line.textContent = done ? "report is done, tap to read" : `${round(rate, 0)} a second, ${round(now / 1000, 0)} of 90 s, tap to open`;
     // Once it is done it stands still, so that it can be read and selected.
-    if (unfolded && !done) text.textContent = whole();
+    if (unfolded && !done && !result) text.textContent = whole();
     if (now - kept > 10000) { kept = now; fate.keep(); }
   }
   write();
