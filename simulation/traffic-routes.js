@@ -30,8 +30,8 @@ function interpolate(samples, a, b, offset, f) {
 // transport slots dense and deterministic even if the input is reordered.
 function laneRecords(routes) {
   return routes
-    .map(([grade, xy, count, stops]) => {
-      return { grade, xy, count, stops, seed: laneSeed(xy) };
+    .map(([grade, xy, count, stops, fast, bridges, crossings]) => {
+      return { grade, xy, count, stops, fast, bridges, crossings, seed: laneSeed(xy) };
     })
     .sort((a, b) => {
       const order =
@@ -58,11 +58,34 @@ const lit = (path) =>
 // Steps of the golden ratio spread every share of a lane's cars evenly.
 const golden = 0.6180339887498949;
 
+// Motorways and their ramps have a pace of their own. Drivers ease off well
+// before the slower street behind it, and pick up speed over some distance.
+const easing = 1.4; // metres per second squared
+function hurry(path, fast) {
+  const n = path.length - 1;
+  for (const [from, until, pace] of fast)
+    for (let i = Math.ceil(from / spacing); i <= until / spacing && i <= n; i++) {
+      const bend = Math.min(1, path[i].speed / 9);
+      path[i].speed = Math.max(path[i].speed, pace * bend);
+    }
+  const step = 2 * easing * spacing;
+  // Twice around, since a tour has no first sample.
+  for (let k = 2 * n; k >= 0; k--) {
+    const a = path[k % n], b = path[(k + 1) % n];
+    a.speed = Math.min(a.speed, Math.sqrt(b.speed ** 2 + step));
+  }
+  for (let k = 0; k <= 2 * n; k++) {
+    const a = path[k % n], b = path[(k + 1) % n];
+    b.speed = Math.min(b.speed, Math.sqrt(a.speed ** 2 + step));
+  }
+  path[n].speed = path[0].speed;
+}
+
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
 export function makeCars(routes, retainPaths = false) {
   const cars = [];
-  for (const { grade, xy, seed, count: planned, stops = [] } of laneRecords(routes)) {
+  for (const { grade, xy, seed, count: planned, stops = [], fast = [], bridges = [], crossings = [] } of laneRecords(routes)) {
     const motion = stream(seed);
     const appearance = stream(~seed);
     const priority = stream(seed ^ 0x9e3779b9);
@@ -114,6 +137,7 @@ export function makeCars(routes, retainPaths = false) {
       path[i].speed =
         pace * Math.max(0.47, 1 - 1.6 * (1 - a.dx * b.dx - a.dz * b.dz));
     }
+    if (fast.length) hurry(path, fast);
     const samples = packPath(path);
     const count = planned ?? Math.max(1, Math.floor(length / (lit(path) ? Math.min(litHeadway, headway(grade)) : headway(grade))));
     const gap = length / count,
@@ -130,6 +154,8 @@ export function makeCars(routes, retainPaths = false) {
         length,
         closed,
         stops,
+        bridges,
+        crossings,
         t: (gap * (i + phase + motion() * 0.35)) % length,
         speed: pace,
         priority: priority(),
@@ -158,6 +184,8 @@ export function makeCars(routes, retainPaths = false) {
         patience: 1,
         shown: false,
         braking: false,
+        // What the renderer remembers of the car while it is in view.
+        drawn: null,
       });
     }
   }
@@ -167,6 +195,20 @@ export function makeCars(routes, retainPaths = false) {
 // The cars of one lane stand together in the list. Where the lane lies tells
 // the solver at once that none of them can be seen.
 const grouped = new WeakMap();
+const boxes = new WeakMap();
+function boxOf(samples) {
+  let box = boxes.get(samples);
+  if (box) return box;
+  box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
+  for (let k = 0; k < samples.length; k += stride) {
+    box.west = Math.min(box.west, samples[k + field.x]);
+    box.east = Math.max(box.east, samples[k + field.x]);
+    box.north = Math.min(box.north, samples[k + field.z]);
+    box.south = Math.max(box.south, samples[k + field.z]);
+  }
+  boxes.set(samples, box);
+  return box;
+}
 export function laneGroups(cars) {
   let groups = grouped.get(cars);
   if (groups?.cars === cars.length) return groups;
@@ -175,17 +217,21 @@ export function laneGroups(cars) {
   cars.forEach(({ samples }, i) => {
     const last = groups.at(-1);
     if (last?.samples === samples) return void (last.until = i + 1);
-    const group = { samples, from: i, until: i + 1, west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
-    for (let k = 0; k < samples.length; k += stride) {
-      group.west = Math.min(group.west, samples[k + field.x]);
-      group.east = Math.max(group.east, samples[k + field.x]);
-      group.north = Math.min(group.north, samples[k + field.z]);
-      group.south = Math.max(group.south, samples[k + field.z]);
-    }
-    groups.push(group);
+    const { west, east, north, south } = boxOf(samples);
+    groups.push({ samples, from: i, until: i + 1, west, east, north, south });
   });
   grouped.set(cars, groups);
   return groups;
+}
+
+// Where the lane of a car runs some way ahead of it.
+export function placeOn(c, ahead, out) {
+  const t = c.closed ? (c.t + ahead) % c.length : Math.min(c.length, c.t + ahead);
+  const a = Math.min(Math.floor(t / spacing), c.samples.length / stride - 1) * stride, p = c.samples;
+  out.x = p[a + field.x];
+  out.z = p[a + field.z];
+  out.dx = p[a + field.dx];
+  out.dz = p[a + field.dz];
 }
 
 // Keep adjacent samples in one cache line where possible. Speed is needed

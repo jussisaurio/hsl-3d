@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import { tileKey, tileSize } from "../domain/grid.js";
 import { makeCars, packPath } from "../simulation/traffic-routes.js";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import {
   transitObstacle,
 } from "../simulation/traffic-motion.js";
 const advanceTraffic = createTrafficSolver();
-const routes = JSON.parse(await readFile("public/traffic.json"));
+const routes = trafficRoutes();
 const cars = makeCars(routes, true);
 let transferred;
 globalThis.self = {
@@ -23,7 +24,8 @@ globalThis.self = {
   close() {},
 };
 await import("../traffic.worker.js");
-self.onmessage({ data: routes });
+self.onmessage({ data: [routes] });
+transferred = transferred.flat();
 delete globalThis.self;
 assert.deepEqual(
   transferred,

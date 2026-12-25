@@ -1,6 +1,7 @@
 // Lay out kerbside parking on streets with room for it. The rows are
 // illustrative, like the traffic: positions follow from the mapped street
 // and never enter a lane, a track, a crossing, a stop or a junction.
+import { trafficRoutes } from "./tools/traffic-files.js";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -95,7 +96,7 @@ for (const [key, points] of Object.entries(await json("public/crossings.json")))
   }
 }
 const drawn = new Set();
-for (const { samples } of makeCars(await json("public/traffic.json"))) {
+for (const { samples } of makeCars(trafficRoutes())) {
   if (drawn.has(samples)) continue;
   drawn.add(samples);
   const points = [];

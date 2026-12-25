@@ -1,8 +1,10 @@
-import { project, tileSize, tileKey } from "./domain/grid.js";
+import { keyAt, project, tileSize, tileKey } from "./domain/grid.js";
 // Lay out closed tours of simulated cars over the lanes of the mapped streets.
 // The lanes, arrows and lights come from OpenStreetMap (street-lanes.json, see
 // bake-lanes.py). How many cars use them, and when, is illustrative.
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { laneCrossings } from "./domain/lane-crossings.js";
+import { areaPath, boundsOf, packTour } from "./domain/traffic-area.js";
 import { parseRouteFile } from "./domain/route-assets.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { addDecks, deckHeight } from "./deck-height.js";
@@ -41,7 +43,7 @@ for (const street of streets) {
   // Without a count: one lane each way.
   street.lanes ??= street.one ? [1, 0] : [1, 1];
 }
-const edges = streetEdges(streets, lights.map(([node]) => node)), across = 2 * tileSize;
+const edges = streetEdges(streets, lights.map(([node]) => node)), inTiles = await mappedArea();
 const widths = ["minor", "tertiary", "secondary", "primary", "trunk", "motorway"].map((name) => roadWidths[name]);
 let moved = 0, given = 0, shared = 0;
 for (const edge of edges) {
@@ -84,9 +86,14 @@ function blocked(x, z) {
   }
   return false;
 }
+// The tiles whose streets are drawn.
+async function mappedArea() {
+  const keys = new Set((await readdir("public/tiles")).map((name) => name.replace(".pbf", "")));
+  return ([x, z]) => keys.has(keyAt(x, z));
+}
 const usable = (edge) => {
   const { street, points } = edge;
-  if (street.tunnel || !points.every(([x, z]) => Math.abs(x) < across && Math.abs(z) < across)) return false;
+  if (street.tunnel || !points.every(inTiles)) return false;
   for (let i = 1; i < points.length; i++) {
     const [a, b] = points[i - 1], [c, d] = points[i];
     if (street.bridge && !deckHeight((a + c) / 2, (b + d) / 2, 0, undefined, undefined, 0)) return false;
@@ -146,34 +153,91 @@ for (let round = 0; ; round++) {
   }
 }
 console.log("Turns barred", barred.size);
-// Metres of one lane per car in the fullest hour, by class of street.
-const headway = [160, 48, 21, 20, 24, 30];
+// Metres of one lane per car in the fullest hour, by class of street, from
+// residential to motorway. An estimate. Much denser and the lights cannot
+// clear the queues: whole blocks then stand for minutes.
+const headway = [300, 90, 26, 30, 38, 42];
 const lit = junctions(lights, edges);
 // The lights at the station have lamps and lines of their own.
 const own = (x, z) => stopLines.some(([a, b]) => Math.hypot(a - x, b - z) < 45);
+// Metres per second where the road is built for it, and on its ramps.
+const paces = { 4: [16, 12], 5: [18, 13] };
+// Neighbouring pieces with the same value, as [from, until, value].
+function stretches(tour, { starts, length }, valueOf) {
+  const out = [];
+  tour.forEach((state, i) => {
+    const value = valueOf(state), from = Math.max(0, Math.round(starts[i])), until = Math.round(starts[i + 1] ?? length);
+    if (!value || until <= from) return;
+    const last = out.at(-1);
+    if (last?.[2] === value && from - last[1] < 3) last[1] = until;
+    else out.push([from, until, value]);
+  });
+  return out;
+}
+// Cars per metre on every tour, so that each lane gets close to what its class
+// asks for. A tour runs through quiet and busy streets alike: raise it where
+// its lanes are too empty, lower it where they are too full, and repeat.
+const share = tours.map(() => 0.01);
+for (let round = 0; round < 200; round++) {
+  const flow = new Map();
+  tours.forEach((tour, i) => { for (const { edge } of tour) flow.set(edge, (flow.get(edge) ?? 0) + share[i]); });
+  tours.forEach((tour, i) => {
+    let wanted = 0, given = 0;
+    for (const { edge } of tour) {
+      const weight = edge.length / headway[edge.kind];
+      wanted += weight * Math.min(3, 1 / (headway[edge.kind] * flow.get(edge)));
+      given += weight;
+    }
+    share[i] *= Math.sqrt(wanted / given);
+  });
+}
+const carsAt = new Map(), reached = headway.map(() => [0, 0]);
+tours.forEach((tour, i) => { for (const { edge } of tour) carsAt.set(edge, (carsAt.get(edge) ?? 0) + share[i]); });
+for (const [{ kind, length }, perMetre] of carsAt) { reached[kind][0] += length; reached[kind][1] += perMetre * length; }
+console.log("Metres per car by class", reached.map(([metres, cars]) => Math.round(metres / cars) || 0).join(" "));
 const routes = tours.map((tour, i) => {
   const path = paths[i], { line, length } = path;
   const metres = tour.reduce((sum, { edge }) => sum + edge.length, 0);
   const grade = tour.reduce((sum, { edge }) => sum + edge.length * Math.min(5, edge.kind + 1), 0) / metres;
-  const cars = tour.reduce((sum, { edge, shared }) => sum + edge.length / (headway[edge.kind] * shared), 0);
+  const cars = metres * share[i];
   const stops = stopsOf(tour, path, lit).filter(([at]) => {
     let d = 0, i = 1;
     while (i < line.length - 1 && (d += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])) < at) i++;
     return !own(...line[i]);
   });
-  return [Math.round(grade), closedLine(line), Math.max(1, Math.round(cars)), stops.map(([at, offset]) => [Math.round(at), offset]), length];
+  return [Math.round(grade), closedLine(line), Math.max(1, Math.round(cars)), stops.map(([at, offset]) => [Math.round(at), offset]),
+    stretches(tour, path, ({ edge }) => paces[edge.kind]?.[edge.street.link ?? 0]), stretches(tour, path, ({ edge }) => edge.street.bridge), [], length];
 });
+laneCrossings(routes.map((route, i) => ({
+  line: paths[i].line,
+  level: (at) => route[5].some(([from, until]) => at > from && at < until),
+}))).forEach((list, i) => { routes[i][6] = list; });
 let sharp = 0;
 for (const [, xy] of routes) {
   // The longest straight piece of a mapped street is far shorter.
   for (let i = 2; i < xy.length; i += 2)
-    if (!(Math.hypot(xy[i] - xy[i - 2], xy[i + 1] - xy[i - 1]) < 6000)) throw Error("Broken tour at " + xy.slice(i - 2, i + 2));
+    if (xy.length < 20 || !(Math.hypot(xy[i] - xy[i - 2], xy[i + 1] - xy[i - 1]) < 6000)) throw Error("Broken tour at " + xy.slice(i - 2, i + 2));
   for (let i = 2; i < xy.length - 2; i += 2) {
     const a = xy[i] - xy[i - 2], b = xy[i + 1] - xy[i - 1], c = xy[i + 2] - xy[i], d = xy[i + 3] - xy[i + 1];
     if (Math.hypot(a, b) > 5 && Math.hypot(c, d) > 5 && a * c + b * d < 0.6 * Math.hypot(a, b) * Math.hypot(c, d)) sharp++;
   }
 }
 console.log("Lanes moved off tram tracks", moved, "given up", given, "pieces shared with trams", shared, "sharp bends", sharp);
-console.log("Tours", routes.length, "km", Math.round(routes.reduce((sum, r) => sum + r[4], 0) / 1000), "cars", routes.reduce((sum, r) => sum + r[2], 0),
+console.log("Tours", routes.length, "km", Math.round(routes.reduce((sum, r) => sum + r[7], 0) / 1000), "cars", routes.reduce((sum, r) => sum + r[2], 0),
   "stops", routes.reduce((sum, r) => sum + r[3].length, 0), "lanes driven", states.filter((s) => s.shared).length, "of", states.length);
-await writeFile(process.argv[2] ?? "public/traffic.json", JSON.stringify(routes.map((r) => r.slice(0, 4))));
+const out = process.argv[2] ?? "public", areas = new Map();
+for (const route of routes) {
+  const tour = route.slice(0, 7), [west, east, north, south] = boundsOf([tour]);
+  const key = keyAt((west + east) / 2, (north + south) / 2);
+  if (!areas.has(key)) areas.set(key, []);
+  areas.get(key).push(tour);
+}
+await rm(out + "/traffic", { recursive: true, force: true });
+await mkdir(out + "/traffic", { recursive: true });
+const index = {};
+for (const [key, list] of [...areas].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  index[key] = boundsOf(list);
+  await writeFile(out + areaPath(key), JSON.stringify(list.map(packTour)));
+}
+await writeFile(out + "/traffic.json", JSON.stringify(index));
+console.log("Areas", areas.size);

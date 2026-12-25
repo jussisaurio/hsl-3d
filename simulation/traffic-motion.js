@@ -1,4 +1,4 @@
-import { laneAhead, laneGroups, samplePose } from "./traffic-routes.js";
+import { laneAhead, laneGroups, samplePose, placeOn } from "./traffic-routes.js";
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
@@ -25,12 +25,31 @@ export function clearance(a, b, x, z) {
     Math.abs(x * b.dz - z * b.dx) - side - sin * a.half - cos * carHalfWidth,
   );
 }
+// One lane runs over a bridge and the other below it, at the point where the
+// two cross. Close to its own end a bridge is on the level of the street.
+const nearBridge = 15;
+function apart(a, b, along, x, z) {
+  if (Math.abs(along) > 0.9 || !(a.bridges?.length || b.bridges?.length)) return false;
+  const cross = a.dx * b.dz - a.dz * b.dx;
+  const u = (x * b.dz - z * b.dx) / cross, v = (x * a.dz - z * a.dx) / cross;
+  return Math.abs(levelAt(a, a.t + u) - levelAt(b, b.t + v)) === 2;
+}
+function levelAt({ bridges }, t) {
+  let level = 0;
+  if (bridges) for (const row of bridges) {
+    if (t > row[0] && t < row[1]) return 2;
+    if (t > row[0] - nearBridge && t < row[1] + nearBridge) level = 1;
+  }
+  return level;
+}
+const clearSight = 14;
 function yieldTo(a, b) {
   const x = b.x - a.x,
     z = b.z - a.z;
   if (Math.abs(x) > 46 || Math.abs(z) > 46) return;
   const front = x * a.dx + z * a.dz;
-  if (front < 0 || front > 24 + b.half) return;
+  // On a motorway drivers look farther ahead.
+  if (front < 0 || front > Math.max(24, a.speed * 2.5) + b.half) return;
   const vx = b.dx * b.speed - a.dx * Math.max(3, a.speed),
     vz = b.dz * b.speed - a.dz * Math.max(3, a.speed);
   const time = Math.max(
@@ -38,6 +57,7 @@ function yieldTo(a, b) {
     Math.min(1.95, -(x * vx + z * vz) / (vx * vx + vz * vz + 0.01)),
   );
   const along = a.dx * b.dx + a.dz * b.dz;
+  if (!b.hsl && apart(a, b, along, x, z)) return;
   if (b.hsl && Math.abs(along) < 0.8 && b.speed > 1) giveWay(a, b, x, z, along);
   if (
     !b.hsl &&
@@ -48,6 +68,12 @@ function yieldTo(a, b) {
           (a.priority === b.priority && a.id > b.id))))
   )
     return;
+  if (!b.hsl && along >= 0.8) {
+    // Where two lanes merge each can see the other in front. The one that is
+    // farther along goes first, or both would wait for ever.
+    const back = -x * b.dx - z * b.dz;
+    if (back > 0 && (front < back || (front === back && a.id < b.id))) return;
+  }
   const gap = clearance(a, b, x, z);
   if (gap < 1.6 || clearance(a, b, x + time * vx, z + time * vz) < 0.85) {
     const queue = along > 0.85;
@@ -202,7 +228,8 @@ export function createTrafficSolver() {
     transit = [],
     nearbyCars = [];
   let occupiedCount = 0;
-  const resting = new Set();
+  const resting = new Set(), exit = {};
+  let population;
   const key = (x, z) => wrap(x) + gridSide * wrap(z);
   function insert(c) {
     const k = key(cell(c.x), cell(c.z));
@@ -234,12 +261,40 @@ export function createTrafficSolver() {
       }
     c.until = companions;
   }
+  // A junction stays clear: whoever cannot leave it again waits before it.
+  // Otherwise a queue shuts the street that crosses it, whose queue shuts the
+  // next, until nobody around the block can move.
+  function keepClear(c) {
+    for (const row of c.crossings) {
+      let before = row[0] - c.t;
+      if (before < -c.length / 2) before += c.length;
+      if (before < c.half || before > c.half + clearSight) continue;
+      const leave = row[1] - row[0] + before, need = leave + 2 * c.half + 1;
+      placeOn(c, leave + c.half + 0.5, exit);
+      const cx = cell(exit.x), cz = cell(exit.z);
+      for (let j = cz - 1; j <= cz + 1; j++)
+        for (let i = cx - 1; i <= cx + 1; i++)
+          for (let b = cells[key(i, j)]; b; b = b.next) {
+            if (b === c || b.speed > 1.2 || b.alpha < 0.25) continue;
+            let gone = Infinity;
+            if (b.samples === c.samples) { gone = b.t - c.t; if (gone < 0) gone += c.length; }
+            const u = b.x - exit.x, v = b.z - exit.z;
+            const there = b.dx * exit.dx + b.dz * exit.dz > 0.6 && Math.abs(u * exit.dx + v * exit.dz) < c.half + b.half && Math.abs(v * exit.dx - u * exit.dz) < 1.4;
+            if (!there && !(gone > before && gone < need)) continue;
+            const left = Math.max(0, before - c.half - 0.3);
+            c.crossingRoom = Math.min(c.crossingRoom, left);
+            c.desired = Math.min(c.desired, left * 0.6);
+            return;
+          }
+      return;
+    }
+  }
   function room(c) {
     let gap = 20;
     for (let i = c.from; i < c.until; i++) {
       const b = company[i];
       if (b.hsl) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z));
-      else if (b.shown) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z) * closeCars);
+      else if (b.shown && !apart(c, b, c.dx * b.dx + c.dz * b.dz, b.x - c.x, b.z - c.z)) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z) * closeCars);
     }
     return gap;
   }
@@ -323,6 +378,8 @@ export function createTrafficSolver() {
     // Walk can step into a lane later than a normal braking distance.
     // Limit travel before advancing the path so an oncoming car stays solid.
     const reach = radius + 30;
+    if (cars !== population) resting.clear();
+    population = cars;
     for (const group of laneGroups(cars)) {
       // A whole lane out of reach rests until somebody comes near.
       const rests = !cut && (group.west > x + reach || group.east < x - reach || group.north > z + reach || group.south < z - reach);
@@ -373,6 +430,7 @@ export function createTrafficSolver() {
     near.length = count;
     companions = 0;
     for (const a of near) look(a);
+    for (const c of near) if (c.crossings?.length) keepClear(c);
     for (const c of near) {
       const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
       const held =
@@ -394,7 +452,10 @@ export function createTrafficSolver() {
       }
       // A car that may drive but has not picked up speed is not stuck.
       const stuck = c.speed < 1.1 && c.desired < 1.1;
-      c.waiting = !held && stuck ? c.waiting + dt * c.patience : 0;
+      // Around a full block everybody can wait for the next one. After some
+      // hundred seconds before a junction one of them leaves the picture.
+      const locked = held && !c.queued && c.crossingRoom < Infinity;
+      c.waiting = stuck && (!held || locked) ? c.waiting + dt * (locked ? 0.04 : c.patience) : 0;
       if (c.waiting > 5) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.

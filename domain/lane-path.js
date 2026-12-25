@@ -120,6 +120,7 @@ function hookAt(line, from = 0) {
 // One curve then replaces the stretch around it, a longer one if it has to.
 function smooth(line, marks, posts) {
   line = apart(line);
+  const whole = line, enough = loopLength(line) * 0.93 - 15;
   for (let round = 0; round < 800; round++) {
     const hook = hookAt(line);
     if (hook < 0) break;
@@ -143,6 +144,12 @@ function smooth(line, marks, posts) {
     }
     if (!best) break;
     line = apart(best);
+    // A hook that no curve can mend would eat the tour. Leave it in place, for
+    // whoever drives the tour to find.
+    if (loopLength(line) < enough) {
+      line = whole;
+      break;
+    }
   }
   line = relax(line, posts);
   // Find the start of every lane again, in order along the tour.
