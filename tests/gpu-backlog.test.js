@@ -30,7 +30,7 @@ test("a slow card gets as many pictures as it can finish, and no queue", async (
   for (const work of [25, 37, 60]) {
     const { rate, longest } = await play(work);
     assert.ok(rate > 0.93 * 1000 / work && rate < 1.05 * 1000 / work + 1, `${work} ms: ${rate} a second`);
-    assert.ok(longest < 50 + 2.5 * work, `${work} ms: done after ${longest}`);
+    assert.ok(longest < 40 + 2.5 * work, `${work} ms: done after ${longest}`);
   }
 });
 
