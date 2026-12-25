@@ -1,5 +1,5 @@
 # Yards between suburban houses
-status: active
+status: review
 priority: high
 area: suburbs
 branch: r8/yards
@@ -13,6 +13,8 @@ Notes: what the map data has comes first (trees, playgrounds, parking, fences, b
 Done in `r8/yards`: `node bake-yards.js` writes `public/yards.bin` (310 kB, 0.22 MB compressed) for the 34 tiles without survey sheets, and nothing for the centre. 9,300 trees come from the crowns in the photographs, 5,500 shrubs stand along walls. Playgrounds, recycling points, picnic places and grills stand where the map has them. Hedges, sheds, carpet racks, washing lines, bins, benches, tables, flagpoles, boulders, bicycles and the roofs over doors are illustrative and follow the use, year and size of the house. ARCHITECTURE.md ("Yards of the suburbs") says which is which.
 
 The shore near (-4000,-2580): the outlines of mapped woods and reeds reach over the sea. Some 9,700 of their trees stood in the water, and the day map paints a crown the colour of a lawn under each. `plantTrees` leaves them out now, on every shore.
+
+Measured against e8c61082 in July, 1440x900 on a Retina screen: +4.8 %, +5.1 % and +4.2 % in Munkkiniemi from above and Kuusisaari from above and from the seat (0.07 to 0.10 ms). A build with a few more trees and twice the shrubs gave +2.0 to +3.1 % in Lauttasaari, Niemenmäki and Katajaharju. The opening grows by 32 bytes. Five rounds through the five suburbs in two minutes, with an earlier build that had more trees, kept 104 MB in the buffers of the scene. The ten minutes of riding were not done.
 
 What failed or is missing:
 - The first version planted 24,000 trees and 10,800 shrubs and cost 8 to 10 % of the time to draw. Only trees within 91 m are drawn in full, so the distance between trunks decides the cost, not their number in the tile.
