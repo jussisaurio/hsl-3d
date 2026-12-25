@@ -119,7 +119,7 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 In the order in which I would take them.
 
 1. **Uneven steps on phones with a 90 Hz screen.** Pictures come 11 and 22 ms apart in turn (calculated, `cadence` in `pacing.js`). Many phones have such a screen.
-2. **2,315 objects at the station.** The parts of the harbour never move, and still their places are worked out for every picture. One line for each part should end it.
+2. **2,315 objects at the station.** The parts of the harbour never move, and still their places are worked out for every picture. Telling the renderer so should end it. Not tried.
 3. **The dip in sharpness 0.7 s after a stop.** The resting picture begins from nothing instead of from what the moving one had.
 4. **Quality on screens of 81 to 85 Hz.** Rare, and a small change in the same file as the first.
 5. **Bands in the night sky.** The task `night-banding` has been ready since 24 December.
