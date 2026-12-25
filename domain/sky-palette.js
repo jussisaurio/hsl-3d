@@ -14,8 +14,8 @@ const rows = [
   { at: 1.5, away: [.565, .60, .725], glow: [1, .68, .40], zenith: [.145, .275, .515], sun: [1.75, .98, .45], ambient: [.75, .77, .86], fire: [1.1, .64, .39], noon: 0, veil: .75 },
   // From here to the next is all that a day around Christmas has: golden walls
   // before a deep blue sky, and shade that is grey rather than blue.
-  { at: 3.5, away: [.60, .70, .815], glow: [1, .78, .56], zenith: [.125, .305, .57], sun: [1.82, 1.18, .63], ambient: [.86, .86, .91], fire: [1.09, .75, .52], noon: .16, veil: .52 },
-  { at: 6, away: [.64, .75, .86], glow: [1, .87, .71], zenith: [.14, .365, .65], sun: [1.82, 1.34, .82], ambient: [.90, .90, .945], fire: [1.08, .83, .64], noon: .34, veil: .36 },
+  { at: 3.5, away: [.55, .67, .80], glow: [1, .78, .56], zenith: [.125, .305, .57], sun: [1.82, 1.18, .63], ambient: [.86, .86, .91], fire: [1.09, .75, .52], noon: .16, veil: .52 },
+  { at: 6, away: [.60, .72, .845], glow: [1, .87, .71], zenith: [.14, .365, .65], sun: [1.82, 1.34, .82], ambient: [.90, .90, .945], fire: [1.08, .83, .64], noon: .34, veil: .36 },
   { at: 14, away: [.66, .76, .85], glow: [.95, .87, .74], zenith: [.21, .44, .70], sun: [1.35, 1.13, .86], ambient: [.92, .94, .99], fire: [1.04, .92, .78], noon: .6, veil: .15 },
   { at: 32, away: [.64, .77, .87], glow: [.86, .88, .87], zenith: [.176, .451, .722], sun: [1, 1, 1], ambient: [1, 1, 1], fire: [1, .97, .92], noon: 1, veil: 0 },
 ];
