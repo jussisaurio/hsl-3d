@@ -8,6 +8,12 @@ import { PbfReader } from "pbf";
 import fs from "node:fs";
 import { saveTopic } from "./tile-props.js";
 import { paintGlow } from "./shore-glow.js";
+import { openYards, yardRows } from "./domain/yards.js";
+import { kit } from "./domain/street-kit.js";
+// Lamps over the doors of suburban houses, which bake-yards.js has placed. They
+// light the ground on the map, for the views beyond the reach of lamp-field.js.
+const yards = openYards(new Uint8Array(fs.readFileSync("public/yards.bin")).buffer);
+const doors = (key) => yardRows(yards.tile(key)?.pieces ?? new Uint8Array()).filter(({ kind }) => kind === kit.porch);
 addDecks(JSON.parse(fs.readFileSync("public/decks.json")));
 let seed = 123;
 function rand() {
@@ -109,6 +115,25 @@ for (let file of fs.readdirSync("public/tiles")) {
       stroke(p, 4, "#080c1866");
     }
   });
+  // After the houses, whose shadows lie on the ground around them, and on land
+  // only: the green of the water holds the light of the lamps ashore.
+  c.save();
+  for (const p of water) {
+    const land = new Path2D();
+    land.rect(-20, -20, tileSize + 40, tileSize + 40);
+    land.addPath(p);
+    c.clip(land, "evenodd");
+  }
+  for (const { x, z, yaw } of doors(file.slice(0, -4))) {
+    const u = x - Math.sin(yaw) * 0.8, v = z + Math.cos(yaw) * 0.8;
+    const g = c.createRadialGradient(u, v, 0, u, v, 7);
+    g.addColorStop(0, "#ffb458c8");
+    g.addColorStop(0.35, "#ff9f4490");
+    g.addColorStop(1, "#ff851100");
+    c.fillStyle = g;
+    c.fillRect(u - 7, v - 7, 14, 14);
+  }
+  c.restore();
   const low = createCanvas(384, 384);
   low.getContext("2d").drawImage(canvas, 0, 0, 384, 384);
   fs.writeFileSync(
