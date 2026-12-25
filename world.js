@@ -872,7 +872,7 @@ function disposeTile(entry, packet) {
   entry.marketLight?.dispose();
   entry.sun?.dispose();
   entry.tex?.dispose();
-  (entry.sun?.image ?? packet?.sun)?.close();
+  (entry.sun?.image ?? packet?.sun)?.close?.();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
 }
 
