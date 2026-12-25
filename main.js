@@ -12,6 +12,7 @@ import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { doorstep, onceOpen } from "./domain/hall-door.js";
+import { carried, deepFloor } from "./domain/indoors.js";
 import { mountMapViewport } from "./presentation/map-viewport.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
@@ -909,7 +910,8 @@ function moveGround(dx, dy) {
   }
   const safe = session.walking && slideEye(
     foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkObstacles(
+    // Trams and poles of the street are in nobody's way below it.
+    deepFloor(x, z, foot.y) > -Infinity ? null : walkObstacles(
       foot, destination, transit.current.actors, transitControls.filter,
       platform.cars, streetRegister.nearby(foot.x, foot.z),
     ),
@@ -1213,9 +1215,11 @@ const models = fleet({
 });
 const street = {};
 let resting = false;
+// The moving stair under a walker, as metres a second.
+const stairs = () => session.walking && !sprint ? carried(x, z, camera.position.y) : undefined;
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || !!stairs() || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   resting = clockRate.rests(now, moving);
   return clockRate.rate(now, moving, dist);
@@ -1243,6 +1247,14 @@ function frame(now, elapsed, targetRate, rate) {
   if (travel.active || movement.stick?.active) {
     gestureWork(now);
     travel.step(elapsed, travelControls);
+  }
+
+  const along = stairs();
+  if (along) {
+    // Not farther than a walker's step after a pause, so that nobody lands beyond the end.
+    const seconds = Math.min(0.1, elapsed * 0.001);
+    x += along[0] * seconds;
+    z += along[1] * seconds;
   }
 
   const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
