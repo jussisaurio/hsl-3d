@@ -157,6 +157,12 @@ const shared = `
    return ink;
  }
  vec3 toCabin(vec3 d){return vec3(dot(d,cabinX),d.y,dot(d,cabinZ));}
+ // Eyes in the street are used to the dark, and find this room bright. Those
+ // of its own passengers are not.
+ float seenLit(){
+   vec3 seat=local+toCabin(V);
+   return ${sign.active}&&abs(seat.x)<1.5&&abs(seat.y-1.9)<.95?0.:litWithin();
+ }
  vec3 hash3(vec2 p){
    return fract(sin(vec3(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)),dot(p,vec2(419.2,371.9))))*43758.5453);
  }
@@ -212,12 +218,13 @@ const saloon = `
  varying vec3 room;
  varying vec4 lampRay;
  vec3 saloonLight(vec3 p,vec3 n,float key){
+   float lamps=room.y*.3+room.z*.72,seen=seenLit();
    if(daylight){
      // A little under the street, as it is to eyes used to the daylight.
-     vec3 light=vec3(.63,.72,.835)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y;
+     vec3 light=vec3(.63,.72,.835)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y+2.6*seen*lamps*saloonLamp;
      return key>.001?light+vec3(1.9,1.68,1.36)*sunLight*key*opening(p,toCabin(sunVector),.004):light;
    }
-   vec3 light=vec3(1.,.83,.62)*(room.y*.3+room.z*.72);
+   vec3 light=vec3(1.,.83,.62)*lamps*(1.+2.2*seen);
    // Patches of lamplight sweep the seats with every pole outside.
    if(lampRay.w>.014){
      vec3 l=normalize(lampRay.xyz);
@@ -515,7 +522,8 @@ const carriageLight = `
    shadow*=1.-.27*exp(-abs(h-2.67)*7.)*smoothstep(.97,1.37,x);
    shadow*=1.-.32*exp(-abs(h-1.58)*12.)*smoothstep(1.24,1.48,x);
    vec3 indirect=mix(vec3(.24,.275,.34),vec3(.44,.49,.59),edge);
-   vec3 lit=vec3(1.,.817,.614)*warmth*(daylight?.54:1.)+indirect*(daylight?.9*skyLight:vec3(.34));
+   float seen=seenLit();
+   vec3 lit=vec3(1.,.817,.614)*warmth*((daylight?.54:1.)+1.3*seen)+indirect*(daylight?.9*skyLight:vec3(.34));
    // Ray-traced visibility is stored in the undeformed carriage frame.
    // Preserve the dynamic solar patch, passengers and emissive fittings.
    bool baked=litCarriage&&(${bakedCarriage});
@@ -523,7 +531,7 @@ const carriageLight = `
      vec2 energy=textureLod(carriageLight,mapUV,0.).rg;
      vec3 skylight=energy.x*vec3(.89,1.04,1.27);
      vec3 lamp=energy.y*vec3(1.,.844,.677);
-     lit=daylight?1.31*skylight*skyLight+.47*lamp:1.55*lamp+.12*skylight;
+     lit=daylight?1.31*skylight*skyLight+(.47+2.4*seen)*lamp:(1.55+1.6*seen)*lamp+.12*skylight;
      shadow=.95+.05*shadow;
    }
    vec3 surface=albedo;
