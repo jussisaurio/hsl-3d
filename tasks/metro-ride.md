@@ -26,7 +26,7 @@ What is known and what is not:
   - the mouths at Itäkeskus lie 64 m further out than mapped. Our ground cannot be cut, so the portal needs a box, and that would have stood on the street above the tunnel;
   - platforms are plain slabs in the place of the mapped ones, 1.05 m over the rails;
   - at Vuosaari (eastbound, 64 m before the platform) and for 8 m at Kontula a house of our city stands on rails that the map calls open. One rides through it as through the covered stations (`houses` in `bake-metro.js`);
-  - at Mellunmäki the rails lie 1.5 m over our ground instead of 0.5, so that they pass over the roof of the station house.
+  - at Vuosaari and Mellunmäki the rails lie 1.3 and 1.5 m over our ground instead of 0.5, so that they pass over the roof of the station house (`roofs` there).
 
 Notes:
 
@@ -45,7 +45,7 @@ Notes:
 - Such a ride with a made-up train goes 16 m/s without a stop. It shows nothing of stops, and nothing of the way east or of the night.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
 - What failed east of Herttoniemi, each seen only from the seat: rails at the height of our ground ran under the roof of the station house at Siilitie, so the roof was the floor of the carriage. At Rastila a roof lay at the height of the eyes, at Kontula the front of a house stood across the aisle. The box of the portal at Itäkeskus would have stood on the junction.
-- What failed: a picture from the seat every 40 m was called clean although a roof cut into the carriage at Vuosaari. Comparing the height of our roofs with that of the rails every 8 m (`LAB.roof`) found it, and Kontula and Mellunmäki too. Do that first, then look.
+- What failed: a picture from the seat every 40 m was called clean although a roof cut into the carriage at Vuosaari. Comparing the height of our roofs with that of the rails every 8 m (`LAB.roof`) found it, and Kontula and Mellunmäki too. Do that first, then look. And do not leave out small numbers: the first check only told of roofs from 0.8 m over the rails, and "underground" had to point at the one that lay 0.4 m over them along all of Vuosaari.
 - Not measured or seen in the east: pauses while riding, the night, a real iPhone, and most of the way back.
 
 Cost of rails, mouths and platforms, all directions around the eye, the worst place of the whole line, calculated from the geometry (trains not counted):
@@ -59,6 +59,17 @@ Cost of rails, mouths and platforms, all directions around the eye, the worst pl
 
 Over the centre it is 0 in both. Before, one mesh of 22,308 triangles and 2.41 MB was drawn always, for 4.5 km of line. The far forms of the whole line stay in memory, 1.1 MB. `metro.bin` is 123 kB, 48 kB of it on the wire.
 
+Doors (`domain/metro-doors.js`, `domain/metro-leaves.js`, tests in `tests/metro-doors.test.js`):
+
+- When a train stands and when it leaves comes from the reports (`stood` and `goes`, `domain/metro-plan.js`). Within that the course is our estimate: open 1 s after the stop, 2 s to open, 2.4 s of warning, 2.2 s to close, away 1.2 s later. A stop under 10 s does not open them.
+- They open only where the train stands at a platform with all its doors, on the side of the platform: in the open, and in the rock only at a hall (`halls` in `metro-ride.js`). At Rastila, Myllypuro, Kontula and all other stations below ground they stay shut.
+- **Live nobody knows that a train leaves before it has left.** It then closes after 19 s, about what most recorded trains stood (13 to 30 s), except at the end of the line. So a live train may stand with shut doors for a while. Played back as if live, the 120 s of the recording with 28 trains show doors that still close on a moving train for 1.0 s in all, and none when the reports are known ahead.
+- The leaves come out by 8.5 cm and slide 70 cm along the wall, like the doors of the newest trains. Older trains have other doors. The warning is the tone of `metro-synth.js`, not a recording.
+- How far they are open travels in the fourth letter of the line's sign, which M1 and M2 leave free. A buffer of its own would have been the ninth, and a phone gets eight.
+- Whoever stands within 60 m of a train at a platform gets the open cabin for it, or the doors would open on a painted wall: 49,162 triangles in place of 6,744, one train at a time, and only while no other cabin is sat in. The people on board are those of the cabin and of `simulation/metro-travellers.js`.
+- The sound wants to know when the leaves start to move, not how far they are. With a number between 0 and 1 it would sound anew in every picture, so it reads `v.doorsReleased`.
+- What failed: a made-up train without reports while it stood was placed 64 m behind the platform. The real feed repeats the last place every second, and the plan reads a stop from that.
+
 Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
 
 - In the rock 3.5 ms at 425 m before the mouth, where the city is rehearsed now and then, 3.0 ms after that. In the open near Kalasatama 3.2 ms. The rock itself takes 0.15 ms, script about 1.5, the cabin most of the rest. Calculated noise in place of the tile of rock cost 1.7 ms.
@@ -66,7 +77,7 @@ Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
 - **Not met:** choosing the first metro on a cold computer holds the screen for 107 ms, taking the seat for 279 ms (`--scenes=open,metro`). A tram has no stop there, since its shaders are drawn once under the title. The metro is left out of that (`warmFleet` in `vehicles.js`). Measured before the merge of fea6ba28, not since.
 - Memory after a ride is not measured. The tunnel is given back 20 s after it.
 
-After step 1 a train waits at an underground station in the tunnel: there is no platform and no light of a hall, the doors stay shut, and nobody can get off or on down there.
+At an underground station without a hall a train waits in the tunnel: there is no platform and no light, the doors stay shut, and nobody can get off or on down there. Rautatientori has its hall, and there they open.
 
 ## Stopped on 25 December 2026, until the port to WebGPU is done
 
@@ -76,6 +87,6 @@ Step 1 is handed in. No new stations or tunnels before that (forum #2019). Missi
 - An idea for the halls, not tried: bend them along the rails with the vertex shader of the tunnel, as more strips in a wider section. Then the edge of the platform follows the train, and it needs no new program.
 - Rautatientori: one island platform between both tracks, floor at -22.0 m, edges 1.65 m from the middle of the track. When it stands, set `doors.open` in `domain/metro-way.js` (`r8/underground`), and set it back when it leaves.
 - `cityWaits()` has to let go about 900 m before the stop where a rider gets off.
-- Doors that open at a platform, boarding on foot, waiting people, step 4.
+- Reflections in dark panes and the rest of step 4. Doors open, see above.
 - A rehearsal of the cabin of a metro, see "not met" above. Under WebGPU this may no longer matter: a new shader stops the picture there for 18 ms instead of 450 (trial of one wall shader).
 - For the port: the ride adds the tunnel (one `ShaderMaterial`, vertex texture for the bend, `textureGrad` for the smear of motion), two `MeshBasicMaterial` for lids and daylight, and it changes the text of the metro's cabin shaders (`metro-cabin.js`, held by `tests/metro-cabin.test.js`).
