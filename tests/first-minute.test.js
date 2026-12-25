@@ -289,7 +289,7 @@ test("a turn of light gives the driver a few pipelines at a time as well", async
   for (let i = 0; i < 40; i++) litMaterials.set(mesh("lamp " + i).material, true);
   const { render, compileAsync } = renderer;
   let snowy = 0;
-  renderer.compileAsync = (objects) => {
+  renderer.compileAsync = async (objects) => {
     if (!variantNow().snow) return compileAsync(objects);
     objects.traverse(({ material }) => {
       const { name } = material;
