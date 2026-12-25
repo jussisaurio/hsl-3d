@@ -237,11 +237,11 @@ function streamHash(buffers) {
   for (const buffer of buffers) hash.update(new Uint8Array(buffer));
   return hash.digest("hex");
 }
-// The last four hold the floor of the platforms.
-assert.equal(streamHash(transfers.slice(0, -4)), "04800ccd9ef7db10a68fa50eb31d07d78a1564c5aca629deb0053618b4f37211");
+// The last five hold the floor of the platforms.
+assert.equal(streamHash(transfers.slice(0, -5)), "04800ccd9ef7db10a68fa50eb31d07d78a1564c5aca629deb0053618b4f37211");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers.slice(0, -4)), "0e84bf81b5314aee3016a2363c239f4bbdbaf8976c631111f515102a1ce67e97");
+assert.equal(streamHash(terrainTransfers.slice(0, -5)), "0e84bf81b5314aee3016a2363c239f4bbdbaf8976c631111f515102a1ce67e97");
 // The last section is what opens for the hall: the window pane and the doors.
 assert.equal(sections.length, 4);
 const restored = structuredClone(sections, { transfer: transfers });
