@@ -174,8 +174,9 @@ export function litSource(source, stage, dusk = false, extra = "") {
     ? [{ type: "vec4", name: "gl_FragColor" }] : outputs(source);
   const sums = guarded(fields, ({ type }, i) => `${type} sum${i}=${type}(0.);`);
   // Lanterns show against the dusk before the light they throw does.
-  const add = stage === "fragment"
-    ? `if(daylight)sum0=gl_FragColor;else{
+  const day = stage === "fragment" ? "sum0=gl_FragColor;" : guarded(fields, ({ name }, i) => `sum${i}=dayMix*${name};`);
+  const lamps = stage === "fragment"
+    ? `{
    vec4 lamps=gl_FragColor;
    // Keep the lamp's own hue once it is brighter than the blue dusk.
    float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
@@ -192,19 +193,21 @@ export function litSource(source, stage, dusk = false, extra = "") {
    dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.04,1.,.95),.8*dim);
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
-    : guarded(fields, ({ name }, i) => `sum${i}+=share*${name};`);
+    : guarded(fields, ({ name }, i) => `sum${i}+=(1.-dayMix)*${name};`);
   const store = guarded(fields, ({ name }, i) => `${name}=sum${i};`);
   return `bool daylight;${rig}${body.replace(entry, "void litMain()")}
 void main(){
  ${sums}
- for(int rig=0;rig<2;rig++){
-  float share=rig==0?dayMix:${stage === "fragment" ? "lampMix" : "1.-dayMix"};
-  if(share<=0.)continue;
-  daylight=rig==0;
-  ${reset}
-  litMain();
-  ${add}
- }
+ // Straight on, without a loop or a way round either half: what both rigs work
+ // out alike (patterns, textures, normals) the driver then does only once.
+ daylight=true;
+ ${reset}
+ litMain();
+ ${day}
+ daylight=false;
+ ${reset}
+ litMain();
+ ${lamps}
  ${store}
 }`;
 }
