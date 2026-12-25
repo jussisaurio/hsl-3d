@@ -243,17 +243,20 @@ function prepare({ view, vehicle }) {
   gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
   gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
   // The textures that each program really reads, most first, with their names. A
-  // card has 16 places for them: beyond that a program draws nothing or wrongly.
+  // stage may read 16. The card does not say which stage reads one, so it counts
+  // where the text names it again after declaring it.
   lab.textures = () => [...lab.programs].map(([program, gl]) => {
-    const names = [];
+    const names = [], stages = { fragment: 0, vertex: 0 };
+    const texts = gl.getAttachedShaders(program).map((shader) => [gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.VERTEX_SHADER ? "vertex" : "fragment", gl.getShaderSource(shader).replace(/\/\/[^\n]*/g, "")]);
     let count = 0;
     for (let i = 0; i < (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0); i++) {
       const { name, size, type } = gl.getActiveUniform(program, i);
       if (![gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY].includes(type)) continue;
       count += size;
+      for (const [stage, text] of texts) if (text.match(new RegExp("\\b" + name.replace(/\[0\]$/, "").split(/[.[]/).pop() + "\\b", "g"))?.length > 1) stages[stage] += size;
       names.push(size > 1 ? name + " x" + size : name);
     }
-    return { count, names: names.sort().join(" "), linked: gl.getProgramParameter(program, gl.LINK_STATUS) };
+    return { count, ...stages, names: names.sort().join(" "), linked: gl.getProgramParameter(program, gl.LINK_STATUS) };
   }).sort((a, b) => b.count - a.count);
   // Asking waits for the driver, so ask at the end. Gives every kind of mistake
   // once, with the first line of code that has it and the flags of its shaders.
@@ -290,7 +293,7 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("console", (message) => {
     const text = message.text();
     // public/ holds the centre. Other streets come from a public server.
-    if (/Tile unavailable/.test(text) && !network) faults.add("This place needs streets that are not in public/tiles. Add --network");
+    if (/Tile unavailable/.test(text) && !network) faults.add(`${text.slice(0, 300)}. If this place needs streets that are not in public/tiles, add --network`);
     // Chrome reports this when a page drops a program that is still linking, a bare
     // page of 20 lines does so too. Nothing was drawn with it.
     // The second wording comes when a new shader has got the number of the old program.
