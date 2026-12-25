@@ -37,6 +37,8 @@ export function computeOn(renderer) {
     buffer: (size) => device.createBuffer({ size, usage: STORAGE | COPY_DST | COPY_SRC }),
     texture(format, w, h, d) {
       const t = gl.workTexture(format, w, h, d, d ? volume : undefined), texture = new ExternalTexture(t);
+      // Three.js looks up the source of a flat texture by itself, but not of a volume.
+      if (d) renderer.properties.get(texture).__webglTexture = t;
       texture.addEventListener("dispose", () => gl.deleteTexture(t));
       return texture;
     },

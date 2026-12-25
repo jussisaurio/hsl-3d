@@ -9,7 +9,7 @@ import { lightAir, prepareLampAir, rest } from "../lamp-air.js";
 import { lampAirWGSL, mostLamps } from "../lamp-air-wgsl.js";
 import { standInCard } from "./stand-in-card.js";
 
-const card = standInCard(), renderer = { getContext: () => card, domElement: { addEventListener() {} }, properties: { get: () => ({}) } };
+const card = standInCard(), known = new Map(), renderer = { getContext: () => card, domElement: { addEventListener() {} }, properties: { get: (texture) => known.get(texture) ?? known.set(texture, {}).get(texture) } };
 const view = new PerspectiveCamera(45, 1.6, 0.1, 1000);
 view.position.set(0, 1.7, 0);
 view.updateMatrixWorld();
@@ -40,6 +40,8 @@ test("lamps ahead shine, those behind the back and far away do not", () => {
   assert.equal(lightAir(renderer, view, street), true);
   assert.deepEqual(lampsIn().map(([x, y, z]) => [x, y, z]), [[0, 8, -10]]);
   assert.equal(lampAir.airSpan.value.z, 1);
+  // Three.js binds a volume only by what it keeps for it.
+  for (const { value } of [lampAir.airLight, lampAir.airSum]) assert.equal(known.get(value).__webglTexture, value.sourceTexture);
   rest();
   assert.equal(lampAir.airSpan.value.z, 0);
 });
