@@ -36,7 +36,7 @@ export async function firstMinute({
   // Objects by material and vertex layout. One material can serve several.
   const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
-  let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, judged = drawnAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
+  let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, judged = drawnAt, busyAt = drawnAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
   // What the driver spent on pipelines, and whether all has to be done at once.
   let built = 0, wide = false;
   let drawn = 0, done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
@@ -108,11 +108,15 @@ export async function firstMinute({
       if (complete && !queue.length && !hidden && !held && !(gentle && moving)) link(last.splice(0, 1));
       renderer.adopt();
       let left = 0;
-      if (renderer.settled() && (hidden || !gentle || !moving)) {
-        if (drawnAt !== judged) {
-          if (now - drawnAt > 34) built += now - drawnAt;
-          judged = drawnAt;
-        }
+      // Busy when asked means busy until now. A slow page does not count, as it
+      // only asks later.
+      const free = renderer.settled();
+      if (!free) busyAt = now;
+      else if (drawnAt !== judged) {
+        built += Math.max(0, busyAt - drawnAt);
+        judged = drawnAt;
+      }
+      if (free && (hidden || !gentle || !moving)) {
         left = batch = gentle && !hidden || complete || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(16, 2 * batch) : 1;
       }
       for (let i = 0; left && i < queue.length; i++) {
@@ -143,9 +147,10 @@ export async function firstMinute({
       // Without a target nothing was drawn ahead, and the driver builds it all in
       // the first pictures with the station. That stop belongs under the title.
       if (!ready && idle && !wide && (target || !hidden || ++drawn > 3)) {
-        performance.mark("hsl-linked");
-        // A driver that knows the programs is quick, and nobody has to wait.
-        if (gentle && hidden && built > 250) {
+        performance.mark("hsl-linked", { detail: Math.round(built) });
+        // A driver that knows the programs is quick, and nobody has to wait: 0.2
+        // to 0.4 s in all, and 1.1 to 1.2 s for one that has to build them.
+        if (gentle && hidden && built > 700) {
           wide = true;
           warmup.begin();
         } else ready = true;

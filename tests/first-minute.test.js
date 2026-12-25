@@ -187,7 +187,7 @@ test("a measurement runs once: behind the title, or when all is complete", async
 });
 
 test("on a phone the title of a cold start hides all the rest, a warm one lifts it at once", async () => {
-  for (const [pipeline, cold] of [[40, true], [1, false]]) {
+  for (const [pipeline, cold] of [[120, true], [40, false]]) {
     const { mesh, drawn, states, run, scene } = setup({ pipeline });
     mesh("ground").userData.first = true;
     for (let i = 0; i < 5; i++) mesh("prop " + i);
