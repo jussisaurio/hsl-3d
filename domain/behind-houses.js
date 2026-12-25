@@ -5,12 +5,15 @@
 // directions it takes up, is hidden.
 //
 // It holds for every eye within `reach` metres of the point on the plan and no
-// higher than `top`: each square counts only as high as the lowest one around
-// it, and it is wider than the gap between two directions and the way that a
-// line of sight can shift inside it (the shrunk occluders of Wonka, 2000).
+// higher than `top`. Each square counts only as high as the lowest one around
+// it, so the house goes on for 4 m from every place where it was met. A line of
+// sight from another eye passes that place at most 1 m aside for the gap between
+// two directions and `reach` for the eye. With 2 m that leaves 2.6 m of house in
+// front of and behind it, more than the 2 m by which the distances may differ.
+// So 3 m would be too far, also where no test finds a fault.
 import { solidStep } from "./solid-grid.js";
 
-export const reach = 1;
+export const reach = 2;
 const nearest = 6, ratio = 1.125, rings = 45, full = 2 * Math.PI;
 // Where each ring begins, how many directions it has, and where they start in
 // the table. A direction is half as wide as a square or less.

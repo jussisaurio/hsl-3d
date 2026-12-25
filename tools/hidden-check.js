@@ -65,7 +65,7 @@ async function prepare({ x, z, side, seed }) {
       if ([-1.5, 0, 1.5].every((u) => [-1.5, 0, 1.5].every((w) => !(LAB.roof(c.x + u, c.z + w) > ground + 1)))) break;
     }
     for (let k = 0; k < 100 && !(k && hidingNow(c).ready); k++) { lookAhead(c, terrainLayer, sceneryVersion(), housesStand(), now += 1000); await wait(15); }
-    const a = 6.283 * random(), r = .98 * Math.sqrt(random());
+    const a = 6.283 * random(), r = 1.98 * Math.sqrt(random());
     lens.position.set(c.x + r * Math.sin(a), c.y + .5 * random(), c.z + r * Math.cos(a));
     if (!hidingNow(lens.position).ready) return { bad, state: { ...hidingNow(), table: null } };
     const row = { high, eye: lens.position.toArray().map((v) => +v.toFixed(2)), absent: 0, all: 0, left: 0, calls: 0, callsLeft: 0, pixels: 0, most: 0 };

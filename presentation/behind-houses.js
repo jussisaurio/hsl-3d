@@ -1,6 +1,6 @@
 // Leaves out of the main picture what houses hide from the eye. A worker
 // finds out what that is for a point a little ahead of the eye. The answer
-// holds for a metre around the point, and outside of that, or before there is
+// holds for two metres around the point, and outside of that, or before there is
 // one, everything is drawn. Shadows, mirrors and the light of the lamps have
 // other eyes and never look at it.
 import { Box3, Matrix4, Vector3 } from "three";

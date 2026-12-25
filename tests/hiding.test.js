@@ -43,9 +43,9 @@ test("what stands behind houses is left out, and only while that is certain", as
   assert.deepEqual(seen(), [true, false, false, true, true, true]);
   moves.position.x += 200; moves.updateMatrixWorld();
   assert.deepEqual(seen(), [true, false, true, true, true, true], "whatever moves is drawn");
-  place(267.9, 12, 421);
+  place(268.9, 12, 421);
   assert.equal(seen()[1], false);
-  place(268.2, 12, 421);
+  place(269.2, 12, 421);
   assert.deepEqual(seen(), everything, "too far from the point");
   place(267, 13, 421);
   assert.deepEqual(seen(), everything, "too high");
