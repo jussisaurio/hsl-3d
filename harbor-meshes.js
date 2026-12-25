@@ -142,6 +142,11 @@ function quay(batch, detail, path, index, landing, port) {
   const along = (...corners) => corners.map(([x, , z]) => index * 41 + ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / d);
   const course = (p, q, r, s, k, h) => batch.course(p, q, r, s, k, along(p, q, r, s), h);
   const flush = (p) => landing && p[0] < 2582;
+  // Two edges of the landing, 1 and 9, are shore without slabs behind them.
+  const slabs = (p) => flush(p) && index !== 1 && index !== 9;
+  // Beside the slabs the inner edge sinks into them almost level. A steep edge
+  // of a few centimetres shines like a wire in low sun.
+  const foot = (p) => Math.max(batch.ground(side(p, -1.68)) - 0.06, slabs(p) ? landingLevel - 0.005 : -9);
   const top = (p) =>
     Math.max(
       flush(p) ? landingLevel + 0.02 : 0.88,
@@ -162,9 +167,9 @@ function quay(batch, detail, path, index, landing, port) {
     course(
       L,
       R,
-      up(side(q, -1.68), batch.ground(side(q, -1.68)) - 0.06),
-      up(side(p, -1.68), batch.ground(side(p, -1.68)) - 0.06),
-      flush(p) ? 1 : 0,
+      up(side(q, -1.68), foot(q)),
+      up(side(p, -1.68), foot(p)),
+      slabs(p) ? 1 : 0,
     );
     if (i === 0 && index === 1)
       batch.quad(P, L, up(side(p, -0.95), -0.15), up(side(p, face), -0.15), 0);

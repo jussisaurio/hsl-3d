@@ -21,6 +21,7 @@ import { navigationPose } from "./application/navigation-pose.js";
 import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
+import { quietFeed, recordedEvening } from "./presentation/quiet-feed.js";
 import { travelKeys } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { colors, labels as names } from "./presentation/transit-modes.js";
@@ -669,6 +670,7 @@ const notices = installMapNotices({
   },
 });
 const popup = notices.message;
+const tellQuiet = quietFeed((text, label) => notices.suggest(text, label, recordedEvening));
 const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
 const search = installSearchPanel({
   root: $("#finder"), trigger: $("#search"), navigation,
@@ -1265,6 +1267,8 @@ function frame(now, elapsed, targetRate, rate) {
   const showLive = session.canReturnLive(feed.connected, boarding.pending);
   if (backLive.hidden === showLive) backLive.hidden = !showLive;
   transitControls.update(now, feed, session);
+  tellQuiet(now, feed, covered() || opening.playing || mapFocus.playing || !!session.selected || session.walking ||
+    search.visible || notices.visible || trips.active || document.hidden);
   const activePath = route(v);
   const ride = session.request;
   const priority = radioReading(online && ride?.radio ? session.observed : null, feedTime);
