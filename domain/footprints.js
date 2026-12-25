@@ -57,18 +57,18 @@ export function addFootprints(frames) {
 // the picture just when the crowd appears.
 //   pieces(key) lists { x, z, ... } in metres of the tile, frame(piece, x, z) makes a
 //   frame from one, state(key) is another object once the pieces are others.
-const block = 32, blocks = Math.ceil(tileSize / block);
-// No piece matters further away than this.
-const margin = 6, across = block / cell;
+// No piece matters further away than the margin. Each tile has a ring of blocks around
+// it, for whoever walks beside the seam and has to mind what stands beyond.
+const block = 32, blocks = Math.ceil(tileSize / block) + 2, margin = 6, across = block / cell;
 export function footprintTiles({ pieces, frame, state = () => pieces }) {
   const tiles = new Map();
   let lastCol, lastRow, lastKey, last;
+  const blockAt = (v) => Math.floor(v / block) + 1;
   function sort(key, now) {
     const lists = new Map();
     for (const piece of pieces(key))
-      for (let j = Math.floor((piece.z - margin) / block); j <= Math.floor((piece.z + margin) / block); j++)
-        for (let i = Math.floor((piece.x - margin) / block); i <= Math.floor((piece.x + margin) / block); i++) {
-          if (i < 0 || j < 0 || i >= blocks || j >= blocks) continue;
+      for (let j = blockAt(piece.z - margin); j <= blockAt(piece.z + margin); j++)
+        for (let i = blockAt(piece.x - margin); i <= blockAt(piece.x + margin); i++) {
           const list = lists.get(i + blocks * j);
           if (list) list.push(piece);
           else lists.set(i + blocks * j, [piece]);
@@ -77,16 +77,27 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
     tiles.set(key, tile);
     return tile;
   }
-  // Every walker asks here twice per step, so a block keeps its cells in a plain array.
+  // The tile as it stands now, or nothing while it is not there.
+  function current(key, tile) {
+    const now = state(key);
+    if (tile && tile.state === now) return tile;
+    if (now !== undefined) return sort(key, now);
+    tiles.delete(key);
+  }
   function index(tile, id, col, row) {
     const list = tile.lists.get(id), cells = [];
     if (list) {
       const grid = footprintGrid(), ox = col * tileSize, oz = row * tileSize;
       for (const piece of list) grid.add(frame(piece, piece.x + ox, piece.z + oz));
-      const x = ox + (id % blocks) * block, z = oz + Math.floor(id / blocks) * block;
+      const x = ox + (id % blocks - 1) * block, z = oz + (Math.floor(id / blocks) - 1) * block;
       for (let i = 0; i < across * across; i++) cells.push(grid.near(x + (i % across + 0.5) * cell, z + (Math.floor(i / across) + 0.5) * cell));
     }
     return (tile.near[id] = cells);
+  }
+  function look(tile, col, row, x, z) {
+    const u = x - col * tileSize, v = z - row * tileSize, i = blockAt(u), j = blockAt(v);
+    const id = i + blocks * j, cells = tile.near[id] ?? index(tile, id, col, row);
+    return cells[Math.floor((u - (i - 1) * block) / cell) + across * Math.floor((v - (j - 1) * block) / cell)];
   }
   return {
     near(x, z) {
@@ -95,14 +106,19 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
         lastKey = tileKey((lastCol = col), (lastRow = row));
         last = tiles.get(lastKey);
       }
-      const now = state(lastKey);
-      if (!last || last.state !== now) {
-        if (now === undefined) return void (tiles.delete(lastKey), (last = undefined));
-        last = sort(lastKey, now);
+      last = current(lastKey, last);
+      let found = last && look(last, col, row, x, z);
+      const u = x - col * tileSize, v = z - row * tileSize;
+      if (u >= margin && v >= margin && u < tileSize - margin && v < tileSize - margin) return found;
+      const west = u < margin ? -1 : 0, east = u >= tileSize - margin ? 1 : 0;
+      const north = v < margin ? -1 : 0, south = v >= tileSize - margin ? 1 : 0;
+      for (let j = north; j <= south; j++) for (let i = west; i <= east; i++) {
+        if (!i && !j) continue;
+        const key = tileKey(col + i, row + j), tile = current(key, tiles.get(key));
+        const more = tile && look(tile, col + i, row + j, x, z);
+        if (more) found = found ? found.concat(more) : more;
       }
-      const u = x - col * tileSize, v = z - row * tileSize, i = Math.floor(u / block), j = Math.floor(v / block);
-      const id = i + blocks * j, cells = last.near[id] ?? index(last, id, col, row);
-      return cells[Math.floor((u - i * block) / cell) + across * Math.floor((v - j * block) / cell)];
+      return found;
     },
     forget(key) {
       tiles.delete(key);

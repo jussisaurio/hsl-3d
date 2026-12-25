@@ -102,7 +102,7 @@ async function walk({ x, z, seconds, time }) {
       W.move(Math.sin(heading) * 5 / 30, Math.cos(heading) * 5 / 30);
       const [c, d] = W.place(), step = Math.hypot(c - a, d - b);
       player.steps++; if (step < .16) player.touched++; player.metres += step;
-      if (inside(c, d)) player.through++;
+      if (inside(c, d)) { player.through++; (player.where ??= []).push([a, b, c, d].map((n) => +n.toFixed(2))); }
       if (step < .02) { heading += 2.4; if (++held === 40) player.stuck.push([c, d].map((n) => +n.toFixed(1))), W.put(...from); } else { held = 0; if (i % 60 === 0) from = [c, d]; }
       if (i % 6 === 0) LAB.tick();
       if (Math.hypot(c - x, d - z) > range - 20) W.put(x, z);

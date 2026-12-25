@@ -32,7 +32,7 @@ const kit = read("public/street-kit.bin");
 publishPavement(unpackKit(kit.buffer.slice(kit.byteOffset, kit.byteOffset + kit.length)).pieces);
 
 const step = 0.06, dt = step / 1.3, ease = Math.exp(-6.4 * dt);
-const total = { tiles: 0, lanes: 0, metres: 0, pieces: 0, before: 0, lanesBefore: 0, after: 0, jumps: 0, held: 0 }, places = [];
+const total = { tiles: 0, lanes: 0, metres: 0, pieces: 0, before: 0, lanesBefore: 0, after: 0, jumps: 0, held: 0 }, places = [], ways = [];
 const asked = process.argv.slice(2);
 for (const key of asked.length ? asked : bundledKeys()) {
   const layers = tileLayers(key), props = tileProps(key), [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
@@ -46,11 +46,14 @@ for (const key of asked.length ? asked : bundledKeys()) {
   for (let i = 0; i < props.masts?.length; i += 4) posts.push(props.masts[i] / 10, props.masts[i + 1] / 10);
   const wires = catenaryData(road, flat, heights, curb);
   for (let i = 0; i < wires.length; i += 8) if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3) posts.push(wires[i], wires[i + 2]);
-  tiles.clear();
   tiles.set(key, { x: col, y: row, grove, posts });
   total.tiles++;
   total.pieces += grove.length / 5 + posts.length / 2;
-  forEachFootway(footways(layers.transportation, key, heights), (x, z, u, v, density, raise) => {
+  ways.push([ox, oz, footways(layers.transportation, key, heights)]);
+}
+// Only now, because a post beside the seam counts in both tiles.
+for (const [ox, oz, lanes] of ways) {
+  forEachFootway(lanes, (x, z, u, v, density, raise) => {
     const length = Math.hypot(u - x, v - z), dx = (u - x) / length, dz = (v - z) / length, room = footwayRoom(density);
     if (!(length > 0.3) || raise > 0.6) return;
     total.lanes++;

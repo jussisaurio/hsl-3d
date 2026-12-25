@@ -79,3 +79,12 @@ test("the piers of Pasila are solid as soon as their tile stands", () => {
     assert(footprintBlocked(u + west, v + north) && !footprintBlocked(u + west + 1, v + north));
   });
 });
+
+test("a post beyond the seam of a tile stops whoever walks beside it", () => {
+  const next = tileKey(0, 1);
+  plant([], []);
+  tiles.set(next, { x: 0, y: 1, grove: new Float32Array(), posts: Float32Array.of(500, 0.1) });
+  assert(footprintBlocked(500, tileSize - 0.1) && footprintBlocked(500, tileSize + 0.2) && !footprintBlocked(500, tileSize - 1));
+  tiles.delete(next);
+  assert(!footprintBlocked(500, tileSize - 0.1));
+});
