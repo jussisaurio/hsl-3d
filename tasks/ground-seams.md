@@ -22,6 +22,7 @@ Done when: each of the six places has a picture before and after without the fau
 - Pictures before and after with the cameras of the critic for the four places of the ground and the roof, and of the Olympia terminal from the air.
 - Expected cost: none in the picture. No mesh, draw or texture was added, the street strips have 60 triangles fewer of 230,856, and the shader of the roof pieces has one comparison more. Painting the ground of a tile takes as long as before (387 and 379 ms at the mean of 56 tiles, on a busy machine). Frame times were not measured.
 - 1,291 offline tests and the architecture check pass at 516a888c, and `tools/link-check.js` finds no shader fault.
+- Joined with r5/join at 377ebd54, 1,343 of 1,344 pass. `tests/reflection.test.js` failed once in the full run and passes 25 times of 25 alone. It waits 40 ms of real time for a shader and uses none of the files changed here. The pictures and the shader check are from before the join.
 
 ## What failed or stays open
 
