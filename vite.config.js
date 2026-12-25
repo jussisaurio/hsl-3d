@@ -4,6 +4,7 @@ import { shaderBuild } from "./shader-build.js";
 import { cityPack } from "./city-pack.js";
 import { joinedProps } from "./tile-props.js";
 import { journeyApi } from "./journey-api.js";
+import { cardFirst } from "./infrastructure/gated-page.js";
 import { defineConfig, loadEnv } from "vite";
 export default defineConfig({
   plugins: [
@@ -27,6 +28,7 @@ export default defineConfig({
     rendererShaders(),
     cityPack(),
     joinedProps(),
+    cardFirst(),
   ],
   worker: { format: "es" },
   optimizeDeps: {
@@ -39,8 +41,6 @@ export default defineConfig({
     ],
   },
   build: {
-    // renderer.js waits for the graphics card at its top level.
-    target: "es2022",
     rollupOptions: {
       output: { manualChunks: { three: ["three"] } },
     },

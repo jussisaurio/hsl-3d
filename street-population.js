@@ -5,7 +5,8 @@ import { bodyLift } from "./domain/vehicle-datum.js";
 import { waveTime } from "./look.js";
 import { roadUniforms } from "./road-light.js";
 import { createDeckCompany } from "./simulation/deck-company.js";
-import { hallPeople } from "./domain/hall-door.js";
+import { peopleIndoors } from "./domain/indoors.js";
+import { below } from "./presentation/underground.js";
 import { crowdLevel } from "./crowd-hours.js";
 import { shownMoment } from "./shown-moment.js";
 import { localHour } from "./helsinki-time.js";
@@ -48,7 +49,8 @@ export function sampleCrowd(
   const radius =
     range < crowdRange ? Math.min(455, Math.max(245, range * 1.65 + 60)) : 0;
   if (radius && platform) invite(platform);
-  const actors = population.sample(
+  // Nobody of the street is seen from below it.
+  const actors = below.afoot ? [] : population.sample(
     x,
     z,
     radius,
@@ -60,6 +62,6 @@ export function sampleCrowd(
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.
   const company = radius ? aboard(platform?.vehicles, { x, z }, waveTime.value, mildness(), roadUniforms.puddles.value) : undefined;
-  if (company) for (const p of hallPeople({ x, z }, time, level)) company.push(p);
+  if (company) for (const p of peopleIndoors({ x, z }, time, level)) company.push(p);
   return { x, z, range, radius, time, actors, company, nearbySidewalks: population.nearbySidewalks };
 }

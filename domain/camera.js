@@ -1,5 +1,6 @@
 import { mapLens, mapSpan, metresPerPixel, overheadPitch } from "./projection.js";
 import { walkingProfile } from "./street.js";
+import { inRock } from "./indoors.js";
 import { passageCeiling } from "./passage.js";
 
 // Intersect the pointer ray with the ground for a unit camera distance.
@@ -22,11 +23,12 @@ export function groundOffset(px, py, w, h, yaw, el, fov, near = 0.15) {
 // points as well as the destination.
 export function roofFloor(x, z, roof, eyeY, walkGround, reach = walkGround ? 1.5 : 2) {
   if (eyeY !== undefined) {
-    const cap = passageCeiling(x, z);
+    const cap = passageCeiling(x, z, walkGround && eyeY);
     // A long downhill sweep must use local terrain at the arch, not
     // the walker's eye height at the top of the hill. Fly keeps its Y.
     if (cap > -Infinity && (walkGround ? walkGround(x, z, eyeY) + walkingProfile.eyeHeight : eyeY) <= cap)
       return -Infinity;
+    if (walkGround && inRock(eyeY, walkGround(x, z, -Infinity))) return Infinity;
   }
   let floor = -Infinity;
   for (let a = -reach; a <= reach; a += reach)
@@ -48,7 +50,7 @@ export function slideEye(eye, endX, endZ, roof, entrance, occupied, walkGround) 
   const ceiling = eye.y + 0.001;
   const clear = (a, b) =>
     roofFloor(a, b, roof, eye.y, walkGround) <= ceiling &&
-    (!entrance || entrance(a, b) <= ceiling) &&
+    (!entrance || entrance(a, b, walkGround && eye.y) <= ceiling) &&
     (!occupied || !occupied(a, b, x, z));
   if (!clear(x, z)) return null;
   const sx = dx / steps,

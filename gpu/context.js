@@ -18,6 +18,7 @@ const samplerTarget = (type) => /Cube/.test(type) ? 0x8513 : /Array/.test(type) 
 const viewDimension = { 0x0de1: "2d", 0x8c1a: "2d-array", 0x806f: "3d", 0x8513: "cube" };
 const texels = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, "rgba8unorm-srgb": 4, r16float: 2, rg16float: 4, rgba16float: 8, r32float: 4, rg32float: 8, rgba32float: 16, depth32float: 4, depth16unorm: 2, rg11b10ufloat: 4 };
 const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$/); return bits / 8 * (n ?? 1); };
+const atOnce = globalThis.HSL_AT_ONCE ?? 3; // pipelines that are built at the same time
 const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query"], chunk = 1 << 22;
 
 export async function openContext(canvas, { alpha = false } = {}) {
@@ -492,10 +493,37 @@ function build(gl, surface, { adapter, device }, alpha) {
     let made = kit.made.get(name);
     if (made) return made;
     counts.pipelines++;
-    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, key: kit.key, ints: kit.ints, kinds, recipe });
-    const { vertex, fragment, ...rest } = recipe;
-    made.done = device.createRenderPipelineAsync({ ...rest, layout: layoutFor(kit, kinds).pipeline, vertex: { ...vertex, module: kit.v }, fragment: { ...fragment, module: kit.f } }).then((gpu) => { made.gpu = gpu; }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); });
+    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
+    made.done = new Promise((done) => { made.finish = done; });
+    queue.push(made);
+    queueMicrotask(buildNext); // the draw says first that it waits
     return made;
+  }
+  // A few at a time, first what the newest picture misses. macOS compiles all in one line,
+  // and Chrome stands in it too when it draws the page: with 100 of ours ahead, the screen
+  // stood still for 12 s. Once somebody looks (`calm`), what no draw has asked for comes one
+  // by one, with a pause after each as long as it took.
+  const queue = [];
+  let building = 0, resting = false;
+  gl.calm = false;
+  function next() {
+    let best = -1;
+    for (let i = 0; i < queue.length; i++) if (queue[i].seen > (best < 0 ? 0 : queue[best].seen)) best = i;
+    if (best >= 0) return best;
+    return queue.length && !(gl.calm && (building || resting)) ? 0 : -1;
+  }
+  function buildNext() {
+    for (let at; building < atOnce && (at = next()) >= 0;) {
+      const [made] = queue.splice(at, 1), { kit, kinds, seen, recipe: { vertex, fragment, ...rest } } = made, start = performance.now();
+      building++;
+      device.createRenderPipelineAsync({ ...rest, layout: layoutFor(kit, kinds).pipeline, vertex: { ...vertex, module: kit.v }, fragment: { ...fragment, module: kit.f } })
+        .then((gpu) => { made.gpu = gpu; }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); })
+        .finally(() => {
+          building--; made.finish();
+          if (gl.calm && !seen) { resting = true; setTimeout(() => { resting = false; buildNext(); }, Math.max(50, performance.now() - start)); }
+          buildNext();
+        });
+    }
   }
   gl.recipes = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.wanted && m.gpu).map(({ key, ints, kinds, recipe }) => ({ key, ints, kinds, recipe })));
   // In the order of the list. Resolves when all are there; `waiting` does not count them until a draw needs one.
@@ -586,11 +614,11 @@ function build(gl, surface, { adapter, device }, alpha) {
     let pipeline = v.pipelines.get(key);
     if (!pipeline) {
       v.pipelines.set(key, pipeline = pipelineFor(v.kit, group.l.kinds, describe(v, plan, mode, target, wide)));
-      pipeline.wanted = true;
+      pipeline.wanted = true; pipeline.seen = gl.epoch + 1;
       if (!pipeline.gpu && !pipeline.failed) { waiting++; pipeline.done.finally(settle); }
     }
     if (nothing) return;
-    if (!pipeline.gpu) { if (!pipeline.failed) { gl.missing++; gl.skipped++; } return; }
+    if (!pipeline.gpu) { if (!pipeline.failed) { pipeline.seen = gl.epoch + 1; gl.missing++; gl.skipped++; } return; }
     const buffers = [];
     let copies = instances, corners = Infinity;
     for (let i = 0; i < bind.length; i++) {

@@ -12,7 +12,7 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board,harbour,film]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board,metro,rock,harbour,film]
 //     [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
 // --exact waits for the driver around every new kind of draw. That slows the
@@ -22,6 +22,8 @@ import { blame, summarise } from "./frame-blame.js";
 // --profile=folder keeps the browser's profile there, so a second run is a
 // return visit. Give both the same --cold=number. --release makes that visit
 // the first one after a release, and --press=5 clicks the title away then.
+// --words=file ships the table of tools/program-tour.js, as a release does, and
+// --before="HSL_AT_ONCE=1" runs in the page before the app.
 // At the end it lists every pipeline that was first needed after the title.
 const flags = process.argv.slice(2);
 const has = name => flags.some(s => s === "--" + name || s.startsWith("--" + name + "="));
@@ -117,6 +119,16 @@ function watch({ cold, night, exact, release }) {
     if (performance.now() - start > 1) note("JSON.parse", start, (text.length >> 10) + " KB");
     return result;
   };
+  // The same for WebGPU (gpu/wgsl.js writes these heads).
+  if (cold && globalThis.GPUDevice) {
+    const { createShaderModule } = GPUDevice.prototype;
+    GPUDevice.prototype.createShaderModule = function (about) {
+      let { code } = about;
+      code = code.replace(/@fragment fn main\(i:In\)(->Result)?\{/, (head, result) => `${head}if(i.at.x< -${cold}f){return ${result ? "Result()" : ""};}`);
+      code = code.replace(/@vertex fn main\(([^]*?)\)->Out\{/, (head, given) => /\bvid:u32/.test(given) ? `${head}if(vid==${cold}u){return Out();}` : `@vertex fn main(${given}${given ? "," : ""}@builtin(vertex_index)vid:u32)->Out{if(vid==${cold}u){return Out();}`);
+      return createShaderModule.call(this, { ...about, code });
+    };
+  }
   const gl = WebGL2RenderingContext.prototype;
   const sources = new WeakMap(), names = new WeakMap(), seen = new WeakMap();
   const wrap = (name, run) => {
@@ -409,6 +421,25 @@ const steps = {
     await tap(page, "#ride-leave");
     await page.waitForTimeout(6000);
   },
+  // Choose a metro under the centre, look at it, take a seat in the rock, leave.
+  async metro(page) {
+    await tap(page, "#home");
+    await page.waitForTimeout(3000);
+    await tap(page, "#search");
+    await page.waitForSelector("#finder:not([hidden]) input");
+    await page.fill("#finder input", "metro ");
+    await page.locator("#results [data-mode=metro]", { hasText: value("train", "50-207") }).first().click();
+    await page.waitForTimeout(6000);
+    console.log("  boards at", ((await page.evaluate(() => performance.now())) / 1000).toFixed(1), "s");
+    await tap(page, "#seat");
+    await page.waitForTimeout(12000);
+    await tap(page, "#ride-leave");
+    await page.waitForTimeout(5000);
+  },
+  // Out of the rock into the open: --query="ride=metro&line=M2&view=seat".
+  async rock(page) {
+    await page.waitForTimeout(48000);
+  },
   // From the opening view down to the station square in one pinch.
   async dive(page, _, size) {
     await tap(page, "#home");
@@ -503,6 +534,7 @@ const outDir = await mkdtemp(join(tmpdir(), "hsl-frames-"));
 let server, browser;
 try {
   await bundle(outDir);
+  if (has("words")) await writeFile(join(outDir, "__words"), await readFile(value("words")));
   server = await serve(outDir);
   const url = `http://127.0.0.1:${server.address().port}/?` + value("query", "");
   const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
@@ -537,6 +569,8 @@ try {
         seen.disconnect();
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     });
+    if (has("words")) await page.addInitScript(() => { globalThis.__hslWords = fetch("/__words").then((answer) => answer.json()); });
+    if (has("before")) await page.addInitScript(value("before"));
     await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, exact: has("exact"), release: has("release") });
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);

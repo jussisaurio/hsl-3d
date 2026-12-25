@@ -132,7 +132,8 @@ try {
       await tap("#close");
       assert(await page.isHidden("#info"));
       await select("metro");
-      assert(await page.isHidden("#seat"));
+      // The nearest one is under the centre, and has a seat there too.
+      assert(await page.isVisible("#seat"));
       await tap("#vehicle-details");
       assert(await page.isVisible("#follow"));
       assert.equal(await copies(), 1);
