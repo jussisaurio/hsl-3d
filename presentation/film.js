@@ -69,7 +69,8 @@ export function openFilm({ viewport, stand, cut, night, names, colors, compact, 
 
   // The last picture stays on top as a copy. It covers the first drawings of the
   // next place, and without motion it fades from there. The copy has to be taken
-  // right after the drawing, while the canvas still holds it.
+  // right after the drawing, while the canvas still holds it. WebGPU sends the
+  // drawing at the end of the task, unless it is told to.
   let old;
   function dissolve(copied) {
     const city = viewport.querySelector("#city");
@@ -82,6 +83,7 @@ export function openFilm({ viewport, stand, cut, night, names, colors, compact, 
         old.height = city.height;
         root.prepend(old);
       }
+      renderer.getContext().flush();
       old.getContext("2d").drawImage(city, 0, 0);
       old.hidden = false;
       copied();

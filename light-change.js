@@ -128,6 +128,7 @@ export async function changeLight({ renderer, scene, day, wanted, rendered, cros
   if (crossing()) return cross();
   await new Promise((shown) => rendered((calm) => {
     if (!wanted()) return shown();
+    if (!calm) renderer.getContext().flush();
     const open = calm || curtain(renderer.domElement);
     fixed();
     // Two frames, so that the first has reached the screen.
