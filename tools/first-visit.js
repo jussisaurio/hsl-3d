@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { createSecureServer } from "node:http2";
@@ -184,7 +184,7 @@ try {
   for (let run = 0; run < runs; run++) for (const [b, dir] of builds.entries()) {
     root = dir;
     const profile = mkdtempSync(join(scratch, "profile-"));
-    const context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: !has("window"),
+    const context = await chromium.launchPersistentContext(profile, { headless: !has("window"),
       viewport: size, deviceScaleFactor: has("phone") ? 3 : 2, hasTouch: has("phone"), isMobile: has("phone"),
       args: ["--ignore-certificate-errors-spki-list=" + trusted, "--disable-blink-features=AutomationControlled", "--use-angle=metal",
         // Playwright's own way of blocking the other hosts turns the cache off, and

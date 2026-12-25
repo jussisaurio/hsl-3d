@@ -1,10 +1,10 @@
 import { bladePatch } from "../meadow.js";
 import { crownMesh } from "../branchwork.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 const server = await preview({ preview: { port: 4193 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const compact = process.argv.includes("--compact");
   const page = await browser.newPage({

@@ -27,7 +27,7 @@ Use the same display and power settings for comparisons. The throttled preset re
 - The timer queries of the graphics card gave contradictory numbers whenever the load of the machine changed. So the tool draws 40 times within one frame, then waits for the card once, and takes turns between the versions. `draw` is the city image with nothing reused from the last one. `frame` is a whole frame of the app while the camera turns, script included.
 - The card also changes its speed: on 24 December the same view of the same version took 3.5 ms in one run and 4.2 in the next, and once two pages of one version stayed 14 % apart. So both versions are opened three times, in changing order, and only neighbouring readings are compared, as a ratio. The figure after ± is the larger of the disagreement between the three and the uncertainty of the middle. Do not compare milliseconds of different runs.
 - Time on a quiet machine only.
-- Both tools need an installed Chrome with a real graphics card and were tried on a Mac only. In Chrome's software renderer two of the three visits of the link check did not come to rest within a minute. The offline tests need neither and run anywhere. They check that `main.js` still has the names the handle uses.
+- Both tools need a real graphics card and were tried on a Mac only. In Chrome's software renderer two of the three visits of the link check did not come to rest within a minute. The offline tests need neither and run anywhere. They check that `main.js` still has the names the handle uses.
 
 ## Release timing confirmation
 
@@ -3175,7 +3175,21 @@ One Chrome profile, kept between the visits, desktop, day in December (`long-fra
 
 A driver that has everything gets up to eight pipelines a picture, a slow one gets one. After 12 s a return visit begins no turn but the street, the view from above and the way back up.
 
-This holds as long as the driver has kept its pipelines. Four other repeats, made minutes apart with runs of others in between, found little or nothing kept: 43 to 78 s of driver work. The likely cause is the store of macOS, which all Chrome windows of a computer share and which had grown to 8.3 GB of our test runs. Not proven. With a part kept (7.1 s of driver work) the title took 13.0 s, and three stops were left on the way down, the longest 268 ms.
+This holds as long as the driver has kept its pipelines. Four other repeats, made minutes apart with runs of others in between, found little or nothing kept: 43 to 78 s of driver work.
+
+Runs of others do that. macOS keeps the shaders of an application in one store for all its windows and profiles. 60 heavy shaders on a quiet Mac, first draw of each, in the installed Chrome (store of 8.9 GB) and in Chrome for Testing:
+
+| | First draw |
+| --- | --- |
+| New, in either browser | 260 to 300 ms |
+| Again, also in a new profile of the same browser | 1.5 ms |
+| Chrome, after 180 others in Chrome for Testing | 1.4 ms |
+| Chrome, after 60 others in another Chrome profile | 42 ms |
+| Chrome for Testing, after 180 others of its own, busy machine | 4.0 ms, 3 of 60 slow |
+
+So the tools use Chrome for Testing (`tools/browser.js`), and leave the store of whoever browses here alone. `--cold` is as cold as before, because it changes the text of every shader. Return visits (`--profile`) still need a quiet turn: all tools share the store of the test browser, which has been tested with 180 others and not with more.
+
+With a part kept (7.1 s of driver work) the title took 13.0 s, and three stops were left on the way down, the longest 268 ms.
 
 Links have the title too, on a return visit with a part kept: `?station=hall` 13.2 s, `?ride=tram` 16.5 s, both without a new pipeline in the 6 s after it. Whoever clicks the title away at 4 s with most of it kept gets the city at once, 92 pipelines then come in view, and the way down had two stops of up to 86 ms. A first visit that is clicked away was not measured.
 

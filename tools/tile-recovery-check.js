@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { createServer } from "vite";
 
 // Throw from Three's actual child-added event, after the parent link and
@@ -81,7 +81,7 @@ await server.listen();
 let browser;
 try {
   for (const engine of [chromium, webkit]) {
-    browser = await engine.launch(engine === chromium ? { channel: "chrome" } : {});
+    browser = await engine.launch();
     const page = await browser.newPage();
     const errors = [];
     page.on("console", message => {

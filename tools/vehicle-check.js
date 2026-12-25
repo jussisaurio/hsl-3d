@@ -1,5 +1,5 @@
 import { closeModel } from "../cabin-model.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -30,7 +30,7 @@ const rows = trips
   )
   .sort((a, b) => a[0] - b[0]);
 const server = await preview({ preview: { port: 4181 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const compact = process.argv.includes("--compact");
   const page = await browser.newPage({

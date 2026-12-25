@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { readFile, writeFile } from "node:fs/promises";
 
 // What each shader of the city costs a graphics driver that has never seen it.
@@ -11,7 +11,7 @@ import { readFile, writeFile } from "node:fs/promises";
 // as the title does, and only reports how long everything took.
 const [url = "http://localhost:5199/", ...flags] = process.argv.slice(2);
 const value = (name, fallback) => flags.find(s => s.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const browser = await chromium.launch({ channel: "chrome", headless: false, args: ["--window-position=0,0"] });
+const browser = await chromium.launch({ headless: false, args: ["--window-position=0,0"] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => {

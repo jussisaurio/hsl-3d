@@ -1,4 +1,4 @@
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 
@@ -8,9 +8,7 @@ const server = await createServer({
 await server.listen();
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage();
       const url = server.resolvedUrls.local[0] + "controls-fixture";

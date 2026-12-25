@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 
 const names = JSON.parse(readFileSync("stop-names-sv.json"));
 const live = process.argv.includes("--live");
 const site = live ? null : await preview({ preview: { port: 4183 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },

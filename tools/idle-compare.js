@@ -3,7 +3,7 @@ import { framePhases } from "../frame-schema.js";
 // Alternate actual Pages builds in one Chrome launch. Use separate contexts
 // to keep HTTP and service-worker caches cold for every navigation.
 import { energyStats } from "../gpu-residency.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -15,7 +15,7 @@ assert(
   "Supply a separate deployment directory",
 );
 const sites = [];
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const outDir of [baseline, "dist-pages"]) {
     sites.push(

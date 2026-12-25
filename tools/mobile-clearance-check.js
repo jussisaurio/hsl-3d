@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { webkit } from "playwright";
+import { webkit } from "./browser.js";
 import { createServer } from "vite";
 
 const server = await createServer({
