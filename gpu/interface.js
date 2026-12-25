@@ -63,7 +63,8 @@
 // ----------------------------------------------- gpu/wgsl.js, gpu/words.js (shaders)
 // translate(vertex, fragment, variant) -> words, pure text, runs in Node, page, worker
 //   variant.ints     names of attributes that arrive as whole numbers (bytes that
-//                    count, not normalised). A Set or a list
+//                    count, not normalised), "-name" when they have a sign.
+//                    A Set or a list
 //   variant.points   true: every point is a square of two triangles. Attributes step
 //                    per instance, the corner comes from vertex_index 0 to 5, the size
 //                    from gl_PointSize and U.viewport_, gl_PointCoord is passed along
