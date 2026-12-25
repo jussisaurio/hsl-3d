@@ -2,7 +2,9 @@ import { createTileSlot } from "./tile-slot.js";
 
 // The latest camera plan owns demand. Dispatch consumes a cursor into
 // that plan, while staging and boarding can still ask about every key.
-const retryDelay = 30000;
+// A block that failed is a hole in the picture. Most often one file came late on
+// a busy machine, so ask again soon, and leave a server in trouble alone after that.
+const retryDelays = [2000, 8000, 30000];
 const foreground = 1800;
 
 export function createTileScheduler({
@@ -14,7 +16,7 @@ export function createTileScheduler({
 }) {
   const slots = [];
   const wanted = new Set();
-  const retries = new Map();
+  const retries = new Map(), failures = new Map();
   let requests = [],
     cursor = 0,
     first = true;
@@ -30,7 +32,9 @@ export function createTileScheduler({
             // A camera cut can retire demand after the worker hands its
             // packet to the renderer. Only penalize current requests.
             if (!wanted.has(entry.key)) return;
-            retries.set(entry.key, now() + retryDelay);
+            const times = failures.get(entry.key) ?? 0;
+            failures.set(entry.key, times + 1);
+            retries.set(entry.key, now() + retryDelays[Math.min(times, retryDelays.length - 1)]);
             report(entry, error);
           },
         }),
@@ -54,6 +58,7 @@ export function createTileScheduler({
       while (cursor < requests.length) {
         const entry = requests[cursor++];
         const { key } = entry;
+        if (active.has(key)) failures.delete(key);
         if (active.has(key) || slots.some((s) => s.entry?.key === key))
           continue;
         if (retries.has(key)) {
