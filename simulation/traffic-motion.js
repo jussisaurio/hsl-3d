@@ -15,14 +15,20 @@ const tramWarning = 4.5; // seconds before a tram reaches a car's lane
 
 // Separating axes for two oriented vehicles, expanded by a safety margin.
 export function clearance(a, b, x, z) {
+  return between(a, b, x, z, a.half, carHalfWidth, b.half, b.hsl ? 1.57 : carHalfWidth);
+}
+// The same between the drawn bodies of two cars, which are smaller than that.
+export function bodyGap(a, b, x, z) {
+  return between(a, b, x, z, a.body.half, a.body.width, b.body.half, b.body.width);
+}
+function between(a, b, x, z, half, width, otherHalf, otherWidth) {
   const cos = Math.abs(a.dx * b.dx + a.dz * b.dz),
     sin = Math.abs(a.dx * b.dz - a.dz * b.dx);
-  const side = b.hsl ? 1.57 : carHalfWidth;
   return Math.max(
-    Math.abs(x * a.dx + z * a.dz) - a.half - cos * b.half - sin * side,
-    Math.abs(x * a.dz - z * a.dx) - carHalfWidth - sin * b.half - cos * side,
-    Math.abs(x * b.dx + z * b.dz) - b.half - cos * a.half - sin * carHalfWidth,
-    Math.abs(x * b.dz - z * b.dx) - side - sin * a.half - cos * carHalfWidth,
+    Math.abs(x * a.dx + z * a.dz) - half - cos * otherHalf - sin * otherWidth,
+    Math.abs(x * a.dz - z * a.dx) - width - sin * otherHalf - cos * otherWidth,
+    Math.abs(x * b.dx + z * b.dz) - otherHalf - cos * half - sin * width,
+    Math.abs(x * b.dz - z * b.dx) - otherWidth - sin * half - cos * width,
   );
 }
 // One lane runs over a bridge and the other below it, at the point where the
@@ -79,8 +85,15 @@ function yieldTo(a, b) {
       (a.grade === b.grade &&
         (a.priority > b.priority ||
           (a.priority === b.priority && a.id > b.id))))
-  )
+  ) {
+    // The right of way ends where somebody stands in it already.
+    const gap = clearance(a, b, x, z), look = 1 + a.speed * 0.8;
+    if (b.speed > 0.5 || !b.held || b.held === a || gap < 0 || (a.waiting > creeping && gap > 0.12) || clearance(a, b, x - a.dx * look, z - a.dz * look) > 0) return;
+    const limit = Math.max(0, gap - 0.3) * 0.8;
+    if (limit < a.desired) a.cause = b;
+    a.desired = Math.min(a.desired, limit);
     return;
+  }
   // Oncoming cars pass each other in their own lanes, however narrow the street.
   if (!b.hsl && along < -0.8 && Math.abs(x * a.dz - z * a.dx) > 2 * carHalfWidth + 0.2 && Math.abs(x * b.dz - z * b.dx) > 2 * carHalfWidth + 0.2) return;
   if (!b.hsl && along >= 0.8) {
@@ -109,7 +122,8 @@ function yieldTo(a, b) {
     // A full ring turns only if all its drivers roll together.
     const together = !b.hsl && a.waiting > creeping && b.waiting > creeping && gap > 0.5;
     if (together) limit = Math.max(limit, 1.2);
-    if (limit < a.desired) a.cause = b;
+    // Of two equal reasons to wait the one counts that does not wait for this car.
+    if (limit < a.desired || (limit === a.desired && a.cause?.held === a)) a.cause = b;
     a.desired = Math.min(a.desired, limit);
     // Stop short of the crossing lane even when an actor first appears
     // inside normal braking distance. Project both bodies onto its normal.
@@ -336,7 +350,7 @@ export function createTrafficSolver() {
       if (b.hsl) gap = Math.min(gap, transitGap(c, b, b.x - c.x, b.z - c.z));
       // Of two cars in one place the one that people see already stays.
       else if ((b.seen > c.seen || (b.seen === c.seen && b.shown)) && !apart(c, b, c.dx * b.dx + c.dz * b.dz, b.x - c.x, b.z - c.z))
-        gap = Math.min(gap, (clearance(c, b, b.x - c.x, b.z - c.z) + padding) * closeCars);
+        gap = Math.min(gap, (bodyGap(c, b, b.x - c.x, b.z - c.z) + padding) * closeCars);
     }
     return gap;
   }
@@ -432,6 +446,7 @@ export function createTrafficSolver() {
         const c = cars[i];
         if (rests) {
           c.alpha = c.waiting = 0;
+          c.cause = null;
           c.shown = false;
           continue;
         }
@@ -460,9 +475,12 @@ export function createTrafficSolver() {
           c.alpha = 0;
           c.speed = c.desired;
           c.waiting = 0;
+          c.cause = null;
           continue;
         }
         c.crossingRoom = Infinity;
+        // For whom it waited in the last step, whatever the order of the cars.
+        c.held = c.cause;
         c.cause = null;
         c.seen = c.alpha;
         insert(c);

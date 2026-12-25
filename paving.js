@@ -110,13 +110,25 @@ float slabTone(vec2 uv,float reach){
  return near*(.10*(own-.5)+.10*step(.965,own)-.10*step(own,.03));
 }
 // Slabs with \`uv\` counted in stones. The joints and bevels are in the map.
-vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec2 slope){
- vec3 scan=material(${layerGLSL("slabs")},bond(uv)*.25,dx*.25,dy*.25);
+vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec3 scan){
+ scan=material(${layerGLSL("slabs")},bond(uv)*.25,dx*.25,dy*.25);
  float tone=slabTone(uv,.6*max(length(dx),length(dy)));
- slope=scan.yz;
- float rake=daylight?dot(slope,sunXZ):-.36*slope.y;
+ float rake=daylight?dot(scan.yz,sunXZ):-.36*scan.z;
  vec3 colour=base*(1.+1.15*scan.x+.85*rake+tone);
  return colour;
+}
+`;
+
+// What lies on top at a pixel of the ground. Lamps and rain are worked out last,
+// from the stone that is seen: the slabs of a square may cover mapped setts.
+export const groundStoneGLSL = `
+vec3 mineral=vec3(0.);
+vec2 bump=vec2(0.);
+float shine=0.;
+void paveOver(vec3 stone,float w){
+ mineral=mix(mineral,stone,w);
+ bump=mix(bump,stone.yz,w);
+ shine=mix(shine,.3,w);
 }
 `;
 
@@ -143,11 +155,11 @@ export const forecourtGLSL = `
  vec2 stationView=mat2(.99854,.05397,-.05397,.99854)*eyeVector.xz;
  vec3 viewer=normalize(vec3(stationView.x,eyeVector.y,stationView.y));
  vec2 tileSize=vec2(.665,.559);
- vec2 slabSlope;
- vec3 stone=flagstone(q/tileSize,qdx/tileSize,qdy/tileSize,paving,sunVector.xz,slabSlope);
+ vec3 slab;
+ vec3 stone=flagstone(q/tileSize,qdx/tileSize,qdy/tileSize,paving,sunVector.xz,slab);
  float fadeScan=1.-smoothstep(42.,130.,dist);
  paving=mix(paving,stone,fadeScan);
- vec3 face=normalize(vec3(slabSlope.x,1.,slabSlope.y));
+ vec3 face=normalize(vec3(slab.y,1.,slab.z));
  if(!daylight && abs(q.x)<36.){
    float emitter=clamp(q.x-stationView.x*3.48/max(.45,eyeVector.y),-10.5,10.5);
    vec3 path=vec3(emitter-q.x,3.48,6.35-q.y);
