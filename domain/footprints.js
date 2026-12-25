@@ -18,6 +18,7 @@ export function publishFootprints(name, near) {
   if (near) owners.set(name, near);
   else owners.delete(name);
   finders = [...owners.values()];
+  around.clear();
 }
 export const hasFootprints = () => finders.length > 0;
 
@@ -110,6 +111,25 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
   };
 }
 
+// The crowd asks twice per person and step, so it shares what all owners have in a cell
+// for about a second. Whoever needs to know at once takes anyFootprint().
+const around = new Map(), lasts = 40;
+let steps = 0;
+function piecesNear(x, z) {
+  const key = Math.floor(x / cell) + 65536 * Math.floor(z / cell);
+  let known = around.get(key);
+  if (known && known.until > steps) return known.frames;
+  if (!known) around.set(key, (known = { until: 0, frames: undefined }));
+  // Cells that are found together do not all come due together.
+  known.until = steps + lasts + (around.size % 16);
+  known.frames = undefined;
+  for (const near of finders) {
+    const frames = near(x, z);
+    if (frames?.length) known.frames = known.frames ? known.frames.concat(frames) : frames;
+  }
+  return known.frames;
+}
+
 export function anyFootprint(x, z, test) {
   for (const near of finders) {
     const frames = near(x, z);
@@ -132,11 +152,10 @@ const steers = (p) => !(p.locked || p.seated || p.raise > 0.6);
 let right, left;
 export function skirtFootprints(p) {
   if (!steers(p)) return;
+  const frames = piecesNear(p.ax, p.az);
+  if (!frames) return;
   right = left = 0;
-  for (const near of finders) {
-    const frames = near(p.ax, p.az);
-    if (frames) for (const frame of frames) skirt(p, frame);
-  }
+  for (const frame of frames) skirt(p, frame);
   const shift = right + left;
   if (!shift) return;
   p.ax += p.dz * shift;
@@ -162,14 +181,13 @@ function skirt(p, { x, z, c, s, boxes }) {
 // Steering between walkers may still end inside a piece. Put them beside it.
 export function clearFootprints(actors) {
   if (!finders.length) return;
+  steps++;
+  if (around.size > 4000) around.clear();
   for (const p of actors) {
     if (!steers(p)) continue;
-    for (const near of finders) {
-      const frames = near(p.px, p.pz);
-      if (!frames) continue;
-      // Two rounds settle a walker between neighbouring pieces.
-      for (let round = 0; round < 2; round++) for (const frame of frames) clear(p, frame);
-    }
+    const frames = piecesNear(p.px, p.pz);
+    // Two rounds settle a walker between neighbouring pieces.
+    if (frames) for (let round = 0; round < 2; round++) for (const frame of frames) clear(p, frame);
   }
 }
 // A box pushes to its nearest side, and round a post the nearest side changes at every

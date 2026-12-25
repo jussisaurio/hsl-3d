@@ -1,8 +1,10 @@
 // Does anybody walk through a trunk, a lamp post or a pier?
 //   node tools/solid-check.js [--at x,z] [--minutes 10] [--time]
-// Goes to nine places, lets the crowd walk there and sends the player about at random
-// for ten minutes in all, once without trunks.js and once with it, in one page. The
-// trees and posts come from the tiles, not from the footprints that are tested.
+// Goes to nine places, lets the crowd walk there and sends the player about for ten
+// minutes in all, every other time straight at a post or trunk, once without trunks.js
+// and once with it, in one page. The trees and posts come from the tiles, not from the
+// footprints that are tested. --time only takes the time of the crowd, in turns with and
+// without what trunks.js and addFootprints() bring.
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -21,6 +23,7 @@ const server = await createServer({
     if (id.split("?")[0] === join(root, "main.js")) return code + `
 globalThis.__walk = { platform, steer, move: moveGround, rows: (a, b) => streetRegister.nearby(a, b), walking: () => session.walking, place: () => [x, z], put(a, b) { x = a; z = b; }, turn(a) { yaw = a; }, posts: nearbyObstacles };`;
     if (id.split("?")[0] === join(root, "trunks.js")) return code.replace('publishFootprints("trunks", solid.near);', "$& globalThis.__trunks = solid.near; globalThis.__tiles = tiles;");
+    if (id.split("?")[0] === join(root, "domain/footprints.js")) return code.replace("fixed = footprintGrid()).near", "globalThis.__fixed = fixed = footprintGrid()).near");
   } }],
   server: { port: 4397, strictPort: false, host: "127.0.0.1", hmr: false, fs: { strict: false }, watch: null },
 });
@@ -53,7 +56,7 @@ async function walk({ x, z, seconds, time }) {
     const spent = [[], []];
     for (let i = 0; i < seconds * 30; i++) {
       const solid = Math.floor(i / 30) % 2;
-      if (i % 30 === 0) prints.publishFootprints("trunks", solid ? near : undefined);
+      if (i % 30 === 0) for (const [owner, find] of [["trunks", near], ["fixed", __fixed.near]]) prints.publishFootprints(owner, solid ? find : undefined);
       const began = LAB.real();
       sampleCrowd({ x, z, range }, 5000 + i / 30, W.platform);
       spent[solid].push(LAB.real() - began);
@@ -83,15 +86,22 @@ async function walk({ x, z, seconds, time }) {
     }
     out.people = all.size; out.who = met.size; out.ms = +(ms / count).toFixed(4);
     // The player runs, turns at random every few seconds and says when no way leads on.
-    W.steer("walk"); LAB.tick(); W.put(x, z); LAB.tick(); LAB.tick();
+    // The stage would put them back to where the camera belongs at every frame.
+    W.steer("walk"); LAB.tick(); LAB.aim = undefined; W.put(x, z); LAB.tick(); LAB.tick();
     let seed = 7, heading = 0, held = 0, from = W.place();
-    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, player = { steps: 0, through: 0, touched: 0, stuck: [], metres: 0 };
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, player = { steps: 0, through: 0, aimed: 0, touched: 0, stuck: [], metres: 0 };
     for (let t = 0, i = 0; t < seconds; t += 1 / 30, i++) {
-      if (i % 90 === 0) heading = random() * 2 * Math.PI;
       const [a, b] = W.place();
+      if (i % 90 === 0) {
+        heading = random() * 2 * Math.PI;
+        // Every other time straight at something slim, or it would hardly ever meet one.
+        const near = i % 180 ? thin.filter(([u, v]) => Math.hypot(u - a, v - b) < 14) : [], goal = near[Math.floor(random() * near.length)];
+        if (goal) { player.aimed++; heading = Math.atan2(goal[0] - a, goal[1] - b); }
+      }
+      W.turn(0);
       W.move(Math.sin(heading) * 5 / 30, Math.cos(heading) * 5 / 30);
       const [c, d] = W.place(), step = Math.hypot(c - a, d - b);
-      player.steps++; player.metres += step;
+      player.steps++; if (step < .16) player.touched++; player.metres += step;
       if (inside(c, d)) player.through++;
       if (step < .02) { heading += 2.4; if (++held === 40) player.stuck.push([c, d].map((n) => +n.toFixed(1))), W.put(...from); } else { held = 0; if (i % 60 === 0) from = [c, d]; }
       if (i % 6 === 0) LAB.tick();
