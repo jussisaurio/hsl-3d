@@ -181,6 +181,12 @@ export function surfaceAt(x, z, dx, dz, reach, level) {
 }
 // For what stands or walks. Whoever is below a bridge stays below it.
 export const standingAt = (x, z) => surfaceAt(x, z, 0, 0);
+// A lane or a piece can know by itself how far above bare earth it lies, before the
+// platform under it is drawn or where none is.
+export function raisedAt(x, z, raise) {
+  const y = standingAt(x, z);
+  return raise > 0 ? Math.max(y, heightAt(x, z) + raise) : y + (raise || 0);
+}
 // For whatever travels in one direction. Positions from GPS drift past the edge.
 let headingX, headingZ;
 const roadAt = (x, z, level) => surfaceAt(x, z, headingX, headingZ, 4, level);

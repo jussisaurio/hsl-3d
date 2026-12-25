@@ -35,14 +35,16 @@ export const spanWater = (road = false) => `
 // Where a walker stands and how the ground falls away under the feet, as
 // [height, rise over a metre along x, along z].
 export function walkingSurface(x, z, out) {
-  if (!floorNear(x, z) && !floorNear(x + 0.5, z + 0.5) && !floorNear(x - 0.5, z - 0.5) && cellFooting(x, z, out)) return;
+  const laid = floorNear(x + 0.5, z + 0.5) || floorNear(x - 0.5, z - 0.5) || floorNear(x + 0.5, z - 0.5) || floorNear(x - 0.5, z + 0.5);
+  if (!laid && cellFooting(x, z, out)) return;
   const y = out[0] = walkingHeight(x, z);
-  out[1] = slope(y, walkingHeight(x - 0.5, z), walkingHeight(x + 0.5, z));
-  out[2] = slope(y, walkingHeight(x, z - 0.5), walkingHeight(x, z + 0.5));
+  out[1] = slope(laid, y, walkingHeight(x - 0.5, z), walkingHeight(x + 0.5, z));
+  out[2] = slope(laid, y, walkingHeight(x, z - 0.5), walkingHeight(x, z + 0.5));
 }
 // Beyond the edge of a quay the water is no slope to lean into.
 const edge = 0.3;
-function slope(y, before, after) {
+function slope(laid, y, before, after) {
+  if (!laid) return after - before;
   if (Math.abs(before - y) > edge) before = Math.abs(after - y) > edge ? y : 2 * y - after;
   if (Math.abs(after - y) > edge) after = 2 * y - before;
   return after - before;

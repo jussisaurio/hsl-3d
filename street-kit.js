@@ -14,7 +14,7 @@ import { uploadSlot } from "./uploads.js";
 import { assetFetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import { pavementChanged, publishPavement } from "./simulation/pavement.js";
-import { standingAt } from "./terrain.js";
+import { raisedAt, standingAt } from "./terrain.js";
 import { floorsLaid } from "./floor-grid.js";
 import { daylight, season } from "./lighting.js";
 import { snowCover } from "./snow.js";
@@ -373,7 +373,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
       for (const piece of pieces.get(key)) {
         const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
         if (d > spans[piece.kind][1] * reach || !standsOut(piece.kind, growth, snowy)) continue;
-        piece.y ??= standingAt(piece.x + ox, piece.z + oz) + (piece.raise ?? 0);
+        piece.y ??= raisedAt(piece.x + ox, piece.z + oz, piece.raise);
         near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
       }
     }
