@@ -74,6 +74,25 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   assert.equal(steps(0, 0), houses + winter + fieldLevels, "one that reaches into it does");
 });
 
+test("houses that arrive together are solved once, and nobody waits for the last one for ever", () => {
+  const visit = (seconds, patience) => {
+    let surveys = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      if (i % 60 === 0 && i < seconds * 60 - 60) invalidateCity();
+      drawn.length = 0;
+      clock += 1000 / 60;
+      updateCityLight(renderer, scene, 0, 0, 500, false, undefined, patience(i / 60));
+      surveys += drawn.filter(({ camera }) => camera.layers.mask === 2).length / houses;
+    }
+    return surveys;
+  };
+  assert.equal(visit(5, () => 0), 4, "one a second without patience");
+  assert.equal(visit(5, (at) => at < 4 ? 6000 : 0), 1, "one at the end");
+  assert.equal(visit(14, () => 6000), 2, "one every six seconds while more keep coming");
+  clock += 1000;
+  steps(0, 0);
+});
+
 test("the field follows the view in steps", () => {
   assert.equal(steps(90, 0), 0);
   const { x } = lightField.cityFrame.value;

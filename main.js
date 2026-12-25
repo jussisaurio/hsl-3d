@@ -130,6 +130,7 @@ import {
   atCentralStation,
   blocksInView,
   streetPending,
+  housesComing,
   trafficSignals,
   detail,
   suspendStreet,
@@ -1496,8 +1497,10 @@ function frame(now, elapsed, targetRate, rate) {
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
   if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
-  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
+  // Houses that arrive together bring their light together, under the title at its end.
+  const coming = city && housesComing();
+  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : 0);
+  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming ? 6000 : 0);
   updateClouds(now, camera.position, !below.deep);
   paintSeaSky(now);
   // @ride street-ready
