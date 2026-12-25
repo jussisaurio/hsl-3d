@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groundWalls, plumbCorners, segmentWalls, wallFrames } from "../wall-frames.js";
-import { balconyColumns, layoutWall, recordFloats, recordTexels, shopBays, styles, unpack } from "../wall-layout.js";
+import { balconyColumns, layoutWall, material, recordFloats, recordTexels, shopBays, styles, unpack } from "../wall-layout.js";
 
 // A closed box: two triangles per side, five floats per vertex, no photograph.
 function house(w, h, d) {
@@ -103,7 +103,12 @@ test("every plan fits its wall", () => {
     const width = 1 + (i % 47), height = 2 + (i * 7) % 41;
     r.set([0, 0, 0, (i * 0.61803) % 1, 1, 0, width, height, 1, 1, 1, style]);
     layoutWall(r, 0, i % 5 ? 0 : 9);
-    if (unpack(r[22], "material") === 7) continue;
+    if (r[11] === styles.blank) {
+      // Closed: no openings. Timber keeps its boards, the rest is a bare wall.
+      assert.equal(unpack(r[22], "material"), style === styles.timber ? material.boards : material.blank);
+      assert(r[18] === 0 && r[19] === 0);
+      continue;
+    }
     const [street, floors, floorH, crown, bays, bay, half, tall] = r.subarray(12, 20);
     assert(Math.abs(street + floors * floorH + crown - height) < 1e-3);
     // Only a facet too slender for a window goes without one.

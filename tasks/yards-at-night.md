@@ -1,5 +1,5 @@
 # Suburban yards that are not dark at night
-status: active
+status: review
 priority: high
 area: suburbs
 branch: r8/yards
@@ -26,3 +26,10 @@ Step 2, trees beside roads and cars on plots. Nothing was added, because the pho
 - Cars can be seen on open car parks, at 2.5 pixels to the metre. A search for patches of 4.5 by 1.8 m with clear asphalt on both sides, three or more in a row, was tried in two versions. The strict one finds 203 cars in 34 tiles. On the one car park checked by eye it found 13 of about 35 and nothing false. The loose one finds 718, but only about 19 of 48 places checked by eye hold cars. The others are shadows of halls, boats on land and playgrounds.
 - Single cars in front of houses lie in shade or under the mask and cannot be told from bushes.
 - What would help: the unmasked photographs, which `bake-ortho.js` downloads from the city, at 5 cm to the pixel. Mapped outlines of car parks would do for illustrative rows, but `public/tiles` has only points.
+
+Step 3, the ride. 78 s each along a bus line in Munkkiniemi, Lauttasaari and Niemenmäki at 12 m/s, snowy night, 1440x900, development server of d256c075, quiet machine, no network, 274 s in all:
+
+- The middle picture took 16.7 ms and 99 % at most 18.8 ms. One pause of 239 ms, in Lauttasaari. It came back in both later runs (288 and 180 ms), the last of them with the door lamps switched off, so those are not the cause. The cause is not known.
+- Memory at the start and back at the same place: heap 334 and 399 MB, buffers in the scene 92 and 97 MB, geometries 151 and 331, textures 117 and 162. That is the first visit filling the caches: a separate run round the same three places had 366 MB after the first lap and 367 MB after the second, with the same 328 geometries and 160 textures.
+
+Open: the limit of +2 % at night has not been measured. The view to time is `-3088,1711,95,.45,1.76` at night with snow, against 1f1d1bff.
