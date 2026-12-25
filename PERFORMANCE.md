@@ -3134,17 +3134,31 @@ Main-thread time is not what makes it long: with warm shaders the thread was idl
 
 A pipeline depends on the blending and the format of the image as well as on the program. `long-frames.js` now tells them apart and lists each one that is first needed after the title. That showed 13 at once at blue hour, 467 ms on a busy machine: `temporal.js` blends in another way than the title had drawn. Now each kind is drawn in all its ways, and rain, both kinds of snow light, the ferry and the gulls have a turn.
 
-The tour of 9a433c97 with cold shaders, one visit on a quiet Mac, longest frame of each part (`long-frames.js --cold --scenes=open,dive,twilight,rain,snow,board,harbour`). There is no run of the live version with this tour.
+Cold shaders, one visit each on a quiet Mac (`long-frames.js --cold`). Longest time between two frames of the page, in ms. The live version is 1f5cf30c, before these changes.
 
-| Down to the station square | Golden hour, blue hour, night, noon | Rain on and off | Snow on and off | Into a tram and out | Harbour |
-| --- | --- | --- | --- | --- | --- |
-| 33 ms | 200 ms | 17 ms | 17 ms | 33 ms | 17 ms |
+| | Title | At rest after it | Down to the station square | Golden hour, blue hour, night, noon | Rain on and off | Snow on and off | Into a tram and out | Harbour |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Live, day | 3.5 s | 700 | 300 | 1000 | 17 | 450 | 267 | 17 |
+| f73f40c6, day | 78 s | | 17 | 100 | 17 | 33 | 33 | 17 |
 
-The 200 ms are the only frame above 50 ms. The trace shows Chrome painting its own page then (`RasterDecoderImpl::DoEndRaster`), and no new pipeline of the city.
+The page's clock hides a part of it: it runs on for some frames while the process of the graphics card is held up. `long-frames.js` now also counts the stops on the screen, from the times at which Chrome shows a picture. The tables above and earlier claims of "none above 50 ms" do not contain them. For f73f40c6 by day they were 58 ms on the way down, 160 at the dial and 76 with snow, and none in the other parts. The live version has no cold run with this count.
 
-The price is the title: 65 s in that visit, of which twilight takes 11 s and snow 25 s. On a warm driver, with others on the machine, it was 24, 41 and 53 s. No turn starts after 75 s, and at 85 s the title leaves anyway. It also stood still for up to 4.9 s at a time. 10dd52fa gives the driver four pipelines at once instead of sixteen, which is not measured.
+6828fbb7 at dusk (14 December, 15:50), cold, one visit. Stops are longer than 34 ms, because two pictures at 60 Hz take 33.3.
 
-What still comes late, all without a late frame in that visit: the regional map, some shadows, snow banks, the metro track, the Christmas lights on the ground and the two passes of the wet mirror.
+| | Longest on the screen | Stops |
+| --- | --- | --- |
+| Title | 2,514 ms | it leaves after 77.7 s |
+| 15 s after it | 17 ms | 0 |
+| Down to the station square | 76 ms | 2 |
+| To Pasila, not seen before | 235 ms | 3 |
+| Into a tram and out | 33 ms | 0 |
+| Sky dial | 575 ms | 1 |
+
+What is left there: the balconies on the way down; the two programs of the great hall, 166 and 125 ms, met on the way to Pasila; 235 ms in which Chrome paints its own page; and at noon a program of the walls and one of the clouded sky, 575 ms.
+
+At the sky dial Chrome builds shaders of its own, 160 to 190 ms, also in the live version. Its trace names a blur of 16 steps over a mask (`$1DBlur16`), so a soft shadow that is not a plain box. It is not the text shadow of the footer: without that the same shaders are built.
+
+The price is the title. In December snow counts as near, and its two turns take about 30 s of it. No turn starts after 75 s, which cut off the last one at dusk, and at 85 s the title leaves anyway. With shaders that macOS had kept it was still 64 and 53 s, in a new browser profile and with others on the machine. What was cut is built one by one afterwards, without a late frame in that visit. The longest standstill of the title was 7.0 s, 2.1 s once the light turns were braked too (a970272e), and 1.7 and 2.5 s in the two visits since each pipeline counts.
 
 ## The sea at the coast and over the harbour
 
