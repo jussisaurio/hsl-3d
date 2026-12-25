@@ -19,7 +19,7 @@ function planes(Kind, list, size) {
 }
 // These stand in front in the opening view, where the model replaces the outline
 // before everybody's eyes. With fewer triangles the cathedral loses its corner
-// towers, the parliament its columns and the rows of solar panels run together.
+// towers and the solar panels of the Music Centre run together.
 const finer = { "helsinki-cathedral": 4300, "music-centre": 1000, parliament: 2500, oodi: 1500 };
 export function bakeOutlines(sites = outlined) {
   const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
