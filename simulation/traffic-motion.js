@@ -105,7 +105,7 @@ const overlapRange = cellSize / 2;
 const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
-const bodyPadding = 0.32; // of the envelope that yieldToPeople() measures to
+const touching = -0.12; // yieldToPeople() measures to an envelope around the body
 const opacityForGap = (gap) => Math.max(0, gap / clearGap);
 // Before and in a corner the nose points past the crossing that the lane
 // leads to. Follow the lane instead, and meet people where they will be.
@@ -355,8 +355,8 @@ export function createTrafficSolver() {
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.
       // Whoever walks past sees a solid car, and one that stands stays. Only a
-      // car that drives with somebody inside its body has to go.
-      const gap = c.speed > 0.5 && clearance < -bodyPadding ? 0 : scan(c, true);
+      // car that drives into somebody has to go, until they are out of it.
+      const gap = clearance < touching && (c.speed > 0.5 || c.alpha < 1) ? 0 : scan(c, true);
       const target = Math.min(
         1,
         c.t / 15,

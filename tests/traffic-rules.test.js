@@ -41,9 +41,9 @@ test("a queue leaves uneven gaps and never touches", () => {
 test("a car at a crossing stays solid among the people around it", () => {
   const advance = createTrafficSolver(), cars = queue(1), at = cars[0];
   // Somebody waits on the crossing. Others pass both sides and the boot at arm's length.
-  const front = 206 + 2.45 + 2.4, people = [{ px: front, pz: 0 }];
-  for (let i = 0; i < 30 * 4; i++) advance(cars, { ...world, now: 0, people });
-  assert(at.speed < 0.05);
+  const people = [{ px: 218, pz: 0 }];
+  for (let i = 0; i < 30 * 8; i++) advance(cars, { ...world, now: 0, people });
+  assert(at.speed < 0.05 && at.alpha > 0.99);
   for (const side of [-1.32, 1.32, -1.0, 1.0])
     for (let i = 0; i < 30 * 6; i++) {
       const walker = { px: at.x - 5 + i * 0.05, pz: side, vx: 1.5, vz: 0 };
