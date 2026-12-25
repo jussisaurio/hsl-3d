@@ -1,5 +1,5 @@
 # Walk through the central station and down to the metro
-status: active
+status: review
 priority: high
 area: station
 branch: r8/rautatientori
@@ -273,10 +273,16 @@ The work on these stops ended here on purpose, because the city moves to WebGPU,
 
 Through the glass doors onto the platform, a train comes in, one gets on by the same button as in the street, rides away, and can get off there again. `ARCHITECTURE.md`, "The platform hall of Rautatientori", says how it works, what is mapped and what is our estimate.
 
+**Checked in the running app, 25 December 2026** (WebGPU, recording): walked from the mouth of K to the platform, saw 50-123 come in from 72 m and 10 m/s to a stand, got on by the button, rode off to 58 km/h in the tunnel, and in a second run got off again at the platform and went back to the foot of the long escalators. Nothing missing in any picture. On the platform 24 draws and 107,000 to 131,000 triangles, 17 and 44,000 on the compass level, 192 to 202 and a million in the street. The light is one file of 19 kB.
+
 **What failed or was wrong on the way**
 
 - **Nobody could have got on at an underground station.** While a metro stands it is silent, and its last report still tells the speed on the way in: 50-135 stands at Rautatientori in the recording from second 23.5 to 43 and says 9.2 m/s, 79 m before the stop. `domain/metro-plan.js` knows that it stands, `stationary()` in `domain/boarding.js` read the report. It reads the way now. A test boards that train.
 - With that repaired, somebody in the street over Hakaniemi would have been offered a train 21 m below. A metro in the rock is offered only from a platform now.
+- Boarding took 6 seconds and then showed the city from below for 0.6 s, since nobody had asked for the cabin of the metro. It is made when a train is within 145 m now: 81 ms, and no picture of the city.
+- "Follow" stood where "Board" belongs, a train of two units was offered twice, and there was no "Get off": the metro had been left out of all three as long as it had no platforms. That was so at Kalasatama and Kulosaari as well.
+- Somebody in the street was offered a train under the ground while `metro.js` had not loaded. A test had asked only for the two answers it can give afterwards.
+- Making the surfaces stopped the picture for 238 ms. They come from a worker.
 - The hall did not load for somebody on foot: `linkReady` takes meshes and got a group.
 - The end walls lay in themselves (38 m2) and closed the inner 0.8 m of each tunnel mouth. The search for two surfaces in one place found it.
 - Slits between the end walls and the rough vault: the walls reach 0.4 m into it.
@@ -284,5 +290,9 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 
 **Open**
 
+- The look. Against the photographs of July 2025 the tiles of the house have too much contrast, the vault is too even, and the band with the name should run round the corner of the house. In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
+- The people wait and walk, but nobody gets on or off a train.
+- The sound was not listened to. Its facts were read: the train that comes is named from 72 m before the stop, with its speed.
+- The hall was not timed on a quiet machine or on a phone.
 - The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
 - The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.
