@@ -138,7 +138,7 @@ test("city cache uses the submitted camera and keeps near or multisampled street
     parked: true,
     panning: false,
     settling: false,
-    settleAge: 100,
+    settleAge: 490,
   });
   assert.equal(plan({ distance: 850, resting: true }).parked, false);
   assert.equal(plan({ now: 5500 }).settling, false);
@@ -172,6 +172,14 @@ test("city cache uses the submitted camera and keeps near or multisampled street
     settling: true,
     settleAge: 46,
   });
+  // The coarser a pixel of a phone, the longer it takes until something moves by
+  // the same part of one. Below the overview vehicles change the ground as well.
+  const phone = { samples: 4, compact: true, resting: true };
+  assert.equal(plan({ ...phone, distance: 600, pixel: 0.35 }).settleAge, 490);
+  assert.equal(plan({ ...phone, distance: 1400, pixel: 1.4 }).settleAge, 1960);
+  assert.equal(plan({ ...phone, distance: 3800, pixel: 9 }).settleAge, 4000);
+  assert.equal(plan({ ...phone, distance: 499, pixel: 0.6 }).settleAge, 46);
+  assert.equal(plan({ distance: 1400, resting: true, samples: 4, pixel: 1.4 }).settleAge, 490);
   assert.equal(plan({ tracking: true, pan: true }).panning, false);
   assert.equal(plan({ pan: true, gesturing: true }).panning, true);
   for (const flag of ["tracking", "travelling", "gesturing"])

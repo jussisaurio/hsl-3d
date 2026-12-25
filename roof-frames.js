@@ -339,29 +339,43 @@ export function dressRoofs(planes, mesh, image, houseAt) {
 // shader stops at pixels of 1.1 m, which adds half of that to thin lines.
 const reach = { [edges.eave]: 2.2, [edges.verge]: 0.8, [edges.ridge]: 0.8, [edges.valley]: 2.4, [edges.wall]: 3.4 }, parapet = 3.8;
 
-// How far a segment is from a box, at most. Beyond a corner of the box it can be
-// further, so a few edges count that are only nearly close enough.
-function apart([ax, ay], [bx, by], x0, y0, x1, y1) {
-  const beside = (r) => {
-    let from = 0, to = 1;
-    for (const [a, d, low, high] of [[ax, bx - ax, x0 - r, x1 + r], [ay, by - ay, y0 - r, y1 + r]]) {
-      if (Math.abs(d) < 1e-9) { if (a < low || a > high) return false; continue; }
-      const s = (low - a) / d, t = (high - a) / d;
-      from = Math.max(from, Math.min(s, t));
-      to = Math.min(to, Math.max(s, t));
-    }
-    return from <= to;
-  };
-  return [0, 0.4, 0.8, 1.2, 1.7, 2.2, 2.4, 3, 3.4, 3.8].find(beside) ?? Infinity;
+// Whether a segment comes closer to a box than r, in a square way. Beyond a corner
+// of the box it can be further, so a few edges count that are only nearly close enough.
+function beside(ax, ay, dx, dy, x0, y0, x1, y1, r) {
+  let from = 0, to = 1;
+  if (Math.abs(dx) < 1e-9) { if (ax < x0 - r || ax > x1 + r) return false; }
+  else {
+    const s = (x0 - r - ax) / dx, t = (x1 + r - ax) / dx;
+    from = Math.max(from, Math.min(s, t));
+    to = Math.min(to, Math.max(s, t));
+  }
+  if (Math.abs(dy) < 1e-9) { if (ay < y0 - r || ay > y1 + r) return false; }
+  else {
+    const s = (y0 - r - ay) / dy, t = (y1 + r - ay) / dy;
+    from = Math.max(from, Math.min(s, t));
+    to = Math.min(to, Math.max(s, t));
+  }
+  return from <= to;
 }
+const steps = [0, 0.4, 0.8, 1.2, 1.7, 2.2, 2.4, 3, 3.4, 3.8];
+// This runs for every cell of every roof with every edge. Most edges are out of
+// reach, so that is asked first, and only the few that are left make a list.
 export function nearEdges({ width, length, flat, edges: sides }) {
   const across = roofCells(width), down = roofCells(length), w = width / across, h = length / down;
   if (across * down < 2 && sides.length <= roofNear) return [];
-  return Array.from({ length: across * down }, (_, k) => {
-    const x = (k % across) * w, y = Math.floor(k / across) * h;
-    return sides.map(({ p, q, type }, i) => ({ i, away: apart(p, q, x, y, x + w, y + h) / (flat && type === edges.verge ? parapet : reach[type]) }))
-      .filter(({ away }) => away <= 1).sort((a, b) => a.away - b.away).slice(0, roofNear).reduce((bits, { i }) => bits + 2 ** i, 0);
-  });
+  const cells = new Array(across * down), far = sides.map(({ type }) => flat && type === edges.verge ? parapet : reach[type]);
+  for (let k = 0; k < cells.length; k++) {
+    const x = (k % across) * w, y = Math.floor(k / across) * h, near = [];
+    for (let i = 0; i < sides.length; i++) {
+      const { p, q } = sides[i], dx = q[0] - p[0], dy = q[1] - p[1];
+      if (!beside(p[0], p[1], dx, dy, x, y, x + w, y + h, far[i])) continue;
+      const away = steps.find((r) => beside(p[0], p[1], dx, dy, x, y, x + w, y + h, r));
+      near.push({ i, away: away / far[i] });
+    }
+    if (near.length > roofNear) near.sort((a, b) => a.away - b.away).length = roofNear;
+    cells[k] = near.reduce((bits, { i }) => bits + 2 ** i, 0);
+  }
+  return cells;
 }
 
 // Records and edges of every plane, as rows of a float texture.

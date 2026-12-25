@@ -48,8 +48,11 @@ try {
   await page.waitForFunction(() =>
     performance.getEntriesByName("hsl-station").some((e) => e.detail === 8),
   );
+  // The map warms up when the city rests, after 24 s on a busy machine.
   await page.waitForFunction(
     () => atlasPaints > 0 && !document.body.classList.contains("regional"),
+    null,
+    { timeout: 90000 },
   );
   assert.equal(attempts, 2, "Expected recovery from one failed warmup");
   assert.equal(await page.locator("#atlas canvas").count(), 1);

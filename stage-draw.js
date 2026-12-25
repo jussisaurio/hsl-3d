@@ -19,8 +19,10 @@ export function stageDraw(renderer, camera, mesh, target = null) {
     mesh.frustumCulled = false;
     mesh.onBeforeRender = mesh.onAfterRender = noop;
     geometry.setDrawRange(0, 0);
+    renderer.ahead = true;
     renderer.render(mesh, camera);
   } finally {
+    renderer.ahead = false;
     geometry.setDrawRange(start, count);
     mesh.onBeforeRender = onBeforeRender;
     mesh.onAfterRender = onAfterRender;

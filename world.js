@@ -1,3 +1,4 @@
+import { showCityLines } from "./presentation/city-lines.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { programReady } from "./presentation/program-ready.js";
 import { kauppatori } from "./domain/kauppatori.js";
@@ -95,7 +96,9 @@ const common = `
 uniform bool daylight;
 varying vec3 pos;
 varying vec2 st;
-varying vec3 eyeVector;
+// A tile is only moved, never turned.
+uniform mat4 modelMatrix;
+#define eyeVector (cameraPosition-modelMatrix[3].xyz-pos)
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
@@ -183,6 +186,7 @@ void main(){
  if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
  if(skin>=0.){
    float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
+   placeWall(skin,pos);
    gl_FragColor=atmosphere(facade(world,n,normalize(eyeVector),sunlight>0.?sunlight/max(.02,dot(n,sunVector)):0.,ambient));
    return;
  }
@@ -645,6 +649,8 @@ function fitRoofs() {
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
 }
+// How large a point of the picture is, one metre away.
+const pointSize = (camera, renderer) => 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
 const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
@@ -1105,6 +1111,8 @@ export function streetPending(x, z) {
 // The tiles whose houses are in the picture.
 export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
+// More houses are on their way into the light of the city and its sun map.
+export const housesComing = () => !active.size || !tiles.ready(1600);
 // What the first picture shows, also blocks that still wait for their terrain. The
 // scheduler does not know of those, so for it everything was there too early.
 let inView;
@@ -1209,9 +1217,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
-    if (s.lines) s.lines.visible = camera.position.y > 90;
+    if (s.lines) showCityLines(s.lines, camera.position.y);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
-    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
+    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? eyeRange * pointSize(camera, renderer) : 0);
   }
   followRooms();
   tiles.pump();

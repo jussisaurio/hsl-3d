@@ -75,6 +75,11 @@ function axisTable(axis, steps) {
   }
   return values;
 }
+// Where the preview changes its scale. A triangle across such a line would bend it.
+export function previewLines(key, steps) {
+  const [x, z] = (openingRegions[key] ?? []).map((strip) => [(strip > 0 ? strip : regionTiles + strip) * steps / regionTiles]);
+  return { columns: x, rows: z };
+}
 export function mapRegion(geometry, steps, previewKey) {
   const axes = openingRegions[previewKey]?.map(regionAxis);
   const x = axisTable(axes?.[0], steps),

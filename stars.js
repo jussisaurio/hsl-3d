@@ -30,6 +30,10 @@ export function starField(faint = 1700) {
   return { position: new Float32Array(position), light: new Float32Array(light) };
 }
 
+// Whether any corner of the picture may look above the horizon.
+export function skyInView({ matrixWorld: { elements: e }, projectionMatrix: { elements: p } }) {
+  return Math.asin(Math.max(-1, Math.min(1, -e[9]))) + Math.atan(Math.hypot(1 / p[0], 1 / p[5])) > 0;
+}
 export function installStars(scene) {
   const { position, light } = starField();
   const geometry = new T.BufferGeometry();
@@ -74,8 +78,8 @@ export function installStars(scene) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   scene.add(mesh);
-  return (share, height) => {
-    mesh.visible = share > 0;
+  return (share, height, camera) => {
+    mesh.visible = share > 0 && (!camera || skyInView(camera));
     scale.value = Math.max(1, height / 900);
   };
 }
