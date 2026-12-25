@@ -15,7 +15,7 @@ Found by reading the code (20e0bf86):
 - **The place at the stop**: a bus stands where its receiver says. Nothing pulls it to the kerb.
 - **Boarding** asks that the report and the drawn place are within 12 cm (`stableOpening()`), but since `tram-jumps` the drawn way does not go through the reports. Unverified: whether anybody still gets on.
 
-Done when:
+Done when: all of these hold.
 
 1. Tram 40-644 at Laajasalo and train 90-1006 at 5008,-9913 no longer turn on the spot, and buses that turn in the loop (22-1229 with 22-1526, 6-147, both in `ride-feel`) do not drive through each other. `tools/ride-feel.js` and the overlap count show it.
 2. A count over the recording says how far from the pole buses come to rest, before and after. A bus that halts at a stop of its line stands along the kerb, within reach of a step, and does not swing there sideways while it stands. Trams and trains stay on their rails.
