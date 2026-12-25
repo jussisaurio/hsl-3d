@@ -14,7 +14,7 @@ import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
 import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
-import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
+import { streetRequests, streetRadius, retirementRange } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
@@ -1182,8 +1182,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   backdrop(camera.position);
   const radius = streetRadius(quality);
   const compact = compactDevice();
-  // What is loaded stays through a slow spell; only requests follow quality.
-  const retirement = streetRadius(compact ? 0 : 1) + retirementMargin;
+  const retirement = retirementRange(quality, compact);
   let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(
