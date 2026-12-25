@@ -1,5 +1,5 @@
 # Ride the metro through the rock and stop at its stations
-status: active
+status: review
 priority: high
 area: rides
 branch: r8/metro
@@ -25,10 +25,31 @@ Notes:
 
 - Reports of trains lie 0.9 m from the shape in the median, but 10 m at the 95th percentile and up to 23 m in the centre, where the two directions are 30 to 50 m apart. So a report on the wrong side counts only if it is almost on that track.
 - A stop in the middle of the platform fits the recorded reports (18 stops, 0 ± 20 m at a braking of 1 m/s²). Only Herttoniemi does not, trains stand further forward there.
-- Known to be wrong: at Herttoniemi both tracks and the platform lie in a cutting under the street (OpenStreetMap: tunnel, level -1), our profile crosses the street on its level. At Kalasatama the ground beside the platforms suggests rails 3 to 4 m higher than ours. Both come with step 3.
+- Known to be wrong: at Herttoniemi both tracks and the platform lie in a cutting under the street (OpenStreetMap: tunnel, level -1), our profile crosses the street on its level. That comes with step 3.
+- Rails at Kalasatama lie at 12.4 m, an estimate of `surface-platforms.md`. At 8.9 m, as before, the roof of the shopping centre's podium (11.5 m) lay across the floor of the carriage at the stop.
+- Known to be wrong: the station of Kalasatama still stands as a closed house over the rails. On the way in, its end wall closes the aisle for a moment. `r8/platforms` puts open platforms in its place.
 - What failed: the western mouth stood 9 m too far in, so the pavement ran through the carriage for half a second. The ground has to cross the height of the rails just inside of a mouth. Look at every new mouth from the seat, on the way in and on the way out.
 - What failed: strips of the wall that push their shared seam in two directions crack, and daylight shows as thin lines that look like cables (`tests/metro-tunnel.test.js`).
 - What failed: who boards below ground came out into a city without ground, since a program that was never drawn keeps its objects out of the picture. `rehearseCity` draws the city on a stamp of 4 x 4 pixels from 450 m before the mouth.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
 
+Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
+
+- In the rock 3.5 ms at 425 m before the mouth, where the city is rehearsed now and then, 3.0 ms after that. In the open near Kalasatama 3.2 ms. The rock itself takes 0.15 ms, script about 1.5, the cabin most of the rest. Calculated noise in place of the tile of rock cost 1.7 ms.
+- From the dark to the platform of Kalasatama, 48 s on a cold computer: no stop in 2,898 pictures, and none in 2,895 after the merge of fea6ba28 (`node tools/long-frames.js --cold --scenes=open,rock "--query=ride=metro&line=M2&view=seat"`).
+- **Not met:** choosing the first metro on a cold computer holds the screen for 107 ms, taking the seat for 279 ms (`--scenes=open,metro`). A tram has no stop there, since its shaders are drawn once under the title. The metro is left out of that (`warmFleet` in `vehicles.js`). Measured before the merge of fea6ba28, not since.
+- Memory after a ride is not measured. The tunnel is given back 20 s after it.
+
 After step 1 a train waits at an underground station in the tunnel: there is no platform and no light of a hall, the doors stay shut, and nobody can get off or on down there.
+
+## Stopped on 25 December 2026, until the port to WebGPU is done
+
+Step 1 is handed in. No new stations or tunnels before that (forum #2019). Missing:
+
+- **Step 2, the halls, is not begun in code.** The way agreed with "bridges" and "underground": `metro-ride.js` exports `halls`, one entry per hall `{ spans: [{ track, from, to }], parts }`, metres on tracks of `domain/metro-line.js`. The rock ends at `from` and begins again at `to`, and `parts` go into `below.scene` from about 400 m before the hall. From inside a hall one sees tunnel at both ends, so a second sleeve is needed. The end walls belong to the hall, with the opening of `section()` in `metro-tunnel.js`.
+- An idea for the halls, not tried: bend them along the rails with the vertex shader of the tunnel, as more strips in a wider section. Then the edge of the platform follows the train, and it needs no new program.
+- Rautatientori: one island platform between both tracks, floor at -22.0 m, edges 1.65 m from the middle of the track. When it stands, set `doors.open` in `domain/metro-way.js` (`r8/underground`), and set it back when it leaves.
+- `cityWaits()` has to let go about 900 m before the stop where a rider gets off.
+- Doors that open at a platform, boarding on foot, waiting people, step 4.
+- A rehearsal of the cabin of a metro, see "not met" above. Under WebGPU this may no longer matter: a new shader stops the picture there for 18 ms instead of 450 (trial of one wall shader).
+- For the port: the ride adds the tunnel (one `ShaderMaterial`, vertex texture for the bend, `textureGrad` for the smear of motion), two `MeshBasicMaterial` for lids and daylight, and it changes the text of the metro's cabin shaders (`metro-cabin.js`, held by `tests/metro-cabin.test.js`).
