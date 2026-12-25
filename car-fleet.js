@@ -1,7 +1,7 @@
 import * as T from "three";
 import { carDesigns, carKind, isTaxi, roadCar } from "./domain/road-car.js";
 import { acrossRoad, tilts } from "./domain/road-tilt.js";
-import { daylight } from "./lighting.js";
+import { lampsLit } from "./lighting.js";
 import { carMatrix } from "./car-matrix.js";
 import { ground, paint, registrationSheet } from "./car-paint.js";
 import { uploadInstances } from "./fleet-buffers.js";
@@ -124,7 +124,7 @@ export function carFleet(group, models, compact) {
     write(mesh, mesh.count++, rgb);
     // Beyond a few blocks a contact shadow is smaller than a pixel. Lamps in
     // the dark carry further and draw the streets from the air.
-    if (distance < (style[3] > 0 && !daylight.value ? lampReach : cardReach)) write(base, base.count++);
+    if (distance < (style[3] > 0 && lampsLit() ? lampReach : cardReach)) write(base, base.count++);
     return level;
   }
 
@@ -157,8 +157,8 @@ export function carFleet(group, models, compact) {
         const force = fresh ? 0 : Math.max(-5, Math.min(3, (car.speed - was.pace) / dt));
         was.pace = car.speed;
         was.dive += (force - was.dive) * settleRate;
-        // The solver taps the brake from frame to frame. A driver holds it.
-        was.glow += (+car.braking - was.glow) * (fresh ? 1 : 1 - Math.exp(-dt * (car.braking ? 18 : 2.6)));
+        // Bulbs take a moment. A lamp that lags would still burn as the car pulls away.
+        was.glow += (+car.braking - was.glow) * (fresh ? 1 : 1 - Math.exp(-dt * (car.braking ? 18 : 9)));
         // Lane curvature in 1/m sets the steering, the lean and, further
         // ahead, the indicator.
         let bend = 0, signal = 0;

@@ -139,9 +139,8 @@ class Heap {
 
 export const linkName = (a, b) => `${a.edge.id}:${a.lane}>${b.edge.id}:${b.lane}`;
 
-// Closed tours that together use every lane that lies on one. No car has to
-// begin or end in a street. `usable(edge)` leaves out what cannot be driven.
-export function laneTours(edges, { usable = () => true, barred = new Set(), reach = 700, longest = 9000, busy = () => false } = {}) {
+// The lanes that can be driven, each with the lanes that follow it.
+export function laneStates(edges, { usable = () => true, barred = new Set() } = {}) {
   const outOf = new Map();
   for (const e of edges) {
     if (!usable(e)) continue;
@@ -159,12 +158,42 @@ export function laneTours(edges, { usable = () => true, barred = new Set(), reac
     for (const b of outOf.get(s.edge.to) ?? [])
       for (const [i, j, extra] of laneLinks(s.edge, b))
         if (i === s.lane && !barred.has(linkName(s, { edge: b, lane: j }))) s.next.push([stateOf.get(b.id * 16 + j), extra]);
+  return states;
+}
+
+// The way from a lane out and back to it, as states. `dear(from, to)` gives the
+// metres of detour that are better than this turn.
+export function wayHome(states, start, dear = () => 0, limit = 40000) {
+  const cost = new Map(), before = new Map(), heap = new Heap();
+  heap.push(0, start);
+  while (heap.items.length) {
+    const [c, s] = heap.pop();
+    if (c > (cost.get(s) ?? 0)) continue;
+    if (s === start && c) {
+      const way = [];
+      for (let k = before.get(start); k !== start; k = before.get(k)) way.push(states[k]);
+      return [...way, states[start]].reverse();
+    }
+    for (const [n, extra] of states[s].next) {
+      const d = c + extra + states[n].edge.length + dear(states[s], states[n]);
+      if (d >= (cost.get(n) ?? limit)) continue;
+      cost.set(n, d);
+      before.set(n, s);
+      heap.push(d, n);
+    }
+  }
+}
+
+// Closed tours that together use every lane that lies on one. No car has to
+// begin or end in a street. `usable(edge)` leaves out what cannot be driven.
+export function laneTours(edges, { usable = () => true, barred = new Set(), reach = 700, longest = 9000, busy = () => false } = {}) {
+  const states = laneStates(edges, { usable, barred });
   // Cars park along small streets, which leaves one lane for one direction.
   const closed = new Uint8Array(edges.length);
   const single = (e) => e.kind === 0 && e.twin;
   const cost = new Float64Array(states.length), before = new Int32Array(states.length);
   let spread = true;
-  const price = ({ edge, shared }) => edge.length * (edge.shares ? 3 : edge.kind ? 1 : 2.2) * (spread && shared ? 2.5 + shared : 1);
+  const price = ({ edge, shared }) => edge.length * (edge.shares ? 3 : edge.kind ? 1 : 2.2) * (!shared ? 1 : spread ? 2.5 + shared : 1 + shared / 3);
   function search(start, goal, limit) {
     cost.fill(Infinity);
     before.fill(-1);
@@ -225,10 +254,11 @@ export function laneTours(edges, { usable = () => true, barred = new Set(), reac
     tours.push(tour.map((s) => states[s]));
   }
   // Cars of a closed tour gather at its slowest light. A light that should have
-  // a queue in every lane gets a short tour of its own through each of them.
+  // a queue in every lane gets a tour of its own through each of them. The
+  // shortest way home is the same crowded one for all, so avoid full lanes a little.
   spread = false;
   states.forEach((state, start) => {
-    if (!busy(state) || closed[state.edge.id] || search(start, (s) => s === start, longest) < 0) return;
+    if (!busy(state) || closed[state.edge.id] || search(start, (s) => s === start, longest * 3) < 0) return;
     const tour = trace(start, start).slice(0, -1);
     for (const s of tour) states[s].shared++;
     tours.push(Object.assign(tour.map((s) => states[s]), { busy: true }));

@@ -70,7 +70,7 @@ const material = new T.ShaderMaterial({
   void main(){
     vec3 eye=cameraPosition-world,view=normalize(eye),N=normalize(n),c;
     if(dot(N,view)<0.)N=-N;
-    if(part==${surface.light}.)c=pigment*(daylight?.86:1.9);
+    if(part==${surface.light}.)c=daylight?vec3(.76,.765,.75)*(.80+.16*N.y):pigment*1.9;
     else if(daylight){
       float sun=max(0.,dot(N,sunVector));
       if(sun>0.)sun*=exposureAt(world,N,1.);
