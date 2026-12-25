@@ -41,7 +41,7 @@ function listen() {
     passes.list.push(one);
     passes.set ??= passes.device.createQuerySet({ type: "timestamp", count: 400 });
     const pass = old.call(this, { ...how, timestampWrites: { querySet: passes.set, beginningOfPassWriteIndex: 2 * n, endOfPassWriteIndex: 2 * n + 1 } });
-    for (const name of ["draw", "drawIndexed"]) { const old = pass[name]; pass[name] = function (...a) { one.draws++; one.triangles += a[0] * (a[1] ?? 1) / 3; return old.apply(this, a); }; }
+    for (const name of ["draw", "drawIndexed"]) { const old = pass[name]; pass[name] = function (...a) { one.draws++; one.triangles += name === "draw" && a[0] === 4 ? 2 * (a[1] ?? 1) : a[0] * (a[1] ?? 1) / 3; return old.apply(this, a); }; }
     return pass;
   });
 }

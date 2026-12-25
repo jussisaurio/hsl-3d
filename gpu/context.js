@@ -743,7 +743,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       b.used = gl.epoch; index = b.gpu; most = Math.floor(index.size / unit);
       for (let i = 0; i < ranges.length; i += 2) ranges[i] /= unit;
     }
-    for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += ranges[i + 1] / 3 * copies; }
+    for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += points ? 2 * ranges[i + 1] : ranges[i + 1] / 3 * copies; }
     counts.draws++;
     target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
   }
