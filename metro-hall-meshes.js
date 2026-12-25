@@ -85,19 +85,30 @@ export function hallMeshes(plan) {
   {
     const low = platform + 2.8;
     const ribs = (points, n, from = low) => sheetOf([0, 1].map((top) => points.map(([u, w]) => [u, top ? over(u, w) + 0.4 : from, w])), n, ribbed);
-    north(hw, he, platform, low, hn, brown); south(hw, he, platform, low, hs, brown);
+    // A plinth of stone under the tiles.
+    const foot = platform + 0.22, tiles = (face, a, b, at) => { face(a, b, platform, foot, at, stone); face(a, b, foot, low, at, brown); };
+    tiles(north, hw, he, hn); tiles(south, hw, he, hs);
     for (const [w, n] of [[hn, -1], [hs, 1]]) ribs(lengths[1].map((u) => [u, w]), [0, 0, n]);
     const across = (a, b) => steps(a, b, 1.45);
-    for (const [a, b] of [[hn, p], [q, hs]]) { west(a, b, platform, low, hw, brown); ribs(across(a, b).map((w) => [hw, w]), [-1, 0, 0]); }
+    for (const [a, b] of [[hn, p], [q, hs]]) { tiles(west, a, b, hw); ribs(across(a, b).map((w) => [hw, w]), [-1, 0, 0]); }
     ribs(across(p, q).map((w) => [hw, w]), [-1, 0, 0], platform + front);
     const { w, half, height } = lift, top = platform + height;
-    for (const [a, b] of [[hn, w - half], [w + half, hs]]) east(a, b, platform, low, he, brown);
+    for (const [a, b] of [[hn, w - half], [w + half, hs]]) tiles(east, a, b, he);
     east(w - half, w + half, top, low, he, brown);
     east(w - half, w - 0.01, platform, top, he, steel); east(w + 0.01, w + half, platform, top, he, steel);
     east(w - 0.01, w + 0.01, platform, top, he, dark);
     for (const s of [-1, 1]) box(he, he + 0.05, platform, top + 0.08, w + s * (half + 0.04) - 0.04, w + s * (half + 0.04) + 0.04, steel);
     box(he, he + 0.05, top, top + 0.08, w - half, w + half, steel);
     ribs(across(hn, hs).map((v) => [he, v]), [1, 0, 0]);
+    // The red and white band with the name runs over the doors and round both corners.
+    // Of the row in the picture the first sixth is bare, and the English name comes last.
+    const y = platform + 2.68, high = 1.025, off = 0.06, middle = (p + q) / 2, wide = 8.2, bare = [0.01, 0.16], side = 4.9, half2 = wide / 2;
+    const band = (at, way, long, part) => signs.push({ at, way, size: [long, high], row: 0, part });
+    band([hw - off, y, middle - half2], [0, 1], wide);
+    band([hw - off, y, hn - off], [0, 1], middle - half2 - hn + off, bare);
+    band([hw - off, y, middle + half2], [0, 1], hs + off - middle - half2, bare);
+    band([hw + side, y, hn - off], [-1, 0], side + off, [0.165, 0.765]);
+    band([hw - off, y, hs + off], [1, 0], side + off, [0.165, 0.765]);
   }
 
   // Steel under the ceiling with the lamps on it.

@@ -1,7 +1,7 @@
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
-import { deck, doors, escalators, house, levels, flights, passage, wayDown } from "./domain/metro-way.js";
+import { deck, doors, escalators, house, levels, flights, passage, rockBetween, shaft, wayDown } from "./domain/metro-way.js";
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { site } from "./domain/great-hall.js";
 import { minerals } from "./landmarks.js";
@@ -75,9 +75,10 @@ export function signPicture() {
 }
 function signGeometry(signs) {
   const position = [], uv = [], index = [];
-  for (const { at, way: [u, w], size: [wide, high], row } of signs) {
+  // `part` is the piece of the row that is shown, from left to right.
+  for (const { at, way: [u, w], size: [wide, high], row, part: [from, to] = [0, 1] } of signs) {
     const n = position.length / 3;
-    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { position.push(at[0] + u * wide * s, at[1] + high * t, at[2] + w * wide * s); uv.push(s, 1 - (row + 1 - t) / 3); }
+    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { position.push(at[0] + u * wide * s, at[1] + high * t, at[2] + w * wide * s); uv.push(from + (to - from) * s, 1 - (row + 1 - t) / 3); }
     index.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   const geometry = new T.BufferGeometry();
@@ -135,18 +136,21 @@ export async function metroWay(renderer, camera, scene) {
   // The ramps under the steps were only for the light, they end the index.
   group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true)));
   const steps = new T.Mesh(stepGeometry(treads), wayMaterial(uniforms, { TREADS: true }));
-  steps.frustumCulled = false;
+  // From the platform one sees the way only through its doors, so nothing of it is
+  // drawn unless those are in the picture.
+  const whole = group.children[0].geometry.boundingSphere, doorway = new T.Sphere(new T.Vector3(house.west, levels.platform + 2, shaft.middle), 5);
   const picture = signPicture(), plates = signPlates(signs, picture);
   // Slats before the platform, until its hall is here.
   const shutter = slats();
   group.add(steps, plates, shutter);
+  const behind = [group.children[0], group.children[1], steps, plates];
   await uploadSlot();
   renderer.initTexture(baked);
   await uploadSlot();
   renderer.initTexture(picture);
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
-  const folk = createMetroFolk(), nobody = [];
+  const folk = createMetroFolk(), nobody = [], seen = (p) => !rockBetween(eyeAt.y, p.y);
   // For the sound. The street is muted below it and the halls ring more than the passages.
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators };
   let leave, inside = false, hall;
@@ -163,11 +167,14 @@ export async function metroWay(renderer, camera, scene) {
     group,
     open() {
       below.add(group);
-      leave = addRoom({ ...wayDown, people: (eye, time, level) => (inside ? folk(time, level) : nobody) });
+      doors.way = { update: (...now) => this.update(...now), people: folk };
+      leave = addRoom({ ...wayDown, people: (eye, time, level) => (inside ? folk(time, level).filter(seen) : nobody) });
     },
     // `seconds` moves the steps, at the speed that carries a walker.
     update(eye, seconds) {
       eyeAt.copy(eye).applyMatrix4(back);
+      const { x: u, y, z: w } = eyeAt, outside = y < levels.platform + 3 && (u < house.west - 0.5 || w < shaft.north - 0.5 || w > shaft.south + 0.5 || u > house.east);
+      for (const { geometry } of behind) geometry.boundingSphere = outside ? doorway : whole;
       shutter.visible = !doors.open;
       // From the street nobody down here can be seen.
       inside = eye.y < 3.6 && deepFloor(eye.x, eye.z, eye.y) > -Infinity;
@@ -184,6 +191,7 @@ export async function metroWay(renderer, camera, scene) {
     away: leaveIt,
     release() {
       leave?.();
+      doors.way = undefined;
       leaveIt();
       below.remove(group);
       baked.dispose(); picture.dispose();

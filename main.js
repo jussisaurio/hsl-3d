@@ -1498,8 +1498,9 @@ function frame(now, elapsed, targetRate, rate) {
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
   if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
-  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
+  // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
+  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position, !below.deep);
   paintSeaSky(now);
   // @ride street-ready
@@ -1522,6 +1523,12 @@ function frame(now, elapsed, targetRate, rate) {
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
   });
+  // The people of a platform, seen from the train. It has its place by now.
+  if (!city && below.company) {
+    const eye = camera.position;
+    roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    drawCrowd(sampleCrowd({ x: eye.x, z: eye.z, range: 20 }, now * 0.001), { eye, frustum: roadView, filter, date: skyClock.time, fineRange: walkerDetailRange(sceneSize(renderer).height, camera.projectionMatrix.elements[5]) });
+  }
   const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
     ribbon ? activePath : null,
