@@ -184,7 +184,7 @@ const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
   plugins:[lookup(),shaderBuild(), rendererShaders(), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
-  build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
+  build:{outDir:out, target:"es2022", rollupOptions:{output:{manualChunks(id) {
     if (id.endsWith("/three.core.js")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
   }}}},

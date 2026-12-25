@@ -63,10 +63,15 @@ export function makeVertices(gl) {
     return fixed.get(key);
   }
   // Which attributes arrive as whole numbers although the shader wants floats.
-  function variantOf(slots, words) {
-    let ints = "";
-    for (const { name, location, columns } of words.attributes) { const a = slots[location]; if (columns === 1 && a?.on && !a.integer && !a.normalized && !real(a)) ints += (ints && ",") + name + (/^s/.test(counted[a.type]) ? ":int" : ""); }
-    return ints;
+  function countedIn(slots, words) {
+    const names = [];
+    for (const { name, type, location, columns } of words.attributes) {
+      const a = slots[location];
+      if (columns > 1 || !a?.on || a.integer || a.normalized || real(a)) continue;
+      if (counted[a.type][0] === "s") gl.fault("Whole numbers with a sign in " + name);
+      if (/^(float|vec)/.test(type)) names.push(name);
+    }
+    return names;
   }
   // -> { key, layout: GPUVertexBufferLayout[], bind: [{ source, offset }], joined }
   function layoutOf(slots, words, points) {
@@ -101,5 +106,5 @@ export function makeVertices(gl) {
     if (!names.has(key)) names.set(key, names.size + 1);
     return { layout: groups, key: names.get(key), bind, joined };
   }
-  return { layoutOf, variantOf, refresh };
+  return { layoutOf, countedIn, refresh };
 }
