@@ -1223,7 +1223,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     showCover(s, s.surveyed);
     // From above only the city lines are drawn. The strips, about 9 MB in all, go to the
     // card a little before they are seen, those of one tile in a picture.
-    if (s.street && !s.stripsSent && !sending && eyeRange < 800) s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
+    if (s.street && !s.stripsSent && !sending && eyeRange < 650) s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
     if (s.street) s.street.visible = !!s.stripsSent && withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) showCityLines(s.lines, camera.position.y);
