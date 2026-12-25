@@ -36,6 +36,10 @@ export function signals(scene) {
   void main(){
     lamp=fixture;world=position;vNormal=normal;
     gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+    // Nobody sees a lens from behind. It is flat, so all its corners agree.
+    float k=floor(fixture.x+.5);
+    bool lens=${[part.red, part.amber, part.green, part.wait, part.walk, part.tramStop, part.tramReady, part.tramGo].map((k) => `k==${k}.`).join("||")};
+    if(lens&&dot(normal,cameraPosition-position)<=0.)gl_Position=vec4(2.,2.,2.,1.);
   }`,
     fragmentShader: `
   uniform bool daylight;
@@ -70,7 +74,6 @@ export function signals(scene) {
     bool pedestrian=k==${part.wait}.||k==${part.walk}.;
     bool motor=k==${part.red}.||k==${part.amber}.||k==${part.green}.;
     if(motor||tram||pedestrian){
-      if(!hood&&!gl_FrontFacing)discard;
       const float period=float(${cycle.period});
       bool side=lamp.y<0.;
       float t=mod(junctionTime-abs(lamp.y)-(side?float(${cycle.sideStart}):0.),period);
