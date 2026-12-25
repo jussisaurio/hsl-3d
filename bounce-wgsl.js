@@ -35,8 +35,9 @@ export const splatWGSL = (n) => `${common(n)}
  if(!inside(c)){return;}
  let s=textureLoad(picture,vec2i(at*u.part*vec2f(textureDimensions(picture))),0).rgb;
  let peak=max(s.r,max(s.g,s.b));
- // Lamps and lit glass end at white in the picture, but not in the street.
- let l=s*s*(1.+(1.-u.day)*3.*smoothstep(.8,1.,peak));
+ // Lit glass ends at white in the picture, but not in the street. Not much
+ // more: the lamps light the street by themselves already.
+ let l=s*s*(1.+(1.-u.day)*smoothstep(.8,1.,peak));
  let i=4u*slot(c);
  atomicAdd(&seen[i],u32(l.r*1024.));atomicAdd(&seen[i+1u],u32(l.g*1024.));atomicAdd(&seen[i+2u],u32(l.b*1024.));atomicAdd(&seen[i+3u],1u);
 }`;
@@ -151,7 +152,8 @@ fn unpack(v:u32)->vec3f{let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.
    if(s<=rise){continue;}
    if(rise==0.){wall=r;}
    let mid=.5*(rise+s);
-   let l=look(q,p.y+r*mid/sqrt(max(.02,1.-mid*mid)),d,0.);
+   // A corner smaller than a cell sees itself, and its light would feed itself.
+   let l=look(q,p.y+r*mid/sqrt(max(.02,1.-mid*mid)),d,0.)*min(1.,r/2.5);
    sum[2]+=l*.5*(s*s-rise*rise);
    across+=l*(side(s)-side(rise));
    rise=s;
@@ -168,7 +170,7 @@ fn unpack(v:u32)->vec3f{let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.
    if(far>=wall){break;}
   }
   if(wall<60.&&near>=wall){
-   let l=look(p.xz+d*wall,p.y-.5*high,d,0.);
+   let l=look(p.xz+d*wall,p.y-.5*high,d,0.)*min(1.,wall/2.5);
    sum[3]+=l*.5*steep*steep;
    across+=l*side(steep);
   }
@@ -191,5 +193,8 @@ export const unrollWGSL = (n) => `${common(n)}
  let i=slot(c);
  let v=light[i][id.y/N];
  let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.,f32(v>>22u)/1023.);
- textureStore(glow,vec2i(i32(id.x)%N+up*N,i32(id.y)+i32(u.row)),vec4f(s,array<f32,4>(0.,1.,.16,1.)[light[i][6]&3u]));
+ // How far to trust the cell. The light is stored times that, because the
+ // shader divides by what it has mixed from several cells.
+ let trust=array<f32,4>(0.,1.,.25,1.)[light[i][6]&3u];
+ textureStore(glow,vec2i(i32(id.x)%N+up*N,i32(id.y)+i32(u.row)),vec4f(s,1.)*trust);
 }`;

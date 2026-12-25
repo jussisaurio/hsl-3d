@@ -68,3 +68,9 @@ test("no kernel uses a word that WGSL keeps for itself", async () => {
   for (const code of [gatherWGSL, ...[splatWGSL, settleWGSL, traceWGSL, unrollWGSL].map((make) => make(128))])
     assert.equal(code.replace(/\/\/.*/g, "").match(kept)?.[0], undefined);
 });
+
+test("the light of a cell is stored times the trust in it, for the shader divides by that", async () => {
+  const { unrollWGSL } = await import("../bounce-wgsl.js"), { lightFieldGLSL } = await import("../light-field.js");
+  assert.match(unrollWGSL(128), /vec4f\(s,1\.\)\*trust\);/);
+  assert.match(lightFieldGLSL, /sum\.rgb\/max\(\.02,sum\.a\)/);
+});
