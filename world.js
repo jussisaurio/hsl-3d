@@ -170,7 +170,6 @@ float levelRoof(vec2 at,float run,bool gravel,float blot){
  return tone*(1.-.6*cover(drain,.14,foot));
 }
 void main(){
- if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  vec3 n=normalize(face),world=cameraPosition-eyeVector;
  vec3 col;
  float sunlight=max(0.,dot(n,sunVector));
@@ -657,7 +656,6 @@ async function firstBlocks(){
     uniforms:{daylight},vertexShader,
     fragmentShader:common+`
     void main(){
-      if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
       vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
       float roof=step(.7,n.y);
       float paint=fract(pos.y*.173);

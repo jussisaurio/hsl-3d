@@ -50,6 +50,8 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { buildingFootprints, fittingHeights } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
+import { clipHouses } from "./domain/tile-clip.js";
+import { openGate } from "./gate-opening.js";
 export { size };
 
 function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => false, tops, ways = [], decked) {
@@ -345,8 +347,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
-      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
-        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, tops: props?.heights, tracks: trackPieces(layers.transportation, size), outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) })
+      ? clipHouses(extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges, props?.roofs,
+        { x: column * size, z: row * size, kinds: props?.kinds, levels: props?.levels, tops: props?.heights, tracks: trackPieces(layers.transportation, size), outlook: (heights) => wallOutlook(layers.transportation, heights, houseAt) }))
       : {};
     const parts = city?.parts || [];
     if (parts.length) {
@@ -355,6 +357,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
       // The plans hold all that the page needs.
       for (const part of parts) delete part.kinds, delete part.eaves, delete part.whole, delete part.spires;
+      for (const [i, part] of parts.entries()) parts[i] = openGate(part, key);
     }
     const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);
