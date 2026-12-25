@@ -330,7 +330,7 @@ export function asVariant(next, draw) {
   const previous = { dusk, snow };
   ({ dusk, snow } = next);
   exact = true;
-  try { draw(); } finally { ({ dusk, snow } = previous); exact = false; }
+  try { return draw(); } finally { ({ dusk, snow } = previous); exact = false; }
 }
 export const litMaterials = known;
 

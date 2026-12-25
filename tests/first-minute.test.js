@@ -283,3 +283,29 @@ test("what moves and what blends in a second way is drawn in every way that the 
   assert.equal(times("tram"), "0,4");
   assert.equal(times("glass"), "0,0,4,4");
 });
+
+test("a turn of light gives the driver a few pipelines at a time as well", async () => {
+  const { mesh, run, renderer } = setup({ pipeline: 1 }), perPicture = new Map();
+  for (let i = 0; i < 40; i++) litMaterials.set(mesh("lamp " + i).material, true);
+  const { render, compileAsync } = renderer;
+  let snowy = 0;
+  renderer.compileAsync = (objects) => {
+    if (!variantNow().snow) return compileAsync(objects);
+    objects.traverse(({ material }) => {
+      const { name } = material;
+      material.name = name + " in snow";
+      compileAsync({ traverse: (visit) => visit({ material }) });
+      material.name = name;
+    });
+  };
+  renderer.render = function (object) {
+    if (variantNow().snow) {
+      snowy++;
+      perPicture.set(clock, (perPicture.get(clock) ?? 0) + 1);
+    }
+    return render.call(this, object);
+  };
+  await run({ turns: () => [{ kind: "snow", name: "snow", variant: { dusk: variantNow().dusk, snow: true } }] });
+  assert.equal(snowy, 40);
+  assert(Math.max(...perPicture.values()) <= 4, [...perPicture.values()].join());
+});
