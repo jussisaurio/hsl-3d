@@ -228,7 +228,7 @@ const views = [
   { shape: 0, spray: 0 }, { shape: 1, spray: 1 }, { shape: 2, spray: 2 }, { shape: 3, spray: 3 },
   { shape: 0, spray: 4 }, { shape: 1, spray: 5 },
 ];
-function impostor({ shape, spray: sheetIndex }, elevation) {
+function impostor({ shape, spray: sheetIndex }, elevation, over) {
   const tall = slender[shape];
   const w = atlas.tree[0] * over, h = atlas.tree[1] * over;
   const position = mesh.attributes[["position", "birch", "spruce", "pine"][shape]], form = mesh.attributes["form" + shape];
@@ -287,7 +287,9 @@ function impostor({ shape, spray: sheetIndex }, elevation) {
 }
 views.forEach((view, column) => atlas.elevations.forEach((degrees, row) => {
   const [w, h] = atlas.tree;
-  reduce(impostor(view, (degrees * PI) / 180), w * over, over, 2 * cell + column * w, row * h, w, h);
+  // Chance decides about each sample of a twig. Few samples would leave grain.
+  const samples = view.spray > 3 ? 12 : over;
+  reduce(impostor(view, (degrees * PI) / 180, samples), w * samples, samples, 2 * cell + column * w, row * h, w, h);
 }));
 const out = createCanvas(W, H), pen = out.getContext("2d"), pixels = pen.createImageData(W, H);
 pixels.data.set(sheet);
