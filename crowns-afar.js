@@ -2,12 +2,14 @@ import * as T from "three";
 import { atlas } from "./domain/foliage-atlas.js";
 import { coveredGLSL } from "./lit-shader.js";
 import { cardOnly } from "./presentation/card-only.js";
+import { touchScreen } from "./device.js";
+import { crownLevel, crownLevels, usualCrown } from "./presentation/crown-groups.js";
 
 // Trees from high above, where a crown is ten pixels wide or less: one point
 // each, lit as a ball with a dark side. A point takes one vertex in WebGL and four
 // in WebGPU (gpu/wgsl.js) where a card takes seven, so all the parks of the city can keep their trees. They are the
 // trees of the cards, in a plain list: instances of one vertex took the graphics
-// card far longer than as many vertices.
+// card far longer than as many vertices. A phone draws one point for up to eight.
 export const pointsFrom = 950, pointsTo = 5200;
 const reach = `${pointsFrom}.,${pointsFrom + 130}.`;
 let material;
@@ -107,15 +109,17 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
     build.push(m[at], m[at + 8], m[at + 5]);
     tint.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]);
   }
-  const list = new T.BufferGeometry();
-  for (const [name, values] of Object.entries({ position, build, tint })) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
+  const list = new T.BufferGeometry(), { levels, ...lists } = touchScreen ? crownLevels({ position, build, tint }) : { position, build, tint };
+  list.userData.levels = levels;
+  for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
   cardOnly(list);
   return list;
 }
-export function crownsAfar(cards, species, uniforms) {
+export function crownsAfar(cards, species, uniforms, bounds) {
   material ??= crownMaterial(species, uniforms);
   const points = new T.Points(listOf(cards), material);
+  const { levels } = points.geometry.userData;
   points.name = "Crowns from afar";
   points.visible = false;
   points.raycast = () => {};
@@ -124,6 +128,10 @@ export function crownsAfar(cards, species, uniforms) {
     material.uniforms.single.value = !target?.samples;
     material.uniforms.pixels.value = .5 * renderer.getCurrentViewport(size).w * camera.projectionMatrix.elements[5];
     material.uniformsNeedUpdate = true;
+    if (!levels) return;
+    // Decided for the nearest crown of the tile.
+    const { start, count } = levels[crownLevel(usualCrown * material.uniforms.pixels.value / bounds.distanceToPoint(camera.position))];
+    points.geometry.setDrawRange(start, count);
   };
   return points;
 }

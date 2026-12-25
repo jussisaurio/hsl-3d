@@ -22,7 +22,9 @@ const stations = new Map([
     { near: nearCommuters, create: commuters, sample: sampleCommuter },
   ],
 ]);
-const population = createFootTraffic(stations);
+// The people of one tile in every sixth picture, or a zoom to the street would stop for them.
+let pictures = 0;
+const population = createFootTraffic(stations, () => (pictures++ % 6 ? 0 : 1));
 export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift);
 

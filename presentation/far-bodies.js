@@ -1,5 +1,6 @@
 import * as T from "three";
 import { touchScreen } from "../device.js";
+import { partsOnly } from "./card-only.js";
 
 // From high above a phone draws vehicles without what is smaller than a pixel there:
 // wheels, mirrors, lamps, couplings. The corners stay the same, only the list of
@@ -8,12 +9,14 @@ const small = 0.6;
 
 // The triangles of all parts that are large enough. Parts are what hangs together.
 export function largeParts({ position }, index) {
-  const names = new Map(), chief = [];
+  const rows = new Map(), names = new Map(), chief = [];
+  const name = (map, key, fresh) => { if (!map.has(key)) map.set(key, fresh()); return map.get(key); };
   const find = (i) => (chief[i] === i ? i : (chief[i] = find(chief[i])));
   const corner = Array.from({ length: position.count }, (_, i) => {
-    const key = [position.getX(i), position.getY(i), position.getZ(i)].map((v) => v.toFixed(3)).join();
-    if (!names.has(key)) names.set(key, chief.push(chief.length) - 1);
-    return names.get(key);
+    // To the millimetre. Two numbers in a row, since three do not fit into one.
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1000) + 2 ** 19);
+    const row = name(rows, x * 2 ** 20 + y, () => rows.size);
+    return name(names, row * 2 ** 20 + z, () => chief.push(chief.length) - 1);
   });
   for (let i = 0; i < index.length; i += 3)
     for (const k of [1, 2]) chief[find(corner[index[i + k]])] = find(corner[index[i]]);
@@ -41,7 +44,9 @@ export function farBody(mesh, far) {
   if (!plain.has(geometry)) {
     const less = new T.BufferGeometry();
     for (const [name, attribute] of Object.entries(geometry.attributes)) less.setAttribute(name, attribute);
-    less.setIndex(new T.BufferAttribute(largeParts(geometry.attributes, geometry.index.array), 1));
+    less.setIndex(new T.BufferAttribute(geometry.userData.large ?? largeParts(geometry.attributes, geometry.index.array), 1));
+    partsOnly([less.index]);
+    delete geometry.userData.large;
     less.boundingSphere = geometry.boundingSphere;
     less.boundingBox = geometry.boundingBox;
     plain.set(geometry, less);

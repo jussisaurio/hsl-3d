@@ -15,19 +15,20 @@ function trimRows(renderer, scene, camera, geometry) {
   geometry.setDrawRange(offsets[start], offsets[end] - offsets[start]);
 }
 
-export function clipRelief(geometry, heights, steps, span) {
-  return prepareRows(geometry, heights, steps, span, 8, true);
+// `lines` are the columns and rows that no triangle may cross.
+export function clipRelief(geometry, heights, steps, span, lines) {
+  return prepareRows(geometry, heights, steps, span, 8, true, lines);
 }
 
 export function clipGround(geometry, heights, steps, span) {
   return prepareRows(geometry, heights, steps, span, 4, false);
 }
 
-function prepareRows(geometry, heights, steps, span, stride, adaptive) {
+function prepareRows(geometry, heights, steps, span, stride, adaptive, lines) {
   const count = steps / stride;
   const rows = [], offsets = new Uint32Array(count + 1);
   const n = adaptive
-    ? reliefIndex(geometry.index.array, heights, steps, offsets)
+    ? reliefIndex(geometry.index.array, heights, steps, offsets, lines)
     : geometry.index.count;
   for (let i = 0; i < count; i++) {
     const row = new Box3();

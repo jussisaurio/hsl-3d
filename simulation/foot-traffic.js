@@ -1,5 +1,5 @@
 import { laneSeed, stream } from "./street-random.js";
-import { footwayRoom, sortedFootways } from "../domain/footway.js";
+import { footwayRoom, sortedFootways, wholeFootways } from "../domain/footway.js";
 import { tileSize } from "../domain/grid.js";
 import { attendance } from "../domain/attendance.js";
 import { kauppatori } from "../domain/kauppatori.js";
@@ -286,17 +286,27 @@ function collectWalkers(
   }
 }
 
+// Metres around the walkers of a picture in which a tile gets its people ahead of time,
+// and beyond which it loses them again.
+const ahead = 90, away = 600;
+// So many samples from high above, where nobody is seen, and all of them go.
+const patience = 900;
+
+// The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
+// Where everybody is follows from the clock, and they are the same when they come back.
+// `turn` says whether this sample may make those of one more tile.
+//
 // A frame borrows the actor array until the next sample. Frustum, camera,
 // vehicle filters and instance limits are exclusively presentation inputs.
-export function createFootTraffic(stations = new Map()) {
+export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
   const paths = new Map();
   let ordered;
   const actors = [];
   function walkers(entry, lanes, prepared, strolls) {
     const current = paths.get(entry);
-    const group = lanes
-      ? (prepared ?? prepareWalkers(entry, lanes, strolls))
-      : undefined;
+    if (lanes) wholeFootways(lanes);
+    // Whoever brings people of their own keeps them.
+    const group = prepared ?? (lanes ? { entry, lanes, strolls, people: undefined, sidewalks: [], corridor: { retired: false } } : undefined);
     if (current === group) return group;
     if (group && group.entry !== entry)
       throw Error("Walking lanes belong to a different tile");
@@ -315,6 +325,30 @@ export function createFootTraffic(stations = new Map()) {
       (a, b) => a.entry.x - b.entry.x || a.entry.y - b.entry.y,
     );
   }
+  function people(group) {
+    const { people, sidewalks, corridor } = prepareWalkers(group.entry, group.lanes, group.strolls);
+    Object.assign(group, { people, sidewalks, corridor });
+  }
+  function release(group) {
+    group.corridor.retired = true;
+    Object.assign(group, { people: undefined, riders: undefined, sidewalks: [], corridor: { retired: false } });
+  }
+  // How far a tile is from a point, along the farther axis.
+  const range = ({ entry }, x, z) => Math.max(Math.abs((entry.x + 0.5) * tileSize - x), Math.abs((entry.y + 0.5) * tileSize - z)) - tileSize / 2;
+  let idle = 0;
+  function settle(x, z, radius) {
+    idle = radius > 0 ? 0 : idle + 1;
+    const missing = [];
+    for (const group of paths.values()) {
+      if (!group.lanes) continue;
+      const far = range(group, x, z);
+      if (group.people) { if (far > radius + away || idle > patience) release(group); }
+      else if (radius > 0 && far <= radius + ahead) missing.push([far, group]);
+    }
+    if (!missing.length) return;
+    missing.sort((a, b) => a[0] - b[0]);
+    for (const [, group] of missing.slice(0, turn())) people(group);
+  }
   function* nearbySidewalks(x, z, reach) {
     const extent = reach + tileSize / 2;
     for (const { entry, sidewalks } of groups()) {
@@ -325,6 +359,7 @@ export function createFootTraffic(stations = new Map()) {
   }
   function sample(x, z, radius, time, trading, level, platform) {
     actors.length = 0;
+    settle(x, z, radius);
     if (!(radius > 0)) return actors;
     const transfers = platform?.transfers;
     for (const group of groups()) {
@@ -344,7 +379,7 @@ export function createFootTraffic(stations = new Map()) {
         Math.abs((tile.y + 0.5) * tileSize - z) > reach
       )
         continue;
-      collectWalkers(
+      if (group.people) collectWalkers(
         actors,
         group.people,
         x,

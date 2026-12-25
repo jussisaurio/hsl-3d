@@ -24,21 +24,17 @@ import { atmosphereGLSL } from "./look.js";
 
 // Walls and roofs are drawn from the records the tile worker measured.
 // Landmarks with their own finish still ask which faces lack survey
-// photography, so their tiles keep the texture coordinates.
+// photography, which the first corner of a face says, see first-corners.js.
 const vertexShader = `
 attribute float wall;
 ${wallVertex}
 flat varying float wallId;
 varying vec3 world;
-#ifdef DETAIL_FLAT
 flat varying vec3 faceNormal;
-#else
-varying vec3 faceNormal;
-#endif
-varying vec2 st;
+flat varying float unseen;
 void main(){
  world=position;faceNormal=normal;wallId=wall;placeWall(wall,position);
- st=uv;
+ unseen=uv.x;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
@@ -46,18 +42,14 @@ uniform sampler2D horizon,grain;
 uniform vec2 origin;
 uniform bool daylight;
 varying vec3 world;
-#ifdef DETAIL_FLAT
 flat varying vec3 faceNormal;
-#else
-varying vec3 faceNormal;
-#endif
 ${atmosphereGLSL}
 ${sunlightGLSL}
 ${lampGLSL}
 ${facadeEngine}
 ${roofEngine}
 flat varying float wallId;
-varying vec2 st;
+flat varying float unseen;
 // Few surfaces in the city need these. Each looks at the place first, so that
 // all tiles share one program instead of building a copy apiece.
 ${westTerminalGLSL}
@@ -84,8 +76,7 @@ void main(){
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
  float sun=facing*exposure;
  c=westOffices(c,world,n,view);
- vec2 footprint=fwidth(st);
- bool placeholder=st.x<-.5||max(footprint.x,footprint.y)<.0000005;
+ bool placeholder=unseen<-.5;
  c=jettyWall(c,world,n,view,sun);
  vec2 parish=${churchRotation}*(world.xz-vec2(${churchCentre.join(",")}));
  if(placeholder&&dot(parish,parish)<24.*24.&&world.y>11.8)

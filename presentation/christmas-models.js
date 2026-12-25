@@ -606,25 +606,3 @@ export function lightPools(pools, heightAt, { cell = 3.5, twice = false } = {}) 
     }
   return { position: new Float32Array(position), light: new Float32Array(light), index: new Uint32Array(index) };
 }
-
-// From above a bulb is a fraction of a pixel, drawn 2.6 pixels wide and as much darker.
-// One in `n` then gives the light of all, while none has to be brighter than full.
-// `lens` is the pixels of a metre at a distance of one metre.
-export function bulbShare(range, lens) {
-  const share = (0.3 * lens) / Math.max(range, 1) / 2.6;
-  return [8, 4, 2].find((n) => n * share ** 1.15 <= 1) ?? 1;
-}
-// Puts the haze first, then every eighth bulb, then the rest of every fourth and so
-// on, so that a part of the list is an even part of the bulbs. Returns how many of
-// the first are haze.
-export function spreadBulbs(bulbs, glass) {
-  const n = bulbs.length / 3, turn = [0, 4, 2, 6, 1, 5, 3, 7], lists = Array.from({ length: 9 }, () => []);
-  let plain = 0;
-  for (let i = 0; i < n; i++) lists[glass[8 * i + 7] ? 0 : 1 + turn.indexOf(plain++ % 8)].push(i);
-  const order = lists.flat(), at = bulbs.slice(), looks = glass.slice();
-  for (const [to, i] of order.entries()) {
-    for (let k = 0; k < 3; k++) bulbs[3 * to + k] = at[3 * i + k];
-    for (let k = 0; k < 8; k++) glass[8 * to + k] = looks[8 * i + k];
-  }
-  return lists[0].length;
-}

@@ -21,7 +21,7 @@ function fixture() {
       const image = {
         signal,
         side,
-        width: 1536,
+        width: side ?? groundPixels,
         height: 600,
         closed: 0,
         close() {
@@ -145,7 +145,7 @@ test("a phone high above gets half the picture, and the whole one on its way dow
   assert.equal(images.length, 1, "nothing changes around the limit");
   await at(0.5);
   assert.equal(images[1].side, undefined);
-  assert.equal(base.value.image, images[1]);
-  assert.deepEqual(images.map((image) => image.closed), [1, 0]);
+  assert.equal(base.value.image.width, groundPixels);
+  assert.deepEqual(images.map((image) => image.closed), [1, 1], "the card has both, the page neither");
   assert.equal(sideFor(0), groundPixels);
 });

@@ -1253,8 +1253,9 @@ const platform = createStreetPlatform({
   history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
-if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
+const linkedWeather = linkedAurora ? "frost" : linkedSnow ? "snow" : ["rain", "fog", "shower"].find((key) => query.has(key));
+if (linkedWeather)
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedWeather));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1501,8 +1502,9 @@ function frame(now, elapsed, targetRate, rate) {
   // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
   if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
-  updateClouds(now, camera.position, !below.deep);
-  paintSeaSky(now);
+  // The flat map covers the sky and the sea.
+  updateClouds(now, camera.position, !below.deep && !regional);
+  if (!regional) paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
