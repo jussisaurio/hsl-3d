@@ -91,7 +91,7 @@ export function laneLinks(a, b) {
         const aside = Math.abs(a.offsets[i] - b.offsets[j]);
         const least = Math.min(...to.map((k) => Math.abs(a.offsets[i] - b.offsets[k])));
         // The lane ahead, or one beside it where there is length to change.
-        if (aside > least + 0.1 && (aside > 4.2 || Math.min(a.length, b.length) < 14)) continue;
+        if (aside > least + 0.1 && (aside > 4.2 || Math.min(a.length, b.length) < (aside < 2.6 ? 9 : 14))) continue;
         out.push([i, j, aside > least + 0.1 ? 60 : 0]);
       }
     return out;
@@ -141,7 +141,7 @@ export const linkName = (a, b) => `${a.edge.id}:${a.lane}>${b.edge.id}:${b.lane}
 
 // Closed tours that together use every lane that lies on one. No car has to
 // begin or end in a street. `usable(edge)` leaves out what cannot be driven.
-export function laneTours(edges, { usable = () => true, barred = new Set(), reach = 700, longest = 9000 } = {}) {
+export function laneTours(edges, { usable = () => true, barred = new Set(), reach = 700, longest = 9000, busy = () => false } = {}) {
   const outOf = new Map();
   for (const e of edges) {
     if (!usable(e)) continue;
@@ -163,7 +163,8 @@ export function laneTours(edges, { usable = () => true, barred = new Set(), reac
   const closed = new Uint8Array(edges.length);
   const single = (e) => e.kind === 0 && e.twin;
   const cost = new Float64Array(states.length), before = new Int32Array(states.length);
-  const price = ({ edge, shared }) => edge.length * (edge.shares ? 3 : edge.kind ? 1 : 2.2) * (shared ? 2.5 + shared : 1);
+  let spread = true;
+  const price = ({ edge, shared }) => edge.length * (edge.shares ? 3 : edge.kind ? 1 : 2.2) * (spread && shared ? 2.5 + shared : 1);
   function search(start, goal, limit) {
     cost.fill(Infinity);
     before.fill(-1);
@@ -223,5 +224,14 @@ export function laneTours(edges, { usable = () => true, barred = new Set(), reac
     }
     tours.push(tour.map((s) => states[s]));
   }
+  // Cars of a closed tour gather at its slowest light. A light that should have
+  // a queue in every lane gets a short tour of its own through each of them.
+  spread = false;
+  states.forEach((state, start) => {
+    if (!busy(state) || closed[state.edge.id] || search(start, (s) => s === start, longest) < 0) return;
+    const tour = trace(start, start).slice(0, -1);
+    for (const s of tour) states[s].shared++;
+    tours.push(Object.assign(tour.map((s) => states[s]), { busy: true }));
+  });
   return { tours, states };
 }

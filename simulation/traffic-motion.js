@@ -42,7 +42,7 @@ function levelAt({ bridges }, t) {
   }
   return level;
 }
-const clearSight = 14;
+const clearSight = 14, queueSight = 34;
 function yieldTo(a, b) {
   const x = b.x - a.x,
     z = b.z - a.z;
@@ -271,23 +271,27 @@ export function createTrafficSolver() {
       let before = row[0] - c.t;
       if (before < -c.length / 2) before += c.length;
       if (before < c.half || before > c.half + clearSight) continue;
-      const leave = row[1] - row[0] + before, need = leave + 2 * c.half + 1;
-      placeOn(c, leave + c.half + 0.5, exit);
+      // Where the car would stand once it is through.
+      const inside = row[1] - row[0] + 2 * c.half;
+      placeOn(c, before + row[1] - row[0] + c.half + 0.5, exit);
       const cx = cell(exit.x), cz = cell(exit.z);
-      for (let j = cz - 1; j <= cz + 1; j++)
-        for (let i = cx - 1; i <= cx + 1; i++)
-          for (let b = cells[key(i, j)]; b; b = b.next) {
-            if (b === c || b.speed > 1.2 || b.alpha < 0.25) continue;
-            let gone = Infinity;
-            if (b.samples === c.samples) { gone = b.t - c.t; if (gone < 0) gone += c.length; }
-            const u = b.x - exit.x, v = b.z - exit.z;
-            const there = b.dx * exit.dx + b.dz * exit.dz > 0.6 && Math.abs(u * exit.dx + v * exit.dz) < c.half + b.half && Math.abs(v * exit.dx - u * exit.dz) < 1.4;
-            if (!there && !(gone > before && gone < need)) continue;
-            const left = Math.max(0, before - c.half - 0.3);
-            c.crossingRoom = Math.min(c.crossingRoom, left);
-            c.desired = Math.min(c.desired, left * 0.6);
-            return;
-          }
+      let tail = Infinity;
+      for (const still of [true, false])
+        for (let j = cz - 1; j <= cz + 1; j++)
+          for (let i = cx - 1; i <= cx + 1; i++)
+            for (let b = cells[key(i, j)]; b; b = b.next) {
+              if (b === c || b.speed < 1.2 !== still || b.alpha < 0.25 || b.dx * exit.dx + b.dz * exit.dz < 0.6) continue;
+              const u = b.x - exit.x, v = b.z - exit.z, ahead = u * exit.dx + v * exit.dz;
+              if (Math.abs(v * exit.dx - u * exit.dz) > 1.4 || ahead < -inside || ahead > queueSight) continue;
+              // First the end of the queue behind the junction, then everybody
+              // who is on the way there and takes some of the room.
+              if (still) tail = Math.min(tail, ahead - b.half);
+              else if (ahead < tail) tail -= 2 * b.half + 2.2;
+            }
+      if (tail > c.half + 0.3) return;
+      const left = Math.max(0, before - c.half - 0.3);
+      c.crossingRoom = Math.min(c.crossingRoom, left);
+      c.desired = Math.min(c.desired, left * 0.6);
       return;
     }
   }

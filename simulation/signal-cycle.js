@@ -72,16 +72,17 @@ export function compileStopLines(rows) {
   };
 }
 const byPosition = compileStopLines(stopLines);
-// Lights elsewhere are baked into the tours: metres along it and the phase.
+// Lights elsewhere are baked into the tours: metres along it, when
+// its green begins in the cycle and how many seconds it lasts.
 const sight = 36;
 export function signalLimit(c, now) {
   const held = byPosition(c, now);
   if (now === undefined || !c.stops?.length) return held;
-  for (const [at, offset] of c.stops) {
+  for (const [at, start, green] of c.stops) {
     const remaining = at - c.t - c.half - 0.95;
     if (remaining > sight) return held;
     if (remaining < -0.45) continue;
-    const t = phase(now, offset), green = offset < 0 ? signalPlan.sideGreen : signalPlan.mainGreen;
+    const t = phase(now, start);
     if (t < green && !(c.speed < asleep && t < noticing(c))) return held;
     // Do not demand impossible braking.
     if (remaining < (c.speed * c.speed) / 10 - 0.45) return held;
