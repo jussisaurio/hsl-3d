@@ -1,16 +1,17 @@
 // Coordinates are tile-local metres, density is the relative pedestrian
-// count and raise is the walking surface offset in metres.
-const stride = 6;
-export function appendFootway(buffer, x, z, u, v, density, raise) {
-  buffer.push(x, z, u, v, density, raise);
+// count and raise is the walking surface offset in metres. A level of 1 is on a
+// bridge, -1 below one, 0 where there is only one level.
+const stride = 7;
+export function appendFootway(buffer, x, z, u, v, density, raise, level = 0) {
+  buffer.push(x, z, u, v, density, raise, level);
 }
 // The lanes of a tile without doubles, in an order of their own.
 export function sortedFootways(buffer) {
   const paths = [];
-  forEachFootway(buffer, (x, z, u, v, density, raise) => {
-    if (![x, z, u, v, density, raise].every(Number.isFinite) || density < 0 || (x === u && z === v))
+  forEachFootway(buffer, (x, z, u, v, density, raise, level) => {
+    if (![x, z, u, v, density, raise, level].every(Number.isFinite) || density < 0 || (x === u && z === v))
       throw Error("Invalid walking lane");
-    paths.push({ x, z, u, v, density, raise });
+    paths.push({ x, z, u, v, density, raise, level });
   });
   paths.sort((a, b) => a.x - b.x || a.z - b.z || a.u - b.u || a.v - b.v || a.raise - b.raise || b.density - a.density);
   return paths.filter((p, i) => {
@@ -30,5 +31,6 @@ export function forEachFootway(buffer, visit) {
       buffer[i + 3],
       buffer[i + 4],
       buffer[i + 5],
+      buffer[i + 6],
     );
 }
