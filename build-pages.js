@@ -8,6 +8,7 @@ import { packWindows } from "./window-records.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
+import { markOf, shippedWords } from "./gpu/shipped-words.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
@@ -250,6 +251,11 @@ for (const path of scripts) {
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
+// The WGSL of every program, if somebody has toured the city with these shaders.
+const mark = markOf(await readFile(out + "/index.html", "utf8")), words = shippedWords(".", mark);
+const wordsFile = words && `assets/words-${hash(words)}.json`;
+if (words) await writeFile(out + "/" + wordsFile, words);
+else console.log(`No WGSL for shaders ${mark}, each visitor would translate them: node tools/program-tour.js --out <folder> --ship`);
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack",...openingPhotos()];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
@@ -261,6 +267,7 @@ for (const page of ["index.html","credits.html"]) {
   });
   const begin = `
     const openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
+    ${wordsFile ? `globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});` : ""}
     if(location.search) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -296,9 +303,10 @@ for (const page of ["index.html","credits.html"]) {
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);
-const paths = [...new Set([...assets,...Object.values(files)])].sort();
+const paths = [...new Set([...assets, ...(wordsFile ? [wordsFile] : []), ...Object.values(files)])].sort();
 const bootstrap = [
   ...scripts,
+  ...(wordsFile ? [wordsFile] : []),
   ...assets.filter(path => /^assets\/index-.*\.css$/.test(path)),
   ...openingPaths.map(path => files[path]),
   files["/surround.bin"],

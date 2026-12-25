@@ -76,11 +76,12 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   };
 }
 
-// index.html names the table of its own build. Without one, as in development, every
-// program goes through the worker.
-const address = globalThis.document?.querySelector("link[data-words]")?.href;
+// The release page fetches the table of its own build early, see build-pages.js. Without
+// one, as in development, every program goes through the worker.
 const city = createWords({
-  table: address && fetch(address).then((answer) => answer.ok ? answer.json() : Promise.reject(Error(`Status ${answer.status}`))),
+  table: globalThis.__hslWords,
+  // For the tools: which programs the tour did not find.
+  onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
 export const wordsNow = city.now, wordsFor = city.for, missingWords = city.missing;

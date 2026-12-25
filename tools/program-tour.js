@@ -5,41 +5,44 @@
 //   --only street,hall    views with such a word. Records of other views stay in the folder
 //   --keep <folder>       builds stay there, as in tools/compare.js
 //   --table <file>        writes the WGSL of all records in the folder, in one file
+//   --ship                puts it where build-pages.js takes it for the same shaders
 //   --against <file>      fails for every program that the table of this file does not have
 //   --compile             has WebGPU build all of it with the limits of a phone, and fails when it refuses one
 //   --no-visit            leaves the city alone and only works on the folder
 // The folder gets one file for each view, with who draws what into which kind of image,
 // and one for each program with its GLSL. Needs a real graphics card.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import { keyOf, packWords, readWords } from "../gpu/word-table.js";
 import { translate } from "../gpu/wgsl.js";
+import { keepWords, markOf } from "../gpu/shipped-words.js";
 import { chromium } from "./browser.js";
 import { alone, buildVersion, nameOf, openPage, serve, settle, skies, versionOf } from "./stage.js";
 import { switchViews } from "./switch-views.js";
 
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say, positionals } = parseArgs({ allowPositionals: true, allowNegative: true, options: {
-  out: text, only: text, keep: text, table: text, against: text, compile: flag, visit: { ...flag, default: true },
+  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, visit: { ...flag, default: true },
 } });
 if (!say.out) throw Error("Say where the records go: --out <folder>");
 const out = resolve(say.out), sources = join(out, "programs"), faults = [];
 mkdirSync(sources, { recursive: true });
 if (say.visit) await tour();
 const programs = known();
-if (say.table || say.against || say.compile) {
+if (say.table || say.against || say.compile || say.ship) {
   const words = new Map();
   for (const [key, { vertex, fragment, points, name }] of programs)
     try { words.set(key, translate(vertex, fragment, { points })); } catch (error) { faults.push(`${name} (${key}) cannot be translated: ${error.message}`); }
   const table = packWords(words);
-  if (say.table) {
+  if (say.table || say.ship) {
     const file = JSON.stringify(table), size = (bytes) => (bytes / 1024).toFixed(0) + " KB";
-    writeFileSync(say.table, file);
-    console.log(`${words.size} programs, ${table.parts.length} parts, ${size(file.length)}, ${size(gzipSync(file).length)} with gzip, ${size(brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length)} with quick brotli`);
+    if (say.table) writeFileSync(say.table, file);
+    if (say.ship) console.log("Ready for the build: " + keepWords(".", readFileSync(join(out, "shaders"), "utf8"), table));
+    console.log(`${words.size} programs, ${table.parts.length} parts, ${size(file.length)}, ${size(gzipSync(file).length)} with gzip`);
   }
   if (say.against) {
     const shipped = readWords(JSON.parse(readFileSync(say.against, "utf8")));
@@ -64,7 +67,11 @@ async function tour() {
   const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-tour-"));
   process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
-  const version = versionOf(positionals[0] ?? "."), server = await serve(version, await buildVersion(version, resolve(say.keep ?? temporary)));
+  const version = versionOf(positionals[0] ?? "."), built = await buildVersion(version, resolve(say.keep ?? temporary)), server = await serve(version, built);
+  // Records of other shaders must not get into the same table.
+  const mark = markOf(readFileSync(join(built, "index.html"), "utf8")), noted = join(out, "shaders");
+  if (!existsSync(noted)) writeFileSync(noted, mark);
+  else if (readFileSync(noted, "utf8") !== mark) throw Error("The records in this folder are from other shaders. Take another folder");
   const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] }), wanted = say.only?.split(",");
   const list = Object.entries(switchViews).filter(([name]) => !wanted || wanted.some((word) => name.includes(word)));
   if (!list.length) throw Error("No view has such a word. There are " + Object.keys(switchViews).join(", "));
