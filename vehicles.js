@@ -150,6 +150,7 @@ const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
 const paintShader = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms: {
     daylight,
     ...lampUniforms, ...sunUniforms,
@@ -968,6 +969,7 @@ function roadLight(scene) {
   const geometry = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2);
 
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     uniforms: { daylight },
     transparent: true,
     depthWrite: false,
@@ -1055,7 +1057,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   for (const [mode, layout] of Object.entries(coaches)) {
     const paint = paintShader.clone();
     paint.uniforms = paintShader.uniforms;
-    paint.defines = { ...coachDefines(layout), CLOUD_ABOVE: 1 };
+    paint.defines = { MOVES: 1, ...coachDefines(layout), CLOUD_ABOVE: 1 };
     // Distant models share the program but have no movable leaves.
     paint.defaultAttributeValues.doorSlide = [0];
     paints[mode] = paint;
@@ -1066,12 +1068,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     trainDisplay: { value: null },
   };
   trainPaint.defines = {
-    EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
+    MOVES: 1, EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
   };
   const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };
-  vesselPaint.defines = ferryDefines(ferryLayout);
+  vesselPaint.defines = { MOVES: 1, ...ferryDefines(ferryLayout) };
   const obj = new T.Object3D();
   // Build once off the animation thread. Until a pair is ready the
   // existing closed model keeps the whole fleet visible and selectable.

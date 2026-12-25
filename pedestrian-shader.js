@@ -945,7 +945,7 @@ export const walkerSurface = `
    }
    vec2 uv=.5*(panel+clamp(vec2(u,t),.019,.981));
    // A softer level leaves folds without the weave's noise.
-   return texture2D(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
+   return texture(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
  }
  float lattice(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float tuft(vec2 p){

@@ -20,8 +20,8 @@ export function lawn(entry, mask) {
 export const turfGLSL = `
 uniform vec2 season;
 float strands(vec2 q){
- return .85*max(texture2D(grain,vec2(dot(q,vec2(.8,.6))*.31,dot(q,vec2(-.6,.8))*1.9),-.7).r,
-  texture2D(grain,vec2(dot(q,vec2(.34,-.94))*.37,dot(q,vec2(.94,.34))*1.7),-.7).r)-.55;
+ return .85*max(texture(grain,vec2(dot(q,vec2(.8,.6))*.31,dot(q,vec2(-.6,.8))*1.9),-.7).r,
+  texture(grain,vec2(dot(q,vec2(.34,-.94))*.37,dot(q,vec2(.94,.34))*1.7),-.7).r)-.55;
 }
 vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
  float light=dot(c,vec3(.27,.62,.11));

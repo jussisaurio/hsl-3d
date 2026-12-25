@@ -145,7 +145,8 @@ console.log("Aerial motion rejects stale, interrupted and incompatible captures"
 // During the awake period after a gesture, require exact camera stability.
 // The first motion frame must draw the whole scene again, including turns
 // around a fixed eye. Every invocation must still render the dynamic layer.
-const { renderCity } = await import("../optics.js");
+const { renderCity, loadMovingLayer } = await import("../optics.js");
+await loadMovingLayer();
 let native = 0;
 renderer.render = root => {
   if (root === scene && terrainLayer.visible) native++;

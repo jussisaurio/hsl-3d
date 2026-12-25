@@ -52,7 +52,6 @@ import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
-import { prepareMovingLayer } from "./presentation/moving-layer.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
@@ -73,7 +72,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady, prepareMotion } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
@@ -1155,7 +1154,7 @@ function frame(now, elapsed, targetRate, rate) {
   dial?.render();
   const chip = skyNote(skyClock, transit.current.time * 1000, daylight.value, linkedSnow && winter === 1);
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
-  updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
+  updateStars(regional ? 0 : sky.skyParams.value[3], sceneSize(renderer).height);
   gestures.step(elapsed);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, motion?.push ?? moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);
@@ -1315,7 +1314,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
-      fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
+      fineRange: walkerDetailRange(sceneSize(renderer).height, camera.projectionMatrix.elements[5]),
       eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible: (row) => stops?.benchVisible(row), date: skyClock.time,
       riders: traffic.riders(camera.position),
       umbrellas: activeWeather?.prepareCrowd(now, online),
@@ -1329,7 +1328,7 @@ function frame(now, elapsed, targetRate, rate) {
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut);
@@ -1358,7 +1357,7 @@ function frame(now, elapsed, targetRate, rate) {
   drawRoute(
     ribbon ? activePath : null,
     v && colors[v.mode],
-    renderer.domElement.height / h,
+    sceneSize(renderer).height / h,
   );
   // @ride fleet-ready
   monitor?.mark('fleet');
@@ -1503,7 +1502,9 @@ function startMap(restore) {
     quiet: mapQuiet,
     passes: () => compact ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
-  prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact });
+  shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>
+    prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact }),
+  ).catch(console.warn);
   mapLoop.start(() => {
     // Automation compares pictures and positions, so it gets no camera with a
     // will of its own unless it asks.

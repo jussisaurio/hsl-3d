@@ -16,6 +16,8 @@ let version = 0;
 export function invalidateAerial() {
   version++;
 }
+// Changes whenever fixed scenery comes or goes.
+export const sceneryVersion = () => version;
 terrainLayer.addEventListener("childadded", invalidateAerial);
 terrainLayer.addEventListener("childremoved", invalidateAerial);
 
@@ -213,13 +215,13 @@ export function renderAerial(
   full = null,
   pan = false,
   maxAge = 490,
+  { width, height } = renderer.domElement,
 ) {
   if (!cache) {
     cache = createCache();
     scene.add(cache.copy);
   }
   const { copy, target, projection, view } = cache;
-  const { width, height } = renderer.domElement;
   const uniforms = copy.material.uniforms;
   // The desktop pipeline reserves a border in its MSAA buffer. The
   // dynamic layer stays at canvas resolution across mode switches.

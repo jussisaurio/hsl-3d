@@ -245,9 +245,10 @@ export function createWeather(
     opts.cabin = cabin;
     opts.day = daylight.value;
     opts.eye = p;
-    const { width, height } = renderer.domElement;
+    // Streaks are as wide as pixels of the drawing, not of a finer canvas.
+    const { width, height } = renderer.domElement, share = renderer.drawnShare || 1;
     rain.cover.refresh(now, p, roofAt, shelters?.roofs, heightAt);
-    if (rain.update(now, wet, width, height, altitude, opts))
+    if (rain.update(now, wet, width * share, height * share, altitude, opts))
       audible = Math.min(1, Math.sqrt(wet.rate / 6)) * (1 - wet.snow) *
         Math.max(0, 1 - altitude / 70);
   }
