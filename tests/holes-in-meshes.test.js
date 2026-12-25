@@ -89,6 +89,13 @@ test("strips end at the edge of the tile and where a bridge takes the road", () 
     }
     return sum;
   };
+  // Kerbs, streets and marks are drawn one after the other.
+  const { parts, index: triangles, road: corners } = roadMesh(whole, grid, undefined, { size, marks: [36, 72] });
+  assert.deepEqual(parts.map(({ start, count }) => [start, start + count]).flat(), [0, parts[1].start, parts[1].start, triangles.length, triangles.length, triangles.length]);
+  for (const [i, { start, count, boxes }] of parts.entries()) {
+    assert.equal(boxes.length, Math.ceil(count / 96) * 6);
+    for (const k of triangles.subarray(start, start + count)) assert.equal(corners[k * vertexStride] > 600, i === 1);
+  }
   const cut = roadMesh(whole, grid, undefined, { size }), all = roadMesh(whole, grid);
   assert.ok(Math.abs(areas(cut) - (90 + 116) * 12) < 0.1, `${areas(cut)}`);
   for (let i = 0; i < cut.road.length; i += vertexStride) assert.ok(cut.road[i] >= -1e-3 && cut.road[i] <= size + 1e-3);

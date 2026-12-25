@@ -55,6 +55,8 @@ export function surfaceHeight(read, x, z) {
 // the direction of the strip, because streets pass under bridges.
 // `cut` leaves out what the next tile holds as well, { size }, and the places
 // where a bridge of its own takes the road, { gaps: [{ x, z, u, v, d, half }] }.
+// `cut.marks` are places in the list of strips, and come back as places in the
+// list of triangles.
 export function drape(road, grid, indexed = false, surface = (x, z) => localHeight(grid, x, z), cut) {
   // Recycle points per strip and partition lists per recursion depth. Keep
   // intersections in double precision until the final terrain sample.
@@ -246,7 +248,9 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     return true;
   }
   const poly = [];
+  const marks = [];
   for (let i = 0; i < road.length; i += stripStride) {
+    while (cut?.marks && marks.length < cut.marks.length && cut.marks[marks.length] <= i) marks.push(corners);
     used = 0;
     // A sliver at a miter keeps the direction of the piece before it.
     const { dx: lastX, dz: lastZ } = axis;
@@ -275,7 +279,8 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     } else split(poly, 4, 0, 0);
   }
   const vertices = output.slice(0, end);
-  return indexed ? { road: vertices, index: indices.slice(0, corners) } : vertices;
+  while (cut?.marks && marks.length < cut.marks.length) marks.push(corners);
+  return indexed ? { road: vertices, index: indices.slice(0, corners), marks } : vertices;
 }
 
 // Same triangle order and Float32 accumulation as computeVertexNormals.

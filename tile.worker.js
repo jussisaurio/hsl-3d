@@ -395,6 +395,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const { cover, picture, ground: plan } = await covering;
     const {
       road: raw,
+      rims,
       occupied,
       curb,
       rails,
@@ -420,11 +421,13 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     transfer.push(railway.buffer, rails.buffer, walks.buffer, strolls.buffer, wires.buffer);
     const { strips: beds, paths: ways } = gardens(tables, plan.kindAt);
     const streets = markedStrips(raw, key, points), marked = new Float32Array(streets.length + beds.length);
-    marked.set(streets);
-    marked.set(beds, streets.length);
-    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
+    // What is painted or set into the streets comes last, and so lies on top.
+    marked.set(raw);
+    marked.set(beds, raw.length);
+    marked.set(streets.subarray(raw.length), raw.length + beds.length);
+    const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
-      { size, gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
+      { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
     // Bit 0 marks a tree in an iron collar. The bits from the seventh on say
@@ -466,7 +469,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, roadLines.buffer, sun, lampPoints.buffer, masts.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, sun, lampPoints.buffer, masts.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
@@ -475,7 +478,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         grid,
         buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadBoxes, roadLines, terrain,
+        roadIndex, roadBounds, roadParts, roadLines, terrain,
         tracks,
         station, extras,
         poles,

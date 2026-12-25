@@ -32,25 +32,14 @@ const lapGLSL = lap.toFixed(1), dashGLSL = dashes.toFixed(1);
 const stoneBed = "vec3(.470,.455,.430)";
 const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 
-export function mountStreetSurface(entry, data, common) {
-  const {
-    road: vertices,
-    roadIndex: index,
-    roadBounds: bounds,
-    roadBoxes: boxes,
-  } = data;
-  const buffer = new T.InterleavedBuffer(vertices, vertexStride),
-    geometry = new T.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new T.InterleavedBufferAttribute(buffer, 3, 0),
-  );
-  geometry.setIndex(new T.BufferAttribute(index, 1));
-  geometry.boundingSphere = unpackSphere(bounds);
-  geometry.setAttribute("lane", new T.InterleavedBufferAttribute(buffer, 3, 3));
-  const material = new T.ShaderMaterial({
-    defines: entry.key === stationTile ? { STATION: 1 } : {},
-    uniforms: entry.ground.material.uniforms,
+// Kerbs and pavements end where the eye looks past them, and marks and rails have
+// ground between them. They have holes. The streets themselves have none, and must
+// not mention any: a card that may meet one shades the hidden ground below too.
+const streetMaterial = (key, uniforms, common, holes) => {
+  const kind = (is, k) => is ? `kind==${k}.` : "false", holed = (k) => kind(holes, k), solid = (k) => kind(!holes, k);
+  return new T.ShaderMaterial({
+    defines: key === stationTile ? { STATION: 1 } : {},
+    uniforms,
     // Draw after opaque objects, before contact shadows. Overlaps follow
     // worker surface order without competing for the same depth sample.
     depthWrite: false,
@@ -96,24 +85,23 @@ export function mountStreetSurface(entry, data, common) {
    return c;
  }
  void main(){
- if(dist>470.)discard;
+ ${holes ? "if(dist>470.)discard;" : ""}
  vec2 lightUV=vec2(pos.x,${size}.-pos.z)/${size}.;
  vec3 light=daylight?vec3(.5):texture2D(base,lightUV).rgb;
- bool road=kind==${strip.road}.;
- bool mouth=kind==${strip.junction}.;
+ bool road=${solid(strip.road)};
+ bool mouth=${solid(strip.junction)};
  // Below a bridge the map holds water. Its lanes get the tone of any street.
  if(!daylight)light=mix(light,road||mouth?vec3(.404,.29,.255):vec3(.263,.255,.318),smoothstep(.115,.173,light.b-light.r));
- bool tactile=kind==${strip.tactile}.;
- bool pavement=kind==${strip.pavement}.;
- bool mapped=kind==${strip.kerb}.;
- bool garden=kind==${strip.garden}.;
- bool exposed=kind==${strip.exposedTram}.;
- bool tram=kind==${strip.tram}.||exposed;
- bool terminal=kind==${strip.terminal}.;
- bool railway=terminal||kind==${strip.railway}.;
- bool marking=kind==${strip.zebra}.||kind==${strip.line}.||kind==${strip.hatch}.||
-            kind==${strip.border}.||kind==${strip.speed30}.;
- if((mapped&&dist>330.)||(exposed&&(abs(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)})>.105||fwidth(st.x)>.2)))discard;
+ bool tactile=${holed(strip.tactile)};
+ bool pavement=${holed(strip.pavement)};
+ bool mapped=${holed(strip.kerb)};
+ bool garden=${solid(strip.garden)};
+ bool exposed=${holed(strip.exposedTram)};
+ bool tram=${solid(strip.tram)}||exposed;
+ bool terminal=${solid(strip.terminal)};
+ bool railway=terminal||${solid(strip.railway)};
+ bool marking=${[strip.zebra, strip.line, strip.hatch, strip.border, strip.speed30].map(holed).join("||")};
+ ${holes ? `if((mapped&&dist>330.)||(exposed&&(abs(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)})>.105||fwidth(st.x)>.2)))discard;` : ""}
  // The night map paints even an unlit lane pale, to be found from the air.
  if(!daylight&&(road||mouth||marking||mapped))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));
  // What the strip comes to once its details are smaller than a pixel. The
@@ -168,7 +156,7 @@ export function mountStreetSurface(entry, data, common) {
    lift=v+rise*shift.x;
  }else lift=v;
  // Behind its last stone a strip gives way to the ground.
- if((mapped&&lift>.3)||(pavement&&lift>1.02))discard;
+ ${holes ? "if((mapped&&lift>.3)||(pavement&&lift>1.02))discard;" : ""}
  // Too far for any of it. Lane dashes are added below.
  float dash=0.;
  if(settle>=1.&&!marking)c=mapped&&v>0.?mix(plain,daylight?vec3(.60,.592,.578):groundNight(light,vec3(.60,.592,.578)),band(v-.15,.15,aa.x)):plain;
@@ -199,7 +187,7 @@ export function mountStreetSurface(entry, data, common) {
      }
    }
    #endif
-   if(coverage<.04)discard;
+   ${holes ? "if(coverage<.04)discard;" : ""}
    // Thermoplastic wears off the high stones first and flakes in patches.
    float lost=smoothstep(.05,.13,mineral.x*.9+wear*.22+patches*.55-.05)*.75*micro+(1.-micro)*.2;
    vec3 binder=yellow?vec3(.88,.66,.25):vec3(.86,.86,.835);
@@ -466,12 +454,43 @@ export function mountStreetSurface(entry, data, common) {
  if(rained)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eyeVector,wet);
  }`,
   });
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = streetName;
-  mesh.renderOrder = 1;
-  mesh.position.copy(entry.ground.position);
-  entry.group.add(mesh);
-  clipSurvey(mesh, boxes, undefined, true);
-  entry.street = mesh;
+};
+
+export function mountStreetSurface(entry, data, common) {
+  const {
+    road: vertices,
+    roadIndex: index,
+    roadBounds: bounds,
+    roadParts: parts,
+  } = data;
+  const buffer = new T.InterleavedBuffer(vertices, vertexStride),
+    geometry = new T.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new T.InterleavedBufferAttribute(buffer, 3, 0),
+  );
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  geometry.boundingSphere = unpackSphere(bounds);
+  geometry.setAttribute("lane", new T.InterleavedBufferAttribute(buffer, 3, 3));
+  const [whole, holed] = [false, true].map((holes) => streetMaterial(entry.key, entry.ground.material.uniforms, common, holes));
+  // Rims, streets and marks. Each part lies on the one before it.
+  const [rims, street, marks] = parts.map(({ start, count, boxes }, i) => {
+    const part = new T.BufferGeometry();
+    for (const name of ["position", "lane"]) part.setAttribute(name, geometry.attributes[name]);
+    part.setIndex(new T.BufferAttribute(index.subarray(start, start + count), 1));
+    part.boundingSphere = geometry.boundingSphere;
+    const mesh = new T.Mesh(part, i === 1 ? whole : holed);
+    mesh.name = "Street part";
+    mesh.renderOrder = 1 + i / 10;
+    mesh.position.copy(entry.ground.position);
+    clipSurvey(mesh, boxes, undefined, true);
+    entry.group.add(mesh);
+    return mesh;
+  });
+  street.name = streetName;
+  // Whoever looks for kerbs and marks reads all three.
+  street.geometry.userData.strips = geometry;
+  entry.street = street;
+  entry.trims = [rims, marks];
   mountCityLines(entry, geometry, data.roadLines);
 }
