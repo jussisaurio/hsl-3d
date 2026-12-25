@@ -105,12 +105,20 @@ window.TRIAL = {
     for (const [name, api, options] of [
       ["WebGL2, 4 samples", "gl", {}], ["WebGL2, 4 samples, no discard", "gl", { list: gl.arrange(filledAll) }],
       ["WebGL2, 1 sample", "gl", { samples: 0 }], ["WebGL2, 1 sample, no discard", "gl", { samples: 0, list: gl.arrange(filledAll) }],
+      ["WebGL2, 1 sample, depth first", "gl", { samples: 0, ...twice(filledAll) }],
+      ["WebGL2, 1 sample, not copied", "gl", { samples: 0, resolve: false }], ["WebGL2, 1 sample, no discard, not copied", "gl", { samples: 0, resolve: false, list: gl.arrange(filledAll) }],
+      ["WebGL2, 1 sample, depth first, not copied", "gl", { samples: 0, resolve: false, ...twice(filledAll) }],
       ["WebGL2, depth first", "gl", twice(filledAll)], ["WebGL2, seen groups, no discard", "gl", { list: gl.arrange(filledFew) }], ["WebGL2, seen groups, depth first", "gl", twice(filledFew)],
       ["WebGPU, no discard", "gpu", { list: await gpu.arrange(filledAll) }], ["WebGPU, seen groups, no discard", "gpu", { list: await gpu.arrange(filledFew) }],
     ]) variants.push({ name, api, options });
     gl.draw(variants[1].options); await gl.done();
     const before = await gl.pixels();
     for (const { name, api, options } of variants) if (api === "gl" && options.samples !== 0) { gl.draw(options); await gl.done(); const after = await gl.pixels(); let wrong = 0; for (let i = 0; i < after.length; i++) if (Math.abs(after[i] - before[i]) > 1) wrong++; about[name] = wrong; }
+    // One sample against one sample: does the way of drawing change the picture?
+    const single = variants.filter((v) => v.options.samples === 0), shots = [];
+    for (const { options } of single) { gl.draw(options); await gl.done(); shots.push(await gl.pixels()); }
+    const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1) n++; return n; }, plain = single.findIndex((v) => v.name === "WebGL2, 1 sample, no discard");
+    single.forEach((v, i) => { about[v.name] = apart(shots[i], shots[plain]); });
     return { about, error: gl.error(), rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
   },
   // Each pixel shaded once, for walls and ground alone (open with the set "city").

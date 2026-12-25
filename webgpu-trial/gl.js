@@ -95,9 +95,11 @@ export function makeGL(scene, draws, canvas) {
     toggle(gl.BLEND, s.blend); if (s.blend) { gl.blendFuncSeparate(s.blend[0], s.blend[1], s.blend[3], s.blend[4]); gl.blendEquationSeparate(s.blend[2], s.blend[5]); }
     toggle(gl.SAMPLE_ALPHA_TO_COVERAGE, s.coverage); toggle(gl.POLYGON_OFFSET_FILL, s.offset); if (s.offset) gl.polygonOffset(...s.offset);
   }
+  let last = flat;
   // One picture. `turn` moves the camera a little, as a pan does.
-  function draw({ turn = 0, depth = true, swap, list = all, samples = 4, first } = {}) {
+  function draw({ turn = 0, depth = true, swap, list = all, samples = 4, first, resolve = true } = {}) {
     const frame = frameOf(samples);
+    last = resolve ? flat : frame;
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.viewport(0, 0, w, h);
     gl.depthMask(true); gl.colorMask(true, true, true, true); gl.clearColor(.5, .6, .7, 1);
@@ -123,6 +125,7 @@ export function makeGL(scene, draws, canvas) {
       else for (let i = 0; i < n; i++) gl.drawElementsInstanced(d.mode, d.counts[i], d.type, d.starts[i], d.instances);
     }
     gl.bindVertexArray(null);
+    if (!resolve) return; // one sample can be used as it is
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, flat);
     gl.disable(gl.SCISSOR_TEST); gl.depthMask(true); gl.colorMask(true, true, true, true);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | (depth ? gl.DEPTH_BUFFER_BIT : 0), gl.NEAREST);
@@ -136,9 +139,9 @@ export function makeGL(scene, draws, canvas) {
   const pixel = new Uint8Array(4);
   return {
     gl, list: all, arrange, once, programs, link, know, parallel, draw,
-    async done() { gl.bindFramebuffer(gl.FRAMEBUFFER, flat); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); },
+    async done() { gl.bindFramebuffer(gl.FRAMEBUFFER, last); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); },
     show() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, flat); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); },
-    async pixels() { const all = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, flat); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all); return all; },
+    async pixels() { const all = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, last); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all); return all; },
     error: () => gl.getError(),
   };
 }
