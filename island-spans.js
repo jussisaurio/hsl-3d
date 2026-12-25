@@ -1,7 +1,6 @@
 import { Vector4 } from "three";
 import { keyAt } from "./domain/grid.js";
-import { standingAt as walkingHeight, cellFooting } from "./terrain.js";
-import { floorNear } from "./floor-grid.js";
+import { standingAt as walkingHeight, surfaceAt, raisedNear, cellFooting } from "./terrain.js";
 
 import { spans } from "./bridge-model.js";
 export { spans };
@@ -33,18 +32,21 @@ export const spanWater = (road = false) => `
  }`;
 
 // Where a walker stands and how the ground falls away under the feet, as
-// [height, rise over a metre along x, along z].
-export function walkingSurface(x, z, out) {
-  const laid = floorNear(x + 0.5, z + 0.5) || floorNear(x - 0.5, z - 0.5) || floorNear(x + 0.5, z - 0.5) || floorNear(x - 0.5, z + 0.5);
-  if (!laid && cellFooting(x, z, out)) return;
-  const y = out[0] = walkingHeight(x, z);
-  out[1] = slope(laid, y, walkingHeight(x - 0.5, z), walkingHeight(x + 0.5, z));
-  out[2] = slope(laid, y, walkingHeight(x, z - 0.5), walkingHeight(x, z + 0.5));
+// [height, rise over a metre along x, along z]. Who walks along a bridge is on it,
+// who crosses its line or has no way to go stays below.
+export function walkingSurface(x, z, out, dx = 0, dz = 0) {
+  const bare = cellFooting(x, z, out), raised = raisedNear(x, z);
+  if (bare && !raised) return;
+  const y = surfaceAt(x, z, dx, dz);
+  if (bare && y < out[0] + 0.001) return;
+  out[0] = y;
+  out[1] = slope(raised, y, surfaceAt(x - 0.5, z, dx, dz), surfaceAt(x + 0.5, z, dx, dz));
+  out[2] = slope(raised, y, surfaceAt(x, z - 0.5, dx, dz), surfaceAt(x, z + 0.5, dx, dz));
 }
-// Beyond the edge of a quay the water is no slope to lean into.
+// Beyond the edge of a quay or a bridge the water is no slope to lean into.
 const edge = 0.3;
-function slope(laid, y, before, after) {
-  if (!laid) return after - before;
+function slope(raised, y, before, after) {
+  if (!raised) return after - before;
   if (Math.abs(before - y) > edge) before = Math.abs(after - y) > edge ? y : 2 * y - after;
   if (Math.abs(after - y) > edge) after = 2 * y - before;
   return after - before;

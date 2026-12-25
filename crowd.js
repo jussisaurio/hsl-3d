@@ -207,7 +207,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
         (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise, 4)))
     )
       continue;
-    if (ground) walkingSurface(px, pz, footing);
+    if (ground) p.length ? walkingSurface(px, pz, footing, Math.sin(p.yaw), Math.cos(p.yaw)) : walkingSurface(px, pz, footing);
     // A platform that is drawn already carries, so its rise must not count twice.
     const base = ground !== 1 ? p.y : p.raise > 0 ? Math.max(footing[0], heightAt(px, pz) + p.raise) : footing[0] + p.raise;
     // Cull only the draw. Keep the complete list for steering and cars.

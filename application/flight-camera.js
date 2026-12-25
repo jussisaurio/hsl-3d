@@ -8,6 +8,8 @@ import { roofFloor, slideEye, translateGround } from "../domain/camera.js";
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const sweepHeight = 150;
 const maxSweep = 180;
+// Altitude counts from below the bridges, or it would jump over each of them.
+const lowest = -Infinity;
 
 // Flight owns a world-space eye. The focus is derived for streaming and
 // picking, never used to steer the eye back to ground.
@@ -28,10 +30,10 @@ export class FlightCamera {
   }
   enter(view, distance, walk) {
     const { x, y, z } = view;
-    const ground = this.ground(x, z);
+    const ground = this.ground(x, z, lowest);
     Object.assign(this.eye, { x, y, z });
     this.covered =
-      !!walk && roofFloor(x, z, this.roof) > ground + walkingProfile.eyeHeight;
+      !!walk && roofFloor(x, z, this.roof) > this.ground(x, z, y) + walkingProfile.eyeHeight;
     this.fov = walk ? view.fov : mapLens.fov;
     this.altitudeScale = clamp((y - ground) / distance, 0.02, 4);
     // Walk pitch is positive up. Orbit elevation is positive down.
@@ -39,11 +41,11 @@ export class FlightCamera {
   }
   get value() {
     const { x, y, z } = this.eye;
-    return Math.max(flightHeight.min, y - this.ground(x, z));
+    return Math.max(flightHeight.min, y - this.ground(x, z, lowest));
   }
   zoom(factor) {
     const { x, y, z } = this.eye;
-    const ground = this.ground(x, z);
+    const ground = this.ground(x, z, lowest);
     this.eye.y = ground + (y - ground) * factor;
   }
   move(yaw, elevation, right, back, regional) {
@@ -64,7 +66,7 @@ export class FlightCamera {
     if (!regional && rise > 0)
       eye.y = Math.min(
         eye.y,
-        this.ground(eye.x, eye.z) +
+        this.ground(eye.x, eye.z, lowest) +
           (this.regionalStart - 1) * this.altitudeScale,
       );
   }
@@ -80,18 +82,18 @@ export class FlightCamera {
       eye.x = safe.x;
       eye.z = safe.z;
     }
-    const surface = ground(eye.x, eye.z);
+    const surface = ground(eye.x, eye.z, lowest), stands = ground(eye.x, eye.z, previous.y);
     const ceiling = passageCeiling(eye.x, eye.z);
     const floor = roofFloor(eye.x, eye.z, roof);
     if (
       this.covered &&
-      (floor <= surface + walkingProfile.eyeHeight || ceiling >= previous.y)
+      (floor <= stands + walkingProfile.eyeHeight || ceiling >= previous.y)
     )
       this.covered = false;
     // From above, a bridge is a floor. From below it is not.
-    const low = ground(eye.x, eye.z, previous.y) + flightHeight.min;
+    const low = stands + flightHeight.min;
     eye.y = this.covered
-      ? clamp(eye.y, low, surface + 1.8)
+      ? clamp(eye.y, low, stands + 1.8)
       : previous.y <= ceiling
         ? clamp(eye.y, low, Math.min(flightHeight.max, ceiling))
         : clamp(eye.y, Math.max(low, floor), flightHeight.max);

@@ -38,6 +38,8 @@ export function addDecks(list) {
   return deckHeight;
 }
 
+deckHeight.near = (x, z) => cells.has(key(Math.floor(x / cell), Math.floor(z / cell)));
+
 const slope = 6;
 // The surface at a point, never below `ground`. Where something passes under a
 // deck, a direction tells the two apart: only what runs along the deck is on it.

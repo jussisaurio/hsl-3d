@@ -5,6 +5,7 @@
 // square of 25 cm, the highest surface up to a man's height above the feet, and which
 // mesh it belongs to. Then compares it with the height that the crowd and the player
 // get there, along the walking lanes, the paths of the guide and everywhere else.
+// Under and on a bridge it looks twice. Leaves of trees are no ground and left out.
 // Without a place it takes the three that were reported in forum #1627. Fails when
 // a way runs more than 6 cm apart from the ground. White in the pictures agrees,
 // orange is drawn above the feet, blue below, grey is solid.
@@ -77,13 +78,27 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
     return kept.get(material);
   };
   const who = (mesh) => { const names = []; for (let o = mesh; o; o = o.parent) if (o.name) names.push(o.name); let from = ""; for (let o = mesh; o && !from; o = o.parent) from = o.__from ?? ""; return [names.join("<"), mesh.material.name, from].filter(Boolean).join(" "); };
-  const living = /crowd|pedestrian|vehicle|car-fleet|street-cycles|seated|gull|bird/;
+  const living = /vegetation\.js|crowd|pedestrian|vehicle|car-fleet|street-cycles|seated|gull|bird/;
+  // The lower of two levels first, then the upper one where there is one.
   globalThis.__survey = (cx, cz, paths) => {
+    const low = survey(cx, cz, paths, false), high = low.bridged && survey(cx, cz, paths, true);
+    if (high) {
+      for (const k in low.sum) low.sum[k] += high.sum[k];
+      low.places = [...low.places, ...high.places.map((p) => ({ ...p, kind: p.kind + " on a bridge" }))].sort((a, b) => b.size - a.size);
+      low.above = high.png;
+    }
+    return low;
+  };
+  const survey = (cx, cz, paths, upper) => {
     const west = cx - side / 2, north = cz - side / 2, crowd = feet.image.data, player = new Float32Array(n * n), out = [0, 0, 0];
-    let top = -Infinity;
+    let top = -Infinity, bridged = 0;
+    const counts = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = west + (i + .5) / 4, z = north + (n - j - .5) / 4, k = j * n + i;
       spans.walkingSurface(x, z, out);
+      const above = terrain.topAt(x, z), two = above > out[0] + .06;
+      if (two) { bridged++; if (upper) out[0] = above; }
+      counts[k] = two || !upper ? 1 : 0;
       crowd[k] = out[0];
       player[k] = world.freeCameraGround(x, z, out[0] + 1.68);
       if (out[0] > top) top = out[0];
@@ -131,11 +146,13 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
     };
     const off = .06;
     const along = (kind, x, z, u, v, raise, share = 1) => {
-      const length = share * Math.hypot(u - x, v - z), steps = Math.ceil(length * 2 / share);
+      const whole = Math.hypot(u - x, v - z) || 1, length = share * whole, steps = Math.ceil(length * 2 / share), way = [(u - x) / whole, (v - z) / whole];
       for (let s = 0; s < steps; s++) {
         const px = x + (u - x) * (s + .5) / steps, pz = z + (v - z) * (s + .5) / steps, k = cell(px, pz);
         if (k < 0) continue;
-        const y = crowd[k] + raise;
+        spans.walkingSurface(px, pz, out, ...way);
+        if (Math.abs(out[0] - crowd[k]) > .3 || !counts[k]) continue;
+        const y = out[0] + raise;
         if (!seen[4 * k + 3]) { sum.unseen += length / steps; continue; }
         if (solid(px, pz, y)) continue;
         sum[kind] += length / steps;
@@ -160,7 +177,7 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
     const map = new Uint8ClampedArray(4 * n * n);
     for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
       const k = j * n + i, x = west + (i + .5) / 4, z = north + (n - j - .5) / 4, d = seen[4 * k] - crowd[k], e = player[k] - crowd[k], o = 4 * ((n - 1 - j) * n + i);
-      if (!seen[4 * k + 3]) continue;
+      if (!seen[4 * k + 3] || !counts[k]) continue;
       const blocked = solid(x, z, crowd[k]), flat = level(k);
       const c = blocked ? [70, 70, 70] : Math.abs(d) <= off ? [225, 225, 225] : !flat ? [180, 180, 120] : d > 0 ? [255, 160 - 100 * Math.min(1, d), 0] : [0, 110, 255];
       map.set([...c, 255], o);
@@ -173,7 +190,7 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
     }
     const c = document.createElement("canvas"); c.width = c.height = n;
     c.getContext("2d").putImageData(new ImageData(map, n, n), 0, 0);
-    return { sum, places: [...places.values()].sort((a, b) => b.size - a.size), png: c.toDataURL("image/png").split(",")[1], meshes: names.length };
+    return { sum, places: [...places.values()].sort((a, b) => b.size - a.size), png: c.toDataURL("image/png").split(",")[1], meshes: names.length, bridged };
   };
 }
 
@@ -195,13 +212,13 @@ try {
     if (first) { await p.page.evaluate(prepare, { side }); if (process.env.WHY) await p.page.evaluate(() => { globalThis.__why = 1; }); }
     first = false;
     const near = paths.filter(([a, b, c, d]) => Math.min(a, c) < x + side / 2 && Math.max(a, c) > x - side / 2 && Math.min(b, d) < z + side / 2 && Math.max(b, d) > z - side / 2);
-    const { png, ...found } = await p.page.evaluate(([x, z, near]) => __survey(x, z, near), [x, z, near]);
+    const { png, above, ...found } = await p.page.evaluate(([x, z, near]) => __survey(x, z, near), [x, z, near]);
     for (const [k, v] of Object.entries(found.sum)) total[k] = (total[k] ?? 0) + v;
     all.push({ x, z, ...found });
     console.log(`\n${x},${z}: ${round(found.sum)}`);
     if (process.env.WHY) console.log(JSON.stringify(await p.page.evaluate(() => __why), null, 1));
     for (const r of found.places.slice(0, say.all ? 4 : 14)) console.log(`  ${r.kind}: ${r.size.toFixed(1)} ${/lane|path|stroll/.test(r.kind) ? "m" : "m2"}, up to ${r.worst.toFixed(2)} m at ${r.at}, ${r.mesh}`);
-    if (say.out) { writeFileSync(join(say.out, `${x}_${z}.png`), Buffer.from(png, "base64")); writeFileSync(join(say.out, `list-${part}.json`), JSON.stringify(all)); }
+    if (say.out) { if (above) writeFileSync(join(say.out, `${x}_${z}-above.png`), Buffer.from(above, "base64")); writeFileSync(join(say.out, `${x}_${z}.png`), Buffer.from(png, "base64")); writeFileSync(join(say.out, `list-${part}.json`), JSON.stringify(all)); }
   }
   for (const fault of p.faults) console.log("FAULT", fault);
   console.log("\nAll: " + round(total));

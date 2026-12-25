@@ -68,7 +68,7 @@ import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
-import { heightAt, surfaceAt, terrainReady, useDecks } from "./terrain.js";
+import { belowDecks, heightAt, surfaceAt, topAt, terrainReady, useDecks } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
 import {
@@ -1049,12 +1049,17 @@ export function entranceFloor(x, z) {
   return lift && active.get(stationTile)?.concourse
     ? heightAt(x, z) + lift + 1.4 : -Infinity;
 }
-// `from` is the height of the viewer. A bridge overhead is not the ground.
+const entrance = (x, z) => (active.get(stationTile)?.concourse ? entryLift(x, z) : 0);
+// `from` is the height of the viewer. A bridge overhead is not the ground. From the
+// sky it is Infinity, and -Infinity is the land or water below every bridge.
 export function freeCameraGround(x, z, from) {
-  const y = surfaceAt(x, z);
-  return (
-    (y <= from + 1 ? y : heightAt(x, z)) + (active.get(stationTile)?.concourse ? entryLift(x, z) : 0)
-  );
+  if (from === undefined) throw Error("freeCameraGround needs the height of the viewer");
+  const y = topAt(x, z);
+  return (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z);
+}
+// For a way on foot, which says itself whether it runs along a bridge or below it.
+export function wayGround(x, z, dx, dz) {
+  return surfaceAt(x, z, dx, dz) + entrance(x, z);
 }
 // Camera and label rays advance in small steps within a 1,216 m tile.
 // Reuse only the key so tile replacement and eviction take effect immediately.
