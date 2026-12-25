@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { arms, axis, concourse, crown, floorAt, hallCeiling, hallFloor, nave, openHall, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
+import { arms, axis, concourse, crown, doorstep, floorAt, hallCeiling, hallFloor, nave, onceOpen, openHall, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
 import { hallMeshes } from "../great-hall-meshes.js";
 import { boardRows } from "../great-hall-board.js";
 import { createHallFolk, ways } from "../simulation/hall-folk.js";
@@ -105,6 +105,15 @@ test("a link opens in the hall on one's own feet", () => {
   assert.equal(shot.indoors, true);
   openHall(true);
   assert(Number.isFinite(hallCeiling(shot.x, shot.z)));
+  // Until the hall is there the visitor waits outside, clear of the walls.
+  let inside = 0;
+  openHall(false);
+  onceOpen(() => inside++);
+  assert.equal(inside, 0);
+  assert(toLocal(doorstep.x, doorstep.z)[1] > 2.2);
+  openHall(true);
+  openHall(true);
+  assert.equal(inside, 1);
 });
 
 test("the light was baked for these walls", () => {

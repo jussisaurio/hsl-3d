@@ -121,9 +121,16 @@ const solids = [
 const holds = ([west, east, north, south], u, w) => u >= west && u <= east && w >= north && w <= south;
 
 // Both doors stay shut until the hall behind them is there.
-let open = false;
-export const openHall = (ready) => { open = ready; };
+let open = false, waiting;
+export const openHall = (ready) => {
+  open = ready;
+  if (ready) waiting?.();
+  waiting = undefined;
+};
 export const hallOpen = () => open;
+// For the one visitor who wants in and still stands before the doors.
+export const onceOpen = (enter) => { if (open) enter(); else waiting = enter; };
+export const doorstep = { x: 143.4, z: 403.2, yaw: 0.054, elevation: 0.12 };
 
 // The highest eye that is free at a place, or nothing where a wall stands.
 export function hallCeiling(x, z) {
