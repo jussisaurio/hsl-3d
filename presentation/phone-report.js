@@ -379,7 +379,7 @@ function cardClock(tell) {
         device.pushErrorScope("validation");
         set = device.createQuerySet({ type: "timestamp", count: 2 * most });
         sum = device.createBuffer({ size: 16 * most, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-        read = device.createBuffer({ size: 16 * most, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        read = device.createBuffer({ label: "report", size: 16 * most, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
         const small = device.createTexture({ size: [4, 4], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT }), encoder = device.createCommandEncoder();
         beginRenderPass.call(encoder, { colorAttachments: [{ view: small.createView(), loadOp: "clear", storeOp: "store" }], timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }).end();
         device.queue.submit([encoder.finish()]);

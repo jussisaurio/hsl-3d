@@ -12,7 +12,9 @@ test("a gap names the calls to the card that it stood in", () => {
   assert.deepEqual(buffer.getMappedRange(8), [buffer, 8]);
   assert.throws(() => queue.copyExternalImageToTexture(), /lost/);
   queue.submit();
-  assert.deepEqual(slowCalls(extra), ["getMappedRange 400 ms", "copyExternalImageToTexture 90 ms"]);
+  buffer.label = "report";
+  buffer.getMappedRange();
+  assert.deepEqual(slowCalls(extra), ["getMappedRange 400 ms", "getMappedRange of the report 400 ms", "copyExternalImageToTexture 90 ms"]);
   assert.deepEqual(slowCalls({ MB: 12, uploads: 80 }), []);
 });
 

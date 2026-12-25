@@ -8,6 +8,8 @@ const calls = {
   GPUCanvasContext: ["getCurrentTexture"],
 };
 const mark = "card: ";
+// The report reads the clock of the card through a buffer labelled "report". That is
+// not the city standing still, so it gets a name of its own.
 // `within(name, value)` adds a value to the gap that is open, see gapBook().
 export function timeCalls(within, { home = globalThis, clock = () => performance.now() } = {}) {
   for (const [kind, names] of Object.entries(calls)) for (const name of names) {
@@ -15,7 +17,7 @@ export function timeCalls(within, { home = globalThis, clock = () => performance
     if (!real) continue;
     owner[name] = function (...rest) {
       const start = clock();
-      try { return real.apply(this, rest); } finally { within(mark + name, clock() - start); }
+      try { return real.apply(this, rest); } finally { within(mark + name + (this?.label === "report" ? " of the report" : ""), clock() - start); }
     };
   }
 }
