@@ -68,13 +68,20 @@ export function footways(layer, key, heights) {
   if (key === stationTile) {
     const walk = (x, z, u, v, density = 3, raise = 0) =>
       route(x, z, u, v, density, raise, true);
-    walk(83, 411, 194, 405, 5);
-    walk(91, 407, 137, 402, 4);
-    walk(151, 404, 194, 400, 4);
-    walk(139, 399, 192, 405, 3);
-    walk(146, 399, 95, 411, 3);
+    // The kerb lies at z 410 in the west and 405 in the east. Many who start on
+    // these five walk on over the square, so more start here than are seen at once.
+    walk(83.5, 407.5, 194, 403, 7.5);
+    // West over the mapped square, round the north side of the metro entrance.
+    walk(88, 406.5, 81, 397);
+    walk(81, 397, 62, 398);
+    walk(62, 398, 61.5, 411);
+    walk(61.5, 411, 41.5, 418);
+    walk(91, 407, 137, 402, 6);
+    walk(151, 404, 194, 400, 6);
+    walk(139, 399, 192, 405, 4.5);
+    walk(146, 399, 95, 407.5, 4.5);
     walk(201, 381, 202, 405);
-    walk(201, 386, 195, 302);
+    walk(203.5, 386, 198.3, 302);
     walk(259, 390, 290, 400);
     walk(264, 366, 306, 380);
     walk(681, 555, 789, 554, 2.8, 0.19);

@@ -756,7 +756,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (data.station) {
         if (phase.concourse) concourse(entry,data.tracks,data.station,data.extras);
         if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-        if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+        if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
         if (phase.market && entry.marketLight) renderer.initTexture(entry.marketLight);
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
@@ -802,7 +802,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
       if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-      if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+      if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
       if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
     }
     if (data.station && phase.concourse) {
