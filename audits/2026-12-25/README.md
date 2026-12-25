@@ -36,8 +36,8 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 
 | Fault | On 24 December | Now | Verdict | Commit |
 | --- | --- | --- | --- | --- |
-| No edge smoothing on phones | No multisampling and no filter | @@PHONES@@ | @@PHONEV@@ | @@PHONEC@@ |
-| Pixel limits | A Retina window of 1440 x 900 got 38 % of its pixels | A view at rest is collected in the full resolution of the screen, up to 5.2 million pixels. Each drawing still has 1.95 million at most, and a moving view three quarters of that in each direction. Phones: @@PHONEPX@@ | Better | be7be913, bca96a06 |
+| No edge smoothing on phones | No multisampling and no filter | Four samples for each pixel on phones and tablets with a touch screen and more than 2 GB of memory (read). Not seen on a real phone | Better | 9fa0b345 |
+| Pixel limits | A Retina window of 1440 x 900 got 38 % of its pixels | A view at rest is collected in the full resolution of the screen, up to 5.2 million pixels. Each drawing still has 1.95 million at most, and a moving view three quarters of that in each direction. Phones still get 17 % | Better | be7be913, bca96a06 |
 | Glints that sparkle | Fixed exponents of 420 and 900 on lacquer and glass | The same exponents. At rest the collected image averages them, moving it does not | Unchanged | |
 | Fine line patterns | Slats of car grilles and shelves in shops without a filter | The same (read) | Unchanged | |
 | Bands in the night sky | Noise is added after the rounding that causes the bands | The same for the sky. The new clouds and glows cover a part of it. Open task `night-banding` | Unchanged | |
@@ -55,7 +55,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 | Dark floor | A grey of .10 left as 15.8 of 255 by day | 19.8 of 255 (calculated with the same skylight for both) | Better | ffa24fd1 |
 | Clouds over wires and lamps | The cloud layer hid 77 to 99 % of them | The sky is drawn before everything transparent | Solved | 280c4cef |
 | Glass that blends in the wrong order | Fleet glass is one unsorted batch | The same (read) | Unchanged | |
-| Tree edges on phones | Hard cut-outs | @@PHONET@@ | @@PHONEV@@ | @@PHONEC@@ |
+| Tree edges on phones | Hard cut-outs | The same smoothing softens leaves and roof edges (read, and pictures by the work itself in a phone window) | Better | 9fa0b345 |
 | Materials tuned by hand | Ambient light of walls, balconies and street furniture up to 18 % apart | The same constants. Vehicles left this list | Unchanged | |
 | Fixed gloss | Fixed for all but sea and wet roads | The same | Unchanged | |
 | Few things in reflections on vehicles | Buildings only, renewed about twice a second | The same | Unchanged | |
@@ -82,7 +82,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 | Small allocations in each frame | About 154 KB for each frame, documented | @@GC@@ | Unchanged | |
 | Whole buffers sent again | Tree colours and near trees | The same (read) | Unchanged | |
 | Slow walking below 20 frames | The step is cut at 50 ms | The same (read) | Unchanged | |
-| Straight lines between reports | Speed jumps at each report | The same in the version measured here. Task `tram-jumps` is at work on it, and found jumps of up to 6.5 m on trams | Unchanged | |
+| Straight lines between reports | Speed jumps at each report. In the recording trams also jumped by up to 6.6 m, 1,498 times by more than 0.1 m | A smooth way through places and speeds, along the rails. Jumps of more than 0.1 m: none left on trams, 4 on one bus. Trains still step on 4 of 39 (all counted by the work itself in the recording, no real live feed) | Better | d826165a, dc707a3f, 4af1ff89 |
 | Shader switch at 627 m | No margin | The same (read) | Unchanged | |
 
 ## The questions that were still open
@@ -102,7 +102,7 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 | Would hiding covered houses help? | Hardly, on this computer | Drawing everything a second time costs 1.0 ms over the rooftops and up to 0.3 ms in the street. That is the most that sorting or hiding could save. Apple's graphics chips find the front surface before they shade. Other chips may differ |
 | Are pixels shaded several times? | Not worth fixing, on this computer | The same test |
 | What do the walls cost? | A quarter over the rooftops | Survey walls and roofs took 1.32 of 5.60 ms over the rooftops and 0.57 of 4.95 ms in the street before the shaders were rebuilt (PERFORMANCE.md) |
-| How large is the scene? | Four times larger than before: worse | 2,315 objects at the station, 549 before. About 540 of the new ones are groups for parts of the harbour. Going through them takes 0.23 ms a picture, 0.02 before |
+| How large is the scene? | Four times larger than before: worse | 2,315 objects at the station, 549 before. Going through them took 0.23 ms a picture, 0.02 before. About 540 are parts of the harbour that never move. They are worked out once since 41b50073, which this audit led to @@SCENE@@ |
 | Does garbage collection stop the picture? | No | 60 s of walking: longest pause 4.0 ms, 7.1 before. Small collections rose from 25 to 69 a minute, so more is thrown away in each frame than before |
 | Do tiles load and leave in turn near quality 0.8? | Cannot happen any more | The radius no longer follows quality |
 | Do large pictures stop the frame at night? | Less than before | Largest amount in one frame of a night flight: 8.0 MB, before 9.3. Frames with more than 4 MB: 8, before 22. One frame took 117 ms, one took 100 ms before, both at the start |
@@ -119,13 +119,12 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 In the order in which I would take them.
 
 1. **Uneven steps on phones with a 90 Hz screen.** Pictures come 11 and 22 ms apart in turn (calculated, `cadence` in `pacing.js`). Many phones have such a screen.
-2. **2,315 objects at the station.** The parts of the harbour never move, and still their places are worked out for every picture. Telling the renderer so should end it. Not tried.
-3. **The dip in sharpness 0.7 s after a stop.** The resting picture begins from nothing instead of from what the moving one had.
-4. **Quality on screens of 81 to 85 Hz.** Rare, and a small change in the same file as the first.
-5. **Bands in the night sky.** The task `night-banding` has been ready since 24 December.
-6. **Tiles that appear at once.** With the city now sharp up to the horizon, a block that pops in shows more than it did.
-7. **Slats and glints that sparkle in motion.** At rest the collected image hides them now.
-8. **Houses in Espoo and Vantaa** still have the default height wherever the map has none.
+2. **The dip in sharpness 0.7 s after a stop.** The resting picture begins from nothing instead of from what the moving one had.
+3. **Quality on screens of 81 to 85 Hz.** Rare, and a small change in the same file as the first.
+4. **Bands in the night sky.** The task `night-banding` has been ready since 24 December.
+5. **Tiles that appear at once.** With the city now sharp up to the horizon, a block that pops in shows more than it did.
+6. **Slats and glints that sparkle in motion.** At rest the collected image hides them now.
+7. **Houses in Espoo and Vantaa** still have the default height wherever the map has none.
 
 Not worth doing, after what was measured: sorting or hiding covered houses, reversed depth, the open edges of the survey, the 0.17 % of the map scale.
 
