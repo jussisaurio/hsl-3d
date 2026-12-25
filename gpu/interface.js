@@ -13,8 +13,8 @@
 // no uniform of Three has to be written again, and raw GL calls (monument-draw.js,
 // harbor.js, survey-view.js, vehicle-reflections.js) work as they stand.
 //
-//   renderer.js:  const context = await openContext(canvas);
-//                 new WebGLRenderer({ canvas, context, ... })
+//   gpu/start.js: await openContext(canvas), before the app
+//   renderer.js:  new WebGLRenderer({ canvas, context, ... })
 //
 // ---------------------------------------------------------------- gpu/context.js
 // openContext(canvas, { alpha }) -> Promise<context>, or throws NoWebGPU.
@@ -23,15 +23,29 @@
 //   context.device          the GPUDevice, for code written for WebGPU itself
 //   context.missing         draws left out of the last picture because their
 //                           pipeline is not built yet. 0: the picture is whole
+//                           It goes back to 0 with the first pass of a task
+//   context.skipped         the same since the start, never back. For passes that keep
+//                           their image: compare before and after renderer.render()
 //   context.waiting         shaders in translation and pipelines being built
 //   context.whole()         -> Promise, resolves when waiting is 0
+//   context.prepared        -> Promise, all pipelines of the shipped list are there
+//   context.calm = true     the title has lifted: from now on what no draw has asked for
+//                           is built one at a time, with pauses
+//   context.recipes()       every pipeline that was needed so far, as plain data
+//   context.prepare(list)   builds them again on another visit, before Three has a
+//                           material. tools/program-tour.js collects the list
+//   context.flush()         gives the card everything now, for drawImage(canvas)
+//   context.adopt(device)   starts over on a new device. Three hears of it as of a
+//                           context that was lost and restored, see card.js
 //   context.lost            -> Promise of the device's loss
 //   context.read(target)    -> Promise<{ width, height, pixels }>, for the tools.
 //                           gl.readPixels into memory cannot work (WebGPU never
 //                           blocks) and throws. Into a PIXEL_PACK_BUFFER, with a
 //                           fence and getBufferSubData, it works: Three's
 //                           readRenderTargetPixelsAsync does it that way.
-//   context.counts          { passes, draws, triangles, pipelines, uploads } of a frame
+//   context.counts          { passes, draws, triangles, pipelines, uploads, submits, groups }
+//                           since the start
+//   context.faults          texts of everything that WebGPU refused
 //
 // WHEN IS SOMETHING READY
 //   gl.linkProgram          hands both sources to gpu/words.js (table, else worker).
@@ -40,7 +54,10 @@
 //   first draw              state, vertex layout and formats of the target are only
 //                           known now. createRenderPipelineAsync starts, the draw is
 //                           LEFT OUT and counted in context.missing. Nothing blocks.
+//                           A draw into a viewport or scissor of 0 x 0 only asks.
 //   later draws             drawn.
+// Only a few are built at a time, first what the newest picture misses. The compiler
+// of the system takes one after the other, and the browser stands in the same line.
 // So "draw everything once behind the title" builds all of it at the same time and
 // without stopping the page, and the title waits for context.waiting === 0.
 //
@@ -63,8 +80,7 @@
 // ----------------------------------------------- gpu/wgsl.js, gpu/words.js (shaders)
 // translate(vertex, fragment, variant) -> words, pure text, runs in Node, page, worker
 //   variant.ints     names of attributes that arrive as whole numbers (bytes that
-//                    count, not normalised), "name:int" when they have a sign.
-//                    A Set or a list
+//                    count, not normalised), "name:int" with a sign. A Set or a list
 //   variant.points   true: every point is a square of two triangles. Attributes step
 //                    per instance, the corner comes from vertex_index 0 to 5, the size
 //                    from gl_PointSize and U.viewport_, gl_PointCoord is passed along
@@ -78,6 +94,8 @@
 //   }
 // wordsNow(vertex, fragment, variant) -> words
 // wordsFor(vertex, fragment, variant) -> Promise<words>
+// wordsAt(key, ints) -> Promise<words> of the table, for whoever has no GLSL yet
+// shippedRecipes() -> Promise of the list for context.prepare()
 //   First the table made at build time (key: hash of the text and the variant), then
 //   a worker. How the table is filled is up to the owner: Three puts the programs
 //   together at run time, so I expect a run of the page that writes them down.
@@ -96,6 +114,5 @@
 // -------------------------------------------------------------- what stays different
 //   - The first vertex decides flat varyings, not the last. Give all three the same.
 //   - gl.getError() is always 0. Faults go to the console and context.faults.
-//   - Timer queries: EXT_disjoint_timer_query_webgl2 is offered on top of
-//     timestamp-query, whole passes only.
-//   - After loss of the device nothing can be restored in place. See `lost`.
+//   - Timer queries are not offered yet. Later on top of timestamp-query, whole
+//     passes only.

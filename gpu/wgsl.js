@@ -452,9 +452,9 @@ function write(tree, stage, about) {
   const falls = (list) => { const s = list.at(-1); return !s || !(s.s === "return" || s.s === "block" && !falls(s.body) || s.s === "if" && s.b && !falls(s.a) && !falls(s.b)); };
   function define(f) {
     if (f.mangled) return;
-    f.mangled = functions.get(f.name).length > 1 ? `${f.name}_${functions.get(f.name).indexOf(f)}_` : f.name + "_";
-    const saved = [scope, current];
-    scope = [new Map()]; current = f;
+    f.mangled = f.name === body ? "litMain_" : functions.get(f.name).length > 1 ? `${f.name}_${functions.get(f.name).indexOf(f)}_` : f.name + "_";
+    const saved = [scope, current, temporary];
+    scope = [new Map()]; current = f; temporary = 0;
     const inside = [];
     if (structs.has(f.type)) struct(f.type);
     const params = f.params.map((p) => {
@@ -470,8 +470,11 @@ function write(tree, stage, about) {
     let text = inside.join("") + block(f.body, false);
     if (f.type !== "void" && falls(f.body)) text += `\nreturn ${structs.has(f.type) || typeof f.type === "object" ? wt(f.type) : wt(f.type)}();`;
     written.push(`fn ${f.mangled}(${params.join(",")})${f.type === "void" ? "" : "->" + wt(f.type)}{${text}}`);
-    [scope, current] = saved;
+    [scope, current, temporary] = saved;
   }
+  // lit-shader.js wraps the entry of a shader, in other ways by day than at dusk. The
+  // function that does the work gets one name in all of them, so that the table holds it once.
+  const body = ["litMain", "ownMain", "main"].find((name) => functions.has(name));
   const main = functions.get("main")[0];
   define(main);
   const heads = [], start = [];

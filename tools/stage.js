@@ -362,8 +362,13 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("requestfailed", count(-1));
   await page.addInitScript(prepare, { view, vehicle });
   if (before) await page.addInitScript(before);
+  const said = [];
+  page.on("console", (message) => { if (/error|warning/.test(message.type())) said.push(message.text().slice(0, 300)); });
   await page.goto(url + "?" + query);
-  await page.waitForFunction(() => window.LAB?.state);
+  try { await page.waitForFunction(() => window.LAB?.state); } catch (error) {
+    await context.close();
+    throw Error(`The city never started: ${[...faults, ...said].slice(0, 5).join("; ") || "the page says nothing, the machine may be too busy"}`, { cause: error });
+  }
   await page.addStyleTag({ content: "body *:not(#city){visibility:hidden!important}#city{visibility:visible!important}" });
   return {
     page, faults, idle: () => open <= 0 && Date.now() - quiet > 500,

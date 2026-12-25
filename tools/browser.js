@@ -4,11 +4,14 @@
 // that person's shaders out, and the city is slow for them on the next visit.
 // HSL_BROWSER=chrome goes back to the installed Chrome. HSL_WEBGPU=1 lets any tool
 // see the city drawn with WebGPU, whatever address it opens.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as playwright from "playwright";
+import { needsCard } from "../infrastructure/gated-page.js";
 
-export const { webkit, devices } = playwright;
+export const { devices } = playwright;
+// Everybody gets WebGPU once index.html says so.
+const onCard = () => !!process.env.HSL_WEBGPU || needsCard(readFileSync(new URL("../index.html", import.meta.url), "utf8"));
 
 // Playwright names the one build it was made for. Another that is there will do.
 export function testBrowser(wanted = playwright.chromium.executablePath()) {
@@ -49,7 +52,7 @@ function drawWithCard() {
 }
 async function prepared(made) {
   const thing = await made;
-  if (process.env.HSL_WEBGPU) await thing.addInitScript(drawWithCard);
+  if (onCard()) await thing.addInitScript(drawWithCard);
   return thing;
 }
 async function opened(launched) {
@@ -65,4 +68,13 @@ export const chromium = {
   executablePath: () => testBrowser(),
   launch: (options) => opened(playwright.chromium.launch({ ...which(), ...options })),
   launchPersistentContext: (profile, options) => prepared(playwright.chromium.launchPersistentContext(profile, { ...which(), ...options })),
+};
+
+// The real WebKit. Playwright's has no WebGPU, so it only sees the page that says so.
+export const safari = playwright.webkit;
+// The phone of many tools, which give it size and touch themselves. With WebGPU it is
+// Chrome for Testing under this name, and says nothing about Safari.
+export const webkit = {
+  name: () => "webkit",
+  launch: ({ executablePath, ...options } = {}) => onCard() ? chromium.launch(options) : safari.launch({ ...options, ...executablePath && { executablePath } }),
 };

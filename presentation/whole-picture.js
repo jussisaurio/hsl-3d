@@ -17,11 +17,21 @@
 // `views` are the roots of the city, `missed` runs after a render that left
 // something out. What is `minor` is not even asked for. The context counts in
 // `skipped` at the call of a draw, from the start and never back.
-export function drawWhatIsThere(renderer, { context = renderer.getContext(), views, missed, layoutOf, minor = () => false, clock = () => performance.now() }) {
+export function drawWhatIsThere(renderer, { context = renderer.getContext(), views, missed, wake = () => {}, layoutOf, minor = () => false, clock = () => performance.now() }) {
   const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedMesh + !!object.instanceColor;
   const shown = new WeakMap(), gaps = new Map();
-  let city = false, left = 0;
+  let city = false, left = 0, looked = 0, asked = false, vain = 0;
   const { render, renderBufferDirect } = renderer;
+  // Some draws pass by all this: raw ones, and passes outside a render. So
+  // whatever lacked something, once its pipelines are there the city is drawn
+  // again. A draw that waits for nothing must not keep a phone awake for ever.
+  function check() {
+    asked = false;
+    if (context.skipped === looked) return void (vain = 0);
+    looked = context.skipped;
+    if (!context.waiting && ++vain > 3) return;
+    context.whole().then(wake);
+  }
   renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
     renderer.missed = city && !object.userData.vital && minor(object);
     if (renderer.missed) return;
@@ -44,6 +54,8 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
     const count = left - before;
     if (views.includes(root)) gaps.set(root, { count, at: clock() });
     if (count) missed(root);
+    // After everything that this picture still draws.
+    if (!asked) asked = !queueMicrotask(check);
   };
   // Objects of the city that the last picture went without. A view with a gap
   // is drawn again at once, so an old entry is of a view nobody uses now.

@@ -17,6 +17,7 @@ const network = new Set([
   "tools/hfp-verify.js",
 ]);
 const browser = new Set([
+  "tools/gl-proof.js",
   "tools/grove-transition.js",
   "tools/stop-visibility.js",
   "tools/street-audit.js",

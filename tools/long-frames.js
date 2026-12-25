@@ -593,7 +593,8 @@ try {
     page.setDefaultTimeout(15000);
     await page.route(/digitraffic\.fi/, route => route.abort());
     await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());
-    page.on("pageerror", error => faults.add(error.stack ?? error.message));
+    // Said at once, because a page that fails may never leave the title.
+    page.on("pageerror", error => { console.log("FAULT " + error.message); faults.add(error.stack ?? error.message); });
     page.on("console", message => {
       if (/Shader Error|VALIDATE_STATUS|WebGL: INVALID|GL_INVALID|GPUValidationError|WGSL|\[Invalid |device (?:was|is) lost/i.test(message.text())) faults.add(message.text().slice(0, 300));
     });

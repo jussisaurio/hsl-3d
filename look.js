@@ -1,3 +1,4 @@
+import { assetFetch } from "./asset-url.js";
 import { seaIce } from "./sea-winter.js";
 import { easeWind, seaWind } from "./sea-wind.js";
 import { workerJob } from "./infrastructure/worker-job.js";
@@ -173,7 +174,7 @@ async function waterTexture() {
       () => new Worker(new URL("./sea.worker.js", import.meta.url), { type: "module" }),
     );
   } catch {
-    const response = await fetch("/waves.bin");
+    const response = await assetFetch("/waves.bin");
     if (!response.ok) throw Error(response.status);
     return new Uint8Array(await response.arrayBuffer());
   }
