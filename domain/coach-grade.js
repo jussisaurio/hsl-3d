@@ -1,20 +1,31 @@
 import { acrossRoad, alongRoad, tilts } from "./road-tilt.js";
+import { suspend } from "./suspension.js";
 import { bodyLift } from "./vehicle-datum.js";
+
+const supports = [0.17, 0.32, 0.46], stride = 2, spread = 2 * supports.reduce((sum, a) => sum + a * a, 0);
 
 // Shared rigid-body pose for the coach model and its close-up camera.
 export function coachGrade(v, yaw, length, ground, level, out = {}) {
   const most = tilts[v.mode] ?? tilts.bus;
-  const half = length * 0.39,
-    dx = Math.sin(yaw),
+  const dx = Math.sin(yaw),
     dz = Math.cos(yaw);
-  const front = ground(v.x - dx * half, v.z - dz * half);
-  const back = ground(v.x + dx * half, v.z + dz * half);
-  out.slope = alongRoad(Math.atan2(front - back, half * 2), most.along);
-  out.bank = acrossRoad(Math.atan2(
+  // The straight line that fits the ground under the whole body best, and at
+  // speed that of the last and the next second.
+  const long = Math.max(length, stride * (v.pace ?? 0));
+  let sum = level, rise = 0;
+  for (const share of supports) {
+    const a = share * long, front = ground(v.x - dx * a, v.z - dz * a), back = ground(v.x + dx * a, v.z + dz * a);
+    sum += front + back;
+    rise += share * (front - back);
+  }
+  const mean = sum / (1 + 2 * supports.length), crest = level - mean;
+  out.slope = suspend(v, "slope", alongRoad(Math.atan2(rise, spread * long), most.along), 2, 0.02);
+  out.bank = suspend(v, "bank", acrossRoad(Math.atan2(
     ground(v.x + dz, v.z - dx) - ground(v.x - dz, v.z + dx),
     2,
-  ), most.across);
-  out.level = Math.max(level, (front + back) * 0.5);
+  ), most.across), 1.5, 0.02);
+  // On a crest the middle must stay above the road.
+  out.level = suspend(v, "level", crest > 0 ? mean + crest * crest / (crest + 0.1) : mean, 2.5, 0.12);
   return out;
 }
 

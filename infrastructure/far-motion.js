@@ -27,7 +27,7 @@ export function farMotion(observe) {
     const way = stream.drift * (time - stream.drawn);
     pose.x += Math.sin(pose.angle * degrees) * way;
     pose.z -= Math.cos(pose.angle * degrees) * way;
-    stream.drawn = time;
+    stream.drawn = pose.clock = time;
     return pose;
   };
   function placed(stream, frame) {
