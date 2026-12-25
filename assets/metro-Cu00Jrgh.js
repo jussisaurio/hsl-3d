@@ -1,1 +1,0 @@
-import{s as o,c as i}from"./vehicle-datum-DwD3vuke.js";const r={...o,doors:[-5.4,0,5.4],doorWidth:1.5,windowPitch:2.1,driving:{pairs:[-2.7,2.7],monitor:1.3},middle:{pairs:[-7.75,-2.7,2.7,7.75],monitor:1.3},banks:[{x:-1.03,count:2},{x:1.03,count:2}]},n=i(r);export{n as m};

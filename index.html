@@ -453,13 +453,13 @@
     <script>
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
-        const run=()=>{for(const src of ["/hsl-3d/assets/three-DWSVWc9P.js","/hsl-3d/assets/index-Bc3ohLqa.js"])add("script",{type:"module",async:false,src})};
+        const run=()=>{for(const src of ["/hsl-3d/assets/three-CgSrvEv9.js","/hsl-3d/assets/index-BEFx07Y2.js"])add("script",{type:"module",async:false,src})};
         if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-BhTmHUy6.js").then(({showReport})=>showReport());
         if(!hslGPU)run();
         else hslCard.then(card=>{
           if(!card)return;
-          for(const href of ["/hsl-3d/assets/core-DWkOksyo.js","/hsl-3d/assets/three-DWSVWc9P.js","/hsl-3d/assets/coach-_CHf2vE4.js","/hsl-3d/assets/fleet-buffers-BQ71bzTE.js","/hsl-3d/assets/vehicle-datum-BI5ijPIe.js","/hsl-3d/assets/kauppatori-BJhTwtze.js","/hsl-3d/assets/portrait-sheet-D_wfvQIm.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
-          return import("/hsl-3d/assets/start-D2cPp8jj.js").then(({begin})=>begin()).then(run);
+          for(const href of ["/hsl-3d/assets/core-DWkOksyo.js","/hsl-3d/assets/three-CgSrvEv9.js","/hsl-3d/assets/coach-_CHf2vE4.js","/hsl-3d/assets/fleet-buffers-BQ71bzTE.js","/hsl-3d/assets/vehicle-datum-BI5ijPIe.js","/hsl-3d/assets/kauppatori-CpFASEMU.js","/hsl-3d/assets/portrait-sheet-D_wfvQIm.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
+          return import("/hsl-3d/assets/start-1yz8jYyf.js").then(({begin})=>begin()).then(run);
         });
       }
     </script>
@@ -467,7 +467,7 @@
     if(!card)return;
     document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-5081ec7ad15055e9611ed54d.js"}));
     const openingFiles=globalThis.openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
-    
+    if(hslGPU){globalThis.__hslWords=fetch("/hsl-3d/assets/words-3d16c469d06e78c88c0ed224.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{})}
     if(hslPlace) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
