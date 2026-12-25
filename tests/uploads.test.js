@@ -144,7 +144,7 @@ const { showCover, coverSlot } = await import("../paving.js");
 global.requestAnimationFrame = (f) => frames.push(f);
 {
   const tiles = [0, 1, 2].map(() => ({
-    cover: new Uint16Array(16), ground: { material: { uniforms: { cover: coverSlot() } } },
+    cover: new Uint16Array(16), coverKept: true, ground: { material: { uniforms: { cover: coverSlot() } } },
   }));
   const slot = (s) => s.ground.material.uniforms.cover;
   const bare = slot(tiles[0]).value;

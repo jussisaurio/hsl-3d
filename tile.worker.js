@@ -36,6 +36,7 @@ import { footways } from "./footways.js";
 import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
+import { packGround } from "./domain/ground-runs.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
@@ -489,6 +490,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         lawn,
         wet,
         cover,
+        footing: packGround(cover),
         streetMask,
         lamps: lampPoints,
         masts,
