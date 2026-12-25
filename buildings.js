@@ -9,6 +9,7 @@ import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
 import { facadeVariant } from "./building-style.js";
 import { layoutWall, recordFloats } from "./wall-layout.js";
+import { shared } from "./wall-twins.js";
 import { registered } from "./wall-dress.js";
 import { freePlace } from "./domain/track-room.js";
 import earcut from "earcut";
@@ -388,6 +389,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
       }
     }
   }
+  const spans = [];
   // Split party walls at every height transition. Opposing spans are
   // internal, while duplicate exterior spans need only one owner.
   for (const walls of edges.values()) {
@@ -420,22 +422,26 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
       owner = wall.frame ??= frame(wall, !peak.length);
       for (const [p, y] of peak) point(p, y);
       if (lo === min && wall.foundation < lo) {
-        const y = wall.foundation;
-        point(a, y);
-        point(a, lo);
-        point(b, lo);
-        point(b, lo);
-        point(b, y);
-        point(a, y);
+        spans.push({ a, b, d, nx, nz, lo: wall.foundation, hi: lo, owner });
       }
-      point(a, lo);
-      point(a, hi);
-      point(b, hi);
-      point(b, hi);
-      point(b, lo);
-      point(a, lo);
+      spans.push({ a, b, d, nx, nz, lo, hi, owner });
     }
   }
+  const showing = shared(spans);
+  spans.forEach((wall, i) => {
+    const { a, b, d } = wall;
+    ({ nx, nz, owner } = wall);
+    const at = (t) => t === 0 ? a : t === d ? b : { x: a.x + ((b.x - a.x) * t) / d, y: a.y + ((b.y - a.y) * t) / d };
+    for (const [from, to, lo, hi] of showing[i] ?? [[0, d, wall.lo, wall.hi]]) {
+      const l = at(from), r = at(to);
+      point(l, lo);
+      point(l, hi);
+      point(r, hi);
+      point(r, hi);
+      point(r, lo);
+      point(l, lo);
+    }
+  });
   let openings;
   if (shelters.length) {
     openings = new Map();
