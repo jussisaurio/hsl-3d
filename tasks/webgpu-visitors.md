@@ -8,7 +8,7 @@ Part of `tasks/webgpu-renderer.md`. The city will need WebGPU. A visitor without
 
 Done when: (1) a browser without WebGPU shows the title with who has it and downloads nothing else, (2) a lost graphics card comes back without a reload, or the page reloads at the same place, (3) on a cold first visit the title leaves as soon as the first view has no gap, and nothing after it stops the picture, (4) the release steps check what can be checked here, and this file says what cannot.
 
-Must not go live before the switch.
+The switch is made: `everyone` is true in r8/christmas since fad31cdb, 25 December 2026.
 
 ## Who has WebGPU, 25 December 2026
 
@@ -38,7 +38,12 @@ So the default device is enough, once the coach passes no more than 16 values.
 - **The refusal**: title with who has WebGPU, other advice where it exists but no card answers. After the switch such a browser downloads nothing else. Before it, only `?webgpu` can be refused. `tools/refusal-check.js`.
 - **A lost card**: `gpu/card.js`. Is only the device gone, the city comes back in the same page. If the whole graphics process of the browser ended, the 2D canvases with signs and paint are blank as well (seen: a bus without its blue). Then the page loads again at the same place, at most twice in a row. What was selected, a ride or a walk is lost. `tools/lost-card-check.js` does both for real.
 - **The title with WebGPU**: `presentation/first-whole.js`, instead of `first-minute.js`. It lifts when the city has arrived and two pictures in a row had no gap. Then rain, vehicles from inside and the other light are built beside the page.
-- **`?report`**: `presentation/phone-report.js`, a panel for a screenshot from a phone. Works with and without `?webgpu`. Sends nothing.
+- **`?report`**: `presentation/phone-report.js`, a panel for a screenshot from a phone. Sends nothing. A row for each ten seconds of the first ninety: late pictures, longest gap, longest drawing, longest wait for the card, pipelines, shaders translated, megabytes uploaded without uniforms, tiles.
+- **Release steps**: `refusal-check.js` and `lost-card-check.js` run with the other checks of `dist-pages`.
+
+## Open: the iPhone stutters for the first minute
+
+Reported by the owner, 25 December. Cause unknown. The page that was live that evening (shader mark 0373597c) had no table of translated shaders, so the phone translated them all. In a build of fad31cdb without a table, a window of 402 x 700 on the Mac translated 154 in about 100 s, 80 of them in the first ten seconds, and had no late picture after 20 s. Whether this is what the phone suffers from has to come from a screenshot of `?report`.
 
 webgpu, 25 December, cold, quiet machine, r8/gpu 8940076f, one run (forum #2236): title gone after 4.5 s, longest stop while opening 50 ms, 33 ms on the sky dial.
 
