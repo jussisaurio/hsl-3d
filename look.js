@@ -1,8 +1,9 @@
 import { seaIce } from "./sea-winter.js";
+import { easeWind, seaWind } from "./sea-wind.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { bumpSky, daylight } from "./lighting.js";
 import "./lit-shader.js";
 import { cloudMapGLSL } from "./cloud-sky.js";
 import { hazeGLSL, skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
@@ -66,6 +67,7 @@ vec3 airlight(vec3 eye, vec3 color) {
 export const wakeCapacity = 4;
 export const wakeUniforms = {
   seaIce,
+  seaWind,
   waveField: { value: null },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
   bends: { value:new Float32Array(wakeCapacity) },
@@ -73,6 +75,7 @@ export const wakeUniforms = {
   boatCount: { value: 0 },
 };
 export function updateWakes(vehicles, x, z) {
+  if (easeWind(waveTime.value)) bumpSky();
   let i = 0;
   for (const v of vehicles) {
     if (v.mode !== "ferry" || Math.hypot(x - v.x, z - v.z) > 3800) continue;

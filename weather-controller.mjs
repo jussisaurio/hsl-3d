@@ -9,6 +9,7 @@ import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
 import { bumpSky, setWeatherAir } from "./lighting.js";
 import { chillSea } from "./sea-winter.js";
+import { blowSea } from "./sea-wind.js";
 export function createWeather(
   {
     skyNoise,
@@ -117,6 +118,7 @@ export function createWeather(
     lastZ = pos.z;
     cell = cameraCell(lastX, lastZ);
     snapshot = sample(mode, feed.cache, pos, now, online);
+    blowSea(snapshot.demo || snapshot.station || undefined);
     if (chillSea((snapshot.demo || snapshot.station)?.t2m)) bumpSky();
     wet = null;
     if (snapshot.rate && precipitation) {

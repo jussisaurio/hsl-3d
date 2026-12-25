@@ -43,6 +43,35 @@ function setup({ latency = 1 } = {}) {
   return { mesh, drawn, states, run, renderer, scene };
 }
 
+test("the station's kinds are drawn before the station is here, and once", async () => {
+  const { mesh, drawn, run, scene } = setup();
+  const sample = mesh("sample", "walls"), ahead = new T.Group();
+  ahead.add(sample);
+  assert(!scene.children.includes(sample));
+  let frames = 0;
+  await run({ ahead, arrived: () => {
+    if (++frames === 40) assert.deepEqual(drawn.map(({ name }) => name), ["sample"]);
+    return frames > 40;
+  } });
+  assert(frames > 40);
+  assert.deepEqual(drawn.map(({ name }) => name), ["sample"]);
+});
+
+test("where nothing can be drawn ahead, the title stays for the first pictures of the station", async () => {
+  const waits = [];
+  for (const samples of [4, 0]) {
+    const { mesh, run, renderer } = setup();
+    renderer.sceneSamples = renderer.capabilities.maxSamples = samples;
+    mesh("walls");
+    let since = 0, frames = 0;
+    const stop = warmup.subscribe(({ ready }) => { if (ready && !since) since = frames; });
+    await run({ arrived: () => true, covered: () => { frames++; return true; } });
+    stop?.();
+    waits.push(since);
+  }
+  assert(waits[1] >= waits[0] + 2, String(waits));
+});
+
 test("hidden meshes are drawn once per kind, off screen, and left as they were", async () => {
   const { mesh, drawn, states, run, renderer } = setup();
   const ground = mesh("ground"), kit = mesh("kit");

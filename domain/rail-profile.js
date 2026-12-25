@@ -1,3 +1,6 @@
+import { suspend } from "./suspension.js";
+
+const names = ["bogie 1", "bogie 2", "bogie 3", "bogie 4"];
 // Four noncentral samples fit a single vec4. Local -Z is forward and
 // the centre point is the pose origin, so it needs no packed component.
 export function railSamples(
@@ -74,6 +77,17 @@ export function nearestRailPoint({ anchors, lanes }, offsets, x, z, out) {
 }
 const railEnds = ["frontJoint", null, "rearJoint", "tail"];
 
+// The mean over the length of a bogie and its neighbours, on springs.
+function bed(v, name, ground, x, z, s, c) {
+  let mean = ground(x, z);
+  if (v.clock !== undefined) {
+    const a = 6 + 0.2 * (v.pace ?? 0);
+    mean = (mean + ground(x + a * s, z + a * c) + ground(x - a * s, z - a * c) + ground(x + 2 * a * s, z + 2 * a * c) / 2 + ground(x - 2 * a * s, z - 2 * a * c) / 2) / 4;
+  }
+  return suspend(v, name, mean, 2.5, 0.15);
+}
+export const railLevel = (v, ground, s, c) => bed(v, "middle", ground, v.x, v.z, s, c);
+
 // Write the terrain rise at the same sample points as lateral bending.
 // A view can extrapolate past the nose along the front car's tangent.
 export function railGrades(profile, v, ground, level, s, c, out) {
@@ -81,7 +95,7 @@ export function railGrades(profile, v, ground, level, s, c, out) {
   for (let i = 0; i < stations.length; i++) {
     const z = stations[i],
       x = v.railOffsets?.[i] ?? 0;
-    out[i] = ground(v.x + z * s + x * c, v.z + z * c - x * s) - level;
+    out[i] = bed(v, names[i], ground, v.x + z * s + x * c, v.z + z * c - x * s, s, c) - level;
   }
   return out;
 }

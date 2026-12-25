@@ -34,3 +34,15 @@ test("an early file that failed is asked for again", async () => {
     assert.equal(await response.text(), path);
   }
 });
+
+test("the start of the block is over once every file is in or lost", async () => {
+  let give;
+  globalThis.fetch = (path) => path.endsWith("-1.bin") ? new Promise((done) => { give = done; })
+    : path.endsWith(".mask") ? Promise.reject(Error("offline")) : Promise.resolve(new Response(path));
+  let over = false;
+  const all = fetchEarly("a", table).then(() => { over = true; });
+  await new Promise(setImmediate);
+  assert.equal(over, false, "the neighbours would take the line from it");
+  give(new Response("late"));
+  await all;
+});
