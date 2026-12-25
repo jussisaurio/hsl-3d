@@ -1,7 +1,9 @@
-// Offline pavement topology for the two surveyed metro stairwells.
+// Offline pavement topology for the two surveyed metro stairwells and the well
+// of the escalators in the great hall.
 // Retain each original grid diagonal and split edges only at actual crossings.
 import earcut from "earcut";
 import { portals } from "./domain/station-entrances.js";
+import { toWorld, well } from "./domain/great-hall.js";
 import { localTerrain } from "./terrain-blocks.js";
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -75,16 +77,21 @@ function difference(tri, rim) {
   }
   return out;
 }
-for (const { x, z, yaw, width } of portals) {
+const rims = portals.map(({ x, z, yaw, width }) => {
   const c = Math.cos(yaw),
     s = Math.sin(yaw),
     h = width / 2 - 0.37;
-  const rim = [
+  return { x, z, rim: [
     [1.46, -h],
     [1.46, h],
     [9.19, h],
     [9.19, -h],
-  ].map(([t, u]) => [x - t * s + u * c, z - t * c - u * s]);
+  ].map(([t, u]) => [x - t * s + u * c, z - t * c - u * s]) };
+});
+const { west, east, south, north } = well, [middleX, middleZ] = toWorld((west + east) / 2, (south + north) / 2);
+rims.push({ x: middleX, z: middleZ, rim: [[west, south], [east, south], [east, north], [west, north]].map((p) => toWorld(...p)) });
+const cut = new Set();
+for (const { x, z, rim } of rims) {
   for (let k = 0; k < index.length; k += 3) {
     const tri = Array.from(index.subarray(k, k + 3), (i) => points[i]);
     if (tri.some((p) => Math.abs(p[0] - x) > 26 || Math.abs(p[1] - z) > 26))
@@ -95,7 +102,8 @@ for (const { x, z, yaw, width } of portals) {
       out.every((i) => index.subarray(k, k + 3).includes(i))
     )
       continue;
-    assert(out.length >= 3);
+    assert(out.length >= 3 && !cut.has(k));
+    cut.add(k);
     changes.push([k, ...out.slice(0, 3)]);
     extra.push(...out.slice(3));
   }

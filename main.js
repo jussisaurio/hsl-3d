@@ -11,6 +11,7 @@ import { createWalkAccess } from "./application/walk-access.js";
 import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
+import { doorstep, onceOpen } from "./domain/hall-door.js";
 import { mountMapViewport } from "./presentation/map-viewport.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
@@ -1073,9 +1074,23 @@ function myLocation() {
   const source = ride ? ride.mode + " " + ride.line : session.walking ? "on foot" : session.steering ? "below camera" : "map centre";
   return { x: point.x, z: point.z, name: "My location · " + source };
 }
-function goToPlace(a, b, d, angle, elevation, aim) {
+function goToPlace(a, b, d, angle, elevation, aim, indoors) {
   steer("pan");
   resetSelection();
+  if (indoors) {
+    const arrive = (...pose) => {
+      [x, z, yaw, el] = pose;
+      cutCamera();
+      wake();
+    };
+    steer("walk");
+    // Until the hall is there one waits before its doors, and goes in unless
+    // one has walked on meanwhile.
+    arrive(doorstep.x, doorstep.z, doorstep.yaw, doorstep.elevation);
+    return onceOpen(() => {
+      if (session.walking && yaw === doorstep.yaw && Math.hypot(x - doorstep.x, z - doorstep.z) < 3) arrive(a, b, angle, elevation);
+    });
+  }
   mapFocus.place(a, b, aim);
   travelTo({ x: a, z: b, distance: d, yaw: angle ?? yaw, elevation: elevation ?? (angle === undefined ? obliquePitch : 0.39) });
 }

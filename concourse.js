@@ -12,6 +12,7 @@ import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
 
+const hallPlace = { x: 139, y: 12, z: 370 };
 function distance(eye, anchor) {
   return Math.hypot(eye.x - anchor.x, eye.y - anchor.y, eye.z - anchor.z);
 }
@@ -359,26 +360,44 @@ export function concourse(entry, tracks, sections, extras) {
   const signs = platformSigns(extras.signs);
   const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
   const details = [];
-  let ends;
+  let ends, hall, bringing;
   entry.concourse = [];
-  entry.updateConcourse = eye => {
+  // The hall behind the front comes when somebody is near. Its doors and its
+  // window stay shut until then.
+  const bringHall = (...view) => import("./great-hall.js").then(({ greatHall }) => warmup.follow(async () => {
+    if (entry.retired) return;
+    const made = await greatHall(...view);
+    await warmup.rehearsed(made.group.children);
+    if (entry.retired) return made.release();
+    hall = made;
+    entry.group.add(hall.group);
+    hall.open();
+  })).catch((error) => {
+    console.warn("Station hall unavailable", error);
+    setTimeout(() => { bringing = false; }, 20000);
+  });
+  entry.updateConcourse = (eye, renderer, camera, scene) => {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
-      mesh.visible = distance(eye, detail) < detail.visibleWithin;
+      mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
+    if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(renderer, camera, scene); }
+    if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
   };
   entry.releaseConcourse = () => {
+    hall?.release();
     layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();
   };
   for (const section of sections) {
-    const { translucent, detail } = section;
+    const { translucent, detail, role } = section;
     const granitePhoto = { value: null }, graniteReady = { value: false };
     const geometry = unpackSection(section);
     const mat = hallMaterial(translucent, {
       granitePhoto, graniteReady, signs: { value: signs }, plateGrid: { value: plateGrid }, finishes: { value: section.palette },
     });
     const mesh = new T.Mesh(geometry, mat);
+    mesh.userData.shut = role === "shut";
     if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
     let before = updateClock;

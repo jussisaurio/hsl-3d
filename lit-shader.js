@@ -83,7 +83,12 @@ vec3 shown(vec3 c){
   // Deepen the darks by their brightness. Taking a fixed amount from each
   // channel would turn a grey shade navy.
   c*=max(.90,1.07-.015*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
-  float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
+  float peak=max(c.r,max(c.g,c.b));
+  // An eye, and a camera, opens up for a dark road without burning out the
+  // pale wall above it: the darker, the more it gains.
+  float open=1.334/(1.+.45*peak);
+  c*=open;peak*=open;
+  float over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
   return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
  }
  c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
@@ -109,7 +114,7 @@ float sunThrown(){return min(1.,longThrow*max(.04,sunRay.y)/length(sunRay.xz));}
 const facing = {
   vertex: `uniform vec4 cityFrame;
 vec3 facingOf(vec3 eye){return vec3(0.);}
-float treeSun=1.;
+float treeSun=1.,skyward=0.;
 float citySun(vec3 p,vec3 n,float outside){return outside;}
 vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
 `,
