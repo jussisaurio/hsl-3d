@@ -13,6 +13,7 @@ import { walkers } from "./street-population.js";
 import { addStreetLamps } from "./streets.js";
 import { snowCover } from "./snow.js";
 import { uploadSlot } from "./uploads.js";
+import { bulbsDrawn, spreadBulbs } from "./presentation/bulb-share.js";
 import { compactDevice } from "./device.js";
 import { heightAt, loadCentre } from "./terrain.js";
 import { daylight, season, lampsLit } from "./lighting.js";
@@ -160,7 +161,7 @@ const solid = new T.ShaderMaterial({
 // a street of them melts into a glow and nothing shimmers.
 const lens = { value: 1 };
 const glow = new T.ShaderMaterial({
-  uniforms: { daylight, waveTime, lens },
+  uniforms: { daylight, waveTime, lens, standsFor: { value: 1 } },
   transparent: true,
   depthWrite: false,
   blending: T.CustomBlending,
@@ -169,7 +170,7 @@ const glow = new T.ShaderMaterial({
   blendDst: T.OneMinusSrcAlphaFactor,
   vertexShader: `
   attribute vec4 glass,form;
-  uniform float lens;
+  uniform float lens,standsFor;
   varying vec4 lamp;
   varying float sharp;
   ${turning}
@@ -185,7 +186,7 @@ const glow = new T.ShaderMaterial({
     float breath=1.+.10*sin(t);
     if(form.z>.5)breath=.86+.16*sin(t*7.)*sin(t*4.3+1.)+.08*sin(t*13.);
     sharp=across;
-    lamp=vec4(glass.rgb*breath,pow(share,1.15)*exp(-range*.00055));
+    lamp=vec4(glass.rgb*breath,pow(share,1.15)*exp(-range*.00055)*standsFor);
     if(form.w>0.){
       // The haze over a lit street, only seen from the air.
       across=lens*form.w*25.5/range;
@@ -311,12 +312,16 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     mesh.layers.enable(1);
     parts.push(mesh);
   }
-  const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(glass, 8);
-  cloud.setAttribute("position", new T.BufferAttribute(bulbs, 3));
+  const spread = spreadBulbs(bulbs, glass), all = { ...spread, count: bulbs.length / 3 };
+  const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(spread.glass, 8);
+  cloud.setAttribute("position", new T.BufferAttribute(spread.bulbs, 3));
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
   cloud.computeBoundingSphere();
-  const points = new T.Points(cloud, own(glow));
+  // Each street has its own share of bulbs, and all else with the others in common.
+  const paint = own(glow.clone()), standsFor = { value: 1 };
+  paint.uniforms = { ...glow.uniforms, standsFor };
+  const points = new T.Points(cloud, paint);
   points.name = "christmas-lights-" + name;
   parts.push(points);
   scene.add(...parts);
@@ -327,6 +332,9 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     show(eye, on) {
       const range = Math.max(0, eye.distanceTo(center) - radius);
       points.visible = on && range < 5200 && (lampsLit() || range < 60);
+      const drawn = bulbsDrawn(all, range, lens.value);
+      cloud.setDrawRange(0, drawn.count);
+      standsFor.value = drawn.light;
       if (!mesh) return;
       mesh.visible = on && range < 1500;
       mesh.geometry.setDrawRange(0, range < near ? index.length : coarse);

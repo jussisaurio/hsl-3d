@@ -75,15 +75,31 @@ Corners are what the draws ask for, distinct ones what is left when each is used
 | `Keisarinnankivi position,normal,finish` | 1 | 15,192 | 3,948 | 221 / 0 / 0 | 0.01 | 0.08 |
 | `masts position,normal,tint,role,anchor,turn` | 2 | 15,792 | 3,999 | 388 / 0 / 0 | 0.01 | 0.01 |
 
-- **Walls of the tiles are about half of the pass.** `placeWall` in `facade-engine.js` reads six texels of the wall records for each corner and hands five flat vec4 on to every pixel. That is about 2.3 million reads a picture for walls a few pixels high. Neighbours share few corners: 65 of 100 are distinct. Not tried: a plain wall from above without the records, or reading them in the fragment shader.
+- **Walls of the tiles are about half of the pass.** `placeWall` in `facade-engine.js` read six texels of the wall records for each corner and handed five flat vec4 on to every pixel. (On phones each pixel reads them since ba215a42.) That is about 2.3 million reads a picture for walls a few pixels high. Neighbours share few corners: 65 of 100 are distinct. Not tried: a plain wall from above without the records, or reading them in the fragment shader.
 - **Distant trees** ran the light of the city six times each. With four corners and one look at the sun map: 0.51 to 0.14 ms best, 0.80 to 0.27 best quarter, one run each at the same size. At 29 x 52 pixels they still showed 0.76, so the number is not settled. Not built: working out light and shade once for each tile when the sun moves, and reading one colour.
 - **A kind left out of the running page** was the first way. It is worthless on a busy machine: leaving out nothing gave up to 0.18 ms, and walls came out near zero although they had been left out.
+
+### Walls and Christmas lights, later the same evening
+
+Measured with `tools/replay-picture.js`: it records one picture, stops the page and draws each kind alone, versions in turns. 353 x 628, from 1,800 m, opened as a phone, this Mac under load. Best round and best quarter in ms. Nothing of it is measured on an iPhone.
+
+| What | Before | After | Whole main pass |
+| --- | --- | --- | --- |
+| Christmas lights at night, 37792edc | 1.52 + 1.40 + 0.53 + 0.08 for the four sites | 0.08 + 0.10 + 0.03 + 0.01 | 2.20 to 0.74 (quarter 2.43 to 0.79) |
+| Walls by day, shared corners, d282245b | 0.365 (0.578) | 0.320 (0.527) | no change that stands out of the noise |
+| Walls by day, a far form of their own, c1aff574, not taken | 0.365 (0.578) | 0.160 (0.273) | 0.85 to 0.65 (1.40 to 1.04) |
+
+- **Christmas lights.** 44,336 bulbs were drawn one by one from any height, each an eighth of a pixel wide, blown up to 2.6 pixels and dimmed to a hundredth. Now some stand for all while they are that fine (`presentation/bulb-share.js`).
+- **Shared corners** (`first-corners.js`). What a face carries is flat, so only its first corner has to know it. All 39 sheets: 981,229 to 367,208 corners, 31.3 to 13.2 MB with their indices, 1 to 2 ms a sheet in Node. Every face is the same, a test compares them.
+- **The far form** lies on the branch `r8/plain-far-form`. It is faster because its pixels do less, not because of its corners. It lit other windows than the full form, so a house would have changed its windows while one zooms in, and it took 8.5 MB more. Not tried: a short program on the shared corners that reads the seed of the wall at night and so lights the same windows.
+- **One look at the sun map** for walls from afar, as the ground does it: nothing (quarter 0.589 and 0.590). Taken back.
+- **Stars and street lamps** at night: 0.01 and at most 0.03 ms.
 
 ## Small ones
 
 | What | Where | Costs | Sure |
 | --- | --- | --- | --- |
-| Clouds and the sky for the sea are drawn on while the flat map covers the city from high up and no picture of the city is drawn | `main.js`, `updateClouds` and `paintSeaSky` in `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s | Counted. Open |
+| Clouds and the sky for the sea are drawn on while the flat map covers the city from high up and no picture of the city is drawn | `main.js`, `updateClouds` and `paintSeaSky` in `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s | Counted. Repaired, 743bee5c, not counted again |
 | Depth with 4 samples is stored and joined by a pass of its own, for one value a pixel | `gpu/context.js`, `small.depth` in `end` | A store and a load of 3.5 MB at 353 x 628, one pass more | Counted, its time on a phone not known. Open |
 | Each cloud tile loads and stores the whole map of 1728 x 384 for a 64th of it | `clouds.js` | Three times the pixels of the main picture, in 4 to 6 of 10 pictures | Counted. Its time on a phone not known. Open |
 | The flat map keeps its canvas of 1338 x 2280 after one is back in the street | `overview.js` | 12 MB for one image, more if the browser holds several | It is still there, its real memory not measured. Open |

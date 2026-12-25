@@ -1500,8 +1500,9 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame sun
   if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
-  updateClouds(now, camera.position, !below.deep);
-  paintSeaSky(now);
+  // The flat map covers the sky and the sea.
+  updateClouds(now, camera.position, !below.deep && !regional);
+  if (!regional) paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
