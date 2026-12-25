@@ -102,6 +102,9 @@ vec3 barkCut(){
 }
 // Bare shoots: wine red on birches, olive on willows, grey-brown on the rest.
 vec3 twigColor(){return genus==3.?vec3(.255,.200,.195):genus==13.?vec3(.31,.27,.15):vec3(.262,.228,.200);}
+// Snow on a tree. At night expose() lights dark leaves in blue. Snow comes out
+// of it in the tone of the snow on the ground, see snowTone().
+vec3 fresh(){return daylight?vec3(.78,.85,.83):vec3(.69,.605,.462);}
 // Split a surface into its colour in shade and in full sun. Haze and dusk
 // apply to both, and the fragment only chooses between them.
 void expose(vec3 albedo,vec3 eye,out vec3 shade,out vec3 sunny){
@@ -240,9 +243,8 @@ const treeMaterial = new T.ShaderMaterial({
       #ifdef SNOW
       // It lies along the top of the wood, and on every tier of a conifer. From
       // below the needles stay green.
-      const vec3 fresh=vec3(.78,.85,.83);
       vec3 white;
-      expose(fresh,eye,snow.rgb,white);
+      expose(fresh(),eye,snow.rgb,white);
       snow=vec4(mix(snow.rgb,white,sunny.w),wood?n.y:leafy>.5?smoothstep(-.1,.5,n.y)*(.55+.45*fract(id*37.7))*mix(.45,1.,smoothstep(-.15,.25,dot(n,normalize(eye)))):0.);
       fall=vec2(world.y,snowCover);
       #endif
@@ -250,7 +252,11 @@ const treeMaterial = new T.ShaderMaterial({
       // The open sky fills shaded foliage from above.
       if(daylight)shade.rgb*=1.16+.2*n.y;
       if(!daylight){
-        shade.rgb+=streetLight(center,world.xyz,n)*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
+        float lamps=streetLight(center,world.xyz,n);
+        #ifdef SNOW
+        snow.rgb+=lamps*vec3(.62,.44,.18);
+        #endif
+        shade.rgb+=lamps*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
       }
       // Leaf contrast sinks into the haze.
       shade.a=wood?(genus==3.?1.-smoothstep(-.3,.3,p.y):-barkCut().z):exp2(-range*.0012);
@@ -529,7 +535,7 @@ const farMaterial = new T.ShaderMaterial({
       vec3 leaf=mix(leafColor(seed,.5)*.88,twigColor()*.85,bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
-      leaf=mix(leaf,vec3(.78,.85,.83),load);
+      leaf=mix(leaf,fresh(),load);
       #endif
       vec3 away=eye*range;
       haze=inAir(away,vec3(0.));

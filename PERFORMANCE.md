@@ -811,6 +811,8 @@ After 42 drawings the image of a resting view is complete. From then on the scen
 
 Under a moving thing the image keeps the street as it was, so that it is there when the thing has passed. That holds for a complete image only. Before, a parked car's shadow kept the first colours it was drawn over, often sunlit asphalt from before the houses had shadows, and showed them as a bright line round its thin rim. The rim, up to 5 % of cover, is collected like the street now.
 
+Contact shade takes other directions in each drawing. Its share of a still wall used to pass for a change of the scenery, and the wall followed every drawing. At a facade on Pohjoisesplanadi 1.47 % of the pixels changed by more than 8 of 255 from one picture to the next, 4.3 % without the cache. The survey now allows for all the shade may come to, and 0.003 % do. Right behind a passing tram the street is up to 0.9 of 255 darker for that, and it fades.
+
 | Milliseconds per drawing | All drawn | Kept | Kept, a tram passing | Average without a tram, before | Now |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Street by day | 4.15 | 1.34 | 2.09 | 4.0 | 1.8 |
