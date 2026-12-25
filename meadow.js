@@ -113,7 +113,9 @@ export function lawn(entry, mask, height = heightAt) {
    vec2 st=vec2(point.x,${span}.-point.y)/${span}.;
    vec3 field=textureLod(dayMap,st,0.).rgb;
    float green=field.g/max(.02,max(field.r,field.b));
-   float size=(1.-smoothstep(.72,1.,range))*smoothstep(1.03,1.09,green);
+   // A lawn has 1.21, and half of it with slabs 1.08, with asphalt 1.13. The
+   // map is soft, so tufts below that would stand on the paving.
+   float size=(1.-smoothstep(.72,1.,range))*smoothstep(1.11,1.17,green);
    if(size<.05)return;
    bladeUV=uv; float tip=uv.y;
    float phase=dot(root.xz,vec2(.34,.23))-waveTime*1.52;

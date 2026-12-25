@@ -157,6 +157,18 @@ export function yardsOf(key) {
     return out;
   }
 
+  // Houses in the register overlap here and there, and the wall of one stands
+  // up to two metres before that of another. A door behind it is not seen.
+  function covered(own, x, z, nx, nz, top) {
+    for (let o = 0; o < frames.length; o += recordFloats) {
+      if (o === own || !frames[o + 6] || frames[o + 2] > top || frames[o + 2] + frames[o + 7] < top) continue;
+      const ux = frames[o + 4], uz = frames[o + 5], dx = frames[o] - x, dz = frames[o + 1] - z, det = nz * ux - nx * uz;
+      if (abs(det) < 0.05) continue;
+      const out = (dz * ux - dx * uz) / det, along = (nx * dz - nz * dx) / det;
+      if (out > 0.03 && out < 2 && along > 0 && along < frames[o + 6]) return true;
+    }
+    return false;
+  }
   // A roof and a lamp over each door that the wall shader draws. The door is
   // illustrative itself (garden.js).
   function porches() {
@@ -167,6 +179,7 @@ export function yardsOf(key) {
         const x = frames[o] + ux * t, z = frames[o + 1] + uz * t;
         const kind = kindAt(x + nx * 1.6, z + nz * 1.6);
         if (kind === undefined || kind === -1 || x < 1 || z < 1 || x > size - 1 || z > size - 1) continue;
+        if (covered(o, x, z, nx, nz, frames[o + 2] + doorTop(frames, o))) continue;
         // A roof over the pavement of a street would need a permit. Skip it.
         if (kind === cover.slabs && occupied(x + nx * 6, z + nz * 6, 0)) continue;
         const rise = frames[o + 2] + doorTop(frames, o) + 0.3 - porchHigh - localHeight(ground, x + nx * 0.6, z + nz * 0.6);

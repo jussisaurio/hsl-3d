@@ -122,6 +122,16 @@ export function screened(eye, to, reach = 90) {
   return false;
 }
 
+// A mast or a trunk a few steps before a still camera cuts its picture in two.
+export function split(world, eye, to, reach = 6, spread = 0.7) {
+  const near = world.posts(eye.x, eye.z, reach, true), x = to.x - eye.x, z = to.z - eye.z;
+  for (let i = 0; i < near.length; i += 3) {
+    const across = near[i] * z - near[i + 1] * x, along = near[i] * x + near[i + 1] * z;
+    if (Math.abs(Math.atan2(across, along)) < spread) return true;
+  }
+  return false;
+}
+
 // Masts and trunks right in front of a long lens are thick bars.
 export function bars(world, eye, to) {
   const x = to.x - eye.x, z = to.z - eye.z;

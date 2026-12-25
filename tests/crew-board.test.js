@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { request } from "node:http";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { topics, unanswered } from "../tools/crew.js";
+import { archived, entry, topics, unanswered } from "../tools/crew.js";
 
 test("a question is open until somebody else replies in its topic", () => {
   const all = [{ id: 1, from: "a", kind: "say" }, { id: 2, from: "b", kind: "question", re: 1 }, { id: 3, from: "b", kind: "say", re: 1 }];
@@ -14,6 +14,11 @@ test("a question is open until somebody else replies in its topic", () => {
   all.push({ id: 4, from: "c", kind: "say", re: 1 });
   assert(!unanswered(all[1], all));
   assert.equal(topics(all)(all[1]).id, 1);
+});
+
+test("a new topic has a title, a status needs none", () => {
+  assert.throws(() => entry({ from: "a", text: "b" }), /--re/);
+  assert.equal(entry({ from: "a", text: "b", kind: "status" }).text, "b");
 });
 
 const tool = fileURLToPath(new URL("../tools/crew.js", import.meta.url));
@@ -39,6 +44,9 @@ test("the forum keeps posts, threads and strangers apart", async () => {
     assert.equal((await post({ from: "houses", text: "Copper", re: 1 })).status, 201);
     assert.equal((await post({ from: "houses", text: "Lost", re: 99 })).status, 400);
     assert.equal((await post({ from: "", text: "Who?" })).status, 400);
+    assert.equal((await post({ from: "houses", text: "An answer without --re" })).status, 400);
+    const mark = async (id, mark) => (await fetch(server.base + "/marks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, mark }) })).status;
+    assert.deepEqual([await mark(1, "archived"), await mark(2, "archived"), await mark(1, "lost")], [200, 400, 400], "only a topic can be archived");
     assert.equal((await post({ from: "web", text: "Hello" }, { origin: "https://example.com" })).status, 403);
     assert.equal((await post({ from: "web", text: "Hello" }, { "content-type": "text/plain" })).status, 415);
     const status = await new Promise((done) => request(server.base + "/messages", { headers: { host: "example.com" } }, (r) => { r.resume(); done(r.statusCode); }).end());
@@ -47,6 +55,8 @@ test("the forum keeps posts, threads and strangers apart", async () => {
     server = await start(file);
     const kept = await (await fetch(server.base + "/messages")).json();
     assert.deepEqual(kept.map(({ id, from, title, re }) => [id, from, title, re]), [[1, "roofs", "Roofs", undefined], [2, "houses", undefined, 1]]);
+    assert(archived(kept[0], kept[1]), "an archived topic stays archived");
+    assert(!archived(kept[0], { id: 3 }), "until somebody writes in it");
     assert.equal(kept[0].text, "Copper'); DROP TABLE posts;--");
     assert.equal((await (await fetch(server.base + "/messages?since=1")).json()).length, 1);
     assert.match(await (await fetch(server.base)).text(), /HSL 3D Crew Forum/);
