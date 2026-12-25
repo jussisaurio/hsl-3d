@@ -8,6 +8,7 @@ import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
 import { wetStreet } from "./wet-street.js";
+import { afterCity } from "./light-field.js";
 import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -223,6 +224,7 @@ function createPipeline(samples, portrait = false) {
     else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
+    if (effects && source.depthTexture) afterCity.bounce?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {

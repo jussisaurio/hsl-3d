@@ -19,7 +19,7 @@ export const shops = { walls: new Map(), doors: new Map(), stale: false };
 export const lampGLSL = `
 uniform sampler2D lampField;
 uniform vec2 lampCorner;
-vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
+vec3 lampAt(vec3 p,vec3 n,vec3 viewDir,float gloss){
  float away=length(p.xz-cameraPosition.xz);
  if(away>96.)return vec3(0.);
  vec2 uv=(p.xz-lampCorner)/384.;
@@ -38,5 +38,10 @@ vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
  float diffuse=max(0.,dot(n,l));
  float shine=max(0.,dot(reflect(-viewDir,n),l));
  return weight*vec3(1.,.726,.438)*(.13+1.15*diffuse+gloss*pow(shine,29.));
+}
+// And what comes back from the houses and the ground.
+vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
+ vec4 back=bounced(p,n);
+ return lampAt(p,n,viewDir,gloss)+back.rgb*back.a;
 }
 `;

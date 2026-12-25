@@ -117,6 +117,7 @@ vec3 facingOf(vec3 eye){return vec3(0.);}
 float treeSun=1.,skyward=0.;
 float citySun(vec3 p,vec3 n,float outside){return outside;}
 vec4 cityLight(vec3 p,vec3 n){return vec4(0.,0.,0.,1.);}
+vec4 bounced(vec3 p,vec3 n){return vec4(0.);}
 `,
   fragment: `vec3 facingOf(vec3 eye){
  vec3 n=cross(dFdx(eye),dFdy(eye));

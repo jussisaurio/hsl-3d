@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Color, Scene } from "three";
+import { standInCard } from "./stand-in-card.js";
 
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 const { dayRig, setFixedLight, setSkyTime } = await import("../lighting.js");
@@ -16,11 +17,11 @@ let target = null, clock = 0;
 const drawn = [], scene = new Scene();
 performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
-const canvas = new EventTarget();
+const canvas = new EventTarget(), card = standInCard();
 const renderer = {
-  domElement: canvas, getContext: () => ({}),
+  domElement: canvas, getContext: () => card, initTexture() {},
   autoClear: true, info: { programs: { includes: () => true } },
-  properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
+  properties: { get: () => ({ __webglTexture: { gpu: {} }, currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
   compile() {}, getClearColor: (c) => c.copy(new Color()), getClearAlpha: () => 1, setClearColor() {},
   getRenderTarget: () => target, setRenderTarget(value) { target = value; },
   render(object, camera) { drawn.push({ object, camera, target }); },
@@ -28,11 +29,11 @@ const renderer = {
 const steps = (x, z, busy = false, range = 500) => {
   let used = 0;
   for (let i = 0; i < 60; i++) {
-    const before = drawn.length;
+    const before = drawn.length + card.passes.length;
     clock += 16;
     updateCityLight(renderer, scene, x, z, range, busy);
     assert.equal(target, null, "the caller's target comes back");
-    if (drawn.length > before) used++;
+    if (drawn.length + card.passes.length > before) used++;
   }
   return used;
 };
@@ -42,10 +43,13 @@ test("a map at night solves nothing", () => {
   assert.equal(steps(0, 0), 0);
 });
 
+// Programs and the kernel are built beside the picture, and need the clock.
+const built = async () => { for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); } };
+
 test("the field appears only once every level is solved, a slice a frame", async () => {
   setFixedLight(true);
   updateCityLight(renderer, scene, 0, 0, 500, false);
-  for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); }
+  await built();
   drawn.length = 0;
   assert.equal(lightField.cityFrame.value.w, 0);
   assert.equal(steps(0, 0), houses + summer + fieldLevels);
@@ -135,10 +139,13 @@ test("the pieces of the height map lie where the world has them", async () => {
   }
 });
 
-test("a restored context solves the field again before it is used", () => {
+test("a restored context solves the field again before it is used", async () => {
   assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
   canvas.dispatchEvent(new Event("webglcontextrestored"));
   assert.equal(lightField.cityFrame.value.w, 0);
+  assert.equal(lightField.cityGlow.value, null, "nothing of the lost card stays bound");
+  assert.equal(steps(300, 500), 0, "the kernel is built again first");
+  await built();
   clock += 1000;
   steps(300, 500);
   assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
