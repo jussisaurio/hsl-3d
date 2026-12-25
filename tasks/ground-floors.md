@@ -1,5 +1,5 @@
 # Ground floors with a life by day, and clean paving on the station square
-status: active
+status: review
 priority: high
 area: streets
 branch: r8/floors
@@ -35,3 +35,5 @@ Now, on the street storey only:
 What failed: doors set back by 0.52 m. At a slant only a grey reveal was left of them, so they stay at 0.36 m.
 
 Not solved: where the street opposite is open, as on Pohjoisesplanadi, a pane still shows a plain pale sky and no trees.
+
+Cost, not measured: the program of the walls is 3.3 % larger (19,015 to 19,642) and every function is still inlined (`tools/shader-scope.js --check`). It has as many texture reads as before (50). The new lines run only in panes of a street storey, the row opposite only by day. The limit of 1 % for each view is open until the joined state is timed.
