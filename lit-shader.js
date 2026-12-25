@@ -181,7 +181,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
    // On asphalt both are weak, and what was left of the sum was a wine red
    // street. The eye sees little colour in the dim: grey things stay grey.
    float grey=1.-smoothstep(.3,.5,1.-min(dusk.g,dusk.b)/max(.02,dusk.r));
-   float dim=grey*min(1.,3.*power*amber/max(.02,lamps.r))*(1.-smoothstep(.30,.55,dusk.r));
+   float dim=grey*min(1.,3.*power*amber/max(.02,lamps.r))*(1.-smoothstep(.22,.42,dusk.r));
    dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.04,1.,.95),.8*dim);
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`

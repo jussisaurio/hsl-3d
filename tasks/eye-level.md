@@ -22,7 +22,7 @@ Walked at eye level on 25 December, by day (21 June, 14:00) and at dusk: Iso Roo
 3. **Black smears round balconies, Castréninkatu, Vaasankatu.** They are the ambient shade of the screen: with `?no-ao` they are gone. Reported to `sharp`.
 4. **Twin number plates, Fleminginkatu.** Two cars side by side were both VIS-448, there were 16 plates in the whole city. Now there are 256.
 5. **Junctions that the street does not know, Itämerenkatu.** Map tiles straighten long streets and drop the points where others join them. About 3,800 side streets ended on a street that knew nothing of them, so lane dashes ran on across the mouth or were cut to a stub. `shareNodes()` in `street-lines.js` gives both a common point, and stretches below 22 m now hold whole dashes. Cut stubs go from 265 to 46.
-6. **Wine red asphalt at dusk, Museokatu, Snellmaninkatu, Iso Roobertinkatu.** The twilight mix takes the brighter of day and lamp in each channel. Amber lamplight and blue sky lack green between them, and the correction for that faded with the brightness.
+6. **Wine red asphalt at dusk, Museokatu, Snellmaninkatu, Iso Roobertinkatu.** The twilight mix takes the brighter of day and lamp in each channel. Amber lamplight and blue sky lack green between them, and the correction for that faded with the brightness. Dim grey surfaces under a lamp now lose most of their colour. The wine red is gone, but the asphalt is a warm brown and not quite neutral: 45, 34, 35 became 42, 34, 33 on Iso Roobertinkatu, 65, 48, 44 became 52, 41, 39 on Museokatu. Lit brick loses 3 of 96 steps of red.
 7. **A crease in the ground, Tehtaankatu.** Both tracks bend in one line across the street. The map has them dead straight there, so it is the slope that changes at once. Not repaired: the ground carries everything that stands on it.
 
 Four entries of the first list were wrong. The wedge of asphalt on Iso Roobertinkatu is a mapped driveway into the gateway of a house. The bicycles on Huvilakatu stand clear of the car, it only looks otherwise from behind. The straight shadow of a car on Fleminginkatu is right. The candles on Castréninkatu stand on ordinary sills, 0.82 m above the ground. The bright line round the shadows was missing from that list, because it looked like paint. So seven entries are left and not ten.
@@ -36,7 +36,7 @@ Four entries of the first list were wrong. The wedge of asphalt on Iso Roobertin
 ## What failed
 
 - Making plain wall of the slanted triangles: whole corner fronts lost their windows and their stone base.
-- Two repairs of the red asphalt. Taking the red out of the night map changed nothing, and more green alone changed hardly anything (45, 34, 35 became 44, 35, 33 on Iso Roobertinkatu). What helps is less colour on dim grey surfaces.
+- Two repairs of the red asphalt. Taking the red out of the night map changed nothing, and more green alone changed hardly anything (45, 34, 35 became 44, 35, 33 on Iso Roobertinkatu). What helps is less colour on dim grey surfaces. Doing that on brighter surfaces too took 7 steps of red from the brick and nothing more from the asphalt.
 - A load test of mine left 14 loops running from 05:54 to 06:27 and spoilt the measurements of others. Load tests need a time limit.
 
 ## Cost, not measured
