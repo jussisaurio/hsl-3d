@@ -1,5 +1,5 @@
 # Every pass of the picture on WebGPU: what each one needs
-status: active
+status: review
 priority: critical
 area: performance
 branch: r8/gpu-passes
@@ -117,6 +117,45 @@ Three runs of the street by day gave 4.35, 4.37 and 4.55 ms. A fourth, the first
 Tried and taken back: a tile of the clouds drawn beside the map and copied into it, so that the card need not load and store the whole map of 10 MB. A tile cost 0.289 ms there and 0.279 to 0.289 in the map. The march through the cloud is what costs. What would help is fewer tiles: the map is drawn again without a pause, also where no sky is to be seen.
 
 The canvas now gets its depth in `gpu/context.js` only once a draw tests one. Before, each picture cleared and stored 20 MB for the last pass, which has no use for it. The 367 cases of `tools/gl-proof.js` give the same result with and without it.
+
+## On a phone
+
+The iPhone of the owner (Safari 27.2, build e0076ac1) reported 36.8 ms of the card for a picture of 353 x 628 with 4 samples, in 10 passes. Below is the same page in Chrome for Testing on a Mac (M4 Pro), 402 x 714 drawn at 353 x 627, where a visit begins, by day, with the camera moving. **The machine was busy: read the shares, not the milliseconds.** `node tools/pass-times.js --views opening,opening-night --grade .549` lists them. A pass counts from the end of the one before, since passes overlap on Apple cards.
+
+| Pass | Target | Load, store | Runs in | Draws | Triangles | ms when it runs |
+| --- | --- | --- | --- | --- | --- | --- |
+| City | 353 x 627, RGBA8 and depth 32, 4 samples | clear; colour resolved and thrown away, depth stored | every picture | 198 | 571,000 | 1.25 |
+| Clouds | 1728 x 384, RGBA8, fixed | load, store | 35 to 51 % | 1 | 1 | 0.76 |
+| Kept city | 353 x 627, RGBA8 and depth 32 | clear, store | every picture | 1 | 1 | 0.01 |
+| To the screen | 353 x 627, BGRA8 | clear, store | every picture | 1 | 1 | 0.01 |
+| Sky for the sea | 512 x 256, RGBA16F, fixed | load, store | 8 % | 1 | 1 | 0.03 |
+| Sun map | 1024 x 1024, depth 16, fixed | clear, store | 34 times under the title | about 113 | 4 million in all | not known |
+| Ship shadow | 1024 x 1024, R16F and depth, fixed | clear or load, store | 80 times under the title | about 48 | 2.3 million in all | not known |
+| Light field | 1024 x 1024, RGBA16F and R16F, fixed | clear, store | 45 times under the title | 1 to 8 | 0.1 million in all | not known |
+
+No survey and no collect pass runs there. After the title nothing but the first five ran in 32 s at rest.
+
+**Is there an edge where a tile based card runs out of room for its corners?** A guess of mine, and the Mac does not confirm it: small random triangles in one pass of 353 x 628 take about as much longer as there are more of them, up to 3.5 million. 224 bytes between the shaders instead of 32 cost 2.6 to 4.4 times as much from 570,000 triangles up. No samples at 1.5 times the pixels were 6 % dearer to 22 % cheaper than 4 samples. An iPhone has less room and may behave differently, only a run on it can tell.
+
+What was done for phones:
+
+- **Clouds rest.** A finished sky stays for 10 s, then one tile in every second picture, and never more than one a picture, where a flight of over 2 km asked for 4 to 7. Nothing is drawn below the ground, on a computer neither. Counted: 848 to 202 passes in 32 s at rest.
+- **Masts.** The lamps of squares have 196 to 970 triangles each. Where their stem is thinner than 1.5 pixels, on that screen from 100 m up, a phone draws plain ones of at most 20, and none below a quarter of a pixel, from 600 m up. 278 masts from 316 m: 86,990 to 4,326 triangles. The first picture of a visit: 400,625 to 312,107 triangles for everything. Pictures from 316 m by day and night and from 720 m differ by 0.02 of 255 in the mean. Not looked at: the moment when they go at 600 m.
+
+What is left of the 312,000 triangles from above, largest first. The budget is 150,000:
+
+| What | Triangles | Draws |
+| --- | --- | --- |
+| Meshes of the tiles, two groups, mostly walls | 117,000 | 45 |
+| Landmarks, three groups | 85,000 | 3 |
+| City lines | 35,000 | 6 |
+| Cars, trams and trains | 33,000 | 4 |
+| Waterfront | 10,000 | 13 |
+| Roofs | 7,000 | 3 |
+
+By night the same view has about 115,000 triangles more than by day (686,000 and 571,000 with the masts). What they are has not been looked at.
+
+Still open: the depth of the city pass is stored with all 4 samples only to be resolved in a pass of its own. No time saved on phones has been measured on a phone.
 
 ## What can go or be merged on WebGPU
 

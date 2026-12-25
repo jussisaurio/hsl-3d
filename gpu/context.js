@@ -56,7 +56,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   let encoder = null, garbage = [], scheduled = false, waiting = 0, drawn = false, lost = false, whole = [], news = true;
   const settle = () => { if (!--waiting) { const w = whole; whole = []; for (const done of w) done(); } };
   Object.assign(gl, {
-    device, faults, counts, epoch: 0,
+    device, card: adapter.info, faults, counts, epoch: 0,
     missing: 0, // draws left out in the last picture, or in this one so far
     skipped: 0, // the same since the start
     patient: false, // see `known`

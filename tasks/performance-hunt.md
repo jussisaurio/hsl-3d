@@ -38,6 +38,58 @@ Notes:
 | **Tiles made again** when the view returns | `tile.worker.js` | 5.2 s of one worker in a drag of 20 s that goes to and fro | Not known | Measured, but not whether tiles repeat. Open |
 | **Ground cover painted on every visit**, although the map of the 56 tiles of the centre is the same for everybody | `ground-cover.js`, `paintCover` | A third of the work of the tile workers, 2.3 s in the first 30 s on this Mac, all beside the page | Most of it, for 21.5 KB more to download a tile (gzip, five bits a pixel). Softening and colouring would stay | Measured on 14 tiles. Open: loading may take its time, but on a phone the workers share their cores with the page |
 
+## What the main pass is made of, kind by kind
+
+One picture of the city from above, recorded in the page while it was dragged, then drawn again with one kind alone, 40 passes in a row, 12 rounds in turn. 356 x 635 with 4 samples, by day, Chrome for Testing on this Mac, 5c03a903. `tools/` has nothing for it yet. **The machine was busy**, so the best round and the best quarter are given. Under 0.1 ms they say nothing. Alone a kind also shades what others would hide, so the parts add up to more than the whole. The whole: 2.02 best, 2.67 best quarter. An empty pass: 0.00 and 0.07. Nothing of this is measured on an iPhone.
+
+Corners are what the draws ask for, distinct ones what is left when each is used again within its draw. The shader column has the length of the source, places that read a texture and loops, read from the text and not counted at run time.
+
+| Kind: name and attributes | Draws | Corners | Distinct | Vertex shader: length / reads / loops | ms, best | ms, best quarter |
+| --- | --- | --- | --- | --- | --- | --- |
+| `- position,uv,normal,wall` | 81 | 589,911 | 384,290 | 1,009 / 6 / 0 | 1.07 | 1.25 |
+| `- uv,position,normal` | 9 | 113,760 | 19,757 | 284 / 0 / 0 | 0.34 | 0.62 |
+| `Crowns from afar position,build,tint` | 9 | 108,120 | 108,120 | 9,338 / 2 / 2 | 0.14 | 0.27 |
+| `- position,uv,normal` | 2 | 29,268 | 5,152 | 284 / 0 / 0 | 0.11 | 0.22 |
+| `- position,normal,uv,coat,lineCode,offsets,grades` | 1 | 28,896 | 16,064 | 4,710 / 0 / 0 | 0.10 | 0.19 |
+| `- position,normal,uv,paint` | 6 | 18,636 | 18,636 | 639 / 0 / 0 | 0.10 | 0.18 |
+| `- position,normal,uv,kind` | 1 | 5,778 | 5,778 | 187 / 0 / 0 | 0.09 | 0.14 |
+| `roofs position,normal,slot` | 2 | 18,954 | 12,636 | 1,358 / 1 / 0 | 0.09 | 0.13 |
+| `- position,normal,uv,surfaceId` | 30 | 101,898 | 75,102 | 385 / 0 / 0 | 0.08 | 0.25 |
+| `finlandia position,normal,uv,finish` | 1 | 32,976 | 11,512 | 640 / 1 / 0 | 0.08 | 0.19 |
+| `- position,normal,uv,coat,lineCode,hinges` | 1 | 20,124 | 11,232 | 4,710 / 0 / 0 | 0.07 | 0.17 |
+| `Cars 3 position,corner,design1,design2,design3,design4,design5,styl` | 1 | 96,600 | 56,000 | 2,770 / 0 / 0 | 0.07 | 0.19 |
+| `- position` | 3 | 29,781 | 23,163 | 10,190 / 2 / 2 | 0.06 | 0.23 |
+| `parliament position,normal,uv,finish` | 2 | 72,852 | 19,699 | 640 / 1 / 0 | 0.06 | 0.23 |
+| `- position,uv` | 4 | 106,272 | 18,468 | 236 / 0 / 0 | 0.06 | 0.16 |
+| `- position,normal,uv,color` | 3 | 3,024 | 2,016 | 0 / 0 / 0 | 0.05 | 0.13 |
+| `- position,wall,normal` | 11 | 33,816 | 24,568 | 1,091 / 6 / 0 | 0.03 | 0.12 |
+| `- position,normal,uv` | 1 | 6 | 4 | 217 / 0 / 0 | 0.03 | 0.07 |
+| `City lines position,lane` | 8 | 122,490 | 38,506 | 254 / 0 / 0 | 0.03 | 0.14 |
+| `waterfront position,uv,finish` | 12 | 32,037 | 16,648 | 260 / 0 / 0 | 0.02 | 0.11 |
+| `- anchor,yaw,position,nightTint,dayTint` | 2 | 74,484 | 49,656 | 314 / 0 / 0 | 0.02 | 0.13 |
+| `uspenski position,normal,uv,finish` | 1 | 20,976 | 6,220 | 640 / 1 / 0 | 0.02 | 0.07 |
+| `- position,finish` | 4 | 11,973 | 7,993 | 304 / 0 / 0 | 0.02 | 0.05 |
+| `- position,normal,uv,coat,lineCode` | 1 | 11,760 | 6,720 | 4,710 / 0 / 0 | 0.02 | 0.19 |
+| `- position,normal,uv,coat` | 1 | 1,530 | 1,324 | 4,710 / 0 / 0 | 0.01 | 0.17 |
+| `helsinki-cathedral position,normal,uv,finish` | 1 | 19,578 | 6,515 | 640 / 1 / 0 | 0.01 | 0.14 |
+| `Keisarinnankivi position,normal,finish` | 1 | 15,192 | 3,948 | 221 / 0 / 0 | 0.01 | 0.08 |
+| `masts position,normal,tint,role,anchor,turn` | 2 | 15,792 | 3,999 | 388 / 0 / 0 | 0.01 | 0.01 |
+
+- **Walls of the tiles are about half of the pass.** `placeWall` in `facade-engine.js` reads six texels of the wall records for each corner and hands five flat vec4 on to every pixel. That is about 2.3 million reads a picture for walls a few pixels high. Neighbours share few corners: 65 of 100 are distinct. Not tried: a plain wall from above without the records, or reading them in the fragment shader.
+- **Distant trees** ran the light of the city six times each. With four corners and one look at the sun map: 0.51 to 0.14 ms best, 0.80 to 0.27 best quarter, one run each at the same size. At 29 x 52 pixels they still showed 0.76, so the number is not settled. Not built: working out light and shade once for each tile when the sun moves, and reading one colour.
+- **A kind left out of the running page** was the first way. It is worthless on a busy machine: leaving out nothing gave up to 0.18 ms, and walls came out near zero although they had been left out.
+
+## Small ones
+
+| What | Where | Costs | Sure |
+| --- | --- | --- | --- |
+| Clouds and the sky for the sea are drawn on while the flat map covers the city from high up and no picture of the city is drawn | `main.js`, `updateClouds` and `paintSeaSky` in `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s | Counted. Open |
+| Depth with 4 samples is stored and joined by a pass of its own, for one value a pixel | `gpu/context.js`, `small.depth` in `end` | A store and a load of 3.5 MB at 353 x 628, one pass more | Counted, its time on a phone not known. Open |
+| Each cloud tile loads and stores the whole map of 1728 x 384 for a 64th of it | `clouds.js` | Three times the pixels of the main picture, in 4 to 6 of 10 pictures | Counted. Its time on a phone not known. Open |
+| The flat map keeps its canvas of 1338 x 2280 after one is back in the street | `overview.js` | 12 MB for one image, more if the browser holds several | It is still there, its real memory not measured. Open |
+| The class of the page's body is written again with each move of the finger | listener that adds `touched` | About one write a picture, no time measured | Counted. Open |
+| Landmarks drew cells of 1.2 m where a pixel covers more | `monument-draw.js` | About 91,000 to 55,000 triangles a picture at 495 x 882 | Repaired, b0f34498. 0.15 % of the pixels clearly differ |
+
 ## What the card holds
 
 By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
