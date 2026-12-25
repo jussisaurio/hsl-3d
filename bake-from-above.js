@@ -1,5 +1,5 @@
 // Which faces of the surveyed houses a phone draws from high above: writes
-// public/from-above.bin, which from-above.js reads. The houses of a tile are drawn from 32 directions at three heights each,
+// public/from-above.bin, which from-above.js reads. The houses of a tile are drawn from 32 directions at four heights each,
 // with the pixels of a phone 600 m up: 80 cm straight below, more at a slant. A face stays
 // if it fills `least` pixels of any of the pictures, or if without it a hole of two by
 // two pixels opened in one of them. Floors, thin edges and what other houses always
@@ -10,7 +10,7 @@ import { surveySheet, tileKeys } from "./building-survey.js";
 import { packFaces } from "./from-above.js";
 import { ready } from "./bake-solids.js";
 
-const pixel = .8, least = 9, deep = 1, heights = [20, 35, 60], turns = 32;
+const pixel = .8, least = 9, deep = 1, heights = [20, 35, 60, 80], turns = 32;
 
 // Draws faces that `on` holds, or all: the nearest face and its depth for each pixel.
 function draw({ v, index, first }, { wide, cell, a, e, x0, z0 }, depth, face, on) {
