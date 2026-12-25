@@ -289,7 +289,7 @@ const treeMaterial = new T.ShaderMaterial({
         // Needles stay needles at a distance. Filtered, a tuft of them has the
         // outline of a maple leaf.
         bool needles=glow>=0.&&st.y<.75;
-        vec4 m=texture2D(leaves,st.xy,needles?-1.2:0.);
+        vec4 m=texture(leaves,st.xy,detailBias-(needles?1.2:0.));
         vec3 d=m.rgb/max(.03,m.a);
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
