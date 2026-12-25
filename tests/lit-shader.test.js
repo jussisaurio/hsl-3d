@@ -293,3 +293,12 @@ after=1.;}`, "vertex", true);
   // Without snow nothing outside a condition may name it.
   assert.doesNotMatch(dusk.replace(/#ifdef SNOW[\s\S]*?#endif/g, ""), /snow\b(?!Cover)|sum1/);
 });
+
+test("a texture that the snow shares with a program is declared once", async () => {
+  const { snowLibrary, snowUniforms } = await import("../snow-cover.js"), { lampGLSL, lampUniforms } = await import("../street-irradiance.js");
+  for (const dusk of [false, true]) {
+    const source = litSource(`uniform bool daylight;${lampGLSL}\nvoid main(){gl_FragColor=vec4(daylight?0.:1.);}`, "fragment", dusk, snowLibrary);
+    for (const name of ["sampler2D lampField", "vec2 lampCorner"]) assert.equal(source.split(`uniform ${name};`).length, 2, name);
+  }
+  for (const [name, slot] of Object.entries(snowUniforms)) assert.equal(slot, lampUniforms[name]);
+});

@@ -2,7 +2,7 @@
 // and sky count together at dusk, which has programs of its own.
 //   node tools/link-check.js [checkout or commit] [--keep folder]
 // Fails on every shader error and shows the mistake, its line and which
-// programs have it. Needs Chrome with a real graphics card: in Chrome's own
+// programs have it, and on programs that read more than 16 textures. Needs Chrome with a real graphics card: in Chrome's own
 // renderer two of three visits were not ready after a minute.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +19,9 @@ const start = Date.now(), seconds = () => ((Date.now() - start) / 1000).toFixed(
 const version = versionOf(positionals[0] ?? "."), server = await serve(version, await buildVersion(version, resolve(say.keep ?? temporary)));
 const browser = await chromium.launch({ channel: "chrome", args: [alone, "--ignore-gpu-blocklist"] });
 const faults = new Set(), broken = new Map(), counts = [];
+// A card may have no more than 16 places for textures.
+const places = 16, crowded = new Map();
+let most = 0;
 // A street with everything that stands or moves on it, and the inside of a
 // tram. Materials that only exist elsewhere are not covered.
 const visits = [["street", "", { x: 245, z: 420, distance: 60, elevation: .3, yaw: 1.53 }], ["ride", "&ride=tram&view=seat"], ["snow", "&snow", { x: 804, z: 752, distance: 60, elevation: .3, yaw: -1.72 }]];
@@ -36,6 +39,10 @@ try {
           for (const list of flags) known.flags.add(list);
         }
         counts.push(`${name} ${light} ${await visit.page.evaluate(() => LAB.linked)}`);
+        for (const { count, names } of await visit.page.evaluate(() => LAB.textures())) {
+          most = Math.max(most, count);
+          if (count > places) crowded.set(names, count);
+        }
       }
     } catch (error) { faults.add(`${light}, ${name}: ${error.message}`); }
     for (const fault of visit.faults) faults.add(`${name}: ${fault}`);
@@ -45,7 +52,8 @@ try {
   await browser.close();
   server.close();
 }
-console.log(`${nameOf(version)}: programs linked so far, ${counts.join(", ")}. ${seconds()}`);
+console.log(`${nameOf(version)}: programs linked so far, ${counts.join(", ")}. At most ${most} textures in one. ${seconds()}`);
+for (const [names, count] of crowded) faults.add(`${count} textures in one program, ${places} are allowed: ${names}`);
 for (const [mistake, { flags, at }] of broken) faults.add(`Shader does not link: ${mistake}\n    at ${at.join(", ")}\n    in programs with ${[...flags].join(" | ")}`);
 for (const fault of faults) console.error("FAILED " + fault);
 process.exit(faults.size ? 1 : 0);

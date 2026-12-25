@@ -242,6 +242,19 @@ function prepare({ view, vehicle }) {
   const gl = WebGL2RenderingContext.prototype, { linkProgram, deleteProgram } = gl;
   gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
   gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
+  // The textures that each program really reads, most first, with their names. A
+  // card has 16 places for them: beyond that a program draws nothing or wrongly.
+  lab.textures = () => [...lab.programs].map(([program, gl]) => {
+    const names = [];
+    let count = 0;
+    for (let i = 0; i < (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0); i++) {
+      const { name, size, type } = gl.getActiveUniform(program, i);
+      if (![gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY].includes(type)) continue;
+      count += size;
+      names.push(size > 1 ? name + " x" + size : name);
+    }
+    return { count, names: names.sort().join(" "), linked: gl.getProgramParameter(program, gl.LINK_STATUS) };
+  }).sort((a, b) => b.count - a.count);
   // Asking waits for the driver, so ask at the end. Gives every kind of mistake
   // once, with the first line of code that has it and the flags of its shaders.
   const usual = /HIGH_PRECISION|SHADER_|USE_INSTANCING|HAS_NORMAL|OPAQUE|DOUBLE_SIDED|varying|attribute|texture|gl_/;
