@@ -139,23 +139,16 @@ centroid varying vec2 q;
 centroid varying vec3 V;
 flat varying float kind;
 uniform float smear;
+uniform sampler2D grain;
 ${lights}
-float hash(vec2 c){return fract(sin(dot(c,vec2(41.3,289.1)))*4375.5);}
-float noise(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
-// What is finer than a pixel, or than the way it takes while the shutter is
-// open, gives way to its mean.
-vec2 wide;
-float kept(vec2 f){vec2 w=wide*f;return (1.-smoothstep(.35,1.1,w.x))*(1.-smoothstep(.35,1.1,w.y));}
-float rough(vec2 p){
- float sum=0.,share=.5;
- vec2 f=vec2(.7,.9);
- for(int i=0;i<6;i++){
-  float k=kept(f);
-  if(k>0.)sum+=share*k*(noise(p*f+float(i)*17.3)-.5);
-  f*=2.05;share*=.62;
- }
- // Streaks stay: along the track everything has run together, across it not.
- return sum+.16*(1.-smoothstep(.35,1.1,fwidth(p.y)*9.))*(noise(vec2(p.x*.25,p.y*9.))-.5);
+// Metres of a pixel, and of the way it takes while the shutter is open.
+vec2 wide,across,down;
+// The tile of rock, run together along the track as the train moves. The
+// filter of the card does that, and gives the mean for what is too fine.
+vec4 tile(vec2 p,vec2 f){
+ vec2 a=across*f,b=down*f;
+ a.x+=a.x<0.?-smear*f.x:smear*f.x;
+ return textureGrad(grain,p*f,a,b);
 }
 // A stripe of a length that comes back after some metres, seen through the shutter.
 float stripe(float s,float pitch,float half_){
@@ -163,18 +156,22 @@ float stripe(float s,float pitch,float half_){
  return clamp((half_+.5*w-d)/w,0.,1.)*min(1.,2.*half_/w+step(w,2.*half_));
 }
 void main(){
- wide=fwidth(q)+vec2(smear,0.);
+ across=dFdx(q);
+ down=dFdy(q);
+ wide=abs(across)+abs(down)+vec2(smear,0.);
  vec3 n=normalize(N),v=normalize(V),c;
  float shine=0.,shade=1.;
  if(kind<.5){
-  float e=.03,h=rough(q),a=rough(q+vec2(e,0.)),b=rough(q+vec2(0.,e));
-  vec2 slope=vec2(a-h,b-h)/e*.55;
+  // Fine lumps, large ones, and streaks where all has run together.
+  vec4 fine=tile(q,vec2(1./TILE)),large=tile(q+3.,vec2(.21/TILE));
+  float h=.62*(fine.r-.5)+.5*(large.r-.5)+.2*(tile(q,vec2(.03,1.1)/TILE).r-.5)*smoothstep(.02,.12,smear);
+  vec2 slope=(fine.gb-.5)*2.4+(large.gb-.5)*1.1;
   vec3 up=vec3(-n.y,n.x,0.);
   n=normalize(n-up*slope.y-vec3(0.,0.,1.)*slope.x);
   // Hollows of the blasted rock lie in shade.
   shade=clamp(.8+2.6*h,.18,1.3);
-  // Seams where one coat of concrete ends, and water that came through.
-  float wet=smoothstep(.62,.8,noise(vec2(q.x*.19,q.y*.12+3.)))*kept(vec2(.19,.12));
+  // Water that came through.
+  float wet=smoothstep(.58,.74,large.a);
   c=vec3(.33,.315,.295)*(.8+.7*h);
   c*=1.-.38*wet;
   shine=.05+.3*wet;
@@ -182,14 +179,14 @@ void main(){
   c*=mix(vec3(.55,.5,.46),vec3(1.),smoothstep(-.2,2.2,at.y));
  }else if(kind<1.5){
   float x=abs(q.y);
-  c=vec3(.25,.24,.225)*(.85+.5*(noise(q*vec2(3.,5.))-.5)*kept(vec2(3.,5.)));
+  c=vec3(.25,.24,.225)*(.85+.5*(tile(q,vec2(1.3/TILE)).r-.5));
   // Blocks under the rails, a dark drain between them.
   c=mix(c,vec3(.34,.33,.31),stripe(q.x,.75,.14)*step(abs(x-.762),.32));
   c*=1.-.6*(1.-smoothstep(.1,.16,x));
   c*=mix(vec3(.62,.5,.4),vec3(1.),smoothstep(.1,.5,abs(x-.762)));
   shade=.55+.45*smoothstep(1.6,2.4,x);
  }else if(kind<2.5){
-  c=vec3(.36,.35,.33)*(.9+.4*(noise(q*vec2(2.,9.))-.5)*kept(vec2(2.,9.)));
+  c=vec3(.36,.35,.33)*(.9+.4*(tile(q,vec2(1.3/TILE)).r-.5));
   c*=1.-.5*stripe(q.x,1.,.008);
  }else if(kind<3.5){
   c=q.y>=1.?vec3(.5,.51,.53):vec3(.12,.075,.05);
@@ -202,9 +199,12 @@ void main(){
   // The lamps: a tube behind a cover. While it runs past it is a long streak.
   float shift=at.x>0.?.25:.75,w=max(smear,.01),d=abs(fract(q.x/every-shift+.5)-.5)*every;
   float lit=clamp((.62+.5*w-d)/w,0.,1.)*min(1.,1.24/w);
-  if(lit<.004)discard;
+  // Between two lamps runs the tray that carries them. No pixel is given up:
+  // that alone would keep the card from sorting out what is hidden.
+  if(lit<.004)c=vec3(.1);else{
   gl_FragColor=vec4(min(vec3(1.),pow(lampTint*(.3+1.9*lit),vec3(1./2.2)))*mix(.55,1.,min(1.,lit*2.)),1.);
   return;
+  }
  }
  vec3 light=tunnelLight(at,n);
  // The windows of the train light the rock beside it, its lamps the way ahead.
@@ -216,7 +216,6 @@ void main(){
  if(ahead>0.)light+=train.w*vec3(.95,.97,1.)*26./(60.+ahead*ahead)*(.25+max(0.,-n.z))*exp(-pow((at.y-1.)/3.,2.));
  // Below the floor of the train it is dark.
  light*=1.-.8*beside*(1.-smoothstep(.2,1.1,at.y))*step(abs(at.x),2.2);
- vec3 r=reflect(-v,n);
  c=c*light*shade+shine*light*pow(max(0.,1.-abs(dot(v,n))),3.)*.5;
  // Dust in the air hides what is far.
  float away=length(V);
@@ -224,6 +223,41 @@ void main(){
  c=c/(1.+c*.35);
  gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(1./2.2)),1.);
 }`;
+
+// One tile of blasted rock under sprayed concrete, eight metres wide: height,
+// its slope along and across, and where water comes through. Made once.
+const size = 8, dots = 256;
+let rock;
+function grain() {
+  if (rock) return rock;
+  const height = new Float32Array(dots * dots), data = new Uint8Array(dots * dots * 4);
+  function add(out, across, down, share, salt) {
+    const grid = Float32Array.from({ length: across * down }, (_, i) => { const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v) - 0.5; });
+    for (let y = 0; y < dots; y++) for (let x = 0; x < dots; x++) {
+      const u = x * across / dots, w = y * down / dots, i = Math.floor(u), j = Math.floor(w), a = (u - i) ** 2 * (3 - 2 * (u - i)), b = (w - j) ** 2 * (3 - 2 * (w - j));
+      const right = (i + 1) % across, below = (j + 1) % down * across, row = j * across;
+      out[y * dots + x] += share * ((grid[row + i] * (1 - a) + grid[row + right] * a) * (1 - b) + (grid[below + i] * (1 - a) + grid[below + right] * a) * b);
+    }
+  }
+  for (let k = 0, across = 6, down = 7, share = 0.5; k < 5; k++, across *= 2, down *= 2, share *= 0.62) add(height, across, down, share, k + 1);
+  const water = new Float32Array(dots * dots);
+  add(water, 5, 4, 0.7, 11);
+  add(water, 13, 11, 0.3, 12);
+  const at = (x, y) => height[(y & dots - 1) * dots + (x & dots - 1)], byte = (v) => Math.max(0, Math.min(255, Math.round(255 * (0.5 + v))));
+  for (let y = 0; y < dots; y++) for (let x = 0; x < dots; x++) {
+    const k = (y * dots + x) * 4;
+    // Slopes in height per tenth of a metre, that fits a byte.
+    data.set([byte(at(x, y) * 0.8), byte((at(x + 1, y) - at(x - 1, y)) * 1.2), byte((at(x, y + 1) - at(x, y - 1)) * 1.2), byte(water[y * dots + x])], k);
+  }
+  rock = new T.DataTexture(data, dots, dots, T.RGBAFormat, T.UnsignedByteType);
+  rock.wrapS = rock.wrapT = T.RepeatWrapping;
+  rock.magFilter = T.LinearFilter;
+  rock.minFilter = T.LinearMipmapLinearFilter;
+  rock.generateMipmaps = true;
+  rock.anisotropy = 8;
+  rock.needsUpdate = true;
+  return rock;
+}
 
 const spot = [0, 0], next = [0, 0];
 // One tunnel, bent along the rails in the vertex shader. Only the few points
@@ -234,9 +268,9 @@ export function tunnel(rings) {
   const uniforms = {
     way: { value: way }, first: { value: 0 }, reach: { value: new T.Vector2(0, 1e6) }, ends: { value: new T.Vector2(0, 1e6) },
     train: { value: new T.Vector4(0, 0, 0, 0) }, mouth: { value: new T.Vector4(-1e5, 0, 0, 0) },
-    smear: { value: 0 }, gain: { value: 1 },
+    smear: { value: 0 }, gain: { value: 1 }, grain: { value: grain() },
   };
-  const material = new T.ShaderMaterial({ defines: { MOVES: 1 }, side: T.DoubleSide, uniforms, vertexShader, fragmentShader });
+  const material = new T.ShaderMaterial({ defines: { MOVES: 1, TILE: size.toFixed(1) }, side: T.DoubleSide, uniforms, vertexShader, fragmentShader });
   const mesh = new T.Mesh(tube(rings), material), corner = mesh.position;
   mesh.frustumCulled = false;
   mesh.name = "Metro tunnel";
