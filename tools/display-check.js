@@ -1,9 +1,9 @@
 // The gesture gates need real 60 Hz callbacks. Measure a blank tab first so
 // a host refresh cap cannot masquerade as an app regression or a pass.
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const result = await page.evaluate(async () => {

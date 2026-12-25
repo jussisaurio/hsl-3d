@@ -1,14 +1,12 @@
 import { createServer } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 
 const site = await createServer({ server: { host: "127.0.0.1", hmr: false } });
 await site.listen();
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage();
       await page.route("**/decoder-fixture", (route) =>

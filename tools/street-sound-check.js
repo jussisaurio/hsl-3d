@@ -1,7 +1,7 @@
 // Render street scenes through the real mixer in Chrome and measure them.
 //   node tools/street-sound-check.js [scene ...] [--out=folder] [--port=4195]
 // With --out each scene is also written as a WAV file to listen to.
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -41,7 +41,7 @@ function measure(pcm) {
 
 const site = await createServer({ server: { port, strictPort: true, hmr: false }, logLevel: "error" });
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   page.on("pageerror", (e) => { console.error(e); process.exitCode = 1; });

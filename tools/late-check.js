@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { alone, buildVersion, openPage, pin, serve, settle, skies, versionOf } from "./stage.js";
 
 // Some code follows the first picture. Whenever it arrives, the same city has to
@@ -53,7 +53,7 @@ const holdings = () => {
 let server, browser;
 try {
   server = await serve(version, await buildVersion(version, folder));
-  browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+  browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
   const wrong = [];
   for (const [view, place] of views) {
     let first;

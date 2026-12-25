@@ -1,7 +1,7 @@
 import { readFrames } from "./frame-csv.js";
 import { framePhases } from "../frame-schema.js";
 import { previewDir, timing } from "../release-timing.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -9,7 +9,6 @@ const pair = process.argv.includes("--traffic-pair");
 const baseline = process.argv.includes("--baseline");
 const site = await preview({ build: { outDir: previewDir }, preview: { host: "127.0.0.1", port: 4191 } });
 const browser = await chromium.launch({
-  channel: "chrome",
   args: ["--ignore-gpu-blocklist"],
 });
 try {

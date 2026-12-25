@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import { alone, hooks, openPage, pin, settle, skies } from "./stage.js";
 
@@ -31,7 +31,7 @@ const server = await createServer({
 });
 await server.listen();
 const url = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
 let wrong = 0;
 // In the page.
 async function prepare({ x, z, side, seed, hall }) {

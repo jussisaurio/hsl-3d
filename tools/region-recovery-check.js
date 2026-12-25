@@ -1,6 +1,6 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 
 // The camera stays still. A failed patch must be retried without an
@@ -10,9 +10,7 @@ const photoBytes = createCanvas(1019, 1009).toBuffer("image/webp", 80);
 const site = await preview({ preview: { host: "127.0.0.1", port: 4186 } });
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: 1024, height: 690 },

@@ -1,11 +1,11 @@
 import { palaceFacade } from "../palace.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const compact = process.argv.includes("--compact");
 const prefix = compact ? "compact-" : "";
 const server = await preview({ preview: { port: 4196 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: compact

@@ -1,10 +1,10 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 
 const functional = process.argv.includes("--functional");
 const server = await preview({ preview: { port: 4194 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const mode of ["mobile", "desktop", "fallback"]) {
     const mobile = mode === "mobile",

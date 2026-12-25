@@ -1,6 +1,6 @@
 import { adjacentDrawProbe, exposeFrameLab } from "./frame-probes.js";
 import { build, preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -134,7 +134,6 @@ try {
     preview: { host: "127.0.0.1", port: 4199 },
   });
   browser = await chromium.launch({
-    channel: "chrome",
     args: ["--ignore-gpu-blocklist"],
   });
 

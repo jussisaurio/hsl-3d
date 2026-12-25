@@ -1,5 +1,5 @@
 // Confirm geometry keeps its antialiased edges when only the canvas is single-sampled.
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 
@@ -12,7 +12,7 @@ const server = await createServer({
   server: { host: "127.0.0.1", port: 4193, hmr: false },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const compact of [false, true]) {
     const page = await browser.newPage();

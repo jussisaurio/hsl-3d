@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 const server = await createServer({
   server: { port: 5199, host: "127.0.0.1" },
@@ -8,7 +8,7 @@ await server.listen();
 try {
   for (const engine of [chromium, webkit]) {
     const mobile = engine === webkit;
-    const browser = await engine.launch(mobile ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       const p = await browser.newPage(
         mobile

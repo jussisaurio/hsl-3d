@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 
 // Real module workers, transfers and rendering-thread solver, with a
@@ -21,9 +21,7 @@ const site = await createServer({
 await site.listen();
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage();
       const errors = [];

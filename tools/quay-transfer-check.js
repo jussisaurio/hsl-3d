@@ -1,5 +1,5 @@
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 const hold = process.argv.includes("--hold");
 const crossing = process.argv.includes("--crossing");
@@ -12,9 +12,7 @@ const base =
 try {
   for (const engine of thumbs ? [chromium] : [chromium, webkit]) {
     const phone = thumbs || engine === webkit;
-    const browser = await engine.launch(
-      engine === webkit ? {} : { channel: "chrome" },
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: phone

@@ -1,5 +1,5 @@
 import { key } from "../trip-book.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 
@@ -45,7 +45,7 @@ const site = await createServer({
   ],
 });
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const errors = [];

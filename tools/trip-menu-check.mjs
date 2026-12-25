@@ -1,7 +1,7 @@
 // Run against the local production build only, after npm run build.
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -74,9 +74,7 @@ const required = [
 ];
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const mobile = engine === webkit;
       const page = await browser.newPage({

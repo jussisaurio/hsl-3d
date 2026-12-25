@@ -1,7 +1,7 @@
 // Expose the actual Three camera only through the temporary test server.
 // Check displacement in view space, independently of the compass and yaw.
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 
 const site = await createServer({
@@ -28,7 +28,7 @@ const site = await createServer({
   ],
 });
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },

@@ -8,7 +8,7 @@ import { createWriteStream, mkdirSync, renameSync, rmSync, writeFileSync } from 
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "../tools/browser.js";
 import { alone, buildVersion, openPage, pin, serve, settle, skies, versionOf } from "../tools/stage.js";
 
 const views = { street: "245,420,22,.225,1.53", rooftop: "300,500,260,.42,.43", aerial: "300,500,1800,.6,.3", coast: "804,752,30,.16,-1.72" };
@@ -169,7 +169,7 @@ function listen() {
 const keep = resolve(say.keep ?? join(out, "builds")), version = versionOf(say.version);
 version.built = await buildVersion(version, keep);
 if (say.only) process.exit();
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] }), server = await serve(version, version.built);
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] }), server = await serve(version, version.built);
 let folder;
 const store = createServer((req, res) => {
   const head = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
