@@ -265,6 +265,34 @@ test("a ferry under way is found among many buses and stays in the picture", () 
   assert.ok(filmed > 150, `only ${filmed} pictures`);
 });
 
+test("the last picture covers the change of place", () => {
+  const cuts = [], copies = [];
+  const film = createFilm({ world: flat(), stand() {}, title() {}, cut: (shot) => cuts.push(shot.name), still: false, compact: false, random: dice(6), dissolve: (copied) => copies.push(copied) });
+  let now = 0;
+  const run = (until) => { while (!until() && now < 60000) film.sample(now += 1000 / 60, { time: now / 1000, vehicles: [] }, 1600, 900); };
+  run(() => copies.length);
+  assert.equal(cuts.length, 1, "the camera leaves before the picture is copied");
+  const { x, z } = film.ahead, there = film.next;
+  assert.ok(there, "the light of the next place is forgotten");
+  copies[0]();
+  run(() => cuts.length === 2);
+  assert.equal(copies.length, 1);
+  assert.deepEqual([film.shot.x, film.shot.z], [x, z], "the streets of another place are kept");
+  assert.equal(film.shot.first, there);
+});
+
+test("streets have to stand for a while before the camera goes there", () => {
+  let from = Infinity;
+  const director = createDirector({ world: flat({ standing: () => now >= from }), still: false, compact: false, random: dice(3) });
+  let now = 0, began;
+  const run = (until) => { for (; now < until && began === undefined; now += 33) if (director.step({ dt: 0.033, now, feed: { time: now / 1000, vehicles: [] }, aspect: 1.8, night: false, age: 0 })) began = now; };
+  run(3000);
+  assert.equal(began, undefined);
+  from = 3000;
+  run(9000);
+  assert.ok(began >= 3690 && began < 5000, `began at ${began}`);
+});
+
 test("a plan keeps its name when an understudy steps in before it is ready", () => {
   // Two places of three never load and the third takes seven seconds, so that
   // the plan is often late.

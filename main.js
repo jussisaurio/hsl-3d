@@ -1419,7 +1419,7 @@ function frame(now, elapsed, targetRate, rate) {
     });
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
-      cabin: mount?.sheltered ? v : null,
+      cabin: mount?.sheltered ? v : null, outdoors: !!mapFocus.film,
     });
     try {
       drawUnseen();
@@ -1456,7 +1456,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
-    nextQuality = budget.sample(now, cached || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
+    nextQuality = budget.sample(now, cached || !shaders.complete || mapFocus.film?.learning, clockRate.interval, () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (!cached) sampleCounts(rate,online);

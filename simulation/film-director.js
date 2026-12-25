@@ -8,12 +8,13 @@ import { meets } from "./film-clearance.js";
 // this, and for its contrast with the shot before. The best one is built. If
 // something is in its way, the next best has its turn.
 const slice = 1.2; // milliseconds for each frame
+const fading = 700; // milliseconds that new streets need to appear
 const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 6, place: 1, window: 7 };
 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
   const context = {};
-  let plan, work, ready, spare, help, since = 0, askedAt = 0, overdue = 0, idle = 0, hung = 0, trail;
+  let plan, work, ready, spare, help, since = 0, askedAt = 0, overdue = 0, idle = 0, hung = 0, trail, cue;
   const counts = { ideas: 0, built: 0, blocked: 0, missed: 0, late: 0, understudy: 0 };
 
   // Lines come one at a time, so that the film does not cost a burst of requests.
@@ -98,6 +99,11 @@ export function createDirector({ world, still, compact, random }) {
   const stands = ({ x, z, aim }) => world.standing(x, z) && (!aim || [0.25, 0.5, 0.75, 1].every((k) => world.standing(x + (aim[0] - x) * k, z + (aim[2] - z) * k)));
   // Streets that stood when the shot was built can be gone again.
   const kept = (made) => stands({ x: made.x, z: made.z, aim: [made.first.x, 0, made.first.z] });
+  // New streets fade in, and nobody should see that.
+  function settled(made, now) {
+    made.stood = kept(made) ? made.stood ?? now : undefined;
+    return now - made.stood >= fading;
+  }
 
   // One idea after another, a little on every frame. An understudy is a place
   // whose streets stand already, for when a subject does not come in time.
@@ -164,6 +170,7 @@ export function createDirector({ world, still, compact, random }) {
   // The next shot, on the frame it begins.
   function step(given) {
     Object.assign(context, given);
+    cue = undefined;
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
     const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!shot?.eye && !!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt, feed, shot.subject)));
@@ -184,22 +191,24 @@ export function createDirector({ world, still, compact, random }) {
       ready = undefined;
       hung = 0;
     }
-    if (spare && !kept(spare)) spare = undefined;
+    const cover = !!spare && settled(spare, now);
+    if (spare && spare.stood === undefined) spare = undefined;
     if (!ready && (now > idle || !shot)) work = labour(work ?? prepare(), (made) => { ready = made; if (!made) idle = now + 300; });
     // One is at hand before the present shot ends, whatever happens to the plan.
     if (shot && !spare && (context.left < 4 || shot.subject) && (!ready || ready.subject)) help = labour(help ?? prepare(true), (made) => { spare = made; });
     // A subject on its mark does not wait for the end of a long hold.
-    const mark = ready?.ready(feed, now) && kept(ready) && !(ready.eye && meets(feed, ready.subject, () => ready.eye));
+    const stood = !!ready && settled(ready, now), mark = stood && ready.ready(feed, now) && !(ready.eye && meets(feed, ready.subject, () => ready.eye));
     let next;
     if (mark && (over || (ready.subject && !shot.subject && age >= Math.max(shot.min, 0.62 * shot.seconds)))) next = ready;
     // A view of a place can last until the tram comes round the corner.
-    else if (over && spare && (!ready || ready.wait() > (shot?.subject ? 0.8 : 2.5) || overdue > (shot?.subject ? 1.2 : 3.2) || hit)) { next = spare; counts.understudy++; }
+    else if (over && spare && cover && (!ready || ready.wait() > (shot?.subject ? 0.8 : 4) || overdue > (shot?.subject ? 1.2 : 4.6) || hit)) { next = spare; counts.understudy++; }
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;
     // The work on the next one goes on behind an understudy.
     if (!ready && !work) plan = undefined;
     spare = help = trail = undefined;
     overdue = 0;
+    cue = { x: next.x, z: next.z, aim: [next.first.x, 0, next.first.z] };
     past.push({ kind: next.kind, name: next.name, subject: next.subject, x: next.x, z: next.z, height: next.height, lens: next.lens, pace: next.pace });
     return next;
   }
@@ -207,9 +216,9 @@ export function createDirector({ world, still, compact, random }) {
     step, counts, past,
     get plan() { return plan; },
     get armed() { return ready; },
-    // Where the streets have to be next.
+    // Where the streets have to be next. A shot that waits for its cut keeps them.
     get ahead() {
-      const goal = plan;
+      const goal = cue ?? plan;
       return goal && { x: goal.x, z: goal.z, radius: compact ? 1500 : 2300, sees: sees(goal) };
     },
   };
