@@ -1,61 +1,74 @@
-import { thigh, shin, hipHeight, setLeg } from "../domain/pedestrian-rig.js";
+import { thigh, shin, hipHeight, heel, ball, instep, stanceShare, runningShare, setLeg } from "../domain/pedestrian-rig.js";
 import { sit, clearShelter } from "./shelter-life.js";
 import { poseRider } from "./ride-pose.js";
-// Feet travel backwards at ground speed during stance. Solve the knee
-// and hip in the sagittal plane, then rotate the shoe around its ankle.
+// Feet travel backwards at ground speed during stance and roll from the heel
+// over the sole to the ball. Solve the knee and hip in the sagittal plane, then
+// rotate the shoe around its ankle. The figure shader keeps the toes flat.
 // A runner spends less of a longer stride on the ground.
-const cycle = 1.27;
-export const stride = cycle;
+const stride = 1.27;
+const leap = 0.95;
 const tau = Math.PI * 2;
 const clamp = (t) => Math.max(0, Math.min(1, t));
 function smooth(t) {
   const u = clamp(t);
   return u * u * (3 - 2 * u);
 }
-// Put a foot down: z ahead of the hip, y over the ground, turned by angle.
+// Some take longer steps than others of their height, and who walks fast does.
+function reachOf(p) {
+  const own = 0.95 + 0.1 * (((p.hair || 0.5) * 13.7) % 1);
+  return Math.min(1.1, own * Math.sqrt(Math.max(1, (p.speed || 0) / 1.3)));
+}
+// Metres from one step of a foot to its next, at full pace.
+export const strideOf = (p) => (stride + leap * (p.run || 0)) * reachOf(p) * (p.size ?? 1);
+// Put a foot down: z where its ankle would be if the sole lay flat, y over the
+// ground, pitched by angle. Positive lifts the heel, negative lifts the toe.
 function plant(out, side, z, y, angle) {
-  // Positive pitch lifts the heel, negative pitch lifts the toe.
-  const sole = angle > 0 ? 0.2 : -0.099;
-  const ankle = 0.078 * Math.cos(angle) + 0.018 + sole * Math.sin(angle) + y;
+  const s = Math.sin(angle), c = Math.cos(angle), pivot = angle > 0 ? ball : -heel;
+  const ahead = z + pivot * (1 - c) + instep * s;
+  const ankle = instep * c + 0.018 + pivot * s + y;
   const drop = hipHeight + out.lift - ankle;
-  const r2 = z * z + drop * drop;
+  const r2 = ahead * ahead + drop * drop;
   const knee = Math.acos(Math.max(-1, Math.min(1, (r2 - thigh * thigh - shin * shin) / (2 * thigh * shin))));
-  const hip = -Math.atan2(z, drop) - Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
+  const hip = -Math.atan2(ahead, drop) - Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
   setLeg(out.angles, side, hip, knee, angle - knee - hip);
 }
+const landing = -0.33, push = 0.98, pushing = 6;
 export function pose(p, out) {
   const phase = p.phase % 1,
     amount = p.walk,
     run = p.run || 0,
-    stance = 0.53 - 0.17 * run,
-    cycle = stride + 0.95 * run;
-  const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.022));
-  const lift = -0.008 + 0.006 * (p.rested || 0) - (0.046 + 0.03 * run) * dip * amount;
+    stance = stanceShare - runningShare * run,
+    reach = reachOf(p),
+    cycle = (stride + leap * run) * reach;
+  // Lowest with both feet on the ground, highest over the leg that carries.
+  const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.045));
+  const lift = -0.008 + 0.006 * (p.rested || 0) - (0.002 + 0.017 * run + (0.043 + 0.032 * run) * dip * reach * reach) * amount;
   out.lift = lift;
   // Standing people rest on one leg and bend the other, then change over. The
   // figure shader moves the hips to the same side with the same clock.
   const rested = p.rested || 0;
   // In between they stand on both.
   const sway = rested && Math.sin((out.time ?? 0) * 0.1824 + p.skin * 61);
+  const strike = landing * (1 - 0.7 * run);
   for (let side = 0; side < 2; side++) {
-    const t = (phase + 0.5 * side) % 1;
+    const t = (phase + 0.5 * side) % 1, w = t / stance;
     let z, y, angle;
-    if (t <= stance) {
+    if (w <= 1) {
       z = (stance * 0.5 - t) * cycle;
-      angle =
-        -0.175 * (1 - smooth(t / 0.115)) + 0.43 * smooth((t - 0.395) / 0.135);
+      angle = strike * (1 - smooth(w / 0.16)) + (w > 0.5 ? push * (2 * w - 1) ** 2.2 : 0);
       y = 0;
     } else {
-      const u = (t - stance) / (1 - stance);
+      const u = (t - stance) / (1 - stance), k = Math.min(1, u / 0.84), v = 1 - k;
       // Hermite return, matching the heel's incoming and outgoing velocity.
       z = cycle * (smooth(u) - u * (1 - stance) - stance / 2);
-      angle = 0.43 + 0.29 * Math.sin(Math.PI * u) - 0.605 * smooth(u / 0.86);
-      y = (0.075 + 0.2 * run * (1 - u)) * Math.sin(Math.PI * u) ** 2;
+      // The heel goes on rising, then the foot turns level and shows its sole.
+      angle = push * (1 + 2 * k) * v * v + pushing * (1 - stance) * 0.84 * k * v * v + strike * k * k * (3 - 2 * k);
+      y = (0.054 + 0.2 * run * v) * Math.sin(Math.PI * u ** 0.6) ** 2;
     }
-    z *= amount;
+    z = (z - 0.035) * amount;
     angle *= amount;
     const free = rested && rested * smooth(((side ? sway : -sway) - 0.05) / 0.4);
-    plant(out, side, z + 0.06 * free, y * amount, angle + 0.24 * free);
+    plant(out, side, z + 0.06 * free, y * amount, angle + 0.3 * free);
   }
 }
 
@@ -183,7 +196,7 @@ export function locate(p, time) {
   if (!p.dt) {
     p.px = p.ax;
     p.pz = p.az;
-    p.phase = ((p.start + time * p.speed) / (cycle * p.size)) % 1;
+    p.phase = ((p.start + time * p.speed) / strideOf(p)) % 1;
   }
   p.avoidX = p.avoidZ = 0;
 }
@@ -354,7 +367,7 @@ export function steer(people, visitor) {
         z = p.pz - p.lastZ;
       const length = Math.sqrt(x * x + z * z);
       if (!p.route)
-        p.phase = (p.phase + Math.min(length, (2 + 2 * p.run) * p.dt) / ((cycle + 0.95 * p.run) * p.size * Math.max(0.3, p.walk)) +
+        p.phase = (p.phase + Math.min(length, (2 + 2 * p.run) * p.dt) / (strideOf(p) * Math.max(0.3, p.walk)) +
           0.9 * p.dt * p.shuffle) % 1;
       const angle = Math.atan2(x, z) - p.dir;
       const correction = Math.max(

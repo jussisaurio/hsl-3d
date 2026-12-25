@@ -29,6 +29,8 @@ for (let start = 0, end; start < source.length; start = end) {
   end = start + 1;
   while (end < source.length && part(source[end]) === id) end++;
   assert.equal((end - start) % 3, 0);
+  // Coats, sleeves and trousers hang two more millimetres off, still under half a pixel.
+  const allowed = walkerMeshError + ([0, 4, 7].includes(joint.getX(source[start])) ? 0.002 : 0);
   const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
     source.subarray(start, end),
     shape,
@@ -38,10 +40,10 @@ for (let start = 0, end; start < source.length; start = end) {
     [0.002, 0.002, 0.002],
     hem,
     Math.ceil((end - start) / 30) * 3,
-    walkerMeshError,
+    allowed,
     ["Sparse", "ErrorAbsolute"],
   );
-  assert(error <= walkerMeshError + 0.00001 && indices.length > 0);
+  assert(error <= allowed + 0.00001 && indices.length > 0);
   assert(indices.every((i) => i < position.count && part(i) === id));
   result.push(...indices);
 }

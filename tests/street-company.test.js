@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { tread } from "./tread.js";
 import { readFile } from "node:fs/promises";
 import { loadTerrain, heightAt } from "../terrain.js";
 import { props, bringsLoad, streetLife, inPark } from "../domain/street-life.js";
@@ -164,13 +165,10 @@ test("a walker runs for a tram, keeps the feet planted and slows down at the sto
       fastest = Math.max(fastest, p.run);
       if (f === 3599) late = Math.max(late, p.run);
       pose(p, out);
-      const stance = 0.53 - 0.17 * p.run;
       for (let k = 0; k < 2; k++) {
-        const [hip, knee] = out.angles.subarray(3 * k, 3 * k + 2);
+        const knee = out.angles[3 * k + 1];
         assert(knee >= -1e-6 && knee < 2.2, "knee " + knee);
-        const z = -p.size * (0.441 * Math.sin(hip) + 0.411 * Math.sin(hip + knee));
-        const yaw = p.dir + p.lean, down = (p.phase + 0.5 * k) % 1 < stance;
-        const at = [p.px + Math.sin(yaw) * z, p.pz + Math.cos(yaw) * z, down], key = p.hair + k;
+        const at = tread(p, out, k), [, , down] = at, key = p.hair + k;
         const last = feet.get(key);
         if (p.run > 0.9 && down && last?.[2]) {
           slip += Math.hypot(at[0] - last[0], at[1] - last[1]) * 60;

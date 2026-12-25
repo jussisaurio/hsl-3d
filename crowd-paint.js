@@ -59,6 +59,7 @@ ${bookshopFrame}
       own*=1.-.9*smoothstep(-.004,.004,drop-abs(1.566-cloth.y))*(1.-smoothstep(1.566-edge*.6,1.566+edge*.4,cloth.y));
       lit*=mix(own,1.,smoothstep(9.,14.,range));
     }
+    if(garment.x!=1.&&daylight&&lit>0.&&range<26.)lit*=mix(ownShade(sunVector),1.,smoothstep(18.,26.,range));
     vec3 bleed=vec3(.22,.1,.07);
     sun=lit*.86*pow(max(vec3(0.),(slope+bleed)/(1.+bleed)),vec3(1.2));
     if(garment.x==1.&&garment.z>1.5&&daylight&&slope<.1&&range<9.){
@@ -72,6 +73,10 @@ ${bookshopFrame}
     sun=mix(sun,vec3(sunHit),rooted);
   }else{
     lit=exposureAt(wPos,n,1.);
+    if(daylight&&lit>0.&&range<26.&&garment.x<35.&&garment.x!=2.&&garment.x!=15.&&garment.x!=16.){
+      lit*=mix(ownShade(sunVector),1.,smoothstep(18.,26.,range));
+      sunHit=sunUsed=lit*max(0.,slope);
+    }
     sun=vec3(lit*max(slope,0.));
   }
   vec3 key=daylight?vec3(.56,.64,.745)*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*vec3(1.02,.87,.61)*(.6+.4*shading.x):
