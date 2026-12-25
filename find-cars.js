@@ -119,8 +119,9 @@ export async function findCars(folder, key, sure = false) {
     }
     for (const place of apart(all.sort((a, b) => b.score - a.score), 1.7, 0.9)) {
       let best = { ...place, score: carScore(view.patch(place.x, place.z, place.yaw)) };
-      // Half a metre beside its place even a car scores low.
-      if (best.score < -6) continue;
+      // A looser limit finds more of the cars that stand off the grid, and takes more
+      // than twice as long.
+      if (best.score < -2.5) continue;
       for (const [du, dv, turn, reach] of [[0.45, 0.35, 0.13, 2], [0.2, 0.17, 0.06, 1], [0.1, 0.08, 0.03, 1]]) {
         const { x, z, yaw } = best;
         for (let a = -reach; a <= reach; a++) for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
