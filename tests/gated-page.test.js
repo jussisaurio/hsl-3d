@@ -5,7 +5,8 @@ import { Script, createContext } from "node:vm";
 import { gatePage, needsCard } from "../infrastructure/gated-page.js";
 
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const after = page.replace("const everyone = false", "const everyone = true");
+// The page as it was before the switch. This way stays until WebGL is gone.
+const before = page.replace("const everyone = true", "const everyone = false");
 // What Vite makes of index.html, and then the gate.
 const built = (html) => gatePage(html.replace(/\s*<script type="module" src="\/main.js"><\/script>/, "")
   .replace("</style>", `</style>
@@ -33,39 +34,39 @@ const card = { requestAdapter: async () => ({}) };
 const app = [["/a/three.js", false], ["/a/main.js", false]];
 
 test("Whoever does not ask for WebGPU waits for nothing, and nobody asks for a card", async () => {
-  assert(!needsCard(page), "Taking this line out is the switch, see tasks/webgpu-renderer.md");
-  const { world, atOnce, started, body, heard } = await visit(built(page), { gpu: card, search: "?view=harbor" });
+  assert(!needsCard(before));
+  const { world, atOnce, started, body, heard } = await visit(built(before), { gpu: card, search: "?view=harbor" });
   assert.deepEqual(atOnce, app);
   assert.deepEqual(started, app);
   assert.equal(world.hslCard, undefined);
-  assert.match(built(page), /<link rel="modulepreload" crossorigin href="\/a\/core.js">/, "the browser finds it early");
+  assert.match(built(before), /<link rel="modulepreload" crossorigin href="\/a\/core.js">/, "the browser finds it early");
   assert.equal(body.className, undefined);
   heard.error({ message: "Error creating WebGL context." });
   assert.equal(body.className, "failed");
 });
 
 test("With ?webgpu the card is open before the app starts", async () => {
-  const { atOnce, started } = await visit(built(page), { gpu: card, search: "?webgpu" });
+  const { atOnce, started } = await visit(built(before), { gpu: card, search: "?webgpu" });
   assert.deepEqual(atOnce, []);
   assert.deepEqual(started, ["/a/start.js", "card open", ...app]);
 });
 
 test("The report comes before anything that can fail", async () => {
-  const { started } = await visit(built(page), { gpu: card, search: "?webgpu&report", begin: () => new Promise(() => {}) });
+  const { started } = await visit(built(before), { gpu: card, search: "?webgpu&report", begin: () => new Promise(() => {}) });
   assert.deepEqual(started, ["/a/report.js", "report shown", "/a/start.js"]);
-  assert.deepEqual((await visit(built(page), { search: "?report" })).started, ["/a/report.js", ...app, "report shown"]);
+  assert.deepEqual((await visit(built(before), { search: "?report" })).started, ["/a/report.js", ...app, "report shown"]);
 });
 
 test("After the switch everybody gets WebGPU, and nothing starts before the card has answered", async () => {
-  assert(needsCard(after));
-  const html = built(after), { atOnce, started } = await visit(html, { gpu: card });
+  assert(needsCard(page));
+  const html = built(page), { atOnce, started } = await visit(html, { gpu: card });
   assert.doesNotMatch(html, /<script type="module"|<link rel="modulepreload"/);
   assert.deepEqual(atOnce, []);
   assert.deepEqual(started, ["/a/core.js", "/a/start.js", "card open", ...app]);
 });
 
 test("Without WebGPU the title says who has it and downloads nothing", async () => {
-  const { started, body, line, help, loading } = await visit(built(after));
+  const { started, body, line, help, loading } = await visit(built(page));
   assert.deepEqual(started, []);
   assert.equal(body.className, "failed");
   assert.match(line, /WebGPU/);
@@ -74,7 +75,7 @@ test("Without WebGPU the title says who has it and downloads nothing", async () 
 
 test("A browser with WebGPU but no card gets other advice, also when asking fails", async () => {
   for (const requestAdapter of [async () => null, async () => { throw Error("blocked"); }]) {
-    const { started, help } = await visit(built(after), { gpu: { requestAdapter } });
+    const { started, help } = await visit(built(page), { gpu: { requestAdapter } });
     assert.deepEqual(started, []);
     assert.match(help, /hardware acceleration/);
   }
