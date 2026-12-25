@@ -961,6 +961,13 @@ async function stageTile(entry, data, renderer, camera) {
     for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
       await new Promise(requestAnimationFrame);
     if (!stillWanted()) return;
+    // Its trees take as long as all the rest, so they get a picture of their own.
+    if (data.grove.length && !entry.updateGrove) {
+      entry.group ??= new T.Group();
+      plant(entry, data);
+      await new Promise(requestAnimationFrame);
+      if (!stillWanted()) return;
+    }
     assembleTile(entry, data, tex);
     await linkTile(entry, renderer, camera);
     if (!stillWanted()) return;
