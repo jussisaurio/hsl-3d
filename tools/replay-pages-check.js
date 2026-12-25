@@ -40,7 +40,7 @@ try {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  for (const [mode, id] of [["bus","6-1082"],["tram","40-422"],["tram&line=12","40-633"],["train","90-1020"]]) {
+  for (const [mode, id] of [["bus","6-1082"],["tram","40-422"],["tram&line=12","40-649"],["tram&line=11","40-645"],["train","90-1020"]]) {
     await page.goto(url + "?ride=" + mode, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(id => document.querySelector("#line")?.dataset.id === id &&
       performance.getEntriesByName("hsl-replay-ready").length === 1, id);
