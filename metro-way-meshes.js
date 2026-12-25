@@ -1,4 +1,4 @@
-import { columns, cut, deck, doorways, flights, hall, house, levels, lobbies, long, mouths, necks, passage, rails, shaft, stair } from "./domain/metro-way.js";
+import { columns, cut, deck, doorways, flights, hall, house, levels, lobbies, long, mouths, necks, passage, rails, shaft, short, stair } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
 
 // The way down to the metro as triangles, in the local metres of
@@ -108,6 +108,7 @@ export function wayMeshes() {
     for (const [p, q] of [[n, cut.north], [cut.south, s]]) { box(b - 0.06, b + 0.02, upper - 0.5, upper + 0.02, p, q, steel); }
     // Where the escalators come down.
     up(b, cut.east, cut.north, cut.south, lower, floor);
+    up(short.from, cut.east, cut.north, cut.south, upper, floor);
     south(b, cut.east, lower, upper, cut.north, wall); north(b, cut.east, lower, upper, cut.south, wall); west(cut.north, cut.south, lower, upper, cut.east, dark);
     for (const [u, w] of columns.places) { post(u, w, lower, top, columns.radius, column, 28); ring(u, w, lower + 0.92, columns.radius + 0.12); post(u, w, lower, lower + 0.12, columns.radius + 0.03, steel, 28); }
     for (let u = a + 2.1; u < b; u += 4.2) box(u - 0.17, u + 0.17, top - 0.55, top, n, s, beam);
@@ -160,7 +161,11 @@ export function wayMeshes() {
     }
     // The covers between two lanes, and from the outer ones to the wall or down to the floor.
     const edges = f.lanes.map(({ w, way }) => [w - f.half - (way ? 0.19 : 0), w + f.half + (way ? 0.19 : 0)]);
-    for (let i = 1; i < edges.length; i++) along(path, [edges[i][0], 0.9], [edges[i - 1][1], 0.9], steel);
+    for (let i = 1; i < edges.length; i++) {
+      const [p, q] = [edges[i - 1][1], edges[i][0]];
+      along(path, [q, 0.9], [p, 0.9], steel);
+      east(p, q, f.high, f.high + 0.9, path[0][0], steel); west(p, q, f.low, f.low + 0.9, last[0], steel);
+    }
     const first = edges[0][0], final = edges.at(-1)[1];
     if (f === long) { along(path, [first, 0.9], [shaft.north, 0.9], steel); along(path, [shaft.south, 0.9], [final, 0.9], steel); for (const [p, q] of [[shaft.north, first], [final, shaft.south]]) { east(p, q, f.high, f.high + 0.9, path[0][0], steel); west(p, q, f.low, f.low + 0.9, last[0], steel); } }
     else for (let i = 1; i < path.length; i++) {
@@ -181,7 +186,7 @@ export function wayMeshes() {
       const [[u, y], [v, z]] = [path[i - 1], path[i]], lean = Math.atan2(z - y, u - v), pieces = Math.max(1, Math.round((u - v) / 5));
       strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), vault);
     }
-    up(long.from + 0.6, hall.west, n, s, lower, floor);
+    up(long.from, hall.west, n, s, lower, floor);
     // Where the vault meets the flat ceiling of the hall's door and of the house.
     for (const [u, y, flat, turn] of [[hall.west - 0.01, lower, shaft.door, -1], [house.foot, platform, house.ceiling - platform, 1]]) {
       // Above and below the flat line the two sides look in opposite directions.
@@ -202,7 +207,7 @@ export function wayMeshes() {
   // The house on the platform.
   {
     const { west: a, east: b, foot, north: n, south: s, ceiling: top, front, roof, panes: [p, q] } = house, head = platform + 2.6, high = platform + front, inner = a + 0.3;
-    up(a, long.to - 0.6, shaft.north, shaft.south, platform, floor); down(a, foot, shaft.north, shaft.south, top, ceiling);
+    up(a, long.to, shaft.north, shaft.south, platform, floor); down(a, foot, shaft.north, shaft.south, top, ceiling);
     south(a, foot, platform, top, shaft.north, brown); north(a, foot, platform, top, shaft.south, brown);
     for (const [w0, w1] of [[shaft.north, p], [q, shaft.south]]) east(w0, w1, platform, top, inner, brown);
     east(p, q, head, top, inner, dark); west(p, q, head, high, a, dark);
@@ -228,6 +233,8 @@ export function wayMeshes() {
       // Farther up the shaft runs through the rock, over the ceiling of the platform.
       if (long.height(u) + over < roof - 0.01) quad([u, y, s], [v, z, s], [v, z, n], [u, y, n], dark);
     }
+    // The platform hall lights it from outside. Its lamps are not drawn here.
+    for (let u = a - 7; u < b - 6; u += 3) for (const w of u < a ? [n + 0.5, n + 3.5, shaft.middle, s - 3.5, s - 0.5] : [n - 2.2, s + 2.2]) lamps.push([u, high + 0.6, w, 2.6, 0, -1]);
     for (const w of [shaft.north + 1.6, shaft.middle, shaft.south - 1.6]) tube(a + 0.8, foot - 0.4, w - 0.07, w + 0.07, top - 0.03, 1);
   }
   // Signs: a corner, the way along the text, width and height, and the row of the picture.
