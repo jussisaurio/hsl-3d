@@ -5,7 +5,7 @@ import { kauppatori } from "./domain/kauppatori.js";
 import { cover, tones } from "./domain/paving-layers.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
-import { tileImages } from "./infrastructure/tile-images.js";
+import { decodedPixels, pixelsOf } from "./infrastructure/tile-images.js";
 import { keyAt, tileSize as size, stationTile, localTile } from "./domain/grid.js";
 import { spans, spanHalf } from "./bridge-model.js";
 import { groundWalls } from "./wall-frames.js";
@@ -248,7 +248,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
     c.globalAlpha = 0.6;
     c.globalCompositeOperation = "destination-out";
     c.drawImage(mask, 0, 0);
-    return createImageBitmap(canvas, { imageOrientation: "flipY", premultiplyAlpha: "none" });
+    return pixelsOf(c, n);
   }
   paths("building", (p, s) => {
     if (!s.render_min_height) {
@@ -263,7 +263,7 @@ function paint(layers, n, grove, lamps, day, lawn, wet, raised, pylon = () => fa
     }
   });
 
-  return createImageBitmap(canvas, { imageOrientation: "flipY" });
+  return pixelsOf(c, n);
 }
 // The page needs the same decks. Each worker sends them along once.
 let deckData, deckMail;
@@ -291,10 +291,7 @@ async function groundImage(key) {
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw Error(response.status);
-  return createImageBitmap(await response.blob(), {
-    imageOrientation: "flipY",
-    premultiplyAlpha: "none",
-  });
+  return decodedPixels(await response.blob());
 }
 
 self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
@@ -303,7 +300,6 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     await fetchEarly(early);
     return self.postMessage({ early });
   }
-  const images = tileImages();
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
     const progress = opening ? () => self.postMessage({ key, generation, openingProgress: true }) : undefined;
@@ -336,7 +332,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       packed ? null : (crossingData ??= fetch("/crossings.json", {
         signal: AbortSignal.timeout(6000),
       }).then(r=>r.json()).catch(()=>({}))),
-      local ? groundImage(key).then(images.keep) : null,
+      local ? groundImage(key) : null,
       local ? loadDecks() : null,
     ]);
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
@@ -379,7 +375,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
 
       grove = props.grove;
       lamps = props.lamps;
-    } else bitmap = await paint(layers, 768, grove, lamps).then(images.keep);
+    } else bitmap = paint(layers, 768, grove, lamps);
     const buildingIndex = geometry.xyz && packBuildings(geometry);
     const buildingBoxes = geometry.xyz && surveyBounds(geometry.xyz, 3, buildingIndex);
     const transfer = geometry.xyz
@@ -445,9 +441,9 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     );
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
-    const sun = await paint(layers, 768, grove, curb, picture, lawn, wet, raised,
+    const sun = paint(layers, 768, grove, curb, picture, lawn, wet, raised,
       (ring) => bridgePart(column * size, row * size, ring), props?.heights, ways,
-      (x, z) => modelledPier(x + column * size, z + row * size)).then(images.keep);
+      (x, z) => modelledPier(x + column * size, z + row * size));
     const poles = signalVertices(key, (x,z)=>deckAt(x,z,localHeight(grid,x,z)), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
@@ -470,8 +466,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, sun, lampPoints.buffer, masts.buffer, footprints.buffer);
-    if (bitmap) transfer.push(bitmap);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, sun.data.buffer, lampPoints.buffer, masts.buffer, footprints.buffer);
+    if (bitmap) transfer.push(bitmap.data.buffer);
     self.postMessage(
       {
         key, generation,
@@ -512,7 +508,6 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     );
     deckMail = undefined;
   } catch (error) {
-    images.discard();
     self.postMessage({ key, generation, grid, error: String(error) }, [grid.buffer]);
   }
 };

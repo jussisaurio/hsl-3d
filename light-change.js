@@ -10,7 +10,7 @@ import { drawOne, layoutOf } from "./presentation/pipelines.js";
 // the second set of programs for a real dusk would take the driver seconds.
 const frame = () => new Promise(requestAnimationFrame);
 
-// Any question waits for whatever the driver still has to do.
+// Until every pipeline that was asked for is built.
 async function idle(renderer, ready = () => true) {
   do await frame(); while (!renderer.settled() || !ready());
 }
@@ -53,7 +53,6 @@ async function primeCasters(renderer, scene, { material, camera, target }) {
         dressed(object, () => renderer.compile({ traverse: (visit) => visit(object), traverseVisible() {} }, camera, scene));
         const program = renderer.properties.get(material).currentProgram;
         if (!linked.has(program)) {
-          renderer.hold();
           await idle(renderer, () => program.isReady());
           program.getUniforms();
           linked.add(program);
@@ -63,7 +62,6 @@ async function primeCasters(renderer, scene, { material, camera, target }) {
         if (object.parent) dressed(object, () => drawOne(renderer, object, camera, small));
         seen.add(key);
       }
-      renderer.hold();
       await idle(renderer);
       if (!waited) batch = performance.now() - start < 34 ? Math.min(8, 2 * batch) : 1;
     }
@@ -86,7 +84,6 @@ async function primePasses(renderer) {
       renderer.setRenderTarget(bound);
       small.dispose();
     }
-    renderer.hold();
     await idle(renderer);
   }
 }

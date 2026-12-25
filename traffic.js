@@ -64,8 +64,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
     await uploadSlot(32);
     const group = new T.Group();
     const fleet = carFleet(group, models, compact);
-    if (renderer.extensions.has("KHR_parallel_shader_compile"))
-      compileCity(renderer, group, camera, quality(), scene);
+    compileCity(renderer, group, camera, quality(), scene);
     renderer.initTexture(fleet.map);
     return { group, fleet, streetTraffic };
   }
@@ -87,8 +86,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       const { kerbside } = await import("./parked-cars.js");
       const { streetCycles } = await import("./street-cycles.js");
       const bikes = await streetCycles(fleet, (part) => {
-        if (renderer.extensions.has("KHR_parallel_shader_compile"))
-          compileCity(renderer, part, camera, quality(), scene);
+        compileCity(renderer, part, camera, quality(), scene);
         group.add(part);
       });
       parked = await kerbside(fleet, bikes);

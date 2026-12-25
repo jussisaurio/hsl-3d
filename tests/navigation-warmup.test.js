@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Mesh } from "three";
@@ -21,7 +22,6 @@ function fixture(options = {}) {
   };
   const renderer = {
     properties: new Map(),
-    extensions: { has: () => true },
     sceneSamples: 2,
     getRenderTarget: () => target,
     setRenderTarget: (value) => (target = value),

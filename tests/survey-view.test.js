@@ -85,7 +85,7 @@ for (const name of readdirSync("public/city").filter((f) =>
   g.boundingSphere = new Sphere(new Vector3(...center), radius);
   const m = new Mesh(g);
   clipSurvey(m, surveyBounds(v), undefined, true);
-  for (const mode of ["plain", "indexed", "multi"]) {
+  for (const mode of ["plain", "multi"]) {
     const indexed = mode !== "plain";
     const indices = new Uint32Array(v.length / 5);
     const count = indices.length;
@@ -112,7 +112,7 @@ for (const name of readdirSync("public/city").filter((f) =>
         },
       };
       const renderer = {
-        extensions: { has: () => mode === "multi", get: () => multi },
+        extensions: { get: () => multi },
         getContext: () => ({ UNSIGNED_INT: 5125 }),
         info: {
           update(n) {
@@ -241,7 +241,7 @@ assert(uniqueVertices < 0.7 * totalVertices);
   ]) {
     g.userData.hidden=hidden;
     const ranges=[];
-    const renderer={renderBufferDirect(){ranges.push([g.drawRange.start,g.drawRange.count]);}};
+    const renderer={extensions:{get(){}},renderBufferDirect(){ranges.push([g.drawRange.start,g.drawRange.count]);}};
     m.onBeforeRender(renderer,null,c);
     renderer.renderBufferDirect();
     m.onAfterRender(renderer,null,c);
@@ -279,7 +279,7 @@ assert(uniqueVertices < 0.7 * totalVertices);
     },
   };
   const renderer = {
-    extensions: { has: () => true, get: () => multi },
+    extensions: { get: () => multi },
     getContext: () => ({ UNSIGNED_SHORT: 5123 }),
     info: { update() {} },
   };
@@ -311,7 +311,7 @@ assert(uniqueVertices < 0.7 * totalVertices);
   clipSurvey(m, boxes, undefined, true);
   m.veilAt = 2;
   const ranges = [], multi = { multiDrawElementsWEBGL(mode, counts, ci, type, offsets, oi, n) { for (let i = 0; i < n; i++) ranges.push([offsets[oi + i] / 2, counts[ci + i]]); } };
-  const renderer = { extensions: { has: () => true, get: () => multi }, getContext: () => ({ UNSIGNED_SHORT: 5123 }), info: { update() {} } };
+  const renderer = { extensions: { get: () => multi }, getContext: () => ({ UNSIGNED_SHORT: 5123 }), info: { update() {} } };
   const whole = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
   const drawn = (table) => {
     veil.table = table && Uint8Array.from(table);

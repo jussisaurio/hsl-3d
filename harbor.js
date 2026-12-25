@@ -168,7 +168,6 @@ const surface = new T.ShaderMaterial({
 });
 
 const view = new T.Matrix4(), frustum = new T.Frustum(), ball = new T.Sphere();
-let multi;
 // Many parts in one mesh. Each still changes to its lighter copy and ends at
 // its own distance, a little later on the way out than on the way back.
 export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x, y, z, radius] }) {
@@ -210,10 +209,7 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
     const gl = renderer.getContext();
     let total = 0;
     for (let i = 1; i < runs; i++) { starts[i] *= bytes; total += counts[i]; }
-    // Asking the context itself would wait for the driver.
-    multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
-    if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, gl.UNSIGNED_SHORT, starts, 1, runs - 1);
-    else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], gl.UNSIGNED_SHORT, starts[i]);
+    renderer.extensions.get("WEBGL_multi_draw").multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, gl.UNSIGNED_SHORT, starts, 1, runs - 1);
     renderer.info.update(total, gl.TRIANGLES, 1);
   };
   // It never moves. Work out where it stands once.

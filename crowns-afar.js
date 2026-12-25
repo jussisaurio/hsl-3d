@@ -3,8 +3,8 @@ import { atlas } from "./domain/foliage-atlas.js";
 import { coveredGLSL } from "./lit-shader.js";
 
 // Trees from high above, where a crown is ten pixels wide or less: one point
-// each, lit as a ball with a dark side. A point takes one vertex where a card
-// takes seven, so all the parks of the city can keep their trees. They are the
+// each, lit as a ball with a dark side. A point takes one vertex in WebGL and four
+// in WebGPU (gpu/wgsl.js) where a card takes seven, so all the parks of the city can keep their trees. They are the
 // trees of the cards, in a plain list: instances of one vertex took the graphics
 // card far longer than as many vertices.
 export const pointsFrom = 950, pointsTo = 5200;
@@ -36,6 +36,9 @@ function crownMaterial(species, uniforms) {
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
+      // One look at the sun map. The soft edge takes up to 14, and on WebGPU every
+      // corner of the square runs all of this, for a crown of a few pixels.
+      sunCoarse=true;
       sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
       vec3 right=normalize(vec3(eye.z,0.,-eye.x)+vec3(.00001,0.,0.)),up=cross(eye,right);
       toSun=vec3(dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
@@ -116,7 +119,7 @@ export function crownsAfar(cards, species, uniforms) {
   points.raycast = () => {};
   points.onBeforeRender = (renderer, _, camera) => {
     const target = renderer.getRenderTarget();
-    material.uniforms.single.value = target ? !target.samples : !renderer.getContext().getContextAttributes()?.antialias;
+    material.uniforms.single.value = !target?.samples;
     material.uniforms.pixels.value = .5 * renderer.getCurrentViewport(size).w * camera.projectionMatrix.elements[5];
     material.uniformsNeedUpdate = true;
   };

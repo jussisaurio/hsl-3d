@@ -4,8 +4,13 @@ import { bundledTile, regionalTileURL } from "./map-source.js";
 // Distances are measured to tile centres. Keep the immediate neighbourhood
 // in all directions so turning around doesn't require a new street load.
 const allDirections = 1300;
-export const streetRadius = (quality) => (quality < 0.8 ? 2450 : 3650);
-export const retirementMargin = 950;
+// `less` is for a phone that has lost its card, see gpu/card.js.
+export const streetRadius = (quality, less) => (less ? 1500 : quality < 0.8 ? 2450 : 3650);
+// What is loaded stays through a slow spell, only requests follow the quality. A phone
+// keeps less. But it must keep all that it asks for: a good one asked for blocks up to
+// 3650 m away and let go of them at 3400, so it loaded the same ones with every picture.
+export const retirementRange = (quality, compact, less) => less ? streetRadius(quality, less) + 300 :
+  Math.max(streetRadius(compact ? 0 : 1) + 950, streetRadius(quality) + 300);
 
 export function streetRequests({
   x,

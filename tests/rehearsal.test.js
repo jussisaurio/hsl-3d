@@ -9,7 +9,7 @@ function stage() {
   const programs = [], drawn = [], known = new Set(), scene = new Scene();
   let now = 0, busyUntil = 0, target = null;
   const renderer = {
-    domElement: {}, sceneSamples: 4, extensions: new Set(["KHR_parallel_shader_compile"]), capabilities: { maxSamples: 4 },
+    domElement: {}, sceneSamples: 4, capabilities: { maxSamples: 4 },
     info: { programs }, properties: { get: (material) => ({ currentProgram: material.program }) },
     getContext: () => ({ getAttachedShaders: ({ size }) => [size], getShaderSource: (size) => "x".repeat(size) }),
     getRenderTarget: () => target, setRenderTarget(next) { target = next; },
@@ -18,7 +18,7 @@ function stage() {
       const uniforms = {};
       programs.push(material.program = { id: programs.length + 1, program: { size: material.fragmentShader.length }, isReady: () => true, getUniforms: () => uniforms });
     }),
-    adopt() {}, hold() {}, settled: () => now >= busyUntil, knows: (object) => known.has(object),
+    settled: () => now >= busyUntil, knows: (object) => known.has(object),
     render(object) {
       assert.ok(target instanceof WebGLRenderTarget, "never on the screen");
       drawn.push(object.name);
@@ -67,13 +67,13 @@ test("what arrives late waits out of the picture, but not a vehicle", async () =
   const ground = mesh("ground", 60000), tram = mesh("tram", 60000, { mode: "tram" });
   scene.add(ground, tram);
   run(10);
-  assert.deepEqual([warmup.may(ground), warmup.may(tram)], [false, true]);
+  assert.deepEqual([warmup.holds(ground.material), warmup.holds(tram.material)], [true, false]);
   let there = false;
   const cabin = mesh("cabin", 80000);
   cabin.material.program = undefined;
   run(40, 0);
   run(40, 0);
-  assert.equal(warmup.may(ground), true);
+  assert.equal(warmup.holds(ground.material), false);
   assert.ok(drawn.includes("ground"));
   // Three compiles it, then it asks to appear.
   scene.add(cabin);

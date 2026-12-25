@@ -9,6 +9,7 @@ import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades, railLevel } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
+import { below } from "./presentation/underground.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
@@ -1195,23 +1196,21 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
   }
   // Link remaining silhouettes separately from the opening street view.
-  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
-    for (const mode of deferredOpening) {
-      prepareOnce(() => {
-        if (batches.has(mode, detail.distant)) return;
-        const mesh = batch(mode, detail.distant);
-        if (!mesh) return;
-        mesh.visible = false;
-        mesh.userData.linking = true;
-        warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
-          mesh.userData.linking = false;
-        });
+  for (const mode of deferredOpening) {
+    prepareOnce(() => {
+      if (batches.has(mode, detail.distant)) return;
+      const mesh = batch(mode, detail.distant);
+      if (!mesh) return;
+      mesh.visible = false;
+      mesh.userData.linking = true;
+      warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
+        mesh.userData.linking = false;
       });
-    }
+    });
   }
   // Link distant fleet variants separately before the first feed batch.
   // Empty batches upload once, then stay hidden until a vehicle is in view.
-  if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {
+  if (compactDevice()) {
     for (const mode of streetOpening)
       prepareOnce(() => {
         const mesh = batch(mode, detail.distant);
@@ -1405,13 +1404,14 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    if (!metro && (selected?.mode === "metro" || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
       const seat = selected?.mode === "metro" && mount?.interior && cabinLinked("metro") ? selected : undefined;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, seat && batch("metro", detail.interior));
+      // Whoever may get in soon finds the cabin ready, or boarding waits for it.
+      if (metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, seat && batch("metro", detail.interior))) prepareCabins(vehicleFamilies.metro.cabin);
       if (seat) instrumentVehicle = seat;
       if (effects.count > before) trainEffects = effects.count;
     }

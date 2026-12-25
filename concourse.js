@@ -1,3 +1,5 @@
+import { compactDevice } from "./device.js";
+import { hallPlace, towardsHall } from "./domain/hall-door.js";
 import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
 import { clipSurvey } from "./survey-view.js";
@@ -15,7 +17,6 @@ import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
 
-const hallPlace = { x: 139, y: 12, z: 370 };
 function distance(eye, anchor) {
   return Math.hypot(eye.x - anchor.x, eye.y - anchor.y, eye.z - anchor.z);
 }
@@ -389,10 +390,10 @@ export function concourse(entry, tracks, sections, extras) {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
-    if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(renderer, camera, scene); }
+    if (!bringing && towardsHall(eye, 320, compactDevice())) { bringing = true; bringHall(renderer, camera, scene); }
     if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
     // Nothing of it shows from farther than the steps of the entrances do.
-    if (!digging && entry.sham && distance(eye, hallPlace) < 230) { digging = true; bringWay(renderer, camera, scene); }
+    if (!digging && entry.sham && towardsHall(eye, 230, compactDevice())) { digging = true; bringWay(renderer, camera, scene); }
     if (way) {
       const near = way.group.visible = distance(eye, hallPlace) < 260;
       for (const mesh of entry.sham) mesh.visible = !near;
@@ -432,7 +433,6 @@ export function concourse(entry, tracks, sections, extras) {
       };
     }
     if (!translucent) {
-      mesh.userData.first = true;
       mesh.layers.enable(1);
       skipInWater(mesh);
       clipSurvey(mesh, section.boxes, before, true);
@@ -458,9 +458,8 @@ export function concourse(entry, tracks, sections, extras) {
   });
   add(add);
 }
-// A driver prepares each program again when it first draws with it, and the picture
-// stands still meanwhile. So one part appears at a time, wherever the eye looks, and
-// the next one when the driver is idle.
+// One part appears at a time, wherever the eye looks, and the next one when the
+// pipelines of the last are built.
 async function unveil(renderer, scene, group) {
   const parts = group.children.map((mesh) => [mesh, mesh.frustumCulled]), frame = () => new Promise(requestAnimationFrame);
   for (const [mesh] of parts) mesh.visible = false;
@@ -470,7 +469,6 @@ async function unveil(renderer, scene, group) {
     mesh.frustumCulled = false;
     await uploadSlot();
     await frame();
-    renderer.hold?.();
     for (let i = 0; i < 60 && !(renderer.settled?.() ?? true); i++) await frame();
     mesh.frustumCulled = culled;
   }

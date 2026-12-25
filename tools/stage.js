@@ -1,4 +1,4 @@
-// Puts a version of the app on stage for tools/compare.js and tools/link-check.js:
+// Puts a version of the app on stage for tools/compare.js and others:
 // a production build with a handle for the tool, and a page whose clock only the
 // tool moves. The handle exists in these temporary builds, never in `npm run build`.
 import { build } from "vite";
@@ -37,6 +37,7 @@ if (window.LAB) Object.assign(window.LAB, {
     dist = targetDist = view.distance;
     el = view.elevation;
   },
+  where: () => [x, z, dist, el, yaw],
   // Blocks around the view that have been asked for and do not stand yet.
   late: () => typeof tilesReady !== "undefined" && !tilesReady(),
   // On foot through these places, for floors that one only reaches step by step.

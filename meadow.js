@@ -165,7 +165,7 @@ export function lawn(entry, mask, height = heightAt) {
   mesh.frustumCulled = false;
   // Without MSAA every faint edge would turn solid. See vegetation.js.
   mesh.onBeforeRender = (renderer) => {
-    if (!material.alphaToCoverage || renderer.sceneSamples || renderer.getContext().getContextAttributes()?.antialias) return;
+    if (!material.alphaToCoverage || renderer.sceneSamples) return;
     material.alphaToCoverage = false;
     material.defines = { CUTOUT: 1 };
     material.needsUpdate = true;

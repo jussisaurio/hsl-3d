@@ -6,6 +6,8 @@ import { vehicleClearance, nearBody } from "./domain/vehicle-footprint.js";
 import { insideShelter } from "./domain/street-stop.js";
 import { ferryAccess, resolveConnection } from "./domain/landings.js";
 import { servedStop, stationary } from "./domain/boarding.js";
+import { platformOf } from "./domain/platforms.js";
+import { metro } from "./domain/metro.js";
 import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
 
@@ -18,6 +20,16 @@ function furniture(x, z, rows) {
   }
   return false;
 }
+// Beside a door of a metro, on whichever side the platform lies. The doors in the
+// middle of the train come first.
+const metroDoors = metro.cars.flatMap(({ doors }) => doors.map(({ z }) => z)).sort((a, b) => Math.abs(a) - Math.abs(b));
+function besideDoor(v, platform) {
+  const a = (v.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  for (const along of metroDoors) for (const side of [1, -1]) {
+    const out = side * 3.2, x = v.x - s * along + c * out, z = v.z + c * along + s * out;
+    if (platform.floor(x, z) > -Infinity) return { x, z, yaw: Math.atan2(c * side, s * side) };
+  }
+}
 // Only offer a landing on known geometry. The GTFS point alone can be in
 // the middle of a road, in the sea, or between two railway tracks.
 export function landing(
@@ -27,7 +39,11 @@ export function landing(
   if (!stationary(v, time)) return;
   const stop = servedStop(v, rows, route);
   if (!stop) return;
-  const { station } = stop;
+  const { station } = stop, platform = v.mode === "metro" && platformOf(stop.label);
+  if (platform) {
+    const spot = besideDoor(v, platform);
+    return spot && { ...spot, stop: stop.label, station };
+  }
   let best,
     score = Infinity;
   function tryPoint(x, z, maxDistance) {
