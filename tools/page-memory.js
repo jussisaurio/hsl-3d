@@ -3,7 +3,8 @@
 // Takes a heap picture of the page and of every worker after each scene, from a build
 // with readable names (see tools/page-cost.js --build). Each byte is counted for the
 // one thing that would free it: its dominator. Sizes are exact on a busy machine too.
-// Not in here: what the browser holds itself, such as canvases and code, and the card.
+// Pictures and canvases that are still alive are counted apart, at four bytes a pixel,
+// by who made them. Not in here: what the browser holds itself, and the card.
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -105,6 +106,46 @@ export function print(tree, write = console.log, deep = 0) {
   }
 }
 
+// Runs in the page before anything else.
+function remember() {
+  const alive = new Map(), note = (thing) => {
+    const by = [];
+    for (const line of new Error().stack.split("\n").slice(3)) {
+      const [, name = "?", file] = line.match(/at (?:async )?(?:new )?(?:([^\s(]+) .*?\()?[^\s()]*\/assets\/([\w.-]+?)-[\w-]{8}\.js/) ?? [];
+      if (file && by.push(name.replace("Object.", "") + "@" + file) === 4) break;
+    }
+    alive.set(new WeakRef(thing), thing.constructor.name + " | " + by.join(" < "));
+    return thing;
+  };
+  const bitmap = createImageBitmap, make = Document.prototype.createElement, Off = OffscreenCanvas;
+  globalThis.createImageBitmap = async function (...rest) { return note(await bitmap.apply(this, rest)); };
+  Document.prototype.createElement = function (name, ...rest) { const made = make.call(this, name, ...rest); return /^(canvas|img)$/i.test(name) ? note(made) : made; };
+  globalThis.OffscreenCanvas = class OffscreenCanvas extends Off { constructor(...size) { super(...size); note(this); } };
+  // Those that a worker sends.
+  const on = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage"), listen = Worker.prototype.addEventListener, seen = new WeakSet();
+  const look = (value, deep, from) => {
+    if (!value || typeof value !== "object" || deep > 4 || ArrayBuffer.isView(value) || value instanceof ArrayBuffer || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof ImageBitmap) { alive.set(new WeakRef(value), "ImageBitmap | from " + from); return; }
+    for (const key of Object.keys(value).slice(0, 200)) look(value[key], deep + 1, from + "." + (/^\d+$/.test(key) ? "#" : key));
+  };
+  const heard = (call) => function (event) { look(event.data, 0, "a worker"); return call.call(this, event); };
+  Object.defineProperty(Worker.prototype, "onmessage", { ...on, set(call) { on.set.call(this, call && heard(call)); } });
+  Worker.prototype.addEventListener = function (name, call, ...rest) { return listen.call(this, name, name === "message" && typeof call === "function" ? heard(call) : call, ...rest); };
+  globalThis.HSL_PICTURES = () => {
+    const rows = new Map();
+    for (const [ref, by] of alive) {
+      const thing = ref.deref();
+      if (!thing) { alive.delete(ref); continue; }
+      const width = thing.naturalWidth ?? thing.width, height = thing.naturalHeight ?? thing.height, row = rows.get(by) ?? { by, count: 0, bytes: 0 };
+      if (!width) continue;
+      row.count++; row.bytes += 4 * width * height;
+      rows.set(by, row);
+    }
+    return [...rows.values()].sort((a, b) => b.bytes - a.bytes);
+  };
+}
+
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   const root = resolve(import.meta.dirname, "..");
   const size = say.desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 };
@@ -115,6 +156,7 @@ if (import.meta.main ?? process.argv[1] === import.meta.filename) {
     const page = await context.newPage(), client = await context.newCDPSession(page);
     page.on("pageerror", (error) => console.error("page:", error.message));
     page.on("console", (line) => { if (line.type() === "error") console.error("console:", line.text().slice(0, 300)); });
+    await page.addInitScript(remember);
     await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; localStorage.setItem("hsl3d-title", "1"); localStorage.setItem("hsl3d-light", "day"); });
     // Workers speak through the session of the page.
     const workers = new Map(), open = new Map();
@@ -173,6 +215,9 @@ if (import.meta.main ?? process.argv[1] === import.meta.filename) {
         const { arrays = 0, ...rest } = total;
         console.log(name.padEnd(40), "arrays", mb(arrays).padStart(6), " objects", mb(Object.values(rest).reduce((a, b) => a + b, 0)).padStart(6));
       }
+      const pictures = result[scene].pictures = await page.evaluate(() => HSL_PICTURES());
+      console.log("pictures and canvases", mb(pictures.reduce((sum, row) => sum + row.bytes, 0)));
+      for (const { bytes, count, by } of pictures.filter(({ bytes }) => bytes > 3e5)) console.log("  " + mb(bytes), "x" + count, by);
       writeFileSync(out, JSON.stringify(result));
     }
     print(result[say.scenes.split(",").at(-1)].page.tree);
