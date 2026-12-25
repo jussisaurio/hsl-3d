@@ -525,7 +525,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    vec4 cloth=curtain(o,h,h2,h3,q.x);
    c=mix(c,cloth.rgb*lightIn,cloth.a);
    float shelf=o.d.y+o.h.y-.06;
-   if(rooms.x==1.&&fract(h2*29.)<.34){
+   if(rooms.x==1.&&fract(h2*29.)<.34&&o.h.y<1.2){
      // Seven candles on a wooden arch.
      float u=o.d.x,arch=.13+.26*sqrt(max(0.,1.-u*u/.085));
      float k=clamp(floor(u/.085+.5),-3.,3.)*.085,high=.17+.26*sqrt(max(0.,1.-k*k/.085));

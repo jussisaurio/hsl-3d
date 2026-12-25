@@ -170,13 +170,17 @@ export function litSource(source, stage, dusk = false, extra = "") {
   const add = stage === "fragment"
     ? `if(daylight)sum0=gl_FragColor;else{
    vec4 lamps=gl_FragColor;
+   // The night map paints asphalt a reddish brown. Where hardly any lamp
+   // reaches it, that red must not stand out against the blue of the dusk.
+   vec3 thrown=lamps.rgb;
+   thrown.r=mix(thrown.r,min(thrown.r,1.04*max(thrown.g,thrown.b)),smoothstep(.34,.55,lamps.b/max(.01,lamps.r))*(1.-smoothstep(.16,.42,lamps.r)));
    // Keep the lamp's own hue once it is brighter than the blue dusk.
    float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
-   float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
-   vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
+   float gain=dot(power*thrown-sum0.rgb,vec3(.3,.6,.1));
+   vec3 dusk=mix(max(sum0.rgb,power*thrown),thrown,power*smoothstep(-.04,.10,gain));
    // Where amber light meets the blue of the sky the sum is magenta, which
    // the night corrects in shown(). A pink sky has no lamp in it.
-   dusk.g+=.62*min(1.,5.*power*max(0.,lamps.r-lamps.b))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
+   dusk.g+=.62*min(1.,5.*power*max(0.,thrown.r-thrown.b))*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : guarded(fields, ({ name }, i) => `sum${i}+=share*${name};`);
