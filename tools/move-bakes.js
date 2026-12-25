@@ -12,7 +12,7 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer
 const writing = process.argv.includes("--write"), own = "tools/move-bakes.js", guard = "tests/bake-folder.test.js";
 if (writing && git("status", "--porcelain", "--untracked-files=no").trim()) throw Error("Commit first, this rewrites many files");
 const tracked = git("ls-files").trim().split("\n");
-const belongs = (f) => !f.includes("/") && (/^(bake|compile|fit)-.*\.(m?js|cjs|py)$|\.py$/.test(f) || f === "bake.js");
+const belongs = (f) => !f.includes("/") && (/^(bake|compile|fit)-.*\.(m?js|cjs|py)$|\.py$/.test(f) || f === "bake.js" || f === "city_decode.cjs");
 const moved = new Map(tracked.filter(belongs).map((f) => [f, "bake/" + f]));
 if (!moved.size) throw Error("Nothing left to move");
 const place = (f) => moved.get(f) ?? f;
