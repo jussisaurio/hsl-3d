@@ -192,6 +192,12 @@ const cover = 13, underSea = -21, steepest = 0.04;
 // East of Herttoniemi the rails lie this far over our ground, and on bridges this
 // far over the street and over the sea. All three are assumptions of ours.
 const bed = 0.5, overStreet = 4, overSea = 6;
+// Houses of our city that stand on the rails where the map has no tunnel: the
+// direction, the middle in map metres and a radius. One rides through them as
+// through the covered stations.
+const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
+// At Mellunmäki the station house lies under the rails, its roof this far over our ground.
+const roofs = { "Mellunmäki": 1.4 };
 // Height of the rails where they run above ground, by map x: out of the rock,
 // through the Kalasatama canopy at platform level, over the strait, then with
 // the terrain. An estimate as well.
@@ -238,6 +244,7 @@ const tracks = rails.map((rail, k) => {
     if ((end - i) * sampleStep < 420 && end < n - 1) kind.fill(way.cover, i, end + 1);
     i = end;
   }
+  for (const house of houses) if (house.track === k) spots.forEach(([u, w], i) => { if (Math.hypot(u - house.x, w - house.z) < house.r) kind[i] = way.cover; });
   // The portal is a box of 64 m where no hill covers it. It would stand on the street
   // under which the rails go down at Itäkeskus, so it begins that much earlier.
   const flat = [];
@@ -285,6 +292,8 @@ const tracks = rails.map((rail, k) => {
       const pair = nearest(rails[k ^ 1], x[j], z[j]), ground = Math.max(heightAt(x[j], z[j]), pair.d < 20 ? heightAt(...along(rails[k ^ 1], pair.s)) : -Infinity);
       least.push(high(j) ? Math.max(overSea, ground + overStreet) : ground + bed);
     }
+    for (const { name, from, to } of stops[k]) if (roofs[name])
+      for (let j = Math.max(i, Math.floor(from / sampleStep) - 1); j <= Math.min(end, Math.ceil(to / sampleStep) + 1); j++) least[j - i] += roofs[name] - bed + 0.1;
     // Goes on from the profile at Herttoniemi.
     for (const [at, beside] of [[0, i - 1], [least.length - 1, end + 1]]) if (x[beside] <= last && x[beside] >= portal) least[at] = Math.max(least[at], railHeight(x[beside]));
     const platforms = stops[k].map(({ from, to, s }) => [Math.floor(Math.min(from, s - 45) / sampleStep) - i, Math.ceil(Math.max(to, s + 45) / sampleStep) - i])
