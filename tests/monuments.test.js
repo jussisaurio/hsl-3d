@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { Scene } from "three";
 import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
 import { monumentTile } from "../monument-meshes.js";
+import { farRange } from "../monument-draw.js";
 import { stationTile } from "../domain/grid.js";
 import { stationSites } from "../domain/landmarks.js";
 import { sampleTile } from "../surface.js";
@@ -36,6 +37,20 @@ for (const { site, mesh } of built) test(site.id + " is one valid mesh with a co
     blind += !(Math.abs(Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2]) - 127) < 2);
   // 18 of the 129,714 points of the cathedral have no normal.
   assert(blind <= (site.id === "helsinki-cathedral" ? 18 : 0), blind + " points without a normal");
+});
+
+test("a landmark loses triangles only while its cells stay about two pixels wide", () => {
+  for (const { site, mesh } of built) {
+    const [part] = mesh.parts, lists = [part.far, ...part.stages.map(({ range }) => range), part.near];
+    // The stages lie one after the other and fill the index.
+    lists.reduce((at, [start, size]) => { assert.equal(start, at, site.id); return at + size; }, 0);
+    assert.equal(lists.reduce((sum, [, size]) => sum + size, 0), mesh.index.length);
+    const slender = ["central-station-clock", "kamppi-chapel", "stadium-tower"].includes(site.id);
+    assert(slender ? part.stages[1].range[1] === part.far[1] : part.stages[1].range[1] < part.far[1] * 0.4, site.id);
+    assert.equal(farRange(part, 1), part.far);
+    assert.equal(farRange(part, 1.2), part.stages[0].range);
+    assert.equal(farRange(part, 2.4), part.stages[1].range);
+  }
 });
 
 test("monuments share one palette", () => {

@@ -39,6 +39,7 @@ import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
+import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
@@ -47,7 +48,7 @@ import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
 import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
-import { decodeTexture } from "./decode-map.js";
+import { decodePixels } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
   coverSlot,
@@ -492,9 +493,8 @@ function groundMesh(entry, data, tex) {
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
   entry.cover = data.cover;
-  entry.sun = new T.Texture(data.sun);
+  entry.sun = pixelTexture(data.sun);
   entry.sun.anisotropy = 4;
-  entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
   const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
   clipSurvey(ground, data.terrain.boxes);
@@ -645,7 +645,7 @@ function fitRoofs() {
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
 }
-const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
+const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
@@ -833,7 +833,7 @@ function disposeTile(entry, packet) {
   entry.marketLight?.dispose();
   entry.sun?.dispose();
   entry.tex?.dispose();
-  (entry.sun?.image ?? packet?.sun)?.close();
+  (entry.sun?.image ?? packet?.sun)?.close?.();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
 }
 
@@ -929,8 +929,7 @@ async function stageTile(entry, data, renderer, camera) {
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
-    tex = entry.tex = new T.Texture(data.bitmap);
-    tex.needsUpdate = true;
+    tex = entry.tex = pixelTexture(data.bitmap);
     await landmarkModels(entry.key);
     await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
@@ -1106,6 +1105,10 @@ export function streetPending(x, z) {
 // The tiles whose houses are in the picture.
 export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
+// What the first picture shows, also blocks that still wait for their terrain. The
+// scheduler does not know of those, so for it everything was there too early.
+let inView;
+export const blocksInView = () => inView && { here: inView.filter((key) => active.has(key)).length, all: inView.length };
 export function atCentralStation() {
   return active.has(stationTile);
 }
@@ -1146,18 +1149,22 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   // The relief of the whole region is as large as five blocks. It waits until
   // the blocks around the camera stand.
   around ||= (active.size > 0 && tiles.ready(1300)) || performance.now() > 20000;
-  const requests = streetRequests({
+  const view = {
     x, z, radius, quality, compact,
-    terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300),
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);
     },
-  });
+  };
+  const requests = streetRequests({ ...view, terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300) });
   if (ahead) {
     const known = new Set(requests.map((r) => r.key));
     for (const r of streetRequests({ x: ahead.x, z: ahead.z, radius: ahead.radius, quality, compact, terrainReady, visible: ahead.sees }))
       if (!known.has(r.key)) requests.push(r);
+  }
+  if (!warmup.ready) {
+    const all = (one) => streetRequests({ ...one, quality, compact, terrainReady: () => true }).map(({ key }) => key);
+    inView = [...new Set([...all(view), ...ahead ? all({ x: ahead.x, z: ahead.z, radius: ahead.radius, visible: ahead.sees }) : []])];
   }
   tiles.plan(requests, graceMs);
   // On compact GPUs, leave compilation capacity for the requested base
