@@ -647,7 +647,7 @@ Run `node --expose-gc tools/harbor-profile.js --pages` after the Pages build. Th
 
 These samples exclude worker startup, input decoding, terrain snapshot, rendering and driver memory. GC timing affects peaks and the probe can miss allocations between yields. A separate run reading the actual Pages file measured 9.44 MB and 10.11 ms. Local gzip of the two JSON files grew by 397 bytes.
 
-`node tests/harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 49,000 source bytes and 5,300,000 geometry bytes. `node tools/color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
+`node tests/harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 53,000 source bytes (49,000 before the 22 piers from the vector tiles, which add 4.1 KB, 1.7 KB compressed) and 5,300,000 geometry bytes. `node tools/color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
 
 ## Vehicle model construction
 

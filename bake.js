@@ -1,5 +1,6 @@
 import { paintDecks, paintStreets } from "./street-raster.js";
 import { bridgePart } from "./domain/monuments.js";
+import { modelledPier } from "./domain/pier-area.js";
 import { addDecks, deckHeight } from "./deck-height.js";
 import { tileSize } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
@@ -89,7 +90,7 @@ for (let file of fs.readdirSync("public/tiles")) {
   paintGlow(c, water, column / tileSize, row / tileSize, tileSize);
   paintDecks({ c, paths, raised });
   paintStreets({
-    c, paths, stroke, lamps, rand, raised,
+    c, paths, stroke, lamps, rand, raised, decked: (x, z) => modelledPier(x + column, z + row),
     highlight(u, v) {
       if (rand() < 0.4) {
         c.fillStyle = rand() < 0.5 ? "#ff5335" : "#ffffff";
