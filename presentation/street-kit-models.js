@@ -1,19 +1,7 @@
 import { kit } from "../domain/street-kit.js";
+import { surface } from "./kit-surfaces.js";
 import { yardMakers } from "./yard-models.js";
-
-// Surface roles in the street kit shader.
-export const surface = Object.freeze({
-  paint: 0,
-  metal: 1,
-  wood: 2,
-  leaf: 3,
-  cloth: 4,
-  light: 5,
-  poster: 6,
-  name: 7,
-  stone: 8,
-  sheet: 9,
-});
+export { surface };
 
 // Templates in local metres: +X follows the kerb, +Z points away from it.
 // Rows hold position, normal, colour, role and texture coordinates.

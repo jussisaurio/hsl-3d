@@ -1,5 +1,5 @@
 import { kit } from "../domain/street-kit.js";
-import { surface } from "./street-kit-models.js";
+import { surface } from "./kit-surfaces.js";
 
 // Pieces of the suburban yards (domain/yards.js), drawn by the street kit.
 // Nothing carries a name, a number or a sign.
