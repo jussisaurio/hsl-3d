@@ -846,7 +846,7 @@ function disposeTile(entry, packet) {
 // programs of that tile now, on stand-ins that are never drawn.
 export const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
-  if (compactDevice() || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
   // The driver also builds a pipeline for each kind of vertex. firstMinute
   // draws a triangle of every shape here while the files still arrive, or the

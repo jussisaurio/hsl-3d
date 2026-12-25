@@ -38,14 +38,18 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days
 // Chrome trusts this one key. After waving through any other it would keep nothing in its cache.
 const trusted = createHash("sha256").update(new X509Certificate(readFileSync(cert)).publicKey.export({ type: "spki", format: "der" })).digest("base64");
 
-// One link for all answers. A slice every 4 ms goes to the most urgent ones.
+// One link for all answers. A slice about every 4 ms goes to the most urgent ones.
 let root, sending = [], log = [], visitStart = 0;
-const slice = (mbit * 1e6) / 8 / 250;
+// By the clock, since timers of a busy machine come late. What it missed by
+// more than 50 ms is lost.
+let pumped = performance.now();
 const pump = setInterval(() => {
-  let room = slice;
+  const now = performance.now();
+  let room = Math.floor(mbit * 125 * Math.min(50, now - pumped));
+  pumped = now;
   while (room > 0 && sending.length) {
     const urgent = Math.min(...sending.map((s) => s.urgency));
-    const turn = sending.filter((s) => s.urgency === urgent), each = Math.max(1200, room / turn.length);
+    const turn = sending.filter((s) => s.urgency === urgent), each = Math.max(1200, Math.ceil(room / turn.length));
     for (const s of turn) {
       if (room <= 0) break;
       const part = s.bytes.subarray(s.at, s.at + Math.min(each, room));
