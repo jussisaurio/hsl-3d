@@ -174,7 +174,7 @@ export function yardsOf(key) {
         // Nothing else may stand in the way to the door.
         for (let d = 0.5; d < 6; d += 1.2) standing.add(x + nx * d, z + nz * d, pathHalf + 0.3);
         // Bicycles beside it.
-        for (const side of hash(x, z, 4) < 0.55 ? [2.7, -2.7] : [])
+        for (const side of hash(x, z, 4) < 0.35 ? [2.7, -2.7] : [])
           if (tryPut(kit.rack, x + ux * side + nx * 1.9, z + uz * side + nz * 1.9, atan2(uz, ux), floor(hash(x, z, 6) * 16), { room: 0.1, on: (a, b) => [cover.grass, cover.gravel, cover.yard].includes(kindAt(a, b)) && free(a, b, 0.4) })) break;
       }
     }
@@ -264,7 +264,8 @@ export function yardsOf(key) {
       for (let i = 0; i <= variant >> 2; i++) standing.add(x + cos(yaw) * hedgeStep * i, z + sin(yaw) * hedgeStep * i, 0.9);
   }
 
-  // Crowns in the photograph, the widest first, where no tree stands yet.
+  // Crowns in the photograph, the widest first, where no tree stands yet. Every
+  // tree near the camera costs time, so of a dense group about half are planted.
   function crowns() {
     const f = crownFeatures(key), score = new Float32Array(size * size), house = outline(layers.building, () => true);
     for (let i = 0; i < score.length; i++) score[i] = f.seen(i) && !house[i] ? crownScore(f.at(i)) : -9;
@@ -274,13 +275,13 @@ export function yardsOf(key) {
       return on / all;
     };
     for (let z = 6; z < size - 6; z++) for (let x = 6; x < size - 6; x++) {
-      if (score[z * size + x] < 0.6 || flag(wood, x, z) || flag(water, x, z) || ring(x, z, 2, 0.4) < 0.85) continue;
+      if (score[z * size + x] < 1 || flag(wood, x, z) || flag(water, x, z) || ring(x, z, 2, 0.4) < 0.85) continue;
       const wide = ring(x, z, 5, 0.35) > 0.85 ? 5 : ring(x, z, 4, 0.35) > 0.85 ? 4 : ring(x, z, 3, 0.35) > 0.85 ? 3 : 2;
       found.push([wide + 0.4 * score[z * size + x] + 0.01 * hash(x, z), x, z, wide]);
     }
     for (const [, x, z, wide] of found.sort((a, b) => b[0] - a[0])) {
       const r = 1.1 * wide;
-      if (trunks.near(x, z, 0.75 * r) || standing.near(x, z, 0.9) || !free(x, z, 1.6)) continue;
+      if (trunks.near(x, z, 1.6 * r) || standing.near(x, z, 0.9) || !free(x, z, 1.6)) continue;
       const kind = kindAt(x, z);
       if (kind !== cover.grass && kind !== cover.gravel && kind !== cover.rock) continue;
       // The shade beside a wall looks like a crown.

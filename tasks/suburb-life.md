@@ -9,3 +9,16 @@ Seen from a bus in the suburbs the ground between the houses is a bare lawn from
 Done when: from a bus seat and from 40 m up, five suburbs (two of the fifties, two of the seventies, one of small houses) in summer, winter, snow and at night, before and after, no longer look empty, at most +5 % time in those views and level memory per tile over ten minutes of riding.
 
 Notes: what the map data has comes first (trees, playgrounds, parking, fences, building year and use). Everything else is illustrative, plausible for its place, never on a mapped way, and carries no names or numbers that claim to be real. Say in ARCHITECTURE.md which is which.
+
+Done in `r8/yards`: `node bake-yards.js` writes `public/yards.bin` (350 kB, 0.23 MB compressed) for the 34 tiles without survey sheets, and nothing for the centre. 10,600 trees come from the crowns in the photographs, 11,000 shrubs stand along walls. Playgrounds, recycling points, picnic places and grills stand where the map has them. Hedges, sheds, carpet racks, washing lines, bins, benches, tables, flagpoles, boulders, bicycles and the roofs over doors are illustrative and follow the use, year and size of the house. ARCHITECTURE.md ("Yards of the suburbs") says which is which.
+
+The shore near (-4000,-2580): the outlines of mapped woods and reeds reach over the sea. Some 9,700 of their trees stood in the water, and the day map paints a crown the colour of a lawn under each. `plantTrees` leaves them out now, on every shore.
+
+What failed or is missing:
+- Fences and hedges are not in the map, so no line of either is real. House numbers are not drawn: the map has only 3,242 points for all tiles.
+- Cars on their own plots are not done. The map has 4,004 parking points without a direction or a size, and the photographs mask the parking areas.
+- Trees beside a road are missing, because the photographs are masked there. One crown in three of the mapped lawns may be a shadow.
+- The lamps over doors glow but light neither wall nor ground, so yards stay dark at night.
+- Laying garden strips in one piece where the ground is straight saves only 11 % of them (10.1 to 9.0 MB over all tiles). The rest is four corners of 24 bytes for each strip. Less needs a smaller vertex for all streets.
+- The register has the year of a house, but only blocks before 1985 are told from later ones. The five suburbs were called fifties or seventies by general knowledge.
+- `compare.js` takes `--sky day` for midsummer, and `compare.sh` looks up `HEAD` in the copy of the tools. Name the hash and the date.

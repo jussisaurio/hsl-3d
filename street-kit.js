@@ -27,7 +27,7 @@ const step = 26, tallRange = 340;
 // change first: a spoke or a leaf is below a pixel at forty metres.
 export const spans = [[58, 210], [46, 170], [46, 190], [58, 150], [44, 200], [90, tallRange], [78, 190], [58, 190], [62, tallRange], [60, 200], [70, 240],
   // The yards, from the racks for carpets to the roofs over the doors.
-  [40, 170], [40, 150], [40, 170], [45, 220], [45, 220], [50, 260], [30, 130], [45, 230], [40, 170], [55, 280],
+  [40, 170], [40, 150], [40, 170], [45, 220], [45, 220], [50, 260], [30, 130], [28, 200], [36, 170], [55, 280],
   [45, 220], [40, 300], [36, 230], [36, 170], [45, 230], [32, 130], [36, 230]];
 const capacity = 96000;
 
