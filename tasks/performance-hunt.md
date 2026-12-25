@@ -109,27 +109,32 @@ Measured with `tools/replay-picture.js`: it records one picture, stops the page 
 
 ## What the page itself holds
 
-`node tools/page-memory.js <out.json> --built <folder> --scenes load`, Chromium at phone size (390 x 844 at density 3), by day, one run each on a busy Mac on 25 December. Before is r8/christmas 76ef507a, after is r8/memory 5b285e28. MB on the page, without the workers:
+`node tools/page-memory.js <out.json> --built <folder> --scenes load`, Chromium at phone size (390 x 844 at density 3), by day, one run each on a quiet Mac on 26 December. Before is r8/christmas 1e32885f, after is r8/memory c57cbb4f, which has it merged in. MB on the page, without the workers:
 
 | Scene | Arrays before | after | Pictures and canvases before | after | Objects before | after |
 | --- | --- | --- | --- | --- | --- | --- |
-| After the start | 222.7 | 96.6 | 43.0 | 10.3 | 66.4 | 66.1 |
-| After a drag | 250.5 | 106.5 | 42.4 | 13.0 | 71.8 | 71.8 |
-| After a zoom | 321.8 | 122.1 | 74.5 | 21.0 | 92.0 | 90.3 |
+| After the start | 212.3 | 98.7 | 34.0 | 10.3 | 63.7 | 55.3 |
+| After a drag | 242.2 | 108.2 | 33.6 | 12.6 | 72.0 | 60.8 |
+| After a zoom | 324.1 | 123.3 | 60.8 | 21.3 | 90.4 | 81.4 |
 
-So the arrays are less than half and grow by 26 instead of 99 MB from the first scene to the last. **The objects did not get smaller.** Much of them is code and the text of the shaders. Not measured on an iPhone or in Safari. In an earlier pair (54329f15 against 5f4eae38, two runs each) the buffers of Chromium's allocator fell from 338 and 320 to 202 and 218 MB, but the footprint of the page's process only from 571 and 615 to 549 and 527, so a phone may gain less than the table says.
+So the arrays are less than half and grow by 25 instead of 112 MB from the first scene to the last. The objects lost 8 to 11 MB. Much of the rest is code and the text of the shaders. The heap picture after the zoom comes 4 s after the last tiles, so six ground maps of 1.2 MB were still unpacked in it. Not measured on an iPhone or in Safari.
 
-Nearly all of it was one thing: Three keeps the arrays of every shape and every decoded picture after the card has them. `presentation/card-only.js` lets both go after the upload. A lost card starts the page over, so nobody needs them again. The rest: the search for kerbs under snow banks runs in the tile worker (`domain/snow-kerbs.js`), and the lanes of the cars are in single precision (8.9 to 4.5 MB in their worker).
+Nearly all of the arrays were one thing: Three keeps the arrays of every shape and every decoded picture after the card has them. `presentation/card-only.js` lets both go after the upload. A lost card starts the page over, so nobody needs them again. The rest: the search for kerbs under snow banks runs in the tile worker (`domain/snow-kerbs.js`), and the lanes of the cars are in single precision (8.9 to 4.5 MB in their worker).
 
-**Whoever writes a new shape:** `cardOnly(geometry)` if nobody reads or changes it later and it is not drawn after `dispose()`. An array that has gone reads as a few zeros, without an error.
+Then three owners one by one:
+
+- **Walkers.** Every loaded tile had its people, about 1 MB and 2 ms each, 19,418 people and 57 MB for the 56 tiles of the centre in Node, although they are seen within 455 m only. Now the tiles near the camera get them, one every sixth picture, the nearest first (`simulation/foot-traffic.js`).
+- **Ground maps.** 1.18 MB a tile became 117 KB deflated and 46 KB of runs for the sound of steps. The picture worker packs them 8 s after the tile came, in 7 to 39 ms (`presentation/tile-cover.js`).
+- **Floors.** Triangles share their corners: 8.2 to 5.2 MB with the same height at 200,000 places and the same time a look.
+
+**Whoever writes a new shape:** `cardOnly(geometry)` if nobody reads or changes it later and it is not drawn after `dispose()`. An array that has gone reads as a few zeros, without an error. That nearly took the vehicles away from above on phones: `presentation/far-bodies.js` read their corners later. Its short list now comes from the worker.
 
 Still held. Sizes after a zoom, mostly from state 5f4eae38, all open:
 
 | What | Where | MB |
 | --- | --- | --- |
-| Way of each walker, about 1.4 KB a person | `simulation/foot-traffic.js` | 7 to 10 |
-| Map of the ground cover, 1.18 MB a tile, also read for the steps | `world.js`, `cover` | 8 to 12 |
-| Floors, 36 bytes a triangle with every corner repeated | `floor-grid.js` | 8.8 |
+| Floors of the waterfront and the platforms | `floor-grid.js` | 5.5 |
+| Shapes that were not sent to the card yet, probably those of the waterfront that wait until somebody comes near | `harbor.js` | about 9 |
 | Recorded trips of the replay | `application/replay.js` | 7 |
 | Picture of the night, held by day too, 0.59 a tile, 2.36 for one outside the bundle | `world.js`, `tex` | 5.9 |
 | Models of the street furniture | `street-kit.js` | 5.9 |
