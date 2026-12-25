@@ -1,5 +1,5 @@
 # A sea that belongs to this sky
-status: active
+status: review
 priority: high
 area: water
 branch: r8/sea
@@ -24,3 +24,16 @@ What failed:
 - At sunset the first darker body turned the harbour black. It mirrors more of the sky now instead.
 - Lamp paths that add up made a searchlight of a row of lamps seen from its end. The brightest one wins now.
 - Lamps beyond the far plane of the mirror picture were cut away, which was most of Kaivopuisto as seen from the market.
+
+Measured, a54b4189 against d1beaace, by day, 1440x900 at density 2, milliseconds per drawing: street 4.20 and 4.21 (no difference), opening view 4.58 and 4.67 (+2.0 %), quay 3.18 and 3.25 (+2.1 %). Night, rain and snow were not timed. The opening scripts grow by about 1.1 KB.
+
+Weak:
+- From 340 m the harbour is still dark at night, only the basin at the market hall glows. Lamp paths there were either a false beam or not to be seen. The opening view has none, the sea mirrors no picture beyond 1,000 m.
+- From the air 11 m/s looks only a little rougher than 5 m/s.
+- The look of depth is the old one, 15 m from the shore, with new colours. There are no soundings in the repository.
+- The wake of ferries is unchanged and was not looked at: the only ferry of the recording lies at the quay, and its deck looks at the town.
+- The lee was not looked at by itself, only its rule was written.
+- The open sea beyond the street tiles still mirrors the sky without clouds.
+- The change of the wind was tested in numbers, not watched. Phones were not looked at.
+
+Seen on the way, not touched: the painted ground reaches out from under the pontoons of the market and draws two dark bands in the water off Katajanokka (view 960,860,60,.06,1.9).
