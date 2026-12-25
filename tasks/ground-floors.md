@@ -37,3 +37,5 @@ What failed: doors set back by 0.52 m. At a slant only a grey reveal was left of
 Not solved: where the street opposite is open, as on Pohjoisesplanadi, a pane still shows a plain pale sky and no trees.
 
 Cost, not measured: the program of the walls is 3.3 % larger (19,015 to 19,642) and every function is still inlined (`tools/shader-scope.js --check`). It has as many texture reads as before (50). The new lines run only in panes of a street storey, the row opposite only by day. The limit of 1 % for each view is open until the joined state is timed.
+
+Open: no picture in rain yet of the slabs on the station square. The first two were taken with a wrong switch and show a dry square. The right one is `?rain`, view 101.6,404.7,9,.19,1.2 at night, a97047c8 against this branch.
