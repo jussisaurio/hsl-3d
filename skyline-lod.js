@@ -1,3 +1,4 @@
+import { clipIndexed } from "./domain/tile-clip.js";
 // One sheet per tile, in the same order as the build's cityStart.
 // Emit two vertices per ring point. The build already triangulated each
 // roof, so no polygon processing or normal generation runs at startup.
@@ -67,6 +68,6 @@ export function* skylineTiles(bytes) {
         i += 3;
       }
     }
-    yield { x, z, positions, indices };
+    yield { x, z, ...clipIndexed(positions, indices) };
   }
 }

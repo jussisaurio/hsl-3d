@@ -357,6 +357,8 @@ export function roads(layer, lamps, key, platforms, ground) {
   }
   return {
     road,
+    // How much of it, from the start, are pavements and kerbs.
+    rims: surfaces[0].length,
     occupied,
     curb,
     rails: new Float32Array(rails),
