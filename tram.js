@@ -5,6 +5,8 @@ import { tileSize, stationTile } from "./domain/grid.js";
 import { train as trainLayout } from "./domain/train.js";
 import { coaches } from "./domain/coach.js";
 import { alignTrain } from "./station.js";
+import { createRide, ride, spot } from "./simulation/rail-ride.js";
+import { offset, rejoin } from "./simulation/rejoin.js";
 // Station tracks belong to the rail index, independent of the scene.
 // Keep the last station survey when its render tile leaves the view.
 let stationTracks = [];
@@ -71,6 +73,7 @@ function buildIndex({ x, y }, data, margin) {
       dx: (u - a) / length,
       dz: (v - b) / length,
     };
+    e.nodes = nodes;
     nodes.get(k).push(e);
     return e;
   }
@@ -83,22 +86,64 @@ function buildIndex({ x, y }, data, margin) {
     if (e) {
       e.reverse = add(u, v, a, b);
       e.reverse.reverse = e;
+      e.drawn = true;
       index(e);
     }
   }
-  // Straightest continuation at a junction is independent of the vehicle.
+  // Every way on at a junction, the straightest first.
   for (const connections of nodes.values())
     for (const e of connections) {
-      let score = 0.59;
-      for (const n of nodes.get(endKey(e.u, e.v)) || []) {
-        const dot = e.dx * n.dx + e.dz * n.dz;
-        if (dot > score) {
-          score = dot;
-          e.next = n;
-        }
-      }
+      const turn = (n) => e.dx * n.dx + e.dz * n.dz;
+      e.outs = (nodes.get(endKey(e.u, e.v)) ?? []).filter((n) => turn(n) > 0.59).sort((a, b) => turn(b) - turn(a));
+      e.next = e.outs[0];
     }
-  return { cells, left, top };
+  return { cells, left, top, nodes };
+}
+function cellAt(index, x, z) {
+  const tile = index.get(Math.floor(z / tileSize) * 65536 + Math.floor(x / tileSize));
+  return tile?.cells[Math.floor((x - tile.left) / cellSize) + stride * Math.floor((z - tile.top) / cellSize)];
+}
+// The rails as a ride sees them, across the borders of the tiles.
+const network = (index) => ({
+  get revision() { return revision; },
+  near: (x, z) => cellAt(index, x, z),
+  // Each tile cuts its own piece of a track, a little beyond its border.
+  across(e) {
+    for (const further of [0.3, 2, 6]) {
+      const x = e.u + e.dx * further, z = e.v + e.dz * further;
+      let best = 1, found;
+      for (const n of cellAt(index, x, z) ?? []) for (const o of [n, n.reverse]) {
+        if (o.nodes === e.nodes && further < 1 || o.dx * e.dx + o.dz * e.dz < 0.9) continue;
+        const t = (x - o.a) * o.dx + (z - o.b) * o.dz, d = Math.hypot(o.a + t * o.dx - x, o.b + t * o.dz - z);
+        if (t < -0.5 || t > o.length + 0.5 || d >= best) continue;
+        best = d;
+        found = { ...o, a: e.u, b: e.v, length: Math.max(0.2, Math.hypot(o.u - e.u, o.v - e.v)) };
+      }
+      if (!found) continue;
+      found.dx = (found.u - found.a) / found.length;
+      found.dz = (found.v - found.b) / found.length;
+      const o = found;
+      o.reverse = { a: o.u, b: o.v, u: o.a, v: o.b, length: o.length, dx: -o.dx, dz: -o.dz, outs: [e.reverse], reverse: o, nodes: o.nodes, drawn: !o.drawn };
+      return o;
+    }
+  },
+  // Whether the rails under the vehicle are still there.
+  holds(path, at) {
+    const { edge, from } = path.findLast((p) => p.from <= at) ?? path[0], t = Math.max(0, Math.min(edge.length, at - from));
+    return index.get(Math.floor((edge.b + t * edge.dz) / tileSize) * 65536 + Math.floor((edge.a + t * edge.dx) / tileSize))?.nodes === edge.nodes;
+  },
+});
+const tramRails = network(tiles);
+const tramRail = coaches.tram.rail, tramBody = { before: -Math.min(...tramRail.stations), behind: Math.max(...tramRail.stations) };
+function tramPose(path, at, out) {
+  const { stations, lanes } = tramRail;
+  for (let i = 0; i < stations.length; i++) spot(path, at - stations[i], positions[i]);
+  const a = positions[lanes.nose], b = positions[lanes.frontJoint], c = positions[lanes.rearJoint], d = positions[lanes.tail], yaw = angle(b, c);
+  out.x = (b[0] + c[0]) * 0.5;
+  out.z = (b[1] + c[1]) * 0.5;
+  out.angle = (360 - (yaw * 180) / Math.PI) % 360;
+  (out.bends ??= [0, 0])[hingeLane.front] = turn(angle(a, b), yaw);
+  out.bends[hingeLane.rear] = turn(angle(c, d), yaw);
 }
 // Only scalar results escape match(). Reuse the four sample locations
 // during each synchronous alignment instead of making arrays per axle.
@@ -229,13 +274,36 @@ export function alignRailway(v, previous) {
 // Each live or replay stream owns its render buffers. A missed match
 // clears the pose and continuity without discarding the storage.
 export function alignStream(v, vehicle, time, platforms = stationTracks) {
-  const train = v.mode === "train";
-  const recent = time >= v.lastTime && time - v.lastTime < (train ? 5 : 4);
+  if (v.mode !== "train") return rideRails(v, vehicle, time);
+  const { x, z } = vehicle, dt = time - v.lastTime;
+  alignTrainStream(v, vehicle, time, platforms);
+  // Trains are matched anew in every picture. Where that puts them on another
+  // track, they drive over to it.
+  const eased = (v.eased ??= { x: 0, z: 0, angle: 0, pace: 0, ...offset, last: {} }), { last } = eased;
+  if (!(dt >= 0 && dt < 1)) Object.assign(eased, offset);
+  const moved = Math.hypot(x - last.rawX, z - last.rawZ);
+  if (dt > 0 && dt < 1 && moved < 100 * dt) {
+    const dx = last.x + x - last.rawX - vehicle.x, dz = last.z + z - last.rawZ - vehicle.z, far = Math.hypot(dx, dz);
+    if (far > 0.1) {
+      eased.dx = eased.x + x - last.rawX - vehicle.x;
+      eased.dz = eased.z + z - last.rawZ - vehicle.z;
+      if (Math.hypot(eased.dx, eased.dz) > 40) Object.assign(eased, offset);
+    }
+  }
+  Object.assign(last, { x: vehicle.x, z: vehicle.z, rawX: x, rawZ: z });
+  Object.assign(eased, { x: vehicle.x, z: vehicle.z, angle: vehicle.angle, pace: v.shown?.speed ?? vehicle.speed ?? 0 });
+  rejoin(eased, Math.max(0, Math.min(1, dt || 0)), 0);
+  vehicle.x = eased.x;
+  vehicle.z = eased.z;
+  vehicle.angle = eased.angle;
+}
+function alignTrainStream(v, vehicle, time, platforms) {
+  const recent = time >= v.lastTime && time - v.lastTime < 5;
   const out = (v.railBuffer ??= {
     x: -0,
     z: -0,
     angle: -0,
-    bends: train ? trainLayout.rail.stations.map(() => -0) : [-0, -0],
+    bends: trainLayout.rail.stations.map(() => -0),
     rawX: -0,
     rawZ: -0,
     rawAngle: -0,
@@ -260,8 +328,7 @@ export function alignStream(v, vehicle, time, platforms = stationTracks) {
     vehicle.x = out.x;
     vehicle.z = out.z;
     vehicle.angle = out.angle;
-    if (train) vehicle.railOffsets = v.track ? undefined : out.bends;
-    else vehicle.hinges = out.bends;
+    vehicle.railOffsets = v.track ? undefined : out.bends;
     return;
   }
   const lastX = out.x,
@@ -274,23 +341,13 @@ export function alignStream(v, vehicle, time, platforms = stationTracks) {
   out.rawSpeed = vehicle.speed;
   out.revision = revision;
   out.platforms = platforms;
-  if (train) {
-    vehicle.railOffsets = undefined;
-    v.track = alignTrain(vehicle, platforms, recent ? v.track : undefined);
-    if (v.track) {
-      out.x = vehicle.x;
-      out.z = vehicle.z;
-      v.rail = out;
-    }
-  } else vehicle.hinges = undefined;
-  if (!v.track)
-    v.rail = match(
-      train ? railwayTiles : tiles,
-      vehicle,
-      connected,
-      train,
-      out,
-    );
+  vehicle.railOffsets = undefined;
+  v.track = alignTrain(vehicle, platforms, recent ? v.track : undefined);
+  if (v.track) {
+    out.x = vehicle.x;
+    out.z = vehicle.z;
+    v.rail = out;
+  } else v.rail = match(railwayTiles, vehicle, connected, true, out);
   out.angle = vehicle.angle;
   out.stable = !!(
     connected &&
@@ -299,4 +356,26 @@ export function alignStream(v, vehicle, time, platforms = stationTracks) {
     lastX === out.x &&
     lastZ === out.z
   );
+}
+
+const raw = { x: 0, z: 0, angle: 0, pace: 0 };
+function rideRails(v, vehicle, time) {
+  const state = (v.ride ??= createRide()), dt = time - (v.lastTime ?? -Infinity), { shown } = state;
+  v.lastTime = time;
+  // It keeps its place while nothing moves.
+  if (dt >= 0 && dt < 4 && state.revision === revision && vehicle.x === state.raw.x && vehicle.z === state.raw.z && vehicle.angle === state.raw.angle && state.resting) {
+    Object.assign(vehicle, { x: shown.x, z: shown.z, angle: shown.angle, hinges: v.rail && shown.bends });
+    return;
+  }
+  const last = state.raw, moved = dt > 0 && dt < 4 ? Math.hypot(vehicle.x - last.x, vehicle.z - last.z) : 0;
+  Object.assign(raw, { x: vehicle.x, z: vehicle.z, angle: vehicle.angle, pace: dt > 0 && dt < 4 ? moved / dt : 0 });
+  const x = shown.x, z = shown.z;
+  const on = ride(state, tramRails, v, raw, dt, tramBody, tramPose);
+  Object.assign(last, raw);
+  state.resting = dt > 0 && !moved && shown.x === x && shown.z === z;
+  v.rail = on ? shown : undefined;
+  vehicle.x = shown.x;
+  vehicle.z = shown.z;
+  vehicle.angle = shown.angle;
+  vehicle.hinges = on ? shown.bends : undefined;
 }

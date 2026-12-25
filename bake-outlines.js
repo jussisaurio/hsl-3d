@@ -17,9 +17,10 @@ function planes(Kind, list, size) {
   for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) out[k * n + i] = list[i * size + k] - (i ? list[(i - 1) * size + k] : 0);
   return out;
 }
-// The cathedral stands in the middle of the opening view. With fewer triangles
-// its dome floats, since the drum below is all columns.
-const finer = { "helsinki-cathedral": 4300 };
+// These stand in front in the opening view, where the model replaces the outline
+// before everybody's eyes. With fewer triangles the cathedral loses its corner
+// towers and the solar panels of the Music Centre run together.
+const finer = { "helsinki-cathedral": 4300, "music-centre": 1000, parliament: 2500, oodi: 1500 };
 export function bakeOutlines(sites = outlined) {
   const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
   const colours = [], position = [], normal = [], finish = [], index = [], parts = [];

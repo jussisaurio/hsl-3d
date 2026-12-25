@@ -57,3 +57,14 @@ test("linked skies accept a time or a dated time only", () => {
   for (const bad of [null, "", "25:00", "12:60", "2026-02-30T10:00", "live"])
     assert.equal(parseHelsinki(bad, now), null);
 });
+
+test("a time on the day the clocks change is the time on the clock", () => {
+  const at = (text) => new Date(parseHelsinki(text, 0)).toISOString();
+  assert.equal(at("2026-10-25T17:25"), "2026-10-25T15:25:00.000Z");
+  assert.equal(at("2026-10-25T02:30"), "2026-10-24T23:30:00.000Z");
+  assert.equal(at("2026-10-25T03:30"), "2026-10-25T00:30:00.000Z");
+  assert.equal(at("2026-03-29T12:00"), "2026-03-29T09:00:00.000Z");
+  assert.equal(at("2026-03-29T02:59"), "2026-03-29T00:59:00.000Z");
+  assert.equal(at("2026-10-26T17:25"), "2026-10-26T15:25:00.000Z");
+  assert.equal(at("2026-07-01T00:00"), "2026-06-30T21:00:00.000Z");
+});

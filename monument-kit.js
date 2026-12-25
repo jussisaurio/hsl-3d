@@ -176,7 +176,13 @@ export function monumentKit(lookup, plain = false) {
     if (plain) {
       mat = average(holes, (u1 - u0) * (v1 - v0), mat, pane);
       holes = [];
+      // A round wall keeps its round shape to within half a metre.
+      const strays = (size) => {
+        const [a, b, c] = [0, size / 2, size].map((u) => map(Math.min(u1, u0 + u), v0, 0));
+        return Math.hypot(...b.map((v, i) => v - (a[i] + c[i]) / 2)) > 0.5;
+      };
       cell = 25;
+      while (cell > 1.5 && strays(Math.min(cell, u1 - u0))) cell /= 2;
     }
     const id = paint(mat);
     const put = (u, y, d, normalAt, who) => {
