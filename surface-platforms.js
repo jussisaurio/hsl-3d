@@ -1,4 +1,5 @@
 import * as T from "three";
+import { terrainLayer } from "./aerial-cache.js";
 import { tracks } from "./domain/metro-line.js";
 import { addRoom } from "./domain/indoors.js";
 import { stations, survey, walkway } from "./domain/surface-stations.js";
@@ -371,12 +372,25 @@ export async function surfacePlatforms({ scene, link }) {
     built.push({ at, rooms, cx, cz, doors, parts, halls, fixed });
   }
   invalidateCity();
+  // The land reaches up to 3 m into the halls. Drawn before them it is covered
+  // by them, and still seen through their doors. Else it comes after the walls.
+  let within = false;
+  function layLand(first) {
+    if (!first && !within) return;
+    within = first;
+    for (const { children } of terrainLayer.children) for (const mesh of children) {
+      const places = mesh.userData.places;
+      if (places) mesh.renderOrder = places[+first];
+    }
+  }
   return (eye) => {
+    let inside = false;
     for (const { at, rooms, cx, cz, doors, parts, halls, fixed } of built) {
       const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - 14) < near;
       for (const mesh of parts) mesh.visible = close;
       const [a, w] = at.local(eye.x, eye.z);
       const own = close ? rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top) : -1;
+      inside ||= own >= 0;
       doors.visible = own < 0;
       fixed.visible = own >= 0;
       halls.forEach((mesh, i) => {
@@ -386,5 +400,6 @@ export async function surfacePlatforms({ scene, link }) {
         mesh.renderOrder = i === own ? -2 : i ? -2.8 : -2.4;
       });
     }
+    layLand(inside);
   };
 }

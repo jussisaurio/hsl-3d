@@ -502,6 +502,8 @@ function groundMesh(entry, data, tex) {
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving and water. Road decals still follow at 1.
   ground.renderOrder = 0.5;
+  // From a hall set into a slope the land comes first, see surface-platforms.js.
+  ground.userData.places = [0.5, -3.3];
   ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
