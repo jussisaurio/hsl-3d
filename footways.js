@@ -69,6 +69,11 @@ export function footways(layer, key, heights) {
     const walk = (x, z, u, v, density = 3, raise = 0) =>
       route(x, z, u, v, density, raise, true);
     walk(83, 411, 194, 405, 5);
+    // West over the mapped square, round the north side of the metro entrance.
+    walk(88, 409, 81, 397);
+    walk(81, 397, 63, 397);
+    walk(63, 397, 52, 411);
+    walk(52, 411, 41, 418.5);
     walk(91, 407, 137, 402, 4);
     walk(151, 404, 194, 400, 4);
     walk(139, 399, 192, 405, 3);

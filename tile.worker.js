@@ -31,6 +31,7 @@ import {
   lampCells,
 } from "./tree-register.js";
 import { footways } from "./footways.js";
+import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
@@ -391,7 +392,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       rails,
       railway,
     } = roads(layers.transportation, lamps, key, tracks, plan);
-    const walks = footways(layers.transportation, key, geometry.heights);
+    const walks = footways(layers.transportation, key, geometry.heights), strolls = packStrolls(walks);
     const wires = approachWires(
       key,
       railway,
@@ -405,7 +406,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       geometry.horizon = streetGlow(geometry.horizon, geometry.heights, curb);
       transfer.push(geometry.horizon.buffer);
     }
-    transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
+    transfer.push(railway.buffer, rails.buffer, walks.buffer, strolls.buffer, wires.buffer);
     const { strips: beds, paths: ways } = gardens(tables, plan.kindAt);
     const streets = markedStrips(raw, key, points), marked = new Float32Array(streets.length + beds.length);
     marked.set(streets);
@@ -475,6 +476,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         posts: footprints,
         road,
         walks,
+        strolls,
         wires,
         railway,
         rails,

@@ -14,6 +14,7 @@ import { poseWalker } from "./simulation/walk-cycle.js";
 import { staysAboard } from "./simulation/deck-company.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { clothing, usualAir } from "./domain/usual-air.js";
 import { kaisaniemi } from "./station-cache.mjs";
 import { sunUniforms } from "./sunlight.js";
 
@@ -105,13 +106,11 @@ export function installCrowd(scene) {
 }
 let dressed = false;
 // By the thermometer at Kaisaniemi when it has been read for the city's own
-// time, and by the season otherwise. Helsinki is coldest at the end of January.
+// time, and by the usual air of the month and hour otherwise.
 function dressing(date = Date.now()) {
   const now = Date.now();
   const air = Math.abs(date - now) < 3600000 ? kaisaniemi.read(now)?.t2m : undefined;
-  if (Number.isFinite(air)) return Math.min(1.35, Math.max(0, (19 - air) / 23));
-  const year = (date / 86400000 - 10983) / 365.2425;
-  return 0.5 + 0.52 * Math.cos(2 * Math.PI * year);
+  return clothing(Number.isFinite(air) ? air : usualAir(date));
 }
 // Riders share these figures. Their bicycles wait until somebody can sit on them.
 export const crowdDressed = () => !!(walker && paint);

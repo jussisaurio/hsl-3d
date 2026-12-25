@@ -1,4 +1,5 @@
-import { stream } from "./street-random.js";
+import { stream, laneSeed } from "./street-random.js";
+import { footwayRoom, sortedFootways } from "../domain/footway.js";
 
 // Mapped pavements are short straight pieces. Whoever paces one of them turns on
 // the spot every minute. Here the pieces of a tile are joined where they meet,
@@ -59,11 +60,11 @@ function join(lanes) {
 function wander(lanes, links, home, way, random) {
   let lane = home, dir = way, t = way > 0 ? 0 : lanes[home].length, total = 0, out;
   const points = [[...at(lanes[home], t), lanes[home].room]];
-  const go = (l, to) => {
-    const [x, z] = at(l, to), [u, v] = points.at(-1), d = Math.hypot(x - u, z - v);
+  const go = ([x, z], room) => {
+    const [u, v] = points.at(-1), d = Math.hypot(x - u, z - v);
     if (d < 0.3) return;
     total += d;
-    points.push([x, z, l.room]);
+    points.push([x, z, room]);
   };
   while (total < longest) {
     const l = lanes[lane], ways = [];
@@ -83,20 +84,24 @@ function wander(lanes, links, home, way, random) {
     let next = ways.at(-1);
     for (const way of ways) if (random() < 0.45) { next = way; break; }
     if (!next) {
-      go(l, end);
+      go(at(l, end), l.room);
       return { points, total };
     }
-    go(l, next.t);
+    // Two lanes that all but touch share the point between them. A step from one
+    // to the other would throw whoever walks at the edge across the pavement.
+    const m = lanes[next.lane], [x, z] = at(l, next.t), [u, v] = at(m, next.u);
+    const close = Math.hypot(u - x, v - z) < near, joint = [(x + u) / 2, (z + v) / 2];
+    if (!close) go(at(l, next.t), l.room);
     if (lane === home && out === undefined) out = next.t;
     if (next.lane === home && next.s === way && total > shortest && (out - next.u) * way > 4) {
       // Back on the first lane, before the place where it was left.
-      points[0] = [...at(lanes[home], next.u), lanes[home].room];
+      points[0] = [...(close ? joint : at(m, next.u)), l.room];
       return { points, closed: true };
     }
-    go(lanes[next.lane], next.u);
+    go(close ? joint : at(m, next.u), l.room);
     ({ lane, s: dir, u: t } = next);
   }
-  go(lanes[lane], dir > 0 ? lanes[lane].length : 0);
+  go(at(lanes[lane], dir > 0 ? lanes[lane].length : 0), lanes[lane].room);
   return { points, total };
 }
 
@@ -118,31 +123,58 @@ function route(points, closed) {
   return { legs, total, closed, x: (left + right) / 2, z: (top + bottom) / 2, reach: Math.hypot(right - left, bottom - top) / 2 };
 }
 
-// Gives for each lane the routes that begin on it. None where it stands alone.
-export function strolls(lanes, seeds) {
+// The points of the routes that begin on each lane. None where it stands alone.
+function plan(lanes, seeds) {
   if (lanes.length > reachable) return lanes.map(() => []);
   const links = join(lanes);
   return lanes.map((lane, home) => {
     if (!links[home].length) return [];
-    const random = stream(seeds[home] ^ 0x3ad8025f), rings = [], ends = {};
+    const random = stream(seeds[home]), rings = [], ends = {};
     for (let i = 0; i < tries && rings.length < variants; i++) {
       const way = i % 2 ? -1 : 1, found = wander(lanes, links, home, way, random);
-      if (found.closed) rings.push(route(found.points, true));
+      if (found.closed) rings.push(found);
       else if (!ends[way] || found.total > ends[way].total) ends[way] = found;
     }
     if (rings.length) return rings;
     // Out over the far end of the lane and back over the near one.
-    const back = ends[-1].points.slice().reverse(), out = ends[1].points;
-    // The home lane is in both. It was left somewhere on the way at either side.
-    const first = back.at(-2), last = out[1];
-    const forward = (last[0] - first[0]) * lane.dx + (last[1] - first[1]) * lane.dz > 4;
-    const points = [];
-    if (forward) {
-      // Walked backwards, the room of a piece is kept by the point before.
-      for (let i = 0; i < back.length - 1; i++) points.push([back[i][0], back[i][1], i ? back[i - 1][2] : 0]);
-      points.push([last[0], last[1], lane.room], ...out.slice(2));
-    } else points.push(...(ends[1].total > ends[-1].total ? ends[1] : ends[-1]).points);
-    const whole = route(points, false);
-    return whole.total > lane.length + 5 ? [whole] : [];
+    const back = ends[-1].points, out = ends[1].points, first = back[1], last = out[1];
+    // The home lane is in both. They were left somewhere on it at either side.
+    if ((last[0] - first[0]) * lane.dx + (last[1] - first[1]) * lane.dz < 4)
+      return [ends[1].total > ends[-1].total ? ends[1] : ends[-1]].filter(({ total }) => total > lane.length + 5);
+    // Walked backwards, the room of a piece is kept by the point before.
+    const points = back.slice(1).reverse().map(([x, z], i, list) => [x, z, i ? back[back.length - i][2] : 0]);
+    points.push([last[0], last[1], lane.room], ...out.slice(2));
+    return points.length > 2 ? [{ points }] : [];
   });
+}
+
+// Worked out with the tile, away from the picture. For every lane, in their
+// sorted order: how many routes, and for each whether it is a ring, how many
+// points it has and those points as x, z and room.
+export function packStrolls(buffer) {
+  const lanes = sortedFootways(buffer).map(({ x, z, u, v, density, raise }) => {
+    const length = Math.hypot(u - x, v - z);
+    return { x, z, dx: (u - x) / length, dz: (v - z) / length, length, raise, room: footwayRoom(density) };
+  });
+  const seeds = lanes.map((l) => laneSeed([l.x, l.z, l.dx, l.dz, l.length].map((n) => Math.round(n * 1000))));
+  const packed = [];
+  for (const routes of plan(lanes, seeds)) {
+    packed.push(routes.length);
+    for (const { points, closed } of routes) packed.push(closed ? 1 : 0, points.length, ...points.flat());
+  }
+  return new Float32Array(packed);
+}
+// The routes in scene metres, by lane.
+export function unpackStrolls(packed, x, z) {
+  const lanes = [];
+  for (let i = 0; i < packed.length; ) {
+    const routes = [];
+    for (let n = packed[i++]; n > 0; n--) {
+      const closed = packed[i++] === 1, points = [];
+      for (let k = packed[i++]; k > 0; k--, i += 3) points.push([packed[i] + x, packed[i + 1] + z, packed[i + 2]]);
+      routes.push(route(points, closed));
+    }
+    lanes.push(routes);
+  }
+  return lanes;
 }
