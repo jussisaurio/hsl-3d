@@ -148,3 +148,15 @@ test("a steep face that reaches the pavement is wall, not roof", () => {
   assert(last >= 0 && steep.walls[last].lean);
   assert.equal(segmentWalls(with_([[4, 15, -4], [14, 15, -4], [9, 29, 0]])).owner.at(-1), -1, "a steep roof stays a roof");
 });
+
+test("a tall triangle that closes a cut corner carries no windows", () => {
+  // The foot of the corner stands 1.7 m out from its eaves, as on Tehtaankatu.
+  const piece = (points) => ({ vertices: new Float32Array(points.flatMap((p) => [...p, -1, 0])),
+    indices: new Uint16Array(points.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]), normals: new Int8Array(points.length * 4) });
+  const plain = (points) => segmentWalls(piece(points)).walls.map((w) => w.lean);
+  assert.deepEqual(plain([[0, 0, 1.7], [5.6, 0, 1.7], [5.6, 16, 0]]), [true]);
+  assert.deepEqual(plain([[0, 0, 0], [3, 0, 0], [3, 13, 0]]), [true]);
+  // A whole front may lean, and the gable of a house is a broad triangle.
+  assert.deepEqual(plain([[0, 0, 1], [9, 0, 1], [9, 16, 0], [0, 16, 0]]), [false]);
+  assert.deepEqual(plain([[0, 0, 0], [12, 0, 0], [6, 7, 0]]), [false]);
+});

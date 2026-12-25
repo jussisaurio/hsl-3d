@@ -175,7 +175,18 @@ export function segmentWalls(mesh, kindAt) {
     wall.z = wall.u0 * tz + (w * nz) / l;
     walls.push(wall);
   }
-  return { ...joinFronts(owner, walls), spires };
+  const fronts = joinFronts(owner, walls);
+  for (const wall of fronts.walls) wall.lean ||= slanted(wall, faces);
+  return { ...fronts, spires };
+}
+
+// Where the survey cuts a corner, tall single triangles stand between the
+// fronts. Windows on them would end at a slanted edge, and lean with it.
+function slanted({ members, area, u0, u1, y0, y1 }, { normal, area: areas }) {
+  const wide = u1 - u0, tall = y1 - y0;
+  if (tall < 5 || area > 0.62 * wide * tall) return false;
+  const tilt = members.reduce((sum, i) => sum + areas[i] * Math.abs(normal[i * 3 + 1]), 0) / area;
+  return tilt > 0.04 || tall > 2 * wide;
 }
 
 // The survey also cuts fronts where a corner of one triangle meets the middle
