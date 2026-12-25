@@ -6,8 +6,8 @@ import { airLines } from "./air-lines.js";
 import { meshSphere } from "./mesh-sphere.js";
 export { meshSphere };
 
-export function roadMesh(strips, grid, surface) {
-  const { road, index } = drape(strips, grid, true, surface);
+export function roadMesh(strips, grid, surface, cut) {
+  const { road, index } = drape(strips, grid, true, surface, cut);
   return {
     road,
     index,

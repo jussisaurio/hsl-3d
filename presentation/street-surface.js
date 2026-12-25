@@ -13,7 +13,6 @@ import {
   vertexStride,
 } from "../domain/street-strips.js";
 import { clipSurvey } from "../survey-view.js";
-import { spanDeclarations, spanWater } from "../island-spans.js";
 import { pavingGLSL, layerGLSL, metresGLSL, dryLampGLSL } from "../paving.js";
 import { coachGLSL } from "../road-light.js";
 import { groundToneGLSL } from "./ground-tone.js";
@@ -65,7 +64,6 @@ export function mountStreetSurface(entry, data, common) {
  flat varying float kind, halfWidth;
  uniform sampler2D base,dayMap;
  uniform sampler2D grain;
- ${spanDeclarations}
  ${pavingGLSL}
  ${dryLampGLSL}
  ${coachGLSL}
@@ -98,8 +96,7 @@ export function mountStreetSurface(entry, data, common) {
    return c;
  }
  void main(){
- if(dist>470.||min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
- ${spanWater(true)}
+ if(dist>470.)discard;
  vec2 lightUV=vec2(pos.x,${size}.-pos.z)/${size}.;
  vec3 light=daylight?vec3(.5):texture2D(base,lightUV).rgb;
  bool road=kind==${strip.road}.;

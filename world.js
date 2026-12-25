@@ -322,7 +322,7 @@ function groundMaterial(key, market, tex, sun) {
  }
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
- ${spanWater()}
+ ${spanWater}
  // One broad octave keeps lawns and paving from looking printed.
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
  float broad=textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*dx,turn*dy).r-.5+.25*field;

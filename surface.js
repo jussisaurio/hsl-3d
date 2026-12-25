@@ -53,7 +53,9 @@ export function surfaceHeight(read, x, z) {
 // through the cuts. The original drawing order also defines junction priority.
 // `surface` gives the height where a bridge can carry the strip. It also gets
 // the direction of the strip, because streets pass under bridges.
-export function drape(road, grid, indexed = false, surface = (x, z) => localHeight(grid, x, z)) {
+// `cut` leaves out what the next tile holds as well, { size }, and the places
+// where a bridge of its own takes the road, { gaps: [{ x, z, u, v, d, half }] }.
+export function drape(road, grid, indexed = false, surface = (x, z) => localHeight(grid, x, z), cut) {
   // Recycle points per strip and partition lists per recursion depth. Keep
   // intersections in double precision until the final terrain sample.
   const points = [], partitions = [];
@@ -138,10 +140,53 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
   function value(p, axis) {
     return axis === 0 ? p.x : axis === 1 ? p.z : p.x + p.z;
   }
+  // The edge of the tile is one of the lines where strips are split.
+  function within(poly, count) {
+    let x = 0, z = 0;
+    for (let i = 0; i < count; i++) { x += poly[i].x; z += poly[i].z; }
+    return x > 0 && z > 0 && x < cut.size * count && z < cut.size * count;
+  }
+  // Cuts the gaps out of a triangle, one side of a gap after the other. New
+  // corners lie on the triangle, whatever the surface is like beside a bridge.
+  function carve(poly, n) {
+    if (n === cut.gaps.length) {
+      for (let j = 2; j < poly.length; j++) { emit(poly[0]); emit(poly[j - 1]); emit(poly[j]); }
+      return;
+    }
+    const { x, z, u, v, d, half } = cut.gaps[n];
+    const beyond = [(p) => -(p.x - x) * u - (p.z - z) * v, (p) => (p.x - x) * u + (p.z - z) * v - d,
+      (p) => (p.z - z) * u - (p.x - x) * v - half, (p) => (p.x - x) * v - (p.z - z) * u - half];
+    if (beyond.some((far) => poly.every((p) => far(p) >= 0))) return carve(poly, n + 1);
+    for (const far of beyond) {
+      const free = [], rest = [];
+      let a = poly.at(-1), before = far(a);
+      for (const b of poly) {
+        const after = far(b);
+        if (before * after < 0) {
+          const t = before / (before - after), mix = (k) => a[k] + t * (b[k] - a[k]), p = point(mix("x"), mix("z"), mix("s"), mix("t"), a.kind);
+          p.y = mix("y");
+          free.push(p);
+          rest.push(p);
+        }
+        if (after >= 0) free.push(b);
+        if (after <= 0) rest.push(b);
+        a = b;
+        before = after;
+      }
+      if (free.length > 2) carve(free, n + 1);
+      if (rest.length < 3) return;
+      poly = rest;
+    }
+  }
   function split(poly, count, axis, depth) {
     if (axis === 3) {
+      if (cut?.size && !within(poly, count)) return;
       for (let j = 2; j < count; j++) {
         if (level(poly[0]) === undefined || level(poly[j - 1]) === undefined || level(poly[j]) === undefined) continue;
+        if (cut?.gaps?.length) {
+          carve([poly[0], poly[j - 1], poly[j]], 0);
+          continue;
+        }
         emit(poly[0]);
         emit(poly[j - 1]);
         emit(poly[j]);
@@ -215,7 +260,7 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     const b = poly[1] = corner(i + vertexStride);
     const c = poly[2] = corner(i + 2 * vertexStride);
     const d = poly[3] = corner(i + 4 * vertexStride);
-    if (stripType(road[i + 5]) === strip.garden && straight(a, b, c, d)) {
+    if (stripType(road[i + 5]) === strip.garden && (!cut?.size || poly.every((p) => Math.min(p.x, p.z) >= 0 && Math.max(p.x, p.z) <= cut.size)) && straight(a, b, c, d)) {
       split(poly, 4, 3, 0);
       continue;
     }

@@ -6,7 +6,8 @@ import { cover, tones } from "./domain/paving-layers.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
 import { tileImages } from "./infrastructure/tile-images.js";
-import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { keyAt, tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { spans, spanHalf } from "./bridge-model.js";
 import { groundWalls } from "./wall-frames.js";
 import { mappedPlaces, paintSigns, placeShops } from "./shop-places.js";
 import { buildingRegister, wallOutlook } from "./building-register.js";
@@ -422,7 +423,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     marked.set(streets);
     marked.set(beds, streets.length);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
-      (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
+      (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
+      { size, gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
     // Bit 0 marks a tree in an iron collar. The bits from the seventh on say

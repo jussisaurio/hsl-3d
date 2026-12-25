@@ -1,7 +1,6 @@
 import * as T from "three";
 import { sky } from "../lighting.js";
 import { snowCover } from "../snow.js";
-import { tileSize } from "../domain/grid.js";
 import { strip, tracks, typeUnit, metresToMm } from "../domain/street-strips.js";
 
 // Tracks and lane marks beyond the end of the street strips. They are drawn as
@@ -26,11 +25,10 @@ const material = new T.ShaderMaterial({
  attribute vec3 lane;
  flat varying float kind;
  varying vec2 st;
- varying vec3 pos,eye;
+ varying vec3 eye;
  void main(){
   kind=floor(lane.z/${typeUnit}.);
   st=lane.xy;
-  pos=position;
   vec4 world=modelMatrix*vec4(position,1.);
   eye=cameraPosition-world.xyz;
   gl_Position=projectionMatrix*viewMatrix*world;
@@ -39,13 +37,11 @@ const material = new T.ShaderMaterial({
  uniform float byDay,whitened;
  flat varying float kind;
  varying vec2 st;
- varying vec3 pos,eye;
+ varying vec3 eye;
  float band(float offset,float radius,float pixel){
   return clamp((radius+.5*pixel-abs(offset))/pixel,0.,min(1.,2.*radius/pixel));
  }
  void main(){
-  // Neighbouring tiles both hold the strips that cross their edge.
-  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${tileSize}.)discard;
   float range=length(eye),gain;
   vec2 pixel=max(fwidth(st),vec2(.01));
   if(kind==${strip.road}.){

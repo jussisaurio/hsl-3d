@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { clipCorners, clipHouses, clipIndexed } from "../domain/tile-clip.js";
+import { spanHalf } from "../bridge-model.js";
+import { strip, stripCode, vertexStride } from "../domain/street-strips.js";
+import { sampleTile } from "../surface.js";
+import { roadMesh } from "../tile-bounds.js";
 import { gate } from "../domain/passage.js";
 import { islandTile } from "../domain/survey-landmarks.js";
 import { faces, openGate } from "../gate-opening.js";
@@ -71,4 +75,36 @@ test("the walls of the King's Gate are open where the passage is, and only there
   const turn = ({ vertices: v, indices }, i) => { const [a, b, c] = [0, 1, 2].map((k) => indices[i + k] * 5); return (v[b + 1] - v[a + 1]) * (v[c] - v[a]) - (v[b] - v[a]) * (v[c + 1] - v[a + 1]); };
   const fresh = Array.from({ length: (open.indices.length - before.length) / 3 }, (_, i) => Math.sign(turn(open, before.length + 3 * i)));
   assert.equal(new Set(fresh.slice(0, fresh.length / 2)).size, 1);
+});
+
+test("strips end at the edge of the tile and where a bridge takes the road", () => {
+  const code = stripCode(strip.road, 6), size = 1216;
+  const quad = (x0, x1, z) => [[x0, -6], [x1, -6], [x1, 6], [x1, 6], [x0, 6], [x0, -6]].flatMap(([x, s]) => [x, 0.012, z + s, s, x - x0, code]);
+  const grid = sampleTile(0, 0, (x, z) => 4 + ((x * 3 + z * 7) % 53) / 20), whole = new Float32Array([...quad(-40, 90, 300), ...quad(1100, 1300, 600), ...quad(-90, -20, 700)]);
+  const areas = ({ road, index }, keep = () => true) => {
+    let sum = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => index[i + k] * vertexStride), x = (road[a] + road[b] + road[c]) / 3, z = (road[a + 2] + road[b + 2] + road[c + 2]) / 3;
+      if (keep(x, z)) sum += Math.abs((road[b] - road[a]) * (road[c + 2] - road[a + 2]) - (road[c] - road[a]) * (road[b + 2] - road[a + 2])) / 2;
+    }
+    return sum;
+  };
+  const cut = roadMesh(whole, grid, undefined, { size }), all = roadMesh(whole, grid);
+  assert.ok(Math.abs(areas(cut) - (90 + 116) * 12) < 0.1, `${areas(cut)}`);
+  for (let i = 0; i < cut.road.length; i += vertexStride) assert.ok(cut.road[i] >= -1e-3 && cut.road[i] <= size + 1e-3);
+  assert.ok(cut.index.length < all.index.length);
+  // A gap askew to the road: 20 m long, 9 m wide.
+  const u = 0.8, v = 0.6, gap = { x: 30, z: 294, u, v, d: 20, half: spanHalf };
+  const inGap = (x, z) => { const t = (x - gap.x) * u + (z - gap.z) * v, s = (z - gap.z) * u - (x - gap.x) * v; return t > 0.01 && t < gap.d - 0.01 && Math.abs(s) < spanHalf - 0.01; };
+  const open = roadMesh(whole, grid, undefined, { size, gaps: [gap] });
+  assert.equal(areas(open, inGap), 0);
+  let covered = 0;
+  for (let x = 0.05; x < 90; x += 0.1) for (let z = 294.05; z < 306; z += 0.1) if (inGap(x, z)) covered += 0.01;
+  assert.ok(covered > 50);
+  assert.ok(Math.abs(areas(cut) - areas(open) - covered) < 2, `${areas(cut) - areas(open)} ${covered}`);
+  // Side and distance along the strip still say where a point of it is.
+  for (let i = 0; i < open.road.length; i += vertexStride) if (Math.abs(open.road[i + 2] - 300) < 7) {
+    assert.ok(Math.abs(open.road[i + 2] - 300 - open.road[i + 3]) < 1e-3);
+    assert.ok(Math.abs(open.road[i] + 40 - open.road[i + 4]) < 1e-3);
+  }
 });
