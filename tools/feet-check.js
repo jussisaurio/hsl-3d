@@ -5,6 +5,9 @@
 // square of 25 cm, the highest surface up to a man's height above the feet, and which
 // mesh it belongs to. Then compares it with the height that the crowd and the player
 // get there, along the walking lanes, the paths of the guide and everywhere else.
+// Without a place it takes the three that were reported in forum #1627. Fails when
+// a way runs more than 6 cm apart from the ground. White in the pictures agrees,
+// orange is drawn above the feet, blue below, grey is solid.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
@@ -165,6 +168,8 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
       sum.area += 1 / 16;
       if (Math.abs(e) > off) { sum.player += 1 / 16; note("player apart from crowd", x, z, e, k, 1 / 16); }
       if (flat && Math.abs(d) > off) { sum.areaWrong += 1 / 16; note("area", x, z, d, k, 1 / 16); }
+      // Drawn between knee and head, and nothing stops the player there.
+      else if (d > .35) note("walked through", x, z, d, k, 1 / 16);
     }
     const c = document.createElement("canvas"); c.width = c.height = n;
     c.getContext("2d").putImageData(new ImageData(map, n, n), 0, 0);
@@ -200,6 +205,8 @@ try {
   }
   for (const fault of p.faults) console.log("FAULT", fault);
   console.log("\nAll: " + round(total));
+  const wrong = total.laneWrong + total.strollWrong + total.pathWrong;
+  if (wrong > 2 || total.player > 1) { console.log(`WRONG: ${wrong.toFixed(0)} m of ways apart from the ground, ${total.player.toFixed(0)} m2 where player and crowd disagree`); process.exitCode = 1; }
 } finally {
   await browser.close();
   await server.close();

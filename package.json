@@ -87,6 +87,7 @@
     "test:entries": "npm run build && node tools/entry-check.js && node tools/entry-check.js --compact",
     "test:portraits": "node tools/portrait-check.js",
     "test:colors": "node tools/color-check.js",
+    "test:feet": "node tools/feet-check.js",
     "test:opening-pan": "HSL_PAN_BUILD=dist-pages node tools/cold-pan.js --opening --gate",
     "test:beat": "node --test beat/beat.test.mjs && node beat/prove-beat.mjs --quick && node beat/check.mjs",
     "test:startup": "npm run build -- --minify false && node tools/startup-check.js",
