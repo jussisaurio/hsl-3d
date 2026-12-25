@@ -45,8 +45,14 @@ What is left:
 - One pipeline of a large shader holds up the driver for 50 to 400 ms, and WebGL can only build it at a draw. This is nearly everything that is left. It can be moved and spread, not avoided. Fewer and smaller shader variants would help.
 - The sky dial starts to build twilight when it opens, so those pauses fall into the time when somebody uses it. Idea: build at rest before that, at the price of pauses there.
 - Into a tram on phones: two waits of 96 and 115 ms for programs that had not linked (a basic material and the trees). Seen in one run of two. Not traced to a pass.
-- Phones, street view: a bounding sphere of about 16 ms in the frame that draws the first shadows. The geometry is not identified.
-- A 9 MB texture goes up in one piece at dusk (36 to 63 ms), and a new size of the drawing buffer costs 64 to 83 ms.
+- A new size of the drawing buffer costs 64 to 83 ms.
+
+Done since, on r7/opening. Single runs in the phone profile, on a machine that others used too:
+- The bounding sphere at the first shadows was the street furniture, 96,000 reserved points, 16.9 and 17.4 ms. `street-kit.js` now sets it from the range of the furniture, and the calculation no longer appears.
+- The 9 MB texture is the night photograph of a block. Two went up in one frame, 16.4 ms. Now 256 rows go up in each frame, 0.3 to 2.3 ms (`presentation/night-ground.js`), and the finished texture is the same byte for byte. The 36 to 63 ms named here before did not come back in any run. `long-frames.js` still reports 9 MB for each strip, because it counts the whole picture.
+- Cold load on phones, after the opening: 1,700 ms before, 167 ms after. The first rest asked for the program that keeps the resting city before it was linked, and waited 1,661 ms. Desktops linked it ahead, phones did not (`main.js`, `aerial-cache.js`).
+
+What is left of these three: the opening itself, 467 and 500 ms on a cold phone profile and 367 to 400 ms on a slow line. Nearly all of its long frames are first draws, so pipelines in the driver. The traffic lights (`signals.js`) wait 146 to 166 ms for their program on a cold phone. The sky dial still stops for up to 567 ms, also in first draws.
 
 What failed: a limit on new pipelines per frame first kept programs out of the queue that links them, so nothing appeared. It may only count linked ones. Drawing a whole object to build its pipeline ran its hooks twice and gave `GL_INVALID_OPERATION`. One triangle with the hooks off does the same job.
 

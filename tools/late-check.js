@@ -11,7 +11,7 @@ import { alone, buildVersion, openPage, pin, serve, settle, skies, versionOf } f
 // beginning of a file name, such as roofs for assets/roofs-1a2b3c4d.js.
 const flags = process.argv.slice(2);
 const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
-const parts = value("only", "roofs,concourse-details,stops,crowd-live,terrain").split(",");
+const parts = value("only", "roofs,concourse-details,stops,crowd-live,late,monument,terrain").split(",");
 const delays = value("delays", "0,300,700,1200,2000").split(",").map(Number);
 const version = versionOf(flags.find((s) => !s.startsWith("--")) ?? ".");
 const folder = value("keep") ? resolve(value("keep")) : mkdtempSync(join(tmpdir(), "hsl-late-"));
@@ -19,20 +19,35 @@ const folder = value("keep") ? resolve(value("keep")) : mkdtempSync(join(tmpdir(
 const all = { rooftop: { x: 300, z: 500, distance: 260, elevation: .42, yaw: .43 }, forecourt: { x: 175, z: 445, distance: 75, elevation: .3, yaw: .5 } };
 const views = Object.entries(all).filter(([name]) => value("view", name) === name);
 
-// The picture at one instant, and all that is there, seen or not.
+// The picture at one instant, and all that is there, seen or not. Of people only
+// the number counts: one who stands where two levels of detail meet has the
+// figure of either, with no delay at all.
 const holdings = () => {
   const { renderer, scene } = LAB, kinds = {};
+  let people = 0, figures = 0;
   scene.traverse((o) => {
     if (!o.isMesh && !o.isPoints && !o.isLine) return;
     const name = o.name || (o.isInstancedMesh ? "instances" : "mesh");
     kinds[name] = (kinds[name] ?? 0) + 1;
+    if (o.geometry.attributes.gait) people += o.count;
   });
-  const { render } = renderer.info, { autoReset } = renderer.info;
+  const { render, autoReset } = renderer.info, draw = renderer.renderBufferDirect;
   renderer.info.autoReset = false;
   renderer.info.reset();
-  LAB.tick();
-  renderer.info.autoReset = autoReset;
-  return { triangles: render.triangles, draws: render.calls, kinds };
+  renderer.renderBufferDirect = function (camera, root, geometry, material, object, group) {
+    const before = render.triangles;
+    draw.call(this, camera, root, geometry, material, object, group);
+    if (geometry.attributes.gait) return void (figures += render.triangles - before);
+    let place = object;
+    while (!place.name && place.parent) place = place.parent;
+    const name = `drawn ${place.name || "unnamed"} (${Object.keys(geometry.attributes)})${renderer.missed ? " left out" : ""}`;
+    kinds[name] = (kinds[name] ?? 0) + render.triangles - before;
+  };
+  try { LAB.tick(); } finally {
+    renderer.renderBufferDirect = draw;
+    renderer.info.autoReset = autoReset;
+  }
+  return { triangles: render.triangles - figures, draws: render.calls, kinds: { ...kinds, people } };
 };
 
 let server, browser;
@@ -63,7 +78,7 @@ try {
           .filter((name) => first.kinds[name] !== now.kinds[name]).map((name) => `${name} ${first.kinds[name] ?? 0} → ${now.kinds[name] ?? 0}`);
         if (now.triangles !== first.triangles) apart.unshift(`triangles ${first.triangles} → ${now.triangles}`);
         const label = `${view}, ${part} ${delay} ms later`;
-        console.log(label + ":", now.triangles, "triangles,", now.draws, "draws", apart.length ? "DIFFERENT " + apart.join(", ") : "");
+        console.log(label + ":", now.triangles, "triangles,", now.kinds.people, "people,", now.draws, "draws", apart.length ? "DIFFERENT " + apart.join(", ") : "");
         if (!held) wrong.push(`${label}: nobody asked for ${part}`);
         if (apart.length) wrong.push(label + ": " + apart.join(", "));
         for (const fault of visit.faults) wrong.push(label + ": " + fault);

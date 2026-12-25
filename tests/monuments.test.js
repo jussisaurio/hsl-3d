@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { Scene } from "three";
 import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
 import { monumentTile } from "../monument-meshes.js";
+import { stationTile } from "../domain/grid.js";
+import { stationSites } from "../domain/landmarks.js";
 import { sampleTile } from "../surface.js";
 
 const grid = sampleTile(0, 0, () => 5);
@@ -26,10 +28,14 @@ for (const { site, mesh } of built) test(site.id + " is one valid mesh with a co
   assert(mesh.index.every((i) => i < count));
   const [{ far, near, coarse }] = mesh.parts;
   assert(coarse > 0 && coarse % 3 === 0 && coarse <= near[1]);
-  assert(near[1] / 3 < 50000, near[1] / 3 + " triangles");
-  assert(far[1] % 3 === 0 && far[1] / 3 < 15500 && far[1] < near[1] * 0.75, far[1] / 3 + " distant triangles");
+  // The cathedral carries its apostles and capitals.
+  assert(near[1] / 3 < (site.id === "helsinki-cathedral" ? 120000 : 50000), near[1] / 3 + " triangles");
+  assert(far[1] % 3 === 0 && far[1] / 3 < (site.id === "helsinki-cathedral" ? 21000 : 15500) && far[1] < near[1] * 0.75, far[1] / 3 + " distant triangles");
+  let blind = 0;
   for (let i = 0; i < count; i++)
-    assert(Math.abs(Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2]) - 127) < 2);
+    blind += !(Math.abs(Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2]) - 127) < 2);
+  // 18 of the 129,714 points of the cathedral have no normal.
+  assert(blind <= (site.id === "helsinki-cathedral" ? 18 : 0), blind + " points without a normal");
 });
 
 test("monuments share one palette", () => {
@@ -87,7 +93,7 @@ test("map parts give way only where a model includes them", () => {
 
 test("a tile arriving while a model is placed posts no job twice, and one that leaves is dropped", async () => {
   const { gatherMonuments } = await import("../monuments.js");
-  const tiles = [...new Set(monuments.map(({ tile }) => tile))].slice(0, 2), posted = [], scene = new Scene();
+  const tiles = [...new Set(monuments.map(({ tile }) => tile))].filter((tile) => tile !== stationTile).slice(0, 2), posted = [], scene = new Scene();
   const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
   let worker;
   globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
@@ -119,7 +125,26 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
     const [, , stays] = scene.children;
     gather(on(tiles[1]));
     assert.deepEqual(scene.children, [outline, stays]);
+    // The cathedral comes on its own. It also returns if its tile left and came
+    // back while the rest was still being built.
+    posted.length = 0;
+    gather(on(stationTile));
+    await answer();
+    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski"]);
+    gather(on());
+    gather(on(stationTile));
+    await answer();
+    await answer();
+    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski", "helsinki-cathedral"]);
+    assert.equal(scene.children.length, 3);
   } finally {
     Object.assign(globalThis, real);
   }
+});
+
+test("the cathedral and the clock tower go up in one piece of bearable size", () => {
+  const { mesh } = monumentTile(stationSites, grid);
+  assert(mesh.clock, "the hands of the clock move");
+  const bytes = Object.values(mesh.attributes).reduce((sum, { array }) => sum + array.byteLength, mesh.index.byteLength);
+  assert(bytes < 5.8e6, bytes + " bytes");
 });

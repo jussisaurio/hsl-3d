@@ -72,9 +72,10 @@ export const shellRequest = {
   modes: [
     ...openingModes.slice().sort((a, b) => priority(a) - priority(b)),
     "cars",
-    "pedestrians",
   ],
 };
+// Asked for once the first picture stands.
+export const lateRequest = { kind: "shell", modes: ["pedestrians"] };
 
 
 // Planar range in metres from the eye. The idle feed adds its own motion

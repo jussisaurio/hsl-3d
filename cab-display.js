@@ -145,7 +145,7 @@ export function cabDisplay() {
     rect(8, 8, 496, 45, "#253d4d");
     text("LINJA", 20, 39, 23);
     if (priority) text(priority, 115, 40, 26, "#ffd991", 226);
-    text(v.id, 354, 39, 23, accent, 136);
+    text(v.id.split("/")[0], 354, 39, 23, accent, 136);
     text(v.line, 18, 142, 87, accent, 143);
     text(v.to || "—", 171, 120, 41, undefined, 317);
     rect(16, 161, 480, 2, "#495968");

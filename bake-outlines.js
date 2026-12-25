@@ -17,6 +17,10 @@ function planes(Kind, list, size) {
   for (let k = 0; k < size; k++) for (let i = 0; i < n; i++) out[k * n + i] = list[i * size + k] - (i ? list[(i - 1) * size + k] : 0);
   return out;
 }
+// These stand in front in the opening view, where the model replaces the outline
+// before everybody's eyes. With fewer triangles the cathedral loses its corner
+// towers and the solar panels of the Music Centre run together.
+const finer = { "helsinki-cathedral": 4300, "music-centre": 1000, parliament: 2500, oodi: 1500 };
 export function bakeOutlines(sites = outlined) {
   const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
   const colours = [], position = [], normal = [], finish = [], index = [], parts = [];
@@ -29,7 +33,7 @@ export function bakeOutlines(sites = outlined) {
     const packed = mesh.attributes.finish.array, ids = packed.filter((_, i) => i % 4 === 0);
     const near = mesh.index.slice(part.near[0], part.near[0] + part.coarse);
     // Coarser cells until the outline is light enough for its size.
-    const budget = 420 + part.radius * 6;
+    const budget = finer[site.id] ?? 420 + part.radius * 6;
     let list = near, cell = 0.8;
     while (list.length / 3 > budget && cell < 4) { cell *= 1.15; list = farIndex(points, normals, ids, near, cell); }
     const seen = new Map(), c = Math.cos(site.survey.yaw), s = Math.sin(site.survey.yaw), start = index.length;

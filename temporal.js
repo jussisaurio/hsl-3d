@@ -175,10 +175,11 @@ void main(){
     age*=1.-.9*smoothstep(.8,1.8,abs(change)*2.);
   }
   if(still)weight*=1.-own;else age*=1.-own;
-  c=mix(kept,c,weight/(age+weight));
+  // Something moving may stand where nothing was collected: no weight at all.
+  c=age+weight>0.?mix(kept,c,weight/(age+weight)):now.rgb;
   age+=weight;
   level=age<1.?max(age,.7):age<3.?.5*age+.5:2.+min(1.,(age-3.)*.5);
-  if(!still&&own>.5)level=0.;
+  if(own>.5)level=0.;
   // Spread what the few bits cannot hold.
   float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy+turn*5.588238,vec2(.06711056,.00583715))));
   gl_FragColor=vec4(c+(noise-.5)/1023.,floor(level+noise)/3.);

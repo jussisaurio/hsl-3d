@@ -2,7 +2,8 @@ import { monuments } from "./domain/monuments.js";
 import { surfacePalette } from "./surface-palette.js";
 import { assetFetch } from "./asset-url.js";
 
-// Light outlines of all monuments, baked by bake-outlines.js. They
+// Light outlines of all monuments, baked by bake-outlines.js, the hands of the
+// station clock among them. They
 // hold the place of a landmark until its model is built, and carry the
 // skyline where its tile is not on the map. One mesh, one draw.
 // Layout: header length, JSON header, then positions in decimetres (Int16),
@@ -29,7 +30,7 @@ export function readOutlines(buffer, earlier) {
     finishes: { palette: palette.palette, used: palette.used },
     sites: parts.map(({ site }) => known.get(site)),
     part: {
-      outline: true, x: 0, y: 0, z: 0, yaw: 0, center: [0, 30, 0], radius: 4000, index,
+      outline: true, clock: true, x: 0, y: 0, z: 0, yaw: 0, center: [0, 30, 0], radius: 4000, index,
       parts: parts.map(({ site, centre, radius, range }) => ({ site, centre, radius, far: range, near: range, coarse: range[1] })),
       attributes: {
         position: { array: position, itemSize: 3 },

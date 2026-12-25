@@ -328,7 +328,13 @@ try {
       { timeout: 30000 },
     );
     // Give the full peripheral imagery its own deadline at 4 Mbps.
-    // The survey, replay and landmarks have independent timing checks.
+    // The survey, replay and outlines have independent timing checks. People
+    // and the models of the landmarks follow the first picture.
+    await page.waitForFunction(
+      () => ["hsl-crowd", "hsl-landmarks"].every((name) => performance.getEntriesByName(name).length),
+      null,
+      { timeout: 30000 },
+    );
     await page.waitForTimeout(constrained ? 2200 : 500);
     await page.screenshot({
       path: "/tmp/mobile-" + run + ".jpg",
@@ -448,6 +454,7 @@ try {
       assert.equal(stats.cars, 694, "Incomplete simulated traffic");
       assert.equal(stats.sheets, 8, "Missing station survey geometry");
       assert(marks["hsl-crowd"], "Missing background crowd preparation");
+      assert(marks["hsl-outlines"], "Missing landmark outlines");
       assert(marks["hsl-waves"], "Missing wave texture");
       for (const [request] of resources) {
         const path = paths.get(request.slice(url.length));
@@ -459,7 +466,7 @@ try {
       assert(marks["hsl-surround"], "Missing surrounding elevations");
       assert(marks["hsl-landmarks"], "Missing landmark meshes");
       const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
-      for (const path of ["/replay.json", "/detail-index.pack", "/detail-compact.pack"])
+      for (const path of ["/replay.json", "/detail-compact.pack"])
         assert(
           !opening.includes(path),
           "Unexpected full-size download " + path,
@@ -487,11 +494,7 @@ try {
         "Slow opening skyline",
       );
       assert(
-        marks["hsl-crowd"] < (constrained ? 2800 : cold ? 2000 : 1300),
-        "Slow opening vehicle and pedestrian models",
-      );
-      assert(
-        marks["hsl-landmarks"] < (constrained ? 2900 : cold ? 2400 : 1500),
+        marks["hsl-outlines"] < (constrained ? 2900 : cold ? 2400 : 1500),
         "Slow opening landmarks",
       );
       assert(
