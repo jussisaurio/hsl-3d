@@ -333,7 +333,7 @@ function prepare({ view, vehicle }) {
 // the public feeds of ships and traffic are not there for tests.
 export const alone = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
-export async function openPage(browser, url, { query = "", network, view, vehicle, size = [1440, 900], density = 1, phone = false, before } = {}) {
+export async function openPage(browser, url, { query = "", network, view, vehicle, size = [1440, 900], density = 1, phone = false, before, given } = {}) {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: density, isMobile: phone, hasTouch: phone });
   const page = await context.newPage(), faults = new Set();
   page.setDefaultTimeout(60000);
@@ -358,7 +358,7 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("requestfinished", count(-1));
   page.on("requestfailed", count(-1));
   await page.addInitScript(prepare, { view, vehicle });
-  if (before) await page.addInitScript(before);
+  if (before) await page.addInitScript(before, given);
   const said = [];
   page.on("console", (message) => { if (/error|warning/.test(message.type())) said.push(message.text().slice(0, 300)); });
   await page.goto(url + "?" + query);
