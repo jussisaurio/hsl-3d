@@ -80,7 +80,7 @@ Every render target read back from both, the same view, build e10d8495, mean dif
 
 | | Street by day | Harbour by night | Coast by day |
 | --- | --- | --- | --- |
-| Main picture | 0.02 to 0.04 in all three, about 0.1 % of the values differ by more than 2 | | |
+| Main picture, 0.1 % of the values differ by more than 2 | 0.02 to 0.04 | 0.02 to 0.04 | 0.02 to 0.04 |
 | Collected picture | 0.03 | 0.09 | 0.22 |
 | Screenshot | 0.155 | 0.129 | 0.289 |
 | Values of the screenshot that differ by more than 2 | 0.22 % | 0.49 % | 1.27 % |
@@ -89,7 +89,9 @@ Light field, glow, sky for the sea, air, depth of the city and the mirror of the
 
 WebGL compared with itself gives a difference of zero in every target of the street by day, so the method is exact. Only the cloud maps differ there too, and by far more (mean 21 instead of 0.2), so their edges depend on the moment and are no fault of the port.
 
-Not shown yet: the sun map (the reading in WebGL gave only zeros), rain, snow, a moving camera and rides.
+The sun map is the same in every value (mean 0.000, real depths from 0.467 to 1), read again from build 4a087a82.
+
+Not compared: rain, snow, a moving camera and rides. The city moved to WebGPU for everybody before that, and from then on the live picture counts.
 
 One quiet run, turning picture, whole picture with its script, WebGL to WebGPU: street by day 4.60 to 5.22 ms, harbour by night 5.61 to 5.61, coast by day 4.40 to 4.89. So by day it was slower by 0.5 to 0.6 ms. The times of single passes of that run are not usable and come after the switch.
 
