@@ -286,7 +286,10 @@ const treeMaterial = new T.ShaderMaterial({
         gl_FragColor.rgb=mix(gl_FragColor.rgb,snow.rgb,fall.y*smoothstep(.3-soft,.3+soft,rim));
         #endif
       }else{
-        vec4 m=texture2D(leaves,st.xy);
+        // Needles stay needles at a distance. Filtered, a tuft of them has the
+        // outline of a maple leaf.
+        bool needles=glow>=0.&&st.y<.75;
+        vec4 m=texture2D(leaves,st.xy,needles?-1.2:0.);
         vec3 d=m.rgb/max(.03,m.a);
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
@@ -310,7 +313,7 @@ const treeMaterial = new T.ShaderMaterial({
         float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
         // Leaves close up at a distance. Twigs keep the share they cover, and
         // the sky stays between them.
-        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.08,.26,facing);
+        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):(needles?m.a*.95:clamp(m.a*1.55-.12,0.,1.))*smoothstep(.12,.32,facing);
         gl_FragColor=vec4(c,covered(cover*st.z*clear));
       }
       #ifdef CUTOUT
