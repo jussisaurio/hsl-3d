@@ -244,7 +244,10 @@ ${[0, 1, 2, 3].map((t) => `
      // A low view meets more facets tilted towards a far lamp.
      float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
      vec2 across=vec2(-look.y,look.x);
-     float wander=.16*(s.swell.x+s.chop.x);
+     // Seen from kilometres away the paths melt into a soft sheen that stays
+     // darker than the street beside it.
+     float afar=smoothstep(700.,2200.,length(eye));
+     float wander=.16*(s.swell.x+s.chop.x)*(1.-afar);
      vec3 lamps=vec3(0.),lit;
      vec2 at;
      float d,warm=0.,high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
@@ -259,13 +262,13 @@ ${[0, 1, 2, 3, 4, 5].map((t) => `${t === 4 ? "     if(high<1.){" : ""}
      // Round lookups take one sample each, long ones would take many.
      if(high>0.){${[.065, .125, .21].map((d, t) => `
        at=st+look*${d.toFixed(3)}+across*wander*.12;
-       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)},across*${(.020 + .006 * t).toFixed(3)}).rgb;
+       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)}*(1.+1.5*afar),across*${(.020 + .006 * t).toFixed(3)}*(1.+1.5*afar)).rgb;
        warm+=${(1.35 - .3 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
        lamps+=high*warm*.95;
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.05,.5-max(abs(st.x-.5),abs(st.y-.5)));
      float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
-     lamps*=streaks*broken*3.;
+     lamps*=streaks*mix(broken*3.,.5,afar);
      sea+=lamps/(1.+.75*lamps.r);
    }
  }
