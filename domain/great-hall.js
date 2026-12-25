@@ -27,6 +27,8 @@ export const arms = { west: axis - 17.6, east: axis + 17.6, south: -12.5, north:
 export const recess = { west: axis - 8, east: axis + 8, south: -30, north: -35.8, ceiling: 12.6 };
 export const concourse = { west: -34.1, east: 33.7, south: -36.9, north: -52.5, ceiling: 13.5, level: 4.02 };
 export const vestibule = { west: axis - 6, east: axis + 6, south: 0.95, north: nave.south, ceiling: 7.3 };
+// The clock of the front hangs before the window, see station-portal.js.
+export const clock = { height: 10.37, half: 1.02 };
 export const lunette = { centre: 13.45, radius: 5.5, reveal: 7, sill: 8.9 };
 
 // Double doors of the front, counted from the middle as in station-portal.js.
@@ -43,6 +45,27 @@ export const porches = [
 ].map((porch) => ({ ...porch, south: -48.2, north: -55.4, head: 6.7, ceiling: 7.1, clear: 1.5 }));
 // OSM ways 860686092 to 860686095, beside the porches.
 export const pavilions = [[-34.6, -20.3], [-12.5, -4.4], [3.35, 11.9], [19.6, 34.1]];
+
+// Lamps. Three crowns of eleven double shades hang in the hall, pairs of long
+// lamps between the beams of the concourse, small ones on the walls.
+export const crowns = { places: [-7.5, -15.5, -23.5], height: 13.1, ring: 1.05, shades: 11, reach: 1.4 };
+export const tubes = { rows: [-49.4, -40], height: 12.35, half: 0.75, pitch: 4.64, count: 15 };
+export const tubePlace = (i) => (concourse.west + concourse.east) / 2 + (i - (tubes.count - 1) / 2) * tubes.pitch;
+export const sconces = {
+  height: 7.9,
+  // u, w and the way each looks.
+  places: [
+    ...[-1, 1].flatMap((side) => [[axis + side * 9, -4.2, -side, 0], [axis + side * 9, -9.8, -side, 0], [axis + side * 17.6, -14.5, -side, 0], [axis + side * 17.6, -24.5, -side, 0]]),
+    ...[-7.6, 7.6].map((u) => [axis + u, -1.3, 0, -1]), ...[-13.5, 13.5].flatMap((u) => [[axis + u, -12.5, 0, -1], [axis + u, -26.5, 0, 1]]),
+    ...[-7.1, -2.45, 2.45, 7.1].map((u) => [axis + u, -35.8, 0, 1]),
+  ],
+};
+// Round lamps follow the arch over the window.
+export const beads = { radius: 7.95, count: 11, from: 0.26 };
+export const beadPlace = (i) => { const a = beads.from + (Math.PI - 2 * beads.from) * i / (beads.count - 1); return [axis + beads.radius * Math.cos(a), lunette.centre + beads.radius * Math.sin(a)]; };
+// The light of the sun comes through the big window. These directions are
+// baked: degrees from the axis of the hall, and above the horizon.
+export const sunTurns = [-64, -32, 0, 32, 64], sunHeights = [6, 18, 33, 50];
 
 // The escalators down to the tunnel, OSM way 18379252. Not open yet: a
 // parapet runs round the well.

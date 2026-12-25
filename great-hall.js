@@ -1,62 +1,115 @@
 import * as T from "three";
+import { assetFetch as fetch } from "./asset-url.js";
+import light from "./great-hall-light.json" with { type: "json" };
 import { hallMeshes } from "./great-hall-meshes.js";
-import { nave, openHall, site } from "./domain/great-hall.js";
-import { stand, leave } from "./landmarks.js";
-import { daylight } from "./lighting.js";
+import { hallFragment, hallVertex } from "./great-hall-shader.js";
+import { openHall, site, sunHeights, sunTurns } from "./domain/great-hall.js";
+import { stand, leave, minerals } from "./landmarks.js";
+import { daylight, sky } from "./lighting.js";
+import { sunUniforms } from "./sunlight.js";
+import { linkReady } from "./optics.js";
+import { warmup } from "./presentation/warmup-state.js";
+import { uploadSlot } from "./uploads.js";
 
 // The inside of the central station, brought when the visitor is near. The
 // municipal model has solid walls where the doors are: the hall takes the front
 // between the portal's piers and the whole wall to the platforms.
 const walls = { survey: site, clearing: [[-6.4, 6.2, -0.3, 0.3], [-34.8, 34.4, -52.9, -52.2]] };
 const colours = [
-  [0.80, 0.72, 0.55], [0.78, 0.70, 0.54], [0.40, 0.39, 0.38], [0.12, 0.17, 0.15], [0.30, 0.17, 0.10], [0.62, 0.46, 0.20], [1, 0.95, 0.84],
-  [0.09, 0.10, 0.10], [0.25, 0.13, 0.10], [0.80, 0.86, 0.90], [0.45, 0.25, 0.20], [0.36, 0.22, 0.14], [0.62, 0.50, 0.44], [0.62, 0.72, 0.74], [0.13, 0.17, 0.19],
+  [0.80, 0.72, 0.55], [0.79, 0.715, 0.56], [0.43, 0.42, 0.405], [0.10, 0.16, 0.135], [0.34, 0.19, 0.105], [0.66, 0.49, 0.21], [1, 0.95, 0.84],
+  [0.09, 0.10, 0.10], [0.36, 0.20, 0.15], [0.80, 0.86, 0.90], [0.82, 0.74, 0.57], [0.30, 0.22, 0.16], [0.57, 0.43, 0.365], [0.62, 0.72, 0.74], [0.13, 0.17, 0.19],
 ];
-const vertexShader = `
-attribute float finish;uniform vec3 colours[15];
-varying vec3 at,facing,tone;flat varying float kind;
-void main(){at=position;facing=normal;tone=colours[int(finish+.5)];kind=finish;
-gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const fragmentShader = `
-uniform bool daylight;varying vec3 at,facing,tone;flat varying float kind;
-void main(){
- vec3 n=normalize(facing);
- // Plain light until the bake: from the south window, and a little from all round.
- vec3 way=vec3(-.24,13.5,1.)-at;float far=length(way);way/=far;
- float window=max(0.,dot(n,way))*60./(60.+far*far*.35);
- vec3 light=daylight?vec3(.50,.47,.42)+.10*n.y+window*vec3(.62,.66,.70):vec3(.62,.50,.34)+.08*n.y;
- vec3 c=tone*light*1.35;
- if(kind==2.){vec2 slab=abs(fract(at.xz/vec2(.6))-.5);c*=1.-.16*smoothstep(.485,.497,max(slab.x,slab.y));}
- if(kind==6.)c=vec3(1.25,1.12,.88);
- if(kind==9.)c=daylight?vec3(.78,.86,.92):vec3(.10,.13,.20);
- gl_FragColor=vec4(c,1.);
- #ifdef CLEAR
- gl_FragColor.a=.16;
- #endif
-}`;
+// How far the eye opens up inside, for the sky, the lamps and what the walls
+// and the floor give back of the sun.
+const gains = { GAIN: "22.", LAMPS: "2.4", SUNGAIN: "26.", HAZE: true };
 
-export function greatHall() {
-  const group = new T.Group(), { solid, clear } = hallMeshes();
+// One layer for each light. They arrive one a frame, so that none is felt.
+async function lightMap(renderer) {
+  const response = await fetch("/great-hall-light.bin");
+  if (!response.ok) throw Error("Light of the station hall unavailable");
+  const all = await response.blob();
+  const { width, height, lengths } = light;
+  const map = new T.DataArrayTexture(null, width, height, lengths.length);
+  map.format = T.RedFormat;
+  map.minFilter = map.magFilter = T.LinearFilter;
+  map.source.dataReady = false;
+  map.needsUpdate = true;
+  let from = 0;
+  for (const [layer, length] of lengths.entries()) {
+    const picture = await createImageBitmap(all.slice(from, from += length, "image/webp"), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    await uploadSlot();
+    renderer.copyTextureToTexture(new T.Texture(picture), map, null, new T.Vector3(0, 0, layer));
+    picture.close();
+  }
+  return map;
+}
+
+const degree = Math.PI / 180;
+// The place between two baked values, with the weight of the upper one.
+function between(steps, value) {
+  let i = 0;
+  while (i < steps.length - 2 && value > steps[i + 1]) i++;
+  return [i, Math.min(1, Math.max(0, (value - steps[i]) / (steps[i + 1] - steps[i])))];
+}
+
+export async function greatHall(renderer, camera, scene) {
+  const group = new T.Group(), { solid, clear } = hallMeshes(), baked = await lightMap(renderer);
   group.position.set(site.x, 0, site.z);
   group.rotation.y = site.yaw;
-  const uniforms = { daylight, colours: { value: colours.map((c) => new T.Vector3(...c)) } };
+  group.updateMatrixWorld(true);
+  const uniforms = {
+    daylight, minerals, ...sunUniforms,
+    colours: { value: colours.map((c) => new T.Vector3(...c)) },
+    baked: { value: baked }, lightSize: { value: new T.Vector2(light.width, light.height) }, peaks: { value: light.peaks },
+    sunLayers: { value: new T.Vector4(2, 2, 2, 2) }, sunShares: { value: new T.Vector4() }, sunAt: { value: new T.Vector3(0, 1, 0) }, eyeAt: { value: new T.Vector3() }, haze: { value: 0.0035 },
+    // How far the eye has got used to the light of the hall.
+    used: { value: 1 },
+  };
   for (const [part, defines, transparent] of [[solid, {}, false], [clear, { CLEAR: true }, true]]) {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.BufferAttribute(part.position, 3));
     geometry.setAttribute("normal", new T.BufferAttribute(part.normal, 3, true));
+    geometry.setAttribute("lit", new T.BufferAttribute(part.lit, 2));
     geometry.setAttribute("finish", new T.BufferAttribute(part.ids, 1));
     geometry.setIndex(new T.BufferAttribute(part.index, 1));
     geometry.computeBoundingSphere();
-    const mesh = new T.Mesh(geometry, new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, defines, transparent, depthWrite: !transparent, side: T.DoubleSide }));
-    group.add(mesh);
+    geometry.userData.inner = part.inner;
+    group.add(new T.Mesh(geometry, new T.ShaderMaterial({
+      vertexShader: hallVertex, fragmentShader: hallFragment, uniforms, defines: { ...gains, ...defines }, transparent, depthWrite: !transparent, side: T.DoubleSide,
+    })));
   }
-  group.userData.height = nave.spring + nave.radius;
+  await linkReady(renderer, group.children, camera, 1, scene);
+  const back = new T.Matrix4().copy(group.matrixWorld).invert();
+  let drawn = "";
   return {
     group,
     open() { stand([walls]); openHall(true); },
+    update(eye) {
+      const { x: across, y: level, z: out } = uniforms.eyeAt.value.copy(eye).applyMatrix4(back);
+      // Seen from the street the hall is dim. It brightens on the way in, by
+      // place and not by time, so a still picture stays still.
+      const from = Math.max(out - 0.5, -56 - out, Math.abs(across) - 34, level - 23);
+      // From elsewhere than the square, the platforms and the hall itself only
+      // the wall to the platforms can be seen.
+      const near = from <= 0 || (level < 45 && (out > 0 ? out < 190 : out < -50 && out > -170));
+      for (const { geometry } of group.children) geometry.setDrawRange(near ? 0 : geometry.userData.inner, Infinity);
+      uniforms.used.value = 1 - 0.38 * Math.min(1, Math.max(0, from / 7));
+      const [x, y, z] = sky.sunRay.value, now = `${x},${y},${z}`;
+      if (now === drawn) return;
+      drawn = now;
+      const { x: u, y: up, z: w } = uniforms.sunAt.value.set(x, y, z).transformDirection(back);
+      const turn = Math.atan2(u, w) / degree, height = Math.asin(Math.min(1, up)) / degree;
+      const [i, s] = between(sunTurns, turn), [j, t] = between(sunHeights, height), rows = sunHeights.length;
+      const layer = (a, b) => 2 + a * rows + b;
+      uniforms.sunLayers.value.set(layer(i, j), layer(i, j + 1), layer(i + 1, j), layer(i + 1, j + 1));
+      // The window looks south: past its sides no light comes through.
+      const fade = Math.min(1, Math.max(0, (88 - Math.abs(turn)) / 24)) * Math.min(1, Math.max(0, (height + 1) / 4));
+      uniforms.sunShares.value.set((1 - s) * (1 - t), (1 - s) * t, s * (1 - t), s * t).multiplyScalar(fade);
+    },
     release() {
       openHall(false);
       leave([walls]);
+      baked.dispose();
       for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
     },
   };

@@ -5,6 +5,7 @@ import { bodyLift } from "./domain/vehicle-datum.js";
 import { waveTime } from "./look.js";
 import { roadUniforms } from "./road-light.js";
 import { createDeckCompany } from "./simulation/deck-company.js";
+import { createHallFolk } from "./simulation/hall-folk.js";
 import { crowdLevel } from "./crowd-hours.js";
 import { stationTile } from "./domain/grid.js";
 import { createFootTraffic } from "./simulation/foot-traffic.js";
@@ -20,6 +21,7 @@ const stations = new Map([
 const population = createFootTraffic(stations);
 export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift);
+const indoors = createHallFolk();
 
 // People at stops, benches and lights follow once the street stands.
 let company, retryAt = 0;
@@ -56,5 +58,6 @@ export function sampleCrowd(
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.
   const company = radius ? aboard(platform?.vehicles, { x, z }, waveTime.value, mildness(), roadUniforms.puddles.value) : undefined;
+  if (company) for (const p of indoors({ x, z }, time, level)) company.push(p);
   return { x, z, range, radius, time, actors, company, nearbySidewalks: population.nearbySidewalks };
 }

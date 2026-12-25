@@ -1023,9 +1023,15 @@ function myLocation() {
   const source = ride ? ride.mode + " " + ride.line : session.walking ? "on foot" : session.steering ? "below camera" : "map centre";
   return { x: point.x, z: point.z, name: "My location · " + source };
 }
-function goToPlace(a, b, d, angle, elevation, aim) {
+function goToPlace(a, b, d, angle, elevation, aim, indoors) {
   steer("pan");
   resetSelection();
+  if (indoors) {
+    steer("walk");
+    [x, z, yaw, el] = [a, b, angle, elevation];
+    cutCamera();
+    return wake();
+  }
   mapFocus.place(a, b, aim);
   travelTo({ x: a, z: b, distance: d, yaw: angle ?? yaw, elevation: elevation ?? (angle === undefined ? obliquePitch : 0.39) });
 }

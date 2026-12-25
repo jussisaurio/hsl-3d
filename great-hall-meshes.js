@@ -1,29 +1,46 @@
 import {
-  archways, arms, axis, concourse, floor, floorAt, frontDoors, innerDoors, lunette, nave, panes, pavilions, porches, recess, seats, vestibule, well,
+  archways, arms, axis, beadPlace, beads, clock, concourse, crowns, floor, floorAt, frontDoors, innerDoors, lunette, nave, panes, pavilions, porches, recess, sconces, seats, tubePlace, tubes, vestibule, well,
 } from "./domain/great-hall.js";
 
 // The great hall and the concourse as triangles, in the local metres of
 // domain/great-hall.js. No Three here, so that the light can be baked from the
 // same surfaces and a test can measure them.
 export const finish = {
-  plaster: 0, vault: 1, floor: 2, tile: 3, wood: 4, brass: 5, lamp: 6, iron: 7, brick: 8, window: 9, granite: 10, copper: 11, outside: 12, glass: 13, pane: 14,
+  plaster: 0, vault: 1, floor: 2, tile: 3, wood: 4, brass: 5, lamp: 6, iron: 7, brick: 8, window: 9, relief: 10, copper: 11, outside: 12, glass: 13, pane: 14,
 };
-const { plaster, vault, tile, wood, brass, lamp, iron, brick, window, granite, copper, outside, glass, pane } = finish;
+const { floor: floorTile, plaster, vault, tile, wood, brass, lamp, iron, brick, window, relief, copper, outside, glass, pane } = finish;
 
+// Each surface has a small rectangle of its own in the light map. Its corners
+// lie on the middles of texels, so that no neighbour shines in.
+export const lightWidth = 1024;
+const texel = { [floorTile]: 0.14, [lamp]: 1e9, [glass]: 1e9 };
 function sheet() {
-  const position = [], normal = [], ids = [], index = [];
+  const position = [], normal = [], ids = [], index = [], charts = [], spot = [];
   const add = (p, n, id) => { position.push(...p); normal.push(...n); ids.push(id); return ids.length - 1; };
+  const span = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  // `rows` is a grid of [point, normal], evenly spread over the rectangle.
+  function chart(rows, first, id) {
+    const size = texel[id] ?? 0.16, line = (points) => points.reduce((sum, p, i) => sum + (i ? span(p[0], points[i - 1][0]) : 0), 0);
+    const wide = Math.max(...rows.map(line)), high = Math.max(...rows[0].map((_, j) => line(rows.map((row) => row[j]))));
+    const count = (length) => Math.max(2, Math.min(250, Math.ceil(length / size) + 1));
+    const made = { w: count(wide), h: count(high), rows, first, id };
+    charts.push(made);
+    rows.forEach((row, i) => row.forEach((_, j) => spot.push([made, j / (row.length - 1), i / (rows.length - 1)])));
+  }
   return {
-    position, normal, ids, index,
+    position, normal, ids, index, charts, spot,
     // Corners run against the clock as seen from the side that shows.
     quad(a, b, c, d, id) {
       const p = b.map((v, i) => v - a[i]), q = d.map((v, i) => v - a[i]);
       const n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], l = Math.hypot(...n) || 1;
-      const [i, j, k, m] = [a, b, c, d].map((point) => add(point, n.map((v) => v / l), id));
+      const unit = n.map((v) => v / l);
+      chart([[[a, unit], [b, unit]], [[d, unit], [c, unit]]], ids.length, id);
+      const [i, j, m, k] = [a, b, d, c].map((point) => add(point, unit, id));
       index.push(i, j, k, i, k, m);
     },
     // A curved strip between two rows of [point, normal].
     strip(rows, id) {
+      chart(rows, ids.length, id);
       const at = rows.map((row) => row.map(([p, n]) => add(p, n, id)));
       for (let i = 1; i < at.length; i++) for (let j = 1; j < at[i].length; j++) index.push(at[i - 1][j - 1], at[i][j - 1], at[i][j], at[i - 1][j - 1], at[i][j], at[i - 1][j]);
     },
@@ -59,7 +76,7 @@ export function hallMeshes() {
   ground(nave.east, arms.east, arms.north, arms.south);
   ground(recess.west, recess.east, recess.north, recess.south);
   for (const middle of archways.centres) ground(middle - archways.width / 2, middle + archways.width / 2, concourse.south, recess.north);
-  ground(vestibule.west, vestibule.east, vestibule.north, vestibule.south + 1.4);
+  ground(vestibule.west, vestibule.east, vestibule.north, vestibule.south + 0.35);
   quad([concourse.west, floorAt(concourse.south), concourse.south], [concourse.east, floorAt(concourse.south), concourse.south],
     [concourse.east, concourse.level, concourse.north], [concourse.west, concourse.level, concourse.north], finish.floor);
   for (const { west: a, east: b, north: w } of porches) up(a, b, w - 0.3, concourse.north, concourse.level, finish.floor);
@@ -113,11 +130,19 @@ export function hallMeshes() {
     const orders = 5;
     for (let k = 0; k < orders; k++) {
       const r0 = wide + (radius - wide) * k / orders, r1 = wide + (radius - wide) * (k + 1) / orders, w0 = nave.south + 2.1 * k / orders, w1 = nave.south + 2.1 * (k + 1) / orders;
-      reveal(r0 - 0.001, w0, w1, centre, sill, plaster);
+      reveal(r0 - 0.001, w0, w1, centre, sill, k % 2 ? relief : plaster);
       const [out, back] = [line(r0, w1, sill), line(r1, w1, sill)];
-      solid.strip([back, out].map((row) => row.map((p) => [p, [0, 0, -1]])), plaster);
+      solid.strip([back, out].map((row) => row.map((p) => [p, [0, 0, -1]])), k % 2 ? plaster : relief);
     }
     up(axis - wide, axis + wide, nave.south, nave.south + 2.3, sill, plaster);
+    // The back of the clock over the doors, in a frame of its own.
+    const { height: middle, half: size } = clock, near = nave.south + 2.08;
+    box(axis - size + 0.1, axis + size - 0.1, middle - size + 0.1, middle + size - 0.1, near + 0.04, near + 0.2, wood);
+    box(axis - 0.42, axis + 0.42, middle - 0.42, middle + 0.42, near - 0.02, near + 0.04, iron);
+    for (const d of [-1, 1]) {
+      box(...[d * size, d * (size - 0.14)].map((v) => axis + v).sort((p, q) => p - q), middle - size, middle + size, near - 0.04, near + 0.22, brass);
+      box(axis - size + 0.14, axis + size - 0.14, ...[d * size, d * (size - 0.14)].map((v) => middle + v).sort((p, q) => p - q), near - 0.04, near + 0.22, brass);
+    }
     // Below the sill: a carved band, then doors under a beam.
     north(nave.west, nave.east, innerDoors.head, sill, nave.south, plaster);
     const half = innerDoors.pitch * innerDoors.count / 2;
@@ -153,9 +178,13 @@ export function hallMeshes() {
     // Reliefs on the corners of the arms, and the ledge the vault rises from.
     for (const w of [arms.south, arms.north]) {
       const dir = w === arms.south ? 1 : -1, [w0, w1] = [w, w + dir * 1.7].sort((x, y) => x - y);
-      box(...[a, a - side * 0.12].sort((x, y) => x - y), foot, 13.2, w0, w1, plaster);
-      box(...[a + side * 0.1, a + side * 2.2].sort((x, y) => x - y), foot, 13.2, ...[w, w - dir * 0.12].sort((x, y) => x - y), plaster);
+      box(...[a, a - side * 0.12].sort((x, y) => x - y), foot, 13.2, w0, w1, relief);
+      box(...[a + side * 0.1, a + side * 2.2].sort((x, y) => x - y), foot, 13.2, ...[w, w - dir * 0.12].sort((x, y) => x - y), relief);
     }
+    // Flat strips part the long wall into tall fields, under a string course.
+    for (const w of [-2.15, -4.9, -7.65, -10.4]) box(...[a, a - side * 0.09].sort((x, y) => x - y), foot, 12.9, w - 0.19, w + 0.19, plaster);
+    box(...[a, a - side * 0.13].sort((x, y) => x - y), 12.9, 13.2, arms.south + 1.7, nave.south, plaster);
+    for (const w of [nave.north + 0.4, arms.north - 1.7 - 0.3]) box(...[a, a - side * 0.09].sort((x, y) => x - y), foot, 13.2, w - 0.19, w + 0.19, plaster);
     box(...[a, a - side * 0.3].sort((x, y) => x - y), nave.spring - 0.22, nave.spring, nave.north, nave.south, plaster);
     for (let w = nave.south - 0.5; w > nave.north; w -= 0.66) box(...[a, a - side * 0.24].sort((x, y) => x - y), nave.spring - 0.52, nave.spring - 0.22, w - 0.13, w + 0.13, plaster);
     void back;
@@ -232,11 +261,11 @@ export function hallMeshes() {
   }
 
   // Three crowns of lamps under the vault, eleven double cones on each.
-  for (const w of [-7.5, -15.5, -23.5]) {
-    const y = 13.1, ring = 1.05;
+  for (const w of crowns.places) {
+    const { height: y, ring, reach } = crowns;
     turned(axis, w, [[ring - 0.05, y - 0.11], [ring + 0.05, y - 0.11], [ring + 0.05, y + 0.11], [ring - 0.05, y + 0.11], [ring - 0.05, y - 0.11]], 32, brass);
     for (let i = 0; i < 11; i++) {
-      const a = Math.PI * 2 * i / 11, u = axis + 1.4 * Math.cos(a), v = w + 1.4 * Math.sin(a);
+      const a = Math.PI * 2 * i / 11, u = axis + reach * Math.cos(a), v = w + reach * Math.sin(a);
       turned(u, v, [[0.24, y - 0.8], [0.13, y - 0.12]], 12, lamp);
       turned(u, v, [[0.135, y - 0.12], [0.135, y + 0.12]], 12, brass);
       turned(u, v, [[0.13, y + 0.12], [0.25, y + 0.92]], 12, lamp);
@@ -246,6 +275,21 @@ export function hallMeshes() {
       const a = Math.PI * 2 * i / 3 + 0.4;
       box(axis + Math.cos(a) * 0.5 - 0.012, axis + Math.cos(a) * 0.5 + 0.012, y + 0.1, nave.spring + nave.radius - 0.1, w + Math.sin(a) * 0.5 - 0.012, w + Math.sin(a) * 0.5 + 0.012, iron);
     }
+  }
+  for (let i = 0; i < beads.count; i++) {
+    const [u, y] = beadPlace(i), w = nave.south, sides = 16;
+    const circle = (r, d, out) => Array.from({ length: sides + 1 }, (_, k) => { const a = -Math.PI * 2 * k / sides, x = Math.cos(a), z = Math.sin(a), l = Math.hypot(out, 1 - out); return [[u + r * x, y + r * z, w - d], [x * out / l, z * out / l, (out - 1) / l]]; });
+    solid.strip([circle(0.23, 0, 1), circle(0.23, 0.12, 1), circle(0.17, 0.14, 0)], brass);
+    solid.strip([circle(0.17, 0.14, 0.8), circle(0.13, 0.24, 0.5), circle(0, 0.29, 0)], lamp);
+  }
+  for (const [u, w, du, dw] of sconces.places) {
+    const { height: y } = sconces, at = (d, half) => [u + du * d - Math.abs(dw) * half, u + du * d + Math.abs(dw) * half, w + dw * d - Math.abs(du) * half, w + dw * d + Math.abs(du) * half];
+    const [a, b] = [at(0, 0.03), at(0.34, 0.03)], arm = [Math.min(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3])];
+    box(arm[0], arm[1], y - 0.02, y + 0.02, arm[2], arm[3], iron);
+    const [p, q] = [u + du * 0.3, w + dw * 0.3];
+    box(p - 0.13, p + 0.13, y - 0.19, y + 0.19, q - 0.13, q + 0.13, iron);
+    up(p - 0.1, p + 0.1, q - 0.1, q + 0.1, y + 0.2, lamp);
+    down(p - 0.1, p + 0.1, q - 0.1, q + 0.1, y - 0.2, lamp);
   }
   // A profile of [radius, height] turned about an upright axis, from below.
   function turned(u, w, line, sides, id) {
@@ -277,6 +321,12 @@ export function hallMeshes() {
         for (let k = 0; k <= 4; k++) box(u0, u1, 9.9 + 0.7 * k - 0.025, 9.9 + 0.7 * k + 0.025, w - 0.04, w + 0.04, wood);
       }
     }
+    for (let i = 0; i < tubes.count; i++) for (const w of tubes.rows) {
+      const u = tubePlace(i), { height: y, half } = tubes;
+      box(u - half, u + half, y, y + 0.12, w - 0.2, w + 0.2, iron);
+      down(u - half + 0.04, u + half - 0.04, w - 0.17, w + 0.17, y - 0.01, lamp);
+      for (const d of [-half + 0.1, half - 0.1]) box(u + d - 0.01, u + d + 0.01, y + 0.1, top, w - 0.01, w + 0.01, iron);
+    }
     // The wall to the platforms, seen from both sides.
     const cuts = [a, ...porches.flatMap((p) => [p.west, p.east]), b], lintel = porches[0].ceiling;
     for (let i = 0; i < cuts.length; i += 2) {
@@ -290,11 +340,17 @@ export function hallMeshes() {
       const u = start + i * pitch;
       box(u - 0.26, u + 0.26, 9.7, 15, w0 - 0.38, w0 - 0.24, outside);
       if (i === count) break;
+      // A square field over each window, and its sill.
+      box(u + 0.62, u + pitch - 0.62, 14.36, 14.86, w0 - 0.3, w0 - 0.24, outside);
+      box(u + 0.76, u + pitch - 0.76, 14.46, 14.76, w0 - 0.34, w0 - 0.3, outside);
+      box(u + 0.4, u + pitch - 0.4, 10.52, 10.7, w0 - 0.4, w0 - 0.24, outside);
       north(u + 0.485, u + pitch - 0.485, 10.7, 14.1, w0 - 0.26, window);
       for (let k = 0; k <= 3; k++) { const x = u + 0.485 + 1.35 * k / 3; box(x - 0.03, x + 0.03, 10.7, 14.1, w0 - 0.31, w0 - 0.25, wood); }
       for (let k = 0; k <= 5; k++) box(u + 0.485, u + pitch - 0.485, 10.68 + 0.68 * k, 10.72 + 0.68 * k, w0 - 0.3, w0 - 0.25, wood);
     }
-    box(a, b, 9.35, 9.7, w0 - 0.42, w0 - 0.24, outside);
+    // The pale band over the porches, and the ledge under the roof.
+    box(a, b, 8.35, 9.7, w0 - 0.4, w0 - 0.24, outside);
+    box(a, b, 15, 15.3, w0 - 0.5, w0 - 0.24, outside);
   }
   // Glass porches with sliding doors between the pavilions.
   for (const porch of porches) {
@@ -312,12 +368,32 @@ export function hallMeshes() {
     }
   }
   function sheetOf(u0, u1, y0, y1, w) { south(u0, u1, y0, y1, w, glass, clear.quad); north(u0, u1, y0, y1, w, glass, clear.quad); }
-  void pavilions; void granite;
-  return { solid: pack(solid), clear: pack(clear) };
+  void pavilions;
+  return { ...light(solid), solid: pack(solid), clear: pack(clear) };
 }
-function pack({ position, normal, ids, index }) {
+// Shelves of rectangles, highest first.
+function light({ charts }) {
+  let x = 0, y = 0, shelf = 0;
+  for (const chart of [...charts].sort((a, b) => b.h - a.h || b.w - a.w)) {
+    if (x + chart.w > lightWidth) { x = 0; y += shelf; shelf = 0; }
+    Object.assign(chart, { x, y });
+    x += chart.w;
+    shelf = Math.max(shelf, chart.h);
+  }
+  return { charts, lightHeight: Math.ceil((y + shelf) / 4) * 4 };
+}
+function pack({ position, normal, ids, index, spot }) {
+  const lit = new Float32Array(ids.length * 2);
+  spot.forEach(([{ x = 0, y = 0, w, h }, s, t], i) => { lit[2 * i] = x + 0.5 + s * (w - 1); lit[2 * i + 1] = y + 0.5 + t * (h - 1); });
+  // The side towards the platforms comes last. It is all that shows from afar.
+  const inner = [], outer = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const three = index.slice(i, i + 3);
+    (three.some((v) => ids[v] === outside || position[3 * v + 2] < concourse.north - 0.1) ? outer : inner).push(...three);
+  }
   return {
+    lit, inner: inner.length,
     position: new Float32Array(position), normal: Int8Array.from(normal, (v) => Math.round(v * 127)),
-    ids: Uint8Array.from(ids), index: new (ids.length > 65535 ? Uint32Array : Uint16Array)(index),
+    ids: Uint8Array.from(ids), index: new (ids.length > 65535 ? Uint32Array : Uint16Array)([...inner, ...outer]),
   };
 }

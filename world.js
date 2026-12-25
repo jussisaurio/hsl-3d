@@ -1177,7 +1177,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       cityDetail(s, x, z, dist, camera, renderer, baseReady);
     }
-    s.updateConcourse?.(camera.position);
+    s.updateConcourse?.(camera.position, renderer, camera, scene);
     // Tile centres and the camera target are both poor proxies for the
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);

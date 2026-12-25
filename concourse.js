@@ -363,21 +363,24 @@ export function concourse(entry, tracks, sections, extras) {
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
   // window stay shut until then.
-  const bringHall = () => import("./great-hall.js").then(({ greatHall }) => warmup.follow(() => {
+  const bringHall = (...view) => import("./great-hall.js").then(({ greatHall }) => warmup.follow(async () => {
     if (entry.retired) return;
-    hall = greatHall();
+    const made = await greatHall(...view);
+    await warmup.rehearsed(made.group.children);
+    if (entry.retired) return made.release();
+    hall = made;
     entry.group.add(hall.group);
     hall.open();
   })).catch((error) => {
     console.warn("Station hall unavailable", error);
     setTimeout(() => { bringing = false; }, 20000);
   });
-  entry.updateConcourse = eye => {
+  entry.updateConcourse = (eye, renderer, camera, scene) => {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
-    if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(); }
-    if (hall) hall.group.visible = distance(eye, hallPlace) < 420;
+    if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(renderer, camera, scene); }
+    if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
   };
   entry.releaseConcourse = () => {
     hall?.release();

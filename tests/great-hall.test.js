@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { arms, axis, concourse, crown, floorAt, hallCeiling, hallFloor, nave, openHall, porches, recess, toLocal, toWorld, well } from "../domain/great-hall.js";
+import { createHash } from "node:crypto";
+import { readFileSync, statSync } from "node:fs";
+import { arms, axis, concourse, crown, floorAt, hallCeiling, hallFloor, nave, openHall, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
 import { hallMeshes } from "../great-hall-meshes.js";
+import { createHallFolk, ways } from "../simulation/hall-folk.js";
+import { placeLink } from "../application/place-link.js";
+import { preset } from "../places.js";
 import { slideEye } from "../domain/camera.js";
 
 // Municipal walls and roofs round the station, in the hall's own metres:
@@ -71,4 +76,43 @@ test("the surfaces are whole", () => {
     for (let i = 1; i < part.position.length; i += 3) assert(part.position[i] > 0 && part.position[i] < 24.2);
   }
   assert(solid.index.length / 3 < 40000);
+});
+
+test("people cross the hall without a wall in the way, and nobody appears in it", () => {
+  openHall(true);
+  for (const way of ways) for (const line of [way, [...way].reverse()]) {
+    const end = walk(line);
+    assert.equal(end.stopped, false, `stopped at ${end.at.map((v) => v.toFixed(1))}`);
+  }
+  const folk = createHallFolk(), [x, z] = toWorld(axis, -20), last = new Map();
+  let inside = 0;
+  for (let t = 0; t < 900; t += 0.1) for (const p of folk({ x, z }, t, 1)) {
+    const old = last.get(p), [u, w] = toLocal(p.px, p.pz);
+    if (old) assert(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.25, `a jump at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+    if (!p.ground) assert(Number.isFinite(hallCeiling(p.px, p.pz)), `in a wall at ${u.toFixed(2)}, ${w.toFixed(2)}`);
+    last.set(p, [p.px, p.pz]);
+    if (w < 0 && w > -36) inside++;
+  }
+  assert(inside / 9000 > 4, `${inside / 9000} people in the hall on average`);
+  openHall(false);
+  assert.equal(folk({ x, z }, 0, 1).length, 0);
+  openHall(true);
+});
+
+test("a link opens in the hall on one's own feet", () => {
+  const link = placeLink(new URLSearchParams("station=hall")), shot = preset(link, 1440, 900);
+  assert.equal(shot.indoors, true);
+  openHall(true);
+  assert(Number.isFinite(hallCeiling(shot.x, shot.z)));
+});
+
+test("the light was baked for these walls", () => {
+  const { solid, lightHeight } = hallMeshes(), light = JSON.parse(readFileSync("great-hall-light.json"));
+  assert.equal(light.shape, createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), "run node bake-great-hall.js");
+  assert.equal(light.height, lightHeight);
+  assert.equal(light.lengths.length, 2 + sunTurns.length * sunHeights.length);
+  assert.equal(statSync("public/great-hall-light.bin").size, light.lengths.reduce((a, b) => a + b, 0));
+  // On the card: 17 MB of light, 2 MB of shape.
+  assert(light.width * light.height * light.lengths.length < 20e6);
+  assert(solid.index.length / 3 < 32000);
 });

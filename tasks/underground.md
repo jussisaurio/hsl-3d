@@ -4,11 +4,11 @@ priority: high
 area: station
 branch: r8/underground
 
-The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Nothing is built yet.
+The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, is built, see "Stage 1 as built" at the end. Stages 2 and 3 are not.
 
 **Answer.** Yes for the central station, and its great hall first. Floor plans of the halls, doors, corridors, stairs and escalators are open data, the arch of the main window is already measured in our model, and there are free photographs and Saarinen's own drawings. For the metro stations there is a plan of the routes, platform lengths and single figures for depth, but no open source with the shape of a hall: no section, no ceiling height, no point cloud. They can be built true in plan and length and must be declared as illustrative above the floor. Rautatientori is being rebuilt from December 2026 to spring 2029, so whatever we draw there shows a past state.
 
-It waits for the owner: the files under "Files that need a yes".
+The owner said yes to the files and to building on 25 December 2026.
 
 ## What we have already
 
@@ -148,7 +148,7 @@ If only one stage is wanted, stage 1 is whole by itself.
 
 ## Files that need a yes
 
-Nothing here is downloaded for building yet.
+All of these were fetched on 25 December 2026 after the yes. The raw files are not in the repository.
 
 | What | From | Size | Licence | Why |
 | --- | --- | --- | --- | --- |
@@ -168,3 +168,22 @@ A question instead of a file, if the owner wants to ask: Kaupunkiliikenne for th
 - The Kaivokatu side of the metro will look different from the end of February 2027.
 
 Notes: the counts come from OpenStreetMap as of 25 December 2026. Ask Overpass for `indoor`, `level`, `highway=steps|corridor|elevator`, `railway=platform|subway|subway_entrance` in the boxes above. Large queries fail with a 502 when the server is busy, five stations at a time worked.
+
+## Stage 1 as built
+
+From the square through two open pairs of doors, a vestibule, the great hall and one of three archways into the hall across the platform ends, out through the glass porches to the trains, and back. `ARCHITECTURE.md`, "The great hall", says how it works and where it is.
+
+**From data:** outer walls, roof ridge at 24.3 m, floor at the doors at 4.2 m (municipal model); the outline of 36 x 18 m, the three porches with their doors, the kiosks beside them, the place of the escalators, the two entrances that are open (OpenStreetMap); the arch of the window (our model of the front).
+
+**Our drawing, after Saarinen's perspective of 1913 and the photographs:** where the vault starts (14.2 m) and that it is a half circle of 9 m, its ribs, how deep the side arms are, the blind arch and the archways, every ledge, relief and tile, the pattern and the polish of the floor, all lamps and how bright they are, doors inside, benches, parapet, the render and the windows of the wall to the platforms, the people. The relief is a plain bud pattern and not the carving.
+
+**Left out on purpose:** names, signs, shops, ticket windows, adverts, art. The doors to the waiting halls are shut. The escalators do not run and cannot be entered.
+
+**What failed or was wrong on the way**
+
+- The photographs called "interior at night" on Commons show the hall towards Rautatientori and the hall across the platforms, not the great hall. Only the picture of April 2020 and the drawing of 1913 show that one.
+- The ground of the city lies at 3.4 to 4.2 m under the hall and came through the well and the floor. The well is cut out of the terrain now (`compile-entrances.js`), and the floor lies 2 cm over the paving.
+- Dark dotted lines beside the pilasters: the contact shade of `optics.js` samples a few points at each pixel and turns a step of 12 cm in an evenly lit wall into dots. With the baked light on the wall they are gone in the pictures.
+- The first bake had bright lines along edges. The outermost texel of a wall lies exactly in the corner, and its rays slipped through the seam to the sky. Such texels now look from a little inside, and a ray only counts as sky when it leaves by a real opening.
+- WebP cannot hold a picture taller than 16,383 pixels: one picture for each light instead of one for all.
+- What the walls give back of the sun was there even when the houses across the square kept the sun off the window. In December they do at noon. Five looks at the shadow map now scale it.
