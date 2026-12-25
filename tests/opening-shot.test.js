@@ -129,31 +129,14 @@ test("the camera holds still until the shaders for the way down are there", () =
   opening.report({ done: 9, total: 9, ready: true, complete: false });
   opening.sample(1400, true);
   assert.equal(page.contains("open"), true);
-  assert.equal(opening.holding, true);
   assert.deepEqual(opening.sample(4000, true), firstShots.wide);
   opening.report({ done: 9, total: 9, ready: true, complete: true });
   opening.sample(4016, true);
-  assert.equal(opening.holding, false);
   assert.notDeepEqual(opening.sample(6000, true), firstShots.wide);
   // It does not wait forever.
   const slow = open("first").opening;
   slow.report({ done: 9, total: 9, ready: true, complete: false });
   slow.sample(1400, true);
   slow.sample(8500, true);
-  assert.equal(slow.holding, false);
-});
-
-test("a visit behind the title ends above the city, on time or on a press", () => {
-  const street = { distance: 40, elevation: .2, yaw: 1 };
-  for (const pressed of [true, false]) {
-    const { page, opening } = open("first");
-    const report = (now) => opening.report({ done: now, total: 1e6, ready: false });
-    for (let now = 200; now <= 83500; now += 100) { report(now); opening.sample(now, true); if (now === 1000) opening.visit(street); }
-    assert.equal(opening.sample(83550, true), street);
-    if (pressed) page.remove("first");
-    const back = opening.sample(83700, true);
-    for (const key in firstShots.wide) assert.equal(back[key], firstShots.wide[key]);
-    if (pressed) assert.equal(opening.sample(83716, true), undefined);
-    assert.equal(page.contains("open"), false);
-  }
+  assert.notDeepEqual(slow.sample(10500, true), firstShots.wide);
 });

@@ -8,7 +8,6 @@ import { metroRide } from "./metro-ride.js";
 import { section, tunnel } from "./metro-tunnel.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
-import { warmup } from "./presentation/warmup-state.js";
 import { uploadSlot } from "./uploads.js";
 import { mountedOrbit } from "./cab-view.js";
 import { lateMounts } from "./ride-framing.js";
@@ -233,15 +232,10 @@ export async function metroLine({ scene, paint, link }) {
     mesh.count = 1;
     meshes.push(mesh);
   }
-  // Behind the title the first minute links and draws newcomers in turn. Else
-  // they link here, and the city draws each when it comes into view. Drawing
-  // them once here made the page wait 47 ms for the driver.
-  if (!warmup.titled) {
-    const staging = new T.Group();
-    staging.add(track, mouths.group, ...meshes);
-    // The first draw can still compile if this one could not link.
-    await Promise.resolve(link(staging)).catch(() => {});
-  }
+  const staging = new T.Group();
+  staging.add(track, mouths.group, ...meshes);
+  // The first draw can still compile if this one could not link.
+  await Promise.resolve(link(staging)).catch(() => {});
   for (const mesh of meshes) mesh.count = 0;
   scene.add(track, ...meshes);
   terrainLayer.add(mouths.group);

@@ -503,7 +503,6 @@ function groundMesh(entry, data, tex) {
   ground.renderOrder = 0.5;
   // From a hall set into a slope the land comes first, see surface-platforms.js.
   ground.userData.places = [0.5, -3.3];
-  ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
@@ -738,12 +737,11 @@ export function bindTile(renderer,camera,betweenFrames = false) {
 
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
-  const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   if (!entry.compact) {
     // Start the terrain, street and survey variants on the first upload.
     // Wait offscreen while the remaining atlases arrive. Otherwise the
     // first visible draw synchronously asks for every program's uniforms.
-    if (!parallel || !data.horizon) return;
+    if (!data.horizon) return;
     // Resident materials retain Three's shared programs. Reuse them without
     // starting another compile pass. Once evicted, the next tile warms again.
     const variant = entry.key === portTile ? "port" :
@@ -792,11 +790,11 @@ function prepareTile(entry, data, tex, renderer, camera) {
     return stage;
   }
   function link(object) {
-    if (!parallel || !object) return;
+    if (!object) return;
     renderer.compile(object, camera, scene);
     if (entry.bindings && object.isMesh) entry.bindings.push(object);
   }
-  const stages = compactStages(parallel && data.landmarks && data.horizon, data.parts.length);
+  const stages = compactStages(data.landmarks && data.horizon, data.parts.length);
   return (step) => {
     const phase = stages[step] ?? {};
     if (phase.start) {
@@ -880,13 +878,10 @@ function disposeTile(entry, packet) {
 
 // The driver has nothing to do until the first tile is here. Hand it the large
 // programs of that tile now, on stand-ins that are never drawn.
-export const openingKinds = new T.Group();
+const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
-  // The driver also builds a pipeline for each kind of vertex. firstMinute
-  // draws a triangle of every shape here while the files still arrive, or the
-  // first picture of the station would stand still for a second.
+  // The attributes are those of the real things, or Three makes other programs.
   const shape = (own) => {
     const geometry = new T.BufferGeometry();
     for (const [name, attribute] of Object.entries({ position: new T.Float32BufferAttribute(9, 3), ...own })) geometry.setAttribute(name, attribute);
@@ -912,7 +907,6 @@ function linkAhead(renderer, camera) {
   ];
   for (const [geometry, material] of kinds) {
     const mesh = new T.Mesh(geometry, material);
-    mesh.userData.first = true;
     mesh.frustumCulled = false;
     openingKinds.add(mesh);
   }

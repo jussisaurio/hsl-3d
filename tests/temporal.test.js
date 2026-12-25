@@ -100,8 +100,6 @@ test("the collected image follows the camera and is dropped when it cannot", () 
   canvas.width += 2;
   assert.equal(draw().valid, false);
   assert.equal(draw().valid, true);
-  canvas.dispatchEvent(new Event("webglcontextrestored"));
-  assert.equal(draw().valid, false);
   render.reset();
   assert.equal(draw().valid, false);
 });

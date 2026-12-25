@@ -15,20 +15,17 @@ import { blame, summarise } from "./frame-blame.js";
 //     [--scenes=open,rest,zoom,pan,walk,ride,snow,low,street,high,day,night,dive,away,twilight,rain,board,metro,rock,harbour,film]
 //     [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
-// --exact waits for the driver around every new kind of draw. That slows the
-// visit down, but shows which draw cost what.
-// --cold changes every shader slightly, so the graphics driver has to compile
-// it as on a first visit. macOS otherwise keeps programs between runs.
+// --cold changes every shader slightly, so that macOS has to compile it as on a
+// first visit. It otherwise keeps programs between runs.
 // --profile=folder keeps the browser's profile there, so a second run is a
 // return visit. Give both the same --cold=number. --release makes that visit
 // the first one after a release, and --press=5 clicks the title away then.
 // --words=file ships the table of tools/program-tour.js, as a release does, and
 // --before="HSL_AT_ONCE=1" runs in the page before the app.
-// At the end it lists every pipeline that was first needed after the title.
+// At the end it lists every pipeline that was first needed after the title. No
+// picture waits for one, but whatever needs one that is not built yet is left out.
+// So it also counts the pictures after the title in which something was missing.
 // --built=folder keeps the build there and takes it again. --scenes= only builds.
-// --gpu makes the same visit with WebGPU. No picture waits for a pipeline there,
-// but whatever needs one that is not built yet is left out. So it also counts the
-// pictures after the title in which something was missing.
 const flags = process.argv.slice(2);
 const has = name => flags.some(s => s === "--" + name || s.startsWith("--" + name + "="));
 const value = (name, fallback) =>
@@ -37,7 +34,7 @@ const root = resolve(value("root", "."));
 const limit = Number(value("limit", 25));
 const runs = Number(value("runs", 1));
 const seed = 1000 + Math.floor(Math.random() * 1e6);
-const phone = has("phone"), night = has("night"), gpu = has("gpu");
+const phone = has("phone"), night = has("night");
 const scenes = value("scenes", "open,zoom,pan,walk,ride,snow").split(",");
 const types = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -105,7 +102,7 @@ async function serve(outDir) {
 }
 
 // Runs in the page. Notes late frames and what was asked of the driver.
-function watch({ cold, night, exact, release }) {
+function watch({ cold, night, release }) {
   globalThis.__HSL_REPLAY__ = true;
   if (release) localStorage.setItem("hsl3d-visited", "an older one");
   localStorage.setItem("hsl3d-light", night ? "night" : "day");
@@ -124,7 +121,7 @@ function watch({ cold, night, exact, release }) {
     return result;
   };
   window.pipelines = [];
-  // The same for WebGPU (gpu/wgsl.js writes these heads).
+  // gpu/wgsl.js writes these heads.
   if (cold && globalThis.GPUDevice) {
     const { createShaderModule } = GPUDevice.prototype;
     GPUDevice.prototype.createShaderModule = function (about) {
@@ -135,130 +132,10 @@ function watch({ cold, night, exact, release }) {
     };
   }
   const gl = WebGL2RenderingContext.prototype;
-  const sources = new WeakMap(), names = new WeakMap(), seen = new WeakMap();
   const wrap = (name, run) => {
     const original = gl[name];
     gl[name] = function (...args) { return run.call(this, (...a) => original.apply(this, a.length ? a : args), args); };
   };
-  const vertexShaders = new WeakSet();
-  wrap("createShader", function (run, [type]) {
-    const shader = run();
-    if (type === this.VERTEX_SHADER) vertexShaders.add(shader);
-    return shader;
-  });
-  wrap("shaderSource", function (run, [shader, text]) {
-    sources.set(shader, text);
-    if (!cold) return run();
-    const vertex = vertexShaders.has(shader);
-    const at = text.lastIndexOf("void main");
-    const open = text.indexOf("{", at) + 1;
-    run(shader, at < 0 ? text : text.slice(0, open) +
-      (vertex ? `if(gl_VertexID==-${cold})return;` : `if(gl_FragCoord.x<-${cold}.)return;`) + text.slice(open));
-  });
-  wrap("attachShader", function (run, [program, shader]) {
-    const text = sources.get(shader) ?? "";
-    const label = text.match(/#define SHADER_NAME (\S+)/)?.[1];
-    // All lit shaders end in the same frame around their own body.
-    const body = text.indexOf("void litMain"), main = text.slice(body < 0 ? text.lastIndexOf("void main") : body).replace(/^[^{]*\{/, "").replace(/\s+/g, " ").trim();
-    const old = names.get(program);
-    names.set(program, [old, label && label !== "ShaderMaterial" && label !== old ? label : null,
-      /#version[^]*gl_Position\s*=/.test(text) ? null : main.slice(0, 60)].filter(Boolean).join(" "));
-    run();
-  });
-  // Metal builds one pipeline for each program and way of drawing: formats and
-  // samples of the target, blending, colour mask, coverage and vertex layout.
-  // The regional map draws in a context of its own.
-  const contexts = new WeakMap(), formats = new WeakMap(), attached = new WeakMap(), layouts = new WeakMap();
-  const of = (gl) => {
-    if (!contexts.has(gl)) contexts.set(gl, { target: null, readTarget: null, vao: null, buffer: null, mask: "", how: "", equation: "", mix: "", unit: 0, state: new Set(), units: new Map(), canvas: {} });
-    return contexts.get(gl);
-  };
-  const kinds = new Map([[gl.BLEND, "blended"], [gl.SAMPLE_ALPHA_TO_COVERAGE, "coverage"]]);
-  const mixed = (c) => { c.mix = [...c.state].sort().join(" ") + (c.state.has("blended") ? ` ${c.how} ${c.equation}` : "") + c.mask; };
-  wrap("enable", function (run, [kind]) { if (kinds.has(kind)) { of(this).state.add(kinds.get(kind)); mixed(of(this)); } run(); });
-  wrap("disable", function (run, [kind]) { if (of(this).state.delete(kinds.get(kind))) mixed(of(this)); run(); });
-  wrap("colorMask", function (run, on) { of(this).mask = on.every(Boolean) ? "" : " writes " + on.map(Number).join(""); mixed(of(this)); run(); });
-  for (const name of ["blendFunc", "blendFuncSeparate", "blendEquation", "blendEquationSeparate"])
-    wrap(name, function (run, args) {
-      const two = args.length < 3 ? args.flatMap(n => name === "blendFunc" ? [n] : [n, n]) : args;
-      const c = of(this);
-      if (/Func/.test(name)) c.how = (two.length === 2 ? [...two, ...two] : two).join("/"); else c.equation = two.slice(0, 2).join("/");
-      mixed(c);
-      run();
-    });
-  wrap("useProgram", function (run, [p]) { of(this).program = p; run(); });
-  wrap("bindFramebuffer", function (run, [kind, f]) {
-    if (kind !== this.READ_FRAMEBUFFER) of(this).target = f;
-    if (kind !== this.DRAW_FRAMEBUFFER) of(this).readTarget = f;
-    run();
-  });
-  wrap("bindVertexArray", function (run, [v]) { of(this).vao = v; run(); });
-  const vertex = ({ vao, canvas }, at, change) => {
-    const key = vao ?? canvas, row = layouts.get(key) ?? { slots: [], text: "" };
-    layouts.set(key, row);
-    row.slots[at] = { ...row.slots[at], ...change };
-    row.text = null;
-  };
-  wrap("vertexAttribPointer", function (run, [at, size, type, fixed, stride]) { vertex(of(this), at, { form: [size, type, +fixed, stride].join("/") }); run(); });
-  wrap("vertexAttribIPointer", function (run, [at, size, type, stride]) { vertex(of(this), at, { form: ["i" + size, type, stride].join("/") }); run(); });
-  wrap("vertexAttribDivisor", function (run, [at, step]) { vertex(of(this), at, { step }); run(); });
-  wrap("enableVertexAttribArray", function (run, [at]) { vertex(of(this), at, { on: true }); run(); });
-  wrap("disableVertexAttribArray", function (run, [at]) { vertex(of(this), at, { on: false }); run(); });
-  const layout = ({ vao, canvas }) => {
-    const row = layouts.get(vao ?? canvas);
-    if (!row) return "";
-    return row.text ??= row.slots.map((slot, at) => slot?.on ? `${at}:${slot.form}${slot.step ? "+" + slot.step : ""}` : "").filter(Boolean).join(" ");
-  };
-  // The format of an image is known when its memory is ordered.
-  wrap("activeTexture", function (run, [n]) { of(this).unit = n; run(); });
-  wrap("bindTexture", function (run, [kind, t]) { const c = of(this); c.units.set(c.unit + "/" + kind, t); run(); });
-  wrap("bindRenderbuffer", function (run, [, r]) { of(this).buffer = r; run(); });
-  const image = ({ unit, units }, kind) => units.get(unit + "/" + (kind >= 0x8515 && kind <= 0x851a ? 0x8513 : kind));
-  const order = (thing, format) => { if (thing) formats.set(thing, format.toString(16)); };
-  wrap("texImage2D", function (run, [kind, , format]) { order(image(of(this), kind), format); run(); });
-  for (const name of ["texStorage2D", "texStorage3D"]) wrap(name, function (run, [kind, , format]) { order(image(of(this), kind), format); run(); });
-  wrap("renderbufferStorage", function (run, [, format]) { order(of(this).buffer, format); run(); });
-  wrap("renderbufferStorageMultisample", function (run, [, samples, format]) { if (of(this).buffer) formats.set(of(this).buffer, format.toString(16) + "x" + samples); run(); });
-  const attach = ({ target, readTarget }, kind, point, thing) => {
-    const place = kind === 0x8ca8 ? readTarget : target;
-    if (!place) return;
-    if (!attached.has(place)) attached.set(place, new Map());
-    if (thing) attached.get(place).set(point, thing); else attached.get(place).delete(point);
-  };
-  wrap("framebufferTexture2D", function (run, [kind, point, , t]) { attach(of(this), kind, point, t); run(); });
-  wrap("framebufferTextureLayer", function (run, [kind, point, t]) { attach(of(this), kind, point, t); run(); });
-  wrap("framebufferRenderbuffer", function (run, [kind, point, , r]) { attach(of(this), kind, point, r); run(); });
-  const place = ({ target }) => target ? [...attached.get(target) ?? []].sort(([a], [b]) => a - b)
-    .map(([point, thing]) => (point < 0x8d00 ? "colour " : "depth ") + (formats.get(thing) ?? "?")).join(", ") : "canvas";
-  wrap("linkProgram", function (run, [p]) {
-    const start = performance.now(); run(); note("link", start, names.get(p));
-  });
-  const met = window.pipelines, drawnTo = new WeakSet();
-  let targets = 0;
-  for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"])
-    wrap(name, function (run, [topology]) {
-      const c = of(this), { program, target, canvas } = c;
-      if (!program) return run();
-      if (exact && !drawnTo.has(target ?? canvas)) {
-        drawnTo.add(target ?? canvas);
-        note("target", performance.now(), `[${targets++}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")} ${place(c)}`);
-      }
-      let used = seen.get(program);
-      if (!used) seen.set(program, used = []);
-      // Points, lines and triangles.
-      const now = [place(c), c.mix, layout(c), topology > 3 ? "triangles" : topology ? "lines" : "points"], key = now.join("|");
-      if (used.some(row => row.key === key)) return run();
-      const near = used.map(row => now.filter((part, i) => part !== row.now[i])).sort((x, y) => x.length - y.length)[0];
-      used.push({ key, now });
-      // Any answer from the driver means it has finished all before it.
-      if (exact) this.getError();
-      const start = performance.now();
-      run();
-      if (exact) this.getError();
-      const detail = `${names.get(program)} [${(near ?? now.slice(0, 2)).filter(Boolean).join("; ").slice(0, 160)}]`;
-      met.push([program, start, near ? "new state" : "first draw", detail]);
-      note(near ? "new state" : "first draw", start, detail);
-    });
   const bytes = args => {
     for (const a of args) {
       if (ArrayBuffer.isView(a) || a instanceof ArrayBuffer) return a.byteLength;
@@ -279,7 +156,7 @@ function watch({ cold, night, exact, release }) {
     "finish", "getError", "checkFramebufferStatus", "clientWaitSync", "getQueryParameter", "getBufferSubData"])
     wrap(name, function (run, args) {
       const start = performance.now(), result = run();
-      if (performance.now() - start > 1) note("wait " + name, start, names.get(args[0]));
+      if (performance.now() - start > 1) note("wait " + name, start);
       return result;
     });
 }
@@ -578,7 +455,7 @@ try {
   if (!existsSync(join(outDir, "index.html"))) await bundle(outDir);
   if (has("words")) await writeFile(join(outDir, "__words"), await readFile(value("words")));
   server = await serve(outDir);
-  const url = `http://127.0.0.1:${server.address().port}/?` + [value("query"), gpu && "webgpu"].filter(Boolean).join("&");
+  const url = `http://127.0.0.1:${server.address().port}/?` + value("query", "");
   const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
   const report = [], faults = new Set();
   for (let k = 0; k < runs && scenes[0]; k++) {
@@ -614,8 +491,8 @@ try {
     });
     if (has("words")) await page.addInitScript(() => { globalThis.__hslWords = fetch("/__words").then((answer) => answer.json()); });
     if (has("before")) await page.addInitScript(value("before"));
-    await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, exact: has("exact"), release: has("release") });
-    if (gpu) await page.addInitScript(watchCard);
+    await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, release: has("release") });
+    await page.addInitScript(watchCard);
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
@@ -624,7 +501,6 @@ try {
       const frames = blame(trace, limit);
       report.push({ run: k, scene, ...frames });
       console.log(summarise(scene, frames));
-      if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
       const gaps = frames.late.map(f => f.gap);
       console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms, on the screen ${frames.stops.length} stops of ${frames.shown} pictures, longest ${Math.max(0, ...frames.stops.map(s => s.gap)).toFixed(0)} ms` +
         (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
@@ -634,35 +510,21 @@ try {
       .map(({ name, startTime }) => `${name.slice(11)} ${(startTime / 1000).toFixed(1)}`));
     if (stages.length) console.log("Under the title, from second: " + stages.join(", "));
     // What the driver built while somebody looked on, and for which object.
-    const met = await page.evaluate((gpu) => {
-      if (gpu) return window.pipelines.filter(([, at]) => at > window.titleLeft).map(([, at, kind, detail]) => [at, kind, "", detail]);
-      const { renderer, scene } = window.drawnCity, owners = new Map();
-      scene.traverse((o) => {
-        const up = [];
-        for (let q = o; q && q !== scene; q = q.parent) if (q.name) up.push(q.name);
-        for (const m of [o.material].flat())
-          for (const p of m ? renderer.properties.get(m).programs?.values() ?? [] : [])
-            if (!owners.has(p.program)) owners.set(p.program, up.join(" < ") || Object.keys(o.geometry.attributes).join());
-      });
-      return window.pipelines.filter(([, at]) => at > window.titleLeft).map(([p, at, kind, detail]) => [at, kind, owners.get(p) ?? "not in the scene", detail]);
-    }, gpu);
+    const met = await page.evaluate(() => window.pipelines.filter(([, at]) => at > window.titleLeft).map(([, at, kind, detail]) => [at, kind, detail]));
     console.log(`${met.length} pipelines after the title`);
-    for (const [at, kind, owner, detail] of met) console.log(`  ${(at / 1000).toFixed(2)} s ${kind}${owner && ", " + owner}: ${detail}`);
-    if (gpu) {
-      const { asked, holes } = await page.evaluate(() => {
-        const holes = [];
-        let since;
-        for (const [at, missing] of window.leftOut) {
-          if (at < window.titleLeft) continue;
-          if (missing && !since) holes.push(since = { at, until: at, pictures: 0, most: 0 });
-          if (!missing) { if (since) since.until = at; since = undefined; } else { since.until = at; since.pictures++; since.most = Math.max(since.most, missing); }
-        }
-        return { asked: !!window.drawnCity?.renderer.getContext().device, holes };
-      });
-      if (!asked) faults.add("Was asked for WebGPU and drew without it");
-      console.log(`${holes.reduce((sum, h) => sum + h.pictures, 0)} pictures after the title without something, longest for ${Math.max(0, ...holes.map((h) => h.until - h.at)).toFixed(0)} ms`);
-      for (const { at, until, pictures, most } of holes) console.log(`  ${(at / 1000).toFixed(2)} s, ${pictures} pictures in ${(until - at).toFixed(0)} ms without up to ${most} draws`);
-    }
+    for (const [at, kind, detail] of met) console.log(`  ${(at / 1000).toFixed(2)} s ${kind}: ${detail}`);
+    const holes = await page.evaluate(() => {
+      const holes = [];
+      let since;
+      for (const [at, missing] of window.leftOut) {
+        if (at < window.titleLeft) continue;
+        if (missing && !since) holes.push(since = { at, until: at, pictures: 0, most: 0 });
+        if (!missing) { if (since) since.until = at; since = undefined; } else { since.until = at; since.pictures++; since.most = Math.max(since.most, missing); }
+      }
+      return holes;
+    });
+    console.log(`${holes.reduce((sum, h) => sum + h.pictures, 0)} pictures after the title without something, longest for ${Math.max(0, ...holes.map((h) => h.until - h.at)).toFixed(0)} ms`);
+    for (const { at, until, pictures, most } of holes) console.log(`  ${(at / 1000).toFixed(2)} s, ${pictures} pictures in ${(until - at).toFixed(0)} ms without up to ${most} draws`);
     await browser.close();
     browser = undefined;
   }

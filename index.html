@@ -6,12 +6,10 @@
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
     <script>
-      // Which renderer. WebGL, but WebGPU with ?webgpu. Once `everyone` is true
-      // all get WebGPU, and the release downloads nothing where it is missing.
-      // ?report shows what this device does. Neither is a link to a place.
+      // ?report shows what this device does. It is no link to a place, and
+      // neither is ?webgpu, which was needed once and is still in some links.
       {
-        const everyone = true, { search } = location;
-        globalThis.hslGPU = everyone || /[?&]webgpu\b/.test(search);
+        const { search } = location;
         globalThis.hslPlace = search.replace(/[?&](webgpu|report)\b[^&]*/g, "");
         if (/[?&]report\b/.test(search)) {
           const faults = globalThis.hslFaults = [];
@@ -230,16 +228,8 @@
           help.innerHTML = `${lines[1]}<ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul>On Linux it depends on the graphics card: a new Chrome has the best chances.`;
           loading.textContent = [...lines, ...rows].join(" ");
         };
-        if (hslGPU) {
-          globalThis.hslCard=Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null);
-          hslCard.then(card => card || hslRefuse());
-        } else addEventListener("error", ({ message }) => {
-          if (!/creating WebGL/.test(message)) return;
-          document.body.className = "failed";
-          document.querySelector("#title small").textContent = "";
-          document.querySelector("#title span").textContent = loading.textContent =
-            "This map needs 3D graphics, and the browser could not start them. Turn on hardware acceleration, or try another browser.";
-        });
+        globalThis.hslCard=Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null);
+        hslCard.then(card => card || hslRefuse());
         // Screen readers only announce what changes after the page exists.
         setTimeout(() => (loading.textContent ||= "Loading Helsinki"), 100);
 

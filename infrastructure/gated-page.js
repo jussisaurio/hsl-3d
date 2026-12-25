@@ -1,15 +1,12 @@
-// How the page starts the app. With WebGPU the graphics card comes first: it
-// answers later, and an `await` in a module of the app would make the bundler
-// cut the opening into 140 files, for everybody. So the page opens the card
-// (gpu/start.js) and only then adds the script of the app. Without WebGPU
-// nothing waits. Once everybody gets WebGPU (index.html), a browser without a
-// card downloads nothing at all.
+// How the page starts the app. The graphics card comes first: it answers later,
+// and an `await` in a module of the app would make the bundler cut the opening
+// into 140 files. So the page opens the card (gpu/start.js) and only then adds
+// the script of the app. A browser without a card downloads nothing at all.
 const tag = /[ \t]*<(?:script type="module"|link rel="modulepreload")[^>]*>(?:<\/script>)?\n?/g;
-export const needsCard = (html) => /const everyone = true\b/.test(html);
 
 // `first` are modules that should run before those the page names itself.
 export function gatePage(html, { start, report, first = [] }) {
-  const modules = [...first], ahead = [], everyone = needsCard(html);
+  const modules = [...first], ahead = [];
   const plain = html.replace(tag, (text) => {
     const [, kind, path] = /(src|href)="([^"]+)"/.exec(text) ?? [];
     if (!path) throw Error("A module inside the page cannot wait for the graphics card");
@@ -17,8 +14,7 @@ export function gatePage(html, { start, report, first = [] }) {
     if (path.includes("/@")) return text;
     const list = kind === "src" ? modules : ahead;
     if (!list.includes(path)) list.push(path);
-    // The browser finds these early, as long as most visitors do not wait.
-    return kind === "href" && !everyone ? text : "";
+    return "";
   });
   if (!modules.length || !plain.includes("hslCard=")) throw Error("The page does not ask for a graphics card before its modules");
   const at = plain.lastIndexOf("</body>");
@@ -27,10 +23,9 @@ export function gatePage(html, { start, report, first = [] }) {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
         const run=()=>{for(const src of ${JSON.stringify(modules)})add("script",{type:"module",async:false,src})};
         if(globalThis.hslFaults)import(${JSON.stringify(report)}).then(({showReport})=>showReport());
-        if(!hslGPU)run();
-        else hslCard.then(card=>{
-          if(!card)return;${everyone ? `
-          for(const href of ${JSON.stringify(ahead)})add("link",{rel:"modulepreload",href});` : ""}
+        hslCard.then(card=>{
+          if(!card)return;
+          for(const href of ${JSON.stringify(ahead)})add("link",{rel:"modulepreload",href});
           return import(${JSON.stringify(start)}).then(({begin})=>begin()).then(run);
         });
       }

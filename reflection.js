@@ -42,7 +42,6 @@ function linkPending(renderer, scene) {
   if (linking) return true;
   if (!checkLinks) return false;
   checkLinks = false;
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return false;
   const meshes = [];
   scene.traverse((o) => {
     if (!o.isMesh || o.layers.mask & 1 || !o.layers.test(mirror.layers) || linked.has(o.material)) return;

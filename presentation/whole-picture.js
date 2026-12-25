@@ -1,8 +1,7 @@
 // WebGPU builds the pipeline for a new kind of thing beside the page and leaves
 // its draw out until then. Nothing stops, but a picture can have a gap. This
 // tells which object was left out, asks for another picture, and lets others
-// wait for a whole one. It takes the place of ready-draw.js, which existed
-// because WebGL stops the page instead.
+// wait for a whole one.
 //
 // What stands where something is not built yet:
 //   a tile that arrives   the blocks it replaces, until `knows` has all its houses
@@ -89,8 +88,6 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
   // Whether it has been drawn before, so that it will not leave a gap.
   renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   renderer.settled = () => context.waiting === 0;
-  // Nothing has to be handed over one at a time.
-  renderer.hold = renderer.adopt = () => {};
 }
 
 // The title lifts once the city has arrived and two pictures in a row had no

@@ -44,7 +44,7 @@ test("no part is lost or changed, and few meshes hold them all", () => {
 
 // A walk through the harbour, checked against the levels of detail of Three.
 test("every part changes and ends where a level of detail of its own would", () => {
-  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { extensions: new Map(), info: { update() {} } };
+  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { info: { update() {} } };
   let compared = 0, hidden = 0, light = 0;
   for (const parts of sets) {
     const scene = new T.Scene(), lods = new Map();
@@ -74,7 +74,8 @@ test("every part changes and ends where a level of detail of its own would", () 
         if (frustum.intersectsSphere(ball)) want += count; else hidden++;
         if (count && lod.levels[1].object.visible) light++;
       }
-      renderer.getContext = () => ({ drawElements: (_, count) => { got += count; } });
+      renderer.getContext = () => ({});
+      renderer.extensions = new Map([["WEBGL_multi_draw", { multiDrawElementsWEBGL(_, counts, from, type, starts, first, n) { for (let i = 0; i < n; i++) got += counts[from + i]; } }]]);
       for (const mesh of scene.children) {
         mesh.onBeforeRender(renderer, scene, camera);
         got += mesh.geometry.drawRange.count;
