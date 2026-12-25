@@ -18,12 +18,12 @@ const words = (...args) => String(git(...args)).trim();
 
 // What the handle takes from main.js. tests/stage.test.js says when a name is gone.
 export const borrowed = ["renderer", "scene", "camera", "mapView", "nextQuality", "wake", "transit", "x", "z", "dist", "targetDist", "el", "yaw",
-  "roofAt", "surfaceAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady"];
+  "roofAt", "surfaceAt", "topAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady"];
 const handle = (field) => `
 import { labSeek } from "./feed.js";
 ${field ? 'import { lightField as labField } from "./light-field.js";' : "const labField = null;"}
 if (window.LAB) Object.assign(window.LAB, {
-  renderer, scene, camera, seek: labSeek, roof: roofAt, ground: typeof surfaceAt === "undefined" ? heightAt : surfaceAt, trees: nearbyObstacles, crowns: typeof treesNear === "undefined" ? undefined : treesNear, standing: raceStreetReady, sky: skyClock,
+  renderer, scene, camera, seek: labSeek, roof: roofAt, ground: typeof topAt !== "undefined" ? topAt : typeof surfaceAt === "undefined" ? heightAt : surfaceAt, trees: nearbyObstacles, crowns: typeof treesNear === "undefined" ? undefined : treesNear, standing: raceStreetReady, sky: skyClock,
   film: () => mapFocus.film, time: () => transit.current.time, vehicles: () => transit.current.vehicles,
   before() {
     // A phone starts at 0.77, see pacing.js.
@@ -80,7 +80,7 @@ export const memories = {
   "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
   "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],
 };
-const hooks = (root) => ({
+export const hooks = (root) => ({
   name: "stage", enforce: "pre",
   transform(code, id) {
     const memory = memories[relative(root, id)];
@@ -242,6 +242,23 @@ function prepare({ view, vehicle }) {
   const gl = WebGL2RenderingContext.prototype, { linkProgram, deleteProgram } = gl;
   gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
   gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
+  // The textures that each program really reads, most first, with their names. A
+  // stage may read 16, and the driver refuses to link more. It does not say which
+  // stage reads one, so `alone` counts only what no other stage names: each stage
+  // reads at least that many.
+  lab.textures = () => [...lab.programs].map(([program, gl]) => {
+    const names = [], texts = gl.getAttachedShaders(program).map((shader) => gl.getShaderSource(shader)), own = texts.map(() => 0);
+    let count = 0;
+    for (let i = 0; i < (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0); i++) {
+      const { name, size, type } = gl.getActiveUniform(program, i);
+      if (![gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY].includes(type)) continue;
+      count += size;
+      const word = new RegExp("\\b" + name.match(/\w+/)[0] + "\\b"), at = texts.map((text) => word.test(text));
+      if (at.filter(Boolean).length === 1) own[at.indexOf(true)] += size;
+      names.push(size > 1 ? name + " x" + size : name);
+    }
+    return { count, alone: Math.max(0, ...own), names: names.sort().join(" "), linked: gl.getProgramParameter(program, gl.LINK_STATUS) };
+  }).sort((a, b) => b.count - a.count);
   // Asking waits for the driver, so ask at the end. Gives every kind of mistake
   // once, with the first line of code that has it and the flags of its shaders.
   const usual = /HIGH_PRECISION|SHADER_|USE_INSTANCING|HAS_NORMAL|OPAQUE|DOUBLE_SIDED|varying|attribute|texture|gl_/;
@@ -277,7 +294,7 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
   page.on("console", (message) => {
     const text = message.text();
     // public/ holds the centre. Other streets come from a public server.
-    if (/Tile unavailable/.test(text) && !network) faults.add("This place needs streets that are not in public/tiles. Add --network");
+    if (/Tile unavailable/.test(text) && !network) faults.add(`${text.slice(0, 300)}. If this place needs streets that are not in public/tiles, add --network`);
     // Chrome reports this when a page drops a program that is still linking, a bare
     // page of 20 lines does so too. Nothing was drawn with it.
     // The second wording comes when a new shader has got the number of the old program.

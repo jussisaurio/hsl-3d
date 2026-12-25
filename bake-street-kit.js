@@ -45,7 +45,7 @@ const hash = (x, z, n = 0) => {
 };
 
 // A point set in 16 m cells.
-function buckets() {
+export function buckets() {
   const map = new Map();
   const id = (i, j) => i + 256 * j;
   return {
@@ -73,7 +73,7 @@ function buckets() {
   };
 }
 // Remember each ring's extent. Most questions are about points far outside.
-function bounded(ring) {
+export function bounded(ring) {
   const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
   ring.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
   return ring;
@@ -82,7 +82,7 @@ const toSegment = (x, z, { x: a, z: b, dx, dz, d }) => {
   const t = Math.max(0, Math.min(d, (x - a) * dx + (z - b) * dz));
   return Math.hypot(x - a - t * dx, z - b - t * dz);
 };
-function lines(layer, accept, buried = false) {
+export function lines(layer, accept, buried = false) {
   const out = [];
   for (let i = 0; i < (layer?.length ?? 0); i++) {
     const f = layer.feature(i), p = f.properties;

@@ -12,10 +12,13 @@ import {
 import { coaches } from "../domain/coach.js";
 import { coachMount } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
-import { enterLane } from "./walk-cycle.js";
+import { enterLane, strideOf } from "./walk-cycle.js";
 
 const duration = 1.65;
 const maxPavementGap = 1.58, wander = 3;
+// Nobody at a stop is larger. With a woollen hat that is 1.92 m, below a door
+// of 1.96 m.
+const tallest = 1.045;
 const smooth = (t) => {
   t = Math.min(1, Math.max(0, t));
   return t * t * (3 - 2 * t);
@@ -188,7 +191,7 @@ export function candidate(v, list, world, used, released) {
       p.route ||
       p.seated ||
       p.riding ||
-      p.size > 0.972 ||
+      p.size > tallest ||
       p.raise > 0.18 ||
       !p.dt ||
       !(p.length || p.boards) ||
@@ -373,7 +376,7 @@ export function advance(r, world) {
   if (r.exit) q.walk = smooth((t - 0.16) / 0.27);
   q.phase =
     (phase +
-      (progress * (side - layout.entrance.landing)) / (1.27 * q.size)) %
+      (progress * (side - layout.entrance.landing)) / strideOf(q)) %
     1;
   q.ax = q.px;
   q.az = q.pz;

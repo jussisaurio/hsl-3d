@@ -18,6 +18,8 @@ export const portraitProfile = `
 export const portraits = {
   fabricSheet: { value: null },
   fabricReady: { value: false },
+  foldSheet: { value: null },
+  foldsReady: { value: false },
   faceSheet: { value: null },
   faceShape: { value: null },
   shapeReady: { value: false },
@@ -36,6 +38,7 @@ export function loadPortraits() {
   for (const [url, sampler, ready] of [
     ["/commuters.webp", portraits.faceSheet, portraits.faceReady],
     ["/outerwear.webp", portraits.fabricSheet, portraits.fabricReady],
+    ["/folds.webp", portraits.foldSheet, portraits.foldsReady],
   ]) {
     fetch(url)
       .then((response) => {

@@ -30,7 +30,7 @@ function trailMesh(path, ground) {
     for (; next < d; next += spacing) {
       const a = x + dx * next,
         b = z + dz * next;
-      const y = ground(a, b) + stopLift(a, b) + 0.21;
+      const y = ground(a, b, dx, dz) + stopLift(a, b) + 0.21;
       const dot = flags & estimated;
       function vertex(s, t, color) {
         pos.push(a + t * dx - s * dz, y, b + t * dz + s * dx);

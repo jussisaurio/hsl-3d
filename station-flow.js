@@ -1,6 +1,7 @@
 import { pedestrian } from "./simulation/pedestrian-state.js";
 import { attendance } from "./domain/attendance.js";
 import { CatmullRomCurve3, Vector3 } from "three";
+import { strideOf } from "./simulation/walk-cycle.js";
 import { heightAt } from "./terrain.js";
 import {
   entrances,
@@ -127,7 +128,7 @@ function surface(r, t) {
   const flat = floor(entry) + 0.03 + 0.039 * smooth((depth - 1.06) / 0.15);
   r.y = flat + (heightAt(pos.x, pos.z) - flat) * fade;
   r.walk = smooth(Math.min(t, remaining) / 0.76);
-  r.phase = (d / (1.27 * r.size)) % 1;
+  r.phase = (d / strideOf(r)) % 1;
   r.locked = edge < 3.3;
   r.ground = fade;
   r.riding = false;
@@ -160,7 +161,7 @@ function belt(r, p, down, elapsed) {
     if (d > rear + 3.46) return false;
     yaw += Math.atan2(Math.sign(x) * turn * 1.35, 1);
     r.walk = smooth(seconds / 0.78);
-    r.phase = (1 + (((down ? span : -span) / (1.27 * r.size)) % 1)) % 1;
+    r.phase = (1 + (((down ? span : -span) / strideOf(r)) % 1)) % 1;
   }
   // Centre the sole rather than the ankle on the tread.
   if (r.riding) {

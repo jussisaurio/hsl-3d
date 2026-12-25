@@ -1,4 +1,5 @@
 import { updateCrowd } from "../tools/crowd-fixture.js";
+import { showMoment } from "../shown-moment.js";
 import { walkers } from "../street-population.js";
 import assert from "node:assert/strict";
 import * as T from "three";
@@ -171,6 +172,7 @@ installCrowd(crowdScene)(person(true), person());
 const tile = { x: 0, y: 0, key: kauppatori.tile };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);
+showMoment(Date.parse("2026-06-24T09:00Z"));
 const [far, near, shadows] = crowdScene.children;
 const vendors = new Set(
   stalls.map((s) => [Math.fround(s.x), Math.fround(s.z)].join(",")),
@@ -201,7 +203,8 @@ console.log(
   shoppers / 900,
   "shoppers",
 );
-daylight.value = false;
+// The market shuts by the clock, not by the lamps.
+showMoment(Date.parse("2026-06-24T22:20Z"));
 updateCrowd(825, 750, 95, 16, eye);
 assert.equal(shadows.count, 0);
 walkers(tile);

@@ -1,29 +1,34 @@
 import { bayPeriod, kitBits, recordTexels, shopStep, signRow } from "./wall-record.js";
 import { openKinds } from "./domain/shop-kinds.js";
 import { localHour } from "./helsinki-time.js";
+import { shownMoment } from "./shown-moment.js";
+import { helsinkiDate } from "./domain/helsinki-day.js";
 import { tileSize } from "./domain/grid.js";
 
 // What the hour does to the windows: the season, the share of homes and of
 // offices with a light on, and a bit for each kind of shop that is open.
 // Homes fill up after work and go dark by midnight. Offices empty, but some
-// corridors stay lit.
+// corridors stay lit. The hour is that of the people in the street.
 const hours = [
   [0, .30, .16], [3, .05, .14], [5.5, .10, .18], [7.5, .45, .70], [10, .30, .85],
   [16, .42, .80], [18, .64, .46], [21, .64, .24], [22.5, .50, .18], [24, .30, .16],
 ];
 export const rooms = { value: new Float32Array(4) };
-export function followRooms(ms, hour = localHour(ms).h + ((ms / 3600000) % 1)) {
-  const date = new Date(ms), month = date.getMonth();
+let followed;
+export function followRooms() {
+  const minute = Math.floor(shownMoment() / 60000), ms = minute * 60000;
+  if (minute === followed) return;
+  followed = minute;
+  const hour = localHour(ms).h + ((ms / 3600000) % 1), { month, day } = helsinkiDate(ms);
   const i = Math.max(1, hours.findIndex(([h]) => h >= hour)), a = hours[i - 1], b = hours[i];
   const t = (hour - a[0]) / (b[0] - a[0]);
   // Candle arches stand on Finnish window sills from Advent to St Knut's
-  // day, 1. Cafes put their awnings out from May to September, 2.
+  // day, 1. Cafes and shops put their awnings out from May to September, 2.
   rooms.value.set([
-    month === 11 || (month === 0 && date.getDate() < 14) ? 1 : month > 3 && month < 9 ? 2 : 0,
+    month === 11 || (month === 0 && day < 14) ? 1 : month > 3 && month < 9 ? 2 : 0,
     a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, openKinds(hour),
   ]);
 }
-followRooms(Date.now(), 19);
 
 const part = (name) => `((w.kit>>${kitBits[name][0]})&${kitBits[name][1] - 1})`;
 const has = (name) => part(name) + "==1";
@@ -49,6 +54,8 @@ void placeWall(float id,vec3 at){
  wallPoint=vec2(dot(at.xz-a.xy,wallA.xy),at.y-a.z);
 }`;
 
+// Metres to the houses opposite, as the glass of a street storey mirrors them.
+const opposite = "17.";
 // Architecture for one wall, laid out in metres. Each moulding is a box in
 // front of the wall. One call gives its face, its bevelled edges, the sky it
 // hides from the wall below and the shadow it throws, all filtered over the
@@ -139,7 +146,7 @@ vec3 awning(Wall w,float x){
  if(col<0.||col>=w.bays)return vec3(-1.,0.,0.);
  int cell=int(shopAt(col).x),kind=cell&15;
  float from=col-float((cell>>4)&15),pick=wallHash(vec3(from,w.seed*17.,4.));
- return vec3(kind>0&&kind<3&&pick>.6?(pick-.6)*2.5:-1.,x-(from+.5*float(cell>>8))*w.bay,.5*float(cell>>8)*w.bay-.2);
+ return vec3(kind>0&&kind<10&&pick>(kind<3?.6:.75)?(pick-.6)*2.5:-1.,x-(from+.5*float(cell>>8))*w.bay,.5*float(cell>>8)*w.bay-.2);
 }
 // Openings. Kinds: 1 window, 2 shop, 3 street door, 4 balcony door, 5 gate.
 // Behind a shop window, the kind of shop and whether it is open now. Behind the
@@ -400,7 +407,7 @@ float sashBars(vec2 d,vec2 h,vec2 px){
 float glint(Wall w){return .045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);}
 vec3 bulbOf(Hole o,float h2){
  // Shops that sell or cut under white light.
- if(o.shop>3)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
+ if(o.shop>3&&o.shop<10)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
  return h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
 }
 // Decks are lit all night, greenhouses never, all else but homes empties before the homes do.
@@ -417,22 +424,25 @@ float haze(vec2 p,float seed){
  return mix(mix(wallHash(vec3(i,seed)),wallHash(vec3(i+vec2(1.,0.),seed)),f.x),
    mix(wallHash(vec3(i+vec2(0.,1.),seed)),wallHash(vec3(i+1.,seed)),f.x),f.y);
 }
+// Sun on what stands just behind the glass.
+float paneSun=0.;
 // The room behind a shop window, out of focus. The map knows the trade, not
 // what stands inside, so there is only its light, a wall of soft colours that
 // suits the trade and a counter or a low display. The room is wider than the
 // pane: no wall ends beside the glass.
 vec3 shopRoom(vec2 q,vec2 lo,vec2 hi,float deep,vec3 d,Hole o,float h,float h2){
- lo.x-=1.9;hi.x+=1.9;
  bool cafe=o.shop<4;
  vec3 p=vec3(q,0.),t=vec3((vec2(d.x>0.?hi.x:lo.x,d.y>0.?hi.y:lo.y)-q)/(d.xy+vec2(1e-5)),-deep/d.z);
  float hit=min(t.x,min(t.y,t.z)),back=clamp(-d.z*hit/deep,0.,1.);
  vec3 r=p+d*hit;
  vec3 paper=cafe?mix(vec3(.50,.36,.28),vec3(.36,.41,.37),h2):mix(vec3(.80,.77,.70),vec3(.62,.65,.63),h2),c=paper;
- if(hit==t.z){
+ // The side walls have the same shelves, seen along their length.
+ if(hit!=t.y){
+   vec2 on=vec2(hit==t.z?r.x:9.-r.z,r.y);
    vec3 one=cafe?vec3(.30,.19,.12):o.shop==8?vec3(.17,.33,.14):o.shop>4&&o.shop<7?vec3(.78,.80,.77):vec3(.62,.55,.46);
    vec3 two=cafe?vec3(.55,.40,.24):o.shop==8?vec3(.60,.36,.36):o.shop==5?vec3(.50,.52,.26):o.shop==4?vec3(.27,.30,.36):vec3(.40,.38,.36);
-   float mixed=haze(vec2(r.x/.62,r.y/.47),h*9.),shelf=.90+.10*cos(r.y*13.4);
-   c=mix(c,mix(one,two,smoothstep(.25,.75,mixed))*shelf,.80*smoothstep(2.45,2.05,r.y)*(o.shop==9?.35:1.));
+   float mixed=haze(on/vec2(.62,.47),h*9.),shelf=.90+.10*cos(r.y*13.4);
+   c=mix(c,mix(one,two,smoothstep(.25,.75,mixed))*shelf,.80*smoothstep(2.45,2.05,r.y)*(o.shop>8?.35:1.));
    if(cafe)c=mix(c,vec3(.20,.12,.08),smoothstep(1.16,1.02,r.y));
  }else if(hit==t.y)c=d.y>0.?vec3(.82,.80,.75):vec3(.36,.29,.23);
  // Corners and the foot of the walls are darker.
@@ -442,10 +452,10 @@ vec3 shopRoom(vec2 q,vec2 lo,vec2 hi,float deep,vec3 d,Hole o,float h,float h2){
  vec3 bulb=bulbOf(o,h2);
  vec2 gap=vec2(r.y-low,-r.z-far);
  float fall=1.5/(1.+.20*dot(gap,gap));
- c*=daylight?vec3(.34,.38,.43)*(1.-.72*back)+lit*bulb*(.30+.75*fall):lit*bulb*(.36+1.05*fall)+(1.-lit)*vec3(.018,.024,.040);
+ c*=daylight?vec3(.34,.38,.43)*exp(-2.2*back)+lit*bulb*(.24+.62*fall):lit*bulb*(.36+1.05*fall)+(1.-lit)*vec3(.018,.024,.040);
  // A low display just inside the pane. Its far edge is lost in the dark.
  float step_=q.y+d.y/-d.z*.7;
- vec3 near=daylight?vec3(.36,.38,.40):lit*bulb*.42+.015;
+ vec3 near=daylight?vec3(.36,.38,.40)+vec3(.60,.50,.36)*paneSun:lit*bulb*.42+.015;
  if(!cafe)c=mix(c,paper*near*(.55+.35*haze(vec2((q.x+d.x/-d.z*.7)/.8,1.),h*31.)),smoothstep(.52,.40,step_));
  // A row of lamps, found where the view passes through their row. All of a
  // lamp lies in the room, so only the window can hide a part of it.
@@ -481,7 +491,9 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  vec3 paper=mix(vec3(.74,.68,.58),mix(vec3(.47,.55,.55),vec3(.70,.48,.38),h2),step(.55,h3)*.8);
  if(o.shop==-3)paper=vec3(.30,.44,.20);
  vec3 c=paper;
- if(hit==t.z){
+ if(hit!=t.y){
+   float along=r.x;
+   if(hit!=t.z){g.x=back;along=-r.z;c*=.86;}
    if(o.shop==0){
      vec2 a=abs(g-vec2(.32+.36*h2,.56));
      if(a.x<.11&&a.y<.10)c=a.x>.10||a.y>.085?vec3(.16,.12,.08):mix(vec3(.24,.32,.36),vec3(.75,.50,.25),h3);
@@ -489,12 +501,15 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      if(g.y<.30&&abs(g.x-.36)<.24)c=mix(vec3(.24,.27,.32),vec3(.46,.24,.18),h)*(g.y>.17&&abs(g.x-.36)>.2?.8:1.);
      // Bookcase.
      if(h>.72&&abs(g.x-.60)<.10&&g.y<.74){
-       vec2 s=vec2(r.x*16.,r.y*2.9);
+       vec2 s=vec2(along*16.,r.y*2.9);
        c=fract(s.y)>.88?vec3(.36,.26,.17):.18+.5*vec3(wallHash(vec3(floor(s),1.)),wallHash(vec3(floor(s),2.))*.8,wallHash(vec3(floor(s),3.))*.6);
      }
+   }else if(w.p.y<w.street){
+     // Doors to the rooms behind a hall or an office.
+     float leaf=abs(fract(along/2.9+h)-.5)*2.9;
+     if(r.y<2.1&&leaf<.52)c=leaf>.45||r.y>2.03?vec3(.60,.57,.52):mix(vec3(.30,.20,.13),vec3(.34,.37,.38),h2);
    }
- }else if(hit==t.y)c=d.y>0.?vec3(.86,.84,.79):vec3(.37,.25,.16)*(.86+.2*step(.5,fract(r.x*4.)));
- else c=paper*.86;
+ }else c=d.y>0.?vec3(.86,.84,.79):vec3(.37,.25,.16)*(.86+.2*step(.5,fract(r.x*4.)));
  float lit=litRoom(o,h);
  vec3 bulb=bulbOf(o,h2);
  // A hall has a row of lamps. The view picks one where it passes their row,
@@ -505,7 +520,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  if(great(o))gap.x=r.x-(floor(r.x/5.)+.5)*5.;
  float fall=1.6/(1.+.55*dot(gap,gap));
  vec3 light;
- if(daylight)light=vec3(.36,.40,.45)*(1.-.75*back)+.22*lit*step(.72,h3)*bulb*fall;
+ if(daylight)light=vec3(.36,.40,.45)*(w.p.y<w.street?exp(-2.4*back):1.-.75*back)+.22*lit*step(.72,h3)*bulb*fall;
  else light=lit*bulb*(.30+1.15*fall)*(.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
  c*=light;
  // The shade itself glows.
@@ -521,7 +536,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      float who=person(vec2(q.x+drift.x*1.1-mix(lo.x,hi.x,.35+.3*h2),q.y+drift.y*1.1-lo.y+.12));
      c=mix(c,daylight?vec3(.07,.07,.08):bulb*vec3(.10,.07,.06),who*.94);
    }
-   vec3 lightIn=daylight?vec3(.36,.39,.43):lit*bulb*.62+vec3(.02,.026,.04);
+   vec3 lightIn=daylight?vec3(.36,.39,.43)+vec3(.60,.50,.36)*paneSun:lit*bulb*.62+vec3(.02,.026,.04);
    vec4 cloth=curtain(o,h,h2,h3,q.x);
    c=mix(c,cloth.rgb*lightIn,cloth.a);
    float shelf=o.d.y+o.h.y-.06;
@@ -565,13 +580,39 @@ vec3 distantRoom(Hole o){
 vec3 paneHeaven(vec3 ray){
  return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
 }
-vec3 paneSky(vec3 world,vec3 n,vec3 toEye,vec3 id){
+// The other side of the street in a pane near the ground, by day. The map does
+// not say what stands there, so its houses are plain ones, a little out of
+// focus. Their light is right: they are in the sun when this wall turns its back
+// on it, above the shadow that this house throws on them.
+vec3 acrossStreet(Wall w,float height,vec3 ray){
+ vec3 to=vec3(dot(ray.xz,wallA.xy),ray.y,sqrt(max(.01,1.-ray.y*ray.y-pow(dot(ray.xz,wallA.xy),2.))));
+ float run=${opposite}/to.z,soft=.12+5.*w.foot;
+ vec2 at=vec2(w.p.x+w.seed*97.,height)+to.xy*run;
+ vec2 own=vec2(floor(at.x/19.),w.seed),cell=vec2(at.x/2.7,(at.y-4.2)/3.4);
+ float tone=wallHash(own.xyy);
+ vec3 paint=mix(vec3(.70,.60,.44),tone>.75?vec3(.52,.31,.23):vec3(.64,.62,.58),smoothstep(.3,.5,tone));
+ paint=mix(vec3(.45,.42,.39),paint,smoothstep(-soft,soft,at.y-4.2));
+ vec2 d=abs(fract(cell)-.5)*vec2(2.7,3.4)-vec2(.55,.85);
+ if(at.y<4.2)d=vec2(d.x-.3,abs(at.y-1.95)-1.25);
+ paint=mix(paint,vec3(.20,.225,.25),smoothstep(soft,-soft,max(d.x,d.y)));
+ float sunny=max(0.,-w.sun.z)*smoothstep(-.6,.6,at.y-w.size.y-w.lift+${opposite}*w.sun.y/max(.05,-w.sun.z));
+ vec3 c=paint*(vec3(.60,.665,.76)*skyLight+vec3(.68,.57,.41)*sunny*sunLight);
+ // Below it the pavement and the carriageway between.
+ float out_=height*to.z/max(.02,-to.y);
+ vec3 ground=mix(vec3(.33,.335,.34),vec3(.16,.165,.175),smoothstep(3.,3.4,out_)*smoothstep(14.,13.6,out_))*skyLight;
+ return mix(ground,c,smoothstep(-soft,soft,at.y));
+}
+// height is above the ground for a pane of the street storey, else below zero.
+vec3 paneSky(Wall w,float height,vec3 world,vec3 n,vec3 toEye,vec3 id){
  // Old glass is never quite flat.
  vec3 m=normalize(n+vec3(wallHash(id+3.)-.5,.6*(wallHash(id+5.)-.5),wallHash(id+7.)-.5)*.035);
  vec3 ray=reflect(-toEye,m);
- float skyline=textureLod(horizon,(world.xz-origin+ray.xz*26.)/${tileSize}.,0.).r*255.;
- float open=smoothstep(-2.5,3.5,world.y+26.*ray.y-skyline);
+ // Near the ground a slanting view meets the row opposite far down the street.
+ float away=height<0.?26.:clamp(${opposite}/max(.05,dot(ray,n)),26.,90.);
+ float skyline=textureLod(horizon,(world.xz-origin+ray.xz*away)/${tileSize}.,0.).r*255.;
+ float open=smoothstep(-2.5,3.5,world.y+away*ray.y-skyline);
  vec3 street=daylight?vec3(.38,.365,.335)*skyLight:vec3(.075,.062,.055);
+ if(daylight&&height>=0.)street=acrossStreet(w,height,ray);
  return mix(street,paneHeaven(ray),open);
 }
 // Overlap of a pixel with an opening, as a share of the pixel.
@@ -675,7 +716,7 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
        vec4 cloth=curtain(seen,wallHash(o.id),wallHash(o.id+17.),wallHash(o.id+31.),0.);
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
-     if(o.shop!=-2)glass=mix(glass*.92,paneSky(world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
+     if(o.shop!=-2)glass=mix(glass*.92,paneSky(w,street?height:-1.,world,n,toEye,o.id),min(1.,(polished?.5:o.kind==2?.24:.34)+.6*fresnel));
    }else if(o.shop!=-2){
      vec3 ray=reflect(-toEye,n);
      // Dark panes hold the lit street below and the glow of the sky above it.
@@ -952,9 +993,9 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      if(w.size.x>24.&&x>w.size.x*.5)x-=w.size.x-.48;
      if(abs(x)<.5&&w.size.y-p.y>.35){
        if(w.lit){float thrown=x+.10*w.slope.x;shade*=1.-.75*clamp((.06-abs(thrown))/foot+.5,0.,1.)*step(.02,abs(w.slope.x));}
-       float on=clamp((.055-abs(x))/foot+.5,0.,1.);
+       float thick=height<.16?.085:.055,on=clamp((thick-abs(x))/foot+.5,0.,1.);
        if(on>0.){
-         float round_=clamp(x/.055,-1.,1.);
+         float round_=clamp(x/thick,-1.,1.);
          m=normalize(mix(m,vec3(round_,0.,1.1),on*fine));
          float clip=fine*step(abs(fract(p.y/2.1)-.5),.018);
          albedo=mix(albedo,(p.y+w.lift<2.?vec3(.20,.21,.21):mix(vec3(.46,.48,.48),w.paint,.45))*(1.-.4*clip),on);
@@ -1068,15 +1109,16 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        if(close<1.)room=distantRoom(o);
        if(close>0.){
          vec2 centre=q-local;
-         vec2 lo=street?vec2(centre.x-h.x-.2,.05):vec2(centre.x-w.bay*.5+.06,w.street+o.id.y*w.floorH+.12);
-         vec2 hi=street?vec2(centre.x+h.x+.2,w.street-.2):vec2(centre.x+w.bay*.5-.06,w.street+(o.id.y+1.)*w.floorH-.16);
+         vec2 lo=street?vec2(centre.x-h.x-(o.kind==3?.2:1.9),.05):vec2(centre.x-w.bay*.5+.06,w.street+o.id.y*w.floorH+.12);
+         vec2 hi=street?vec2(centre.x+h.x+(o.kind==3?.2:1.9),w.street-.2):vec2(centre.x+w.bay*.5-.06,w.street+(o.id.y+1.)*w.floorH-.16);
          if(great(o)){lo.x=-w.margin-.1;hi.x=w.bays*w.bay+w.margin+.1;}
          lo.x=min(lo.x,centre.x-h.x-.05);hi.x=max(hi.x,centre.x+h.x+.05);
          Hole seen=o;seen.d=local;
+         paneSun=street?sunny:0.;
          room=mix(room,wallRoom(w,q,lo,hi,street?5.5:4.4,seen),close);
        }
        float fresnel=glint(w);
-       vec3 sky=paneSky(world,n,toEye,o.id);
+       vec3 sky=paneSky(w,street?q.y+w.lift:-1.,world,n,toEye,o.id);
        float mirrored=o.shop==-2?0.:daylight?(polished?.5:o.kind==2?.24:.34)+.6*fresnel:fresnel*.9+.05;
        glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
@@ -1088,7 +1130,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  #ifdef SNOW
  if(flank==0.)c0=snowLedge(c0,max(s.snow*fine,1.-smoothstep(.15-foot,.15+foot,w.size.y-p.y)),w.sun.z*exposure,world);
  #endif
- // In summer some cafes and restaurants put an awning out. The canvas is a
+ // In summer some cafes and restaurants put an awning out, and fewer shops. The canvas is a
  // slope, so solve for where the view ray meets it.
  if(w.street>0.&&w.p.y<w.street+1.4&&rooms.x==2.&&wallShops>=0.&&!(${has("arcade")})&&!polished&&w.eye.z>.05){
    const float reachOut=1.15,fallOff=.62;
@@ -1108,6 +1150,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec3 cloth=pick<.35?vec3(.46,.16,.14):pick<.7?vec3(.14,.27,.23):vec3(.74,.70,.62);
      float stripe=clamp((.16-abs(fract(q.x/.64-.25)-.5)*.64)/w.px.x+.5,0.,1.);
      cloth=mix(cloth,vec3(.88,.85,.77),pick<.18?stripe:0.);
+     // The valance hangs upright and sees less of the sky. Lengths are sewn together.
+     cloth*=(flap?.76:1.)*(1.-.16*cover((fract(q.x/.96)-.5)*.96,.012,w.px.x));
      float under=!flap&&slip.y<-fallOff?1.:0.;
      float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
      vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);

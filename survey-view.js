@@ -7,6 +7,11 @@ const view = new Frustum(), planes = view.planes.slice(),
   projection = new Matrix4(), inverse = new Matrix4(),
   worldMatrix = new Matrix4(), clip = new Matrix4();
 let valid = false;
+// What houses hide from the eye, one number for each cluster, only while the
+// main picture is drawn. See presentation/behind-houses.js.
+export const veil = { table: null, camera: null };
+let covered = null, cover = 0;
+const open = (boxes, i) => !(covered && covered[cover + i / 6]) && inView(boxes, i);
 // Consecutive municipal sheets share a world transform. Compare the
 // values, since reflections and successive frames reuse camera objects.
 function prepareView(camera, world) {
@@ -69,7 +74,7 @@ function forward(boxes, groups, i, end) {
   while (i < end) {
     if (i % span === 0 && i + span <= end && !inView(groups, i / groupSize)) {
       i += span;
-    } else if (inView(boxes, i)) break;
+    } else if (open(boxes, i)) break;
     else i += 6;
   }
   return i;
@@ -79,10 +84,26 @@ function backward(boxes, groups, i, start) {
   while (i > start) {
     if (i % span === 0 && i - span >= start && !inView(groups, i / groupSize - 6)) {
       i -= span;
-    } else if (inView(boxes, i - 6)) break;
+    } else if (open(boxes, i - 6)) break;
     else i -= 6;
   }
   return i;
+}
+
+// For meshes that choose their pieces themselves, as many as `mesh.clusters` has.
+export const veiled = (mesh, i) => !!veil.table && mesh.veilAt >= 0 && veil.table[mesh.veilAt + i] === 1;
+function coverOf(mesh, boxes) {
+  covered = veil.table && mesh.veilAt >= 0 && mesh.veilAt + boxes.length / 6 <= veil.table.length ? veil.table : null;
+  cover = mesh.veilAt;
+  return covered;
+}
+// Whether houses leave anything of it in view. Saves the draw of nothing.
+function anyLeft(mesh, boxes, groups) {
+  if (!coverOf(mesh, boxes)) return true;
+  prepareView(veil.camera, mesh.matrixWorld);
+  activePlanes = 6;
+  for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
+  return forward(boxes, groups, 0, boxes.length) < boxes.length;
 }
 
 // A sphere around a kilometre-wide sheet can reach behind the eye
@@ -102,7 +123,7 @@ function fitSheet(mesh, boxes, groups) {
       pose.copy(this.matrixWorld);
       world.copy(local).applyMatrix4(pose);
     }
-    return frustum.intersectsBox(world);
+    return frustum.intersectsBox(world) && (!veil.table || anyLeft(this, boxes, groups));
   };
   return local;
 }
@@ -110,6 +131,7 @@ function fitSheet(mesh, boxes, groups) {
 export function clipSurvey(mesh, boxes, before, batch = false) {
   const g = mesh.geometry;
   const groups = groupBounds(boxes);
+  mesh.clusters = { boxes, refits: 0 };
   // Preserve clock and entrance callbacks, including on empty ranges.
   // Detail refits only permute triangles and cannot enlarge the union.
   const bounds = !before && boxes.length ? fitSheet(mesh, boxes, groups) : null;
@@ -167,16 +189,17 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       planes[activePlanes++] = p;
     }
     hidden = g.userData.hidden;
-    if (!activePlanes && !hidden?.length) {
+    const choosy = coverOf(this, boxes) || activePlanes;
+    if (!choosy && !hidden?.length) {
       g.setDrawRange(0, count);
       return;
     }
-    const first = activePlanes ? forward(boxes, groups, 0, boxes.length) : 0;
+    const first = choosy ? forward(boxes, groups, 0, boxes.length) : 0;
     if (first === boxes.length) {
       g.setDrawRange(0, 0);
       return;
     }
-    const end = activePlanes ? backward(boxes, groups, boxes.length, first + 6) : boxes.length;
+    const end = choosy ? backward(boxes, groups, boxes.length, first + 6) : boxes.length;
     let start = (first / 6) * vertices;
     const last = Math.min(count, (end / 6) * vertices);
     cut = 0;
@@ -192,8 +215,8 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
     const wide = camera.userData.riding || camera.position.y >= 500;
     const stride = multi ? (wide ? 8 * 6 : fine) : coarse;
     bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
-    for (let probe = first + stride; probe < end - 6 && activePlanes; probe += stride) {
-      if (inView(boxes, probe)) continue;
+    for (let probe = first + stride; probe < end - 6 && choosy; probe += stride) {
+      if (open(boxes, probe)) continue;
       const right = forward(boxes, groups, probe + 6, end);
       const left = backward(boxes, groups, probe, first);
       probe = right;
@@ -236,5 +259,6 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
     const position = g.attributes.position;
     surveyBounds(position.data.array, position.data.stride, g.index.array, boxes);
     groupBounds(boxes, groups);
+    mesh.clusters.refits++;
   };
 }

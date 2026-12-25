@@ -12,7 +12,7 @@ const site = await createServer({
         if (id.endsWith("/main.js"))
           return (
             source +
-            "\nwindow.readLens=()=>({fov:camera.fov,height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),x:camera.position.x,z:camera.position.z});"
+            "\nwindow.readLens=()=>({fov:camera.fov,height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z,camera.position.y),x:camera.position.x,z:camera.position.z});"
           );
       },
     },

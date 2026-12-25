@@ -4,7 +4,10 @@ import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { harbor, mountHarbor } from "../harbor.js";
-import { landingLevel } from "../harbor-meshes.js";
+import { layFloor } from "../floor-grid.js";
+import { side, half } from "../centre-grid.js";
+import { step, surfaceHeight } from "../surface.js";
+import { harborMeshes, landingLevel } from "../harbor-meshes.js";
 import { loadTerrain, centreSnapshot } from "../terrain.js";
 const original = globalThis.fetch;
 globalThis.fetch = async (p) => new Response(await readFile("public" + p));
@@ -17,33 +20,42 @@ const bytes = await readFile("public/harbor.json");
 const packed = packHarbor(bytes);
 assert(packed.byteLength < 53000);
 if (process.argv.includes("--pages")) assert.deepEqual(await readPackedHarbor(), packed);
-let parts;
+let batches, floor;
 globalThis.self = {
   postMessage(message, transfer) {
-    parts = structuredClone(message, { transfer });
+    ({ parts: batches, floor } = structuredClone(message, { transfer }));
     assert(transfer.every(buffer => !buffer.byteLength));
   },
 };
 await import("../harbor.worker.js");
 self.onmessage({ data: { bytes: packed, heights: centreSnapshot() } });
 delete globalThis.self;
+// The worker reads the ground from its own copy of the heights.
+const heights = centreSnapshot(), ground = (x, z) => surfaceHeight((x, z) => heights[(half + z / step) * side + half + x / step] * 0.1, x, z);
+const parts = [...harborMeshes(data, ground)].filter(Boolean);
 assert.equal(parts.length, 66);
 const hash = createHash("sha256");
 let size = 0;
-for (const part of parts) {
-  mountHarbor(scene, part);
-  const lod = scene.children.at(-1), g = lod.children[0].geometry;
+for (const { xyz, uv, finish, index, bounds, detail } of parts) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.BufferAttribute(xyz, 3));
+  g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+  g.setAttribute("finish", new T.BufferAttribute(finish, 1));
+  g.setIndex(new T.BufferAttribute(index, 1));
   size += g.index.array.byteLength;
   for (const attr of Object.values(g.attributes)) size += attr.array.byteLength;
   const expanded = g.toNonIndexed();
   for (const [key, attr] of Object.entries(expanded.attributes)) {
     hash.update(key === "uv" ? Float32Array.from(attr.array) : attr.array);
   }
-  hash.update(new Float64Array([...lod.position.toArray(), lod.levels[1].distance]));
+  hash.update(new Float64Array([...bounds.slice(0, 3), bounds[3] + (detail ? 320 : 1700)]));
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
 assert.equal(hash.digest("hex"), "caac7c5ccb37f6b5030fcb27212033a5f11af680b0812dc59f2bcce9117774e8");
+for (const batch of batches) mountHarbor(scene, batch);
+layFloor("test", floor);
+assert(scene.children.length < 8, `${scene.children.length} draws for the quays`);
 // The joints of a quay run square to its edge, also in the stones that a
 // corner cuts along the mitre.
 let stones = 0;
@@ -81,14 +93,13 @@ const wooden = (x, z) => pool.slice(1).reduce((odd, b, i) => {
 assert(wooden(1020, 780) && wooden(1010, 805));
 for (const [x, z] of [[1008, 794], [1009, 820], [1017, 841]]) assert(!wooden(x, z));
 // The shorelines and the boats at the piers follow the quays.
-assert(fallback.children.length > parts.length + 100);
-fallback.children.slice(0, parts.length).forEach((lod, i) => {
-  const g = lod.children[0].geometry;
-  assert.deepEqual(g.attributes.position.array, parts[i].xyz);
-  assert.deepEqual(g.attributes.uv.array, parts[i].uv);
-  assert.deepEqual(g.attributes.finish.array, parts[i].finish);
-  assert.deepEqual(g.index.array, parts[i].index);
-  assert.deepEqual(g.boundingSphere, scene.children[i].children[0].geometry.boundingSphere);
+assert(fallback.children.length > batches.length + 20);
+batches.forEach((batch, i) => {
+  const g = fallback.children[i].geometry;
+  assert.deepEqual(g.attributes.position.array, batch.xyz);
+  assert.deepEqual(g.attributes.uv.array, batch.uv);
+  assert.deepEqual(g.attributes.finish.array, batch.finish);
+  assert.deepEqual(g.index.array, batch.index);
 });
 const wallLength = data.walls.reduce(
   (sum, [, path]) =>
@@ -147,23 +158,19 @@ for (const pos of [
       camera.matrixWorldInverse,
     ),
   );
-  let draws = 0,
-    triangles = 0;
-  for (const lod of scene.children) {
-    lod.update(camera);
-    const m = lod.children[0];
-    if (m.visible && frustum.intersectsObject(m)) {
-      draws++;
-      triangles += m.geometry.index.count / 3;
-    }
+  let triangles = 0;
+  for (const mesh of scene.children) {
+    mesh.onBeforeRender({}, scene, camera);
+    triangles += mesh.geometry.drawRange.count / 3;
+    mesh.geometry.setDrawRange(0, Infinity);
   }
-  console.log(pos, draws, triangles);
+  console.log(pos, "first ranges", triangles);
 }
 const levelAt = (x, z) =>
   new T.Raycaster(
     new T.Vector3(x, 5, z),
     new T.Vector3(0, -1, 0),
-  ).intersectObjects(scene.children.map((o) => o.children[0]))[0].point.y;
+  ).intersectObjects(scene.children)[0].point.y;
 for (const [x, z] of [
   [2558, 2787],
   [2560, 2798],

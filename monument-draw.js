@@ -1,4 +1,5 @@
 import * as T from "three";
+import { veiled } from "./survey-view.js";
 import { stand, leave, updateClock } from "./landmarks.js";
 export { monumentMaterial } from "./monument-material.js";
 
@@ -22,13 +23,16 @@ export function raise(scene, part, material, sites) {
   // ranges join, and whatever is left follows in a single multi-draw.
   const starts = new Int32Array(parts.length), counts = new Int32Array(parts.length);
   let runs = 0;
+  mesh.clusters = { refits: 0, boxes: Float32Array.from(parts.flatMap(({ centre, radius }) => [...centre.map((v) => v - radius), ...centre.map((v) => v + radius)])) };
   mesh.onBeforeRender = (renderer, _, camera) => {
     if (part.clock) updateClock();
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     // Shadow and reflection cameras see solid parts only.
     const solid = camera.layers.mask === 2;
     runs = 0;
-    for (const { site, centre, radius, far, near, coarse } of parts) {
+    for (let i = 0; i < parts.length; i++) {
+      const { site, centre, radius, far, near, coarse } = parts[i];
+      if (veiled(mesh, i)) continue;
       if (part.outline && modelledSites.has(site)) continue;
       ball.center.fromArray(centre).applyMatrix4(mesh.matrixWorld);
       ball.radius = radius;
@@ -49,6 +53,9 @@ export function raise(scene, part, material, sites) {
     multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
     if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
     else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
+    let total = 0;
+    for (let i = 1; i < runs; i++) total += counts[i];
+    renderer.info.update(total, gl.TRIANGLES, 1);
   };
   for (const { id } of sites) (part.outline ? outlined : modelledSites).add(id);
   mesh.userData.first = true;

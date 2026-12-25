@@ -54,6 +54,18 @@ function behind(v, was, time, since) {
   }
   return late;
 }
+// A driver brakes when the picture slows down, and holds the brake at a halt
+// for a while. At walking pace it stays on until the vehicle picks up speed.
+// The feed only sometimes says so, and the recording never does.
+const firm = 0.5, light = 0.2, patience = 45;
+function brakes(shown) {
+  if (shown.pace > 0.05) {
+    shown.halted = undefined;
+    return (shown.braking = shown.planned < (!shown.braking ? -firm : shown.pace < 2 ? light : -light));
+  }
+  shown.halted ??= shown.braking ? shown.time : -Infinity;
+  return (shown.braking = shown.time - shown.halted < patience);
+}
 // Vehicles on wheels follow a smooth way through their reports. Rail alignment
 // modifies the same three fields afterwards. Ferries have a motion of their
 // own, and the reports of the metro do not fit one.
@@ -118,5 +130,8 @@ export function interpolate(v, time, online) {
   pose.angle = shown.angle;
   pose.clock = time;
   pose.pace = shown.pace;
+  pose.brakes = brakes(shown);
+  // Placed anew, so pass-by.js has not moved it yet.
+  pose.aside = false;
   return pose;
 }
