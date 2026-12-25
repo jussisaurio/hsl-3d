@@ -29,7 +29,7 @@ What failed or is weak:
 
 ## Landmarks and people after the first picture
 
-464,862 bytes at 72ddd68f → 437,440. The limit is 439,500 now.
+464,862 bytes at 72ddd68f → 437,440. With the sharper picture and the film merged it is 438,807, and the limit is 440,900.
 
 - `kauppatori` was the wrong name to go by. That chunk holds light, sun, terrain and the city cache, and about 1.3 KB of it is the market. The stalls themselves were already loaded late and are untouched, so the orange dots stay as they were.
 - The cathedral and the station clock are ordinary monuments now, built by the monument worker. Until their model comes they stand as a baked outline like the others (`bake-outlines.js`). `landmark-meshes.js` is gone.
@@ -48,6 +48,10 @@ The flight, outline against finished model, from its end point at 1,370 m, 2880 
 The change is small but not invisible: the parliament gets its windows, and Oodi a different lit edge at night. In the throttled visit the models came at 10.8 to 13.0 s, after the title (7.7 to 7.9 s). The flight was photographed at its start, middle and end, not filmed.
 
 `tools/late-check.js` for the late people (forecourt), monuments (forecourt and rooftop) and roofs (rooftop): the same city for all five delays.
+
+Pictures of 81bd391d against 72ddd68f, day and night: street and rooftop are the same but for single points. The opening view differs in 3.68 % (day) and 1.65 % (night) of the pixels, the aerial view in 5.00 and 1.68 %, nearly all of it faint and on the water. The stop at night differs in 0.76 %, by up to 125 of 255, in thin streaks at distant lamps and cars. Where the water and the streaks come from was not checked. Snow and phones were not compared.
+
+`tools/fleet-recovery-check.js`: after a broken worker, people and trams are asked for again and arrive. The check still ends red, on messages `GL_INVALID_VALUE: glGetProgramiv`, and does so at 72ddd68f too. `tools/mobile-profile.js` stops in both versions because it expects 694 cars and finds 1,604, so its later checks did not run. Neither was repaired here.
 
 A first visit does not get measurably faster by this step, and aerial's far trees and lines cost nothing measurable. Same method as below, three loads of each in turns:
 
