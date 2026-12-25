@@ -31,4 +31,11 @@ Notes:
 - What failed: who boards below ground came out into a city without ground, since a program that was never drawn keeps its objects out of the picture. `rehearseCity` draws the city on a stamp of 4 x 4 pixels from 450 m before the mouth.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
 
+Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
+
+- In the rock 3.5 ms at 425 m before the mouth, where the city is rehearsed now and then, 3.0 ms after that. In the open near Kalasatama 3.2 ms. The rock itself takes 0.15 ms, script about 1.5, the cabin most of the rest. Calculated noise in place of the tile of rock cost 1.7 ms.
+- From the dark to the platform of Kalasatama, 48 s on a cold computer: no stop in 2,898 pictures (`node tools/long-frames.js --cold --scenes=open,rock "--query=ride=metro&line=M2&view=seat"`).
+- **Not met:** choosing the first metro on a cold computer holds the screen for 107 ms, taking the seat for 279 ms (`--scenes=open,metro`). A tram has no stop there, since its shaders are drawn once under the title. The metro is left out of that (`warmFleet` in `vehicles.js`).
+- Memory after a ride is not measured. The tunnel is given back 20 s after it.
+
 After step 1 a train waits at an underground station in the tunnel: there is no platform and no light of a hall, the doors stay shut, and nobody can get off or on down there.

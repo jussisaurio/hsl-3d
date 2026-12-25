@@ -223,9 +223,8 @@ export async function metroLine({ scene, paint, link }) {
     meshes.push(mesh);
   }
   // Behind the title the first minute links and draws newcomers in turn. Else
-  // they link here, and the city draws each when it comes into view: a metro in
-  // the rock can be chosen without a train or a viaduct in sight, and drawing
-  // them once here held the screen for 107 ms.
+  // they link here, and the city draws each when it comes into view. Drawing
+  // them once here made the page wait 47 ms for the driver.
   if (!warmup.titled) {
     const staging = new T.Group();
     staging.add(track, mouths.group, ...meshes);
