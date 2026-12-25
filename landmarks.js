@@ -41,7 +41,9 @@ export function updateClock() {
 // Surveyed walls give way to a model once it stands. Either can arrive
 // first, and a tile can be evicted and return during a ride.
 // A survey keeps its arrays on the page only as long as a model may still come.
-const standing = new Set(), surveys = new Map(), wanted = new Map();
+const standing = new Set(), surveys = new Map(), blocks = new Set();
+// How many surveyed sheets each block has whose landmarks are asked for.
+const wanted = new Map();
 const placeOf = ({ survey: { x, z } }) => x + "," + z;
 // The farthest corner of any clearing, so most triangles leave early.
 function reachOver({ boundingBox: { min, max } }, { survey, clearing }) {
@@ -94,9 +96,17 @@ export function claimSurvey(geometry, key) {
   geometry.addEventListener("dispose", () => {
     surveys.delete(geometry);
     // Monuments leave with the last surveyed sheet of their tile.
-    if (key && !wanted.set(key, wanted.get(key) - 1).get(key)) { wanted.delete(key); gather?.(wanted); }
+    if (key && !wanted.set(key, wanted.get(key) - 1).get(key)) { if (!blocks.has(key)) wanted.delete(key); gather?.(wanted); }
   });
   for (const site of standing) if (surveys.has(geometry)) give(geometry, site);
+  gather?.(wanted);
+}
+// A block that stands brings its landmarks, also while its surveyed houses are late or
+// never come. Zero sheets keep back the models that only dress such a house.
+export function landmarksOf(key, here) {
+  if (here) blocks.add(key); else blocks.delete(key);
+  if (here && !wanted.has(key)) wanted.set(key, 0);
+  if (!here && !wanted.get(key)) wanted.delete(key);
   gather?.(wanted);
 }
 let gather;
