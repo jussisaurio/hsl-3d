@@ -1,7 +1,7 @@
 import { lampUniforms } from "./street-irradiance.js";
 import { aurora } from "./aurora.js";
 import { sky } from "./lighting.js";
-import { snowBanks } from "./snow-banks.js";
+import { isStreet, snowBanks } from "./snow-banks.js";
 import { strip, tracks } from "./domain/street-strips.js";
 import { survey } from "./domain/kauppatori.js";
 
@@ -294,7 +294,7 @@ export function furnish(scene, eye, cover, clearNight) {
   if (now - checked > 1500) {
     checked = now;
     let count = 0;
-    scene.traverse((o) => { if (o.geometry?.attributes.lane) count++; });
+    scene.traverse((o) => { if (isStreet(o)) count++; });
     if (count !== streets) banks.refresh();
     streets = count;
   }
