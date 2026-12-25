@@ -22,12 +22,12 @@ test("No browser support, no card and a refused device are one kind of error", a
     await assert.rejects(openCard({ gpu }), NoWebGPU);
 });
 
-function city(hidden = false) {
+function city(hidden = false, ours) {
   const seen = [], canvas = new EventTarget(), page = Object.assign(new EventTarget(), { hidden });
   canvas.addEventListener("webglcontextlost", () => seen.push("lost"));
   let lose;
   const device = { lost: new Promise((done) => { lose = (reason = "unknown") => done({ reason, message: "" }); }) };
-  whenLost({ canvas, page, device, startOver: () => seen.push("starts over") });
+  whenLost({ canvas, page, device, ours, startOver: () => seen.push("starts over") });
   return { seen, page, lose };
 }
 const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -53,10 +53,17 @@ test("In the background the page waits until it is seen again", async () => {
 });
 
 test("A device we destroy ourselves is not missed", async () => {
-  const { seen, lose } = city();
+  const { seen, lose } = city(false, () => true);
   lose("destroyed");
   await settle();
   assert.deepEqual(seen, []);
+});
+
+test("When Safari's graphics process dies it says \"destroyed\" too, and the page starts over", async () => {
+  const { seen, lose } = city();
+  lose("destroyed");
+  await settle();
+  assert.deepEqual(seen, ["lost", "starts over"]);
 });
 
 function visits() {

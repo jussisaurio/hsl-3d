@@ -1,5 +1,6 @@
 // A WebGL2 context that draws with WebGPU. See interface.js for the plan.
 import { openAhead } from "./ahead.js";
+import { backlog } from "./backlog.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
@@ -65,14 +66,18 @@ function build(gl, surface, { adapter, device }, alpha) {
   const command = () => { schedule(); return encoder ??= device.createCommandEncoder(); };
   gl.encoder = () => { end(); return command(); };
   const small = gl.small = makeSmall(device, command), textures = makeTextures(gl), vertices = makeVertices(gl);
+  const line = backlog();
+  gl.behind = line.behind;
   function schedule() { if (!scheduled) { scheduled = true; queueMicrotask(finish); } }
   // The end of the task: what was drawn goes to the screen.
   function finish() {
     if (lost) return;
     scheduled = true;
     end();
-    if (drawn && screen.gpu) { small.copy({ from: textures.all(screen), to: surface.getCurrentTexture().createView(), format: canvasFormat, flip: true }); drawn = false; }
+    const shown = drawn && screen.gpu;
+    if (shown) { small.copy({ from: textures.all(screen), to: surface.getCurrentTexture().createView(), format: canvasFormat, flip: true }); drawn = false; }
     submit();
+    if (shown) line.sent(device.queue.onSubmittedWorkDone());
     scheduled = false; news = true;
   }
   function submit() {
@@ -745,7 +750,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       multiDrawArraysWEBGL: (mode, firsts, a, sizes, b, n) => { const r = pairs(firsts, a, sizes, b, n); if (r.length) draw(mode, r, 1); },
       multiDrawElementsInstancedWEBGL: (mode, sizes, a, type, offsets, b, instances, c, n) => { for (let i = 0; i < n; i++) if (sizes[a + i]) draw(mode, [offsets[b + i], sizes[a + i]], instances[c + i], type); },
     },
-    WEBGL_lose_context: { loseContext: () => device.destroy(), restoreContext() {} },
+    WEBGL_lose_context: { loseContext: () => { gl.ended = true; device.destroy(); }, restoreContext() {} },
   };
   gl.getExtension = (name) => extensions[name] ?? null;
   gl.getSupportedExtensions = () => Object.keys(extensions);
