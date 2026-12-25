@@ -298,7 +298,8 @@ function snowfall(cover) {
   });
 }
 // Behind the title, after the city as it is: the vehicles from inside, what is
-// only there from near, the city from high above, the other light, then both with snow, or without it if it lies.
+// only there from near, the city from high above, the other light, and then both
+// lights with snow, or without it if it lies.
 function workAhead() {
   const { dusk, snow } = variantNow(), prepare = loadSnow;
   const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,

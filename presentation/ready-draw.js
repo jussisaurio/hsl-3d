@@ -23,10 +23,11 @@ export function keepPrograms({ properties }) {
   const { dispose } = ShaderMaterial.prototype;
   ShaderMaterial.prototype.dispose = function () {
     const own = properties.has(this) && properties.get(this);
-    if (own && [...own.programs?.values() ?? []].some(({ usedTimes }) => usedTimes === 1)) own.programs = undefined;
+    const last = !!own && [...own.programs?.values() ?? []].some(({ usedTimes }) => usedTimes === 1);
+    if (last) own.programs = undefined;
     dispose.call(this);
     // Three still holds it for its source. Its textures can go.
-    if (own && !own.programs) this.uniforms = {};
+    if (last) this.uniforms = {};
   };
 }
 
