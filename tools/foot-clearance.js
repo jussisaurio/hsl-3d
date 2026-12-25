@@ -12,6 +12,7 @@ import { roofCell } from "../domain/roof-grid.js";
 import { sampleTile, localHeight, step, subdivisions } from "../surface.js";
 import { unpack, columns } from "../terrain-grid.js";
 import { extrude } from "../buildings.js";
+import { trackPieces } from "../domain/track-room.js";
 import { walkingHeight } from "../walk-height.js";
 import { footRoute, footGraph, sheetFor } from "../foot-route.js";
 import { roofFloor } from "../domain/camera.js";
@@ -34,8 +35,7 @@ function load(x, z) {
       ] * 0.1,
   );
   const mask = "public/city/" + key + ".mask";
-  const l = new VectorTile(new PbfReader(file("public/tiles/" + key + ".pbf")))
-    .layers.building;
+  const { building: l, transportation } = new VectorTile(new PbfReader(file("public/tiles/" + key + ".pbf"))).layers;
   const p = tileProps(key);
   const { heights: h, openings } = extrude(
     l,
@@ -46,7 +46,7 @@ function load(x, z) {
     p.finishes,
     p.ridges,
     p.roofs,
-    { x: 0, z: 0, tops: p.heights },
+    { x: 0, z: 0, tops: p.heights, tracks: trackPieces(transportation, tileSize) },
   );
   const tile = { grid, heights: h, openings, x: i * tileSize, z: j * tileSize };
   cache.set(key, tile);
