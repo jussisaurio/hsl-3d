@@ -169,6 +169,21 @@ test("ballast fills a rail yard up to its deck, not the land beside it", () => {
   for (const [x, y] of [[393, 400], [424, 400], [704, 400], [400, 270], [900, 350]]) assert.notEqual(ground.kindAt(x, y), cover.ballast, `${x} ${y}`);
 });
 
+test("the paving of a square goes on to the door of a station", () => {
+  const way = (subclass, ...points) => [2, { class: "path", subclass, surface: "paved" }, points.map(([x, y]) => ({ x, y }))];
+  const { cover: map } = paintCover({
+    landuse: layer([3, { class: "railway" }, box(300, 100, 200, 100)]),
+    transportation: layer(
+      [3, { class: "path", subclass: "pedestrian" }, box(300, 200, 200, 60)],
+      way("footway", [350, 203], [350, 160]), way("cycleway", [400, 203], [400, 160]), way("footway", [450, 180], [450, 120])),
+  });
+  const kind = (x, y) => { const v = map[index(x, y)]; return ((v >> 15) & 1) | ((v >> 9) & 2) | ((v >> 3) & 4); };
+  assert.equal(kind(350, 180), cover.slabs);
+  assert.equal(kind(400, 180), cover.yard, "a cycleway keeps its asphalt");
+  assert.equal(kind(450, 150), cover.yard, "and so does a way along the tracks");
+  assert.equal(kind(330, 150), cover.ballast);
+});
+
 test("no sand on a quay", () => {
   const sand = new Uint8Array(soilSide * soilSide).fill(soil.sand), metres = tileSize / soilSide;
   const paved = paveQuays(sand, "9327-4742", [[1, [[600, 0], [600, tileSize]]]]);

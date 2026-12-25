@@ -35,7 +35,9 @@ export const terminalPavingGLSL = `
       float glow=exp(-abs(hall.y+66.)*.18)*(.73-.26*cos(hall.x*1.0134));
       tint+=daylight?vec3(.045):vec3(.45,.32,.18)*glow;
     }
-    c=mix(c,tint,1.-smoothstep(.3,5.,pavement));
+    float laid=1.-smoothstep(.3,5.,pavement);
+    c=mix(c,tint,laid);
+    paveOver(vec3(.23*fleck,0.,0.),laid);
  }
  }
 `;
