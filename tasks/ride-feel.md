@@ -1,5 +1,5 @@
 # A ride that feels like one
-status: active
+status: review
 priority: high
 area: vehicles
 branch: r8/glide
@@ -72,7 +72,7 @@ What is left: 1 % of the pictures in a tram seat still have more than 5 m/s² ac
 | 590 to 605 s | 16.8 | 14.2 | 1, 0 |
 | 600 to 618 s | 21.7 | 10.7 | 2, 2 |
 
-**Size.** 449,353 bytes of opening scripts joined with r5/join at 229d1d36 (448,963 without this work, limit 449,500). `pass-by.js` loads with the first bus that is late.
+**Size.** 390 bytes of opening scripts: 449,353 joined with r5/join at 229d1d36, 448,963 without this work. Joined with r5/join at 43a9469c: 442,977, limit 449,500. `pass-by.js` loads with the first bus that is late.
 
 **Cost.** Ground samples of 100 coaches: 0.040 to 0.048 ms a picture (Node). Placing the fleet: no difference above the noise.
 
