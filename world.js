@@ -492,6 +492,8 @@ function groundMesh(entry, data, tex) {
   entry.marketLight = market?.light;
   entry.cover = data.cover;
   entry.sun = new T.Texture(data.sun);
+  // The worker has turned the bytes already. Three only leaves an ImageBitmap as it is.
+  entry.sun.flipY = false;
   entry.sun.anisotropy = 4;
   entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
@@ -969,6 +971,7 @@ async function stageTile(entry, data, renderer, camera) {
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
     tex = entry.tex = new T.Texture(data.bitmap);
+    tex.flipY = false;
     tex.needsUpdate = true;
     await landmarkModels(entry.key);
     await undergrowth();
