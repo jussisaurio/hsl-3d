@@ -1,7 +1,7 @@
 import { lampUniforms } from "./street-irradiance.js";
 import { aurora } from "./aurora.js";
 import { sky } from "./lighting.js";
-import { snowBanks } from "./snow-banks.js";
+import { isStreet, snowBanks } from "./snow-banks.js";
 import { strip, tracks } from "./domain/street-strips.js";
 import { survey } from "./domain/kauppatori.js";
 
@@ -90,6 +90,10 @@ vec3 snowLit(vec3 c,vec3 p,vec3 eye,float sun,float clean){
  float lamp=snowLamp(p);
  lamp/=.85+lamp;
  s=max(s,vec3(.215,.230,.305)+lamp*vec3(.78,.53,.17));
+ // Under the lamps of a stall the light adds up. Snow there stays snow: the
+ // strength levels off, the colour pales a little and keeps its drifts.
+ float most=max(s.r,max(s.g,s.b));
+ if(most>.62)s=mix(s,vec3(most),.22*smoothstep(.62,1.4,most))*((.62+.27*(1.-exp((.62-most)/.27)))/most);
  return s+glint*(vec3(.16,.17,.22)+lamp*vec3(4.2,3.4,2.4));
 }
 // Upward faces of anything standing outdoors.
@@ -294,7 +298,7 @@ export function furnish(scene, eye, cover, clearNight) {
   if (now - checked > 1500) {
     checked = now;
     let count = 0;
-    scene.traverse((o) => { if (o.geometry?.attributes.lane) count++; });
+    scene.traverse((o) => { if (isStreet(o)) count++; });
     if (count !== streets) banks.refresh();
     streets = count;
   }

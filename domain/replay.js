@@ -8,7 +8,9 @@ export const introRide = {
 };
 export const recordedRides = [
   introRide,
-  { mode: "tram", id: "40-633", line: "12", to: "Laajasalo", departure: 1797190533 },
+  { mode: "tram", id: "40-649", line: "12", to: "Laajasalo", departure: 1797190534 },
+  // Two minutes without a stop, over the bridges to Kruunuvuorenranta.
+  { mode: "tram", id: "40-645", line: "11", to: "Kruunuvuori", departure: 1797190533 },
   { mode: "bus", id: "6-1082", line: "67", to: "Torpparinmäki", departure: 1797190558 },
   { mode: "train", id: "90-1020", line: "I", to: "Lentoasema", departure: 1797190573 },
   { mode: "ferry", id: "60-4", line: "19", to: "Suomenlinna, päälait", departure: 1797190564 },

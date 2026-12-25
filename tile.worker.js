@@ -26,6 +26,7 @@ import { approachWires } from "./railway-wires.js";
 import {
   streetTrees,
   plantTrees,
+  yardOf,
   crownLight,
   lampCells,
 } from "./tree-register.js";
@@ -330,7 +331,10 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
     if (opening) self.postMessage({ key, generation, openingDownloaded: true });
-    const trees = packed ? packedTrees : register;
+    const known = packed ? packedTrees : register;
+    // The surveyed centre has no yards, and the opening does not wait for any.
+    const yard = local && !city?.parts?.length ? await yardOf(key, known) : undefined;
+    const trees = yard?.trees ?? known;
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
     const geometry = layers.building
@@ -407,7 +411,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
-    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover);
+    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover, layers.water);
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, curb);
     transfer.push(
@@ -429,6 +433,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     transfer.push(lawn.buffer, cover.buffer, wet.buffer, shops.buffer);
     if (signs) transfer.push(signs.data.buffer);
+    if (yard) transfer.push(yard.pieces.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
         part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
@@ -463,6 +468,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         cover,
         streetMask,
         lamps: lampPoints,
+        yard: yard?.pieces,
         posts: footprints,
         road,
         walks,

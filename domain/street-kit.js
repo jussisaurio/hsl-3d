@@ -14,6 +14,24 @@ export const kit = Object.freeze({
   // Only on station platforms, never in the file.
   case: 9,
   screen: 10,
+  // Only in the yards of the suburbs (domain/yards.js).
+  carpet: 11,
+  line: 12,
+  sandpit: 13,
+  swing: 14,
+  slide: 15,
+  climber: 16,
+  spring: 17,
+  bins: 18,
+  table: 19,
+  shed: 20,
+  trampoline: 21,
+  flagpole: 22,
+  hedge: 23,
+  boulder: 24,
+  recycling: 25,
+  grill: 26,
+  porch: 27,
 });
 // Half extents of the occupied ground, in kit order.
 export const footprints = Object.freeze([
@@ -28,11 +46,28 @@ export const footprints = Object.freeze([
   [1.25, 1.25],
   [0.62, 0.1],
   [1.3, 0.62],
+  [1.5, 0.35],
+  [2.1, 0.6],
+  [1.25, 1.25],
+  [2, 1.5],
+  [0.45, 1.9],
+  [1.15, 1.15],
+  [0.5, 0.25],
+  [2, 1.05],
+  [0.95, 0.85],
+  [1.35, 1.05],
+  [1.6, 1.6],
+  [0.16, 0.16],
+  [1, 0.36],
+  [0.85, 0.65],
+  [2.3, 0.65],
+  [0.4, 0.4],
+  [0.85, 0.6],
 ]);
 // What a walker cannot step through. People duck under the parasol and walk
 // between the legs of a sign, but not through the table and its chairs.
 export const solids = Object.freeze(footprints.map((half, kind) =>
-  kind === kit.terrace ? [0.92, 0.92] : half));
+  kind === kit.terrace ? [0.92, 0.92] : kind === kit.porch ? [0, 0] : half));
 // Free walking width in metres that every piece must leave beside it.
 export const passage = 1.5;
 // Tile-local position in 1/50 m, a full turn in 256 steps, the kind, and a
