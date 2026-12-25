@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { arms, axis, concourse, crown, floorAt, hallCeiling, hallFloor, nave, openHall, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
 import { hallMeshes } from "../great-hall-meshes.js";
+import { boardRows } from "../great-hall-board.js";
 import { createHallFolk, ways } from "../simulation/hall-folk.js";
 import { placeLink } from "../application/place-link.js";
 import { preset } from "../places.js";
@@ -93,7 +94,7 @@ test("people cross the hall without a wall in the way, and nobody appears in it"
     last.set(p, [p.px, p.pz]);
     if (w < 0 && w > -36) inside++;
   }
-  assert(inside / 9000 > 4, `${inside / 9000} people in the hall on average`);
+  assert(inside / 9000 > 12, `${inside / 9000} people in the hall on average`);
   openHall(false);
   assert.equal(folk({ x, z }, 0, 1).length, 0);
   openHall(true);
@@ -115,4 +116,13 @@ test("the light was baked for these walls", () => {
   // On the card: 17 MB of light, 2 MB of shape.
   assert(light.width * light.height * light.lengths.length < 20e6);
   assert(solid.index.length / 3 < 32000);
+});
+
+test("the board shows the trains that still leave, and nothing without news", () => {
+  const now = Date.parse("2026-12-25T10:00:00Z"), row = (minutes, more) => ({ scheduled: now + minutes * 60000, at: now + minutes * 60000, delay: null, label: "K", destination: "Kerava", track: "3", cancelled: false, ...more });
+  const rows = [row(-2), row(1), row(4, { at: now + 9 * 60000, delay: 5 }), row(6, { cancelled: true })];
+  const shown = boardRows({ rows, received: now }, now);
+  assert.deepEqual(shown.map((r) => [r.time, r.late, r.track]), [["12:01", "", "3"], ["12:04", "~12:09", "3"], ["12:06", "", ""]]);
+  assert.deepEqual(boardRows({ rows, received: now - 200000 }, now), []);
+  assert.deepEqual(boardRows(undefined, now), []);
 });

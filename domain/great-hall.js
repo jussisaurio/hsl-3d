@@ -60,6 +60,8 @@ export const sconces = {
     ...[-7.1, -2.45, 2.45, 7.1].map((u) => [axis + u, -35.8, 0, 1]),
   ],
 };
+// Flat ones light the way between the two rows of doors.
+export const lobbyLamps = [-4.8, -2.4, 0, 2.4, 4.8].map((u) => [axis + u, 0.05]);
 // Round lamps follow the arch over the window.
 export const beads = { radius: 7.95, count: 11, from: 0.26 };
 export const beadPlace = (i) => { const a = beads.from + (Math.PI - 2 * beads.from) * i / (beads.count - 1); return [axis + beads.radius * Math.cos(a), lunette.centre + beads.radius * Math.sin(a)]; };

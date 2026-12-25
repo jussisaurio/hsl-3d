@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
-import { axis, beadPlace, beads, concourse, crowns, frontDoors, lunette, porches, sconces, sunHeights, sunTurns, tubePlace, tubes } from "./domain/great-hall.js";
+import { axis, beadPlace, beads, concourse, crowns, frontDoors, lobbyLamps, lunette, porches, sconces, sunHeights, sunTurns, tubePlace, tubes, vestibule } from "./domain/great-hall.js";
 import { finish, hallMeshes, lightWidth } from "./great-hall-meshes.js";
 
 const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
@@ -121,6 +121,7 @@ function lamps() {
     list.push([u, crowns.height - 1, v, 1.0], [u, crowns.height + 1.12, v, 0.8]);
   }
   for (let i = 0; i < tubes.count; i++) for (const w of tubes.rows) for (const d of [-0.4, 0.4]) list.push([tubePlace(i) + d, tubes.height - 0.06, w, 1.5, 0, -1]);
+  for (const [u, w] of lobbyLamps) list.push([u, vestibule.ceiling - 0.12, w, 0.9, 0, -1]);
   for (let i = 0; i < beads.count; i++) list.push([...beadPlace(i), -1.62, 0.3]);
   for (const [u, w, du, dw] of sconces.places) for (const s of [-1, 1]) list.push([u + du * 0.3, sconces.height + s * 0.24, w + dw * 0.3, 0.55, 0, s]);
   return list;

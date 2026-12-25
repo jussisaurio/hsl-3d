@@ -25,6 +25,9 @@ export const ways = [
   [[14.8, -24], [9, -22], [4.6, -27], [eastArch, -33], [eastArch, -39], ...porch(eastPorch[0]), [13.6, -64.5]],
   [[7.4, -11], [4, -17], [axis, -27], [axis, -33], [axis, -39], [10, -43.5], [25, -44.5]],
   [[-7.6, 12.5], ...west, [-7, -16], [-14.6, -23.8]],
+  // From a bench to the trains, and from one side arm to the other.
+  [[-3.6, -10.4], [-5.5, -14], [-1.2, -24], [axis, -33], [axis, -39], [-8, -42.5], [-24, -43.6]],
+  [[15.2, -14.6], [8, -17], [-6, -23.5], [-15.2, -21]],
 ];
 // Rounded corners, then a point every so often with its distance from the start.
 function trace(points) {
@@ -43,7 +46,7 @@ function place({ points, at }, d, out) {
   return out;
 }
 const smooth = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
-const count = 26, reach = 130;
+const count = 44, reach = 130;
 
 export function createHallFolk() {
   let people;
@@ -60,7 +63,7 @@ export function createHallFolk() {
     p.case = look() < 0.42;
     p.idles = look() < 0.6 ? props.phone : props.waiting;
     // Two waits of their own length, and a way of their own through the crowd.
-    p.way = { line, speed, waits: [35 + 130 * look(), 40 + 170 * look()], beside: 0.16 + 0.12 * look(), shift: 1000 * look(), turned: [0.9 * (look() - 0.5), 0.9 * (look() - 0.5)] };
+    p.way = { line, speed, waits: [6 + 45 * look(), 10 + 75 * look()], beside: 0.16 + 0.12 * look(), shift: 1000 * look(), turned: [0.9 * (look() - 0.5), 0.9 * (look() - 0.5)] };
     return p;
   });
   return function folk(eye, time, level) {

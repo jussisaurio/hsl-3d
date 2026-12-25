@@ -120,7 +120,7 @@ vec3 mirrored(vec3 p,vec3 r,vec3 sky,float level){
   else{x-=4.9*clamp(floor(x/4.9+.5),-1.,1.);open=edge(1.7-abs(x),soft)*edge(q.y-9.4,soft)*edge(11.9-q.y,soft)*.8;}
   seen=mix(seen,sky*.85,open);
  }
- vec3 lamp=daylight?vec3(1.05,1.,.9):vec3(2.1,1.62,1.02);
+ vec3 lamp=daylight?vec3(1.05,1.,.9):vec3(4.6,3.5,2.1);
  float middles[3]=float[3](${list(crowns.places)});
  for(int i=0;i<3;i++){
   vec3 c=vec3(-.24,${crowns.height.toFixed(2)},middles[i])-p;
@@ -175,14 +175,16 @@ void main(){
   steady=stored(0.)*GAIN;
   float round=dot(sunShares,vec4(stored(sunLayers.x),stored(sunLayers.y),stored(sunLayers.z),stored(sunLayers.w)));
   direct=sunPatch(at,n);
-  light=sky*steady+sunLight*vec3(1.,.93,.82)*(direct*6.+round*reached*SUNGAIN)+vec3(1.,.82,.56)*stored(1.)*LAMPS*mix(.16,.5,smoothstep(-33.,-38.,at.z));
+  light=sky*steady+sunLight*vec3(1.,.93,.82)*(round*reached*SUNGAIN)+vec3(1.,.82,.56)*stored(1.)*LAMPS*mix(.16,.5,smoothstep(-33.,-38.,at.z));
  }else{
   steady=stored(1.)*LAMPS;
   light=vec3(1.,.80,.53)*steady+vec3(.20,.27,.40)*stored(0.)*GAIN*.35;
  }
  // The eye gets used to the light, so the dim end of the hall stays readable
  // and the wall beside the window keeps its colour.
- light*=1.32/(.42+max(light.r,max(light.g,light.b)))*used;
+ light*=1.24/(.42+max(light.r,max(light.g,light.b)))*used*(1.-.14*reached*float(daylight));
+ // The sun itself stays far above that.
+ light+=sunLight*vec3(1.,.93,.80)*direct*1.7;
  vec3 c=tone;
  float far=length(eyeAt-at),near=1.-smoothstep(14.,45.,far);
  vec3 w=abs(n);
@@ -201,7 +203,7 @@ void main(){
   vec3 side=w.x>w.z?vec3(0.,0.,1.):vec3(1.,0.,0.);
   vec3 to=normalize((daylight?vec3(-.24,13.5,1.):vec3(-.24,13.1,-15.))-at);
   float bump=dot(slope,vec2(bow?.2:dot(side,to),to.y));
-  c*=1.+fade*(bump*1.05-.30*smoothstep(.7,1.6,r2))+.05*grain;
+  c*=1.+fade*(bump*.42-.14*smoothstep(.7,1.6,r2))+.05*grain;
  }else if(kind<1.5){
   // Lime plaster: never quite even, a little darker where hands and heads reach.
   c*=1.+.04*grain*near+.05*cloud;
@@ -210,7 +212,7 @@ void main(){
    // The fields of the vault between two ribs are parted by thin joints.
    float along2=atan(at.x+.24,at.y-14.2)*9./1.18,bay=(-1.3-at.z)/1.9133;
    float aa=max(.001,fwidth(along2)),d=abs(fract(along2+.5*mod(floor(bay),2.))-.5),b=abs(fract(bay*3.)-.5),ab=max(.001,fwidth(bay*3.));
-   c*=1.-.20*(1.-smoothstep(.012,.03+aa,d))*(1.-smoothstep(.2,.7,aa))-.13*smoothstep(.485-ab,.5,b)*(1.-smoothstep(.2,.7,ab));
+   c*=1.-.13*(1.-smoothstep(.012,.03+aa,d))*(1.-smoothstep(.2,.7,aa))-.06*smoothstep(.485-ab,.5,b)*(1.-smoothstep(.2,.7,ab));
   }
  }else if(kind<2.5){
   vec2 slab=at.xz/.6,cell=floor(slab),cut=abs(fract(slab)-.5),aa=max(vec2(.001),fwidth(slab));

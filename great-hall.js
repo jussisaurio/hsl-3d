@@ -1,6 +1,7 @@
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./great-hall-light.json" with { type: "json" };
+import { hallBoard } from "./great-hall-board.js";
 import { hallMeshes } from "./great-hall-meshes.js";
 import { hallFragment, hallVertex } from "./great-hall-shader.js";
 import { openHall, site, sunHeights, sunTurns } from "./domain/great-hall.js";
@@ -17,7 +18,7 @@ import { uploadSlot } from "./uploads.js";
 const walls = { survey: site, clearing: [[-6.4, 6.2, -0.3, 0.3], [-34.8, 34.4, -52.9, -52.2]] };
 const colours = [
   [0.80, 0.72, 0.55], [0.79, 0.715, 0.56], [0.43, 0.42, 0.405], [0.10, 0.16, 0.135], [0.34, 0.19, 0.105], [0.66, 0.49, 0.21], [1, 0.95, 0.84],
-  [0.09, 0.10, 0.10], [0.36, 0.20, 0.15], [0.80, 0.86, 0.90], [0.82, 0.74, 0.57], [0.30, 0.22, 0.16], [0.57, 0.43, 0.365], [0.62, 0.72, 0.74], [0.13, 0.17, 0.19],
+  [0.09, 0.10, 0.10], [0.36, 0.20, 0.15], [0.80, 0.86, 0.90], [0.82, 0.74, 0.57], [0.30, 0.22, 0.16], [0.555, 0.445, 0.365], [0.62, 0.72, 0.74], [0.13, 0.17, 0.19],
 ];
 // How far the eye opens up inside, for the sky, the lamps and what the walls
 // and the floor give back of the sun.
@@ -61,7 +62,7 @@ export async function greatHall(renderer, camera, scene) {
     daylight, minerals, ...sunUniforms,
     colours: { value: colours.map((c) => new T.Vector3(...c)) },
     baked: { value: baked }, lightSize: { value: new T.Vector2(light.width, light.height) }, peaks: { value: light.peaks },
-    sunLayers: { value: new T.Vector4(2, 2, 2, 2) }, sunShares: { value: new T.Vector4() }, sunAt: { value: new T.Vector3(0, 1, 0) }, eyeAt: { value: new T.Vector3() }, haze: { value: 0.0035 },
+    sunLayers: { value: new T.Vector4(2, 2, 2, 2) }, sunShares: { value: new T.Vector4() }, sunAt: { value: new T.Vector3(0, 1, 0) }, eyeAt: { value: new T.Vector3() }, haze: { value: 0.007 },
     // How far the eye has got used to the light of the hall.
     used: { value: 1 },
   };
@@ -78,6 +79,8 @@ export async function greatHall(renderer, camera, scene) {
       vertexShader: hallVertex, fragmentShader: hallFragment, uniforms, defines: { ...gains, ...defines }, transparent, depthWrite: !transparent, side: T.DoubleSide,
     })));
   }
+  const board = hallBoard(), parts = [...group.children];
+  group.add(board.mesh);
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   let drawn = "";
@@ -85,14 +88,15 @@ export async function greatHall(renderer, camera, scene) {
     group,
     open() { stand([walls]); openHall(true); },
     update(eye) {
-      const { x: across, y: level, z: out } = uniforms.eyeAt.value.copy(eye).applyMatrix4(back);
+      board.update(uniforms.eyeAt.value.copy(eye).applyMatrix4(back));
+      const { x: across, y: level, z: out } = uniforms.eyeAt.value;
       // Seen from the street the hall is dim. It brightens on the way in, by
       // place and not by time, so a still picture stays still.
       const from = Math.max(out - 0.5, -56 - out, Math.abs(across) - 34, level - 23);
       // From elsewhere than the square, the platforms and the hall itself only
       // the wall to the platforms can be seen.
       const near = from <= 0 || (level < 45 && (out > 0 ? out < 190 : out < -50 && out > -170));
-      for (const { geometry } of group.children) geometry.setDrawRange(near ? 0 : geometry.userData.inner, Infinity);
+      for (const { geometry } of parts) geometry.setDrawRange(near ? 0 : geometry.userData.inner, Infinity);
       uniforms.used.value = 1 - 0.38 * Math.min(1, Math.max(0, from / 7));
       const [x, y, z] = sky.sunRay.value, now = `${x},${y},${z}`;
       if (now === drawn) return;
@@ -110,7 +114,8 @@ export async function greatHall(renderer, camera, scene) {
       openHall(false);
       leave([walls]);
       baked.dispose();
-      for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
+      for (const { geometry, material } of parts) { geometry.dispose(); material.dispose(); }
+      board.release();
     },
   };
 }

@@ -1,5 +1,5 @@
 import {
-  archways, arms, axis, beadPlace, beads, clock, concourse, crowns, floor, floorAt, frontDoors, innerDoors, lunette, nave, panes, pavilions, porches, recess, sconces, seats, tubePlace, tubes, vestibule, well,
+  archways, arms, axis, beadPlace, beads, clock, concourse, crowns, floor, floorAt, frontDoors, innerDoors, lobbyLamps, lunette, nave, panes, pavilions, porches, recess, sconces, seats, tubePlace, tubes, vestibule, well,
 } from "./domain/great-hall.js";
 
 // The great hall and the concourse as triangles, in the local metres of
@@ -215,6 +215,7 @@ export function hallMeshes() {
   {
     const { west: a, east: b, south: w1, north: w0, ceiling } = vestibule;
     down(a, b, w0, w1 + 0.4, ceiling, plaster);
+    for (const [u, w] of lobbyLamps) { box(u - 0.27, u + 0.27, ceiling - 0.07, ceiling, w - 0.27, w + 0.27, brass); down(u - 0.23, u + 0.23, w - 0.23, w + 0.23, ceiling - 0.08, lamp); }
     east(w0, w1 + 0.4, floor, ceiling, a, wood);
     west(w0, w1 + 0.4, floor, ceiling, b, wood);
     const half = innerDoors.count >> 1;
@@ -327,10 +328,13 @@ export function hallMeshes() {
       down(u - half + 0.04, u + half - 0.04, w - 0.17, w + 0.17, y - 0.01, lamp);
       for (const d of [-half + 0.1, half - 0.1]) box(u + d - 0.01, u + d + 0.01, y + 0.1, top, w - 0.01, w + 0.01, iron);
     }
+    // The case of the board with the next trains, see great-hall-board.js.
+    box(-4.42, 3.32, 7.8, 9.89, w0, w0 + 0.4, iron);
     // The wall to the platforms, seen from both sides.
     const cuts = [a, ...porches.flatMap((p) => [p.west, p.east]), b], lintel = porches[0].ceiling;
     for (let i = 0; i < cuts.length; i += 2) {
-      dado(south, cuts[i], cuts[i + 1], lintel, w0, concourse.level - 0.02);
+      // Six centimetres clear of the kiosks' back walls in the municipal model.
+      dado(south, cuts[i], cuts[i + 1], lintel, w0 + 0.06, concourse.level - 0.02);
       north(cuts[i], cuts[i + 1], 3.4, lintel, w0 - 0.24, outside);
     }
     south(a, b, lintel, top, w0, plaster);
