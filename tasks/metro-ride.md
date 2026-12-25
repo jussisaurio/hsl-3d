@@ -38,6 +38,8 @@ Notes:
 - The older metros run as two coupled units, and each reports by itself, 0 to 50 m apart. Until 25 December each got a whole train, and whoever sat in one had the other around them: its pale deck at the height of the cushions, its dark panes before the windows (`domain/metro-pairs.js`, `tests/metro-pairs.test.js`). All rides before that were checked in 50-306, which reports alone. Check with a couple as well, such as 50-205 with 50-207.
 - What failed: the units were first compared by their place along a track. Both western tracks end in Kivenlahti on the same rails, and in a third of the reports the units of a westbound train were found on two of them. Compare positions on the map.
 - What failed: pictures of the repair with the second unit 48 m behind the seat. There the old version looks right as well. A picture proves a repair only beside one of the old version at the same place that shows the fault.
+- Looked at after the repair: a westbound train of two units by day from the seat, one picture about every 200 m from Herttoniemi to 2.7 km before Kivenlahti (145 pictures, two dozen of them doubles), and once from outside at Kalasatama. No second train and no other plane. At the western end of Kulosaari station a bare grey wall stands close to the left window, probably the closed station house (`surface-platforms.md`).
+- Such a ride with a made-up train goes 16 m/s without a stop. It shows nothing of stops, and nothing of the way east or of the night.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
 
 Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
