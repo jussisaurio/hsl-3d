@@ -1405,7 +1405,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    if (!metro && dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2)
+    if (!metro && (selected?.mode === "metro" || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {

@@ -1,6 +1,5 @@
-// The mapped stretch where the metro runs above ground, by map x: from the
-// Kalasatama portal to past Herttoniemi. Its rails are in metro-line.js, which
-// only loads near the line and then says exactly which trains have a body.
-export const portal = 1532;
-export const onStretch = (v) => v.x > portal - 60 && v.x < 5400;
-export const aboveGround = (v) => v.surfaced ?? onStretch(v);
+// How far the rails of the metro are known, by map x: from Kivenlahti to past
+// Herttoniemi. metro-line.js holds them and only loads near the line or for a
+// ride. It then says exactly which trains have a body.
+export const hasTrack = (v) => v.x < 5400;
+export const ridable = (v) => v.surfaced ?? hasTrack(v);

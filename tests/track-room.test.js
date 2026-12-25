@@ -8,12 +8,15 @@ import { sampleTile } from "../surface.js";
 import { tileProps } from "../tile-props.js";
 import { localTile, tileSize } from "../domain/grid.js";
 import { clearance, freePlace, trackDistance, trackPieces } from "../domain/track-room.js";
-import { tracks as metro } from "../domain/metro-line.js";
+import { layTracks, sampleStep, trackPoint, way, wayAt } from "../domain/metro-line.js";
 
 const canopies = JSON.parse(readFileSync("public/canopies.json"));
 const flat = sampleTile(0, 0, () => 0);
 const half = 0.069;
-const line = metro.flatMap(({ legs }) => legs.map(({ x, z, dx, dz, d }) => [x, z, x + dx * d, z + dz * d]));
+const packed = readFileSync("public/metro.bin");
+const line = layTracks(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length)).flatMap((track) =>
+  Array.from({ length: track.count - 1 }, (_, i) => i * sampleStep).filter((s) => wayAt(track, s) < way.tunnel)
+    .map((s) => [...trackPoint(track, s, []), ...trackPoint(track, s + sampleStep, [])]));
 // The columns of the open roofs of a tile: the foot of each stands a metre under the floor.
 function columns(key, tracks, shifted) {
   const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
