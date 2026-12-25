@@ -1,6 +1,7 @@
 import * as T from "three";
 import { bore, metro as layout } from "./domain/metro.js";
 import { bodyPose, loadTracks, locate, railHeight, trackPoint, tracks, way, wayAt } from "./domain/metro-line.js";
+import { assetFetch } from "./asset-url.js";
 import { underSea } from "./metro-cabin.js";
 import { metroRide } from "./metro-ride.js";
 import { section, tunnel } from "./metro-tunnel.js";
@@ -206,7 +207,7 @@ const capacity = 24;
 // Building the meshes, linking the programs and uploading the buffers each
 // take a turn between frames. Nothing shows before it can draw at once.
 export async function metroLine({ scene, paint, link }) {
-  await loadTracks();
+  await loadTracks(assetFetch);
   const track = trackMesh(), mouths = openings();
   const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
   body.uniforms = paint.uniforms;
