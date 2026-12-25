@@ -74,3 +74,15 @@ export function zooming(now = performance.now()) {
 export function settlingZoom(now = performance.now()) {
   return now - zoomLast < 620 && now - zoomStart < 1450;
 }
+// Long work written as a generator: a few milliseconds of it between two pictures.
+// Resolves to what it returns.
+export async function inPieces(steps, share = 4) {
+  for (;;) {
+    const start = performance.now();
+    while (performance.now() - start < share) {
+      const { done, value } = steps.next();
+      if (done) return value;
+    }
+    await new Promise((next) => setTimeout(next));
+  }
+}

@@ -395,7 +395,7 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
         delta * renderer.domElement.height * camera.projectionMatrix.elements[5] <
           24 * (camera.position.y - 150))
       renderAerial(renderer, scene, camera, pan, null, true);
-    else if (idle) renderAerial(renderer, scene, camera, idle);
+    else if (idle) renderAerial(renderer, scene, camera, idle, null, false, settleAge);
     // The dynamic layer keeps drawing on every tick. Nearby scenery
     // has a shorter lifetime to keep foliage and water moving.
     else if (still) renderAerial(renderer, scene, camera, settling, null, false, settleAge);
@@ -419,8 +419,8 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   if (reducing && effects) prepareUpscale(renderer);
   if (temporal && effects)
     return temporal(pipeline, renderer, scene, camera,
-      { width, height, held, pan: moving ? pan : 0, idle: still ? settling : idle, maxAge: still ? settleAge : undefined });
+      { width, height, held, pan: moving ? pan : 0, idle: still ? settling : idle, maxAge: still || idle ? settleAge : undefined });
   temporal?.reset();
   if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);
-  pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);
+  pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still || idle ? settleAge : undefined);
 }

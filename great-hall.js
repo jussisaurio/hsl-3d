@@ -4,7 +4,7 @@ import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
 import { hallMeshes } from "./great-hall-meshes.js";
 import { hallFragment, hallVertex, partOf } from "./great-hall-shader.js";
-import { openHall } from "./domain/hall-door.js";
+import { farLight, openHall } from "./domain/hall-door.js";
 import { createHallFolk } from "./simulation/hall-folk.js";
 import { inside as plan, site, sunHeights, sunTurns } from "./domain/great-hall.js";
 import { stand, leave, minerals } from "./landmarks.js";
@@ -104,8 +104,14 @@ export async function greatHall(renderer, camera, scene) {
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   let drawn = "";
+  const lamp = farLight({
+    bring: async () => { uniforms.baked.value = await lightMap(renderer); },
+    drop: () => uniforms.baked.value.dispose(),
+  });
   return {
     group,
+    // The walls stay, for the city has a gap in their place.
+    lit: (range, now) => lamp.there(range, now),
     open() { stand([walls]); openHall({ ...plan, people: createHallFolk() }); },
     update(eye) {
       board.update(uniforms.eyeAt.value.copy(eye).applyMatrix4(back));
@@ -133,7 +139,7 @@ export async function greatHall(renderer, camera, scene) {
     release() {
       openHall();
       leave([walls]);
-      baked.dispose();
+      lamp.end();
       for (const { geometry, material } of parts) { geometry.dispose(); material.dispose(); }
       board.release();
     },

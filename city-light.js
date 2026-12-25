@@ -134,10 +134,26 @@ varying vec2 st;uniform sampler2D shade;
 void main(){gl_FragColor=vec4(textureLod(shade,st,0.).r,0.,0.,0.);}`, { shade: u.shade });
 const oneCrown = crownSample();
 
-let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
-export function invalidateCity() {
+let made, linking, linked, dirty = true, since = 0, asked, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
+// `area` is where something changed, a box of the world. The field ends sharply:
+// what lies outside is not drawn into it, and a field that moves is drawn anew.
+export function invalidateCity(area) {
+  if (area && frame && (area.max.x < frame.x || area.min.x > frame.x + frame.size ||
+    area.max.z < frame.z || area.min.z > frame.z + frame.size)) return;
   dirty = true;
   since = performance.now();
+  asked ??= since;
+}
+// What only a solution needs: 13 of 27 MB on a phone, 54 of 109 elsewhere. It goes a
+// few seconds after the last one and comes back by itself with the next. The houses
+// stay, for the sun moves on without them. Before the first day nothing is shown.
+const restAfter = 5000;
+let used = Infinity;
+function rest() {
+  used = Infinity;
+  const { city, shades, houses, shown, glow } = made;
+  for (const target of [city, ...shades, glow[1]]) target.dispose();
+  if (!lightField.cityFrame.value.w) for (const target of [houses, shown, glow[0]]) target.dispose();
 }
 function create(renderer) {
   if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
@@ -149,7 +165,7 @@ function create(renderer) {
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
-    .then(() => { linked = true; });
+    .then(() => { linked = true; used = performance.now(); });
 }
 
 // What light-change.js has to build before the field can be solved at once.
@@ -303,16 +319,20 @@ export function fieldCentre(at, before, snap) {
 // Called once a frame before the city is drawn. Every call does one slice of
 // the work, about a millisecond. A new size takes three, to arrive while the
 // camera still moves: a view at rest draws few frames and would show the step.
+// Houses that arrive together are solved once: with `patience` more of them are
+// on their way, and the field waits that many milliseconds for the last one.
 // `next` is where a film cuts to. The field for that place is solved while the
 // present one still shows, all but the last step, which comes with the cut.
 let held = false;
-export function updateCityLight(renderer, scene, x, z, range, busy, next) {
+export function updateCityLight(renderer, scene, x, z, range, busy, next, patience = 0) {
+  if (stage) used = performance.now();
+  else if (performance.now() - used > restAfter) rest();
   if (next) ({ x, z, range } = next);
   else if (held && Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > size / 8) stage = plot = 0;
   held = !!next;
   if (stage && fieldSizeFor(range) !== size) stage = plot = 0;
   for (let i = 0; i < 3; i++) {
-    advance(renderer, scene, x, z, range, busy);
+    advance(renderer, scene, x, z, range, busy, patience);
     if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
   }
 }
@@ -321,7 +341,7 @@ function groundKnown(x, z, across) {
   const reach = across / 2 / tileSize, column = x / tileSize, row = z / tileSize;
   return terrainReady(column - reach, row - reach) && terrainReady(column + reach, row + reach);
 }
-function advance(renderer, scene, x, z, range, busy) {
+function advance(renderer, scene, x, z, range, busy, patience) {
   if ((!sky.dayMix.value && !ahead) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
   if (!made) create(renderer);
   if (!linked) return;
@@ -330,13 +350,16 @@ function advance(renderer, scene, x, z, range, busy) {
   if (!stage) {
     const across = fieldSizeFor(range), snap = across / 16;
     const moved = centerX === undefined || across !== size || Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > snap;
-    const settled = performance.now() - since > (frame ? 400 : 0);
+    const now = performance.now(), waits = dirty && patience && now - (asked ??= now) < patience;
+    const settled = !waits && now - since > (frame ? 400 : 0);
+    if (!frame && waits) return;
     // A zoom is not interrupted, except to change the size: nobody sees that
     // while everything moves.
     if (busy && frame && across === size) return;
     if ((dirty && settled) || moved) {
       if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; }
       dirty = false;
+      asked = undefined;
       stage = 1;
     } else if (ahead ? early !== ahead : solved !== skyEpoch()) {
       if (!ahead && foreseen()) return void (solved = skyEpoch());
