@@ -5,7 +5,7 @@ import { robed, sculpt, ball, limb, slab, melt } from "./sculpture.js";
 // Helsinki Cathedral and Senate Square. Plan and heights follow the city
 // survey: +z faces the square, heights are N2000 metres.
 const white = [0xf6f2e8], cream = [0xe9e3d5], ashlar = [0xb3aba0, 2], step = [0xa9a196, 2],
-  sheet = [0x5f8478, 14], copper = [0x5b8c7c, 1], shell = [0x557d6f, 9], gold = [0xffc95e, 12],
+  sheet = [0x4c5a4d, 14], copper = [0x4d6054, 1], shell = [0x4b5f53, 9], gold = [0xffc95e, 12],
   glass = [0x4d565a, 3], oak = [0x4a3527], bronze = [0x2d5a52, 1], zinc = [0x8f9a95, 1],
   enamel = [0xffffff, 4];
 const floor = 20, landing = 16.95, eaves = 32.5, attic = 35.3;

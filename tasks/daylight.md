@@ -20,3 +20,21 @@ Done when: shaded asphalt in June is not darker than on a December morning, wall
 
 Notes:
 - Nothing is changed yet.
+
+## Live since b1ae014c
+
+| | before | now |
+| --- | --- | --- |
+| Asphalt in the June sun | 94 | 123 |
+| Asphalt in the June shade | 38 | 71 |
+| Asphalt in the December shade | 61 | 87 |
+| Wall to asphalt in winter shade | 2.8 | 1.6 |
+| Sky in December rain, against a wall of about 165 | 164 | 187 |
+
+Street, rooftop and aerial: no slower than 0.02 ms.
+
+## Open
+
+- Shaded asphalt in June (71) is still darker than in December (87), so the first point of the list is not met.
+- Contrast from Hotel Torni was judged by eye, not measured. From 850 m above, the city looks a little flatter than before.
+- Bare trees in winter still have a few soft grey patches where several sprays of twigs overlap. Sharper sprays and dropping those seen edge-on made them fainter, not absent.
