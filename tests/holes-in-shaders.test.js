@@ -22,6 +22,7 @@ const allowed = {
   "market-front.js": [1, blended],
   "market.js": [1, blended],
   "meadow.js": [2, covers],
+  "metro-cabin.js": [1, "names a line of vehicles.js to take it out"],
   "presentation/street-surface.js": [4, "kerbs, marks and rails, in a material without the streets"],
   "reflected-bank.js": [3, "crowns and the shore, only in the picture on the water"],
   "rider-finish.js": [1, "the tips of hair, inside one vehicle"],
