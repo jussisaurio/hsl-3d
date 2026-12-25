@@ -26,7 +26,7 @@ What is known and what is not:
   - the mouths at Itäkeskus lie 64 m further out than mapped. Our ground cannot be cut, so the portal needs a box, and that would have stood on the street above the tunnel;
   - platforms are plain slabs in the place of the mapped ones, 1.05 m over the rails;
   - at Vuosaari (eastbound, 64 m before the platform) and for 8 m at Kontula a house of our city stands on rails that the map calls open. One rides through it as through the covered stations (`houses` in `bake-metro.js`);
-  - at Vuosaari and Mellunmäki the rails lie 1.3 and 1.5 m over our ground instead of 0.5, so that they pass over the roof of the station house (`roofs` there).
+  - at Vuosaari and Mellunmäki the rails lie about 1.5 m over our ground instead of 0.5, so that they pass over the roof of the station house (`roofs` there). The first 24 m of the westbound track at Vuosaari still run into a red house. No train stands or rides there with passengers, since the platform starts at 44 m and a standing train at 65 m;
 
 Notes:
 
