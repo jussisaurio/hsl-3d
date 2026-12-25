@@ -2,7 +2,7 @@
 status: review
 priority: high
 area: rides
-branch: r8/metro
+branch: r8/metro-east
 
 A visitor could sit in a metro only on the 4.5 km above ground from Kalasatama to past Herttoniemi and was put outside at the portal. Most of M1 and M2 runs in the rock.
 
@@ -19,11 +19,14 @@ What is known and what is not:
 
 - **Published:** the course of the rails (route shapes of M1 and M2 from HSL, mapped rails and platforms of OpenStreetMap), and single figures for depth. Rautatientori lies 22 m under the sea, that is published (Finnish Wikipedia, 27 m under the street). So are Kamppi (15 m under the sea), Sörnäinen (3 m), Hakaniemi (21 m, without a source there), Ruoholahti (26 m under the street) and Urheilupuisto (27 m, without a source there). For Finnoo (34.5 m) and Koivusaari (33.5 m) only the rise of the escalators is published, and we take it for the depth.
 - **Our estimates:** the depth of every other underground station (25 m under the street, less where the rock allows less), every height of the rails between two stations, that rails lie 1.05 m under the edge of a platform, the slopes (4 % at most), the profile above ground, where exactly the tunnel starts at Sörnäinen, and the whole section of the tunnel with its lamps, cables and portal.
-- East of map x 5393, past Herttoniemi, the rails are in the data but not built. A metro there is a map mark, and a ride ends there.
-  To build it, `bake-metro.js` needs the rails between the eastern stations, all `railway=subway` ways of OpenStreetMap from 60.185, 25.015 to 60.250, 25.160 (Overpass, ODbL, 157 kB on 25 December 2026, not in the repository). They give the kind of way, not a height:
-  - Tunnel from x 7530 through Itäkeskus to x 9245 (towards Vuosaari) and to 8045, -4400 (towards Mellunmäki), again at x 9985 to 10170, at 7540 to 7685 and 7975 to 8115 on the northern branch, and from 9600 beyond Mellunmäki.
-  - Bridges at x 5850 to 5920, 6400 to 6560, 9395 to 9740 (to Vuosaari), and 9225 to 9460 on the northern branch. The station of Vuosaari is under a cover, x 11160 to 11435.
-  - So the ride needs a second tunnel with several mouths. Heights in tunnels and on bridges would be estimates of ours.
+- **East of Herttoniemi** the tracks follow the mapped rails to the end of the last platforms (all `railway=subway` ways of OpenStreetMap from 60.185, 25.015 to 60.250, 25.160, Overpass, 25 December 2026, ODbL, kept in `metro-stations.json`). Which piece is ground, bridge or tunnel is mapped too. Ours are:
+  - every height: 0.5 m over our ground, at least 4 m over a street and 6 m over the sea on bridges, slopes of 3.5 % in the open, Itäkeskus and Puotila 3 and 11 m under the street (the map only says one and two floors);
+  - at Rastila, Myllypuro and Kontula the map has a tunnel of 140 to 200 m, where a street or a house lies over the station. Our ground is at the height of the rails there and our houses stand on them. So the rails run into the house without a portal, and whoever rides sees the rock of the tunnel until the house ends (`way.cover`);
+  - both directions lie at one height, that of the higher ground. At Siilitie, on a hillside, they pass over the roof of the station house;
+  - the mouths at Itäkeskus lie 64 m further out than mapped. Our ground cannot be cut, so the portal needs a box, and that would have stood on the street above the tunnel;
+  - platforms are plain slabs in the place of the mapped ones, 1.05 m over the rails;
+  - at Vuosaari (eastbound, 64 m before the platform) and for 8 m at Kontula a house of our city stands on rails that the map calls open. One rides through it as through the covered stations (`houses` in `bake-metro.js`);
+  - at Mellunmäki the rails lie 1.5 m over our ground instead of 0.5, so that they pass over the roof of the station house.
 
 Notes:
 
@@ -41,6 +44,20 @@ Notes:
 - Looked at after the repair: a westbound train of two units by day from the seat, one picture about every 200 m from Herttoniemi to Kivenlahti (157 pictures, some of them doubles), and once from outside at Kalasatama. No second train and no other plane. At the western end of Kulosaari station a bare grey wall stands close to the left window, probably the closed station house (`surface-platforms.md`).
 - Such a ride with a made-up train goes 16 m/s without a stop. It shows nothing of stops, and nothing of the way east or of the night.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
+- What failed east of Herttoniemi, each seen only from the seat: rails at the height of our ground ran under the roof of the station house at Siilitie, so the roof was the floor of the carriage. At Rastila a roof lay at the height of the eyes, at Kontula the front of a house stood across the aisle. The box of the portal at Itäkeskus would have stood on the junction.
+- What failed: a picture from the seat every 40 m was called clean although a roof cut into the carriage at Vuosaari. Comparing the height of our roofs with that of the rails every 8 m (`LAB.roof`) found it, and Kontula and Mellunmäki too. Do that first, then look.
+- Not measured or seen in the east: pauses while riding, the night, a real iPhone, and most of the way back.
+
+Cost of rails, mouths and platforms, all directions around the eye, the worst place of the whole line, calculated from the geometry (trains not counted):
+
+| | phone: triangles, draws, bytes | desktop |
+|---|---|---|
+| 1500 m up | 0, 0, 0 | 5,578, 12, 602 kB |
+| 700 m up | 2,688, 5, 290 kB | 7,836, 18, 738 kB |
+| 2 m over the rails | 5,494, 9, 593 kB | 19,648, 22, 1,348 kB |
+| rock around the seat, extra | 4,810, 1, 166 kB | 30,044, 1, 1,025 kB |
+
+Over the centre it is 0 in both. Before, one mesh of 22,308 triangles and 2.41 MB was drawn always, for 4.5 km of line. The far forms of the whole line stay in memory, 1.1 MB. `metro.bin` is 123 kB, 48 kB of it on the wire.
 
 Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
 

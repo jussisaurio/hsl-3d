@@ -10,6 +10,7 @@ import { marketGround, marketDeclarations, marketPaving } from "./presentation/m
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
+import { landmarksComing, landmarksFrom } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
@@ -32,7 +33,7 @@ import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
-import { bindLater, stopBinding } from "./presentation/tile-binding.js";
+import { bindLater, sendAhead, stopBinding } from "./presentation/tile-binding.js";
 export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
 import { cardOnly, pictureOnly } from "./presentation/card-only.js";
@@ -76,7 +77,6 @@ import { walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
-import { landmarksComing } from "./landmarks.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
@@ -1197,6 +1197,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compact || tiles.ready());
+  let sending = false;
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
     if (range > retirement && !(ahead && Math.hypot((s.x + 0.5) * size - ahead.x, (s.y + 0.5) * size - ahead.z) < ahead.radius + 300)) {
@@ -1234,12 +1235,16 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
-    if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
+    // From above only the city lines are drawn. The strips, about 9 MB in all, go to the
+    // card a little before they are seen, those of one tile in a picture.
+    if (s.street && !s.stripsSent && !sending && eyeRange < 650) s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
+    if (s.street) s.street.visible = !!s.stripsSent && withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) showCityLines(s.lines, camera.position.y);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? eyeRange * pointSize(camera, renderer) : 0);
   }
+  landmarksFrom(camera.position);
   followRooms();
   tiles.pump();
 }

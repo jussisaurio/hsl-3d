@@ -34,7 +34,15 @@ async function must(what, args) {
   say(what);
   return text;
 }
-const pages = () => must("pages built", ["build-pages.js"]);
+// build-pages.js finishes the folder even when the opening is too heavy. The table does
+// not depend on that, so it is made all the same, and the refusal comes at the end.
+let heavy;
+async function pages() {
+  const { ok, text } = await run(["build-pages.js"]);
+  heavy = text.match(/^Error: (Opening JavaScript exceeded.*)/m)?.[1];
+  if (!ok && !heavy) throw Error("The pages were not built:\n" + text.slice(-3000));
+  say("pages built" + (heavy ? ", but refused: " + heavy : ""));
+}
 
 try {
   await make();
@@ -43,7 +51,8 @@ try {
   console.error(`FAILED after ${((Date.now() - start) / 1000).toFixed(0)} s, the old table stays. ${error.message}`);
   process.exit(1);
 }
-process.exit();
+if (heavy) console.error("FAILED, but the table is right. " + heavy);
+process.exit(heavy ? 1 : 0);
 
 async function make() {
   // A table of another translator cannot go into a build, so there is none to look at.

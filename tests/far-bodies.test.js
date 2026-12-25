@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { carModel } from "../car-model.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
-import { bodiesAreFar, farBody, largeParts } from "../presentation/far-bodies.js";
+import { largeParts } from "../large-parts.js";
+import { bodiesAreFar, farBody } from "../presentation/far-bodies.js";
 import { model } from "../vehicle-model.js";
 
 const box = ({ position }, list) => [0, 1, 2].map((e) => {

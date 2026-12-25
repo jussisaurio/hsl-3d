@@ -313,6 +313,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     pass = null;
     if (!p.draws.length && !all.some((c) => c.clear !== null || c.resolve)) return;
     counts.passes++;
+    gl.passed?.(p);
     const load = (c) => c.clear !== null || c.image.object.live === false ? "clear" : "load";
     const e = command().beginRenderPass({
       ...clock.times(p),

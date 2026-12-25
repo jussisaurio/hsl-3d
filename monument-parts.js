@@ -70,3 +70,25 @@ export function joinSites(meshes) {
   for (const { centre, radius } of parts) whole.union(new T.Sphere(new T.Vector3(...centre), radius));
   return { ...first, index, attributes, parts, center: whole.center.toArray(), radius: whole.radius };
 }
+
+// joinSites() and the kit lay the full forms after all copies for the distance.
+const fullFrom = ({ parts }) => Math.min(...parts.map(({ near }) => near[0]));
+// Only the copies for the distance, with the few corners that they use: a fifth of
+// the bytes. The nearest of them also stands in until the full form is there.
+export function lightForm(mesh) {
+  const list = mesh.index.subarray(0, fullFrom(mesh)), swap = new Map();
+  for (const i of list) if (!swap.has(i)) swap.set(i, swap.size);
+  const attributes = Object.fromEntries(Object.entries(mesh.attributes).map(([name, a]) => {
+    const { array, itemSize } = a, own = new array.constructor(swap.size * itemSize);
+    for (const [from, to] of swap) for (let k = 0; k < itemSize; k++) own[to * itemSize + k] = array[from * itemSize + k];
+    return [name, { ...a, array: own }];
+  }));
+  return { ...mesh, attributes, index: new (swap.size > 65535 ? Uint32Array : Uint16Array)(Array.from(list, (i) => swap.get(i))),
+    parts: mesh.parts.map((part) => ({ ...part, near: part.far, coarse: part.far[1] })) };
+}
+// And only the full form, for one that is near.
+export function fullForm(mesh) {
+  const from = fullFrom(mesh);
+  return { ...mesh, full: true, index: mesh.index.slice(from),
+    parts: mesh.parts.map(({ near: [start, count], far, stages, ...part }) => ({ ...part, near: [start - from, count] })) };
+}
