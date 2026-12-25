@@ -22,6 +22,8 @@ export const cloudSky = {
   // radius of the Earth, and how much mist hides near the horizon.
   cloudBlend: { value: new Vector4(0, 0, 4e-4, 0) },
 };
+// The block of noise that clouds are made of (cloud-noise.js), once it is there.
+export const cloudMatter = { value: null };
 export const cloudGround = {
   cloudNext: cloudSky.cloudNext,
   // From metres to the map of the ground: offset, scale, strength.

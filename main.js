@@ -1253,8 +1253,9 @@ const platform = createStreetPlatform({
   history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
-if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
+const linkedWeather = linkedAurora ? "frost" : linkedSnow ? "snow" : ["rain", "fog", "shower"].find((key) => query.has(key));
+if (linkedWeather)
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedWeather));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
