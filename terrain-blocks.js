@@ -1,6 +1,7 @@
 import { BufferGeometry, BufferAttribute, Sphere, Vector3 } from "three";
 import { subdivisions, step, span, terrainNormals } from "./surface.js";
 import { terrainMesh } from "./terrain-mesh.js";
+import { flatGround } from "./flat-ground.js";
 import { clipSurvey, surveyBounds } from "./survey-view.js";
 // 4 × 4 cells fit one 32-triangle survey cluster. Visit neighbouring
 // clusters in Hilbert order, keeping the original diagonal in every cell.
@@ -82,15 +83,15 @@ export function clipTerrain(mesh, grid) {
 let template;
 class GroundGeometry extends BufferGeometry {
   dispose() {
-    this.setIndex(null);
+    if (this.index === template.index) this.setIndex(null);
     this.deleteAttribute("uv");
     super.dispose();
   }
 }
-export function localTerrain(position) {
+export function localTerrain(position, index) {
   template ??= clusterTerrain(terrainMesh(span, subdivisions, true));
   const g = new GroundGeometry();
-  g.setIndex(template.index);
+  g.setIndex(index ?? template.index);
   g.setAttribute("uv", template.attributes.uv);
   g.setAttribute("position", position ?? template.attributes.position.clone());
   return g;
@@ -149,9 +150,12 @@ export function prepareTerrain(grid, patch, transfer) {
   const surface = patch ? openEntrances(g, patch) : g;
   const position = surface.attributes.position.array;
   const normal = surface.attributes.normal.array;
-  const boxes = terrainBoxes(surface, grid);
+  // A tile with much sea or level ground has an index of its own.
+  const flat = patch ? undefined : flatGround(grid, subdivisions, blocks), own = flat?.length < .8 * surface.index.count;
+  const boxes = own ? surveyBounds(position, 3, flat) : terrainBoxes(surface, grid);
   transfer.push(position.buffer, normal.buffer, boxes.buffer);
   const packet = { position, normal, boxes, low, high };
+  if (own) transfer.push((packet.index = flat).buffer);
   if (patch) {
     packet.index = surface.index.array;
     packet.uv = surface.attributes.uv.array;
@@ -162,8 +166,8 @@ export function prepareTerrain(grid, patch, transfer) {
 
 export function terrainGeometry({ position, normal, low, high, index, uv }) {
   const points = new BufferAttribute(position, 3);
-  const g = index ? new BufferGeometry() : localTerrain(points);
-  if (index) {
+  const g = uv ? new BufferGeometry() : localTerrain(points, index && new BufferAttribute(index, 1));
+  if (uv) {
     g.setIndex(new BufferAttribute(index, 1));
     g.setAttribute("position", points);
     g.setAttribute("uv", new BufferAttribute(uv, 2));
