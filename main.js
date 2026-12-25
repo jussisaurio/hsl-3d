@@ -1476,7 +1476,8 @@ function frame(now, elapsed, targetRate, rate) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // @ride glazing
-    const mirrorView = planGlazing(camera, dist, quality, now);
+    // No pane is seen from below the street, and none is drawn there.
+    const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
@@ -1541,6 +1542,8 @@ function frame(now, elapsed, targetRate, rate) {
     atlas.draw(x, z, yaw, w, h);
   } else if (below.deep) {
     if (city) rehearseCity(renderer, [scene, terrainLayer], camera);
+    // Its people may still be counted for a pane of the street.
+    forwardCrowd();
     inTheDark(() => renderCity(renderer, below.scene, camera, quality));
   } else {
     updateWakes(inRange, x, z);
