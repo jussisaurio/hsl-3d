@@ -281,7 +281,7 @@ export function yardsOf(key) {
     }
     for (const [, x, z, wide] of found.sort((a, b) => b[0] - a[0])) {
       const r = 1.1 * wide;
-      if (trunks.near(x, z, 1.6 * r) || standing.near(x, z, 0.9) || !free(x, z, 1.6)) continue;
+      if (trunks.near(x, z, 1.8 * r) || standing.near(x, z, 0.9) || !free(x, z, 1.6)) continue;
       const kind = kindAt(x, z);
       if (kind !== cover.grass && kind !== cover.gravel && kind !== cover.rock) continue;
       // The shade beside a wall looks like a crown.
@@ -297,7 +297,7 @@ export function yardsOf(key) {
   function bushes() {
     for (const { ring, x: hx, z: hz } of houses) for (let i = 0; i < ring.length; i++) {
       const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], d = hypot(bx - ax, bz - az);
-      if (d < 8 || hash(ax, bz, 3) > 0.5) continue;
+      if (d < 8 || hash(ax, bz, 3) > 0.25) continue;
       const ux = (bx - ax) / d, uz = (bz - az) / d, side = (hx - ax) * -uz + (hz - az) * ux > 0 ? -1 : 1;
       const from = 1.5 + hash(ax, az) * (d - 6);
       for (let j = 0, t = from; j < 3 + 3 * hash(bx, bz) && t < d - 1; j++, t += 1.5) {
