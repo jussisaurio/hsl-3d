@@ -11,7 +11,7 @@ import { createWalkAccess } from "./application/walk-access.js";
 import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
-import { doorstep, onceOpen } from "./domain/great-hall.js";
+import { doorstep, onceOpen } from "./domain/hall-door.js";
 import { mountMapViewport } from "./presentation/map-viewport.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";

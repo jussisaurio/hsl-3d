@@ -18,7 +18,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
-import { hallFloor } from "./domain/great-hall.js";
+import { hallFloor } from "./domain/hall-door.js";
 import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";

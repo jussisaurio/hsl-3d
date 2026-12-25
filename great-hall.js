@@ -4,7 +4,9 @@ import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
 import { hallMeshes } from "./great-hall-meshes.js";
 import { hallFragment, hallVertex } from "./great-hall-shader.js";
-import { openHall, site, sunHeights, sunTurns } from "./domain/great-hall.js";
+import { openHall } from "./domain/hall-door.js";
+import { createHallFolk } from "./simulation/hall-folk.js";
+import { inside, site, sunHeights, sunTurns } from "./domain/great-hall.js";
 import { stand, leave, minerals } from "./landmarks.js";
 import { daylight, sky } from "./lighting.js";
 import { sunUniforms } from "./sunlight.js";
@@ -86,7 +88,7 @@ export async function greatHall(renderer, camera, scene) {
   let drawn = "";
   return {
     group,
-    open() { stand([walls]); openHall(true); },
+    open() { stand([walls]); openHall({ ...inside, people: createHallFolk() }); },
     update(eye) {
       board.update(uniforms.eyeAt.value.copy(eye).applyMatrix4(back));
       const { x: across, y: level, z: out } = uniforms.eyeAt.value;
@@ -111,7 +113,7 @@ export async function greatHall(renderer, camera, scene) {
       uniforms.sunShares.value.set((1 - s) * (1 - t), (1 - s) * t, s * (1 - t), s * t).multiplyScalar(fade);
     },
     release() {
-      openHall(false);
+      openHall();
       leave([walls]);
       baked.dispose();
       for (const { geometry, material } of parts) { geometry.dispose(); material.dispose(); }

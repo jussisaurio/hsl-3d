@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { arms, axis, concourse, crown, doorstep, floorAt, hallCeiling, hallFloor, nave, onceOpen, openHall, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
+import { arms, axis, concourse, crown, floorAt, inside as hall, nave, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
+import { doorstep, hallCeiling, hallFloor, hallPeople, onceOpen, openHall } from "../domain/hall-door.js";
 import { hallMeshes } from "../great-hall-meshes.js";
 import { boardRows } from "../great-hall-board.js";
 import { createHallFolk, ways } from "../simulation/hall-folk.js";
@@ -35,7 +36,7 @@ function walk(points) {
 const through = [[0, 14], [-3.2, 5], [-3, 1], [axis - 2.4, -0.4], [axis - 2.4, -2.4], [-4, -4], [-4, -12], [axis, -20], [axis, -33], [axis, -40], [0.8, -46.5], [0.8, -57], [-0.5, -58], [-0.5, -66]];
 
 test("somebody walks from the square to the platforms and back", () => {
-  openHall(true);
+  openHall(hall);
   for (const way of [through, [...through].reverse()]) {
     const end = walk(way);
     assert.equal(end.stopped, false, `stopped at ${end.at.map((v) => v.toFixed(1))}`);
@@ -47,16 +48,16 @@ test("somebody walks from the square to the platforms and back", () => {
 });
 
 test("walls, the well and closed doors stop a walker", () => {
-  openHall(true);
+  openHall(hall);
   for (const [from, to] of [
     [[axis, -20], [arms.west - 3, -20]], [[axis, -20], [arms.east + 3, -20]], [[axis, -6 - 5], [1, -6]], [[-6, -6], [-14, -6]],
     [[axis, -40], [axis - 2.4, -33]], [[-10, -45], [-10, -60]], [[-0.7, -46], [-0.7, -50]], [[0, -45], [-40, -45]],
   ]) assert.equal(walk([from, to]).stopped, true, `${from} to ${to}`);
   // Until the hall is there its doors are shut.
-  openHall(false);
+  openHall();
   assert.equal(walk(through).stopped, true);
   assert.equal(hallCeiling(...toWorld(0, -20)), -Infinity);
-  openHall(true);
+  openHall(hall);
 });
 
 test("the hall fits the mapped one and stays under the surveyed roof", () => {
@@ -80,7 +81,7 @@ test("the surfaces are whole", () => {
 });
 
 test("people cross the hall without a wall in the way, and nobody appears in it", () => {
-  openHall(true);
+  openHall(hall);
   for (const way of ways) for (const line of [way, [...way].reverse()]) {
     const end = walk(line);
     assert.equal(end.stopped, false, `stopped at ${end.at.map((v) => v.toFixed(1))}`);
@@ -95,24 +96,26 @@ test("people cross the hall without a wall in the way, and nobody appears in it"
     if (w < 0 && w > -36) inside++;
   }
   assert(inside / 9000 > 12, `${inside / 9000} people in the hall on average`);
-  openHall(false);
-  assert.equal(folk({ x, z }, 0, 1).length, 0);
-  openHall(true);
+  openHall();
+  assert.equal(hallPeople({ x, z }, 0, 1).length, 0);
+  openHall({ ...hall, people: folk });
+  assert(hallPeople({ x, z }, 0, 1).length > 20);
+  openHall(hall);
 });
 
 test("a link opens in the hall on one's own feet", () => {
   const link = placeLink(new URLSearchParams("station=hall")), shot = preset(link, 1440, 900);
   assert.equal(shot.indoors, true);
-  openHall(true);
+  openHall(hall);
   assert(Number.isFinite(hallCeiling(shot.x, shot.z)));
   // Until the hall is there the visitor waits outside, clear of the walls.
   let inside = 0;
-  openHall(false);
+  openHall();
   onceOpen(() => inside++);
   assert.equal(inside, 0);
   assert(toLocal(doorstep.x, doorstep.z)[1] > 2.2);
-  openHall(true);
-  openHall(true);
+  openHall(hall);
+  openHall(hall);
   assert.equal(inside, 1);
 });
 

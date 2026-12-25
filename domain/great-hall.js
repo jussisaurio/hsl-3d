@@ -8,6 +8,9 @@
 // Read off drawings and photographs, and therefore illustrative: how deep the
 // side arms are, where the vault starts, the openings to the concourse, the
 // height of ledges and doors. See "The great hall" in ARCHITECTURE.md.
+import { frontDoors } from "./hall-door.js";
+export { frontDoors };
+
 const origin = { x: 140.5, z: 395.5 }, c = 0.998542, s = 0.053974;
 export const yaw = 0.054;
 export const toWorld = (u, w) => [origin.x + c * u + s * w, origin.z - s * u + c * w];
@@ -31,9 +34,6 @@ export const vestibule = { west: axis - 6, east: axis + 6, south: 0.95, north: n
 export const clock = { height: 10.37, half: 1.02 };
 export const lunette = { centre: 13.45, radius: 5.5, reveal: 7, sill: 8.9 };
 
-// Double doors of the front, counted from the middle as in station-portal.js.
-// Two entrances are mapped, so two pairs of leaves stand open at each side.
-export const frontDoors = { pitch: 2.14, open: [-2, -1, 1, 2] };
 export const innerDoors = { pitch: 2.4, count: 5, open: [-1, 1], head: 7 };
 // Openings from the hall to the concourse: middle, clear width and head.
 export const archways = { centres: [axis - 4.9, axis, axis + 4.9], width: 3.4, head: 8.9 };
@@ -87,21 +87,21 @@ export function panes({ west, east, doors, clear }) {
 // Where a walker's middle may be. The rectangles leave room for the shoulders
 // and overlap at every opening, so no seam can stop anybody.
 const room = 0.4;
-const inside = ({ west, east, south, north }) => [west + room, east - room, north + room, south - room];
+const roomy = ({ west, east, south, north }) => [west + room, east - room, north + room, south - room];
 const doorway = (middle, width, north, south) => [middle - width / 2 + room, middle + width / 2 - room, north - room - 0.1, south + room + 0.1];
 const vault = (u) => nave.spring + Math.sqrt(Math.max(0, nave.radius ** 2 - (u - axis) ** 2));
 const rooms = [
-  { area: inside({ ...nave, north: recess.south - 0.1 }), ceiling: vault },
-  { area: inside(arms), ceiling: () => arms.ceiling },
-  { area: inside({ ...recess, south: recess.south + 1.5 }), ceiling: () => recess.ceiling },
+  { area: roomy({ ...nave, north: recess.south - 0.1 }), ceiling: vault },
+  { area: roomy(arms), ceiling: () => arms.ceiling },
+  { area: roomy({ ...recess, south: recess.south + 1.5 }), ceiling: () => recess.ceiling },
   ...archways.centres.map((middle) => ({ area: doorway(middle, archways.width, concourse.south, recess.north), ceiling: () => archways.head })),
-  { area: inside(concourse), ceiling: () => concourse.ceiling - 0.9 },
-  { area: inside(vestibule), ceiling: () => vestibule.ceiling },
+  { area: roomy(concourse), ceiling: () => concourse.ceiling - 0.9 },
+  { area: roomy(vestibule), ceiling: () => vestibule.ceiling },
   ...innerDoors.open.map((k) => ({ area: doorway(axis + k * innerDoors.pitch, innerDoors.pitch - 0.1, nave.south, nave.south + 0.2), ceiling: () => innerDoors.head })),
   // Two neighbouring pairs of the front make one wide opening.
   ...[-1.5, 1.5].map((k) => ({ area: doorway(axis + k * frontDoors.pitch, frontDoors.pitch * 2, 0.1, 2.2), ceiling: () => 7.4 })),
   ...porches.flatMap((porch) => [
-    { area: inside(porch), ceiling: () => porch.ceiling },
+    { area: roomy(porch), ceiling: () => porch.ceiling },
     ...porch.doors.flatMap((middle) => [porch.south, porch.north].map((w) => ({ area: doorway(middle, porch.clear, w, w), ceiling: () => porch.head }))),
     // Between the pavilions, out to the open platform end.
     { area: [porch.west + room, porch.east - room, -62.5, porch.north - room], ceiling: () => Infinity },
@@ -120,34 +120,22 @@ const solids = [
 ].map(([west, east, north, south]) => [west - 0.34, east + 0.34, north - 0.34, south + 0.34]);
 const holds = ([west, east, north, south], u, w) => u >= west && u <= east && w >= north && w <= south;
 
-// Both doors stay shut until the hall behind them is there.
-let open = false, waiting;
-export const openHall = (ready) => {
-  open = ready;
-  if (ready) waiting?.();
-  waiting = undefined;
-};
-export const hallOpen = () => open;
-// For the one visitor who wants in and still stands before the doors.
-export const onceOpen = (enter) => { if (open) enter(); else waiting = enter; };
-export const doorstep = { x: 143.4, z: 403.2, yaw: 0.054, elevation: 0.12 };
-
 // The highest eye that is free at a place, or nothing where a wall stands.
-export function hallCeiling(x, z) {
-  if (!open || Math.abs(x - 139) > 40 || z < 325 || z > 405) return -Infinity;
+function ceiling(x, z) {
   const [u, w] = toLocal(x, z);
   let height = -Infinity;
   for (const { area, ceiling } of rooms) if (holds(area, u, w)) height = Math.max(height, ceiling(u) - 0.35);
   if (height > -Infinity && solids.some((solid) => holds(solid, u, w))) return -Infinity;
   return height;
 }
-
-// The floor under the roof. It falls a little towards the platforms.
-export function hallFloor(x, z) {
-  if (!open || Math.abs(x - 139) > 40 || z < 325 || z > 405) return -Infinity;
+function floorOf(x, z) {
   const [u, w] = toLocal(x, z);
   return within(u, w) ? floorAt(w) : -Infinity;
 }
+// For openHall() of hall-door.js.
+export const inside = { ceiling, floor: floorOf };
+
+// The floor under the roof. It falls a little towards the platforms.
 export function floorAt(w) {
   const t = Math.max(0, Math.min(1, (concourse.south - w) / (concourse.south - concourse.north)));
   return floor + (concourse.level - floor) * t;

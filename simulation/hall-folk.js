@@ -1,5 +1,5 @@
 import { attendance } from "../domain/attendance.js";
-import { axis, floorAt, hallOpen, innerDoors, archways, porches, toWorld, within } from "../domain/great-hall.js";
+import { axis, floorAt, innerDoors, archways, porches, toWorld, within } from "../domain/great-hall.js";
 import { props } from "../domain/street-life.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { strideOf } from "./walk-cycle.js";
@@ -70,7 +70,7 @@ export function createHallFolk() {
   });
   return function folk(eye, time, level) {
     list.length = 0;
-    if (!hallOpen() || Math.hypot(eye.x - 139, eye.z - 370) > reach) return list;
+    if (Math.hypot(eye.x - 139, eye.z - 370) > reach) return list;
     people ??= invite();
     for (const p of people) {
       const { line, speed, waits, beside, shift, turned } = p.way, walk = line.length / speed;

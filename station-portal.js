@@ -1,6 +1,6 @@
 import * as T from "three";
 import { lanterns } from "./lanterns.js";
-import { frontDoors } from "./domain/great-hall.js";
+import { frontDoors } from "./domain/hall-door.js";
 
 // Survey frame. X runs east along the canopy, Z points into the square.
 // All elevations include the 4.2 m ground level at the doors.

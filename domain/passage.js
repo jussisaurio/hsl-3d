@@ -1,5 +1,5 @@
 import { surveyLandmarks } from "./survey-landmarks.js";
-import { hallCeiling } from "./great-hall.js";
+import { hallCeiling } from "./hall-door.js";
 // The surveyed recess starts at the north face. The arch lining and
 // municipal shader cut two more openings along the same local axis.
 export const gate = surveyLandmarks.jetty;
