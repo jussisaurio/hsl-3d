@@ -311,7 +311,13 @@ export function fieldCentre(at, before, snap) {
 // Called once a frame before the city is drawn. Every call does one slice of
 // the work, about a millisecond. A new size takes three, to arrive while the
 // camera still moves: a view at rest draws few frames and would show the step.
-export function updateCityLight(renderer, scene, x, z, range, busy) {
+// `next` is where a film cuts to. The field for that place is solved while the
+// present one still shows, all but the last step, which comes with the cut.
+let held = false;
+export function updateCityLight(renderer, scene, x, z, range, busy, next) {
+  if (next) ({ x, z, range } = next);
+  else if (held && Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > size / 8) stage = plot = 0;
+  held = !!next;
   if (stage && fieldSizeFor(range) !== size) stage = plot = 0;
   for (let i = 0; i < 3; i++) {
     advance(renderer, scene, x, z, range, busy);
@@ -327,6 +333,7 @@ function advance(renderer, scene, x, z, range, busy) {
   if ((!sky.dayMix.value && !ahead) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
   if (!made) create(renderer);
   if (!linked) return;
+  if (held && stage === 2 + fieldLevels) return;
   const previous = renderer.getRenderTarget();
   if (!stage) {
     const across = fieldSizeFor(range), snap = across / 16;

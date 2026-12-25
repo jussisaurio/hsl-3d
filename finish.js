@@ -70,12 +70,13 @@ vec3 airAt(vec2 uv,float away){
 }
 // Belongs to the place: local contrast and contact shade.
 vec3 shade(vec3 c,vec4 near){
- // Sharpened black must not fall below zero: the glare would turn it white.
- c=max(c+clamp((c-near.rgb)*.18,-.03,.03),0.);
+ c+=clamp((c-near.rgb)*.18,-.03,.03);
  c*=1.-near.a*mix(vec3(.65,.66,.69),vec3(.92,.88,.80),dayShare);
  return c;
 }
 vec3 lifted(vec3 c,vec3 more){
+ // Sharpening takes black below zero, and the last line would turn it white.
+ c=max(c,0.);
  // The brightest channel rises as light on a screen does and takes the others
  // along. Each for itself, an orange evening sky would turn lemon.
  float top=max(c.r,max(c.g,c.b));

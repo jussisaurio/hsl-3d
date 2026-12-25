@@ -1,0 +1,25 @@
+/* While the film runs the map steps back. Moving the mouse brings it up. */
+#viewport > * { transition: opacity 0.6s; }
+body.filming:not(.awake) #viewport > :not(#city, #film) { opacity: 0; pointer-events: none; }
+body.filming:not(.awake) #viewport { cursor: none; }
+body.filming #viewport:after { opacity: 0; }
+#film { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#film canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#film p {
+  position: absolute;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font: 600 17px var(--sign);
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 2px #0008, 0 1px 12px #000a;
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+#film p.shown { opacity: 0.94; }
+#film p b { padding: 2px 8px; border-radius: 6px; text-shadow: none; }
+@media (max-width: 659px) { #film p { left: 18px; font-size: 15px; } }
