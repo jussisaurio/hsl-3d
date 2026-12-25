@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, WebGLRenderTarget } from "three";
+import { Frustum, Group, Matrix4, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { reportWarmup, warmup } from "./warmup-state.js";
 import { navigating } from "../uploads.js";
@@ -17,9 +17,10 @@ function inView(object, camera) {
 }
 
 // Behind the title, link and draw one triangle of each kind off screen: first
-// what the opening view shows, then the rest of the city, and last the same
-// again for each of the `turns`: the vehicles from inside, which `later` picks,
-// and the other kinds of light and snow (`variant`). After the title every new program is a stop, and before it nobody notices. Whoever ends
+// what the opening view shows, then the rest of the city, and then the `turns`:
+// the vehicles from inside, which `later` picks, samples that a turn prepares,
+// and all of it again in other kinds of light and snow (`variant`). After the
+// title every new program is a stop, and before it nobody notices. Whoever ends
 // the title early gets the rest while the camera holds still over the city
 // (`holding`), or else one by one whenever `quiet` tells that nothing moves.
 // `arrived` tells when the city is complete enough to judge, and `covered`
@@ -36,6 +37,8 @@ export async function firstMinute({
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
   // Objects by material and vertex layout. One material can serve several.
   const seen = new WeakMap(), spare = new Set(), last = [], queue = [];
+  // What the turns bring to be drawn here only. A turn of light needs them too.
+  const samples = new Group();
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
   let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
   // Whether the first view is done, and what the present turn has yet to link.
@@ -55,7 +58,7 @@ export async function firstMinute({
   // One object for each lit material and layout, which are what a turn changes.
   function lit() {
     const met = new Map(), found = [];
-    scene.traverse((object) => {
+    const visit = (object) => {
       const { material, geometry } = object;
       if (!material?.isMaterial || !geometry?.attributes.position || !litMaterials.has(material)) return;
       const layout = layoutOf(geometry);
@@ -63,7 +66,9 @@ export async function firstMinute({
       if (met.get(material).has(layout)) return;
       met.get(material).add(layout);
       found.push(object);
-    });
+    };
+    scene.traverse(visit);
+    samples.traverse(visit);
     return found;
   }
   const rank = (object) => 2 * !!object.userData.next + inView(object, camera);
@@ -175,11 +180,13 @@ export async function firstMinute({
         if (plan.length) {
           stage = plan.shift();
           from = { done, total };
-          const there = await Promise.resolve(stage.prepare?.()).then(() => true, () => false);
-          if (!stage.variant) {
+          const own = await Promise.resolve(stage.prepare?.()).then((own) => own ?? [], () => null);
+          if (own?.length) samples.add(...rest = own);
+          else if (stage.variant) rest = own ? lit() : [];
+          else {
             inside = true;
             rest = last.splice(0);
-          } else if (there) rest = lit();
+          }
           total += rest.length;
           scanned = -Infinity;
         } else ready = true;
@@ -192,7 +199,7 @@ export async function firstMinute({
       }
       if (rest.length && queue.length < 16) link(rest.splice(0, 8), stage.variant);
       // What a turn will add is not known before it starts, but it is about as much.
-      const coming = ready || !turns ? 0 : (plan?.length ?? 3) * (base ?? total);
+      const coming = ready || !turns ? 0 : (plan?.length ?? 4) * (base ?? total);
       reportWarmup(ready ? total : done, total + coming, ready, complete,
         { kind: stage.kind, name: stage.name, done: done - from.done, total: total - from.total });
       if (complete) warmup.titled = false;
@@ -200,6 +207,8 @@ export async function firstMinute({
     }
   } finally {
     target?.dispose();
+    // Their programs stay, see keepPrograms.
+    for (const { material } of samples.children) material.dispose();
     warmup.titled = false;
     reportWarmup(total, total, true);
   }

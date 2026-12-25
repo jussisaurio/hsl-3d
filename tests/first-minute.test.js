@@ -226,3 +226,21 @@ test("a measurement runs once: behind the title, or when all is complete", async
     assert.deepEqual(asked, titled ? [[false, false]] : [[true, true]]);
   }
 });
+
+test("samples of a turn are drawn too, in every light, and their materials let go", async () => {
+  const { mesh, drawn, run, scene } = setup(), above = mesh("above");
+  mesh("ground");
+  scene.remove(above);
+  litMaterials.set(above.material, true);
+  let gone = 0;
+  above.material.addEventListener("dispose", () => gone++);
+  const { dusk } = variantNow(), met = [];
+  await run({ turns: () => [
+    { kind: "shaders", name: "the view from above", prepare: () => [above], done: () => met.push(drawn.length) },
+    { kind: "light", name: "twilight", variant: { dusk: !dusk, snow: false }, done: () => met.push(gone) },
+  ] });
+  assert.deepEqual(drawn.map(({ name }) => name), ["ground", "above"]);
+  assert(isReady({ dusk: !dusk, snow: false }, above.material));
+  assert.deepEqual(met, [2, 0]);
+  assert.equal(gone, 1);
+});

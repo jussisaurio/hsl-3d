@@ -136,6 +136,7 @@ import {
   setDaylight,
   setCityTime,
   crossCity,
+  samplesFromAbove,
 } from "./world.js";
 import { createSkyClock } from "./application/sky-clock.js";
 import { skyNote } from "./presentation/sky-note.js";
@@ -296,14 +297,15 @@ function snowfall(cover) {
     wake();
   });
 }
-// Behind the title, after the city as it is: the vehicles from inside, the other
-// light, then both with snow, or without it if it lies.
+// Behind the title, after the city as it is: the vehicles from inside, the city
+// from high above, the other light, then both with snow, or without it if it lies.
 function workAhead() {
   const { dusk, snow } = variantNow(), prepare = loadSnow;
   const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : kind === "snow" ? " without snow" : "") });
   return [
     { kind: "rides", name: "rides", prepare: models.warmCabins },
+    { kind: "shaders", name: "the view from above", prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
     light("snow", dusk, !snow, { prepare }),
     light("snow", !dusk, !snow, { prepare }),
