@@ -4,17 +4,19 @@
 //   node tools/crew.js status "what I do now" --as roofs --task r3-roofs
 //   node tools/crew.js say "text" --as roofs --title "Topic" [--kind finding|question|blocked|done|chat|release|rule]
 //   node tools/crew.js say "answer" --as houses --re 12
+//   node tools/crew.js say "text" --re 12 --image before.jpg,after.png     or [img]name[/img] in the text
 //   node tools/crew.js read [--since 12] [--topic 12]
 //   node tools/crew.js open                       questions without an answer
 //   node tools/crew.js rules                      what holds for everybody now
 //   node tools/crew.js find "tram shadow"         also looks through the archive
 //   node tools/crew.js archive 12 15              settled; a reply brings a topic back. Also: pin, reopen
-// Messages stay on this computer, in .crew/forum.db (SQLite) beside the main checkout.
+// Messages stay on this computer, in .crew/forum.db (SQLite) beside the main checkout,
+// pictures in .crew/images.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { execFile, execFileSync } from "node:child_process";
 import { networkInterfaces, hostname } from "node:os";
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -98,6 +100,13 @@ export async function openForum(file) {
   };
 }
 
+// What a file is, by its first bytes and not by what it is called.
+export function pictureType(bytes) {
+  const start = Buffer.from(bytes.subarray(0, 12)).toString("latin1");
+  return start.startsWith("\x89PNG\r\n") ? "png" : start.startsWith("\xff\xd8\xff") ? "jpg" : /^GIF8[79]a/.test(start) ? "gif" : /^RIFF[^]{4}WEBP/.test(start) ? "webp" : undefined;
+}
+const mostBytes = 12e6;
+
 // Letters and digits that nobody confuses when typing them on a phone.
 const newKey = () => Array.from({ length: 10 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join("");
 const addresses = () => Object.values(networkInterfaces()).flat().filter(({ family, internal }) => family === "IPv4" && !internal).map(({ address }) => address);
@@ -106,7 +115,7 @@ const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), 
 // With a key, other devices of the local network may read and post as well. They
 // open the link with the key once and keep it in a cookie.
 export async function serve({ port = 5300, file, tasks = join(root, "tasks"), watch = true, key } = {}) {
-  const forum = await openForum(file);
+  const forum = await openForum(file), images = join(dirname(file), "images");
   const readers = new Set();
   const send = (event, data) => { for (const reader of readers) reader.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
   function post(input) {
@@ -131,6 +140,21 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
       if (given && same(given, key)) return response.writeHead(303, { location: "/", "set-cookie": `crew=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`, "cache-control": "no-store" }).end();
       if (!same(cookie.match(/(?:^|; )crew=([a-z0-9]+)/)?.[1] ?? "", key)) return reply(403, "Open the forum with the whole link, including its key. It stands at the foot of the forum on the computer.", "text/plain; charset=utf-8");
     }
+    if (request.method === "POST" && url.pathname === "/images") {
+      if (!request.headers["content-type"]?.startsWith("image/")) return reply(415, { error: "Send a picture" });
+      const parts = [];
+      let size = 0;
+      for await (const part of request) {
+        if ((size += part.length) > mostBytes) return reply(413, { error: "Pictures can have 12 MB" });
+        parts.push(part);
+      }
+      const bytes = Buffer.concat(parts), type = pictureType(bytes);
+      if (!type) return reply(415, { error: "Pictures are PNG, JPEG, WebP or GIF" });
+      const name = createHash("sha256").update(bytes).digest("hex").slice(0, 20) + "." + type;
+      mkdirSync(images, { recursive: true });
+      if (!existsSync(join(images, name))) writeFileSync(join(images, name), bytes);
+      return reply(201, { name });
+    }
     if (request.method === "POST" && ["/messages", "/marks"].includes(url.pathname)) {
       if (!request.headers["content-type"]?.startsWith("application/json")) return reply(415, { error: "Send JSON" });
       let body = "";
@@ -145,6 +169,9 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
     if (request.method !== "GET") return reply(405, { error: "Not possible" });
     if (url.pathname === "/") return reply(200, page(), "text/html; charset=utf-8");
     if (url.pathname === "/messages") return reply(200, forum.since(Math.trunc(url.searchParams.get("since")) || 0));
+    const [, picture, type] = url.pathname.match(/^\/images\/([0-9a-f]{20}\.(png|jpg|gif|webp))$/) ?? [];
+    if (picture && existsSync(join(images, picture)))
+      return response.writeHead(200, { "content-type": "image/" + type.replace("jpg", "jpeg"), "x-content-type-options": "nosniff", "cache-control": "private, max-age=31536000, immutable" }).end(readFileSync(join(images, picture)));
     if (url.pathname === "/events") {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       response.write(`event: board\ndata: ${JSON.stringify({ messages: forum.since(), tasks: readTasks(tasks), me, ...(key && here && { phone: addresses().map((address) => `http://${address}:${server.address().port}/?key=${key}`)[0] }) })}\n\n`);
@@ -181,8 +208,8 @@ async function main([command, ...rest]) {
   const options = {}, words = [];
   for (let i = 0; i < rest.length; i++) rest[i].startsWith("--") ? options[rest[i].slice(2)] = rest[++i] : words.push(rest[i]);
   const base = `http://127.0.0.1:${process.env.CREW_PORT ?? 5300}`;
+  const shared = dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim());
   if (command === "serve") {
-    const shared = dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, encoding: "utf8" }).trim());
     // "--network on" opens it to phones in the same network. The key stays the same.
     const file = options.file ?? join(shared, ".crew/forum.db"), keep = join(dirname(file), "key");
     if (options.network === "on" && !existsSync(keep)) { mkdirSync(dirname(keep), { recursive: true }); writeFileSync(keep, newKey(), { mode: 0o600 }); }
@@ -190,6 +217,13 @@ async function main([command, ...rest]) {
     const server = await serve({ key, port: +(process.env.CREW_PORT ?? 5300), file, tasks: options.tasks, watch: options.watch !== "off" });
     console.log("Crew forum: http://127.0.0.1:" + server.address().port + (key ? " (link for phones at the foot of the page)" : ""));
   } else if (command === "say" || command === "status") {
+    for (const path of options.image?.split(",") ?? []) {
+      const bytes = readFileSync(path), type = pictureType(bytes);
+      if (!type) throw Error(path + " is no PNG, JPEG, WebP or GIF");
+      const response = await fetch(base + "/images", { method: "POST", headers: { "content-type": "image/" + type }, body: bytes }), result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      words.push(`\n[img]${result.name}[/img]`);
+    }
     const response = await fetch(base + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       from: options.as ?? process.env.CREW_NAME, kind: command === "status" ? "status" : options.kind, title: options.title, text: words.join(" "), task: options.task, re: options.re }) });
     const result = await response.json();
@@ -213,7 +247,7 @@ async function main([command, ...rest]) {
     else if (options.topic) list = list.filter((message) => topic(message).id === topic({ id: +options.topic, ...all.find(({ id }) => id === +options.topic) }).id);
     else list = list.filter(({ id }) => id > +(options.since ?? 0)).slice(options.since ? 0 : -40);
     for (const { id, at, from, kind, title, text, re, task } of list)
-      console.log(`#${id} ${new Date(at).toTimeString().slice(0, 5)} ${from} [${kind}${task ? ", " + task : ""}${re ? ", reply to #" + re : ""}] ${title ? title + ": " : ""}${text}`);
+      console.log(`#${id} ${new Date(at).toTimeString().slice(0, 5)} ${from} [${kind}${task ? ", " + task : ""}${re ? ", reply to #" + re : ""}] ${title ? title + ": " : ""}${text.replace(/\[img\]([0-9a-f]+\.\w+)\[\/img\]/g, (_, name) => `[picture ${join(shared, ".crew/images", name)}]`)}`);
     if (!list.length) console.log("Nothing new.");
   } else console.log("Use: serve, status, say, read, open, rules, find, archive, pin or reopen. See the top of tools/crew.js.");
 }

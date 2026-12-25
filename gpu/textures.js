@@ -3,6 +3,7 @@ const { COPY_SRC, COPY_DST, TEXTURE_BINDING, RENDER_ATTACHMENT } = globalThis.GP
 // WebGL's inner format: [format, channels, bytes of a channel]
 const formats = {
   0x8229: ["r8unorm", 1, 1], 0x822b: ["rg8unorm", 2, 1], 0x8058: ["rgba8unorm", 4, 1], 0x8c43: ["rgba8unorm-srgb", 4, 1],
+  0x8056: ["rgba8unorm", 4, 1], 0x8057: ["rgba8unorm", 4, 1], 0x8d62: ["rgba8unorm", 4, 1],
   0x8051: ["rgba8unorm", 3, 1], 0x8c41: ["rgba8unorm-srgb", 3, 1], 0x1908: ["rgba8unorm", 4, 1], 0x1907: ["rgba8unorm", 3, 1],
   0x8f94: ["r8snorm", 1, 1], 0x8f95: ["rg8snorm", 2, 1], 0x8f97: ["rgba8snorm", 4, 1],
   0x822d: ["r16float", 1, 2], 0x822f: ["rg16float", 2, 2], 0x881a: ["rgba16float", 4, 2], 0x881b: ["rgba16float", 3, 2],
@@ -29,6 +30,7 @@ export function makeTextures(gl) {
   let ids = 0;
   const create = () => ({ id: ++ids, params: { 0x2801: 0x2702, 0x2800: 0x2601, 0x2802: 0x2901, 0x2803: 0x2901, 0x8072: 0x2901, 0x884c: 0, 0x884d: 0x0203, 0x84fe: 1 }, sampler: null, gpu: null, used: -1 });
   function allocate(t, target, internal, w, h, d, levels) {
+    levels = Math.floor(levels); // Three.js asks for 10.58
     const f = formatOf(internal), volume = target === 0x806f, usable = !unrenderable.test(f.format) && (f.format !== "rg11b10ufloat" || device.features.has("rg11b10ufloat-renderable"));
     if (t.gpu) gl.later(t.gpu);
     Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), renderable: usable && !volume });
@@ -44,18 +46,18 @@ export function makeTextures(gl) {
     if (!v) t.parts.set(key, v = t.gpu.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: layer, arrayLayerCount: 1 }));
     return v;
   }
-  // `plain` for formats that cannot be filtered.
-  function sampler(t, plain) {
-    if (t.sampler && t.samplerPlain === plain) return t.sampler;
-    const p = t.params, min = p[0x2801], linear = min !== 0x2600 && min !== 0x2700 && min !== 0x2702, mips = min >= 0x2700, smooth = min === 0x2703 || min === 0x2702, mag = p[0x2800] === 0x2601;
+  // kind: "s" compares a depth, "p" is for formats that cannot be filtered, "f" for the rest.
+  function sampler(t, kind) {
+    if (t.sampler && t.samplerKind === kind) return t.sampler;
+    const p = t.params, soft = kind !== "p", min = p[0x2801], linear = soft && min !== 0x2600 && min !== 0x2700 && min !== 0x2702, mips = min >= 0x2700, smooth = soft && (min === 0x2703 || min === 0x2702), mag = soft && p[0x2800] === 0x2601;
     const about = {
       addressModeU: wrap[p[0x2802]], addressModeV: wrap[p[0x2803]], addressModeW: wrap[p[0x8072]],
-      minFilter: linear && !plain ? "linear" : "nearest", magFilter: mag && !plain ? "linear" : "nearest", mipmapFilter: smooth && !plain ? "linear" : "nearest", lodMaxClamp: mips ? 32 : 0,
-      ...(p[0x884c] ? { compare: compare[p[0x884d]] } : {}), maxAnisotropy: linear && mag && smooth && !plain ? Math.max(1, p[0x84fe]) : 1,
+      minFilter: linear ? "linear" : "nearest", magFilter: mag ? "linear" : "nearest", mipmapFilter: smooth ? "linear" : "nearest", lodMaxClamp: mips ? 32 : 0,
+      ...(kind === "s" ? { compare: compare[p[0x884d]] } : {}), maxAnisotropy: linear && mag && smooth ? Math.max(1, p[0x84fe]) : 1,
     };
     const key = JSON.stringify(about);
     if (!samplers.has(key)) samplers.set(key, { gpu: device.createSampler(about), id: samplers.size + 1 });
-    t.samplerPlain = plain;
+    t.samplerKind = kind;
     return t.sampler = samplers.get(key);
   }
   // ----- from memory
