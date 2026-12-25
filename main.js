@@ -52,10 +52,9 @@ import { used, sampleCounts, countsControl } from "./metrics.js";
 import { own as gpu, renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
-import { drawWhenReady, keepPrograms } from "./presentation/ready-draw.js";
+import { keepPrograms } from "./presentation/keep-programs.js";
 import { layoutOf } from "./presentation/pipelines.js";
 import { prepareDetailIndex } from "./asset-url.js";
-import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { below, cityWaits, inTheDark, rehearseCity } from "./presentation/underground.js";
@@ -119,14 +118,13 @@ import {
   RotateCw,
   Map as MapIcon,
 } from "lucide";
-import { loadFurniture, primeStreetField, streetLights, updateStreet } from "./streets.js";
+import { primeStreetField, streetLights, updateStreet } from "./streets.js";
 import { landmarks } from "./landmarks.js";
 import { route } from "./path.js";
 import {
   build,
   bindTile,
   atCentralStation,
-  openingKinds,
   tilesReady,
   streetPending,
   trafficSignals,
@@ -174,12 +172,9 @@ scene.background = new T.Color("#314b70");
 
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 keepPrograms(renderer);
-(gpu?.drawWhatIsThere ?? drawWhenReady)(renderer, {
+gpu.drawWhatIsThere(renderer, {
   layoutOf, wake: () => wake(),
-  hurry: covered,
-  // Phones take a new program for each picture, and none under a finger.
-  gentle: touchScreen ? navigating : undefined,
-  minor: (object) => !shaders.may(object),
+  minor: ({ material }) => shaders.holds(material),
   views: [scene, terrainLayer, below.scene],
   missed(root) {
     root.overrideMaterial ? invalidateSun() : invalidateAerial();
@@ -310,35 +305,21 @@ function snowfall(cover) {
     wake();
   });
 }
-function under(root, object) {
-  while (object && object !== root) object = object.parent;
-  return !!object;
-}
-// Behind the title, after the city as it is: the vehicles from inside, rain, what
-// is only there from near, the city from high above, the other light, and where
-// snow is near both lights with it. Whatever else has to do with snow is built at
-// rest once the title is gone.
+// Built beside the first pictures, after the city as it is: the vehicles from
+// inside, rain, the city from high above, the other light, and where snow is near
+// both lights with it. Whatever else has to do with snow is built at rest.
 function workAhead() {
   const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
-  const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
+  const light = (dusk, snow, more) => ({ variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
   return [
-    { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
-    { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
-    { kind: "shaders", name: "the street", needed: true, visits: true, prepare: () => {
-      const parts = [updateStops, updateStars, updateGulls, updateClouds].map((feature) => feature.prepare());
-      opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
-      return Promise.all([...parts, new Promise(resolve => setTimeout(resolve, 2500))]).then(() => {});
-    } },
-    { kind: "shaders", name: "the view from above", needed: true, prepare: samplesFromAbove },
-    light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
-    { kind: "shaders", name: "the way back up", needed: true, visits: true, prepare: () => {
-      opening.visit();
-      return new Promise(resolve => setTimeout(resolve, 500));
-    } },
+    { name: "rides", prepare: () => models.warmFleet() },
+    { name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
+    { name: "the view from above", prepare: samplesFromAbove },
+    light(!dusk, snow, { done: () => markBuilt(!dusk) }),
     // For what has arrived since the first time.
-    light("light", !dusk, snow),
-    ...near && !snow ? [light("snow", dusk, true, { prepare }), light("snow", !dusk, true, { prepare })] : [],
+    light(!dusk, snow),
+    ...near && !snow ? [light(dusk, true, { prepare }), light(!dusk, true, { prepare })] : [],
   ];
 }
 let snowLeft = !navigator.webdriver;
@@ -560,8 +541,8 @@ function home() {
 }
 home();
 // The graphics card was lost and the page had to start over: back to the same place.
-if (gpu) gpu.pose = () => ({ x, z, elevation: el, yaw, distance: dist });
-if (gpu?.view) {
+gpu.pose = () => ({ x, z, elevation: el, yaw, distance: dist });
+if (gpu.view) {
   stand(gpu.view);
   document.body.classList.add("linked");
 }
@@ -587,10 +568,10 @@ if (covered()) {
     joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
   }, [
     ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
-    ...["shaders", "rides", "rain", "light", "snow"].map(kind => [kind, () => {
+    ["shaders", () => {
       const { ready, work } = shaders.state;
-      return !ready && work?.kind === kind && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
-    }]),
+      return !ready && work && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
+    }],
     ["feed", () => !transit.current.online && "connecting to the live HSL feed"],
   ]);
   const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
@@ -1017,7 +998,7 @@ function resetCameraInput() {
   travel.clear();
 }
 const mapLoop = mountMapLoop({
-  clock: clockRate, budget, targetRate: requestedRate, render: frame,
+  clock: clockRate, budget, targetRate: requestedRate, render: frame, held: () => renderer.getContext().behind(),
   idle() { if (!regional) bindTile(renderer, camera, true); },
   pause() {
     warmup.cancel();
@@ -1336,8 +1317,10 @@ function frame(now, elapsed, targetRate, rate) {
   });
   const idleLocal = !sampling.moving;
   // @frame feed
+  // `sampling` says 0 for the distance when every vehicle is wanted. How far
+  // the eye is decides how often each of them is planned.
   const { feed, vehicle: v, waitingChanged, lost } = transit.sample(now, {
-    x, z, ...sampling, ferry: sea.ferry,
+    x, z, ...sampling, ferry: sea.ferry, eye: { x, z, distance: dist, pinned: session.selected },
   });
   const { vehicles, online, time: feedTime } = feed;
   const feedSecond = transit.second;
@@ -1476,7 +1459,8 @@ function frame(now, elapsed, targetRate, rate) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // @ride glazing
-    const mirrorView = planGlazing(camera, dist, quality, now);
+    // No pane is seen from below the street, and none is drawn there.
+    const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
@@ -1541,6 +1525,8 @@ function frame(now, elapsed, targetRate, rate) {
     atlas.draw(x, z, yaw, w, h);
   } else if (below.deep) {
     if (city) rehearseCity(renderer, [scene, terrainLayer], camera);
+    // Its people may still be counted for a pane of the street.
+    forwardCrowd();
     inTheDark(() => renderCity(renderer, below.scene, camera, quality));
   } else {
     updateWakes(inRange, x, z);
@@ -1619,7 +1605,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
 }
 const openingPanel = linkedPanel(query, startTour || rideId || replayCrossing);
-const initialPlace = !startTour && !replayCrossing && !rideId && linkedPlace;
+const initialPlace = !startTour && !replayCrossing && !rideId && !gpu?.view && linkedPlace;
 prepareMap(navigation, loadTerrain(), initialPlace && {
   load: () => import("./places.js"),
   apply({ preset, focusPlace }) {
@@ -1657,34 +1643,23 @@ function cityStands() {
   return tilesReady(1300) || now - (stationAt ??= now) > 5000;
 }
 function startMap(restore) {
-  shaders.titled = covered() && !rideId && !gpu;
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
   if (query.has("film") && !startTour && !launch) toggleTour();
   if (hasReports()) models.prepareOpening();
-  // Submit static shader variants before generating meshes on the CPU. Behind
-  // the title firstMinute does so, in a better order.
-  if (renderer.extensions.has("KHR_parallel_shader_compile") && !covered())
-    compileCity(renderer, scene, camera, mapView.quality);
+  // Submit static shader variants before generating meshes on the CPU.
+  if (!covered()) compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, shaders.opened).catch((error) => console.warn("Landmarks unavailable", error));
   import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
-  (gpu ? (all) => import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole(all)) : firstMinute)({
+  import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    ahead: openingKinds, arrived: () => !gpu || x === homeView.x ? cityStands() : !streetPending(x, z), furnished: loadFurniture, measure: measurePace || undefined,
-    // Nobody sees the inside of a vehicle from the air.
-    later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
-    holding: () => opening.holding,
-    urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen, turns: workAhead,
-    // Only the way down and the street have to be ready. The rest comes if the
-    // driver is quick, or else at rest. Nobody should wait for all of it.
-    spent: () => performance.now() > 12000,
-    ways: otherWays, moves: (object) => !compact && !under(terrainLayer, object),
+    arrived: () => x === homeView.x ? cityStands() : !streetPending(x, z), measure: measurePace || undefined,
+    quiet: mapQuiet, turns: workAhead, ways: otherWays,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
-  });
+  }));
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>
     prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact }),
   ).catch(console.warn);

@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { decodeMap } from "../decode-map.js";
 

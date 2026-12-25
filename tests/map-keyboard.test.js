@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { dismissMap } from "../application/map-dismissal.js";
 import { Session } from "../application/session.js";
 import test from "node:test";

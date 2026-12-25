@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Work in source archives too. Avoid generated output, dependencies,
@@ -77,3 +77,9 @@ export function inventory(root = ".") {
   for (const files of Object.values(groups)) files.sort();
   return groups;
 }
+
+// The quick checks say so in their first line, so that there is no list which
+// everybody edits. Returns the paths of `plan.offline` that carry the mark.
+export const quickMark = "// One of the quick checks: npm run test:contracts";
+export const quickChecks = (plan, root = ".") =>
+  plan.offline.filter((path) => readFileSync(join(root, path), "utf8").split("\n", 1)[0].trimEnd() === quickMark);

@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { createWalkTimetable } from "../application/walk-timetable.js";
 import test from "node:test";
 import assert from "node:assert/strict";

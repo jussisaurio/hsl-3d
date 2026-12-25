@@ -1,8 +1,7 @@
 // WebGPU builds the pipeline for a new kind of thing beside the page and leaves
 // its draw out until then. Nothing stops, but a picture can have a gap. This
 // tells which object was left out, asks for another picture, and lets others
-// wait for a whole one. It takes the place of ready-draw.js, which existed
-// because WebGL stops the page instead.
+// wait for a whole one.
 //
 // What stands where something is not built yet:
 //   a tile that arrives   the blocks it replaces, until `knows` has all its houses
@@ -18,7 +17,18 @@
 // something out. What is `minor` is not even asked for. The context counts in
 // `skipped` at the call of a draw, from the start and never back.
 export function drawWhatIsThere(renderer, { context = renderer.getContext(), views, missed, wake = () => {}, layoutOf, minor = () => false, clock = () => performance.now() }) {
-  const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedMesh + !!object.instanceColor;
+  // A number for each kind of geometry. This runs for every draw of every picture,
+  // where putting texts together adds up.
+  const layouts = new Map(), numbers = new WeakMap();
+  function kindKey(geometry, object) {
+    let number = numbers.get(geometry);
+    if (number === undefined) {
+      const layout = layoutOf(geometry);
+      if (!layouts.has(layout)) layouts.set(layout, layouts.size);
+      numbers.set(geometry, number = layouts.get(layout));
+    }
+    return number * 4 + (object.isInstancedMesh ? 2 : 0) + (object.instanceColor ? 1 : 0);
+  }
   const shown = new WeakMap(), gaps = new Map();
   let city = false, left = 0, looked = 0, asked = false, vain = 0;
   const { render, renderBufferDirect } = renderer;
@@ -36,12 +46,23 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
     renderer.missed = city && !object.userData.vital && minor(object);
     if (renderer.missed) return;
     const before = context.skipped;
-    renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
+    // Its shader may still be on the way. The context has counted it then.
+    context.patient = true;
+    try {
+      renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
+    } catch (error) {
+      if (error !== context.unready) throw error;
+    } finally {
+      context.patient = false;
+    }
     if (context.skipped > before) {
       renderer.missed = true;
       left++;
-    } else if (shown.has(material)) shown.get(material).add(kindKey(geometry, object));
-    else shown.set(material, new Set([kindKey(geometry, object)]));
+    } else {
+      const kinds = shown.get(material), key = kindKey(geometry, object);
+      if (!kinds) shown.set(material, new Set([key]));
+      else if (!kinds.has(key)) kinds.add(key);
+    }
   };
   renderer.render = function (root, camera) {
     const outer = city, before = left;
@@ -67,8 +88,6 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
   // Whether it has been drawn before, so that it will not leave a gap.
   renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   renderer.settled = () => context.waiting === 0;
-  // Nothing has to be handed over one at a time.
-  renderer.hold = renderer.adopt = () => {};
 }
 
 // The title lifts once the city has arrived and two pictures in a row had no

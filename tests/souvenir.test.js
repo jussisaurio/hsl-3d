@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { modes } from "../domain/transit-modes.js";
 import { drawTicket } from "../souvenir.js";

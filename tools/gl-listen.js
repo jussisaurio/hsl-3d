@@ -1,5 +1,5 @@
 // Runs in the page before the app and writes down what is asked of WebGL2: every method,
-// and what state, layout, texture and target it meets. tools/gl-calls.js reads it.
+// and what state, layout, texture and target it meets. tools/gl-proof.js reads it.
 // It keeps the state by itself, because asking WebGL would wait for the card.
 export function listen() {
   const P = WebGL2RenderingContext.prototype, words = new Map();

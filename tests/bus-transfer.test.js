@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { createFootTraffic } from "../simulation/foot-traffic.js";
 import { appendFootway } from "../domain/footway.js";
 import { tileKey } from "../domain/grid.js";

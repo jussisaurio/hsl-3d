@@ -38,6 +38,11 @@ export const strip = Object.freeze({
   kerb: 13, // granite kerb of a mapped pavement or square, transverse from its line
   garden: 14, // gravel along a house or a path from its door, see garden.js
 });
+// What the shader of the streets draws, which has no holes, and what the one of
+// kerbs and marks draws, which has. The station paints out old lanes with asphalt.
+export const wholeStrips = [strip.road, strip.junction, strip.tram, strip.railway, strip.terminal, strip.garden];
+export const holedStrips = [strip.pavement, strip.kerb, strip.tactile, strip.zebra, strip.line, strip.hatch,
+  strip.border, strip.speed30, strip.exposedTram, strip.junction];
 // Metres from one seam in the asphalt to the next and from one dash of a lane
 // line to the next. A seam always lies in a gap between two dashes.
 export const lap = 30, dashes = 7.5;

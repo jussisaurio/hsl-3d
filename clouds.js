@@ -230,13 +230,6 @@ export async function createClouds(renderer) {
   // When and where each map saw the sky. The first is on show.
   let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = false, now = 0;
   const count = columns * rows, shades = 8;
-  // The maps come back empty after a lost context.
-  renderer.domElement.addEventListener("webglcontextrestored", () => {
-    marks = [];
-    step = shown = 0;
-    turn = 1;
-    hurry = true;
-  });
   function blow(jumped) {
     const before = wind.clone(), { windX, windZ } = deck.asked;
     if (jumped) offset.set(0, 0);

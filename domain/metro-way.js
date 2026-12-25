@@ -11,8 +11,10 @@ import { toLocal, toWorld } from "./great-hall.js";
 // of the passages and all that stands in them are an interpretation of photographs.
 export const levels = { tunnel: 0.4, deck: -1.25, compass: -4.6, platform: -22 };
 
-// Behind the last step of the entrances the shafts of entry-geometry.js end.
+// Behind the last step of the entrances the shafts of entry-geometry.js end: their
+// walls here, and the lowest step of every lane there.
 const behind = 9.25;
+export const shaftEnd = { walls: 9.365, steps: belt.top + belt.pitch * belt.steps + 0.17 };
 // `out` is the way from the mouth into the ground, along u.
 function mouth(code, street, out) {
   const p = entrances[code], [u, w] = toLocal(p.x, p.z), half = p.width / 2 - 0.42;
