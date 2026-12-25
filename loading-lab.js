@@ -9,7 +9,7 @@ const phases = {
     ["cars", "// @ride cars"],
     ["streetDraw", "// @frame streetdraw"],
     ["lampsUpdate", "if (city) updateStreet(street.x"],
-    ["sun", "if (city) updateSun(renderer,"],
+    ["sun", "if (city && !below.afoot) updateSun(renderer,"],
     ["fleet", "monitor?.mark('street');"],
     ["effects", "monitor?.mark('fleet');"],
     ["bind", "bindTile(renderer, camera);"],

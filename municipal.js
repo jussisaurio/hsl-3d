@@ -200,10 +200,10 @@ export function mountMunicipal(entry, data, map) {
 export function disposeMunicipal(entry) {
   disposeLandmarks(entry);
   disposeFronts(entry);
+  if (shops.walls.get(entry.key) === entry.tables?.walls.userData.walls) shops.walls.delete(entry.key);
   entry.tables?.walls.dispose();
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
-  shops.walls.delete(entry.key);
   for (const mesh of entry.city || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();
