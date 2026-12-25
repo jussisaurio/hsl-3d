@@ -136,7 +136,8 @@ function watch({ cold, night, exact }) {
   wrap("attachShader", function (run, [program, shader]) {
     const text = sources.get(shader) ?? "";
     const label = text.match(/#define SHADER_NAME (\S+)/)?.[1];
-    const main = text.slice(text.lastIndexOf("void main")).replace(/^[^{]*\{/, "").replace(/\s+/g, " ").trim();
+    // All lit shaders end in the same frame around their own body.
+    const body = text.indexOf("void litMain"), main = text.slice(body < 0 ? text.lastIndexOf("void main") : body).replace(/^[^{]*\{/, "").replace(/\s+/g, " ").trim();
     const old = names.get(program);
     names.set(program, [old, label && label !== "ShaderMaterial" && label !== old ? label : null,
       /#version[^]*gl_Position\s*=/.test(text) ? null : main.slice(0, 60)].filter(Boolean).join(" "));
@@ -535,7 +536,7 @@ try {
       console.log(summarise(scene, frames));
       if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
       const gaps = frames.late.map(f => f.gap);
-      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms` +
+      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms, on the screen ${frames.stops.length} stops of ${frames.shown} pictures, longest ${Math.max(0, ...frames.stops.map(s => s.gap)).toFixed(0)} ms` +
         (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
         (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
     }
@@ -560,7 +561,7 @@ try {
     browser = undefined;
   }
   if (value("json")) await writeFile(value("json"), JSON.stringify(report));
-  const worst = Math.max(0, ...report.flatMap(r => r.late.map(f => f.gap)));
+  const worst = Math.max(0, ...report.flatMap(r => [...r.late, ...r.stops].map(f => f.gap)));
   const total = report.reduce((sum, r) => sum + r.late.length, 0);
   console.log(`${total} late frames in ${runs} run${runs > 1 ? "s" : ""}, longest ${worst.toFixed(0)} ms`);
   assert.deepEqual([...faults], []);
