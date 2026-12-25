@@ -74,11 +74,11 @@ export function hallMeshes(plan) {
   for (const [u, side] of [[ends.west, 1], [ends.east, -1]]) {
     const [a, b] = plan.walls(u), [n, s] = [plan.north(u), plan.south(u)], [e, f] = plan.edges(u);
     const piece = (w0, w1, low, parts) => sheetOf([0, 1].map((top) => steps(w0, w1, (w1 - w0) / parts).map((w) => [u, top ? over(u, w) + 0.4 : low(w), w])), [side, 0, 0], rock);
-    for (const [r, outer, inner] of [[n, a, e], [s, f, b]]) {
-      piece(outer, r - mouth.wide, () => bed, 2); piece(r + mouth.wide, inner, () => bed, 2);
-      piece(r - mouth.wide, r + mouth.wide, (w) => rails + mouthTop(w - r), 16);
-    }
-    piece(e, f, () => platform, 18);
+    piece(a, n - mouth.wide, () => bed, 1); piece(s + mouth.wide, b, () => bed, 1);
+    for (const r of [n, s]) piece(r - mouth.wide, r + mouth.wide, (w) => rails + mouthTop(w - r), 16);
+    piece(n + mouth.wide, s - mouth.wide, () => platform, 18);
+    // The openings are wider than the tracks: there the platform shows its end.
+    for (const [w0, w1] of [[e + 0.35, n + mouth.wide], [s - mouth.wide, f - 0.35]]) sheetOf([bed, platform].map((y) => [[u, y, w0], [u, y, w1]]), [-side, 0, 0], stone);
   }
 
   // The house round the escalators, from outside: tiles below, ribs up to the rock.

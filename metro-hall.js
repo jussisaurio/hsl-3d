@@ -64,7 +64,7 @@ async function build(link) {
       if (cost < least) { least = cost; best = { v, along }; }
     }
     if (!best || least > 700) return heard = undefined;
-    const { v, along } = best, now = performance.now() / 1000, speed = Math.max(0, v.speed ?? 0);
+    const { v, along } = best, now = performance.now() / 1000, speed = Math.max(0, v.pace ?? v.speed ?? 0);
     if (heard?.id !== v.id) heard = { id: v.id, time: now, speed, effort: 0 };
     else if (now > heard.time) {
       const time = now - heard.time;

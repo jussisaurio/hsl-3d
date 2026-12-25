@@ -55,8 +55,11 @@ export function servedStop(v, stops, route) {
 }
 
 export function stationary(v, time) {
+  // A metro is silent while it stands, and its last report still tells the speed on
+  // the way in. Whether it stands follows from its way, see metro-plan.js.
+  const speed = v.mode === "metro" && Number.isFinite(v.pace) ? v.pace : v.speed;
   return (
-    stoppedSpeed(v.speed) &&
+    stoppedSpeed(speed) &&
     (v.reportedSpeed === undefined || stoppedSpeed(v.reportedSpeed)) &&
     time >= v.time &&
     (time - v.time <= 10 || (v.mode === "ferry" && time < v.mooredUntil))

@@ -243,13 +243,14 @@ export function wayMeshes() {
     for (const w of [shaft.north + 1.6, shaft.middle, shaft.south - 1.6]) tube(a + 0.8, foot - 0.4, w - 0.07, w + 0.07, top - 0.03, 1);
   }
   // Signs: a corner, the way along the text, width and height, and the row of the picture.
+  // They hang clear of the beams, which would hide their upper edge.
   signs.push(
     { at: [hall.west + 0.08, lower + shaft.door + 0.12, shaft.middle + 4.1], way: [0, -1], size: [8.2, 1.025], row: 0 },
     { at: [house.west - 0.06, platform + 2.68, shaft.middle - 4.1], way: [0, 1], size: [8.2, 1.025], row: 0 },
-    { at: [stair.east - 0.4, passage.ceiling - 0.72, passage.south - 0.12], way: [-1, 0], size: [4.4, 0.55], row: 1 },
+    { at: [stair.east - 0.4, passage.ceiling - 0.8, passage.south - 0.12], way: [-1, 0], size: [4.4, 0.55], row: 1 },
     { at: [cut.east + 0.6, deck.ceiling - 1.0, cut.south - 0.3], way: [0, -1], size: [4.8, 0.6], row: 1 },
-    { at: [stair.west + 0.4, passage.ceiling - 0.72, passage.south + 0.5], way: [1, 0], size: [4.4, 0.55], row: 2 },
-    { at: [stair.west + 0.4, deck.ceiling - 0.72, stair.south + 0.12], way: [1, 0], size: [4.4, 0.55], row: 2 },
+    { at: [stair.west + 0.4, passage.ceiling - 0.8, passage.south + 0.5], way: [1, 0], size: [4.4, 0.55], row: 2 },
+    { at: [stair.west + 0.4, deck.ceiling - 0.92, stair.south + 0.12], way: [1, 0], size: [4.4, 0.55], row: 2 },
   );
   for (const { at: [u, y, w], way: [a, b], size: [wide, high] } of signs) {
     // Its case, behind the lit side.

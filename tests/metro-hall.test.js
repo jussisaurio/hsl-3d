@@ -5,9 +5,11 @@ import assert from "node:assert/strict";
 import { landing } from "../alight.js";
 import { boardingOption } from "../domain/boarding.js";
 import { slideEye } from "../domain/camera.js";
-import { toWorld } from "../domain/great-hall.js";
+import { toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, deepFloor } from "../domain/indoors.js";
 import { beyond, edge, ends, inHall, mouth, mouthTop, name, platformRoom, survey } from "../domain/metro-hall.js";
+import { project } from "../domain/grid.js";
+import { interpolate } from "../timeline.js";
 import { layTracks, locate, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
 import { doors, doorways, house, levels, wayDown } from "../domain/metro-way.js";
 import { bore, metro } from "../domain/metro.js";
@@ -15,6 +17,7 @@ import { addPlatform } from "../domain/platforms.js";
 import { stations, survey as surveySurface, walkway } from "../domain/surface-stations.js";
 import { tracer, tree } from "../light-rays.js";
 import { hallMeshes } from "../metro-hall-meshes.js";
+import { sharedSurfaces } from "../tools/shared-surfaces.js";
 
 layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
 const plan = survey(), eye = 1.68, y = levels.platform + eye;
@@ -126,6 +129,34 @@ test("one gets on and off at every platform by the same rule", () => {
   const call = (from) => boardingOption(bus, 80, x, z, [], () => ({ stops: [[x, z, "Square"]] }), from);
   assert(call(5) && !call(y));
   for (const leave of away) leave();
+});
+
+test("a recorded train stands in the hall and lets one in, though its report tells a speed", () => {
+  const rows = JSON.parse(readFileSync("public/replay.json")).filter(([, , id]) => id === "50-135"), first = rows[0][0];
+  const points = rows.map(([time, , , line, to, lat, lon, angle, speed]) => { const at = project(lat, lon); return { time: time - first, line, to, x: at.x ?? at[0], z: at.z ?? at[1], angle, speed }; });
+  const room = platformRoom(plan), away = [addRoom(room), addPlatform({ name, deep: true, floor: (x, z) => room.floor(x, z, y) })];
+  const v = { id: "50-135", mode: "metro", points, pose: {} }, open = [];
+  for (let time = 0; time < 100; time += 0.25) {
+    const shown = interpolate(v, time, false), spot = shown && locate(shown);
+    if (!spot) continue;
+    const stop = spot.track.stations.find((one) => one.name === name), [x, z] = trackPoint(spot.track, stop.s, [0, 0]);
+    // On the platform, two metres from the side of the train.
+    const [u, w] = toLocal(x, z), foot = toWorld(u, w + (w > 36 ? -1 : 1) * (edge + 0.9));
+    if (!boardingOption(shown, time, ...foot, [], () => ({ stops: [[x, z, name]] }), y)) continue;
+    assert(shown.speed > 5 && Math.abs(spot.s - stop.s) < 1);
+    open.push(time);
+  }
+  assert(open.length > 60 && open.at(-1) - open[0] === (open.length - 1) / 4, `open from ${open[0]} to ${open.at(-1)}, ${open.length} times`);
+  for (const leave of away) leave();
+});
+
+test("no two surfaces lie in one place, or they flicker", () => {
+  const { solid } = hallMeshes(plan), all = [];
+  for (let i = 0; i < solid.inner; i += 3) {
+    const three = [...solid.index.subarray(i, i + 3)];
+    all.push({ id: solid.ids[three[0]], p: three.map((k) => [...solid.position.subarray(3 * k, 3 * k + 3)]) });
+  }
+  assert.deepEqual(sharedSurfaces(all).filter(({ alike }) => alike).map(({ ids, at }) => `${ids} at ${at.map((v) => v.toFixed(2))}`), []);
 });
 
 test("the light map is baked from this shape", { skip: !existsSync("metro-hall-light.json") }, () => {

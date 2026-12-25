@@ -148,7 +148,11 @@ export async function metroWay(renderer, camera, scene) {
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators };
   let leave, inside = false, hall;
   function bringHall() {
-    hall = import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => linkReady(renderer, parts, camera, 1, scene)));
+    hall = import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => {
+      const meshes = [];
+      for (const part of parts) part.traverse((one) => { if (one.isMesh) meshes.push(one); });
+      return linkReady(renderer, meshes, camera, 1, scene);
+    }));
     hall.catch((error) => { console.warn("Platform hall unavailable", error); setTimeout(() => { hall = undefined; }, 20000); });
   }
   function leaveIt() { below.walk(false); below.sheltered = false; below.place = undefined; }
