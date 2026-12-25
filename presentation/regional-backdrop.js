@@ -3,6 +3,8 @@ import { tileSize } from "../domain/grid.js";
 import { regionPixels, regionSheets, regionSpan } from "../domain/region-grid.js";
 import { terrainMesh } from "../terrain-mesh.js";
 import { clipRelief } from "../relief-view.js";
+import { surveyBounds } from "../survey-bounds.js";
+import { clipSurvey, veil } from "../survey-view.js";
 import { flatRegion, flatSteps, mapRegion } from "../opening-region.js";
 import { regionSteps, regionGrid, terrainPending } from "../terrain.js";
 import { takeBoot } from "../boot-assets.js";
@@ -74,6 +76,24 @@ function relief(sheet, preview) {
   }
 }
 
+// The rows are enough from the air and in mirrors. Near the ground houses hide
+// most of it, and then every piece counts.
+export function cutBackdrop(ground, trim) {
+  const { geometry } = ground, { index, attributes: { position }, drawRange: { count } } = geometry;
+  clipSurvey(ground, surveyBounds(position.array, 3, index.array.subarray(0, count)), undefined, true);
+  const { onBeforeRender: cut, onAfterRender: rest } = ground;
+  let pieces = false;
+  ground.onBeforeRender = function (...view) {
+    pieces = veil.table !== null;
+    if (!pieces) return trim.apply(this, view);
+    geometry.setDrawRange(0, count);
+    cut.apply(this, view);
+  };
+  ground.onAfterRender = function (...view) {
+    if (pieces) rest.apply(this, view);
+  };
+}
+
 // A patch owns one installed photo and at most one decoded replacement.
 // Eviction releases both, even if the upload queue is paused during a pinch.
 export function regionalBackdrop({
@@ -118,7 +138,7 @@ export function regionalBackdrop({
       throw error;
     }
     ground.position.set(dx * tileSize, 0, dz * tileSize);
-    if (trim) ground.onBeforeRender = trim;
+    if (trim) cutBackdrop(ground, trim);
     ground.renderOrder = 2;
     ground.visible = false;
 
@@ -177,7 +197,7 @@ export function regionalBackdrop({
         const { geo, trim } = relief(sheet, preview);
         const old = ground.geometry;
         ground.geometry = geo;
-        ground.onBeforeRender = trim;
+        cutBackdrop(ground, trim);
         flat = false;
         old.dispose();
         invalidate();

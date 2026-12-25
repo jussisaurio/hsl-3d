@@ -14,7 +14,7 @@ import {
 } from "three";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { surveyBounds, clipSurvey } from "../survey-view.js";
+import { surveyBounds, clipSurvey, veil } from "../survey-view.js";
 import { prepareMesh } from "../survey-sheet.js";
 import { fitWalls } from "../wall-height.js";
 import { openWestHall } from "../west-hall.js";
@@ -298,4 +298,35 @@ assert(uniqueVertices < 0.7 * totalVertices);
   m.onBeforeRender(renderer, null, c);
   assert.equal(g.drawRange.count, clusters * size);
   m.onAfterRender(renderer, null, c);
+}
+
+// What houses hide goes only while the main picture is drawn, a sheet without
+// anything left is not even sent, and a table that is too short says nothing.
+{
+  const c = new PerspectiveCamera(55, 1, 1, 100);
+  const m = new Mesh(), g = m.geometry, clusters = 9, size = 96;
+  const boxes = Float32Array.from(Array.from({ length: clusters }, () => [0, 0, -10, 1, 1, -9]).flat());
+  g.setIndex(new BufferAttribute(new Uint16Array(clusters * size), 1));
+  g.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, -10, 1, 1, -9, 0, 1, -9]), 3));
+  clipSurvey(m, boxes, undefined, true);
+  m.veilAt = 2;
+  const ranges = [], multi = { multiDrawElementsWEBGL(mode, counts, ci, type, offsets, oi, n) { for (let i = 0; i < n; i++) ranges.push([offsets[oi + i] / 2, counts[ci + i]]); } };
+  const renderer = { extensions: { has: () => true, get: () => multi }, getContext: () => ({ UNSIGNED_SHORT: 5123 }), info: { update() {} } };
+  const whole = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+  const drawn = (table) => {
+    veil.table = table && Uint8Array.from(table);
+    veil.camera = c;
+    ranges.length = 0;
+    if (!m.intersectsFrustum(whole)) return "not sent";
+    m.onBeforeRender(renderer, null, c);
+    ranges.push([g.drawRange.start, g.drawRange.count]);
+    m.onAfterRender(renderer, null, c);
+    return ranges.sort((a, b) => a[0] - b[0]).map(([start, count]) => [start / size, count / size]);
+  };
+  assert.deepEqual(drawn(null), [[0, 9]]);
+  assert.deepEqual(drawn([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), [[0, 9]]);
+  assert.deepEqual(drawn([0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1]), [[2, 2], [7, 1]]);
+  assert.deepEqual(drawn(Array(11).fill(1)), "not sent");
+  assert.deepEqual(drawn(Array(10).fill(1)), [[0, 9]]);
+  veil.table = null;
 }

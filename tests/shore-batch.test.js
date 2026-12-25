@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import * as T from "three";
+import { loadTerrain, heightAt } from "../terrain.js";
+import { harborMeshes } from "../harbor-meshes.js";
+import { shoreMeshes } from "../shore-meshes.js";
+import { deckMeshes } from "../deck-meshes.js";
+import { joinParts, record } from "../shore-batch.js";
+import { mountHarbor } from "../harbor.js";
+const original = globalThis.fetch;
+globalThis.fetch = async (p) => new Response(await readFile("public" + p));
+await loadTerrain();
+globalThis.fetch = original;
+const read = async (name) => JSON.parse(await readFile("public/" + name));
+const sets = [];
+for (const [name, make] of [["decks", deckMeshes], ["harbor", harborMeshes], ["shore", shoreMeshes]])
+  sets.push([...make(await read(name + ".json"), heightAt)].filter((part) => part?.index.length));
+
+// The corners of some triangles, as text that can be sorted and compared.
+const corners = ({ xyz, uv, finish }, index, start, count) => {
+  const out = [];
+  for (let i = start; i < start + count; i++) { const v = index[i]; out.push([xyz[3 * v], xyz[3 * v + 1], xyz[3 * v + 2], uv[2 * v], uv[2 * v + 1], finish[v]].join()); }
+  return out.join(";");
+};
+
+test("no part is lost or changed, and few meshes hold them all", () => {
+  let meshes = 0;
+  for (const parts of sets) {
+    const batches = joinParts(parts), have = new Set();
+    meshes += batches.length;
+    for (const batch of batches) {
+      assert(batch.finish.length <= 65535);
+      for (let k = 0; k < batch.ranges.length; k += record) {
+        const [near, n, far, f] = batch.ranges.subarray(k + 6, k + 10);
+        have.add(corners(batch, batch.index, near, n) + "|" + corners(batch, batch.index, far, f));
+      }
+    }
+    assert.equal(have.size, parts.length);
+    for (const part of parts) assert(have.has(corners(part, part.index, 0, part.index.length) + "|" + corners(part, part.far ?? [], 0, part.far?.length ?? 0)));
+  }
+  assert(meshes < 20, `${meshes} meshes`);
+});
+
+// A walk through the harbour, checked against the levels of detail of Three.
+test("every part changes and ends where a level of detail of its own would", () => {
+  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { extensions: new Map(), info: { update() {} } };
+  let compared = 0, hidden = 0, light = 0;
+  for (const parts of sets) {
+    const scene = new T.Scene(), lods = new Map();
+    for (const batch of joinParts(parts)) mountHarbor(scene, batch);
+    for (const { bounds: [x, y, z, r], index, far, reach, detail } of parts) {
+      const lod = new T.LOD();
+      lod.position.set(x, y, z);
+      lod.updateMatrixWorld(true);
+      lod.addLevel(Object.assign(new T.Group(), { count: index.length }), 0);
+      const end = r + (reach ?? (detail ? 320 : 1700));
+      if (far?.length && r * 0.7 + 260 < end) lod.addLevel(Object.assign(new T.Group(), { count: far.length }), r * 0.7 + 260, 0.08);
+      lod.addLevel(Object.assign(new T.Group(), { count: 0 }), end, 0.08);
+      // Three starts with every level in sight, which counts as coming back.
+      for (const { object } of lod.levels.slice(1)) object.visible = false;
+      lods.set(lod, new T.Sphere(new T.Vector3(x, y, z), r));
+    }
+    for (let step = 0; step < 240; step++) {
+      const t = step / 20;
+      camera.position.set(900 + 2600 * Math.sin(t * 0.7), 20 + 500 * (1 + Math.sin(t * 1.9)), 900 + 2400 * Math.cos(t));
+      camera.lookAt(1000, 0, 800);
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      let want = 0, got = 0;
+      for (const [lod, ball] of lods) {
+        lod.update(camera);
+        const { count } = lod.levels.find(({ object }) => object.visible).object;
+        if (frustum.intersectsSphere(ball)) want += count; else hidden++;
+        if (count && lod.levels[1].object.visible) light++;
+      }
+      renderer.getContext = () => ({ drawElements: (_, count) => { got += count; } });
+      for (const mesh of scene.children) {
+        mesh.onBeforeRender(renderer, scene, camera);
+        got += mesh.geometry.drawRange.count;
+        mesh.onAfterRender(renderer);
+      }
+      assert.equal(got, want, `step ${step}`);
+      compared++;
+      // The sun stands far off, and its shadows still follow the viewer.
+      if (step % 40) continue;
+      const sun = new T.OrthographicCamera(-4000, 4000, 4000, -4000, 0, 9000);
+      sun.layers.set(1);
+      sun.position.set(3000, 4000, 2000);
+      sun.lookAt(500, 0, 500);
+      sun.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
+      want = got = 0;
+      for (const [lod, ball] of lods) if (frustum.intersectsSphere(ball)) want += lod.levels.find(({ object }) => object.visible).object.count;
+      for (const mesh of scene.children) {
+        mesh.onBeforeRender(renderer, scene, sun);
+        got += mesh.geometry.drawRange.count;
+        mesh.onAfterRender(renderer);
+      }
+      assert.equal(got, want, `shadows at step ${step}`);
+    }
+  }
+  assert(compared === 720 && hidden > 1000 && light > 100, [compared, hidden, light].join());
+});

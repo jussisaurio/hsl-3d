@@ -50,7 +50,7 @@ import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
-import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js";
+import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
@@ -88,6 +88,7 @@ import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
+import { seaSky } from "./sea-sky.js";
 import { loadTerrain, heightAt, surfaceAt } from "./terrain.js";
 import {
   hiddenByBuilding,
@@ -136,7 +137,9 @@ import {
   setDaylight,
   setCityTime,
   crossCity,
+  housesStand,
 } from "./world.js";
+import { lookAhead, startHiding } from "./presentation/behind-houses.js";
 import { createSkyClock } from "./application/sky-clock.js";
 import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
@@ -216,6 +219,7 @@ const updateStars = onDemand(async () => {
 const updateClouds = onDemand(async () => (await import("./clouds.js")).createClouds(renderer), {
   needed: () => shaders.ready && !regional, ready: () => wake(),
 });
+const paintSeaSky = seaSky(renderer);
 let weatherTool, activeWeather;
 const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
@@ -1406,11 +1410,14 @@ function frame(now, elapsed, targetRate, rate) {
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
+    { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
+  if (!regional) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position);
+  paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
@@ -1596,6 +1603,7 @@ function startMap(restore) {
         });
       }).catch(console.warn);
     prepareAssets();
+    startHiding().catch((error) => console.warn("Everything is drawn, also behind houses", error));
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it
     // ahead when the live sky is about to need it, or on reaching for the switch.

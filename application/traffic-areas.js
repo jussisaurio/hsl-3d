@@ -7,8 +7,11 @@ export const areaReach = Object.freeze({ load: 1250, drop: 2100, step: 100, retr
 // `changed(areas)` gets everything that is in memory, always in one order.
 export function trafficAreas(index, load, changed) {
   const areas = new Map();
-  let atX = Infinity, atZ = 0;
-  const publish = () => changed([...areas].filter(([, area]) => area.cars).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, area]) => area));
+  let atX = Infinity, atZ = 0, told = false;
+  function publish() {
+    told = true;
+    changed([...areas].filter(([, area]) => area.cars).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, area]) => area));
+  }
   async function fetchAreas(keys) {
     const pending = keys.map((key) => {
       const area = { rows: null, cars: null };
@@ -39,6 +42,8 @@ export function trafficAreas(index, load, changed) {
     if (dropped) publish();
     const missing = Object.keys(index).filter((key) => !areas.has(key) && awayFrom(index[key], x, z) < areaReach.load);
     if (missing.length) fetchAreas(missing);
+    // No traffic here is an answer, too. Parked cars and bicycles wait for it.
+    else if (!told && !areas.size) publish();
   };
 }
 

@@ -17,6 +17,9 @@ export function trafficOpacity(car, street, radius) {
 }
 
 const retrySeconds = 15;
+// Whoever asks must be able to tell a place without cars from cars that are
+// not known: only then may people step up to a bus.
+const noCars = Object.freeze([]);
 // The level of the hour creeps. A larger step is another chosen moment.
 const levelJump = 0.03;
 // Farther than anybody moves in one picture, metres.
@@ -69,7 +72,7 @@ export function streetTraffic(cars, loadPrediction) {
     }
     if (range >= trafficRange || !cars.length) {
       predictor?.predict();
-      return;
+      return range >= trafficRange ? undefined : noCars;
     }
     const aerial = range > aerialRange && !people?.length;
     if (

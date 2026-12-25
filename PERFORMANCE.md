@@ -14,6 +14,8 @@ Use the same display and power settings for comparisons. The throttled preset re
 | Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
 | Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
+| Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
 | What does a first visitor on a slow link wait for? | `node tools/first-visit.js <build> <other build>` with folders from `node build-pages.js` |
 | Is the city the same whenever its late parts arrive? | `node tools/late-check.js`, with `--only=roofs --view=rooftop` for one part and one place |
@@ -810,6 +812,8 @@ From 500 metres up a resting view is drawn with 71 % of the pixels in each direc
 After 42 drawings the image of a resting view is complete. From then on the scenery comes from the cache of `aerial-cache.js` and only what moves is drawn over it. The scenery is drawn anew ten times a second, and 20 times below 110 m, where a flag would be seen to step, or where water fills more than 3 % of the picture. Below 110 m with that much water nothing is kept, the waves would stutter. While a tram or bus moves its shadow or its lamps through the picture, the rectangle they can reach is drawn anew each time, and for half a second after. Above 40 % of the picture that is a whole drawing.
 
 Under a moving thing the image keeps the street as it was, so that it is there when the thing has passed. That holds for a complete image only. Before, a parked car's shadow kept the first colours it was drawn over, often sunlit asphalt from before the houses had shadows, and showed them as a bright line round its thin rim. The rim, up to 5 % of cover, is collected like the street now.
+
+Contact shade takes other directions in each drawing. Its share of a still wall used to pass for a change of the scenery, and the wall followed every drawing. At a facade on Pohjoisesplanadi 1.47 % of the pixels changed by more than 8 of 255 from one picture to the next, 4.3 % without the cache. The survey now allows for all the shade may come to, and 0.003 % do. Right behind a passing tram the street is up to 0.9 of 255 darker for that, and it fades.
 
 | Milliseconds per drawing | All drawn | Kept | Kept, a tram passing | Average without a tram, before | Now |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -3108,3 +3112,22 @@ Compare equal stretches: the recording ends 11 s after loading, so a later title
 Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
+
+## The sea at the coast and over the harbour
+
+Quiet M-series laptop, 1440 x 900 at density 2, one page for each version, readings in turns, whole picture on the graphics card and in script. The 24 December version is d2bf1d9f, before is 2be76b4b, after is ccdceaf6.
+
+| | Coast by day, 804,752,30 | Harbour at night, 1000,1000,700 |
+| --- | --- | --- |
+| 24 December | 2.21 ms | 2.93 ms |
+| Before | 3.48 ms, 169 draws | 4.28 ms, 159 draws |
+| After | 3.42 ms, 137 draws | 4.06 ms, 146 draws |
+| After, with `?no-upscale` | 2.45 ms | 3.04 ms |
+
+All water together costs 0.17 ms at the coast and 1.08 ms over the harbour, where it covers 41 % of the picture. The three passes of `temporal.js` cost about 1 ms in both views and are most of what is left of the growth.
+
+The waterfront was 538 parts, each with its own levels of detail. `shore-batch.js` joins them in the worker into 13 meshes with 17.9 MB of buffers, and one multi-draw call shows the parts in view at their level. Levels belong to the viewer's eye: when the camera of the sun chose its own, bollards lost their shadows.
+
+`sea-sky.js` paints the sky that the water mirrors into 512 x 256 half floats (1 MB) every 200 ms, so a pixel of water reads it once instead of working out gradients, halo and clouds.
+
+The joined quays carry their texture coordinates as 32 bit floats. `color-check.js --harbor` therefore proves only that they are visible. That the values are the same is tested in `tests/harbor.test.js`.

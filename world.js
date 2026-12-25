@@ -74,7 +74,6 @@ import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
 import {
   atmosphereGLSL,
-  domeGLSL,
   skyUniforms,
   waveTime,
   wakeUniforms,
@@ -752,7 +751,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (data.station) {
         if (phase.concourse) concourse(entry,data.tracks,data.station,data.extras);
         if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-        if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+        if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
         if (phase.market && entry.marketLight) renderer.initTexture(entry.marketLight);
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
@@ -798,7 +797,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
       if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-      if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+      if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
       if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
     }
     if (data.station && phase.concourse) {
@@ -1012,13 +1011,12 @@ const backdrop = regionalBackdrop({
   settled: () => warmup.complete && active.size > 0 && tilesReady(1300),
   material: map => new T.ShaderMaterial({
     vertexShader,
-    uniforms: { daylight, base: { value: map }, ...skyUniforms, waveTime, waveField:wakeUniforms.waveField, seaWind:wakeUniforms.seaWind },
+    uniforms: { daylight, base: { value: map }, ...skyUniforms, waveTime, waveField:wakeUniforms.waveField, skyMirror:wakeUniforms.skyMirror, seaWind:wakeUniforms.seaWind },
     fragmentShader:
       common +
       `
  uniform sampler2D base;
  ${seaGLSL}
- ${domeGLSL}
  void main(){
  vec3 c=texture2D(base,st).rgb;
  float sea=smoothstep(.115,.173,c.b-c.r)*(1.-smoothstep(.067,.10,c.r));
@@ -1030,7 +1028,7 @@ const backdrop = regionalBackdrop({
  if(sea>.001){
    Sea s=seaState(world.xz,dx,dy,eyeVector);
    float sun=daylight?cloudSun(world):1.;
-   water=seaSurface(s,eyeVector,20.,1.,photographedSky(s.ray,2.8),sun)+sun*seaGlitter(s,eyeVector);
+   water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray),sun)+sun*seaGlitter(s,eyeVector);
    if(!daylight)water+=seaGlow(s,eyeVector,c);
  }
  if(daylight){
@@ -1105,6 +1103,8 @@ export function streetPending(x, z) {
   const key = keyAt(x, z);
   return tiles.pending(key);
 }
+// The tiles whose houses are in the picture.
+export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
 export function atCentralStation() {
   return active.has(stationTile);
