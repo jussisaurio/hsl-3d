@@ -233,7 +233,9 @@ ${[0, 1, 2, 3].map((t) => `
  // Draw the lamps of the night map out into streaks that run from the shore
  // towards the camera. The reflection capture is too coarse for far lamps.
  float streaks=daylight?0.:(1.-.5*shoreStrength)*smoothstep(.08,.45,s.span);
- if(!daylight)sea+=seaGlow(s,eye,chart);
+ float clear=textureLod(skyMirror,vec2(.75,.5),0.).a;
+ streaks*=clear;
+ if(!daylight)sea+=clear*seaGlow(s,eye,chart);
  if(streaks>0.){
    float level=max(1.,length(eye.xz));
    vec2 look=vec2(-eye.x,eye.z)/level;

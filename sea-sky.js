@@ -25,6 +25,8 @@ void main(){
  gl_FragColor=vec4(photographedSky(normalize(vec3(q.x*(1.+up),max(.0005,up),q.y*(1.+up))),2.8),1.);
  // Under a bank of fog the water mirrors the bank.
  gl_FragColor.rgb=mix(gl_FragColor.rgb,bankTone.rgb,bankTone.a*(1.-.35*up));
+ // What the bank leaves of the far lamps, for their streaks on the water.
+ gl_FragColor.a=1.-.92*bankTone.a;
 }`;
 // Milliseconds between two images. Clouds creep, and here they are blurred.
 const pause = 200;
