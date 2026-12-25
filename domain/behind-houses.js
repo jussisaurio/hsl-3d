@@ -10,13 +10,21 @@
 // line of sight can shift inside it (the shrunk occluders of Wonka, 2000).
 import { solidStep } from "./solid-grid.js";
 
-export const directions = 4096, reach = 1;
-const turn = 2 * Math.PI / directions, nearest = 6;
-// Distances in steps of a ninth, up to where a square is as wide as the gap.
-const ratio = 1.125, rings = 45;
-export const ringAt = (d) => Math.min(rings - 1, Math.floor(Math.log(d / nearest) / Math.log(ratio)));
+export const reach = 1;
+const nearest = 6, ratio = 1.125, rings = 45, full = 2 * Math.PI;
+// Where each ring begins, how many directions it has, and where they start in
+// the table. A direction is half as wide as a square or less.
 const starts = Float32Array.from({ length: rings + 1 }, (_, i) => nearest * ratio ** i);
-export const farthest = starts[rings];
+const counts = Int32Array.from({ length: rings }, (_, i) => 2 ** Math.max(6, Math.ceil(Math.log2(Math.PI * starts[i + 1]))));
+const offsets = new Int32Array(rings + 1);
+for (let i = 0; i < rings; i++) offsets[i + 1] = offsets[i] + counts[i];
+export const tableSize = offsets[rings], farthest = starts[rings];
+const ringAt = (d) => {
+  let ring = Math.min(rings - 1, Math.max(0, Math.floor(Math.log(d / nearest) / Math.log(ratio))));
+  // Rounded numbers must not choose a ring that begins behind the thing.
+  while (ring && starts[ring] > d) ring--;
+  return ring;
+};
 
 // Each square as high as the lowest in the nine around it.
 export function shrink(cells, width, height) {
@@ -32,24 +40,26 @@ export function shrink(cells, width, height) {
   return least;
 }
 
-// `solid` = { cells, width, height, west, north }, shrunk. Slopes over the houses, for each
-// direction and ring: the houses that end before the ring begins.
-export function look(solid, x, top, z, slopes = new Float32Array(directions * rings)) {
+// `solid` = { cells, width, height, west, north }, shrunk. The table holds for
+// each ring and direction the slope over the houses that are closer than the ring.
+export function look(solid, x, top, z, slopes = new Float32Array(tableSize)) {
   const { cells, width, height, west, north } = solid, px = (x - west) / solidStep, pz = (z - north) / solidStep;
-  const at = Math.floor(pz) * width + Math.floor(px);
   // Nobody looks out of a wall. There nothing is certain.
-  const inside = px < 0 || pz < 0 || px >= width || pz >= height || cells[at] > 0;
-  for (let a = 0; a < directions; a++) {
-    const dx = Math.sin(a * turn) / solidStep, dz = -Math.cos(a * turn) / solidStep;
-    let slope = -Infinity, d = nearest;
-    for (let ring = 0; ring < rings; ring++) {
-      slopes[a * rings + ring] = inside ? -Infinity : slope;
-      for (const end = starts[ring + 1]; d < end; d += 2) {
-        const i = Math.floor(px + d * dx), j = Math.floor(pz + d * dz);
-        if (i < 0 || j < 0 || i >= width || j >= height) { d = end; break; }
+  if (px < 0 || pz < 0 || px >= width || pz >= height || cells[Math.floor(pz) * width + Math.floor(px)] > 0) return slopes.fill(-Infinity);
+  slopes.fill(-Infinity, 0, counts[0]);
+  for (let ring = 0; ring < rings - 1; ring++) {
+    const count = counts[ring], more = counts[ring + 1] / count, from = offsets[ring], to = offsets[ring + 1];
+    const begin = starts[ring], end = starts[ring + 1], pace = Math.min(4, Math.max(2, begin / 80)), steps = Math.max(1, Math.round((end - begin) / pace));
+    for (let a = 0; a < count; a++) {
+      const angle = (a + 0.5) * full / count, dx = Math.sin(angle) / solidStep, dz = -Math.cos(angle) / solidStep;
+      let slope = slopes[from + a];
+      for (let k = 0; k < steps; k++) {
+        const d = begin + (k + 0.5) * (end - begin) / steps, i = Math.floor(px + d * dx), j = Math.floor(pz + d * dz);
+        if (i < 0 || j < 0 || i >= width || j >= height) break;
         const h = cells[j * width + i];
-        if (h) { const s = (h - top) / d; if (s > slope) slope = s; }
+        if (h > 0 && h - top > slope * d) slope = (h - top) / d;
       }
+      for (let k = 0; k < more; k++) slopes[to + a * more + k] = slope;
     }
   }
   return slopes;
@@ -58,20 +68,21 @@ export function look(solid, x, top, z, slopes = new Float32Array(directions * ri
 // Whether a box is hidden: [west, low, north, east, high, south].
 export function hides(slopes, x, top, z, box, o = 0, slack = 0.3) {
   const west = box[o] - slack - x, east = box[o + 3] + slack - x, north = box[o + 2] - slack - z, south = box[o + 5] + slack - z;
-  const nx = Math.max(west, -east, 0), nz = Math.max(north, -south, 0), near = Math.hypot(nx, nz) - 2 * reach;
-  if (near < nearest * ratio) return false;
+  const near = Math.hypot(Math.max(west, -east, 0), Math.max(north, -south, 0)) - 2 * reach;
+  if (near < starts[1]) return false;
   const high = box[o + 4] + slack - top;
   const slope = high / (high > 0 ? near : Math.hypot(Math.max(-west, east), Math.max(-north, south)) + 2 * reach);
-  const ring = ringAt(near);
-  // The corners that lie farthest apart to the left and to the right.
-  let from, to;
-  if (west <= 0 && east >= 0) [from, to] = north > 0 ? [[east, north], [west, north]] : [[west, south], [east, south]];
-  else if (north <= 0 && south >= 0) [from, to] = west > 0 ? [[west, north], [west, south]] : [[east, south], [east, north]];
-  else if ((west > 0) === (north > 0)) [from, to] = west > 0 ? [[east, north], [west, south]] : [[west, south], [east, north]];
-  else [from, to] = west > 0 ? [[west, north], [east, south]] : [[east, south], [west, north]];
-  const angle = ([u, v]) => Math.atan2(u, -v), first = Math.floor(angle(from) / turn) - 1;
-  let last = Math.ceil(angle(to) / turn) + 1;
-  if (last < first) last += directions;
-  for (let a = first; a <= last; a++) if (slopes[((a + directions) % directions) * rings + ring] <= slope) return false;
+  const ring = ringAt(near), count = counts[ring], from = offsets[ring];
+  // The first and the last corner of the box, clockwise.
+  let ax, az, bx, bz;
+  if (south < 0) { ax = west; az = west > 0 ? north : south; bx = east; bz = east < 0 ? north : south; }
+  else if (north > 0) { ax = east; az = east < 0 ? south : north; bx = west; bz = west > 0 ? south : north; }
+  else if (west > 0) { ax = bx = west; az = north; bz = south; }
+  else { ax = bx = east; az = south; bz = north; }
+  const first = Math.floor(Math.atan2(ax, -az) / full * count) - 1;
+  let last = Math.floor(Math.atan2(bx, -bz) / full * count) + 1;
+  if (last < first) last += count;
+  if (last - first >= count) return false;
+  for (let a = first; a <= last; a++) if (slopes[from + ((a + count) % count)] <= slope) return false;
   return true;
 }

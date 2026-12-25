@@ -1,3 +1,4 @@
+import { withoutHidden } from "./presentation/behind-houses.js";
 import {prepareAerial, renderAerial, releaseAerial, desktopPad, terrainLayer} from "./aerial-cache.js";
 import { compactDevice, smoothTouch } from "./device.js";
 import * as T from "three";
@@ -219,7 +220,7 @@ function createPipeline(samples, portrait = false) {
     uniforms.turn.value = reconstruct?.turn ?? 0;
     if (reconstruct) setDetail(w / renderer.domElement.width * room.detail, w / room.width);
     if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { ...reconstruct, width: w, height: h });
-    else renderer.render(scene, view);
+    else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;

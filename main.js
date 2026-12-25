@@ -50,7 +50,7 @@ import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
-import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js";
+import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
@@ -136,7 +136,9 @@ import {
   setDaylight,
   setCityTime,
   crossCity,
+  housesStand,
 } from "./world.js";
+import { lookAhead, startHiding } from "./presentation/behind-houses.js";
 import { createSkyClock } from "./application/sky-clock.js";
 import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
@@ -1398,6 +1400,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
+  if (!regional) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
@@ -1587,6 +1590,7 @@ function startMap(restore) {
         });
       }).catch(console.warn);
     prepareAssets();
+    startHiding().catch((error) => console.warn("Everything is drawn, also behind houses", error));
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it
     // ahead when the live sky is about to need it, or on reaching for the switch.

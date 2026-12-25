@@ -1094,6 +1094,8 @@ export function streetPending(x, z) {
   const key = keyAt(x, z);
   return tiles.pending(key);
 }
+// The tiles whose houses are in the picture.
+export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
 export function atCentralStation() {
   return active.has(stationTile);

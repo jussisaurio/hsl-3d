@@ -3,10 +3,13 @@
 // geometry alone: at every second metre of height the walls are drawn on a plan
 // of one metre squares and the outside is flooded. What stays dry and has a roof
 // above it is solid there. So an open hall, a passage or a missing wall lets the
-// flood in, and that house hides nothing. node bake-solids.js [--write]
+// flood in, and that house hides nothing.
+// node bake-solids.js writes public/solids.bin, --tiles=9327-4742 only counts.
 import { readFileSync, writeFileSync } from "node:fs";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { gzipSync } from "node:zlib";
-import { surveySheet, tileKeys, tileLayers } from "./building-survey.js";
+import { bundledKeys } from "./domain/map-source.js";
+import { surveySheet, tileLayers } from "./building-survey.js";
 import { extrude } from "./buildings.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { solidStep } from "./domain/solid-grid.js";
@@ -73,9 +76,13 @@ export function solidTile(key, keys) {
   const wall = new Uint8Array(side * side), stack = new Int32Array(side * side * 4);
   // `open` stays 1 as long as every plan so far found the square dry.
   const bottom = Math.floor(low / step) * step;
+  triangles.sort((a, b) => a[3] - b[3]);
+  let reached = 0, live = [];
   for (let y = bottom + 0.9; y < high; y += step) {
     wall.fill(0);
-    for (const t of triangles) if (t[3] <= y && t[4] >= y) slice(wall, t, y);
+    while (reached < triangles.length && triangles[reached][3] <= y) live.push(triangles[reached++]);
+    live = live.filter((t) => t[4] >= y);
+    for (const t of live) slice(wall, t, y);
     let n = 0;
     const wet = wall; // 0 dry, 1 wall, 2 flooded
     for (let i = 0; i < side; i++) for (const k of [i, (side - 1) * side + i, i * side, i * side + side - 1]) if (!wet[k]) { wet[k] = 2; stack[n++] = k; }
@@ -135,15 +142,31 @@ function slice(wall, [x, y, z], at) {
   }
 }
 
-if (import.meta.url === "file://" + process.argv[1]) {
+const told = (key, cells, ms) => {
+  const built = cells.reduce((n, v) => n + (v > 0), 0);
+  console.log(key, (100 * built / cells.length).toFixed(1) + " % solid", gzipSync(cells).length, "bytes", ms, "ms");
+};
+async function bake(keys, all, done) {
   await ready();
-  const keys = tileKeys(), chosen = process.argv.find((a) => a.startsWith("--tiles="))?.slice(8).split(",") ?? keys, parts = [];
-  for (const key of chosen) {
-    const t = Date.now(), cells = solidTile(key, keys);
-    parts.push([key, cells]);
-    const built = cells.reduce((n, v) => n + (v > 0), 0);
-    console.log(key, (100 * built / cells.length).toFixed(1) + " % solid", gzipSync(cells).length, "bytes", Date.now() - t, "ms");
+  for (const key of keys) {
+    const t = Date.now();
+    done(key, solidTile(key, all), Date.now() - t);
   }
-  const out = process.argv.find((a) => a.startsWith("--out="))?.slice(6);
-  if (out) writeFileSync(out, gzipSync(Buffer.concat(parts.map(([, c]) => c))));
+}
+if (!isMainThread) await bake(workerData.keys, workerData.all, (key, cells, ms) => parentPort.postMessage({ key, cells, ms }));
+else if (import.meta.url === "file://" + process.argv[1]) {
+  const all = bundledKeys(), chosen = process.argv.find((a) => a.startsWith("--tiles="))?.slice(8).split(",");
+  if (chosen) await bake(chosen, all, told);
+  else {
+    // Neighbours stay together, they read the same houses.
+    const hands = 5, share = Math.ceil(all.length / hands), found = new Map();
+    await Promise.all(Array.from({ length: hands }, (_, i) => new Promise((done, failed) => {
+      const hand = new Worker(new URL(import.meta.url), { workerData: { keys: all.slice(i * share, (i + 1) * share), all }, resourceLimits: { maxOldGenerationSizeMb: 6000 } });
+      hand.on("message", ({ key, cells, ms }) => { found.set(key, cells); told(key, cells, ms); });
+      hand.on("error", failed);
+      hand.on("exit", done);
+    })));
+    if (found.size !== all.length) throw Error("Only " + found.size + " tiles");
+    writeFileSync("public/solids.bin", Buffer.concat(all.map((key) => found.get(key))));
+  }
 }
