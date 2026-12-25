@@ -214,3 +214,15 @@ test("parked cars are fixed by their place and keep out of the way", async () =>
   const share = taken.filter(Boolean).length / taken.length;
   assert(share > 0.7 && share < 0.95);
 });
+
+test("cars that stand side by side have plates of their own", () => {
+  const plate = ({ code }) => (Math.floor(code / 16) % 16) + 16 * Math.floor(code / 1024);
+  let state = 7;
+  const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  const row = Array.from({ length: 4000 }, () => carLook({ shape: next(), paint: next() }, true));
+  assert(row.every((look) => plate(look) < 256 && Math.floor(look.code / 512) % 2 === 1));
+  assert.equal(new Set(row.map(plate)).size, 256);
+  // One pair in 256 is chance. It was one in 16 with a plate for each row.
+  const twins = row.filter((look, i) => i && plate(look) === plate(row[i - 1])).length;
+  assert(twins < 4000 / 100, String(twins));
+});

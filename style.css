@@ -517,6 +517,17 @@ section,
   display: block;
   margin-bottom: 10px;
 }
+#source a {
+  display: block;
+  width: fit-content;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--dark);
+  font-weight: 600;
+  text-decoration: none;
+}
 #station-board {
   position: absolute;
   z-index: 2;

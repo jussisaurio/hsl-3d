@@ -9,7 +9,7 @@ import { Euler, Vector3 } from "three";
 
 // Each family transforms local coordinates differently, but camera selection,
 // portrait overrides and conversion to an orbit are shared.
-function mountedOrbit(layout, view, portrait, point) {
+export function mountedOrbit(layout, view, portrait, point) {
   const mount = layout.views[view];
   if (!mount?.eye || !mount.aim) throw Error("Unknown camera mount " + view);
   const override = portrait ? mount.portrait : null;

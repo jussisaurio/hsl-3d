@@ -101,7 +101,7 @@ test("the distant picture shows the colour of each class", () => {
 });
 
 test("soil keeps its cells through the packing", () => {
-  const cells = Uint8Array.from({ length: soilSide ** 2 }, (_, i) => (i % 97 < 60 ? soil.lawn : i % 5 ? soil.hard : soil.sand));
+  const cells = Uint8Array.from({ length: soilSide ** 2 }, (_, i) => (i % 97 < 60 ? soil.lawn : i % 97 < 80 ? soil.setts : i % 5 ? soil.hard : soil.sand));
   assert.deepEqual(unpackSoil(packSoil(cells)), cells);
   assert.throws(() => unpackSoil("AAA"), /Mismatched soil/);
   const baked = readTopic("soil");
@@ -113,6 +113,7 @@ test("photographed ground fills what the map leaves open and nothing else", () =
   const read = (cover) => (x, y) => { const v = cover[index(x, y)]; return ((v >> 15) & 1) | ((v >> 9) & 2) | ((v >> 3) & 4); };
   const all = (kind) => read(paintCover(layers, packSoil(new Uint8Array(soilSide ** 2).fill(kind))).cover);
   const lawn = all(soil.lawn), sand = all(soil.sand), hard = all(soil.hard);
+  assert.equal(all(soil.setts)(900, 950), cover.rows);
   assert.equal(lawn(900, 950), cover.grass);
   assert.equal(sand(900, 950), cover.gravel);
   assert.equal(hard(900, 950), cover.yard);
@@ -172,8 +173,8 @@ test("no sand on a quay", () => {
   const sand = new Uint8Array(soilSide * soilSide).fill(soil.sand), metres = tileSize / soilSide;
   const paved = paveQuays(sand, "9327-4742", [[1, [[600, 0], [600, tileSize]]]]);
   const at = (x) => paved[100 * soilSide + Math.floor(x / metres)];
-  assert.equal(at(600 - quayDepth / 2), soil.hard);
-  assert.equal(at(600 + quayDepth / 2), soil.hard);
+  assert.equal(at(600 - quayDepth / 2), soil.setts);
+  assert.equal(at(600 + quayDepth / 2), soil.setts);
   assert.equal(at(600 - quayDepth - 10), soil.sand);
   assert.deepEqual(paveQuays(sand, "9327-4742", [...bareWalls].map((id) => [id, [[600, 0], [600, tileSize]]])), sand, "bare ground stays");
   // Such as the one before the Palace.

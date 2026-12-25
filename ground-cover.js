@@ -125,10 +125,11 @@ function fillGaps(plan, shown) {
     else if (toWall(i) + toStreet(i) < 14) seen[i] = 1, kinds[i] = cover.slabs;
     // Pale paving in the sun looks like sand, so a pavement comes first.
     else if (shown(i) === soils.sand) seen[i] = 1, kinds[i] = cover.gravel;
+    else if (shown(i) === soils.setts) seen[i] = 1, kinds[i] = cover.rows;
     else if (plan[i] & built) seen[i] = 1;
   for (let i = 0; i < seen.length; i++) {
     if (seen[i]) continue;
-    let top = 0, size = 0, open = false, walls = 0, edge = 0;
+    let top = 0, size = 0, open = false, walls = 0, edge = 0, setts = 0;
     stack[top++] = i;
     seen[i] = 2;
     while (top) {
@@ -140,9 +141,12 @@ function fillGaps(plan, shown) {
         else if (seen[j] === 1) {
           edge++;
           if (plan[j] & built) walls++;
+          else if (kinds[j] === cover.rows) setts++;
         }
     }
     const metres2 = size / metre ** 2;
+    // Asphalt laid through old paving, such as a lane on a quay, stays asphalt.
+    if (setts > 0.5 * edge) continue;
     // Slivers and strips along a pavement belong to it.
     if (walls < 0.5 * edge && (metres2 < 700 || size < 4.5 * edge)) {
       for (let j = 0; j < size; j++) kinds[region[j]] = cover.slabs;
