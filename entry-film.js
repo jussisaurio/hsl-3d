@@ -1,13 +1,13 @@
 // Fixed-time review clip from the production WebGL canvas. Use entry-check
 // for real-time performance measurements, capture and encoding are offline.
-import { chromium } from "playwright";
+import { chromium } from "./tools/browser.js";
 import { preview } from "vite";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { port: 4188 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const output = process.argv[2] ?? "previews/commuters-review.mp4";
 const fps = 60,
   duration = 12;

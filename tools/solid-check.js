@@ -8,7 +8,7 @@
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import { alone, hooks, openPage, settle, skies } from "./stage.js";
 
@@ -28,7 +28,7 @@ globalThis.__walk = { platform, steer, move: moveGround, rows: (a, b) => streetR
   server: { port: 4397, strictPort: false, host: "127.0.0.1", hmr: false, fs: { strict: false }, watch: null },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
 
 async function walk({ x, z, seconds, time }) {
   const [{ sampleCrowd }, prints, { heightAt, topAt }] = await Promise.all(["/street-crowd.js", "/domain/footprints.js", "/terrain.js"].map((m) => import(m)));

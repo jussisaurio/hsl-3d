@@ -1,5 +1,5 @@
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const mqtt = createRequire(import.meta.resolve("mqtt"))("mqtt-packet");
@@ -10,9 +10,7 @@ const base =
   server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: engine === chromium ? 390 : 320, height: 780 },

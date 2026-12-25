@@ -1,13 +1,13 @@
 import { stand } from "../market.js";
 import { kauppatori } from "../domain/kauppatori.js";
 const { stalls } = kauppatori;
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const compact = process.argv.includes("--compact");
 const prefix = compact ? "compact-" : "";
 const server = await preview({ preview: { port: 4197 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: compact

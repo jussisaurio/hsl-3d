@@ -1,4 +1,4 @@
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -15,9 +15,7 @@ try {
     [chromium, true],
     [webkit, true],
   ]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: mobile

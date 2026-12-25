@@ -1,6 +1,6 @@
 import { stationTile } from "../domain/grid.js";
 import { preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 const capped30 = process.argv.includes("--pan-30");
@@ -149,7 +149,7 @@ if (tls) {
 const browser = await (apple ? webkit : chromium).launch(
   apple
     ? { executablePath: process.env.WEBKIT_PATH }
-    : { channel: "chrome", args: chromeArgs },
+    : { args: chromeArgs },
 );
 try {
   const page = await browser.newPage({

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { sampleTile } from "../surface.js";
 
 const baseline = process.argv[2];
@@ -15,7 +15,7 @@ const keys = (await readdir("public/tiles"))
   .filter((f) => f.endsWith(".pbf"))
   .map((f) => f.slice(0, -4))
   .sort();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const servers = [];
 try {
   const pages = [];

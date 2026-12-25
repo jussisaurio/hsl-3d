@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer, preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { mkdirSync } from "node:fs";
 mkdirSync("previews", { recursive: true });
 const dev = process.argv.includes("--dev");
@@ -13,7 +13,7 @@ const server = dev
       preview: { host: "127.0.0.1", port: 4191 },
     });
 if (dev) await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const width of [1360, 390, 844]) {
     const page = await browser.newPage({

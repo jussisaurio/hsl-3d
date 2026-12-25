@@ -133,6 +133,8 @@ Press **G** or tap the yellow ticket. The games work with live reports or the la
 - **Ticket machine** prints an illustrated souvenir. Press **T** with a vehicle selected to print it directly. The last 30 tickets, collected stamps and scores stay in local browser storage when available. Download a PNG to keep a permanent copy.
 - **[Stamp sheet](https://jussisaurio.github.io/hsl-3d/?sheet=1)** in the ticket machine displays the latest ticket for each mode in your last 30 souvenirs. Tap an empty space to print a ticket from a fresh report or tap a collected stamp to see the original. Complete all five for the postal gull. If no ferry is reporting, the sheet links to a labelled recorded crossing. The illustrated landscapes are imaginary. You can save the sheet as a 1680 × 1260 PNG at any stage.
 
+The checks run in Chrome for Testing, which `npx playwright install chromium` brings once (`tools/browser.js`). The installed Chrome would lose its compiled shaders to them. Set `HSL_BROWSER=chrome` to use it anyway.
+
 Run `npm run test:trips` for the interactive Chrome checks. Run `node tools/excursions-check.js --live` after deployment to check the published site and feed.
 
 ## Buildings
@@ -141,7 +143,7 @@ Building shapes come from the City of Helsinki LoD2 model. `wall-frames.js` grou
 
 ## Performance
 
-`npm run perf:gate` times the app against the live release on the reference Mac with Chrome. It does not block a deployment. Run it before merging changes to rendering, shaders or frame scheduling. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node tools/surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
+`npm run perf:gate` times the app against the live release on the reference Mac. It does not block a deployment. Run it before merging changes to rendering, shaders or frame scheduling. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node tools/surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
 
 Run `npm run build:pages` followed by `npm run profile:transfer` to measure the first ten seconds of cold and repeat visits with a simulated mobile connection and recorded vehicles. The HTTP/2 preview counts compressed response bodies including background requests from workers. It checks that the regional renderer and printed shelter diagram wait for navigation, then exercises both downloads.
 
@@ -384,11 +386,11 @@ The four-car train uses the [Stadler Sm5 dimensions and door count](https://juna
 
 ## Street navigation checks
 
-Run `npm run test:visibility` with Chrome installed to check detail transitions and photo replacement, then pan and rotate through three replay views. The browser test checks whether projected surface vehicles within 900 m reach the model batches each frame. It counts repeated observations of a vehicle and cannot detect every pixel-level occlusion.
+Run `npm run test:visibility` to check detail transitions and photo replacement, then pan and rotate through three replay views. The browser test checks whether projected surface vehicles within 900 m reach the model batches each frame. It counts repeated observations of a vehicle and cannot detect every pixel-level occlusion.
 
 Street detail follows the camera at shallow angles. Vehicles retain simplified bodies down the street. Separate distances for gaining and losing detail prevent rapid switches when reversing a gesture. Building photos stay in their slots while replacements load, within the current page budget.
 
-Run `npm run test:navigation` with Chrome installed. The replay audit drags and rotates near Central Station, Kaivokatu and a bus shelter. It records camera height changes, checks simulated pedestrian and car footprints, exercises the regional map threshold and searches for the east wing. The production layout check tests control hit targets at 14 viewport sizes.
+Run `npm run test:navigation`. The replay audit drags and rotates near Central Station, Kaivokatu and a bus shelter. It records camera height changes, checks simulated pedestrian and car footprints, exercises the regional map threshold and searches for the east wing. The production layout check tests control hit targets at 14 viewport sizes.
 
 Simulated cars use the nearby crowd’s positions and walking directions to slow for people in their lane. An unexpected overlap suppresses the car until the lane is clear. Live vehicle positions remain controlled by the feed.
 
@@ -396,7 +398,7 @@ Simulated cars use the nearby crowd’s positions and walking directions to slow
 
 The regular map targets 60 FPS during navigation, flyovers and vehicle tracking. After 1.3 seconds without interaction, the scenery of a view from 110 m or more comes from a cache, and only vehicles and people are drawn 60 times a second (30 on compact hardware). Beyond 1,550 m the rate is half of that, and the regional view updates at 8 FPS. Input restores the active target on the next animation tick. The live feed stays connected.
 
-Run `npm run build` and `node tools/power-check.js` with Chrome installed to measure the opening map, idle updates and a pan using the same replay. The second pass reports four CPU cores to Chrome on the same GPU. Frame timings measure renderer work. They cannot measure the laptop's power consumption or fan speed.
+Run `npm run build` and `node tools/power-check.js` to measure the opening map, idle updates and a pan using the same replay. The second pass reports four CPU cores to Chrome on the same GPU. Frame timings measure renderer work. They cannot measure the laptop's power consumption or fan speed.
 
 Open [the local frame monitor](http://localhost:5173/?perf) and pan or pinch with a real trackpad. Click the bottom-left timing button to download the last 3,600 frames as CSV. Timing data stays local. The [trackpad report](TRACKPAD.md) explains the columns, measurements and limitations.
 
@@ -450,13 +452,13 @@ The [fortress guide](https://suomenlinna.fi/en/sights/) describes the pink gate 
 
 The [four flashes for H](https://suomenlinna.fi/nahtavyydet/) use a [54 m focal height](https://www.marinetraffic.com/en/ais/details/lights/1000005938/) and the [published sequence](https://www.wojtekzientara.pl/files/523.pdf#page=44). Each 15-second cycle has 0.2-second flashes starting at 0, 2.5, 5 and 7.5 seconds. The animation uses local simulation time and is unsuitable for navigation.
 
-Run `npm run test:islands` with Chrome installed to verify the geometry, rendered light cycle, municipal uploads and frame timings while rotating. Compact mode emulates a phone viewport with four CPU cores and fourfold CPU throttling on the host GPU.
+Run `npm run test:islands` to verify the geometry, rendered light cycle, municipal uploads and frame timings while rotating. Compact mode emulates a phone viewport with four CPU cores and fourfold CPU throttling on the host GPU.
 
 ### Mobile loading and gestures
 
 Drag the map with one finger. Pinch to zoom and twist to rotate. Start inside the map, away from system gesture areas. A locked ride uses drag to look around.
 
-Install Playwright WebKit once with `npx playwright install webkit`. Run `npm run check:release` to test the hashed Pages build. The WebKit stage requires first draw within 1 s cold and 500 ms warm, and selectable markers within 1.3 s cold and 650 ms warm. The Chrome stage uses installed Chrome with touch input, a 390 × 844 viewport at 3× pixel density, 4× CPU throttling, 10 Mbps down and 80 ms latency. It checks cold and warm navigation, duplicate opening requests, first WebGL draw, downtown geometry, station arrival, replay availability, one- and two-finger pan and pinch. Local runs use the deterministic replay and HTTP cache without a service worker. Run `node tools/mobile-profile.js --live` for the deployed feed and service worker, or `node tools/mobile-profile.js --webkit` for local Playwright WebKit without CPU or network emulation. These are desktop browser tests. Native Safari tab gestures, mobile GPU limits and thermal behaviour require a physical device.
+Install Playwright WebKit once with `npx playwright install webkit`. Run `npm run check:release` to test the hashed Pages build. The WebKit stage requires first draw within 1 s cold and 500 ms warm, and selectable markers within 1.3 s cold and 650 ms warm. The Chrome stage uses Chrome for Testing with touch input, a 390 × 844 viewport at 3× pixel density, 4× CPU throttling, 10 Mbps down and 80 ms latency. It checks cold and warm navigation, duplicate opening requests, first WebGL draw, downtown geometry, station arrival, replay availability, one- and two-finger pan and pinch. Local runs use the deterministic replay and HTTP cache without a service worker. Run `node tools/mobile-profile.js --live` for the deployed feed and service worker, or `node tools/mobile-profile.js --webkit` for local Playwright WebKit without CPU or network emulation. These are desktop browser tests. Native Safari tab gestures, mobile GPU limits and thermal behaviour require a physical device.
 
 For a normal compact opening, the closest block gets first access to the connection. Full background images start when the block’s downloads finish, overlapping mesh construction. As soon as its worker returns the mesh, the next block can load while GPU uploads continue. A different nearest block, the 2D view or three seconds without progress ends that priority early. Nearby blocks can retain the opening skyline longer. Deep links keep both tile workers available immediately.
 

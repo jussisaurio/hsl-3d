@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const worker = "http://127.0.0.1:8791/api/counts?api=1";
@@ -21,7 +21,7 @@ for (const [data, status] of [
 }
 assert.equal((await fetch(worker)).status, 403);
 assert.equal((await fetch(worker + "&visits")).status, 403);
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const mode of ["normal", "dnt", "gpc", "off", "automated"]) {
     const page = await browser.newPage();

@@ -1,8 +1,8 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { port: 4198 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const compact = process.argv.includes("--compact");
   const page = await browser.newPage({

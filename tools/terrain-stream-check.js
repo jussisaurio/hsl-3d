@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { preview } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { flatSteps } from "../opening-region.js";
 import { regionSteps } from "../terrain-grid.js";
@@ -11,7 +11,7 @@ const server = await preview({
   build: { outDir: "dist-pages" },
   preview: { host: "127.0.0.1", port: 4197 },
 });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },

@@ -1,9 +1,9 @@
 // The doors that the façade shader draws along the Christmas streets. Their
 // bay depends on the photographs, which only the browser decodes.
 //   node tools/shop-doors.js http://localhost:5173 > christmas-doors.json
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 const base = process.argv[2] ?? "http://localhost:5173";
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist"] });
 const doors = new Map();
 const views = [[190, 610], [330, 603], [460, 596], [590, 591]];
 for (const [x, z] of views) {

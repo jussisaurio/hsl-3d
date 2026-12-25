@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { resolve, join } from "node:path";
@@ -64,7 +64,7 @@ try {
     plugins: [{ name: "ride-check", enforce: "pre", transform: inject }],
   });
   await server.listen();
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 1280, height: 760 },
     serviceWorkers: "block",

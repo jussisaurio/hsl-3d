@@ -1,7 +1,7 @@
 // Run from the repository root after npm run build.
 import { preview } from "vite";
 import { pin } from "./lost-time.mjs";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "../tools/browser.js";
 import { readFileSync as read } from "node:fs";
 import assert from "node:assert/strict";
 const records = JSON.parse(read(new URL("photos.json", import.meta.url)));
@@ -22,7 +22,7 @@ const url =
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit,
-      browser = await engine.launch(phone ? {} : { channel: "chrome" });
+      browser = await engine.launch();
     try {
       const p = await browser.newPage({
         serviceWorkers: "block",

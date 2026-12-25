@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -34,7 +34,7 @@ const live = process.argv.includes("--live");
 const server = !live && await preview({configFile:false, base:"/hsl-3d/",build:{outDir:dir},
   preview:{host:"127.0.0.1",port:4198}});
 const url = live ? "https://jussisaurio.github.io/hsl-3d/" : server.resolvedUrls.local[0];
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: {width:390,height:844}, hasTouch:true, isMobile:true });
   const errors = [];

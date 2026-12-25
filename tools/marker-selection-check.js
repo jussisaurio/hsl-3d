@@ -1,6 +1,6 @@
 import { observeBadges } from "./rendered-badges.js";
 import assert from "node:assert/strict";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { preview } from "vite";
 
 // Locate a rendered line badge by its actual canvas artwork. The test
@@ -9,7 +9,7 @@ const server = await preview({ preview: { host: "127.0.0.1", port: 4196 } });
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       const page = await browser.newPage({
         viewport: { width: phone ? 390 : 1280, height: 844 },

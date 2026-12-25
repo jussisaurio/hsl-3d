@@ -1,4 +1,4 @@
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 const live = process.argv.includes("--live");
@@ -11,7 +11,7 @@ await server?.listen();
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       for (const mode of ["bus", "tram"]) {
         const page = await browser.newPage({

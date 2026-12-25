@@ -5,7 +5,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import { systemOf, systems } from "./scene-systems.js";
 
@@ -36,7 +36,7 @@ const server = await createServer({
   plugins: [probe], server: { port: 4177, host: "127.0.0.1", hmr: false, fs: { strict: false }, watch: null },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist"] });
 const results = {}, queue = [...chosen];
 const path = (url) => url.split("?")[0].replace(/^https?:\/\/[^/]+\//, "");
 // Charge time in Three.js or the browser to the app function that called it.

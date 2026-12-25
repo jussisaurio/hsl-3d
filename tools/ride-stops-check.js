@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer, preview } from "vite";
 import assert from "node:assert/strict";
 const live = process.argv.includes("--live");
@@ -15,7 +15,7 @@ const site = live
 if (!pages) await site?.listen();
 const url =
   site?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const [mode, expected] of Object.entries({
     bus: "Kaisaniemenpuisto",

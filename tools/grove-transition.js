@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 
 // Keep the projected size fixed while the eye moves, isolating the
@@ -9,7 +9,7 @@ const server = await createServer({
   server: { host: "127.0.0.1", port: 4196, hmr: false },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const compact of [false, true]) {
     const page = await browser.newPage();

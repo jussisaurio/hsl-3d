@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { once } from "node:events";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 
 // Serve consecutive Pages trees on one origin. No SPA fallback or network
 // caches can conceal an asset dropped by the publication step.
@@ -79,9 +79,7 @@ try {
     server.address().port +
     "/hsl-3d/?recording&ride=bus&view=passenger";
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch(
-      engine === chromium ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       active = previous;
       seen.length = missing.length = 0;

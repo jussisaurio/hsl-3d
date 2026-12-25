@@ -14,7 +14,7 @@ import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
 import { footGraph } from "../foot-route.js";
 import { alone, hooks, openPage, settle, skies } from "./stage.js";
@@ -52,7 +52,7 @@ const server = await createServer({
   server: { port: 4395, strictPort: false, host: "127.0.0.1", hmr: false, fs: { strict: false }, watch: null },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
+const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] });
 
 // In the page.
 async function prepare({ side }) {

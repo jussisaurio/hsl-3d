@@ -1,11 +1,11 @@
 import { readFrames } from "./frame-csv.js";
 // Repeat a deep pinch across the map boundary at full desktop resolution.
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { host: "127.0.0.1", port: 4197 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const rows = [];
 try {
   for (let run = 0; run < 2; run++) {

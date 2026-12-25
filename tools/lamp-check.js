@@ -1,11 +1,11 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { lightingPreview } from "../lighting-preview.js";
 import assert from "node:assert/strict";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
 const dev = process.argv.includes("--dev");
 const server = await lightingPreview(dev);
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1376, height: 840 },

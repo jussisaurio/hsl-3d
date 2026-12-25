@@ -3,7 +3,7 @@ import { decodeStops } from "../street-stop-codec.js";
 import { unproject } from "../domain/grid.js";
 import { coaches } from "../domain/coach.js";
 import { createServer } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
@@ -219,7 +219,7 @@ try {
   await server.listen();
   browser = process.argv.includes("--webkit")
     ? await webkit.launch()
-    : await chromium.launch({ channel: "chrome" });
+    : await chromium.launch();
   const page = await browser.newPage({
     viewport: { width: 1200, height: 800 },
     serviceWorkers: "block",
