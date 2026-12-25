@@ -18,7 +18,7 @@ const words = (...args) => String(git(...args)).trim();
 
 // What the handle takes from main.js. tests/stage.test.js says when a name is gone.
 export const borrowed = ["renderer", "scene", "camera", "mapView", "nextQuality", "wake", "transit", "x", "z", "dist", "targetDist", "el", "yaw",
-  "roofAt", "surfaceAt", "topAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady"];
+  "roofAt", "surfaceAt", "topAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady", "steer"];
 const handle = (field) => `
 import { labSeek } from "./feed.js";
 ${field ? 'import { lightField as labField } from "./light-field.js";' : "const labField = null;"}
@@ -29,6 +29,8 @@ if (window.LAB) Object.assign(window.LAB, {
     // A phone starts at 0.77, see pacing.js.
     nextQuality = window.LAB.grade ?? 1;
     wake();
+    const foot = window.LAB.foot?.();
+    if (foot) ({ x, z, yaw } = foot);
     const view = window.LAB.aim?.();
     if (!view) return;
     ({ x, z, yaw } = view);
@@ -37,6 +39,22 @@ if (window.LAB) Object.assign(window.LAB, {
   },
   // Blocks around the view that have been asked for and do not stand yet.
   late: () => typeof tilesReady !== "undefined" && !tilesReady(),
+  // On foot through these places, for floors that one only reaches step by step.
+  walk(way, turned = 0) {
+    steer("walk");
+    let next = 0;
+    const at = { x: way[0][0], z: way[0][1], yaw: turned };
+    return new Promise((done) => {
+      window.LAB.foot = () => {
+        const to = way[next];
+        if (!to) return done(), at;
+        const dx = to[0] - at.x, dz = to[1] - at.z, far = Math.hypot(dx, dz), step = Math.min(1, .25 / far);
+        if (far < .01) next++;
+        else { at.x += dx * step; at.z += dz * step; }
+        return at;
+      };
+    });
+  },
   // A program that takes long to link changes no count, but its objects are missing.
   // WebGPU leaves out what has no pipeline yet, and counts it.
   whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0),
@@ -323,7 +341,7 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
     await page.route((to) => !to.href.startsWith(url) && /^http/.test(to.protocol), (route) => route.abort());
     await page.routeWebSocket(/.*/, (socket) => socket.close());
   }
-  page.on("pageerror", (error) => faults.add("Page error: " + error.message));
+  page.on("pageerror", (error) => faults.add("Page error: " + error.message + (error.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).slice(0, 4).map((line) => "\n   " + line.trim().replace(/https?:\/\/[^/]+/, "")).join("")));
   page.on("console", (message) => {
     const text = message.text();
     // public/ holds the centre. Other streets come from a public server.
@@ -376,6 +394,12 @@ export async function settle({ page, idle }, most = 150000) {
     if (Date.now() - since > 2000 && Date.now() - start > 4000) return (Date.now() - start) / 1000;
   }
   throw Error("The city did not come to rest, or the machine is too busy: " + last);
+}
+
+// A view that is only reached on foot: `walk` is the way there, `yaw` where it looks.
+export async function walk(p, { walk: way, yaw }, most) {
+  await p.page.evaluate(([way, yaw]) => LAB.walk(way, yaw), [way, yaw]);
+  return settle(p, most);
 }
 
 // From here on both versions see the same instant: clock, second of the recording,
