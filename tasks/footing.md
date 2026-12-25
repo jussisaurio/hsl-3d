@@ -47,6 +47,8 @@ In the running city, 15 windows of 192 m at Ruoholahti and Jätkäsaari: 1,320 m
 - Feet reach up to 1 m beyond the edge of a bridge, because lanes are not exact. Railings that stop people belong to `tasks/solid-things.md`, as do boulders, boats, monuments and stairs.
 - A lane that crosses below a bridge at less than 37 degrees to it would be put on top.
 
+- Found on 25 December with the repaired tool, not repaired: on the banks of bridge ramps feet hang up to 26 cm above the drawn slope (86,-2388; 1026,-384; 1369,-1664), and on the ramp at 2088,-1001 the asphalt lies up to 31 cm above the feet (181 m of 2,940 m of walks in that window). Under the bridge at 1051,-372 the girder hangs 1.6 to 1.9 m above a mapped path, so heads touch it.
+
 ## What failed on the way
 
 - The tool took the cards of tree crowns for ground, and added the rise of a platform to a platform that already carries.
@@ -54,3 +56,6 @@ In the running city, 15 windows of 192 m at Ruoholahti and Jätkäsaari: 1,320 m
 
 - The first run of the tool saw nothing but the sky: the city leaves out every program that it has not drawn before.
 - The first run asked for the player's height without saying how high the eye is, and then the player is always below a bridge. The app itself did that in `moveGround()`.
+- After the change to WebGPU the tool saw nothing in its first window, or half of the city: a draw whose pipeline is not built yet is left out. It repeats the picture until nothing is left out.
+- It left out asphalt and pavements, since they write no depth, and compared feet with the lower bed of a bridge. That made much of what the list above says about bare asphalt.
+- It took the underside of a bridge for ground.
