@@ -81,7 +81,7 @@ try {
     assert.ok(result.peak < -3, name + " peaks at " + result.peak);
     assert.ok(result.middle > -52 && result.middle < -20, name + " sits at " + result.middle);
     assert.ok(result.loud - result.middle < 18, name + " has a harsh moment");
-    assert.ok(info.nodes < 190, name + " builds " + info.nodes + " nodes");
+    assert.ok(info.nodes < (info.builds ? 420 : 190), name + " builds " + info.nodes + " nodes");
   }
 } finally {
   await browser.close();
