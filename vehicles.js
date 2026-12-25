@@ -1171,6 +1171,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     },
   }));
   globalThis.__hslShell = null;
+  const approach = compactDevice() ? 220 : 500;
   const prepareCabins = cabinStream({
     spawn: cabinWorker,
     async receive(data) {
@@ -1248,8 +1249,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
+    // A phone waits longer: many visits never come that near.
     const streetGroup = vehicleFamilies.coach.cabin;
-    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins(streetGroup);
+    if (dist < approach || selected || lens?.position.y < 130) prepareCabins(streetGroup);
     const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
     if (selectedGroup && selectedGroup !== streetGroup && (selected.mode !== "metro" || selected.surfaced)) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;
