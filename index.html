@@ -172,7 +172,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "2ca4550e";
+        const shaders = "7155c2d3";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -445,20 +445,20 @@
     <script>
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
-        const run=()=>{for(const src of ["/hsl-3d/assets/three-B0yUZc18.js","/hsl-3d/assets/index-D1hIROYf.js"])add("script",{type:"module",async:false,src})};
-        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-rCAwiewG.js").then(({showReport})=>showReport("349576d3"));
+        const run=()=>{for(const src of ["/hsl-3d/assets/three-BCFa43L4.js","/hsl-3d/assets/index-CZoDM8_D.js"])add("script",{type:"module",async:false,src})};
+        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-C53bObRN.js").then(({showReport})=>showReport("854c2b01"));
         hslCard.then(card=>{
           if(!card)return;
-          for(const href of ["/hsl-3d/assets/core-BkOVT5Ga.js","/hsl-3d/assets/coach-_CHf2vE4.js","/hsl-3d/assets/fleet-buffers-D9Jdkqx0.js","/hsl-3d/assets/vehicle-datum-BI5ijPIe.js","/hsl-3d/assets/three-B0yUZc18.js","/hsl-3d/assets/kauppatori-C8aQz7XX.js","/hsl-3d/assets/portrait-sheet-8mCUkxw9.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
-          return import("/hsl-3d/assets/start-CAFQqjh9.js").then(({begin})=>begin()).then(run);
+          for(const href of ["/hsl-3d/assets/core-sJdwnwAa.js","/hsl-3d/assets/card-only-BB7kUKy5.js","/hsl-3d/assets/large-parts-EDdkbuuV.js","/hsl-3d/assets/vehicle-datum-BL1Nox2Y.js","/hsl-3d/assets/three-BCFa43L4.js","/hsl-3d/assets/kauppatori-Bg1SxNCW.js","/hsl-3d/assets/portrait-sheet-Ccc1iTSu.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
+          return import("/hsl-3d/assets/start-iPOoX0zr.js").then(({begin})=>begin()).then(run);
         });
       }
     </script>
   <script>hslCard.then(card=>{
     if(!card)return;
-    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-29208194f820db8bbc48b08b.js"}));
+    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-34cfa18f25affaee6d1586a9.js"}));
     const openingFiles=globalThis.openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
-    globalThis.__hslWords=fetch("/hsl-3d/assets/words-61bbcd6bd2ff3a3e83afcc45.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
+    globalThis.__hslWords=fetch("/hsl-3d/assets/words-25ab19bb18d8ed9eed4d11f4.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
     if(hslPlace) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -474,7 +474,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-CleLY3jf.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-DnWpHm18.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -483,8 +483,8 @@
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!hslPlace)try {
       // Browsers put the script of a worker behind every picture.
-      fetch("/hsl-3d/assets/tile.worker-BAznDPng.js",{priority:"high"}).catch(()=>{});
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-BAznDPng.js",{type:"module"});
+      fetch("/hsl-3d/assets/tile.worker-2qSHI5ac.js",{priority:"high"}).catch(()=>{});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-2qSHI5ac.js",{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:"9327-4742"});
