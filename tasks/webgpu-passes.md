@@ -1,5 +1,5 @@
 # Every pass of the picture on WebGPU: what each one needs
-status: active
+status: review
 priority: critical
 area: performance
 branch: r8/gpu-passes
@@ -74,6 +74,94 @@ Targets of 1 × 1 to 4 × 4 in `metro.js`, `prime-mesh.js`, `variant-warmup.js`,
 - Nothing reads a target while drawing into it. All ping-pongs use two textures.
 - No integer targets, no stencil, no blending of more than one output.
 
+## The same picture?
+
+Every render target read back from both, the same view, build e10d8495, mean difference per value of 255.
+
+| | Street by day | Harbour by night | Coast by day |
+| --- | --- | --- | --- |
+| Main picture, 0.1 % of the values differ by more than 2 | 0.02 to 0.04 | 0.02 to 0.04 | 0.02 to 0.04 |
+| Collected picture | 0.03 | 0.09 | 0.22 |
+| Screenshot | 0.155 | 0.129 | 0.289 |
+| Values of the screenshot that differ by more than 2 | 0.22 % | 0.49 % | 1.27 % |
+
+Light field, glow, sky for the sea, air, depth of the city and the mirror of the water are practically equal (mean below 0.02). WebGPU reported no faults and no missing draws. Enlarged crops look the same to the eye.
+
+WebGL compared with itself gives a difference of zero in every target of the street by day, so the method is exact. Only the cloud maps differ there too, and by far more (mean 21 instead of 0.2), so their edges depend on the moment and are no fault of the port.
+
+The sun map is the same in every value (mean 0.000, real depths from 0.467 to 1), read again from build 4a087a82.
+
+Not compared: rain, snow, a moving camera and rides. The city moved to WebGPU for everybody before that, and from then on the live picture counts.
+
+One quiet run, turning picture, whole picture with its script, WebGL to WebGPU: street by day 4.60 to 5.22 ms, harbour by night 5.61 to 5.61, coast by day 4.40 to 4.89. So by day it was slower by 0.5 to 0.6 ms.
+
+## What each pass costs
+
+`tools/pass-times.js` puts the timer of WebGPU into each pass of the running picture. Quiet machine, camera turning, 90 pictures, canvas 2880 × 1800, milliseconds of the card for each picture. Passes overlap on Apple cards, so each is counted from the end of the one before.
+
+| Pass | Street, day | Street, night | Coast, low sun | Harbour, night |
+| --- | --- | --- | --- | --- |
+| Main picture | 2.62 | 2.56 | 2.30 | 3.54 |
+| Collect | 0.84 | 0.93 | 0.96 | 0.52 |
+| Present | 0.29 | 0.36 | 0.30 | 0.29 |
+| Clouds, one tile | 0.25 | 0.28 | 0.27 | 0.27 |
+| Survey | 0.15 | 0.15 | 0.15 | 0.15 |
+| Copy to the canvas (`finish` in `gpu/context.js`) | 0.09 | 0.12 | 0.10 | 0.10 |
+| Depth from 4 samples | 0.06 | 0.09 | 0.06 | 0.06 |
+| Air, contact shade, glow, five passes | 0.09 | 0.14 | 0.10 | 0.09 |
+| Mirror of the water | - | - | 0.02 | 0.05 |
+| **All** | **4.37** | **4.53** | **4.20** | **4.93** |
+
+Three runs of the street by day gave 4.35, 4.37 and 4.55 ms. A fourth, the first of its turn, gave 7.77 with every pass slower, so the first view of a run is not to be trusted. Differences below 0.1 ms mean nothing.
+
+Tried and taken back: a tile of the clouds drawn beside the map and copied into it, so that the card need not load and store the whole map of 10 MB. A tile cost 0.289 ms there and 0.279 to 0.289 in the map. The march through the cloud is what costs. What would help is fewer tiles: the map is drawn again without a pause, also where no sky is to be seen.
+
+The canvas now gets its depth in `gpu/context.js` only once a draw tests one. Before, each picture cleared and stored 20 MB for the last pass, which has no use for it. The 367 cases of `tools/gl-proof.js` give the same result with and without it.
+
+## On a phone
+
+The iPhone of the owner (Safari 27.2, build e0076ac1) reported 36.8 ms of the card for a picture of 353 x 628 with 4 samples, in 10 passes. Below is the same page in Chrome for Testing on a Mac (M4 Pro), 402 x 714 drawn at 353 x 627, where a visit begins, by day, with the camera moving. **The machine was busy: read the shares, not the milliseconds.** `node tools/pass-times.js --views opening,opening-night --grade .549` lists them. A pass counts from the end of the one before, since passes overlap on Apple cards.
+
+| Pass | Target | Load, store | Runs in | Draws | Triangles | ms when it runs |
+| --- | --- | --- | --- | --- | --- | --- |
+| City | 353 x 627, RGBA8 and depth 32, 4 samples | clear; colour resolved and thrown away, depth stored | every picture | 198 | 571,000 | 1.25 |
+| Clouds | 1728 x 384, RGBA8, fixed | load, store | 35 to 51 % | 1 | 1 | 0.76 |
+| Kept city | 353 x 627, RGBA8 and depth 32 | clear, store | every picture | 1 | 1 | 0.01 |
+| To the screen | 353 x 627, BGRA8 | clear, store | every picture | 1 | 1 | 0.01 |
+| Sky for the sea | 512 x 256, RGBA16F, fixed | load, store | 8 % | 1 | 1 | 0.03 |
+| Sun map | 1024 x 1024, depth 16, fixed | clear, store | 34 times under the title | about 113 | 4 million in all | not known |
+| Ship shadow | 1024 x 1024, R16F and depth, fixed | clear or load, store | 80 times under the title | about 48 | 2.3 million in all | not known |
+| Light field | 1024 x 1024, RGBA16F and R16F, fixed | clear, store | 45 times under the title | 1 to 8 | 0.1 million in all | not known |
+
+No survey and no collect pass runs there. After the title nothing but the first five ran in 32 s at rest.
+
+**Is there an edge where a tile based card runs out of room for its corners?** A guess of mine, and the Mac does not confirm it: small random triangles in one pass of 353 x 628 take about as much longer as there are more of them, up to 3.5 million. 224 bytes between the shaders instead of 32 cost 2.6 to 4.4 times as much from 570,000 triangles up. No samples at 1.5 times the pixels were 6 % dearer to 22 % cheaper than 4 samples. An iPhone has less room and may behave differently, only a run on it can tell.
+
+What was done for phones:
+
+- **Clouds rest.** A finished sky stays for 10 s, then one tile in every second picture, and never more than one a picture, where a flight of over 2 km asked for 4 to 7. Nothing is drawn below the ground, on a computer neither. Counted: 848 to 202 passes in 32 s at rest.
+- **Masts.** The lamps of squares have 196 to 970 triangles each. Where their stem is thinner than 1.5 pixels, on that screen from 100 m up, a phone draws plain ones of at most 20, and none below a quarter of a pixel, from 600 m up. 278 masts from 316 m: 86,990 to 4,326 triangles. The first picture of a visit: 400,625 to 312,107 triangles for everything. Pictures from 316 m by day and night and from 720 m differ by 0.02 of 255 in the mean. Not looked at: the moment when they go at 600 m.
+
+**Counts before this line are too low or too high.** Three leaves out what walls, landmarks and the harbour draw in further ranges after an object (144,000 triangles in 99 draws of that view), and the tool took a point for 1.33 triangles where the card gets 2. Both are repaired, `counts.triangles` in `gpu/context.js` too, and all three ways give the same number now: 566,676 by night.
+
+The first picture of a visit on a phone, camera moving, triangles that the card gets:
+
+| | Before | After |
+| --- | --- | --- |
+| By night, in the Christmas season | 566,676 | 422,986 |
+| By day | 452,274 | 405,062 |
+
+- **The night** was dearer by the Christmas lights (109,000) and stars (3,600). A bulb is a third of a pixel there. A phone draws one for eight, four or two with their light, the ground light in cells of 7 m instead of 3.5, and no garlands or lanterns below three pixels: 109,000 to 16,000. Nobody draws stars while the picture shows no sky.
+- **City lines**, 34,800 to 8,000. Four fifths were marks of large roads. The shader multiplies them with zero at night, so no device draws them then, and on a phone they are a fifth of a pixel by day.
+- **Vehicles**, 34,000 to 13,400. Cars below twelve pixels have 14 triangles instead of 46, trams, trains and buses lose the parts below 60 cm.
+- **Masts** grow out of the ground between 380 and 600 m. Before, one saw them go at 600 m by day.
+
+Old and new pictures at the owner's size, opening and 300 m by day and night and 150 m by night, differ by 0.01 to 0.09 of 255 in the mean.
+
+What is left by night, largest first: walls 105,500 in 31 draws, landmarks 62,000 in 5, crowns of trees from afar 40,300 in 7, one mesh of a tile with `surfaceId` 34,400 in 3, one of a group with only places and `uv` 32,100 in 4, waterfront 21,600 in 16. The two without a name have not been looked up. The budget of 150,000 is still far away.
+
+Still open: the depth of the city pass is stored with all 4 samples only to be resolved in a pass of its own. No time saved on phones has been measured on a phone.
+
 ## What can go or be merged on WebGPU
 
 Not before the picture is the same. The savings are guesses until measured.
@@ -82,6 +170,7 @@ Not before the picture is the same. The savings are guesses until measured.
 | --- | --- |
 | Draw vehicle surroundings straight into the cube face, resolved by the pass | Drops the sheet and the copy |
 | Sun map and deck shadow without a colour target | Drops 4 MB and 1 MB of R8 that nobody reads |
+| Throw away the depth of the 4 samples when nobody resolves it | Three keeps it, about 32 MB per picture |
 | Survey and collect in one compute shader | Drops up to 28 bytes per pixel of the picture between the two |
 | Depth read from the 4 samples directly | Drops the pass that resolves it, where only a few pixels are read (contact shade, air) |
 | Contact shade, glow and both blurs in one compute shader | Three passes less |

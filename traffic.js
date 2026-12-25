@@ -1,7 +1,7 @@
 import { workerJob } from "./infrastructure/worker-job.js";
 import { uploadSlot } from "./uploads.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, touchScreen } from "./device.js";
 import { compileCity } from "./optics.js";
 import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
@@ -37,6 +37,12 @@ async function buildModels() {
   return Object.values(carLevels()).map(indexVehicle);
 }
 
+// The worker brings four. The fifth has fourteen triangles and is only for phones.
+async function speckModel() {
+  const [{ carModel }, { indexVehicle }] = await Promise.all([import("./car-model.js"), import("./fleet-buffers.js")]);
+  return indexVehicle(carModel(4));
+}
+
 export function roadTraffic(scene, skyline, renderer, camera, quality) {
   let drive, fleet, sample, parked, cycles, deliver, actors, visit, rows, cars, place;
   const road = [], hour = { level: 1, taxis: 1 };
@@ -58,14 +64,14 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
   const prepared = Promise.all([import("./car-fleet.js"), import("./application/street-traffic.js"), index]).then((parts) => warmup.follow(() => prepare(parts)));
   async function prepare([{ carFleet }, { streetTraffic }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
-    const models = (await Promise.race([delivered, late])) ?? (await buildModels());
+    const models = [...(await Promise.race([delivered, late])) ?? (await buildModels())];
+    if (touchScreen) models.push(await speckModel());
     // Compile while the worker samples the routes. Landmark geometry can
     // arrive on the same frame as the cars, so keep setup out of that draw.
     await uploadSlot(32);
     const group = new T.Group();
     const fleet = carFleet(group, models, compact);
-    if (renderer.extensions.has("KHR_parallel_shader_compile"))
-      compileCity(renderer, group, camera, quality(), scene);
+    compileCity(renderer, group, camera, quality(), scene);
     renderer.initTexture(fleet.map);
     return { group, fleet, streetTraffic };
   }
@@ -87,8 +93,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       const { kerbside } = await import("./parked-cars.js");
       const { streetCycles } = await import("./street-cycles.js");
       const bikes = await streetCycles(fleet, (part) => {
-        if (renderer.extensions.has("KHR_parallel_shader_compile"))
-          compileCity(renderer, part, camera, quality(), scene);
+        compileCity(renderer, part, camera, quality(), scene);
         group.add(part);
       });
       parked = await kerbside(fleet, bikes);

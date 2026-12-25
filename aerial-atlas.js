@@ -27,8 +27,7 @@ function hasDistantSheet(city, view) {
 }
 
 export function prepareAtlas(entry, renderer, camera, baseReady) {
-  if ((entry.compact && !baseReady) || entry.atlasPending || !entry.city.length || !globalThis.requestIdleCallback ||
-      !renderer?.extensions?.has("KHR_parallel_shader_compile")) return;
+  if ((entry.compact && !baseReady) || entry.atlasPending || !entry.city.length || !globalThis.requestIdleCallback) return;
   if (camera.position.y < 627 && !hasDistantSheet(entry.city, camera)) return;
   entry.atlasPending = true;
   warmProgram(entry, renderer, camera, entry.city[0], false);
@@ -50,7 +49,6 @@ export const spareTerrainShader = () => { spared = true; };
 export function prepareTerrainShader(entry, renderer, camera) {
   const source = entry.ground;
   if (spared || entry.compact || entry.groundPending || !source || !globalThis.requestIdleCallback ||
-      !renderer?.extensions?.has("KHR_parallel_shader_compile") ||
       !highGround(camera, source)) return;
   entry.groundPending = true;
   warmProgram(entry, renderer, camera, source, true);

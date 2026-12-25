@@ -7,28 +7,34 @@ export function makeSmall(device, encoder) {
   const made = new Map(), once = (key, make) => { if (!made.has(key)) made.set(key, make()); return made.get(key); };
   const linear = device.createSampler({ minFilter: "linear", magFilter: "linear" }), nearest = device.createSampler();
   const module = (key, code) => once(key, () => device.createShaderModule({ code: corners + code }));
-  // from, to: views. flip: turns the picture round, for the canvas. part: [x, y, w, h] of the
-  // target in pixels. source: [x, y, w, h] of what is read, from 0 to 1.
-  function copy({ from, to, format, linear: smooth = false, flip = false, part, source }) {
+  const copier = (format, flip, source) => {
     const plain = /32float/.test(format);
-    const p = once(`copy ${format} ${flip} ${!!source}`, () => {
+    return once(`copy ${format} ${flip} ${!!source}`, () => {
       const m = module(`copy ${flip} ${!!source}`, `@group(0)@binding(0)var t:texture_2d<f32>;@group(0)@binding(1)var s:sampler;${source ? "@group(0)@binding(2)var<uniform> r:vec4f;" : ""}
         @fragment fn f(i:Out)->@location(0)vec4f{let st=${flip ? "vec2f(i.st.x,1f-i.st.y)" : "i.st"};return textureSampleLevel(t,s,${source ? "r.xy+st*r.zw" : "st"},0f);}`);
       const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 2, texture: { sampleType: plain ? "unfilterable-float" : "float" } }, { binding: 1, visibility: 2, sampler: { type: plain ? "non-filtering" : "filtering" } }, ...(source ? [{ binding: 2, visibility: 2, buffer: {} }] : [])] });
       return { layout, pipeline: device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module: m }, fragment: { module: m, targets: [{ format }] } }) };
     });
+  };
+  // from, to: views. flip: turns the picture round, for the canvas. part: [x, y, w, h] of the
+  // target in pixels. source: [x, y, w, h] of what is read, from 0 to 1.
+  function copy({ from, to, format, linear: smooth = false, flip = false, part, source }) {
+    const plain = /32float/.test(format), p = copier(format, flip, !!source);
     const e = encoder().beginRenderPass({ colorAttachments: [{ view: to, loadOp: part ? "load" : "clear", storeOp: "store" }] }), entries = [{ binding: 0, resource: from }, { binding: 1, resource: smooth && !plain ? linear : nearest }];
-    if (source) { const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true }); new Float32Array(b.getMappedRange()).set(source); b.unmap(); entries.push({ binding: 2, resource: { buffer: b } }); }
+    // Written, not mapped: Safari answers getMappedRange() only when its graphics process has
+    // done all that was sent before, so the picture would stand still in the middle.
+    if (source) { const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, new Float32Array(source)); entries.push({ binding: 2, resource: { buffer: b } }); }
     e.setPipeline(p.pipeline); e.setBindGroup(0, device.createBindGroup({ layout: p.layout, entries }));
     if (part) e.setViewport(...part, 0, 1);
     e.draw(3); e.end();
   }
+  const deepener = (format, samples) => once(`depth ${format} ${samples > 1}`, () => {
+    const m = module(`depth ${samples > 1}`, `@group(0)@binding(0)var d:${samples > 1 ? "texture_depth_multisampled_2d" : "texture_depth_2d"};@fragment fn f(i:Out)->@builtin(frag_depth)f32{return textureLoad(d,vec2i(i.at.xy),0);}`);
+    return device.createRenderPipeline({ layout: "auto", vertex: { module: m }, fragment: { module: m, targets: [] }, depthStencil: { format, depthCompare: "always", depthWriteEnabled: true } });
+  });
   // A depth into another, sample 0 of four.
   function depth({ from, to, format, samples }) {
-    const p = once(`depth ${format} ${samples > 1}`, () => {
-      const m = module(`depth ${samples > 1}`, `@group(0)@binding(0)var d:${samples > 1 ? "texture_depth_multisampled_2d" : "texture_depth_2d"};@fragment fn f(i:Out)->@builtin(frag_depth)f32{return textureLoad(d,vec2i(i.at.xy),0);}`);
-      return device.createRenderPipeline({ layout: "auto", vertex: { module: m }, fragment: { module: m, targets: [] }, depthStencil: { format, depthCompare: "always", depthWriteEnabled: true } });
-    });
+    const p = deepener(format, samples);
     const e = encoder().beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: to, depthLoadOp: "clear", depthStoreOp: "store", depthClearValue: 1 } });
     e.setPipeline(p); e.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: from }] })); e.draw(3); e.end();
   }
@@ -44,5 +50,12 @@ export function makeSmall(device, encoder) {
       ...(depthFormat ? { depthStencil: { format: depthFormat, depthCompare: "always", depthWriteEnabled: depth } } : {}), multisample: { count: samples },
     });
   });
+  // What every visit needs, asked for before the workers of ahead.js have anything to do. A
+  // pipeline that nobody has built before waits for theirs, and in Safari every picture sent
+  // meanwhile waits with it: 0.8 s for one of 25 ms. No call of ours takes that time, so
+  // nothing in the page shows it.
+  copier(globalThis.navigator?.gpu?.getPreferredCanvasFormat() ?? "bgra8unorm", true, false);
+  for (const format of ["rgba8unorm", "rgba8unorm-srgb", "r8unorm", "rg8unorm"]) copier(format, false, false);
+  deepener("depth32float", 4);
   return { copy, depth, wipe, wipeLayout };
 }

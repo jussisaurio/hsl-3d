@@ -14,7 +14,6 @@ export async function programReady(renderer, program, patience = 4000) {
       last = now;
       if (program.getUniforms()) usable.add(program);
     }
-    renderer.adopt?.();
     await new Promise(requestAnimationFrame);
   }
   return false;
@@ -32,10 +31,8 @@ export async function linkPasses(renderer, screens, camera, target) {
   }
   await Promise.all(screens.map(({ material }) =>
     programReady(renderer, renderer.properties.get(material).currentProgram)));
-  // On WebGPU the pipeline also depends on the target, and is only asked for by
-  // a draw. That one covers no pixel.
-  const gl = renderer.getContext();
-  if (!gl.whole) return;
+  // The pipeline also depends on the target, and is only asked for by a draw.
+  // That one covers no pixel.
   const clear = renderer.autoClear, on = target ? target.scissorTest : renderer.getScissorTest();
   const area = target ? target.scissor.clone() : renderer.getScissor(new Vector4());
   const cut = (test, x, y, w, h) => {
@@ -53,5 +50,5 @@ export async function linkPasses(renderer, screens, camera, target) {
     renderer.autoClear = clear;
     renderer.setRenderTarget(held);
   }
-  await gl.whole();
+  await renderer.getContext().whole();
 }

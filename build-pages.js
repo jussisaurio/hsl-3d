@@ -3,7 +3,7 @@ import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
-import { cardFirst, needsCard } from "./infrastructure/gated-page.js";
+import { cardFirst } from "./infrastructure/gated-page.js";
 import { packWindows } from "./window-records.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
@@ -186,7 +186,8 @@ const { output: bundle } = await build({
   plugins:[lookup(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
-    if (id.endsWith("/three.core.js")) return "core";
+    // With Vite's few lines for import(): the report needs them before the renderer may load.
+    if (id.endsWith("/three.core.js") || id.includes("vite/preload-helper")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
   }}}},
 });
@@ -268,7 +269,7 @@ for (const page of ["index.html","credits.html"]) {
   });
   const begin = `
     const openingFiles=globalThis.openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
-    if(hslGPU){globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{})}
+    globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
     if(hslPlace) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -299,20 +300,19 @@ for (const page of ["index.html","credits.html"]) {
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:${JSON.stringify(stationTile)}});
     } catch {globalThis.__hslTile=null}`;
-  // Once everybody gets WebGPU, all this waits for the card as well.
+  // All this waits for the card as well.
   const table = base + index, prepared = page !== "index.html" ? linked
-    : needsCard(linked) ? linked.replace("</body>", `<script>hslCard.then(card=>{
+    : linked.replace("</body>", `<script>hslCard.then(card=>{
     if(!card)return;
     document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:${JSON.stringify(table)}}));${begin}
-    });</script>\n  </body>`)
-    : linked.replace("</head>", `<link rel="modulepreload" crossorigin href="${table}">\n    <script>${begin}\n    </script>\n  </head>`);
+    });</script>\n  </body>`);
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);
 const paths = [...new Set([...assets, wordsFile, ...Object.values(files)])].sort();
 const bootstrap = [
   ...scripts,
-  ...(needsCard(await readFile("index.html", "utf8")) ? [wordsFile] : []),
+  wordsFile,
   ...assets.filter(path => /^assets\/index-.*\.css$/.test(path)),
   ...openingPaths.map(path => files[path]),
   files["/surround.bin"],

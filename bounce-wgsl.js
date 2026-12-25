@@ -4,7 +4,9 @@ export const cells = 128, storeys = 16, faces = 6;
 
 const common = (n) => `
 struct View{toEye:mat4x4f,toWorld:mat4x4f,part:vec2f,size:vec2f,jitter:vec2f,turn:f32,rate:f32,
- low:vec3i,day:f32,cell:f32,metre:f32,corner:vec2f,ray:vec3f,row:f32,power:vec3f,strength:f32,air:vec3f,lampMix:f32,lampCorner:vec2f,spare:vec2f}
+ low:vec3i,day:f32,cell:f32,metre:f32,corner:vec2f,ray:vec3f,row:f32,power:vec3f,strength:f32,air:vec3f,lampMix:f32,lampCorner:vec2f,full:f32,spare:f32}
+// Four storeys a picture, or all when the eye has moved on by a cell.
+fn storey(y:u32)->i32{return i32(y)+select(4*i32(u.turn),0,u.full>0.);}
 const N=${n};const H=${storeys};
 fn slot(c:vec3i)->u32{let m=vec3u(c&vec3i(N-1,H-1,N-1));return m.x+N*(m.z+N*m.y);}
 // Which of the many places that share a slot this is.
@@ -33,8 +35,9 @@ export const splatWGSL = (n) => `${common(n)}
  if(!inside(c)){return;}
  let s=textureLoad(picture,vec2i(at*u.part*vec2f(textureDimensions(picture))),0).rgb;
  let peak=max(s.r,max(s.g,s.b));
- // Lamps and lit glass end at white in the picture, but not in the street.
- let l=s*s*(1.+(1.-u.day)*3.*smoothstep(.8,1.,peak));
+ // Lit glass ends at white in the picture, but not in the street. Not much
+ // more: the lamps light the street by themselves already.
+ let l=s*s*(1.+(1.-u.day)*smoothstep(.8,1.,peak));
  let i=4u*slot(c);
  atomicAdd(&seen[i],u32(l.r*1024.));atomicAdd(&seen[i+1u],u32(l.g*1024.));atomicAdd(&seen[i+2u],u32(l.b*1024.));atomicAdd(&seen[i+3u],1u);
 }`;
@@ -107,12 +110,12 @@ fn side(s:f32)->f32{return .5*(asin(clamp(s,-1.,1.))+s*sqrt(max(0.,1.-s*s)));}
 fn pack(c:vec3f)->u32{let q=vec3u(clamp(sqrt(c)*.5,vec3f(0.),vec3f(1.))*vec3f(2047.,2047.,1023.)+.5);return q.x|(q.y<<11u)|(q.z<<22u);}
 fn unpack(v:u32)->vec3f{let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.,f32(v>>22u)/1023.)*2.;return s*s;}
 @compute @workgroup_size(4,4,4)fn main(@builtin(global_invocation_id)id:vec3u){
- let c=u.low+vec3i(id);
+ let c=u.low+vec3i(i32(id.x),storey(id.y),i32(id.z));
  let i=slot(c);
  let mine=mark(c);
  let old=light[i][6]>>2u==mine;
- // A quarter of the cells each time, and at once those that are new.
- if(old&&((u32(c.x)+2u*u32(c.z)+u32(c.y))&3u)!=u32(u.turn)){return;}
+ // The storeys whose turn it is, and at once those cells that are new.
+ if(old&&(c.y-u.low.y)/4!=i32(u.turn)){return;}
  let p=(vec3f(c)+.5)*u.cell;
  let floorY=land(p.xz);
  let own=roof(p.xz);
@@ -149,7 +152,8 @@ fn unpack(v:u32)->vec3f{let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.
    if(s<=rise){continue;}
    if(rise==0.){wall=r;}
    let mid=.5*(rise+s);
-   let l=look(q,p.y+r*mid/sqrt(max(.02,1.-mid*mid)),d,0.);
+   // A corner smaller than a cell sees itself, and its light would feed itself.
+   let l=look(q,p.y+r*mid/sqrt(max(.02,1.-mid*mid)),d,0.)*min(1.,r/2.5);
    sum[2]+=l*.5*(s*s-rise*rise);
    across+=l*(side(s)-side(rise));
    rise=s;
@@ -166,7 +170,7 @@ fn unpack(v:u32)->vec3f{let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.
    if(far>=wall){break;}
   }
   if(wall<60.&&near>=wall){
-   let l=look(p.xz+d*wall,p.y-.5*high,d,0.);
+   let l=look(p.xz+d*wall,p.y-.5*high,d,0.)*min(1.,wall/2.5);
    sum[3]+=l*.5*steep*steep;
    across+=l*side(steep);
   }
@@ -184,9 +188,13 @@ export const unrollWGSL = (n) => `${common(n)}
 @group(0)@binding(1)var<storage,read> light:array<array<u32,8>>;
 @group(0)@binding(2)var glow:texture_storage_2d<rgba8unorm,write>;
 @compute @workgroup_size(8,8)fn main(@builtin(global_invocation_id)id:vec3u){
- let c=u.low+vec3i(i32(id.x)%N,i32(id.x)/N,i32(id.y)%N);
+ let up=storey(id.x/N);
+ let c=u.low+vec3i(i32(id.x)%N,up,i32(id.y)%N);
  let i=slot(c);
  let v=light[i][id.y/N];
  let s=vec3f(f32(v&2047u)/2047.,f32((v>>11u)&2047u)/2047.,f32(v>>22u)/1023.);
- textureStore(glow,vec2i(id.xy)+vec2i(0,i32(u.row)),vec4f(s,array<f32,4>(0.,1.,.16,1.)[light[i][6]&3u]));
+ // How far to trust the cell. The light is stored times that, because the
+ // shader divides by what it has mixed from several cells.
+ let trust=array<f32,4>(0.,1.,.25,1.)[light[i][6]&3u];
+ textureStore(glow,vec2i(i32(id.x)%N+up*N,i32(id.y)+i32(u.row)),vec4f(s,1.)*trust);
 }`;

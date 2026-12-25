@@ -31,6 +31,13 @@ test("far vehicles are placed in turns and stay where they would be", () => {
   assert(worst < 0.5, `${worst} m off`);
 });
 
+test("whoever is ridden or followed is placed in every picture, however far the eye", () => {
+  const { id } = fleetOf(recording()).values().next().value;
+  let exact = 0;
+  run({ ...far, pinned: id }, 2, (i, seen) => { if (seen.find(([v]) => v.id === id)[0].placed === seen[0][0].drawn) exact++; });
+  assert.equal(exact, 120);
+});
+
 test("near vehicles are placed in every picture, and a pause places them all", () => {
   let near = 0;
   run({ x: 150, z: -200, distance: 100 }, 1, (i, seen, calls) => {

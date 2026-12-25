@@ -20,6 +20,10 @@ What is known and what is not:
 - **Published:** the course of the rails (route shapes of M1 and M2 from HSL, mapped rails and platforms of OpenStreetMap), and single figures for depth. Rautatientori lies 22 m under the sea, that is published (Finnish Wikipedia, 27 m under the street). So are Kamppi (15 m under the sea), Sörnäinen (3 m), Hakaniemi (21 m, without a source there), Ruoholahti (26 m under the street) and Urheilupuisto (27 m, without a source there). For Finnoo (34.5 m) and Koivusaari (33.5 m) only the rise of the escalators is published, and we take it for the depth.
 - **Our estimates:** the depth of every other underground station (25 m under the street, less where the rock allows less), every height of the rails between two stations, that rails lie 1.05 m under the edge of a platform, the slopes (4 % at most), the profile above ground, where exactly the tunnel starts at Sörnäinen, and the whole section of the tunnel with its lamps, cables and portal.
 - East of map x 5393, past Herttoniemi, the rails are in the data but not built. A metro there is a map mark, and a ride ends there.
+  To build it, `bake-metro.js` needs the rails between the eastern stations, all `railway=subway` ways of OpenStreetMap from 60.185, 25.015 to 60.250, 25.160 (Overpass, ODbL, 157 kB on 25 December 2026, not in the repository). They give the kind of way, not a height:
+  - Tunnel from x 7530 through Itäkeskus to x 9245 (towards Vuosaari) and to 8045, -4400 (towards Mellunmäki), again at x 9985 to 10170, at 7540 to 7685 and 7975 to 8115 on the northern branch, and from 9600 beyond Mellunmäki.
+  - Bridges at x 5850 to 5920, 6400 to 6560, 9395 to 9740 (to Vuosaari), and 9225 to 9460 on the northern branch. The station of Vuosaari is under a cover, x 11160 to 11435.
+  - So the ride needs a second tunnel with several mouths. Heights in tunnels and on bridges would be estimates of ours.
 
 Notes:
 
@@ -34,6 +38,8 @@ Notes:
 - The older metros run as two coupled units, and each reports by itself, 0 to 50 m apart. Until 25 December each got a whole train, and whoever sat in one had the other around them: its pale deck at the height of the cushions, its dark panes before the windows (`domain/metro-pairs.js`, `tests/metro-pairs.test.js`). All rides before that were checked in 50-306, which reports alone. Check with a couple as well, such as 50-205 with 50-207.
 - What failed: the units were first compared by their place along a track. Both western tracks end in Kivenlahti on the same rails, and in a third of the reports the units of a westbound train were found on two of them. Compare positions on the map.
 - What failed: pictures of the repair with the second unit 48 m behind the seat. There the old version looks right as well. A picture proves a repair only beside one of the old version at the same place that shows the fault.
+- Looked at after the repair: a westbound train of two units by day from the seat, one picture about every 200 m from Herttoniemi to Kivenlahti (157 pictures, some of them doubles), and once from outside at Kalasatama. No second train and no other plane. At the western end of Kulosaari station a bare grey wall stands close to the left window, probably the closed station house (`surface-platforms.md`).
+- Such a ride with a made-up train goes 16 m/s without a stop. It shows nothing of stops, and nothing of the way east or of the night.
 - `LAB.seek` of the stage counts from where the last jump landed. Timings after several jumps in one page are of another place than meant.
 
 Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:

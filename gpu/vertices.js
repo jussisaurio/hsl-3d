@@ -56,9 +56,10 @@ export function makeVertices(gl) {
     j.list.forEach((a, i) => {
       if (j.versions[i] === a.buffer.version) return;
       j.versions[i] = a.buffer.version;
-      const size = a.size * bytesOf(a.type), u = device.createBuffer({ size: 32, usage: UNIFORM, mappedAtCreation: true });
-      new Uint32Array(u.getMappedRange()).set([a.offset, a.stride || size, size, j.place.get(a), j.stride, j.count]);
-      u.unmap(); temporary.push(u);
+      const size = a.size * bytesOf(a.type), u = device.createBuffer({ size: 32, usage: UNIFORM | COPY_DST });
+      // Not mapped: Safari would stand still here until its graphics process has caught up.
+      device.queue.writeBuffer(u, 0, new Uint32Array([a.offset, a.stride || size, size, j.place.get(a), j.stride, j.count]));
+      temporary.push(u);
       p.setBindGroup(0, device.createBindGroup({ layout: gather.getBindGroupLayout(0), entries: [u, a.buffer.gpu, j.gpu].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
       const groups = Math.ceil(j.count / 64);
       p.dispatchWorkgroups(Math.min(groups, 1023), Math.ceil(groups / 1023));
@@ -70,7 +71,7 @@ export function makeVertices(gl) {
   const fixed = new Map(), names = new Map();
   function constant(value) {
     const key = value.join();
-    if (!fixed.has(key)) { const b = device.createBuffer({ size: 16, usage: VERTEX, mappedAtCreation: true }); new Float32Array(b.getMappedRange()).set(value); b.unmap(); fixed.set(key, { gpu: b, size: 16 }); }
+    if (!fixed.has(key)) { const b = device.createBuffer({ size: 16, usage: VERTEX | COPY_DST }); device.queue.writeBuffer(b, 0, new Float32Array(value)); fixed.set(key, { gpu: b, size: 16 }); }
     return fixed.get(key);
   }
   // Which attributes arrive as whole numbers although the shader wants floats.
@@ -108,10 +109,14 @@ export function makeVertices(gl) {
       }
       return { groups, bind };
     };
-    const there = wanted.filter((w) => w.a).map((w) => w.a), each = (list) => [false, true].map((rate) => list.filter((a) => a.divisor > 0 === rate)).filter((l) => l.length).map(join);
+    const there = wanted.filter((w) => w.a).map((w) => w.a), corner = (a) => !a.divisor;
+    const each = (list) => [list.filter(corner), list.filter((a) => !corner(a))].filter((l) => l.length).map(join);
     const odd = (a) => { const bytes = bytesOf(a.type), size = a.size * bytes, stride = a.stride || size, room = bytes < 4 && a.size === 3 ? 4 * bytes : size, inside = a.offset % stride; return stride % 4 || inside % Math.min(4, room) || inside + room > stride; };
     joined = each(there.filter(odd));
     let { groups, bind } = lay();
+    // The corners of a mesh stay as they are, so they are joined first, once. What
+    // goes with each instance changes with every picture and would be joined as often.
+    if (groups.length > most) { joined = each(there.filter((a) => corner(a) || odd(a))); ({ groups, bind } = lay()); }
     if (groups.length > most) { joined = each(there); ({ groups, bind } = lay()); }
     const key = JSON.stringify(groups);
     if (!names.has(key)) names.set(key, names.size + 1);

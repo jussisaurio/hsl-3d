@@ -14,23 +14,15 @@ export const jokes = {
     "Teaching the gulls at Kauppatori to steal pastries",
     "Brewing coffee, already the second pot",
     "Asking the December sun for overtime",
-  ],
-  rides: [
     "Moving everyone one seat closer to the window",
     "Vacuuming the number 4 tram, end to end",
     "Explaining to a tourist that the 2 becomes the 3",
-  ],
-  rain: [
     "Turning umbrellas inside out on the Long Bridge",
     "Putting on a second raincoat over the first",
     "Filling the puddles by hand",
-  ],
-  light: [
     "Ordering eleven minutes of daylight for December",
     "Dimming the sun, it was only visiting",
     "Hanging blackout curtains for midsummer",
-  ],
-  snow: [
     "Waking up the snow ploughs",
     "Spreading gravel that will stay until May",
     "Losing one glove at the tram stop",

@@ -55,15 +55,16 @@ function strips() {
   }
   return list;
 }
-function tube(rings) {
-  const list = strips(), at = [], shape = [], index = [];
+// `every` how many rings of 1.5 m, and `plain` without what one only sees close by.
+export function tube(rings, every = 1, plain = false) {
+  const list = strips().filter(({ kind }) => !plain || kind !== part.cable && kind !== part.guard), at = [], shape = [], index = [], count = Math.ceil((rings - 1) / every) + 1;
   for (const { a, b, kind, u0, u1, normals } of list) {
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]), first = at.length / 3, flat = [(a[1] - b[1]) / d, (b[0] - a[0]) / d], [na, nb] = normals ?? [flat, flat];
-    for (let i = 0; i < rings; i++) for (const [p, u, n] of [[a, u0, na], [b, u1, nb]]) {
-      at.push(p[0], p[1], i);
+    for (let i = 0; i < count; i++) for (const [p, u, n] of [[a, u0, na], [b, u1, nb]]) {
+      at.push(p[0], p[1], Math.min(rings - 1, i * every));
       shape.push(n[0], n[1], kind, u);
     }
-    for (let i = 0; i < rings - 1; i++) {
+    for (let i = 0; i < count - 1; i++) {
       const k = first + 2 * i;
       index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
     }
@@ -264,7 +265,7 @@ function grain() {
 const spot = [0, 0], next = [0, 0];
 // One tunnel, bent along the rails in the vertex shader. Only the few points
 // that come into reach are read and sent.
-export function tunnel(rings) {
+export function tunnel(rings, geometry = tube(rings)) {
   const data = new Float32Array(slots * 2 * 4);
   const way = new T.DataTexture(data, slots, 2, T.RGBAFormat, T.FloatType);
   const uniforms = {
@@ -273,7 +274,7 @@ export function tunnel(rings) {
     smear: { value: 0 }, gain: { value: 1 }, grain: { value: grain() },
   };
   const material = new T.ShaderMaterial({ defines: { MOVES: 1, TILE: size.toFixed(1) }, side: T.DoubleSide, uniforms, vertexShader, fragmentShader });
-  const mesh = new T.Mesh(tube(rings), material), corner = mesh.position;
+  const mesh = new T.Mesh(geometry, material), corner = mesh.position;
   mesh.frustumCulled = false;
   mesh.name = "Metro tunnel";
   let held, from = 0, until = -1;

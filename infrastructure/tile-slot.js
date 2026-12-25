@@ -108,7 +108,7 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
 
 function closePacket(data) {
   if (!data) return;
-  data.bitmap?.close();
-  data.sun?.close();
+  data.bitmap?.close?.();
+  data.sun?.close?.();
   for (const part of data.parts || []) part.bitmap.close();
 }

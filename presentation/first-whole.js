@@ -1,12 +1,12 @@
-// The start of a visit with WebGPU, in place of first-minute.js. Pipelines are
-// built beside the page, all at once, so the title only has to wait for a
-// first view without a gap. The rest follows while the visitor looks on.
+// The start of a visit. Pipelines are built beside the page, all at once, so
+// the title only has to wait for a first view without a gap. The rest follows while the visitor looks on.
 import { Group, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { asVariant, litMaterials, markReady } from "../lit-shader.js";
 import { drawAhead, drawnKinds, layoutOf } from "./pipelines.js";
 import { reportWarmup, warmup } from "./warmup-state.js";
 import { buildBeside, wholePicture } from "./whole-picture.js";
+import { shippedRecipes } from "../gpu/words.js";
 
 const frame = () => new Promise(requestAnimationFrame);
 
@@ -25,21 +25,33 @@ function kindsIn(roots, wanted) {
   return found;
 }
 
-// `turns` are those of workAhead in main.js. What moves the camera behind the
-// title is not needed here: what comes into view on the way down is built then.
+// How far the first minute is. The list also has other light and other places: they are
+// asked for at once with the rest, but come after it, and the title does not wait for them.
+export function progress({ asked, built, later }) {
+  const total = Math.max(0, asked - later);
+  return { done: Math.min(built, total), total };
+}
+
+// `turns` are those of workAhead in main.js.
 export async function firstWhole({ renderer, scene, camera, quality, covered, arrived, passes, measure, turns, ways, quiet }) {
   const context = renderer.getContext(), { counts } = context;
   const whole = wholePicture(renderer, { arrived });
-  let passed = false;
-  passes().catch((error) => console.warn("Passes not ready", error)).then(() => { passed = true; });
+  let passed = false, later = 0;
+  shippedRecipes().then((list) => { later = list.filter(({ group }) => group).length; }).catch(() => {});
+  // A picture without a gap is not enough: the next ones asked for more, and had holes
+  // for seconds. `opening` holds once all of the first minute is built. The title has its
+  // own limit, see opening-shot.js.
+  Promise.all([passes().catch((error) => console.warn("Passes not ready", error)), context.opening]).then(() => { passed = true; });
   while (covered() && !(whole() && passed)) {
     // The total still grows while the city arrives.
-    reportWarmup(counts.pipelines - context.waiting, counts.pipelines + 1, false, false, { kind: "shaders", name: "the city", done: counts.pipelines - context.waiting, total: counts.pipelines });
+    const { done, total } = progress({ asked: counts.pipelines, built: context.built.length, later });
+    reportWarmup(done, total + 1, false, false, { name: "the city", done, total });
     await frame();
   }
   performance.mark("hsl-whole");
   // From here on somebody looks: what no picture asks for is built slowly.
   context.calm = true;
+  if (quiet) context.quiet = quiet;
   // Nothing that follows can stop the picture, so nobody waits for it.
   reportWarmup(counts.pipelines, counts.pipelines, true, true);
   await warmup.opened;
@@ -48,8 +60,8 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   if (!target) return;
   const samples = new Group();
   try {
-    for (const { name, prepare, variant, done, visits } of turns()) {
-      if (visits) continue;
+    for (const { name, prepare, variant, done } of turns()) {
+      if (globalThis.hslFaults) hslFaults.step = name;
       while (!quiet()) await new Promise((next) => setTimeout(next, 200));
       let own;
       try { own = await prepare?.(); } catch (error) { console.warn("Not prepared: " + name, error); continue; }
@@ -80,6 +92,7 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
       performance.mark("hsl-beside: " + name);
     }
   } finally {
+    if (globalThis.hslFaults) hslFaults.step = undefined;
     target.dispose();
     for (const { material } of samples.children) material?.dispose();
   }

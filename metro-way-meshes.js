@@ -4,7 +4,7 @@ import { light, pack, planes, sheet } from "./indoor-sheets.js";
 // The way down to the metro as triangles, in the local metres of
 // domain/metro-way.js, with the lamps that light it. No two surfaces lie in one
 // place, or they flicker: tests/metro-way.test.js looks for that.
-export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 5, rubber: 6, stone: 7, glass: 8, column: 9, brown: 10, ribbed: 11, vault: 12, dark: 13, edge: 14, tread: 15 };
+export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 5, rubber: 6, stone: 7, glass: 8, column: 9, brown: 10, ribbed: 11, vault: 12, dark: 13, edge: 14, tread: 15, rock: 16, guard: 17 };
 const { floor, wall, ceiling, beam, lamp, steel, rubber, stone, glass, column, brown, ribbed, vault, dark, edge, tread } = finish;
 const texel = { [lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [rubber]: 0.6, [ribbed]: 0.35, [brown]: 0.3 };
 
@@ -221,12 +221,11 @@ export function wayMeshes() {
   }
   // The house on the platform.
   {
-    const { west: a, east: b, foot, north: n, south: s, ceiling: top, front, roof, panes: [p, q] } = house, head = platform + 2.6, high = platform + front, inner = a + 0.3;
+    const { west: a, foot, north: n, south: s, ceiling: top, front, panes: [p, q] } = house, head = platform + 2.6, high = platform + front, inner = a + 0.3;
     up(a, long.to, shaft.north, shaft.south, platform, floor); down(a, foot, shaft.north, shaft.south, top, ceiling);
     south(a, foot, platform, top, shaft.north, brown); north(a, foot, platform, top, shaft.south, brown);
     for (const [w0, w1] of [[shaft.north, p], [q, shaft.south]]) east(w0, w1, platform, top, inner, brown);
     east(p, q, head, top, inner, dark); west(p, q, head, high, a, dark);
-    for (const [w0, w1] of [[n, p], [q, s]]) west(w0, w1, platform, high, a, brown);
     // Frames of the doors, and two leaves folded into each opening.
     for (const [i, [w0, w1]] of doorways.entries()) {
       if (!i) box(a, inner, platform, head, p, w0, dark);
@@ -238,28 +237,19 @@ export function wayMeshes() {
         bar([a - 0.5, platform + 0.8, w + turn * 0.06], [a - 0.5, platform + 1.5, w + turn * 0.06], 0.015, steel);
       }
     }
-    // Outer walls under a roof that rises with the escalators.
-    const over = 4.1, rising = (u) => Math.min(roof, Math.max(high, long.height(u) + over));
-    const bend = [a, long.end - (high - platform - over) / Math.tan(Math.PI / 6), long.end + (roof - platform - over) / Math.tan(Math.PI / 6), b].sort((x, y) => x - y);
-    for (let i = 1; i < bend.length; i++) {
-      const [u, v] = [bend[i - 1], bend[i]], [y, z] = [rising(u), rising(v)], low = platform + 2.8;
-      north(u, v, platform, low, n, brown); south(u, v, platform, low, s, brown);
-      quad([v, low, n], [u, low, n], [u, y, n], [v, z, n], ribbed); quad([u, low, s], [v, low, s], [v, z, s], [u, y, s], ribbed);
-      // Farther up the shaft runs through the rock, over the ceiling of the platform.
-      if (long.height(u) + over < roof - 0.01) quad([u, y, s], [v, z, s], [v, z, n], [u, y, n], dark);
-    }
-    // The platform hall lights it from outside. Its lamps are not drawn here.
-    for (let u = a - 7; u < b - 6; u += 3) for (const w of u < a ? [n + 0.5, n + 3.5, shaft.middle, s - 3.5, s - 0.5] : [n - 2.2, s + 2.2]) lamps.push([u, high + 0.6, w, 2.6, 0, -1]);
+    // Its outside belongs to the platform hall (metro-hall-meshes.js), whose lamps
+    // light it from there. They are not drawn here.
+    for (let u = a - 7; u < a; u += 3) for (const w of [n + 0.5, n + 3.5, shaft.middle, s - 3.5, s - 0.5]) lamps.push([u, high + 0.6, w, 2.6, 0, -1]);
     for (const w of [shaft.north + 1.6, shaft.middle, shaft.south - 1.6]) tube(a + 0.8, foot - 0.4, w - 0.07, w + 0.07, top - 0.03, 1);
   }
   // Signs: a corner, the way along the text, width and height, and the row of the picture.
+  // They hang clear of the beams, which would hide their upper edge.
   signs.push(
     { at: [hall.west + 0.08, lower + shaft.door + 0.12, shaft.middle + 4.1], way: [0, -1], size: [8.2, 1.025], row: 0 },
-    { at: [house.west - 0.06, platform + 2.68, shaft.middle - 4.1], way: [0, 1], size: [8.2, 1.025], row: 0 },
-    { at: [stair.east - 0.4, passage.ceiling - 0.72, passage.south - 0.12], way: [-1, 0], size: [4.4, 0.55], row: 1 },
+    { at: [stair.east - 0.4, passage.ceiling - 0.8, passage.south - 0.12], way: [-1, 0], size: [4.4, 0.55], row: 1 },
     { at: [cut.east + 0.6, deck.ceiling - 1.0, cut.south - 0.3], way: [0, -1], size: [4.8, 0.6], row: 1 },
-    { at: [stair.west + 0.4, passage.ceiling - 0.72, passage.south + 0.5], way: [1, 0], size: [4.4, 0.55], row: 2 },
-    { at: [stair.west + 0.4, deck.ceiling - 0.72, stair.south + 0.12], way: [1, 0], size: [4.4, 0.55], row: 2 },
+    { at: [stair.west + 0.4, passage.ceiling - 0.8, passage.south + 0.5], way: [1, 0], size: [4.4, 0.55], row: 2 },
+    { at: [stair.west + 0.4, deck.ceiling - 0.92, stair.south + 0.12], way: [1, 0], size: [4.4, 0.55], row: 2 },
   );
   for (const { at: [u, y, w], way: [a, b], size: [wide, high] } of signs) {
     // Its case, behind the lit side.

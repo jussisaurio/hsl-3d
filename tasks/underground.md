@@ -2,7 +2,7 @@
 status: review
 priority: high
 area: station
-branch: r8/underground
+branch: r8/rautatientori
 
 The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, and stage 2, the way down to the platform of Rautatientori, are built, see "as built" at the end. Stage 3, the platform halls and the ride, belongs to `metro-ride.md`.
 
@@ -264,8 +264,67 @@ The work on these stops ended here on purpose, because the city moves to WebGPU,
 
 ## Stage 2, missing or weak
 
-- The platform hall and the trains, so one cannot board yet. `metro-ride.md` has them. The seam: the hall answers for the floor from x = 43.2 westwards at y = -22, sets `doors.open`, and `cityWaits()` has to turn false about 900 m before a rider gets off, or the way up is not loaded.
 - The square with and without the way was not timed against each other, nor were the stops on the screen during the whole walk.
 - `tools/hidden-check.js` was not run again after stage 2.
 - The sounds on the way were not listened to.
 - Whoever is moved more than about 0.8 m up or down in one step falls out of a room below ground and stands in the street. Walking and riding do not do that, a frame counts for 0.1 s at most.
+
+## Stage 3, the platform hall of Rautatientori: first step, plain materials
+
+Through the glass doors onto the platform, a train comes in, one gets on by the same button as in the street, rides away, and can get off there again. `ARCHITECTURE.md`, "The platform hall of Rautatientori", says how it works, what is mapped and what is our estimate.
+
+**Checked in the running app, 25 December 2026** (WebGPU, recording): walked from the mouth of K to the platform, saw 50-123 come in from 72 m and 10 m/s to a stand, got on by the button, rode off to 58 km/h in the tunnel, and in a second run got off again at the platform and went back to the foot of the long escalators. Nothing missing in any picture. On the platform 24 draws and 107,000 to 131,000 triangles, 17 and 44,000 on the compass level, 192 to 202 and a million in the street. The light is one file of 19 kB.
+
+**What failed or was wrong on the way**
+
+- **Nobody could have got on at an underground station.** While a metro stands it is silent, and its last report still tells the speed on the way in: 50-135 stands at Rautatientori in the recording from second 23.5 to 43 and says 9.2 m/s, 79 m before the stop. `domain/metro-plan.js` knows that it stands, `stationary()` in `domain/boarding.js` read the report. It reads the way now. A test boards that train.
+- With that repaired, somebody in the street over Hakaniemi would have been offered a train 21 m below. A metro in the rock is offered only from a platform now.
+- Boarding took 6 seconds and then showed the city from below for 0.6 s, since nobody had asked for the cabin of the metro. It is made when a train is within 145 m now: 81 ms, and no picture of the city.
+- "Follow" stood where "Board" belongs, a train of two units was offered twice, and there was no "Get off": the metro had been left out of all three as long as it had no platforms. That was so at Kalasatama and Kulosaari as well.
+- Somebody in the street was offered a train under the ground while `metro.js` had not loaded. A test had asked only for the two answers it can give afterwards.
+- Making the surfaces stopped the picture for 238 ms. They come from a worker.
+- The hall did not load for somebody on foot: `linkReady` takes meshes and got a group.
+- The end walls lay in themselves (38 m2) and closed the inner 0.8 m of each tunnel mouth. The search for two surfaces in one place found it.
+- Slits between the end walls and the rough vault: the walls reach 0.4 m into it.
+- The "Exit" on the signs of the stair was hidden by a beam. They hang lower.
+
+**Open**
+
+- In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
+- The sound was not listened to. Its facts were read: the train that comes is named from 72 m before the stop, with its speed.
+- The hall was not timed on a quiet machine or on a phone.
+- The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
+- The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.
+
+## Stage 3, second step: the look, the travellers, phones
+
+- **Look**, compared with the photograph of July 2025: tiles of 9 x 13 cm in calm shades with a few darker columns, a plinth of stone, crumbs and holes in the sprayed vault, and the red and white band over the whole front and 4.9 m round both corners. The text is only the name that was there before. How long the band is on the sides is our estimate.
+- **Travellers**: a test runs 25 minutes with trains on both tracks: 70 got off and 84 on, nobody appeared, vanished, leapt or went through a shut door. In the app I saw them get on, with doors that only my test build called open: the trains do not tell about their doors yet (`metro-ride.md`), and until then people wait and nobody gets on or off. Nobody was seen getting off in the app.
+- **Triangles below ground at phone size** (402x714, all passes, 11 places, 12 directions each, one train in the hall): 94,404 at most, before the doors, and 32,000 to 65,000 in the mean. The first count of this day at the same doors was 127,000. The compass level has 53,500 at most.
+- The hall itself is only 14,500 of them, and its tiles are paint, not geometry. So a coarser vault would have saved about 2,000 and needed a light map of its own. The savings are elsewhere, see `ARCHITECTURE.md`.
+- **The sun map of the city was drawn for somebody under the ground**, 288,000 to 333,000 triangles in single pictures, whenever one had walked some metres or a tile had come. Neither it nor the light field is made there now. On the way up it is drawn once.
+- **Kalasatama** in the app: up the four flights, 50-306 comes in and stands for 20 s, "Board", the seat, "Get off", and one stands on the platform again. **Kulosaari**: walked up to the platform in the app, but no train of the recording stands there long enough to board, so that is only tested with a made-up train.
+- Found there: a train was offered from the opposite platform too, across the other track. `domain/boarding.js` asks now whether the platform lies beside the train.
+
+**Open**: no milliseconds, neither on a quiet machine nor on a phone. With a second train in the hall the count was not taken. Computers still draw up to about 180,000 triangles there.
+
+## Stage 3, third step: people seen from the train
+
+- From a seat one sees who waits, gets on and gets off, and whoever got on stands by the doors and rides along. Seen in the app from both seats of 50-123, standing and up to 59 km/h in the tunnel, with doors that only my test build called open.
+- **Triangles from the seat at phone size**: 77,144 at most in 11 directions, standing at the platform. The cabin is about 47,700 of the mesh, so the people are the smaller part. On a computer 131,000 at most.
+- **What failed**: whoever stood in the train was placed by the edge of the platform, slid out of the train in the first bend and was gone 150 m on. They follow the rails now, and a test holds them within the sides of the train.
+- If the way up is not loaded, which is so for somebody who comes by train from far, its foot is shut. Those who get off then stay on the platform. Only a test has seen that, not the app.
+- **Open**: 480 m from the hall whoever still stands in the visitor's train is gone, also if one looks at him. They go before that when nobody looks. The panel of the ride says 44 km/h while the train stands, since that is its last report.
+
+## To check by ear
+
+Nobody has listened yet. With headphones, sound on, at Rautatientori, in this order:
+
+1. **Down from the square**: the street gets quiet behind the first corner and is gone at the compass level. The escalators hum louder as one comes near them, from their own direction. No click or gap where one floor passes into the next.
+2. **On the platform with no train**: a hall with a long echo, low voices, no traffic, no gulls, no rain.
+3. **A train comes in**: first from the side of its tunnel, then past the ear and along the platform. It gets louder without a jump, the pitch falls as it brakes, and it is quiet when it stands.
+4. **Doors** (only when the trains open them): the opening, the signal before they close, the closing, each at the moment one sees it, and from the train and not from everywhere.
+5. **It leaves**: the pitch climbs with the speed, the sound goes away into the other tunnel and does not stop at once.
+6. **From the seat**: the hall is muffled. On the way out it changes to the closer, louder tunnel when the wall comes up to the window. Wheels and motor rise with the speed, and nothing repeats that one can count.
+7. **Get off and go up**: the sound of the cabin ends as one steps out, and the street comes back only near the top.
+8. **Loudness**: nothing in the hall is louder than a tram that passes close in the street, and one can leave the sound on for five minutes.

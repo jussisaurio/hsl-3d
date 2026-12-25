@@ -9,10 +9,12 @@ import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades, railLevel } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
+import { below } from "./presentation/underground.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
+import { bodiesAreFar, farBody } from "./presentation/far-bodies.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker, lateWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
@@ -34,7 +36,7 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { onDemand } from "./application/on-demand.js";
-import { linkCity, compileCity } from "./optics.js";
+import { linkCity, compileCity, sceneSize } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt, roadAlong } from "./terrain.js";
 import { daylight, skyEpoch } from "./lighting.js";
@@ -50,11 +52,14 @@ function surface(width, height, paint) {
   surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
   return slot;
 }
+// The tail of a bus has 320 texels a metre. Where it fills the screen of a phone, that
+// shows less than half as many, so a phone paints at half the size.
 function paintSurface(width, height, paint) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const canvas = document.createElement("canvas"), scale = compactDevice() ? 0.5 : 1;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const g = canvas.getContext("2d", textureReadback ? { willReadFrequently: true } : undefined);
+  g.scale(scale, scale);
   paint(g);
   const t = new T.CanvasTexture(canvas);
   t.wrapS = T.RepeatWrapping;
@@ -1195,23 +1200,21 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
   }
   // Link remaining silhouettes separately from the opening street view.
-  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
-    for (const mode of deferredOpening) {
-      prepareOnce(() => {
-        if (batches.has(mode, detail.distant)) return;
-        const mesh = batch(mode, detail.distant);
-        if (!mesh) return;
-        mesh.visible = false;
-        mesh.userData.linking = true;
-        warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
-          mesh.userData.linking = false;
-        });
+  for (const mode of deferredOpening) {
+    prepareOnce(() => {
+      if (batches.has(mode, detail.distant)) return;
+      const mesh = batch(mode, detail.distant);
+      if (!mesh) return;
+      mesh.visible = false;
+      mesh.userData.linking = true;
+      warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
+        mesh.userData.linking = false;
       });
-    }
+    });
   }
   // Link distant fleet variants separately before the first feed batch.
   // Empty batches upload once, then stay hidden until a vehicle is in view.
-  if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {
+  if (compactDevice()) {
     for (const mode of streetOpening)
       prepareOnce(() => {
         const mesh = batch(mode, detail.distant);
@@ -1272,8 +1275,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     const corner = nearCorner(eye ?? { x, z });
+    const far = !!lens && bodiesAreFar(eye.y, 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5]);
     for (const mesh of batches.values()) {
       mesh.count = 0;
+      if (mesh.userData.distant) farBody(mesh, far);
     }
     if (dist <= 5800) visitFleet(vehicles, selected, v => {
       const profile = vehicleProfiles[v.mode];
@@ -1405,13 +1410,14 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    if (!metro && (selected?.mode === "metro" || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
       const seat = selected?.mode === "metro" && mount?.interior && cabinLinked("metro") ? selected : undefined;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, seat && batch("metro", detail.interior));
+      // Whoever may get in soon finds the cabin ready, or boarding waits for it.
+      if (metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, seat && batch("metro", detail.interior))) prepareCabins(vehicleFamilies.metro.cabin);
       if (seat) instrumentVehicle = seat;
       if (effects.count > before) trainEffects = effects.count;
     }

@@ -42,7 +42,10 @@ export function carLook({ shape, paint: tone }, parked = false) {
 }
 
 // Metres from the eye at which each mesh takes over, and instances it holds.
-const levels = (compact) => compact
+// The fifth, for phones, is for cars of less than twelve pixels.
+const levels = (compact, specks) => specks
+  ? [[15, 24], [44, 90], [120, 260], [290, 700], [Infinity, 700]]
+  : compact
   ? [[15, 24], [44, 90], [120, 260], [Infinity, 700]]
   : [[24, 48], [72, 180], [190, 420], [Infinity, 1800]];
 const turn = Math.PI * 2, horizon = 1600, cardReach = 620, lampReach = 1150;
@@ -50,7 +53,7 @@ const hazard = 6; // both indicators
 
 export function carFleet(group, models, compact) {
   const map = registrationSheet();
-  const tiers = levels(compact).map(([range, capacity], level) => {
+  const tiers = levels(compact, models.length > 4).map(([range, capacity], level) => {
     const mesh = new T.InstancedMesh(models[level], paint, capacity);
     mesh.name = "Cars " + level;
     mesh.setColorAt(0, new T.Color());
@@ -117,8 +120,9 @@ export function carFleet(group, models, compact) {
   // Returns the level drawn, so a car keeps its mesh across the threshold.
   function submit(distance, previous, rgb) {
     let level = 0;
-    while (level < 3 && !withinDetail(distance, tiers[level].range, previous <= level, tiers[level].range * 0.15)) level++;
-    while (level < 3 && tiers[level].mesh.count >= tiers[level].capacity) level++;
+    const last = tiers.length - 1;
+    while (level < last && !withinDetail(distance, tiers[level].range, previous <= level, tiers[level].range * 0.15)) level++;
+    while (level < last && tiers[level].mesh.count >= tiers[level].capacity) level++;
     const { mesh, capacity } = tiers[level];
     if (mesh.count >= capacity) return level;
     write(mesh, mesh.count++, rgb);

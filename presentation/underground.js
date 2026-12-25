@@ -8,10 +8,10 @@ scene.background = new Color(0);
 scene.userData.sealed = true;
 const always = new Set();
 const people = [];
-let aboard = false, afoot = false, rest = [];
+let aboard = false, afoot = false, company = false, rest = [];
 function fill() {
   scene.children.length = 0;
-  scene.children.push(...always, ...rest, ...(afoot ? people : []));
+  scene.children.push(...always, ...rest, ...(afoot || company ? people : []));
 }
 export const below = {
   scene,
@@ -24,6 +24,10 @@ export const below = {
   },
   walk(on) { if (on !== afoot) { afoot = on; fill(); } },
   get afoot() { return afoot; },
+  // Whether the train with the visitor is at a hall that has people. Then nobody of
+  // the street is drawn, only they are.
+  get company() { return company; },
+  set company(on) { if (on !== company) { company = on; fill(); } },
   // The figures of the crowd. From a train they would walk in the rock overhead.
   people(...meshes) { people.push(...meshes); fill(); },
   portal: Infinity,

@@ -77,7 +77,7 @@ export function makeTextures(gl) {
       const need = start + image * (d - 1) + row * (h - 1) + w * texel;
       if (from.length < need) throw Error(`Too little data for ${t.format}: ${from.length} of ${need}`);
       gl.counts.bytes += need - start;
-      device.queue.writeTexture({ texture: t.gpu, mipLevel: level, origin: [x, y, z] }, from, { offset: start, bytesPerRow: row, rowsPerImage: unpack.image || h }, [w, h, d]);
+      device.queue.writeTexture({ texture: t.gpu, mipLevel: level, origin: [x, y, z] }, from.subarray(start, need), { bytesPerRow: row, rowsPerImage: unpack.image || h }, [w, h, d]);
       return;
     }
     const out = t.stored * unit, to = new Uint8Array(w * h * d * out), one = unit === 1 ? [255] : unit === 2 ? [0, 60] : [0, 0, 128, 63];

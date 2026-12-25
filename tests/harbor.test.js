@@ -95,7 +95,7 @@ for (const [x, z] of [[1008, 794], [1009, 820], [1017, 841]]) assert(!wooden(x, 
 // The shorelines and the boats at the piers follow the quays.
 assert(fallback.children.length > batches.length + 20);
 batches.forEach((batch, i) => {
-  const g = fallback.children[i].geometry;
+  const g = fallback.children[i].children[0].geometry;
   assert.deepEqual(g.attributes.position.array, batch.xyz);
   assert.deepEqual(g.attributes.uv.array, batch.uv);
   assert.deepEqual(g.attributes.finish.array, batch.finish);
@@ -159,7 +159,10 @@ for (const pos of [
     ),
   );
   let triangles = 0;
-  for (const mesh of scene.children) {
+  for (const lod of scene.children) {
+    lod.update(camera);
+    const [mesh] = lod.children;
+    if (!mesh.visible) continue;
     mesh.onBeforeRender({}, scene, camera);
     triangles += mesh.geometry.drawRange.count / 3;
     mesh.geometry.setDrawRange(0, Infinity);

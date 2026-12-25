@@ -11,6 +11,10 @@ import { toLocal, toWorld } from "./great-hall.js";
 // of the passages and all that stands in them are an interpretation of photographs.
 export const levels = { tunnel: 0.4, deck: -1.25, compass: -4.6, platform: -22 };
 
+// Whoever stands on the platform sees nobody on the floors over it, only those on the
+// escalators. Heights of an eye and of the feet of the others.
+export const rockBetween = (eye, feet) => eye < levels.platform + 3 && feet > levels.compass - 0.3;
+
 // Behind the last step of the entrances the shafts of entry-geometry.js end: their
 // walls here, and the lowest step of every lane there.
 const behind = 9.25;
@@ -43,7 +47,7 @@ export const columns = { radius: 0.55, places: [-52, -42.75, -33.5].flatMap((u) 
 export const rose = { u: -43.5, w: 36.3, radius: 5.2 };
 export const shaft = { north: 31.4, south: 39.7, middle: 35.55, spring: 2.25, rise: 1.45, door: 3.3 };
 // The house round the foot of the long escalators stands on the platform.
-export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foot: -94.4, ceiling: platform + 3.2, front: 3.9, roof: -10, panes: [32.0, 39.1], doors: 5 };
+export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foot: -94.4, ceiling: platform + 3.2, front: 3.9, panes: [32.0, 39.1], doors: 5 };
 
 // Escalators run west and down. Between the combs the steps are level for a while,
 // then fall by thirty degrees. `way` is 1 down, -1 up and 0 for a fixed stair.
@@ -101,7 +105,9 @@ export const doorways = Array.from({ length: house.doors }, (_, i) => {
 });
 // Whoever builds the platform hall opens the doors to it, and shuts them on leaving.
 // Until then a shutter stands there and nobody waits for a train.
-export const doors = { open: false };
+// `way` is the way up as long as it stands, for somebody who sees its foot from a
+// train: update(eye, seconds) and people(time, level).
+export const doors = { open: false, way: undefined };
 const inner = areas.length;
 for (const [a, b] of doorways) add([house.west - 3, house.west + 1.2, a + clear, b - clear], level(platform), platform + 2.5);
 

@@ -168,7 +168,6 @@ const surface = new T.ShaderMaterial({
 });
 
 const view = new T.Matrix4(), frustum = new T.Frustum(), ball = new T.Sphere();
-let multi;
 // Many parts in one mesh. Each still changes to its lighter copy and ends at
 // its own distance, a little later on the way out than on the way back.
 export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x, y, z, radius] }) {
@@ -185,17 +184,24 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   if (!light) mesh.layers.enable(1);
   const level = new Uint8Array(parts), starts = new Int32Array(parts), counts = new Int32Array(parts);
   let runs = 0;
+  // Nothing goes to the card before one of its parts can be seen.
+  mesh.visible = false;
+  const choose = (camera) => {
+    const e = camera.matrixWorld.elements;
+    let seen = false;
+    for (let i = 0, k = 0; i < parts; i++, k += record) {
+      const away = Math.hypot(e[12] - ranges[k], e[13] - ranges[k + 1], e[14] - ranges[k + 2]) / (camera.zoom || 1);
+      level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
+      seen ||= level[i] !== 2;
+    }
+    mesh.visible = seen;
+  };
   mesh.onBeforeRender = (renderer, _, camera) => {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     // The sun and the mirror take what the eye of the viewer has chosen.
-    const e = camera.matrixWorld.elements, chooses = camera.layers.mask & 1;
     runs = 0;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
-      const c = ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
-      if (chooses) {
-        const away = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) / (camera.zoom || 1);
-        level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
-      }
+      ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
       ball.radius = ranges[k + 3];
       if (level[i] === 2 || !frustum.intersectsSphere(ball)) continue;
       const from = ranges[k + 6 + 2 * level[i]], count = ranges[k + 7 + 2 * level[i]];
@@ -210,16 +216,19 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
     const gl = renderer.getContext();
     let total = 0;
     for (let i = 1; i < runs; i++) { starts[i] *= bytes; total += counts[i]; }
-    // Asking the context itself would wait for the driver.
-    multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
-    if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, gl.UNSIGNED_SHORT, starts, 1, runs - 1);
-    else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], gl.UNSIGNED_SHORT, starts[i]);
+    renderer.extensions.get("WEBGL_multi_draw").multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, gl.UNSIGNED_SHORT, starts, 1, runs - 1);
     renderer.info.update(total, gl.TRIANGLES, 1);
   };
   // It never moves. Work out where it stands once.
   mesh.updateMatrixWorld(true);
   mesh.updateMatrixWorld = () => {};
-  scene.add(mesh);
+  // Three asks a level of detail for its choice before it looks at what is in it,
+  // for the cameras that see the first layer: the viewer's, not the sun's.
+  const lod = new T.LOD();
+  lod.update = choose;
+  lod.updateMatrixWorld = () => {};
+  lod.add(mesh);
+  scene.add(lod);
 }
 
 async function prepare(bytes) {

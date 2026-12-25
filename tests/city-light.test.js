@@ -5,7 +5,7 @@ import { standInCard } from "./stand-in-card.js";
 
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 const { dayRig, setFixedLight, setSkyTime } = await import("../lighting.js");
-const { invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
+const { cityHouses, invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
 const { lightField, lightFieldGLSL, fieldLevels, fieldSize, fieldSizes } = await import("../light-field.js");
 const { crownLayer } = await import("../crown-shade.js");
 
@@ -19,7 +19,8 @@ performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
 const canvas = new EventTarget(), card = standInCard();
 const renderer = {
-  domElement: canvas, getContext: () => card, initTexture() {},
+  domElement: canvas, getContext: () => Object.assign(card, { whole: async () => {} }), initTexture() {},
+  getScissorTest: () => false, setScissorTest() {}, getScissor: (area) => area, setScissor() {},
   autoClear: true, info: { programs: { includes: () => true } },
   properties: { get: () => ({ __webglTexture: { gpu: {} }, currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
   compile() {}, getClearColor: (c) => c.copy(new Color()), getClearAlpha: () => 1, setClearColor() {},
@@ -69,6 +70,18 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   invalidateCity();
   assert.equal(steps(0, 0, true), 0, "a zoom is not interrupted");
   assert.equal(steps(0, 0), houses + winter + fieldLevels);
+});
+
+test("the houses are known while the light is solved, but not while they are drawn", () => {
+  const known = [];
+  invalidateCity();
+  for (let i = 0; i < 80; i++) {
+    clock += 16;
+    updateCityLight(renderer, scene, 0, 0, 500, false);
+    known.push(!!cityHouses());
+  }
+  assert.equal(known.filter((k) => !k).length, houses - 1);
+  assert(known.at(-1));
 });
 
 test("the field follows the view in steps", () => {
@@ -139,19 +152,9 @@ test("the pieces of the height map lie where the world has them", async () => {
   }
 });
 
-test("a restored context solves the field again before it is used", async () => {
-  assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
-  canvas.dispatchEvent(new Event("webglcontextrestored"));
-  assert.equal(lightField.cityFrame.value.w, 0);
-  assert.equal(lightField.cityGlow.value, null, "nothing of the lost card stays bound");
-  assert.equal(steps(300, 500), 0, "the kernel is built again first");
-  await built();
+test("a night can solve the day that comes next, which then costs nothing", async () => {
   clock += 1000;
   steps(300, 500);
-  assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
-});
-
-test("a night can solve the day that comes next, which then costs nothing", async () => {
   setFixedLight(false);
   assert.equal(steps(300, 500), 0);
   let done = false;

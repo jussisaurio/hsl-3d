@@ -1,7 +1,7 @@
 import { createWalkTimetable } from "./application/walk-timetable.js";
 import { guideStep } from "./application/travel.js";
 import { streetOffer, matchesStreetOffer } from "./domain/street-boarding.js";
-import { supportsRide } from "./domain/fleet-assets.js";
+import { seats } from "./domain/metro-stretch.js";
 import { arrivalMetres } from "./domain/footpath.js";
 import { Coffee, createElement } from "lucide";
 // Original low-resolution commuter portrait. A secret: Walk opens with a free
@@ -337,7 +337,7 @@ function showOptions(options, getOn, history, { online, time }) {
       status.className = "door-status";
       label.append(where, status);
       const action = document.createElement("strong");
-      action.textContent = supportsRide(mode) ? "Board" : "Follow";
+      action.textContent = seats(v) ? "Board" : "Follow";
       button.append(badge, label, action);
       const offer = streetOffer(option, online);
       card = { button, where, status, action, offer };
