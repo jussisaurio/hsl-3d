@@ -1,6 +1,7 @@
 import * as T from "three";
 import { sky } from "../lighting.js";
 import { snowCover } from "../snow.js";
+import { touchScreen } from "../device.js";
 import { strip, tracks, typeUnit, metresToMm } from "../domain/street-strips.js";
 
 // Tracks and lane marks beyond the end of the street strips. They are drawn as
@@ -75,5 +76,21 @@ export function mountCityLines(entry, street, index) {
   mesh.visible = false;
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);
+  // Tracks come first, see air-lines.js.
+  const { lane } = street.attributes;
+  let tracksEnd = 0;
+  for (let above = index.length / 3; tracksEnd < above;) {
+    const middle = (tracksEnd + above) >> 1;
+    if (Math.floor(lane.getZ(index[3 * middle]) / typeUnit) === strip.road) above = middle;
+    else tracksEnd = middle + 1;
+  }
+  mesh.userData.tracks = 3 * tracksEnd;
   entry.lines = mesh;
+}
+// The marks of roads are 13 cm wide. The dark hides them, and they are a fifth of a
+// pixel at best on a phone, so both draw the tracks alone.
+export function showCityLines(mesh, height, touch = touchScreen) {
+  const marks = !touch && sky.dayMix.value > 0, { tracks } = mesh.userData;
+  mesh.visible = height > 90 && (marks || tracks > 0);
+  mesh.geometry.setDrawRange(0, marks ? Infinity : tracks);
 }

@@ -17,7 +17,7 @@ export function random(seed) {
 export function batch() {
   const position = [], facing = [], pigment = [], st = [], motion = [], index = [];
   const at = [], glass = [];
-  let fine = 0;
+  let fine = 0, large;
   return {
     // `glow` is the light of a hut lamp on the part, `spin` carries it round
     // with the carousel and `bob` is the phase of a rising horse.
@@ -42,9 +42,11 @@ export function batch() {
     },
     // Whatever is stamped after this is left out from a distance.
     detail() { fine = index.length; },
+    // What is stamped before this is large enough to be seen from high above.
+    small() { large = index.length; },
     done: () => ({
       position: new Float32Array(position), facing: new Int8Array(facing), pigment: new Uint8Array(pigment),
-      st: new Float32Array(st), motion: new Int8Array(motion), index: new Uint32Array(index), coarse: fine || index.length,
+      st: new Float32Array(st), motion: new Int8Array(motion), index: new Uint32Array(index), coarse: fine || index.length, large: large ?? index.length,
       bulbs: new Float32Array(at), glass: new Uint8Array(glass),
     }),
   };
@@ -554,8 +556,11 @@ export function addLantern(b, x, ground, z) {
 }
 
 // The ground under the lights as a grid of lit cells that follows the terrain.
-export function lightPools(pools, heightAt, cell = 3.5) {
-  const lit = new Map(), key = (i, j) => (i + 4096) * 8192 + j + 4096;
+// `twice` makes cells of double the size for views from high above. Each corner has the
+// mean of the light around it, so small pools do not fall between them.
+export function lightPools(pools, heightAt, { cell = 3.5, twice = false } = {}) {
+  let lit = new Map();
+  const key = (i, j) => (i + 4096) * 8192 + j + 4096;
   for (const [x, z, r, strength] of pools)
     for (let i = Math.ceil((x - r) / cell); i * cell < x + r; i++)
       for (let j = Math.ceil((z - r) / cell); j * cell < z + r; j++) {
@@ -567,6 +572,18 @@ export function lightPools(pools, heightAt, cell = 3.5) {
         if (old) old[2] = 1 - (1 - old[2]) * (1 - w);
         else lit.set(k, [i, j, w]);
       }
+  if (twice) {
+    const wide = new Map();
+    for (const [i, j, w] of lit.values())
+      for (let u = Math.ceil((i - 1) / 2); 2 * u <= i + 1; u++)
+        for (let v = Math.ceil((j - 1) / 2); 2 * v <= j + 1; v++) {
+          const k = key(u, v), part = (w * (2 - Math.abs(2 * u - i)) * (2 - Math.abs(2 * v - j))) / 16, old = wide.get(k);
+          if (old) old[2] += part;
+          else wide.set(k, [u, v, part]);
+        }
+    lit = wide;
+    cell *= 2;
+  }
   const position = [], light = [], index = [], numbers = new Map();
   const vertex = (i, j) => {
     const k = key(i, j);
@@ -588,4 +605,26 @@ export function lightPools(pools, heightAt, cell = 3.5) {
       index.push(a, d, c, a, c, b);
     }
   return { position: new Float32Array(position), light: new Float32Array(light), index: new Uint32Array(index) };
+}
+
+// From above a bulb is a fraction of a pixel, drawn 2.6 pixels wide and as much darker.
+// One in `n` then gives the light of all, while none has to be brighter than full.
+// `lens` is the pixels of a metre at a distance of one metre.
+export function bulbShare(range, lens) {
+  const share = (0.3 * lens) / Math.max(range, 1) / 2.6;
+  return [8, 4, 2].find((n) => n * share ** 1.15 <= 1) ?? 1;
+}
+// Puts the haze first, then every eighth bulb, then the rest of every fourth and so
+// on, so that a part of the list is an even part of the bulbs. Returns how many of
+// the first are haze.
+export function spreadBulbs(bulbs, glass) {
+  const n = bulbs.length / 3, turn = [0, 4, 2, 6, 1, 5, 3, 7], lists = Array.from({ length: 9 }, () => []);
+  let plain = 0;
+  for (let i = 0; i < n; i++) lists[glass[8 * i + 7] ? 0 : 1 + turn.indexOf(plain++ % 8)].push(i);
+  const order = lists.flat(), at = bulbs.slice(), looks = glass.slice();
+  for (const [to, i] of order.entries()) {
+    for (let k = 0; k < 3; k++) bulbs[3 * to + k] = at[3 * i + k];
+    for (let k = 0; k < 8; k++) glass[8 * to + k] = looks[8 * i + k];
+  }
+  return lists[0].length;
 }
