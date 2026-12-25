@@ -146,7 +146,7 @@ Not worth doing, after what was measured: sorting or hiding covered houses, reve
 
 ## How it was measured
 
-- **Subjects.** Before is d2bf1d9f. After is 2f03d5e6, the head of `main` on the morning of 25 December. All timing runs of the tables use it. The pictures, the tests of shimmer, stopping, waste collection and the night flight, and the scene count were made a little earlier, on 30b26eac. The two differ by the seams of the ground, a cheaper harbour at night and repairs for phones.
+- **Subjects.** Before is d2bf1d9f. After is fca478b3, live since 06:32 on 25 December. All times come from it. The pictures and the tests of shimmer and stopping, which compare images and not times, were made on 30b26eac, an hour earlier. Between the two lie the seams of the ground, a cheaper harbour at night, repairs for phones and queues at the traffic lights.
 - **Same tools.** The scripts of the first audit with the same 14 views, window (1440 x 900 at density 2), clock, 15 s of waiting and 10 to 25 s of recording, in Chrome on the same M4 Pro Mac at 60 Hz, with a production build and a local server. Nobody else used the graphics card during the timing runs.
 - **Two differences.** Live feeds were blocked in all runs of today. And both versions were built with one added line that places the camera, as in the first audit.
 - **Noise.** Each version was measured twice. The table shows both numbers instead of a margin.
