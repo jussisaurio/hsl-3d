@@ -424,6 +424,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     transfer.push(lawn.buffer, cover.buffer, wet.buffer, shops.buffer);
     if (signs) transfer.push(signs.data.buffer);
+    if (yard) transfer.push(yard.pieces.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
         part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
@@ -436,7 +437,6 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    if (yard) transfer.push(yard.pieces.buffer);
     transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
