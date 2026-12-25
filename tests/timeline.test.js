@@ -56,8 +56,8 @@ test("no bus of the recording moves as a bus could not", () => {
   let pictures = 0;
   const off = [];
   for (const v of fleet.values()) {
-    // Two buses share the number 17-18. The reports of 12-1511 leap by 380 m.
-    if (v.mode !== "bus" || v.id === "17-18" || v.id === "12-1511") continue;
+    // The reports of 12-1511 have no speeds and leap by 380 m.
+    if (v.mode !== "bus" || v.id === "12-1511") continue;
     const run = drive(v, {});
     pictures += run.frames;
     off.push(...run.off);
@@ -98,4 +98,16 @@ test("a late report is caught up without a jolt, a step back or a slide", () => 
     const { vehicle } = pose(v, end, true), due = place + 10 * (end - arrive + 1);
     assert(Math.abs(vehicle.x - due) < 0.5 && Math.abs(vehicle.z - side) < 0.1, `${late} s late: ${vehicle.x} instead of ${due}`);
   }
+});
+
+test("two buses with one number are two buses", () => {
+  const rows = recording().filter(([, , id]) => id === "17-18"), fleet = fleetOf(rows);
+  assert.deepEqual([...fleet.keys()].sort(), ["17-18", "17-18/74"]);
+  for (const { points } of fleet.values()) {
+    assert.equal(new Set(points.map((p) => p.line)).size, 1);
+    for (let i = 1; i < points.length; i++) assert(Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z) < 30 * (points[i].time - points[i - 1].time) + 5);
+  }
+  // Whoever changes line at a terminus stays the same bus.
+  const row = (time, line, lat) => [time, "bus", "12-1", line, "Centre", lat, 24.94, 0, 5, 0];
+  assert.deepEqual([...fleetOf([row(1, "67", 60.17), row(4, "68", 60.1702), row(400, "69", 60.25)]).keys()], ["12-1"]);
 });

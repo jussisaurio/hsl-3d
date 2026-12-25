@@ -1,4 +1,4 @@
-import { closing, offset, part, rejoin } from "./rejoin.js";
+import { carried, closing, offset, part, rejoin } from "./rejoin.js";
 
 // A tram keeps to its track. Fixes wander by some metres, so the nearest rail
 // is now this one and now the next. This keeps a path along the rails, goes on
@@ -188,7 +188,8 @@ export function ride(state, rails, v, raw, dt, body, middle) {
     state.revision = rails.revision;
   }
   const on = state.path.length > 0;
-  Object.assign(was, { x: shown.x, z: shown.z, pace: state.speed ?? shown.pace, angle: shown.angle, front: shown.bends?.[0] ?? 0, rear: shown.bends?.[1] ?? 0 });
+  carried(shown, steady ? dt : 0, was);
+  Object.assign(was, { front: shown.bends?.[0] ?? 0, rear: shown.bends?.[1] ?? 0 });
   if (on) {
     lay(rails, state.path, state.at, body.behind + 4, body.before + 6);
     middle(state.path, state.at, shown);
@@ -200,32 +201,19 @@ export function ride(state, rails, v, raw, dt, body, middle) {
   // A tram at rest cannot drive to rails that came with a new street.
   if (replaced) Object.assign(shown, offset);
   else if (changed && steady) {
-    // Go on from the last picture, a step further, in the same direction. The
-    // nose and the joints turn to the new track as it moves.
-    const s = Math.sin(was.angle * degrees), c = -Math.cos(was.angle * degrees), turned = wrap(shown.angle - was.angle);
-    shown.dx = was.x + s * was.pace * dt - shown.x;
-    shown.dz = was.z + c * was.pace * dt - shown.z;
-    const bend = Math.max(-40, Math.min(40, turned)) * degrees;
-    shown.lean = Math.tan(bend);
-    shown.gain = was.pace * Math.cos(bend) - shown.pace;
-    shown.angle = (shown.angle - bend / degrees + 360) % 360;
-    state.twist = [wrap(was.angle - shown.angle), was.front - (shown.bends?.[0] ?? 0), was.rear - (shown.bends?.[1] ?? 0)];
-    if (Math.hypot(shown.dx, shown.dz) > 60) Object.assign(shown, offset);
-    shown.x += shown.dx;
-    shown.z += shown.dz;
-  } else rejoin(shown, steady ? dt : 0, 0);
-  if (!steady) state.twist = undefined;
-  if (state.twist) untwist(state, changed ? 0 : raw.pace * dt);
-  // How fast the picture itself moves, over the ground.
-  state.speed = (shown.pace + shown.gain) * Math.hypot(1, shown.lean);
+    part(shown, was, shown);
+    state.joints = [was.front - (shown.bends?.[0] ?? 0), was.rear - (shown.bends?.[1] ?? 0)];
+  }
+  rejoin(shown, steady && !changed ? dt : 0, 0);
+  if (!steady || replaced) state.joints = undefined;
+  if (state.joints) straighten(state, changed ? 0 : raw.pace * dt);
   state.live = true;
   return on;
 }
-const wrap = (a) => ((a + 540) % 360 + 360) % 360 - 180;
-function untwist(state, way) {
-  const { shown, twist } = state, left = Math.exp(-way / 5);
-  for (let i = 0; i < 3; i++) twist[i] *= left;
-  shown.angle = (shown.angle + twist[0] + 360) % 360;
-  if (shown.bends) for (let i = 0; i < 2; i++) shown.bends[i] += twist[i + 1];
-  if (twist.every((a) => Math.abs(a) < 1e-4)) state.twist = undefined;
+// The joints fold to a new track as the tram moves onto it.
+function straighten({ shown, joints }, way) {
+  for (let i = 0; i < 2; i++) {
+    joints[i] *= Math.exp(-way / 5);
+    if (shown.bends) shown.bends[i] += joints[i];
+  }
 }

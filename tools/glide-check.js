@@ -1,4 +1,4 @@
-// node tools/glide-check.js [--mode=tram] [--worst=12]: drives every vehicle of the recording at 60 pictures a second
+// node tools/glide-check.js [--mode=tram] [--worst=12] [--live]: drives every vehicle of the recording at 60 pictures a second
 // through the code of the page and lists where it moves as no vehicle could, with the cause of each step.
 import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync } from "node:fs";
@@ -40,6 +40,38 @@ export function pose(stream, time, online = false) {
   const raw = [vehicle.x, vehicle.z];
   if (stream.mode === "tram" || stream.mode === "train") alignStream(stream, vehicle, time);
   return { raw, vehicle };
+}
+
+// A live feed made from the recording: a report each second, with its age when
+// it arrives, some lost, some seconds late, and now and then a run of fixes
+// that is off and then corrected. The page shows the time of three seconds ago.
+export function* liveFeed(rows, random) {
+  const smooth = fleetOf(rows);
+  for (const stream of smooth.values()) {
+    if (!["tram", "bus"].includes(stream.mode)) continue;
+    const { points } = stream, mail = [];
+    let silent = -1, off = 0, dx = 0, dz = 0, blocked = 0;
+    for (let time = points[0].time; time < points.at(-1).time; time++) {
+      const seen = interpolate(stream, time, false);
+      if (!seen) continue;
+      const { x, z, angle, line, to } = seen, { pace } = stream.shown;
+      if (random() < 0.01) silent = time + 2 + random() * 8;
+      if (random() < 0.01) { off = time + 5; dx = (random() - 0.5) * 24; dz = (random() - 0.5) * 24; }
+      const lost = time < silent || random() < 0.04, wrong = time < off;
+      // One connection carries all, so what comes late holds up what follows.
+      blocked = Math.max(blocked, time + 0.6 + random() * 1.2 + (random() < 0.03 ? random() * 6 : 0));
+      if (!lost) mail.push({ at: blocked, point: { time, x: x + (random() - 0.5) * 1.2 + (wrong ? dx : 0), z: z + (random() - 0.5) * 1.2 + (wrong ? dz : 0), angle: Math.round(angle) % 360, headingKnown: true, speed: +pace.toFixed(2), line, to } });
+    }
+    const live = { id: stream.id, mode: stream.mode, points: [], pose: {} };
+    let next = 0;
+    yield { stream: live, from: points[0].time + 4, to: points.at(-1).time, look(s, time) {
+      for (; next < mail.length && mail[next].at <= time + 3; next++) {
+        s.points.push(mail[next].point);
+        if (s.points.length > 45) s.points.shift();
+      }
+      return s.points.length ? pose(s, time, true) : undefined;
+    } };
+  }
 }
 
 const wrap = (a) => ((a + 540) % 360 + 360) % 360 - 180;
@@ -99,11 +131,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   layRails();
   const fleet = fleetOf(recording(option("from", "replay")));
   const table = {}, all = [], away = {};
-  for (const stream of fleet.values()) {
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const runs = process.argv.includes("--live") ? liveFeed(recording(), random) : [...fleet.values()].map((stream) => ({ stream }));
+  for (const { stream, ...options } of runs) {
     if (only && stream.mode !== only) continue;
     const sum = table[stream.mode] ??= { vehicles: 0, pictures: 0, "over 3 m/s2": 0, "jumps > 0.1 m": 0, "jumps > 0.5 m": 0, "backwards > 1 cm": 0, "aside > 5 cm": 0, "turns > 5 deg": 0, "largest jump": 0 };
     sum.vehicles++;
-    const { faults, frames, off } = drive(stream, {});
+    const { faults, frames, off } = drive(stream, options);
     for (const d of off) (away[stream.mode] ??= []).push(d);
     sum.pictures += frames;
     for (const f of faults) {

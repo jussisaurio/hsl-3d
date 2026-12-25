@@ -77,7 +77,7 @@ export function settle(mode, points, i) {
     if (!before?.knot || !carriesOn(mode, before, p) || Math.hypot(p.x - before.knot.x, p.z - before.knot.z) - Math.max(p.speed ?? 0, before.knot.speed) * (p.time - before.time) > lost) p.knot = begin(mode, points, j);
     // Fixes wander while a vehicle stands.
     else if (still && before.knot.speed === 0 && rests(mode, before, p) && Math.hypot(p.x - before.knot.x, p.z - before.knot.z) < 6)
-      p.knot = { ...before.knot, way: undefined };
+      p.knot = { ...before.knot, way: undefined, still: true };
     else p.knot = reach(mode, points, j, before, still);
   }
   return points[i].knot;
@@ -141,6 +141,7 @@ function drive(v, way, w, h, cap) {
   }
   if (v + h * (first + final) / 2 < 0) {
     // It stands before the time is up.
+    if (v < 1e-6) return { way: 0, end: 0, at: () => [0, 0] };
     const stop = Math.max(v / most.brake, Math.min(h, way > 0 ? 2 * way / Math.max(v, 1e-9) : 0));
     const time = Math.min(h, stop);
     return { way: v * time / 2, end: v - v * h / time > 0 ? v - v * h / time : 0, at: (t) => t < time ? [v * t - v * t * t / time / 2, v - v * t / time] : [v * time / 2, 0] };
@@ -210,7 +211,14 @@ export function stretch(mode, points, i) {
   return {
     from, next,
     at(time, out) {
-      if (!way) return Object.assign(out, a);
+      if (time < from.time) return arrive(from, a, time, out);
+      if (!way) {
+        out.x = a.x;
+        out.z = a.z;
+        out.angle = a.angle;
+        out.pace = 0;
+        return out;
+      }
       const [gone, pace] = way.pace.at(Math.max(0, Math.min(way.h, time - from.time)));
       way.curve.at(gone, out);
       out.pace = pace;
@@ -218,14 +226,26 @@ export function stretch(mode, points, i) {
     },
   };
 }
-// Without a next report it goes on for a moment and then brakes to a stop.
-const onward = 2, brake = 1.1;
-function coast(from, { x, z, angle, speed }) {
+// It was on its way before the first report.
+function arrive(from, { x, z, angle, speed }, time, out) {
+  const way = speed * (from.time - time);
+  out.x = x - Math.sin(angle * degrees) * way;
+  out.z = z + Math.cos(angle * degrees) * way;
+  out.angle = angle;
+  out.pace = speed;
+  return out;
+}
+// Without a next report it does for some seconds what it did before: going on,
+// or braking for a stop. Then it waits.
+function coast(from, { x, z, angle, speed, way: last }) {
+  const trend = last ? last.pace.at(last.h)[1] - last.pace.at(Math.max(0, last.h - 1))[1] : 0;
+  const slows = trend < -0.3, onward = slows ? 0 : 5, brake = slows ? Math.min(2, -trend) : 1.1;
   const stop = speed / brake, s = Math.sin(angle * degrees), c = -Math.cos(angle * degrees);
   return {
     from, next: undefined,
     at(time, out) {
-      const t = Math.max(0, time - from.time), late = Math.min(stop, Math.max(0, t - onward));
+      if (time < from.time) return arrive(from, { x, z, angle, speed }, time, out);
+      const t = time - from.time, late = Math.min(stop, Math.max(0, t - onward));
       const way = speed ? speed * (Math.min(t, onward) + late * (1 - late / stop / 2)) : 0;
       out.x = x + s * way;
       out.z = z + c * way;
