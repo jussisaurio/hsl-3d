@@ -185,6 +185,21 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     split(low, l, axis, depth + 2);
     split(high, h, axis, depth + 2);
   }
+  // A bed along a wall is narrow and touches no other strip. Where the ground
+  // under it rises by less than the strip lies above it (1.8 cm) over the line
+  // between its ends, one piece will do.
+  function straight(...ends) {
+    for (let e = 0; e < 4; e++) {
+      const a = ends[e], b = ends[(e + 1) % 4], from = level(a), to = level(b), n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
+      if (from === undefined || to === undefined) return false;
+      for (let k = 1; k < n; k++) {
+        const t = k / n, y = surface(a.x + t * (b.x - a.x), a.z + t * (b.z - a.z), axis.dx, axis.dz, a.x + t * (b.x - a.x), a.z + t * (b.z - a.z), axis.part);
+        const rise = y - from - t * (to - from);
+        if (!(rise < 0.012 && rise > -0.025)) return false;
+      }
+    }
+    return true;
+  }
   const poly = [];
   for (let i = 0; i < road.length; i += stripStride) {
     used = 0;
@@ -200,6 +215,10 @@ export function drape(road, grid, indexed = false, surface = (x, z) => localHeig
     const b = poly[1] = corner(i + vertexStride);
     const c = poly[2] = corner(i + 2 * vertexStride);
     const d = poly[3] = corner(i + 4 * vertexStride);
+    if (stripType(road[i + 5]) === strip.garden && straight(a, b, c, d)) {
+      split(poly, 4, 3, 0);
+      continue;
+    }
     // Tight miters can invert an edge, so preserve the original triangulation.
     const dx = c.x - a.x, dz = c.z - a.z;
     if ((dx * (b.z - a.z) - dz * (b.x - a.x)) *
