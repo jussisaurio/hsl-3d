@@ -129,7 +129,7 @@ export async function metroWay(renderer, camera, scene) {
   renderer.initTexture(picture);
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
-  const folk = createMetroFolk((f) => belts[flights.indexOf(f)].w), nobody = [];
+  const folk = createMetroFolk(), nobody = [];
   // For the sound. The street is muted below it and the halls ring more than the passages.
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators };
   let leave, inside = false;
