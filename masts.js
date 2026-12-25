@@ -15,7 +15,7 @@ const around = (count, visit) => { for (let i = 0; i < count; i++) visit(Math.co
 const models = [];
 // Four round floodlights on a crown, their glass towards the ground.
 models[mast.tall] = (m, { head }) => {
-  m.use(zinc, surface.metal).turn(0, 0, [[0, 0.21, 0.55], [0.04, 0.21, 0.7], [0.06, 0.135, 0.8], [1.3, 0.13], [1.35, 0.11], [head + 0.12, 0.06], [head + 0.2, 0]], 10);
+  m.use(zinc, surface.metal).turn(0, 0, [[0, 0.17, 0.55], [0.04, 0.17, 0.7], [0.06, 0.105, 0.8], [1.3, 0.1], [1.35, 0.085], [head + 0.12, 0.06], [head + 0.2, 0]], 10);
   around(4, (x, z) => {
     m.use(zinc, surface.metal).bar([[0.05 * x, head - 0.1, 0.05 * z], [0.62 * x, head + 0.07, 0.62 * z]], 0.032, 5);
     m.use([0.19, 0.205, 0.21], surface.metal).turn(0.78 * x, 0.78 * z, [[head - 0.01, 0.27], [head + 0.05, 0.29], [head + 0.12, 0.2], [head + 0.14, 0]], 12);
@@ -50,8 +50,10 @@ const material = new T.ShaderMaterial({
   attribute vec2 turn;
   attribute float role;
   varying vec3 world,n,pigment;
+  varying float foot;
   flat varying float part;
   void main(){
+    foot=anchor.y;
     mat2 yaw=mat2(turn.x,-turn.y,turn.y,turn.x);
     world=anchor+vec3(yaw*position.xz,position.y).xzy;
     n=vec3(yaw*normal.xz,normal.y).xzy;
@@ -61,6 +63,7 @@ const material = new T.ShaderMaterial({
   fragmentShader: `
   uniform bool daylight;
   varying vec3 world,n,pigment;
+  varying float foot;
   flat varying float part;
   ${atmosphereGLSL}
   ${sunlightGLSL}
@@ -72,7 +75,7 @@ const material = new T.ShaderMaterial({
       float sun=max(0.,dot(N,sunVector));
       if(sun>0.)sun*=exposureAt(world,N,1.);
       c=pigment*(vec3(.62,.68,.76)*(.8+.2*N.y)+vec3(.70,.58,.45)*sun)+.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
-    }else c=pigment*(vec3(.24,.29,.40)+vec3(.62,.42,.22)*(.6-.4*N.y));
+    }else c=pigment*(vec3(.17,.21,.30)+vec3(.50,.34,.18)*(.6-.4*N.y)*(1.-.6*smoothstep(3.,9.,world.y-foot)));
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
 });

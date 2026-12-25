@@ -16,7 +16,7 @@ const paintFor = Float32Array.from({ length: 257 }, (_, i) => {
   for (let k = 0; k < 20; k++) { const mid = (low + high) / 2; if (read(mid) < i / 256) low = mid; else high = mid; }
   return low;
 });
-const tint = [1, 0.77, 0.48], strength = 2;
+const tint = [1, 0.77, 0.48], strength = 2.5;
 
 let all;
 // Every pool that can reach a tile, in metres from its corner.

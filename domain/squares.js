@@ -16,7 +16,7 @@ export const mastKinds = Object.freeze([
 ]);
 // The ground near the eye already has the pools of its map. The field adds this
 // share of them there, and all that people and walls get.
-export const nearShare = 0.55;
+export const nearShare = 0.32;
 // Calls back with x, z, height above the foot, radius, spread and strength.
 export function eachPool(x, z, yaw, kind, visit) {
   const { light, out, pools, radius, spread, power } = mastKinds[kind];
