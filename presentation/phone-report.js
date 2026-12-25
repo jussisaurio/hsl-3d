@@ -398,7 +398,7 @@ function cardClock(tell) {
         collect(passes).then((times) => { tell(working(times), own, times); busy = false; }, () => {});
       }
       count = -1;
-      if (busy || now - last < 1000) return;
+      if (busy || now - last < 4000) return;
       last = now;
       count = 0;
       names = [];
