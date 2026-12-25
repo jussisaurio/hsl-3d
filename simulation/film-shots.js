@@ -126,14 +126,14 @@ export const kerb = {
   kind: "kerb", height: "low", lens: "wide", pace: "fast", modes: ["tram", "bus"], weight: 1.1, steady: true,
   *build({ world, random, left }, v, path, at) {
     const gone = until(v, left), run = runner(v, path, at), { line, m } = run, total = m.at(-1), trees = thicket(world, ...middle(line, m, at + 170 + gone / 2), 300 + gone / 2);
-    const away = random() < 0.4 ? 1 : -1;
+    const away = random() < 0.4 ? 1 : -1, aside = locate(line, m, v, at)?.off ?? 0; // beside its published line
     const halts = stopsBetween(path, m, at, at + 390 + gone);
     let best;
     for (let end = at + 60 + gone; end < Math.min(at + 330 + gone, total - 50); end += 9) {
       if (bend(line, m, end - 45, end + 40) > 0.35 || halts.some((s) => s > end - 75 && s < end + 28)) continue;
       const p = pointAt(line, m, end);
       for (const side of sides) for (const off of [4.8, 6.4, 8.4]) {
-        if (oncoming(side, off)) continue;
+        if (oncoming(side, off) || off - aside < 3.9) continue;
         const eye = beside(world, p, side, off, 0.85);
         const to = pointAt(line, m, end + away * 24);
         // The slide along the kerb needs room at both ends.
@@ -528,16 +528,18 @@ export const seat = {
     const a = v.angle * Math.PI / 180, fx = Math.sin(a), fz = -Math.cos(a), { eye, aim } = mount;
     const ahead = (eye.x - v.x) * fx + (eye.z - v.z) * fz, out = (eye.z - v.z) * fx - (eye.x - v.x) * fz, high = eye.y - world.ground(v.x, v.z);
     const turn = Math.atan2((aim.z - eye.z) * fx - (aim.x - eye.x) * fz, (aim.x - eye.x) * fx + (aim.z - eye.z) * fz);
-    const halts = stopsBetween(path, m, at, at + span + 260);
+    const halts = stopsBetween(path, m, at, at + span + 260), trees = thicket(world, ...middle(line, m, at + 120 + span / 2), 160 + span / 2);
     let best;
     for (let from = at + 8; from < Math.min(at + 230, total - span - 20); from += 24) {
       if (halts.some((s) => s > from - 12 && s < from + span + 15) || bend(line, m, from, from + span) > 0.9) continue;
       let sum = 0, n = 0, near = Infinity;
       for (let s = from; s <= from + span; s += 9) {
         const p = pointAt(line, m, s), x = p.x + p.dx * ahead - p.dz * out, z = p.z + p.dz * ahead + p.dx * out, y = world.ground(p.x, p.z) + high;
+        if (freedom(world, trees, { x, y, z }, 1) < 0.4) near = 0; // twigs in the window
         for (const more of [-0.25, 0.25]) {
           const c = Math.cos(turn + more), q = Math.sin(turn + more), dx = p.dx * c - p.dz * q, dz = p.dz * c + p.dx * q;
-          let free = 5;
+          // From nought: some lines pass below a house.
+          let free = 0;
           while (free < 140 && !(world.roof(x + dx * free, z + dz * free) > y + 0.02 * free)) free += 5;
           sum += free;
           n++;

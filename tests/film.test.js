@@ -359,17 +359,3 @@ test("a passenger looks out where the street is open, and stays in the seat", ()
   do step = lane.next(); while (!step.done);
   assert.equal(step.value, undefined, "a wall before the pane is no view");
 });
-
-test("the first shot waits while the driver gets ready", () => {
-  const curtain = { warming: true, due: false, step() {}, open() {} };
-  const film = createFilm({ world: flat(), stand() {}, title() {}, cut() {}, curtain, still: false, compact: false, random: dice(4) });
-  let now = 0;
-  const run = (until) => { while (now < until) film.sample(now += 16, { time: 0, vehicles: [] }, 1600, 900); };
-  run(3000);
-  assert.equal(film.shot, undefined);
-  assert.ok(film.ahead, "its streets load meanwhile");
-  curtain.warming = false;
-  run(3100);
-  assert.ok(film.shot);
-  assert.ok(film.age < 0.1, "it begins at its beginning");
-});

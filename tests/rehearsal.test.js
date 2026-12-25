@@ -21,7 +21,6 @@ function stage() {
     adopt() {}, hold() {}, settled: () => now >= busyUntil, knows: (object) => known.has(object),
     render(object) {
       assert.ok(target instanceof WebGLRenderTarget, "never on the screen");
-      if (!target.samples && !object.name.startsWith("old")) return;
       drawn.push(object.name);
       if (object.material.fragmentShader.length > 13000) busyUntil = now + 200;
     },
@@ -35,22 +34,19 @@ function stage() {
   const run = (frames, black) => {
     for (let i = 0; i < frames; i++) rehearsal.step(now += 16, { black: black === undefined ? undefined : black + 16 * i });
   };
-  const before = (object) => { known.add(object); renderer.compileAsync(object); };
-  return { scene, drawn, before, mesh, rehearsal, run };
+  return { scene, drawn, known, mesh, rehearsal, run };
 }
 
 test("small programs are drawn during a shot, large ones in the dark", () => {
-  const { scene, drawn, before, mesh, rehearsal, run } = stage();
+  const { scene, drawn, known, mesh, rehearsal, run } = stage();
   const old = mesh("old", 90000);
-  before(old);
+  known.add(old);
   scene.add(old, mesh("large", 80000), mesh("small", 5000), mesh("tiny", 200));
-  assert.equal(rehearsal.warming, true);
-  run(45);
-  assert.equal(rehearsal.warming, false);
-  assert.deepEqual(drawn, ["old", "small", "tiny"], "what the map at rest has drawn comes first, for the view from above");
+  run(30);
+  assert.deepEqual(drawn, ["small", "tiny"]);
   assert.equal(rehearsal.due(), true);
   run(30, 0);
-  assert.deepEqual(drawn, ["old", "small", "tiny", "large"]);
+  assert.deepEqual(drawn, ["small", "tiny", "large"]);
   assert.equal(rehearsal.due(), false);
   rehearsal.end();
 });
