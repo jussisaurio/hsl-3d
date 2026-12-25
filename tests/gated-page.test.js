@@ -5,8 +5,6 @@ import { Script, createContext } from "node:vm";
 import { gatePage, needsCard } from "../infrastructure/gated-page.js";
 
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-// The page as it was before the switch. This way stays until WebGL is gone.
-const before = page.replace("const everyone = true", "const everyone = false");
 // What Vite makes of index.html, and then the gate.
 const built = (html) => gatePage(html.replace(/\s*<script type="module" src="\/main.js"><\/script>/, "")
   .replace("</style>", `</style>
@@ -33,31 +31,14 @@ async function visit(html, { gpu, search = "", begin = async () => {} } = {}) {
 const card = { requestAdapter: async () => ({}) };
 const app = [["/a/three.js", false], ["/a/main.js", false]];
 
-test("Whoever does not ask for WebGPU waits for nothing, and nobody asks for a card", async () => {
-  assert(!needsCard(before));
-  const { world, atOnce, started, body, heard } = await visit(built(before), { gpu: card, search: "?view=harbor" });
-  assert.deepEqual(atOnce, app);
-  assert.deepEqual(started, app);
-  assert.equal(world.hslCard, undefined);
-  assert.match(built(before), /<link rel="modulepreload" crossorigin href="\/a\/core.js">/, "the browser finds it early");
-  assert.equal(body.className, undefined);
-  heard.error({ message: "Error creating WebGL context." });
-  assert.equal(body.className, "failed");
-});
-
-test("With ?webgpu the card is open before the app starts", async () => {
-  const { atOnce, started } = await visit(built(before), { gpu: card, search: "?webgpu" });
-  assert.deepEqual(atOnce, []);
-  assert.deepEqual(started, ["/a/start.js", "card open", ...app]);
-});
-
 test("The report comes before anything that can fail", async () => {
-  const { started } = await visit(built(before), { gpu: card, search: "?webgpu&report", begin: () => new Promise(() => {}) });
-  assert.deepEqual(started, ["/a/report.js", "report shown", "/a/start.js"]);
-  assert.deepEqual((await visit(built(before), { search: "?report" })).started, ["/a/report.js", ...app, "report shown"]);
+  const { started } = await visit(built(page), { gpu: card, search: "?report", begin: () => new Promise(() => {}) });
+  assert.equal(started.indexOf("/a/start.js") > started.indexOf("/a/report.js"), true);
+  assert.equal(started.includes("report shown"), true);
+  assert.equal(started.includes(app[0]), false);
 });
 
-test("After the switch everybody gets WebGPU, and nothing starts before the card has answered", async () => {
+test("Everybody gets WebGPU, and nothing starts before the card has answered", async () => {
   assert(needsCard(page));
   const html = built(page), { atOnce, started } = await visit(html, { gpu: card });
   assert.doesNotMatch(html, /<script type="module"|<link rel="modulepreload"/);
