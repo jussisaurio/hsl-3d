@@ -146,7 +146,8 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       return;
     }
     const layout = kindKey(geometry, object);
-    const seen = shown.get(next), before = known = !!seen?.has(layout) || (city && drawnKinds.has(kindNow(next, geometry)));
+    const seen = shown.get(next);
+    known = !!seen?.has(layout) || (city && drawnKinds.has(kindNow(next, geometry)));
     // One that has not linked goes on and gets in line for that.
     if (city && !vital && !known && fresh >= room && linked.has(renderer.properties.get(next).currentProgram)) {
       skipped++;
@@ -155,7 +156,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     }
     try {
       renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
-      if (before) return;
+      if (seen?.has(layout)) return;
       const kind = city && kindNow(next, geometry), old = drawnKinds.has(kind);
       if (kind) drawnKinds.add(kind);
       if (seen) seen.add(layout); else shown.set(next, new Set([layout]));

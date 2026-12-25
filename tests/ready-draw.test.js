@@ -237,4 +237,6 @@ test("a tile of known kinds appears whole, whatever materials it brings", () => 
   assert.equal(draw(city), "first");
   for (let i = 0; i < 9; i++) city.objects.push(wall("wall " + i, first.program));
   assert.equal(draw(city).split(",").length, 10);
+  // Only what the renderer knows may be hidden behind houses.
+  assert.ok(city.objects.every((object) => renderer.knows(object)));
 });
