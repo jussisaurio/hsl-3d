@@ -82,6 +82,22 @@ test("every part changes and ends where a level of detail of its own would", () 
       }
       assert.equal(got, want, `step ${step}`);
       compared++;
+      // The sun stands far off, and its shadows still follow the viewer.
+      if (step % 40) continue;
+      const sun = new T.OrthographicCamera(-4000, 4000, 4000, -4000, 0, 9000);
+      sun.layers.set(1);
+      sun.position.set(3000, 4000, 2000);
+      sun.lookAt(500, 0, 500);
+      sun.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
+      want = got = 0;
+      for (const [lod, ball] of lods) if (frustum.intersectsSphere(ball)) want += lod.levels.find(({ object }) => object.visible).object.count;
+      for (const mesh of scene.children) {
+        mesh.onBeforeRender(renderer, scene, sun);
+        got += mesh.geometry.drawRange.count;
+        mesh.onAfterRender(renderer);
+      }
+      assert.equal(got, want, `shadows at step ${step}`);
     }
   }
   assert(compared === 720 && hidden > 1000 && light > 100, [compared, hidden, light].join());

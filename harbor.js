@@ -186,12 +186,15 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   let runs = 0;
   mesh.onBeforeRender = (renderer, _, camera) => {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    const e = camera.matrixWorld.elements;
+    // The sun and the mirror take what the eye of the viewer has chosen.
+    const e = camera.matrixWorld.elements, chooses = camera.layers.mask & 1;
     runs = 0;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
       const c = ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
-      const away = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) / (camera.zoom || 1);
-      level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
+      if (chooses) {
+        const away = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) / (camera.zoom || 1);
+        level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
+      }
       ball.radius = ranges[k + 3];
       if (level[i] === 2 || !frustum.intersectsSphere(ball)) continue;
       const from = ranges[k + 6 + 2 * level[i]], count = ranges[k + 7 + 2 * level[i]];
