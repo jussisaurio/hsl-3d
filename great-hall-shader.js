@@ -61,6 +61,8 @@ float edge(float d,float blur){return smoothstep(-.5*blur,.5*blur,d);}
 float sunPatch(vec3 p,vec3 n){
  float f=dot(n,sunAt);
  if(f<=0.||sunAt.z<=.03||sunAt.y<=.01||p.z>1.)return 0.;
+ // The lobby lies below the window.
+ if(p.z>-1.32&&p.y<7.5)return 0.;
  float t=(1.05-p.z)/sunAt.z;
  vec3 q=p+sunAt*t;
  float x=q.x+.24,soft=max(.012,.0095*t);

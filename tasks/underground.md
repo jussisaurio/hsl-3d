@@ -175,9 +175,11 @@ From the square through two open pairs of doors, a vestibule, the great hall and
 
 **From data:** outer walls, roof ridge at 24.3 m, floor at the doors at 4.2 m (municipal model); the outline of 36 x 18 m, the three porches with their doors, the kiosks beside them, the place of the escalators, the two entrances that are open (OpenStreetMap); the arch of the window (our model of the front).
 
-**Our drawing, after Saarinen's perspective of 1913 and the photographs:** where the vault starts (14.2 m) and that it is a half circle of 9 m, its ribs, how deep the side arms are, the blind arch and the archways, every ledge, relief and tile, the pattern and the polish of the floor, all lamps and how bright they are, doors inside, benches, parapet, the render and the windows of the wall to the platforms, the people. The relief is a plain bud pattern and not the carving.
+**Our drawing, after Saarinen's perspective of 1913 and the photographs:** where the vault starts (14.2 m) and that it is a half circle of 9 m, its ribs, how deep the side arms are, the blind arch and the archways, every ledge, relief and tile, the pattern and the polish of the floor, all lamps and how bright they are, doors inside, benches, parapet, the render and the windows of the wall to the platforms, the board's case, the people. The relief is a plain bud pattern and not the carving.
 
-**Left out on purpose:** names, signs, shops, ticket windows, adverts, art. The doors to the waiting halls are shut. The escalators do not run and cannot be entered.
+**Live:** the board over the way to the trains shows the real next departures (Digitraffic, the feed of the station board). Its place and look are our drawing. It shows the present minute, whatever hour the city shows.
+
+**Left out on purpose:** other names, signs, shops, ticket windows, adverts, art. The doors to the waiting halls are shut. The escalators do not run and cannot be entered.
 
 **What failed or was wrong on the way**
 
@@ -187,3 +189,21 @@ From the square through two open pairs of doors, a vestibule, the great hall and
 - The first bake had bright lines along edges. The outermost texel of a wall lies exactly in the corner, and its rays slipped through the seam to the sky. Such texels now look from a little inside, and a ray only counts as sky when it leaves by a real opening.
 - WebP cannot hold a picture taller than 16,383 pixels: one picture for each light instead of one for all.
 - What the walls give back of the sun was there even when the houses across the square kept the sun off the window. In December they do at noon. Five looks at the shadow map now scale it.
+- The sun drew a dashed bright band on the wall over the inner doors: the ray to the big window did not know the wall below it. The lobby is left out now.
+- `?station=hall` first put the visitor on the square, because the walls were still solid when the link was opened. One now waits before the doors until the hall is there, unless one walks on.
+- Pictures taken after 12 seconds showed the paving outside without joints. That was the picture and not the hall.
+
+## Open before the hall can go live
+
+Work stopped here on 25 December 2026 at the usage limit. r5/join is merged up to 1f5cf30c.
+
+- `npm run test:offline` has not run on this state, it was cancelled while it waited in the queue. Only `tests/great-hall.test.js` and `tests/station.test.js` passed. The expected values of the station test are new: the triangles of the front are the same, compared one by one, 1,395 of its indices moved to the part that opens.
+- The opening scripts are not measured. The release before had 454.9 kB of 456, and the plan of the hall is in them.
+- Nothing is timed. By count: 28,892 triangles, about 17 MB for the light on the card. Whether the hall costs no more than the street, and whether it arrives without a stutter, is to be measured.
+- `node tools/hidden-check.js --at 190,400 --at 190,250` with the open hall has not run. `public/solids.bin` was baked with the hall as open.
+- The last repair in `great-hall-shader.js` (no sun of the big window in the lobby) has not been compiled or seen in a picture.
+- The board has only been seen empty, because the picture runs block the rail feed. Its rows are covered by a test.
+- `?station=hall` was seen by day only. The walk from the square to the trains was last tried before the light was in.
+- director does not know about the link yet.
+
+After that: stage 2, stage 3, and the platforms at Kalasatama, Kulosaari and Herttoniemi.
