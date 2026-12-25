@@ -30,6 +30,7 @@ Each line leads to its sections, new and old. The numbers are those of the day t
 | Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
 | Does WebGPU build all shaders, by day, at dusk, at night and in snow? | `node tools/program-tour.js --compile` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| What does each pass of the picture cost the graphics card? | `node tools/pass-times.js --views street-day,phone-street-night` |
 | Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
 | Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
