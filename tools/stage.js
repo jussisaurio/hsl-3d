@@ -317,7 +317,7 @@ export async function openPage(browser, url, { query = "", network, view, vehicl
     await page.route((to) => !to.href.startsWith(url) && /^http/.test(to.protocol), (route) => route.abort());
     await page.routeWebSocket(/.*/, (socket) => socket.close());
   }
-  page.on("pageerror", (error) => faults.add("Page error: " + error.message));
+  page.on("pageerror", (error) => faults.add("Page error: " + error.message + (error.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).slice(0, 4).map((line) => "\n   " + line.trim().replace(/https?:\/\/[^/]+/, "")).join("")));
   page.on("console", (message) => {
     const text = message.text();
     // public/ holds the centre. Other streets come from a public server.
