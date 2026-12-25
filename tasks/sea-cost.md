@@ -1,5 +1,5 @@
 # The sea at its old price
-status: active
+status: review
 priority: high
 area: sky
 branch: r8/sea-cost
