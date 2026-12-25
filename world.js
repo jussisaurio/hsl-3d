@@ -34,7 +34,7 @@ import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { bindLater, stopBinding } from "./presentation/tile-binding.js";
 export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
-import { cardOnly } from "./presentation/card-only.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -493,7 +493,7 @@ function groundMesh(entry, data, tex) {
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
   entry.cover = data.cover;
-  entry.sun = new T.Texture(data.sun);
+  entry.sun = pictureOnly(new T.Texture(data.sun));
   // The worker has turned the bytes already. Three only leaves an ImageBitmap as it is.
   entry.sun.flipY = false;
   entry.sun.anisotropy = 4;
@@ -514,7 +514,7 @@ function groundMesh(entry, data, tex) {
 }
 
 function horizonMap(entry, data) {
-  const map = new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat);
+  const map = pictureOnly(new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat));
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   entry.shadow = map;
@@ -933,7 +933,7 @@ async function stageTile(entry, data, renderer, camera) {
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
-    tex = entry.tex = new T.Texture(data.bitmap);
+    tex = entry.tex = pictureOnly(new T.Texture(data.bitmap));
     tex.flipY = false;
     tex.needsUpdate = true;
     await landmarkModels(entry.key);

@@ -1,8 +1,9 @@
+import { letPictureGo, pictureOnly } from "./card-only.js";
 import { Box2, Texture, Vector2 } from "three";
 
 // The picture of one block takes 9 MB of graphics memory. A phone needs a
-// whole frame to pass that on, so it goes in rows, a frame each. The texture
-// keeps the picture: a lost graphics context fills it from there at once.
+// whole frame to pass that on, so it goes in rows, a frame each. The picture
+// may go after the last of them.
 const strip = 256;
 export async function uploadStrips(renderer, texture, turn) {
   const { image, source } = texture, piece = new Texture(image);
@@ -44,7 +45,7 @@ export function createNightGround({
       if (signal.aborted) return;
       await uploadSlot();
       if (signal.aborted) return;
-      texture = new Texture(image);
+      texture = pictureOnly(new Texture(image));
       texture.anisotropy = 4;
       texture.needsUpdate = true;
       const { base } = tile.ground.material.uniforms;
@@ -53,6 +54,8 @@ export function createNightGround({
         signal.throwIfAborted();
       });
       if (signal.aborted) return;
+      // In rows it goes without the upload that lets go by itself.
+      if (renderer.properties.get(texture).__version === texture.version) letPictureGo(texture);
       base.value = state.texture = texture;
     } catch (error) {
       if (!signal.aborted) {
@@ -87,7 +90,7 @@ export function createNightGround({
       const { base } = tile.ground.material.uniforms;
       if (base.value === state.texture) base.value = tile.tex;
       state.texture.dispose();
-      state.texture.image.close();
+      state.texture.image.close?.();
     }
   }
 

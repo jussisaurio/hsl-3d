@@ -29,6 +29,8 @@ function uploaded() {
 export function cardOnly(geometry, hold = false) {
   // Three.js would look for the bounds in the arrays.
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  // And presentation/behind-houses.js, for small ones.
+  if (!geometry.boundingBox && geometry.attributes.position?.count < 4000 && !geometry.isInstancedBufferGeometry) geometry.computeBoundingBox();
   const all = parts(geometry);
   for (const part of all) {
     if (hold) holds.set(part, (holds.get(part) ?? 0) + 1);
@@ -43,4 +45,21 @@ export function cardOnly(geometry, hold = false) {
       if (!holds.get(part) && sent.get(part) === part.version) letGo(part);
     }
   };
+}
+
+// The same for a picture. Only for one that nobody reads, changes, or shows again
+// after dispose(): it would be blank then. Its size stays.
+export function letPictureGo({ source }) {
+  const { data } = source;
+  if (!data || source.dataReady === false) return;
+  const { width, height, depth } = data;
+  source.data = { width, height, depth, data: null };
+  source.dataReady = false;
+  data.close?.();
+  // Safari gives the memory of a canvas back late, unless it is made small.
+  if (data.getContext) data.width = data.height = 0;
+}
+export function pictureOnly(texture) {
+  texture.onUpdate = letPictureGo;
+  return texture;
 }

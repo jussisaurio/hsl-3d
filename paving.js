@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { tileSize } from "./domain/grid.js";
 import { layer, layers } from "./domain/paving-layers.js";
 import { assetFetch } from "./asset-url.js";
@@ -31,7 +32,7 @@ async function load() {
     data.set(c.getImageData(0, 0, side, side).data, i * texels);
   }
   image.close();
-  const map = new T.DataArrayTexture(data, side, side, layers.length);
+  const map = pictureOnly(new T.DataArrayTexture(data, side, side, layers.length));
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;

@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { cut } from "./lit-shader.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -135,7 +136,7 @@ function mergeRecords({ parts, shops: cells }) {
     row += part.recordRows;
     at += part.roofRows;
   }
-  const table = new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType);
+  const table = pictureOnly(new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType));
   table.needsUpdate = true;
   // Modelled shopfronts bring their own architecture.
   for (let o = 0; o < walls.length; o += recordFloats) {

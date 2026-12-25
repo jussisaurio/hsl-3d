@@ -1,3 +1,4 @@
+import { pictureOnly } from "./card-only.js";
 import { Mesh, Texture, Sphere, Vector3 } from "three";
 import { tileSize } from "../domain/grid.js";
 import { regionPixels, regionSheets, regionSpan } from "../domain/region-grid.js";
@@ -126,7 +127,7 @@ export function regionalBackdrop({
     const { geo, trim } = flat
       ? { geo: reachOut(flatRegion(regionSpan), sheet) }
       : relief(sheet);
-    const map = new Texture();
+    const map = pictureOnly(new Texture());
     let ground, shader;
     try {
       shader = material(map);
@@ -150,9 +151,10 @@ export function regionalBackdrop({
       }
       if (map.image) {
         map.dispose();
-        map.image.close();
+        map.image.close?.();
       }
       map.image = image;
+      map.source.dataReady = true;
       map.needsUpdate = true;
       ground.visible = true;
       invalidate();
@@ -209,7 +211,7 @@ export function regionalBackdrop({
       pending?.close();
       pending = undefined;
       layer.remove(ground);
-      map.image?.close();
+      map.image?.close?.();
       map.dispose();
       ground.material.dispose();
       ground.geometry.dispose();

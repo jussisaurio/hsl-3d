@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
@@ -46,18 +47,20 @@ import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
 const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
-function surface(width, height, paint) {
+function surface(width, height, paint, later) {
   const slot = { value: null };
-  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
+  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint, later); }));
   return slot;
 }
-function paintSurface(width, height, paint) {
+// With `later` more is painted on it, and the canvas has to stay until then.
+function paintSurface(width, height, paint, later) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const g = canvas.getContext("2d", textureReadback ? { willReadFrequently: true } : undefined);
   paint(g);
   const t = new T.CanvasTexture(canvas);
+  if (!later) pictureOnly(t);
   t.wrapS = T.RepeatWrapping;
   t.anisotropy = 4;
   return t;
@@ -150,9 +153,9 @@ function tail(mode, colour, height = 896, width = 768) {
     artwork ??= import("./vehicle-ends.js");
     artwork.then(({ drawEnd }) => {
       drawEnd(g, mode);
-      slot.value.needsUpdate = true;
+      pictureOnly(slot.value).needsUpdate = true;
     }, (error) => console.warn("Tail artwork unavailable", error));
-  });
+  }, true);
   return slot;
 }
 const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);

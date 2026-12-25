@@ -21,7 +21,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { foliage } from "./vegetation.js";
 import { sprayGLSL } from "./domain/foliage-atlas.js";
-import { cardOnly } from "./presentation/card-only.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 
 // Christmas in the centre: the market and spruce on Senate Square, garlands
 // across the shopping streets, lights in the trees of Esplanadi. Each site is
@@ -283,7 +283,7 @@ function paintSigns() {
   g.letterSpacing = "2px";
   signs.forEach((name, i) => g.fillText(name, 128 + 256 * (i % 2), 32 * (i >> 1) + 17, 236));
   const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
-  const map = new T.DataTexture(Uint8Array.from({ length: pixels.length / 4 }, (_, i) => pixels[4 * i]), canvas.width, canvas.height, T.RedFormat);
+  const map = pictureOnly(new T.DataTexture(Uint8Array.from({ length: pixels.length / 4 }, (_, i) => pixels[4 * i]), canvas.width, canvas.height, T.RedFormat));
   map.minFilter = T.LinearMipmapLinearFilter;
   map.magFilter = T.LinearFilter;
   map.generateMipmaps = true;

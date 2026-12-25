@@ -16,7 +16,7 @@ import { below } from "./presentation/underground.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
-import { cardOnly } from "./presentation/card-only.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 
 function distance(eye, anchor) {
   return Math.hypot(eye.x - anchor.x, eye.y - anchor.y, eye.z - anchor.z);
@@ -41,7 +41,7 @@ function platformSigns({ columns, rows, cells }) {
       size * (row + 0.5) + 6,
       109,
     );
-  const plates = new T.CanvasTexture(c);
+  const plates = pictureOnly(new T.CanvasTexture(c));
   plates.anisotropy = 4;
   return plates;
 }
