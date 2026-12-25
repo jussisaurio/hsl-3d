@@ -6,7 +6,7 @@ import { createSelfStart, wait } from "../application/self-start.js";
 
 // The marks as the script in index.html sets them, on a page that takes input.
 const script = readFileSync(new URL("../index.html", import.meta.url), "utf8")
-  .match(/<script>\s*\/\/ A first visit[\s\S]*?(?=\n\s*\/\/ Without 3D graphics)/)[0].replace("<script>", "") + "\n}";
+  .match(/<script>\s*\/\/ Every visit[\s\S]*?(?=\n\s*\/\/ Without 3D graphics)/)[0].replace("<script>", "") + "\n}";
 function visit({ search = "", calm = false, seen, saveData = false } = {}) {
   const marks = new Set(), listeners = [], storage = seen ? { "hsl3d-visited": seen } : {};
   const page = { contains: (name) => marks.has(name), add: (name) => marks.add(name), remove: (name) => marks.delete(name) };
@@ -79,9 +79,10 @@ test("a pointer that only lies on the page is nobody", () => {
   assert.equal(other.run(60), 0);
 });
 
-test("reduced motion, saved data and a visit without a title keep the map", () => {
+test("reduced motion, saved data and a return visit keep the map, and each has its title", () => {
   for (const kind of [{ calm: true }, { saveData: true }, { seen: "__SHADERS__" }]) {
     const one = visit(kind);
+    assert(one.page.contains("first"));
     one.lift();
     assert.equal(one.run(60), 0, JSON.stringify(kind));
   }

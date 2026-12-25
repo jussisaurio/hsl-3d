@@ -163,9 +163,10 @@
       <p><strong>Helsinki</strong><span>Trams, buses, trains and ferries, in 3D</span><small><em>Waiting for the green man at an empty crossing</em><q>downloading the JavaScript</q></small></p>
     </div>
     <script>
-      // A first visit opens on the title while the city gets ready. Later
-      // ones only see a short one if a release brought new shaders. Any input
-      // ends it, even before the app has loaded.
+      // Every visit opens on the title while the city gets ready. The browser
+      // keeps the shaders, but the driver has to take each one in again, and
+      // without a title that stops the city. It is shorter then (`again`). Any
+      // input ends it, even before the app has loaded.
       {
         const { classList } = document.body;
         const shaders = "__SHADERS__";
@@ -178,8 +179,8 @@
         // The network only fits the view that home opens on.
         const linked = !!location.search;
         const upright = innerWidth < innerHeight * 0.8;
-        if (seen !== shaders && !navigator.webdriver) classList.add("first");
-        for (const [name, on] of Object.entries({ again: seen || linked, still: calm, linked, tall: upright }))
+        if (!navigator.webdriver) classList.add("first");
+        for (const [name, on] of Object.entries({ again: seen === shaders, still: calm, linked, tall: upright }))
           if (on) classList.add(name);
         for (const input of ["pointerdown", "touchstart", "wheel", "keydown"])
           addEventListener(input, () => { classList.remove("first"); classList.add("touched"); }, { once: true, capture: true, passive: true });

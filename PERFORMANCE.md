@@ -3160,6 +3160,25 @@ At the sky dial Chrome builds shaders of its own, 160 to 190 ms, also in the liv
 
 The price is the title. In December snow counts as near, and its two turns take about 30 s of it. No turn starts after 75 s, which cut off the last one at dusk, and at 85 s the title leaves anyway. With shaders that macOS had kept it was still 64 and 53 s, in a new browser profile and with others on the machine. What was cut is built one by one afterwards, without a late frame in that visit. The longest standstill of the title was 7.0 s, 2.1 s once the light turns were braked too (a970272e), and 1.7 and 2.5 s in the two visits since each pipeline counts.
 
+### Return visits
+
+Until 5874e1af a browser that had seen the present shaders got no title. It keeps them, but the driver still has to take in each one, and that happened in view. Now every visit opens on the title, and the film begins by itself only for newcomers.
+
+One Chrome profile, kept between the visits, desktop, day in December (`long-frames.js --profile=folder --cold=number`). Before: c27d69dd in a render slot, with others on the machine. After: 7f53555c, three visits in one quiet turn. Stops on the screen longer than 34 ms after, 50 ms before.
+
+| | Title | Driver at work | Stops down to the station | Longest |
+| --- | --- | --- | --- | --- |
+| Before, return visit | none | 5.5 s | 23 | 1,009 ms |
+| After, first visit | 83.3 s | 76.8 s | | |
+| After, second visit | 8.2 s | 2.6 s | 0 | |
+| After, third visit | 8.3 s | 2.7 s | 0 | |
+
+A driver that has everything gets up to eight pipelines a picture, a slow one gets one. After 12 s a return visit begins no turn but the street, the view from above and the way back up.
+
+This holds as long as the driver has kept its pipelines. Four other repeats, made minutes apart with runs of others in between, found little or nothing kept: 43 to 78 s of driver work. The likely cause is the store of macOS, which all Chrome windows of a computer share and which had grown to 8.3 GB of our test runs. Not proven. With a part kept (7.1 s of driver work) the title took 13.0 s, and three stops were left on the way down, the longest 268 ms.
+
+Links have the title too, on a return visit with a part kept: `?station=hall` 13.2 s, `?ride=tram` 16.5 s, both without a new pipeline in the 6 s after it. Whoever clicks the title away at 4 s with most of it kept gets the city at once, 92 pipelines then come in view, and the way down had two stops of up to 86 ms. A first visit that is clicked away was not measured.
+
 ## The sea at the coast and over the harbour
 
 Quiet M-series laptop, 1440 x 900 at density 2, one page for each version, readings in turns, whole picture on the graphics card and in script. The 24 December version is d2bf1d9f, before is 2be76b4b, after is ccdceaf6.
