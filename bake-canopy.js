@@ -147,7 +147,7 @@ function bare({ orders, angle, reach, wiggle, rise, thick }, margin = 0.015) {
 const winter = {
   broad: { orders: [15, 8, 4], angle: [0.9, 0.8, 0.75], reach: [0.66, 0.56, 0.5], wiggle: 0.34, rise: 0.35, thick: 0.0125 },
   // Whips: long, thin and nearly side by side.
-  pine: { orders: [11, 5], angle: [0.85, 0.7], reach: [0.62, 0.6], wiggle: 0.3, rise: 0.4, thick: 0.017 },
+  pine: { orders: [13, 6], angle: [0.85, 0.7], reach: [0.62, 0.6], wiggle: 0.3, rise: 0.4, thick: 0.017 },
   birch: { orders: [15, 6, 2], angle: [0.5, 0.42, 0.5], reach: [0.78, 0.6, 0.4], wiggle: 0.2, rise: 0.45, thick: 0.0085 },
 };
 const sprays = [
@@ -188,9 +188,9 @@ const sprays = [
   spray(({ shoot, leaf }) => {
     const list = bare(winter.pine, 0.065);
     for (const { path, from, to } of list) shoot(path, from, to, 0.5 + 0.3 * rand());
-    for (let layer = 0; layer < 3; layer++) for (const { path, order } of list) if (order) for (let i = 0; i < 26; i++) {
-      const t = 1 - 0.5 * rand() ** 1.4, [x, y, a] = along(path, t), s = i % 2 ? 1 : -1;
-      leaf(x, y, a + s * (1.25 * rand() ** 0.7) * (1.35 - 0.55 * t), 0.05 + 0.022 * rand(), 0.0064, 0.1 + 0.2 * layer + 0.25 * rand() + 0.2 * t);
+    for (let layer = 0; layer < 3; layer++) for (const { path, order } of list) if (order) for (let i = 0; i < 15; i++) {
+      const t = 1 - 0.75 * rand() ** 1.3, [x, y, a] = along(path, t), s = i % 2 ? 1 : -1;
+      leaf(x, y, a + s * (1.25 * rand() ** 0.7) * (1.35 - 0.55 * t), 0.058 + 0.026 * rand(), 0.0056, 0.1 + 0.2 * layer + 0.25 * rand() + 0.2 * t);
     }
   }),
   // The branches of winter.

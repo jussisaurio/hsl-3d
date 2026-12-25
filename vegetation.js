@@ -291,7 +291,7 @@ const treeMaterial = new T.ShaderMaterial({
         float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
         // Leaves close up at a distance. Twigs keep the share they cover, and
         // the sky stays between them.
-        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.05,.17,facing);
+        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.08,.26,facing);
         gl_FragColor=vec4(c,cover*st.z*clear);
       }
       #ifdef CUTOUT
