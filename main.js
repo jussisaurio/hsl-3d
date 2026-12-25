@@ -54,6 +54,7 @@ import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
+import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
@@ -294,13 +295,17 @@ function snowfall(cover) {
     wake();
   });
 }
-// Behind the title: the other light, then both with snow, or without it if it lies.
-function lightsAhead() {
+// Behind the title, after the city as it is: the vehicles from inside, the other
+// light, then both with snow, or without it if it lies.
+function workAhead() {
   const { dusk, snow } = variantNow(), prepare = loadSnow;
+  const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
+    name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : kind === "snow" ? " without snow" : "") });
   return [
-    { variant: { dusk: !dusk, snow }, done: () => markBuilt(!dusk) },
-    { variant: { dusk, snow: !snow }, prepare },
-    { variant: { dusk: !dusk, snow: !snow }, prepare },
+    { kind: "rides", name: "rides", prepare: models.warmCabins },
+    light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
+    light("snow", dusk, !snow, { prepare }),
+    light("snow", !dusk, !snow, { prepare }),
   ];
 }
 const prepareTwilight = () => prepareTurn(true);
@@ -519,6 +524,23 @@ const opening = createOpening(document.body.classList, {
 shaders.subscribe(opening.report);
 // Only then the next visit can do without a title.
 shaders.subscribe(({ complete }) => { if (complete) globalThis.hslWarmed?.(); });
+if (covered()) {
+  const [joke, fact] = $("#title small").children;
+  const tell = titleNotes((text, truth) => {
+    if (fact.textContent !== truth) fact.textContent = truth;
+    if (joke.textContent === text) return;
+    joke.textContent = text;
+    joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
+  }, [
+    ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
+    ...["shaders", "rides", "light", "snow"].map(kind => [kind, () => {
+      const { ready, work } = shaders.state;
+      return !ready && work?.kind === kind && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
+    }]),
+    ["feed", () => !transit.current.online && "connecting to the live HSL feed"],
+  ]);
+  const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
+}
 const selfStart = createSelfStart(document.body.classList, { saveData: () => navigator.connection?.saveData });
 function playTour() {
   leaveShip();
@@ -591,6 +613,7 @@ const rides = createRideSelection({
   publish: syncRide,
 });
 const { selectVehicle, trackCamera, untrack } = rides;
+let buried = false;
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
   load: () => import("./ride-exit.js"),
@@ -1263,6 +1286,13 @@ function frame(now, elapsed, targetRate, rate) {
     const message = rides.retire(lost);
     if (message) popup(message);
   }
+  if (session.buried !== buried) {
+    buried = session.buried;
+    if (session.chasing && v?.surfaced === false) {
+      trackCamera("follow");
+      popup("The metro goes underground here.");
+    } else rideControls.render();
+  }
   // A held pose is visual only. Sound, traffic and boarding must not
   // treat the last camera position as a fresh transit observation.
   const { filter } = transitControls;
@@ -1561,7 +1591,7 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen, more: () => models.warmCabins(), turns: lightsAhead,
+    quiet: mapQuiet, gentle: touchScreen, turns: workAhead,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

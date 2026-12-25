@@ -18,19 +18,18 @@ function inView(object, camera) {
 
 // Behind the title, link and draw one triangle of each kind off screen: first
 // what the opening view shows, then the rest of the city, and last the same
-// again for each of the `turns`, the other kinds of light and snow. After the
-// title every new program is a stop, and before it nobody notices. Whoever ends
+// again for each of the `turns`: the vehicles from inside, which `later` picks,
+// and the other kinds of light and snow (`variant`). After the title every new program is a stop, and before it nobody notices. Whoever ends
 // the title early gets the rest while the camera holds still over the city
 // (`holding`), or else one by one whenever `quiet` tells that nothing moves.
 // `arrived` tells when the city is complete enough to judge, and `covered`
 // whether anything still hides the work. `ahead` holds a sample of each kind
-// that the first files will bring. What `later` picks comes last of all.
-// `measure` runs once the first view can be drawn, and `more` fetches what else
-// has programs. On a phone (`gentle`) nothing new comes under a moving finger.
+// that the first files will bring. `measure` runs once the first view can be
+// drawn. On a phone (`gentle`) nothing new comes under a moving finger.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
   measure, later = () => false, holding = () => false, ahead, urgent = () => false, quiet, gentle = false,
-  more = () => {}, turns,
+  turns,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
@@ -40,7 +39,8 @@ export async function firstMinute({
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
   let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
   // Whether the first view is done, and what the present turn has yet to link.
-  let wide = false, base, light, lights, rest = [];
+  let wide = false, inside = false, plan, base, rest = [];
+  let stage = { kind: "shaders", name: "the city" }, from = { done: 0, total: 0 };
   let drawn = 0, done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
   const within = (variant, work) => variant ? asVariant(variant, work) : work();
   const link = (objects, variant) => {
@@ -78,11 +78,7 @@ export async function firstMinute({
       const layout = layoutOf(object.geometry);
       if (!seen.has(material)) seen.set(material, new Set());
       if (seen.get(material).has(layout)) return;
-      if (!(wide && covered()) && later(material)) {
-        // Under the title its turn comes with the rest.
-        if (covered()) return;
-        last.push(object);
-      }
+      if (!inside && later(material)) last.push(object);
       // The driver builds about two at a time, so the first view goes first.
       else if (!warmup.may(object) || (!ready && !wide && !inView(object, camera))) return void spare.add(object);
       else {
@@ -171,24 +167,34 @@ export async function firstMinute({
         if (hidden) {
           wide = true;
           warmup.begin();
-          waiting = Promise.resolve(more()).catch(() => {}).then(() => { waiting = null; });
         } else ready = true;
       } else if (!ready && idle && wide && !rest.length && !spare.size && standing && !warmup.following) {
-        light?.done?.();
-        lights ??= turns?.() ?? [];
+        stage.done?.();
+        plan ??= turns?.() ?? [];
         base ??= total;
-        light = lights.shift();
-        if (light) {
-          rest = await Promise.resolve(light.prepare?.()).then(lit, () => []);
+        if (plan.length) {
+          stage = plan.shift();
+          from = { done, total };
+          const there = await Promise.resolve(stage.prepare?.()).then(() => true, () => false);
+          if (!stage.variant) {
+            inside = true;
+            rest = last.splice(0);
+          } else if (there) rest = lit();
           total += rest.length;
+          scanned = -Infinity;
         } else ready = true;
       }
       // Enough at a time for all the threads that link.
-      if (!hidden) rest = [];
-      if (rest.length && queue.length < 16) link(rest.splice(0, 8), light.variant);
+      if (!hidden && rest.length) {
+        // Lights can wait until someone turns to them, see main.js.
+        if (!stage.variant) last.push(...rest);
+        rest = [];
+      }
+      if (rest.length && queue.length < 16) link(rest.splice(0, 8), stage.variant);
       // What a turn will add is not known before it starts, but it is about as much.
-      const coming = ready || !turns ? 0 : (lights?.length ?? 3) * (base ?? total);
-      reportWarmup(ready ? total : done, total + coming, ready, complete);
+      const coming = ready || !turns ? 0 : (plan?.length ?? 3) * (base ?? total);
+      reportWarmup(ready ? total : done, total + coming, ready, complete,
+        { kind: stage.kind, name: stage.name, done: done - from.done, total: total - from.total });
       if (complete) warmup.titled = false;
       if (complete && !last.length && !queue.length) return;
     }

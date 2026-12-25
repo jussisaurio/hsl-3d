@@ -214,7 +214,7 @@ export function compileTrain(design) {
     const lo = start + (cab < 0 ? cabDepth : gap / 2);
     const hi = start + segment - (cab > 0 ? cabDepth : gap / 2);
     const centre = (lo + hi) / 2;
-    const centres = cab
+    const centres = design.doors ? design.doors.map((z) => centre + z) : cab
       ? [
           lo + (cab < 0 ? design.cabDoor : design.gangwayDoor),
           hi - (cab > 0 ? design.cabDoor : design.gangwayDoor),

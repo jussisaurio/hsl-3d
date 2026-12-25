@@ -64,14 +64,15 @@ test("an upright screen starts from its own view", () => {
   assert.deepEqual(opening.sample(200, false), firstShots.tall);
 });
 
-test("nothing holds the title past its limit", () => {
-  for (const names of [["first"], ["first", "again"]]) {
-    const limit = 7800;
-    const { page, opening } = open(...names);
-    opening.report({ done: 1, total: 9, ready: false });
-    opening.sample(limit, false);
-    assert.equal(page.contains("open"), false);
-    opening.sample(limit + 101, false);
+test("nothing holds the title past its limit, or when the work stands still", () => {
+  for (const names of [["first"], ["first", "again"]]) for (const moves of [true, false]) {
+    const { page, opening } = open(...names), end = moves ? 30100 : 8100;
+    for (let now = 100; now <= end; now += 100) {
+      opening.report({ done: moves ? now : 1, total: 1e6, ready: false });
+      opening.sample(now, true);
+      assert.equal(page.contains("open"), false, String(now));
+    }
+    opening.sample(end + 100, true);
     assert.equal(page.contains("open"), true);
   }
   // If the first frame comes later still, the map comes up at home.
@@ -82,8 +83,9 @@ test("nothing holds the title past its limit", () => {
 
 test("one long frame at the limit does not cost the visitor the way down", () => {
   const { opening, page } = open("first");
+  opening.report({ done: 1, total: 9, ready: false });
   opening.sample(7700, false);
-  assert(opening.sample(8650, true), "the camera still starts above the city");
+  assert(opening.sample(15750, true), "the camera still starts above the city");
   assert(page.contains("open") && page.contains("first"));
 });
 
@@ -139,14 +141,4 @@ test("the camera holds still until the shaders for the way down are there", () =
   slow.sample(1400, true);
   slow.sample(8500, true);
   assert.equal(slow.holding, false);
-});
-
-test("a phone ends the title earlier when the work does not", () => {
-  const set = new Set(["first"]), page = { contains: (n) => set.has(n), add: (n) => set.add(n), remove: (n) => set.delete(n) };
-  const opening = createOpening(page, { limit: 7000 });
-  opening.report({ done: 1, total: 9, ready: false });
-  opening.sample(6990, true);
-  assert(!set.has("open"));
-  opening.sample(7010, true);
-  assert(set.has("open"));
 });

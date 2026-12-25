@@ -52,6 +52,8 @@ export const warmup = {
   get following() {
     return pending > 0 || performance.now() - finished < 250;
   },
+  // For the title: `work` is what happens now, by kind and name, and how far it is.
+  state,
   // Work for later views waits for this: the driver builds one after another.
   get complete() {
     return state.complete || performance.now() > 40000;
@@ -62,8 +64,8 @@ export const warmup = {
     return () => listeners.delete(callback);
   },
 };
-export function reportWarmup(done, total, ready, complete = ready) {
-  Object.assign(state, { done, total, ready, complete });
+export function reportWarmup(done, total, ready, complete = ready, work) {
+  Object.assign(state, { done, total, ready, complete, work });
   // Leave the title a second to fade.
   if (ready) warmup.titled ? setTimeout(open, 1000) : open();
   for (const listener of listeners) listener(state);

@@ -87,7 +87,7 @@ export function cabDisplay() {
     const speed =
       v.speed == null ? "–" : Math.max(0, Math.round(v.speed * 3.6));
     const profile = vehicleProfiles[v.mode];
-    const rail = profile.family === "rail";
+    const rail = !!profile.carriage;
     // A branch change can preserve both the destination and the index.
     // Throttle only movement within an otherwise unchanged reading.
     const stops = path?.id === v.id ? path.stops : undefined;

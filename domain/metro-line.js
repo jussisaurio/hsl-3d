@@ -1,4 +1,6 @@
 import { train } from "./train.js";
+import { onStretch, portal } from "./metro-stretch.js";
+export { portal };
 
 // The metro surfaces east of the centre. Both tracks from the Kalasatama
 // portal past Herttoniemi, map metres (x, z), each in the direction of
@@ -36,7 +38,6 @@ const profile = [
   [3980, 12.8], [4060, 11], [4120, 9.3], [4300, 7.2], [4370, 7.3], [4500, 10.3], [4620, 10.9], [4740, 11.5], [4890, 9.9],
   [4935, 10.1], [5012, 12.3], [5170, 12.3], [5240, 10.8], [5300, 11], [5400, 12.4],
 ];
-export const portal = 1532;
 // Where the rails cross streets and water on concrete spans.
 const spans = [[1752, 2722], [4304, 4378]];
 export const raised = (x, z = x) => spans.some(([a, b]) => Math.min(x, z) > a && Math.max(x, z) < b);
@@ -92,7 +93,7 @@ const { anchors, stations: joints } = train.rail;
 const spot = [0, 0], a = [0, 0], b = [0, 0];
 const place = { track: null, s: 0 };
 export function locate(v) {
-  if (!(v.x > portal - 60 && v.x < 5400)) return;
+  if (!onStretch(v)) return;
   const h = (v.angle * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h);
   let best = 30;
   place.track = null;
