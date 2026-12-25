@@ -167,8 +167,6 @@ export function makeCars(routes, retainPaths = false) {
         // Drives while the level of the hour is above its rank.
         rank: (phase + i * golden) % 1,
         away: false,
-        // Seconds that it still has to drive while it is far away. Below zero: it was near.
-        late: -1,
         alpha: 0,
         waiting: 0,
         crossingRoom: Infinity,
@@ -218,28 +216,6 @@ function boxOf(samples) {
   boxes.set(samples, box);
   return box;
 }
-// A tour can be kilometres long. The same for each piece of it.
-const piece = 64; // samples
-const pieces = new WeakMap();
-function piecesOf(samples) {
-  let all = pieces.get(samples);
-  if (all) return all;
-  const last = samples.length / stride - 1;
-  all = new Float32Array((Math.floor(last / piece) + 1) * 4);
-  for (let i = 0; i < all.length / 4; i++) {
-    // One sample more, up to which the last car of the piece is placed.
-    const { west, east, north, south } = boxOf(samples.subarray(i * piece * stride, (Math.min(last, (i + 1) * piece) + 1) * stride));
-    all.set([west, east, north, south], i * 4);
-  }
-  pieces.set(samples, all);
-  return all;
-}
-// Whether the piece of the lane where a car was last lies farther away than that.
-export function pieceBeyond(pieces, t, x, z, reach) {
-  const i = Math.floor(t / (spacing * piece)) * 4;
-  const u = Math.max(0, pieces[i] - x, x - pieces[i + 1]), v = Math.max(0, pieces[i + 2] - z, z - pieces[i + 3]);
-  return u * u + v * v > reach * reach;
-}
 export function laneGroups(cars) {
   let groups = grouped.get(cars);
   if (groups?.cars === cars.length) return groups;
@@ -249,7 +225,7 @@ export function laneGroups(cars) {
     const last = groups.at(-1);
     if (last?.samples === samples) return void (last.until = i + 1);
     const { west, east, north, south } = boxOf(samples);
-    groups.push({ samples, pieces: piecesOf(samples), from: i, until: i + 1, west, east, north, south });
+    groups.push({ samples, from: i, until: i + 1, west, east, north, south });
   });
   grouped.set(cars, groups);
   return groups;
