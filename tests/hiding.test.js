@@ -13,7 +13,7 @@ globalThis.Worker = class {
   set onmessage(call) { answer = call; }
 };
 globalThis.fetch = async () => new Response(readFileSync("public/solids.bin"));
-const { hidingNow, lookAhead, startHiding, withoutHidden } = await import("../presentation/behind-houses.js");
+const { hiddenFrom, hidingNow, lookAhead, startHiding, withoutHidden } = await import("../presentation/behind-houses.js");
 
 const scenery = new Group(), box = (x, z, y = 5, size = 4) => {
   const mesh = new Mesh(new BoxGeometry(size, size, size), new MeshBasicMaterial());
@@ -73,4 +73,21 @@ test("nobody asks from high above, and a fault of the drawing leaves all in plac
   place(267, 400, 421);
   await look();
   assert.deepEqual(seen(), everything);
+});
+
+test("the same answer holds for one lamp or one person", async () => {
+  place(267, 12, 421);
+  await look();
+  seen();
+  const hidden = hiddenFrom(camera.position);
+  assert.equal(hidden(420, 960, 3, 7, 1), true);
+  assert.equal(hidden(267, 410, 3, 7, 1), false);
+  assert.equal(hidden(430, 975, 298, 302, 1), false);
+  renderer.absent = () => 1;
+  seen();
+  assert.equal(hiddenFrom(camera.position), undefined, "a house may still wait for its program");
+  renderer.absent = () => 0;
+  seen();
+  place(272, 12, 421);
+  assert.equal(hiddenFrom(camera.position), undefined, "too far from the point");
 });
