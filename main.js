@@ -1671,9 +1671,9 @@ function startMap(restore) {
     holding: () => opening.holding,
     urgent: () => !!session.follow,
     quiet: mapQuiet, gentle: touchScreen, turns: workAhead,
-    // On a return visit only the way down and the street have to be ready. The
-    // rest comes if the driver is quick, or else at rest.
-    spent: () => performance.now() > (document.body.classList.contains("again") ? 12000 : 75000),
+    // Only the way down and the street have to be ready. The rest comes if the
+    // driver is quick, or else at rest. Nobody should wait for all of it.
+    spent: () => performance.now() > 12000,
     ways: otherWays, moves: (object) => !compact && !under(terrainLayer, object),
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
