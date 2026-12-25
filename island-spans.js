@@ -1,6 +1,6 @@
 import { Vector4 } from "three";
 import { keyAt } from "./domain/grid.js";
-import { standingAt as walkingHeight, surfaceAt, raisedNear, cellFooting } from "./terrain.js";
+import { standingAt as walkingHeight, levelAt, raisedNear, cellFooting } from "./terrain.js";
 
 import { spans, spanHalf } from "./bridge-model.js";
 export { spans };
@@ -31,15 +31,15 @@ export const spanWater = `
 
 // Where a walker stands and how the ground falls away under the feet, as
 // [height, rise over a metre along x, along z]. Who walks along a bridge is on it,
-// who crosses its line or has no way to go stays below.
-export function walkingSurface(x, z, out, dx = 0, dz = 0) {
+// who crosses its line or has no way to go stays below. A lane knows its `level`.
+export function walkingSurface(x, z, out, dx = 0, dz = 0, level = 0) {
   const bare = cellFooting(x, z, out), raised = raisedNear(x, z);
   if (bare && !raised) return;
-  const y = surfaceAt(x, z, dx, dz);
+  const y = levelAt(x, z, dx, dz, level);
   if (bare && y < out[0] + 0.001) return;
   out[0] = y;
-  out[1] = slope(raised, y, surfaceAt(x - 0.5, z, dx, dz), surfaceAt(x + 0.5, z, dx, dz));
-  out[2] = slope(raised, y, surfaceAt(x, z - 0.5, dx, dz), surfaceAt(x, z + 0.5, dx, dz));
+  out[1] = slope(raised, y, levelAt(x - 0.5, z, dx, dz, level), levelAt(x + 0.5, z, dx, dz, level));
+  out[2] = slope(raised, y, levelAt(x, z - 0.5, dx, dz, level), levelAt(x, z + 0.5, dx, dz, level));
 }
 // Beyond the edge of a quay or a bridge the water is no slope to lean into.
 const edge = 0.3;
