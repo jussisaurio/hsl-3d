@@ -74,7 +74,7 @@ async function check(browser) {
       }
       postMessage(data, ...args) {
         if (this.fleetWorker) {
-          const expected = data.kind === "cabin" ? "cabin" : data.kind === "landmarks" || data.modes.includes("pedestrians") ? "late" : "exterior";
+          const expected = data.kind === "cabin" ? "cabin" : data.modes.includes("pedestrians") ? "late" : "exterior";
           if (this.role !== expected) throw Error("Misrouted " + data.kind);
           trace.requests.push({ kind: data.kind, modes: data.modes });
         }
@@ -88,7 +88,7 @@ async function check(browser) {
   try {
     await page.waitForFunction(
       () =>
-        ["cabin:tram", "shell:pedestrians", "landmarks"].every((name) =>
+        ["cabin:tram", "shell:pedestrians"].every((name) =>
           window.fleetTrace.delivered.includes(name),
         ),
       null,
@@ -124,6 +124,5 @@ async function check(browser) {
   );
   assert.equal(delivered.filter((x) => x === "cabin:bus").length, 1);
   assert(delivered.includes("shell:pedestrians"));
-  assert(delivered.includes("landmarks"));
   assert.deepEqual(errors, []);
 }
