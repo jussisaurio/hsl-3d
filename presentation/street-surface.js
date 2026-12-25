@@ -472,6 +472,7 @@ export function mountStreetSurface(entry, data, common) {
   const mesh = new T.Mesh(geometry, material);
   mesh.name = streetName;
   mesh.renderOrder = 1;
+  mesh.userData.places = [1, -3.2];
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);
   clipSurvey(mesh, boxes, undefined, true);

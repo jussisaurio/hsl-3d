@@ -32,6 +32,11 @@ function frame(track, s) {
   const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz) || 1;
   return { x: p[0], z: p[1], ax: dx / d, az: dz / d, y: railHeight(track, s), s, way: wayAt(track, s) };
 }
+// How high the portal stands over the rails: lower where a street covers it.
+function crownOf(track, { s, into }) {
+  const { x, y, z } = frame(track, s + (into ? portalLength : -portalLength));
+  return Math.max(4.4, Math.min(5.35, heightAt(x, z) - y));
+}
 export function trackGeometry() {
   const xyz = [], uv = [], kind = [];
   function quad(a, b, c, d, k, s, t, w0, w1) {
@@ -49,13 +54,13 @@ export function trackGeometry() {
     quad(corner(1, 1, -1), corner(1, 1, 1), corner(-1, 1, -1), corner(-1, 1, 1), k, 0, d, 0, w);
   }
   // A box around the opening, which runs into the hill until that covers it.
-  const box = { side: 3.35, top: 5.35, foot: -3 };
+  const box = { side: 3.35, foot: -3 };
   function portal(track, { s, into }) {
     const face = frame(track, s), deep = frame(track, s + (into ? portalLength : -portalLength));
-    const inner = section(), outer = inner.map(([o, h], i) => {
+    const top = crownOf(track, { s, into }), inner = section().map(([o, h]) => [o, Math.min(h, top - 0.35)]), outer = inner.map(([o, h], i) => {
       if (h <= bore.bed) return [Math.sign(o) * box.side, box.foot];
       if (h <= bore.spring) return [Math.sign(o) * box.side, h];
-      const k = Math.max(Math.abs(o) / box.side, (h - bore.spring) / (box.top - bore.spring));
+      const k = Math.max(Math.abs(o) / box.side, (h - bore.spring) / (top - bore.spring));
       return [o / k, bore.spring + (h - bore.spring) / k];
     });
     for (let i = 1; i < inner.length; i++) {
@@ -64,9 +69,9 @@ export function trackGeometry() {
     }
     quad(at(face, -box.side, box.foot), at(face, box.side, box.foot), at(face, -bore.wall, bore.bed), at(face, bore.wall, bore.bed), surface.concrete, 0, 6, 0, 2);
     const strip = (o, h, w, g) => quad(at(face, o, h), at(deep, o, h), at(face, w, g), at(deep, w, g), surface.concrete, 0, portalLength, 0, Math.hypot(w - o, g - h));
-    strip(box.side, box.foot, box.side, box.top);
-    strip(box.side, box.top, -box.side, box.top);
-    strip(-box.side, box.top, -box.side, box.foot);
+    strip(box.side, box.foot, box.side, top);
+    strip(box.side, top, -box.side, top);
+    strip(-box.side, top, -box.side, box.foot);
   }
   // Both directions of the two services lie on the same rails there.
   for (const track of tracks.slice(0, 2)) {
@@ -170,6 +175,8 @@ function trackMesh() {
   });
   const mesh = new T.Mesh(trackGeometry(), material);
   mesh.name = "Surface metro track";
+  // Before the rooms of the stations, see surface-platforms.js.
+  mesh.renderOrder = -3;
   mesh.layers.enable(1);
   return mesh;
 }
@@ -179,12 +186,14 @@ function trackMesh() {
 // the hill that lies across it cannot.
 const portalLength = 48, depthOf = { stub: -3.6, lid: -3.5, train: -4 };
 function openings() {
-  const group = new T.Group(), stubs = [], shape = new T.ShapeGeometry(new T.Shape(section().map(([x, y]) => new T.Vector2(x, y))));
+  const group = new T.Group(), stubs = [];
   // A lid hides the hill in the mouth from somebody outside, not the city from
   // somebody who comes out.
   const lids = [T.BackSide, T.FrontSide].map((side) => new T.MeshBasicMaterial({ colorWrite: false, side }));
   for (const track of tracks.slice(0, 2)) for (const { s, into } of track.mouths) {
+    const top = crownOf(track, { s, into }) - 0.35, shape = new T.ShapeGeometry(new T.Shape(section().map(([x, y]) => new T.Vector2(x, Math.min(y, top)))));
     const stub = tunnel(40), f = frame(track, s), lid = new T.Mesh(shape, lids[+into]);
+    if (top < bore.crown) stub.uniforms.lid.value = top - 0.03;
     stub.place(track, into ? s + 24 : s - 24, 27, into ? s : 0, into ? 1e6 : s);
     const { mesh } = stub, inner = frame(track, into ? s + 28 : s - 28);
     mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(inner.x, inner.y, inner.z).sub(mesh.position), 40);
@@ -235,6 +244,8 @@ export async function metroLine({ scene, paint, link }) {
   scene.add(track, ...meshes);
   terrainLayer.add(mouths.group);
   const ride = metroRide();
+  let platforms;
+  import("./surface-platforms.js").then((m) => m.surfacePlatforms({ scene, link })).then((see) => { platforms = see; }, console.warn);
   // Where each train was a moment ago.
   const last = new WeakMap();
   function find(v) {
@@ -268,6 +279,7 @@ export async function metroLine({ scene, paint, link }) {
   function draw(vehicles, eye, range, cast, seat, cabin) {
     const corner = nearCorner(eye), deep = ride.update(seat && find(seat), seat, eye, held);
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
+    platforms?.(eye);
     for (const mesh of meshes) {
       mesh.count = 0;
       mesh.position.copy(corner);

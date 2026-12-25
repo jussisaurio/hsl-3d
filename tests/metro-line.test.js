@@ -21,6 +21,8 @@ const report = (track, s) => {
   return { mode: "metro", x, z, angle: (Math.atan2(u - x, z - w) * 180 / Math.PI + 360) % 360 };
 };
 const pose = () => ({ offsets: [], grades: [] });
+const { covered } = JSON.parse(await readFile("./metro-surface.json"));
+const street = (x) => covered.some(([a, b]) => x > a && x < b);
 
 const all = (track, step, visit) => { for (let s = 0; s <= track.length; s += step) visit(s, wayAt(track, s)); };
 
@@ -34,8 +36,9 @@ test("the rails lie on the ground outdoors, in the rock below it, and nowhere to
       last = y;
       const mouth = Math.min(...track.mouths.map((m) => Math.abs(m.s - s)));
       if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 20, `buried at ${s}`);
-      // The crown of the tunnel is 5 m above the rails.
-      else if (mouth > 60 && ground > 0.8) assert(y < ground - 5, `the tunnel comes out at ${s}: ${y} below ${ground}`);
+      // The crown of the tunnel is 5 m above the rails. At Herttoniemi the street
+      // lies right over the trains, which are 3.7 m high.
+      else if (mouth > (street(x) ? 40 : 60) && ground > 0.8) assert(y < ground - (street(x) ? 3.9 : 5), `the tunnel comes out at ${s}: ${y} below ${ground}`);
     });
     assert(steepest < 0.05, `${track.name} climbs ${steepest}`);
   }
