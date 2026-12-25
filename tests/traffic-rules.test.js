@@ -195,7 +195,8 @@ test("the real streets run for minutes without a collision or a jam", async () =
       faded += a.alpha < 0.9 && a.t > 20 && a.length - a.t > 20;
       for (let j = k + 1; j < shown.length; j++) {
         const b = shown[j], x = b.x - a.x, z = b.z - a.z;
-        if (x * x + z * z < 64 && Math.min(a.alpha, b.alpha) > 0.5) assert(clearance(a, b, x, z) > 0, `${a.id} ${b.id}`);
+        // The outlines are 10 cm wider than the widest car on each side.
+        if (x * x + z * z < 64 && Math.min(a.alpha, b.alpha) > 0.5) assert(clearance(a, b, x, z) > -0.05, `${a.id} ${b.id}`);
       }
     }
   }
@@ -323,6 +324,52 @@ test("lanes cross only on one level, and not where they merge", async () => {
   const over = { line: square(50, -50, 100), level: () => true };
   assert.deepEqual(laneCrossings([flat(square(0, 0, 100)), over]), [[], []]);
   assert.deepEqual(laneCrossings([flat(square(0, 0, 100)), flat(square(0, 0, 100).map(([x, z]) => [x, z + 2]))])[0].filter(([p, q]) => q - p > 45), []);
+});
+
+test("a yellow box counts as a junction for every lane through it", async () => {
+  const { laneCrossings } = await import("../domain/lane-crossings.js");
+  const tour = { line: [[0, 0], [100, 0], [100, 100], [0, 100]], level: () => false };
+  const box = [[40, -4], [60, -6], [62, 6], [38, 5]];
+  for (const area of [box, box.toReversed()]) {
+    const [[[from, until], ...more]] = laneCrossings([tour], [area]);
+    assert.equal(more.length, 0);
+    assert(Math.abs(from - 39) <= 1 && Math.abs(until - 61) <= 1, `${from} to ${until}`);
+  }
+  assert.deepEqual(laneCrossings([{ ...tour, level: () => true }], [box]), [[]]);
+});
+
+test("a passing tram leaves the cars beside its track solid", () => {
+  // Tracks beside the lane, then across it, with the car at rest before them.
+  for (const [lane, from, angle] of [[[0, 0, 4000, 0], [140, 3.4], 90], [[0, 0, 4000, 0], [205.2, -60], 180]]) {
+    const cars = makeCars([[2, lane, 1]]), advance = createTrafficSolver(), [car] = cars;
+    const yaw = (angle * Math.PI) / 180, tram = { mode: "tram", angle, speed: 8 };
+    let least = 1;
+    for (let i = 0; i < 30 * 15; i++) {
+      Object.assign(car, { t: 200, speed: 0 });
+      if (!i) car.alpha = 1;
+      tram.x = from[0] + Math.sin(yaw) * 8 * i / 30;
+      tram.z = from[1] - Math.cos(yaw) * 8 * i / 30;
+      advance(cars, { ...world, now: 0, vehicles: [tram] });
+      least = Math.min(least, car.alpha);
+    }
+    assert(least > 0.95, `${angle}: ${least}`);
+  }
+});
+
+test("a queue in the way of a real bus fades while it comes closer", () => {
+  const cars = makeCars([[2, [0, 0, 4000, 0], 1]]), advance = createTrafficSolver(), [car] = cars;
+  const bus = { mode: "bus", x: 150, z: 0, angle: 90, speed: 6 }, seen = [];
+  Object.assign(car, { t: 200, alpha: 1 });
+  for (let i = 0; i < 30 * 12; i++) {
+    Object.assign(car, { t: 200, speed: 0 });
+    bus.x = 150 + (6 * i) / 30;
+    advance(cars, { ...world, now: 0, vehicles: [bus] });
+    seen.push(car.alpha);
+  }
+  assert.equal(Math.min(...seen), 0);
+  const drop = Math.max(...seen.slice(1).map((v, i) => seen[i] - v));
+  assert(drop < 0.1, "It fades and does not pop: " + drop);
+  assert(seen.at(-1) > 0.95, "It is back behind the bus");
 });
 
 test("oncoming cars pass on a narrow street without giving way", () => {

@@ -5,9 +5,10 @@ const aside = 3; // Half a car's width on each side of the other lane, and a mar
 const pocket = 9; // Two stretches closer than this leave no place to wait between them.
 const longest = 45;
 
-// `tours` are closed lines of [x, z] with `level(metres)`. Gives [from, until]
-// in whole metres along each of them.
-export function laneCrossings(tours) {
+// `tours` are closed lines of [x, z] with `level(metres)`, `boxes` are convex
+// areas that stay clear as well. Gives [from, until] in whole metres along each
+// tour.
+export function laneCrossings(tours, boxes = []) {
   const cells = new Map(), hits = tours.map(() => []);
   tours.forEach(({ line, level }, tour) => {
     const whole = line.reduce((sum, p, i) => sum + Math.hypot(line[(i + 1) % line.length][0] - p[0], line[(i + 1) % line.length][1] - p[1]), 0);
@@ -17,6 +18,10 @@ export function laneCrossings(tours) {
       if (length < 0.01) return;
       const piece = { tour, whole, p, d: [(q[0] - p[0]) / length, (q[1] - p[1]) / length], length, at, level: level(at + length / 2) };
       at += length;
+      for (const box of boxes) {
+        const part = level(piece.at) ? null : within(piece, box);
+        if (part) hits[tour].push([piece.at + part[0], piece.at + part[1]]);
+      }
       const [x0, x1] = [Math.min(p[0], q[0]), Math.max(p[0], q[0])].map((v) => Math.floor(v / cellSize));
       const [z0, z1] = [Math.min(p[1], q[1]), Math.max(p[1], q[1])].map((v) => Math.floor(v / cellSize));
       const met = new Set();
@@ -29,6 +34,18 @@ export function laneCrossings(tours) {
     });
   });
   return hits.map((list) => merge(list.sort((a, b) => a[0] - b[0])));
+}
+// The part of a straight piece that lies in a convex area.
+function within({ p, d, length }, box) {
+  let from = 0, until = length;
+  const side = Math.sign(box.reduce((sum, [x, z], i) => sum + x * box[(i + 1) % box.length][1] - z * box[(i + 1) % box.length][0], 0));
+  for (let i = 0; i < box.length; i++) {
+    const [x, z] = box[i], [u, v] = box[(i + 1) % box.length];
+    const inside = side * ((u - x) * (p[1] - z) - (v - z) * (p[0] - x)), change = side * ((u - x) * d[1] - (v - z) * d[0]);
+    if (Math.abs(change) < 1e-9) { if (inside < 0) return null; } else if (change > 0) from = Math.max(from, -inside / change);
+    else until = Math.min(until, -inside / change);
+  }
+  return until > from ? [from, until] : null;
 }
 function cross(a, b, hits) {
   const turn = a.d[0] * b.d[1] - a.d[1] * b.d[0];
