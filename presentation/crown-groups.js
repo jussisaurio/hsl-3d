@@ -20,13 +20,22 @@ export function pairCrowns({ position: p, build, tint }, apart = 14) {
     (Math.floor(tint[3 * i + 2]) * 2 ** 24 + (spread((p[3 * i] >> 2) + 2048) | (spread((p[3 * i + 2] >> 2) + 2048) << 1))) * 2 ** 20 + i).sort();
   const radius = (i) => Math.hypot(build[3 * i], build[3 * i + 1]);
   const put = (at, turned, from) => { out.position.push(...at); out.build.push(...turned); out.tint.push(tint[3 * from], tint[3 * from + 1], tint[3 * from + 2]); };
+  const taken = new Uint8Array(n), ids = Uint32Array.from(order, (v) => v % 2 ** 20), kind = (i) => Math.floor(tint[3 * i + 2]);
   for (let k = 0; k < n; k++) {
-    const i = order[k] % 2 ** 20, j = order[k + 1] % 2 ** 20, r = radius(i), at = [p[3 * i], p[3 * i + 1], p[3 * i + 2]], own = [build[3 * i], build[3 * i + 1], build[3 * i + 2]];
-    const s = k + 1 < n ? radius(j) : 0, d = s && Math.hypot(at[0] - p[3 * j], at[2] - p[3 * j + 2]);
-    if (!s || Math.floor(tint[3 * i + 2]) !== Math.floor(tint[3 * j + 2]) || d > apart) { put(at, own, i); continue; }
-    const share = s * s / (r * r + s * s), grown = Math.sqrt(cover(r, s, d) / Math.PI) / r;
-    put(at.map((v, a) => v + (p[3 * j + a] - v) * share), [own[0] * grown, own[1] * grown, own[2] + (build[3 * j + 2] - own[2]) * share], share > .5 ? j : i);
-    k++;
+    const i = ids[k];
+    if (taken[i]) continue;
+    const r = radius(i), at = [p[3 * i], p[3 * i + 1], p[3 * i + 2]], own = [build[3 * i], build[3 * i + 1], build[3 * i + 2]];
+    // The nearest of the next few.
+    let j = -1, d = apart;
+    for (let q = k + 1; q < Math.min(n, k + 9); q++) {
+      const o = ids[q], away = Math.hypot(at[0] - p[3 * o], at[2] - p[3 * o + 2]);
+      if (!taken[o] && kind(o) === kind(i) && away <= d) { j = o; d = away; }
+    }
+    if (j < 0) { put(at, own, i); continue; }
+    taken[j] = 1;
+    // It grows in height as well: seen at a slant two crowns also stand behind each other.
+    const s = radius(j), share = s * s / (r * r + s * s), grown = Math.sqrt(cover(r, s, d) / Math.PI) / r, tall = Math.sqrt(cover(r, s, d) / Math.PI / Math.max(r, s) ** 2);
+    put(at.map((v, a) => v + (p[3 * j + a] - v) * share), [own[0] * grown, own[1] * grown, (own[2] + (build[3 * j + 2] - own[2]) * share) * tall], share > .5 ? j : i);
   }
   return out;
 }
