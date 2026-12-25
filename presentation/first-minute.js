@@ -160,8 +160,9 @@ export async function firstMinute({
           if (variant && alive) markReady(variant, object.material);
           continue;
         }
-        // It may need another one, in a later picture.
-        queue.push({ object, variant, program });
+        // It may need another one, and is done with before the next begins. Side by
+        // side none would get done for long, and the title leaves when nothing moves.
+        queue.splice(i + 1, 0, { object, variant, program });
         drawnAt = now;
         left -= count;
       }

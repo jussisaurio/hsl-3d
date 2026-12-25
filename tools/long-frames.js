@@ -19,14 +19,18 @@ import { blame, summarise } from "./frame-blame.js";
 // visit down, but shows which draw cost what.
 // --cold changes every shader slightly, so the graphics driver has to compile
 // it as on a first visit. macOS otherwise keeps programs between runs.
+// --profile=folder keeps the browser's profile there, so a second run is a
+// return visit. Give both the same --cold=number. --release makes that visit
+// the first one after a release, and --press=5 clicks the title away then.
 // At the end it lists every pipeline that was first needed after the title.
 const flags = process.argv.slice(2);
-const has = name => flags.includes("--" + name);
+const has = name => flags.some(s => s === "--" + name || s.startsWith("--" + name + "="));
 const value = (name, fallback) =>
   flags.find(s => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
 const root = resolve(value("root", "."));
 const limit = Number(value("limit", 25));
 const runs = Number(value("runs", 1));
+const seed = 1000 + Math.floor(Math.random() * 1e6);
 const phone = has("phone"), night = has("night");
 const scenes = value("scenes", "open,zoom,pan,walk,ride,snow").split(",");
 const types = {
@@ -90,13 +94,14 @@ async function serve(outDir) {
     res.statusCode = 404;
     res.end();
   });
-  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  await new Promise(done => server.listen(has("profile") ? 5617 : 0, "127.0.0.1", done));
   return server;
 }
 
 // Runs in the page. Notes late frames and what was asked of the driver.
-function watch({ cold, night, exact }) {
+function watch({ cold, night, exact, release }) {
   globalThis.__HSL_REPLAY__ = true;
+  if (release) localStorage.setItem("hsl3d-visited", "an older one");
   localStorage.setItem("hsl3d-light", night ? "night" : "day");
   const log = window.frameLog = { calls: [], gaps: [] };
   let last;
@@ -325,6 +330,10 @@ async function press(page, day) {
 const steps = {
   async open(page, url) {
     await page.goto(url);
+    if (has("press")) {
+      await page.waitForTimeout(1000 * value("press"));
+      await page.mouse.click(700, 400);
+    }
     await page.waitForFunction(() => window.titleLeft, null, { timeout: 100000 });
     await page.waitForTimeout(6000);
   },
@@ -500,11 +509,13 @@ try {
   const report = [], faults = new Set();
   for (let k = 0; k < runs; k++) {
     // A new process per run also empties Chrome's own store of programs.
-    browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist",
+    const start = { channel: "chrome", args: ["--ignore-gpu-blocklist",
       // The opening shot stays away from automated browsers.
-      "--disable-blink-features=AutomationControlled"] });
+      "--disable-blink-features=AutomationControlled"] };
     // Only a touch screen gets what phones get.
-    const page = await browser.newPage({ viewport: size, deviceScaleFactor: phone ? 3 : 2, isMobile: phone, hasTouch: phone });
+    const shape = { viewport: size, deviceScaleFactor: phone ? 3 : 2, isMobile: phone, hasTouch: phone };
+    browser = has("profile") ? await chromium.launchPersistentContext(resolve(value("profile")), { ...start, ...shape }) : await chromium.launch(start);
+    const page = await browser.newPage(has("profile") ? undefined : shape);
     page.setDefaultTimeout(15000);
     await page.route(/digitraffic\.fi/, route => route.abort());
     await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());
@@ -520,12 +531,13 @@ try {
     await page.addInitScript(() => {
       new MutationObserver((_, seen) => {
         const c = document.body?.classList;
-        if (!c?.contains("open")) return;
+        // Gone by itself, clicked away, or never there.
+        if (!c || document.readyState === "loading" || (c.contains("first") && !c.contains("open"))) return;
         window.titleLeft = performance.now();
         seen.disconnect();
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     });
-    await page.addInitScript(watch, { cold: has("cold") ? 1000 + Math.floor(Math.random() * 1e6) : 0, night, exact: has("exact") });
+    await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, exact: has("exact"), release: has("release") });
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
@@ -538,7 +550,7 @@ try {
       const gaps = frames.late.map(f => f.gap);
       console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms, longest frame ${Math.max(0, ...trace.gaps.map(([a, b]) => b - a)).toFixed(0)} ms, on the screen ${frames.stops.length} stops of ${frames.shown} pictures, longest ${Math.max(0, ...frames.stops.map(s => s.gap)).toFixed(0)} ms` +
         (/^(day|night)$/.test(scene) ? `, pressed at ${(await page.evaluate(() => window.pressedAt / 1000)).toFixed(2)} s, new light after ${(await page.evaluate(() => window.lightShown))?.toFixed(0)} ms` : "") +
-        (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
+        (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms, busy in all: page ${(frames.busy.page / 1000).toFixed(1)} s, driver ${(frames.busy.driver / 1000).toFixed(1)} s` : ""));
     }
     const stages = await page.evaluate(() => performance.getEntriesByType("mark").filter(({ name }) => name.startsWith("hsl-ahead"))
       .map(({ name, startTime }) => `${name.slice(11)} ${(startTime / 1000).toFixed(1)}`));

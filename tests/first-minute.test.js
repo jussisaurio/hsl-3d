@@ -327,3 +327,22 @@ test("a cold driver gets one pipeline at a time, also when one thing is drawn in
   assert.equal(new Set(pictures).size, pictures.length);
   assert(states.every(([done, total]) => done <= total));
 });
+
+test("what needs several pipelines is finished before the next begins, so that the count moves", async () => {
+  const { mesh, run } = setup({ pipeline: 20 });
+  for (let i = 0; i < 12; i++) mesh("glass " + i).material.transparent = true;
+  let last = -1, since = 0, longest = 0;
+  const stop = warmup.subscribe(({ done }) => {
+    if (done !== last) since = clock;
+    last = done;
+    longest = Math.max(longest, clock - since);
+  });
+  await run({ moves: () => true, ways: (material, draw) => {
+    material.blending = T.AdditiveBlending;
+    draw();
+    material.blending = T.NormalBlending;
+  } });
+  stop();
+  // Four pipelines of about a tenth of a second each.
+  assert(longest < 1500, String(longest));
+});
