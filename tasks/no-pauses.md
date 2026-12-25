@@ -67,4 +67,4 @@ What failed on this branch:
 - Samples for the view from above were built, and `compileCity` left them out without a word, because under the title everything needs a turn (`warmup.choose`). The same held for the vehicles from inside.
 - A list of samples for each street object would have been long and soon out of date. The camera goes down to the street behind the title instead and loads the real ones.
 - A hard limit cut the work off in the middle, and what the driver had in hand stopped the first pictures for up to 0.7 s. So no new work starts some seconds before it.
-- Three finds a program by the source of a living material. Raising the count of a program alone did not bring it back, the source has to stay as well.
+- Not tried, only read in Three: raising the count of a program alone would not bring it back. Three finds it by a number for the source, and that number goes with the last material. So the source has to stay as well.

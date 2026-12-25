@@ -3126,6 +3126,6 @@ The minute after the title on a desktop with cold shaders, one visit each on a q
 
 Programs linked in that minute: 150 before, 19 after. The title left at 3.1 s before and at its limit of 30 s after, which cut off the last work, so the limit is 42 s now and no new work starts after 35 s. The process of the graphics card held 496 MB before and 572 MB after.
 
-Main-thread time is not what makes it long: with warm shaders the thread is idle for 89 % of it and waits for the driver, which builds about two programs at a time.
+Main-thread time is not what makes it long: with warm shaders the thread was idle for 89 % of ten seconds of it and waited for the driver.
 
 What still comes late: harbour, gulls, wakes, ferry and the Christmas lights on the ground, all small, and the pane of one shop window. They only exist near their place or in their light.
