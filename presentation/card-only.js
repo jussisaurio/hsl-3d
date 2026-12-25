@@ -1,0 +1,46 @@
+// Shapes that never change are only needed until the graphics card has them.
+// Three.js would keep a second copy of each on the page for as long as they stand,
+// more than 100 MB on a phone. A lost card is no reason to keep them: the page
+// starts over then, see gpu/card.js.
+//
+// Only for a geometry that nobody reads, changes, or draws again after dispose().
+// Counts, bounds and the type of the numbers stay. `watch.read` is for tools: it
+// hears of whoever still looks at an array that is gone.
+export const watch = { read: null };
+
+const holds = new WeakMap(), sent = new WeakMap();
+const parts = ({ index, attributes }) => new Set([index, ...Object.values(attributes)].filter(Boolean).map((a) => a.isInterleavedBufferAttribute ? a.data : a));
+
+function letGo(part) {
+  const { array } = part;
+  // Enough zeros for one triangle. Who draws a disposed geometry once more to
+  // link a program would get an error from an empty buffer.
+  const few = new array.constructor(Math.min(array.length, 4 * Math.max(3, 3 * (part.stride ?? part.itemSize))));
+  if (few.byteLength >= array.byteLength) return;
+  part.array = few;
+  if (watch.read) Object.defineProperty(part, "array", { get() { watch.read(part, few); return few; }, configurable: true });
+}
+function uploaded() {
+  sent.set(this, this.version);
+  if (!holds.get(this)) letGo(this);
+}
+// Lets the arrays go once the card has them. With `hold` they stay until the
+// function that comes back is called, for shapes that somebody still has to read.
+export function cardOnly(geometry, hold = false) {
+  // Three.js would look for the bounds in the arrays.
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const all = parts(geometry);
+  for (const part of all) {
+    if (hold) holds.set(part, (holds.get(part) ?? 0) + 1);
+    part.onUpload(uploaded);
+  }
+  return () => {
+    if (!hold) return;
+    hold = false;
+    for (const part of all) {
+      holds.set(part, holds.get(part) - 1);
+      // Changed since the card got it: then the next picture sends it, and lets go.
+      if (!holds.get(part) && sent.get(part) === part.version) letGo(part);
+    }
+  };
+}

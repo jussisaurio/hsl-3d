@@ -33,6 +33,7 @@ import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { stageDraw } from "./stage-draw.js";
 import { terrainGeometry } from "./terrain-blocks.js";
+import { cardOnly } from "./presentation/card-only.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -560,6 +561,7 @@ function prepareBuildings(entry, data, map) {
   geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
   geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
+  cardOnly(geo);
   const material = buildings.clone();
   entry.frames = wallTexture(frames, data.shops);
   if (data.yard) {
