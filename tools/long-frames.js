@@ -117,6 +117,16 @@ function watch({ cold, night, exact, release }) {
     if (performance.now() - start > 1) note("JSON.parse", start, (text.length >> 10) + " KB");
     return result;
   };
+  // The same for WebGPU (gpu/wgsl.js writes these heads).
+  if (cold && globalThis.GPUDevice) {
+    const { createShaderModule } = GPUDevice.prototype;
+    GPUDevice.prototype.createShaderModule = function (about) {
+      let { code } = about;
+      code = code.replace(/@fragment fn main\(i:In\)(->Result)?\{/, (head, result) => `${head}if(i.at.x< -${cold}f){return ${result ? "Result()" : ""};}`);
+      code = code.replace(/@vertex fn main\(([^]*?)\)->Out\{/, (head, given) => /\bvid:u32/.test(given) ? `${head}if(vid==${cold}u){return Out();}` : `@vertex fn main(${given}${given ? "," : ""}@builtin(vertex_index)vid:u32)->Out{if(vid==${cold}u){return Out();}`);
+      return createShaderModule.call(this, { ...about, code });
+    };
+  }
   const gl = WebGL2RenderingContext.prototype;
   const sources = new WeakMap(), names = new WeakMap(), seen = new WeakMap();
   const wrap = (name, run) => {

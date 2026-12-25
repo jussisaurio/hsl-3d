@@ -938,7 +938,7 @@ export function build(root, renderer, camera) {
   undergrowth();
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
-  openingStream.begin(compactDevice() && files && !location.search);
+  openingStream.begin(compactDevice() && files && !globalThis.hslPlace);
   const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
   const adapters = {
     spawn: early.spawn,
