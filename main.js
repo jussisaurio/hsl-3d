@@ -50,7 +50,7 @@ import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
-import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js";
+import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
@@ -71,6 +71,7 @@ import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { isChristmas } from "./domain/christmas.js";
 import { onDemand } from "./application/on-demand.js";
 import { followVariants, holdVariants, isBuilt, markBuilt, variantNow } from "./lit-shader.js";
+import { shownMoment } from "./shown-moment.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
@@ -88,7 +89,8 @@ import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
-import { loadTerrain, heightAt, surfaceAt } from "./terrain.js";
+import { seaSky } from "./sea-sky.js";
+import { loadTerrain, heightAt, surfaceAt, topAt } from "./terrain.js";
 import {
   hiddenByBuilding,
   slideEye,
@@ -130,13 +132,16 @@ import {
   underfoot,
   raceStreetReady,
   freeCameraGround,
+  wayGround,
   entranceFloor,
   nearbyObstacles,
   treesNear,
   setDaylight,
   setCityTime,
   crossCity,
+  housesStand,
 } from "./world.js";
+import { lookAhead, startHiding } from "./presentation/behind-houses.js";
 import { createSkyClock } from "./application/sky-clock.js";
 import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
@@ -216,6 +221,7 @@ const updateStars = onDemand(async () => {
 const updateClouds = onDemand(async () => (await import("./clouds.js")).createClouds(renderer), {
   needed: () => shaders.ready && !regional, ready: () => wake(),
 });
+const paintSeaSky = seaSky(renderer);
 let weatherTool, activeWeather;
 const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
@@ -471,7 +477,7 @@ const toggleDial = onDemand(async () => {
 $("#clock").onclick = () => toggleDial();
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
-  terrain: surfaceAt, bare: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
+  terrain: surfaceAt, top: topAt, bare: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
 };
 const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
@@ -552,7 +558,7 @@ function openFilm(alone = false) {
     leaveShip();
     mapFocus.show(openFilm({
       viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
-      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, terrain: surfaceAt, cabin: (mode) => models.cabinLinked(mode), trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
+      roof: (a, b) => roofAt(a, b, false), ground: topAt, terrain: surfaceAt, cabin: (mode) => models.cabinLinked(mode), trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
       drawn: (run) => { afterRender = run; wake(); }, compact, renderer, scene, camera, quality: () => mapView.quality, alone,
     }));
   }, () => alone || popup("The film is unavailable. Try again."));
@@ -613,7 +619,7 @@ const rideExit = ridePanelResource({
     },
     route,
     clear: (a,b) => {
-      const y = freeCameraGround(a,b) + walkingProfile.eyeHeight;
+      const y = freeCameraGround(a, b, camera.position.y) + walkingProfile.eyeHeight;
       return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
     },
     island: stopLift,
@@ -656,7 +662,7 @@ function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
 }
 const overlay = createMapOverlay({
   ctx, screen, stopLift,
-  obscured: v => hiddenByBuilding(camera.position, v.x, surfaceAt(v.x,v.z)+4, v.z, roofAt),
+  obscured: v => hiddenByBuilding(camera.position, v.x, topAt(v.x,v.z)+4, v.z, roofAt),
 });
 const entry = createRideEntry(navigation, replayIntro, launch);
 const transit = createTransitFrame({
@@ -793,7 +799,7 @@ const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let sprint, onward;
 const movement = movementFeatures({
-  touch: touchScreen, viewport, scene, ground: freeCameraGround, roof: walkRoof,
+  touch: touchScreen, viewport, scene, ground: wayGround, roof: walkRoof,
   loadHud: () => import("./walk-hud.js"),
   loadStick: () => import("./touch-stick.js"),
   loadBoards: () => import("./departures.js"),
@@ -818,14 +824,14 @@ function stepAway(right, back) {
 }
 const walkEye = {x:0, y:0, z:0};
 function obscured(a,b) {
-  return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
+  return hiddenByBuilding(walkEye, a, freeCameraGround(a, b, walkEye.y) + 2, b, walkRoof);
 }
 function walkSurvey(feed) {
   const result = walkAccess.survey(feed);
   if (!result || result.options.length) return result;
   walkEye.x = x;
   walkEye.z = z;
-  walkEye.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
+  walkEye.y = freeCameraGround(x, z, camera.position.y) + walkingProfile.eyeHeight;
   return { ...result, lastExit: session.lastExit, blocked: obscured };
 }
 function faceStop(angle, path) {
@@ -897,7 +903,7 @@ function moveGround(dx, dy) {
   translateGround(destination, yaw, dx, dy);
   if (session.walking) {
     foot.x = x;
-    foot.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
+    foot.y = freeCameraGround(x, z, camera.position.y) + walkingProfile.eyeHeight;
     foot.z = z;
   }
   const safe = session.walking && slideEye(
@@ -1072,11 +1078,11 @@ function enterRide(v, options) {
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
 const weather = create => weatherTool ??= create({
-  skyNoise, scene, camera, renderer, heightAt: surfaceAt, roofAt, daylight, compact, wake,
+  skyNoise, scene, camera, renderer, heightAt: topAt, roofAt, daylight, compact, wake,
   shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
-  snowfall,
+  snowfall, shown: shownMoment,
 });
 const trips = createSideTrips({
   navigation, boarding, search, session, transit, trigger: tripsButton,
@@ -1171,7 +1177,7 @@ installMapKeyboard(window, {
 });
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
-  vector.set(x, regional ? 0 : surfaceAt(x, z) + y, z).project(camera);
+  vector.set(x, regional ? 0 : topAt(x, z) + y, z).project(camera);
   out.x = ((1 + vector.x) * mapView.width) / 2;
   out.y = ((1 - vector.y) * mapView.height) / 2;
   out.visible = vector.z < 1 && vector.z > 0;
@@ -1179,8 +1185,8 @@ function screen(x, z, y = 4, out = {}) {
 }
 const platform = createStreetPlatform({
   sampleCars: traffic.sample,
-  history, height: surfaceAt, obstacles: nearbyObstacles, roof: roofAt,
-  shelterHeight: (x, z) => surfaceAt(x, z) + stopLift(x, z),
+  history, height: topAt, ground: freeCameraGround, obstacles: nearbyObstacles, roof: roofAt,
+  shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))
   import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
@@ -1323,7 +1329,7 @@ function frame(now, elapsed, targetRate, rate) {
   const seated = !!mount?.interior;
   document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
-    const landing = walkLanding(x, z, walkRoof, freeCameraGround);
+    const landing = walkLanding(x, z, walkRoof, freeCameraGround, camera.position.y);
     if (landing === false) {
       steer("fly");
       popup("No open ground nearby. Try Walk over a street or square.");
@@ -1385,7 +1391,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride glazing
     const mirrorView = planGlazing(camera, dist, quality, now);
     // @frame crowd
-    const crowd = sampleCrowd(street, now * 0.001, daylight.value, platform);
+    const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
     cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? (targetRate === 60 ? clockRate.interval / 1000 : 1 / targetRate) : 0);
@@ -1406,11 +1412,14 @@ function frame(now, elapsed, targetRate, rate) {
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
+    { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
+  if (!regional) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position);
+  paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
@@ -1596,6 +1605,7 @@ function startMap(restore) {
         });
       }).catch(console.warn);
     prepareAssets();
+    startHiding().catch((error) => console.warn("Everything is drawn, also behind houses", error));
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it
     // ahead when the live sky is about to need it, or on reaching for the switch.

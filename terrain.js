@@ -11,6 +11,7 @@ import {
   side,
 } from "./centre-grid.js";
 import files from "./asset-index.js";
+import { floorAt, floorNear } from "./floor-grid.js";
 import { step, subdivisions } from "./surface.js";
 
 import { elevation, columns, rows, unpack, coarse } from "./terrain-grid.js";
@@ -162,19 +163,37 @@ export function heightAt(x, z) {
   return corner + (down - corner) * (1 - u) + (right - corner) * (1 - v);
 }
 
+// What feet, wheels and furniture stand on: the terrain, the floors that are drawn
+// above it (floor-grid.js) and the bridges. heightAt() alone is the bare earth.
 // Bridges stand above that ground. deck-height.js arrives with the first
-// streets. Without a direction this is the upper of two levels.
+// streets. Where there are two levels nobody gets one by default: say which way
+// it heads or the `level` it stands on, or ask topAt() or standingAt().
 let decked;
 export const useDecks = (lookup) => { decked = lookup; };
 // Whatever turns onto a bridge still heads across it. With the `level` it
 // stands on, it gets the one of the two levels that is closer.
 export function surfaceAt(x, z, dx, dz, reach, level) {
-  const y = heightAt(x, z);
-  if (!decked) return y;
-  const h = decked(x, z, y, dx, dz, reach);
+  if (dx === undefined && level === undefined) throw Error("surfaceAt needs a direction or a level");
+  const y = heightAt(x, z), floor = floorAt(x, z, y);
+  if (!decked) return floor;
+  const h = dx === undefined ? floor : Math.max(floor, decked(x, z, y, dx, dz, reach));
   if (level === undefined) return h;
-  const upper = decked(x, z, y, undefined, undefined, reach);
+  const upper = Math.max(floor, decked(x, z, y, NaN, NaN, reach));
   return Math.abs(upper - level) < Math.abs(h - level) ? upper : h;
+}
+// For what stands or walks. Whoever is below a bridge stays below it.
+export const standingAt = (x, z) => surfaceAt(x, z, 0, 0);
+// The upper level, for what is seen from above: labels, the map, a view of the city.
+export const topAt = (x, z) => surfaceAt(x, z, NaN, NaN);
+// Below every bridge, whether or not a way is mapped there.
+export const belowDecks = (x, z) => floorAt(x, z, heightAt(x, z));
+// Is there anything but bare earth to ask for?
+export const raisedNear = (x, z) => floorNear(x, z) || !!decked?.near?.(x, z);
+// A lane or a piece can know by itself how far above bare earth it lies, before the
+// platform under it is drawn or where none is.
+export function raisedAt(x, z, raise) {
+  const y = standingAt(x, z);
+  return raise > 0 ? Math.max(y, heightAt(x, z) + raise) : y + (raise || 0);
 }
 // For whatever travels in one direction. Positions from GPS drift past the edge.
 let headingX, headingZ;

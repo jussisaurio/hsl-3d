@@ -45,6 +45,7 @@ export function woodenBridge(batch, detail, s, heightAt) {
         ? 10 + Math.round((100 * d) / n)
         : kind;
     g.quad(A, B, C, D, top, a, b, l - k);
+    if (kind === 2) g.tread();
     g.quad(E, H, G, F, 3);
     g.quad(A, E, F, B, kind === 2 ? 3 : kind);
     g.quad(C, G, H, D, kind === 2 ? 3 : kind);

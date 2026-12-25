@@ -10,6 +10,7 @@ import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
+import { layFloor } from "./floor-grid.js";
 
 function distance(eye, anchor) {
   return Math.hypot(eye.x - anchor.x, eye.y - anchor.y, eye.z - anchor.z);
@@ -366,6 +367,7 @@ export function concourse(entry, tracks, sections, extras) {
       mesh.visible = distance(eye, detail) < detail.visibleWithin;
   };
   entry.releaseConcourse = () => {
+    layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();
   };
@@ -377,6 +379,7 @@ export function concourse(entry, tracks, sections, extras) {
       granitePhoto, graniteReady, signs: { value: signs }, plateGrid: { value: plateGrid }, finishes: { value: section.palette },
     });
     const mesh = new T.Mesh(geometry, mat);
+    if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
     let before = updateClock;
     if (detail) {

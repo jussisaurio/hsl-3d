@@ -56,20 +56,40 @@ test("an area that failed is asked for again, one that left is not published", a
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const tick = async () => { for (let i = 0; i < 5; i++) await null; };
   const boxes = { a: [0, 10, 0, 10] };
-  let fail = true, asked = 0, published = 0, open;
+  let fail = true, asked = 0, open;
+  const published = [];
   const visit = trafficAreas(boxes, () => {
     asked++;
     return fail ? Promise.reject(Error("offline")) : new Promise((resolve) => { open = () => resolve([{ rows: [], cars: [] }]); });
-  }, () => published++);
+  }, (areas) => published.push(areas));
   visit(0, 0); await tick(); visit(0, 0); await tick();
   assert.equal(asked, 1);
   t.mock.timers.tick(areaReach.retry);
   fail = false;
   visit(0, 0); await tick();
   assert.equal(asked, 2);
+  assert.equal(published.length, 0);
   visit(9000, 0);
   open(); await tick();
-  assert.equal(published, 0);
+  assert.deepEqual(published, [[]]);
+});
+
+test("a place without traffic says so at once, and cars are found on the way to town", async () => {
+  const seen = [], visit = trafficAreas(index, async (keys) => keys.map(loadArea), (areas) => seen.push(areas));
+  // Viikki: no area within reach.
+  visit(4037, -6064);
+  assert.deepEqual(seen, [[]]);
+  visit(4300, -6064);
+  assert.equal(seen.length, 1);
+  const sample = streetTraffic(population([])), platform = { clock: 10, vehicles: [] };
+  // Known to be empty, so people may step up to a bus. From afar nothing is known.
+  assert.deepEqual(sample({ x: 4037, z: -6064, range: 20 }, platform, [], 0), []);
+  assert.equal(sample({ x: 4037, z: -6064, range: 1e5 }, platform, [], 0), undefined);
+  visit(170, 430);
+  await settle();
+  sample.populate(population(seen.at(-1).map((area) => area.cars)));
+  platform.clock += 1 / 60;
+  assert(sample({ x: 170, z: 430, range: 20 }, platform, [], 0, { level: 1, taxis: 1 }).length > 20);
 });
 
 test("cars that stay drive on when areas come and go", () => {

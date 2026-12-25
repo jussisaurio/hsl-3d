@@ -70,6 +70,8 @@ export const wakeUniforms = {
   seaIce,
   seaWind,
   waveField: { value: null },
+  // The sky as the water mirrors it, see sea-sky.js.
+  skyMirror: { value: null },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
   bends: { value:new Float32Array(wakeCapacity) },
   speeds: { value: new Float32Array(wakeCapacity) },
@@ -98,6 +100,8 @@ export function updateWakes(vehicles, x, z) {
 // side turns pink above the rising blue shadow of the Earth. `high` falls to
 // nothing as the sun sinks: the colour shrinks into a band with pale green,
 // never mauve, between orange and blue. A high moon pales the night.
+// `early`: opposite a low sun the blue is deep a hand above the roofs, which is
+// what makes golden walls glow.
 // photographedSky: clouds in front of that. They bring how much light they
 // pass on (cloud-sky.js) and take its colour from the hour here: the sun, the
 // sky above, and at night the orange breath of the city from below. Thin edges
@@ -115,12 +119,14 @@ vec3 clearSky(vec3 ray){
   }
   float glow=max(0.,dot(ray,sunRay));
   float high=min(1.,2.*(skyParams.x+skyParams.y));
-  vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high),height));
+  float facing=max(0.,.5+.5*dot(normalize(ray.xz+.0001),sunSide));
+  float early=(1.-skyParams.x)*min(1.,2.*skyParams.y)*(1.-facing);
+  vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high)*(1.-.55*early),height));
   // A high sun leaves a blue that leans to violet, not to green.
   vec3 noon=mix(mix(horizon,vec3(.475,.60,.79),smoothstep(0.,.17,height)),vec3(.21,.375,.655),smoothstep(.08,.80,height));
   clear=mix(clear,noon+vec3(.10,.09,.07)*glow*glow*(1.-height),skyParams.x);
   if(skyParams.x<1.){
-    float facing=max(0.,.5+.5*dot(normalize(ray.xz+.0001),sunSide)),band=exp(-pow((height-.17)*8.,2.));
+    float band=exp(-pow((height-.17)*8.,2.));
     vec3 late=band*mix(vec3(.15,.035,.05)*skyParams.y,vec3(-.02,.10,.055)*(1.-high),facing*facing);
     late+=(skyGlow-clear)*skyParams.y*.55*pow(facing,3.)*exp(-height*4.6);
     clear+=late*(1.-skyParams.x);

@@ -6,12 +6,15 @@ import { minerals } from "./landmarks.js";
 import * as T from "three";
 import { platformBuffers, onIsland } from "./island-profile.js";
 import { heightAt } from "./terrain.js";
+import { layFloor, packFloor } from "./floor-grid.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
 const surfaces = [];
 const rise = 0.18;
+// The top of an island answers in surfaceAt(). A shelter sinks into it until its
+// slab is flush.
 export function stopLift(x, z) {
   return surfaces.some(
     ({ p }) =>
@@ -19,7 +22,7 @@ export function stopLift(x, z) {
       Math.abs(p[0][1] - z) < 160 &&
       onIsland(p, x, z),
   )
-    ? rise - shelterLayout.slab.top
+    ? -shelterLayout.slab.top
     : 0;
 }
 const material = new T.ShaderMaterial({
@@ -59,8 +62,8 @@ const material = new T.ShaderMaterial({
       float aa=max(.005,fwidth(edge)*.65);
       vec2 uv=vec2(st.x/.40,st.y/.20);
       vec2 dx=dFdx(uv),dy=dFdy(uv);
-      vec2 slope;
-      vec3 slab=flagstone(uv,dx,dy,vec3(.418,.415,.409),vec2(.34,.48),slope);
+      vec3 scan;
+      vec3 slab=flagstone(uv,dx,dy,vec3(.418,.415,.409),vec2(.34,.48),scan);
       float dirt=texture2D(grain,world.xz/26.).r-.5;
       float graininess=texture2D(grain,world.xz/5.).r-.5;
       vec3 stone=slab;
@@ -80,7 +83,7 @@ const material = new T.ShaderMaterial({
       vec2 bump=vec2(dirt,graininess)*.086;
       float gloss=.16;
       Wet wet=Wet(0.,0.,vec2(0.));
-      if(roadFilm>0.)wet=damp(c,eye,grain,bump+slope*.5,gloss,graininess,-.12,.85);
+      if(roadFilm>0.)wet=damp(c,eye,grain,bump+scan.yz*.5,gloss,graininess,-.12,.85);
       if(coachCount>0)c=roadResponse(c,eye,bump,gloss);
       gl_FragColor=vec4(airlight(eye,c),1.);
       if(roadFilm>0.)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eye,wet);
@@ -89,7 +92,7 @@ const material = new T.ShaderMaterial({
 export async function installIslands(scene, polygons) {
   // Terrain decoding just completed. Allow input first, and publish all
   // meshes together so stopLift and the visible surfaces change in sync.
-  const pending = [];
+  const pending = [], floor = [];
   let deadline = 0;
   for (const p of polygons) {
     if (performance.now() >= deadline) {
@@ -97,6 +100,8 @@ export async function installIslands(scene, polygons) {
       deadline = performance.now() + 3;
     }
     const {position, profile, index} = platformBuffers(p, heightAt, rise);
+    // Its sides are too steep to stand on.
+    floor.push({ xyz: position, index, treads: [0, index.length] });
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.BufferAttribute(position, 3));
     g.setAttribute("profile", new T.BufferAttribute(profile, 4));
@@ -109,6 +114,7 @@ export async function installIslands(scene, polygons) {
     surfaces.push(surface);
     scene.add(surface.mesh);
   }
+  layFloor("islands", packFloor(floor, heightAt));
 }
 export function updateIslands(x, z, dist) {
   for (const { mesh, p } of surfaces)

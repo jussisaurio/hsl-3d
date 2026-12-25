@@ -76,6 +76,7 @@ class Strip {
     this.tilt = [];
     this.finish = [];
     this.near = [];
+    this.treads = [];
     this.far = [];
   }
   vertex(x, y, z, nx, nz, wet) {
@@ -96,7 +97,9 @@ class Strip {
         }
     };
     const every = Array.from({ length: n }, (_, i) => i), all = Array.from({ length: wide }, (_, i) => i);
+    const start = this.near.length;
     lattice(this.near, every, all);
+    this.treads.push(start, this.near.length);
     lattice(this.far, every.filter((i) => i % 4 === 0 || i === n - 1), coarse);
   }
   pack() {
@@ -104,7 +107,7 @@ class Strip {
     const xyz = Float32Array.from(this.xyz);
     return {
       xyz, uv: Int8Array.from(this.tilt), finish: Uint8Array.from(this.finish),
-      index: Index.from(this.near), far: Index.from(this.far), bounds: meshSphere(xyz, 3),
+      index: Index.from(this.near), far: Index.from(this.far), treads: this.treads, bounds: meshSphere(xyz, 3),
     };
   }
 }
@@ -242,6 +245,11 @@ export class Masonry {
     this.st = [];
     this.kinds = [];
     this.corners = [];
+    this.treads = [];
+  }
+  // The last quad can be stood on.
+  tread() {
+    this.treads.push(this.corners.length - 6, this.corners.length);
   }
   put(p, u, v, k) {
     this.vertex++;
@@ -291,7 +299,7 @@ export class Masonry {
     const xyz = Float32Array.from(this.points);
     return {
       xyz, uv: Float32Array.from(this.st), finish: Uint8Array.from(this.kinds),
-      index: (this.vertex > 65535 ? Uint32Array : Uint16Array).from(this.corners), bounds: meshSphere(xyz, 3),
+      index: (this.vertex > 65535 ? Uint32Array : Uint16Array).from(this.corners), treads: this.treads, bounds: meshSphere(xyz, 3),
     };
   }
 }
@@ -321,7 +329,9 @@ function embank(cell, line, heightAt) {
     const [a, b] = [i - 1, i], h = top(a), g = top(b);
     m.quad(up(at(a, 1.2), -0.2), up(at(b, 1.2), -0.2), up(at(b, 1.2), g), up(at(a, 1.2), h), paint.wall, l, l + d, h + 0.2);
     m.quad(up(at(a, 1.2), h), up(at(b, 1.2), g), up(at(b, 0.3), g), up(at(a, 0.3), h), paint.coping, l, l + d);
+    m.tread();
     m.quad(up(at(a, 0.3), h), up(at(b, 0.3), g), up(at(b, -1.5), heightAt(...at(b, -1.5)) - 0.05), up(at(a, -1.5), heightAt(...at(a, -1.5)) - 0.05), paint.coping, l, l + d);
+    m.tread();
     l += d;
   }
 }

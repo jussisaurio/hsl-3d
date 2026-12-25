@@ -15,14 +15,20 @@ const tramWarning = 4.5; // seconds before a tram reaches a car's lane
 
 // Separating axes for two oriented vehicles, expanded by a safety margin.
 export function clearance(a, b, x, z) {
+  return between(a, b, x, z, a.half, carHalfWidth, b.half, b.hsl ? 1.57 : carHalfWidth);
+}
+// The same between the drawn bodies of two cars, which are smaller than that.
+export function bodyGap(a, b, x, z) {
+  return between(a, b, x, z, a.body.half, a.body.width, b.body.half, b.body.width);
+}
+function between(a, b, x, z, half, width, otherHalf, otherWidth) {
   const cos = Math.abs(a.dx * b.dx + a.dz * b.dz),
     sin = Math.abs(a.dx * b.dz - a.dz * b.dx);
-  const side = b.hsl ? 1.57 : carHalfWidth;
   return Math.max(
-    Math.abs(x * a.dx + z * a.dz) - a.half - cos * b.half - sin * side,
-    Math.abs(x * a.dz - z * a.dx) - carHalfWidth - sin * b.half - cos * side,
-    Math.abs(x * b.dx + z * b.dz) - b.half - cos * a.half - sin * carHalfWidth,
-    Math.abs(x * b.dz - z * b.dx) - side - sin * a.half - cos * carHalfWidth,
+    Math.abs(x * a.dx + z * a.dz) - half - cos * otherHalf - sin * otherWidth,
+    Math.abs(x * a.dz - z * a.dx) - width - sin * otherHalf - cos * otherWidth,
+    Math.abs(x * b.dx + z * b.dz) - otherHalf - cos * half - sin * width,
+    Math.abs(x * b.dz - z * b.dx) - otherWidth - sin * half - cos * width,
   );
 }
 // One lane runs over a bridge and the other below it, at the point where the
@@ -45,10 +51,12 @@ function levelAt({ bridges }, t) {
 const clearSight = 14, queueSight = 34;
 const creeping = 2; // seconds in a ring before its drivers move
 // Does this car, over all those ahead, wait for itself? A chain that ends at a
-// red light, a bus or somebody who moves needs nothing but time.
+// red light, a bus or somebody who moves needs nothing but time. The first car
+// at a light waits for nobody. A red light within the ring changes nothing: at
+// green its driver cannot go either.
 function inRing(c) {
   let b = c.cause;
-  for (let n = 0; n < 60 && b && !b.hsl && !b.light && b.speed < 1.1; n++) {
+  for (let n = 0; n < 60 && b && !b.hsl && b.speed < 1.1; n++) {
     if (b === c) return true;
     b = b.cause;
   }
@@ -77,8 +85,15 @@ function yieldTo(a, b) {
       (a.grade === b.grade &&
         (a.priority > b.priority ||
           (a.priority === b.priority && a.id > b.id))))
-  )
+  ) {
+    // The right of way ends where somebody stands in it already.
+    const gap = clearance(a, b, x, z), look = 1 + a.speed * 0.8;
+    if (b.speed > 0.5 || !b.held || b.held === a || gap < 0 || (a.waiting > creeping && gap > 0.12) || clearance(a, b, x - a.dx * look, z - a.dz * look) > 0) return;
+    const limit = Math.max(0, gap - 0.3) * 0.8;
+    if (limit < a.desired) a.cause = b;
+    a.desired = Math.min(a.desired, limit);
     return;
+  }
   // Oncoming cars pass each other in their own lanes, however narrow the street.
   if (!b.hsl && along < -0.8 && Math.abs(x * a.dz - z * a.dx) > 2 * carHalfWidth + 0.2 && Math.abs(x * b.dz - z * b.dx) > 2 * carHalfWidth + 0.2) return;
   if (!b.hsl && along >= 0.8) {
@@ -104,13 +119,17 @@ function yieldTo(a, b) {
       // a green light down the queue one car after another.
       if (a.speed < 0.2 && gap < startGap(a)) limit = 0;
     }
-    if (limit < a.desired) a.cause = b;
+    // A full ring turns only if all its drivers roll together.
+    const together = !b.hsl && a.waiting > creeping && b.waiting > creeping && gap > 0.5;
+    if (together) limit = Math.max(limit, 1.2);
+    // Of two equal reasons to wait the one counts that does not wait for this car.
+    if (limit < a.desired || (limit === a.desired && a.cause?.held === a)) a.cause = b;
     a.desired = Math.min(a.desired, limit);
     // Stop short of the crossing lane even when an actor first appears
     // inside normal braking distance. Project both bodies onto its normal.
     const across = a.dx * b.dz - a.dz * b.dx;
     const offset = x * b.dz - z * b.dx;
-    if (!b.hsl && Math.abs(along) < 0.8 && offset * across > 0) {
+    if (!b.hsl && !together && along > -0.97 && along < 0.8 && offset * across > 0) {
       const width = carHalfWidth * (1 + Math.abs(along));
       const room =
         (Math.abs(offset) - width - clearGap) / Math.abs(across) - a.half;
@@ -147,8 +166,8 @@ const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
 // Envelopes are padded, so drivers side by side or nose to tail stay solid
-// down to 45 cm between them. Live transit appears without warning: full gap.
-const closeCars = 6, padding = 0.1;
+// down to 30 cm between them. Live transit appears without warning: full gap.
+const closeCars = 12, padding = 0.1;
 const touching = -0.12; // yieldToPeople() measures to an envelope around the body
 const opacityForGap = (gap) => Math.max(0, gap / clearGap);
 // Before and in a corner the nose points past the crossing that the lane
@@ -210,7 +229,7 @@ export function forecastObstacles() {
           const dx = v.x - c.x,
             dz = v.z - c.z;
           if (Math.abs(dx) < overlapRange && Math.abs(dz) < overlapRange)
-            c.alpha = Math.min(c.alpha, opacityForGap(clearance(c, v, dx, dz)));
+            c.alpha = Math.min(c.alpha, opacityForGap(transitGap(c, v, dx, dz)));
         }
       if (previous !== c.alpha) corrected = true;
       c.shown = c.alpha > visibleAlpha;
@@ -232,6 +251,20 @@ export function transitObstacle(out, v, designs = coachDesigns) {
   out.speed = v.speed || 0;
   out.mode = v.mode;
   out.half = designs[v.mode].length / 2 + 0.5;
+}
+
+// A real bus knows nothing of a queue that is only simulated. The cars in its
+// way fade while it comes closer. Those beside it or before its tracks stay.
+const softly = 3.5; // metres
+function transitGap(c, b, x, z) {
+  const gap = clearance(c, b, x, z), near = (gap + padding) * closeCars;
+  const cos = Math.abs(c.dx * b.dx + c.dz * b.dz), sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+  if (cos < 0.8 || b.speed < 1 || gap <= 0) return near;
+  const beside = Math.abs(x * b.dz - z * b.dx) - 1.57 - sin * c.half - cos * carHalfWidth;
+  // Only what it drives towards, faster than the car leaves.
+  const ahead = -(x * b.dx + z * b.dz), leaves = (c.dx * b.dx + c.dz * b.dz) * c.speed;
+  if (beside > 0 || ahead < 0 || leaves > b.speed - 0.5) return near;
+  return Math.min(near, (gap / softly) * clearGap);
 }
 
 // Each street or worker owns its spatial grid and reuses it across steps.
@@ -314,10 +347,10 @@ export function createTrafficSolver() {
     let gap = 20;
     for (let i = c.from; i < c.until; i++) {
       const b = company[i];
-      if (b.hsl) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z));
+      if (b.hsl) gap = Math.min(gap, transitGap(c, b, b.x - c.x, b.z - c.z));
       // Of two cars in one place the one that people see already stays.
       else if ((b.seen > c.seen || (b.seen === c.seen && b.shown)) && !apart(c, b, c.dx * b.dx + c.dz * b.dz, b.x - c.x, b.z - c.z))
-        gap = Math.min(gap, (clearance(c, b, b.x - c.x, b.z - c.z) + padding) * closeCars);
+        gap = Math.min(gap, (bodyGap(c, b, b.x - c.x, b.z - c.z) + padding) * closeCars);
     }
     return gap;
   }
@@ -413,6 +446,7 @@ export function createTrafficSolver() {
         const c = cars[i];
         if (rests) {
           c.alpha = c.waiting = 0;
+          c.cause = null;
           c.shown = false;
           continue;
         }
@@ -441,9 +475,12 @@ export function createTrafficSolver() {
           c.alpha = 0;
           c.speed = c.desired;
           c.waiting = 0;
+          c.cause = null;
           continue;
         }
         c.crossingRoom = Infinity;
+        // For whom it waited in the last step, whatever the order of the cars.
+        c.held = c.cause;
         c.cause = null;
         c.seen = c.alpha;
         insert(c);
@@ -474,8 +511,10 @@ export function createTrafficSolver() {
       // A car that may drive but has not picked up speed is not stuck.
       const stuck = c.speed < 1.1 && c.desired < 1.1;
       // It keeps its impatience for a moment once it moves, to get past.
-      if (stuck && !c.light && inRing(c)) c.waiting += c.waiting > 4 ? dt / 60 : dt;
-      else if (!stuck || c.light) c.waiting = Math.max(0, c.waiting - dt / 2);
+      if (c.speed < 1.1 && inRing(c)) {
+        if (stuck) c.waiting += c.waiting > 4 ? dt / 60 : dt;
+        if (c.waiting > creeping) c.waiting = Math.max(c.waiting, 4);
+      } else c.waiting = Math.max(0, c.waiting - dt / 2);
       if (c.waiting > 6) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.

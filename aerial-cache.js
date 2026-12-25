@@ -1,5 +1,6 @@
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
+import { withoutHidden } from "./presentation/behind-houses.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // Terrain and fixed city scenery share the cache. Transit, traffic, HUD
@@ -216,7 +217,7 @@ function capture(renderer, camera, lens, full, borrowed) {
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(cleared);
     renderer.setClearColor(0, 0);
-    try { renderer.render(terrainLayer, lens); }
+    try { withoutHidden(renderer, lens, () => renderer.render(terrainLayer, lens)); }
     finally { renderer.setClearColor(cleared, alpha); }
     if (full && !borrowed) {
       renderer.setRenderTarget(target);

@@ -42,7 +42,7 @@ export const marketPaving = `
    if(!daylight){
      float wash=exp(-abs(mp.y+18.)*.108)*(.68+.32*cos(mp.x*.32));
      float lamp=exp(-.094*length(mp-vec2(-34.,28.)))+exp(-.131*length(mp-vec2(31.,-8.)));
-     setts+=vec3(.417,.258,.115)*(wash+.72*lamp);
+     setts+=vec3(.417,.258,.115)*(wash+.72*lamp)+.53*groundLamps(chart);
    }
    setts*=1.+soil*.33+field*.18+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
    if(daylight){
@@ -51,6 +51,8 @@ export const marketPaving = `
      setts*=1.-shade.r;
      setts+=shade.g*vec3(.118,.038,-.014)*(1.-shade.r);
    }
-   c=mix(c,setts,1.-smoothstep(-.8,0.,apron));
+   float laid=1.-smoothstep(-.8,0.,apron);
+   c=mix(c,setts,laid);
+   paveOver(stone,laid);
  }
 #endif`;

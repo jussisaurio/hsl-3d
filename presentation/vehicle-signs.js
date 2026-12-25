@@ -5,14 +5,16 @@ import * as T from "three";
 export const alphabet = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const brake = 1 << 6,
   selected = brake << 1;
+// The second glyph carries the indicators: right, and left.
+const right = 1 << 6, left = right << 1;
 if (alphabet.length > brake) throw Error("Line glyph exceeds six bits");
-export function routeCode(target, i, line, braking = false, active = false) {
+export function routeCode(target, i, line, braking = false, active = false, signal = 0) {
   const value = String(line ?? "").toUpperCase();
   const digit = (k) => Math.max(0, alphabet.indexOf(value[k] || " "));
   target.setXYZW(
     i,
     digit(0) | (braking ? brake : 0) | (active ? selected : 0),
-    digit(1),
+    digit(1) | (signal > 0 ? right : signal < 0 ? left : 0),
     digit(2),
     digit(3),
   );
@@ -49,6 +51,12 @@ export function signShader(layout = atlas) {
   return {
     active: `(service.x>=${selected}.)`,
     braking: `(mod(service.x,${selected}.)>=${brake}.)`,
+    // Put out in the vertex shader for the dark half of each blink. The phase
+    // differs from line to line.
+    blink: `if(service.y>=${right}.&&fract(waveTime*1.45+dot(service.yzw,vec3(.37,.23,.31)))>.5)service.y=mod(service.y,${right}.);`,
+    // Which side shines: 1 right, -1 left.
+    indicator: `(service.y>=${left}.?-1.:service.y>=${right}.?1.:0.)`,
+    second: `mod(service.y,${right}.)`,
     digits: `
     float id=mod(service[clamp(int(floor(grid.x)),0,3)],${brake}.);
     const vec2 cells=vec2(${columns}.,${rows}.);

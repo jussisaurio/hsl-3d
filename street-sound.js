@@ -13,7 +13,7 @@ import { phase } from "./simulation/signal-cycle.js";
 import { soundField } from "./simulation/sound-field.js";
 import { streetAudio } from "./simulation/street-audio.js";
 import { snowCover } from "./snow.js";
-import { surfaceAt } from "./terrain.js";
+import { topAt } from "./terrain.js";
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const crossings = sites.filter((s) => s[5] !== null);
@@ -241,8 +241,9 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     feet.gone %= stride;
     feet.left = !feet.left;
     feet.length = 0.95 + 0.1 * random();
-    play(ground(x, z, frame), t + 0.01, {
-      level: 0.17 + 0.04 * clamp(pace / 4), pan: feet.left ? -0.12 : 0.12, cut: 5200, rate: 0.95 + 0.1 * random(),
+    const under = ground(x, z, frame);
+    play(under, t + 0.01, {
+      level: 0.17 + 0.04 * clamp(pace / 4), pan: feet.left ? -0.12 : 0.12, cut: under === "snow" ? 9000 : 5200, rate: 0.95 + 0.1 * random(),
     });
   }
   function ground(x, z, frame) {
@@ -286,8 +287,9 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     for (const [stride, p, r] of [[strides[0], first, near], [strides[1], second, next]]) {
       if (!p || t < stride.next) continue;
       stride.next = t + (0.68 + 0.08 * random()) / clamp(p.speed || 1.3, 0.7, 3);
-      play(ground(p.px, p.pz, frame), t + 0.01 + 0.05 * random(), {
-        level: 0.17 / (1 + r / 9), pan: side(p.px - x, p.pz - z), cut: 5600, rate: 0.9 + 0.2 * random(),
+      const under = ground(p.px, p.pz, frame);
+      play(under, t + 0.01 + 0.05 * random(), {
+        level: 0.17 / (1 + r / 9), pan: side(p.px - x, p.pz - z), cut: under === "snow" ? 8000 : 5600, rate: 0.9 + 0.2 * random(),
       });
     }
   }
@@ -373,7 +375,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     const closed = !frame.aboard ? 0
       : (mount?.interior ? (deck ? 0.6 : 1) : mount?.view === "windscreen" ? 0.85 : 0) * (frame.aboard.doors === 1 ? 0.45 : 1);
     context.closed = closed;
-    const field = soundField({ x, y, z, rightX: m[0], rightZ: m[2] }, vehicles, cars, crowdLevel(), surfaceAt);
+    const field = soundField({ x, y, z, rightX: m[0], rightZ: m[2] }, vehicles, cars, crowdLevel(), topAt);
     const { height } = field;
 
     if (ride && stop && !naming) {

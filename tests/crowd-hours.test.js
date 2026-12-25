@@ -7,7 +7,8 @@ import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
-import { crowdLevel, roadLevel, showLight, showMoment } from "../crowd-hours.js";
+import { crowdLevel, roadLevel } from "../crowd-hours.js";
+import { showLight, showMoment } from "../shown-moment.js";
 import { isHoliday } from "../domain/helsinki-day.js";
 import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
 import { person } from "../pedestrian-model.js";
@@ -101,7 +102,7 @@ const hidden = updateCrowd(141, 405, 30, 12.25, eye, rush, outside);
 assert.equal(hidden.length, full.people);
 assert.equal(shadows.count, 0);
 // A second view can draw a read-only sample without advancing the simulation.
-const snapshot = sampleCrowd({x:141,z:405,range:30},12.26,daylight.value,undefined,rush);
+const snapshot = sampleCrowd({x:141,z:405,range:30},12.26,undefined,rush);
 const actors = Object.freeze(snapshot.actors.map(p => Object.freeze({...p})));
 const draw = mirrorView => drawCrowd({...snapshot,actors},{eye,frustum:outside,mirrorView});
 const legs = shadows.geometry.attributes.legs;

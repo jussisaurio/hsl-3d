@@ -14,9 +14,10 @@ export function fitPavement(path, ground, roof) {
     for (let k = 1; k <= steps; k++) {
       const x = a[0] + (dx * k) / steps,
         z = a[1] + (dz * k) / steps,
-        y = ground(x, z) + walkingProfile.eyeHeight;
+        floor = ground(x, z, dx, dz),
+        y = floor + walkingProfile.eyeHeight;
       budget--;
-      if (roofFloor(x, z, roof, y, ground) > y) return [x, z];
+      if (roofFloor(x, z, roof, y, () => floor) > y) return [x, z];
     }
   }
   for (let i = 1; i < path.length; i++) {
@@ -51,7 +52,7 @@ export function fitPavement(path, ground, roof) {
       b[2] ||
       length < 8 ||
       budget < 0 ||
-      roof(hit[0], hit[1], false) > ground(...hit) + walkingProfile.eyeHeight
+      roof(hit[0], hit[1], false) > ground(...hit, dx, dz) + walkingProfile.eyeHeight
     )
       return hit;
     const ux = dx / length,

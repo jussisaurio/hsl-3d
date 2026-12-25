@@ -1,18 +1,18 @@
-import { skipInMirrors } from "./mirror-cull.js";
+import { classic, lampBatch, lampView, lanes, show } from "./presentation/lamp-view.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
+import { floorsLaid } from "./floor-grid.js";
 import { daylight, lampsLit } from "./lighting.js";
+import { eachPool, mastKinds, mastLanes, nearShare } from "./domain/squares.js";
 import * as T from "three";
 const props = new Map();
-const lanes = 6;
 const palettes = [
   ["#596175", "#947758", "#404758", "#ffe6b2"],
   ["#939ca0", "#555e62", "#687173", "#c5ced4"],
 ].map((row) => row.map((hex) => new T.Color(hex)));
 // Two lamp families. Cast iron lanterns light the old centre and the sea
 // fortress, taller LED masts the rest. The last lane is the height scale.
-const classic = 0.77;
 const family = (x, z) =>
   (x > 330 && z > 230 && z < 1750) || (x > 1800 && z > 2300) ? classic : 1;
 // The simple fixture: every lamp until the models arrive, distant ones after.
@@ -72,7 +72,7 @@ function fixtures(count) {
       }
     }
   }
-  const geometry = new T.InstancedBufferGeometry();
+  const batch = lampBatch(hardware, 6000), { geometry } = batch.mesh;
   geometry.setIndex(indices);
   geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute(
@@ -80,28 +80,13 @@ function fixtures(count) {
     new T.Float32BufferAttribute(colours[0], 3),
   );
   geometry.setAttribute("dayTint", new T.Float32BufferAttribute(colours[1], 3));
-  const transforms = new T.InstancedInterleavedBuffer(
-    new Float32Array(6000 * lanes),
-    lanes,
-  );
-  transforms.setUsage(T.DynamicDrawUsage);
-  geometry.setAttribute(
-    "anchor",
-    new T.InterleavedBufferAttribute(transforms, 3, 0),
-  );
-  geometry.setAttribute(
-    "yaw",
-    new T.InterleavedBufferAttribute(transforms, 3, 3),
-  );
-  geometry.instanceCount = 0;
-  const mesh = new T.Mesh(geometry, hardware);
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  skipInMirrors(mesh);
-  return { mesh, transforms };
+  return batch;
 }
 const near = fixtures(5),
   far = fixtures(2);
+// Every lamp that a solid fixture may stand for, before the view decides.
+const standing = new Float32Array(6000 * lanes), inView = lampView();
+let poles = 0;
 const lights = new T.BufferGeometry();
 // Lamps do not strike together, but all burn before the dusk has passed.
 const glow = new T.Points(
@@ -134,7 +119,8 @@ const glow = new T.Points(
 );
 glow.frustumCulled = false;
 glow.userData.first = true;
-const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
+// Six thousand lamps along the streets, then those of the squares.
+const bulbs = new T.BufferAttribute(new Float32Array(3 * 6800), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
 let prepared = false;
@@ -153,12 +139,10 @@ export function loadFurniture() {
   if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     Promise.all([import("./street-kit.js"), import("./world.js")])
-      .then(([{ streetKit }, { treesNear }]) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit, (key) => yards.get(key), treesNear))
+      .then(([{ streetKit }, { treesNear }]) => streetKit(layer, (key) => props.has(key), linkKit, (key) => yards.get(key), treesNear))
       .then((ready) => {
-        ready.lamps.geometry.instanceCount = near.mesh.geometry.instanceCount;
-        near.mesh.geometry = ready.lamps.geometry;
-        near.mesh.material = ready.lamps.material;
         kit = ready;
+        layer.add(...kit.lamps.map(({ mesh }) => mesh));
         for (const key of yards.keys()) kit.yard(key);
         prevX = Infinity;
       })
@@ -182,7 +166,37 @@ export function streetLights(scene, link, over = scene) {
   scene.add(near.mesh, far.mesh);
   over.add(glow);
 }
-export function setLamps(key, a, b, pts, yard) {
+// Lamps of squares, with the lanes of the others and the kind for the last one.
+function mastPlaces(a, b, masts) {
+  const batch = new Float64Array((masts?.length ?? 0) / mastLanes * lanes);
+  for (let i = 0, j = 0; j < batch.length; i += mastLanes, j += lanes) {
+    const x = a * tileSize + masts[i] / 10, z = b * tileSize + masts[i + 1] / 10, yaw = masts[i + 2] / 100;
+    batch.set([x, surfaceAt(x, z, 0, 0), z, Math.cos(yaw), Math.sin(yaw), masts[i + 3]], j);
+  }
+  return batch;
+}
+// Those in reach, and what each pool of theirs adds to the lamp field: x, height,
+// z, radius, spread and strength. Beyond the field only the ground maps have them.
+let squares = [], pools = [], posts, postsAsked;
+function lightSquares(x, z, radius, m, night) {
+  squares = [];
+  pools = [];
+  for (const { masts } of props.values())
+    for (let i = 0; i < masts.length; i += lanes) {
+      const away = Math.max(Math.abs(masts[i] - x), Math.abs(masts[i + 2] - z));
+      if (away > radius || 3 * m >= bulbs.array.length) continue;
+      const [a, foot, b, cos, sin, kind] = masts.subarray(i, i + lanes);
+      if (away < 480) squares.push(a, foot, b, cos, sin, kind);
+      if (!night) continue;
+      bulbs.setXYZ(m++, a, foot + mastKinds[kind].head, b);
+      if (away < 420) eachPool(a, b, Math.atan2(sin, cos), kind, (u, v, height, radius, spread, power) => pools.push(u, foot + height, v, radius, spread, nearShare * power));
+    }
+  if (posts) posts.show(squares, squares.length / lanes, lanes);
+  else if (squares.length) postsAsked ??= import("./masts.js").then((m) => m.mastMeshes(layer, linkKit))
+    .then((ready) => { posts = ready; prevX = Infinity; }, (error) => console.warn("Lamps of squares unavailable", error));
+  return m;
+}
+export function setLamps(key, a, b, pts, yard, masts) {
   if (yard) yards.set(key, yard);
   else yards.delete(key);
   kit?.yard(key);
@@ -196,8 +210,8 @@ export function setLamps(key, a, b, pts, yard) {
     props.delete(key);
     return;
   }
-  // Terrain is resident before tile publication. Resolve each fixed
-  // transform once, using the same lanes as the fixture buffer.
+  // Terrain is resident before tile publication. Resolve each fixed transform
+  // once and again when a floor is laid, using the lanes of the fixture buffer.
   const batch = new Float64Array((pts.length / 3) * lanes);
   for (let i = 0, j = 0; i < pts.length; i += 3, j += lanes) {
     const x = a * tileSize + pts[i], z = b * tileSize + pts[i + 1];
@@ -210,11 +224,11 @@ export function setLamps(key, a, b, pts, yard) {
     batch[j + 4] = Math.sin(yaw);
     batch[j + 5] = family(x, z);
   }
-  props.set(key, { batch, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
+  props.set(key, { batch, masts: mastPlaces(a, b, masts), x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
 // Decorations light the ground like lamps but bring their own bulbs. Their
 // positions wait behind the lamps that are drawn.
-let festoon = [], extra = 0;
+let festoon = [], extra = 0, lone = 0;
 export function addStreetLamps(points) {
   festoon = points;
   prevX = Infinity;
@@ -242,7 +256,7 @@ function updateField(eye) {
     fieldPending = true;
     return;
   }
-  solve(prevX, prevZ, bulbs.array, lights.drawRange.count + extra);
+  solve(prevX, prevZ, bulbs.array, lights.drawRange.count + extra, pools, lights.drawRange.count - lone, lights.drawRange.count);
   fieldPending = false;
 }
 // On a settled overview, compute the pending night field once so a
@@ -262,7 +276,22 @@ export function primeStreetField(deadline) {
   fieldWarmed = !fieldPending;
 }
 
-export function updateStreet(x, z, dist, quality, height, eye) {
+// `view` holds the eye, the frustum and the pixels in a radian.
+export function updateStreet(x, z, dist, quality, height, eye, view) {
+  const fresh = choose(x, z, dist, quality, height, eye);
+  if (kit && view) inView(standing, poles, kit.lamps, view, fresh);
+}
+let floors = 0;
+function level() {
+  if (floors === (floors = floorsLaid())) return;
+  for (const { batch } of props.values())
+    for (let j = 0; j < batch.length; j += lanes) batch[j + 1] = surfaceAt(batch[j], batch[j + 2], batch[j + 4], batch[j + 3]);
+  prevX = Infinity;
+  revision++;
+}
+// Returns whether other lamps stand around now.
+function choose(x, z, dist, quality, height, eye) {
+  level();
   furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;
@@ -276,14 +305,14 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   ) {
     // A zoom or orbit can bring the camera back without moving focus.
     if (fieldPending || (night && shops.stale)) updateField(eye);
-    return;
+    return false;
   }
   previousDay = !night;
   prevX = x;
   prevZ = z;
   range = radius;
-  let m = 0;
-  near.mesh.geometry.instanceCount = far.mesh.geometry.instanceCount = 0;
+  let m = 0, n = 0, f = 0;
+  poles = 0;
   around = [];
   for (const tile of props.values()) {
     if (
@@ -305,17 +334,19 @@ export function updateStreet(x, z, dist, quality, height, eye) {
       if (night)
         bulbs.setXYZ(m - 1, a + cos * 0.92, base + 7 * batch[i + 5] - 0.02, b - sin * 0.92);
       if (d > 660 ** 2) continue;
-      const fixture = d < (kit ? 190 : 375) ** 2 ? near : far;
-      const offset = fixture.mesh.geometry.instanceCount++ * lanes;
-      const data = fixture.transforms.array;
-      data[offset] = a;
-      data[offset + 1] = base;
-      data[offset + 2] = b;
-      data[offset + 3] = cos;
-      data[offset + 4] = sin;
-      data[offset + 5] = batch[i + 5];
+      const to = kit ? standing : d < 375 ** 2 ? near.transforms.array : far.transforms.array;
+      const offset = lanes * (kit ? poles++ : d < 375 ** 2 ? n++ : f++);
+      to[offset] = a;
+      to[offset + 1] = base;
+      to[offset + 2] = b;
+      to[offset + 3] = cos;
+      to[offset + 4] = sin;
+      to[offset + 5] = batch[i + 5];
     }
   }
+  const along = m;
+  m = lightSquares(x, z, radius, m, night);
+  lone = m - along;
   lights.setDrawRange(0, night ? m : 0);
   fieldPending = false;
   extra = festoon.length / 3;
@@ -325,14 +356,9 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     updateField(eye);
     updatePrefix(bulbs, m);
   }
-  finish(near);
-  finish(far);
-}
-
-function finish({ mesh, transforms }) {
-  const count = mesh.geometry.instanceCount;
-  mesh.visible = count > 0;
-  updatePrefix(transforms, count, lanes);
+  show(near, n);
+  show(far, f);
+  return true;
 }
 
 function updatePrefix(attribute, count, width = attribute.itemSize) {

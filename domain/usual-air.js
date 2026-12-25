@@ -12,5 +12,8 @@ export function usualAir(date, hour) {
   const sway = 1 + 2 * Math.max(0, Math.sin(((month - 2) / 6) * Math.PI));
   return mean + sway * Math.cos(((hour - 15) / 12) * Math.PI);
 }
+// Whether snow measured now may lie at another date: for some days it stays,
+// then only where the usual air of that date would keep it.
+export const snowKeeps = (date, now) => Math.abs(date - now) < 3 * 86400000 || usualAir(date, 13) < 1;
 // How warmly people dress for it: 0 in July, 1 in January, more in a frost.
 export const clothing = (air) => Math.min(1.35, Math.max(0, (19 - air) / 23));

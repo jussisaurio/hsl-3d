@@ -58,13 +58,19 @@ export function doorPoints({ walls, x, z }) {
   return points;
 }
 
-export function relight(x, z, points, count) {
+// `pools` lists the light of squares: x, height, z, radius, spread and strength of
+// each. The heads of their lamps, `from` to `to` in the points, hang too high for
+// the field and only mirror in wet ground.
+const poolLanes = 6;
+export function relight(x, z, points, count, pools = [], from = count, to = count) {
   const left = Math.floor(x / step) * step - size,
     top = Math.floor(z / step) * step - size;
   lampUniforms.lampCorner.value.set(left, top);
   Object.assign(lampHeads, { points, count });
   sums.fill(0);
   for (let i = 0; i < count * 3; i += 3) {
+    if (i === 3 * from) i = 3 * to;
+    if (i >= 3 * count) break;
     const u = points[i] - left,
       v = points[i + 2] - top,
       h = points[i + 1];
@@ -76,6 +82,11 @@ export function relight(x, z, points, count) {
     )
       continue;
     addLamp(u, v, h);
+  }
+  for (let i = 0; i < pools.length; i += poolLanes) {
+    const u = pools[i] - left, v = pools[i + 2] - top;
+    if (u > -reach && v > -reach && u < 2 * size + reach && v < 2 * size + reach)
+      addLamp(u, v, pools[i + 1], pools[i + 3], pools[i + 4], pools[i + 5]);
   }
   shops.stale = false;
   for (const walls of shops.walls.values()) {
