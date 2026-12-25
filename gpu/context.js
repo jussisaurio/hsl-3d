@@ -613,7 +613,10 @@ function build(gl, surface, { adapter, device }, alpha) {
         .then((gpu) => { made.gpu = gpu; made.there = performance.now(); }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); })
         .finally(() => {
           const took = performance.now() - start;
-          building--; made.finish(); gl.built.push([Math.round(start), Math.round(took), seen > 0]);
+          building--; made.finish();
+          // Safari holds 0.9 MB for each parsed text, and next to nothing for the pipeline itself.
+          if (!queue.some((other) => other.kit === kit)) kit.v = kit.f = null;
+          gl.built.push([Math.round(start), Math.round(took), seen > 0]);
           if (gl.calm && (oneLane || !seen)) { resting = true; setTimeout(() => { resting = false; buildNext(); }, seen ? Math.max(34, took) : Math.max(oneLane ? 100 : 50, took * (oneLane ? 2 : 1))); }
           buildNext();
         });
@@ -761,7 +764,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       b.used = gl.epoch; index = b.gpu; most = Math.floor(index.size / unit);
       for (let i = 0; i < ranges.length; i += 2) ranges[i] /= unit;
     }
-    for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += ranges[i + 1] / 3 * copies; }
+    for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += points ? 2 * ranges[i + 1] : ranges[i + 1] / 3 * copies; }
     counts.draws++;
     if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
     if (type && mode === 4 && gl.lasting) ranges = lasting(ranges);

@@ -21,7 +21,8 @@ for (const [name, make] of [["decks", deckMeshes], ["harbor", harborMeshes], ["s
 const corners = ({ xyz, uv, finish }, index, start, count) => {
   const out = [];
   for (let i = start; i < start + count; i++) { const v = index[i]; out.push([xyz[3 * v], xyz[3 * v + 1], xyz[3 * v + 2], uv[2 * v], uv[2 * v + 1], finish[v]].join()); }
-  return out.join(";");
+  // The wide ones come first, so compare them in an order of their own.
+  return Array.from({ length: count / 3 }, (_, i) => out.slice(3 * i, 3 * i + 3).join()).sort().join(";");
 };
 
 test("no part is lost or changed, and few meshes hold them all", () => {
@@ -44,8 +45,8 @@ test("no part is lost or changed, and few meshes hold them all", () => {
 
 // A walk through the harbour, checked against the levels of detail of Three.
 test("every part changes and ends where a level of detail of its own would", () => {
-  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { info: { update() {} } };
-  let compared = 0, hidden = 0, light = 0;
+  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { info: { update() {} }, domElement: { width: 1e9, height: 1e9 } };
+  let compared = 0, hidden = 0, light = 0, unsent = 0;
   for (const parts of sets) {
     const scene = new T.Scene(), lods = new Map();
     for (const batch of joinParts(parts)) mountHarbor(scene, batch);
@@ -76,7 +77,11 @@ test("every part changes and ends where a level of detail of its own would", () 
       }
       renderer.getContext = () => ({});
       renderer.extensions = new Map([["WEBGL_multi_draw", { multiDrawElementsWEBGL(_, counts, from, type, starts, first, n) { for (let i = 0; i < n; i++) got += counts[from + i]; } }]]);
-      for (const mesh of scene.children) {
+      for (const lod of scene.children) {
+        // As Three does it: the choice first, then what is still to be drawn.
+        lod.update(camera);
+        const [mesh] = lod.children;
+        if (!mesh.visible) { unsent++; continue; }
         mesh.onBeforeRender(renderer, scene, camera);
         got += mesh.geometry.drawRange.count;
         mesh.onAfterRender(renderer);
@@ -93,7 +98,8 @@ test("every part changes and ends where a level of detail of its own would", () 
       frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
       want = got = 0;
       for (const [lod, ball] of lods) if (frustum.intersectsSphere(ball)) want += lod.levels.find(({ object }) => object.visible).object.count;
-      for (const mesh of scene.children) {
+      for (const { children: [mesh] } of scene.children) {
+        if (!mesh.visible) continue;
         mesh.onBeforeRender(renderer, scene, sun);
         got += mesh.geometry.drawRange.count;
         mesh.onAfterRender(renderer);
@@ -101,5 +107,35 @@ test("every part changes and ends where a level of detail of its own would", () 
       assert.equal(got, want, `shadows at step ${step}`);
     }
   }
+  assert(unsent > 1000, `${unsent} meshes left out`);
   assert(compared === 720 && hidden > 1000 && light > 100, [compared, hidden, light].join());
+});
+
+test("what is thinner than half a pixel stays out from afar, but not for the sun", () => {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), sun = new T.OrthographicCamera(-5000, 5000, 5000, -5000, 0, 20000);
+  for (const batch of joinParts(sets[2])) mountHarbor(scene, batch);
+  camera.position.set(1000, 900, 2200);
+  camera.lookAt(1000, 0, 800);
+  camera.updateMatrixWorld();
+  sun.position.set(0, 9000, 0);
+  sun.lookAt(0, 0, 0);
+  sun.updateMatrixWorld();
+  const drawn = (height, lens) => {
+    let sum = 0;
+    const multi = { multiDrawElementsWEBGL(_, counts, from, type, starts, first, n) { for (let i = 0; i < n; i++) sum += counts[from + i]; } };
+    const renderer = { info: { update() {} }, domElement: { width: height, height }, getContext: () => ({}), extensions: new Map([["WEBGL_multi_draw", multi]]) };
+    for (const lod of scene.children) {
+      lod.update(camera);
+      const [mesh] = lod.children;
+      if (!mesh.visible) continue;
+      mesh.onBeforeRender(renderer, scene, lens);
+      sum += mesh.geometry.drawRange.count;
+      mesh.onAfterRender(renderer);
+    }
+    return sum / 3;
+  };
+  const all = drawn(1e9, camera), phone = drawn(628, camera);
+  console.log("Shore from 900 m", all, "at the height of a phone", phone);
+  assert(phone > 0 && phone < .9 * all);
+  assert.equal(drawn(628, sun), drawn(1e9, sun));
 });

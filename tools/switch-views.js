@@ -37,4 +37,6 @@ export const switchViews = {
   "phone-street-day": { view: street, sky: "day", ...phone },
   "phone-street-night": { view: street, sky: "night", ...phone },
   "phone-aerial-day": { view: aerial, sky: "day", ...phone },
+  "phone-aerial-dusk": { view: aerial, sky: "dusk", ...phone },
+  "phone-aerial-night": { view: aerial, sky: "night", ...phone },
 };

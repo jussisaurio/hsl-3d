@@ -3,6 +3,7 @@ import { lampsLit, daylight, sky, skyEpoch } from "./lighting.js";
 import { atmosphereGLSL, domeGLSL, skyUniforms, wakeUniforms } from "./look.js";
 import { litAlone } from "./lit-shader.js";
 import { skyMirrorEdge, skyMirrorSize } from "./sea-shader.js";
+import { placed } from "./weather-air.js";
 import { cloudSky } from "./cloud-sky.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
@@ -14,6 +15,7 @@ import { linkPasses } from "./presentation/program-ready.js";
 const vertexShader = `varying vec2 at;void main(){at=position.xy*${(0.5 / skyMirrorEdge).toFixed(8)};gl_Position=vec4(position.xy,0.,1.);}`;
 const fragmentShader = `
 uniform bool daylight;
+uniform vec4 bankTone;
 varying vec2 at;
 ${atmosphereGLSL}
 ${domeGLSL}
@@ -22,6 +24,10 @@ void main(){
  vec2 q=at/max(1.,length(at));
  float up=(1.-dot(q,q))/(1.+dot(q,q));
  gl_FragColor=vec4(photographedSky(normalize(vec3(q.x*(1.+up),max(.0005,up),q.y*(1.+up))),2.8),1.);
+ // Under a bank of fog the water mirrors the bank.
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,bankTone.rgb,bankTone.a*(1.-.35*up));
+ // What the bank leaves of the far lamps, for their streaks on the water.
+ gl_FragColor.a=1.-.92*bankTone.a;
 }`;
 // Not more often than this, in milliseconds.
 const pause = 200, longest = 2000;
@@ -38,7 +44,7 @@ const cloudsNow = ({ cloudDrift: { value: drift }, cloudBlend: { value: blend },
 export function seaSky(renderer) {
   const triangle = new T.BufferGeometry(), camera = new T.Camera(), half = { value: true };
   triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  const material = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...skyUniforms }, depthTest: false, depthWrite: false });
+  const material = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...skyUniforms, bankTone: placed.bankTone }, depthTest: false, depthWrite: false });
   litAlone(material, half);
   const mesh = new T.Mesh(triangle, material);
   mesh.frustumCulled = false;

@@ -14,7 +14,7 @@ const metric = (x, s = "", d = 0) =>
 const readRoad = roadReader();
 export function atmosphere(api, { page, button, close }) {
   const controller = api.weather(weatherWithBadge),
-    modes = ["off", "live", "rain", "snow"],
+    modes = ["off", "live", "rain", "snow", "fog", "shower"],
     actions = {};
   actions.sky = () => api.sky();
   let peak,
@@ -65,6 +65,7 @@ export function atmosphere(api, { page, button, close }) {
     `
  <div class="wx-line">${button("off", "Off")}${button("live", "FMI live")}</div>
  <div class="wx-line">${button("rain", "Preview rain")}${button("snow", "Preview snow")}</div>
+ <div class="wx-line">${button("fog", "Preview sea fog")}${button("shower", "Preview a snow shower")}</div>
  <div class="wx-line">${button("sky", "Sun, moon & time of day")}</div>
  <div class="wx-card">
    <div class="wx-source"></div><strong></strong><div class="wx-summary"></div>

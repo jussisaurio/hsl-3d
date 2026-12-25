@@ -57,9 +57,9 @@ try {
               throw Error("Lost or corrupted height grid " + key);
             if (key === "missing" ? !data.error : data.terrain?.high !== 3 + i)
               throw Error(data.error || "Unexpected terrain response " + key);
-            data.bitmap?.close();
-            data.sun?.close();
-            for (const part of data.parts || []) part.bitmap?.close();
+            data.bitmap?.close?.();
+            data.sun?.close?.();
+            for (const part of data.parts || []) part.bitmap?.close?.();
           }
           worker.terminate();
         },

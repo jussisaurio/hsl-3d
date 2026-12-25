@@ -313,8 +313,10 @@ function snowfall(cover) {
 // inside, rain, the city from high above, the other light, and where snow is near
 // both lights with it. Whatever else has to do with snow is built at rest.
 function workAhead() {
-  // A phone that has lost its card builds only what it shows.
-  if (gpu.less) return [];
+  // A phone builds only what it shows. On the owner's iPhone these steps stopped the
+  // picture for up to 1.5 s each, on a night without rain. Rain, the other light and
+  // snow are built when they come.
+  if (compact) return [];
   const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
   const light = (dusk, snow, more) => ({ variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
@@ -330,7 +332,7 @@ function workAhead() {
 }
 let snowLeft = !navigator.webdriver;
 async function otherSnow() {
-  if (!snowLeft) return;
+  if (!snowLeft || compact) return;
   snowLeft = false;
   await loadSnow();
   const { dusk, snow } = variantNow();
@@ -1252,8 +1254,9 @@ const platform = createStreetPlatform({
   history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
-if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
+const linkedWeather = linkedAurora ? "frost" : linkedSnow ? "snow" : ["rain", "fog", "shower"].find((key) => query.has(key));
+if (linkedWeather)
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedWeather));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1287,7 +1290,7 @@ function frame(now, elapsed, targetRate, rate) {
   dial?.render();
   const chip = skyNote(skyClock, transit.current.time * 1000, daylight.value, linkedSnow && winter === 1);
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
-  updateStars(regional ? 0 : sky.skyParams.value[3], sceneSize(renderer).height);
+  updateStars(regional ? 0 : sky.skyParams.value[3], sceneSize(renderer).height, camera);
   gestures.step(elapsed);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, motion?.push ?? moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);
@@ -1499,9 +1502,10 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame sun
   // Houses that arrive together bring their light together, under the title at its end.
   const coming = city && housesComing();
-  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : 0);
-  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming ? 6000 : 0);
-  // Under the flat map the wind goes on, but nobody sees a new sky.
+  // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
+  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : 0);
+  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming ? 6000 : 0);
+  // The flat map covers the sky and the sea. Under it the wind goes on.
   updateClouds(now, camera.position, !regional && !below.deep);
   if (!regional) paintSeaSky(now);
   // @ride street-ready
@@ -1524,6 +1528,12 @@ function frame(now, elapsed, targetRate, rate) {
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
   });
+  // The people of a platform, seen from the train. It has its place by now.
+  if (!city && below.company) {
+    const eye = camera.position;
+    roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    drawCrowd(sampleCrowd({ x: eye.x, z: eye.z, range: 20 }, now * 0.001), { eye, frustum: roadView, filter, date: skyClock.time, fineRange: walkerDetailRange(sceneSize(renderer).height, camera.projectionMatrix.elements[5]) });
+  }
   const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
     ribbon ? activePath : null,

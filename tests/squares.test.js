@@ -9,7 +9,7 @@ import { kauppatori } from "../domain/kauppatori.js";
 import { huts, spruce, statue } from "../domain/christmas-square.js";
 import { lampUniforms } from "../street-irradiance.js";
 import { relight } from "../lamp-field.js";
-import { full, mastDetail, mastGeometry, mastMeshes, none, plain } from "../masts.js";
+import { full, mastDetail, mastGeometry, mastGrowth, mastMeshes, none, plain } from "../masts.js";
 
 const stored = readTopic("masts");
 const world = (key) => {
@@ -76,6 +76,8 @@ test("a lamp stays below 700 vertices and stands on the ground", () => {
 test("a phone draws plain masts from above and none from high above, a computer all of them", () => {
   assert.equal(mastDetail(5000, 757, false), full);
   assert.deepEqual([50, 300, 720].map((above) => mastDetail(above, 757, true)), [full, plain, none]);
+  assert.equal(mastGrowth(5000, 757, false), 1);
+  assert.deepEqual([300, 606].map((above) => Math.round(100 * mastGrowth(above, 757, true))), [100, 0]);
   for (const kind of mastKinds.keys()) {
     const geometry = mastGeometry(kind, plain), { position } = geometry.attributes;
     assert(geometry.index.count / 3 <= 20);

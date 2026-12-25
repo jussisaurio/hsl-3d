@@ -350,6 +350,7 @@ export async function metroLine({ scene, paint, link }) {
       if (mesh.count) uploadVehicle(mesh);
     }
     hall?.update(eye, down, deep ? ride.place : undefined);
+    below.company = !!(deep && hall);
     if (!hall && below.place?.other) below.place.other = undefined;
     if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(deep && cabin ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);

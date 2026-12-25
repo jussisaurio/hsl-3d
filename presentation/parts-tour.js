@@ -211,7 +211,7 @@ export function kindOf(object, { attributes }) {
   const has = (...names) => names.every((name) => attributes[name]);
   let name = "";
   for (let one = object; one; one = one.parent) {
-    if (one.isLOD) return "trees";
+    if (one.isLOD && name !== "waterfront") return "trees";
     name ||= one.name ?? "";
   }
   if (/^cars?\b/i.test(name) || has("coat")) return "vehicles";
