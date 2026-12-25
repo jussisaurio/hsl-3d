@@ -45,13 +45,14 @@ Notes:
 - Not explained: with three visits at the same time, two stops at the station hung while opening until their time was up. Alone they took 8 and 13 seconds.
 - In the first minute of a phone 12 large programs (facades, sea, streets) are built twice, once for an image without samples. It was the first tile, prepared for the canvas instead of the image with four samples, repaired in f7fb85eb: 126 pipelines for that minute before, 111 after, in two tours of different states. Merging programs that differ by a uniform would save about 8 to 10 of 91 there (estimated from the texts, not tried).
 - The table for r8/christmas 4be519f7 with the change below, shaders of d546c3d2: 364 programs, 448 pipelines, 351 KB with gzip, all built without a fault. The opening view of a phone and its first minute draw 111 pipelines. The release page lacked nothing in 12 short and 2 long visits, phone size and desktop.
-- What a corner hands on to the pixels, on phones: a card that works in tiles keeps all of it until the picture is drawn. From above a phone has about as many corners as pixels, so each pixel now works out what it can. Read from the WGSL, in numbers of 32 bits:
+- What a corner hands on to the pixels, on phones: a card that works in tiles keeps all of it until the picture is drawn. From above a phone has about as many corners as pixels, so each pixel now works out what it can. Counted in the picture itself, in numbers of 32 bits, on average over all triangles 17.5 before and 10.5 after (the masts became lighter in the same time):
 
 | Program | Triangles from above | Before | After | How |
 | --- | --- | --- | --- | --- |
 | Walls of the survey | 108,000 | 32 | 9 | the pixel reads the record of the wall, a corner read 6 texels before. Phones only |
 | Landmarks | 93,000 | 21 | 12 | place and normal go once, in the frame of the building; the finish is read by its number |
-| Ground, streets, simple walls | 91,000 | 5 to 33 | 3 less, simple walls 24 less | the way to the eye follows from the place |
+| Ground | 47,000 | 11 | 8 | the way to the eye follows from the place, streets too |
+| Simple walls | 7,000 | 33 | 7 | both of these |
 | Cars | 16,000 | 46 | 21 | the rows of the design follow from its number |
 
 - Measured with two builds that take turns in one browser, phone at 34 x 60 pixels, 12 rounds, busy machine: the city pass 1.89 to 1.38 ms, by round 0.45 less (quartiles 0.30 and 0.55). That included points with four corners and the far trees with one look at the sun map (5c03a903). Not measured on a phone.
