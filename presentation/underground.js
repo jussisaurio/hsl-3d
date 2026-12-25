@@ -7,19 +7,34 @@ const scene = new Scene();
 scene.background = new Color(0);
 scene.userData.sealed = true;
 const always = new Set();
+const people = [];
+let aboard = false, afoot = false, rest = [];
+function fill() {
+  scene.children.length = 0;
+  scene.children.push(...always, ...rest, ...(afoot ? people : []));
+}
 export const below = {
   scene,
   // Whether the eye is under the ground, and metres of track to the open air.
-  deep: false,
+  // A ride sets it, and somebody who walks down there says so with walk().
+  get deep() { return aboard || afoot; },
+  set deep(on) {
+    if (aboard && !on) { rest = []; fill(); }
+    aboard = on;
+  },
+  walk(on) { if (on !== afoot) { afoot = on; fill(); } },
+  get afoot() { return afoot; },
+  // The figures of the crowd. From a train they would walk in the rock overhead.
+  people(...meshes) { people.push(...meshes); fill(); },
   portal: Infinity,
   // What the ride sounds like, see metro.js. Undefined when nobody is aboard.
   ride: undefined,
-  add: (object) => { always.add(object); },
-  remove: (object) => { always.delete(object); },
+  add: (...objects) => { for (const object of objects) always.add(object); fill(); },
+  remove: (...objects) => { for (const object of objects) always.delete(object); fill(); },
   // The rest is told anew for every picture.
   show(objects) {
-    scene.children.length = 0;
-    scene.children.push(...always, ...objects);
+    rest = objects;
+    fill();
   },
 };
 // The streets are not worth any work until the way out comes near.

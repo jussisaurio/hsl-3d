@@ -1,12 +1,13 @@
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
-import { flights, wayDown } from "./domain/metro-way.js";
+import { flights, passage, wayDown } from "./domain/metro-way.js";
 import { addRoom } from "./domain/indoors.js";
 import { site } from "./domain/great-hall.js";
 import { minerals } from "./landmarks.js";
 import { wayMeshes } from "./metro-way-meshes.js";
 import { wayFragment, wayVertex } from "./metro-way-shader.js";
+import { below } from "./presentation/underground.js";
 import { linkReady } from "./optics.js";
 import { createMetroFolk } from "./simulation/metro-folk.js";
 import { uploadSlot } from "./uploads.js";
@@ -111,7 +112,7 @@ export async function metroWay(renderer, camera, scene) {
   const steps = new T.Mesh(stepGeometry(treads), material({ TREADS: true }));
   steps.frustumCulled = false;
   const picture = signPicture(), plates = new T.Mesh(signGeometry(signs), new T.ShaderMaterial({
-    uniforms: { picture: { value: picture } }, side: T.DoubleSide,
+    uniforms: { picture: { value: picture } },
     vertexShader: "varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",
     fragmentShader: "uniform sampler2D picture;varying vec2 st;void main(){gl_FragColor=vec4(texture2D(picture,st).rgb*.96,1.);}",
   }));
@@ -123,19 +124,26 @@ export async function metroWay(renderer, camera, scene) {
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   const folk = createMetroFolk((f) => belts[flights.indexOf(f)].w), nobody = [];
-  let leave, below = false;
+  let leave, inside = false;
   return {
     group,
-    open() { leave = addRoom({ ...wayDown, people: (eye, time, level) => (below ? folk(time, level) : nobody) }); },
+    open() {
+      below.add(group);
+      leave = addRoom({ ...wayDown, people: (eye, time, level) => (inside ? folk(time, level) : nobody) });
+    },
     // `seconds` moves the steps, at the speed that carries a walker.
     update(eye, seconds) {
       eyeAt.copy(eye).applyMatrix4(back);
       // From the street nobody down here can be seen.
-      below = eye.y < 3.6 && wayDown.floor(eye.x, eye.z, eye.y) > -Infinity;
+      inside = eye.y < 3.6 && wayDown.floor(eye.x, eye.z, eye.y) > -Infinity;
+      // Past the first corner nothing of the city shows any more.
+      below.walk(inside && eyeAt.z > passage.north + 0.4);
       flights.forEach((f, i) => { belts[i].w = seconds / f.seconds % 1; });
     },
     release() {
       leave?.();
+      below.walk(false);
+      below.remove(group);
       baked.dispose(); picture.dispose();
       for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
     },

@@ -25,11 +25,12 @@ const [K, L] = mouths;
 
 // Passages and halls: west, east, north, south, floor and ceiling.
 const { tunnel, deck: upper, compass: lower, platform } = levels;
+// They end where the walls of the station begin, which reach down to 1.5 m.
 export const lobbies = mouths.map((m) => {
-  const a = m.at(behind), b = m.code === "K" ? -18 : 15.5;
+  const a = m.at(behind), b = m.code === "K" ? -19.1 : 18.5;
   return { west: Math.min(a, b), east: Math.max(a, b), north: m.w - m.half, south: m.w + m.half, ceiling: tunnel + 3 };
 });
-export const necks = [{ west: -24.4, east: -18, north: lobbies[0].south, south: 6.4, ceiling: tunnel + 3 }, { west: 15.5, east: 22, north: lobbies[1].south, south: 6.4, ceiling: tunnel + 3 }];
+export const necks = [{ west: -24.4, east: -19.1, north: lobbies[0].south, south: 6.4, ceiling: tunnel + 3 }, { west: 18.5, east: 24, north: lobbies[1].south, south: 6.4, ceiling: tunnel + 3 }];
 export const passage = { west: -25.6, east: 24.6, north: 6.4, south: 12.2, ceiling: tunnel + 3 };
 export const stair = { west: -16.6, east: -11.4, north: passage.south, south: 20.1, from: 13.6, steps: 10, tread: 0.34, drop: 17.2, ceiling: 2.2 };
 export const hall = { west: -59.6, east: -25.9, north: 23, south: 49.7, ceiling: 2.2 };
@@ -65,7 +66,7 @@ const room = 0.36, clear = 0.3;
 const roomy = ({ west, east, north, south }) => [west + room, east - room, north + room, south - room];
 const between = (a, b, c, d) => [Math.min(a, b), Math.max(a, b), c, d];
 // So far the handrails reach beyond the last steps.
-export const rails = 0.75;
+export const rails = 0.8;
 const level = (y) => () => y;
 export const areas = [];
 const add = (area, floor, ceiling, carry) => areas.push({ area, floor, ceiling, carry });
@@ -130,6 +131,6 @@ export const wayDown = {
 }
 // The middle of the way from the mouth of K to the platform, for tests, people and a link.
 export const route = [
-  [K.at(-2), K.w + K.lanes[1].w - K.w], [K.at(1.4), K.lanes[1].w], [K.at(10), K.lanes[1].w], [-21.2, 4.6], [-21.2, 9.3], [-14, 9.3], [-14, 21.5], [-14, 34.3], [-17, 34.3], [-26.2, 34.3], [-31, 36.4], [-60, 36.43], [-61.6, 36.43], [-95.2, 36.43], [-97.2, 35.55], [-101.5, 35.55],
+  [K.at(-2), K.w + K.lanes[1].w - K.w], [K.at(1.4), K.lanes[1].w], [K.at(10), K.lanes[1].w], [-21.7, 4.6], [-21.7, 9.3], [-14, 9.3], [-14, 21.5], [-14, 34.3], [-17, 34.3], [-26.2, 34.3], [-31, 36.4], [-60, 36.43], [-61.6, 36.43], [-95.2, 36.43], [-97.2, 35.55], [-101.5, 35.55],
 ];
-export const other = [[L.at(-2), L.lanes[1].w], [L.at(1.4), L.lanes[1].w], [L.at(10.2), L.lanes[1].w], [18.8, 4], [18.8, 9.3], [-14, 9.3]];
+export const other = [[L.at(-2), L.lanes[1].w], [L.at(1.4), L.lanes[1].w], [L.at(10.2), L.lanes[1].w], [21.4, 4], [21.4, 9.3], [-14, 9.3]];

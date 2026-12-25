@@ -95,10 +95,10 @@ void main(){
   mirror=(1.-.7*joint)*(.8+.5*cloud);
  }else if(kind==${finish.wall}.){
   // Pale enamelled panels on a dark base.
-  vec2 panel=vec2(flat2.x/1.2,flat2.y/1.5),aa=max(vec2(.001),fwidth(panel)),cut=abs(fract(panel)-.5);
+  vec2 panel=vec2(flat2.x/.9,flat2.y/.6),aa=max(vec2(.001),fwidth(panel)),cut=abs(fract(panel)-.5);
   vec2 line=smoothstep(.5-vec2(.006,.005)-aa,vec2(.5),cut);
   float each=textureLod(minerals,(floor(panel)+.5)/256.,0.).r-.5;
-  c*=1.+.05*each+.05*cloud;c*=1.-.45*max(line.x,line.y)*(1.-smoothstep(.2,.7,max(aa.x,aa.y)));mirror=.35;
+  c*=1.+.05*each+.05*cloud;c*=1.-.38*max(line.x,line.y)*(1.-smoothstep(.2,.7,max(aa.x,aa.y)));mirror=.6;
  }else if(kind==${finish.ceiling}.){
   float slat=abs(fract(at.z/.2)-.5),aa=max(.001,fwidth(at.z/.2));
   c*=1.-.6*smoothstep(.36-aa,.42,slat)*(1.-smoothstep(.2,.7,aa));
@@ -131,7 +131,7 @@ void main(){
  if(mirror>0.){
   vec3 r=reflect(-view,normal);float bare=1.-max(0.,dot(normal,view)),shine=mirror*(.05+.6*pow(bare,4.));
   bool level=normal.y>.7;
-  vec3 seen=level?mirrored(at,normalize(vec3(r.x,abs(r.y),r.z)+vec3(.012,0.,.016)*grain*near)):vec3(.42,.42,.41)*(.55+.75*smoothstep(-.1,.75,r.y))*(.4+.6*min(1.,light.g));
+  vec3 seen=level?mirrored(at,normalize(vec3(r.x,abs(r.y),r.z)+vec3(.003,0.,.004)*grain*near)):vec3(.42,.42,.41)*(.55+.75*smoothstep(-.1,.75,r.y))*(.4+.6*min(1.,light.g));
   if(kind==${finish.steel}.)c=c*.55+seen*tone*.75;else c=mix(c,seen,min(.6,shine));
  }
  // Bright lamps roll off as they do outdoors at night. No sky reaches down here.

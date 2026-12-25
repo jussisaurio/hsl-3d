@@ -6,6 +6,7 @@ import { waveTime } from "./look.js";
 import { roadUniforms } from "./road-light.js";
 import { createDeckCompany } from "./simulation/deck-company.js";
 import { peopleIndoors } from "./domain/indoors.js";
+import { below } from "./presentation/underground.js";
 import { crowdLevel } from "./crowd-hours.js";
 import { shownMoment } from "./shown-moment.js";
 import { localHour } from "./helsinki-time.js";
@@ -48,7 +49,8 @@ export function sampleCrowd(
   const radius =
     range < crowdRange ? Math.min(455, Math.max(245, range * 1.65 + 60)) : 0;
   if (radius && platform) invite(platform);
-  const actors = population.sample(
+  // Nobody of the street is seen from below it.
+  const actors = below.afoot ? [] : population.sample(
     x,
     z,
     radius,

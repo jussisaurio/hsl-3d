@@ -9,6 +9,7 @@ import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { waveTime } from "./sky-uniforms.js";
+import { below } from "./presentation/underground.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
@@ -402,7 +403,7 @@ export function concourse(entry, tracks, sections, extras) {
     if (way) {
       const near = way.group.visible = distance(eye, hallPlace) < 240;
       for (const mesh of entry.sham) mesh.visible = !near;
-      if (near) way.update(eye, waveTime.value);
+      if (near) way.update(eye, waveTime.value); else below.walk(false);
     }
   };
   entry.releaseConcourse = () => {
