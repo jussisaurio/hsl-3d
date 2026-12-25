@@ -87,9 +87,10 @@ for (const period of [16.666, 16.65, 16.683]) {
 }
 // Real clock, real limiter. A frame that takes `cost` milliseconds of work
 // is late when it misses its refresh, and quality only makes it a bit cheaper.
-function drive(hz, { compact = false, moving = true, secs = 60, cost = () => 0 } = {}) {
+function drive(hz, { compact = false, moving = true, secs = 60, cost = () => 0, share } = {}) {
   const limiter = cadence(compact), meter = pacing(compact), gaps = [];
   let quality = meter.ceiling, free = 0, last;
+  limiter.afford(share);
   for (let i = 0; i < secs * hz; i++) {
     const now = Math.round((i * 10000) / hz) / 10;
     if (now < free) continue;
@@ -98,7 +99,7 @@ function drive(hz, { compact = false, moving = true, secs = 60, cost = () => 0 }
     if (!ready) continue;
     if (now > secs * 500) gaps.push(now - last);
     last = now;
-    free = now + cost(quality);
+    free = now + cost(quality, now);
     quality = meter.sample(now, false, limiter.interval, () => limiter.ease(now));
   }
   return { quality, rate: 1000 / (gaps.reduce((a, b) => a + b) / gaps.length), spread: Math.max(...gaps) - Math.min(...gaps) };
@@ -114,6 +115,19 @@ for (const [hz, calm] of [[50, 50], [60, 60], [61, 61], [70, 70], [72, 72], [75,
   const phone = drive(hz, { compact: true });
   assert.equal(phone.quality, pacing(true).ceiling, `phone at ${hz} Hz`);
   assert(phone.rate < 80, `${phone.rate} draws on a phone at ${hz} Hz`);
+}
+// Desktops keep their quality at every rate, also before the rate is known.
+for (let hz = 60; hz <= 165; hz++) assert.equal(drive(hz).quality, 1, `quality at ${hz} Hz`);
+// Phones between 60 and 120 Hz: even steps, all refreshes only with time to spare.
+for (let hz = 81; hz <= 109; hz++) for (const [share, wanted] of [[undefined, hz / 2], [1, hz / 2], [1.5, hz]]) {
+  const { quality, rate, spread } = drive(hz, { compact: true, share });
+  assert.equal(quality, pacing(true).ceiling, `phone at ${hz} Hz`);
+  assert(Math.abs(rate - wanted) < 0.5 && spread < 0.3, `${rate} draws at ${hz} Hz, uneven by ${spread} ms`);
+}
+// Warm and slower than measured: every second refresh, and the picture stays.
+{
+  const { quality, rate, spread } = drive(90, { compact: true, share: 1.5, cost: (_, now) => (now > 10000 ? 14 : 5) });
+  assert(quality === pacing(true).ceiling && Math.abs(rate - 45) < 0.5 && spread < 0.3, `${quality} ${rate} ${spread}`);
 }
 // Too slow for 120 a second but fine at 60: give up the rate, not the picture.
 for (const hz of [120, 144]) {
