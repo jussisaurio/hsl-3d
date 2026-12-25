@@ -1,8 +1,8 @@
 # Walk through the central station and down to the metro
-status: review
+status: active
 priority: high
 area: station
-branch: r8/underground
+branch: r8/rautatientori
 
 The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, and stage 2, the way down to the platform of Rautatientori, are built, see "as built" at the end. Stage 3, the platform halls and the ride, belongs to `metro-ride.md`.
 
@@ -264,8 +264,25 @@ The work on these stops ended here on purpose, because the city moves to WebGPU,
 
 ## Stage 2, missing or weak
 
-- The platform hall and the trains, so one cannot board yet. `metro-ride.md` has them. The seam: the hall answers for the floor from x = 43.2 westwards at y = -22, sets `doors.open`, and `cityWaits()` has to turn false about 900 m before a rider gets off, or the way up is not loaded.
 - The square with and without the way was not timed against each other, nor were the stops on the screen during the whole walk.
 - `tools/hidden-check.js` was not run again after stage 2.
 - The sounds on the way were not listened to.
 - Whoever is moved more than about 0.8 m up or down in one step falls out of a room below ground and stands in the street. Walking and riding do not do that, a frame counts for 0.1 s at most.
+
+## Stage 3, the platform hall of Rautatientori: first step, plain materials
+
+Through the glass doors onto the platform, a train comes in, one gets on by the same button as in the street, rides away, and can get off there again. `ARCHITECTURE.md`, "The platform hall of Rautatientori", says how it works, what is mapped and what is our estimate.
+
+**What failed or was wrong on the way**
+
+- **Nobody could have got on at an underground station.** While a metro stands it is silent, and its last report still tells the speed on the way in: 50-135 stands at Rautatientori in the recording from second 23.5 to 43 and says 9.2 m/s, 79 m before the stop. `domain/metro-plan.js` knows that it stands, `stationary()` in `domain/boarding.js` read the report. It reads the way now. A test boards that train.
+- With that repaired, somebody in the street over Hakaniemi would have been offered a train 21 m below. A metro in the rock is offered only from a platform now.
+- The hall did not load for somebody on foot: `linkReady` takes meshes and got a group.
+- The end walls lay in themselves (38 m2) and closed the inner 0.8 m of each tunnel mouth. The search for two surfaces in one place found it.
+- Slits between the end walls and the rough vault: the walls reach 0.4 m into it.
+- The "Exit" on the signs of the stair was hidden by a beam. They hang lower.
+
+**Open**
+
+- The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
+- The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.
