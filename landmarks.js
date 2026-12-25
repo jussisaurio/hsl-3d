@@ -100,6 +100,7 @@ export function claimSurvey(geometry, key) {
   gather?.(wanted);
 }
 let gather;
+export const landmarksComing = () => !!gather?.coming();
 export function stand(sites) {
   for (const site of sites) {
     standing.add(site);
