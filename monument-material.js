@@ -14,27 +14,26 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
   vertexShader: `
     uniform highp sampler2D landmarkFinishes;
     // Finish number, open sky, floodlight and how white that light is,
-    // traced in the worker.
+    // traced in the worker. Place and normal go on in the frame of the building.
     attribute vec4 finish;
-    varying vec4 surface;
-    varying vec3 n, p, o, on;
+    flat varying float finishId;
+    varying vec3 o, on;
     varying vec2 dial;
     varying vec3 baked;
     void main() {
-      surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);
-      p = (modelMatrix * vec4(position,1.)).xyz;
+      finishId=finish.x;
+      vec4 surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);
       o = position; on = normal;
-      n = mat3(modelMatrix) * normal;
       // Distant steps share an exact ramp with the shadow pass. Unfold
       // the treads and risers only when their profile can be resolved.
       if(surface.w>6.5 && surface.w<8.5){
-        float nearWeight=1.-smoothstep(42.,95.,length(cameraPosition-p));
-        p.y+=nearWeight*uv.x;
-        if(uv.y==0.)n=mix(mat3(modelMatrix)*vec3(0.,.935,.355),n,nearWeight);
+        float nearWeight=1.-smoothstep(42.,95.,length(cameraPosition-(modelMatrix*vec4(position,1.)).xyz));
+        o.y+=nearWeight*uv.x;
+        if(uv.y==0.)on=mix(vec3(0.,.935,.355),normal,nearWeight);
       }
       dial = uv * 2. - 1.;
       baked = finish.yzw/255.;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p,1.);
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(o,1.);
     }`,
   fragmentShader: `
     uniform bool daylight;
@@ -42,8 +41,10 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
     uniform sampler2D grain;
     ${atmosphereGLSL}
 ${sunlightGLSL}
-    varying vec4 surface;
-    varying vec3 n, p, o, on;
+    uniform mat4 modelMatrix;
+    uniform highp sampler2D landmarkFinishes;
+    flat varying float finishId;
+    varying vec3 o, on;
     varying vec2 dial;
     varying vec3 baked;
 
@@ -67,6 +68,8 @@ ${sunlightGLSL}
       return textureLod(grain,(floor(coord)+.5)/256.,0.).r-.5;
     }
     void main(){
+      vec4 surface=texelFetch(landmarkFinishes,ivec2(int(finishId+.5),0),0);
+      vec3 n=mat3(modelMatrix)*on,p=(modelMatrix*vec4(o,1.)).xyz;
       vec3 N=normalize(n),G=N,view=cameraPosition-p,V=normalize(view),L=sunVector,O=normalize(on);
       float kind=surface.w,range=length(view),near=1.-smoothstep(35.,120.,range);
       vec2 q=o.xz;
