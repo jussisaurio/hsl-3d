@@ -10,7 +10,7 @@ import { laneSeed, stream } from "./street-random.js";
 // they are an estimate like everybody else in the streets. Their places follow
 // from the clock alone. At the end of a way they stand for a while and return,
 // so nobody appears or vanishes in the hall.
-const coats = [[0.13, 0.165, 0.235], [0.5, 0.12, 0.17], [0.36, 0.34, 0.29], [0.115, 0.12, 0.13], [0.1, 0.28, 0.28], [0.22, 0.3, 0.4], [0.6, 0.58, 0.52], [0.718, 0.32, 0.16]];
+export const coats = [[0.13, 0.165, 0.235], [0.5, 0.12, 0.17], [0.36, 0.34, 0.29], [0.115, 0.12, 0.13], [0.1, 0.28, 0.28], [0.22, 0.3, 0.4], [0.6, 0.58, 0.52], [0.718, 0.32, 0.16]];
 const inner = innerDoors.pitch, [westArch, , eastArch] = archways.centres, [westPorch, middlePorch, eastPorch] = porches.map((p) => p.doors);
 const west = [[-3.3, 4.2], [-3.3, 1], [axis - inner, -0.4], [axis - inner, -2.3], [-4.7, -5], [-4.5, -12]];
 const east = [[2.9, 4.2], [2.9, 1], [axis + inner, -0.4], [axis + inner, -2], [5.8, -2.3], [6.6, -5], [6.4, -9.8]];
@@ -46,7 +46,7 @@ function place({ points, at }, d, out) {
   out[1] = points[i - 1][1] + t * (points[i][1] - points[i - 1][1]);
   return out;
 }
-const smooth = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+export const smooth = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const count = 44, reach = 130;
 
 export function createHallFolk() {

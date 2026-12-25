@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
 import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
+import { platformFolk } from "../simulation/platform-folk.js";
+
 const oldFetch = globalThis.fetch;
 globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
 try {
@@ -80,5 +82,18 @@ test("a flight is no steeper than stairs are, and nobody hits the one above", ()
   for (const at of surveys) for (const { along: [p, q], low, high } of at.plan.flights) {
     const slope = (high - low) / Math.abs(q - p);
     assert.ok(slope > 0.3 && slope < 0.65, `${at.station.name}: ${slope}`);
+  }
+});
+
+test("everybody at a station stands on a floor, behind the edge line, and nobody jumps", () => {
+  for (const at of surveys) {
+    const walk = walkway(at), folk = platformFolk(at, 7), before = new Map();
+    for (let time = 0; time < 1500; time += 0.5) for (const [i, p] of folk(null, time, 1).entries()) {
+      const floor = walk.floor(p.px, p.pz, p.y + 1.65), [a, w] = at.local(p.px, p.pz), old = before.get(i);
+      assert.ok(Math.abs(floor - p.y) < 0.3, `${at.station.name}: person ${i} at ${a.toFixed(1)}, ${w.toFixed(1)}, ${p.y.toFixed(1)} over ${floor}`);
+      if (Math.abs(p.y - at.level(a)) < 0.05 && a > at.station.from + 1) assert.ok(at.halves.some((h) => h.sign * (w - h.edge(a)) > 1.1) || at.plan.rooms.some(({ box }) => a > box[0] && a < box[1]));
+      if (old) assert.ok(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.8 && Math.abs(p.y - old[2]) < 0.6, `${at.station.name}: person ${i} jumps at ${time}`);
+      before.set(i, [p.px, p.pz, p.y]);
+    }
   }
 });

@@ -57,7 +57,7 @@ export function platformFolk(at, seed) {
     p.way = { line: line(start ? between(half, start, end) : [...up, ...between(half, joined, end)]), waits: [start ? 40 + 100 * look() : 4 + 10 * look(), 40 + 120 * look()], shift: 2000 * look(), half };
     return p;
   });
-  return function folk(eye, time, crowd) {
+  return function folk(_, time, crowd) {
     list.length = 0;
     for (const p of people) {
       const { line, waits, shift, half } = p.way, walk = line.length / p.speed, t = (time + shift) % (2 * walk + waits[0] + waits[1]);

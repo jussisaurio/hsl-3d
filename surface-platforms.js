@@ -1,11 +1,13 @@
 import * as T from "three";
 import { tracks } from "./domain/metro-line.js";
-import { stations, survey } from "./domain/surface-stations.js";
+import { addRoom } from "./domain/indoors.js";
+import { stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
 import { uploadSlot } from "./uploads.js";
 
@@ -329,6 +331,7 @@ export function paint(at, options = {}) {
 }
 
 const near = 260;
+const nobody = [];
 // Adds the stations to the scene, one part between two frames. The function that
 // comes back is asked for every picture what can be seen from there.
 export async function surfacePlatforms({ scene, link }) {
@@ -358,6 +361,13 @@ export async function surfacePlatforms({ scene, link }) {
     for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
     scene.add(...all);
     if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }]);
+    let folk;
+    const crowd = (eye, time, level) => {
+      if (Math.hypot(eye.x - cx, eye.z - cz) > near) return nobody;
+      folk ??= platformFolk(at, Math.round(cx));
+      return folk(eye, time, level);
+    };
+    addRoom({ ...walkway(at), people: crowd });
     built.push({ at, rooms, cx, cz, doors, parts, halls, fixed });
   }
   invalidateCity();
