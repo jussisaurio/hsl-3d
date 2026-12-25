@@ -400,7 +400,7 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   const { width, height } = sceneSize(renderer);
   // Lines that must cover a pixel need to know how large it is just now.
   renderer.drawnShare = renderer.sceneShare;
-  const moving = pan && !nativePan && camera.position.y >= 500 &&
+  const moving = pan && !nativePan && !smoothTouch && camera.position.y >= 500 &&
     !camera.view?.enabled && delta > 0 &&
     delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150) &&
     layer?.movingLayerReady(renderer, scene, terrainLayer);
