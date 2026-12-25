@@ -367,22 +367,24 @@ export function concourse(entry, tracks, sections, extras) {
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
   // window stay shut until then.
-  const bring = (load, take, again) => load().then((make) => warmup.follow(async () => {
+  const bring = (load, renderer, camera, scene, take, again) => load().then((make) => warmup.follow(async () => {
     if (entry.retired) return;
     const made = await make();
     await warmup.rehearsed(made.group.children);
     if (entry.retired) return made.release();
+    made.update(camera.position, 0);
+    await unveil(renderer, entry.group, made.group);
+    if (entry.retired) return made.release();
     take(made);
-    await unveil(entry.group, made.group);
-    if (!entry.retired) made.open();
+    made.open();
   })).catch((error) => {
     console.warn("Station interior unavailable", error);
     setTimeout(again, 20000);
   });
-  const bringHall = (...view) => bring(() => import("./great-hall.js").then(({ greatHall }) => () => greatHall(...view)), (made) => { hall = made; }, () => { bringing = false; });
+  const bringHall = (...view) => bring(() => import("./great-hall.js").then(({ greatHall }) => () => greatHall(...view)), ...view, (made) => { hall = made; }, () => { bringing = false; });
   // The way down to the metro, for whoever comes near its entrances.
   let way, digging = false;
-  const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), (made) => { way = made; }, () => { digging = false; });
+  const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), ...view, (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
@@ -390,9 +392,9 @@ export function concourse(entry, tracks, sections, extras) {
     if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(renderer, camera, scene); }
     if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
     // Nothing of it shows from farther than the steps of the entrances do.
-    if (!digging && entry.sham && distance(eye, hallPlace) < 200) { digging = true; bringWay(renderer, camera, scene); }
+    if (!digging && entry.sham && distance(eye, hallPlace) < 230) { digging = true; bringWay(renderer, camera, scene); }
     if (way) {
-      const near = way.group.visible = distance(eye, hallPlace) < 240;
+      const near = way.group.visible = distance(eye, hallPlace) < 260;
       for (const mesh of entry.sham) mesh.visible = !near;
       if (near) way.update(eye, waveTime.value); else if (below.place) way.away();
     }
@@ -456,19 +458,20 @@ export function concourse(entry, tracks, sections, extras) {
   });
   add(add);
 }
-// A driver prepares each program again when it first draws with it. One part at a
-// time, wherever the eye looks, so that several do not fall into one frame.
-async function unveil(scene, group) {
-  const parts = group.children.filter((mesh) => mesh.visible).map((mesh) => [mesh, mesh.frustumCulled]);
+// A driver prepares each program again when it first draws with it, and the picture
+// stands still meanwhile. So one part appears at a time, wherever the eye looks, and
+// the next one when the driver is idle.
+async function unveil(renderer, scene, group) {
+  const parts = group.children.map((mesh) => [mesh, mesh.frustumCulled]), frame = () => new Promise(requestAnimationFrame);
   for (const [mesh] of parts) mesh.visible = false;
   scene.add(group);
   for (const [mesh, culled] of parts) {
-    performance.mark("unveil", { detail: mesh.geometry.index?.count });
     mesh.visible = true;
     mesh.frustumCulled = false;
     await uploadSlot();
-    await new Promise(requestAnimationFrame);
+    await frame();
+    renderer.hold?.();
+    for (let i = 0; i < 60 && !(renderer.settled?.() ?? true); i++) await frame();
     mesh.frustumCulled = culled;
   }
-  performance.mark("unveil", { detail: "open" });
 }
