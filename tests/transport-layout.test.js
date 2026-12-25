@@ -383,7 +383,7 @@ test("deck shadows refresh after a mesh swap and retry a failed render", () => {
     target = "scene",
     fail = false,
     gaps = 0;
-  const context = { missing: 0 };
+  const context = { skipped: 0 };
   const renderer = {
     getContext: () => context,
     getRenderTarget: () => target,
@@ -392,7 +392,7 @@ test("deck shadows refresh after a mesh swap and retry a failed render", () => {
     },
     render(mesh, camera) {
       draws++;
-      context.missing += gaps;
+      context.skipped += gaps;
       if (fail) throw Error("interrupted");
       frame = { geometry: mesh.geometry, radius: camera.right };
     },

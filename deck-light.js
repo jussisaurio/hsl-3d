@@ -62,12 +62,12 @@ export function createDeckLight() {
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
-    const prev = renderer.getRenderTarget(), gl = renderer.getContext(), gone = gl.missing;
+    const prev = renderer.getRenderTarget(), gl = renderer.getContext(), gone = gl.skipped;
     try {
       renderer.setRenderTarget(map);
       renderer.render(mesh, camera);
       // On WebGPU the first ones go without the hull until its pipeline is there.
-      if (gl.missing === gone) heading = yaw;
+      if (gl.skipped === gone) heading = yaw;
     } finally {
       renderer.setRenderTarget(prev);
     }
