@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLine, cardLines, faultLines, firstSeconds, gapBook, pace, sharpness, working } from "../presentation/phone-report.js";
+import { browserLine, cardLines, faultLines, firstSeconds, gapBook, holdings, pace, places, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
 
 test("The pace tells the title, the longest gaps and the usual picture apart", () => {
   const own = pace();
@@ -104,4 +104,39 @@ test("The sharpness tells when it went down", () => {
   assert.equal(own.line(), "sharpness 1.20, never changed");
   own.see(14000, 0.88);
   assert.equal(own.line(), "sharpness 0.88, began at 1.20, then 0.88 at 14 s");
+});
+
+test("The first kinds of faults stay, and the last two", () => {
+  const lines = faultLines(Array.from({ length: 12 }, (_, i) => [1000 * i, "fault " + i]));
+  assert.deepEqual(lines.map((line) => line.replace(/^\d+ s /, "")), ["12 errors and warnings", ...[0, 1, 2, 3, 4, 5].map((i) => "fault " + i), "... 4 more kinds ...", "fault 10", "fault 11"]);
+});
+
+test("Textures count their levels, layers, samples and blocks", () => {
+  assert.equal(textureBytes({ size: [256, 256], format: "rgba8unorm" }), 262144);
+  assert.equal(textureBytes({ size: { width: 256, height: 256, depthOrArrayLayers: 2 }, format: "rgba16float", mipLevelCount: 2 }), 2 * 8 * (65536 + 16384));
+  assert.equal(textureBytes({ size: [100, 50], format: "depth24plus", sampleCount: 4 }), 80000);
+  assert.equal(textureBytes({ size: [256, 256], format: "astc-4x4-unorm" }), 65536);
+  assert.equal(textureBytes({ size: [256, 256], format: "bc1-rgba-unorm" }), 32768);
+  assert.equal(textureBytes({ size: [256, 256], format: "etc2-rgba8unorm" }), 65536);
+  assert.equal(textureBytes({ size: [16, 16, 16], format: "r8unorm", dimension: "3d", mipLevelCount: 2 }), 4096 + 512);
+});
+
+test("What is destroyed is no longer held, and only once", () => {
+  const held = holdings(), out = held.make("a", 3 * 1048576, 1000);
+  held.make("b", 2 * 1048576, 5000);
+  out();
+  out();
+  assert.deepEqual(held.lines(1), ["on the card 2 MB, at most 5 at 5 s, without what the browser frees by itself. Then it was:", "  3 MB in 1: a"]);
+});
+
+test("The height of the eye and the flat map, for each ten seconds", () => {
+  const own = places();
+  own.see(1000, { distance: 900, held: 0 });
+  own.see(2000, { distance: 3000, held: 1048576 });
+  own.see(12300, { distance: 9000, held: 0, region: true });
+  assert.deepEqual(own.lines().slice(1), ["  0s          1   900 to 3000", " 10s          0   9000", "the flat map came at 12.3 s"]);
+});
+
+test("Passes that overlap share the time, whatever order they came in", () => {
+  assert.deepEqual(shares(["screen", "city", "glow", "glow"], [4000000n, 9000000n, 0n, 6000000n, 9000000n, 10000000n, 9500000n, 12000000n]), { city: 6, screen: 3, glow: 3 });
 });

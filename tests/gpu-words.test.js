@@ -111,3 +111,17 @@ test("the table and the app agree on what a slow phone is", async () => {
   delete globalThis.localStorage;
   Object.defineProperty(globalThis, "navigator", kept);
 });
+
+test("a phone is offered the pipelines of the first minute only", async () => {
+  const pipelines = { states: [{}], list: [0, 1, 2].map((group) => ["k" + group, [], "", 0, group, 1]) };
+  const keys = async (few) => (await createWords({ table: { parts: [], table: {}, pipelines }, few, spawn() {} }).recipes()).map(({ key }) => key);
+  assert.deepEqual(await keys(false), ["k0", "k1", "k2"]);
+  assert.deepEqual(await keys(true), ["k0"]);
+});
+
+test("a phone that lost its card gets the pipelines for one sample, for a day", () => {
+  const phone = (ago) => slowPhone({ matchMedia: () => ({ matches: true }), navigator: {}, localStorage: { "hsl3d-pace": "1", ...(ago === undefined ? {} : { "hsl-less": String(Date.now() - ago) }) } });
+  assert.equal(phone(), false);
+  assert.equal(phone(60000), true);
+  assert.equal(phone(90000000), false);
+});

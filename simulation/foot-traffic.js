@@ -47,7 +47,7 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   function seedAt(...coordinates) {
     return laneSeed(coordinates.map((n) => Math.round(n * 1000)));
   }
-  function populate(x, z, u, v, density, raise, market) {
+  function populate(x, z, u, v, density, raise, market, level = 0) {
     const originX = market ? x : x + entry.x * tileSize;
     const originZ = market ? z : z + entry.y * tileSize;
     const seed = seedAt(originX, originZ, u - x, v - z, raise);
@@ -77,6 +77,7 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
           yaw,
           length,
           raise,
+          level,
           start: random() * 2 * length,
           speed: 0.88 + random() * 0.72,
           offset:
@@ -204,7 +205,7 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   }
   // Steering resolves overlapping neighbours in actor order, so the lanes come
   // sorted. This happens once at preparation, away from the frame loop.
-  sortedFootways(lanes).forEach(({ x, z, u, v, density, raise }) => populate(x, z, u, v, density, raise, false));
+  sortedFootways(lanes).forEach(({ x, z, u, v, density, raise, level }) => populate(x, z, u, v, density, raise, false, level));
   sendOut();
   if (entry.key === kauppatori.tile) {
     for (const p of people) p.crosses = kauppatori.crossesStalls(p);
