@@ -5,11 +5,11 @@ import { bodyPose, loadTracks, locate, railHeight, trackPoint, tracks, way, wayA
 import { assetFetch } from "./asset-url.js";
 import { underSea } from "./metro-cabin.js";
 import { halls, metroRide } from "./metro-ride.js";
-import { section, tunnel } from "./metro-tunnel.js";
+import { blastRock, section, tunnel } from "./metro-tunnel.js";
 import { name as hallName } from "./domain/metro-hall.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
-import { uploadSlot } from "./uploads.js";
+import { inPieces, uploadSlot } from "./uploads.js";
 import { mountedOrbit } from "./cab-view.js";
 import { lateMounts } from "./ride-framing.js";
 import { railShift } from "./domain/rail-profile.js";
@@ -39,7 +39,9 @@ function crownOf(track, { s, into }) {
   const { x, y, z } = frame(track, s + (into ? portalLength : -portalLength));
   return Math.max(4.4, Math.min(5.35, heightAt(x, z) - y));
 }
-export function trackGeometry() {
+// Two lines of nine kilometres are 67,000 corners: too many for one picture, so it stops
+// after every hundred metres for whoever has something else to do.
+export function* trackGeometry() {
   const xyz = [], uv = [], kind = [];
   function quad(a, b, c, d, k, s, t, w0, w1) {
     xyz.push(...a, ...b, ...c, ...c, ...b, ...d);
@@ -88,6 +90,7 @@ export function trackGeometry() {
     };
     for (let i = 1; i < rows.length; i++) {
       const a = rows[i - 1], b = rows[i];
+      if (i % 10 === 0) yield;
       if (!open(a) && !open(b)) continue;
       const high = a.way === way.raised || b.way === way.raised;
       const strip = (o, h, w, g, k, u0 = o, u1 = w) =>
@@ -130,11 +133,12 @@ export function trackGeometry() {
   g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   g.setAttribute("kind", new T.Float32BufferAttribute(kind, 1));
+  yield;
   g.computeVertexNormals();
   g.computeBoundingSphere();
   return g;
 }
-function trackMesh() {
+async function trackMesh() {
   const material = new T.ShaderMaterial({
     uniforms: { daylight, ...sunUniforms },
     side: T.DoubleSide,
@@ -175,7 +179,7 @@ function trackMesh() {
       gl_FragColor=vec4(airlight(eye,c),1.);
     }`,
   });
-  const mesh = new T.Mesh(trackGeometry(), material);
+  const mesh = new T.Mesh(await inPieces(trackGeometry()), material);
   mesh.name = "Surface metro track";
   // Before the rooms of the stations, see surface-platforms.js.
   mesh.renderOrder = -3;
@@ -218,7 +222,9 @@ const capacity = 24;
 // take a turn between frames. Nothing shows before it can draw at once.
 export async function metroLine({ scene, paint, link }) {
   await loadTracks(assetFetch);
-  const track = trackMesh(), mouths = openings();
+  const track = await trackMesh();
+  await inPieces(blastRock());
+  const mouths = openings();
   const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
   body.uniforms = paint.uniforms;
   body.defaultAttributeValues = paint.defaultAttributeValues;
