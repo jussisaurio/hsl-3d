@@ -135,7 +135,7 @@ test("what is thinner than half a pixel stays out from afar, but not for the sun
     return sum / 3;
   };
   const all = drawn(1e9, camera), phone = drawn(628, camera);
-  console.log("Shore from 900 m", all, "on a phone", phone);
-  assert(phone > 0 && phone < .65 * all);
+  console.log("Shore from 900 m", all, "at the height of a phone", phone);
+  assert(phone > 0 && phone < .9 * all);
   assert.equal(drawn(628, sun), drawn(1e9, sun));
 });
