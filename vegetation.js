@@ -88,7 +88,17 @@ vec3 leafColor(float seed,float id){
 vec3 barkColor(float y){
  if(isPine)return mix(vec3(.27,.225,.195),vec3(.43,.295,.205),smoothstep(-.55,.05,y));
  if(genus==3.)return mix(vec3(.66,.65,.61),vec3(.36,.29,.26),smoothstep(-.1,.7,y));
- return isSpruce?vec3(.255,.205,.175):vec3(.285,.262,.232);
+ if(isSpruce)return vec3(.255,.205,.175);
+ // Oak and alder are dark, cherry is red, rowan, maple, ash and aspen are pale.
+ return genus==7.?vec3(.250,.228,.198):genus==8.?vec3(.225,.208,.186):genus==9.?vec3(.290,.215,.185):
+  genus==6.||genus==16.?vec3(.350,.334,.300):genus==11.?vec3(.352,.350,.298):genus==2.?vec3(.292,.280,.260):vec3(.258,.247,.230);
+}
+// How often the bark repeats round the stem, how far it is drawn out along it,
+// and how deep it is cut. Pines carry plates, oaks and willows furrows, and the
+// fruit trees and rowans have a skin.
+vec3 barkCut(){
+ return isPine?vec3(1.,.30,1.25):genus==7.||genus==5.||genus==13.||genus==11.?vec3(1.,.24,1.35):genus==3.?vec3(2.,.16,1.):
+  genus==6.||genus==9.||genus==10.||genus==14.?vec3(2.,.36,.38):isSpruce?vec3(3.,.62,.8):vec3(2.,.36,1.);
 }
 // Bare shoots: wine red on birches, olive on willows, grey-brown on the rest.
 vec3 twigColor(){return genus==3.?vec3(.255,.200,.195):genus==13.?vec3(.31,.27,.15):vec3(.262,.228,.200);}
@@ -215,9 +225,15 @@ const treeMaterial = new T.ShaderMaterial({
         // They let light through, most of all against the sun.
         glow=beam*(pow(max(0.,dot(-normalize(eye),sunVector)),5.)+.4*smoothstep(.2,-.7,ndl))*(conifer?.2:1.);
       }else{
-        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):twigColor();
+        albedo=wood?barkColor(p.y):twigColor();
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
-        st.xy=wood?vec2(uv.x,along*.16*size.y+seed):bareSpray(vec2(fract(uv.x),along),isBirch);
+        vec3 cut=barkCut();
+        if(wood){
+          // Damp earth darkens the foot, and moss creeps up its northern side.
+          float foot=1.-smoothstep(.05,.6,(p.y+1.143)*instanceMatrix[1].y);
+          albedo=mix(albedo*(1.-(genus==3.?.7:.35)*foot),vec3(.165,.180,.090),foot*(.22-.42*n.z));
+        }
+        st.xy=wood?vec2(uv.x*cut.x,along*cut.y*size.y+seed):bareSpray(vec2(fract(uv.x),along),isBirch);
         // Below zero the fragment knows a bare spray.
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):-1.;
       }
@@ -237,7 +253,7 @@ const treeMaterial = new T.ShaderMaterial({
         shade.rgb+=streetLight(center,world.xyz,n)*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
       }
       // Leaf contrast sinks into the haze.
-      shade.a=wood?(genus==3.?1.-smoothstep(-.3,.3,p.y):0.):exp2(-range*.0012);
+      shade.a=wood?(genus==3.?1.-smoothstep(-.3,.3,p.y):-barkCut().z):exp2(-range*.0012);
       gl_Position=projectionMatrix*viewMatrix*world;
     }`,
   fragmentShader: `
@@ -253,14 +269,14 @@ const treeMaterial = new T.ShaderMaterial({
     ${leafGLSL}
     void main(){
       if(st.x<0.){
-        vec3 b=texture2D(bark,vec2(-2.*st.x,st.y)).rgb;
+        vec3 b=texture2D(bark,vec2(-st.x,st.y)).rgb;
         float l=dot(b,vec3(.299,.587,.114));
         if(l<.01)l=.5;
         float relief=dot(b.rb-l,vec2(glow,.4));
-        float rough=clamp(1.+1.7*(l-.5)+.9*relief,.3,1.8);
+        float rough=clamp(1.+(shade.a<0.?-shade.a:1.)*(1.7*(l-.5)+.9*relief),.25,1.8);
         if(shade.a>.01){
           // Birch bark splits across the stem in dark, broken bands.
-          float bands=texture2D(bark,vec2(st.y*1.7,-st.x*.31)).g;
+          float bands=texture2D(bark,vec2(st.y*1.7,-st.x*.155)).g;
           rough=mix(rough,1.-.72*smoothstep(.61,.78,bands),shade.a);
         }
         gl_FragColor=vec4(mix(shade.rgb,sunny.rgb,sunny.a)*rough,covered(st.z));
@@ -312,6 +328,9 @@ function within(range) {
   detail.value = range;
   treeMaterial.uniformsNeedUpdate = true;
 }
+
+const byWater = (x, z, r) => heightAt(x, z) < 5 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) =>
+  heightAt(x + 1.2 * r * Math.cos(k * 0.785), z + 1.2 * r * Math.sin(k * 0.785)) < 0.3);
 
 // Compact the camera neighbourhood into a single draw. The same membership
 // flag suppresses the low-detail crown so rapid pans cannot open gaps.
@@ -586,8 +605,16 @@ const rootShade = new T.ShaderMaterial({
  varying vec2 crown;
  flat varying vec4 thrown;
  flat varying vec2 fading;
+ flat varying vec4 shed;
+ flat varying float shore;
  void main(){
-  street=instanceColor.z;
+  float kind=floor(instanceColor.z*.5);
+  street=floor(instanceColor.z-2.*kind);
+  shore=fract(instanceColor.z);
+  // What lies below: the colour of its leaves, or minus the cover of needles.
+  shed=kind==2.?vec4(.74,.27,.08,.85):kind==3.||kind==11.||kind==13.?vec4(.80,.62,.13,1.5):kind==7.||kind==5.?vec4(.50,.32,.15,1.):
+   kind==6.||kind==9.?vec4(.62,.25,.10,1.4):kind==8.?vec4(.30,.31,.15,1.1):kind==4.?vec4(.34,.225,.135,-.42):
+   kind==12.||kind>16.&&kind<19.?vec4(.27,.175,.11,-.72):kind==15.?vec4(.62,.42,.14,-.6):vec4(.78,.60,.17,1.);
   crown=vec2(length(instanceMatrix[0].xyz),instanceMatrix[1].y);
   origin=(modelMatrix*instanceMatrix*vec4(0.,-1.143,0.,1.)).xyz;
   // The far card takes over with its own shadow.
@@ -619,6 +646,8 @@ const rootShade = new T.ShaderMaterial({
  // Direction, distance and half length of the crown's shadow.
  flat varying vec4 thrown;
  flat varying vec2 fading;
+ flat varying vec4 shed;
+ flat varying float shore;
  ${sunlightGLSL}
  ${sprayGLSL}
  // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
@@ -627,10 +656,13 @@ const rootShade = new T.ShaderMaterial({
   vec2 cell=floor(p),q=fract(p)-.5;
   vec3 h=fract(sin(vec3(dot(cell,vec2(12.99,78.23)),dot(cell,vec2(39.35,11.14)),dot(cell,vec2(73.16,52.24))))*43758.5);
   q-=.3*(h.xy-.5);
-  float a=h.z*6.283;
-  q=vec2(q.x*cos(a)+q.y*sin(a),(q.y*cos(a)-q.x*sin(a))*1.7);
-  float on=step(h.y,dense)*(1.-smoothstep(.3,.44,length(q)));
-  return vec4(mix(vec3(.42,.29,.17),vec3(.80,.60,.16),h.x*(.3+.7*season.x)),on);
+  float a=h.z*6.283,soft=.03+.7*fwidth(p.x+p.y);
+  q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))/(.62+.38*h.x);
+  // Maples drop stars, the others a blade with a tip, bent about its rib.
+  float rim=shed.a<.9?length(q)-.27-.13*cos(5.*atan(q.y,q.x)):abs(q.y+.35*(h.z-.5)*q.x*q.x*4.)-.23*(1.-q.x*q.x*5.6)*(1.1+q.x);
+  float on=step(h.y,dense)*(1.-smoothstep(-soft,soft,rim));
+  float rib=1.-smoothstep(0.,.03+soft,abs(q.y));
+  return vec4(mix(vec3(.42,.29,.17),shed.rgb,h.x*(.45+.55*season.x))*(.86+.5*q.y*(h.z-.3)+.2*rib),on);
  }
  void main(){
  float d=length(delta);
@@ -682,17 +714,39 @@ const rootShade = new T.ShaderMaterial({
    color=mix(color,grate*(daylight?1.:.45)*(1.-shade*.63),collar);
    shade=max(shade,collar);
  }
+ // Grass does not grow up to the trunk. Between the roots lies trodden earth.
+ float range=length(cameraPosition-origin),bearing=atan(delta.y,delta.x+1e-5);
+ vec2 at=origin.xz+delta;
+ float grit=.5+.25*(sin(at.x*31.+4.*sin(at.y*17.))+sin(at.y*29.+4.*sin(at.x*19.)));
+ grit=mix(grit,.5,smoothstep(.02,.08,pixel));
+ float ragged=.11*crown.x+.16+.11*sin(bearing*2.+origin.x*3.)+.07*sin(bearing*5.+origin.z)+.34*(grit-.5);
+ float open=1.;
+ #ifdef SNOW
+ open-=snowCover;
+ #endif
+ float earth=(1.-street)*open*(1.-smoothstep(ragged-.3-pixel,ragged+.3+pixel,d))*fading.y;
+ // Needles lie all year, thickest near the trunk.
+ vec3 ground=vec3(.292,.243,.180)*(.75+.5*grit);
+ float carpet=max(0.,-shed.a)*open*(1.-street)*(1.-smoothstep(.35,1.15,d/crown.x+.35*(grit-.5)))*(.55+.45*grit);
+ ground=mix(ground,shed.rgb*(.7+.6*grit),carpet/max(.001,max(carpet,earth)));
+ earth=max(earth*.86,carpet*fading.x);
+ color=mix(color,ground*(daylight?1.1-.45*shade:.2),earth);
+ shade=mix(shade,1.,earth*.9);
  // The city rakes most of them up before winter.
- float litter=season.y*(1.-.7*season.x)*(1.-smoothstep(35.,60.,length(cameraPosition-origin)))*(1.-collar);
+ float litter=season.y*(1.-.7*season.x)*(1.-smoothstep(130.,200.,range))*(1.-collar)*step(0.,shed.a);
  #ifdef SNOW
  litter*=1.-snowCover;
  #endif
  if(litter>0.){
-  float dense=litter*(.14+1.5*season.x+.12*exp(-3.*d/crown.x))*(1.-smoothstep(.5,1.35,d/crown.x));
-  vec2 at=origin.xz+delta;
-  vec4 leaf=fallen(at*7.7,dense),under=fallen(at.yx*9.1+.5,dense);
+  // The wind gathers them in drifts.
+  litter*=1.15+.55*sin(at.x*.9+2.*sin(at.y*.6))*sin(at.y*1.1+origin.x);
+  float dense=litter*(.14+1.5*season.x+.12*exp(-3.*d/crown.x))*(1.-smoothstep(.5,1.35,d/crown.x+shore));
+  float fine=.72+.28*shed.a;
+  vec4 leaf=fallen(at*7.7*fine,dense),under=fallen(at.yx*9.1*fine+.5,dense);
   leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
   leaf.a=max(leaf.a,under.a);
+  // Too small for a pixel, they only tint the grass.
+  leaf=mix(leaf,vec4(mix(vec3(.42,.29,.17),shed.rgb,.3),.5*min(1.,dense)),smoothstep(.03,.08,pixel));
   color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
   shade=max(shade,.9*leaf.a);
  }
@@ -815,7 +869,8 @@ export function vegetation(
       color.setRGB(
         (heightAt(u + 2, v) - heightAt(u - 2, v)) * 0.25,
         (heightAt(u, v + 2) - heightAt(u, v - 2)) * 0.25,
-        streetMask[i / 5] ?? 0,
+        // A half says that the crown hangs over the water, where no leaf lies.
+        (streetMask[i / 5] ?? 0) + 2 * points[i + 4] + (byWater(u, v, points[i + 2]) ? 0.5 : 0),
       ),
     );
   }
