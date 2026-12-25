@@ -20,7 +20,7 @@ test("a tree on the pavement finds the kerb", () => {
   const map = painted((x) => (x > 100 && x < 108 ? cover.yard : cover.slabs));
   const edge = edgeNear(map, 97.6, 200);
   assert.equal(edge.turn, 0);
-  // The map has a texel for every 0.8 m, and the ground is drawn from it too.
+  // The map has a texel for every 1.6 m, and the ground is drawn from it too.
   assert(Math.abs(edge.distance - 2.4) < 1 / coverScale, `${edge.distance} m`);
   assert.equal(edge.here, beds.paving);
   assert.equal(edge.beyond, beds.road);

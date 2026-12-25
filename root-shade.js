@@ -5,7 +5,6 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { waveTime } from "./look.js";
 import { calm } from "./lit-shader.js";
 import { seaWind } from "./sea-wind.js";
-export { edgeNear, packEdge } from "./domain/leaf-drift.js";
 
 // What lies under a tree: its shade, the earth between its roots, an iron
 // collar in a street, needles and fallen leaves. world.js fetches this before

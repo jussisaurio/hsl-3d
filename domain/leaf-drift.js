@@ -47,7 +47,8 @@ export function edgeNear(map, x, z) {
     }
   return { turn: 0, distance: reach, here, beyond: here, swept: false };
 }
-// Fifteen bits, beside what the shade of a tree already carries.
+// Fifteen bits. tile.worker.js puts them beside what the shade of a tree
+// already carries.
 // root-shade.js takes them apart.
 export const packEdge = ({ turn, distance, here, beyond, swept }) =>
   turn + 16 * Math.min(63, Math.round(distance * 10)) + 1024 * here + 4096 * beyond + 16384 * Number(swept);

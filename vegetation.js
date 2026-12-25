@@ -602,10 +602,9 @@ export function checkSamples(renderer) {
 
 // What lies under the trees is asked for before the first of them stands. See
 // root-shade.js.
-let roots, asked, edge = () => 0;
-export const undergrowth = () => asked ??= import("./root-shade.js").then(({ rootGeometry, rootShade, edgeNear, packEdge }) => {
+let roots, asked;
+export const undergrowth = () => asked ??= import("./root-shade.js").then(({ rootGeometry, rootShade }) => {
   roots = [rootGeometry, rootShade(foliage)];
-  edge = (cover, x, z) => cover ? 64 * packEdge(edgeNear(cover, x, z)) : 0;
 }).catch((error) => console.warn("Shade under the trees unavailable", error));
 // Keep a 40 m guard band around the camera. Within it the GPU handles
 // the exact crossfade, without rescanning trees or uploading transforms.
@@ -662,7 +661,6 @@ export function vegetation(
   irradiance,
   lightCells,
   prime,
-  cover,
 ) {
   prepareCrown();
   const [tileX, tileY] = key.split("-").map(Number);
@@ -719,8 +717,7 @@ export function vegetation(
         (heightAt(u + 2, v) - heightAt(u - 2, v)) * 0.25,
         (heightAt(u, v + 2) - heightAt(u, v - 2)) * 0.25,
         // A half says that the crown hangs over the water, where no leaf lies.
-        (streetMask[i / 5] ?? 0) + 2 * points[i + 4] + (byWater(u, v, points[i + 2]) ? 0.5 : 0) +
-          edge(cover, points[i], points[i + 1]),
+        (streetMask[i / 5] ?? 0) + 2 * points[i + 4] + (byWater(u, v, points[i + 2]) ? 0.5 : 0),
       ),
     );
   }
