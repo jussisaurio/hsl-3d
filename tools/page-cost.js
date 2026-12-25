@@ -111,9 +111,10 @@ function prepare({ sky, counts }) {
   const area = ({ width = 1, height = 1, depthOrArrayLayers = 1, ...list }) => list[0] ? list[0] * (list[1] ?? 1) * (list[2] ?? 1) : width * height * depthOrArrayLayers;
   const Q = window.GPUQueue?.prototype, D = window.GPUDevice?.prototype, E = window.GPUCommandEncoder?.prototype, R = window.GPURenderPassEncoder?.prototype;
   // A buffer that is filled for the first time, or one that is written again and again.
-  const filled = new WeakSet();
+  const filled = new WeakSet(), seenRanges = new Map(), indexOf = new WeakMap();
   wrap(Q, "writeBuffer", ([buffer, , data, , length]) => {
     note(filled.has(buffer) ? `write again, buffer of ${buffer.size}` : "write buffer", length === undefined ? data.byteLength : length * (data.BYTES_PER_ELEMENT ?? 1));
+    if (seenRanges.delete(buffer)) note("index buffer written after it was drawn", buffer.size);
     filled.add(buffer);
   });
   wrap(Q, "writeTexture", ([, data]) => note("write texture", data.byteLength));
@@ -132,6 +133,24 @@ function prepare({ sky, counts }) {
   wrap(E, "beginRenderPass", ([{ colorAttachments: [first], depthStencilAttachment: depth }]) => {
     const picture = views.get(first?.view ?? depth?.view), at = picture ?? {};
     note(`pass ${at.width}x${at.height} ${at.format ?? ""} x${at.sampleCount} ${first?.loadOp ?? ""} ${depth ? "depth " + depth.depthStoreOp : ""}`, 0, "");
+  });
+  // A pipeline serves one kind of target. Those that no picture draws with were built for nothing.
+  const recipes = new WeakMap(), async = D?.createRenderPipelineAsync;
+  if (async) D.createRenderPipelineAsync = async function (recipe) {
+    const { fragment, multisample, depthStencil } = recipe, kind = `${fragment?.targets.map((t) => t?.format)} x${multisample?.count ?? 1} depth ${depthStencil?.format ?? "none"}`;
+    note("pipeline for " + kind, 0);
+    const made = await async.call(this, recipe);
+    recipes.set(made, kind);
+    return made;
+  };
+  wrap(R, "setPipeline", ([made]) => { const kind = recipes.get(made); if (kind) { recipes.delete(made); note("pipeline drawn with, for " + kind, 0, ""); } });
+  // Safari reads every range of an index buffer that it has not drawn before, to check it.
+  wrap(R, "setIndexBuffer", function ([buffer]) { indexOf.set(this, buffer); });
+  wrap(R, "drawIndexed", function ([n, , first = 0]) {
+    const buffer = indexOf.get(this), ranges = seenRanges.get(buffer) ?? new Set(), range = first * 2 ** 26 + n;
+    seenRanges.set(buffer, ranges);
+    note(`index range ${ranges.has(range) ? "drawn before" : ranges.size ? "that is new" : "of a new buffer"}`, 4 * n, "");
+    ranges.add(range);
   });
   for (const name of ["draw", "drawIndexed", "drawIndirect", "drawIndexedIndirect"]) wrap(R, name, ([n, copies = 1]) => note(name, n * copies / 3, ""));
   const { setInterval: every, setTimeout: once } = window;
