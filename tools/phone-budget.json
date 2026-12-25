@@ -1,7 +1,98 @@
 {
   "aim": {
-    "above, moving": { "triangles": 150000, "draws": 100 },
-    "street, moving": { "triangles": 250000, "draws": 150 }
+    "above, day, moving": {
+      "triangles": 150000,
+      "draws": 100
+    },
+    "above, night, moving": {
+      "triangles": 150000,
+      "draws": 100
+    },
+    "street, day, moving": {
+      "triangles": 250000,
+      "draws": 150
+    },
+    "street, night, moving": {
+      "triangles": 250000,
+      "draws": 150
+    }
   },
-  "limits": {}
+  "limits": {
+    "above, day, moving": {
+      "pictures": 247,
+      "draws": 120,
+      "triangles": 321669,
+      "calls": 185,
+      "passes": 9.76,
+      "uploads": 17.54,
+      "KB": 142,
+      "made": 0.05
+    },
+    "above, day, at rest": {
+      "pictures": 124,
+      "draws": 13.39,
+      "triangles": 12525,
+      "calls": 15.45,
+      "passes": 9.27,
+      "uploads": 15.45,
+      "KB": 43.93,
+      "made": 0.05
+    },
+    "above, day, whole visit": {
+      "pipelines": 170,
+      "MB": 289
+    },
+    "above, night, moving": {
+      "pictures": 247,
+      "draws": 126,
+      "triangles": 348969,
+      "calls": 192,
+      "passes": 7.55,
+      "uploads": 20.46,
+      "KB": 151,
+      "made": 0.05
+    },
+    "above, night, at rest": {
+      "pictures": 124,
+      "draws": 17.51,
+      "triangles": 26391,
+      "calls": 19.57,
+      "passes": 7.21,
+      "uploads": 18.54,
+      "KB": 44.22,
+      "made": 0.05
+    },
+    "above, night, whole visit": {
+      "pipelines": 175,
+      "MB": 313
+    },
+    "street, day, moving": {
+      "pictures": 247,
+      "draws": 137,
+      "triangles": 568274,
+      "calls": 491,
+      "passes": 9.27,
+      "uploads": 51.31,
+      "KB": 195,
+      "made": 0.05
+    },
+    "street, day, whole visit": {
+      "pipelines": 174,
+      "MB": 345
+    },
+    "street, night, moving": {
+      "pictures": 247,
+      "draws": 142,
+      "triangles": 582117,
+      "calls": 497,
+      "passes": 9.27,
+      "uploads": 50.56,
+      "KB": 192,
+      "made": 0.05
+    },
+    "street, night, whole visit": {
+      "pipelines": 178,
+      "MB": 371
+    }
+  }
 }

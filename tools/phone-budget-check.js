@@ -6,12 +6,13 @@
 //   --raise    writes them all, also larger ones. Say in the commit what is worth it
 //   --json     prints the counts as JSON as well
 // In a scene:
-//   draws, triangles   what the page asks for, in all passes
-//   calls              the same draws as the card gets them, one for each range
+//   draws              what the page asks for, in all passes
+//   calls, triangles   the same as the card gets it, one call for each range. A lamp or
+//                      star that is a point has two triangles
 //   passes             of drawing and of computing
 //   uploads, KB        writes to the card
 //   made               new buffers and textures
-//   pictures           of 48 ticks of a 60 Hz screen. At rest there should be few
+//   pictures           of 240 ticks of a 60 Hz screen. At rest there should be few
 // For the whole visit: pipelines asked for, and MB in buffers and textures at the end.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -25,16 +26,17 @@ const flag = { type: "boolean" };
 const { values: say, positionals: [dir = "dist-pages"] } = parseArgs({ allowPositionals: true, options: { lower: flag, raise: flag, json: flag } });
 const file = join(import.meta.dirname, "phone-budget.json"), kept = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { aim: {}, limits: {} };
 const views = {
-  above: { view: homeView, beside: true, scenes: { "above, moving": "ArrowRight", "above, at rest": null } },
-  street: { view: { x: 245, z: 420, distance: 22, elevation: 0.225, yaw: 1.53 }, scenes: { "street, moving": "ArrowRight" } },
+  above: { view: homeView, scenes: { moving: true, "at rest": false } },
+  street: { view: { x: 245, z: 420, distance: 22, elevation: 0.225, yaw: 1.53 }, scenes: { moving: true } },
 };
 
 // Runs in the page before the app.
-function prepare({ view }) {
+function prepare({ view, light }) {
   globalThis.__HSL_REPLAY__ = true;
   localStorage.setItem("hsl3d-light", "day");
   // As good as a phone gets. Otherwise it would measure itself, with this clock.
   localStorage.setItem("hsl3d-pace", "1");
+  localStorage.setItem("hsl3d-light", light);
   const RealDate = Date, start = Date.UTC(2026, 11, 14, 10), frame = requestAnimationFrame.bind(window), waiting = new Map();
   // gpu/card.js keeps the place there when a card goes away.
   sessionStorage.setItem("hsl-lost", JSON.stringify({ view, times: 1, at: start }));
@@ -53,7 +55,7 @@ function prepare({ view }) {
     waiting.clear();
     for (const call of calls) try { call(budget.now); } catch (error) { reportError(error); }
     if (!counts) return;
-    for (const name of ["draws", "triangles"]) add(name, counts[name] - (before[name] ?? 0));
+    add("draws", counts.draws - before.draws);
     if (counts.passes > before.passes || (budget.sums.passes ?? 0) > passes) budget.pictures++;
   };
   // As fast as the machine can. A task between two ticks lets the context hand in
@@ -66,16 +68,28 @@ function prepare({ view }) {
       await HSL_GL.device.queue.onSubmittedWorkDone();
     }
   };
+  // The mean of the pictures, without the tenth that cost most and the tenth that
+  // cost least: a sun map or a cloud that is renewed once comes at another moment in
+  // every run.
   budget.count = async (ticks) => {
+    const rows = [];
     budget.sums = {};
-    budget.pictures = 0;
-    await budget.run(ticks);
-    return { pictures: budget.pictures, ...budget.sums };
+    for (let i = 0; i < ticks; i++) {
+      budget.pictures = 0;
+      await budget.run(1);
+      if (budget.pictures) { rows.push(budget.sums); budget.sums = {}; }
+    }
+    const from = Math.floor(rows.length / 10), found = { pictures: rows.length };
+    for (const name of new Set(rows.flatMap(Object.keys))) {
+      const middle = rows.map((row) => row[name] ?? 0).sort((a, b) => a - b).slice(from, rows.length - from);
+      found[name] = middle.reduce((all, one) => all + one, 0) / middle.length;
+    }
+    return found;
   };
   budget.press = (type, code) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
   // The recording starts when it is loaded. Until then the clock hardly moves, so
   // that the traffic is at the same place in every run.
-  budget.start = () => { step = 1000 / 60; };
+  budget.start = () => { step = 1000 / 60; running = true; };
   (function pump() { frame(() => { if (running) tick(); pump(); }); })();
 
   // What reaches the card.
@@ -84,7 +98,11 @@ function prepare({ view }) {
     if (real) owner[name] = function (...args) { note.apply(this, args); return real.apply(this, args); };
   };
   const { GPUQueue: Q, GPUCommandEncoder: E, GPURenderPassEncoder: R, GPUDevice: D } = globalThis;
-  for (const name of ["draw", "drawIndexed"]) wrap(R?.prototype, name, () => add("calls"));
+  for (const name of ["draw", "drawIndexed"]) wrap(R?.prototype, name, (count, copies = 1) => {
+    add("calls");
+    // A point is a strip of four corners.
+    add("triangles", copies * (count === 4 ? 2 : count / 3));
+  });
   for (const name of ["beginRenderPass", "beginComputePass"]) wrap(E?.prototype, name, () => add("passes"));
   const sent = (bytes) => { add("uploads"); add("KB", bytes / 1024); };
   wrap(Q?.prototype, "writeBuffer", (buffer, at, data, from, size) => sent(size === undefined ? data.byteLength : size * (data.BYTES_PER_ELEMENT ?? 1)));
@@ -107,50 +125,50 @@ function prepare({ view }) {
   hold("createTexture", ({ size, format, sampleCount = 1, mipLevelCount = 1 }) => area(size) * wide.find(([name]) => name.test(format))[1] * sampleCount * (mipLevelCount > 1 ? 4 / 3 : 1));
 }
 
-async function visit(browser, url, { view, scenes, beside }) {
+async function visit(browser, url, { view, light, scenes }) {
   const context = await browser.newContext({ viewport: { width: 402, height: 716 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, serviceWorkers: "block" });
   const page = await context.newPage(), faults = [];
   let open = 0, changed = Date.now();
   for (const [event, by] of [["request", 1], ["requestfinished", -1], ["requestfailed", -1]]) page.on(event, () => { open += by; changed = Date.now(); });
   page.on("pageerror", ({ message }) => faults.push(message));
-  await page.addInitScript(prepare, { view });
+  await page.addInitScript(prepare, { view, light });
   await page.goto(url);
-  // Until everything stands: nothing on its way, and nothing new for two seconds.
-  const state = () => page.evaluate(() => { const gl = globalThis.HSL_GL; return gl && globalThis.hslStart?.pose && gl.counts.draws > 50 ? [gl.waiting + gl.missing, gl.counts.pipelines, Math.round(budget.held), performance.getEntriesByType("mark").filter(({ name }) => /^hsl-beside/.test(name)).length] : null; });
   const began = Date.now();
-  let stood;
+  // Until everything stands: nothing on its way, and nothing new for two seconds.
+  const rest = async () => {
+    await page.evaluate(() => budget.start());
+    changed = Date.now();
+    for (let last; Date.now() - changed < 2000;) {
+      await page.waitForTimeout(200);
+      const now = await page.evaluate(() => [HSL_GL.waiting + HSL_GL.missing, HSL_GL.counts.pipelines, Math.round(budget.held)]);
+      if (now[0] || open > 0 || String(now) !== last) changed = Date.now();
+      last = String(now);
+      if (Date.now() - began > 140000) throw Error("The city did not come to rest: " + JSON.stringify({ waiting: now[0], pipelines: now[1], bytes: now[2], open, faults }));
+    }
+  };
   await page.waitForFunction(() => globalThis.hslStart?.pose && HSL_GL.counts.draws > 50, null, { timeout: 60000 });
   while (open > 0 || Date.now() - changed < 700) await page.waitForTimeout(100);
-  await page.evaluate(() => budget.start());
-  for (let last; ;) {
-    await page.waitForTimeout(250);
-    const now = await state();
-    if (!now || now[0] || open > 0 || String(now) !== last) changed = Date.now();
-    last = String(now);
-    // From above the page goes on to build what it may need later, in five turns or more.
-    if (Date.now() - changed > 2000 && (!beside || now[3] >= 5)) break;
-    if (Date.now() - began > 140000) throw Error("The city did not come to rest: " + JSON.stringify({ now, open, faults }));
-  }
-  stood = (Date.now() - began) / 1000;
-  const found = {};
+  await rest();
+  const stood = (Date.now() - began) / 1000, found = {};
   let at = 600000;
-  // The clock must never go back, or the city waits for the time to return.
-  for (const [name, key] of Object.entries(scenes)) found[name] = await page.evaluate(async ([key, at]) => {
-    budget.now = at;
-    // New clouds take 112 pictures after a jump of the clock.
-    await budget.run(200);
-    if (key) { budget.press("keydown", key); await budget.run(60); }
-    // The sun map or a cloud that is renewed once would count or not by chance. So
-    // the middle one of five stretches counts, for each number.
-    const parts = [], sums = {};
-    for (let i = 0; i < 5; i++) {
-      const { pictures, ...sum } = await budget.count(48);
-      parts.push({ pictures, ...Object.fromEntries(Object.entries(sum).map(([name, value]) => [name, value / Math.max(1, pictures)])) });
+  for (const [name, moving] of Object.entries(scenes)) {
+    // Blocks arrive on the way when the machine has them ready, so the way back
+    // over the same ground is what counts.
+    if (moving) {
+      await page.evaluate(async () => { budget.press("keydown", "ArrowRight"); await budget.run(300); budget.press("keyup", "ArrowRight"); });
+      await rest();
     }
-    for (const name of new Set(parts.flatMap(Object.keys))) sums[name] = parts.map((part) => part[name] ?? 0).sort((a, b) => a - b)[2];
-    if (key) { budget.press("keyup", key); await budget.run(60); }
-    return sums;
-  }, [key, at += 100000]);
+    found[name] = await page.evaluate(async ([moving, at]) => {
+      // The clock must never go back, or the city waits for the time to return.
+      budget.now = at;
+      // New clouds take 112 pictures after a jump of the clock.
+      await budget.run(200);
+      if (moving) { budget.press("keydown", "ArrowLeft"); await budget.run(60); }
+      const sums = await budget.count(240);
+      if (moving) { budget.press("keyup", "ArrowLeft"); await budget.run(60); }
+      return sums;
+    }, [moving, at += 200000]);
+  }
   const whole = await page.evaluate(() => ({ pipelines: HSL_GL.counts.pipelines, MB: budget.held / 1048576, faults: [...HSL_GL.faults], drawn: [HSL_GL.canvas.width, HSL_GL.canvas.height], pose: hslStart.pose() }));
   await context.close();
   if (faults.length || whole.faults.length) throw Error("Faults in the page: " + [...faults, ...whole.faults].slice(0, 5).join("; "));
@@ -161,10 +179,11 @@ const server = await preview({ configFile: false, base: "/hsl-3d/", build: { out
 const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] });
 const counted = {};
 try {
-  const visits = await Promise.all(Object.entries(views).map(async ([name, one]) => [name, await visit(browser, server.resolvedUrls.local[0], one)]));
+  const places = Object.entries(views).flatMap(([name, one]) => ["day", "night"].map((light) => [`${name}, ${light}`, { ...one, light }]));
+  const visits = await Promise.all(places.map(async ([name, one]) => [name, await visit(browser, server.resolvedUrls.local[0], one)]));
   for (const [name, { found, whole, stood, seconds }] of visits) {
     for (const [scene, sums] of Object.entries(found))
-      counted[scene] = Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0]));
+      counted[`${name}, ${scene}`] = Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0]));
     counted[name + ", whole visit"] = { pipelines: whole.pipelines, MB: whole.MB };
     console.log(`${name}: drawn ${whole.drawn.join(" x ")}, stood after ${stood.toFixed(0)} s, counted after ${seconds.toFixed(0)} s`);
   }
@@ -175,7 +194,8 @@ try {
 
 const short = (value) => value >= 1000 ? Math.round(value).toLocaleString("en") : String(+value.toFixed(value < 10 ? 2 : 0));
 // 3 % more, but at least a small step for what is counted in ones.
-const margin = (value) => +(value + Math.max(value * 0.03, 0.05)).toFixed(value < 100 ? 2 : 0);
+// Memory hangs a little on the order in which things arrive.
+const margin = (value, name) => +(value + Math.max(value * (name === "MB" ? 0.08 : 0.03), 0.05)).toFixed(value < 100 ? 2 : 0);
 const over = [];
 for (const [scene, row] of Object.entries(counted)) {
   const limits = kept.limits[scene] ??= {}, aim = kept.aim[scene] ?? {};
@@ -183,7 +203,7 @@ for (const [scene, row] of Object.entries(counted)) {
   for (const [name, value] of Object.entries(row)) {
     const limit = limits[name], above = limit === undefined || value > limit;
     console.log(`  ${name.padEnd(10)}${short(value).padStart(9)}  limit ${limit === undefined ? "none" : short(limit)}${aim[name] ? `, aim ${short(aim[name])}` : ""}${above ? "  TOO MUCH" : ""}`);
-    if (say.raise || say.lower && (limit === undefined || margin(value) < limit)) limits[name] = margin(value);
+    if (say.raise || say.lower && (limit === undefined || margin(value, name) < limit)) limits[name] = margin(value, name);
     else if (above) over.push(`${scene}: ${name} ${short(value)}, limit ${limit === undefined ? "none" : short(limit)}`);
   }
 }
