@@ -21,7 +21,7 @@ const browser = await chromium.launch({ channel: "chrome", args: [alone, "--igno
 const faults = new Set(), broken = new Map(), counts = [];
 // What every card grants one stage. Both together have 32 places.
 const places = 16, crowded = new Map();
-let most = 0, fullest = 0;
+let most = 0;
 // A street with everything that stands or moves on it, and the inside of a
 // tram. Materials that only exist elsewhere are not covered.
 const visits = [["street", "", { x: 245, z: 420, distance: 60, elevation: .3, yaw: 1.53 }], ["ride", "&ride=tram&view=seat"], ["snow", "&snow", { x: 804, z: 752, distance: 60, elevation: .3, yaw: -1.72 }]];
@@ -39,10 +39,9 @@ try {
           for (const list of flags) known.flags.add(list);
         }
         counts.push(`${name} ${light} ${await visit.page.evaluate(() => LAB.linked)}`);
-        for (const { count, fragment, vertex, names } of await visit.page.evaluate(() => LAB.textures())) {
+        for (const { count, alone: own, names } of await visit.page.evaluate(() => LAB.textures())) {
           most = Math.max(most, count);
-          fullest = Math.max(fullest, fragment, vertex);
-          if (Math.max(fragment, vertex) > places) crowded.set(names, `${fragment} textures in the fragment stage and ${vertex} in the vertex stage`);
+          if (own > places) crowded.set(names, own);
         }
       }
     } catch (error) { faults.add(`${light}, ${name}: ${error.message}`); }
@@ -53,8 +52,8 @@ try {
   await browser.close();
   server.close();
 }
-console.log(`${nameOf(version)}: programs linked so far, ${counts.join(", ")}. At most ${most} textures in one, ${fullest} in one stage. ${seconds()}`);
-for (const [names, count] of crowded) faults.add(`${count}, ${places} are allowed: ${names}`);
+console.log(`${nameOf(version)}: programs linked so far, ${counts.join(", ")}. At most ${most} textures in one. ${seconds()}`);
+for (const [names, count] of crowded) faults.add(`${count} textures in one stage, ${places} are allowed: ${names}`);
 for (const [mistake, { flags, at }] of broken) faults.add(`Shader does not link: ${mistake}\n    at ${at.join(", ")}\n    in programs with ${[...flags].join(" | ")}`);
 for (const fault of faults) console.error("FAILED " + fault);
 process.exit(faults.size ? 1 : 0);

@@ -243,20 +243,21 @@ function prepare({ view, vehicle }) {
   gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
   gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
   // The textures that each program really reads, most first, with their names. A
-  // stage may read 16. The card does not say which stage reads one, so it counts
-  // where the text names it again after declaring it.
+  // stage may read 16, and the driver refuses to link more. It does not say which
+  // stage reads one, so `alone` counts only what no other stage names: each stage
+  // reads at least that many.
   lab.textures = () => [...lab.programs].map(([program, gl]) => {
-    const names = [], stages = { fragment: 0, vertex: 0 };
-    const texts = gl.getAttachedShaders(program).map((shader) => [gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.VERTEX_SHADER ? "vertex" : "fragment", gl.getShaderSource(shader).replace(/\/\/[^\n]*/g, "")]);
+    const names = [], texts = gl.getAttachedShaders(program).map((shader) => gl.getShaderSource(shader)), own = texts.map(() => 0);
     let count = 0;
     for (let i = 0; i < (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0); i++) {
       const { name, size, type } = gl.getActiveUniform(program, i);
       if (![gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY].includes(type)) continue;
       count += size;
-      for (const [stage, text] of texts) if (text.match(new RegExp("\\b" + name.replace(/\[0\]$/, "").split(/[.[]/).pop() + "\\b", "g"))?.length > 1) stages[stage] += size;
+      const word = new RegExp("\\b" + name.match(/\w+/)[0] + "\\b"), at = texts.map((text) => word.test(text));
+      if (at.filter(Boolean).length === 1) own[at.indexOf(true)] += size;
       names.push(size > 1 ? name + " x" + size : name);
     }
-    return { count, ...stages, names: names.sort().join(" "), linked: gl.getProgramParameter(program, gl.LINK_STATUS) };
+    return { count, alone: Math.max(0, ...own), names: names.sort().join(" "), linked: gl.getProgramParameter(program, gl.LINK_STATUS) };
   }).sort((a, b) => b.count - a.count);
   // Asking waits for the driver, so ask at the end. Gives every kind of mistake
   // once, with the first line of code that has it and the flags of its shaders.
