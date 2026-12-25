@@ -490,29 +490,40 @@ const orderConstants = (heads) => heads; // WGSL does not mind the order.
 const align = { float: 4, int: 4, uint: 4, bool: 4, vec2: 8, ivec2: 8, uvec2: 8, bvec2: 8, vec3: 16, ivec3: 16, vec4: 16, ivec4: 16, mat2: 8, mat3: 16, mat4: 16 };
 const bytes = { float: 4, int: 4, uint: 4, bool: 4, vec2: 8, ivec2: 8, uvec2: 8, bvec2: 8, vec3: 12, ivec3: 12, vec4: 16, ivec4: 16, mat2: 16, mat3: 48, mat4: 64 };
 
+// Where each value stands in the uniform block. Every array takes 16 bytes or more an entry.
+export function placed(list) {
+  let at = 0;
+  const layout = list.map(({ name, type, size }) => {
+    const a = size ? 16 : align[type], stride = size ? Math.max(16, bytes[type]) : bytes[type], offset = Math.ceil(at / a) * a;
+    at = offset + stride * (size || 1);
+    return { name, type, size, offset, stride };
+  });
+  return { layout, size: Math.max(16, Math.ceil(at / 16) * 16) };
+}
+// Attributes that arrive as whole numbers, bytes that count, differ in one word: the
+// shader turns every attribute into its own type anyway. So the table needs no entry
+// of its own for them.
+export function whole(words, ints) {
+  let { vertex } = words;
+  for (const name of ints ?? []) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fi]32`, "g"), "$1u32");
+  return vertex === words.vertex ? words : { ...words, vertex };
+}
+
 // The picture stays the way WebGL stores it: upside down, depth from 0 to 1.
-// `ints` names the attributes that arrive as whole numbers. WebGPU knows points of
-// one pixel only, so with `points` each is a square of six vertices: attributes step
+// WebGPU knows points of one pixel only, so with `points` each is a square of six vertices: attributes step
 // once for each instance, and U.viewport_ is the size of the viewport in pixels.
-export function translate(vertex, fragment, { ints = [], points = false } = {}) {
-  ints = new Set(ints);
+export function translate(vertex, fragment, { ints, points = false } = {}) {
   const textures = new Map(), uniforms = new Map(), about = { textures, uniforms };
   const v = write(parse(preprocess(vertex)), "vertex", about), f = write(parse(preprocess(fragment)), "fragment", about);
   if (points) {
     if (uniforms.has("viewport")) throw Error("A shader for points has a uniform named viewport, which is taken");
     uniforms.set("viewport", { type: "vec2", size: 0 });
   }
-  let at = 0;
-  const layout = [], fields = [];
-  for (const [name, { type, size }] of uniforms) {
-    const array = size > 0, a = array ? 16 : align[type], stride = array ? Math.max(16, bytes[type]) : bytes[type];
-    at = Math.ceil(at / a) * a;
-    layout.push({ name, type, size, offset: at, stride });
-    at += array ? stride * size : stride;
+  const { layout, size } = placed([...uniforms].map(([name, { type, size }]) => ({ name, type, size })));
+  const fields = layout.map(({ name, type, size }) => {
     const plain = type === "bool" ? "u32" : type === "bvec2" ? "vec2<u32>" : v.wt(type);
-    fields.push(`${name}_:${array ? `array<${bytes[type] < 12 ? (type[0] === "i" ? "vec4<i32>" : "vec4<f32>") : v.wt(type)},${size}>` : plain}`);
-  }
-  const size = Math.max(16, Math.ceil(at / 16) * 16);
+    return `${name}_:${size ? `array<${bytes[type] < 12 ? (type[0] === "i" ? "vec4<i32>" : "vec4<f32>") : v.wt(type)},${size}>` : plain}`;
+  });
   let binding = 1;
   const slots = [...textures].map(([name, t]) => ({ name, ...t, texture: binding++, sampler: binding++ }));
   const common = (stage) => `diagnostic(off,derivative_uniformity);\n${fields.length ? `struct Uniforms{${fields.join(",")}}\n@group(0)@binding(0)var<uniform> U:Uniforms;\n` : ""}` +
@@ -522,9 +533,9 @@ export function translate(vertex, fragment, { ints = [], points = false } = {}) 
   let place = 0;
   for (const [name, g] of v.globals) {
     if (!(g.q.in || g.q.attribute) || !v.used.has(name)) continue;
-    const columns = isMat(g.type) ? +g.type[3] : 1, type = columns > 1 ? "vec" + columns : g.type, raw = ints.has(name) ? vec("uint", wide(type)) : type;
+    const columns = isMat(g.type) ? +g.type[3] : 1, type = columns > 1 ? "vec" + columns : g.type;
     attributes.push({ name, type: g.type, location: place, columns });
-    for (let c = 0; c < columns; c++) { ins.push(`@location(${place++})${name}_a${c}:${v.wt(raw)}`); fill.push(`${name}_${columns > 1 ? `[${c}]` : ""}=${raw === type ? "" : v.wt(type)}(${name}_a${c});`); }
+    for (let c = 0; c < columns; c++) { ins.push(`@location(${place++})${name}_a${c}:${v.wt(type)}`); fill.push(`${name}_${columns > 1 ? `[${c}]` : ""}=${v.wt(type)}(${name}_a${c});`); }
   }
   const passed = [...f.globals].filter(([name, g]) => (g.q.in || g.q.varying) && f.used.has(name)).map(([name, g], i) => ({ name, type: g.type, flat: g.q.flat || kin(g.type) !== "float", i }));
   const coord = points && f.used.has("gl_PointCoord") && `@location(${passed.length})coord:vec2f`;
@@ -556,5 +567,5 @@ ${results.length ? `struct Result{${results.map(([field]) => field).join(",")}}`
 ${f.start}${spot ? "gl_FragCoord_=i.at;" : ""}${front ? "gl_FrontFacing_=i.front;" : ""}${f.used.has("gl_PointCoord") ? `gl_PointCoord_=${coord ? "i.coord" : "vec2f()"};` : ""}${passed.map((p) => `${p.name}_=i.${p.name}_;`).join("")}
 ${f.main}();
 ${results.length ? `return Result(${results.map(([, value]) => value).join(",")});` : ""}}`;
-  return { vertex: vs, fragment: fs, layout, size, slots, attributes, outputs: colours.map((c) => c.location) };
+  return whole({ vertex: vs, fragment: fs, layout, size, slots, attributes, outputs: colours.map((c) => c.location) }, ints);
 }

@@ -38,6 +38,7 @@ test("attributes say what they are, and whole numbers may come as a list", () =>
   const words = translate(head + "in vec4 kind;in mat4 place;void main(){gl_Position=place*kind;}", head + "out vec4 a;void main(){a=vec4(1.);}", { ints: ["kind"] });
   assert.deepEqual(words.attributes, [{ name: "kind", type: "vec4", location: 0, columns: 1 }, { name: "place", type: "mat4", location: 1, columns: 4 }]);
   assert.match(words.vertex, /kind_a0:vec4<u32>/);
+  assert.match(words.vertex, /kind_=vec4<f32>\(kind_a0\)/);
 });
 
 test("a matrix has no minus in WGSL", () => {
