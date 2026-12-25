@@ -223,7 +223,7 @@ function createPipeline(samples, portrait = false) {
     if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { ...reconstruct, width: w, height: h });
     else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
-    if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
+    if (!portrait && !scene.userData.sealed) wetStreet.mirror?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {
@@ -247,7 +247,10 @@ function createPipeline(samples, portrait = false) {
     uniforms.eyeToWorld.value = view.matrixWorld;
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
-    if (aim) aim(view);
+    // No sun and no weather below the ground.
+    const { sealed } = scene.userData;
+    if (sealed) shaftUniforms.sunSpot.value.z = 0;
+    else if (aim) aim(view);
     else if (sky.skyParams.value[1] > 0 && !cut("rays")) {
       aim = () => {};
       import("./sun-shafts.js").then(async (m) => {
@@ -265,7 +268,7 @@ function createPipeline(samples, portrait = false) {
         aimAir = next;
       }).catch(console.warn);
     }
-    if (aimAir?.(view)) {
+    if (!sealed && aimAir?.(view)) {
       for (const target of [raw, mist]) target.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
       renderer.setRenderTarget(raw);
       renderer.render(march, camera);

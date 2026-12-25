@@ -1,7 +1,7 @@
 import { regionSheets, regionTiles } from "./domain/region-grid.js";
 import { bounds } from "./domain/grid.js";
 import { subdivisions } from "./surface.js";
-import { columns, regionSteps } from "./terrain-grid.js";
+import { cellarDepth, columns, overCellar, regionSteps } from "./terrain-grid.js";
 const radius = 4;
 export const half = radius * subdivisions + 4;
 export const side = half * 2 + 1;
@@ -77,7 +77,7 @@ export function centreRegions(heights) {
           const k = (half + z + r) * side + half + x;
           for (let q = k - 4; q <= k + 4; q++) h = Math.min(h, heights[q]);
         }
-        values[j * count + i] = h * 0.1 - 2;
+        values[j * count + i] = h * 0.1 - (overCellar(x, z) ? cellarDepth : 2);
       }
     }
   }

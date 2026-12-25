@@ -114,6 +114,7 @@ export function soundLayers(ctx, output, spawn) {
 
   return {
     load,
+    unload: remove,
     layers,
     buffers,
     dispose() {

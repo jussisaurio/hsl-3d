@@ -132,8 +132,8 @@ function floorOf(x, z) {
   const [u, w] = toLocal(x, z);
   return within(u, w) ? floorAt(w) : -Infinity;
 }
-// For openHall() of hall-door.js.
-export const inside = { ceiling, floor: floorOf };
+// A room of indoors.js, for openHall().
+export const inside = { box: [99, 179, 325, 405], ceiling, floor: floorOf };
 
 // The floor under the roof. It falls a little towards the platforms.
 export function floorAt(w) {

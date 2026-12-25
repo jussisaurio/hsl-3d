@@ -15,9 +15,9 @@ for (const p of portals) {
     last = lift;
   }
   assert(last > 4.9);
-  const {solid, glass} = entryGeometry(p);
+  const {solid, glass, behind} = entryGeometry(p);
   let triangles = 0;
-  for (const mesh of [solid, glass]) {
+  for (const mesh of [solid, glass, behind]) {
     for (const name of ["position", "normal", "uv", "paint"])
       assert(mesh.attributes[name].array.every(Number.isFinite));
     triangles += mesh.attributes.position.count / 3;
