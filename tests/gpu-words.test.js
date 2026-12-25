@@ -118,3 +118,10 @@ test("a phone is offered the pipelines of the first minute only", async () => {
   assert.deepEqual(await keys(false), ["k0", "k1", "k2"]);
   assert.deepEqual(await keys(true), ["k0"]);
 });
+
+test("a phone that lost its card gets the pipelines for one sample, for a day", () => {
+  const phone = (ago) => slowPhone({ matchMedia: () => ({ matches: true }), navigator: {}, localStorage: { "hsl3d-pace": "1", ...(ago === undefined ? {} : { "hsl-less": String(Date.now() - ago) }) } });
+  assert.equal(phone(), false);
+  assert.equal(phone(60000), true);
+  assert.equal(phone(90000000), false);
+});
