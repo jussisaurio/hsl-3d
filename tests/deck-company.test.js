@@ -64,3 +64,13 @@ test("the elbow of a raised hand stays outside the chest", () => {
     assert(side * (side * 0.3 - (along * reach[0]) / d) > 0.05);
   }
 });
+
+test("in rain some let go of the rail to hold an umbrella, and take it again when dry", () => {
+  const aboard = createDeckCompany(layout), standing = (wet) => aboard([boat], eye, 5, 1, wet).filter((p) => !p.seated);
+  const free = (list) => list.filter((p) => !p.locked && !p.grip).length;
+  assert.equal(free(standing(0)), 0);
+  const before = standing(0).filter((p) => p.grip).length;
+  const wet = standing(0.9);
+  assert(free(wet) > 8 && free(wet) < wet.length);
+  assert.equal(standing(0).filter((p) => p.grip).length, before);
+});
