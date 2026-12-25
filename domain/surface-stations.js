@@ -51,13 +51,15 @@ function kulosaari() {
           [-13.9, -5.4, 1.31, 2.33, up],
           [-2.5, -1.3, -1.15, 1.15, up],
         ],
+        // The way from the street to each half of the platform, as [a, w, height].
+        ways: [-1, 1].map((s) => [[-30.3, 0.5 * s, street], [-17, 0.2 * s, street], [-15.8, 0.15 * s, street], [-7.2, 0.15 * s, up], [-4.5, 0.5 * s, up], [-1.9, 0.8 * s, up], [1, 1.2 * s, up]]),
       };
     },
   };
 }
 
 function kalasatama() {
-  const street = 4.8, head = 19.1;
+  const street = 4.8, head = 17;
   return {
     name: "Kalasatama", swedish: "Fiskehamnen",
     // The middle between the tracks, with a platform on either side of them
@@ -69,12 +71,14 @@ function kalasatama() {
     ],
     roof: { from: 0, to: 128.3, left: -8.8, right: 9.5, over: clear, thick: 0.36 },
     booths: [],
+    // Surveyed walls that give way, as [a0, a1, w0, w1]. They cross the tracks.
+    clearing: [[36, 57, -11.2, 12.7]],
     // The hall lies on the street under the tracks. From there a shaft goes up on
-    // either side: four flights and a lift. Their outlines are mapped, and the
-    // 19.1 m of the southern one measured.
+    // either side: four flights and a lift. Their outlines are mapped. The survey
+    // of the city has one roof over all of them and the tracks, 18.4 m high.
     build(level) {
       const up = level(50), storey = (up - street) / 4, high = street + 3.3;
-      const plan = { slab: undefined, rooms: [], flights: [], floors: [], rails: [], lifts: [], areas: [], solids: [[36.6, 43, -3.7, 5.2, 2, 10.8]] };
+      const plan = { slab: undefined, rooms: [], flights: [], floors: [], rails: [], lifts: [], areas: [], ways: [], solids: [[36.6, 43, -3.7, 5.2, 2, 10.8], [36.6, 56.4, -10.6, 12.1, 17, 18.4]] };
       plan.rooms.push({
         box: [43, 56.2, -6.7, 8], floor: street, top: high, shell: [43, 56.2, -6.7, 8, 10.8],
         holes: [
@@ -107,6 +111,12 @@ function kalasatama() {
           else plan.areas.push([side[0] + 0.36, side[1] + 0.1, l + 0.36, r - 0.36, high]);
         }
         landing(street);
+        const lane = (w) => (w[0] + w[1]) / 2, mid = (door.p + door.q) / 2, [entry] = across(0.9, 0.9), [out] = across(-1.2, -1.2);
+        plan.ways.push([
+          [55.4, 3.4 - 0.4 * s, street], [mid, out, street], [mid, entry, street], [53.7, lane(outer), street],
+          ...plan.flights.slice(-4).flatMap(({ along: [p, q], w, low, high }) => [[p, lane(w), low], [q, lane(w), high], [q + Math.sign(q - p) * 0.7, lane(w), high]]),
+          [mid, entry, up], [mid, out, up],
+        ]);
         plan.rails.push([run[1], run[1] + 0.03, ...outer, up]);
         for (const y of [street, up]) plan.areas.push([door.p + 0.3, door.q - 0.3, ...across(-0.7, 0.7), y]);
       }

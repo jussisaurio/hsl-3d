@@ -2,6 +2,7 @@ import * as T from "three";
 import { tracks } from "./domain/metro-line.js";
 import { stations, survey } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
+import { stand } from "./landmarks.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -10,7 +11,7 @@ import { uploadSlot } from "./uploads.js";
 
 // Platforms of the metro stations above ground, see domain/surface-stations.js.
 // The shell can be seen from afar, the furniture only from near by.
-const kind = { paving: 0, concrete: 1, metal: 2, lamp: 3, wood: 4, wall: 5, glass: 6, step: 7, ceiling: 8, board: 9, dark: 10 };
+const kind = { paving: 0, concrete: 1, metal: 2, lamp: 3, wood: 4, wall: 5, glass: 6, step: 7, ceiling: 8, board: 9, dark: 10, door: 11 };
 const lampStep = 6;
 // The two rows of lamps, metres from the middle of the platform or of the tracks.
 const lampSide = ({ island }) => island ? 1.5 : 6;
@@ -121,8 +122,10 @@ export function panes(at) {
   const b = builder(at);
   for (const { box, shell: outer = box, holes } of at.plan.rooms) for (const { at: side, p, q, low, high, out } of holes) {
     if (!out) continue;
-    if (side[0] === "a") b.across(outer[side === "a0" ? 0 : 1], p, q, low - 0.3, high, kind.glass);
-    else b.along(p, q, outer[side === "w0" ? 2 : 3], low, high, kind.glass);
+    // Measured from the middle of the door and from its sill.
+    const u = [(p - q) / 2, low - 0.3 - high, (q - p) / 2, low - 0.3 - high, (p - q) / 2, 0, (q - p) / 2, 0];
+    if (side[0] === "a") { const a = outer[side === "a0" ? 0 : 1]; b.quad([a, p, low - 0.3], [a, q, low - 0.3], [a, p, high], [a, q, high], kind.door, u); }
+    else { const w = outer[side === "w0" ? 2 : 3]; b.quad([p, w, low], [q, w, low], [p, w, high], [q, w, high], kind.door, u); }
   }
   return b.geometry();
 }
@@ -301,7 +304,7 @@ export function paint(at, options = {}) {
       else if(kk==${kind.ceiling}.)c=vec3(.74,.73,.70)*(1.-.12*fine*step(.93,fract(at.y/.3)));
       else if(kk==${kind.board}.)c=texture2D(names,at).rgb;
       else if(kk==${kind.dark}.)c=vec3(.13,.135,.14);
-      else if(kk==${kind.glass}.)c=vec3(.20,.24,.26);
+      else if(kk==${kind.glass}.||kk==${kind.door}.)c=vec3(.20,.24,.26);
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
       // Less of the sky reaches what lies under the roof.
       float covered=step(q.x,reach.y)*step(-3.,q.x)*step(h,3.25)*step(-1.4,h);
@@ -311,7 +314,14 @@ export function paint(at, options = {}) {
       c*=open+lit;
       if(kk==${kind.lamp}.)c=vec3(1.,.96,.87)*mix(.82,1.,lampMix);
       if(kk==${kind.board}.&&!daylight)c=max(c,texture2D(names,at).rgb*.62*lampMix);
-      if(kk==${kind.glass}.&&inside<.5)c=mix(mix(c,horizonColor(reflect(-v,n)),.35),vec3(.86,.78,.62),daylight?.12:.75*lampMix);
+      if(kk==${kind.glass}.&&inside<.5)c=mix(c,horizonColor(reflect(-v,n)),.35);
+      if(kk==${kind.door}.){
+        // The lit room behind the panes, brighter towards its ceiling, and frames.
+        vec3 room=vec3(.78,.70,.56)*(.42+.4*smoothstep(-2.4,-.2,at.y)+.10*step(-.62,at.y));
+        c=mix(mix(c,horizonColor(reflect(-v,n)),.3),room,daylight?.32:.8*lampMix);
+        float leaf=abs(fract(at.x/1.1+.5)-.5)*1.1,bar=max(1.-smoothstep(.035,.035+aa.x,leaf),smoothstep(-.09-aa.y,-.09,at.y));
+        c=mix(c,vec3(.10,.105,.11)*(daylight?1.6:.8),bar);
+      }
       gl_FragColor=vec4(inside>.5?c:airlight(eye,c),1.);
     }`,
     ...options.material,
@@ -347,6 +357,7 @@ export async function surfacePlatforms({ scene, link }) {
     await Promise.resolve(link(staging)).catch(() => {});
     for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
     scene.add(...all);
+    if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }]);
     built.push({ at, rooms, cx, cz, doors, parts, halls, fixed });
   }
   invalidateCity();
