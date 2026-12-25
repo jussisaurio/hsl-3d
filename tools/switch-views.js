@@ -1,5 +1,5 @@
-// The views that decide when the city changes over to WebGPU:
-//   node tools/compare.js <version> --gpu --switch
+// Views that together show all that the city draws. program-tour.js collects the
+// shaders of a release from them, and compare.js --switch looks at all of them.
 // Each stands for something that is drawn in its own way. A view leaves this list
 // only when what it shows leaves the city.
 const street = "245,420,22,.225,1.53", stop = "-58,440,24,.1,.55", rooftop = "300,500,260,.42,.43", aerial = "300,500,1800,.6,.3",
@@ -37,4 +37,6 @@ export const switchViews = {
   "phone-street-day": { view: street, sky: "day", ...phone },
   "phone-street-night": { view: street, sky: "night", ...phone },
   "phone-aerial-day": { view: aerial, sky: "day", ...phone },
+  "phone-aerial-dusk": { view: aerial, sky: "dusk", ...phone },
+  "phone-aerial-night": { view: aerial, sky: "night", ...phone },
 };

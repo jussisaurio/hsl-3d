@@ -1,4 +1,5 @@
 import { appendFootway } from "./domain/footway.js";
+import { layLevels } from "./lane-levels.js";
 import { roofCell } from "./domain/roof-grid.js";
 import { localTile, stationTile, tileSize, tileKey } from "./domain/grid.js";
 import outlines from "./central-platforms.json" with { type: "json" };
@@ -13,7 +14,9 @@ const alongMetro = (x, z) => metro.some(([a, b, c, d]) => {
 });
 // Bake walking corridors in tile-local metres. Never generate routes from the
 // live feed. Endpoints stop short of carriageway crossings and building walls.
-export function footways(layer, key, heights) {
+export const footways = (layer, key, heights) => new Float32Array(layLevels(key, bareFootways(layer, key, heights)));
+// Without their levels, for the bake that finds them.
+export function bareFootways(layer, key, heights) {
   const lanes = [], [west, north] = localTile(key).map((v) => v * tileSize);
   function route(x, z, u, v, density = 1, raise = 0, forced = false) {
     const length = Math.hypot(u - x, v - z);
@@ -132,5 +135,5 @@ export function footways(layer, key, heights) {
       }
     }
   }
-  return new Float32Array(lanes);
+  return lanes;
 }

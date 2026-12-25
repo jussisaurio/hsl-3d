@@ -18,6 +18,7 @@ import * as T from "three";
 import { daylight } from "./lighting.js";
 import { chill, dressPeople } from "./season.js";
 import { sunUniforms } from "./sunlight.js";
+import { touchScreen } from "./device.js";
 
 // Keep the shadow and body on the same coverage ramp.
 const crowdExtent = { value: new T.Vector4() };
@@ -91,8 +92,6 @@ function createCrowd(near, far) {
     paint?.ground ?? unpainted,
     "shadow",
   );
-  // Their program is the largest of the late ones, 0.4 s for a cold driver.
-  walker.userData.next = closeWalker.userData.next = true;
   batches = [walker, closeWalker, shadows];
   crowdScene.add(walker, closeWalker, shadows);
   below.people(walker, closeWalker, shadows);
@@ -175,6 +174,9 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     middle = 0,
     far = 0;
   const wardrobeRange = walkerWardrobeRange(fineRange);
+  // Below the ground a phone draws 100,000 triangles in all. A figure in full has
+  // 8,692 of them, one in the middle 2,579 and a far one 536. The nearest come first.
+  const few = touchScreen && (below.afoot || below.company), closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : closeLimit;
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
@@ -194,7 +196,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
         (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise, 4)))
     )
       continue;
-    if (ground) p.length ? walkingSurface(px, pz, footing, Math.sin(p.yaw), Math.cos(p.yaw)) : walkingSurface(px, pz, footing);
+    if (ground) p.length ? walkingSurface(px, pz, footing, Math.sin(p.yaw), Math.cos(p.yaw), p.level) : walkingSurface(px, pz, footing);
     // A platform that is drawn already carries, so its rise must not count twice.
     const base = ground !== 1 ? p.y : p.raise > 0 ? Math.max(footing[0], heightAt(px, pz) + p.raise) : footing[0] + p.raise;
     // Cull only the draw. Keep the complete list for steering and cars.
@@ -222,10 +224,10 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     }
     const distance = eye.distanceTo(position);
     const close =
-      near + middle < closeLimit && withinDetail(distance, wardrobeRange, record.detailed, 7);
+      near + middle < closeMost && withinDetail(distance, wardrobeRange, record.detailed, 7);
     record.detailed = close;
     const range = fineRange * p.size;
-    record.fine = close && withinDetail(distance, range, record.fine, range * 0.2);
+    record.fine = close && near < fineMost && withinDetail(distance, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;

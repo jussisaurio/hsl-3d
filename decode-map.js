@@ -20,7 +20,7 @@ export function createMapDecoder(spawn, local = mapPixels) {
 
   function receive({ data: { id, image, error } }) {
     const task = pending.get(id);
-    if (!task) return image?.close();
+    if (!task) return image?.close?.();
     if (error) task.fail(new Error(error));
     else task.accept({ image });
   }
@@ -44,7 +44,7 @@ export function createMapDecoder(spawn, local = mapPixels) {
       }
       function accept({ image }) {
         release();
-        if (signal?.aborted) return image.close();
+        if (signal?.aborted) return image.close?.();
         resolve(image);
       }
       // Blobs are cloned, never transferred. Retain the abort listener
@@ -104,4 +104,11 @@ export async function decodeTexture(url, signal, pixels) {
     signal.throwIfAborted();
   }
   return image;
+}
+
+// As bytes, the lowest row first. For what arrives while somebody moves the map.
+export async function decodePixels(url, signal, side) {
+  const response = await assetFetch(url, { signal });
+  if (!response.ok) throw Error(url + " HTTP " + response.status);
+  return decodeMap(await response.blob(), { bytes: true, side }, { signal });
 }

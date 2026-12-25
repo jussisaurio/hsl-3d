@@ -42,7 +42,7 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      output: { manualChunks: { three: ["three"] } },
+      output: { manualChunks: (id) => id.includes("vite/preload-helper") ? "preload" : /\/three\.(core|module)\.js$/.test(id) ? "three" : undefined },
     },
   },
 });

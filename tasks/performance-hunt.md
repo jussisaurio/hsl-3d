@@ -1,0 +1,131 @@
+# The hunt for wasted time: what costs the page, the card and the memory
+status: active
+priority: critical
+area: performance
+branch: r8/hunt
+
+The owner wants everything found that takes too much time or memory. This is the list, largest first, with what was repaired. The passes of the card are measured one by one in `tasks/webgpu-passes.md`.
+
+Done when: every entry is repaired or has a measured reason to stay, and nothing looks worse.
+
+Notes:
+
+## How it was measured
+
+`node tools/page-cost.js <folder>`, real clock, Chromium on the Mac, 1440 x 900 at density 2, by day, state fad31cdb with WebGPU. **The machine was busy.** So counts and bytes are exact, milliseconds are only good for comparing entries with each other. They are the time of the page's own thread for each picture. Not measured yet: the phone size, night, rain, and what becomes garbage.
+
+| Scene | page, ms a picture | of it drawing (Three and `gpu/`) | cars and vehicles |
+| --- | --- | --- | --- |
+| At rest from above | 1.1 | 0.43 | 0.4 |
+| Dragging the city | 4.0 | 2.0 | 1.0 |
+| Zooming | 3.1 | 1.2 | not added up |
+| Walking | 3.2 | 1.7 | 0.7 |
+| Riding | 3.1 | 1.8 | 0.7 |
+
+## The list
+
+| What | Where | Costs | Brings | Sure |
+| --- | --- | --- | --- | --- |
+| **Images of the last passes allocated anew** while dragging, because two sizes of the drawing shared one set | `optics.js`, `reduced` | 1,217 images, 393 MB in 2,306 pictures of one drag | All but the first of each size | Repaired. Counted again: 0.61 to 0.18 new textures a picture, 251 to 78 KB. What is left are tiles that arrive |
+| **Buses joined anew in every picture**: a submit, a compute pass, 7 new buffers | `gpu/vertices.js`, `layoutOf` | 7 of 7 at rest and dragging | All of it | Repaired. Counted again at rest: 7 to 0 joined, 7 to 0 new buffers, 2 to 1 submits a picture |
+| **A text put together for every draw** | `presentation/whole-picture.js`, `kindKey` | 0.13 ms dragging, 0.05 ms more for `knows` when walking | 170 to 9 µs for 220 draws in Node | Measured. Repaired |
+| **Every vehicle of the city planned in every picture** on a ride, with a vehicle selected, while searching and from 2 km up, because the distance of the eye arrived as 0 | `application/street-frame.js`, `infrastructure/far-motion.js` | 0.45 ms riding, 0.17 walking | 546 to 124 planned on a ride, 546 to 88 from above, about 0.2 ms (Node, the recording) | Repaired |
+| **First tile of a phone prepared for the canvas** instead of the target with four samples that the city is drawn into. From then on the canvas also had a depth buffer that every last pass cleared and stored | `presentation/tile-binding.js`, was `world.js` | Phone size, first 30 s: 17 pipelines of that kind, 4 drawn with. 1.07 last passes a picture with depth, 2 MB each at 480 x 1039 | 17 to 1 pipelines, last pass without depth in every picture | Repaired, counted |
+| **Three looks at every attribute of every object** although nearly none changes | Three, `WebGLGeometries.update` | 0.27 ms dragging, 0.34 riding, 0.14 at rest | Most of it | Measured. Needs a change in Three or fewer objects, open |
+| **Height of the ground under each car**, four looks a car in every picture | `car-fleet.js`, `settle` and `bank` | 0.17 ms dragging | See "What failed" | Measured, open |
+| **Materials marked as moving twice in every picture**, with a new object each | `temporal.js`, `markMoving` | about 0.03 ms walking, and garbage | Garbage | Measured, open |
+| **The last pass draws into an image that is then copied** to the canvas upside down | `gpu/context.js`, `finish` | 0.09 ms of the card, 20 MB (sharp, street) | Both | Measured. Open, belongs to the context |
+| **Tiles made again** when the view returns | `tile.worker.js` | 5.2 s of one worker in a drag of 20 s that goes to and fro | Not known | Measured, but not whether tiles repeat. Open |
+| **Ground cover painted on every visit**, although the map of the 56 tiles of the centre is the same for everybody | `ground-cover.js`, `paintCover` | A third of the work of the tile workers, 2.3 s in the first 30 s on this Mac, all beside the page | Most of it, for 21.5 KB more to download a tile (gzip, five bits a pixel). Softening and colouring would stay | Measured on 14 tiles. Open: loading may take its time, but on a phone the workers share their cores with the page |
+
+## What the main pass is made of, kind by kind
+
+One picture of the city from above, recorded in the page while it was dragged, then drawn again with one kind alone, 40 passes in a row, 12 rounds in turn. 356 x 635 with 4 samples, by day, Chrome for Testing on this Mac, 5c03a903. `tools/` has nothing for it yet. **The machine was busy**, so the best round and the best quarter are given. Under 0.1 ms they say nothing. Alone a kind also shades what others would hide, so the parts add up to more than the whole. The whole: 2.02 best, 2.67 best quarter. An empty pass: 0.00 and 0.07. Nothing of this is measured on an iPhone.
+
+Corners are what the draws ask for, distinct ones what is left when each is used again within its draw. The shader column has the length of the source, places that read a texture and loops, read from the text and not counted at run time.
+
+| Kind: name and attributes | Draws | Corners | Distinct | Vertex shader: length / reads / loops | ms, best | ms, best quarter |
+| --- | --- | --- | --- | --- | --- | --- |
+| `- position,uv,normal,wall` | 81 | 589,911 | 384,290 | 1,009 / 6 / 0 | 1.07 | 1.25 |
+| `- uv,position,normal` | 9 | 113,760 | 19,757 | 284 / 0 / 0 | 0.34 | 0.62 |
+| `Crowns from afar position,build,tint` | 9 | 108,120 | 108,120 | 9,338 / 2 / 2 | 0.14 | 0.27 |
+| `- position,uv,normal` | 2 | 29,268 | 5,152 | 284 / 0 / 0 | 0.11 | 0.22 |
+| `- position,normal,uv,coat,lineCode,offsets,grades` | 1 | 28,896 | 16,064 | 4,710 / 0 / 0 | 0.10 | 0.19 |
+| `- position,normal,uv,paint` | 6 | 18,636 | 18,636 | 639 / 0 / 0 | 0.10 | 0.18 |
+| `- position,normal,uv,kind` | 1 | 5,778 | 5,778 | 187 / 0 / 0 | 0.09 | 0.14 |
+| `roofs position,normal,slot` | 2 | 18,954 | 12,636 | 1,358 / 1 / 0 | 0.09 | 0.13 |
+| `- position,normal,uv,surfaceId` | 30 | 101,898 | 75,102 | 385 / 0 / 0 | 0.08 | 0.25 |
+| `finlandia position,normal,uv,finish` | 1 | 32,976 | 11,512 | 640 / 1 / 0 | 0.08 | 0.19 |
+| `- position,normal,uv,coat,lineCode,hinges` | 1 | 20,124 | 11,232 | 4,710 / 0 / 0 | 0.07 | 0.17 |
+| `Cars 3 position,corner,design1,design2,design3,design4,design5,styl` | 1 | 96,600 | 56,000 | 2,770 / 0 / 0 | 0.07 | 0.19 |
+| `- position` | 3 | 29,781 | 23,163 | 10,190 / 2 / 2 | 0.06 | 0.23 |
+| `parliament position,normal,uv,finish` | 2 | 72,852 | 19,699 | 640 / 1 / 0 | 0.06 | 0.23 |
+| `- position,uv` | 4 | 106,272 | 18,468 | 236 / 0 / 0 | 0.06 | 0.16 |
+| `- position,normal,uv,color` | 3 | 3,024 | 2,016 | 0 / 0 / 0 | 0.05 | 0.13 |
+| `- position,wall,normal` | 11 | 33,816 | 24,568 | 1,091 / 6 / 0 | 0.03 | 0.12 |
+| `- position,normal,uv` | 1 | 6 | 4 | 217 / 0 / 0 | 0.03 | 0.07 |
+| `City lines position,lane` | 8 | 122,490 | 38,506 | 254 / 0 / 0 | 0.03 | 0.14 |
+| `waterfront position,uv,finish` | 12 | 32,037 | 16,648 | 260 / 0 / 0 | 0.02 | 0.11 |
+| `- anchor,yaw,position,nightTint,dayTint` | 2 | 74,484 | 49,656 | 314 / 0 / 0 | 0.02 | 0.13 |
+| `uspenski position,normal,uv,finish` | 1 | 20,976 | 6,220 | 640 / 1 / 0 | 0.02 | 0.07 |
+| `- position,finish` | 4 | 11,973 | 7,993 | 304 / 0 / 0 | 0.02 | 0.05 |
+| `- position,normal,uv,coat,lineCode` | 1 | 11,760 | 6,720 | 4,710 / 0 / 0 | 0.02 | 0.19 |
+| `- position,normal,uv,coat` | 1 | 1,530 | 1,324 | 4,710 / 0 / 0 | 0.01 | 0.17 |
+| `helsinki-cathedral position,normal,uv,finish` | 1 | 19,578 | 6,515 | 640 / 1 / 0 | 0.01 | 0.14 |
+| `Keisarinnankivi position,normal,finish` | 1 | 15,192 | 3,948 | 221 / 0 / 0 | 0.01 | 0.08 |
+| `masts position,normal,tint,role,anchor,turn` | 2 | 15,792 | 3,999 | 388 / 0 / 0 | 0.01 | 0.01 |
+
+- **Walls of the tiles are about half of the pass.** `placeWall` in `facade-engine.js` read six texels of the wall records for each corner and handed five flat vec4 on to every pixel. (On phones each pixel reads them since ba215a42.) That is about 2.3 million reads a picture for walls a few pixels high. Neighbours share few corners: 65 of 100 are distinct. Not tried: a plain wall from above without the records, or reading them in the fragment shader.
+- **Distant trees** ran the light of the city six times each. With four corners and one look at the sun map: 0.51 to 0.14 ms best, 0.80 to 0.27 best quarter, one run each at the same size. At 29 x 52 pixels they still showed 0.76, so the number is not settled. Not built: working out light and shade once for each tile when the sun moves, and reading one colour.
+- **A kind left out of the running page** was the first way. It is worthless on a busy machine: leaving out nothing gave up to 0.18 ms, and walls came out near zero although they had been left out.
+
+### Walls and Christmas lights, later the same evening
+
+Measured with `tools/replay-picture.js`: it records one picture, stops the page and draws each kind alone, versions in turns. 353 x 628, from 1,800 m, opened as a phone, this Mac under load. Best round and best quarter in ms. Nothing of it is measured on an iPhone.
+
+| What | Before | After | Whole main pass |
+| --- | --- | --- | --- |
+| Christmas lights at night, 37792edc | 1.52 + 1.40 + 0.53 + 0.08 for the four sites | 0.08 + 0.10 + 0.03 + 0.01 | 2.20 to 0.74 (quarter 2.43 to 0.79) |
+| Walls by day, shared corners, d282245b | 0.365 (0.578) | 0.320 (0.527) | no change that stands out of the noise |
+| Walls by day, a far form of their own, c1aff574, not taken | 0.365 (0.578) | 0.160 (0.273) | 0.85 to 0.65 (1.40 to 1.04) |
+
+- **Christmas lights.** 44,336 bulbs were drawn one by one from any height, each an eighth of a pixel wide, blown up to 2.6 pixels and dimmed to a hundredth. Now some stand for all while they are that fine (`presentation/bulb-share.js`).
+- **Two repairs of the same bulbs.** 88252f01 had drawn one for 2, 4 or 8, on phones only. Both rules for every device on the same base, whole main pass at night: from 1,800 m all bulbs 1.77, that one 0.81, this one 0.78 ms. In a view from 500 m every bulb is still drawn, 0.86, 0.89 and 0.83. This one stayed, it also changes bulb by bulb and not by half at once. In heights between, where the other draws fewer bulbs, the time was not measured. Its larger cells of ground light and its hidden garlands stayed too.
+- **Shared corners** (`first-corners.js`). What a face carries is flat, so only its first corner has to know it. All 39 sheets: 981,229 to 367,208 corners, 31.3 to 13.2 MB with their indices, 1 to 2 ms a sheet in Node. Every face is the same, a test compares them.
+- **The far form** lies on the branch `r8/plain-far-form`. It is faster because its pixels do less, not because of its corners. It lit other windows than the full form, so a house would have changed its windows while one zooms in, and it took 8.5 MB more. Not tried: a short program on the shared corners that reads the seed of the wall at night and so lights the same windows.
+- **One look at the sun map** for walls from afar, as the ground does it: nothing (quarter 0.589 and 0.590). Taken back.
+- **Stars and street lamps** at night: 0.01 and at most 0.03 ms.
+
+## Small ones
+
+| What | Where | Costs | Sure |
+| --- | --- | --- | --- |
+| Clouds and the sky for the sea are drawn on while the flat map covers the city from high up and no picture of the city is drawn | `main.js`, `updateClouds` and `paintSeaSky` in `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s | Counted. Repaired, 743bee5c, not counted again |
+| Depth with 4 samples is stored and joined by a pass of its own, for one value a pixel | `gpu/context.js`, `small.depth` in `end` | A store and a load of 3.5 MB at 353 x 628, one pass more | Counted, its time on a phone not known. Open |
+| Each cloud tile loads and stores the whole map of 1728 x 384 for a 64th of it | `clouds.js` | Three times the pixels of the main picture, in 4 to 6 of 10 pictures | Counted. Its time on a phone not known. Open |
+| The flat map keeps its canvas of 1338 x 2280 after one is back in the street | `overview.js` | 12 MB for one image, more if the browser holds several | It is still there, its real memory not measured. Open |
+| The class of the page's body is written again with each move of the finger | listener that adds `touched` | About one write a picture, no time measured | Counted. Open |
+| Landmarks drew cells of 1.2 m where a pixel covers more | `monument-draw.js` | About 91,000 to 55,000 triangles a picture at 495 x 882 | Repaired, b0f34498. 0.15 % of the pixels clearly differ |
+
+## What the card holds
+
+By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
+
+| What | MB |
+| --- | --- |
+| Light field of the city, `city-light.js`: one map of 2048 x 2048 with 16 bit times four, four with one value, a depth buffer, two atlases | about 110 |
+| Main picture with 4 samples and its depth | 82 |
+| Textures of the tiles and vehicles | about 85, 105 after the drag |
+| Geometry | about 115, 145 after the drag |
+| Two collected pictures of the size of the canvas | 42 |
+| Two cloud maps | 28 |
+
+The depth buffer of the light field (16.8 MB) is needed only while a plot is drawn. Open.
+
+## What failed
+
+- **Smaller cells for floors** (`floor-grid.js`). 4 m instead of 8 m cells answer in 262 instead of 372 ns, but take twice the memory. Sorting by height brought nothing.
+- **Looking up a car's sideways lean only every 3 m** from 140 m on. One look takes 0.15 µs, so it brings less than 0.1 ms. In one of a hundred places the lean would have been off by 1.75 degrees or more, up to 10.
+- `getImageData` in `ground-cover.js` looks expensive (0.7 s in a drag), but its canvas already draws on the processor. The time is the drawing itself.
+- **Faster loops for the ground cover.** Same bytes on all 56 tiles, but 143 instead of 147 ms a tile. A third of it is the drawing on the canvas.
+- **Faster rays for the light of the monuments** (`monument-kit.js`, `bake`), 1.7 s of one worker in the first 30 s. With the bounds checks gone the result was the same byte for byte, and no faster: 630,945 corners take 2.3 to 2.6 s in Node either way. It is spread over rays (1.3 s), voxels (0.35 s) and the modelling. Shipping the light instead would mean three bytes a corner.

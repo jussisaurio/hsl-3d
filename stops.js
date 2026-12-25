@@ -229,17 +229,12 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
   return mesh;
 }
 
-export function createStopTexture(canvas) {
+function createStopTexture() {
   const texture = new T.DataArrayTexture(new Uint8Array(maximum * stopCard.bytes), stopCard.width, stopCard.height, maximum);
   texture.generateMipmaps = true;
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.magFilter = T.LinearFilter;
   texture.anisotropy = 4;
-  // A partial upload after context loss would leave unchanged layers empty.
-  canvas?.addEventListener("webglcontextrestored", () => {
-    for (let i = 0; i < maximum; i++) texture.addLayerUpdate(i);
-    texture.needsUpdate = true;
-  });
   return texture;
 }
 
@@ -251,7 +246,7 @@ export async function installStops(scene) {
   canvas.width = stopCard.width;
   canvas.height = stopCard.height;
   ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-  atlas = createStopTexture(document.getElementById?.("city"));
+  atlas = createStopTexture();
   words = new Uint32Array(atlas.image.data.buffer);
   const models = await import("./presentation/stop-furniture.js").catch((error) => {
     console.warn("Stop furniture unavailable", error);
@@ -359,7 +354,8 @@ function preparePoster(dist) {
     if (!group.visible) warmRenderer?.initTexture(t);
     print.value = t;
     printed.value = true;
-  });
+    // Half the poster is still wider than the whole picture of a phone.
+  }, 4, compactDevice() ? shelterPoster.width / 2 : undefined);
 }
 export function primeStops(renderer, x, z, dist) {
   if (!streetRegister.count || !batches || group.visible) return false;

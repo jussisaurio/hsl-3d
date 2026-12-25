@@ -13,8 +13,6 @@
 // A pass that writes a texture must not read it. Call run() before renderer.render() and
 // never inside of it. A fragment shader of the city may read 16 textures, and some do: put
 // new light into a map that is there already (light-field.js) before you ask for another.
-//
-// After a lost card everything here is gone. Make it again on "webglcontextrestored".
 import { ExternalTexture } from "three";
 
 export const RGBA8 = 0x8058, RGBA16F = 0x881a, R32F = 0x822e;

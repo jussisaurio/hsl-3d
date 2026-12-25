@@ -28,9 +28,9 @@ Each line leads to its sections, new and old. The numbers are those of the day t
 | Question | Command |
 | --- | --- |
 | Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
-| Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
-| Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
+| Does WebGPU build all shaders, by day, at dusk, at night and in snow? | `node tools/program-tour.js --compile` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| What does each pass of the picture cost the graphics card? | `node tools/pass-times.js --views street-day,phone-street-night` |
 | Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
 | Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
@@ -106,7 +106,7 @@ The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with pos
 
 ## Calls and loops in large shaders
 
-`tools/shader-scope.js` hands the Metal text of every program to the compiler of macOS and reads its statistics, through an option of Xcode that Apple does not document. Measured on one M4, so other cards may differ:
+A tool that is gone since the change to WebGPU handed the Metal text of every program to the compiler of macOS and read its statistics. Measured on one M4, so other cards may differ:
 
 - **A function that is not inlined** slows down the whole program. `distantRoom()` runs at night only. It crossed the limit of the compiler (cost 760, limit 744, six callers), and roofs by day took 30 % longer. The tool predicted which variants would be slow before they were timed: +30, 0 and 0 %, measured +29.6, +0.4 and +1.6 %.
 - **One loop** did the same, also where it never ran: the edges of a roof in `roofing()`. Written out, rooftops went from 10.9 to 7.3 ms, the street from 8.4 to 6.4, the aerial view from 7.9 to 7.1 (quiet machine, one page, median of about 300 pairs, readings include JavaScript). Running that loop less often gained 1 %.
@@ -114,7 +114,7 @@ The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with pos
 - The compiler unrolls short loops itself if their count is constant and nothing leaves them early. `break`, or a count from a uniform, keeps them. `continue` in place of `break` was not enough for bodies of 30 lines.
 - Size, registers and spilled bytes explained none of this. A program that returned early with all its code left was as quick as one without the code.
 
-The tool says what to look at, not how many milliseconds it costs. `--time` turns one program off at a time for that. On a busy machine its ratios were good to about 3 %.
+It said what to look at, not how many milliseconds it cost.
 
 ## First pan after opening the map
 
@@ -401,7 +401,7 @@ Run `node tools/travel-profile.js --long --inspect` after a production build for
 
 After `npm run build:pages`, run `node tools/travel-profile.js --pages --compact`. Opening station backing storage fell from 90.41 to 84.41 MiB and the last return from 117.30 to 111.30 MiB. The worker path releases 6,290,064 decoded bytes after upload and holds a 683,464-byte compressed Blob for recovery. The fallback loader keeps the pixels. These counters exclude GPU storage and do not establish peak or total process savings.
 
-The façade atlas is gone. Walls are laid out in workers and drawn from six texels each, so the figures above describe earlier releases. `node tools/canvas-check.js` still checks stop sign uploads and offline recovery after forced WebGL context loss.
+The façade atlas is gone. Walls are laid out in workers and drawn from six texels each, so the figures above describe earlier releases. `node tools/lost-card-check.js` checks that the city comes back after the graphics card was lost.
 
 ## First two ride frames
 
@@ -1567,8 +1567,7 @@ Idle work uses loaded stop records only and retains at most 448 compressed
 labels on desktop or 128 on compact devices. Cache misses paint immediately.
 `node tests/stops.test.js` checks lossless restoration of 429 central labels
 (5,148,276 bytes packed vs 28,114,944 raw on the test machine), stable
-layers at rest and reuse after movement. `node tools/canvas-check.js` checks GPU
-readback after offline context restoration with one changed layer.
+layers at rest and reuse after movement.
 
 ### Compact survey shading
 
@@ -2274,7 +2273,7 @@ or change to public WebGL is implied.
 
 ### Sharing detail corners across hard edges
 
-Run `node tests/detail-flat.test.js` and `node tools/survey-batch-check.js --detail-flat`.
+Run `node tests/detail-flat.test.js`.
 Repeat each with `--first` for the
 [WebGL first vertex convention](https://registry.khronos.org/webgl/extensions/WEBGL_provoking_vertex/).
 The browser experiment owns its WebGL context. It selects the convention
@@ -3079,7 +3078,7 @@ Two things cost picture quality before they were understood. A march that
 starts at a random depth lights another depth in every texel, which looks like
 sand, so the skin of a cloud is found by bisection first. And a material with
 sixteen textures fails to link only in its snow variant, so run
-`node tools/link-check.js` after adding a texture to the shared light.
+`node tools/program-tour.js --compile` after adding a texture to the shared light.
 
 ## Phones with the passes of a desktop
 
@@ -3126,13 +3125,13 @@ The first visit with cold shaders got worse with this at first: the title left a
 
 Compare equal stretches: the recording ends 11 s after loading, so a later title alone makes the sum smaller. Whether the driver is cold is told by the time in which it says itself that it is busy: 0.2 to 0.4 s warm, 1.1 to 1.2 s cold. Long frames do not tell it, a slow page has them too.
 
-Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
-
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
 
 ## Every program under the title
 
-A program costs about 0.1 s when a cold driver first draws with it, a large one up to 0.5 s, and every picture stands still meanwhile. So the title now stays until each kind that the city can need has been drawn once (`presentation/first-minute.js`, `workAhead()` in `main.js`).
+This was WebGL. Since 25 December 2026 the city is drawn with WebGPU, which builds beside the picture, and `presentation/first-minute.js` is gone.
+
+A program cost about 0.1 s when a cold driver first drew with it, a large one up to 0.5 s, and every picture stood still meanwhile. So the title stayed until each kind that the city can need had been drawn once.
 
 The minute after the title on a desktop with cold shaders, one visit each on a quiet machine, eee03d41 and 6846e581: 9 s at rest above the city, 9 s in the street at 245,420, from 25 m up to 2.5 km and back in 10 s, then the sky dial with blue hour, night and noon, and a ride.
 

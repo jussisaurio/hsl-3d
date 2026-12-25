@@ -133,6 +133,8 @@ const ids = tower.geometry.attributes.finish;
 const finishes = tower.material.uniforms.landmarkFinishes.value.image.data;
 for (const name of ["position", "uv", "normal", "finish"])
   assert.ok(tower.geometry.attributes[name].array.every(Number.isFinite));
+// The full models. The copies for the distance lie before them in the same list.
+tower.geometry.setDrawRange(mesh.parts[0].near[0], Infinity);
 for (let i = 0; i < 32; i++) {
   const a = (i * Math.PI) / 16 + 0.003;
   const dir = new T.Vector3(Math.sin(a), 0, Math.cos(a)).applyQuaternion(
@@ -152,14 +154,16 @@ for (let i = 0; i < 32; i++) {
 // Close up everything is drawn. Mouldings leave beyond 260 m, a light copy
 // stands in beyond 420 m, and shadows come from the solid parts alone. The cathedral is out of view.
 const camera = new T.PerspectiveCamera(30, 1, 1, 5000);
-const range = (distance) => {
+const range = (distance, height = 900) => {
   camera.position.set(tx, 60, tz + distance);
   camera.lookAt(tx, 40, tz);
   camera.updateMatrixWorld();
-  tower.onBeforeRender(null, scene, camera);
+  tower.onBeforeRender({ getCurrentViewport: (to) => to.set(0, 0, height, height) }, scene, camera);
   return tower.geometry.drawRange.count;
 };
 const close = range(90), middle = range(340), away = range(900);
 assert(away > 0 && away < middle && middle < close && away < close / 3, `${away} of ${close} indices`);
+// A smaller picture takes a copy with larger cells from the same place.
+assert(range(2000, 300) < range(2000, 630) && range(2000, 630) < range(2000, 6300));
 camera.layers.set(1);
 assert(range(90) < close);

@@ -103,7 +103,7 @@ export function read(now, view) {
     ? seconds - 3
     : replay.time(now);
   return sampleFleet(online ? live : recorded, {
-    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, eye: view,
+    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, eye: view.eye ?? view,
   }, view);
 }
 

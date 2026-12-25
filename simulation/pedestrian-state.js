@@ -84,6 +84,8 @@ export function pedestrian(p) {
     y: p.y ?? -0,
     ground: p.ground,
     raise: p.raise ?? -0,
+    // On a bridge, below one, or neither: domain/footway.js.
+    level: p.level ?? 0,
     dir: p.dir ?? -0,
     lean: -0,
     walk: -0,

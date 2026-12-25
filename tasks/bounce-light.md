@@ -18,4 +18,8 @@ Notes:
 - First strength was invisible by day and in snow. Paving multiplied the light by its night colour, and snow has its own lookup and never asked.
 - At dusk it was off at first, without a fault to be seen: the sun moves, `city-light.js` solves its field again and again, and the bounce waited for a pause that never came. It only has to wait while the houses are drawn anew.
 - Light is added as light (`lightUp`), not as display values. Added directly, bright facades burnt out.
+- White spots beside pillars and an orange arcade came from one mistake: light under roofs was stored without its weight, and the shader divides by the weight.
+- By day the gain is small, because grey bounced light was there already: shaded walls in a courtyard get warmer, a wide square hardly changes. It shows most in snow at dusk.
+- Only houses and the ground send light. The lit windows of a passing tram do not.
+- Walking and turning for 7 s, and a tram passing: the added light changes gradually, without a jump of its own.
 - One uncertain time (another search ran beside it): 1.25 ms by day and 1.33 ms at night at 2880 x 1800, before two of the kernels were cut to a quarter of the cells a picture.

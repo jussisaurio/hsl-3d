@@ -57,7 +57,7 @@ const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", alone] 
 // In the page.
 async function prepare({ side }) {
   const T = __three, { renderer, scene } = LAB, gl = renderer.getContext();
-  const [terrain, spans, world, prints, { tileSize }, { forEachFootway, footwayRoom }, { packStrolls, unpackStrolls }] = await Promise.all(["/terrain.js", "/island-spans.js", "/world.js", "/domain/footprints.js", "/domain/grid.js", "/domain/footway.js", "/simulation/stroll.js"].map((m) => import(m)));
+  const [terrain, spans, world, prints, { tileSize }, { forEachFootway, footwayRoom }, { packStrolls, unpackStrolls }, { apartIn }] = await Promise.all(["/terrain.js", "/island-spans.js", "/world.js", "/domain/footprints.js", "/domain/grid.js", "/domain/footway.js", "/simulation/stroll.js", "/lane-levels.js"].map((m) => import(m)));
   const n = side * 4, high = 150, limit = 1.9;
   const target = new T.WebGLRenderTarget(n, n, { type: T.FloatType, format: T.RGBAFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
   const eye = new T.OrthographicCamera(-side / 2, side / 2, side / 2, -side / 2, 0, high + 60);
@@ -145,12 +145,12 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
       places.set(key, p);
     };
     const off = .06;
-    const along = (kind, x, z, u, v, raise, share = 1) => {
+    const along = (kind, x, z, u, v, raise, share = 1, level = 0) => {
       const whole = Math.hypot(u - x, v - z) || 1, length = share * whole, steps = Math.ceil(length * 2 / share), way = [(u - x) / whole, (v - z) / whole];
       for (let s = 0; s < steps; s++) {
         const px = x + (u - x) * (s + .5) / steps, pz = z + (v - z) * (s + .5) / steps, k = cell(px, pz);
         if (k < 0) continue;
-        spans.walkingSurface(px, pz, out, ...way);
+        spans.walkingSurface(px, pz, out, ...way, level);
         if (Math.abs(out[0] - crowd[k]) > .3 || !counts[k]) continue;
         // As in crowd.js: a platform that is drawn carries already.
         const y = raise > 0 ? Math.max(out[0], terrain.heightAt(px, pz) + raise) : out[0] + raise;
@@ -163,16 +163,16 @@ void main(){ float y=feetTop-gl_FragCoord.z*feetRange; if(y>texelFetch(feetMap,i
       }
     };
     // People spread over the width of a lane and join lanes to longer walks.
-    const wide = (kind, x, z, u, v, room, raise) => {
+    const wide = (kind, x, z, u, v, room, raise, level) => {
       const l = Math.hypot(u - x, v - z) || 1, a = (v - z) / l, b = (x - u) / l;
-      for (const s of [-room, 0, room]) along(kind, x + a * s, z + b * s, u + a * s, v + b * s, raise, 1 / 3);
+      for (const s of [-room, 0, room]) along(kind, x + a * s, z + b * s, u + a * s, v + b * s, raise, 1 / 3, level);
     };
-    for (const tile of (globalThis.__lanes ?? new Map()).values()) if (tile) {
+    for (const [key, tile] of globalThis.__lanes ?? new Map()) if (tile) {
       const ox = tile.x * tileSize, oz = tile.y * tileSize;
       if (ox > cx + side || oz > cz + side || ox + tileSize < cx - side || oz + tileSize < cz - side) continue;
-      forEachFootway(tile.lanes, (x, z, u, v, density, raise) => wide("lane", x + ox, z + oz, u + ox, v + oz, footwayRoom(density), raise));
-      tile.strolls ??= unpackStrolls(packStrolls(tile.lanes), ox, oz).flat();
-      for (const { legs } of tile.strolls) for (const l of legs) wide("stroll", l.x, l.z, l.x + l.dx * l.length, l.z + l.dz * l.length, l.room, 0);
+      forEachFootway(tile.lanes, (x, z, u, v, density, raise, level) => wide("lane", x + ox, z + oz, u + ox, v + oz, footwayRoom(density), raise, level));
+      tile.strolls ??= unpackStrolls(packStrolls(tile.lanes, apartIn(key)), ox, oz).flat();
+      for (const { legs } of tile.strolls) for (const l of legs) wide("stroll", l.x, l.z, l.x + l.dx * l.length, l.z + l.dz * l.length, l.room, 0, l.level);
     }
     for (const [x, z, u, v] of paths) along("path", x, z, u, v, 0);
     const map = new Uint8ClampedArray(4 * n * n);

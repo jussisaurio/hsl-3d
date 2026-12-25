@@ -21,7 +21,6 @@ function create(renderer) {
   kit = { n, work, seen: work.buffer(all * 16), known: work.buffer(all * 16), light: work.buffer(all * 32) };
   for (const [name, code] of Object.entries({ splat: splatWGSL, settle: settleWGSL, trace: traceWGSL, unroll: unrollWGSL }))
     kit[name] = work.kernel({ name: "bounce " + name, code: code(n) });
-  renderer.domElement.addEventListener("webglcontextrestored", () => { kit = last = undefined; lightField.nearFrame.value.w = 0; }, { once: true });
 }
 
 // After each finished picture. `houses` is what city-light.js knows of them.

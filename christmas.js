@@ -13,7 +13,8 @@ import { walkers } from "./street-population.js";
 import { addStreetLamps } from "./streets.js";
 import { snowCover } from "./snow.js";
 import { uploadSlot } from "./uploads.js";
-import { compactDevice } from "./device.js";
+import { bulbsDrawn, spreadBulbs } from "./presentation/bulb-share.js";
+import { compactDevice, touchScreen } from "./device.js";
 import { heightAt, loadCentre } from "./terrain.js";
 import { daylight, season, lampsLit } from "./lighting.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
@@ -160,7 +161,7 @@ const solid = new T.ShaderMaterial({
 // a street of them melts into a glow and nothing shimmers.
 const lens = { value: 1 };
 const glow = new T.ShaderMaterial({
-  uniforms: { daylight, waveTime, lens },
+  uniforms: { daylight, waveTime, lens, gain: { value: 1 } },
   transparent: true,
   depthWrite: false,
   blending: T.CustomBlending,
@@ -169,7 +170,7 @@ const glow = new T.ShaderMaterial({
   blendDst: T.OneMinusSrcAlphaFactor,
   vertexShader: `
   attribute vec4 glass,form;
-  uniform float lens;
+  uniform float lens,gain;
   varying vec4 lamp;
   varying float sharp;
   ${turning}
@@ -185,7 +186,7 @@ const glow = new T.ShaderMaterial({
     float breath=1.+.10*sin(t);
     if(form.z>.5)breath=.86+.16*sin(t*7.)*sin(t*4.3+1.)+.08*sin(t*13.);
     sharp=across;
-    lamp=vec4(glass.rgb*breath,pow(share,1.15)*exp(-range*.00055));
+    lamp=vec4(glass.rgb*breath,gain*pow(share,1.15)*exp(-range*.00055));
     if(form.w>0.){
       // The haze over a lit street, only seen from the air.
       across=lens*form.w*25.5/range;
@@ -253,19 +254,24 @@ const spill = (add) => new T.ShaderMaterial({
     gl_FragColor=vec4(${add ? "min(vec3(.92),mix(mix(vec3(.36,.20,.062),vec3(.58,.36,.13),snowCover),vec3(.80,.43,.09),far)*w)" : "min(vec3(1.),vec3(1.,.70,.36)*w*.95)*(1.-.7*far)*(1.-.9*snowCover)"},0.);
   }`,
 });
-function lightLayer(scene, pools) {
-  const { position, light, index } = lightPools(pools, heightAt);
+function poolGeometry(pools, twice) {
+  const { position, light, index } = lightPools(pools, heightAt, { twice });
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.BufferAttribute(position, 3));
   geometry.setAttribute("light", new T.BufferAttribute(light, 1));
   geometry.setIndex(new T.BufferAttribute(index, 1));
   geometry.addGroup(0, index.length, 0);
   geometry.addGroup(0, index.length, 1);
+  return geometry;
+}
+function lightLayer(scene, pools) {
+  const geometry = poolGeometry(pools, false);
   const mesh = new T.Mesh(geometry, [spill(false), spill(true)]);
   mesh.name = "christmas-ground";
   // Before the bulbs and every other transparent thing.
   mesh.renderOrder = -1;
   scene.add(mesh);
+  if (touchScreen) mesh.userData.levels = [geometry, poolGeometry(pools, true)];
   return mesh;
 }
 
@@ -295,7 +301,7 @@ function paintSigns() {
 // temporal.js. Everything else of these materials is shared.
 const turned = (material) => Object.assign(material.clone(), { uniforms: material.uniforms, defines: { ...material.defines, MOVES: 1 } });
 
-function site(name, scene, { position, facing, pigment, st, motion, index, coarse, bulbs, glass }, near) {
+function site(name, scene, { position, facing, pigment, st, motion, index, coarse, large, bulbs, glass }, near) {
   const parts = [], turns = motion.some(Boolean), own = turns ? turned : (material) => material;
   if (index.length) {
     const geometry = new T.BufferGeometry();
@@ -311,12 +317,16 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     mesh.layers.enable(1);
     parts.push(mesh);
   }
-  const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(glass, 8);
-  cloud.setAttribute("position", new T.BufferAttribute(bulbs, 3));
+  const spread = spreadBulbs(bulbs, glass), all = { ...spread, count: bulbs.length / 3 };
+  const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(spread.glass, 8);
+  cloud.setAttribute("position", new T.BufferAttribute(spread.bulbs, 3));
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
   cloud.computeBoundingSphere();
-  const points = new T.Points(cloud, own(glow));
+  // Each street has its own share of bulbs, and all else with the others in common.
+  const paint = own(glow.clone()), gain = { value: 1 };
+  paint.uniforms = { ...glow.uniforms, gain };
+  const points = new T.Points(cloud, paint);
   points.name = "christmas-lights-" + name;
   parts.push(points);
   scene.add(...parts);
@@ -327,9 +337,14 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     show(eye, on) {
       const range = Math.max(0, eye.distanceTo(center) - radius);
       points.visible = on && range < 5200 && (lampsLit() || range < 60);
+      const drawn = bulbsDrawn(all, range, lens.value);
+      cloud.setDrawRange(0, drawn.count);
+      gain.value = drawn.light;
       if (!mesh) return;
-      mesh.visible = on && range < 1500;
-      mesh.geometry.setDrawRange(0, range < near ? index.length : coarse);
+      // Garlands and lanterns are half a metre high. On a phone they go below three pixels.
+      const tiny = touchScreen && large < coarse && .5 * lens.value < 3 * range;
+      mesh.visible = on && range < 1500 && (large > 0 || !tiny);
+      mesh.geometry.setDrawRange(0, tiny ? large : range < near ? index.length : coarse);
     },
   };
 }
@@ -379,6 +394,7 @@ export async function christmas(scene, wanted) {
   lamp(spruce.x, spruce.z + 3, 5);
   lamp(carousel.x, carousel.z, 3.4);
   await build("streets", 260, async (b) => {
+    b.small();
     for (const [i, row] of plan.garlands.entries()) {
       await breathe();
       const [x, z, u, v, grand] = row, ground = heightAt((x + u) / 2, (z + v) / 2);
@@ -399,6 +415,7 @@ export async function christmas(scene, wanted) {
     }
     const { x, z, height, radius } = stationSpruce, ground = heightAt(x, z);
     detail(addSpruce(b, x, ground, z, height, 3.4, { bulbs: 950, baubles: 60, seed: 3 }));
+    b.small();
     addPresents(b, x, ground, z, radius - 0.4);
     lamp(x + 2, z + 2, 4.5);
     pools.push([x, z, 9.5, 0.9]);
@@ -430,6 +447,8 @@ export async function christmas(scene, wanted) {
     lens.value = renderer.getDrawingBufferSize(pixels).y * (renderer.drawnShare || 1) * 0.5 * camera.projectionMatrix.elements[5];
     for (const row of sites) row.show(camera.position, on);
     ground.visible = on && lampsLit();
+    const { levels } = ground.userData;
+    if (levels) ground.geometry = levels[camera.position.y > 420 ? 1 : 0];
     // Light on the ground belongs under the bare trees in a cached view, and
     // over the foot of the spruce, as in any other.
     if (ground.parent !== terrainLayer) terrainLayer.add(ground, ...sites.flatMap((row) => row.fixed));

@@ -55,18 +55,24 @@ function sharedTracks(road) {
   };
 }
 // The strips lie draped over the terrain already. Views from the air borrow
-// their vertices and bring only this list of triangles.
+// their vertices and bring only this list of triangles. The tracks come first, since
+// the marks of roads are not always worth drawing.
 export function airLines(road, index) {
-  let n = 0;
+  let n = 0, last = index.length;
   const kept = new index.constructor(index.length), repeated = sharedTracks(road);
   for (let i = 0; i < index.length; i += 3) {
     const code = road[index[i] * vertexStride + 5];
     if (!lineKind(code)) continue;
-    if (isTrack(Math.floor(code / typeUnit)) &&
-      repeated(index[i] * vertexStride, index[i + 1] * vertexStride, index[i + 2] * vertexStride)) continue;
+    if (!isTrack(Math.floor(code / typeUnit))) {
+      last -= 3;
+      for (const k of [0, 1, 2]) kept[last + k] = index[i + k];
+      continue;
+    }
+    if (repeated(index[i] * vertexStride, index[i + 1] * vertexStride, index[i + 2] * vertexStride)) continue;
     kept[n++] = index[i];
     kept[n++] = index[i + 1];
     kept[n++] = index[i + 2];
   }
-  return kept.slice(0, n);
+  kept.copyWithin(n, last);
+  return kept.slice(0, n + index.length - last);
 }

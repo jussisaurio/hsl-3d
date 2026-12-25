@@ -98,17 +98,6 @@ function create(renderer) {
   const work = computeOn(renderer), gather = work.kernel({ name: "city light", code: gatherWGSL });
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
     shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [atlas(), atlas()], work, gather };
-  // The maps come back empty after a lost card. Do without until then.
-  renderer.domElement.addEventListener("webglcontextrestored", () => {
-    made = undefined;
-    linked = false;
-    lightField.cityFrame.value.w = 0;
-    lightField.cityGlow.value = lightField.cityShade.value = null;
-    stage = plot = 0;
-    solved = -1;
-    early = undefined;
-    invalidateCity();
-  }, { once: true });
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => gather.built)
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))

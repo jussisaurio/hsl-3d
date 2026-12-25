@@ -44,8 +44,8 @@ test("no part is lost or changed, and few meshes hold them all", () => {
 
 // A walk through the harbour, checked against the levels of detail of Three.
 test("every part changes and ends where a level of detail of its own would", () => {
-  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { extensions: new Map(), info: { update() {} } };
-  let compared = 0, hidden = 0, light = 0;
+  const camera = new T.PerspectiveCamera(45, 1.6, 1, 10000), frustum = new T.Frustum(), renderer = { info: { update() {} } };
+  let compared = 0, hidden = 0, light = 0, unsent = 0;
   for (const parts of sets) {
     const scene = new T.Scene(), lods = new Map();
     for (const batch of joinParts(parts)) mountHarbor(scene, batch);
@@ -74,8 +74,13 @@ test("every part changes and ends where a level of detail of its own would", () 
         if (frustum.intersectsSphere(ball)) want += count; else hidden++;
         if (count && lod.levels[1].object.visible) light++;
       }
-      renderer.getContext = () => ({ drawElements: (_, count) => { got += count; } });
-      for (const mesh of scene.children) {
+      renderer.getContext = () => ({});
+      renderer.extensions = new Map([["WEBGL_multi_draw", { multiDrawElementsWEBGL(_, counts, from, type, starts, first, n) { for (let i = 0; i < n; i++) got += counts[from + i]; } }]]);
+      for (const lod of scene.children) {
+        // As Three does it: the choice first, then what is still to be drawn.
+        lod.update(camera);
+        const [mesh] = lod.children;
+        if (!mesh.visible) { unsent++; continue; }
         mesh.onBeforeRender(renderer, scene, camera);
         got += mesh.geometry.drawRange.count;
         mesh.onAfterRender(renderer);
@@ -92,7 +97,8 @@ test("every part changes and ends where a level of detail of its own would", () 
       frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
       want = got = 0;
       for (const [lod, ball] of lods) if (frustum.intersectsSphere(ball)) want += lod.levels.find(({ object }) => object.visible).object.count;
-      for (const mesh of scene.children) {
+      for (const { children: [mesh] } of scene.children) {
+        if (!mesh.visible) continue;
         mesh.onBeforeRender(renderer, scene, sun);
         got += mesh.geometry.drawRange.count;
         mesh.onAfterRender(renderer);
@@ -100,5 +106,6 @@ test("every part changes and ends where a level of detail of its own would", () 
       assert.equal(got, want, `shadows at step ${step}`);
     }
   }
+  assert(unsent > 1000, `${unsent} meshes left out`);
   assert(compared === 720 && hidden > 1000 && light > 100, [compared, hidden, light].join());
 });

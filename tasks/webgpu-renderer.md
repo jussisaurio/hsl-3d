@@ -65,22 +65,24 @@ Times on the M4 Pro, 99f6b396, 2880x1800, by day, the camera stands still, media
 
 The context costs the page 0.1 to 0.5 ms of script more. What WebGL does in Chrome's own process is not in these numbers.
 
-## Tools at the switch
+## What went with WebGL
 
-`HSL_WEBGPU=1 node tools/<name>.js` lets any tool see the city drawn with WebGPU. The calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype` then, so the tools that count or change calls there still work (`tools/browser.js`). After the switch this must stay on for all.
+r8/no-webgl, 25 December 2026. The switch, the draw gate `ready-draw.js` and the opening `first-minute.js`, the questions whether programs link in parallel and draws can be joined, `renderer.hold` and `adopt`, the polled fence of `phone-pace.js`, `webgpu-trial/`, `compare.js --gpu`, `link-check.js`, `shader-cost.js`, `shader-scope.js`, `canvas-check.js`, `context-cost.js`, `gl-calls.js`, `survey-batch-check.js`, and `--exact` of `long-frames.js`. `webglcontextlost` stays: `gpu/card.js` sends it, and Three stops drawing. Nobody sends `webglcontextrestored` any more, because the page loads again, so the six listeners for it are gone.
 
-| Tool | Why | What to do |
+`tools/browser.js` lets the calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype`, so the tools that count or change calls there still work.
+
+Still there, and why:
+
+| File | Why | What to do |
 | --- | --- | --- |
-| `link-check.js` | Links GLSL and counts textures for the WebGL driver | Delete. `program-tour.js --compile` builds every program with WebGPU |
-| `shader-cost.js`, `shader-scope.js` | Read what ANGLE makes of GLSL, and its link times | Delete, or write anew for WGSL when somebody needs it |
-| `gl-cases.js`, `gl-proof.js`, `gl-calls.js`, `gl-listen.js`, `wgsl-check.js` | Compare the context with real WebGL2 | Keep as long as Chrome has WebGL2: they prove `gpu/context.js`, not the old renderer |
-| `compare.js --gpu`, `webgpu-trial/` | Compare or try both | Delete with WebGL. `compare.js` with two versions stays |
-| `long-frames.js --exact`, and its part for WebGL | Asks the WebGL driver to finish | Delete that part |
-| `canvas-check.js` | Loses and restores a WebGL context, reads pixels at once | Write anew for a lost device and `context.read()` |
+| `gl-cases.js`, `gl-proof.js`, `gl-listen.js`, `wgsl-check.js`, `gpu/calls.json` | Compare the context with real WebGL2, the only proof that context and translator are right | Keep. `gl-calls.js`, which made the list of calls, is gone |
+| 18 methods of `gpu/context.js` that nobody calls by name | webgpu has work in that file | webgpu takes them out |
+| `frame-monitor.js`, `gpu-stages.js`, `gesture-load.js`, `regional-timer.js` and the profiles that use them | Timer queries of WebGL, so the GPU column stays empty for the city | Write anew on `timestamp-query`, or delete |
 | `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
-| `survey-batch-lab.js`, `frame-monitor.js` | Timer queries of WebGL | Work if the timer of the context measures whole passes, not tried |
+| `grove-transition.js` | Draws with a WebGL renderer of its own | Move to the context |
+| `modestGPU` in `device.js` | Knows weak cards by names such as "Intel UHD". WebGPU often tells only vendor and architecture, so such a laptop may now pass for a strong one. Read in the code, not tried | Find out what these laptops answer |
 
-Cold visits, `tools/long-frames.js --cold --gpu --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
+Cold visits, `tools/long-frames.js --cold --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
 
 | Version | Runs | Title left after | Longest gap, opening | Longest gap, sky dial |
 | --- | --- | --- | --- | --- |
@@ -93,3 +95,37 @@ The stops of seconds in 91664c41 were Chrome's own drawing of the page, which wa
 Three pipelines at a time stays: as fast as 100 and what the newest picture misses goes first. One at a time only makes the title longer.
 
 Still open: about 250 pipelines are first needed after the title, and while the dial turns something is missing for up to 2.8 s in a row.
+
+## Safari, 25 December 2026
+
+Tried in a window with the WebKit of macOS (621, like Safari 18.6), WebGPU switched on. "Read" is from the sources of branch 7626.1, which is most likely Safari 27.2 on the owner's iPhone. That match is inferred from numbers and dates.
+
+What waits, and what that cost:
+
+| What | How we know | Answer |
+| --- | --- | --- |
+| A pipeline compiles in the queue that the pictures wait in (621). In 7626.1 it compiles beside it | Measured: own pipelines 134 and 205 ms, with workers that compile first 5 and 4 ms. Time in late pictures 10.0 and 12.5 s, then 2.8 and 4.3 s (two quiet runs each, cold, 58 s) | `gpu/ahead.js` |
+| A buffer mapped at its creation asks the graphics process and waits until that has done all else | Measured: 565 to 645 ms while a pipeline is built, 0 with `writeBuffer`, four times each | `writeBuffer` |
+| `copyExternalImageToTexture` waits in 7626.1, not in 621 | Read. In the owner's report all uploads of a gap of 446 ms took 7 ms, so it does not look like a cause | stall looks at the tiles |
+| A command buffer that is not done 3 s after its commit ends the whole graphics process, also when it only waited for others | Read, `Queue.mm` | `gpu/backlog.js` |
+| Every range of indices that is new to a buffer is checked with a draw of its own. A write into the buffer forgets all of them | Measured: 4.3 ms with the same ranges, 9.0 with new ones, 3.2 in blocks that come back (3.9 million triangles). While the map is dragged only 3 % of our triangles are new, so it is not what stutters | `gpu/ranges.js` on `r8/gpu`, not merged |
+
+When the graphics process dies, `device.lost` gives "destroyed" as the reason, as for a device that the page destroyed itself, and the page gets no new adapter. We took it for our own doing and the city stood still for good. Tried by ending the process under the running city: now the page loads again at the same place.
+
+Memory at phone size after 47 s, one run each, finished builds: graphics process 1070 MB with 423 pipelines and two workers that stay, 648 MB with 177 and one worker that ends. The page held 969 and 816 MB, but it varied by 500 MB between runs after 20 s.
+
+Holes after the title. In WebKit 621 at phone size, every shader cold, release 92bc7ec4, busy machine (load 17 to 73), at least 45 s after the title with a zoom in. Counted are draws left out for pipelines of the shipped list:
+
+| Title waits for | One worker | Two workers |
+|---|---|---|
+| two pictures without a gap (one run each) | 783 left out, title 12.1 s | 255, 6.1 s |
+| also `context.opening`, but gives up after 8 s without progress (two runs each) | 2 and 25, 18.1 and 14.8 s | 31 and 0, 19.5 and 23.9 s |
+| `context.opening`, progress counts what is built (one and two runs) | 0, 16.3 s | 0 and 0, 18.5 and 18.2 s |
+
+The first row counts a few draws from before the title too. They were all in the list and asked for before the title, only late. The progress in the first two rows did not move while the list was built, so the title gave up. What is not in the list was left out once for each pipeline although it took up to a second to build. So no later picture wanted it: it is the warm-up for dusk and snow, off screen. The last two rows are test copies of 92bc7ec4, not the commit that is released.
+
+Memory of the graphics process in the last row: two workers 768 and 787 MB at most, 763 and 784 at 68 s; one 782 and 740. So it does not fall after the title, and one worker saves nothing that can be seen. One worker probably stays through the first minute, since the warm-up asks for a pipeline every two seconds (not measured).
+
+The longest submits while zooming in to Kluuvi, Chrome on the Mac, two runs on a noisy machine: 13.8 and 10.2 ms, ordinary whole pictures. The 170 ms of the owner's iPhone did not show here.
+
+Not known: why the iPhone lost its card after 32 s. Memory and the limit of 3 s both fit.
