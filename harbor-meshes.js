@@ -13,6 +13,7 @@ class Layout {
   corners = 0;
   unit = true;
   ground() { return 0; }
+  tread() {}
   triangle(a, b, c, k, uv) {
     this.vertices += 3;
     this.corners += 3;
@@ -53,6 +54,7 @@ export class Batch {
   corner = 0;
   constructor(ground, [vertices, corners, unit]) {
     this.ground = ground;
+    this.treads = [];
     this.xyz = new Float32Array(vertices * 3);
     this.uv = unit ? new Uint8Array(vertices * 2) : new Float32Array(vertices * 2);
     this.finish = new Uint8Array(vertices);
@@ -66,6 +68,10 @@ export class Batch {
     this.uv[2 * i] = u;
     this.uv[2 * i + 1] = v;
     this.finish[i] = k;
+  }
+  // What was drawn last can be stood on: its triangles, `corners` from the end.
+  tread(corners = 6) {
+    this.treads.push(this.corner - corners, this.corner);
   }
   triangle(a, b, c, k, uv) {
     const i = this.vertex;
@@ -112,10 +118,10 @@ export class Batch {
     }
   }
   pack(detail) {
-    const { xyz, uv, finish, index } = this;
+    const { xyz, uv, finish, index, treads } = this;
     if (this.vertex !== finish.length || this.corner !== index.length)
       throw Error("Harbour layout mismatch");
-    return { xyz, uv, finish, index, detail, bounds: meshSphere(xyz, 3) };
+    return { xyz, uv, finish, index, treads, detail, bounds: meshSphere(xyz, 3) };
   }
 }
 
@@ -164,6 +170,7 @@ function quay(batch, detail, path, index, landing, port) {
       R = up(side(q, -0.95), g);
     course(up(side(p, face), -0.16), up(side(q, face), -0.16), Q, P, 0, h + 0.16);
     course(P, Q, R, L, 1);
+    batch.tread();
     course(
       L,
       R,
@@ -171,6 +178,7 @@ function quay(batch, detail, path, index, landing, port) {
       up(side(p, -1.68), foot(p)),
       slabs(p) ? 1 : 0,
     );
+    batch.tread();
     if (i === 0 && index === 1)
       batch.quad(P, L, up(side(p, -0.95), -0.15), up(side(p, face), -0.15), 0);
     if (i === n - 1 && index === path.length - 1)
@@ -209,6 +217,8 @@ function berthing(batch, detail, path, a, b, d, side, top) {
     const [l, r] = [s - wide / 2, s + wide / 2];
     into.quad(at(l, far, low), at(r, far, low), at(r, far, high), at(l, far, high), k, 0, wide, high - low);
     into.quad(at(l, far, high), at(r, far, high), at(r, near, high), at(l, near, high), cap, 0, wide, far - near);
+    // The plinth under twin bollards is wide enough to step on.
+    if (cap === 1 && into === batch) batch.tread();
     into.quad(at(l, near, low), at(l, far, low), at(l, far, high), at(l, near, high), k);
     into.quad(at(r, far, low), at(r, near, low), at(r, near, high), at(r, far, high), k);
   };
@@ -291,6 +301,7 @@ function deck(batch, detail, points, stone, level, apron = false) {
       ...uv(b),
       ...uv(c),
     ]);
+    batch.tread(3);
   }
   for (let j = 0; j < points.length; j++) {
     const a = points[j],

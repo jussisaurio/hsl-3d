@@ -1,8 +1,9 @@
 import { Vector4 } from "three";
 import { keyAt } from "./domain/grid.js";
-import { heightAt, surfaceAt, cellFooting } from "./terrain.js";
+import { standingAt as walkingHeight, cellFooting } from "./terrain.js";
+import { floorNear } from "./floor-grid.js";
 
-import { spans, profile } from "./bridge-model.js";
+import { spans } from "./bridge-model.js";
 export { spans };
 
 // Replace the base map's painted road with water only under the open spans.
@@ -31,27 +32,20 @@ export const spanWater = (road = false) => `
     : "water=max(water,(1.-smoothstep(3.,4.5,side))*smoothstep(1.,4.,min(t,spanLength[i]-t)));"}
  }`;
 
+// Where a walker stands and how the ground falls away under the feet, as
+// [height, rise over a metre along x, along z].
 export function walkingSurface(x, z, out) {
-  // Include half a metre around the bridge bounds for the slope probes.
-  if ((x < 2167.5 || x > 2700.5 || z < 2767.5 || z > 3296.5) &&
-      cellFooting(x, z, out)) return;
-  out[0] = walkingHeight(x, z);
-  out[1] = walkingHeight(x + 0.5, z) - walkingHeight(x - 0.5, z);
-  out[2] = walkingHeight(x, z + 0.5) - walkingHeight(x, z - 0.5);
+  if (!floorNear(x, z) && !floorNear(x + 0.5, z + 0.5) && !floorNear(x - 0.5, z - 0.5) && cellFooting(x, z, out)) return;
+  const y = out[0] = walkingHeight(x, z);
+  out[1] = slope(y, walkingHeight(x - 0.5, z), walkingHeight(x + 0.5, z));
+  out[2] = slope(y, walkingHeight(x, z - 0.5), walkingHeight(x, z + 0.5));
+}
+// Beyond the edge of a quay the water is no slope to lean into.
+const edge = 0.3;
+function slope(y, before, after) {
+  if (Math.abs(before - y) > edge) before = Math.abs(after - y) > edge ? y : 2 * y - after;
+  if (Math.abs(after - y) > edge) after = 2 * y - before;
+  return after - before;
 }
 
-export function walkingHeight(x, z) {
-  // Someone below a bridge stays below it.
-  const y = surfaceAt(x, z, 0, 0);
-  if (x < 2168 || x > 2700 || z < 2768 || z > 3296) return y;
-  for (const s of spans) {
-    const t = (x - s.x) * s.u + (z - s.z) * s.v;
-    if (
-      t >= -10 &&
-      t <= s.d + 10 &&
-      Math.abs((z - s.z) * s.u - (x - s.x) * s.v) <= s.r
-    )
-      return Math.max(y, profile(s, t, heightAt));
-  }
-  return y;
-}
+export { walkingHeight };

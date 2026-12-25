@@ -14,7 +14,8 @@ import { uploadSlot } from "./uploads.js";
 import { assetFetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import { pavementChanged, publishPavement } from "./simulation/pavement.js";
-import { heightAt } from "./terrain.js";
+import { standingAt } from "./terrain.js";
+import { floorsLaid } from "./floor-grid.js";
 import { daylight, season } from "./lighting.js";
 import { snowCover } from "./snow.js";
 import { atmosphereGLSL } from "./look.js";
@@ -304,7 +305,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
   const standing = lampMeshes(lamps);
   await link?.([mesh, standing[0].mesh]);
   // Solid from the moment it can be seen.
-  publishPavement(pieces, heightAt);
+  publishPavement(pieces, standingAt);
   scene.add(mesh);
 
   let vertices = 0, corners = 0;
@@ -354,15 +355,25 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
     if (!piece.shaded) treesNear?.(x, z, 7, () => { piece.shaded = true; });
     return piece.shaded === true;
   }
+  let floors = floorsLaid();
+  // A pier has come under some of them.
+  function level() {
+    if (floors === (floors = floorsLaid())) return;
+    for (const [key, list] of joined) {
+      for (const piece of list) piece.y = undefined;
+      pavementChanged(key);
+    }
+  }
   function select(x, z) {
     near.length = 0;
+    level();
     for (const key of kitKeys) {
       const [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
       if (x < ox - tallRange || z < oz - tallRange || x > ox + tileSize + tallRange || z > oz + tileSize + tallRange || !resident(key)) continue;
       for (const piece of pieces.get(key)) {
         const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
         if (d > spans[piece.kind][1] * reach || !standsOut(piece.kind, growth, snowy)) continue;
-        piece.y ??= heightAt(piece.x + ox, piece.z + oz) + (piece.raise ?? 0);
+        piece.y ??= standingAt(piece.x + ox, piece.z + oz) + (piece.raise ?? 0);
         near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
       }
     }

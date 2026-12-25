@@ -110,6 +110,7 @@ function ramp(out, a, b, ground, deck) {
     };
     out.quad(foot(a), foot(b), spot(b, b[side], b.h - sunk), spot(a, a[side], a.h - sunk), deck.land ? bed(deck) : paint.granite,
       a.t, b.t, slope);
+    out.tread();
   }
 }
 

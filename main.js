@@ -901,7 +901,7 @@ function moveGround(dx, dy) {
   translateGround(destination, yaw, dx, dy);
   if (session.walking) {
     foot.x = x;
-    foot.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
+    foot.y = freeCameraGround(x, z, camera.position.y) + walkingProfile.eyeHeight;
     foot.z = z;
   }
   const safe = session.walking && slideEye(
