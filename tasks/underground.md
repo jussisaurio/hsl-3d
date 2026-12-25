@@ -1,5 +1,5 @@
 # Walk through the central station and down to the metro
-status: active
+status: review
 priority: high
 area: station
 branch: r8/underground
@@ -249,3 +249,20 @@ First draw of each program alone, cold, middle of five, not on a quiet machine:
 | Glass | 15 ms | 15 ms |
 
 What did not help: leaving out the reflections of the lamps, the bars of the window in the floor, the light of the evening or four of the five layers of light. Each changed less than the noise. The work is spread over the whole program.
+
+The work on these stops ended here on purpose, because the city moves to WebGPU, where pipelines are built beside the page. How long the picture stops with the two lookups was not measured on the screen, only the programs alone.
+
+## Stage 2, checked on 25 December 2026
+
+- Walked in the running app from the mouths of K and of L down to the shutter, in March and June light, in rain and on a December evening. With snow only down to the passage behind K: none falls inside. The way back up is walked by a test, not in the app.
+- `tools/link-check.js`: every shader links by day, dusk and night and with snow, 16 textures at most.
+- Time for a frame, 1440x900 at density 2, median of six, **not on a quiet machine**: square 3.9 to 4.3 ms, deck 2.2, compass level 2.8, long escalators 3.0, platform doors 2.5.
+- The lights of the way are one file of 35 kB.
+
+## Stage 2, missing or weak
+
+- The platform hall and the trains, so one cannot board yet. `metro-ride.md` has them. The seam: the hall answers for the floor from x = 43.2 westwards at y = -22, sets `doors.open`, and `cityWaits()` has to turn false about 900 m before a rider gets off, or the way up is not loaded.
+- The square with and without the way was not timed against each other, nor were the stops on the screen during the whole walk.
+- `tools/hidden-check.js` was not run again after stage 2.
+- The sounds on the way were not listened to.
+- Whoever is moved more than about 0.8 m up or down in one step falls out of a room below ground and stands in the street. Walking and riding do not do that, a frame counts for 0.1 s at most.
