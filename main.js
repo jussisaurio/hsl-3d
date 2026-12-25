@@ -331,6 +331,8 @@ function workAhead() {
       opening.visit();
       return new Promise(resolve => setTimeout(resolve, 500));
     } },
+    // For what has arrived since the first time.
+    light("light", !dusk, snow),
     ...near && !snow ? [light("snow", dusk, true, { prepare }), light("snow", !dusk, true, { prepare })] : [],
   ];
 }
@@ -505,7 +507,6 @@ const atlas = createRegionalMap({
 });
 const skyChip = $("#clock .sky-chip");
 const toggleDial = onDemand(async () => {
-  prepareTwilight();
   dial = (await import("./presentation/sky-dial.js")).skyDial({
     root: $("#sky-dial"), trigger: $("#clock"), sky: skyClock, now: Date.now,
     wake() {
@@ -514,6 +515,9 @@ const toggleDial = onDemand(async () => {
       wake();
     },
   });
+  // First the browser paints the dial. It builds its shaders with the same
+  // compiler, and waited 150 ms behind the programs of the city.
+  setTimeout(prepareTwilight, 700);
   return dial.toggle;
 }, { needed: () => true, retry: 0 });
 $("#clock").onclick = () => toggleDial();

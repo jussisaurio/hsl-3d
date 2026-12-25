@@ -309,3 +309,21 @@ test("a turn of light gives the driver a few pipelines at a time as well", async
   assert.equal(snowy, 40);
   assert(Math.max(...perPicture.values()) <= 4, [...perPicture.values()].join());
 });
+
+test("a cold driver gets one pipeline at a time, also when one thing is drawn in several ways", async () => {
+  const { mesh, drawn, run, renderer } = setup({ pipeline: 20 }), pictures = [], states = [];
+  for (let i = 0; i < 5; i++) mesh("glass " + i).material.transparent = true;
+  const { render } = renderer;
+  renderer.render = function (object) { pictures.push(clock); return render.call(this, object); };
+  const stop = warmup.subscribe(({ done, total }) => states.push([done, total]));
+  const ways = (material, draw) => {
+    material.blending = T.AdditiveBlending;
+    draw();
+    material.blending = T.NormalBlending;
+  };
+  await run({ ways, moves: () => true });
+  stop();
+  assert(drawn.length >= 15, String(drawn.length));
+  assert.equal(new Set(pictures).size, pictures.length);
+  assert(states.every(([done, total]) => done <= total));
+});

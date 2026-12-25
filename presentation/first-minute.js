@@ -151,15 +151,17 @@ export async function firstMinute({
         // The other way of blending comes with the passes.
         if (alive && waiting && target) continue;
         queue.splice(i--, 1);
-        if (!ready) done++;
-        if (variant && alive) markReady(variant, object.material);
-        if (!alive || !target) continue;
-        if (variant) object.material.needsUpdate = true;
-        const count = within(variant, () => drawAhead(renderer, object, program, camera, hidden && moves(object) ? both : usual, ways, hidden ? Infinity : 1));
-        if (variant) object.material.needsUpdate = true;
-        if (!count) continue;
+        if (variant && alive && target) object.material.needsUpdate = true;
+        const count = !alive || !target ? 0 :
+          within(variant, () => drawAhead(renderer, object, program, camera, hidden && moves(object) ? both : usual, ways, left));
+        if (variant && alive && target) object.material.needsUpdate = true;
+        if (!count) {
+          if (!ready) done++;
+          if (variant && alive) markReady(variant, object.material);
+          continue;
+        }
         // It may need another one, in a later picture.
-        if (!hidden) queue.push({ object, variant, program });
+        queue.push({ object, variant, program });
         drawnAt = now;
         left -= count;
       }
