@@ -92,6 +92,7 @@ export async function firstMinute({
       if (arrivedAt === undefined && arrived()) {
         arrivedAt = now;
         scanned = -Infinity;
+        performance.mark("hsl-arrived");
       }
       if (!complete && now - scanned > 100) {
         scanned = now;
@@ -121,7 +122,10 @@ export async function firstMinute({
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
-      ready ||= idle;
+      if (!ready && idle) {
+        ready = true;
+        performance.mark("hsl-linked");
+      }
       reportWarmup(ready ? total : done, total, ready, complete);
       if (complete) warmup.titled = false;
       if (complete && !last.length && !queue.length) return;

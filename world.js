@@ -865,6 +865,7 @@ export function build(root, renderer, camera) {
   // The first tile waits for these models. Fetch them beside its data.
   landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
+  bridges().catch(() => {});
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
@@ -891,11 +892,14 @@ async function linkTile({ group, quality, signs }, renderer, camera) {
   if (signs) renderer.initTexture(signs);
 }
 
+// Asked for at the start. When the first tile stands ready, a dozen files of
+// its neighbours would be in the queue ahead of this one.
+const bridges = () => import("./deck-height.js");
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
     // The first tiles bring the bridges. Lamps and traffic follow them later.
-    if (data.decks) useDecks((await import("./deck-height.js")).addDecks(data.decks));
+    if (data.decks) useDecks((await bridges()).addDecks(data.decks));
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);

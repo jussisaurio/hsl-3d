@@ -285,6 +285,8 @@ for (const page of ["index.html","credits.html"]) {
       worker.postMessage(${JSON.stringify(openingRequest)});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!location.search)try {
+      // Browsers put the script of a worker behind every picture.
+      fetch(${JSON.stringify(base+"assets/"+tileWorker)},{priority:"high"}).catch(()=>{});
       const worker=globalThis.__hslTile=new Worker(${JSON.stringify(base+"assets/"+tileWorker)},{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});

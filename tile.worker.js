@@ -287,7 +287,8 @@ async function groundImage(key) {
 
 self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
   if (early) {
-    fetchEarly(early);
+    // The neighbours ask with more urgency. They wait until this is in.
+    await fetchEarly(early);
     return self.postMessage({ early });
   }
   const images = tileImages();
