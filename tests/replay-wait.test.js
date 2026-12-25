@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { decodeStops } from "../street-stop-codec.js";
 import { rideFor, rideSpan } from "../domain/replay.js";
 import { appendRecorded } from "../infrastructure/vehicle-stream.js";

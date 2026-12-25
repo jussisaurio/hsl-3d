@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { vehicleFinish, coachFinish } from "../domain/vehicle-finishes.js";
 import { coachDesigns } from "../domain/coach-designs.js";
 import test from "node:test";

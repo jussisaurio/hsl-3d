@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { createWalkSweep } from "../walk-clearance.js";
 import { slideEye } from "../domain/camera.js";

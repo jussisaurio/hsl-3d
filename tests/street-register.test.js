@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import {
   walkSearchRadius,
   stopRefreshDistance,
