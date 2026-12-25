@@ -1,6 +1,6 @@
 // The drawing in WebGL2, with nothing of Three.js in the way.
-const kinds = { rgba8: ["RGBA8", "RGBA", "UNSIGNED_BYTE"], rg8: ["RG8", "RG", "UNSIGNED_BYTE"], r8: ["R8", "RED", "UNSIGNED_BYTE"], srgb8: ["SRGB8_ALPHA8", "RGBA", "UNSIGNED_BYTE"], rgba32f: ["RGBA32F", "RGBA", "FLOAT"], rgba16f: ["RGBA16F", "RGBA", "HALF_FLOAT"], r16f: ["R16F", "RED", "HALF_FLOAT"], rg16f: ["RG16F", "RG", "HALF_FLOAT"], r32f: ["R32F", "RED", "FLOAT"], rg32f: ["RG32F", "RG", "FLOAT"], depth: ["DEPTH_COMPONENT32F", "DEPTH_COMPONENT", "FLOAT"] };
-const view = (type, buffer) => type === "FLOAT" ? new Float32Array(buffer) : type === "HALF_FLOAT" ? new Uint16Array(buffer) : new Uint8Array(buffer);
+const kinds = { rgba8: ["RGBA8", "RGBA", "UNSIGNED_BYTE"], rg8: ["RG8", "RG", "UNSIGNED_BYTE"], r8: ["R8", "RED", "UNSIGNED_BYTE"], srgb8: ["SRGB8_ALPHA8", "RGBA", "UNSIGNED_BYTE"], rgba32f: ["RGBA32F", "RGBA", "FLOAT"], rgba16f: ["RGBA16F", "RGBA", "HALF_FLOAT"], r16f: ["R16F", "RED", "HALF_FLOAT"], rg16f: ["RG16F", "RG", "HALF_FLOAT"], r32f: ["R32F", "RED", "FLOAT"], rg32f: ["RG32F", "RG", "FLOAT"], depth: ["DEPTH_COMPONENT16", "DEPTH_COMPONENT", "UNSIGNED_SHORT"] };
+const view = (type, buffer) => type === "FLOAT" ? new Float32Array(buffer) : type === "HALF_FLOAT" || type === "UNSIGNED_SHORT" ? new Uint16Array(buffer) : new Uint8Array(buffer);
 const setter = { 0x1406: "1f", 0x8b50: "2f", 0x8b51: "3f", 0x8b52: "4f", 0x1404: "1i", 0x8b53: "2i", 0x8b54: "3i", 0x8b55: "4i", 0x8b56: "1i", 0x8b57: "2i", 0x1405: "1ui", 0x8b5a: "Matrix2f", 0x8b5b: "Matrix3f", 0x8b5c: "Matrix4f" };
 
 export function makeGL(scene, draws, canvas) {

@@ -2,7 +2,8 @@
 const formats = {
   0x8058: ["rgba8", 4, 1], 0x8051: ["rgba8", 4, 1], 0x822b: ["rg8", 2, 1], 0x8229: ["r8", 1, 1], 0x8c43: ["srgb8", 4, 1],
   0x8814: ["rgba32f", 4, 4], 0x881a: ["rgba16f", 4, 2], 0x822d: ["r16f", 1, 2], 0x822f: ["rg16f", 2, 2], 0x822e: ["r32f", 1, 4], 0x8230: ["rg32f", 2, 4],
-  0x81a5: ["depth", 1, 4], 0x81a6: ["depth", 1, 4], 0x8cac: ["depth", 1, 4],
+  0x8057: ["rgba8", 4, 1], 0x1908: ["rgba8", 4, 1], 0x1907: ["rgba8", 4, 1], 0x8227: ["rg8", 2, 1], 0x1903: ["r8", 1, 1],
+  0x81a5: ["depth", 1, 2],
 };
 const f = new Float32Array(1), u = new Uint32Array(f.buffer);
 function half(v) {
@@ -14,7 +15,7 @@ function half(v) {
 }
 // What the driver gave as four numbers a pixel goes back to the shape it had.
 function pack(source, channels, size, as) {
-  if (as === "depth") return source;
+  if (as === "depth") return Uint16Array.from(new Float32Array(source), (d) => Math.round(d * 65535)).buffer;
   const from = as === "float" ? new Float32Array(source) : new Uint8Array(source), n = from.length / 4;
   if (channels === 4 && size !== 2) return source;
   const to = size === 1 ? new Uint8Array(n * channels) : size === 2 ? new Uint16Array(n * channels) : new Float32Array(n * channels);
@@ -25,7 +26,8 @@ export async function loadScene(folder) {
   const scene = await (await fetch(folder + "/scene.json")).json(), bin = async (name) => (await fetch(`${folder}/${name}.bin`)).arrayBuffer();
   await Promise.all(scene.buffers.map(async (size, i) => { if (size !== null && size !== undefined) scene.buffers[i] = await bin("b" + i); }));
   for (const [i, t] of scene.textures.entries()) {
-    if (!t || t.missing || t.failed) continue;
+    if (!t || t.missing) continue;
+    t.levels = Math.floor(t.levels);
     const all = await bin("t" + i), [kind, channels, size] = formats[t.format] ?? (() => { throw Error("Texture format 0x" + t.format.toString(16)); })();
     let at = 0;
     Object.assign(t, { kind, channels, texel: channels * size, parts: t.sizes.map((bytes) => { const part = all.slice(at, at + bytes); at += bytes; return pack(part, channels, size, t.as); }) });

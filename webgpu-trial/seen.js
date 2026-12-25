@@ -70,7 +70,7 @@ export async function seen(gpu, scene) {
 
 // `grain` is how many neighbouring triangles stay or go together, 0 the whole draw.
 export function keep(scene, draws, found, grain) {
-  const next = scene, out = [], sizes = { 0x1406: 4, 0x1400: 1, 0x1401: 1, 0x1402: 2, 0x1403: 2 };
+  const next = scene, out = [], sizes = { 0x1406: 4, 0x1400: 1, 0x1401: 1, 0x1402: 2, 0x1403: 2, 0x140b: 2 };
   draws.forEach((d, i) => {
     const rows = found.rows.filter((r) => r.draw === i);
     if (!rows.length) return void out.push(d);

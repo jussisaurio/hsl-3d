@@ -1,11 +1,11 @@
 // The same drawing in WebGPU. The shaders are the city's own, turned into WGSL.
 import { translate } from "./wgsl.js";
-const kinds = { rgba8: "rgba8unorm", rg8: "rg8unorm", r8: "r8unorm", srgb8: "rgba8unorm-srgb", rgba32f: "rgba32float", rgba16f: "rgba16float", r16f: "r16float", rg16f: "rg16float", r32f: "r32float", rg32f: "rg32float", depth: "r32float" };
+const kinds = { rgba8: "rgba8unorm", rg8: "rg8unorm", r8: "r8unorm", srgb8: "rgba8unorm-srgb", rgba32f: "rgba32float", rgba16f: "rgba16float", r16f: "r16float", rg16f: "rg16float", r32f: "r32float", rg32f: "rg32float", depth: "depth16unorm" };
 const compare = { 0x0200: "never", 0x0201: "less", 0x0202: "equal", 0x0203: "less-equal", 0x0204: "greater", 0x0205: "not-equal", 0x0206: "greater-equal", 0x0207: "always" };
 const factor = { 0: "zero", 1: "one", 0x0300: "src", 0x0301: "one-minus-src", 0x0302: "src-alpha", 0x0303: "one-minus-src-alpha", 0x0304: "dst-alpha", 0x0305: "one-minus-dst-alpha", 0x0306: "dst", 0x0307: "one-minus-dst", 0x0308: "src-alpha-saturated" };
 const operation = { 0x8006: "add", 0x800a: "subtract", 0x800b: "reverse-subtract", 0x8007: "min", 0x8008: "max" };
 const wrap = { 0x2901: "repeat", 0x812f: "clamp-to-edge", 0x8370: "mirror-repeat" };
-const vertexKinds = { 0x1406: ["float32", 4], 0x1400: ["snorm8", 1], 0x1401: ["unorm8", 1], 0x1402: ["snorm16", 2], 0x1403: ["unorm16", 2] };
+const vertexKinds = { 0x1406: ["float32", 4], 0x1400: ["snorm8", 1], 0x1401: ["unorm8", 1], 0x1402: ["snorm16", 2], 0x1403: ["unorm16", 2], 0x140b: ["float16", 2] };
 const dimension = { 0x0de1: "2d", 0x8c1a: "2d-array", 0x806f: "3d", 0x8513: "cube" };
 
 export async function makeGPU(scene, draws, canvas) {
@@ -22,6 +22,17 @@ export async function makeGPU(scene, draws, canvas) {
   const made = { buffers: [], textures: [], samplers: new Map(), modules: new Map(), pipelines: new Map() };
   const upload = (data, usage) => { const b = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | GPUBufferUsage.COPY_DST, mappedAtCreation: true }); new Uint8Array(b.getMappedRange()).set(new Uint8Array(data)); b.unmap(); return b; };
   const buffer = (i) => made.buffers[i] ??= upload(scene.buffers[i], GPUBufferUsage.VERTEX | GPUBufferUsage.INDEX | GPUBufferUsage.STORAGE);
+  const wider = new Map();
+  function widened(a, bytes) {
+    const key = [a.buffer, a.offset, a.size, a.type, a.normalized].join();
+    if (wider.has(key)) return wider.get(key);
+    const from = new { 0x1400: Int8Array, 0x1401: Uint8Array, 0x1402: Int16Array, 0x1403: Uint16Array }[a.type](scene.buffers[a.buffer]), most = a.normalized ? { 0x1400: 127, 0x1401: 255, 0x1402: 32767, 0x1403: 65535 }[a.type] : 1, step = (a.stride || a.size * bytes) / bytes, n = Math.ceil((from.length - a.offset / bytes) / step), to = new Float32Array(n * a.size);
+    for (let i = 0; i < n; i++) for (let c = 0; c < a.size; c++) to[i * a.size + c] = Math.max(-1, (from[a.offset / bytes + i * step + c] ?? 0) / most);
+    if (!a.normalized) for (let i = 0; i < n * a.size; i++) to[i] = from[a.offset / bytes + Math.floor(i / a.size) * step + i % a.size] ?? 0;
+    const made = upload(to.buffer, GPUBufferUsage.VERTEX);
+    wider.set(key, made);
+    return made;
+  }
   function texture(i) {
     if (made.textures[i]) return made.textures[i];
     const t = scene.textures[i], cube = t.target === 0x8513, layers = cube ? 6 : t.d, volume = t.target === 0x806f;
@@ -31,7 +42,7 @@ export async function makeGPU(scene, draws, canvas) {
   }
   function sampler(i) {
     const t = scene.textures[i], linear = t.min !== 0x2600 && t.min !== 0x2700 && t.min !== 0x2702, mips = t.min >= 0x2700, smooth = t.min === 0x2703 || t.min === 0x2702, mag = t.mag === 0x2601;
-    const about = { addressModeU: wrap[t.s], addressModeV: wrap[t.t], minFilter: linear ? "linear" : "nearest", magFilter: mag ? "linear" : "nearest", mipmapFilter: smooth ? "linear" : "nearest", lodMaxClamp: mips ? 32 : 0, maxAnisotropy: linear && mag && smooth ? Math.max(1, t.aniso) : 1 };
+    const about = { addressModeU: wrap[t.s], addressModeV: wrap[t.t], minFilter: linear ? "linear" : "nearest", magFilter: mag ? "linear" : "nearest", mipmapFilter: smooth ? "linear" : "nearest", lodMaxClamp: mips ? 32 : 0, ...(t.compare ? { compare: compare[t.func] } : {}), maxAnisotropy: linear && mag && smooth ? Math.max(1, t.aniso) : 1 };
     const key = JSON.stringify(about);
     if (!made.samplers.has(key)) made.samplers.set(key, device.createSampler(about));
     return made.samplers.get(key);
@@ -39,28 +50,55 @@ export async function makeGPU(scene, draws, canvas) {
   function modules(i, change = (x) => x) {
     const { vertex, fragment } = scene.programs[i], key = i + change.toString();
     if (made.modules.has(key)) return made.modules.get(key);
-    const w = translate(vertex, change(fragment));
+    // Bytes that count, rather than stand for 0 to 1, arrive as whole numbers.
+    const ints = new Set(draws.find((d) => d.program === i).attributes.filter((a) => a.type === 0x1401 && !a.normalized && (a.stride || a.size) % 4 === 0).map((a) => a.name));
+    const w = translate(vertex, change(fragment), { ints });
     w.v = device.createShaderModule({ code: w.vertex }); w.f = device.createShaderModule({ code: w.fragment });
     w.bindings = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: {} }, ...w.slots.flatMap((s) => {
       const type = s.type.replace(/^sampler/, "").replace("Shadow", ""), viewDimension = { "2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array" }[type];
-      if (!viewDimension || s.type.endsWith("Shadow")) throw Error("Sampler " + s.type);
+      if (!viewDimension) throw Error("Sampler " + s.type);
+      if (s.type.endsWith("Shadow")) return [{ binding: s.texture, visibility: s.stages, texture: { sampleType: "depth", viewDimension } }, { binding: s.sampler, visibility: s.stages, sampler: { type: "comparison" } }];
       return [{ binding: s.texture, visibility: s.stages, texture: { sampleType: "float", viewDimension } }, { binding: s.sampler, visibility: s.stages, sampler: { type: "filtering" } }];
     })] });
     w.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [w.bindings] });
     made.modules.set(key, w);
     return w;
   }
-  const plan = (d, m = modules(d.program)) => {
+  // WebGPU promises eight vertex buffers, and a few of our meshes use more. Those
+  // get all of a corner in one buffer and all of a copy in another.
+  const joined = new Map();
+  function join(d) {
+    const next = new Map();
+    for (const rate of [0, 1]) {
+      const list = d.attributes.filter((a) => a.buffer !== undefined && a.divisor === rate), key = list.map((a) => [a.buffer, a.offset]).join(";") + rate;
+      const size = (a) => a.size * vertexKinds[a.type][1], room = (a) => Math.ceil(size(a) / 4) * 4, wide = list.reduce((n, a) => n + room(a), 0);
+      if (!joined.has(key)) {
+        const count = Math.min(...list.map((a) => Math.floor((scene.buffers[a.buffer].byteLength - a.offset - size(a)) / (a.stride || size(a))) + 1)), to = new Uint8Array(wide * count);
+        let at = 0;
+        for (const a of list) { const from = new Uint8Array(scene.buffers[a.buffer]), step = a.stride || size(a); for (let i = 0; i < count; i++) for (let c = 0; c < size(a); c++) to[i * wide + at + c] = from[a.offset + i * step + c]; at += room(a); }
+        joined.set(key, scene.buffers.push(to.buffer) - 1);
+      }
+      let at = 0;
+      for (const a of list) { next.set(a, { ...a, buffer: joined.get(key), offset: at, stride: wide }); at += room(a); }
+    }
+    return { ...d, attributes: d.attributes.map((a) => next.get(a) ?? a) };
+  }
+  const plan = (d, m = modules(d.program)) => { const p = lay(d, m); return p.groups.length > 8 ? lay(join(d), m) : p; };
+  const lay = (d, m) => {
     // Attributes that share a buffer and a stride share a slot.
     const groups = [], bound = [];
     for (const { name, location, columns } of m.attributes) for (let c = 0; c < columns; c++) {
       const a = d.attributes.find((x) => x.name === name && x.column === c) ?? { value: [0, 0, 0, 1] };
       if (a.buffer === undefined) { groups.push({ arrayStride: 0, stepMode: "vertex", attributes: [{ shaderLocation: location + c, offset: 0, format: "float32x4" }], zero: true }); bound.push({ buffer: upload(new Float32Array([...a.value, 0, 0, 0].slice(0, 4)).buffer, GPUBufferUsage.VERTEX), offset: 0 }); continue; }
-      const [kind, bytes] = vertexKinds[a.type], stride = a.stride || a.size * bytes;
-      let { size } = a;
+      let [kind, bytes] = vertexKinds[a.type], stride = a.stride || a.size * bytes, { size } = a;
+      // WebGPU wants steps of four bytes, so the few others go over as floats.
+      if (stride % 4) {
+        const place = widened(a, bytes);
+        groups.push({ arrayStride: 4 * size, stepMode: a.divisor ? "instance" : "vertex", attributes: [{ shaderLocation: location + c, offset: 0, format: "float32" + (size > 1 ? "x" + size : "") }] }); bound.push({ buffer: place, offset: 0 });
+        continue;
+      }
       if (bytes < 4 && size === 3) size = 4;
-      if (bytes < 4 && !a.normalized) throw Error("Plain integers in " + name);
-      if (stride % 4) throw Error("Stride " + stride + " of " + name);
+      if (a.type === 0x1401 && !a.normalized) kind = "uint8"; else if (bytes < 4 && !a.normalized && a.type !== 0x140b) throw Error("Plain integers in " + name);
       const format = kind + (size > 1 ? "x" + size : ""), base = Math.floor(a.offset / stride) * stride;
       let slot = groups.findIndex((g, i) => !g.zero && bound[i].index === a.buffer && g.arrayStride === stride && bound[i].offset === base && (g.stepMode === "instance") === a.divisor > 0);
       if (slot < 0) { slot = groups.push({ arrayStride: stride, stepMode: a.divisor ? "instance" : "vertex", attributes: [] }) - 1; bound.push({ buffer: buffer(a.buffer), index: a.buffer, offset: base }); }

@@ -3,7 +3,7 @@
 // can repeat the same drawing in WebGL2 and in WebGPU.
 //   node webgpu-trial/capture.js <folder for the captures> --views street,rooftop --keep <folder for builds>
 // Not part of the release build.
-import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -178,7 +178,10 @@ await new Promise((done) => store.listen(0, "127.0.0.1", done));
 const to = `http://127.0.0.1:${store.address().port}/`;
 try {
   for (const name of say.views.split(",")) {
-    folder = join(out, name + (say.sky === "day" ? "" : "-" + say.sky));
+    // The page may be reading the last one meanwhile.
+    const last = join(out, name + (say.sky === "day" ? "" : "-" + say.sky));
+    folder = last + ".new";
+    rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true });
     const [x, z, distance, elevation, yaw] = views[name].split(",").map(Number);
     const visit = await openPage({ newContext: async (options) => { const c = await browser.newContext(options); await c.addInitScript(listen); return c; } }, server.url,
@@ -195,5 +198,7 @@ try {
     for (const [i, row] of by) console.log("  program", i, "fragment", said.programs[i].fragment.length, "draws", row.draws, "triangles", Math.round(row.triangles), [...row.objects].slice(0, 3).join(" "));
     for (const [i, t] of said.textures.entries()) if (t && (t.missing || t.failed)) console.log("  texture", i, JSON.stringify(t));
     await visit.close();
+    rmSync(last, { recursive: true, force: true });
+    renameSync(folder, last);
   }
 } finally { await browser.close(); server.close(); store.close(); }
