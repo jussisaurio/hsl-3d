@@ -10,6 +10,7 @@ globalThis.OffscreenCanvas = function (w, h) { return createCanvas(w, h); };
 globalThis.Path2D = Path2D;
 globalThis.ImageData = ImageData;
 const { paintCover } = await import("../ground-cover.js");
+const { bareWalls, paveQuays, quayDepth } = await import("../bake-soil.js");
 
 const box = (x, y, w, h) =>
   [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map(([x, y]) => ({ x, y }));
@@ -127,6 +128,57 @@ test("without a photograph only residential land turns green", () => {
   assert.equal(kind(890, 950), cover.grass);
   assert.equal(kind(1090, 950), cover.yard);
   assert.equal(kind(700, 950), cover.yard);
+});
+
+test("the asphalt of a road that stops ends where the road does", () => {
+  // Across a lawn, and a side road that begins at another road.
+  const { ground } = paintCover({
+    landcover: layer([3, { class: "grass" }, box(200, 200, 300, 300)]),
+    transportation: layer(
+      [2, { class: "service" }, [{ x: 250, y: 300 }, { x: 350, y: 300 }]],
+      [2, { class: "service" }, [{ x: 350, y: 400 }, { x: 420, y: 400 }]],
+      [2, { class: "service" }, [{ x: 350, y: 400 }, { x: 350, y: 470 }]],
+      // One that goes on in a tunnel, and one that meets a road between its points.
+      [2, { class: "service" }, [{ x: 250, y: 240 }, { x: 300, y: 240 }]],
+      [2, { class: "service", brunnel: "tunnel" }, [{ x: 300, y: 240 }, { x: 340, y: 240 }]],
+      [2, { class: "service" }, [{ x: 300, y: 260 }, { x: 300, y: 300 }]]),
+  });
+  assert.equal(ground.kindAt(301.6, 240), cover.grass, "the mouth of a tunnel");
+  assert.equal(ground.kindAt(300, 298), cover.yard, "a side road reaches the road");
+  for (const x of [255, 300, 345]) assert.equal(ground.kindAt(x, 300), cover.yard);
+  for (const x of [248.4, 351.6]) assert.equal(ground.kindAt(x, 300), cover.grass, "a round end beyond the road " + x);
+  assert.equal(ground.kindAt(348.6, 399), cover.yard, "the joint of two roads stays round");
+});
+
+test("ballast fills a rail yard up to its deck, not the land beside it", () => {
+  const rail = (x, y, h, more) => [2, { class: "rail", subclass: "rail", ...more }, [{ x, y }, { x, y: y + h }]];
+  const { ground, cover: painted } = paintCover({
+    transportation: layer(
+      rail(400, 300, 200), rail(408, 306, 194), rail(416, 300, 200), rail(700, 300, 200),
+      rail(400, 200, 100, { brunnel: "tunnel" }), rail(416, 200, 100, { brunnel: "tunnel" }),
+      rail(900, 200, 300, { brunnel: "tunnel" }),
+      [2, { class: "path", subclass: "platform", surface: "unpaved" }, [{ x: 404, y: 350 }, { x: 404, y: 370 }]]),
+  }, packSoil(new Uint8Array(soilSide * soilSide).fill(soil.sand)));
+  for (const [x, y] of [[404, 400], [404, 360], [412, 303], [400, 292]]) {
+    assert.equal(ground.kindAt(x, y), cover.ballast, `${x} ${y}`);
+    // The painted map says the same as the plan.
+    const v = painted[index(x, y)];
+    assert.equal(((v >> 15) & 1) | ((v >> 9) & 2) | ((v >> 3) & 4), cover.ballast, `${x} ${y} painted`);
+  }
+  for (const [x, y] of [[393, 400], [424, 400], [704, 400], [400, 270], [900, 350]]) assert.notEqual(ground.kindAt(x, y), cover.ballast, `${x} ${y}`);
+});
+
+test("no sand on a quay", () => {
+  const sand = new Uint8Array(soilSide * soilSide).fill(soil.sand), metres = tileSize / soilSide;
+  const paved = paveQuays(sand, "9327-4742", [[1, [[600, 0], [600, tileSize]]]]);
+  const at = (x) => paved[100 * soilSide + Math.floor(x / metres)];
+  assert.equal(at(600 - quayDepth / 2), soil.hard);
+  assert.equal(at(600 + quayDepth / 2), soil.hard);
+  assert.equal(at(600 - quayDepth - 10), soil.sand);
+  assert.deepEqual(paveQuays(sand, "9327-4742", [...bareWalls].map((id) => [id, [[600, 0], [600, tileSize]]])), sand, "bare ground stays");
+  // Such as the one before the Palace.
+  const cells = unpackSoil(readTopic("soil")["9327-4742"]);
+  for (const [x, z] of [[775, 1000], [810, 1012], [760, 1040]]) assert.notEqual(cells[Math.floor(z / metres) * soilSide + Math.floor(x / metres)], soil.sand, `${x} ${z}`);
 });
 
 test("the edge of a pavement crosses from one tile to the next without a step", () => {

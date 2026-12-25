@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { createTrafficSolver } from "../simulation/traffic-motion.js";
 const advanceTraffic = createTrafficSolver();
 import { snapshot, checkpointSize } from "../infrastructure/traffic-step.js";
 
-const routes = JSON.parse(await readFile("public/traffic.json"));
+const routes = trafficRoutes();
 const reference = makeCars(routes, false);
 const cars = makeCars(routes, false);
 const checkpoint = (c) => {
@@ -35,7 +36,7 @@ function deliver(receive = channel.onmessage) {
   request = null;
   receive({ data: response });
 }
-const {predict} = ahead(routes, cars, { worker: channel });
+const {predict} = ahead([routes], cars, { worker: channel });
 deliver();
 const describe = (c) => [
   c.paint,

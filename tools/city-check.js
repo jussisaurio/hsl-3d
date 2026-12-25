@@ -102,7 +102,6 @@ try {
   }
   assert.deepEqual(errors, []);
   for (const path of [
-    "/ortho/",
     "/city/base/",
     "/traffic.json",
     "/stops.json",

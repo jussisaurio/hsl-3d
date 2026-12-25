@@ -33,6 +33,7 @@ import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
 import { createOpening } from "./application/opening-shot.js";
+import { createSelfStart } from "./application/self-start.js";
 import { warmup as shaders } from "./presentation/warmup-state.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
@@ -269,7 +270,8 @@ function saveLight(mode) {
 let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
-const mapQuiet = () => twilightSoon || (!document.hidden && !session.follow && !navigating() &&
+// A film draws what it needs beforehand, when it does not show.
+const mapQuiet = () => twilightSoon || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
   dist >= overviewRange && clockRate.rests(performance.now()));
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
@@ -499,6 +501,7 @@ const opening = createOpening(document.body.classList, {
   painted: performance.getEntriesByType("paint")[0]?.startTime,
 });
 shaders.subscribe(opening.report);
+const selfStart = createSelfStart(document.body.classList, { saveData: () => navigator.connection?.saveData });
 function playTour() {
   leaveShip();
   cutCamera();
@@ -514,14 +517,19 @@ function toggleTour() {
   search.hide();
   notices.close();
   if (paused) return playTour();
+  openFilm();
+}
+// `alone`: nobody asked for it.
+function openFilm(alone = false) {
   navigation.open(() => import("./presentation/film.js"), ({ openFilm }) => {
+    if (alone && document.body.classList.contains("touched")) return;
     leaveShip();
     mapFocus.show(openFilm({
       viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
       roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
-      drawn: (run) => { afterRender = run; wake(); }, compact,
+      drawn: (run) => { afterRender = run; wake(); }, compact, renderer, scene, camera, quality: () => mapView.quality, alone,
     }));
-  }, () => popup("The film is unavailable. Try again."));
+  }, () => alone || popup("The film is unavailable. Try again."));
 }
 const instruments = mapInstruments($("#north svg"), $("#tilt"), $("#scale"));
 const walkLens = new WalkLens();
@@ -1189,6 +1197,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
 
   const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
+  if (selfStart(now)) openFilm(true);
   if (shot) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
