@@ -20,6 +20,21 @@ Notes:
 - **Behind houses** (`bake-solids.js`, `domain/behind-houses.js`, `behind-houses.worker.js`, `presentation/behind-houses.js`): see ARCHITECTURE.md, "What houses hide". From the bake alone 74 to 91 % of the survey pieces of the nine centre tiles are hidden for an eye at street level, 27 to 71 % at 20 m, 1 to 5 % at 45 m.
 - **Tools**: `tools/hidden-work.js` counts and times what reaches no pixel, `tools/hidden-check.js` looks for anything that is missing.
 
+## Before and after
+
+`node tools/scene-cost.js`, thousands of triangles, r5/join 2be76b4b against r8/unseen with the same r5/join inside. *Unseen* are whole draws that change no pixel. The sun is one redraw of its map and did not change, nor did the mirrors.
+
+| View | main before | main after | unseen before | unseen after | draws before | draws after |
+| --- | --- | --- | --- | --- | --- | --- |
+| forecourt | 886 | 550 | 241 | 41 | 204 | 186 |
+| esplanadi, eye 122 m up | 807 | 695 | 25 | 30 | 196 | 195 |
+| harbour, eye 79 m up | 726 | 722 | 112 | 110 | 216 | 213 |
+| tram, on board | 891 | 484 | 384 | 221 | 176 | 152 |
+
+From above 60 m houses hide next to nothing, so esplanadi and harbour gain by the lamps alone. The street view of `hidden-work.js` (245,420,22,.225,1.53) went from 983 to 556, of which 389 still reach no pixel: roof equipment 55, the edges of street strips 51, station concourse, walls and trees about 25 each. They stand in the view beside something that shows, or are smaller than a pixel.
+
+`tools/hidden-check.js`, both pictures of the same instant, any difference counts: a walk on Kaivokatu (300 pictures), a ride beside tram 40-434 (260), a flight from the station over the Esplanade (267), and 60 eyes each at the harbour, in Kallio, in Kruununhaka and in Kamppi at night, 30 on Kaivokatu, four directions each. **No pixel differs.** Along the ways 99 to 100 % of the pictures had an answer in time, but the tool gives the worker more time than a real 60 Hz ride does.
+
 ## What does not pay, or did not work
 
 - **Front to back, or a depth pass.** The scenery costs 61 % of the picture on the street, 69 % on the rooftop and 57 % at the forecourt. Drawn again over its own finished depth it still costs 49, 49 and 50 %. So pixels that something later covers cost at most about 12, 20 and 7 %, before the price of the pass itself. Not tried further.
