@@ -4,7 +4,8 @@
 // each with its own look at the same scenes, because one would falsify the others:
 //   time     samples all threads every 0.1 ms (a Chrome trace)
 //   garbage  samples what is allocated on the page's thread
-//   counts   what is sent to the card, by the function that sends it, and timers
+//   counts   what is sent to the card, by the function that sends it, and timers,
+//            and which textures and buffers it holds at the end of each scene
 // It writes one JSON file for each and prints the largest rows. The first scene is the
 // first minute. Times only count on a quiet machine, counts and bytes always.
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -95,7 +96,18 @@ function prepare({ sky, counts }) {
     const original = proto?.[name];
     if (original) proto[name] = function (...args) { count.call(this, args); return original.apply(this, args); };
   };
-  const texel = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, r16float: 2, rg16float: 4, rgba16float: 8, rg11b10ufloat: 4, depth24plus: 4, depth32float: 4, depth16unorm: 2 };
+  const texel = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, r16float: 2, rg16float: 4, rgba16float: 8, rg11b10ufloat: 4, depth24plus: 4, depth32float: 4, depth16unorm: 2, r32float: 4, rgba32float: 16, r8uint: 1, r16uint: 2, "bc7-rgba-unorm": 1, "astc-4x4-unorm": 1 };
+  // What the card holds: each texture and buffer from its creation to destroy().
+  const held = cost.held = new Map();
+  const hold = (proto, name, about) => {
+    const original = proto?.[name];
+    if (original) proto[name] = function (given) {
+      const made = original.call(this, given), destroy = made.destroy;
+      held.set(made, about(given));
+      made.destroy = function () { held.delete(made); return destroy.call(made); };
+      return made;
+    };
+  };
   const area = ({ width = 1, height = 1, depthOrArrayLayers = 1, ...list }) => list[0] ? list[0] * (list[1] ?? 1) * (list[2] ?? 1) : width * height * depthOrArrayLayers;
   const Q = window.GPUQueue?.prototype, D = window.GPUDevice?.prototype, E = window.GPUCommandEncoder?.prototype, R = window.GPURenderPassEncoder?.prototype;
   wrap(Q, "writeBuffer", ([, , data, , length]) => note("write buffer", length === undefined ? data.byteLength : length * (data.BYTES_PER_ELEMENT ?? 1)));
@@ -105,6 +117,11 @@ function prepare({ sky, counts }) {
   wrap(D, "createBuffer", ([{ size }]) => note("create buffer", size));
   wrap(D, "createTexture", ([{ size, format, sampleCount = 1 }]) => note("create texture", area(size) * (texel[format] ?? 4) * sampleCount));
   wrap(D, "createBindGroup", () => { if (/refresh/.test(new Error().stack)) note("vertices joined anew", 0, shader() + " | " + who()); else note("bind group", 0); });
+  hold(D, "createTexture", ({ size, format, sampleCount = 1, mipLevelCount = 1 }) => {
+    const { width = size[0], height = size[1] ?? 1, depthOrArrayLayers: layers = size[2] ?? 1 } = size, levels = mipLevelCount > 1 ? 4 / 3 : 1;
+    return [`${width}x${height}${layers > 1 ? "x" + layers : ""} ${format}${sampleCount > 1 ? " x" + sampleCount : ""}${levels > 1 ? " with levels" : ""} | ${who()}`, width * height * layers * levels * sampleCount * (texel[format] ?? 4)];
+  });
+  hold(D, "createBuffer", ({ size }) => ["buffer | " + who(), size]);
   const views = new WeakMap(), make = window.GPUTexture?.prototype.createView;
   if (make) GPUTexture.prototype.createView = function (...args) { const view = make.apply(this, args); views.set(view, this); return view; };
   wrap(E, "beginRenderPass", ([{ colorAttachments: [first], depthStencilAttachment: depth }]) => {
@@ -161,7 +178,12 @@ try {
         if (!opened) { opened = true; await page.goto(server.url + (say.sky === "day" ? "" : "?sky=" + skies[say.sky])); }
         const start = await page.evaluate(() => { performance.mark("cost-from"); const { cost } = window; cost.rows.clear(); const at = cost.pictures; return [performance.now(), at]; });
         await scenes[scene](page);
-        const end = await page.evaluate(() => { performance.mark("cost-to"); return [performance.now(), window.cost.pictures, [...window.cost.rows]]; });
+        const end = await page.evaluate(() => {
+          performance.mark("cost-to");
+          const { pictures, rows, held = [] } = window.cost, sums = new Map();
+          for (const [name, bytes] of held.values()) { const [n, all] = sums.get(name) ?? [0, 0]; sums.set(name, [n + 1, all + bytes]); }
+          return [performance.now(), pictures, [...rows], [...sums]];
+        });
         const seconds = (end[0] - start[0]) / 1000, pictures = Math.max(1, end[1] - start[1]);
         const row = shown[scene] = { seconds, pictures };
         if (look === "time") {
@@ -189,12 +211,12 @@ try {
           row.bytes = all;
           row.own = [...own].sort((a, b) => b[1] - a[1]).slice(0, 200).map(([key, bytes]) => [key, bytes, Math.round(bytes / pictures)]);
         }
-        if (look === "counts") row.rows = end[2].sort(([, a], [, b]) => b[1] - a[1] || b[0] - a[0]);
+        if (look === "counts") [row.rows, row.held] = end.slice(2).map((list) => list.sort(([, a], [, b]) => b[1] - a[1] || b[0] - a[0]));
+        writeFileSync(join(out, look + ".json"), JSON.stringify(shown, null, 1));
       }
       report.faults = [...faults];
       await context.close();
     } finally { await browser.close(); }
-    writeFileSync(join(out, look + ".json"), JSON.stringify(report[look], null, 1));
   }
 } finally { server.close(); }
 
@@ -211,7 +233,9 @@ for (const [scene, { bytes, pictures, own }] of Object.entries(report.garbage ??
   console.log(`\n== garbage, ${scene}: ${(bytes / 1e6).toFixed(1)} MB, ${(bytes / pictures / 1024).toFixed(1)} KB a picture`);
   for (const [key, , each] of own.slice(0, top)) console.log("  " + String(each).padStart(8), key);
 }
-for (const [scene, { pictures, rows }] of Object.entries(report.counts ?? {})) {
+for (const [scene, { pictures, rows, held }] of Object.entries(report.counts ?? {})) {
+  console.log(`\n== held by the card after ${scene}: ${(held.reduce((sum, [, [, bytes]]) => sum + bytes, 0) / 1e6).toFixed(0)} MB`);
+  for (const [key, [n, bytes]] of held.slice(0, top)) console.log(`${(bytes / 1e6).toFixed(1).padStart(8)} MB ${String(n).padStart(5)}  ${key}`);
   console.log(`\n== counts, ${scene}: ${pictures} pictures`);
   for (const [key, [count, bytes]] of rows.slice(0, top * 2)) console.log("  " + String(count).padStart(7), (count / pictures).toFixed(2).padStart(8), (bytes / 1048576).toFixed(2).padStart(9) + " M ", key.slice(0, 150));
   const rare = rows.slice(top * 2).filter(([key]) => /interval|timeout|pass|worker|submit/.test(key));
