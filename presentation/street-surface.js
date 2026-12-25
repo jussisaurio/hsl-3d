@@ -106,7 +106,8 @@ const streetMaterial = (key, uniforms, common, holes) => {
  if(!daylight&&(road||mouth||marking||mapped))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));
  // What the strip comes to once its details are smaller than a pixel. The
  // terrain draws the same colours, so the strips can end unnoticed.
- vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
+ // Under tracks it has asphalt, and their setts have to get there first.
+ vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?mix(${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))),${tone(cover.yard)},${holes ? "0." : "smoothstep(360.,460.,dist)"}):railway?${tone(cover.ballast)}:${tone(cover.yard)};
  // Under the lamps a carriageway is as bright as the night map says.
  plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway||garden?groundNight(light,plain):light;
  if(!daylight&&(pavement||tactile||exposed))light=groundNight(light,vec3(.55));
