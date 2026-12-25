@@ -38,3 +38,4 @@ On the recording, nine films of six minutes on the last code: June evening, Dece
 - At night Chrome sometimes reports `glGetProgramiv: Expected a program name`. The film does not touch GL. It has not been traced to its source.
 - Low cameras in unlit parks are dark at night.
 - No depth of field and no music.
+- `tools/city-check.js` starts and stops the film and goes through all its views without an error, then ends with `Missing /ortho/`. The app no longer loads those pictures and `perf-budget.js` forbids them, so that line was out of date before this branch. Left as it is.
