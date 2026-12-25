@@ -66,7 +66,7 @@ function bench() {
     setRenderTarget(to) { target = to; },
     initRenderTarget() {},
     // A tile counts for the map that it is copied into.
-    copyTextureToTexture(from, to, part, place) { Object.assign(drawn.at(-1), { map: { texture: to }, place: [...place.toArray(), ...part.max.toArray()] }); },
+    copyTextureToTexture(from, to, part, place) { assert.deepEqual(part.min.toArray(), [0, 0]); Object.assign(drawn.at(-1), { map: { texture: to }, place: [...place.toArray(), ...part.max.toArray()] }); },
     render(mesh) {
       const { drift, eye, tile } = mesh.material.uniforms;
       drawn.push({ map: target, drift: drift.value.toArray(), eye: eye.value.toArray(), tile: tile.value.toArray() });

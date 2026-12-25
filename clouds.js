@@ -228,7 +228,7 @@ export async function createClouds(renderer) {
   const piece = new T.WebGLRenderTarget(Math.round(Math.max(skyShare / columns, 1 - skyShare) * wide), Math.round(Math.max(1 / rows, 1 / 8) * tall), {
     depthBuffer: false, magFilter: T.NearestFilter, minFilter: T.NearestFilter, generateMipmaps: false,
   });
-  const cut = new T.Box2();
+  const cut = new T.Box2(new T.Vector2(), new T.Vector2());
   for (const map of maps) renderer.initRenderTarget(map);
   await linkPasses(renderer, [view, shade], camera, piece);
 
