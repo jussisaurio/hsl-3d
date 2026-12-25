@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { extname, join, resolve } from "node:path";
-import { chromium, webkit } from "./browser.js";
+import { chromium, safari as webkit } from "./browser.js";
 import { needsCard } from "../infrastructure/gated-page.js";
 
 const root = resolve(process.argv[2] ?? "dist-pages");
@@ -82,4 +82,4 @@ try {
   await chrome.close();
   server.close();
 }
-console.log("Without WebGPU the title says so and nothing else is downloaded, with it the city starts");
+console.log("Without WebGPU the title says so" + (everyone ? " and nothing else is downloaded" : " with ?webgpu, and nobody else is refused") + ". With it the city starts");

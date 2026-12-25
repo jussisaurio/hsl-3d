@@ -26,9 +26,13 @@ export const switchViews = {
   "aurora": { query: "aurora" },
   "forecourt-night": { query: "station=night&view=forecourt" }, // the glass front of the station
   "hall": { query: "station=hall", sky: "day" }, // indoors
+  // From the square on foot by escalator K and a stair to the floor over the metro.
+  "compass-level": { query: "station=metro", sky: "day", yaw: 1.57, walk: [[107.1, 389.3], [103.6, 399.2], [107.7, 400.2], [116.7, 399.7], [119.1, 401.3], [119.3, 406], [127, 405.5], [127.7, 418.2], [128.4, 430.5], [125.4, 430.7], [115.9, 431.2], [109.5, 433.6]] },
   "tram-seat": { ride: "tram:7:seat", sky: "day" }, // cabin, panes, passengers
   "bus-driver-rain": { ride: "bus::driver", sky: "night", weather: "rain" }, // drops on the pane
   "train-window": { ride: "train::window", sky: "lowsun" },
+  // Rock, lamps, the cabin's own light. The streets over it are not in public/ and not seen.
+  "metro-tunnel": { ride: "metro:M2:passenger", sky: "day", second: 9, buried: true },
   "ferry-deck": { query: "crossing=day&view=deck" },
   "phone-street-day": { view: street, sky: "day", ...phone },
   "phone-street-night": { view: street, sky: "night", ...phone },

@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "./browser.js";
 import { listen } from "./gl-listen.js";
-import { alone, buildVersion, openPage, serve, settle, skies, versionOf } from "./stage.js";
+import { alone, buildVersion, openPage, serve, settle, skies, versionOf, walk } from "./stage.js";
 import { switchViews } from "./switch-views.js";
 
 const text = { type: "string" };
@@ -32,6 +32,7 @@ async function visit() {
       const p = await openPage(browser, server.url, { query, view: view.view && { x, z, distance, elevation, yaw }, size: (view.size ?? "1440x900").split("x").map(Number), density: Number(view.density ?? 2), phone: view.phone });
       try {
         await settle(p, 110000).catch((error) => console.log(name, error.message));
+        if (view.walk) await walk(p, view, 110000).catch((error) => console.log(name, error.message));
         const taken = await p.page.evaluate(async () => {
           const load = GLCALLS.take(), at = LAB.aim?.();
           LAB.running = false;

@@ -72,7 +72,7 @@ function stopsOf(events, gpu, thread, zero, limit) {
     const by = new Map();
     for (const e of work) {
       const ms = overlap(e.ts, e.ts + e.dur, from, to) / 1000;
-      const name = /WebGL/.test(e.args?.handler) ? "the city" : "the page";
+      const name = /WebGL|WebGPU/i.test(e.args?.handler) ? "the city" : "the page";
       if (ms > 0) by.set(name, (by.get(name) ?? 0) + ms);
     }
     const [name, ms] = [...by].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
@@ -109,7 +109,7 @@ export function blame({ events, calls, gaps }, limit = 25) {
       // The driver works through first draws long after they were made.
       const draw = /first draw|new state/.test(name);
       if (start < a - (draw ? 150 : 8) || start >= b) continue;
-      const program = draw || /link|wait/.test(name);
+      const program = draw || /link|wait|pipeline/.test(name);
       const key = program ? name + " " + detail : name;
       const row = notes.get(key) ?? [0, 0, 0];
       notes.set(key, [row[0] + 1, row[1] + ms, row[2] + (typeof detail === "number" ? detail : 0)]);

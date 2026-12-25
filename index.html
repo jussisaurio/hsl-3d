@@ -10,7 +10,7 @@
       // all get WebGPU, and the release downloads nothing where it is missing.
       // ?report shows what this device does. Neither is a link to a place.
       {
-        const everyone = false, { search } = location;
+        const everyone = true, { search } = location;
         globalThis.hslGPU = everyone || /[?&]webgpu\b/.test(search);
         globalThis.hslPlace = search.replace(/[?&](webgpu|report)\b[^&]*/g, "");
         if (/[?&]report\b/.test(search)) {

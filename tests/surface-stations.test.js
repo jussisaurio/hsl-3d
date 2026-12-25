@@ -10,7 +10,7 @@ import { platformFolk } from "../simulation/platform-folk.js";
 const oldFetch = globalThis.fetch;
 globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
 try {
-  await loadTracks();
+  await loadTracks(fetch);
 } finally {
   globalThis.fetch = oldFetch;
 }

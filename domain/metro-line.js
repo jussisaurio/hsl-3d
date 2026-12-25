@@ -66,9 +66,10 @@ export function layTracks(buffer) {
   return tracks;
 }
 let loading;
-export function loadTracks() {
+// With the fetch of the caller, who knows where a release keeps its files.
+export function loadTracks(load) {
   if (tracks.length) return Promise.resolve(tracks);
-  return loading ??= fetch("/metro.bin").then(async (response) => {
+  return loading ??= load("/metro.bin").then(async (response) => {
     if (!response.ok) throw Error("Metro line " + response.status);
     return layTracks(await response.arrayBuffer());
   }).catch((error) => { loading = undefined; throw error; });
