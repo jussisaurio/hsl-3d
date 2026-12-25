@@ -139,15 +139,15 @@
       @keyframes name { from { opacity: 0; transform: scale(0.6) } 50% { opacity: 1; transform: scale(1.25) } }
       @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
     </style>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-hUmQLgxP.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-Bn_3KTEq.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/three-DQbkr-h6.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-tIqVyjCm.js"></script>
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-BPiLL4g0.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-hUmQLgxP.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/coach-BDmE-_2G.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-CZXWsKwI.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-datum-DwD3vuke.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-CyHRuqEV.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/portrait-sheet-BSyoFvK7.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-DQbkr-h6.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/coach-_CHf2vE4.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-X23FOM4d.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-datum-BI5ijPIe.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-CBcouPKa.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/portrait-sheet-DTot91KE.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/face-shape-hNAYFYEM.js">
   <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-ec80485c2a72929b45ae6b28.js">
     <script>
@@ -167,7 +167,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-C2J6QZgz.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-B0hhIIe0.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -176,8 +176,8 @@
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!location.search)try {
       // Browsers put the script of a worker behind every picture.
-      fetch("/hsl-3d/assets/tile.worker-C8BPiRFi.js",{priority:"high"}).catch(()=>{});
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-C8BPiRFi.js",{type:"module"});
+      fetch("/hsl-3d/assets/tile.worker-BQI_Seuc.js",{priority:"high"}).catch(()=>{});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-BQI_Seuc.js",{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:"9327-4742"});
@@ -193,7 +193,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "34723b2f";
+        const shaders = "04a51e76";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -202,8 +202,8 @@
         const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
         const linked = !!location.search;
         const upright = innerWidth < innerHeight * 0.8;
-        if (seen !== shaders && !navigator.webdriver) classList.add("first");
-        for (const [name, on] of Object.entries({ again: seen || linked, still: calm, linked, tall: upright }))
+        if (!navigator.webdriver) classList.add("first");
+        for (const [name, on] of Object.entries({ again: seen === shaders, still: calm, linked, tall: upright }))
           if (on) classList.add(name);
         for (const input of ["pointerdown", "touchstart", "wheel", "keydown"])
           addEventListener(input, () => { classList.remove("first"); classList.add("touched"); }, { once: true, capture: true, passive: true });
