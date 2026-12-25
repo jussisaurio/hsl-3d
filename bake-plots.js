@@ -14,13 +14,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
 import { tileLayers } from "./building-survey.js";
-import { coverScale, coverSide as n } from "./domain/paving-layers.js";
+import { cover, coverScale, coverSide as n } from "./domain/paving-layers.js";
 import { packPlots, plot, plotTiles } from "./domain/plots.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { baysOf, clearances } from "./domain/parking.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { makeCars } from "./simulation/traffic-routes.js";
 import { landCover, photograph } from "./plot-sources.js";
+import { tileProps } from "./tile-props.js";
 import { trafficRoutes } from "./tools/traffic-files.js";
 import { outline } from "./yard-crowns.js";
 
@@ -133,12 +134,23 @@ export function carsOf(key, list) {
   });
 }
 
+// A car on ground that is drawn as lawn or rock stays out, even if the photograph
+// shows one: of its middle and corners at least three are on something harder.
+export function onPaving(key, ground) {
+  const { kindAt } = paintCover(tileLayers(key), tileProps(key).soil, ground).ground;
+  return ({ x, z, yaw }) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    return [[0, 0], [-1.9, -0.75], [1.9, -0.75], [-1.9, 0.75], [1.9, 0.75]]
+      .filter(([a, b]) => ![cover.grass, cover.rock].includes(kindAt(x + a * c - b * s, z + a * s + b * c))).length > 2;
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [folder, ...only] = process.argv.slice(2);
   mkdirSync("public/plots", { recursive: true });
   for (const key of only.length ? only : plotTiles) {
-    const ground = await groundOf(folder, key), list = `plots/${key}.json`;
-    const seen = existsSync(list) ? JSON.parse(readFileSync(list)).cars : [], cars = carsOf(key, seen);
+    const ground = await groundOf(folder, key), list = `plots/${key}.json`, paved = onPaving(key, ground);
+    const seen = existsSync(list) ? JSON.parse(readFileSync(list)).cars : [], cars = carsOf(key, seen).filter(paved);
     const bytes = packPlots({ ground, cars }), share = [0, 0, 0, 0];
     for (const k of ground) share[k]++;
     writeFileSync(join("public/plots", key + ".bin"), bytes);

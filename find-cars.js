@@ -119,7 +119,8 @@ export async function findCars(folder, key, sure = false) {
     }
     for (const place of apart(all.sort((a, b) => b.score - a.score), 1.7, 0.9)) {
       let best = { ...place, score: carScore(view.patch(place.x, place.z, place.yaw)) };
-      if (best.score < -2.5) continue;
+      // Half a metre beside its place even a car scores low.
+      if (best.score < -6) continue;
       for (const [du, dv, turn, reach] of [[0.45, 0.35, 0.13, 2], [0.2, 0.17, 0.06, 1], [0.1, 0.08, 0.03, 1]]) {
         const { x, z, yaw } = best;
         for (let a = -reach; a <= reach; a++) for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
@@ -137,7 +138,8 @@ export async function findCars(folder, key, sure = false) {
     return on / all;
   };
   // A mapped car park makes a car likelier. Roofs lean over the ground beside them.
-  return apart(found.sort((a, b) => b.score - a.score), 3.6, 1.55).filter((car) => share(house, car) < 0.15 && car.score > (share(park, car) > 0.4 ? (sure ? 2 : 0.6) : sure ? Infinity : 1.2));
+  return apart(found.sort((a, b) => b.score - a.score), 3.6, 1.55).map((car) => ({ ...car, parked: share(park, car) > 0.4 ? 1 : 0 }))
+    .filter((car) => share(house, car) < 0.15 && car.score > (car.parked ? (sure ? 2 : 0.6) : sure ? Infinity : 1.2));
 }
 
 async function contactSheet(folder, key, cars, out) {
@@ -164,7 +166,7 @@ async function contactSheet(folder, key, cars, out) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values: { sheet: out, sure }, positionals: [folder, key] } = parseArgs({ allowPositionals: true, options: { sheet: { type: "string" }, sure: { type: "boolean" } } });
   const cars = await findCars(folder, key, sure), every = sure ? Math.max(1, cars.length / 50) : 1;
-  writeFileSync(join(folder, `cars-${key}.json`), JSON.stringify(cars.map(({ x, z, yaw, score }) => [x, z, yaw, score].map((v) => Math.round(v * 100) / 100))));
+  writeFileSync(join(folder, `cars-${key}.json`), JSON.stringify(cars.map(({ x, z, yaw, score, parked }) => [x, z, yaw, score, parked].map((v) => Math.round(v * 100) / 100))));
   if (out) await contactSheet(folder, key, cars.filter((_, i) => i % every < 1), out);
   console.log(key, cars.length, "places");
 }

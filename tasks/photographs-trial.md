@@ -23,8 +23,10 @@ How it is made: `plot-sources.js` fetches, `read-plots.js` reads trees and hedge
 Notes:
 
 - The land cover was worth as much as the photograph: it has sharp outlines in the shade and under crowns, where a photograph shows nothing. The photograph tells gravel from asphalt, single crowns in a closed canopy, and cars.
-- Cars: of 364 finds that had not been judged before, 328 were cars in the right place (90 %). Wrong were boats on land, containers, roofs and shadows. Only the 571 that were looked at are used, and 505 of them stand clear of streets, lanes, bays and the walls of the map. Cars in deep shade or under crowns are missed. How many is not measured.
+- Cars: of 364 finds that had not been judged before, 328 were cars in the right place (90 %). Wrong were boats on land, containers, roofs and shadows. Only the 571 that were looked at are used, and 505 of them stand clear of streets, lanes, bays and the walls of the map. 55 of those stood with at least three of five points on ground that is drawn as lawn or rock, although the photograph shows them. They are left out, so 450 remain, none of them on a lawn, a roof or water and none with a trunk in it. Cars in deep shade or under crowns are missed. How many is not measured.
 - Only places are taken from the photograph. Which car stands there is illustrative.
+- Trees: 1,641 at surveyed places instead of about 620 estimated ones. Thinning them out was tried on paper and dropped. Mapped woods are left to the layer of woods anyway, and the trees between the houses stand so far apart that even a strict rule (at most two larger ones within 8 m) would take away only 136 of the 1,745 trees of the yards.
+- What a yard tree costs from above on a phone lies in how trees are drawn everywhere: crowns with 232 triangles reach 240 m, on phones too (`branchRange` in `vegetation.js`), and the card, the shade and the distant point of a tree are drawn as well. Not changed here, reported to those who work on it.
 - A first rule for conifers, dark and not green, took shaded broad trees for conifers. The older score decides now.
 
 ## The next tiles, if this one succeeds

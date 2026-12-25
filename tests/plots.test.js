@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
-import { carsOf } from "../bake-plots.js";
+import { carsOf, onPaving } from "../bake-plots.js";
 import { tileLayers } from "../building-survey.js";
 import { tileSize } from "../domain/grid.js";
 import { cover, coverScale, coverSide } from "../domain/paving-layers.js";
@@ -36,7 +36,8 @@ for (const key of plotTiles) test("the cars of " + key + " stand on open ground,
   const cars = plotCars(stored(key)), layers = tileLayers(key), house = outline(layers.building, () => true), water = outline(layers.water, () => true);
   assert(cars.length > 100);
   const list = JSON.parse(readFileSync(`plots/${key}.json`)).cars;
-  assert.equal(carsOf(key, list).length, cars.length);
+  assert.equal(carsOf(key, list).filter(onPaving(key, plotGround(stored(key)))).length, cars.length);
+  assert(cars.every(onPaving(key, plotGround(stored(key)))));
   for (const [i, { x, z }] of cars.entries()) {
     const k = Math.floor(z) * tileSize + Math.floor(x);
     assert(!house[k] && !water[k], `${x} ${z}`);
