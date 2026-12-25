@@ -953,7 +953,7 @@ const backdrop = regionalBackdrop({
   settled: () => warmup.complete && active.size > 0 && tilesReady(1300),
   material: map => new T.ShaderMaterial({
     vertexShader,
-    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
+    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField, seaWind:wakeUniforms.seaWind },
     fragmentShader:
       common +
       `
@@ -965,7 +965,7 @@ const backdrop = regionalBackdrop({
  vec3 world=cameraPosition-eyeVector;
  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
  vec3 water=c;
- vec2 wind=vec2(dot(world.xz,vec2(.8,.6)),dot(world.xz,vec2(-.6,.8)));
+ vec2 wind=seaAlong(world.xz);
  vec2 dx=dFdx(wind),dy=dFdy(wind);
  if(sea>.001){
    Sea s=seaState(world.xz,dx,dy,eyeVector);

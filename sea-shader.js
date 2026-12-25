@@ -7,6 +7,9 @@ import { domeGLSL } from "./look.js";
 export const seaGLSL = `
 uniform sampler2D waveField;
 uniform float waveTime;
+uniform vec4 seaWind;
+// Metres along the wind and across it.
+vec2 seaAlong(vec2 p){return vec2(dot(p,seaWind.xy),dot(p,vec2(-seaWind.y,seaWind.x)));}
 // One pixel of sea. The sun glitter, the Fresnel term and the wave normals
 // split one slope variance between waves wider than a pixel and the rest.
 struct Sea { vec2 wind,dx,dy,slope,quick; vec4 swell,chop,fine; vec3 normal,ray; float gust,fresnel,span,variance; };
@@ -14,10 +17,10 @@ const mat2 seaTurn=mat2(.8,-.6,.6,.8);
 // Water turns green, then dark, as the bottom drops away. The depth is a
 // guess from the distance to the shore, never a sounding.
 vec3 seaBody(float depth,float floorTone){
- vec3 deep=daylight?vec3(.036,.176,.202)*skyLight:vec3(.032,.070,.110);
+ vec3 deep=daylight?vec3(.040,.132,.165)*skyLight:vec3(.032,.070,.110);
  if(depth>9.)return deep;
- vec3 rock=(daylight?vec3(.41,.41,.29)*skyLight:vec3(.05,.075,.105))*floorTone;
- return mix(deep,rock,exp(-depth*vec3(.80,.52,.78)));
+ vec3 rock=(daylight?vec3(.33,.32,.235)*skyLight:vec3(.05,.075,.105))*floorTone;
+ return mix(deep,rock,exp(-depth*vec3(.80,.60,.80)));
 }
 // What a shadow leaves of the light that comes back out of the water. The sky
 // still lights it from all sides, and what it mirrors does not change at all.
@@ -25,9 +28,18 @@ vec3 seaBody(float depth,float floorTone){
 vec3 seaShade(float sun){
  return 1.-(1.-sun)*(1.-weatherAir.x)*smoothstep(.02,.55,sunRay.y)*vec3(.52,.46,.37);
 }
+// How sheltered a place is: houses and hills upwind that cover part of the sky.
+float seaLee(vec2 p){
+ float level=clamp(floor((7.-cityFrame.z)/5.),0.,10.),lee=0.;
+ vec2 at=(p-cityFrame.xy)*cityFrame.w,up=seaWind.xy*cityFrame.w,side=vec2(-up.y,up.x);
+ float inside=cityEdge(at-up*90.);
+ if(inside<=0.)return 0.;
+ lee=1.6-cityLevel(at-up*24.+side*5.,level).a*.6-cityLevel(at-up*62.-side*9.,level).a*.6-cityLevel(at-up*120.+side*14.,level).a*.4;
+ return inside*smoothstep(.12,.62,lee);
+}
 Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
  Sea s;
- s.wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
+ s.wind=seaAlong(p);
  s.dx=wx;s.dy=wy;
  s.span=max(length(wx),length(wy));
  vec2 drift=vec2(1.,.12)*waveTime;
@@ -36,28 +48,38 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
  float band=sin(dot(p,vec2(.00113,.00087))+1.4*sin(p.y*.00071))+.7*sin(dot(p,vec2(-.0021,.0016))+2.1);
  vec2 patchSize=vec2(2310.,870.);
  vec4 squall=textureGrad(waveField,(s.wind-drift*4.6)/patchSize,wx/patchSize,wy/patchSize)-.5;
- float streak=0.;
+ float streak=0.,lee=seaLee(p);
  // Windrows: slack lines a dozen metres apart along the wind.
  if(daylight&&s.span>.35&&s.span<18.){
-   vec2 row=vec2(1730.,151.);
+   vec2 row=vec2(1730.,211.);
    vec4 lines=textureGrad(waveField,(s.wind-drift*1.4)/row,wx/row,wy/row)-.5;
    streak=(lines.z+.6*lines.w)*smoothstep(.35,.8,s.span)*(1.-smoothstep(7.,18.,s.span));
  }
- s.gust=clamp(.47+squall.z*1.25+band*.105+streak*.62,0.,1.);
+ s.gust=clamp(.47+(squall.z*1.25+band*.105+streak*.62)*min(1.6,seaWind.w),0.,1.)*(1.-.8*lee);
  s.swell=s.chop=s.fine=vec4(0.);
  // Skip each band once its waves are smaller than a pixel.
- float force=.55+.9*s.gust;
- if(s.span<16.)s.swell=(textureGrad(waveField,(s.wind-drift*2.7)/93.,wx/93.,wy/93.)-.5)*(1.-smoothstep(9.,16.,s.span));
- if(s.span<5.)s.chop=(textureGrad(waveField,(seaTurn*s.wind-drift*1.1)/25.,seaTurn*wx/25.,seaTurn*wy/25.)-.5)*(1.-smoothstep(2.6,5.,s.span));
+ float force=(.55+.9*s.gust)*seaWind.w*(1.-.35*lee);
+ // From above many tiles of one band lie side by side. A second set of another
+ // size and turn, mixed in there, never lines up with the first.
+ if(s.span<12.){
+   s.swell=textureGrad(waveField,(s.wind-drift*2.7)/93.,wx/93.,wy/93.)-.5;
+   if(s.span>.5)s.swell=mix(s.swell,.72*(s.swell+textureGrad(waveField,(s.wind*seaTurn-drift*2.9)/143.,wx*seaTurn/143.,wy*seaTurn/143.)-.5),smoothstep(.5,1.,s.span));
+   s.swell*=1.-smoothstep(6.,12.,s.span);
+ }
+ if(s.span<4.){
+   s.chop=textureGrad(waveField,(seaTurn*s.wind-drift*1.1)/25.,seaTurn*wx/25.,seaTurn*wy/25.)-.5;
+   if(s.span>.12)s.chop=mix(s.chop,.72*(s.chop+textureGrad(waveField,(s.wind-drift*1.2)/38.7,wx/38.7,wy/38.7)-.5),smoothstep(.12,.3,s.span));
+   s.chop*=1.-smoothstep(1.8,4.,s.span);
+ }
  if(s.span<1.2)s.fine=(textureGrad(waveField,(s.wind*seaTurn-drift*.53)/6.1,wx*seaTurn/6.1,wy*seaTurn/6.1)-.5)*(1.-smoothstep(.6,1.2,s.span));
  // Capillary ripples only matter to somebody standing at the edge.
  vec2 ripple=vec2(0.);
  if(s.span<.09)ripple=(textureGrad(waveField,(seaTurn*s.wind-drift*.31)/1.37,seaTurn*wx/1.37,seaTurn*wy/1.37).xy-.5)*seaTurn*(1.-smoothstep(.045,.09,s.span));
  s.quick=force*(.55*ripple+.42*(seaTurn*s.fine.xy));
  s.slope=force*(.36*ripple+(.23*s.swell.xy+.31*(s.chop.xy*seaTurn)+.30*(seaTurn*s.fine.xy)));
- s.normal=normalize(vec3(dot(s.slope,vec2(-.8,.6)),1.,dot(s.slope,vec2(-.6,-.8))));
+ s.normal=normalize(vec3(dot(s.slope,vec2(-seaWind.x,seaWind.y)),1.,dot(s.slope,-seaWind.yx)));
  vec3 view=normalize(eye);
- s.variance=mix(.010,.052,s.gust)*mix(.10,1.,smoothstep(.02,5.,s.span));
+ s.variance=mix(.010,.052,s.gust)*seaWind.z*(1.-.5*lee)*mix(.10,1.,smoothstep(.02,5.,s.span));
  float sigma=sqrt(s.variance), facing=clamp(dot(view,s.normal),0.,1.);
  s.fresnel=.02+.98*pow(1.-facing,5.*exp(-2.69*sigma))/(1.+22.7*s.variance/sqrt(sigma));
  s.ray=reflect(-view,s.normal);
@@ -88,12 +110,14 @@ vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky,float sun){
  vec3 c=seaBody(depth,floorTone);
  // Light entering a wave leaves its near side green.
  float crest=.55*s.swell.z+.62*s.chop.z+.2*s.fine.z;
- c+=(daylight?vec3(.035,.17,.145)*skyLight*(.65+.35*sunLight.g):vec3(.02,.04,.055))*crest;
- c*=(daylight?1.13:1.28)-(daylight?.27:.56)*s.gust;
- if(daylight)c*=seaShade(sun);
+ c+=(daylight?vec3(.035,.125,.12)*skyLight*(.65+.35*sunLight.g):vec3(.02,.04,.055))*crest;
+ c*=(daylight?1.25:1.28)-(daylight?.52:.56)*s.gust;
+ // Under a closed sky the water has no colour of its own to show, and a low
+ // sun sends little light down to be coloured.
+ if(daylight)c=mix(c,vec3(dot(c,vec3(.2,.5,.3)))*vec3(.92,1.,1.04),.55*weatherAir.x)*seaShade(sun)*mix(.68,1.,smoothstep(.02,.42,sunRay.y));
  // Steep facets and spray add a little sky to every view, so the open sea
  // carries the clouds and pales towards the horizon.
- return mix(c,sky,min(.97,s.fresnel+(daylight?.062:.02)));
+ return mix(c,sky,min(.97,s.fresnel+(daylight?mix(.15,.062,smoothstep(.02,.42,sunRay.y)):.02)));
 }
 `;
 
@@ -116,9 +140,11 @@ float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-v
 // The last value is the share of the sun that houses leave, clouds take theirs here.
 vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun){
  vec2 p=(cameraPosition-eye).xz;
- vec2 wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
+ vec2 wind=seaAlong(p);
  // Compute gradients before branching at the shoreline.
  vec2 dx=dFdx(wind),dy=dFdy(wind);
+ // The bottom and the ice stay where they are when the wind turns.
+ vec2 sx=dFdx(p),sy=dFdy(p);
  if(weight<=.001)return land;
  Sea s=seaState(p,dx,dy,eye);
  sun=daylight?sun*cloudSun(cameraPosition-eye):1.;
@@ -131,7 +157,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
  float depth=20., bed=1.;
  if(near>.02){
    // Still water over a still bottom, so this lookup has no drift.
-   vec4 shelf=textureGrad(waveField,(wind*seaTurn)/690.,(dx*seaTurn)/690.,(dy*seaTurn)/690.)-.5;
+   vec4 shelf=textureGrad(waveField,p/690.,sx/690.,sy/690.)-.5;
    bed=1.+1.1*shelf.w;
    depth=max(.05,offshore*max(.07,.18+.42*shelf.z)-.8*shelf.w);
  }
@@ -220,7 +246,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
  // in broken patches instead of drawing an outline around it.
  float froth=0.;
  // Most crests never break, so only the steep ones pay for the noise.
- float ridge=s.swell.z*.75+s.chop.z*.85+(s.gust-.70)*.6;
+ float ridge=s.swell.z*.75+s.chop.z*.85+(s.gust-.70)*.6+(seaWind.w-1.)*.55-.05;
  if(s.span<7.&&(offshore<9.||s.span>.06&&ridge>.16)){
    float fleck=textureGrad(noise,wind*.11,dx*.11,dy*.11).r;
    float torn=fleck+textureGrad(noise,wind*.027,dx*.027,dy*.027).r-1.;
@@ -241,7 +267,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
  // map tells how enclosed a place is; a still field cuts the floes.
  float cold=max(smoothstep(.55,1.,seaIce),1.5*smoothstep(0.,.5,seaIce)*max(bay(p,-220.,-690.,480.),bay(p,520.,-450.,430.)));
  float shelter=1.-2.9*dot((daylight?textureLod(dayMap,st,5.2):textureLod(base,st,5.2)).rgb,vec3(-1.,0.,1.));
- vec2 floe=wind*seaTurn, fx=dx*seaTurn, fy=dy*seaTurn;
+ vec2 floe=p, fx=sx, fy=sy;
  float sheet=textureLod(waveField,floe/1500.,3.).z-.5;
  float extent=shelter*1.5+sheet*2.1-.02-1.6*(1.-cold*smoothstep(.45,.95,snowCover));
  if(extent>-.12){

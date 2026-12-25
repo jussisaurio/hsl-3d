@@ -12,6 +12,11 @@ Notes: `sea-shader.js`, `water-view.js`, `reflection.js`, `cloud-sky.js`. Facts 
 
 Done so far:
 - Shade on the water. A shadow of a house or a cloud takes the sparkle of the sun and part of the light that comes back out of the water, less the lower the sun stands. The mirrored sky stays as it is.
+- Wind. Waves, streaks and whitecaps follow the direction and the force the station reports (`sea-wind.js`), without a reading the breeze of before. When the wind turns the sea falls calm first, otherwise the whole pattern would swing around. Water behind houses and hills upwind lies calmer, from the open sky in the light field.
+- No tiles from above: swell and chop are two sets each that never line up.
+- Colour: less green, grey under a closed sky, and a low sun leaves the water to the colours of the sky.
 
 What failed:
 - The dark ragged shapes on the harbour at sunset were first blamed on the lightened cloud shade in `streetLight()` and then on the haze. Neither was it: one build and one picture with `?no-air` showed no difference. The shade of houses was multiplied on the finished water in `world.js`, mirrored sky included.
+- Pushing the short waves about with the squalls, to hide their tiles, curled them like marble, worst in a light wind.
+- At sunset the first darker body turned the harbour black. It mirrors more of the sky now instead.
