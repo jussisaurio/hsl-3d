@@ -1501,8 +1501,9 @@ function frame(now, elapsed, targetRate, rate) {
   const coming = city && housesComing();
   if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : 0);
   if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming ? 6000 : 0);
-  updateClouds(now, camera.position, !below.deep);
-  paintSeaSky(now);
+  // Under the flat map the wind goes on, but nobody sees a new sky.
+  updateClouds(now, camera.position, !regional && !below.deep);
+  if (!regional) paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
