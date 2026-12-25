@@ -704,9 +704,17 @@ function retireOpening(key){
   if(!opening.size)mesh.material.dispose();
 }
 // Keep the opening mesh until all the incoming tile's pieces are ready.
-// Link the exact production materials between texture uploads. On compact
-// devices Three draws directly to the canvas, so the program keys match.
+// Link the exact production materials between texture uploads, for the kind of
+// target that the city is drawn into. Only a device without a smooth scene draws
+// to the canvas. A pipeline serves only targets with as many samples.
 let pendingTile;
+function bindLater(entry, renderer, meshes) {
+  pendingTile = entry;
+  entry.staging = cityCompileTarget(renderer);
+  entry.linear = !!entry.staging;
+  if (entry.staging) entry.staging.samples = renderer.sceneSamples || 0;
+  entry.bindings = meshes;
+}
 export function bindTile(renderer,camera,betweenFrames = false) {
   if (!pendingTile || renderer.getRenderTarget()) return;
   const { bindings } = pendingTile;
@@ -770,12 +778,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
         if (phase.bind) {
-          pendingTile = entry;
-          entry.staging = cityCompileTarget(renderer);
-          entry.linear = !!entry.staging;
-          // A pipeline serves only targets with as many samples.
-          if (entry.staging) entry.staging.samples = renderer.sceneSamples || 0;
-          entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
+          bindLater(entry, renderer, [...entry.concourse, entry.ground, ...entry.city.slice(0, step)]);
         }
         entry.bindings?.push(entry.city[step]);
       }
@@ -799,10 +802,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     const phase = stages[step] ?? {};
     if (phase.start) {
       entry.group = new T.Group();
-      if (phase.bind) {
-        pendingTile = entry;
-        entry.bindings = [];
-      }
+      if (phase.bind) bindLater(entry, renderer, []);
       groundMesh(entry,data,tex);
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
