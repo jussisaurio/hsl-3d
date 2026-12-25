@@ -202,12 +202,12 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
   return { name, s: Math.min(rail.length - 45, Math.max(45, own && own.to - own.from > 60 ? Math.max(own.from + 34, Math.min(own.to - 34, at)) : near)), pole: near, side: own?.side ?? -1, from: own?.from ?? near - 40, to: own?.to ?? near + 40, near: own?.near, far: own?.far, platform: own?.ref };
 }));
 
-const portal = mapped.portal;
+const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);
 const tracks = rails.map((rail, k) => {
   const n = Math.floor(rail.length / sampleStep) + 1, spots = Array.from({ length: n }, (_, i) => along(rail, i * sampleStep));
   const x = spots.map((p) => p[0]), z = spots.map((p) => p[1]);
   const kind = [];
-  spots.forEach((p, i) => kind.push(p[0] < portal ? way.tunnel : p[0] <= last ? mapped.spans.some(([a, b]) => p[0] > a && p[0] < b) ? way.raised : way.ground : wayOf(p) ?? kind[i - 1]));
+  spots.forEach((p, i) => kind.push(p[0] < portal ? way.tunnel : p[0] <= last ? within(mapped.covered, p[0]) ? way.tunnel : within(mapped.spans, p[0]) ? way.raised : way.ground : wayOf(p) ?? kind[i - 1]));
   if (kind[0] === undefined) kind.fill(kind.find((k) => k !== undefined), 0, kind.findIndex((k) => k !== undefined));
   // Metres to the nearest mouth of the tunnel, where the rock gets thin.
   const mouths = kind.flatMap((k, i) => i && (k === way.tunnel) !== (kind[i - 1] === way.tunnel) ? [i] : []);

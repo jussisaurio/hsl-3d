@@ -8,6 +8,8 @@ export const seenInto = [
   // The great hall of the station with its side arms, and the hall behind it
   // across the ends of the platforms: see domain/great-hall.js.
   [118, 162, 357, 401], [101, 176, 332, 362],
+  // The platforms of Kalasatama metro station, which run through its houses.
+  [2083, 2111, -1479, -1455], [2106, 2135, -1474, -1449], [2130, 2158, -1469, -1444], [2153, 2182, -1463, -1439],
 ];
 export function openUp(cells, side, west, north, halls = seenInto) {
   for (const [left, right, top, bottom] of halls)

@@ -5,7 +5,7 @@ import { layoutOf } from "../presentation/pipelines.js";
 import { buildBeside, drawWhatIsThere, wholePicture } from "../presentation/whole-picture.js";
 
 function city({ minor } = {}) {
-  const context = { skipped: 0, waiting: 0 }, built = new Set(), again = [], drawn = [], scene = { things: [] }, map = { things: [] };
+  const context = { skipped: 0, waiting: 0, whole: async () => {} }, built = new Set(), again = [], drawn = [], woken = [], scene = { things: [] }, map = { things: [] };
   const renderer = {
     render(root) { for (const thing of root.things) renderer.renderBufferDirect(null, root, thing.geometry, thing.material, thing); },
     renderBufferDirect(camera, root, geometry, material, object) {
@@ -14,9 +14,9 @@ function city({ minor } = {}) {
     },
   };
   let now = 0;
-  drawWhatIsThere(renderer, { context, layoutOf, views: [scene], missed: (root) => again.push(root), minor, clock: () => now });
+  drawWhatIsThere(renderer, { context, layoutOf, views: [scene], missed: (root) => again.push(root), wake: () => woken.push(1), minor, clock: () => now });
   const thing = (kind) => ({ geometry: new BoxGeometry(), material: { kind }, userData: {} });
-  return { context, built, again, drawn, scene, map, renderer, thing, pass: (ms) => { now += ms; } };
+  return { woken, context, built, again, drawn, scene, map, renderer, thing, pass: (ms) => { now += ms; } };
 }
 
 test("A gap is counted, asks for another picture, and closes once the pipeline is there", () => {
@@ -86,7 +86,36 @@ test("The rest is built beside the page, after the view and a few at a time", ()
   assert.equal(todo.length, 8, "the view goes first");
   gap = 0;
   step();
-  assert.equal(todo.length, 2);
+  assert.equal(todo.length, 5);
+  for (let i = 0; i < 2; i++) { context.waiting = 0; step(); }
+  assert.equal(todo.length, 0);
   context.waiting = 0;
   assert(step());
+});
+
+test("A draw that passes by the renderer still brings another picture, but not for ever", async () => {
+  const { renderer, scene, context, woken } = city(), rest = () => new Promise((done) => setTimeout(done));
+  renderer.render(scene);
+  await rest();
+  assert.equal(woken.length, 0);
+  let there;
+  context.whole = () => new Promise((done) => { there = done; });
+  context.waiting = 1;
+  renderer.render(scene);
+  context.skipped++;
+  await rest();
+  assert.equal(woken.length, 0, "its pipeline is not there yet");
+  there();
+  await rest();
+  assert.equal(woken.length, 1);
+  context.waiting = 0;
+  context.whole = async () => {};
+  for (let i = 0; i < 20; i++) { renderer.render(scene); context.skipped++; await rest(); }
+  assert.equal(woken.length, 4);
+  renderer.render(scene);
+  await rest();
+  renderer.render(scene);
+  context.skipped++;
+  await rest();
+  assert.equal(woken.length, 5, "a whole picture in between starts anew");
 });

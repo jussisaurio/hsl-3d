@@ -49,3 +49,31 @@ Times on the M4 Pro, 99f6b396, 2880x1800, by day, the camera stands still, media
 
 The context costs the page 0.1 to 0.5 ms of script more. What WebGL does in Chrome's own process is not in these numbers.
 
+## Tools at the switch
+
+`HSL_WEBGPU=1 node tools/<name>.js` lets any tool see the city drawn with WebGPU. The calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype` then, so the tools that count or change calls there still work (`tools/browser.js`). After the switch this must stay on for all.
+
+| Tool | Why | What to do |
+| --- | --- | --- |
+| `link-check.js` | Links GLSL and counts textures for the WebGL driver | Delete. `program-tour.js --compile` builds every program with WebGPU |
+| `shader-cost.js`, `shader-scope.js` | Read what ANGLE makes of GLSL, and its link times | Delete, or write anew for WGSL when somebody needs it |
+| `gl-cases.js`, `gl-proof.js`, `gl-calls.js`, `gl-listen.js`, `wgsl-check.js` | Compare the context with real WebGL2 | Keep as long as Chrome has WebGL2: they prove `gpu/context.js`, not the old renderer |
+| `compare.js --gpu`, `webgpu-trial/` | Compare or try both | Delete with WebGL. `compare.js` with two versions stays |
+| `long-frames.js --exact`, and its part for WebGL | Asks the WebGL driver to finish | Delete that part |
+| `canvas-check.js` | Loses and restores a WebGL context, reads pixels at once | Write anew for a lost device and `context.read()` |
+| `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
+| `survey-batch-lab.js`, `frame-monitor.js` | Timer queries of WebGL | Work if the timer of the context measures whole passes, not tried |
+
+Cold visits, `tools/long-frames.js --cold --gpu --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
+
+| Version | Runs | Title left after | Longest gap, opening | Longest gap, sky dial |
+| --- | --- | --- | --- | --- |
+| WebGL, 91664c41 | 1 | 18.8 s | 850 ms, 61 late | 767 ms, 70 late |
+| WebGPU, 91664c41 | 3 | 13.1 to 13.9 s | 3.3 to 3.7 s | 2.0 s, 2.0 s and once 12 s |
+| WebGPU, 8940076f | 6 | 4.1 to 4.9 s, 8.3 s with one pipeline at a time | 50 to 83 ms, 1 to 3 late | 33 ms, none late |
+
+The stops of seconds in 91664c41 were Chrome's own drawing of the page, which waited in the graphics process. It looked as if it stood behind our 100 pipelines in the compiler of macOS. That is not the reason: 8940076f has no such stop with 100 at once either. What removed them came with the merges in between, most likely the new start that no longer draws everything once under the title. How that made Chrome wait is not known.
+
+Three pipelines at a time stays: as fast as 100 and what the newest picture misses goes first. One at a time only makes the title longer.
+
+Still open: about 250 pipelines are first needed after the title, and while the dial turns something is missing for up to 2.8 s in a row.

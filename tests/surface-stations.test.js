@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
+import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
+
+import { addRoom, cutFloor } from "../domain/indoors.js";
+import { platformFolk } from "../simulation/platform-folk.js";
+
+const oldFetch = globalThis.fetch;
+globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
+try {
+  await loadTracks(fetch);
+} finally {
+  globalThis.fetch = oldFetch;
+}
+const surveys = stations.map((station) => survey(station, tracks));
+
+const stand = (at, track) => track.stations.find(({ name }) => name === at.station.name);
+test("a train stands against the platform along its whole length", () => {
+  for (const at of surveys) for (const track of tracks.slice(0, 2)) {
+    const stop = stand(at, track);
+    for (let d = -38; d <= 38; d += 2) {
+      const [x, z] = trackPoint(track, stop.s + d, [0, 0]), [a, w] = at.local(x, z);
+      assert.ok(a > at.station.from && a < at.station.to, `${at.station.name}: carriage beyond the platform at ${a.toFixed(1)}`);
+      const gap = Math.min(...at.halves.map((half) => Math.abs(half.sign * (half.edge(a) - w) - edge)));
+      assert.ok(gap < 0.03, `${at.station.name}: gap at ${a.toFixed(1)}`);
+      assert.ok(Math.abs(at.level(a) - railHeight(track, stop.s + d) - rise) < 0.12, `${at.station.name}: step at ${a.toFixed(1)}`);
+      // The doors open where metro-line.js says: 1 is right of the direction of travel.
+      const [u, v] = trackPoint(track, stop.s + d + 1, [0, 0]), ahead = Math.sign(at.local(u, v)[0] - a);
+      const half = at.halves.find((h) => Math.abs(h.sign * (h.edge(a) - w) - edge) < 0.03);
+      assert.equal(half.sign * ahead, stop.side);
+    }
+  }
+});
+
+// Every place that can be reached from a door, half a step at a time.
+function reach(at) {
+  const walk = walkway(at), step = 0.2, seen = new Map(), queue = [];
+  const visit = (i, j, eye) => {
+    const [x, z] = at.world(i * step, j * step), y = walk.floor(x, z, eye), key = `${i},${j},${Math.round(y / 1.5)}`;
+    if (!Number.isFinite(y) || Math.abs(y + 1.65 - eye) > 0.3 || seen.has(key)) return;
+    assert.ok(walk.ceiling(x, z, eye) > y + 1.7);
+    seen.set(key, [i * step, j * step, y]);
+    queue.push([i, j, y + 1.65]);
+  };
+  const { box, floor, holes: [door] } = at.plan.rooms[0];
+  visit(Math.round((box[door.at === "a0" ? 0 : 1] + (door.at === "a0" ? 0.4 : -0.4)) / step), Math.round((door.p + door.q) / 2 / step), floor + 1.65);
+  while (queue.length) {
+    const [i, j, eye] = queue.pop();
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) visit(i + u, j + v, eye);
+  }
+  return [...seen.values()];
+}
+
+test("one walks from the street to both ends of every platform", () => {
+  for (const at of surveys) {
+    const places = reach(at), { from, to } = at.station;
+    for (const half of at.halves) for (const a of [Math.max(from, at.plan.slab ?? from) + 1, to - 1]) {
+      const w = half.edge(a) + half.sign * 0.8;
+      assert.ok(places.some(([p, q, y]) => Math.hypot(p - a, q - w) < 0.3 && Math.abs(y - at.level(a)) < 0.05), `${at.station.name}: no way to ${a.toFixed(1)}, ${w.toFixed(1)}`);
+    }
+    for (const { holes } of at.plan.rooms) for (const { at: side, p, q, low, out } of holes)
+      if (out && side[0] === "a") assert.ok(places.some(([, w, y]) => w > p && w < q && Math.abs(y - low) < 0.05), `${at.station.name}: a door cannot be reached`);
+  }
+});
+
+test("the roofs of the survey let a walker up to every door on the street", () => {
+  for (const at of surveys) {
+    const walk = walkway(at);
+    for (const { box, holes } of at.plan.rooms) for (const { at: side, p, q, low, out } of holes) if (out && low === at.plan.rooms[0].floor) {
+      const door = box[side === "a0" ? 0 : 1], way = side === "a0" ? -1 : 1;
+      for (let d = 0; d <= 4.5; d += 0.25) {
+        const [x, z] = at.world(door + way * d, (p + q) / 2), { box: [x0, x1, z0, z1] } = walk;
+        assert.ok(Number.isFinite(walk.floor(x, z, low + 1.45)), `${at.station.name}: stopped ${d} m before the door`);
+        assert.ok(x > x0 && x < x1 && z > z0 && z < z1, `${at.station.name}: outside of the room's box`);
+      }
+    }
+  }
+});
+
+test("a hill does not lift a walker off the floor of a hall", () => {
+  for (const at of surveys) {
+    const walk = walkway(at), away = addRoom(walk);
+    let seen = 0;
+    for (const [a, w, y] of reach(at)) if (at.plan.rooms.some(({ box: [p, q, l, r] }) => a > p && a < q && w > l && w < r)) {
+      seen++;
+      assert.ok(Math.abs(cutFloor(...at.world(a, w), y + 1.65) - y) < 0.3, `${at.station.name}: lifted at ${a.toFixed(1)}, ${w.toFixed(1)}`);
+    }
+    assert.ok(seen > 200);
+    const door = at.plan.rooms[0].box[0] - 2;
+    assert.equal(cutFloor(...at.world(door, 0), at.plan.rooms[0].floor + 1.65), -Infinity);
+    away();
+  }
+});
+
+test("walls, rails and the room on the platform stop a walker", () => {
+  for (const at of surveys) {
+    const { station: { from, to, booths }, plan } = at, walk = walkway(at);
+    const free = (a, w, floor) => Number.isFinite(walk.floor(...at.world(a, w), floor + 1.65));
+    for (let a = from; a < to; a += 1) for (const half of at.halves) {
+      assert.ok(!free(a, half.edge(a) - half.sign * 0.1, at.level(a)));
+      if (!at.island && !plan.rooms.some(({ box }) => a > box[0] - 1 && a < box[1] + 1)) assert.ok(!free(a, half.back(a) + half.sign * 0.1, at.level(a)));
+    }
+    for (const [p, q, l, r] of booths) assert.ok(!free((p + q) / 2, (l + r) / 2, at.level(p)));
+    for (const { box: [a0, a1, w0, w1], floor, holes } of plan.rooms) for (let w = w0; w <= w1; w += 0.2) for (const [a, side] of [[a0, "a0"], [a1, "a1"]])
+      if (!holes.some((h) => h.at === side && w > h.p && w < h.q)) assert.ok(!free(a, w, floor), `${at.station.name}: through the wall at ${a}, ${w}`);
+  }
+});
+
+test("a flight is no steeper than stairs are, and nobody hits the one above", () => {
+  for (const at of surveys) for (const { along: [p, q], low, high } of at.plan.flights) {
+    const slope = (high - low) / Math.abs(q - p);
+    assert.ok(slope > 0.3 && slope < 0.65, `${at.station.name}: ${slope}`);
+  }
+});
+
+test("everybody at a station stands on a floor, behind the edge line, and nobody jumps", () => {
+  for (const at of surveys) {
+    const walk = walkway(at), folk = platformFolk(at, 7), before = new Map();
+    for (let time = 0; time < 1500; time += 0.5) for (const [i, p] of folk(null, time, 1).entries()) {
+      const floor = walk.floor(p.px, p.pz, p.y + 1.65), [a, w] = at.local(p.px, p.pz), old = before.get(i);
+      assert.ok(Math.abs(floor - p.y) < 0.3, `${at.station.name}: person ${i} at ${a.toFixed(1)}, ${w.toFixed(1)}, ${p.y.toFixed(1)} over ${floor}`);
+      if (Math.abs(p.y - at.level(a)) < 0.05 && a > at.station.from + 1) assert.ok(at.halves.some((h) => h.sign * (w - h.edge(a)) > 1.1) || at.plan.rooms.some(({ box }) => a > box[0] && a < box[1]));
+      if (old) assert.ok(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.8 && Math.abs(p.y - old[2]) < 0.6, `${at.station.name}: person ${i} jumps at ${time}`);
+      before.set(i, [p.px, p.pz, p.y]);
+    }
+  }
+});
