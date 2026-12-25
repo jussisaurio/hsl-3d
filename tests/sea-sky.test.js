@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { litAlone } from "../lit-shader.js";
-import { cloudsMoved } from "../sea-sky.js";
+import { cloudsMoved, toneMoved } from "../sea-sky.js";
 import { seaGLSL, skyMirrorEdge } from "../sea-shader.js";
 
 test("the painted sky keeps day and night apart also at dusk", () => {
@@ -44,4 +44,7 @@ test("the sky of the sea is painted anew once its clouds have moved, not by the 
   sky.cloudBlend.value.y = 1;
   sky.cloudNext.value = {};
   assert(cloudsMoved(sky, then), "another sky");
+  const fog = Float32Array.of(.5, .5, .6, .4);
+  assert(!toneMoved(fog, fog.slice()));
+  assert(toneMoved(Float32Array.of(.5, .5, .6, .43), fog), "fog drifts in");
 });

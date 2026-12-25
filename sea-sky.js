@@ -34,6 +34,8 @@ const pause = 200, longest = 2000;
 // Clouds creep, and here they are blurred. The usual wind takes two seconds over a
 // quarter of a texel. `then` is where they stood in the last image.
 const quarter = 0.25 * 4 / skyMirrorSize;
+// A bank of fog comes and goes, also as one walks into it.
+export const toneMoved = (tone, then) => tone.some((v, i) => Math.abs(v - then[i]) > .01);
 export function cloudsMoved({ cloudDrift: { value: drift }, cloudBlend: { value: blend }, cloudNext }, then) {
   return cloudNext.value !== then.map || Math.hypot(drift.z - then.x, drift.w - then.z) > quarter ||
     Math.abs(blend.y - then.strength) > .02 || Math.abs(blend.w - then.mist) > .01;
@@ -52,6 +54,7 @@ export function seaSky(renderer) {
   image.scissorTest = true;
   wakeUniforms.skyMirror.value = image.texture;
   let ready = false, drawn = -Infinity, state, then;
+  const tone = placed.bankTone.value.slice();
   linkPasses(renderer, [mesh], camera, image).then(() => { ready = true; });
   function paint(day) {
     half.value = day;
@@ -64,9 +67,10 @@ export function seaSky(renderer) {
     const day = daylight.value || sky.dayMix.value > 0, night = !daylight.value || lampsLit(), next = `${day} ${night} ${skyEpoch()}`;
     if (!ready) return;
     const age = Math.abs(now - drawn);
-    if (next === state && (age < pause || age < longest && !cloudsMoved(cloudSky, then))) return;
+    if (next === state && (age < pause || age < longest && !cloudsMoved(cloudSky, then) && !toneMoved(placed.bankTone.value, tone))) return;
     drawn = now;
     then = cloudsNow(cloudSky);
+    tone.set(placed.bankTone.value);
     state = next;
     const before = renderer.getRenderTarget(), clear = renderer.autoClear;
     renderer.autoClear = false;
