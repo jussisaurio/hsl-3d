@@ -43,4 +43,29 @@ Notes:
 - The table for r8/christmas 245055aa, shaders 9e7406f2: 350 programs, 489 pipelines, 327 KB with gzip, all built in WebGPU without a fault. 38 stops, then a visit of the release page. In the tour the clock moves with the pictures, so the page never rests and prepares nothing. The two stops for that open the page like a visitor. The rough houses of the first second exist only in a release, so `--built dist-pages` visits one and adds what its table lacks. A long visit in evening snow then still missed one, the rough houses at dusk with snow, so `--built` goes there too. After the last build nothing was missing in 12 short and 2 long visits (75 s, phone size and desktop), with no fault.
 - To make it: `node tools/program-tour.js <commit> --out <folder> --keep <folder>`, then `--no-visit --out <folder> --ship`, `node build-pages.js`, and `--out <folder> --built dist-pages --compile --ship`.
 - Not explained: with three visits at the same time, two stops at the station hung while opening until their time was up. Alone they took 8 and 13 seconds.
-- In the first minute of a phone 12 large programs (facades, sea, streets) are built twice, once for an image without samples. Who draws that image is not known yet. If nobody sees it, that is 12 pipelines less. Merging programs that differ by a uniform would save about 8 to 10 of 91 there (estimated from the texts, not tried).
+- In the first minute of a phone 12 large programs (facades, sea, streets) are built twice, once for an image without samples. It was the first tile, prepared for the canvas instead of the image with four samples, repaired in f7fb85eb: 126 pipelines for that minute before, 111 after, in two tours of different states. Merging programs that differ by a uniform would save about 8 to 10 of 91 there (estimated from the texts, not tried).
+- The table for r8/christmas 4be519f7 with the change below, shaders of d546c3d2: 364 programs, 448 pipelines, 351 KB with gzip, all built without a fault. The opening view of a phone and its first minute draw 111 pipelines. The release page lacked nothing in 12 short and 2 long visits, phone size and desktop.
+- What a corner hands on to the pixels, on phones: a card that works in tiles keeps all of it until the picture is drawn. From above a phone has about as many corners as pixels, so each pixel now works out what it can. Counted in the picture itself, in numbers of 32 bits, on average over all triangles 17.5 before and 10.5 after (the masts became lighter in the same time):
+
+| Program | Triangles from above | Before | After | How |
+| --- | --- | --- | --- | --- |
+| Walls of the survey | 108,000 | 32 | 9 | the pixel reads the record of the wall, a corner read 6 texels before. Phones only |
+| Landmarks | 93,000 | 21 | 12 | place and normal go once, in the frame of the building; the finish is read by its number |
+| Ground | 47,000 | 11 | 8 | the way to the eye follows from the place, streets too |
+| Simple walls | 7,000 | 33 | 7 | both of these |
+| Cars | 16,000 | 46 | 21 | the rows of the design follow from its number |
+
+- Measured with two builds that take turns in one browser, phone at 34 x 60 pixels, 12 rounds, busy machine: the city pass 1.89 to 1.38 ms, by round 0.45 less (quartiles 0.30 and 0.55). That included points with four corners and the far trees with one look at the sun map (5c03a903). Not measured on a phone.
+- The change alone, 4be519f7 against d546c3d2, same method, city pass in ms, difference by round with its quartiles:
+
+| View, phone | Pixels | Before | After | Difference |
+| --- | --- | --- | --- | --- |
+| Opening, day | 34 x 60 | 1.70 | 1.50 | -0.15 (-0.39, -0.01) |
+| Opening, day | 566 x 1005 | 1.65 | 1.45 | -0.21 (-0.34, -0.11) |
+| Street, day | 566 x 1005 | 1.50 | 1.36 | -0.11 (-0.27, +0.07), not certain |
+| Opening, night | 34 x 60 | 18.52 | 18.33 | -0.19 (-0.25, -0.19) |
+
+- Why the night takes 18 ms at 34 x 60: the picture without one program at a time says the Christmas lights from afar (`christmas.js`, about 81,000 points, `gl_PointSize` at least 2.6 pixels). Without them 18.1 ms less. That is mostly the tiny picture, where so many points lie on 2,000 pixels. At sharpness 0.88 they take 1.1 of 2.9 ms, one run on a busy machine, and are still the dearest program there. So the tiny size does not measure corners alone at night. Not changed here. To try: fewer lamps on phones from far away.
+- The same pictures before and after, phone size: at most 0.1 % of the pixels differ by more than 8 of 255 at blue hour, at night, in the street and at the fortress.
+- `flat` values come from the first corner of a triangle (`@interpolate(flat)`), so a mesh needs its data only there. Tried on an Apple card in three orders.
+- Found on the way: the roof and a wall of the Music Centre have two surfaces in one place, which fight for the pixels. Not repaired.

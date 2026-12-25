@@ -44,6 +44,13 @@ test("A pass with a gap is drawn again, but is no gap of the city", () => {
   assert.deepEqual(again, [map]);
 });
 
+test("A draw ahead leaves no gap in any picture, so none is drawn again for it", () => {
+  const { renderer, again, woken, thing } = city(), one = { things: [thing("lamp")] };
+  renderer.ahead = true;
+  renderer.render(one);
+  assert.deepEqual([again.length, woken.length], [0, 1]);
+});
+
 test("What is minor asks for nothing and leaves no gap", () => {
   const { renderer, scene, context, thing } = city({ minor: () => true });
   scene.things = [thing("lamp")];

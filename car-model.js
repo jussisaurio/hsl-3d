@@ -144,6 +144,26 @@ function shell(car, level, add) {
   }
 }
 
+// A car of a few pixels: bonnet, windscreen and roof over four plain sides.
+function speck(car, add) {
+  const { half, top } = car;
+  const [front, screen, roof, back] = [half - 0.03, top[5][0], top[4][0], 0.03 - half].map((z) => section(car, z));
+  const sheet = ([x, y, z], [u, v, w], finish) => {
+    add(finish, [x, y, z], [-u, v, w], [-x, y, z]);
+    add(finish, [x, y, z], [u, v, w], [-u, v, w]);
+  };
+  sheet(roof[10], back[10], f.paint);
+  sheet(screen[10], roof[10], f.screen);
+  sheet(front[10], screen[10], f.paint);
+  sheet(front[2], front[10], f.paint);
+  sheet(back[10], back[2], f.paint);
+  for (const m of [1, -1]) {
+    const at = ([x, y, z]) => [x * m, y, z], a = at(front[2]), b = at(back[2]), c = at(back[10]), d = at(roof[10]);
+    if (m > 0) add(f.paint, a, b, c, a, c, d);
+    else add(f.paint, a, c, b, a, d, c);
+  }
+}
+
 function wheels(car, level, add) {
   const { wheel } = levels[level];
   const R = car.radius, track = wheelTrack(car);
@@ -232,8 +252,11 @@ export function carShape(car, level) {
       finish.push(kind);
     }
   }
-  shell(car, level, add);
-  if (level < 3) {
+  if (level > 3) speck(car, add);
+  else shell(car, level, add);
+  if (level > 3) {
+    // Nothing else shows on a car of a few pixels.
+  } else if (level < 3) {
     wheels(car, level, add);
     fittings(car, level, add);
   } else {

@@ -14,7 +14,7 @@
 // hundred others with it. `layoutOf` is the one of pipelines.js.
 
 // `views` are the roots of the city, `missed` runs after a render that left
-// something out. What is `minor` is not even asked for. The context counts in
+// something out. A draw ahead (`renderer.ahead`) leaves nothing out of a picture. What is `minor` is not even asked for. The context counts in
 // `skipped` at the call of a draw, from the start and never back.
 export function drawWhatIsThere(renderer, { context = renderer.getContext(), views, missed, wake = () => {}, layoutOf, minor = () => false, clock = () => performance.now() }) {
   // A number for each kind of geometry. This runs for every draw of every picture,
@@ -74,7 +74,7 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
     }
     const count = left - before;
     if (views.includes(root)) gaps.set(root, { count, at: clock() });
-    if (count) missed(root);
+    if (count) renderer.ahead ? wake() : missed(root);
     // After everything that this picture still draws.
     if (!asked) asked = !queueMicrotask(check);
   };

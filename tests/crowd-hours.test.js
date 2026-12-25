@@ -12,6 +12,7 @@ import { crowdLevel, roadLevel } from "../crowd-hours.js";
 import { showLight, showMoment } from "../shown-moment.js";
 import { isHoliday } from "../domain/helsinki-day.js";
 import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
+import { coarseWalker } from "../walker-coarse.js";
 import { person } from "../pedestrian-model.js";
 import { createShelterLife } from "../simulation/shelter-life.js";
 import { footways } from "../footways.js";
@@ -97,6 +98,21 @@ assert(near.count && middle.count && near.count + middle.count <= 64);
 assert.deepEqual(poses([near,middle]),expected);
 for (const name of ["position","normal","joint"])
   assert.equal(near.geometry.attributes[name],middle.geometry.attributes[name]);
+// From high above the same people are drawn with the few corners for figures
+// of some pixels, and near the street with all of them again.
+{
+  const { index } = far.geometry, full = index.count - coarseWalker.length;
+  assert(coarseWalker.length < full * 0.42);
+  const parts = (from, count) => new Set(Array.from(index.array.subarray(from, from + count), (i) => far.geometry.attributes.joint.getX(i)));
+  assert.deepEqual(parts(full, coarseWalker.length), parts(0, full), "every part of a figure is still there");
+  // The shader makes dogs, prams and cases of backpack, hood and drums.
+  const whole = (from, count) => { const { joint } = far.geometry.attributes, corners = index.array.subarray(from, from + count);
+    return Array.from(corners).filter((i) => [3, 26, 35].includes(joint.getX(i))).sort((a, b) => a - b); };
+  assert.deepEqual(whole(full, coarseWalker.length), whole(0, full), "what turns into a dog is not simplified");
+  const from = (y) => { updateCrowd(141, 405, y, 12.25, new Vector3(141, y, 405), rush); return [far.geometry.drawRange.start, far.geometry.drawRange.count, far.count > 0]; };
+  assert.deepEqual(from(400), [full, coarseWalker.length, true]);
+  assert.deepEqual(from(60), [0, full, true]);
+}
 // A shop window still sees the entire crowd when every pedestrian is behind the lens.
 const outside = { intersectsSphere: () => false };
 const hidden = updateCrowd(141, 405, 30, 12.25, eye, rush, outside);

@@ -41,6 +41,7 @@ import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
+import { shareCorners } from "./first-corners.js";
 import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
 import { edgeNear, packEdge } from "./domain/leaf-drift.js";
@@ -357,7 +358,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
       // The plans hold all that the page needs.
       for (const part of parts) delete part.kinds, delete part.eaves, delete part.whole, delete part.spires;
-      for (const [i, part] of parts.entries()) parts[i] = openGate(part, key);
+      for (const [i, part] of parts.entries()) parts[i] = shareCorners(openGate(part, key), key === stationTile);
     }
     const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);

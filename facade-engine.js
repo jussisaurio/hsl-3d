@@ -4,6 +4,7 @@ import { localHour } from "./helsinki-time.js";
 import { shownMoment } from "./shown-moment.js";
 import { helsinkiDate } from "./domain/helsinki-day.js";
 import { tileSize } from "./domain/grid.js";
+import { touchScreen } from "./device.js";
 
 // What the hour does to the windows: the season, the share of homes and of
 // offices with a light on, and a bit for each kind of shop that is open.
@@ -33,14 +34,14 @@ export function followRooms() {
 const part = (name) => `((w.kit>>${kitBits[name][0]})&${kitBits[name][1] - 1})`;
 const has = (name) => part(name) + "==1";
 
-// The record of a wall is read once for each corner, never for each pixel.
-export const wallVertex = `
-uniform highp sampler2D wallRecords;
-flat varying float wallShops;
-flat varying vec4 wallA,wallB,wallC,wallD,wallE;
-varying vec2 wallPoint;
-void placeWall(float id,vec3 at){
- wallShops=-1.;wallPoint=vec2(0.);wallA=wallB=wallC=wallD=wallE=vec4(0.);
+// A computer reads the record of a wall once for each corner, since it has far more
+// pixels than corners. From above a phone has as many corners as pixels, and its card
+// keeps whatever a corner hands on until the picture is drawn: 23 numbers for a wall.
+// So there each pixel reads the record.
+const inPixels = touchScreen;
+// `from` keeps where the wall begins: its first corner and its foot.
+const place = (none, from) => `void placeWall(float id,vec3 at){
+ wallShops=-1.;${none}wallA=wallB=wallC=wallD=wallE=vec4(0.);
  if(id<0.)return;
  int i=int(id+.5);
  ivec2 o=ivec2((i%256)*${recordTexels},i/256);
@@ -51,8 +52,15 @@ void placeWall(float id,vec3 at){
  wallC=texelFetch(wallRecords,o+ivec2(3,0),0);
  wallD=texelFetch(wallRecords,o+ivec2(4,0),0);
  wallE=texelFetch(wallRecords,o+ivec2(5,0),0);
- wallPoint=vec2(dot(at.xz-a.xy,wallA.xy),at.y-a.z);
+ ${from}
 }`;
+const handed = `flat varying float wallShops;
+flat varying vec3 wallFrom;
+flat varying vec4 wallA,wallB,wallC,wallD,wallE;`;
+export const wallVertex = inPixels ? "void placeWall(float id,vec3 at){}" : `
+uniform highp sampler2D wallRecords;
+${handed}
+${place("wallFrom=vec3(0.);", "wallFrom=a.xyz;")}`;
 
 // Metres to the houses opposite, as the glass of a street storey mirrors them.
 const opposite = "17.";
@@ -71,10 +79,14 @@ vec3 lampSpill(float height,vec3 world){
  float away=mix(.42,1.,smoothstep(45.,96.,length(world.xz-cameraPosition.xz)));
  return vec3(1.12,.64,.29)*lampWash*away/(1.+.022*up*up)+vec3(.125,.088,.058);
 }
-flat varying float wallShops;
 uniform vec4 rooms;
-flat varying vec4 wallA,wallB,wallC,wallD,wallE;
-varying vec2 wallPoint;
+${inPixels ? `float wallShops;
+vec4 wallA,wallB,wallC,wallD,wallE;
+vec2 wallPoint;
+${place("wallPoint=vec2(0.);", "wallPoint=vec2(dot(at.xz-a.xy,wallA.xy),at.y-a.z);")}` : `${handed}
+vec2 wallPoint;
+// Corners are shared between walls, so where a pixel lies on its wall is found here.
+void placeWall(float id,vec3 at){wallPoint=vec2(dot(at.xz-wallFrom.xy,wallA.xy),at.y-wallFrom.z);}`}
 struct Wall{
  vec2 p,size,px;     // position, extent and pixel footprint in metres
  float foot;

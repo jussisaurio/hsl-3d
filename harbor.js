@@ -8,6 +8,8 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { cover, layer, tones } from "./domain/paving-layers.js";
 import { pavingUniforms } from "./paving.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
+import { shownFrom, widths } from "./broad-first.js";
+import { sceneSize } from "./optics.js";
 import { joinParts, nextLevel, record } from "./shore-batch.js";
 import { layFloor, packFloor } from "./floor-grid.js";
 
@@ -184,20 +186,33 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   if (!light) mesh.layers.enable(1);
   const level = new Uint8Array(parts), starts = new Int32Array(parts), counts = new Int32Array(parts);
   let runs = 0;
+  // Nothing goes to the card before one of its parts can be seen.
+  mesh.visible = false;
+  const choose = (camera) => {
+    const e = camera.matrixWorld.elements;
+    let seen = false;
+    for (let i = 0, k = 0; i < parts; i++, k += record) {
+      const away = Math.hypot(e[12] - ranges[k], e[13] - ranges[k + 1], e[14] - ranges[k + 2]) / (camera.zoom || 1);
+      level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
+      seen ||= level[i] !== 2;
+    }
+    mesh.visible = seen;
+  };
   mesh.onBeforeRender = (renderer, _, camera) => {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     // The sun and the mirror take what the eye of the viewer has chosen.
-    const e = camera.matrixWorld.elements, chooses = camera.layers.mask & 1;
     runs = 0;
+    // The sun also takes what is too thin to be seen: its map stays when the eye comes nearer.
+    const focal = camera.isOrthographicCamera ? Infinity : .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5], e = camera.matrixWorld.elements;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
-      const c = ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
-      if (chooses) {
-        const away = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) / (camera.zoom || 1);
-        level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
-      }
+      ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
       ball.radius = ranges[k + 3];
       if (level[i] === 2 || !frustum.intersectsSphere(ball)) continue;
-      const from = ranges[k + 6 + 2 * level[i]], count = ranges[k + 7 + 2 * level[i]];
+      const from = ranges[k + 6 + 2 * level[i]];
+      // A part is up to a kilometre long but flat, so count the height of the eye in full.
+      const away = Math.hypot(Math.max(0, Math.hypot(e[12] - ranges[k], e[14] - ranges[k + 2]) - ball.radius), e[13] - ranges[k + 1]);
+      const count = shownFrom(ranges, away, focal, k + 10 + level[i] * (widths.length + 1));
+      if (!count) continue;
       if (runs && starts[runs - 1] + counts[runs - 1] === from) counts[runs - 1] += count;
       else { starts[runs] = from; counts[runs++] = count; }
     }
@@ -215,7 +230,13 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   // It never moves. Work out where it stands once.
   mesh.updateMatrixWorld(true);
   mesh.updateMatrixWorld = () => {};
-  scene.add(mesh);
+  // Three asks a level of detail for its choice before it looks at what is in it,
+  // for the cameras that see the first layer: the viewer's, not the sun's.
+  const lod = new T.LOD();
+  lod.update = choose;
+  lod.updateMatrixWorld = () => {};
+  lod.add(mesh);
+  scene.add(lod);
 }
 
 async function prepare(bytes) {

@@ -120,3 +120,11 @@ test("light on the ground is brightest under its source and ends in darkness", (
     if (Math.hypot(x, z) < 2) assert(light[i] > 0.9);
   }
 });
+
+test("light on the ground in large cells keeps its strength with far fewer triangles", () => {
+  const pools = [[0, 0, 15, 0.46], [40, 12, 9, 0.34], [90, 5, 5.2, 0.5]];
+  const sum = ({ light }, area) => light.reduce((a, b) => a + b, 0) * area;
+  const fine = lightPools(pools, () => 0), wide = lightPools(pools, () => 0, { twice: true });
+  assert(wide.index.length < 0.6 * fine.index.length);
+  assert(Math.abs(sum(wide, 49) / sum(fine, 12.25) - 1) < 0.01);
+});
