@@ -32,7 +32,7 @@ async function buildModels() {
 
 export function roadTraffic(scene, skyline, renderer, camera, quality) {
   let drive, fleet, sample, parked, cycles, deliver, actors;
-  const road = [];
+  const road = [], hour = { level: 1, taxis: 1 };
   const compact = compactDevice();
   const delivered = new Promise((resolve) => { deliver = resolve; });
   // Start the tiny sampler before survey downloads fill the request queue.
@@ -62,7 +62,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
         const { ahead } = await import("./traffic-ahead.js");
         return ahead(routes, cars, { advance });
       };
-      sample = streetTraffic(cars, loadPrediction, { cars: roadLevel, taxis: taxiLevel });
+      sample = streetTraffic(cars, loadPrediction);
       fleet = ready;
       drive = fleet.moving(cars.length);
       scene.add(group);
@@ -92,7 +92,9 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
         for (const r of riders) road.push(r);
         people = road;
       }
-      return (actors = sample(street, platform, people, period));
+      hour.level = roadLevel();
+      hour.taxis = taxiLevel();
+      return (actors = sample(street, platform, people, period, hour));
     },
     riders: (eye) => cycles?.people(eye),
     draw(cars, street, eye, frustum, mirror) {

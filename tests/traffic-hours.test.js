@@ -81,16 +81,16 @@ test("nobody appears or vanishes in view while the hour changes", () => {
 test("a chosen moment sets the streets at once, the passing hour does not", () => {
   const hour = { level: 1, taxis: 1 };
   const cars = makeCars(routes);
-  const sample = streetTraffic(cars, undefined, { cars: () => hour.level, taxis: () => hour.taxis });
+  const sample = streetTraffic(cars);
   const street = { x: 170, z: 430, range: 100 };
-  sample(street, { clock: 1, vehicles: [] });
+  sample(street, { clock: 1, vehicles: [] }, null, 0, hour);
   assert(cars.every((c) => !c.away));
   hour.level = 0.99;
-  sample(street, { clock: 1.02, vehicles: [] });
+  sample(street, { clock: 1.02, vehicles: [] }, null, 0, hour);
   const near = (c) => Math.hypot(c.x - 170, c.z - 430) < 500;
   assert(cars.filter(near).every((c) => !c.away));
   Object.assign(hour, night);
-  sample(street, { clock: 1.04, vehicles: [] });
+  sample(street, { clock: 1.04, vehicles: [] }, null, 0, hour);
   for (const c of cars) assert.equal(c.away, c.rank >= (c.taxi ? night.taxis : night.level));
 });
 

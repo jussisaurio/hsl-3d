@@ -22,7 +22,7 @@ const levelJump = 0.03;
 
 // One authoritative population. Cameras, reflections, audio and weather
 // borrow the same actor list until the next sample. No draw budgets here.
-export function streetTraffic(cars, loadPrediction, hour) {
+export function streetTraffic(cars, loadPrediction) {
   const local = [],
     frame = {},
     advance = createTrafficSolver();
@@ -44,7 +44,7 @@ export function streetTraffic(cars, loadPrediction, hour) {
       loading = false;
     }
   }
-  return function sample({ x, z, range }, { clock, vehicles }, people, period) {
+  return function sample({ x, z, range }, { clock, vehicles }, people, period, hour) {
     const dt = clock - previous;
     previous = clock;
     if (predictor?.failed) {
@@ -79,10 +79,9 @@ export function streetTraffic(cars, loadPrediction, hour) {
     frame.vehicles = vehicles;
     frame.people = people;
     if (hour) {
-      const cars = hour.cars(), cabs = hour.taxis();
-      frame.cut = !(Math.abs(cars - level) < levelJump && Math.abs(cabs - taxis) < levelJump);
-      frame.level = level = cars;
-      frame.taxis = taxis = cabs;
+      frame.cut = !(Math.abs(hour.level - level) < levelJump && Math.abs(hour.taxis - taxis) < levelJump);
+      frame.level = level = hour.level;
+      frame.taxis = taxis = hour.taxis;
     }
     return predictor?.predict(frame) ?? advance(cars, frame, local);
   };
