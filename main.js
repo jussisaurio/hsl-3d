@@ -527,7 +527,6 @@ if (covered()) {
   ]);
   const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
 }
-||||||| f6d3adf9
 const selfStart = createSelfStart(document.body.classList, { saveData: () => navigator.connection?.saveData });
 function playTour() {
   leaveShip();
