@@ -8,11 +8,13 @@ Part of `tasks/webgpu-renderer.md`. Everything that is not the main pass: shadow
 
 Done when: each pass shows the same picture as WebGL from the same view, by day and night, with its milliseconds of the card beside those of WebGL, and none is slower.
 
-Read from the code of 21b56572, nothing of this is run on WebGPU yet. What is a guess says so. Formats, samples and scissored clears still have to be checked against a recording of the real calls.
+Read from the code of 21b56572 and compared with a recording of the real WebGL calls in street and coast by day, street by night and a pan at 1,300 m. What is a guess says so.
 
 Notes:
 
 ## What will break first
+
+The recording agreed with the table and found two things more, both repaired in `gpu/` since: Three asks `texStorage2D` for a broken number of levels (10.58 for 768 × 896, WebGL cuts it off), and `paving.js` uses `RGB5_A1`.
 
 1. **Clears inside a scissor.** WebGPU can only clear a whole target. Three places clear a part and need the rest: the sun map in strips (`sunlight.js`, depth 16 bit), the plots of the light field (`city-light.js`, R16F and depth), the renewed part of a kept view (`presentation/kept-view.js`, RGBA8 and depth with 4 samples, then one sample). Clearing there has to be a drawn rectangle that writes colour and depth, with `loadOp: "load"`.
 2. **Images that are drawn once and kept.** A draw left out because its pipeline is not there yet leaves a hole that stays: the sun map (`dirty` is already false), deck shadows, cloud tiles, light field, sky for the sea, kept scenery. `ready-draw.js` reports only what Three itself leaves out. These passes need a number they can read directly after `renderer.render()`, such as `context.missing` counted at the draw call and not at the end of the picture. Then they stay dirty and draw again. That change is mine, in the passes.
@@ -23,7 +25,7 @@ Notes:
 7. **Shadow comparison with `RepeatWrapping`** on a 16 bit depth texture, linear, `LEQUAL`. The window scrolls round in 8 × 8 cells, so clamping shows seams.
 8. **Viewport and scissor** have to be cut to the target. WebGPU treats a rectangle outside as an error.
 9. **Polygon offset** on 16 bit and 32 bit depth. One unit means a different distance per format. Three asks for `DEPTH_COMPONENT16` and `DEPTH_COMPONENT24`, on Apple cards the second is stored as `depth32float`, as far as I know. Offsets for squares made from points stay valid, for real points and lines WebGPU refuses them.
-10. **Mip levels** are asked for in every drawing of the water mirror (RGBA8) and in rain (RGBA16F, two targets), once per finished cloud map (RGBA8, 3456 × 768) and once for the cloud noise, a 3D texture.
+10. **Mip levels** are asked for in every drawing of the water mirror (RGBA8) and in rain (RGBA16F, two targets), once per finished cloud map (RGBA8, 3456 × 768) and once for the cloud noise, a 3D texture. `gpu/volume.js` makes the levels of the last one, within half a step of 255 of the mean of eight texels.
 
 ## The passes
 

@@ -162,8 +162,7 @@ function createPipeline(samples, portrait = false) {
     rayScale: { value: new T.Vector2() },
     rayOrigin: { value: new T.Vector3() },
     depthScale: { value: new T.Vector2() },
-    // Passes are drawn once before there is a view, see linkPasses.
-    eyeToWorld: { value: new T.Matrix4() },
+    eyeToWorld: { value: new T.Matrix4() }, // linkPasses draws before there is a view
     sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir,
     turn: { value: 0 },
     glow: { value: null },
@@ -223,7 +222,7 @@ function createPipeline(samples, portrait = false) {
     if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { ...reconstruct, width: w, height: h });
     else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
-    if (!portrait && !scene.userData.sealed) wetStreet.mirror?.(renderer, view, source, w, h);
+    if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {
@@ -247,10 +246,7 @@ function createPipeline(samples, portrait = false) {
     uniforms.eyeToWorld.value = view.matrixWorld;
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
-    // No sun and no weather below the ground.
-    const { sealed } = scene.userData;
-    if (sealed) shaftUniforms.sunSpot.value.z = 0;
-    else if (aim) aim(view);
+    if (aim) aim(view);
     else if (sky.skyParams.value[1] > 0 && !cut("rays")) {
       aim = () => {};
       import("./sun-shafts.js").then(async (m) => {
@@ -268,7 +264,7 @@ function createPipeline(samples, portrait = false) {
         aimAir = next;
       }).catch(console.warn);
     }
-    if (!sealed && aimAir?.(view)) {
+    if (aimAir?.(view)) {
       for (const target of [raw, mist]) target.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
       renderer.setRenderTarget(raw);
       renderer.render(march, camera);
