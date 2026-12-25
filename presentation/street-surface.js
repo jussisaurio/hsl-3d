@@ -522,6 +522,11 @@ export function mountStreetSurface(entry, data, common) {
   street.userData.kerbs = data.kerbs;
   entry.street = street;
   entry.trims = [rims, marks];
-  mountCityLines(entry, geometry, data.roadLines);
+  const above = new T.BufferGeometry(), own = new T.InterleavedBuffer(data.roadLines.corners, vertexStride);
+  for (const [name, offset] of [["position", 0], ["lane", 3]]) above.setAttribute(name, new T.InterleavedBufferAttribute(own, 3, offset));
+  above.boundingSphere = geometry.boundingSphere;
+  mountCityLines(entry, above, data.roadLines.index);
+  // Shown once they are on the card, see detail() in world.js.
+  for (const mesh of [street, rims, marks]) mesh.visible = false;
   for (const mesh of [street, rims, marks, entry.lines]) if (mesh) cardOnly(mesh.geometry);
 }
