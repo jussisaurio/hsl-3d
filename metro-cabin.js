@@ -76,8 +76,11 @@ export function tunnelCabin(body, glass) {
   }
   let text = body.fragmentShader;
   text = swap(text, "vec3 lampSweep(", sweep + " vec3 lampSweep(");
-  // Where the day ends, the lamps have reached the strength of the night.
-  text = swap(text, "(.47+2.4*seen)*lamp", "(mix(1.55,.47,outside)+2.4*seen)*lamp");
+  // Where the day ends, the lamps have reached the strength of the night. How
+  // strong they are by day is up to whoever lights the cabins.
+  const byDay = /lit\s*=\s*daylight\s*\?[^:;]*?\(\s*(\d*\.\d+)\s*\+\s*2\.4\s*\*\s*seen\s*\)\s*\*\s*lamp/.exec(text)?.[1];
+  if (!byDay) throw Error("A shader of the metro has changed: the lamps by day");
+  text = swap(text, `(${byDay}+2.4*seen)*lamp`, `(mix(1.55,${byDay},outside)+2.4*seen)*lamp`);
   text = swap(text, "lit+=2.1*lampSweep(cameraPosition-V,p,cn);", "lit+=2.1*(tunnelRun.y>0.?tunnelSweep(p,cn):lampSweep(cameraPosition-V,p,cn));");
   body.fragmentShader = text;
 }
