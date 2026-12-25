@@ -1,5 +1,6 @@
 import { letPictureGo, pictureOnly } from "./card-only.js";
 import { Box2, Texture, Vector2 } from "three";
+import { tileSize } from "../domain/grid.js";
 import { pixelTexture } from "./pixel-texture.js";
 
 // The picture of one block takes 9 MB of graphics memory. A phone needs a
@@ -24,6 +25,16 @@ export async function uploadStrips(renderer, texture, turn) {
   } finally { source.dataReady = true; }
 }
 
+// Half the side is a quarter of the memory. It is enough where a point of the picture
+// is hardly larger than one of the screen. `pixel` is the size of that in metres where
+// the block is nearest, or 0 for always the whole picture.
+export const groundPixels = 1536;
+const texel = tileSize / (groundPixels / 2);
+export function sideFor(pixel, held) {
+  if (pixel * 1.35 >= texel) return groundPixels / 2;
+  return pixel * 1.7 < texel ? groundPixels : held ?? groundPixels;
+}
+
 // A tile object is one residency. A replacement at the same address never
 // inherits its predecessor's upload, retry deadline or texture.
 export function createNightGround({
@@ -36,13 +47,13 @@ export function createNightGround({
   const retentionMetres = 1850;
   let pending = 0;
 
-  async function load(tile, state, renderer) {
+  async function load(tile, state, renderer, side) {
     const controller = (state.request = new AbortController());
     const { signal } = controller;
     pending++;
     let image, texture;
     try {
-      image = await decode("/ground/" + tile.key + ".webp", signal);
+      image = await decode("/ground/" + tile.key + ".webp", signal, side < groundPixels ? side : undefined);
       if (signal.aborted) return;
       await uploadSlot();
       if (signal.aborted) return;
@@ -57,7 +68,12 @@ export function createNightGround({
         letPictureGo(texture);
       }
       if (signal.aborted) return;
-      base.value = state.texture = texture;
+      const before = state.texture;
+      if (!before || base.value === before) base.value = texture;
+      state.texture = texture;
+      state.side = side;
+      before?.dispose();
+      before?.image.close?.();
     } catch (error) {
       if (!signal.aborted) {
         state.retryAt = now() + 30000;
@@ -95,14 +111,15 @@ export function createNightGround({
     }
   }
 
-  function update(tile, range, quality, day, renderer) {
+  function update(tile, range, quality, day, renderer, pixel = 0) {
     if (range > retentionMetres) return release(tile);
     if (day || range >= (quality < 0.8 ? 950 : 1520) || pending >= maxUploads)
       return;
     let state = tiles.get(tile);
     if (!state) tiles.set(tile, (state = {}));
-    if (state.texture || state.request || state.retryAt > now()) return;
-    return load(tile, state, renderer);
+    const side = sideFor(pixel, state.side);
+    if (state.side === side || state.request || state.retryAt > now()) return;
+    return load(tile, state, renderer, side);
   }
   return { update, lighting, release };
 }

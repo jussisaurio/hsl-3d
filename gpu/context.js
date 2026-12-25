@@ -764,7 +764,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       b.used = gl.epoch; index = b.gpu; most = Math.floor(index.size / unit);
       for (let i = 0; i < ranges.length; i += 2) ranges[i] /= unit;
     }
-    for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += ranges[i + 1] / 3 * copies; }
+    for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += points ? 2 * ranges[i + 1] : ranges[i + 1] / 3 * copies; }
     counts.draws++;
     if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
     if (type && mode === 4 && gl.lasting) ranges = lasting(ranges);

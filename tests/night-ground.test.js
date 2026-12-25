@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Texture } from "three";
-import { createNightGround, uploadStrips } from "../presentation/night-ground.js";
+import { createNightGround, groundPixels, sideFor, uploadStrips } from "../presentation/night-ground.js";
 
 function fixture() {
   const base = { value: {} };
@@ -17,10 +17,11 @@ function fixture() {
   let time = 0;
   const ground = createNightGround({
     now: () => time,
-    decode: async (_, signal) => {
+    decode: async (_, signal, side) => {
       const image = {
         signal,
-        width: 1536,
+        side,
+        width: side ?? groundPixels,
         height: 600,
         closed: 0,
         close() {
@@ -134,4 +135,17 @@ test("a block that leaves between two rows drops the half texture", async () => 
   await update();
   assert.equal(base.value, tile.tex);
   assert.equal(images[0].closed, 1);
+});
+
+test("a phone high above gets half the picture, and the whole one on its way down", async () => {
+  const { ground, tile, base, images, renderer } = fixture(), at = (pixel) => ground.update(tile, 0, 1, false, renderer, pixel);
+  await at(2);
+  assert.equal(images[0].side, groundPixels / 2);
+  await at(1);
+  assert.equal(images.length, 1, "nothing changes around the limit");
+  await at(0.5);
+  assert.equal(images[1].side, undefined);
+  assert.equal(base.value.image.width, groundPixels);
+  assert.deepEqual(images.map((image) => image.closed), [1, 1], "the card has both, the page neither");
+  assert.equal(sideFor(0), groundPixels);
 });

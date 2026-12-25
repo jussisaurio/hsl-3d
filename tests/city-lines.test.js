@@ -57,3 +57,21 @@ test("two tracks on one line before a turnout are drawn once", () => {
     first = Math.min(first, road[i * vertexStride]);
   assert(first < 160, `the second track begins at ${first}`);
 });
+
+test("tracks come first, and only they are drawn at night and on a phone", async () => {
+  const { BufferAttribute, BufferGeometry, Group } = await import("three"), { mountCityLines, showCityLines } = await import("../presentation/city-lines.js");
+  const { sky } = await import("../lighting.js");
+  const strips = new Float32Array([...band(strip.road, roadWidths.primary / 2, 300), ...band(strip.railway, tracks.railway.halfWidth, 200)]);
+  const { road, lines } = roadMesh(strips, grid, flat), kindOf = (i) => stripType(road[lines[i] * vertexStride + 5]);
+  const street = new BufferGeometry(), n = road.length / vertexStride, pick = (from) => new BufferAttribute(Float32Array.from({ length: 3 * n }, (_, i) => road[Math.floor(i / 3) * vertexStride + from + i % 3]), 3);
+  street.setAttribute("position", pick(0));
+  street.setAttribute("lane", pick(3));
+  const entry = { ground: new Group(), group: new Group() };
+  mountCityLines(entry, street, lines);
+  const { tracks: count } = entry.lines.userData, was = sky.dayMix.value;
+  assert(count > 0 && count < lines.length);
+  for (let i = 0; i < lines.length; i++) assert.equal(kindOf(i) === strip.road, i >= count);
+  const drawn = (day, touch) => { sky.dayMix.value = day; showCityLines(entry.lines, 700, touch); return entry.lines.geometry.drawRange.count; };
+  assert.deepEqual([drawn(1, false), drawn(1, true), drawn(0, false)], [Infinity, count, count]);
+  sky.dayMix.value = was;
+});
