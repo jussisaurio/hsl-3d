@@ -1,4 +1,3 @@
-import { workerErrors } from "../infrastructure/worker-errors.js";
 import { translate, whole } from "./wgsl.js";
 import { keyOf, readRecipes, readWords } from "./word-table.js";
 
@@ -46,7 +45,9 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
       if (worker === undefined) {
         worker = spawn();
         worker.onmessage = ({ data }) => settle(data.key, data.words, data.fault);
-        workerErrors(worker, stop);
+        // As infrastructure/worker-errors.js, which belongs to the app.
+        worker.onerror = stop;
+        worker.addEventListener?.("messageerror", stop);
       }
       if (worker) worker.postMessage({ key, vertex, fragment, points });
       else stop();

@@ -15,14 +15,16 @@ const metal = [0.28, 0.302, 0.317],
 export function entryGeometry({ width, lower, divider, lanes, signY }) {
   const opaque = [],
     transparent = [],
+    behind = [],
     half = width / 2;
+  let solid = opaque;
   const part = (g, x, y, d, color) => {
     if (g.index) g = g.toNonIndexed();
     g.translate(x, y, -d);
     const data = new Float32Array(g.attributes.position.count * 4);
     for (let i = 0; i < data.length; i += 4) data.set(color, i);
     g.setAttribute("paint", new T.BufferAttribute(data, 4));
-    (color === glass ? transparent : opaque).push(g);
+    (color === glass ? transparent : solid).push(g);
   };
   function box(x, y, d, w, h, l, color, tilt = 0) {
     part(new T.BoxGeometry(w, h, l).rotateX(tilt), x, y, d, color);
@@ -42,7 +44,9 @@ export function entryGeometry({ width, lower, divider, lanes, signY }) {
   box(0, -0.243, 0.705, width, 0.546, 1.81, stone);
   box(0, -2.62, 1.43, width, 4.76, 0.18, dark);
   // Continue under the slab to the mapped lower landings. The glimpse
-  // into the connecting passage is architectural scenery.
+  // into the connecting passage is architectural scenery. It steps aside when
+  // the passage itself stands, see metro-way.js.
+  solid = behind;
   const rear = lower + 5;
   box(0, -2.26, rear, width, 4.28, 0.25, stone);
   box(0, -0.191, (rear + 9.13) / 2, width, 0.142, rear - 9.13, stone);
@@ -77,6 +81,7 @@ export function entryGeometry({ width, lower, divider, lanes, signY }) {
   box(0, -2.05, lower + 1.33, divider, 3.83, 0.195, stone);
   box(0, -1.69, lower + 1.218, 0.73, 0.789, 0.041, metal);
   sign(0, -1.69, lower + 1.184, 0.702, 0.751, 0, [1, 257, 253, 254]);
+  solid = opaque;
   box(0, -1.47, lower, width - 1.65, 0.53, 0.158, dark);
   sign(0, -1.47, lower - 0.085, width - 1.7, 0.492, 0, [
     3,
@@ -84,6 +89,7 @@ export function entryGeometry({ width, lower, divider, lanes, signY }) {
     1018,
     124,
   ]);
+  solid = behind;
   for (const s of [-1, 1]) {
     box(s * 0.675, -2.495, rear - 0.235, 1.327, 2.58, 0.14, metal);
     box(
@@ -96,6 +102,7 @@ export function entryGeometry({ width, lower, divider, lanes, signY }) {
       [0.32, 0.401, 0.412],
     );
   }
+  solid = opaque;
   box(0, -0.196, 9.079, width - 0.6, 0.15, 0.11, metal);
   box(0, -0.286, 9.06, width - 0.92, 0.043, 0.055, light);
   box(0, -4.41, 5.45, width, 0.26, 8.15, metal);
@@ -222,5 +229,5 @@ export function entryGeometry({ width, lower, divider, lanes, signY }) {
     box(0, 0.036, 0.509 + j * 0.063, width - 0.88, 0.014, 0.028, yellow);
   box(0, 1.415, 9.223, width - 0.55, 1.265, 0.08, dark);
   sign(0, 1.415, 9.17, width - 0.694, 1.145, 0, [258, 258, 764, 252]);
-  return { solid: mergeGeometries(opaque), glass: mergeGeometries(transparent) };
+  return { solid: mergeGeometries(opaque), glass: mergeGeometries(transparent), behind: mergeGeometries(behind) };
 }

@@ -76,7 +76,7 @@ export class FlightCamera {
     eye.z = clamp(eye.z, limits[2] + 100, limits[3] - 100);
     // Leave a shelter through the same clear corridor before rising.
     const safe = this.covered
-      ? slideEye(previous, eye.x, eye.z, this.walkRoof, entrance, null, ground)
+      ? slideEye(previous, eye.x, eye.z, this.walkRoof, (a, b) => entrance(a, b), null, ground)
       : eye.y < sweepHeight && slideEye(previous, eye.x, eye.z, roof, entrance);
     if (safe) {
       eye.x = safe.x;

@@ -121,7 +121,7 @@ const catalogs = {
     roof: "alongside",
   }),
   ferry: catalog(ferry, { seat: "passenger", deck: "alongside" }),
-  metro: catalog(metro),
+  metro: catalog(metro, { seat: "passenger" }),
 };
 function catalogFor(mode) {
   return catalogs[vehicleProfiles[mode]?.family];
