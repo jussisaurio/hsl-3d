@@ -5,6 +5,23 @@ import { alignStream, tramTile, rideReady } from "../tram.js";
 
 await rideReady();
 
+test("no train of the recording hops between rails or platform tracks", () => {
+  layRails();
+  let hard = 0, onRails = 0;
+  for (const v of fleetOf(recording()).values()) {
+    if (v.mode !== "train") continue;
+    const run = drive(v, { look: (s, t) => { const seen = pose(s, t); if (seen && s.rail) onRails++; return seen; } });
+    for (const f of run.faults) {
+      const at = `${v.id} at ${f.time.toFixed(2)}: ${JSON.stringify(f)}`;
+      if (f.gain > 3 / 60) hard++;
+      assert(f.jump < 0.05 && f.aside < 0.05 && f.back < 1e-3, at);
+      // Trains leave a terminus the other way round.
+      assert(f.turn < 3 || Math.abs(f.turn - 180) < 3, at);
+    }
+  }
+  assert(hard < 30 && onRails > 2e4, `${hard} pictures above 3 m/s2, ${onRails} on rails`);
+});
+
 test("no tram of the recording hops between rails, slides, steps back or jolts", () => {
   layRails();
   let pictures = 0, onRails = 0, hard = 0;

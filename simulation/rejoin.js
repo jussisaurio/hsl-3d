@@ -1,5 +1,5 @@
 const degrees = Math.PI / 180;
-const patience = 1.6, effort = 1.2, hardest = 2.4, swerve = 0.12;
+const patience = 1.6, effort = 1.2, hardest = 2.4, swerve = 0.12, circle = 9;
 // What the picture is off its way: in place, in speed along it, in steering
 // (the way aside for each metre ahead) and in where the nose points.
 export const offset = Object.freeze({ dx: 0, dz: 0, gain: 0, lean: 0, twist: 0 });
@@ -7,7 +7,7 @@ export const wrap = (a) => ((a + 540) % 360 + 360) % 360 - 180;
 // The way was replaced by another while it was on screen. The picture goes on
 // from where it is, as fast and in the same direction. `was` is the picture as
 // it would be now, `now` the new way.
-export function part(shown, was, now) {
+export function part(shown, was, now, most = 150) {
   const bend = Math.max(-75, Math.min(75, wrap(now.angle - was.course))) * degrees;
   shown.dx = was.x - now.x;
   shown.dz = was.z - now.z;
@@ -15,7 +15,7 @@ export function part(shown, was, now) {
   shown.gain = was.speed * Math.cos(bend) - now.pace;
   shown.twist = wrap(was.angle - now.angle + bend / degrees);
   // Nobody drives after a leap like this.
-  if (Math.hypot(shown.dx, shown.dz) > 150) Object.assign(shown, offset);
+  if (Math.hypot(shown.dx, shown.dz) > most) Object.assign(shown, offset);
 }
 // The picture a moment after the last one, had nothing changed.
 export function carried(shown, dt, out) {
@@ -49,7 +49,10 @@ export function rejoin(shown, dt, planned) {
     // The wheel turns in and back again.
     const pace = shown.pace + shown.gain, steer = Math.max(-swerve, Math.min(swerve, 0.375 * aside / Math.max(1, pace)));
     const before = Math.hypot(1, shown.lean);
-    shown.lean += (steer - shown.lean) * 1.5 * t * Math.min(1, pace);
+    const turn = Math.atan(shown.lean + (steer - shown.lean) * 1.5 * t * Math.min(1, pace)) - Math.atan(shown.lean);
+    // Not tighter than its turning circle.
+    const tight = pace * before * t / circle;
+    shown.lean = Math.tan(Math.atan(shown.lean) + Math.max(-tight, Math.min(tight, turn)));
     // Straightening up takes no speed away.
     shown.gain = pace * before / Math.hypot(1, shown.lean) - shown.pace;
     aside -= shown.lean * pace * t;

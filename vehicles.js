@@ -1354,7 +1354,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, waveTime.value, castMetro);
+      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);
       if (effects.count > before) trainEffects = effects.count;
     }
     interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);

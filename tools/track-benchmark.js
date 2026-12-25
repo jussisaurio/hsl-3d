@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { createHash } from "node:crypto";
-import { tramTile, alignTram, alignRailway, alignStream, rideReady } from "../tram.js";
+import { tramTile, alignStream, rideReady } from "../tram.js";
 import assert from "node:assert/strict";
 import { stationTracks } from "../station.js";
 import { sample } from "../timeline.js";
@@ -79,10 +79,10 @@ function run(hash) {
       railOffsets: null,
       hinges: null,
     };
-    const snap = p.mode === "train" ? alignRailway : alignTram;
-    const next = snap(v, positions.get(p.id));
-    positions.set(p.id, next);
-    if (next) hits++;
+    const stream = positions.get(p.id) ?? { mode: p.mode };
+    positions.set(p.id, stream);
+    alignStream(stream, v, p.time, platforms);
+    if (stream.rail) hits++;
     if (hash) hash.update(JSON.stringify(v));
   }
   return hits;

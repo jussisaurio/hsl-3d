@@ -3,7 +3,6 @@ import { doorway, train, windowBays } from "./domain/train.js";
 import {
   bodyPose, locate, portal, railHeight, raised, trackPoint, tracks,
 } from "./domain/metro-line.js";
-import { advanceCall, stationCall } from "./simulation/station-call.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { uploadSlot } from "./uploads.js";
 import { coachFinish, vehicleFinish } from "./domain/vehicle-finishes.js";
@@ -241,9 +240,8 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
   scene.add(track, ...meshes);
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
-  const calls = new Map();
   // Mark the services that have a body, so the map can drop their dots.
-  function draw(vehicles, eye, range, time, cast) {
+  function draw(vehicles, eye, range, cast) {
     const corner = nearCorner(eye);
     for (const mesh of meshes) {
       mesh.count = 0;
@@ -253,14 +251,8 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
       if (v.mode !== "metro") continue;
       const spot = range < 4000 && locate(v);
       v.surfaced = !!spot;
-      if (!spot) {
-        calls.delete(v.id);
-        continue;
-      }
-      let call = calls.get(v.id);
-      if (!call) calls.set(v.id, call = stationCall());
-      const { track: line } = spot;
-      const s = advanceCall(call, line, spot.s, v.speed, time);
+      if (!spot) continue;
+      const { track: line, s } = spot;
       bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
       const mesh = meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
       if (mesh.count === capacity) continue;
