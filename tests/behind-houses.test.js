@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hides, look, reach, shrink } from "../domain/behind-houses.js";
-import { solidStep } from "../domain/solid-grid.js";
+import { openUp, solidStep } from "../domain/solid-grid.js";
 
 const random = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 const side = 160, extent = side * solidStep;
@@ -54,4 +54,9 @@ test("nothing is hidden for an eye in a house or outside the map, nor around the
   const x = 2, z = 2, slopes = look(solid, x, 2, z);
   assert(!hides(slopes, x, 2, z, [-5, 0, -5, 5, 3, 5]));
   assert(!hides(slopes, x, 2, z, [-900, 0, -900, 900, 0, 900]));
+});
+
+test("a hall that one looks into is open with every square it touches", () => {
+  const cells = openUp(new Uint8Array(36).fill(20), 6, 100, 200, [[105, 111, 208, 209]]);
+  assert.deepEqual([...cells].flatMap((h, i) => h ? [] : [i]), [13, 14]);
 });

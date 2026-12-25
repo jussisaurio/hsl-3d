@@ -1013,6 +1013,12 @@ export const walkerSurface = `
    vec2 q=vec2(clamp(fract(at.x+.5)*wide,edge,wide-edge),clamp(at.y*512.,edge,512.-edge));
    return (textureLod(foldSheet,(corner+q)/1024.,level).rgb*2.-1.)*vec3(${steepest},${steepest},1.);
  }
+ // A limb between straight and bent. Most are one or the other, for one lookup.
+ vec3 crease(float corner,vec2 at,float level,float bent){
+   if(bent<.03)return fold(vec2(corner,512.),256.,at,level);
+   if(bent>.97)return fold(vec2(corner+256.,512.),256.,at,level);
+   return mix(fold(vec2(corner,512.),256.,at,level),fold(vec2(corner+256.,512.),256.,at,level),bent);
+ }
  vec3 drape(vec3 n,vec3 lean,float side){
    vec3 up=slope(n,cloth.y);
    up/=max(.2,length(up));
@@ -1158,7 +1164,7 @@ export const walkerSurface = `
  // Returns the specular strength of the surface.
  float dress(inout vec3 dye,inout vec3 n,vec3 v,float range){
    float kind=garment.x,h=cloth.y,x=abs(cloth.x),relief=0.,gloss=0.;
-   float focus=1.-smoothstep(14.,40.,range);
+   float focus=1.-smoothstep(14.,40.,range),fine=focus*(1.-smoothstep(13.,22.,range));
    float fres=pow(1.-clamp(dot(n,v),0.,1.),3.);
    if(kind==37.){
      float sheen=pelt(dye,n,relief);
@@ -1229,7 +1235,7 @@ export const walkerSurface = `
      bool down=garment.y<.27&&garment.z<.5,coat=garment.y>.61&&garment.z<.5,shell=garment.z<.5&&!coat;
      float weave=fabricReady?outerwear(sleeve,garment.y)*smoothstep(.86,.92,h)*(sleeve?1.-smoothstep(1.39,1.43,h):1.):0.;
      dye*=1.+(garment.z>.5?.5:.75)*weave*focus;
-     if(foldsReady&&kind!=25.){
+     if(foldsReady&&kind!=25.&&range<22.){
        // Half of the people wear the sheet the other way round.
        float hand=garment.y*7.-floor(garment.y*7.)>.5?1.:-1.,level=log2(max(1.,(length(dFdx(cloth))+length(dFdy(cloth)))*620.));
        vec3 lean;float side=hand,own=fract(garment.y*57.3);
@@ -1237,7 +1243,7 @@ export const walkerSurface = `
          side=sign(shading.y);
          vec2 at=vec2(atan((x-.19),cloth.z)*.15915,(1.45-h)/.558);
          // A crooked arm throws other folds than one that hangs.
-         lean=mix(fold(vec2(0.,512.),256.,at,level),fold(vec2(256.,512.),256.,at,level),smoothstep(.35,1.1,abs(shading.y)-1.));
+         lean=crease(0.,at,level,smoothstep(.35,1.1,abs(shading.y)-1.));
          if(garment.z>1.5)lean*=1.-smoothstep(1.27,1.24,h);
        }else if(kind==0.){
          vec2 at=vec2(atan(cloth.x*hand,cloth.z*1.4)*.15915,(1.45-h)/.6);
@@ -1251,7 +1257,7 @@ export const walkerSurface = `
        // Knitted wool gives instead of folding, a thin shirt folds most.
        float calm=tuft(vec2(cloth.x*8.+own*40.+(sleeve?side*9.:0.),h*6.5+cloth.z*6.));
        lean*=mix(.25,1.2,smoothstep(-.3,.3,calm));
-       lean.xy*=focus*(down?.55:coat?.85:shell?1.1:garment.z>1.5?1.15:.35);
+       lean.xy*=fine*(down?.55:coat?.85:shell?1.1:garment.z>1.5?1.15:.35);
        if(garment.z>.5&&garment.z<1.5)lean.z*=.35;
        if(down){
          // Down bulges between its seams and puckers along them.
@@ -1270,7 +1276,7 @@ export const walkerSurface = `
          dye*=1.-.55*knob*focus;gloss=.25*knob;
        }
        n=drape(n,lean,side);
-       dye*=1.+.5*lean.z*focus;
+       dye*=1.+.5*lean.z*fine;
        // The seam where the sleeve is set in runs over the end of the shoulder.
        float inset=x-.166-.12*max(0.,1.4-h),set=smoothstep(1.27,1.33,h)*(1.-smoothstep(5.,11.,range));
        if(set>0.&&(kind==0.||sleeve)&&!down){
@@ -1315,13 +1321,13 @@ export const walkerSurface = `
    }else if(kind==4.){
      if(garment.w==2.&&h<.565){dye=bare;flesh=true;return .04;}
      if(garment.w==3.&&h<.31)dye=bare*(.8+.2*smoothstep(.0,.006,.31-h));
-     if(foldsReady&&garment.w<1.5){
+     if(foldsReady&&garment.w<1.5&&range<22.){
        float side=sign(shading.y),level=log2(max(1.,(length(dFdx(cloth))+length(dFdy(cloth)))*430.));
        vec2 at=vec2(atan(x-.088,cloth.z)*.15915,(.95-h)/.86);
-       vec3 lean=mix(fold(vec2(512.,512.),256.,at,level),fold(vec2(768.,512.),256.,at,level),smoothstep(.3,1.,abs(shading.y)-1.));
-       lean.xy*=focus;
+       vec3 lean=crease(512.,at,level,smoothstep(.3,1.,abs(shading.y)-1.));
+       lean.xy*=fine;
        n=drape(n,lean,side);
-       dye*=1.+.45*lean.z*focus;
+       dye*=1.+.45*lean.z*fine;
      }
      if(garment.w<.5){
        // Denim fades on the thigh and at the seams.

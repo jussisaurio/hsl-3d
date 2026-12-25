@@ -25,8 +25,8 @@ const scenery = new Group(), box = (x, z, y = 5, size = 4) => {
 // On Kaivokatu. The first stands beside the eye, the others 500 m behind houses.
 const beside = box(267, 410), behind = box(420, 960), moves = box(425, 965), parent = box(430, 970), high = box(430, 975, 300), unknown = box(435, 980);
 parent.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
-const camera = new PerspectiveCamera(), renderer = { absent: () => 0, knows: (mesh) => mesh !== unknown };
-const all = [beside, behind, moves, parent, high, unknown], place = (x, y, z) => { camera.position.set(x, y, z); camera.updateMatrixWorld(); };
+const camera = new PerspectiveCamera(60, 1, 1, 3000), renderer = { absent: () => 0, knows: (mesh) => mesh !== unknown };
+const all = [beside, behind, moves, parent, high, unknown], place = (x, y, z) => { camera.position.set(x, y, z); camera.lookAt(x + 150, y, z + 540); camera.updateMatrixWorld(); };
 const seen = () => { let list; withoutHidden(renderer, camera, () => { list = all.map((mesh) => mesh.visible); }); assert(all.every((mesh) => mesh.visible)); return list; };
 let now = 1000;
 const wait = () => new Promise((done) => setTimeout(done, 20));
@@ -39,6 +39,7 @@ test("what stands behind houses is left out, and only while that is certain", as
   assert.deepEqual(seen(), everything, "before the first answer");
   await look();
   assert(hidingNow(camera.position).ready);
+  assert.deepEqual(seen(), everything, "each goes to the card once");
   // A parent stays for its children, and what the driver does not know is drawn once.
   assert.deepEqual(seen(), [true, false, false, true, true, true]);
   moves.position.x += 200; moves.updateMatrixWorld();
