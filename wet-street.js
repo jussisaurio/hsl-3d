@@ -49,11 +49,11 @@ Wet damp(inout vec3 base,vec3 eye,sampler2D noise,vec2 slope,inout float gloss,f
  wet.film=roadFilm*amount;
  // Large hollows, and an edge as soft as a pixel there is wide.
  float bed=.62*hollow(noise,p,4.6)+.38*hollow(noise,p.yx+37.,1.7)+.05*grit*(1.-min(1.,foot))+low;
- float line=1.02-.44*puddles,soft=.035+.20*min(1.,foot);
+ float line=1.05-.34*puddles,soft=.035+.20*min(1.,foot);
  wet.water=puddles<=0.?0.:smoothstep(line,line+soft,bed)*min(1.,2.*amount);
  // Soaked stone around a puddle is darker still.
  float soaked=wet.film*(.80+.20*smoothstep(line-.16,line,bed));
- base*=1.-(daylight?.42:.54)*soaked;
+ base*=1.-(daylight?.34:.54)*soaked;
  // The highest grains stand out of the film.
  wet.film*=clamp(1.-1.6*grit,.25,1.);
  wet.slope=slope*mix(1.,.55,wet.film)*(1.-wet.water);
@@ -77,7 +77,7 @@ vec3 mirrored(vec3 c,vec3 eye,Wet wet){
  if(wetShow>0.){
   vec4 at=wetClip*vec4(cameraPosition-eye,1.);
   vec2 uv=at.xy/at.w*.5+.5;
-  float rough=mix(.30,.012,wet.water)*(1.-.35*smoothstep(60.,300.,away));
+  float rough=mix(.30,.055,wet.water)*(1.-.35*smoothstep(60.,300.,away));
   // Tilted facets look past the mirrored point, further up and down than
   // sideways.
   vec2 flat_=normalize(view.xz);
