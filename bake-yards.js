@@ -3,7 +3,9 @@
 // points, picnic places and grills from the map. All other pieces are
 // illustrative. They follow the age, use and size of the house in the city
 // register, and stand only on ground that the map leaves open. Needs dwebp.
-import { readFileSync as read, writeFileSync } from "node:fs";
+// A surveyed tile (domain/plots.js) has the trees and hedges of its survey in
+// plots/<tile>.json instead. Run bake-plots.js before this.
+import { existsSync, readFileSync as read, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
 import { extrude } from "./buildings.js";
@@ -20,6 +22,7 @@ import { cover } from "./domain/paving-layers.js";
 import { shrub } from "./domain/foliage-atlas.js";
 import { footprints, kit, openKit } from "./domain/street-kit.js";
 import { hedgeStep, packYards, porchVariant } from "./domain/yards.js";
+import { plotCars, plotGround, plotTiles } from "./domain/plots.js";
 import { localTile, tileSize as size } from "./domain/grid.js";
 import { roofCell } from "./domain/roof-grid.js";
 import { coniferScore, crownFeatures, crownScore, outline, registered } from "./yard-crowns.js";
@@ -39,6 +42,12 @@ const file = read("public/street-kit.bin"), street = openKit(file.buffer.slice(f
 // The surveyed centre has courtyards of its own kind and no lawns.
 export const yardKeys = () => tileKeys().filter((key) => !manifest[key]?.parts);
 const pine = 4, spruce = 12;
+// What a survey shows in a tile: its ground, cars, trees and hedges.
+export function surveyOf(key) {
+  if (!plotTiles.has(key)) return;
+  const { buffer } = new Uint8Array(read(`public/plots/${key}.bin`)), list = `plots/${key}.json`;
+  return { ground: plotGround(buffer), cars: plotCars(buffer), ...(existsSync(list) ? json(`../${list}`) : {}) };
+}
 
 // Points in cells of eight metres, each with the room it needs.
 function crowd() {
@@ -58,7 +67,7 @@ export function yardsOf(key) {
   const layers = tileLayers(key), props = tileProps(key), [col, row] = localTile(key), ox = col * size, oz = row * size;
   const ground = sampleTile(col, row, heightAt);
   const { heights, frames } = extrude(layers.building, key, ground, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, kinds: props.kinds, levels: props.levels, tops: props.heights });
-  const { ground: { kindAt } } = paintCover(layers, props.soil), { occupied, curb } = roads(layers.transportation, props.lamps, key);
+  const survey = surveyOf(key), { ground: { kindAt } } = paintCover(layers, props.soil, survey?.ground), { occupied, curb } = roads(layers.transportation, props.lamps, key);
   const register = registered(key), standing = crowd(), trunks = crowd();
   const bytes = register.length && read(`public/trees/${key}.bin`);
   const planted = plantTrees(bytes && new DataView(new Uint8Array(bytes).buffer), props.grove, heights, undefined, occupied, props.yards, layers.landcover, layers.water);
@@ -75,6 +84,7 @@ export function yardsOf(key) {
     const a = x / 10 - ox + cos(angle / 1000) * 5.7 * i, b = z / 10 - oz + sin(angle / 1000) * 5.7 * i;
     if (a > -9 && b > -9 && a < size + 9 && b < size + 9) standing.add(a, b, 2.6);
   }
+  for (const { x, z } of survey?.cars ?? []) standing.add(x, z, 2.4);
   const water = outline(layers.water, () => true), wood = outline(layers.landcover, (p) => p.class === "wood" || p.class === "wetland");
   const flag = (mask, x, z) => x >= 0 && z >= 0 && x < size && z < size && mask[floor(z) * size + floor(x)];
   const free = (x, z, gap) => !occupied(x, z, gap) && !heights?.[roofCell(x, z)] && !flag(water, x, z);
@@ -103,8 +113,8 @@ export function yardsOf(key) {
   const houses = readHouses();
   porches();
   for (const house of houses) furnish(house);
-  hedges();
-  crowns();
+  if (survey?.hedges) mappedHedges(survey.hedges); else hedges();
+  if (survey?.trees) surveyedTrees(survey.trees); else crowns();
   bushes();
   return { trees, pieces };
 
@@ -241,6 +251,23 @@ export function yardsOf(key) {
     if (chance(17) < 0.3) for (let i = 0; i < 2; i++) place(kit.boulder, { least: 6, loose: true }, 0.4 * i);
   }
 
+  // Mapped hedges, except where a way, a wall or a car is in their place.
+  function mappedHedges(lines) {
+    const open = (x, z) => { const kind = kindAt(x, z); return kind !== undefined && kind !== -1 && free(x, z, 0.1); };
+    for (const line of lines) for (let j = 1; j < line.length; j++) {
+      const [ax, az] = line[j - 1], dx = line[j][0] - ax, dz = line[j][1] - az, d = hypot(dx, dz), yaw = atan2(dz, dx);
+      let run = 0, first;
+      const flush = () => { if (run) pieces.push({ x: first[0], z: first[1], yaw, kind: kit.hedge, variant: (run - 1) * 4 + floor(4 * hash(...line[0])) }); run = 0; };
+      for (let t = 1; t < max(1.5, d - 0.6); t += hedgeStep) {
+        const x = ax + dx / d * t, z = az + dz / d * t;
+        if (!fits(kit.hedge, x, z, yaw, { room: 0, on: open }) || run === 63) { flush(); if (!fits(kit.hedge, x, z, yaw, { room: 0, on: open })) continue; }
+        if (!run) first = [x, z];
+        run++;
+      }
+      flush();
+    }
+    reserveHedges();
+  }
   // Along the pavement in front of some houses, half a metre inside the lawn.
   // Every way that crosses the lawn leaves a gap.
   function hedges() {
@@ -273,11 +300,26 @@ export function yardsOf(key) {
         }
       }
     }
-    // Reserve their ground only now, or a hedge would be in its own way.
+    reserveHedges();
+  }
+  // Reserve their ground only now, or a hedge would be in its own way.
+  function reserveHedges() {
     for (const { x, z, yaw, kind, variant } of pieces) if (kind === kit.hedge)
       for (let i = 0; i <= variant >> 2; i++) standing.add(x + cos(yaw) * hedgeStep * i, z + sin(yaw) * hedgeStep * i, 0.9);
   }
 
+  // Every crown of the survey, unless it stands in a wood, which the map plants.
+  // The photograph of the page tells conifers where it is not masked.
+  function surveyedTrees(list) {
+    const f = crownFeatures(key);
+    for (const [x, z, width] of list) {
+      if (flag(wood, x, z) || flag(water, x, z) || trunks.near(x, z, 1.4) || standing.near(x, z, 0.5) || !free(x, z, 0.5) || !(kindAt(x, z) >= 0)) continue;
+      const i = floor(z) * size + floor(x), dark = f.seen(i) && coniferScore(f.at(i)) > 1.6;
+      trunks.add(x, z, [0, 0, 2, 2.8, 3.8, 4.8][width]);
+      standing.add(x, z, 0.5);
+      trees.push({ x, z, genus: dark ? (hash(x, z, 2) < 0.7 ? pine : spruce) : 0, size: width });
+    }
+  }
   // Crowns in the photograph, the widest first, where no tree stands yet. Every
   // tree near the camera costs time, so of a dense group fewer than half are planted.
   function crowns() {

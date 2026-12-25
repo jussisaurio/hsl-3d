@@ -1,5 +1,7 @@
 import { assetFetch as fetch } from "./asset-url.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
+import { localTile, tileSize } from "./domain/grid.js";
+import { plotCars, plotTiles } from "./domain/plots.js";
 import { baysOf, rack, rackFrame } from "./domain/parking.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
 import { carDesigns, isTaxi } from "./domain/road-car.js";
@@ -48,6 +50,17 @@ export function* atKerb(row) {
     if (car) yield car;
   }
 }
+// A car seen on a plot in the aerial photographs stands exactly there. Which one
+// it is, and which way it faces, is as illustrative as at the kerb.
+export function onPlot({ x, z, yaw }) {
+  const random = stream(laneSeed([Math.round(x * 10), Math.round(z * 10)])), dx = Math.cos(yaw), dz = Math.sin(yaw);
+  random();
+  const facing = random() < 0.5 ? -1 : 1;
+  return {
+    x, z, dx: dx * facing, dz: dz * facing, look: carLook({ shape: random(), paint: random() }, true),
+    alpha: 1, level: 3, spin: random() * 6, steer: (random() - 0.5) * 0.3, matrix: null,
+  };
+}
 // The ground a car or a full rack covers, in the frame format that shelters
 // and street furniture share.
 export function groundOf({ x, z, dx, dz, look }, y = 0) {
@@ -65,8 +78,22 @@ export async function kerbside(fleet, cycles) {
     else cells.set(k, [row]);
   }
   // Expand a street the first time the camera comes near it.
-  const cars = new Map();
+  const cars = new Map(), plots = new Map(), waiting = new Set(plotTiles);
   const solid = footprintGrid(), settled = new Set();
+  const settle = (list, car) => { list.push(car); solid.add(groundOf(car, surfaceAt(car.x, car.z, 0, 0))); };
+  // The cars of a surveyed tile come with its ground, once the camera is near.
+  async function survey(tile) {
+    const [column, row] = localTile(tile);
+    const response = await fetch("/plots/" + tile + ".bin");
+    if (!response.ok) throw Error("Missing plots");
+    for (const place of plotCars(await response.arrayBuffer())) {
+      const car = onPlot({ ...place, x: place.x + column * tileSize, z: place.z + row * tileSize }), k = key(Math.floor(car.x / cell), Math.floor(car.z / cell));
+      if (cars.has(k)) settle(cars.get(k), car);
+      else if (plots.has(k)) plots.get(k).push(car);
+      else plots.set(k, [car]);
+    }
+    atX = Infinity;
+  }
   // Walkers ask often, so look at the neighbouring blocks only once.
   publishFootprints("parking", (x, z) => {
     const i = Math.floor(x / cell), j = Math.floor(z / cell);
@@ -80,10 +107,8 @@ export async function kerbside(fleet, cycles) {
     if (cars.has(k)) return cars.get(k);
     const list = [];
     for (const row of cells.get(k) ?? [])
-      for (const car of atKerb(row)) {
-        list.push(car);
-        solid.add(groundOf(car, surfaceAt(car.x, car.z, 0, 0)));
-      }
+      for (const car of atKerb(row)) settle(list, car);
+    for (const car of plots.get(k) ?? []) settle(list, car);
     cars.set(k, list);
     return list;
   }
@@ -97,6 +122,12 @@ export async function kerbside(fleet, cycles) {
     reach = radius;
     near.length = 0;
     const r = radius + 120;
+    for (const tile of waiting) {
+      const [column, row] = localTile(tile);
+      if (Math.abs(x / tileSize - column - 0.5) * tileSize > r + tileSize / 2 || Math.abs(z / tileSize - row - 0.5) * tileSize > r + tileSize / 2) continue;
+      waiting.delete(tile);
+      survey(tile).catch((error) => console.warn("Plots unavailable", tile, error));
+    }
     for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
       for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++)
         for (const car of resident(key(i, j)))
