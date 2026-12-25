@@ -224,6 +224,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
   u.cabinBox = { value: new T.Vector4(0, 0, 0, 0) };
   u.forwardDir = { value: new T.Vector2() };
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     uniforms: u,
     vertexShader,
     fragmentShader,

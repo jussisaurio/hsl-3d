@@ -1,10 +1,6 @@
-import { uploadSlot } from "./uploads.js";
 import { localHour } from "./helsinki-time.js";
 import { invalidateSun } from "./sunlight.js";
-import { stationSites } from "./domain/landmarks.js";
-import { heightAt } from "./terrain.js";
 import * as T from "three";
-import { sampleTile, subdivisions } from "./surface.js";
 
 // A mipmapped grain field supplies stone aggregate, weather stains and
 // brushed metal variation without introducing subpixel noise.
@@ -93,28 +89,19 @@ export function stand(sites) {
   invalidateSun();
 }
 export const leave = (sites) => sites.forEach((site) => standing.delete(site));
+// The uniform-array variant changed clock tower shading on Apple GPUs.
 function finishTexture(data) {
-  // The uniform-array variant changed clock tower shading on Apple GPUs.
   const finishes = new T.DataTexture(data, data.length / 4, 1, T.RGBAFormat, T.FloatType);
   finishes.needsUpdate = true;
   return { value: finishes };
 }
+export const landmarkUniforms = (palette) =>
+  ({ grain: minerals, hands: stationHands, landmarkFinishes: finishTexture(palette) });
 
-export async function landmarks(scene, generate) {
-  const grid = sampleTile(0, 0, heightAt, new Float64Array((subdivisions + 1) ** 2));
-  const drawing = import("./monument-draw.js");
-  const { mesh, finishes } = (await generate?.(grid)) ??
-    (await import("./landmark-meshes.js")).landmarkMeshes(grid);
-  const { monumentMaterial, raise } = await drawing;
-  await uploadSlot(32);
-  const shared = { grain: minerals, hands: stationHands };
-  const stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette) });
-  raise(scene, mesh, stationMaterial, stationSites);
-  performance.mark("hsl-landmarks");
-  // The other monuments show their outlines at once and follow in full
-  // with their tiles.
-  if (typeof Worker === "function") import("./monuments.js").then((m) => {
-    gather = m.gatherMonuments(scene, stationMaterial, finishes);
-    gather(wanted);
-  }).catch((error) => console.warn("Monuments unavailable", error));
+// The landmarks show their outlines at once. Their models follow with their
+// tiles, after `opened`.
+export async function landmarks(scene, opened) {
+  const [{ monumentMaterial }, { gatherMonuments }] = await Promise.all([import("./monument-draw.js"), import("./monuments.js")]);
+  gather = gatherMonuments(scene, monumentMaterial(landmarkUniforms(new Float32Array(256 * 4))), opened);
+  gather(wanted);
 }

@@ -522,7 +522,7 @@ try {
         assert(names[i] && names[i] !== names[i - 1], "Ride did not switch");
         assert(
           active.length >= 162 &&
-            active.every((r) => r.width >= 1766 && r.distance < 100),
+            active.every((r) => r.width >= 2880 && r.distance < 100),
           "Incomplete or downscaled ride",
         );
         assert(

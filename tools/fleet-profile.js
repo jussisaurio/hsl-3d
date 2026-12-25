@@ -1,5 +1,5 @@
 // Isolate model generation from the atlas, welding and WebGL stages.
-import { openingRequest, shellRequest, cabinGroups } from "../domain/fleet-assets.js";
+import { openingRequest, shellRequest, lateRequest, cabinGroups } from "../domain/fleet-assets.js";
 import assert from "node:assert/strict";
 import { closeModel } from "../cabin-model.js";
 import { model } from "../vehicle-model.js";
@@ -40,7 +40,8 @@ async function profileWorkers() {
   const files = await readdir("dist-pages/assets");
   const cabin = files.find(f => f.startsWith("cabin.worker-"));
   const exterior = files.find(f => f.startsWith("exterior.worker-"));
-  assert(cabin && exterior);
+  const late = files.find(f => f.startsWith("late.worker-"));
+  assert(cabin && exterior && late);
   const server = await preview({
     configFile: false, base: "/hsl-3d/", build: {outDir: "dist-pages"},
     preview: { host: "127.0.0.1", port: 4198 },
@@ -50,7 +51,7 @@ async function profileWorkers() {
     browser = await chromium.launch({ channel: "chrome" });
     const page = await browser.newPage({ serviceWorkers: "block" });
     await page.goto(server.resolvedUrls.local[0] + "credits.html");
-    const runs = await page.evaluate(async ({cabin,exterior,openingRequest,shellRequest,cabinGroups}) => {
+    const runs = await page.evaluate(async ({cabin,exterior,late,openingRequest,shellRequest,lateRequest,cabinGroups}) => {
       async function run(entry, commands, modes) {
         const times = {};
         const start = performance.now();
@@ -77,13 +78,14 @@ async function profileWorkers() {
       }
       const result = [];
       for (let i = 0; i < 8; i++) {
-        const opening = await run(exterior, [openingRequest, shellRequest], ["opening-ferry", "pedestrians"]);
+        const opening = await run(exterior, [openingRequest, shellRequest], ["opening-ferry", "cars"]);
+        const people = await run(late, [lateRequest], ["pedestrians"]);
         const road = await run(cabin, [{kind:"cabin", modes:cabinGroups.street}], ["bus", "tram"]);
         const rail = await run(cabin, [{kind:"cabin", modes:cabinGroups.rail}], ["train"]);
-        if (i) result.push({ ...opening, ...road, ...rail });
+        if (i) result.push({ ...opening, ...people, ...road, ...rail });
       }
       return result;
-    }, {cabin,exterior,openingRequest,shellRequest,cabinGroups});
+    }, {cabin,exterior,late,openingRequest,shellRequest,lateRequest,cabinGroups});
     for (const mode of Object.keys(runs[0])) {
       const ms = runs.map(r => +r[mode].toFixed(1)).sort((a,b) => a-b);
       console.log(mode, "median", ms[3], "ms", ms.join(","));

@@ -11,6 +11,11 @@ export function createMapFocus(renderTour, path) {
     const previous = current;
     current = next;
     previous.view?.dispose();
+    if (previous.film && previous.film !== next.film) {
+      // The film leaves the camera where it stands, looking at what it looked at.
+      const subject = previous.film.end();
+      if (subject && next === free) current = { kind: "place", subject };
+    }
     if (previous.tour || next.tour) renderTour(next.tour ?? "idle");
   }
   function clear() {
@@ -18,6 +23,10 @@ export function createMapFocus(renderTour, path) {
   }
   function interrupt() {
     if (current.tour) clear();
+  }
+  // A film brings a camera of its own and ends with the first touch.
+  function show(film) {
+    replace({ kind: "tour", tour: "film", film });
   }
   function play() {
     if (current.tour === "playing") return;
@@ -86,6 +95,7 @@ export function createMapFocus(renderTour, path) {
     clear,
     interrupt,
     play,
+    show,
     pause,
     sampleTour,
     place,
@@ -103,7 +113,10 @@ export function createMapFocus(renderTour, path) {
       return current.view?.track.speed > 0;
     },
     get playing() {
-      return current.tour === "playing";
+      return current.tour === "playing" || !!current.film;
+    },
+    get film() {
+      return current.film;
     },
     // Only its first picture is due, and the camera may be far from it.
     get fresh() {

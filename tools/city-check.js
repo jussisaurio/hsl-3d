@@ -36,6 +36,15 @@ try {
     await page.locator("#flyover").getAttribute("aria-pressed"),
     "true",
   );
+  // A flight from a link can be paused and resumed.
+  await page.click("#flyover");
+  assert.equal(await page.locator("#flyover").innerText(), "Resume");
+  assert.equal(await page.locator("#flyover").getAttribute("aria-label"), "Resume flyover");
+  await page.click("#flyover");
+  assert.equal(
+    await page.locator("#flyover").getAttribute("aria-pressed"),
+    "true",
+  );
   await page.click("#home");
   const snap = async (name, t) => {
     await page.waitForTimeout(t);
@@ -51,17 +60,18 @@ try {
     ),
   );
   assert.ok(parts.size >= 8, "missing municipal atlases");
-  await page.click("#flyover");
-  await snap("flight", 2100);
-  await page.click("#flyover");
-  assert.equal(await page.locator("#flyover").innerText(), "Resume");
-  assert.equal(await page.locator("#flyover").getAttribute("aria-label"), "Resume flyover");
-  await page.click("#flyover");
+  // The button starts the film, and stops it.
+  const button = page.locator("#flyover");
+  await button.click();
+  await page.waitForFunction(() => document.querySelector("#flyover").getAttribute("aria-label").startsWith("Stop"));
+  await snap("film", 2100);
+  // The buttons fade during the film and come back when the mouse moves.
+  await page.mouse.move(700, 400);
+  await page.mouse.move(720, 420);
+  await page.waitForTimeout(500);
+  await button.click();
+  assert.equal(await button.getAttribute("aria-pressed"), "false");
   await page.click("#lighting");
-  assert.equal(
-    await page.locator("#flyover").getAttribute("aria-pressed"),
-    "true",
-  );
   await snap("night", 1600);
   await page.click("#lighting");
   await page.click("#search");

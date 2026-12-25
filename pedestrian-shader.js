@@ -1,4 +1,5 @@
-import { headParts as parts } from "./domain/head-parts.js";
+import { auricle } from "./presentation/ear-relief.js";
+import { curtainColumns, curtainLean, curtainRows, curtainShape, headParts as parts } from "./domain/head-parts.js";
 import { hipHeight, kneeHeight, ankleHeight, shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
 import { reliefMap } from "./domain/face-shape.js";
 import { bike, seats } from "./domain/cycle-rig.js";
@@ -23,27 +24,52 @@ const vec = (list) => `vec${list.length}(${list.map((v) => v.toFixed(4))})`;
 
 const headPaint = `
    if(face){
-     float y=position.y;
+     // The grid of long hair lies on the crown as strands where hair is short.
+     bool strand=false;
+     if(${is("locks")}&&joint.y>.5){
+       float code=joint.y-1.,sheet=floor(code/${curtainColumns * curtainRows.length}.);
+       code-=sheet*${curtainColumns * curtainRows.length}.;
+       int row=int(floor(code/${curtainColumns}.));
+       float column=code-${curtainColumns}.*float(row);
+       bool inside=mod(sheet,2.)>.5;
+       if(woman>.5&&tied<.5){
+         float i=sheet==1.?${curtainColumns - 1}.-column:column;
+         p=curtainAt(i,curtain[row]);
+         vec3 across=curtainAt(i+.5,curtain[row])-curtainAt(i-.5,curtain[row]);
+         vec3 upward=curtainAt(i,curtain[min(row+1,${curtainRows.length - 1})])-curtainAt(i,curtain[max(row-1,0)]);
+         n=normalize(cross(across,upward));
+         if(inside){p.xz*=vec2(.89,.87);n=-n;}
+         cloth=p;rootward=0.;
+       }else{
+         if(hat||bald||sheet>1.5)${hide}
+         strand=true;garment.x=2.;garment.w=sheet+1.;
+         float way=curtainWay[row];
+         rootward=way>.99?1.:min(1.,way*(1.797-position.y)*10./(1.-way)*curtainLean[int(column)]);
+       }
+     }
+     vec3 rest=cloth;
+     float y=rest.y;
      float shape=fract(13.45*gait.w+7.82*gait.z);
      if(${is("glasses")}){
        if(dice.w>.27+.3*age)${hide}
        pigment=mix(vec3(.06,.05,.045),vec3(.3,.25,.18),step(.7,style));
      }
      float jaw=smoothstep(1.528,1.569,y)*(1.-smoothstep(1.58,1.657,y));
-     p.x*=1.+jaw*((shape-.5)*.12-.075*woman+.03);
+     p.x*=1.+jaw*((shape-.5)*.08-.05*woman+.02);
      if(${is("scalp")}){
-       p.x*=1.+(1.-smoothstep(1.52,1.57,y))*(.05-.2*woman);
+       p.x*=1.+(1.-smoothstep(1.52,1.57,y))*(.06-.12*woman);
        shade=.76+.24*smoothstep(1.51,1.585,y);
        // The skull stays inside every haircut above a soft hairline.
-       float line=mix(1.6,bald?1.68:1.72,smoothstep(.01,.07,position.z));
+       float line=mix(1.6,bald?1.68:1.72,smoothstep(.01,.07,rest.z));
        float top=smoothstep(line,line+.022,y)*(bald?1.-smoothstep(1.69,1.71,y):1.);
-       p.xz*=1.-(bald?0.:.14*smoothstep(1.742,1.77,y));
-       p.y-=bald?0.:.012*smoothstep(1.74,1.77,y);
-       mane=hat&&!helmet?wool*.5:hair*.9;
+       p.xz*=1.-(bald?0.:.14*(1.-.8*thin)*smoothstep(1.742,1.77,y));
+       p.y-=bald?0.:.012*(1.-thin)*smoothstep(1.74,1.77,y);
+       // Only what a hat covers takes its colour, not the hair at the nape.
+       mane=hat&&!helmet&&y>1.7?wool*.5:hair*.9;
        pigment=mix(skin,mane,top);
        // Height of the haircut's edge, for a hairline drawn per pixel.
        garment.y=hat?.01:woman>.5?(cut>.7?-.034:.004):cut<.28?recess-.012:recess+.013*fract(cut*5.3);
-       garment.z=bald?1.:0.;
+       garment.z=bald?1.:curly>.5&&!hat?-1.:.45*thin;
        // The eyes rest ahead, then flick to something else. Most people look
        // content, a few smile. A child has larger eyes for the face.
        float glance=shoes.w*.55+gait.w*31.,was=floor(glance);
@@ -63,11 +89,18 @@ const headPaint = `
      if(${is("lip")})pigment=skin*vec3(.89,.625,.66);
      if(${is("eye")})pigment=skin*.54+vec3(.224,.219,.205);
      float root=1.-smoothstep(1.70,1.775,y);
-     float front=smoothstep(.02,.095,position.z);
-     float crown=smoothstep(1.66,1.795,y);
-     if(${is("hair")}){
+     float front=smoothstep(.02,.095,rest.z);
+     float crown=smoothstep(1.66,1.795,y),rootless=smoothstep(.02,.22,rootward);
+     if(${is("hair")}||strand){
        pigment=hair;
-       shade=(.62+.38*smoothstep(1.6,1.73,y))*(.6+.4*smoothstep(.08,.26,joint.y));
+       // The surface learns how the hair falls (loose, in layers), how curly
+       // it is, how thin, and the shade of its lightest strands.
+       if(!strand)garment.w=woman>.5&&tied<.5?3.:0.;
+       // A ring of short hair is painted on the scalp alone.
+       if(bald)${hide}
+       garment.y=curly;garment.z=thin;
+       mane=mix(hair*1.25+.01,vec3(.5,.49,.47),smoothstep(.3,.7,age)*.8);
+       shade=(.66+.34*smoothstep(1.6,1.73,y))*(.84+.16*smoothstep(.0,.12,rootward));
        if(helmet){
          // A smooth shell from the brow to the back of the head.
          pigment=y>1.692?wool:hair;
@@ -85,10 +118,6 @@ const headPaint = `
          // Tuck the wool behind its cuff.
          if(y>1.692)p.y=max(p.y,1.712);
          p.xz*=1.+.075*smoothstep(1.69,1.71,y)*(1.-.4*crown);
-       }else if(bald){
-         float bare=smoothstep(1.695,1.73,y);
-         p.xz*=1.-.14*bare;p.y-=.03*bare;
-         p.x*=.955;
        }else if(woman>.5){
          // A side parting, with a fringe on some.
          float fringe=step(.7,cut)*front*root;
@@ -96,18 +125,21 @@ const headPaint = `
          p.z+=.005*fringe;
          p.y+=.012*crown*(1.+tied*.4);
          p.xz*=1.+.03*(1.-tied)*smoothstep(1.64,1.72,y);
-         p.y-=.007*exp(-pow((position.x-.026)*70.,2.))*crown*(1.-step(.7,cut));
+         p.y-=.007*exp(-pow((rest.x-.026)*70.,2.))*crown*(1.-step(.7,cut));
        }else{
          // Clipped sides under a longer top, swept to one side.
-         float sweep=fract(cut*5.3);
-         if(cut<.28){p.xz*=.972;p.y-=.016*crown;sweep=0.;}
-         p.x*=1.-.025*(1.-smoothstep(1.68,1.735,y));
+         float sweep=fract(cut*5.3)*(1.-thin);
+         if(cut<.28){p.xz*=1.-.01*rootless;p.y-=.016*crown;sweep=0.;}
          p.y+=crown*(.004+.021*sweep);
-         p.y+=front*root*(recess*.9+.004*sin(position.x*52.+cut*40.));
+         p.y+=front*root*(recess*.9+.004*sin(rest.x*52.+cut*40.));
          p.z+=front*.014*sweep*smoothstep(1.735,1.77,y);
          p.x+=.014*crown*(cut-.5);
-         p.y+=.012*crown*position.x*9.*(sweep-.4);
+         p.y+=.012*crown*rest.x*9.*(sweep-.4);
+         // A close crop has thinner layers, thin hair lies flat.
+         p-=n*rootless*(garment.w*(cut<.28?.0018:.0014*thin)+.004*thin);
        }
+       if(curly>.5&&!hat&&!bald)
+         p+=n*rootless*smoothstep(1.6,1.68,y)*(.006+.0024*garment.w*step(garment.w,2.5)+.002*sin(rest.x*70.+cut*30.)*sin(rest.z*64.));
        // The forehead leans back. Keep a raised hairline on the skin.
        if(!hat)p.z-=front*root*max(0.,p.y-y)*1.05;
      }
@@ -115,7 +147,7 @@ const headPaint = `
        if(woman<.5||tied>.5)${hide}
        pigment=hair;garment.w=hat?1.:0.;
        float loose=1.-smoothstep(1.47,1.7,y);
-       shade=.55+.45*smoothstep(-.02,.05,abs(position.x)-.03+loose*.06);
+       shade=.55+.45*smoothstep(-.02,.05,abs(rest.x)-.03+loose*.06);
        // From a bob at the jaw to hair that rests on the shoulders.
        p.y+=loose*(.075-.15*cut);
        p.xz*=1.+.05*loose*sin(cut*31.);
@@ -127,20 +159,20 @@ const headPaint = `
        pigment=wool*.86;
        if(helmet){
          garment.x=42.;mane=wool;
-         p.y+=.012+.012*smoothstep(-.04,.09,position.z);p.xz*=1.045;p.z*=1.03;
+         p.y+=.012+.012*smoothstep(-.04,.09,rest.z);p.xz*=1.045;p.z*=1.03;
        }else if(cap){
          // The turned cuff becomes the peak: two rows stay on the brow and
          // the one between them reaches out.
          garment.x=39.;
-         float ahead=smoothstep(.055,.1,position.z),edge=step(1.6855,y)*step(y,1.7);
-         p.y=1.713+(y>1.7?.004:-.002)-edge*(.012+2.4*position.x*position.x);
+         float ahead=smoothstep(.055,.1,rest.z),edge=step(1.6855,y)*step(y,1.7);
+         p.y=1.713+(y>1.7?.004:-.002)-edge*(.012+2.4*rest.x*rest.x);
          p.xz*=mix(.9,.985+.02*edge,ahead);
-         p.z+=ahead*edge*(.066-6.*position.x*position.x);
+         p.z+=ahead*edge*(.066-6.*rest.x*rest.x);
        }else{p.y+=.017;p.xz*=1.012;}
      }
      if(${is("tail")}){
        if(hat?cap||helmet||dice.w<.45:(woman<.5||tied<.5))${hide}
-       vec3 q=position-vec3(0.,1.62,-.122);
+       vec3 q=rest-vec3(0.,1.62,-.122);
        pigment=hair;
        if(hat){
          pigment=wool*1.2+.04;garment.x=31.;
@@ -157,15 +189,16 @@ const headPaint = `
      vec4 form=fract(gait.z*vec4(83.1,29.7,61.3,17.9)+gait.w*vec4(5.3,37.1,11.7,71.9))-.5;
      float fore=smoothstep(.03,.09,p.z),below=1.665-p.y,neck=smoothstep(1.515,1.57,p.y);
      float full=stout,old=smoothstep(.5,.9,age),x=abs(p.x);
-     p.x*=1.+neck*(.17*form.x+.035*full);
+     p.x*=1.+neck*(.12*form.x+.035*full);
      p.z+=neck*(p.z<0.?.13:.05)*form.y*p.z;
      // The jaw and the chin, then the cheeks above them.
      float low=smoothstep(.02,.085,below)*neck;
-     p.x*=1.+low*((woman>.5?.08:.18)*form.z+.09*full-(kid?.09:0.));
+     p.x*=1.+low*((woman>.5?.07:.13)*form.z+.09*full-(kid?.05:0.));
      p.x*=1.+(.06*full+(kid?.05:0.)-.05*old)*exp(-pow((below-.035)*30.,2.));
      p.y-=neck*max(0.,below)*(.17*form.w+(woman>.5?-.045:.015)+(kid?-.14:0.)+.03*old);
      p.z+=low*fore*(.009*form.y+(woman>.5?-.002:.002));
-     p.y+=max(0.,p.y-1.7)*(.22*form.y*form.x*4.+.12*form.z+(kid?.1:0.));
+     // The eyes lie halfway between the chin and the crown, lower on a child.
+     p.y+=max(0.,p.y-1.69)*(.22*form.y*form.x*4.+.12*form.z-(kid?-.1:.11));
      // The nose stands out of the middle of the face.
      float ridge=exp(-pow(x*62.,2.)-pow((below-.027)*42.,2.))*smoothstep(.1,.118,p.z);
      p.z+=ridge*(.014*(form.z-form.x)+(woman>.5?-.0025:.002)+.004*old-(kid?.008:0.));
@@ -217,7 +250,7 @@ export const lensFade = `
  float lensCoverage(vec3 foot){
    vec3 look=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
    float depth=dot(look,cameraPosition-foot);
-   return smoothstep(.26,.4,min(depth,depth-1.75*look.y)-lensNear);
+   return smoothstep(.2,.3,min(depth,depth-1.75*look.y)-lensNear);
  }`;
 // Finnish spitz, dachshund and golden retriever: size, length of leg, length
 // of body and girth; then fluff, muzzle, pricked ears and a curled tail.
@@ -443,6 +476,15 @@ export const walkerVertex = `
    vec3 k=vec3(-axis.z,0.,axis.x);
    return v+cross(k,v)+cross(k,cross(k,v))/max(.001,1.-axis.y);
  }
+ const vec4 curtain[${curtainRows.length}]=vec4[${curtainRows.length}](${curtainShape.map(vec)});
+ const float curtainWay[${curtainRows.length}]=float[${curtainRows.length}](${curtainRows.map((v) => v.toFixed(3))});
+ // How squarely the hairline is crossed on the way up, by column.
+ const float curtainLean[${curtainColumns}]=float[${curtainColumns}](${curtainLean.map((v) => v.toFixed(3))});
+ // Long hair by column and row: from one temple round the back to the other.
+ vec3 curtainAt(float i,vec4 row){
+   float a=1.02+.21215*i,r=1.+row.w*.05*sin(i*2.4);
+   return vec3(r*row.y*sin(a),row.x+row.w*(.009*cos(i*1.75)+.005*sin(i)),.006+r*(row.z+.006)*cos(a));
+ }
  void main(){
    // Nobody fades until the camera is about to enter them. Then the entire
    // figure goes at once, rather than slicing a face at the near plane.
@@ -460,7 +502,7 @@ export const walkerVertex = `
    float prop=grade.z,gaze=grade.w;
    bool load=prop>.5&&prop<3.5,ground=false,kid=axisScale.z<.8;
    // Occlusion, and the distance of hair from its roots.
-   float shade=1.;
+   float shade=1.,rootward=joint.y;
    float seatBack=kick?${seats.scooter.hip[1].toFixed(3)}:${seats.bicycle.hip[1].toFixed(3)};
    // One portrait decides the build, age, hair and dress of the whole figure.
    vec3 jacket=mix(vec3(dot(coatTint,vec3(.3,.6,.1))),coatTint,.82)*.92;
@@ -503,6 +545,9 @@ export const walkerVertex = `
    float cut=fract(haircut*7.31);
    bool bald=!hat&&woman<.5&&age>.45&&cut<.1+.22*age;
    float tied=step(.62,fract(haircut*3.7));
+   // Some hair curls, and on some older men it grows thin before it goes.
+   float curly=step(.8,fract(haircut*23.7+gait.z*5.1)),thin=0.;
+   if(woman<.5&&!hat&&!bald)thin=smoothstep(.3,.6,age)*smoothstep(.35,.75,fract(cut*9.3));
    vec3 wool=dice.w<.36?mix(jacket*.7,vec3(.17,.18,.21),.4):dice.w<.5?vec3(.13,.135,.15):dice.w<.61?vec3(.34,.1,.085):
      dice.w<.72?vec3(.5,.47,.42):dice.w<.82?vec3(.12,.16,.25):dice.w<.91?vec3(.44,.31,.13):vec3(.17,.25,.2);
    if(helmet)wool=dice.w<.34?vec3(.7,.71,.7):dice.w<.66?vec3(.055,.06,.068):dice.w<.8?vec3(.13,.2,.3):dice.w<.9?vec3(.42,.08,.07):vec3(.35,.5,.42);
@@ -721,7 +766,7 @@ export const walkerVertex = `
        // One hand speaks for whoever stops to talk. The others go in the
        // pockets, on the move or at least at rest.
        else if(prop==7.&&side*(dice2.z-.4)>0.)hold=vec4(idle,side*.13,1.12+.05*talk,.25);
-       else if(cold>.45&&top<.5&&dice2.w>.16)hold=vec4(dice2.w>.55?1.:idle,side*.15*build.z,.925,.075);
+       else if(cold>.45&&top<.5&&dice2.w>.6)hold=vec4(dice2.w>.8?1.:idle,side*.15*build.z,.925,.075);
        if(hold.x>0.){
          bool pocket=!load&&!riding&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
          if(pocket&&kind==9.)${hide}
@@ -731,7 +776,7 @@ export const walkerVertex = `
          vec3 axis=normalize(hold.yzw-shoulder);
          float span=min(.575,length(hold.yzw-shoulder));
          vec3 wrist=shoulder+axis*span;
-         vec3 pole=vec3(side*(pocket?.7:.3),0.,-1.);
+         vec3 pole=vec3(side*(pocket?.2:.3),0.,-1.);
          vec3 outDir=normalize(pole-axis*dot(axis,pole));
          float along=(span*span+.26*.26-.32*.32)/max(.01,2.*span);
          vec3 elbow=shoulder+along*axis+sqrt(max(.0,.26*.26-along*along))*outDir;
@@ -803,7 +848,7 @@ export const walkerVertex = `
    }else wPos.y+=dot(grade.xy,wPos.xz-origin.xz)*(1.-smoothstep(.15,.83,p.y));
    N=basis*n;
    headRight=normalize(basis*headX);headUp=normalize(basis*headY);
-   shading=vec2(shade,kind==1.?tint.y:joint.y);
+   shading=vec2(shade,kind==1.?tint.y:rootward);
    gl_Position=projectionMatrix*viewMatrix*vec4(wPos,1.);
  }`;
 
@@ -900,7 +945,7 @@ export const walkerSurface = `
    }
    vec2 uv=.5*(panel+clamp(vec2(u,t),.019,.981));
    // A softer level leaves folds without the weave's noise.
-   return texture2D(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
+   return texture(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
  }
  float lattice(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float tuft(vec2 p){
@@ -962,18 +1007,53 @@ export const walkerSurface = `
    float glint=(1.-smoothstep(.55*grain,1.35*grain,length(spark)))*min(1.,.0016/grain);
    return texel+glint*.62*(1.-identity.y)*(1.-smoothstep(6.,11.,range));
  }
+ ${auricle}
  // Hair on the skull and in the locks above it, so that one runs into the
  // other. Gives how much longer or shorter the strand is than its neighbours.
+ float wisp=.5;
+ // The height at which hair begins on the skin, raised over the forehead.
+ float hairEdge(vec3 c,float raised){
+   return mix(1.602,1.622,smoothstep(-.05,-.01,c.z))+(.083+raised)*smoothstep(.022,.06,c.z)+.017*smoothstep(.055,.1,c.z);
+ }
+ // Where hair grows thin: around the whorl, with an uneven edge.
+ float sparse(vec3 c){
+   float r=length(vec3(c.x,c.z+.02,(c.y-1.79)*.8));
+   return smoothstep(.088,.03,r+.006*sin(c.x*83.+c.z*51.)+.004*sin(c.z*137.-c.x*71.)+.02*(wisp-.5));
+ }
  float strands(inout vec3 dye,inout vec3 n,vec3 v,float h){
-   // Follow the fall of the hair around the head, curving into the part.
-   float angle=atan(cloth.x,cloth.z-.022);
-   float flow=angle*14.+7.*sin(identity.x*3.74)*smoothstep(1.63,1.79,h)+.8*sin(13.*angle+h*23.);
+   float angle=atan(cloth.x,cloth.z-.022),flow;
+   bool crown=garment.x<2.5,curl=garment.x==2.?garment.y>.5:garment.x==1.&&garment.z<-.5;
+   if(curl){
+     // Rings that wind around each other.
+     vec2 q=vec2(14.*angle,h*170.+cloth.z*70.);
+     q+=1.3*sin(q.yx+1.3)+.7*sin(3.*q.yx+2.);
+     flow=3.2*sin(q.x)*sin(q.y)+1.6*sin(2.*q.x+q.y);
+   }else if(crown&&(garment.x==1.||garment.w<2.5)){
+     // Short hair turns out of a whorl behind the crown, down the sides and
+     // the back, and is combed across the forehead.
+     vec2 w=vec2(cloth.x,cloth.z+.034);
+     float hand=sin(identity.x*3.74)<0.?-1.:1.;
+     w.x-=.014*hand;
+     float away=length(w);
+     flow=20.*(atan(w.x,w.y)+hand*(3.2*away+3.6*smoothstep(-.1,.1,cloth.z)*(h-1.7)));
+     flow+=.35*sin(.65*flow+h*31.);
+   }else
+     // Follow the fall of the hair around the head, curving into the part.
+     flow=angle*20.+7.*sin(identity.x*3.74)*smoothstep(1.63,1.79,h)+.8*sin(13.*angle+h*23.);
+   // Whole numbers of waves around the head, so that no seam opens.
    float wide=fwidth(flow),blur=1.-smoothstep(.42,1.8,wide);
    float locks=.5*sin(flow)+.35*sin(flow*2.7+.51)+.3*sin(4.5*flow+cos(flow*2.2));
    float fine=sin(flow*11.+4.*sin(flow*1.3))*(1.-smoothstep(.06,.3,wide));
    float hairs=sin(flow*23.+3.*sin(flow*3.1)+h*40.)*(1.-smoothstep(.03,.14,wide));
-   dye*=.9+.17*locks*blur+.13*fine+.1*hairs;
-   n=rib(n,flow,.0011*blur,flow*2.7);
+   wisp=.5+.16*locks*blur+.2*fine+.2*hairs;
+   // Combed hair lies even, with its strands finer than its locks.
+   dye*=.9+(crown&&!curl?.1:.14)*locks*blur+.13*fine+.12*hairs;
+   // Single strands are lighter, or grey before the rest.
+   if(garment.x!=1.)dye=mix(dye,mane,.6*smoothstep(.56,.9,wisp));
+   if(curl)wisp=.5+.36*sin(flow)*(1.-smoothstep(.25,.9,wide))+.12*fine;
+   // Even black hair returns a little of any sky or lamp from its upper side.
+   dye+=.022*smoothstep(.3,.85,wisp)*(.35+.65*max(0.,n.y));
+   n=rib(n,flow,(curl?.0005:.0011)*blur,flow*2.7);
    // Light glances off a strand twice: white at once, then in its own
    // colour from inside, nearer to the roots. Fair hair is bright already.
    vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+vec3(.001)),mid=normalize(sunVector+v);
@@ -997,12 +1077,21 @@ export const walkerSurface = `
        open=sculpt(n,cloth,headRight,headUp);
        // The hairline: single hairs over skin, denser towards the crown.
        float angle=atan(cloth.x,cloth.z-.022),wide=fwidth(angle);
-       float line=mix(1.602,1.622,smoothstep(-.05,-.01,cloth.z))+(.083+garment.y)*smoothstep(.022,.06,cloth.z)+.017*smoothstep(.055,.1,cloth.z);
+       float line=hairEdge(cloth,garment.y);
        float stray=.003*sin(angle*61.+4.*sin(angle*23.))*sin(angle*97.)*(1.-smoothstep(.01,.03,wide))+
          .0025*sin(angle*233.+5.*sin(angle*41.))*(1.-smoothstep(.004,.012,wide));
-       float cover=smoothstep(line-.005,line+.011+fwidth(h),h+stray);
-       if(garment.z>1.5)cover=0.;
-       else if(garment.z>.5)cover*=1.-smoothstep(1.67,1.712,h-stray*2.);
+       // The hair grows denser over two centimetres, strand by strand.
+       // Where the line climbs at the temple the way across it is shorter.
+       float steep=smoothstep(.022,.06,cloth.z);
+       float rise=(h+stray-line)/(.02+.12*steep*(1.-steep)),cover=0.;
+       vec3 root=mane,lie=n;
+       if(rise>-.6&&garment.z<1.5){
+         strands(root,lie,v,h);
+         cover=smoothstep(.1,.8,rise*.8+1.1*(wisp-.5)+.12);
+         if(garment.z>.5)cover*=1.-smoothstep(1.67,1.712,h-stray*2.);
+         // Where it is thin the skin shows between the hairs.
+         else if(garment.z>0.)cover*=1.-garment.z*2.*sparse(cloth)*(1.-.6*smoothstep(.45,.8,wisp));
+       }
        dye=bare;
        // Blood lies closer to the skin on the cheeks, nose and ears.
        dye*=1.-vec3(.0,.075,.07)*exp(-pow((x-.043)*32.,2.)-pow((h-1.632)*34.,2.))*step(.03,cloth.z);
@@ -1011,7 +1100,12 @@ export const walkerSurface = `
          // Pores, folds and brows of the photograph stand out a little.
          relief=.0011*dot(dye,vec3(.3,.6,.1))*(1.-smoothstep(2.,5.,range))*smoothstep(.05,.08,cloth.z);
        }
-       if(range<5.)n=emboss(n,relief);
+       if(garment.z>1.5&&range<12.){
+         float shut;
+         relief=auricle(cloth,shut);
+         dye*=mix(vec3(1.),vec3(.42,.27,.24),shut)*mix(vec3(1.),vec3(1.04,.9,.87),smoothstep(.55,1.,length(auricleAt(cloth))));
+       }
+       if(range<5.||(garment.z>1.5&&range<12.))n=emboss(n,relief);
        // A beard goes on round the jaw, where the photograph ends.
        float turn=degrees(abs(angle)),jaw=beards[int(identity.x)]*smoothstep(38.,64.,turn)*(1.-smoothstep(84.,106.,turn))
          *(1.-smoothstep(-.02,.016,h+stray*2.-mix(1.606,1.652,smoothstep(50.,86.,turn))))*smoothstep(1.553,1.572,h);
@@ -1019,13 +1113,8 @@ export const walkerSurface = `
        dye=mix(dye,mix(bare*.72,beardDye[int(identity.x)]*.8,.5),jaw*clamp(.6+.75*stubble,0.,1.));
        brim=smoothstep(line-.024,line-.001,h)*step(garment.z,.5)*smoothstep(.0,.05,cloth.z);
        if(cover>0.){
-         vec3 root=mane,lie=n;
-         strands(root,lie,v,h);
-         // The hair above throws its shade on the roots along the line.
-         float deep=mix(.9,1.,smoothstep(line,line+.03,h));
-         if(garment.z<.5){root*=deep;shine*=deep*deep;}
          dye=mix(dye,root,cover);n=normalize(mix(n,lie,cover));shine*=cover;flesh=cover<.98;rooted=cover;
-       }else flesh=true;
+       }else{flesh=true;shine=vec3(0.);}
      }else if(faceReady&&h>1.54&&cloth.z>.029)dye=complexion(cloth,dye,identity);
      return .035+.09*fres;
    }
@@ -1058,10 +1147,19 @@ export const walkerSurface = `
      }else dye*=.95+.1*fres;
    }else if(kind==2.||kind==15.||kind==19.){
      float ends=strands(dye,n,v,h);
-     // Locks end at their own length, single hairs beyond them.
-     if(kind==2.)opacity=smoothstep(.08,.36,shading.y+1.5*ends);
+     if(kind==2.){
+       // The hair begins as single strands on the skin. Two thin layers over
+       // it let the ones below show through, darker the deeper they lie.
+       float sheet=garment.w>2.5?-1.:garment.w;
+       opacity=smoothstep(.0,.14,shading.y-.03*max(0.,sheet)+.2*(wisp-.5))*smoothstep(-.03,-.01,h-hairEdge(cloth,0.));
+       if(sheet>.5)opacity*=smoothstep(.2*sheet-.1,.2*sheet+.3,wisp);
+       // At the edge it has the colour of the hair on the skin below it.
+       if(sheet>-.5)dye*=mix(1.,.78+.14*sheet,smoothstep(.02,.2,shading.y));
+       if(garment.z>0.)opacity*=1.-garment.z*sparse(cloth)*smoothstep(1.,.5,wisp);
+     }
      // Against the sky the outline is a fringe of hairs, not a shell.
-     if(range<9.)opacity*=mix(smoothstep(.08,.36,abs(dot(normalize(N),v))+1.6*ends),1.,smoothstep(5.,9.,range));
+     // The lowest layer stays closed, or the sky would show through a lock.
+     if(range<9.&&!(kind==2.&&garment.w<.5))opacity*=mix(smoothstep(.05,.42,abs(dot(normalize(N),v))+.7*(wisp-.25)),1.,smoothstep(5.,9.,range));
      // The ends thin out over a finger's width, not in separate teeth.
      // Beside the cheek long hair falls in strands too, not along a ruler.
      if(kind==15.){

@@ -52,7 +52,6 @@ import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
-import { prepareMovingLayer } from "./presentation/moving-layer.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
@@ -73,7 +72,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady, prepareMotion } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
@@ -127,6 +126,7 @@ import {
   freeCameraGround,
   entranceFloor,
   nearbyObstacles,
+  treesNear,
   setDaylight,
   setCityTime,
   crossCity,
@@ -492,12 +492,22 @@ function playTour() {
 }
 if (startTour) playTour();
 function toggleTour() {
+  const { film, playing, paused } = mapFocus;
   steer("pan");
-  if (mapFocus.playing) return mapFocus.pause();
+  if (film) return interruptTour();
+  if (playing) return mapFocus.pause();
   resetSelection();
   search.hide();
   notices.close();
-  playTour();
+  if (paused) return playTour();
+  navigation.open(() => import("./presentation/film.js"), ({ openFilm }) => {
+    leaveShip();
+    mapFocus.show(openFilm({
+      viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
+      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
+      drawn: (run) => { afterRender = run; wake(); }, compact,
+    }));
+  }, () => popup("The film is unavailable. Try again."));
 }
 const instruments = mapInstruments($("#north svg"), $("#tilt"), $("#scale"));
 const walkLens = new WalkLens();
@@ -1155,7 +1165,7 @@ function frame(now, elapsed, targetRate, rate) {
   dial?.render();
   const chip = skyNote(skyClock, transit.current.time * 1000, daylight.value, linkedSnow && winter === 1);
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
-  updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
+  updateStars(regional ? 0 : sky.skyParams.value[3], sceneSize(renderer).height);
   gestures.step(elapsed);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, motion?.push ?? moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);
@@ -1169,6 +1179,7 @@ function frame(now, elapsed, targetRate, rate) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
   } else if (motion?.flying) motion.step(elapsed);
+  else if (mapFocus.film) targetDist = dist;
   else if (mapFocus.playing) {
     const shot = mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h);
     // Fly to the first picture. The tour waits until the camera is there.
@@ -1188,6 +1199,8 @@ function frame(now, elapsed, targetRate, rate) {
   });
   const { vehicles, online, time: feedTime } = feed;
   const feedSecond = transit.second;
+  const take = mapFocus.film?.sample(now, feed, w, h);
+  if (take) stand(take);
   // Advance the followed hull once, before the camera and reflection passes.
   const trackingShip = mapFocus.tracking;
   if (trackingShip) {
@@ -1261,6 +1274,7 @@ function frame(now, elapsed, targetRate, rate) {
     travelling: mapFocus.tracking || mapFocus.playing || opening.playing || motion?.flying,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
     width: w, height: h, time: waveTime.value, elapsed: elapsed * .001, motion,
+    film: mapFocus.film?.lens,
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
@@ -1280,7 +1294,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @ride scheduled
   if (work.tiles) {
     if (regional) suspendStreet(renderer, now);
-    else detail(x, z, quality, dist, camera, renderer);
+    else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead);
   }
   monitor?.mark('tiles');
   // @frame hud
@@ -1315,7 +1329,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
-      fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
+      fineRange: walkerDetailRange(sceneSize(renderer).height, camera.projectionMatrix.elements[5]),
       eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible: (row) => stops?.benchVisible(row), date: skyClock.time,
       riders: traffic.riders(camera.position),
       umbrellas: activeWeather?.prepareCrowd(now, online),
@@ -1326,13 +1340,13 @@ function frame(now, elapsed, targetRate, rate) {
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && v, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
-    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position);
   // @ride street-ready
   monitor?.mark('street');
@@ -1358,7 +1372,7 @@ function frame(now, elapsed, targetRate, rate) {
   drawRoute(
     ribbon ? activePath : null,
     v && colors[v.mode],
-    renderer.domElement.height / h,
+    sceneSize(renderer).height / h,
   );
   // @ride fleet-ready
   monitor?.mark('fleet');
@@ -1484,13 +1498,14 @@ function startMap(restore) {
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
+  if (query.has("film") && !startTour && !launch) toggleTour();
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU. Behind
   // the title firstMinute does so, in a better order.
   if (renderer.extensions.has("KHR_parallel_shader_compile") && !covered())
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
-  landmarks(terrainLayer, models.openingLandmarks);
+  landmarks(terrainLayer, shaders.opened).catch((error) => console.warn("Landmarks unavailable", error));
   import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
@@ -1503,7 +1518,9 @@ function startMap(restore) {
     quiet: mapQuiet,
     passes: () => compact ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
-  prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact });
+  shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>
+    prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact }),
+  ).catch(console.warn);
   mapLoop.start(() => {
     // Automation compares pictures and positions, so it gets no camera with a
     // will of its own unless it asks.

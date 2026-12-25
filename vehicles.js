@@ -14,10 +14,10 @@ import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
-import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
+import { cabinWorker, exteriorWorker, lateWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
-import { vehicleProfiles, vehicleFamilies, cabinGroups, streetOpening, deferredOpening, fleetHorizon } from "./domain/fleet-assets.js";
+import { vehicleProfiles, vehicleFamilies, cabinGroups, streetOpening, deferredOpening, fleetHorizon, lateRequest } from "./domain/fleet-assets.js";
 import { fleetCapacity, uploadVehicle, lightInstances, uploadLights } from "./fleet-instances.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
@@ -150,6 +150,7 @@ const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
 const paintShader = new T.ShaderMaterial({
+  defines: { MOVES: 1 },
   uniforms: {
     daylight,
     ...lampUniforms, ...sunUniforms,
@@ -968,6 +969,7 @@ function roadLight(scene) {
   const geometry = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2);
 
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     uniforms: { daylight },
     transparent: true,
     depthWrite: false,
@@ -1046,6 +1048,8 @@ function roadLight(scene) {
   return mesh;
 }
 
+const unpackParts = ({ parts }) => Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
+
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
@@ -1053,7 +1057,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   for (const [mode, layout] of Object.entries(coaches)) {
     const paint = paintShader.clone();
     paint.uniforms = paintShader.uniforms;
-    paint.defines = { ...coachDefines(layout), CLOUD_ABOVE: 1 };
+    paint.defines = { MOVES: 1, ...coachDefines(layout), CLOUD_ABOVE: 1 };
     // Distant models share the program but have no movable leaves.
     paint.defaultAttributeValues.doorSlide = [0];
     paints[mode] = paint;
@@ -1064,12 +1068,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     trainDisplay: { value: null },
   };
   trainPaint.defines = {
-    EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
+    MOVES: 1, EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
   };
   const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };
-  vesselPaint.defines = ferryDefines(ferryLayout);
+  vesselPaint.defines = { MOVES: 1, ...ferryDefines(ferryLayout) };
   const obj = new T.Object3D();
   // Build once off the animation thread. Until a pair is ready the
   // existing closed model keeps the whole fleet visible and selectable.
@@ -1100,16 +1104,17 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     spawn: exteriorWorker,
     preloaded: globalThis.__hslShell,
     receive(data) {
-      const { mode, parts } = data;
-      if (mode !== "cars" && mode !== "pedestrians") return batches.offerShell(data);
-      const models = Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
-      if (mode === "cars") receiveCars(models);
-      else {
-        receiveCrowd(models);
-        performance.mark("hsl-crowd");
-      }
+      if (data.mode === "cars") receiveCars(unpackParts(data));
+      else batches.offerShell(data);
     },
   });
+  warmup.opened.then(() => exteriorStream({
+    spawn: lateWorker, parts: lateRequest,
+    receive(data) {
+      receiveCrowd(unpackParts(data));
+      performance.mark("hsl-crowd");
+    },
+  }));
   globalThis.__hslShell = null;
   const prepareCabins = cabinStream({
     spawn: cabinWorker,
@@ -1377,7 +1382,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);
     },
-    openingLandmarks: exteriors.landmarks,
     warmCabins() {
       for (const group of Object.keys(cabinGroups)) prepareCabins(group);
     },

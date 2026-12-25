@@ -39,8 +39,9 @@ vec4 nearby(sampler2D glow,vec2 uv,vec2 pixel){
  return .25*(texture2D(glow,uv+a)+texture2D(glow,uv-a)+texture2D(glow,uv+b)+texture2D(glow,uv-b));
 }
 // The sky is painted with the light that the air scatters, down to the glow
-// around a low sun. Haze and beams on top of it would drown its clouds. They
-// leave the far city early, or it would stand paler than the sky behind it.
+// around a low sun. Haze in the sun and beams on top of it would drown its
+// clouds. They leave the far city early, or it would stand paler than the sky
+// behind it. The glow of the lamps is in the haze alone and stays.
 float beforeSky(float away){return 1.-smoothstep(500.,2800.,away);}
 vec4 farGlow(sampler2D wide,vec2 uv,float away){
  vec4 far=texture2D(wide,uv);
@@ -51,7 +52,7 @@ vec4 farGlow(sampler2D wide,vec2 uv,float away){
 // away than the point, on a thin post for one. Haze grows with the way
 // through it, so correct by the ratio.
 vec3 airAt(vec2 uv,float away){
- if(airSun.r+airLamp.r==0.||away>2800.)return vec3(0.);
+ if(airSun.r+airLamp.r==0.)return vec3(0.);
  vec4 s=texture2D(air,uv);
  float here=log2(max(1.,away))/16.;
  // At an edge take the neighbours that ended where this point is.
@@ -65,20 +66,31 @@ vec3 airAt(vec2 uv,float away){
   s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));
  }
  vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
- return (airSun*light.x+airLamp*light.y)*beforeSky(away);
+ return airSun*light.x*beforeSky(away)+airLamp*light.y;
 }
-vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
+// Belongs to the place: local contrast and contact shade.
+vec3 shade(vec3 c,vec4 near){
  c+=clamp((c-near.rgb)*.18,-.03,.03);
  c*=1.-near.a*mix(vec3(.65,.66,.69),vec3(.92,.88,.80),dayShare);
- vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
+ return c;
+}
+vec3 lifted(vec3 c,vec3 more){
+ // Sharpening takes black below zero, and the last line would turn it white.
+ c=max(c,0.);
  // The brightest channel rises as light on a screen does and takes the others
  // along. Each for itself, an orange evening sky would turn lemon.
  float top=max(c.r,max(c.g,c.b));
- vec3 more=spill+sunTint*far.a+haze,sum=c+more;
+ vec3 sum=c+more;
  float rise=max(more.r,max(more.g,more.b));
  c=sum*((1.-max(1.-top,0.)*max(1.-rise,0.))/max(.001,max(sum.r,max(sum.g,sum.b))));
  // Far beyond white even a coloured light burns out.
  c=mix(c,vec3(1.),.5*smoothstep(1.2,2.4,top+rise));
+ return c;
+}
+// Belongs to the picture as shown.
+vec3 grade(vec3 c,vec4 near,vec4 far,vec3 haze){
+ vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
+ c=lifted(c,spill+sunTint*far.a+haze);
  c=clamp(c,0.,1.);
  c=mix(c,c*c*(3.-2.*c),mix(.16,.26,dayShare));
  float light=dot(c,vec3(.3,.59,.11));
@@ -87,4 +99,5 @@ vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){
  c=mix(vec3(light),c,1.+mix(.10,.28,dayShare)*muted);
  float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  return c+(noise-.5)/255.;
-}`;
+}
+vec3 finish(vec3 c,vec4 near,vec4 far,vec3 haze){return grade(shade(c,near),near,far,haze);}`;

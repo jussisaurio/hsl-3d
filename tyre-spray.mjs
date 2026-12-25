@@ -90,6 +90,7 @@ export function tyreSpray(compact, heightAt, roofAt, layouts = coaches) {
     tint: { value: new T.Vector3() },
   };
   const material = new T.ShaderMaterial({
+    defines: { MOVES: 1 },
     vertexShader,
     fragmentShader,
     uniforms,

@@ -4,60 +4,42 @@ import { cabinGroups, shellRequest } from "../domain/fleet-assets.js";
 const responseTimeout = 30_000;
 const retryDelay = 15_000;
 
-// Pages can start the exterior worker before the renderer loads. Its last
-// task is the separately requested station geometry, which may arrive much
-// later than the shells. Each request owns its own completion condition.
-export function exteriorStream({ spawn, preloaded, receive }) {
-  const waiting = new Set(shellRequest.modes);
-  let worker, timer, landmarkResult, finish, request;
-  let retried = false,
-    deliveredLandmarks = false;
+// Pages can start the exterior worker before the renderer loads. A stream asks
+// for its `parts` once and retires its worker with the last of them.
+export function exteriorStream({ spawn, preloaded, receive, parts = shellRequest }) {
+  const waiting = new Set(parts.modes);
+  let worker, timer, retried = false;
 
   function retire() {
     clearTimeout(timer);
     worker?.terminate();
     worker = undefined;
   }
-  function settle(result) {
-    finish?.(result);
-    finish = request = landmarkResult = undefined;
-    deliveredLandmarks = true;
-  }
   function fail() {
     retire();
     // Vehicle shells have synchronous fallbacks. Cars and pedestrians
     // have none. Give unfinished work one new owner without delaying
     // fallback rendering or retrying a permanently unavailable worker.
-    if (!retried && (waiting.size || finish)) {
+    if (!retried && waiting.size) {
       retried = true;
       start();
       return;
     }
     waiting.clear();
-    settle(null);
   }
   function arm() {
     clearTimeout(timer);
-    if (waiting.size || finish)
-      timer = setTimeout(() => {
-        // The landmark caller already waited its full fallback deadline.
-        if (finish) settle(null);
-        fail();
-      }, responseTimeout);
-    else if (deliveredLandmarks) retire();
+    if (waiting.size) timer = setTimeout(fail, responseTimeout);
+    else retire();
   }
   function message({ data }) {
-    if (data.kind === "landmarks") {
-      if (!finish) return;
-      settle(data);
-    } else if (data.kind === "opening") {
+    if (data.kind === "opening") {
       receive(data);
       return;
-    } else {
-      if (data.kind !== "shell" || !waiting.has(data.mode)) return;
-      receive(data);
-      waiting.delete(data.mode);
     }
+    if (data.kind !== "shell" || !waiting.has(data.mode)) return;
+    receive(data);
+    waiting.delete(data.mode);
     arm();
   }
   function start(existing) {
@@ -73,32 +55,13 @@ export function exteriorStream({ spawn, preloaded, receive }) {
       current.opening = null;
       arm();
       if (waiting.size)
-        current.postMessage({ kind: shellRequest.kind, modes: [...waiting] });
-      if (request && worker === current) current.postMessage(request);
+        current.postMessage({ kind: parts.kind, modes: [...waiting] });
     } catch {
       fail();
     }
   }
   start(preloaded);
-  return {
-    waitingFor: (mode) => !retried && waiting.has(mode),
-    landmarks(grid) {
-      if (landmarkResult) return landmarkResult;
-      if (!worker || deliveredLandmarks) return null;
-      const pending = new Promise((resolve) => {
-        finish = resolve;
-      });
-      landmarkResult = pending;
-      request = { kind: "landmarks", grid };
-      arm();
-      try {
-        worker.postMessage(request);
-      } catch {
-        fail();
-      }
-      return pending;
-    },
-  };
+  return { waitingFor: (mode) => !retried && waiting.has(mode) };
 }
 
 // A worker owns the undelivered packets. Each delivery hands ownership

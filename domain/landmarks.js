@@ -8,6 +8,7 @@ import { roofCell } from "./roof-grid.js";
 // Clearance bands approximate the silhouette for the moving camera.
 export const cathedral = {
   id: "helsinki-cathedral",
+  tile: stationTile,
   survey: { x: 730.96, z: 437.06, yaw: 0.05274 },
   clearing: [[-29.6, 29.6, -29.6, 29.6]],
   minimumHeight: 25,
@@ -22,6 +23,7 @@ export const cathedral = {
 };
 export const clockTower = {
   id: "central-station-clock",
+  tile: stationTile,
   survey: { x: 190.34, z: 361.61, yaw: 0.057 },
   clearing: [[-4.4, 4.4, -4.7, 4.7]],
   minimumHeight: 25,

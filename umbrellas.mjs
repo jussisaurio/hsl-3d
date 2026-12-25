@@ -1,3 +1,4 @@
+import { mover } from "./presentation/mover.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { mapLens } from "./domain/projection.js";
 import { shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
@@ -66,7 +67,7 @@ function canopy() {
 export function umbrellas(compact, roofAt) {
   const mesh = new T.InstancedMesh(
     canopy(),
-    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+    mover(new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })),
     compact ? 48 : 96,
   );
   mesh.name = "Rain umbrellas";
