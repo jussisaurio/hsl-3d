@@ -1,5 +1,5 @@
 # Compute shaders: what we build once the city runs on WebGPU
-status: active
+status: review
 priority: high
 area: graphics
 branch: r8/compute
@@ -20,6 +20,8 @@ Changes to the plan, with the reason:
 
 - Light that bounces was there already, by day only and from walls that are all grey (`city-light.js`). New is the colour of the walls, the light at night and the snow, close to the eye: `tasks/bounce-light.md`. Many real lamps in tiles come after it, as a task of its own.
 - No step may ask for a texture slot of its own in the shaders of the city. Some of them read 16 textures, which is the default limit. New light goes into rows of a map that they read already.
+
+The tasks: 1 is `bounce-light.md`, its many lamps `lamp-tiles.md`. 2 belongs to branch r8/air. 3 is `snow-tracks.md`, 4 is `crowd-on-card.md`, 5 is `cheaper-edges.md`.
 
 What the trial measured (`tasks/webgpu-trial.md`): culling groups of triangles on the card saved nothing. A visibility buffer took 1.38 ms instead of 3.59 ms for walls and ground from the air, but lost on the street and had jagged edges.
 

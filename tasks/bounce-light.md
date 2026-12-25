@@ -1,5 +1,5 @@
 # Walls, windows and snow light the street around the eye
-status: active
+status: review
 priority: high
 area: graphics
 branch: r8/compute
@@ -22,4 +22,8 @@ Notes:
 - By day the gain is small, because grey bounced light was there already: shaded walls in a courtyard get warmer, a wide square hardly changes. It shows most in snow at dusk.
 - Only houses and the ground send light. The lit windows of a passing tram do not.
 - Walking and turning for 7 s, and a tram passing: the added light changes gradually, without a jump of its own.
-- One uncertain time (another search ran beside it): 1.25 ms by day and 1.33 ms at night at 2880 x 1800, before two of the kernels were cut to a quarter of the cells a picture.
+- Measured on an M4 Pro in a quiet turn, with and without it by turns, 40 rounds: 0.31 ms more by day (rounds between 0.13 and 0.38) and 0.32 ms at night (0.29 to 0.35) at 2880 x 1800, lookups included. The kernels alone, by day: unroll 0.36, trace 0.13, splat 0.02, settle 0.02 ms. They sum to more than the difference, probably because passes overlap on the card and the timer then counts that time twice (not checked). Trace and unroll do a quarter of the storeys a picture; an earlier, disturbed measurement before that said 1.25 and 1.33 ms.
+- Phone size on the same Mac with `?bounce`: 0.09 ms, but rounds between -1.28 and 0.19, so this is no number for a phone. Nobody has measured one yet.
+- Cold visit, one run each: 8 stops on the screen while it opens with and without it, the longest 24 ms in both. The longest frame was 50 ms with it and 33 ms without.
+- At a tram shelter at blue hour the roof takes the cold light of the snow. An arcade, a narrow street in low sun (Sofiankatu, 10 April 17:00) and the underside of balconies hardly change. The gain is at dusk with snow and at night, so "differs at first glance" holds there and not by day.
+- The test pictures of a walker looked north from the first point for a long time, whatever direction was asked for: the fixed view of `tools/stage.js` wins over `LAB.walk` until `LAB.aim` is cleared.
