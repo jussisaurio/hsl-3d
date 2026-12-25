@@ -20,7 +20,7 @@ import { walkingHeight } from "./walk-height.js";
 import { showLight, showMoment } from "./crowd-hours.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
-import { lampGLSL, lampUniforms } from "./street-irradiance.js";
+import { lampGLSL, lampUniforms, shops } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
@@ -80,6 +80,7 @@ import {
 import { seaGLSL, waterGLSL } from "./sea-shader.js";
 import { cut } from "./lit-shader.js";
 import * as T from "three";
+import { pylonNear } from "./domain/pylon.js";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
 const common = `
@@ -330,6 +331,10 @@ function groundMaterial(key, market, tex, sun) {
  #ifndef AERIAL_ATLAS
  if(min(classes.r,min(classes.g,classes.b))>.5)plain*=1.+.34*field+.22*soil;
  #endif
+ #ifdef SNOW
+ // Snow on a lawn returns the light of a lamp that the grass would swallow.
+ if(!daylight)plain=max(plain,vec3(snowCover*(.30+.40*smoothstep(.25,.6,c.r))));
+ #endif
  // Where the modelled streets end, the lamp map takes over with its amber roads.
  c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
@@ -535,6 +540,10 @@ function prepareBuildings(entry, data, map) {
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
   const material = buildings.clone();
   entry.frames = wallTexture(frames, data.shops);
+  if (data.yard) {
+    shops.doors.set(entry.key, { walls: entry.frames.userData.walls, x: ground.position.x, z: ground.position.z });
+    shops.stale = true;
+  }
   entry.signs ??= signSheet(data.signs);
   Object.assign(material.uniforms, sunUniforms, lampUniforms, {
     daylight, grain, rooms, shopSigns: { value: entry.signs }, horizon: { value: map },
@@ -570,7 +579,7 @@ function prepareBuildings(entry, data, map) {
   }
 }
 import { crownTop } from "./domain/foliage-atlas.js";
-import { vegetation, checkSamples } from "./vegetation.js";
+import { undergrowth, vegetation, checkSamples } from "./vegetation.js";
 
 // Keep the full-detail street texture only around the camera target.
 const ventGeometry = new T.BoxGeometry();
@@ -752,6 +761,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (!phase.compile) return;
       entry.linking = true;
       compileCity(renderer, entry.group, camera, entry.quality, scene)
+        .then(() => warmup.rehearsed([entry.ground]))
         .then(() => { entry.linking = false; });
     }
     // A fallback tile has no survey uploads to trigger the callback.
@@ -827,6 +837,7 @@ function disposeTile(entry, packet) {
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
+  shops.doors.delete(entry.key);
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   entry.lines?.geometry.dispose();
@@ -896,6 +907,7 @@ export function build(root, renderer, camera) {
   landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   bridges().catch(() => {});
+  undergrowth();
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
@@ -936,6 +948,7 @@ async function stageTile(entry, data, renderer, camera) {
     tex = entry.tex = new T.Texture(data.bitmap);
     tex.needsUpdate = true;
     await landmarkModels(entry.key);
+    await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
     if (!stillWanted()) return;
     // A single-sheet tile has no other uploads to hide a cold shader
@@ -1263,5 +1276,5 @@ export function nearbyObstacles(x, z, range, includePosts) {
         obstacles.push(dx, dz, p[i + 2]);
     }
   }
-  return obstacles;
+  return pylonNear(x, z, span, obstacles);
 }

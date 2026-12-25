@@ -19,6 +19,8 @@ export function trafficOpacity(car, street, radius) {
 const retrySeconds = 15;
 // The level of the hour creeps. A larger step is another chosen moment.
 const levelJump = 0.03;
+// Farther than anybody moves in one picture, metres.
+const placeJump = 300;
 
 // One authoritative population. Cameras, reflections, audio and weather
 // borrow the same actor list until the next sample. No draw budgets here.
@@ -27,6 +29,8 @@ export function streetTraffic(cars, loadPrediction) {
     frame = {},
     advance = createTrafficSolver();
   let previous = 0,
+    atX,
+    atZ,
     level,
     taxis,
     predictor,
@@ -34,8 +38,12 @@ export function streetTraffic(cars, loadPrediction) {
     retryAt = 0;
   async function requestPrediction() {
     loading = true;
+    const asked = cars;
     try {
-      predictor = await loadPrediction(advance);
+      const made = await loadPrediction(advance);
+      // The population changed meanwhile, so this one counts wrong.
+      if (asked !== cars) return void made?.close?.();
+      predictor = made;
       // A deliberate opt-out such as Save-Data is not a startup failure.
       if (!predictor) retryAt = Infinity;
     } catch {
@@ -44,7 +52,15 @@ export function streetTraffic(cars, loadPrediction) {
       loading = false;
     }
   }
-  return function sample({ x, z, range }, { clock, vehicles }, people, period, hour) {
+  // Other areas came or left. Cars that stay keep their place and speed.
+  function populate(next) {
+    const stay = new Set(cars);
+    for (const c of next) if (!stay.has(c)) c.away = c.rank >= (c.taxi ? taxis : level);
+    cars = next;
+    predictor?.close?.();
+    predictor = undefined;
+  }
+  function sample({ x, z, range }, { clock, vehicles }, people, period, hour) {
     const dt = clock - previous;
     previous = clock;
     if (predictor?.failed) {
@@ -79,10 +95,13 @@ export function streetTraffic(cars, loadPrediction) {
     frame.vehicles = vehicles;
     frame.people = people;
     if (hour) {
-      frame.cut = !(Math.abs(hour.level - level) < levelJump && Math.abs(hour.taxis - taxis) < levelJump);
+      frame.cut = !((x - atX) ** 2 + (z - atZ) ** 2 < placeJump ** 2) || !(Math.abs(hour.level - level) < levelJump && Math.abs(hour.taxis - taxis) < levelJump);
       frame.level = level = hour.level;
       frame.taxis = taxis = hour.taxis;
     }
+    atX = x;
+    atZ = z;
     return predictor?.predict(frame) ?? advance(cars, frame, local);
-  };
+  }
+  return Object.assign(sample, { populate });
 }

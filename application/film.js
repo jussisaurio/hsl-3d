@@ -8,7 +8,9 @@ import { createDirector } from "../simulation/film-director.js";
 // Without motion each shot is one still picture in which only the city moves,
 // and `dissolve` fades it into the next one. It calls back once it has a copy
 // of the picture that is about to go.
-export function createFilm({ world, stand, cut, title, still, dissolve, compact, random = Math.random }) {
+// Behind the `curtain` the next place gets ready to be drawn. It only shuts for a
+// shot that would make the picture stand still.
+export function createFilm({ world, stand, cut, title, still, dissolve, curtain, compact, random = Math.random }) {
   const director = createDirector({ world, still, compact, random });
   const pose = { eye: { x: 0, y: 0, z: 0 }, aim: { x: 0, y: 0, z: -1 }, fov: 45 };
   const view = { x: 0, z: 0, distance: 0, elevation: 0, yaw: 0 };
@@ -32,19 +34,30 @@ export function createFilm({ world, stand, cut, title, still, dissolve, compact,
     const dt = last === undefined ? 0 : clamp((now - last) / 1000, 0, 0.1);
     last = now;
     const aspect = width / height;
-    let next = coming?.copied ? coming.shot : undefined;
-    if (next) coming = undefined;
-    else if (!coming) next = director.step({ dt, now, feed, aspect, night: world.night(), shot, age: shot ? (now - started) / 1000 : 0, pose: shot && pose });
-    if (next && still && shot && !next.shown) {
-      const waiting = coming = { shot: next, copied: false };
+    curtain?.step(now, coming?.shot ?? director.armed);
+    let next;
+    if (!coming) next = director.step({ dt, now, feed, aspect, night: world.night(), shot, age: shot ? (now - started) / 1000 : 0, pose: shot && pose });
+    else if (coming.copied || (coming.dark && curtain.ready)) {
+      next = coming.shot;
+      coming = undefined;
+    }
+    if (next && !next.shown) {
       next.shown = true;
-      next = undefined;
-      dissolve(() => { waiting.copied = true; });
+      if (shot && curtain?.due) {
+        curtain.shut();
+        coming = { shot: next, dark: true };
+        next = undefined;
+      } else if (still && shot) {
+        const waiting = coming = { shot: next, copied: false };
+        next = undefined;
+        dissolve(() => { waiting.copied = true; });
+      }
     }
     if (next) {
       shot = next;
       started = now;
       cut(shot);
+      curtain?.open();
       title(shot.caption);
       log.push({ kind: shot.kind, name: shot.name, at: now });
     }

@@ -117,7 +117,7 @@ test("worker transport errors leave the last accepted population available to lo
         stopped++;
       },
     });
-    const { predict } = ahead(routes, cars, { worker });
+    const { predict } = ahead([routes], cars, { worker });
     worker.onmessage({ data: null });
     const frame = predict({
       x: 250,
@@ -183,7 +183,7 @@ test("stalled startup and detached forecast buffers retire without a reply", (t)
         stopped++;
       },
     });
-    const predictor = ahead(routes, cars, { worker });
+    const predictor = ahead([routes], cars, { worker });
     const late = worker.onmessage;
     if (!startup) {
       t.mock.timers.tick(10000);
@@ -237,7 +237,7 @@ test("duplicate valid replies cannot substitute for a newer traffic step", (t) =
     terminate() {},
   });
   const cars = makeCars(routes);
-  const predictor = ahead(routes, cars, { worker });
+  const predictor = ahead([routes], cars, { worker });
   worker.onmessage({ data: null });
   const run = (now) =>
     predictor.predict({
@@ -274,7 +274,7 @@ test("recovery resets the new worker from the latest local checkpoint", async ()
       terminate() {},
     });
     workers.push(worker);
-    return ahead(routes, cars, { advance, worker });
+    return ahead([routes], cars, { advance, worker });
   });
   const run = (clock) => sample(street, { clock, vehicles: [] }, [], 1 / 12);
   run(10);

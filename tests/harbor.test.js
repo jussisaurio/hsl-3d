@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { harbor, mountHarbor } from "../harbor.js";
+import { landingLevel } from "../harbor-meshes.js";
 import { loadTerrain, centreSnapshot } from "../terrain.js";
 const original = globalThis.fetch;
 globalThis.fetch = async (p) => new Response(await readFile("public" + p));
@@ -14,7 +15,7 @@ const scene = new T.Scene();
 console.time("Harbor");
 const bytes = await readFile("public/harbor.json");
 const packed = packHarbor(bytes);
-assert(packed.byteLength < 49000);
+assert(packed.byteLength < 53000);
 if (process.argv.includes("--pages")) assert.deepEqual(await readPackedHarbor(), packed);
 let parts;
 globalThis.self = {
@@ -42,7 +43,7 @@ for (const part of parts) {
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
-assert.equal(hash.digest("hex"), "3f6a669433ab9dda08b853b251f00c1414f61672057a8875f0b0b7ddbf45bab6");
+assert.equal(hash.digest("hex"), "ad294b56d6407a4dde75f961c87e03054d08ee37beb56aecf16b603ca38d7987");
 // The joints of a quay run square to its edge, also in the stones that a
 // corner cuts along the mitre.
 let stones = 0;
@@ -71,6 +72,14 @@ try {
   globalThis.requestAnimationFrame = raf;
 }
 assert.equal(performance.getEntriesByName("hsl-harbor").at(-1).detail, "fallback");
+// Every mapped pier in the area has a deck, also the sea pool with its basins.
+const pool = data.decks.find(([, , , path]) => path.some(([x, z]) => x === 1031 && z === 769.8))[3];
+const wooden = (x, z) => pool.slice(1).reduce((odd, b, i) => {
+  const a = pool[i];
+  return a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0] ? !odd : odd;
+}, false);
+assert(wooden(1020, 780) && wooden(1010, 805));
+for (const [x, z] of [[1008, 794], [1009, 820], [1017, 841]]) assert(!wooden(x, z));
 // The shorelines and the boats at the piers follow the quays.
 assert(fallback.children.length > parts.length + 100);
 fallback.children.slice(0, parts.length).forEach((lod, i) => {
@@ -161,7 +170,12 @@ for (const [x, z] of [
   [2503, 2784],
   [2510, 2781],
 ]) {
-  assert(Math.abs(levelAt(x, z) - 2.13) < 0.001);
+  assert(Math.abs(levelAt(x, z) - landingLevel) < 0.001);
+}
+// The coping beside the slabs is no kerb: nobody sees a loose beam from below.
+for (const [x, z] of [[2555.2, 2799], [2564.6, 2799], [2560, 2781]]) {
+  const lip = levelAt(x, z) - landingLevel;
+  assert(lip >= 0 && lip < 0.03, `${x} ${z} ${lip}`);
 }
 assert(levelAt(2489, 2789) < levelAt(2495, 2789));
 import { spans, walkingHeight, spanUniforms } from "../island-spans.js";

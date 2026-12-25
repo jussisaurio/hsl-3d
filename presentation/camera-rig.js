@@ -2,6 +2,7 @@ import { Euler, Vector3 } from "three";
 import { projectLens } from "../application/camera-lens.js";
 import { mapLens } from "../domain/projection.js";
 import { clearView, landmarkAim, slideEye } from "../domain/camera.js";
+import { bed } from "../domain/rail-profile.js";
 import { suspend } from "../domain/suspension.js";
 import { isCoach } from "../domain/fleet-assets.js";
 import { walkingProfile } from "../domain/street.js";
@@ -58,7 +59,7 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
   // a level of their own.
   // Without a heading it is the upper of two levels.
   let turn;
-  const road = (a, b) => terrain(a, b, -Math.sin(turn), Math.cos(turn), 4);
+  const road = (a, b, level) => terrain(a, b, -Math.sin(turn), Math.cos(turn), 4, level);
   let lift;
   function cut() {
     previous = aimHeight = undefined;
@@ -135,7 +136,8 @@ export function cameraRig(camera, { terrain, bare = terrain, ground, roof, entra
     const riding = session.follow && vehicle;
     turn = riding ? (vehicle.angle * Math.PI) / 180 : NaN;
     const follows = riding && !isCoach(vehicle.mode) && vehicle.mode !== "train" ? bare : road;
-    let surface = regional ? 0 : riding && !mount ? suspend(vehicle, "view", follows(x, z), 2.5, 0.15) : follows(x, z);
+    let surface = regional ? 0 : !riding || mount ? follows(x, z) :
+      vehicle.mode === "train" ? bed(vehicle, "view", follows, x, z, -Math.sin(turn), Math.cos(turn)) : suspend(vehicle, "view", follows(x, z), 2.5, 0.15);
     // The view glides up to a bridge that comes under its centre.
     const raised = regional || riding ? 0 : surface - bare(x, z);
     const behind = changed ? 0 : (lift ?? raised) - raised;

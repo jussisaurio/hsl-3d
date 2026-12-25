@@ -71,7 +71,27 @@ export function compileStopLines(rows) {
     return false;
   };
 }
-export const signalLimit = compileStopLines(stopLines);
+const byPosition = compileStopLines(stopLines);
+// Lights elsewhere are baked into the tours: metres along it, when
+// its green begins in the cycle and how many seconds it lasts.
+const sight = 36;
+export function signalLimit(c, now) {
+  const held = byPosition(c, now);
+  if (now === undefined || !c.stops?.length) return held;
+  for (const [at, start, green] of c.stops) {
+    const remaining = at - c.t - c.half - 0.95;
+    if (remaining > sight) return held;
+    if (remaining < -0.45) continue;
+    const t = phase(now, start);
+    if (t < green && !(c.speed < asleep && t < noticing(c))) return held;
+    // Do not demand impossible braking.
+    if (remaining < (c.speed * c.speed) / 10 - 0.45) return held;
+    const gap = Math.max(0, remaining);
+    c.desired = Math.min(c.desired, Math.sqrt(6 * gap), 1.85 * gap);
+    return true;
+  }
+  return held;
+}
 
 // Through lanes surveyed at painted arrows and stop bars. Only deform
 // the two centreline routes that traverse this part of Kaivokatu.

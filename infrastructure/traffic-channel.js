@@ -71,6 +71,7 @@ export function trafficChannel(worker, routes, step) {
   }
   return {
     send,
+    close: fail,
     get buffer() {
       return state;
     },

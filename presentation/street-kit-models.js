@@ -119,18 +119,32 @@ const random = (seed) => {
 const iron = [0.105, 0.125, 0.125], graphite = [0.2, 0.215, 0.22], steel = [0.56, 0.59, 0.6];
 const oak = [0.56, 0.37, 0.21], granite = [0.5, 0.48, 0.455];
 
+// The look of a bench: one for a seat without a back, two for stone and four for
+// metal instead of wood.
 function bench(m, v, fine) {
+  const open = v & 1, kind = v >> 1 & 3;
+  if (kind === 1) {
+    m.use(granite, surface.stone).box(0, 0.4, 0, 1.8, 0.12, 0.46);
+    for (const x of [-0.6, 0.6]) m.box(x, 0.17, 0, 0.26, 0.34, 0.36);
+    if (!open) m.box(0, 0.65, -0.2, 1.8, 0.38, 0.1, -0.1);
+    return;
+  }
+  const slat = kind === 2 ? [steel.map((c) => 0.7 * c), surface.metal] : [oak, surface.wood];
   if (!fine) {
-    m.use(oak, surface.wood).box(0, 0.44, 0.03, 1.8, 0.05, 0.4);
-    m.box(0, 0.7, -0.24, 1.8, 0.28, 0.04, -0.2, 3);
+    m.use(...slat).box(0, 0.44, 0.03, 1.8, 0.05, 0.4);
+    if (!open) m.box(0, 0.7, -0.24, 1.8, 0.28, 0.04, -0.2, 3);
     m.use(iron).box(0, 0.21, -0.02, 1.4, 0.42, 0.05, 0, 3);
     return;
   }
-  m.use(oak, surface.wood);
+  m.use(...slat);
   for (let i = 0; i < 4; i++) m.box(0, 0.445 - 0.012 * Math.sin((i * Math.PI) / 3), 0.2 - i * 0.108, 1.82, 0.034, 0.09);
-  for (let i = 0; i < 3; i++) m.box(0, 0.57 + i * 0.118, -0.225 - i * 0.03, 1.82, 0.092, 0.03, -0.24);
+  if (!open) for (let i = 0; i < 3; i++) m.box(0, 0.57 + i * 0.118, -0.225 - i * 0.03, 1.82, 0.092, 0.03, -0.24);
   m.use(iron, surface.metal);
   for (const x of [-0.72, 0.72]) {
+    if (open) {
+      m.bar([[x, 0.02, 0.24], [x, 0.41, 0.2], [x, 0.41, -0.13], [x, 0.02, -0.17]], 0.023);
+      continue;
+    }
     m.bar([[x, 0.02, 0.25], [x, 0.3, 0.19], [x, 0.42, 0.2], [x, 0.415, -0.17], [x, 0.6, -0.25], [x, 0.85, -0.315]], 0.021);
     m.bar([[x, 0.02, -0.3], [x, 0.3, -0.12], [x, 0.41, -0.05]], 0.021);
     m.bar([[x, 0.42, 0.2], [x, 0.61, 0.2], [x, 0.65, 0.12], [x, 0.64, -0.24]], 0.017);

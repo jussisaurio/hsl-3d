@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import {
   strip,
   stripType,
@@ -83,7 +84,7 @@ for (const [id, x, z, , motor, walk, tram] of sites) {
   ])
     if (angle != null) assert(kinds.has(k), id);
 }
-const cars = makeCars(JSON.parse(readFileSync("public/traffic.json")), true);
+const cars = makeCars(trafficRoutes(), true);
 const paths = new Set(cars.map((c) => c.path));
 for (const path of paths) {
   for (const p of path) {

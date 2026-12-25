@@ -8,7 +8,8 @@ export const glideRange = 1550;
 // A view at rest from here on is an overview: idle work may run, and still
 // scenery can keep for longer.
 export const overviewRange = 500;
-// Nearer than this, a resting view on a multisampled screen stays native.
+// Nearer than this, a resting view on a multisampled screen stays native
+// unless its picture is collected over many drawings, see temporal.js.
 export const cachedRange = 110;
 const cacheWarmup = 5500;
 
@@ -47,19 +48,25 @@ export function cityCache({
   distance,
   resting,
   samples,
+  compact,
   tracking,
   pan,
   travelling,
   gesturing,
+  collected = false,
+  mirrors = false,
+  waves = false,
 }) {
   const aerial = distance > aerialRange;
   const warm = now > cacheWarmup;
   const parked = warm && aerial && resting;
   const panning = aerial && !tracking && pan;
   // Multisampled street draws need a separate depth resolve, which pays once
-  // the view rests above the roofs. Near glass and walking views always stay
-  // native.
-  const streetCache = samples ? resting && distance >= cachedRange : distance >= 22;
+  // the view rests above the roofs, or where few drawings need the scenery.
+  // On a wet road everything that moves has a mirror image, and near the eye
+  // waves would be seen to step. A phone also spares its processor, as soon as
+  // the eye stands still. Near glass and walking views always stay native.
+  const streetCache = samples && !compact ? resting && (distance >= cachedRange || collected && !mirrors && !waves) : distance >= 22;
   const settling =
     warm &&
     !parked &&
@@ -67,7 +74,7 @@ export function cityCache({
     !tracking &&
     !travelling &&
     !gesturing;
-  return { parked, panning, settling, settleAge: distance >= overviewRange ? 100 : 46 };
+  return { parked, panning, settling, settleAge: distance >= overviewRange || collected && !waves && distance >= cachedRange ? 100 : 46 };
 }
 
 // These numbers are also the public rideFrame column in local frame captures.

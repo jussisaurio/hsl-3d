@@ -53,10 +53,12 @@ export function paintStreets({
   rand,
   highlight,
   raised = () => false,
+  decked = () => false,
 }) {
   const all = [];
   paths("transportation", (p, s, a, type) => {
-    if (s.class === "pier") stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
+    // A deck stands there, and a line under it would show around its edge.
+    if (s.class === "pier" && !decked(a[0][0].x, a[0][0].y)) stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];

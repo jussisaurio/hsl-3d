@@ -92,10 +92,14 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
 // on the night maps. Land under the same texel is redder than any water.
 vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
  float glow=clamp((chart.g-.118-1.1*max(0.,chart.r-.031))*3.64,0.,1.);
- // Every crest carries some of it, and a gust pulls it apart.
- // Single crests carry it. Near the eye the lamps have paths of their own.
+ // The crests carry it and a gust pulls it apart. Near the eye the lamps have
+ // paths of their own.
  float broken=clamp(.60+1.65*(s.swell.z+s.chop.z)+.8*(.47-s.gust),.15,2.);
- return vec3(.40,.198,.050)*glow*(.18+.82*glow)*broken*mix(.08,1.,smoothstep(90.,420.,length(eye)));
+ float range=length(eye);
+ // From high up the crests are finer than a pixel and only their mean is left,
+ // and the water stays darker than the streets that light it.
+ broken=mix(broken,.55,smoothstep(700.,2200.,range));
+ return vec3(.34,.180,.062)*glow*(.12+.60*glow)*broken*mix(.08,1.,smoothstep(90.,420.,range))*(1.-.45*smoothstep(700.,2200.,range));
 }
 vec3 seaSky(vec3 ray){
  return mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(0.,.77,ray.y));
@@ -237,18 +241,20 @@ ${[0, 1, 2, 3].map((t) => `
      float wander=.16*(s.swell.x+s.chop.x);
      vec3 lamps=vec3(0.),lit;
      vec2 at;
-     float d,warm=0.;${[0, 1, 2, 3, 4, 5].map((t) => `
+     float d,warm=0.,high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
+${[0, 1, 2, 3, 4, 5].map((t) => `${t === 4 ? "     if(high<1.){" : ""}
      d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
      at=st+look*d+across*d*wander;
      lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
-     lamps+=${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+     lamps+=${t > 3 ? "(1.-high)*" : ""}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+     }
      // From high up the lamps of a quarter run together, and reach further.
      // Only their warmth is left of them, the ground around them is blue.
-     float high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
-     if(high>0.){${[.07, .115, .17, .235].map((d, t) => `
+     // Round lookups take one sample each, long ones would take many.
+     if(high>0.){${[.065, .125, .21].map((d, t) => `
        at=st+look*${d.toFixed(3)}+across*wander*.12;
-       lit=textureGrad(base,at,look*${(.03 + .012 * t).toFixed(3)},across*${(.010 + .004 * t).toFixed(3)}).rgb;
-       warm+=${(1 - .17 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)},across*${(.020 + .006 * t).toFixed(3)}).rgb;
+       warm+=${(1.35 - .3 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
        lamps+=high*warm*.95;
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.05,.5-max(abs(st.x-.5),abs(st.y-.5)));
@@ -334,20 +340,33 @@ ${[0, 1, 2, 3].map((t) => `
    float gap=length(vec2(across,max(0.,abs(along)-(halfLength-halfBeam-.65))))-halfBeam;
    sea*=1.-.56*exp(-max(0.,gap)*.57);
    if(power==0.||t<0.)continue;
-   vec2 local=vec2(side,along-waveTime*2.4);
-   float foam=textureGrad(noise,local*.048,dx*.048,dy*.048).r;
-   float bubbles=textureGrad(noise,local*.016,dx*.016,dy*.016).r;
+   // The boat sails on, its foam stays where it was made.
+   float foam=textureGrad(noise,p*.048,sx*.048,sy*.048).r;
+   float bubbles=textureGrad(noise,p.yx*.016,sx.yx*.016,sy.yx*.016).r;
    float chop=s.chop.z+.54*s.swell.z+.5*s.fine.w;
-   // Bow wave peeling off the stem, with feathered crests behind it.
-   float crest=across-min(halfBeam-1.05,t*1.25)-t*.30+(.87+.033*t)*chop;
-   float feather=.62+.38*cos((along-across*1.5)*.62-waveTime*.6);
-   float wash=exp(-abs(crest)/(.64+.023*t))*(.67+.33*cos(crest*3.1))*mix(1.,feather,smoothstep(12.,40.,t));
-   float trail=across-(halfBeam-2.57)+chop*(1.2+.034*track);
-   float churn=exp(-abs(trail)/(1.46+.085*track))*smoothstep(halfLength-2.9,halfLength+.1,along);
-   float lace=clamp(foam+bubbles*.63+chop*.5-.24,.0,1.3);
    float run=power*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
-   sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;
-   sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight*seaShade(sun):vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*lace,0.,.98));
+   // Two arms of short crests lean back from the stem. They widen and flatten.
+   float arm=across-min(halfBeam-1.05,t*1.25)-t*.30, wide=.9+.055*t;
+   float arms=exp(-arm*arm/(wide*wide));
+   float feather=cos((along-across*1.41)*.80+2.4*chop);
+   // Between them, longer waves run after the boat.
+   float astern=smoothstep(0.,14.,track)*(1.-smoothstep(-.5,1.,arm/wide))*cos(track*.55-.0045*side*side+1.6*chop);
+   float height=(arms*feather/(1.+.012*t)+.42*astern*exp(-track*.012))*run*(1.-smoothstep(1.2,3.5,s.span));
+   sea*=1.+.34*height;
+   sea+=(daylight?vec3(.055,.085,.092)*skyLight:vec3(.012,.018,.030))*max(0.,height)*(1.+.8*s.fresnel);
+   // The stem throws foam, further out only the steepest crests break.
+   float torn=foam+.63*bubbles+.5*chop;
+   float wash=smoothstep(.62,1.02,torn-.20+.42*arms*(.45+.55*feather)-.0085*t)*arms;
+   // The race of the propellers is white at first. It tears into patches, then
+   // only a pale, smooth lane is left.
+   float edge=across-(halfBeam-1.7)-.045*track+chop*(1.4+.03*track)-1.6*(bubbles-.5);
+   float race=(1.-smoothstep(-1.1,.9,edge))*smoothstep(halfLength-2.9,halfLength+.1,along);
+   float age=track/(12.+46.*power);
+   float boil=foam*1.5+bubbles*.9+.8*chop-1.2;
+   float churn=race*smoothstep(-.42,.62,boil+.30-.75*age+.35*exp(-age*7.)+.22*smoothstep(-2.8,-.5,edge));
+   sea+=vec3(.020,.105,.098)*(daylight?1.:.25)*race*run*exp(-1.1*age)*(.55+.9*bubbles);
+   sea=mix(sea,sea*1.10+(daylight?vec3(.016,.030,.032)*skyLight:vec3(.004,.007,.011)),race*run*.8);
+   sea=mix(sea,(daylight?vec3(.90,.955,.96)*skyLight*seaShade(sun):vec3(.30,.37,.45))*(.80+.28*clamp(boil+.5,0.,1.)),clamp((.85*wash+churn*(.86-.3*min(1.,age)))*run*1.2,0.,.92));
  }
  // Rock and granite at the waterline are dark with weed, and the swell
  // climbs over them and falls back.

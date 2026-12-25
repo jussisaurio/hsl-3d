@@ -5,6 +5,7 @@ import { PerspectiveCamera, Scene, Matrix4, Vector4, AdditiveBlending, CustomBle
 import { temporalCity, markMoving } from "../temporal.js";
 import { daylight } from "../lighting.js";
 import { invalidateAerial } from "../aerial-cache.js";
+import { roadUniforms } from "../road-light.js";
 import { calm, ownMotion, litCompile, detailScale } from "../lit-shader.js";
 import { waveTime } from "../sky-uniforms.js";
 
@@ -34,7 +35,9 @@ function fixture() {
     },
   };
   const { projectionMatrix: projection, projectionMatrixInverse: inverse } = view;
-  function pipeline(_, __, lens, idle, effects, w, h) {
+  function pipeline(_, __, lens, idle, effects, w, h, room, maxAge) {
+    log.part = room.part;
+    log.cache = idle ? maxAge : "none";
     const p = lens.projectionMatrix.elements, clean = log.projection.elements;
     const shift = [(clean[8] - p[8]) * w / 2, (clean[9] - p[9]) * h / 2];
     log.shifts.push(shift);
@@ -174,10 +177,67 @@ test("cached scenery keeps its shift and is collected once, what moves over it i
     draw(cached);
     assert.deepEqual(log.passes, ["survey", "collect", "present"]);
   }
-  for (let i = 0; i < 3; i++) draw(cached);
+  // One more fills the cache.
+  for (let i = 0; i < 4; i++) draw(cached);
   assert.deepEqual(log.passes, ["survey", "present"]);
 });
 
+test("a tram that moves its shadow through a kept street has it drawn every time", () => {
+  const { draw, log, render } = fixture(), { coachCount, coachPose, coachGrade } = roadUniforms;
+  const rest = { idle: 1, maxAge: 1e6, held: 9 }, clock = performance.now.bind(performance);
+  let ahead = 0;
+  performance.now = () => clock() + ahead;
+  const later = (ms) => { ahead += ms; };
+  for (let i = 0; i < 42; i++) { draw(rest); assert.equal(log.cache, "none", "the image is not complete"); }
+  draw(rest);
+  assert.equal(log.cache, 0, "the cache is filled");
+  draw(rest);
+  assert.equal(log.cache, Infinity, "and used, however old");
+  assert.equal(render.kept, true);
+  coachCount.value = 1;
+  coachGrade.value[0] = 14;
+  coachPose.value[2] = 1;
+  draw(rest);
+  assert.equal(log.cache, "none", "a tram has come, right in front");
+  assert.equal(render.kept, false, "this one tells how fast the card is");
+  assert.deepEqual(log.passes, ["survey", "collect", "present"]);
+  coachPose.value[0] += 0.1;
+  draw(rest);
+  assert.equal(log.cache, "none", "and moves");
+  // What the cache still holds is the street before the tram.
+  later(600);
+  draw(rest);
+  assert.equal(log.cache, 0, "it stands, and the street is drawn into the cache anew");
+  draw(rest);
+  assert.equal(log.cache, Infinity);
+  assert.equal(log.part, null);
+  assert.deepEqual(log.passes, ["survey", "present"]);
+  // Further away only its own part of the picture is drawn and collected.
+  coachPose.value[1] = -300;
+  draw(rest);
+  later(600);
+  draw(rest);
+  if (log.cache === 0) draw(rest);
+  const [shift] = log.shifts.slice(-1);
+  coachPose.value[0] += 0.1;
+  draw(rest);
+  assert.equal(log.cache, Infinity);
+  assert(log.part && (log.part[2] - log.part[0]) * (log.part[3] - log.part[1]) < 0.4);
+  assert.deepEqual(log.passes, ["survey", "collect", "present"]);
+  assert.deepEqual(log.shifts.at(-1), shift, "the rest was drawn with this shift");
+  draw(rest);
+  assert(log.part, "it stands again, and the image forgets where it was");
+  later(600);
+  draw(rest);
+  assert.equal(log.part, null);
+  // One that moves all the time does not keep the cache from being filled.
+  invalidateAerial();
+  const caches = [];
+  for (let i = 0; i < 50; i++) { coachPose.value[0] += 0.1; draw(rest); caches.push([log.cache, !!log.part].join()); }
+  assert.deepEqual([...new Set(caches)], ["none,false", "0,false", "Infinity,true"]);
+  performance.now = clock;
+  coachCount.value = 0;
+});
 test("moving things are marked where they are opaque, by blending where they are not", () => {
   const shader = (material) => {
     const s = { vertexShader: "void main(){gl_Position=vec4(1.);}", fragmentShader: "void main(){gl_FragColor=vec4(1.);}",

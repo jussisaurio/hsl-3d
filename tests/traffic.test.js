@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import { tileKey, tileSize } from "../domain/grid.js";
 import { makeCars, packPath } from "../simulation/traffic-routes.js";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import {
   transitObstacle,
 } from "../simulation/traffic-motion.js";
 const advanceTraffic = createTrafficSolver();
-const routes = JSON.parse(await readFile("public/traffic.json"));
+const routes = trafficRoutes();
 const cars = makeCars(routes, true);
 let transferred;
 globalThis.self = {
@@ -23,7 +24,8 @@ globalThis.self = {
   close() {},
 };
 await import("../traffic.worker.js");
-self.onmessage({ data: routes });
+self.onmessage({ data: [routes] });
+transferred = transferred.flat();
 delete globalThis.self;
 assert.deepEqual(
   transferred,
@@ -82,7 +84,10 @@ for (let i = 0; i < 180; i++) {
     assert.ok(Math.hypot(c.x - 170, c.z - 443) > 2.5);
   }
 }
-assert.ok(cars.every((c, i) => Math.abs(c.t - initial[i]) > 1));
+// A lane that lies wholly out of reach rests. Everybody else has moved on.
+const awake = new Set(cars.filter((c) => c.path.some((p) => Math.hypot(p.x - 145, p.z - 400) < 700)).map((c) => c.path));
+assert.ok(awake.size > 20);
+assert.ok(cars.every((c, i) => !awake.has(c.path) || Math.abs(c.t - initial[i]) > 1));
 console.log(
   "Verified",
   paths.size,

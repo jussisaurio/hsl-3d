@@ -30,3 +30,12 @@ Notes:
 - 65 % of the pixels in each direction while moving, with weaker sharpening, was nearly as clean and about 14 % faster on the street. 75 % was chosen for the sharper picture.
 - Two samples per pixel save about 10 % at rest. The picture has not been judged.
 - Phones are unchanged.
+- Black dots beside people when a view came to rest were 0/0 in `collect`: something moving stood on a place where nothing had been collected. Averaging of thin lamps and the range of allowed colours were blamed first, both wrongly.
+- **A city at rest**, asked for later: once the image is complete, houses, streets and trees come from the cache. See `PERFORMANCE.md`, "A city at rest".
+- Keeping the scenery alone froze the shadow and the lamps of trams, because the ground draws them. The first rule against that drew everything while any tram was near, and then the cache was never filled.
+- Only the rectangle a shadow can reach is drawn anew now. Without half a second of patience it left the shadow as a trail.
+- A fainter trail was there before, from the average itself. The first check looked at cars, people and trams that stood, not at a tram that drives.
+- At night a passing tram lights two thirds of a street view, so little is saved then.
+- The Christmas carousel turned inside the collected image, half ghost, because it shared a mesh with the still huts. It has its own mesh with `MOVES` now, and the huts are kept.
+- Since the windows of trams light the road, also under dark cloud by day, the rectangle is wider then.
+- Still to look at: flags, awnings and water belong to the still scenery and are drawn anew 10 times a second, 20 where water fills more than 3 % of the picture.
