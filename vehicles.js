@@ -51,11 +51,14 @@ function surface(width, height, paint) {
   surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
   return slot;
 }
+// The tail of a bus has 320 texels a metre. Where it fills the screen of a phone, that
+// shows less than half as many, so a phone paints at half the size.
 function paintSurface(width, height, paint) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const canvas = document.createElement("canvas"), scale = compactDevice() ? 0.5 : 1;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const g = canvas.getContext("2d", textureReadback ? { willReadFrequently: true } : undefined);
+  g.scale(scale, scale);
   paint(g);
   const t = new T.CanvasTexture(canvas);
   t.wrapS = T.RepeatWrapping;
