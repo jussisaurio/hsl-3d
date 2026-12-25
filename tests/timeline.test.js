@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { sample, interpolate } from "../timeline.js";
 import { drive, fleetOf, pose, recording } from "../tools/glide-check.js";
 
-// Ferries and the metro move straight from report to report, and everybody's
+// Ferries move straight from report to report, and everybody's
 // line, destination and speed come from the report before.
 test("sampling agrees with a backward scan, whatever the order of the questions", () => {
   let checked = 0;
@@ -25,7 +25,7 @@ test("sampling agrees with a backward scan, whatever the order of the questions"
     if (actual) assert.equal(actual, buffer);
     assert.deepEqual(actual, expected);
     assert.equal(v.cursor, i);
-    if (v.mode === "ferry" || v.mode === "metro") assert.deepEqual(interpolate({ ...v, pose: {} }, time, online), expected);
+    if (v.mode === "ferry") assert.deepEqual(interpolate({ ...v, pose: {} }, time, online), expected);
     if (actual) actual.x = NaN;
     checked++;
   }
@@ -110,4 +110,19 @@ test("two buses with one number are two buses", () => {
   // Whoever changes line at a terminus stays the same bus.
   const row = (time, line, lat) => [time, "bus", "12-1", line, "Centre", lat, 24.94, 0, 5, 0];
   assert.deepEqual([...fleetOf([row(1, "67", 60.17), row(4, "68", 60.1702), row(400, "69", 60.25)]).keys()], ["12-1"]);
+});
+
+test("the recording can be left and entered at any moment, in any order", () => {
+  let seed = 3;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (const v of fleetOf(recording()).values()) {
+    const from = v.points[0].time, long = v.points.at(-1).time - from;
+    for (let k = 0; k < 24; k++) {
+      const start = from + random() * long;
+      for (let t = start; t < start + 0.1; t += 1 / 30) {
+        const seen = pose(v, t)?.vehicle;
+        if (seen) assert(Number.isFinite(seen.x + seen.z + seen.angle), `${v.id} at ${t}`);
+      }
+    }
+  }
 });

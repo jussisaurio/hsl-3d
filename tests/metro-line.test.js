@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { hasBody } from "../domain/fleet-assets.js";
 import { portal, railHeight, raised, stations, surfacePose, trackPoint, tracks } from "../domain/metro-line.js";
 import { train } from "../domain/train.js";
-import { advanceCall, stationCall } from "../simulation/station-call.js";
+import { interpolate } from "../timeline.js";
+import { drive, fleetOf, pose as drawn, recording } from "../tools/glide-check.js";
 import { heightAt, loadTerrain } from "../terrain.js";
 
 const oldFetch = globalThis.fetch;
@@ -65,34 +66,49 @@ test("station stops lie on both tracks and bridges cover the water", () => {
   assert(raised(2500) && raised(4340) && !raised(3000) && !raised(2700, 2740));
 });
 
-test("a train whose reports fall silent stops at the platform, then rejoins them", () => {
-  const [track] = tracks, stop = track.stops[1];
-  const call = stationCall(), step = 1 / 30;
-  // 16 m/s until 62 m short, 35 s of silence, then a report 65 m past.
-  const reported = (t) => t < 20 ? stop - 62 - 16 * (20 - t) : t < 55 ? stop - 62
-    : t < 58 ? stop - 62 + (127 * (t - 55)) / 3 : stop + 65 + 14 * (t - 58);
-  let last, speed = 16, waited = 0;
-  for (let t = 0; t < 120; t += step) {
-    const s = advanceCall(call, track, reported(t), 16, t);
-    if (last !== undefined) {
-      const now = (s - last) / step;
-      assert(now >= -1e-6, "never backwards");
-      assert(Math.abs(now - speed) < 3.5 * step + 0.05, `jerk at ${t.toFixed(1)}`);
-      speed = now;
-    }
-    if (Math.abs(s - stop) < 0.5 && speed < 0.05) waited += step;
-    last = s;
+// Reports of a train on the surface: passes fixed points every fifty metres,
+// and the feed repeats the last one every three seconds.
+function reports(track, places) {
+  const points = [];
+  for (let t = 0, k = 0; t < places.at(-1).time + 3; t += 3) {
+    while (k + 1 < places.length && places[k + 1].time <= t) k++;
+    const [x, z] = trackPoint(track, places[k].s, []), [u, w] = trackPoint(track, places[k].s + 2, []);
+    points.push({ time: t, x, z, angle: (Math.atan2(u - x, z - w) * 180) / Math.PI, speed: places[k].speed, line: "M1", to: "East" });
   }
-  assert(waited > 15, `waited ${waited}`);
-  assert(Math.abs(last - reported(120)) < 3);
+  return { id: "m", mode: "metro", pose: {}, points };
+}
+
+test("a train whose reports fall silent stands at the platform", () => {
+  const [track] = tracks, stop = track.stops[1], places = [];
+  for (let k = 0; k < 10; k++) places.push({ time: 3 * k, s: stop - 512 + 50 * k, speed: [16.5, 16.5, 16.5, 16.5, 16.5, 16.5, 16.5, 16, 15, 13][k] });
+  // The next one comes past the platform, still with the speed of the start.
+  places.push({ time: 65, s: stop + 65, speed: 2.7 });
+  for (let k = 1; k < 9; k++) places.push({ time: 65 + 3.6 * k, s: stop + 65 + 50 * k, speed: 14 });
+  const v = reports(track, places);
+  let waited = 0, last;
+  for (let t = 0; t < 92; t += 1 / 30) {
+    const { x, z } = interpolate(v, t, false), [a, b] = trackPoint(track, stop, []);
+    if (last && Math.hypot(x - last[0], z - last[1]) < 1e-4 && Math.hypot(x - a, z - b) < 0.5) waited += 1 / 30;
+    last = [x, z];
+  }
+  assert(waited > 15 && waited < 40, `waited ${waited}`);
 });
 
-test("a train first seen in silence already stands at the platform", () => {
-  const [track] = tracks, stop = track.stops[0], call = stationCall();
-  advanceCall(call, track, stop - 60, 12, 0);
-  assert.equal(advanceCall(call, track, stop - 60, 12, 0.03), stop);
-  // Away from a station silence moves nothing.
-  const other = stationCall();
-  advanceCall(other, track, stop + 600, 0, 0);
-  assert(Math.abs(advanceCall(other, track, stop + 600, 0, 0.03) - stop - 600) < 0.01);
+test("no metro of the recording steps, slides or brakes harder than a train can", () => {
+  let pictures = 0, stood = 0;
+  for (const v of fleetOf(recording()).values()) {
+    if (v.mode !== "metro") continue;
+    const run = drive(v, { look: drawn });
+    pictures += run.frames;
+    for (const f of run.faults) assert(f.gain < 3 / 60 && f.jump < 0.01 && f.aside < 0.01 && f.back < 1e-3 && f.turn < 1, `${v.id} at ${f.time.toFixed(2)}: ${JSON.stringify(f)}`);
+    // Where a report came, it passes within a few seconds.
+    const seen = new Set();
+    v.points.forEach(({ knot, time }, i) => {
+      if (!i || !knot || seen.has(knot) || knot === v.points[0].knot) return;
+      seen.add(knot);
+      stood += !!knot.stand;
+      assert(knot.time < time + 8 && knot.time > v.points[i - 1].time - 8, `${v.id} passes ${(knot.time - time).toFixed(1)} s off its report`);
+    });
+  }
+  assert(pictures > 1.5e5 && stood > 12, `${pictures} pictures, ${stood} stops`);
 });

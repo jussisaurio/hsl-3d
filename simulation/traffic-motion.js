@@ -105,6 +105,9 @@ const overlapRange = cellSize / 2;
 const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
+// Envelopes are padded, so drivers side by side or nose to tail stay solid
+// down to 45 cm between them. Live transit appears without warning: full gap.
+const closeCars = 3;
 const touching = -0.12; // yieldToPeople() measures to an envelope around the body
 const opacityForGap = (gap) => Math.max(0, gap / clearGap);
 // Before and in a corner the nose points past the crossing that the lane
@@ -217,7 +220,7 @@ export function createTrafficSolver() {
             const u = b.x - c.x,
               v = b.z - c.z;
             if (Math.abs(u) < overlapRange && Math.abs(v) < overlapRange)
-              gap = Math.min(gap, clearance(c, b, u, v));
+              gap = Math.min(gap, clearance(c, b, u, v) * (b.hsl ? 1 : closeCars));
           } else if (c !== b && (b.hsl || b.alpha > 0.25)) yieldTo(c, b);
         }
       }
@@ -280,7 +283,7 @@ export function createTrafficSolver() {
   }
   return function advanceTraffic(
     cars,
-    { x, z, radius, dt: seconds, vehicles, now, people },
+    { x, z, radius, dt: seconds, vehicles, now, people, level = 1, taxis = 1, cut = false },
     shown = [],
   ) {
     const dt = Math.max(0, Math.min(0.1, seconds)),
@@ -314,8 +317,13 @@ export function createTrafficSolver() {
       }
       c.shown = false;
       c.t += c.speed * dt;
-      if (c.t >= c.length) c.t %= c.length;
-      if (!samplePose(c, x, z, (radius + 30) ** 2)) {
+      const ended = c.t >= c.length;
+      if (ended) c.t %= c.length;
+      const inRange = samplePose(c, x, z, (radius + 30) ** 2);
+      // Drivers set out or go home where nobody sees it: at the end of the
+      // lane, out of range, or while the clock itself jumps.
+      if (ended || cut || !inRange) c.away = c.rank >= (c.taxi ? taxis : level);
+      if (!inRange || c.away) {
         c.alpha = 0;
         c.speed = c.desired;
         c.waiting = 0;

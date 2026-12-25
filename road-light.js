@@ -92,6 +92,10 @@ export function projectCoach(v, yaw, level, slope, bank, layout, braking = false
   g[i + 2] = Math.tan(slope);
   g[i + 3] = Math.tan(bank);
 }
+// How far the lamps of a saloon outshine the street: fully at night, partly
+// under a low sun or dark cloud, and not at all on a bright day.
+export const litWithinGLSL = `
+float litWithin(){return daylight?1.-smoothstep(.52,.86,skyLight.g):1.;}`;
 const lightUniforms = `
 uniform int coachCount;
 uniform float tailPower[${limit}];
@@ -99,7 +103,7 @@ uniform vec4 coachPose[${limit}],coachGrade[${limit}],coachLamps[${limit}];`;
 export const coachGLSL = `
 uniform vec4 coachShape[${limit}],coachAxles[${limit}];
 uniform vec3 coachJoints[${limit}];
-${wetGLSL}${lightUniforms}
+${wetGLSL}${litWithinGLSL}${lightUniforms}
 float squareFalloff(float x){return 1./(1.+x*x);}
 // View-dependent reflection of a pair of finite lenses. For a rough
 // surface the highlights stretch towards the observer at grazing angles.
@@ -155,20 +159,20 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish){
      nearBody=max(contact*.84,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
    }
    base*=1.-nearBody;
-   if(daylight)continue;
-   float front=-q.y-halfBody;
-   float rear=q.y-halfBody;
    // Light through the cabin bays falls across the platform lip.
    // Keep the cadence aligned with the glass panels on each segment.
-   if(z<halfBody&&x>width&&x<width+3.4){
+   if(z<halfBody&&x>width&&x<width+5.4){
      float segment=shape.y,span=shape.z,unit=shape.w;
      float along=mod(q.y+halfBody,segment)-segment*.5;
      float windowU=(along+.5*span)/unit;
-     float spill=smoothstep(.0,.57,x-width)*(1.-smoothstep(.64,3.4,x-width));
+     float spill=smoothstep(.0,.8,x-width)*(1.-smoothstep(.8,5.4,x-width));
      spill*=1.-smoothstep(.5*span-.31,.5*span+.22,abs(along));
      spill*=.68+.32*smoothstep(.0,.37,abs(fract(windowU+.5)-.5));
-     base+=vec3(.102,.079,.047)*spill*(1.-nearBody);
+     base+=vec3(.24,.19,.125)*spill*(1.-nearBody)*litWithin();
    }
+   if(daylight)continue;
+   float front=-q.y-halfBody;
+   float rear=q.y-halfBody;
    if(max(front,rear)<-.25)continue;
    vec2 localView=frame*eye.xz;
    vec2 normal=frame*slope;

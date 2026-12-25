@@ -11,6 +11,7 @@ const share = { time: 4, count: 8, quick: 34 };
 // A linked program still gets a pipeline for every vertex layout it meets, at
 // its first draw. The cabins of a train brought four into one frame.
 const kindsAtOnce = 4;
+const kindKey = (geometry, object) => (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
@@ -101,6 +102,8 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     for (const { count, at } of gaps.values()) if (clock() - at < 5000) sum += count;
     return sum;
   };
+  // Whether it has been drawn before, so that its pipeline is there.
+  renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   follow();
 
   const { render, renderBufferDirect } = renderer;
@@ -113,7 +116,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       renderer.missed = true;
       return;
     }
-    const layout = (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
+    const layout = kindKey(geometry, object);
     const seen = shown.get(next), before = known = !!seen?.has(layout);
     // One that has not linked goes on and gets in line for that.
     if (city && !vital && !known && fresh >= room && linked.has(renderer.properties.get(next).currentProgram)) {

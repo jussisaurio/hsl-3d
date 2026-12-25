@@ -430,7 +430,8 @@ try {
     browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist",
       // The opening shot stays away from automated browsers.
       "--disable-blink-features=AutomationControlled"] });
-    const page = await browser.newPage({ viewport: size, deviceScaleFactor: phone ? 3 : 2 });
+    // Only a touch screen gets what phones get.
+    const page = await browser.newPage({ viewport: size, deviceScaleFactor: phone ? 3 : 2, isMobile: phone, hasTouch: phone });
     page.setDefaultTimeout(15000);
     await page.route(/digitraffic\.fi/, route => route.abort());
     await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());

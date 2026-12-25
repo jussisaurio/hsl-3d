@@ -311,7 +311,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
     // A flake is white. It carries the brightness of the dusk, not its blue.
     if (weather.snow) {
       const grey = 0.3 * u.shade.value.x + 0.55 * u.shade.value.y + 0.15 * u.shade.value.z;
-      u.shade.value.lerp(greyed.set(grey, grey, grey), 0.8 * weather.snow);
+      u.shade.value.lerp(greyed.set(grey, grey, grey * 1.03), Math.min(1, 1.5 * weather.snow));
     }
     u.densityAlpha.value = Math.min(1, amount / 0.09);
     // Slow flakes need more of them than rain for the same water.

@@ -1,9 +1,10 @@
-import { regionPixels, regionSheets } from "./domain/region-grid.js";
+import { regionPixels, regionSheets, regionTiles } from "./domain/region-grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import fs from "node:fs";
-for (const { key } of regionSheets()) {
+import { paintGlow } from "./shore-glow.js";
+for (const { key, dx, dz } of regionSheets()) {
   const l = new VectorTile(
     new PbfReader(fs.readFileSync("region/" + key + ".pbf")),
   ).layers;
@@ -12,6 +13,7 @@ for (const { key } of regionSheets()) {
   c.fillStyle = "#19273b";
   c.fillRect(0, 0, regionPixels, regionPixels);
   for (const key of ["landuse", "landcover", "water", "transportation"]) {
+    const water = [];
     for (let i = 0; i < l[key]?.length; i++) {
       const f = l[key].feature(i),
         s = f.properties,
@@ -49,8 +51,10 @@ for (const { key } of regionSheets()) {
               ? "#15332f"
               : "#333b50";
         c.fill(p, "evenodd");
+        if (key === "water") water.push(p);
       }
     }
+    paintGlow(c, water, dx, dz, regionPixels / regionTiles);
   }
   fs.writeFileSync(
     "public/region/" + key + ".webp",

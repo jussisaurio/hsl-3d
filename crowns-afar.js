@@ -1,5 +1,6 @@
 import * as T from "three";
 import { atlas } from "./domain/foliage-atlas.js";
+import { coveredGLSL } from "./lit-shader.js";
 
 // Trees from high above, where a crown is ten pixels wide or less: one point
 // each, lit as a ball with a dark side. A point takes one vertex where a card
@@ -40,7 +41,7 @@ function crownMaterial(species, uniforms) {
       toSun=vec3(dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
       vec3 leaf=mix(leafColor(seed,.5)*.88,twigColor()*.85,bare);
       #ifdef SNOW
-      leaf=mix(leaf,vec3(.70,.74,.79),snowCover*(bare>.5?.5:.85));
+      leaf=mix(leaf,vec3(.78,.85,.83),snowCover*(bare>.5?.5:.85));
       #endif
       // As expose() does it, but looking up the light of the place once.
       vec3 way=eye*range,at=center;
@@ -62,6 +63,7 @@ function crownMaterial(species, uniforms) {
       shade.a=keep*mix(1.,.42,bare);
     }`,
     fragmentShader: `
+    ${coveredGLSL}
     varying vec4 shade,sunny;
     varying vec3 toSun;
     varying vec4 ball;
@@ -82,7 +84,7 @@ function crownMaterial(species, uniforms) {
       if(daylight)sun+=.06+.16*n.y;
       vec3 c=mix(shade.rgb,sunny.rgb,sun);
       // Coverage only. Blending took two thirds of the time of all crowns.
-      gl_FragColor=vec4(c,cover*shade.a);
+      gl_FragColor=vec4(c,covered(cover*shade.a));
       // A cached view that moves has one sample for each pixel.
       if(single){
         if(gl_FragColor.a<.4)discard;

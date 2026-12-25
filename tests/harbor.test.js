@@ -15,7 +15,7 @@ const scene = new T.Scene();
 console.time("Harbor");
 const bytes = await readFile("public/harbor.json");
 const packed = packHarbor(bytes);
-assert(packed.byteLength < 49000);
+assert(packed.byteLength < 53000);
 if (process.argv.includes("--pages")) assert.deepEqual(await readPackedHarbor(), packed);
 let parts;
 globalThis.self = {
@@ -43,7 +43,7 @@ for (const part of parts) {
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
-assert.equal(hash.digest("hex"), "34b04d6c9f097258357461290f1577842d84ec7d1a2945aa9df6d9dbfbfcd700");
+assert.equal(hash.digest("hex"), "ad294b56d6407a4dde75f961c87e03054d08ee37beb56aecf16b603ca38d7987");
 // The joints of a quay run square to its edge, also in the stones that a
 // corner cuts along the mitre.
 let stones = 0;
@@ -72,6 +72,14 @@ try {
   globalThis.requestAnimationFrame = raf;
 }
 assert.equal(performance.getEntriesByName("hsl-harbor").at(-1).detail, "fallback");
+// Every mapped pier in the area has a deck, also the sea pool with its basins.
+const pool = data.decks.find(([, , , path]) => path.some(([x, z]) => x === 1031 && z === 769.8))[3];
+const wooden = (x, z) => pool.slice(1).reduce((odd, b, i) => {
+  const a = pool[i];
+  return a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0] ? !odd : odd;
+}, false);
+assert(wooden(1020, 780) && wooden(1010, 805));
+for (const [x, z] of [[1008, 794], [1009, 820], [1017, 841]]) assert(!wooden(x, z));
 // The shorelines and the boats at the piers follow the quays.
 assert(fallback.children.length > parts.length + 100);
 fallback.children.slice(0, parts.length).forEach((lod, i) => {
