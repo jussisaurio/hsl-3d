@@ -16,9 +16,6 @@ import { lampAirWGSL, mostLamps, slices } from "./lamp-air-wgsl.js";
 // the light that passes through a point, turned towards the eye as flakes and
 // drops do it. `airSum` is what has gathered up to there, for thin snow or rain.
 // Flakes, the last pass and the march through fog read the same volume.
-// A phone needs its time for the city itself. There flakes and fog keep to the map of
-// the nearest lamps. ?lampair measures the volume on one.
-export const lampsShine = !compactDevice() || !!globalThis.location?.search.includes("lampair");
 const nearest = 0.5, reach = 120, street = 130;
 let kit;
 const numbers = new Float32Array(40 + mostLamps * 12), rate = Math.log(reach / nearest) / slices;
@@ -29,7 +26,7 @@ function create(renderer) {
   lampAir.airLight.value = kit.light;
   lampAir.airSum.value = kit.sum;
 }
-export const prepareLampAir = (renderer) => { if (!lampsShine) return; if (!kit) create(renderer); return kit.fill.built; };
+export const prepareLampAir = (renderer) => { if (!kit) create(renderer); return kit.fill.built; };
 
 // Street lamps within reach of the eye. The list of the whole quarter is long, and
 // changes only when the eye has moved on.
@@ -98,7 +95,7 @@ function drivers(eye, cars, actors, heightAt) {
 // light, so `gather` is false. Returns whether there is light to see.
 export function lightAir(renderer, view, { cars, actors, heightAt, thick, gather = true }) {
   const lit = sky.lampMix.value;
-  if (!lampsShine || !(lit > 0.02) || (gather && !(thick > 0)) || cut("lampair")) return rest();
+  if (!(lit > 0.02) || (gather && !(thick > 0)) || cut("lampair")) return rest();
   if (!kit) create(renderer);
   if (!kit.fill.ready) return rest();
   const eye = view.position, { work, columns, rows, light, sum, fill, dark } = kit;
