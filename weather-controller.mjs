@@ -78,7 +78,7 @@ export function createWeather(
     else wake();
   }
   function select(key) {
-    if (!["off", "rain", "snow", "frost", "live"].includes(key)) return;
+    if (!["off", "rain", "snow", "frost", "fog", "shower", "live"].includes(key)) return;
     if (mode !== key) {
       // Rain that is switched off leaves a street that still has to dry.
       const drying = soaked > 0.02 && !doc.hidden && street;
@@ -214,15 +214,15 @@ export function createWeather(
     if (
       regional ||
       (mode === "live" && !online) ||
-      (!snapshot.cover && !snapshot.mist && snapshot.cloud === null && !wet && !sky)
+      (!snapshot.cover && !snapshot.mist && snapshot.cloud === null && !snapshot.showers.length && !wet && !sky)
     )
       return;
     if (p.y > 1600) return;
     const altitude = p.y - heightAt(p.x, p.z);
     const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
-    if (snapshot.cover || snapshot.mist || snapshot.cloud !== null) sky ??= skyLayer();
-    sky?.update(now, snapshot, altitude);
+    if (snapshot.cover || snapshot.mist || snapshot.showers.length || snapshot.cloud !== null) sky ??= skyLayer();
+    sky?.update(now, snapshot, altitude, p.y);
     if (!indoor && altitude < 700 && (snapshot.demo || snapshot.grid)) soak(now, strength, p);
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {

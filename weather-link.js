@@ -14,6 +14,10 @@ export function weatherWithBadge(options) {
           ? ""
           : error
             ? "Weather error"
+            : mode === "shower"
+              ? "Shower preview"
+            : mode === "fog"
+              ? "Fog preview"
             : mode === "rain"
               ? "Rain preview"
               : mode === "snow" || mode === "frost"

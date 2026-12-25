@@ -445,6 +445,7 @@ void main(){
  body=BODY[k];state=style;kind=part;
  float roof=CABIN[k].w;
  foot=instanceMatrix[3].xyz;
+ state.y*=airClear(foot);
  bool lamps=style.w>0.;
  mat3 turn=mat3(instanceMatrix);
  if(part<.5){
@@ -504,7 +505,7 @@ void main(){
  power*=lampMix+(1.-lampMix)*(part<2.5?.16:.10*min(1.,mod(style.z,2.)));
  if(!lamps||range<1.2)power=0.;
  tint=part<2.5?vec3(.86,.93,1.):vec3(1.,.07,.03);
- tint*=power*style.y;
+ tint*=power*state.y;
  bool cycle=body.y<.5;
  float size=((part<2.5?.34:.25)+range*.0052)*(cycle?.45:1.+.6*aloft);
  vec4 v=viewMatrix*vec4(w.xyz+eye/range*.22,1.);

@@ -33,6 +33,7 @@ const material = new T.ShaderMaterial({
    offset=(radius+.8)*position.y;
    category=gauge.y;
    visibility=1.-smoothstep(122.,310.,length(mix(a,b,position.x)));
+   visibility*=airClear(mix(startPoint,endPoint,position.x));
    clip.xy+=side*offset*2.*clip.w/viewport;
    gl_Position=clip;
  }`,

@@ -3,6 +3,7 @@ import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
 import { cloudGround, cloudSunGLSL } from "./cloud-sky.js";
+import { fogGLSL } from "./weather-air.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
 // that branch on a plain uniform. In twilight a second program runs the
@@ -65,9 +66,11 @@ export function moving(shader, material) {
 const shared = { daylight, ...sky, ...celestial, ...lightField, ...cloudGround, snowCover, detailScale, detailBias };
 const declarations = `
 uniform float dayMix,lampMix;
-uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
+uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,skyFire,moonRay;
 uniform vec4 skyParams;
-uniform vec2 sunSide,weatherAir;
+uniform vec2 sunSide,weatherAir,fogDrift;
+uniform vec4 fogBank,showerA,showerB;
+uniform vec3 showerFall;
 uniform mat3 starFrame;
 // Direct light that reached the surface, and the amount its material added.
 float sunHit=.3,sunUsed=.3;
@@ -103,6 +106,12 @@ vec2 sunThrow(){
  return d*min(1.,longThrow/length(d));
 }
 float sunThrown(){return min(1.,longThrow*max(.04,sunRay.y)/length(sunRay.xz));}
+${fogGLSL}
+// What a bank of fog leaves of a point. For whatever only darkens or draws a
+// line, and so never asks inAir() for the colour of the air.
+float airClear(vec3 p){
+ return fogBank.x>0.?exp(-fogAlong(cameraPosition.y,p.y,distance(cameraPosition,p),fogBank)):1.;
+}
 `;
 // Share of the sky a surface faces, from its true geometric normal. A vertex
 // has no neighbours to measure, so it counts as a wall.
@@ -128,7 +137,7 @@ uniform float detailScale,detailBias;
 };
 const reset = "sunHit=sunUsed=.3;selfLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;
-const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow|sunThrown)\b/;
+const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow|sunThrown|airClear)\b/;
 
 // Fragment colours dissolve directly. Vertex programs dissolve their
 // interpolated outputs; positions do not depend on the lighting rig.

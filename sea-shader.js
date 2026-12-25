@@ -190,6 +190,9 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
    }
  }
  vec3 sky=photographedSky(s.ray,2.8);
+ if(showerA.w+showerB.w>0.)sky=inShowers(vec3(p.x,0.,p.y),normalize(s.ray),3e4,sky);
+ // Under the bank the water mirrors the bank.
+ if(fogBank.x>0.&&cameraPosition.y<fogBank.y+20.)sky=inFog(vec3(p.x,0.,p.y),normalize(s.ray),3e4,sky).rgb;
  vec3 sea=seaSurface(s,eye,depth,bed,sky,sun);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){

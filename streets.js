@@ -37,6 +37,7 @@ const hardware = new T.ShaderMaterial({
       vec3 p = position;
       p.y *= yaw.z;
       p.xz = mat2(yaw.x,-yaw.y,yaw.y,yaw.x) * p.xz;
+      tint = mix(daylight ? vec3(.44,.46,.48) : vec3(.035,.032,.034), tint, airClear(anchor + p));
       gl_Position = projectionMatrix * (modelViewMatrix * vec4(anchor + p, 1.));
     }`,
   fragmentShader: `
@@ -113,7 +114,7 @@ const glow = new T.Points(
  varying float on;
  void main(){
  float from=.7*fract(sin(dot(floor(position.xz),vec2(12.99,78.23)))*4375.5);
- on=smoothstep(from,from+.3,lampMix);
+ on=smoothstep(from,from+.3,lampMix)*sqrt(airClear(position));
  vec4 v=modelViewMatrix*vec4(position,1.);
  // Bring the halo in front of its own lantern.
  gl_Position=projectionMatrix*vec4(v.xyz*max(.2,1.-.5/length(v.xyz)),1.);

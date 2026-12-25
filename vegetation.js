@@ -592,7 +592,7 @@ const rootShade = new T.ShaderMaterial({
   origin=(modelMatrix*instanceMatrix*vec4(0.,-1.143,0.,1.)).xyz;
   // The far card takes over with its own shadow.
   float range=distance(cameraPosition,origin);
-  fading=vec2(1.-smoothstep(140.,225.,range),1.-smoothstep(55.,115.,range));
+  fading=vec2((1.-smoothstep(140.,225.,range))*airClear(origin),1.-smoothstep(55.,115.,range));
   if(range>225.){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }

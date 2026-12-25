@@ -61,7 +61,7 @@ const material = new T.ShaderMaterial({
    gain*=mix(.55,1.,byDay)*max(smoothstep(.12,.5,max(pixel.x,pixel.y)),smoothstep(300.,460.,range));
   }
   // Haze hides the lines and brightens what they are multiplied with.
-  gain*=(1.-.85*whitened)*exp2(-.00022*length(eye.xz));
+  gain*=(1.-.85*whitened)*exp2(-.00022*length(eye.xz))*airClear(cameraPosition-eye);
   gl_FragColor=vec4(gain*vec3(.97,1.,1.04),1.);
  }`,
 });

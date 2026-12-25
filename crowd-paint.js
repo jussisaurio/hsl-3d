@@ -257,7 +257,7 @@ ${bookshopFrame}
      sunCoarse=true;
      if(shadow>.004)shadow*=exposureAt(foot+vec3(offset.x,.4,offset.y),vec3(0.,1.,0.),1.);
    }
-   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
+   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot)*airClear(foot));
  }`,
 });
   return { figure, ground };

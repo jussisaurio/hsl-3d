@@ -6,6 +6,7 @@ import * as T from "three";
 import { bumpSky, daylight } from "./lighting.js";
 import "./lit-shader.js";
 import { cloudMapGLSL } from "./cloud-sky.js";
+import { placedGLSL } from "./weather-air.js";
 import { hazeGLSL, skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
 
@@ -51,10 +52,21 @@ vec3 streetLight(vec3 p, vec4 city) {
  return grade*vec3(1.02,1.,.968);
 }
 ${hazeGLSL}
+${placedGLSL}
+// Whether the eye itself is in the fog.
+float inBank(){return 1.-smoothstep(fogBank.y-5.,fogBank.y+20.,cameraPosition.y);}
 // The air between the eye and a finished colour.
 vec3 inAir(vec3 eye, vec3 color) {
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
- return mix(color,horizonColor(ray),hazeShare(eye,cameraPosition.y,daylight,skyParams.y,sunRay,weatherAir.y));
+ float haze=hazeShare(eye,cameraPosition.y,daylight,skyParams.y,sunRay,weatherAir.y);
+ if(fogBank.x>0.){
+  vec4 seen=inFog(cameraPosition,ray,length(eye),color);
+  color=seen.rgb;
+  // The haze lies before a bank seen from above, and behind one you stand in.
+  haze*=1.-seen.a*inBank();
+ }
+ color=mix(color,horizonColor(ray),haze);
+ return showerA.w+showerB.w>0.?inShowers(cameraPosition,ray,length(eye),color):color;
 }
 vec3 airlight(vec3 eye, vec3 color) {
  vec3 p=cameraPosition-eye;
@@ -102,7 +114,6 @@ export function updateWakes(vehicles, x, z) {
 // sky above, and at night the orange breath of the city from below. Thin edges
 // near the sun or moon carry its light further. Far clouds sink into the haze.
 export const domeGLSL = `
-uniform vec3 skyFire;
 ${cloudMapGLSL}
 vec3 clearSky(vec3 ray){
   vec3 horizon=horizonColor(ray);
@@ -236,6 +247,9 @@ export function installLook(scene) {
        float disc=daylight?smoothstep(.99994,.99998,dot(ray,sunRay))*min(1.,sunLight.r):0.;
        clear=mix(nightLights(ray,clear),vec3(1.,.97,.86),disc);
        gl_FragColor=vec4(clouded(clear,ray,cloud),1.);
+       if(showerA.w+showerB.w>0.)gl_FragColor.rgb=inShowers(cameraPosition,ray,3e4,gl_FragColor.rgb);
+       // From above, the bank has long melted into the haze at the horizon.
+       if(fogBank.x>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,inFog(cameraPosition,ray,3e4,gl_FragColor.rgb).rgb,inBank());
       }`,
     }),
   );

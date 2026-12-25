@@ -4,6 +4,7 @@ import { fieldSize, lightField } from "./light-field.js";
 import { lampUniforms } from "./street-irradiance.js";
 import { airUniforms } from "./finish.js";
 import { snowCover } from "./snow.js";
+import { fogAt } from "./weather-air.js";
 
 // Light in the air itself. March from the eye to the scene and add what the
 // haze scatters towards it: sunlight where the roofs let it through, and the
@@ -89,7 +90,7 @@ export function aimAir(view) {
   const low = Math.max(0, 1 - y / 260);
   own.thick.value.set(
     sunny * (0.0012 + 0.00345 * veil + 1.2 * fog) * (0.35 + 0.65 * Math.max(0, 1 - y / 900)),
-    lamps * low * (0.018 + 12 * fog + 0.008 * snowCover.value), 150, 0);
+    lamps * low * (0.018 + 12 * fog + 6 * fogAt(y) + 0.008 * snowCover.value), 150, 0);
   own.toWorld.value.setFromMatrix4(view.matrixWorld);
   own.eyeAt.value.setFromMatrixPosition(view.matrixWorld);
   const [r, g, b] = sky.sunLight.value;

@@ -1040,6 +1040,7 @@ function roadLight(scene) {
    }
    offset=vec2(mix(low.x,high.x,position.x+.5),p.z*depth);
    ground=(instanceMatrix*vec4(p,1.)).xyz;
+   lightWeight*=airClear(ground);
    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
   }`,
     fragmentShader: `

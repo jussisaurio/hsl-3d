@@ -6,6 +6,7 @@ import { cut, setDetail } from "./lit-shader.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
+import { fogGLSL } from "./weather-air.js";
 import { wetStreet } from "./wet-street.js";
 import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir } from "./finish.js";
 
@@ -49,6 +50,8 @@ uniform vec4 dusk;
 uniform vec2 damp;
 uniform float dayShare,turn;
 ${hazeGLSL}
+${fogGLSL}
+uniform vec4 fogBank;
 // The inverse perspective matrix is sparse, even with a shifted
 // principal point. Share its centre ray across all nine depth reads.
 float depthAt(vec2 uv){return textureLod(depths,sourceUV(uv),0.).r;}
@@ -93,6 +96,7 @@ float contact(){
  }
  // The air in front hides shade as it hides the wall that wears it.
  float haze=hazeShare(-mat3(eyeToWorld)*p,eyeToWorld[3].y,dayShare>.5,dusk.y,sunAt,damp.y);
+ if(fogBank.x>0.){vec3 way=mat3(eyeToWorld)*p;haze=1.-(1.-haze)*exp(-fogAlong(eyeToWorld[3].y,eyeToWorld[3].y+way.y,length(way),fogBank));}
  return min(.7,ao*.36)*(1.-haze)*smoothstep(-2300.,-1700.,p.z);
 }
 void main(){
@@ -162,7 +166,7 @@ function createPipeline(samples, portrait = false) {
     rayOrigin: { value: new T.Vector3() },
     depthScale: { value: new T.Vector2() },
     eyeToWorld: { value: null },
-    sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir,
+    sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir, fogBank: sky.fogBank,
     turn: { value: 0 },
     glow: { value: null },
     wide: { value: null },

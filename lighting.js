@@ -1,6 +1,7 @@
 import { apparentElevation, celestialMatrix, moon, sunDirection } from "./domain/sun.js";
 import { seasonAt } from "./domain/season.js";
 import { dateSea } from "./sea-winter.js";
+import { placed } from "./weather-air.js";
 import { dayShare, lampShare, skyPalette, starShare } from "./domain/sky-palette.js";
 
 // Which side of dusk dominates. Caches, crowds and scenery visibility read
@@ -39,6 +40,7 @@ export const sky = {
   skyFire: vector(palette.fire),
   // Overcast share, and haze from rain, snow or fog for each metre.
   weatherAir: vector([0, 0]),
+  ...placed,
 };
 export const celestial = {
   moonRay: vector([0, -1, 0]),
