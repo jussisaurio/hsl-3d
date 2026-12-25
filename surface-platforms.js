@@ -1,6 +1,6 @@
 import * as T from "three";
 import { tracks } from "./domain/metro-line.js";
-import { stations, stepAt, survey } from "./domain/surface-stations.js";
+import { stations, survey } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -11,7 +11,9 @@ import { uploadSlot } from "./uploads.js";
 // Platforms of the metro stations above ground, see domain/surface-stations.js.
 // The shell can be seen from afar, the furniture only from near by.
 const kind = { paving: 0, concrete: 1, metal: 2, lamp: 3, wood: 4, wall: 5, glass: 6, step: 7, ceiling: 8, board: 9, dark: 10 };
-const lampStep = 6, lampSide = 1.5;
+const lampStep = 6;
+// The two rows of lamps, metres from the middle of the platform or of the tracks.
+const lampSide = ({ island }) => island ? 1.5 : 6;
 
 // Collects faces in the coordinates of a station: a along, w to the right, h up.
 function builder(at) {
@@ -43,145 +45,168 @@ function builder(at) {
   return { quad, flat, along, across, box, geometry };
 }
 
-const columns = ({ roof }) => Array.from({ length: Math.floor((roof.to - 6) / 12) + 1 }, (_, i) => 3 + i * 12);
+// Cuts a wall into the pieces round its openings, given as { p, q, low, high }.
+function round(holes, p, q, low, high, piece) {
+  const cuts = [...new Set([p, q, ...holes.flatMap((h) => [h.p, h.q])])].filter((v) => v >= p && v <= q).sort((x, y) => x - y);
+  for (let i = 1; i < cuts.length; i++) {
+    let from = low;
+    for (const h of holes.filter((h) => h.p < cuts[i] && h.q > cuts[i - 1]).sort((x, y) => x.low - y.low)) {
+      if (h.low > from) piece(cuts[i - 1], cuts[i], from, h.low);
+      from = Math.max(from, h.high);
+    }
+    if (from < high) piece(cuts[i - 1], cuts[i], from, high);
+  }
+}
+function walls(b, [a0, a1, w0, w1], holes, foot, top, k) {
+  for (const [at, a] of [["a0", a0], ["a1", a1]])
+    round(holes.filter((h) => h.at === at), w0, w1, foot, top, (p, q, low, high) => b.across(a, p, q, low, high, k));
+  for (const [at, w] of [["w0", w0], ["w1", w1]])
+    round(holes.filter((h) => h.at === at), a0, a1, foot, top, (p, q, low, high) => b.along(p, q, w, low, high, k));
+}
+
+const under = ({ station: { roof }, level }) => level((roof.from + roof.to) / 2) - 1.05 + roof.over;
+// Columns stand in the middle, or behind the platforms.
+const columns = ({ station: { roof, from } }) => Array.from({ length: Math.floor((roof.to - 6) / 12) + 1 }, (_, i) => Math.max(roof.from, from) + 3 + i * 12);
 export function shell(at) {
-  const { station: { from, to, roof, hall }, level, left, right } = at, b = builder(at);
-  const start = hall ? hall.to : from, mid = (a) => (left(a) + right(a)) / 2;
+  const { station: { from, to, roof }, plan, level, halves, middle, island } = at, b = builder(at), start = plan.slab ?? from;
   // The slab in pieces of 4 m, each half measured from its own edge.
-  for (let a = start; a < to - 0.01; a += 4) {
-    const e = Math.min(to, a + 4), foot = (q, w) => Math.min(level(q) - 1.3, heightAt(...at.world(q, w)) - 0.3);
-    for (const [side, sign] of [[left, 1], [right, -1]]) {
-      const half = [Math.abs(mid(a) - side(a)), Math.abs(mid(e) - side(e))];
-      b.quad([a, side(a), level(a)], [e, side(e), level(e)], [a, mid(a), level(a)], [e, mid(e), level(e)], kind.paving, [a, 0, e, 0, a, half[0], e, half[1]]);
-      const under = (q) => side(q) + sign * 0.12;
+  const stops = [];
+  for (let a = start; a < to - 0.01; a += 4) stops.push(a);
+  stops.push(to);
+  if (!island) for (const { station: { backs } } of [at]) for (const [a] of backs.flat()) if (a > start && a < to) stops.push(a);
+  stops.sort((p, q) => p - q);
+  const foot = (a, w) => island ? Math.min(level(a) - 1.3, heightAt(...at.world(a, w)) - 0.3) : level(a) - 0.9;
+  for (let i = 1; i < stops.length; i++) {
+    const [a, e] = [stops[i - 1], stops[i]];
+    if (e - a < 0.02) continue;
+    for (const { edge, back, sign } of halves) {
+      const deep = [Math.abs(back(a) - edge(a)), Math.abs(back(e) - edge(e))];
+      b.quad([a, edge(a), level(a)], [e, edge(e), level(e)], [a, back(a), level(a)], [e, back(e), level(e)], kind.paving, [a, 0, e, 0, a, deep[0], e, deep[1]]);
       // The top overhangs its wall a little, as a shadow line.
-      b.quad([a, side(a), level(a) - 0.16], [e, side(e), level(e) - 0.16], [a, side(a), level(a)], [e, side(e), level(e)], kind.concrete, [a, 0, e, 0, a, 0.16, e, 0.16]);
-      b.quad([a, under(a), foot(a, side(a))], [e, under(e), foot(e, side(e))], [a, under(a), level(a) - 0.16], [e, under(e), level(e) - 0.16], kind.concrete, [a, 0, e, 0, a, 2, e, 2]);
+      const wall = (q) => edge(q) + sign * 0.12;
+      b.quad([a, edge(a), level(a) - 0.16], [e, edge(e), level(e) - 0.16], [a, edge(a), level(a)], [e, edge(e), level(e)], kind.concrete, [a, 0, e, 0, a, 0.16, e, 0.16]);
+      b.quad([a, wall(a), foot(a, edge(a))], [e, wall(e), foot(e, edge(e))], [a, wall(a), level(a) - 0.16], [e, wall(e), level(e) - 0.16], kind.concrete, [a, 0, e, 0, a, 2, e, 2]);
+      if (island) continue;
+      const y = (q) => level(q) - 0.9;
+      b.quad([a, wall(a), y(a)], [e, wall(e), y(e)], [a, back(a), y(a)], [e, back(e), y(e)], kind.concrete, [a, 0, e, 0, a, 4, e, 4]);
+      b.quad([a, back(a), y(a)], [e, back(e), y(e)], [a, back(a), level(a)], [e, back(e), level(e)], kind.concrete, [a, 0, e, 0, a, 1, e, 1]);
+      // A pane as high as a railing, but not where the shafts stand.
+      if (plan.rooms.some(({ shell: s }) => s && a >= s[0] - 0.05 && e <= s[1] + 0.05 && back(a) > s[2] - 0.2 && back(a) < s[3] + 0.2)) continue;
+      const w = (q) => back(q) - sign * 0.08;
+      b.quad([a, w(a), level(a) + 0.1], [e, w(e), level(e) + 0.1], [a, w(a), level(a) + 1.12], [e, w(e), level(e) + 1.12], kind.glass, [a, 0, e, 0, a, 1, e, 1]);
+      b.box(a, e, Math.min(w(a), w(e)) - 0.03, Math.max(w(a), w(e)) + 0.03, level(a) + 1.12, level(a) + 1.18, kind.metal);
     }
   }
-  b.across(to, left(to), right(to), level(to) - 2.4, level(to), kind.concrete);
-  if (roof) {
-    const under = level((roof.from + roof.to) / 2) - 1.05 + roof.over;
-    b.flat(roof.from, roof.to, roof.left, roof.right, under, kind.ceiling);
-    b.flat(roof.from, roof.to, roof.left, roof.right, under + roof.thick, kind.metal);
-    for (const w of [roof.left, roof.right]) b.along(roof.from, roof.to, w, under, under + roof.thick, kind.metal);
-    for (const a of [roof.from, roof.to]) b.across(a, roof.left, roof.right, under, under + roof.thick, kind.metal);
-    for (const a of columns(at.station)) b.box(a - 0.17, a + 0.17, mid(a) - 0.17, mid(a) + 0.17, level(a), under, kind.metal);
+  for (const a of island ? [to] : [start, to]) for (const { edge, back } of island ? [{ edge: halves[0].edge, back: halves[1].edge }] : halves)
+    b.across(a, Math.min(edge(a), back(a)), Math.max(edge(a), back(a)), level(a) - (island ? 2.4 : 0.9), level(a), kind.concrete);
+  const y = under(at);
+  b.flat(roof.from, roof.to, roof.left, roof.right, y, kind.ceiling);
+  b.flat(roof.from, roof.to, roof.left, roof.right, y + roof.thick, kind.metal);
+  for (const w of [roof.left, roof.right]) b.along(roof.from, roof.to, w, y, y + roof.thick, kind.metal);
+  for (const a of [roof.from, roof.to]) b.across(a, roof.left, roof.right, y, y + roof.thick, kind.metal);
+  for (const a of columns(at)) for (const w of island ? [middle(a)] : halves.map(({ back, sign }) => back(a) - sign * 0.3)) b.box(a - 0.17, a + 0.17, w - 0.17, w + 0.17, level(a), y, kind.metal);
+  // The rooms from outside. Their walls go down into the hill.
+  for (const { box, shell: outer = [...box, undefined], floor, top, holes } of plan.rooms) {
+    const [a0, a1, w0, w1, head = top] = outer;
+    const low = Math.min(floor, ...[[a0, w0], [a0, w1], [a1, w0], [a1, w1]].map((p) => heightAt(...at.world(...p)))) - 0.5;
+    walls(b, [a0, a1, w0, w1], holes, low, head, kind.wall);
+    b.flat(a0, a1, w0, w1, head, kind.metal);
   }
-  if (hall) {
-    const { from: h0, to: h1, left: l, right: r, top, door, street } = hall, lintel = street + 2.5;
-    const low = (a, w) => heightAt(...at.world(a, w)) - 0.5;
-    for (const w of [l, r]) b.along(h0, h1, w, Math.min(low(h0, w), low(h1, w)), top, kind.wall);
-    b.across(h0, l, door[0], low(h0, 0), top, kind.wall);
-    b.across(h0, door[1], r, low(h0, 0), top, kind.wall);
-    b.across(h0, door[0], door[1], lintel, top, kind.wall);
-    b.flat(h0, h1, l, r, top, kind.metal);
-    const up = level(h1);
-    b.across(h1, l, -1.4, up - 2, top, kind.wall);
-    b.across(h1, 1.4, r, up - 2, top, kind.wall);
-    b.across(h1, -1.4, 1.4, up + 2.5, top, kind.wall);
-  }
+  for (const solid of plan.solids ?? []) b.box(...solid, kind.wall, kind.metal);
   return b.geometry();
 }
 
-// The panes in both doorways. From inside one looks out through them.
+// The panes in the doorways. From inside one looks out through them.
 export function panes(at) {
-  const { from, to, door, street } = at.station.hall, b = builder(at), up = at.level(to);
-  b.across(from, ...door, street - 0.3, street + 2.5, kind.glass);
-  b.across(to, -1.4, 1.4, up, up + 2.5, kind.glass);
+  const b = builder(at);
+  for (const { box, shell: outer = box, holes } of at.plan.rooms) for (const { at: side, p, q, low, high, out } of holes) {
+    if (!out) continue;
+    if (side[0] === "a") b.across(outer[side === "a0" ? 0 : 1], p, q, low - 0.3, high, kind.glass);
+    else b.along(p, q, outer[side === "w0" ? 2 : 3], low, high, kind.glass);
+  }
   return b.geometry();
 }
 
 export function furniture(at) {
-  const { station: { from, to, roof, rooms }, level, left, right } = at, b = builder(at), mid = (a) => (left(a) + right(a)) / 2;
-  const clear = (a) => !rooms.some(([p, q]) => a > p - 2.5 && a < q + 2.5);
-  const under = roof && level((roof.from + roof.to) / 2) - 1.05 + roof.over;
+  const { station: { from, to, roof, booths, backs }, level, halves, middle, island } = at, b = builder(at);
+  const free = (a) => !booths.some(([p, q]) => a > p - 2.5 && a < q + 2.5), y = under(at);
+  const roofed = (a) => a > roof.from && a < roof.to, side = lampSide(at);
   for (let a = lampStep / 2; a < to; a += lampStep) {
-    const m = mid(a);
-    if (roof && a > roof.from && a < roof.to) for (const w of [-lampSide, lampSide]) b.box(a - 1.1, a + 1.1, m + w - 0.07, m + w + 0.07, under - 0.09, under - 0.005, kind.metal, kind.metal), b.flat(a - 1.08, a + 1.08, m + w - 0.055, m + w + 0.055, under - 0.094, kind.lamp);
-    else if (clear(a) && Math.round(a / lampStep - 0.5) % 2 === 0) {
+    const m = island ? middle(a) : 0;
+    if (roofed(a)) for (const w of [-side, side]) {
+      b.box(a - 1.1, a + 1.1, m + w - 0.07, m + w + 0.07, y - 0.09, y - 0.005, kind.metal);
+      b.flat(a - 1.08, a + 1.08, m + w - 0.055, m + w + 0.055, y - 0.094, kind.lamp);
+    } else if (free(a) && Math.round(a / lampStep - 0.5) % 2 === 0) {
       b.box(a - 0.05, a + 0.05, m - 0.05, m + 0.05, level(a), level(a) + 3.7, kind.metal);
       b.box(a - 0.12, a + 0.12, m - 0.9, m + 0.9, level(a) + 3.7, level(a) + 3.78, kind.metal);
       b.flat(a - 0.09, a + 0.09, m - 0.85, m + 0.85, level(a) + 3.694, kind.lamp);
     }
   }
-  // Benches stand back to back along the middle, a bin beside every other pair.
-  for (let a = 9; a < to - 5; a += 12) {
-    if (!clear(a)) continue;
-    const y = level(a), m = mid(a);
-    for (const s of [-1, 1]) {
-      const [w0, w1] = [m + s * 0.08, m + s * 0.52].sort((p, q) => p - q);
-      b.box(a - 0.95, a + 0.95, w0, w1, y + 0.41, y + 0.46, kind.wood);
-      const back = [m + s * 0.05, m + s * 0.09].sort((p, q) => p - q);
-      b.box(a - 0.95, a + 0.95, ...back, y + 0.56, y + 0.88, kind.wood);
-      for (const e of [-0.75, 0.75]) b.box(a + e - 0.025, a + e + 0.025, w0, w1, y, y + 0.41, kind.metal);
+  // Benches stand back to back along the middle, or with their backs to the pane,
+  // a bin beside every other one.
+  const lines = island ? [{ line: middle, faces: [-1, 1] }] : halves.map(({ back, sign }) => ({ line: (a) => back(a) - sign * 0.3, faces: [-sign] }));
+  // At the notches beside the shafts nothing stands.
+  const still = (a) => free(a) && (island || !backs.flat().some(([p]) => Math.abs(p - a) < 2.6 && p > from + 1 && p < to - 1));
+  for (const { line, faces } of lines) for (let a = from + 9; a < to - 5; a += 12) {
+    if (!still(a)) continue;
+    const h = level(a), m = line(a), sorted = (p, q) => [m + p, m + q].sort((u, v) => u - v);
+    for (const s of faces) {
+      const seat = sorted(s * 0.08, s * 0.52);
+      b.box(a - 0.95, a + 0.95, ...seat, h + 0.41, h + 0.46, kind.wood);
+      b.box(a - 0.95, a + 0.95, ...sorted(s * 0.05, s * 0.09), h + 0.56, h + 0.88, kind.wood);
+      for (const e of [-0.75, 0.75]) b.box(a + e - 0.025, a + e + 0.025, ...seat, h, h + 0.41, kind.metal);
     }
-    for (const e of [-0.75, 0.75]) b.box(a + e - 0.025, a + e + 0.025, m - 0.05, m + 0.05, y, y + 0.88, kind.metal);
-    if (Math.round(a / 12) % 2) b.box(a + 1.5, a + 1.86, m - 0.18, m + 0.18, y, y + 0.92, kind.dark);
+    for (const e of [-0.75, 0.75]) b.box(a + e - 0.025, a + e + 0.025, m - 0.05, m + 0.05, h, h + 0.88, kind.metal);
+    if (Math.round((a - from) / 12) % 2) b.box(a + 1.5, a + 1.86, m - 0.18, m + 0.18, h, h + 0.92, kind.dark);
   }
-  // Name boards: Finnish over Swedish, readable from both trains.
-  for (let a = from + 15; a < to; a += 24) {
-    if (!clear(a)) continue;
-    const m = mid(a), y = level(a) + 2.35, high = roof && a < roof.to;
-    for (const s of [-1, 1]) {
+  // Name boards: Finnish over Swedish, readable from the trains.
+  for (const { line, faces } of lines) for (let a = from + 15; a < to; a += 24) {
+    if (!still(a)) continue;
+    const m = line(a), h = level(a) + 2.35, high = roofed(a);
+    for (const s of faces) {
       const w = m + s * 0.06, p = a - s * 1.2, q = a + s * 1.2;
-      b.quad([p, w, y], [q, w, y], [p, w, y + 0.6], [q, w, y + 0.6], kind.board, [0, 0, 1, 0, 0, 1, 1, 1]);
+      b.quad([p, w, h], [q, w, h], [p, w, h + 0.6], [q, w, h + 0.6], kind.board, [0, 0, 1, 0, 0, 1, 1, 1]);
     }
-    b.box(a - 1.23, a + 1.23, m - 0.055, m + 0.055, y - 0.03, y + 0.63, kind.dark);
-    for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? y + 0.63 : level(a), high ? under : y - 0.03, kind.metal);
+    b.box(a - 1.23, a + 1.23, m - 0.055, m + 0.055, h - 0.03, h + 0.63, kind.dark);
+    for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? h + 0.63 : level(a), high ? y : h - 0.03, kind.metal);
   }
   return b.geometry();
 }
 
-// What one sees inside of the hall. The hill still lies across the room, because
-// the terrain has a point only every 16 m. The room is convex, so every line of
-// sight meets one inner face: drawn over the hill whatever its depth, they
-// replace it. The rest of the fittings follow with the usual test.
-export function hallRoom(at) {
-  const { from: a0, to: a1, left: l, right: r, top, door, street } = at.station.hall, b = builder(at), up = at.level(a1), roof = top - 0.3, lintel = street + 2.5;
-  const e = 0.06, [A, B, L, R] = [a0 + e, a1 - e, l + e, r - e];
-  b.flat(A, B, L, R, street, kind.paving + 20);
-  b.flat(A, B, L, R, roof, kind.ceiling);
-  for (const w of [L, R]) b.along(A, B, w, street, roof, kind.wall);
-  b.across(A, L, door[0], street, roof, kind.wall);
-  b.across(A, door[1], R, street, roof, kind.wall);
-  b.across(A, ...door, lintel, roof, kind.wall);
-  b.across(B, L, R, street, up, kind.wall);
-  b.across(B, L, -1.4, up, roof, kind.wall);
-  b.across(B, 1.4, R, up, roof, kind.wall);
-  b.across(B, -1.4, 1.4, up + 2.5, roof, kind.wall);
+// What one sees inside of a room. The hill still lies across it, because the
+// terrain has a point only every 16 m. A room is convex, so every line of sight
+// meets one inner face: drawn over the hill whatever its depth, they replace
+// it. The rest of the fittings follow with the usual test.
+export function roomGeometry(at, { box, floor, top, holes }) {
+  const b = builder(at), e = 0.06, [a0, a1, w0, w1] = [box[0] + e, box[1] - e, box[2] + e, box[3] - e];
+  b.flat(a0, a1, w0, w1, floor, kind.paving + 20);
+  b.flat(a0, a1, w0, w1, top - 0.3, kind.ceiling);
+  walls(b, [a0, a1, w0, w1], holes, floor, top - 0.3, kind.wall);
   return b.geometry();
 }
-export function hallFittings(at) {
-  const { to: a1, left: l, right: r, top, street, stair, lift, gallery } = at.station.hall, b = builder(at), up = at.level(a1), n = 20;
-  const { from: foot, to: head, half } = stair, run = (head - foot - 2.4) / n;
-  const first = foot + 1.2;
-  for (let i = 0; i < n; i++) {
-    const a = first + i * run, y = street + ((i + 1) * (up - street)) / n;
-    b.across(a, -half, half, y - (up - street) / n, y, kind.step);
-    b.flat(a, a + run, -half, half, y, kind.step);
-  }
-  b.flat(first + n * run, head, -half, half, up, kind.paving + 20);
-  for (const w of [-half, half]) {
-    // Balustrades follow the steps, with a black handrail.
-    const y = (a) => stepAt(stair, street, up, a), s = Math.sign(w), o = w + s * 0.22;
-    const pts = [foot, first, head - 1.2, head];
-    for (let i = 1; i < pts.length; i++) {
-      const [p, q] = [pts[i - 1], pts[i]];
-      for (const v of [w, o]) b.quad([p, v, y(p) - 0.45], [q, v, y(q) - 0.45], [p, v, y(p) + 0.92], [q, v, y(q) + 0.92], kind.metal);
-      b.quad([p, w, y(p) + 0.93], [q, w, y(q) + 0.93], [p, o, y(p) + 0.93], [q, o, y(q) + 0.93], kind.dark);
+export function fittings(at) {
+  const { flights, floors, rails, lifts } = at.plan, b = builder(at);
+  for (const flight of flights) {
+    const { along: [p, q], w: [w0, w1], low, high } = flight, n = Math.round((high - low) / 0.165), run = (q - p) / n, up = (high - low) / n;
+    for (let i = 0; i < n; i++) {
+      const a = p + i * run, y = low + (i + 1) * up;
+      b.across(a, w0, w1, y - up, y, kind.step);
+      b.flat(Math.min(a, a + run), Math.max(a, a + run), w0, w1, y, kind.step);
     }
-    b.across(foot, Math.min(w, o), Math.max(w, o), street, street + 0.93, kind.dark);
+    // The soffit, then balustrades that follow the steps, with a black handrail.
+    b.quad([p, w0, low - 0.3], [q, w0, high - 0.3], [p, w1, low - 0.3], [q, w1, high - 0.3], kind.ceiling, [0, w0, 5, w0, 0, w1, 5, w1]);
+    for (const [w, o] of [[w0, w0 - 0.1], [w1, w1 + 0.1]]) {
+      for (const v of [w, o]) b.quad([p, v, low - 0.32], [q, v, high - 0.32], [p, v, low + 0.92], [q, v, high + 0.92], kind.metal, [0, 0, 5, 0, 0, 1, 5, 1]);
+      b.quad([p, w, low + 0.93], [q, w, high + 0.93], [p, o, low + 0.93], [q, o, high + 0.93], kind.dark);
+      for (const [a, y] of [[p, low], [q, high]]) b.across(a, Math.min(w, o), Math.max(w, o), y, y + 0.93, kind.dark);
+    }
   }
-  // Upper floor, with a rail where it ends.
-  b.box(head, a1 - 0.06, l + 0.06, r - 0.06, up - 0.3, up, kind.concrete, kind.paving + 20);
-  b.box(gallery.from, head, gallery.left, r - 0.06, up - 0.3, up, kind.concrete, kind.paving + 20);
-  const rail = (a0, a2, w0, w2) => { b.box(a0, a2, w0, w2, up + 0.98, up + 1.03, kind.metal); b.box(a0, a2, w0, w2, up + 0.08, up + 0.92, kind.glass); };
-  rail(gallery.from, head, gallery.left, gallery.left + 0.03);
-  rail(gallery.from, gallery.from + 0.03, gallery.left, r - 0.06);
-  rail(head, head + 0.03, l + 0.06, -half - 0.24);
-  const { a, w, along, across } = lift;
-  b.box(a - along / 2, a + along / 2, w - across / 2, Math.min(w + across / 2, r - 0.08), street, top - 0.35, kind.metal);
+  for (const [a0, a1, w0, w1, y] of floors) b.box(a0, a1, w0, w1, y - 0.3, y, kind.concrete, kind.paving + 20);
+  for (const [a0, a1, w0, w1, y] of rails) {
+    b.box(a0, a1, w0, w1, y + 0.98, y + 1.03, kind.metal);
+    b.box(a0, a1, w0, w1, y + 0.08, y + 0.92, kind.glass);
+  }
+  for (const [a0, a1, w0, w1, y, top] of lifts) b.box(a0, a1, w0, w1, y, top, kind.metal);
   return b.geometry();
 }
 
@@ -207,14 +232,15 @@ function nameSheet(station) {
 
 const shared = { daylight, lampMix: sky.lampMix, ...sunUniforms };
 export function paint(at, options = {}) {
-  const { station: { roof, to, origin, hall } } = at, [ux, uz] = [Math.cos(at.yaw), -Math.sin(at.yaw)];
+  const { station: { roof, to, origin }, ux, uz } = at;
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
       ...shared,
       frame: { value: new T.Vector4(origin[0], origin[1], ux, uz) },
       floorLine: { value: new T.Vector2(at.level(0), (at.level(to) - at.level(0)) / to) },
-      reach: { value: new T.Vector4(0, roof ? roof.to : 0, to, hall ? hall.to : -1e4) },
+      reach: { value: new T.Vector3(0, roof.to, to) },
+      row: { value: lampSide(at) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
     },
@@ -223,7 +249,7 @@ export function paint(at, options = {}) {
     flat varying float k;varying vec3 p,N;varying vec2 at;
     void main(){p=position;N=normal;k=kind;at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `
-    uniform bool daylight;uniform float inside;uniform vec4 frame,reach;uniform vec2 floorLine;uniform sampler2D names;
+    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec3 reach;uniform vec2 floorLine;uniform sampler2D names;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     ${atmosphereGLSL}
     ${sunlightGLSL}
@@ -235,7 +261,7 @@ export function paint(at, options = {}) {
       for(int i=-1;i<2;i++)for(int j=-1;j<2;j+=2){
         float a=(floor(q.x/pitch)+.5+float(i))*pitch-(roofed>.5?0.:${lampStep / 2}.);
         if(a<reach.x||a>reach.z)continue;
-        vec3 d=vec3(a-q.x,high-h,float(j)*(roofed>.5?${lampSide}:.5)-q.y);
+        vec3 d=vec3(a-q.x,high-h,float(j)*(roofed>.5?row:.5)-q.y);
         float r=dot(d,d);
         vec3 m=vec3(d.x*frame.z-d.z*frame.w,d.y,d.x*frame.w+d.z*frame.z);
         sum+=(.35+max(0.,dot(n,m)/sqrt(r)))*step(-.1,d.y)/(1.2+r*.32);
@@ -276,12 +302,11 @@ export function paint(at, options = {}) {
       else if(kk==${kind.board}.)c=texture2D(names,at).rgb;
       else if(kk==${kind.dark}.)c=vec3(.13,.135,.14);
       else if(kk==${kind.glass}.)c=vec3(.20,.24,.26);
-      float indoors=max(inside,step(q.x,reach.w)*step(${kind.glass - 0.5},kk)*step(kk,${kind.glass + 0.5}));
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
       // Less of the sky reaches what lies under the roof.
       float covered=step(q.x,reach.y)*step(-3.,q.x)*step(h,3.25)*step(-1.4,h);
-      vec3 open=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)*(1.-.42*covered)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
-      vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.10*covered:lampMix);
+      vec3 open=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)*(1.-.24*covered)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
+      vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.22*covered:lampMix);
       if(inside>.5)open=vec3(daylight?.12:.0);
       c*=open+lit;
       if(kk==${kind.lamp}.)c=vec3(1.,.96,.87)*mix(.82,1.,lampMix);
@@ -299,50 +324,46 @@ const near = 260;
 export async function surfacePlatforms({ scene, link }) {
   const built = [];
   for (const station of stations) {
-    const at = survey(station, tracks), [cx, cz] = at.world((station.from + station.to) / 2, 0);
-    const names = nameSheet(station), outside = paint(at, { names }), parts = [], halls = [];
-    const add = (geometry, material, name, list) => {
-      const mesh = new T.Mesh(geometry, material);
+    const at = survey(station, tracks), [cx, cz] = at.world((station.from + station.to) / 2, 0), { rooms } = at.plan;
+    const outside = paint(at, { names: nameSheet(station) });
+    const inner = paint(at, { inside: true, material: { depthFunc: T.AlwaysDepth } });
+    const all = [], add = async (geometry, material, name) => {
+      await uploadSlot();
+      const mesh = new T.Mesh(geometry(), material);
       mesh.name = `${station.name} ${name}`;
       mesh.matrixAutoUpdate = false;
-      list?.push(mesh);
+      all.push(mesh);
       return mesh;
     };
-    await uploadSlot();
-    const body = add(shell(at), outside, "platform");
+    const body = await add(() => shell(at), outside, "platform");
     body.layers.enable(1);
-    await uploadSlot();
-    add(furniture(at), outside, "furniture", parts);
-    let doors;
-    if (station.hall) {
-      await uploadSlot();
-      doors = add(panes(at), outside, "doors");
-      const room = add(hallRoom(at), paint(at, { inside: true, material: { depthFunc: T.AlwaysDepth } }), "hall", halls);
-      room.renderOrder = -2;
-      const fittings = add(hallFittings(at), paint(at, { inside: true }), "fittings", halls);
-      fittings.renderOrder = -1;
-    }
+    const parts = [await add(() => furniture(at), outside, "furniture")];
+    const doors = await add(() => panes(at), outside, "doors"), halls = [];
+    for (const [i, room] of rooms.entries()) halls.push(await add(() => roomGeometry(at, room), inner, `room ${i}`));
+    const fixed = await add(() => fittings(at), paint(at, { inside: true }), "fittings");
+    fixed.renderOrder = -1;
     const staging = new T.Group();
-    const all = [body, ...parts, ...halls, ...(doors ? [doors] : [])];
     staging.add(...all);
     await Promise.resolve(link(staging)).catch(() => {});
-    for (const mesh of parts) mesh.visible = false;
-    for (const mesh of halls) mesh.visible = false;
+    for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
     scene.add(...all);
-    built.push({ at, station, cx, cz, doors, parts, halls });
+    built.push({ at, rooms, cx, cz, doors, parts, halls, fixed });
   }
   invalidateCity();
   return (eye) => {
-    for (const { at, station: { hall }, cx, cz, doors, parts, halls } of built) {
+    for (const { at, rooms, cx, cz, doors, parts, halls, fixed } of built) {
       const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - 14) < near;
       for (const mesh of parts) mesh.visible = close;
-      let within = false;
-      if (hall && close) {
-        const [a, w] = at.local(eye.x, eye.z);
-        within = a > hall.from && a < hall.to && w > hall.left && w < hall.right && eye.y > hall.street && eye.y < hall.top;
-      }
-      for (const mesh of halls) mesh.visible = within;
-      if (doors) doors.visible = !within;
+      const [a, w] = at.local(eye.x, eye.z);
+      const own = close ? rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top) : -1;
+      doors.visible = own < 0;
+      fixed.visible = own >= 0;
+      halls.forEach((mesh, i) => {
+        // The hall is the first room, the others open into it. What lies behind
+        // is drawn before what lies in front.
+        mesh.visible = own >= 0 && eye.y < rooms[i].top + 3;
+        mesh.renderOrder = i === own ? -2 : i ? -2.8 : -2.4;
+      });
     }
   };
 }

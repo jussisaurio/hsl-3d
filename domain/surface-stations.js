@@ -6,31 +6,128 @@ import { railHeight, trackPoint } from "./metro-line.js";
 // Heights follow the rails of metro-line.js, which are an estimate themselves.
 export const edge = 1.65; // from the middle of the rails to the platform
 export const rise = 1.05; // from the rails to the platform
+const clear = 4.35; // from the rails to a roof over them, our estimate
 
-export const stations = [{
-  name: "Kulosaari", swedish: "Brändö",
-  // From the west end of the platform along its middle line (ways 197541555, 197541556).
-  origin: [3782.55, -1609], along: [3915.8, -1633.8], from: 0, to: 135.4,
-  // The mapped roof over the platform and both tracks. Only its outline and its
-  // colour (#b7b1a6) are known: it has to clear the trains, the rest is ours.
-  roof: { from: -2.6, to: 94.6, left: -7.8, right: 9.3, over: 4.35, thick: 0.36 },
-  // A room that stands on the platform, drawn with the houses of the map.
-  rooms: [[95.6, 105.8, -1.75, 1.35]],
-  // The hall between the tracks. Its lift is mapped at 8.8 m on the street
-  // floor. Our ground is 10 m high at the door, so the floor lies there.
-  hall: {
-    from: -31.4, to: -1.9, left: -2.7, right: 2.75, street: 10.2, top: 16.3,
-    door: [-1.3, 1.3], stair: { from: -17, to: -6, half: 0.52 },
-    lift: { a: -15.4, w: 1.85, along: 2.2, across: 1.7 }, gallery: { left: 0.95, from: -14.3 },
-  },
-}];
+// Rooms are boxes [a0, a1, w0, w1] from `floor` to `top`, so that every line of
+// sight meets one inner face, see surface-platforms.js. An opening lies in the
+// wall `at` one of the four sides, from p to q along it and from `low` to `high`.
+// One that leads into the open is `out`, with panes in it.
+const doorHigh = 2.4;
+function kulosaari() {
+  const street = 10.2;
+  return {
+    name: "Kulosaari", swedish: "Brändö",
+    // From the west end of the platform along its middle line (ways 197541555, 197541556).
+    origin: [3782.55, -1609], along: [3915.8, -1633.8], from: 0, to: 135.4,
+    // The mapped roof over the platform and both tracks. Only its outline and its
+    // colour (#b7b1a6) are known: it has to clear the trains, the rest is ours.
+    roof: { from: -2.6, to: 94.6, left: -7.8, right: 9.3, over: clear, thick: 0.36 },
+    // A room that stands on the platform, drawn with the houses of the map.
+    booths: [[95.6, 105.8, -1.75, 1.35]],
+    // The hall between the tracks, up to the measured 16.3 m. Its lift is mapped
+    // at 8.8 m on the street floor. Our ground is 10 m high at the door.
+    build(level) {
+      const up = level(-1.9), box = [-31.4, -1.9, -2.7, 2.75];
+      return {
+        slab: -1.9,
+        rooms: [{
+          box, floor: street, top: 16.3,
+          holes: [
+            { at: "a0", p: -1.3, q: 1.3, low: street, high: street + doorHigh, out: true },
+            { at: "a1", p: -1.4, q: 1.4, low: up, high: up + doorHigh, out: true },
+          ],
+        }],
+        // Straight up the middle, past a gallery beside the head of the stairs.
+        flights: [{ along: [-15.8, -7.2], w: [-0.52, 0.52], low: street, high: up }],
+        floors: [[-6, -1.96, -2.64, 2.69, up], [-7.2, -6, -0.52, 0.52, up], [-14.3, -6, 0.95, 2.69, up]],
+        rails: [[-14.3, -6, 0.95, 0.98, up], [-14.3, -14.27, 0.95, 2.69, up], [-6, -5.97, -2.64, -0.74, up]],
+        lifts: [[-16.5, -14.4, 1.0, 2.67, street, up + doorHigh]],
+        // Where a walker's middle may be, with the floor there.
+        areas: [
+          [-32.9, -30.4, -1.05, 1.05, street],
+          [-31, -16.9, -2.34, 2.39, street],
+          [-17.1, -5.8, -0.32, 0.32, { along: [-15.8, -7.2], low: street, high: up }],
+          [-6.1, -2.3, -2.28, 2.33, up],
+          [-13.9, -5.4, 1.31, 2.33, up],
+          [-2.5, -1.3, -1.15, 1.15, up],
+        ],
+      };
+    },
+  };
+}
 
-// Turns a station into figures for one set of rails: where its edges are.
+function kalasatama() {
+  const street = 4.8, head = 19.1;
+  return {
+    name: "Kalasatama", swedish: "Fiskehamnen",
+    // The middle between the tracks, with a platform on either side of them
+    // (ways 1069671584, 1069671585).
+    origin: [2050.5, -1478], along: [2174.2, -1449.65], from: 1, to: 128.2,
+    backs: [
+      [[1, -8.5], [41.7, -8.7], [41.8, -6.7], [56.2, -6.7], [56.3, -8.8], [128.2, -8.5]],
+      [[1, 9.2], [41.7, 9.2], [41.8, 8], [56.2, 8], [56.3, 9.4], [105, 9.4], [105.1, 8.2], [109.2, 8.2], [109.3, 9.5], [128.2, 9.4]],
+    ],
+    roof: { from: 0, to: 128.3, left: -8.8, right: 9.5, over: clear, thick: 0.36 },
+    booths: [],
+    // The hall lies on the street under the tracks. From there a shaft goes up on
+    // either side: four flights and a lift. Their outlines are mapped, and the
+    // 19.1 m of the southern one measured.
+    build(level) {
+      const up = level(50), storey = (up - street) / 4, high = street + 3.3;
+      const plan = { slab: undefined, rooms: [], flights: [], floors: [], rails: [], lifts: [], areas: [], solids: [[36.6, 43, -3.7, 5.2, 2, 10.8]] };
+      plan.rooms.push({
+        box: [43, 56.2, -6.7, 8], floor: street, top: high, shell: [43, 56.2, -6.7, 8, 10.8],
+        holes: [
+          { at: "a1", p: 2.2, q: 4.6, low: street, high: street + doorHigh, out: true },
+          { at: "a0", p: -6.3, q: -4.1, low: street, high: street + doorHigh, out: true },
+        ],
+      });
+      plan.areas.push([43.3, 55.9, -6.3, 7.6, street], [55.7, 57.4, 2.5, 4.3, street], [41.8, 43.5, -6, -4.4, street]);
+      for (const s of [-1, 1]) {
+        const wall = s > 0 ? 8 : -6.7, across = (p, q) => [wall + s * p, wall + s * q].sort((x, y) => x - y);
+        const room = plan.rooms.length, door = { p: 53.4, q: 55.2 };
+        const at = s > 0 ? "w0" : "w1";
+        plan.rooms.push({
+          box: [47.4, 56, ...across(0.05, 3.75)], floor: street, top: up + 2.9, shell: [41.8, 56.2, ...across(0, 3.95), head],
+          holes: [{ at, ...door, low: street, high: street + doorHigh }, { at, ...door, low: up, high: up + doorHigh, out: true }],
+        });
+        plan.rooms[0].holes.push({ at: s > 0 ? "w1" : "w0", ...door, low: street, high: street + doorHigh, to: room });
+        // The landings in the east, with the lift in their outer corner.
+        plan.lifts.push([54.5, 55.94, ...across(2.2, 3.7), street, up + 2.8]);
+        const landing = (y) => plan.areas.push([53.1, 54.14, ...across(0.46, 3.34), y], [53.1, 55.6, ...across(0.46, 1.84), y]);
+        const outer = across(2.0, 3.45), inner = across(0.25, 1.7), run = [49.6, 53.2];
+        for (let k = 0; k < 4; k++) {
+          // Up to the west on the outer lane, back on the inner one.
+          const low = street + k * storey, high = low + storey, along = k % 2 ? run : [run[1], run[0]], w = k % 2 ? inner : outer;
+          plan.flights.push({ along, w, low, high });
+          plan.areas.push([run[0] - 0.2, run[1] + 0.2, w[0] + 0.2, w[1] - 0.2, { along, low, high }]);
+          const side = k % 2 ? [run[1], 55.9] : [47.5, run[0]], [l, r] = across(0.1, 3.7);
+          plan.floors.push([...side, l, r, high]);
+          if (k % 2) landing(high);
+          else plan.areas.push([side[0] + 0.36, side[1] + 0.1, l + 0.36, r - 0.36, high]);
+        }
+        landing(street);
+        plan.rails.push([run[1], run[1] + 0.03, ...outer, up]);
+        for (const y of [street, up]) plan.areas.push([door.p + 0.3, door.q - 0.3, ...across(-0.7, 0.7), y]);
+      }
+      return plan;
+    },
+  };
+}
+export const stations = [kalasatama(), kulosaari()];
+
+const between = (rows, a, k) => {
+  let i = 1;
+  while (i < rows.length - 1 && rows[i][0] < a) i++;
+  const [p, q] = [rows[i - 1], rows[i]], t = Math.min(1, Math.max(0, (a - p[0]) / (q[0] - p[0])));
+  return p[k] + (q[k] - p[k]) * t;
+};
+// Turns a station into figures for one set of rails. Each half of the platform
+// runs from the `edge` at its track to its `back`, `sign` tells which way.
 export function survey(station, tracks) {
   const [x0, z0] = station.origin, dx = station.along[0] - x0, dz = station.along[1] - z0, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
   const local = (x, z) => [(x - x0) * ux + (z - z0) * uz, (z - z0) * ux - (x - x0) * uz];
   const world = (a, w) => [x0 + a * ux - w * uz, z0 + a * uz + w * ux];
-  // Both directions, each as [a, w, height] in the order of a.
   const point = [0, 0], reach = 90;
   const rails = tracks.slice(0, 2).map((track) => {
     const stop = track.stations.find(({ name }) => name === station.name), rows = [];
@@ -39,56 +136,45 @@ export function survey(station, tracks) {
       rows.push([...local(...point), railHeight(track, s)]);
     }
     if (rows[0][0] > rows.at(-1)[0]) rows.reverse();
-    const at = (a, k) => {
-      let i = 1;
-      while (i < rows.length - 1 && rows[i][0] < a) i++;
-      const [p, q] = [rows[i - 1], rows[i]], t = Math.min(1, Math.max(0, (a - p[0]) / (q[0] - p[0])));
-      return p[k] + (q[k] - p[k]) * t;
-    };
     trackPoint(track, stop.s, point);
-    return { side: (a) => at(a, 1), height: (a) => at(a, 2), stop: local(...point)[0] };
+    return { side: (a) => between(rows, a, 1), height: (a) => between(rows, a, 2), stop: local(...point)[0] };
   }).sort((p, q) => p.side(40) - q.side(40));
-  const [left, right] = rails;
-  const level = (a) => (left.height(a) + right.height(a)) / 2 + rise;
-  return { station, local, world, yaw: Math.atan2(-uz, ux), rails, level, left: (a) => left.side(a) + edge, right: (a) => right.side(a) - edge };
+  const level = (a) => (rails[0].height(a) + rails[1].height(a)) / 2 + rise, { backs } = station;
+  const halves = rails.map((rail, i) => {
+    const sign = (i ? -1 : 1) * (backs ? -1 : 1), line = (a) => rail.side(a) + sign * edge;
+    return { sign, edge: line, back: backs && ((a) => between(backs[i], a, 1)) };
+  });
+  const middle = (a) => (halves[0].edge(a) + halves[1].edge(a)) / 2;
+  for (const half of halves) half.back ??= middle;
+  return { station, local, world, ux, uz, rails, level, halves, middle, island: !backs, plan: station.build(level) };
 }
 
-// Where a walker's middle may be: rectangles in local metres that overlap at every
-// opening, with the floor and the highest free eye above it.
+// The height of a flight at `a`, which may lead up either way.
+export const flightHeight = ({ along: [p, q], low, high }, a) => low + (high - low) * Math.max(0, Math.min(1, (a - p) / (q - p)));
+
+// Where one can walk. Floors lie over each other, so an eye belongs to the one
+// that it is as high above as a walker's.
 const shoulder = 0.36;
 export function walkway(at) {
-  const { station: { from, to, hall, rooms }, level } = at, areas = [];
-  const add = (a, b, left, right, floor, ceiling = Infinity) => areas.push({ a, b, left, right, floor, ceiling });
-  const free = (a, w) => w > at.left(a) + shoulder && w < at.right(a) - shoulder && !rooms.some(([p, q, l, r]) => a > p - shoulder && a < q + shoulder && w > l - shoulder && w < r + shoulder);
-  areas.push({ a: (hall ? hall.to : from) + shoulder, b: to - shoulder, left: -9, right: 9, floor: level, ceiling: Infinity, free });
-  if (hall) {
-    const { street, top, stair, gallery, door } = hall, up = level(hall.to), under = top - 0.3;
-    const { from: foot, to: head, half } = stair;
-    add(hall.from - 1.5, hall.from + 1, door[0] + 0.25, door[1] - 0.25, () => street, street + 2.4);
-    add(hall.from + shoulder, foot + 0.1, hall.left + shoulder, hall.right - shoulder, () => street, under);
-    add(foot - 0.2, head + 0.2, -half + 0.2, half - 0.2, (a) => stepAt(stair, street, up, a), under);
-    add(hall.to - 0.6, hall.to + 0.6, -1.15, 1.15, level);
-    add(head - 0.1, hall.to - shoulder, hall.left + shoulder, hall.right - shoulder, () => up, under);
-    add(gallery.from + shoulder, head + 0.6, gallery.left + shoulder, hall.right - shoulder, () => up, under);
-  }
-  const spots = [[from - 34, -10], [from - 34, 10], [to + 1, -10], [to + 1, 10]].map(([a, w]) => at.world(a, w));
+  const { station: { from, to, booths }, level, halves, island, plan } = at, areas = [];
+  const start = plan.slab ?? from;
+  const free = (a, w) => a > start + shoulder && a < to - shoulder && !booths.some(([p, q, l, r]) => a > p - shoulder && a < q + shoulder && w > l - shoulder && w < r + shoulder)
+    && (island ? w > halves[0].edge(a) + shoulder && w < halves[1].edge(a) - shoulder
+      : halves.some((h) => h.sign * (w - h.edge(a)) > shoulder && [-shoulder, 0, shoulder].every((d) => h.sign * (h.back(a + d) - w) > shoulder)));
+  for (const [a, b, left, right, floor] of plan.areas) areas.push({ a, b, left, right, floor: typeof floor === "number" ? () => floor : (x) => flightHeight(floor, x) });
+  areas.push({ a: start, b: to, left: -12, right: 12, floor: level, free });
+  const ends = plan.rooms.flatMap(({ box }) => box.slice(0, 2)), lo = Math.min(from, ...ends) - 2, hi = Math.max(to, ...ends) + 2;
+  const spots = [[lo, -13], [lo, 13], [hi, -13], [hi, 13]].map(([a, w]) => at.world(a, w));
   const box = [0, 1].flatMap((k) => [Math.min(...spots.map((p) => p[k])), Math.max(...spots.map((p) => p[k]))]);
-  // Two floors lie over each other in the hall. An eye belongs to the floor that
-  // it is as high above as a walker's.
-  function find(x, z, eye) {
+  function floor(x, z, eye) {
     const [a, w] = at.local(x, z);
-    let best, floor = -Infinity;
+    let best = -Infinity;
     for (const area of areas) {
       if (a < area.a || a > area.b || w < area.left || w > area.right || area.free && !area.free(a, w)) continue;
       const y = area.floor(a);
-      if (y > floor && eye - y > 0.9 && eye - y < 2.6) { floor = y; best = area; }
+      if (y > best && eye - y > 0.9 && eye - y < 2.6) best = y;
     }
-    return best && { floor, ceiling: Math.min(best.ceiling - 0.2, floor + 2.3) };
+    return best;
   }
-  return { box, areas, floor: (x, z, eye) => find(x, z, eye)?.floor ?? -Infinity, ceiling: (x, z, eye) => find(x, z, eye)?.ceiling ?? -Infinity };
-}
-// The slope of a stair with a level piece at both ends.
-export const flat = 1.2;
-export function stepAt({ from, to }, low, high, a) {
-  return low + (high - low) * Math.max(0, Math.min(1, (a - from - flat) / (to - from - 2 * flat)));
+  return { box, areas, floor, ceiling: (x, z, eye) => floor(x, z, eye) + 2.2 };
 }

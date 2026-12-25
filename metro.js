@@ -170,6 +170,8 @@ function trackMesh() {
   });
   const mesh = new T.Mesh(trackGeometry(), material);
   mesh.name = "Surface metro track";
+  // Before the rooms of the stations, see surface-platforms.js.
+  mesh.renderOrder = -3;
   mesh.layers.enable(1);
   return mesh;
 }
