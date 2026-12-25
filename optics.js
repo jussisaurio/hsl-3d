@@ -206,7 +206,8 @@ function createPipeline(samples, portrait = false) {
   function draw(renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) {
     // Keep storage stable across gestures. Direct draws occupy the
     // lower-left viewport. Only moving terrain consumes the guard band.
-    const extra = portrait ? 0 : 2 * desktopPad();
+    // A phone has none, it draws a moving map afresh.
+    const extra = portrait || smoothTouch ? 0 : 2 * desktopPad();
     const room = reconstruct || { width: w, height: h };
     full.setSize(room.width + extra, room.height + extra);
     full.viewport.set(0, 0, moving ? full.width : w, moving ? full.height : h);

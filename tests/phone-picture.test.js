@@ -28,6 +28,7 @@ test("a phone gets the passes of the finished picture, in its own small size", (
   const [city, ...passes] = frame(0.77);
   assert.equal(city[0], "city");
   assert.equal(city[2].samples, 4);
+  assert.deepEqual(city[1], [480, 1039], "no border that nothing would use");
   assert(city[2].resolveDepthBuffer);
   assert.deepEqual(passes.map(([, size]) => size), [[240, 520], [80, 174], [40, 87], null]);
 });
