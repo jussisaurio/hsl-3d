@@ -24,7 +24,7 @@ const stop = (i, more = {}) => streetStop({
   x: 5000 + 60 * i, z: 5000, angle: 0.7 * i, mode: "tram", code: "H" + i, name: "Stop " + i,
   lines: "2 4 5 7", shelter: i % 2 ? { x: 5000 + 60 * i - 1.6 * Math.sin(0.7 * i), z: 5000 + 1.6 * Math.cos(0.7 * i) } : null, ...more,
 });
-const world = (more) => ({ vehicles: [], stops: [], online: false, time: 0, history: () => null, height: heightAt, roof: () => undefined, ...more });
+const world = (more) => ({ vehicles: [], stops: [], online: false, time: 0, history: () => null, height: heightAt, closed: () => false, ...more });
 
 test("what people bring along follows the place", () => {
   const station = streetLife(140, 395), park = streetLife(370, -40), street = streetLife(-900, 600);
@@ -121,7 +121,7 @@ test("whoever waits at an open door is let into the bus and is gone from the sto
   const rows = Array.from({ length: 60 }, (_, i) => stop(i, { mode: "bus", shelter: null }));
   const buses = rows.map((row, i) => ({ id: "b" + i, mode: "bus", line: "4", angle: 90 + (row.angle * 180) / Math.PI,
     x: row.x + (flank + 1.2) * Math.sin(row.angle), z: row.z - (flank + 1.2) * Math.cos(row.angle), speed: 0, doors: 1, time: 0 }));
-  const platform = world({ stops: rows, vehicles: buses, cars: [], obstacles: () => [], transfers: { used } });
+  const platform = world({ stops: rows, vehicles: buses, cars: [], transfers: { used } });
   const company = createCompany(), actors = [];
   let boarded = 0;
   for (let t = 100; t < 125; t += 1 / 30) {

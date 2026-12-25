@@ -109,26 +109,16 @@ function platform(v, c, s, stops, layout) {
 }
 
 function safe(p, v, path, list, world) {
-  const posts = world.obstacles(p.px, p.pz, 4, true);
   const probe = {};
   for (let i = 0; i <= 8; i++) {
     path(i / 8, 0, probe);
     const { px: x, pz: z } = probe;
     if (
       footprintBlocked(x, z, 0.4) ||
-      Number.isFinite(world.roof(x, z)) ||
-      Number.isFinite(world.roof(x + 0.4, z)) ||
-      Number.isFinite(world.roof(x - 0.4, z)) ||
-      Number.isFinite(world.roof(x, z + 0.4)) ||
-      Number.isFinite(world.roof(x, z - 0.4))
+      world.closed(x, z) || world.closed(x + 0.4, z) || world.closed(x - 0.4, z) ||
+      world.closed(x, z + 0.4) || world.closed(x, z - 0.4)
     )
       return false;
-    for (let j = 0; j < posts.length; j += 3)
-      if (
-        (x - p.px - posts[j]) ** 2 + (z - p.pz - posts[j + 1]) ** 2 <
-        (posts[j + 2] + 0.42) ** 2
-      )
-        return false;
     for (const stop of world.stops) {
       const { x: u, z: w } = stop;
       if ((x - u) ** 2 + (z - w) ** 2 < 0.77 ** 2) return false;

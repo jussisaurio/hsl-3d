@@ -46,7 +46,6 @@ import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { mountMapLoop } from "./presentation/map-loop.js";
-import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
@@ -133,6 +132,8 @@ import {
   raceStreetReady,
   freeCameraGround,
   wayGround,
+  walkRoof,
+  closedAt,
   entranceFloor,
   nearbyObstacles,
   treesNear,
@@ -891,9 +892,6 @@ function positionFly() {
   el = focus.elevation;
   dist = targetDist = focus.distance;
 }
-function walkRoof(x, z, centre) {
-  return underPasila(x,z) ? -Infinity : roofAt(x,z,false,true,centre);
-}
 function moveGround(dx, dy) {
   if (mapFocus.tracking && (dx || dy)) leaveShip();
   if (sprint?.locked) return;
@@ -1185,7 +1183,7 @@ function screen(x, z, y = 4, out = {}) {
 }
 const platform = createStreetPlatform({
   sampleCars: traffic.sample,
-  history, height: topAt, ground: freeCameraGround, obstacles: nearbyObstacles, roof: roofAt,
+  history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))

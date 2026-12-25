@@ -224,7 +224,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
   function clear(p, platform, time) {
     if (!(time < p.checked && time > p.checked - 4)) {
       p.checked = time + 1.5 + p.phase;
-      p.blocked = footprintBlocked(p.ax, p.az, 0.24) || Number.isFinite(platform.roof?.(p.ax, p.az));
+      p.blocked = footprintBlocked(p.ax, p.az, 0.24) || platform.closed?.(p.ax, p.az);
       // A platform between the tracks stands above the terrain.
       const floor = platform.height(p.ax, p.az), lift = (platform.shelterHeight?.(p.ax, p.az) ?? floor) - floor;
       p.ground = lift > 0.001 ? 0 : 1;
@@ -259,7 +259,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
       while (asked < crossings.length) {
         const c = crossings[asked++];
         if (crossing.has(c) || (c.a.x - x) ** 2 + (c.a.z - z) ** 2 > radius * radius) continue;
-        const people = crossers(c, coats, lanes, (u, v) => Number.isFinite(platform.roof?.(u, v)) || footprintBlocked(u, v, 0.3));
+        const people = crossers(c, coats, lanes, (u, v) => platform.closed?.(u, v) || footprintBlocked(u, v, 0.3));
         if (people.length) {
           crossing.set(c, people);
           pedestrians.push(...people);

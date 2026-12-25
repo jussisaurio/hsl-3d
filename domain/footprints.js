@@ -1,4 +1,5 @@
 import { walkingProfile } from "./street.js";
+import { tileKey, tileSize } from "./grid.js";
 
 // Solid things that stand on the ground: street furniture, parked cars and
 // bicycle racks. One frame format, the one shelters already use, and one set
@@ -38,6 +39,55 @@ export function footprintGrid() {
         }
     },
     near: (x, z) => cells.get(id(Math.floor(x / cell), Math.floor(z / cell))),
+  };
+}
+
+// Solid pieces that come and go with the tiles, indexed as they are asked for. The
+// first question about a tile only sorts its pieces into blocks. A block is indexed
+// on the first question about it: the whole of the station's tile at once would stop
+// the picture just when the crowd appears.
+//   pieces(key) lists { x, z, ... } in metres of the tile, frame(piece, x, z) makes a
+//   frame from one, state(key) is another object once the pieces are others.
+const block = 32, blocks = Math.ceil(tileSize / block);
+// No piece matters further away than this.
+const margin = 6;
+export function footprintTiles({ pieces, frame, state = () => pieces }) {
+  const tiles = new Map();
+  let lastCol, lastRow, lastKey;
+  function sort(key, now) {
+    const lists = new Map();
+    for (const piece of pieces(key))
+      for (let j = Math.floor((piece.z - margin) / block); j <= Math.floor((piece.z + margin) / block); j++)
+        for (let i = Math.floor((piece.x - margin) / block); i <= Math.floor((piece.x + margin) / block); i++) {
+          if (i < 0 || j < 0 || i >= blocks || j >= blocks) continue;
+          const list = lists.get(i + blocks * j);
+          if (list) list.push(piece);
+          else lists.set(i + blocks * j, [piece]);
+        }
+    const tile = { lists, near: new Map(), state: now };
+    tiles.set(key, tile);
+    return tile;
+  }
+  function index(tile, id, col, row) {
+    const grid = footprintGrid();
+    for (const piece of tile.lists.get(id) ?? []) grid.add(frame(piece, piece.x + col * tileSize, piece.z + row * tileSize));
+    tile.near.set(id, grid.near);
+    return grid.near;
+  }
+  return {
+    near(x, z) {
+      const col = Math.floor(x / tileSize), row = Math.floor(z / tileSize);
+      if (col !== lastCol || row !== lastRow) lastKey = tileKey((lastCol = col), (lastRow = row));
+      const now = state(lastKey);
+      let tile = tiles.get(lastKey);
+      if (tile?.state !== now || !tile) {
+        if (now === undefined) return void tiles.delete(lastKey);
+        tile = sort(lastKey, now);
+      }
+      const id = Math.floor((x - col * tileSize) / block) + blocks * Math.floor((z - row * tileSize) / block);
+      return (tile.near.get(id) ?? index(tile, id, col, row))(x, z);
+    },
+    forget: (key) => tiles.delete(key),
   };
 }
 

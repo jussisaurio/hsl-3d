@@ -18,6 +18,9 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { passageCeiling } from "./domain/passage.js";
+import { underPasila } from "./pasila.js";
+import { publishTrunks } from "./trunks.js";
 import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
@@ -614,6 +617,7 @@ const { active, publish, evict } = createTileResidency({
   layer: terrainLayer, setLamps, walkers, tramTile, dispose: disposeTile,
   signalTile: trafficSignals.register,
 });
+publishTrunks(active, size);
 let scene;
 // Equipment on the roofs starts to show on the way down from the opening
 // view. Its code follows the first tile, and the camera waits for it. Tiles
@@ -1101,6 +1105,24 @@ export function roofAt(x, z, includeEntries = true, pedestrian = false, centre =
     height,
   );
 }
+// For somebody on foot the open deck of Pasila and the arcades are no roof, but their pillars are.
+export function walkRoof(x, z, centre) {
+  return underPasila(x, z) ? -Infinity : roofAt(x, z, false, true, centre);
+}
+// How high it is free above whoever stands at `level`: Infinity under the sky, the
+// lining of a gateway, the underside of a bridge, and -Infinity inside a house. The
+// player walks by the same roofs, with a margin for the camera (roofFloor).
+export function ceilingAt(x, z, level) {
+  if (level === undefined) throw Error("ceilingAt needs the height somebody stands at");
+  const passage = passageCeiling(x, z);
+  // Stairs lead down there. Nobody stands about on them.
+  if (entryAt(x, z) && active.get(stationTile)?.concourse) return -Infinity;
+  if (passage === -Infinity && walkRoof(x, z, true) > level) return -Infinity;
+  const deck = topAt(x, z);
+  return Math.min(passage > -Infinity ? passage : Infinity, deck > level + 1 ? deck - 1 : Infinity);
+}
+// May nobody stand here? The tallest have 1.95 m and a hat.
+export const closedAt = (x, z, level = topAt(x, z)) => ceilingAt(x, z, level) < level + 2.1;
 // The painted ground class at a point, one of `cover`, for the sound of steps.
 export function underfoot(x, z) {
   const a = Math.floor(x / size), b = Math.floor(z / size), map = active.get(tileKey(a, b))?.cover;
