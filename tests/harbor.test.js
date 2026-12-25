@@ -43,7 +43,7 @@ for (const part of parts) {
 }
 assert(size <= 5300000);
 console.log("Harbour bytes", size);
-assert.equal(hash.digest("hex"), "ad294b56d6407a4dde75f961c87e03054d08ee37beb56aecf16b603ca38d7987");
+assert.equal(hash.digest("hex"), "caac7c5ccb37f6b5030fcb27212033a5f11af680b0812dc59f2bcce9117774e8");
 // The joints of a quay run square to its edge, also in the stones that a
 // corner cuts along the mitre.
 let stones = 0;
@@ -176,6 +176,11 @@ for (const [x, z] of [
 for (const [x, z] of [[2555.2, 2799], [2564.6, 2799], [2560, 2781]]) {
   const lip = levelAt(x, z) - landingLevel;
   assert(lip >= 0 && lip < 0.03, `${x} ${z} ${lip}`);
+}
+// The shore between its two parts has no slabs, so nothing hangs over it.
+for (const x of [2526, 2536, 2546]) {
+  const [a, b] = data.walls.find(([id]) => id === 117426265)[1].slice(8, 10), z = a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]) + 1.45;
+  assert(levelAt(x, z) < 2.1, `${x} ${levelAt(x, z)}`);
 }
 assert(levelAt(2489, 2789) < levelAt(2495, 2789));
 import { spans, walkingHeight, spanUniforms } from "../island-spans.js";

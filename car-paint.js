@@ -23,6 +23,9 @@ const outlines = (cars) => [
 // Front door edge, central pillar, rear pillar and the window base.
 const doors = table("DOOR", (c) => [c.top[5][0] - (c.cargo ? 0.3 : 0.16), c.pillars[0], c.pillars[1], c.top[1][0]], carDesigns);
 
+// Where the letters of a plate end, as a share of its width.
+const plateSplit = 100 / 192;
+
 const instance = `
 attribute vec4 style;   // packed design, opacity, brake and indicators, lamps and pace
 attribute vec4 motion;  // wheel turn, steering, pitch, roll
@@ -43,7 +46,7 @@ ${instance}${outlines(carDesigns)}
 ${doors}
 varying vec3 world,norm,local,inward;
 flat varying vec3 pigment;
-flat varying float finish,plate;
+flat varying float finish,plate,digits;
 flat varying vec4 body,cabin,head,tail,door,state,pose;
 void main(){
  float code=style.x;
@@ -53,7 +56,8 @@ void main(){
  float taxi=mod(floor(code/8.),2.);
  plate=mod(floor(code/16.),16.);
  // Metallic flake or a solid coat, and a parked car under its own snow.
- float flake=mod(floor(code/256.),2.),parked=floor(code/512.);
+ float flake=mod(floor(code/256.),2.),parked=mod(floor(code/512.),2.);
+ digits=floor(code/1024.);
  finish=floor(g.w/1048576.);
  float packed=g.w-finish*1048576.;
  vec2 o=vec2(floor(packed/1024.),mod(packed,1024.))/511.5-1.;
@@ -99,7 +103,7 @@ uniform vec3 probeEye;
 uniform float probeWeight;
 varying vec3 world,norm,local,inward;
 flat varying vec3 pigment;
-flat varying float finish,plate;
+flat varying float finish,plate,digits;
 flat varying vec4 body,cabin,head,tail,door,state,pose;
 ${sunlightGLSL}
 ${lampGLSL}
@@ -354,7 +358,7 @@ void main(){
      // Fictional plates. Rear plates carry a lamp.
      vec2 tag=vec2(local.x*(nose?1.:-1.)/.47+.5,(y-(nose?.44:(body.y>.95?.62:mid.y-.175)))/.112+.5);
      if(tag.x>0.&&tag.x<1.&&tag.y>0.&&tag.y<1.&&turned>.0){
-       vec3 ink=texture2D(registration,vec2(tag.x,(plate+tag.y)/16.)).rgb;
+       vec3 ink=texture2D(registration,vec2(tag.x,((tag.x<${number(plateSplit)}?plate:digits)+tag.y)/16.)).rgb;
        base=mix(base,ink,detail+.6*(1.-detail));coat=.1;flake=0.;
        if(!daylight&&lamps&&!nose)glow+=ink*.34*(.6+.4*tag.y);
      }
@@ -603,13 +607,14 @@ void main(){
 }`,
 });
 
-// Small fictional registrations, shared by every car.
+// Small fictional registrations, shared by every car. The letters come from one
+// row and the digits from another, which makes 256 plates out of 16.
 export function registrationSheet() {
   const sheet = document.createElement("canvas"), rows = 16;
   sheet.width = 192;
   sheet.height = rows * 48;
   const ctx = sheet.getContext("2d");
-  ctx.textAlign = "center";
+  const words = ["SIM", "VIS", "HSL", "MAP", "CIT", "DAY", "GEO", "KEY", "LOD", "NET", "PIX", "RAY", "SKY", "SUN", "TEX", "ZIP"];
   for (let i = 0; i < rows; i++) {
     const y = i * 48;
     ctx.fillStyle = "#14181b";
@@ -620,10 +625,14 @@ export function registrationSheet() {
     ctx.fillRect(2, y + 2, 20, 44);
     ctx.fillStyle = "white";
     ctx.font = "bold 10px Arial";
+    ctx.textAlign = "center";
     ctx.fillText("FIN", 12, y + 39);
     ctx.fillStyle = "#101416";
     ctx.font = "bold 35px Arial";
-    ctx.fillText(["SIM", "VIS", "HSL", "MAP"][i % 4] + "-" + (101 + ((347 * i) % 893)), 106, y + 37, 160);
+    ctx.textAlign = "right";
+    ctx.fillText(words[i], plateSplit * 192, y + 37, 70);
+    ctx.textAlign = "left";
+    ctx.fillText("-" + (101 + ((347 * i) % 893)), plateSplit * 192, y + 37, 80);
   }
   const map = new T.CanvasTexture(sheet);
   map.anisotropy = 4;
