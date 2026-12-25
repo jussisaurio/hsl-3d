@@ -12,6 +12,7 @@ import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
+import { calm, coveredGLSL } from "./lit-shader.js";
 import { heightAt } from "./terrain.js";
 
 // Sprays and finished trees share one sheet. See bake-canopy.js.
@@ -138,7 +139,7 @@ const detail = { value: radius };
 // medium mesh are offset by 64 along each branch.
 const treeMaterial = new T.ShaderMaterial({
   uniforms: {
-    daylight, waveTime, season,
+    daylight, waveTime, calm, season,
     ...sunUniforms,
     leaves: foliage,
     bark,
@@ -150,6 +151,7 @@ const treeMaterial = new T.ShaderMaterial({
     attribute vec3 birch,spruce,pine;
     attribute vec4 form0,form1,form2,form3;
     uniform float detail;
+    uniform vec2 calm;
     ${speciesGLSL}
     ${sprayGLSL}
     varying vec3 st;
@@ -184,14 +186,14 @@ const treeMaterial = new T.ShaderMaterial({
       float reach=min(1.,length(p.xz)*1.6);
       if(!isSpruce)p.xz*=1.+reach*.13*sin(seed*19.+4.*p.y+3.*p.x);
       // The trunk leans with the gust, branches bob and leaves flutter.
-      float gust=waveTime*1.25-dot(center.xz,vec2(.047,.031));
+      float blown=waveTime-calm.x,gust=blown*1.25-dot(center.xz,vec2(.047,.031));
       float sway=(p.y+1.143)*(p.y+1.143)*(.55+.45*sin(gust*.37));
       p.xz+=vec2(.0075,.004)*sway*(1.+sin(gust+seed*2.));
       if(!wood)p.y+=reach*.011*sin(gust*2.3+id*6.3);
       vec4 world=modelMatrix*instanceMatrix*vec4(p,1.);
       vec3 grown=habit(seed);
       world.xz+=grown.xy*(grown.z*dot(world.xz-center.xz,grown.xy)+.055*(world.y-center.y+1.143*instanceMatrix[1].y));
-      if(!wood)world.xyz+=along*vec3(.022,.03,.016)*sin(waveTime*vec3(5.1,6.3,4.7)+id*40.+world.x);
+      if(!wood)world.xyz+=along*vec3(.022,.03,.016)*sin(blown*vec3(5.1,6.3,4.7)+id*40.+world.x);
       vec3 n=normalize(mat3(instanceMatrix)*form.xyz);
       float leafy=wood?0.:step(id+.01,leafShare());
       // Light crosses more of the crown to reach its far side and its core.
@@ -239,6 +241,7 @@ const treeMaterial = new T.ShaderMaterial({
       gl_Position=projectionMatrix*viewMatrix*world;
     }`,
   fragmentShader: `
+    ${coveredGLSL}
     uniform sampler2D leaves,bark;
     varying vec3 st;
     varying vec4 shade,sunny;
@@ -260,7 +263,7 @@ const treeMaterial = new T.ShaderMaterial({
           float bands=texture2D(bark,vec2(st.y*1.7,-st.x*.31)).g;
           rough=mix(rough,1.-.72*smoothstep(.61,.78,bands),shade.a);
         }
-        gl_FragColor=vec4(mix(shade.rgb,sunny.rgb,sunny.a)*rough,st.z);
+        gl_FragColor=vec4(mix(shade.rgb,sunny.rgb,sunny.a)*rough,covered(st.z));
         #ifdef SNOW
         // Bark breaks the edge of the snow.
         float rim=snow.a+.5*(l-.5),soft=.04+fwidth(rim);
@@ -292,7 +295,7 @@ const treeMaterial = new T.ShaderMaterial({
         // Leaves close up at a distance. Twigs keep the share they cover, and
         // the sky stays between them.
         float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):clamp(m.a*1.55-.12,0.,1.)*smoothstep(.08,.26,facing);
-        gl_FragColor=vec4(c,cover*st.z*clear);
+        gl_FragColor=vec4(c,covered(cover*st.z*clear));
       }
       #ifdef CUTOUT
       // Limbs share one fade. Peel them in strips, not all in one frame.
@@ -446,7 +449,7 @@ card.deleteAttribute("uv");
 card.deleteAttribute("normal");
 const farMaterial = new T.ShaderMaterial({
   uniforms: {
-    daylight, waveTime, season,
+    daylight, waveTime, calm, season,
     ...sunUniforms,
     bough: foliage,
   },
@@ -517,6 +520,7 @@ const farMaterial = new T.ShaderMaterial({
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,
   fragmentShader: `
+    ${coveredGLSL}
     uniform sampler2D bough;
     varying vec4 st;
     varying vec4 shade,sunny,stem;
@@ -544,7 +548,7 @@ const farMaterial = new T.ShaderMaterial({
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
       // Two blended elevations leave a faint fringe, which would show as dots.
       float edge=mix(clamp(2.6*m.a-.62,0.,1.),m.a*.94,stem.a);
-      gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
+      gl_FragColor=vec4(c,covered(edge*clamp(st.w*4.-3.*clump,0.,1.)));
       #ifdef CUTOUT
       // One threshold would close a bare crown to a blot. Scatter it by texel.
       float grit=fract(sin(dot(floor(st.xy*vec2(${atlas.width}.,${atlas.height}.)),vec2(12.99,78.23)))*43758.5);
@@ -572,7 +576,7 @@ export function checkSamples(renderer) {
 // above the draped road layer. Fade before distant shadows become subpixel.
 const rootGeometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const rootShade = new T.ShaderMaterial({
-  uniforms: { daylight, ...sunUniforms, foliage, waveTime, season },
+  uniforms: { daylight, ...sunUniforms, foliage, waveTime, calm, season },
   transparent: true,
   depthWrite: false,
   vertexShader: `
@@ -608,7 +612,7 @@ const rootShade = new T.ShaderMaterial({
  uniform bool daylight;
  uniform sampler2D foliage;
  uniform float waveTime;
- uniform vec2 season;
+ uniform vec2 season,calm;
  varying float street;
  varying vec2 delta,crown;
  varying vec3 origin;
@@ -636,7 +640,8 @@ const rootShade = new T.ShaderMaterial({
    vec2 q=vec2(dot(delta,fall),dot(delta,side));
    float trunk=1.-smoothstep(.05,.17,length(vec2(q.x-clamp(q.x,0.,thrown.z),q.y)));
    q.x-=thrown.z;
-   q+=.043*sin(dot(origin.xz,vec2(.34,.23))-waveTime*1.52);
+   float blown=waveTime-calm.x;
+   q+=.043*sin(dot(origin.xz,vec2(.34,.23))-blown*1.52);
    vec2 st=q/vec2(thrown.w,crown.x);
    float leaves=1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.));
    bool leafy=season.x>.5;
@@ -646,7 +651,7 @@ const rootShade = new T.ShaderMaterial({
    if(max(leaves,trunk)>.004){
     // Broken light under leaves, or the lace of a bare crown.
     if(leaves>0.){
-     vec2 one=clamp(st*.42+.5,.03,.97),two=clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(waveTime*vec2(1.9,2.3)+origin.xz),.03,.97);
+     vec2 one=clamp(st*.42+.5,.03,.97),two=clamp(mat2(.31,-.27,.27,.31)*st+.5+.011*sin(blown*vec2(1.9,2.3)+origin.xz),.03,.97);
      float mottling=textureGrad(foliage,leafy?leafySpray(one,0.):bareSpray(one,false),dx,dy).a;
      mottling+=textureGrad(foliage,leafy?leafySpray(two,0.):bareSpray(two,false),dx,dy).a;
      leaves*=.38+.53*mottling;
