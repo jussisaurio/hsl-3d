@@ -1,6 +1,6 @@
 import { fleetBodies } from "../domain/fleet.js";
 import { cover } from "../domain/paving-layers.js";
-import { clamp, compose, follower, lensFor, mix, smooth, travel } from "./film-path.js";
+import { clamp, compose, follower, lensFor, mix, travel } from "./film-path.js";
 import { barred, bars, cluttered, crowded, freedom, meets, parked, screened, sheltered, sight, thicket } from "./film-clearance.js";
 import { glideAt, expected, locate, measure, pointAt, stopsBetween } from "./film-route.js";
 
@@ -421,9 +421,10 @@ export const hold = {
   },
 };
 
-// A ferry on open water, from low beside its course.
+// A ferry on open water, from low beside its course. The camera rises until it
+// looks over the rail, at the people on the upper deck.
 export const ferry = {
-  kind: "ferry", height: "low", lens: "normal", pace: "slow", modes: ["ferry"], weight: 2.2,
+  kind: "ferry", height: "low", lens: "normal", pace: "slow", modes: ["ferry"], weight: 2.2, fits: (v) => v.speed > 1.2,
   *build({ world, random }, v) {
     if (!(v.speed > 1.2)) return;
     const a = v.angle * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a), trees = [];
@@ -439,7 +440,7 @@ export const ferry = {
         if (sight(world, trees, eye, x, 3, z, 18) < 0.5) free = 0;
       }
       yield;
-      const score = (wet ? 0.5 : 0) + random() - off * 0.004;
+      const score = (wet ? 0.5 : 0) + random() - off * 0.012;
       if (free > 1 && !(score <= best?.score)) best = { score, side, off, ahead };
     }
     if (!best) return;
@@ -461,11 +462,49 @@ export const ferry = {
         const go = speed * 0.35 * t;
         out.eye.x = from.x + dx * (go + ahead) - dz * side * off;
         out.eye.z = from.z + dz * (go + ahead) + dx * side * off;
-        out.eye.y = world.ground(out.eye.x, out.eye.z) + 2.6 + 1.2 * smooth(t / 14);
+        out.eye.y = world.ground(out.eye.x, out.eye.z) + 2.6 + 6 * travel(t, 14, 4);
         out.fov = lensFor(30, aspect);
         compose(out.aim, out.eye, { x: at3.x, y: 5, z: at3.z }, out.fov, aspect, 0.18, -0.22);
       },
       focus: () => at3,
+    };
+  },
+};
+
+// A ferry at its quay. The camera rises beside it until the people on the upper
+// deck are in the picture.
+export const berth = {
+  kind: "berth", height: "mid", lens: "normal", pace: "slow", modes: ["ferry"], weight: 0.9, steady: true, fits: (v) => !(v.speed > 0.4),
+  *build({ world, random }, v) {
+    const a = v.angle * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a), trees = thicket(world, v.x, v.z, 70), look = { x: v.x, y: 5, z: v.z };
+    let best;
+    for (const side of sides) for (const off of [30, 38, 48]) for (const ahead of [26, 12, -12, -26]) {
+      const x = v.x + dx * ahead - dz * side * off, z = v.z + dz * ahead + dx * side * off, low = { x, y: world.ground(x, z) + 2.6, z }, top = { x, y: low.y + 6, z };
+      const free = Math.min(freedom(world, trees, low), freedom(world, trees, top));
+      yield;
+      if (free < 1.5 || [-12, 0, 12].some((k) => sight(world, trees, low, v.x + dx * k, 5, v.z + dz * k, 9) < 0.6 || sight(world, trees, top, v.x + dx * k, 5, v.z + dz * k, 9) < 0.6)) continue;
+      const score = (world.ground(x, z) < 0.3 ? 0.5 : 0) + random() - off * 0.012;
+      if (!(score <= best?.score)) best = { score, side, off, low };
+    }
+    if (!best) return;
+    const { low, side } = best, there = (feed) => { const now = find(feed, v.id); return now && Math.hypot(now.x - v.x, now.z - v.z) < 12; };
+    return {
+      kind: "berth", name: `berth ${v.line} ${side}`, subject: v.id, x: low.x, z: low.z, eye: low, seconds: 13, min: 6, caption: caption(v),
+      first: { x: v.x, z: v.z, distance: best.off },
+      ready: (feed) => !!there(feed),
+      lost: (feed) => !there(feed),
+      wait: () => 0,
+      // It may cast off meanwhile. Then it leaves the picture.
+      done: (age) => age > 13,
+      pose(out, t, dt, feed, aspect) {
+        const go = 5 * travel(t, 13, 3) - 2.5;
+        out.eye.x = low.x + dx * go;
+        out.eye.y = low.y + 6 * travel(t, 13, 4);
+        out.eye.z = low.z + dz * go;
+        out.fov = lensFor(30, aspect);
+        compose(out.aim, out.eye, look, out.fov, aspect, side * 0.12, -0.16);
+      },
+      focus: () => look,
     };
   },
 };
@@ -537,4 +576,4 @@ export const seat = {
   },
 };
 
-export const live = [long, kerb, track, flank, glide, hold, ferry, seat];
+export const live = [long, kerb, track, flank, glide, hold, ferry, berth, seat];

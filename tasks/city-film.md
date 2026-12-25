@@ -10,7 +10,7 @@ Done when: ten minutes of it run without a shot through a wall, a cut to a place
 
 ## State
 
-The button starts a film (`presentation/film.js`, loaded on demand); `?film` opens the page with it, `?flyover` links still play the fixed flight. `simulation/film-director.js` picks the shots, `film-shots.js` holds the eight live kinds, `film-sets.js` the places, `film-clearance.js` says what is in the way. With reduced motion every shot is a still camera with a dissolve.
+The button starts a film (`presentation/film.js`, loaded on demand); `?film` opens the page with it, `?flyover` links still play the fixed flight. `simulation/film-director.js` picks the shots, `film-shots.js` holds the nine live kinds, `film-sets.js` the places, `film-clearance.js` says what is in the way. With reduced motion every shot is a still camera with a dissolve.
 
 On a visit with a title it begins by itself twelve seconds after that, if the address asks for nothing and nobody has touched, scrolled, typed or moved the pointer (`application/self-start.js`, one test for each condition). Not with reduced motion or saved data, and once in a visit. A line says that a touch takes over. Visits without a title never start it: whoever comes back wants a stop or a tram.
 
@@ -19,6 +19,7 @@ Round 8 added:
 - **No pause at first use.** `presentation/rehearsal.js` draws new kinds off screen, small ones during a shot, large ones behind a short black before the cut.
 - **Clean cuts.** The last picture stays on top as a copy until the next place has been drawn five times, 0.25 s at most. Before that a wet street was pale for one to three pictures, name signs showed the street of the last place and cars were missing. New streets have to stand for 0.7 s, and the place keeps its tiles until the cut.
 - **From a passenger's seat** (`seat` in `film-shots.js`): tram or bus, where no wall is close for 13 s, more often in rain and at night. Trams on the Kruunusillat bridges are among them.
+- **People on the ferry.** The camera beside a ferry rises until it looks over the rail at the open deck, and a ferry at its quay has a shot of its own (`berth`), because that is where it mostly is.
 
 `node tools/film-check.js --sky 2026-06-21T20:00 --minutes 6 --hand 5` watches it, prints the numbers and saves contact sheets.
 

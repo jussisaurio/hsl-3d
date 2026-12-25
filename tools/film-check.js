@@ -7,6 +7,7 @@
 //   --hand 8              also takes the camera over in the middle of that many shots
 //                         and says how far the picture jumps when it does
 //   --rows 6              shots on one sheet, each with its first, middle and last picture
+//   --middle              only the middle picture of each shot, three beside each other
 // Says how close the camera came to a wall, a tree or a vehicle, whether the
 // streets were there on every cut, how long shots are and how much they differ.
 // Ends with an error if the camera touched something or a cut came too early.
@@ -21,7 +22,7 @@ import { alone, buildVersion, median, openPage, serve, settle, skies, versionOf 
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say } = parseArgs({ options: {
   sky: { ...text, default: "day" }, weather: text, minutes: { ...text, default: "10" }, size: { ...text, default: "1280x720" }, seed: { ...text, default: "1" },
-  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" },
+  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, middle: flag, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" },
 } });
 const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-film-"));
 process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
@@ -191,11 +192,11 @@ for (const fault of new Set(faults)) console.error("FAILED " + fault);
 process.exit(faults.length ? 1 : 0);
 
 async function sheets(name, shots, w, h) {
-  const rows = Number(say.rows), across = say.phone ? 2 : 1;
+  const rows = Number(say.rows), wide = say.middle ? 1 : 3, across = say.middle ? (say.phone ? 6 : 3) : say.phone ? 2 : 1;
   for (let i = 0, page = 1; i < shots.length; i += rows * across, page++) {
-    const part = shots.slice(i, i + rows * across), canvas = createCanvas(w * 3 * across, h * Math.ceil(part.length / across)), c = canvas.getContext("2d");
+    const part = shots.slice(i, i + rows * across), canvas = createCanvas(w * wide * across, h * Math.ceil(part.length / across)), c = canvas.getContext("2d");
     for (const [k, shot] of part.entries()) {
-      const left = (k % across) * 3 * w, top = Math.floor(k / across) * h, images = await Promise.all(shot.pictures.map((p) => loadImage(Buffer.from(p.split(",")[1], "base64"))));
+      const left = (k % across) * wide * w, top = Math.floor(k / across) * h, images = await Promise.all((say.middle ? [shot.pictures[1]] : shot.pictures).map((p) => loadImage(Buffer.from(p.split(",")[1], "base64"))));
       images.forEach((image, n) => c.drawImage(image, left + n * w, top, w, h));
       c.font = "bold 15px sans-serif";
       const words = `${i + k + 1}  ${shot.shot}  ${shot.seconds.toFixed(1)} s  ${shot.fov[0]}°`;

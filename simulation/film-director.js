@@ -9,7 +9,7 @@ import { meets } from "./film-clearance.js";
 // something is in its way, the next best has its turn.
 const slice = 1.2; // milliseconds for each frame
 const fading = 700; // milliseconds that new streets need to appear
-const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 6, place: 1, window: 7 };
+const later = { long: 5, kerb: 4, track: 4, glide: 5, hold: 5, flank: 6, ferry: 6, berth: 12, place: 1, window: 7 };
 
 export function createDirector({ world, still, compact, random }) {
   const past = [], banned = new Map(), asked = new Set();
@@ -62,7 +62,7 @@ export function createDirector({ world, still, compact, random }) {
     // A sample of the fleet is enough and keeps this short.
     const start = Math.floor(random() * feed.vehicles.length), wanted = places ? 0 : 26, kinds = live.filter((kind) => still ? kind.steady : kind.kind !== "window" || world.seat);
     // There are hundreds of buses and one or two ferries, so these always count.
-    const sailing = places ? [] : feed.vehicles.filter((v) => v.mode === "ferry" && v.speed > 1.2);
+    const sailing = places ? [] : feed.vehicles.filter((v) => v.mode === "ferry");
     for (let i = -sailing.length, seen = 0; i < feed.vehicles.length && seen < wanted; i++) {
       const v = i < 0 ? sailing[i + sailing.length] : feed.vehicles[(start + i * 7) % feed.vehicles.length];
       if (i >= 0 && v.mode === "ferry") continue;
@@ -77,7 +77,7 @@ export function createDirector({ world, still, compact, random }) {
       // Buses fill the streets. Trams are the face of this city.
       const share = { tram: 1.25, bus: 0.62, train: 1, ferry: 1.6 }[v.mode] * (range < 1700 ? 1 : 0.6);
       for (const kind of kinds) {
-        if (!kind.modes.includes(v.mode)) continue;
+        if (!kind.modes.includes(v.mode) || kind.fits?.(v) === false) continue;
         list.push({ ...kind, weight: kind.weight * share * (kind.best?.({ rain: world.rain?.(), night }) ?? 1), subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
       }
     }
