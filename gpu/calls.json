@@ -209,15 +209,17 @@
    "texImage2D TEXTURE_2D RGBA16F from RGBA HALF_FLOAT in nothing; no color conversion, alignment 1",
    "texSubImage2D TEXTURE_2D RGBA8 from RGBA UNSIGNED_BYTE in ImageBitmap, a part; flip y, no color conversion, row length, image height",
    "texSubImage2D TEXTURE_2D RGBA8 from RGBA UNSIGNED_BYTE in ImageBitmap, a part; flip y, no color conversion, row length, image height, skip",
+   "texImage2D TEXTURE_2D RG16F from RG HALF_FLOAT in nothing; flip y, premultiply, no color conversion",
+   "texImage2D TEXTURE_2D RGB10_A2 from RGBA UNSIGNED_INT_2_10_10_10_REV in nothing; flip y, premultiply, no color conversion",
    "texSubImage3D TEXTURE_2D_ARRAY RGBA8 from RGBA UNSIGNED_BYTE in Uint8Array, a part; no color conversion, alignment 1",
-   "texSubImage2D TEXTURE_2D SRGB8_ALPHA8 from RGBA UNSIGNED_BYTE in HTMLCanvasElement; flip y, no color conversion",
-   "texSubImage3D TEXTURE_3D RGBA8 from RGBA UNSIGNED_BYTE in Uint8Array; no color conversion, alignment 1",
-   "texSubImage2D TEXTURE_2D RGBA8 from RGBA UNSIGNED_BYTE in ImageBitmap; flip y, premultiply, no color conversion",
    "texImage2D TEXTURE_CUBE_MAP RGBA8 from RGBA UNSIGNED_BYTE in nothing; no color conversion",
    "texImage2D TEXTURE_2D RG16F from RG HALF_FLOAT in nothing; no color conversion",
    "texImage2D TEXTURE_2D RGB10_A2 from RGBA UNSIGNED_INT_2_10_10_10_REV in nothing; no color conversion",
-   "texSubImage2D TEXTURE_2D RGBA8 from RGBA UNSIGNED_BYTE in HTMLImageElement; flip y, no color conversion",
+   "texSubImage2D TEXTURE_2D SRGB8_ALPHA8 from RGBA UNSIGNED_BYTE in HTMLCanvasElement; flip y, no color conversion",
+   "texSubImage3D TEXTURE_3D RGBA8 from RGBA UNSIGNED_BYTE in Uint8Array; no color conversion, alignment 1",
    "texSubImage3D TEXTURE_2D_ARRAY R8 from RED UNSIGNED_BYTE in ImageBitmap, a part; no color conversion, alignment 1, row length, image height",
+   "texSubImage2D TEXTURE_2D RGBA8 from RGBA UNSIGNED_BYTE in ImageBitmap; flip y, premultiply, no color conversion",
+   "texSubImage2D TEXTURE_2D RGBA8 from RGBA UNSIGNED_BYTE in HTMLImageElement; flip y, no color conversion",
    "texImage2D TEXTURE_2D RGBA16F from RGBA HALF_FLOAT in nothing; no color conversion"
   ],
   "clear colors": [
@@ -225,8 +227,8 @@
    "0.367, 0.554, 0.729, 1",
    "0, 0, 0, 0",
    "0.13, 0.139, 0.308, 1",
-   "0.389, 0.541, 0.698, 1",
-   "0.031, 0.07, 0.162, 1"
+   "0.031, 0.07, 0.162, 1",
+   "0.389, 0.541, 0.698, 1"
   ],
   "values of enable": [
    "DEPTH_TEST",
@@ -416,7 +418,8 @@
    "color0:RGBA16F, clear COLOR+DEPTH+STENCIL",
    "color0:RGBA8 depth:DEPTH_COMPONENT24 x4, not cleared",
    "color0:RGBA8 depth:DEPTH_COMPONENT24, clear COLOR+DEPTH+STENCIL",
-   "color0:R8 depth:DEPTH_COMPONENT24, clear COLOR+DEPTH+STENCIL"
+   "color0:R8 depth:DEPTH_COMPONENT24, clear COLOR+DEPTH+STENCIL",
+   "canvas, not cleared"
   ],
   "buffer uploads": [
    "bufferData ARRAY_BUFFER STATIC_DRAW from Float32Array",
@@ -483,12 +486,13 @@
    "vec4[64]",
    "vec4[5]",
    "vec3[5]",
-   "vec3[36]",
    "vec4[16]",
    "float[16]",
+   "vec3[18]",
    "vec3[15]",
    "float[22]",
-   "vec3[18]"
+   "vec3[36]",
+   "float[5]"
   ],
   "textures of one program": [
    "10",
@@ -505,9 +509,9 @@
    " 7",
    " 9",
    " 8",
+   "12",
    "16",
-   "13",
-   "12"
+   "13"
   ],
   "bytes of uniforms of one program": [
    "up to 256",
@@ -529,14 +533,16 @@
    "drawElements TRIANGLES UNSIGNED_INT, empty",
    "drawElements TRIANGLES UNSIGNED_SHORT, not from the start, empty",
    "drawArrays POINTS, empty",
-   "drawElementsInstanced TRIANGLES UNSIGNED_SHORT, one instance, empty",
    "drawElementsInstanced TRIANGLES UNSIGNED_SHORT, not from the start",
-   "drawElementsInstanced TRIANGLES UNSIGNED_SHORT, not from the start, one instance",
    "drawElements TRIANGLES UNSIGNED_INT, not from the start, empty",
+   "drawElementsInstanced TRIANGLES UNSIGNED_SHORT, one instance, empty",
+   "drawElementsInstanced TRIANGLES UNSIGNED_SHORT, not from the start, one instance",
    "drawElementsInstanced TRIANGLES UNSIGNED_SHORT, empty",
    "drawArrays TRIANGLES, empty",
    "multiDrawElementsInstancedWEBGL TRIANGLES UNSIGNED_SHORT",
-   "multiDrawElementsInstancedWEBGL TRIANGLES UNSIGNED_SHORT, one instance"
+   "multiDrawElementsInstancedWEBGL TRIANGLES UNSIGNED_SHORT, one instance",
+   "drawElementsInstanced TRIANGLES UNSIGNED_INT, not from the start, one instance",
+   "multiDrawElementsInstancedWEBGL TRIANGLES UNSIGNED_INT, one instance"
   ],
   "blend": [
    "off",
@@ -551,8 +557,9 @@
    "FUNC_ADD SRC_ALPHA ONE | alpha FUNC_ADD ONE ONE",
    "FUNC_ADD ONE ONE_MINUS_SRC_ALPHA",
    "FUNC_ADD ONE ONE_MINUS_SRC_ALPHA | alpha FUNC_ADD ZERO ONE_MINUS_SRC_ALPHA",
-   "FUNC_ADD SRC_ALPHA ONE_MINUS_SRC_ALPHA | alpha FUNC_ADD ZERO ONE_MINUS_SRC_ALPHA",
+   "FUNC_ADD ONE ONE | alpha FUNC_ADD ZERO ONE",
    "FUNC_ADD ONE ZERO | alpha FUNC_ADD ZERO ZERO",
+   "FUNC_ADD SRC_ALPHA ONE_MINUS_SRC_ALPHA | alpha FUNC_ADD ZERO ONE_MINUS_SRC_ALPHA",
    "MAX ONE ONE"
   ],
   "depth": [
@@ -574,9 +581,9 @@
    "0, -2",
    "-2, -4",
    "-1, -1",
-   "1.1, 3",
    "-4, -8",
-   "-4, -3000"
+   "-4, -3000",
+   "1.1, 3"
   ],
   "color mask": [
    "rgba",
@@ -654,10 +661,10 @@
    " 5",
    " 6",
    " 7",
-   "13",
    " 8",
    " 9",
-   "12"
+   "12",
+   "13"
   ],
   "textures at a draw": [
    "SAMPLER_2D <- RGBA, NEAREST/NEAREST, REPEAT/REPEAT",
@@ -684,17 +691,17 @@
    "SAMPLER_2D <- RG8, LINEAR_MIPMAP_LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE",
    "SAMPLER_2D <- RGB5_A1, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE",
    "SAMPLER_2D <- R8, NEAREST/NEAREST, CLAMP_TO_EDGE/CLAMP_TO_EDGE",
+   "SAMPLER_2D_SHADOW <- DEPTH_COMPONENT24, NEAREST/NEAREST, CLAMP_TO_EDGE/CLAMP_TO_EDGE, compare ALWAYS",
    "SAMPLER_2D_ARRAY <- RGBA8, LINEAR_MIPMAP_LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE, anisotropy",
+   "SAMPLER_2D_ARRAY <- RGBA8, LINEAR_MIPMAP_LINEAR/LINEAR, REPEAT/REPEAT, anisotropy",
+   "SAMPLER_2D <- SRGB8_ALPHA8, LINEAR_MIPMAP_LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE, anisotropy",
    "SAMPLER_2D <- SRGB8_ALPHA8, LINEAR_MIPMAP_LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE",
    "SAMPLER_3D <- RGBA, NEAREST/NEAREST, REPEAT/REPEAT/REPEAT",
-   "SAMPLER_3D <- RGBA8, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE/CLAMP_TO_EDGE",
-   "SAMPLER_2D_ARRAY <- RGBA8, LINEAR_MIPMAP_LINEAR/LINEAR, REPEAT/REPEAT, anisotropy",
-   "SAMPLER_2D_SHADOW <- DEPTH_COMPONENT24, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE, compare LEQUAL",
    "SAMPLER_CUBE <- RGBA8, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE",
-   "SAMPLER_2D_SHADOW <- DEPTH_COMPONENT24, NEAREST/NEAREST, CLAMP_TO_EDGE/CLAMP_TO_EDGE, compare ALWAYS",
+   "SAMPLER_3D <- RGBA8, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE/CLAMP_TO_EDGE",
    "SAMPLER_2D_ARRAY <- R8, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE",
-   "SAMPLER_2D <- RGBA8, LINEAR_MIPMAP_LINEAR/LINEAR, REPEAT/REPEAT",
-   "SAMPLER_2D <- SRGB8_ALPHA8, LINEAR_MIPMAP_LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE, anisotropy"
+   "SAMPLER_2D_SHADOW <- DEPTH_COMPONENT24, LINEAR/LINEAR, CLAMP_TO_EDGE/CLAMP_TO_EDGE, compare LEQUAL",
+   "SAMPLER_2D <- RGBA8, LINEAR_MIPMAP_LINEAR/LINEAR, REPEAT/REPEAT"
   ],
   "values of fenceSync": [
    "SYNC_GPU_COMMANDS_COMPLETE"
