@@ -50,10 +50,10 @@ for (const compact of [true, false]) {
       // Vehicles glide past a view that nobody touches.
       [false, 1400, compact ? 30 : 60],
       // Cars are still drawn here, but hardly move.
-      [false, 1800, compact ? 15 : 30],
+      [false, 1800, 15],
       [false, 50, compact ? 30 : 60],
       [false, 390, compact ? 30 : 60],
-      [false, 2600, compact ? 15 : 30],
+      [false, 2600, 15],
       [true, 1400, compact ? 60 : hz],
       [false, 5000, 8],
     ]) {

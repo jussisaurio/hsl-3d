@@ -91,6 +91,8 @@ function createCrowd(near, far) {
     paint?.ground ?? unpainted,
     "shadow",
   );
+  // Their program is the largest of the late ones, 0.4 s for a cold driver.
+  walker.userData.next = closeWalker.userData.next = true;
   batches = [walker, closeWalker, shadows];
   crowdScene.add(walker, closeWalker, shadows);
 }
