@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { views, pulseView } from "../domain/pulse-view.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";

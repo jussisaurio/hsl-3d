@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { train } from "../domain/train.js";
 import { clipSurvey } from "../survey-view.js";
 import { platformSpan } from "../platform-profile.js";

@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import test from "node:test";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";

@@ -60,3 +60,11 @@ test("the numbers of the city light stand where its shader expects them", () => 
   assert.deepEqual([...values.slice(at.corner, at.corner + 2)], [1536, 1024]);
   assert.equal(values[at.cells], 512);
 });
+
+test("no kernel uses a word that WGSL keeps for itself", async () => {
+  const { settleWGSL, splatWGSL, traceWGSL, unrollWGSL } = await import("../bounce-wgsl.js");
+  // Those of the reserved words that one might take for a name.
+  const kept = /\b(?:active|as|async|attribute|auto|await|become|case|cast|class|common|compile|const_cast|crate|delete|demote|do|enum|explicit|export|extends|extern|external|filter|final|finally|friend|from|get|goto|groupshared|handle|highp|impl|implements|import|inline|instanceof|interface|layout|lowp|macro|match|mediump|meta|mod|module|move|mut|mutable|namespace|new|nil|noexcept|noinline|null|of|operator|package|packoffset|pass|patch|pixelfragment|precise|precision|premerge|priv|protected|pub|public|ref|regardless|register|require|resource|restrict|self|set|shared|sizeof|smooth|snorm|static|std|subroutine|super|target|template|this|throw|trait|try|type|typedef|typeid|typename|typeof|union|unless|unorm|unsafe|unsized|use|using|varying|virtual|volatile|where|with|writeonly|yield)\b/;
+  for (const code of [gatherWGSL, ...[splatWGSL, settleWGSL, traceWGSL, unrollWGSL].map((make) => make(128))])
+    assert.equal(code.replace(/\/\/.*/g, "").match(kept)?.[0], undefined);
+});

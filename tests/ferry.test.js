@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { Session } from "../application/session.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";

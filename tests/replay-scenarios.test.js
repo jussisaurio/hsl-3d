@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { createReplay } from "../application/replay.js";
 import { loadPackedReplay } from "../infrastructure/packed-replay.js";
 import { packReplay } from "../replay-codec.js";

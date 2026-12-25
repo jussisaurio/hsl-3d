@@ -1,4 +1,108 @@
-# HSL 3D architecture and migration plan
+# HSL 3D architecture
+
+## Start here
+
+This is a live map of Helsinki in 3D: real buses, trams, trains, metros and ferries drive through a city built from open data. It is plain JavaScript with Three.js, drawn with WebGPU. `npm install`, then `npm run dev`, and open the address it prints. No knowledge of the code is needed for this page. It says where things are, and a test checks that every file it names exists.
+
+### How a picture comes about
+
+1. **Data is prepared once, by hand.** Scripts called `bake-*` turn city data into small files in `public/` and `props/`. Visitors never run them.
+2. **The page opens the graphics card** (`gpu/start.js`) and then loads `main.js`, which connects everything and draws each picture.
+3. **The city comes in square tiles** of 1,216 m. `tile.worker.js` and `municipal.worker.js` build the houses, streets and trees of a tile beside the page, `world.js` puts them into the scene and takes them out again.
+4. **For each picture** `main.js` asks where the vehicles are (`application/transit-frame.js`), moves people and cars (`application/street-platform.js`), places the camera (`presentation/camera-rig.js`) and draws. `optics.js` and `temporal.js` finish the picture.
+
+### Where things lie
+
+| Folder | What is in it |
+|---|---|
+| `domain/` | Facts and rules without a picture: the grid, timetables, the seats of a bus, the hours of shops |
+| `simulation/` | What moves by itself: walkers, cars, lights at junctions, the camera of the film |
+| `application/` | What the visitor is doing: ride, walk, search, and what may interrupt what |
+| `presentation/` | What one sees and hears, the newer part |
+| the root | What one sees, the older and larger part, and the bake scripts |
+| `gpu/` | WebGPU: takes the calls of Three.js and translates the shaders |
+| `infrastructure/` | Loading, workers, releases |
+| `public/`, `props/` | Baked data. Never edit it by hand |
+| `tests/`, `tools/` | Tests that need no browser, and tools that measure or take pictures |
+| `tasks/` | What is planned, and what was tried and failed |
+
+One thing often has two files with the same name: `domain/metro.js` holds the facts, `metro.js` draws them.
+
+### I want to change ...
+
+"Note" is a bold title further down in this file. Search for it, it tells the reasons and the limits.
+
+| ... this | Start in | Test | Note |
+|---|---|---|---|
+| **Houses**: windows, doors, balconies | `wall-layout.js` (where), `facade-engine.js` (how they look), `wall-dress.js` (which style) | `tests/wall-frames.test.js` | Walls |
+| Colour of houses | `house-paint.js`, `wall-kinds.js` | `tests/finishes.test.js` | Walls |
+| Roofs | `roof-kinds.js`, `roof-engine.js` | `tests/roofs.test.js` | see `ROOFS.md` |
+| Shops, their names and hours | `domain/shop-kinds.js`, `shop-places.js` | `tests/shop-places.test.js` | Shops |
+| A landmark or monument | `domain/monuments.js`, `monument-meshes.js` | `tests/monuments.test.js` | Landmark identity |
+| **Streets**: asphalt, paint, crossings | `road-strips.js`, `presentation/street-surface.js` | `tests/street-strips.test.js` | Street geometry and maps |
+| Pavements, parks, squares | `ground-cover.js`, `paving.js` | `tests/ground-cover.test.js` | Kerbs |
+| Benches, bins, terraces | `bake-street-kit.js`, `presentation/street-kit-models.js` | `tests/street-kit.test.js` | Street furniture |
+| Street lamps | `streets.js` (yes, that is the lamps), `lamp-field.js` (their light on things near the eye) | `tests/street-irradiance.test.js` | Lamps of squares |
+| Stops and shelters | `stops.js`, `domain/shelter.js`, `presentation/stop-furniture.js` | `tests/stops.test.js` | Shelter layout |
+| Trees | `vegetation.js`, `domain/season.js` | `tests/vegetation.test.js` | |
+| Bridges | `deck-height.js`, `deck-meshes.js`, `bake-decks.py` | `tests/bridges.test.js` | Bridges |
+| **How high the ground is** | `terrain.js`, `floor-grid.js` | `tests/floor.test.js` | What feet stand on |
+| **What stops a walker** | `domain/footprints.js`, `trunks.js` | `tests/trunks.test.js` | What stops a walker |
+| **A bus or tram**: seats, doors, poles | `domain/coach-designs.js` (everything else follows from it) | `tests/coach-layout.test.js` | Bus and tram interiors |
+| A train, a ferry | `domain/train.js`, `domain/ferry.js` | `tests/carriage.test.js`, `tests/ferry.test.js` | Rail interiors, Ferry promenade |
+| Paint and lamps of buses and trains | `vehicles.js`, `vehicle-model.js` | `tests/vehicle-shell.test.js` | Vehicle materials |
+| How a vehicle moves between two reports | `domain/motion-plan.js`, `timeline.js` | `tests/timeline.test.js` | Motion of the fleet |
+| The metro | `domain/metro-line.js`, `metro.js`, `metro-ride.js` | `tests/metro-line.test.js` | Metro, Below ground |
+| **Cars** | `domain/road-car.js` (shape), `car-paint.js`, `simulation/traffic-motion.js` (driving) | `tests/traffic-rules.test.js` | Street fleet, Traffic behaviour |
+| **People**: how they look | `pedestrian-model.js`, `pedestrian-shader.js` | `tests/face-shape.test.js` | Gait and cloth |
+| How they walk, and how many | `simulation/walk-cycle.js`, `crowd-hours.js` | `tests/walk-cycle.test.js`, `tests/crowd-hours.test.js` | Walking and company |
+| **Light**: sun, dusk, lamps on or off | `lighting.js`, `domain/sky-palette.js` | `tests/sun.test.js` | Sun and light of the city |
+| Sky, haze, water, clouds | `look.js`, `sea-shader.js`, `clouds.js` | `tests/sea-sky.test.js`, `tests/clouds.test.js` | Clouds |
+| Rain and snow | `weather-controller.mjs`, `snow-cover.js` | `tests/wet-street.test.js`, `tests/snow-banks.test.js` | Rain |
+| Christmas | `domain/christmas.js`, `christmas.js` | `tests/christmas.test.js` | Christmas |
+| **The camera** | `domain/camera.js`, `presentation/camera-rig.js` | `tests/camera.test.js` | Camera continuity |
+| A ride and its views | `application/session.js`, `application/ride-view.js` | `tests/ride-view.test.js` | Ride views |
+| The film behind the tour button | `application/film.js`, `simulation/film-shots.js` | `tests/film.test.js` | The film |
+| Buttons and panels | `index.html`, `style.css`, `presentation/` | `tests/ride-panel.test.js` | |
+| Search and places | `presentation/search-panel.js`, `finder.js`, `places.js` | `tests/search-panel.test.js` | Search and startup |
+| Sound | `street-sound.js`, `ambience-synth.js` | `tests/ambience.test.js` | Street audio |
+| **What the graphics card gets** | `gpu/context.js`, `gpu/wgsl.js` | `tests/gpu-wgsl.test.js` | see `tasks/webgpu-renderer.md` |
+
+Look at it with `node tools/compare.js main . --views street`: it draws the version on `main` and yours, and says what differs and what it costs. `PERFORMANCE.md` begins with an index and a list of the other tools.
+
+### Rules that nobody can guess
+
+Each of them has cost somebody hours.
+
+**Loading**
+- **Use `assetFetch` from `asset-url.js`, never a plain `fetch("/...")`.** In a release the files have other names and lie in a folder. A plain `fetch` works on your computer and fails on the live site. `tests/asset-paths.test.js` looks for it.
+- **`domain/` knows no network, no page and no clock, and imports only `domain/`.** Hand it what it needs, as `loadTracks(assetFetch)` does. `npm run architecture` checks the imports, but not a `fetch`.
+- **No `await` at the top level of a module.** One is enough to cut the opening script into about 140 files. `tests/gpu-start.test.js` checks the modules of the start.
+- **Nothing in `gpu/start.js` may import a module of the app.** It runs before the app.
+
+**Shaders**
+- **They are strings in JavaScript**, written in GLSL and translated to WGSL by `gpu/wgsl.js`. An editor shows no mistakes in them. `node tools/program-tour.js --compile` does.
+- **Exactly one `void main()` in each.** `lit-shader.js` renames and wraps it, runs it once for day and once for night at dusk, and refuses a shader with two.
+- **At dusk it is day and night at once.** In a shader `daylight` is right. In JavaScript ask `lampsLit()` whether lamps burn: `daylight.value` still says day for an hour or more after they are on.
+
+**Places and times**
+- **Three heights.** `surfaceAt(x, z, dx, dz)` is what moves in a direction, `standingAt(x, z)` what stands, `heightAt(x, z)` is bare earth below bridges and quays, only for those who build on it.
+- **Whatever one can stand on or walk into has to say so**, with `tread()` and `layFloor()` for floors (`floor-grid.js`) and `publishFootprints()` or `addFootprints()` for solid things (`domain/footprints.js`). Otherwise feet sink in and people walk through.
+- **Ask `shownMoment()` what time it is in the city**, not `Date.now()`: the visitor can choose another hour. Departures and the station clock keep the real time.
+- **Two surfaces at the same height flicker.** Give the upper one a lift or a `polygonOffset`. There is no list of the heights in use, so look at the neighbours.
+
+**Baked data**
+- **Order matters.** Heights of houses: `npm run bake:register`, `bake:heights`, `bake:finishes`, `bake:heights` again, `bake:kinds`. Furniture: `bake-seats.js`, `bake-street-kit.js`, `bake-yards.js`, `bake-cycling.js`. After the ground (`bake-soil.js`) come the yards. `bake.js` paints the maps from lamps, squares and yards, so it goes after those.
+- **After a merge, run the bake again.** Two baked files cannot be merged, only the scripts that write them.
+- **A changed vehicle has a new fingerprint.** Look at it, then `node tests/fleet-buffers.test.js --write`. Only the file of that vehicle in `tests/fingerprints/` may change.
+
+**The city**
+- **Nothing may claim what is not in the data:** no invented shops, signs or names. What is an estimate or an illustration is called so here.
+- **Smoothness comes before detail.** Measure before and after a change to what is drawn.
+
+### Before you hand in
+
+`node --test tests/<name>.test.js` for your own files, `npm run test:contracts` for the quick checks (a test file is one of them when its first line says so), `npm run test:offline` for everything that needs no browser.
 
 ## Decision
 
@@ -90,7 +194,7 @@ During the overhaul, batch related changes into a release candidate. Run focused
 - **Ferry promenade.** `domain/ferry.js` compiles outward-facing benches, passenger anchors and the bench, bridge and deck cameras. Reserve the entire chosen bench. The hull, lower saloon, rail runs and corners, promenade fittings, bridge and mast share the vessel dimensions. The compiled seating plan drives the GLSL wood grain, bench contact shadows and aisle wear. The water material uses the configured hull dimensions for the wake. Each fleet fits the deck shadow camera to the active geometry and caches only successful renders. The hull and wheelhouse details remain a representative Suomenlinna II. Occupancy on both train and ferry is illustrative. `tests/transport-layout.test.js` checks actual mesh placements against both normal and altered designs, including a 144-seat two-plus-two train with moved doors and a 16-bench ferry with the camera at the opposite end. `node tools/seat-switch-check.js` also exercises seat changes on all four modes in Chrome on desktop and with touch emulation.
 - **Ride and camera lifetime.** `application/session.js` owns the camera mode, selection, service identity, feed source and reconnect window. Only one view can control the camera. Use `session.observed` for operations that require current data and `session.pose` for the displayed vehicle. A held pose copies the articulation arrays and clears live telemetry. The presentation list is separate from the sampled feed. The application layer may only depend on domain, simulation and application code. `presentation/ride-controls.js` renders commands and pressed states without owning the camera.
 - **Service boundaries.** The current data identifies a service by fleet ID, mode, line and destination within a feed. Two runs with identical fields cannot be distinguished. A ferry can reverse on the same line. Both timeline samplers avoid interpolating into a new service. The Chrome continuity check simulates a suspended tab, recovery, timeout and reassignment of the same fleet number on the same line. The navigation check holds an initial ride while the user takes over in Fly and checks that Escape dismisses one foreground interaction at a time.
-- **Test discovery.** `tools/test-plan.js` discovers source tests recursively, including colocated Node tests. `npm run test:inventory` lists group sizes and accepts `-- --json` for paths. `test:contracts` is the development subset. The release steps live in `tools/release-steps.js`. They run `test:offline` once and `test:packed` after building Pages. Packed tests live in `tests/packed/` and run serially to limit peak memory. `tests/test-plan.test.js` checks contract coverage, build order and discovery without importing the tools it finds. Python compiler fixtures have a separate `test:python` command. Browser, network and performance tools retain their own commands.
+- **Test discovery.** `tools/test-plan.js` discovers source tests recursively, including colocated Node tests. `npm run test:inventory` lists group sizes and accepts `-- --json` for paths. `test:contracts` is the development subset: every offline test whose first line says so, and no list anywhere. The release steps live in `tools/release-steps.js`. They run `test:offline` once and `test:packed` after building Pages. Packed tests live in `tests/packed/` and run serially to limit peak memory. `tests/test-plan.test.js` checks the mark of the quick tests, build order and discovery without importing the tools it finds. Python compiler fixtures have a separate `test:python` command. Browser, network and performance tools retain their own commands.
 - **Native dialogs.** `presentation/dialog.js` owns focus return, key isolation, native and explicit close, node removal and disposal for the planner, notices, station board, recorder, postcard and album. The browser manages the modal stack. A queued close event cannot dispose a plan that has already reopened. Use `navigation.open` for foreground loads and pass the actual initiating button. The planner and notices now share cancellation with other map requests. A planner upgrade takes priority over an old stop link and restores a linked ride first. Verify both cases with `node tools/journey-update-check.js`.
 - **Side Trips.** `application/side-trips.js` owns foreground navigation for both cold and cached opens. Tickets snapshot the observation on input. Ride offers resolve against the latest feed before the panel gives up control. `application/feature-slot.js` owns one active activity per panel, including frame callbacks, the harbour update hook and disposal. Lazy views render into their own loading panel. One abort signal spans activity imports, follow-up reads, rendering callbacks and nested postcard dialogs. Replacing the activity retires that signal before disposal. A navigation started by cleanup takes priority over the request that triggered cleanup. The navigation browser check delays City pulse until after Fleet radar opens, then reopens City pulse. The unit tests cover failed imports and synchronous navigation during mounting. The offline runner also discovers `.test.mjs` files in `tests/`.
 - **Sun and light of the city.** `sunlight.js` draws a sharp shadow map around the focus. Beyond it `city-light.js` solves a field from a height map of the houses: which spots lie in shadow, how open the sky is and what light bounces between the walls. `light-field.js` reads it, with one lookup for the shadow and two for the rest. The field is 2 km wide near the ground and 4 or 8 km from higher up, always with the same number of texels. It changes size during a zoom and never after it. Three channels of the shadow map hold the shade of the trees: density, middle height and half height of the shadow above each spot, drawn by `crown-shade.js` from the matrices of the trees on a layer of its own. Set `sunTrees=0.` in a shader whose surface already carries shadow cards of its trees, as the ground does. Vehicles only throw ground cards. They would have to be drawn into the field on every frame.
