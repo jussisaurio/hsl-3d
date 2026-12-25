@@ -52,9 +52,22 @@ test("small values share a place on the way to the pixels", () => {
   const words = translate(head + "in vec3 position;" + lines("out") + "void main(){a=position;b=1.;c=d=a.xy;f=2.;g=h=3;gl_Position=vec4(a,1.);}",
     head + lines("in") + "out vec4 o;void main(){o=vec4(a,b)+vec4(c,d)*e+vec4(f,float(g),float(h),1.);}");
   // abb, cd, e, the flat float, both whole numbers.
-  assert.equal(words.vertex.match(/@location\(\d\)(@interpolate\(flat,either\))?v\d:/g).length, 5);
+  assert.equal(words.vertex.match(/@location\(\d\)(@interpolate\(flat\))?v\d:/g).length, 5);
   assert.match(words.vertex, /o\.v0=vec4<f32>\(a_,b_\);/);
   // Nobody wrote e.
   assert.match(words.vertex, /=f32\(\);/);
   assert.match(words.fragment, /g_=i\.v\d\.x;h_=i\.v\d\.y;/);
+});
+
+// The card runs the whole vertex shader for each corner. Six corners of two loose
+// triangles made 22,000 distant trees cost a fifth of the city on the Mac.
+test("a point runs its shader four times, and a distant tree looks at the sun map once", async () => {
+  const { vertex: words } = translate(vertex, head + "out vec4 a;void main(){a=vec4(gl_PointCoord,0.,1.);}", { points: true });
+  assert.match(words, /corners=array<vec2f,4>/);
+  const { readFile } = await import("node:fs/promises"), read = (name) => readFile(new URL("../" + name, import.meta.url), "utf8");
+  const context = await read("gpu/context.js");
+  assert.match(context, /0: "triangle-strip"/);
+  assert.match(context, /d\.points\) e\.draw\(4,/);
+  const crowns = await read("crowns-afar.js");
+  assert(crowns.indexOf("sunCoarse=true;") > 0 && crowns.indexOf("sunCoarse=true;") < crowns.indexOf("exposureAt("));
 });

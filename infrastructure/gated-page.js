@@ -62,6 +62,13 @@ export function cardFirst({ first = [] } = {}) {
           const own = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith("/" + files[kind]));
           // Vite leaves out what no module asks for, and only the page does.
           if (building && !own?.exports.includes(calls[kind])) throw Error("Not in the release: " + calls[kind] + " of " + files[kind]);
+          // renderer.js takes the canvas as soon as it is loaded. Before the card is open
+          // that leaves none for WebGPU, and the visitor gets the page without a city.
+          const loaded = new Set(own && [own]);
+          for (const { imports = [], moduleIds = [] } of loaded) {
+            if (moduleIds.some((id) => id.endsWith("/renderer.js"))) throw Error(files[kind] + " loads the renderer before the card is open");
+            for (const name of imports) if (bundle[name]) loaded.add(bundle[name]);
+          }
           paths[kind] = base + (own?.fileName ?? files[kind]);
         }
         return gatePage(html, { ...paths, build, first: first.map((name) => base + chunks.find((chunk) => chunk.name === name).fileName) });

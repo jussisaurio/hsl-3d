@@ -22,7 +22,7 @@ void tread(out vec3 place,out vec3 normal,out vec2 spot,out float along){
  spot=vec2(c.x+.5+(step.z*.5+.5)*(c.z-1.),c.y+.5+s/all*(c.w-1.));
 }`;
 export const wayVertex = `
-uniform vec2 lightSize;uniform vec3 colours[16];
+uniform vec2 lightSize;uniform vec3 colours[18];
 varying vec3 at,facing,tone;varying vec2 spot;varying float nose;flat varying float kind;
 #ifdef TREADS
 ${steps}
@@ -107,13 +107,21 @@ void main(){
   c*=1.-.35*smoothstep(.494-aa,.5,seam)*(1.-smoothstep(.2,.7,aa))+.04*cloud;
  }else if(kind==${finish.brown}.){
   // Ceramic tiles, each burnt a little differently.
-  vec2 brick=flat2/vec2(.15,.15),aa=max(vec2(.001),fwidth(brick)),cut=abs(fract(brick)-.5);
+  vec2 brick=flat2/vec2(.092,.13),aa=max(vec2(.001),fwidth(brick)),cut=abs(fract(brick)-.5);
   float each=textureLod(minerals,(floor(brick)+.5)/256.,0.).r-.5,fade=1.-smoothstep(.25,.8,max(aa.x,aa.y));
-  vec2 line=smoothstep(.47-aa,vec2(.5),cut);
-  c*=1.+(1.1*each-.4*max(line.x,line.y))*fade+.2*cloud;mirror=.5;
+  vec2 line=smoothstep(.46-aa,vec2(.5),cut);
+  // A few whole columns were burnt darker than the rest.
+  float column=smoothstep(.12,.2,textureLod(minerals,vec2(floor(brick.x/3.)+.5,7.5)/256.,0.).r-.5)*step(.4,fract(floor(brick.y/9.)*.37+floor(brick.x/3.)*.61));
+  c*=1.+(.24*each-.2*column-.26*max(line.x,line.y))*fade+.12*cloud;mirror=.4;
  }else if(kind==${finish.ribbed}.){
   float rib=fract((w.x>w.z?at.z:at.x)/.16),aa=fwidth((w.x>w.z?at.z:at.x)/.16);
   c*=1.+.5*cos(rib*6.283)*(1.-smoothstep(.25,.8,aa));
+ }else if(kind==${finish.rock}.){
+  // Concrete sprayed on blasted rock.
+  // It dried in crumbs as large as a thumb, with dark holes between them.
+  float pit=texture2D(minerals,flat2*.9).r-.5,wash=texture2D(minerals,flat2/7.).r-.5,crumb=texture2D(minerals,flat2*.37+.31).r-.5;
+  float hole=smoothstep(.04,.30,.6*pit+.55*crumb+.35*grain),lit2=smoothstep(.02,.28,-.5*pit-.6*crumb);
+  c*=1.+(.7*grain+.35*lit2-.62*hole)*near+.35*cloud+.45*wash;
  }else if(kind==${finish.stone}.)c*=1.+.35*grain*near+.1*cloud;
  else if(kind==${finish.column}.)c*=1.+.05*grain*near;
  else if(kind==${finish.steel}.||kind==${finish.rubber}.){c*=1.+.08*grain;mirror=kind==${finish.steel}.?1.4:.6;}

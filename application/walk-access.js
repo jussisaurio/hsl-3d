@@ -12,7 +12,7 @@ export function createWalkAccess({ position, nearby, route, guidance }) {
     if (!here) return;
     const guide = guidance();
     if (!guide) return;
-    const { x, z } = here;
+    const { x, z, y } = here;
     const rows = nearby(x, z);
     const options = boardingOptions(
       feed.actors,
@@ -22,6 +22,7 @@ export function createWalkAccess({ position, nearby, route, guidance }) {
       rows,
       route,
       guide.filter,
+      y,
     );
     return {
       rows,
@@ -39,8 +40,8 @@ export function createWalkAccess({ position, nearby, route, guidance }) {
   function reachable(vehicle, feed) {
     const here = position();
     if (!here || !feed.actors.includes(vehicle)) return;
-    const { x, z } = here;
-    return boardingOption(vehicle, feed.time, x, z, nearby(x, z), route);
+    const { x, z, y } = here;
+    return boardingOption(vehicle, feed.time, x, z, nearby(x, z), route, y);
   }
 
   return { survey, resolve, reachable };

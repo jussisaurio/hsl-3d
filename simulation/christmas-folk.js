@@ -8,7 +8,7 @@ const coats = [[0.5, 0.12, 0.17], [0.11, 0.16, 0.22], [0.36, 0.34, 0.29], [0.1, 
 // People of the Christmas market. Strollers use the paths between the huts
 // like any pavement. Sellers and those who stop to look stay where they are.
 export function marketFolk(prepare, entry, { huts, carousel, spruce }) {
-  const lanes = aisles.slice(0, 3).flatMap(({ path }) => [...path, 5, 0]);
+  const lanes = aisles.slice(0, 3).flatMap(({ path }) => [...path, 5, 0, 0]);
   const group = prepare(entry, lanes), random = stream(2412);
   const stand = (x, z, yaw) => group.people.push(pedestrian({
     corridor: group.corridor, attendance: attendance(Math.floor(random() * 1e6)) * 0.6,

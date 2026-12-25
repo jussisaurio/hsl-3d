@@ -135,6 +135,7 @@ function follow(p, d) {
   p.dz = leg.dz;
   p.yaw = leg.yaw;
   p.length = leg.length;
+  p.level = leg.level;
   const side = besideOn(p, leg);
   p.ax = leg.x + leg.dx * s + leg.dz * side;
   p.az = leg.z + leg.dz * s - leg.dx * side;

@@ -535,7 +535,7 @@ function turned(words, names) {
 }
 
 // The picture stays the way WebGL stores it: upside down, depth from 0 to 1.
-// WebGPU knows points of one pixel only, so with `points` each is a square of six vertices: attributes step
+// WebGPU knows points of one pixel only, so with `points` each is a strip of four vertices: attributes step
 // once for each instance, and U.viewport_ is the size of the viewport in pixels.
 export function translate(vertex, fragment, { ints, points = false } = {}) {
   const textures = new Map(), uniforms = new Map(), about = { textures, uniforms };
@@ -566,12 +566,12 @@ export function translate(vertex, fragment, { ints, points = false } = {}) {
     .map(([name, g]) => ({ name, width: wide(g.type), kind: kin(g.type), flat: !!g.q.flat || kin(g.type) !== "float", from: v.used.has(name) ? name + "_" : v.wt(g.type) + "()", to: name + "_" }));
   if (points && f.used.has("gl_PointCoord")) passed.push({ name: "gl_PointCoord", width: 2, kind: "float", flat: false, from: "vec2f(.5f+.5f*corner.x,.5f-.5f*corner.y)", to: "gl_PointCoord_" });
   const rows = packed(passed);
-  const between = rows.map(({ kind, flat, width }, i) => `@location(${i})${flat ? "@interpolate(flat,either)" : ""}v${i}:${v.wt(vec(kind, width))}`).join(",");
+  const between = rows.map(({ kind, flat, width }, i) => `@location(${i})${flat ? "@interpolate(flat)" : ""}v${i}:${v.wt(vec(kind, width))}`).join(",");
   const send = rows.map(({ kind, width, items }, i) => `o.v${i}=${items.length > 1 ? `${v.wt(vec(kind, width))}(${items.map((p) => p.from)})` : items[0].from};`).join("");
   const receive = rows.map(({ width, items }, i) => items.map((p) => `${p.to}=i.v${i}${p.width < width ? "." + xyzw.slice(p.at, p.at + p.width) : ""};`).join("")).join("");
   // Seen from the front, whichever way the picture is stored. Sizes under a pixel
   // count as one, as in WebGL.
-  const square = points ? `const corners=array<vec2f,6>(vec2f(-1f,-1f),vec2f(1f,-1f),vec2f(-1f,1f),vec2f(-1f,1f),vec2f(1f,-1f),vec2f(1f,1f));
+  const square = points ? `const corners=array<vec2f,4>(vec2f(-1f,-1f),vec2f(1f,-1f),vec2f(-1f,1f),vec2f(1f,1f));
 ` : "";
   const vs = common(1) + v.code + `
 ${square}struct Out{@builtin(position)at:vec4f,${between}}

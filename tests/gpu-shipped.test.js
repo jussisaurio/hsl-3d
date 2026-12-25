@@ -29,3 +29,19 @@ test("pipelines come in the order of a visit, and each has its program", () => {
   assert.deepEqual(recipes.map(({ group }) => group), recipes.map(({ group }) => group).sort((a, b) => a - b));
   assert.ok(recipes[0].group === 0);
 });
+
+test("the title waits for the first minute alone, and everything is asked for at once", async () => {
+  const { prepareFirst } = await import("../gpu/context.js");
+  const asked = [], ends = [], gl = { fault: (text) => assert.fail(text), prepare: (list) => { asked.push(list.map(({ key }) => key)); return new Promise((end) => ends.push(end)); } };
+  prepareFirst(gl, Promise.resolve([{ key: "city" }, { key: "dusk", group: 1 }, { key: "sea", group: 0 }]));
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, [["city", "sea"], ["dusk"]]);
+  let all = false;
+  gl.prepared.then(() => { all = true; });
+  ends[0]();
+  await gl.opening;
+  await new Promise(setImmediate);
+  assert.equal(all, false);
+  ends[1]();
+  await gl.prepared;
+});

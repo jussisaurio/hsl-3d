@@ -4,8 +4,9 @@ import { coupleMetros } from "./domain/metro-pairs.js";
 import { bodyPose, loadTracks, locate, way, wayAt } from "./domain/metro-line.js";
 import { assetFetch } from "./asset-url.js";
 import { underSea } from "./metro-cabin.js";
-import { metroRide } from "./metro-ride.js";
+import { halls, metroRide } from "./metro-ride.js";
 import { metroTracks } from "./metro-tracks.js";
+import { name as hallName } from "./domain/metro-hall.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
 import { uploadSlot } from "./uploads.js";
@@ -49,6 +50,19 @@ export async function metroLine({ scene, paint, link }) {
   const ride = metroRide();
   let platforms;
   import("./surface-platforms.js").then((m) => m.surfacePlatforms({ scene, link })).then((see) => { platforms = see; }, console.warn);
+  // The hall comes for whoever rides towards it. On foot the way down brings it.
+  let asked;
+  function askHall({ track, s }) {
+    const stop = track.stations.find(({ name }) => name === hallName);
+    if (asked || !stop || Math.abs(stop.s - s) > 1200) return;
+    asked = import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => {
+      const staging = new T.Group();
+      staging.add(...parts);
+      return link(staging);
+    })).catch((error) => { console.warn("Platform hall unavailable", error); setTimeout(() => { asked = undefined; }, 20000); });
+  }
+  let showing = false;
+  const down = [];
   // Where each train was a moment ago.
   const last = new WeakMap();
   function find(v) {
@@ -87,17 +101,22 @@ export async function metroLine({ scene, paint, link }) {
     });
   };
   // Mark the services that have a body, so the map can drop their dots.
-  // `seat` is the train the camera sits in, `cabin` the open body for it.
+  // `seat` is the train the camera sits in, `cabin` the open body for it. Returns
+  // whether a train is so near that somebody may get in.
   function draw(vehicles, eye, range, cast, seat, cabin) {
     const spots = [];
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
       const spot = find(v);
       v.surfaced = !!spot;
+      v.trails = false;
       if (spot) spots.push(spot);
     }
     coupleMetros(spots, seat);
-    const corner = nearCorner(eye), deep = ride.update(seat && trainAt(seat), seat, eye, held);
+    const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
+    if (own) askHall(own);
+    const hall = halls.find((one) => deep ? one.near(eye) : one.sees(eye));
+    down.length = 0;
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
     look(eye);
     platforms?.(eye);
@@ -105,14 +124,18 @@ export async function metroLine({ scene, paint, link }) {
       mesh.count = 0;
       mesh.position.copy(corner);
     }
+    let close = false;
     for (const { v, track, at, drawn } of spots) {
+      v.trails = !drawn;
       v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
       // The hill hides who is all inside, but not from somebody down there.
-      if (!drawn || range >= 4000 || v.below && v !== seat && !deep) continue;
+      if (!drawn || range >= 4000 || v.below && v !== seat && !deep && !hall) continue;
+      if (hall && v.below) down.push({ v, track, s: at });
       held({ track, s: at });
-      const away = Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y);
-      if (v !== seat && away > (deep ? 420 : see)) continue;
-      const mesh = v === seat ? cabin : meshes[+(away < 330)];
+      const far = Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y);
+      if (v !== seat && far > (deep || hall ? 420 : see)) continue;
+      const mesh = v === seat ? cabin : meshes[+(far < 330)];
+      close ||= far < 145;
       if (mesh.count >= capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
       obj.rotation.y = pose.yaw;
@@ -129,7 +152,13 @@ export async function metroLine({ scene, paint, link }) {
       mesh.visible = mesh.count > 0;
       if (mesh.count) uploadVehicle(mesh);
     }
-    if (deep) below.show([...ride.parts, ...meshes, ...(cabin ? [cabin, cabin.glazing] : [])]);
+    hall?.update(eye, down, deep ? ride.place : undefined);
+    below.company = !!(deep && hall);
+    if (!hall && below.place?.other) below.place.other = undefined;
+    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(deep && cabin ? [cabin, cabin.glazing] : [])]);
+    else if (showing) below.show([]);
+    showing = !!(deep || hall);
+    return close;
   }
   return { draw, track };
 }

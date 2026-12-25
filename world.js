@@ -1,3 +1,4 @@
+import { showCityLines } from "./presentation/city-lines.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { programReady } from "./presentation/program-ready.js";
 import { kauppatori } from "./domain/kauppatori.js";
@@ -31,13 +32,15 @@ import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
-import { stageDraw } from "./stage-draw.js";
+import { bindLater, stopBinding } from "./presentation/tile-binding.js";
+export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
+import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
@@ -46,7 +49,7 @@ import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
 import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
-import { decodeTexture } from "./decode-map.js";
+import { decodePixels } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
   coverSlot,
@@ -65,7 +68,7 @@ import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
+import { displayMaterial, compileCity, linkReady } from "./optics.js";
 import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -93,7 +96,9 @@ const common = `
 uniform bool daylight;
 varying vec3 pos;
 varying vec2 st;
-varying vec3 eyeVector;
+// A tile is only moved, never turned.
+uniform mat4 modelMatrix;
+#define eyeVector (cameraPosition-modelMatrix[3].xyz-pos)
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
@@ -181,6 +186,7 @@ void main(){
  if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
  if(skin>=0.){
    float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
+   placeWall(skin,pos);
    gl_FragColor=atmosphere(facade(world,n,normalize(eyeVector),sunlight>0.?sunlight/max(.02,dot(n,sunVector)):0.,ambient));
    return;
  }
@@ -491,9 +497,8 @@ function groundMesh(entry, data, tex) {
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
   entry.cover = data.cover;
-  entry.sun = new T.Texture(data.sun);
+  entry.sun = pixelTexture(data.sun);
   entry.sun.anisotropy = 4;
-  entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
   const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
   clipSurvey(ground, data.terrain.boxes);
@@ -644,7 +649,9 @@ function fitRoofs() {
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
 }
-const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
+// How large a point of the picture is, one metre away.
+const pointSize = (camera, renderer) => 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
+const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
@@ -703,38 +710,6 @@ function retireOpening(key){
   mesh.geometry.dispose();
   if(!opening.size)mesh.material.dispose();
 }
-// Keep the opening mesh until all the incoming tile's pieces are ready.
-// Link the exact production materials between texture uploads. On compact
-// devices Three draws directly to the canvas, so the program keys match.
-let pendingTile;
-export function bindTile(renderer,camera,betweenFrames = false) {
-  if (!pendingTile || renderer.getRenderTarget()) return;
-  const { bindings } = pendingTile;
-  const start = performance.now(), room = pendingTile.first ? 12 : 2;
-  // A single shader still linking must not hold up unrelated ready meshes.
-  // Inspect each candidate at most once in this frame.
-  for (let remaining = bindings.length; remaining > 0; remaining--) {
-    const mesh = bindings.shift();
-    const program = renderer.properties.get(mesh.material).currentProgram;
-    if (program && !(program.isReady() && program.getUniforms())) {
-      bindings.push(mesh);
-      if (performance.now() - start > room) break;
-      continue;
-    }
-    if (betweenFrames || pendingTile.linear) {
-      // The visible canvas must remain untouched until the next real draw.
-      const target = pendingTile.staging ??= new T.WebGLRenderTarget(1,1);
-      renderer.setRenderTarget(target);
-      try {
-        stageDraw(renderer,camera,mesh,target);
-      } finally {
-        renderer.setRenderTarget(null);
-      }
-    } else stageDraw(renderer,camera,mesh);
-    if (performance.now() - start > room) break;
-  }
-}
-
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
   if (!entry.compact) {
@@ -770,12 +745,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
         if (phase.bind) {
-          pendingTile = entry;
-          entry.staging = cityCompileTarget(renderer);
-          entry.linear = !!entry.staging;
-          // A pipeline serves only targets with as many samples.
-          if (entry.staging) entry.staging.samples = renderer.sceneSamples || 0;
-          entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
+          bindLater(entry, renderer, [...entry.concourse, entry.ground, ...entry.city.slice(0, step)]);
         }
         entry.bindings?.push(entry.city[step]);
       }
@@ -799,10 +769,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     const phase = stages[step] ?? {};
     if (phase.start) {
       entry.group = new T.Group();
-      if (phase.bind) {
-        pendingTile = entry;
-        entry.bindings = [];
-      }
+      if (phase.bind) bindLater(entry, renderer, []);
       groundMesh(entry,data,tex);
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
@@ -872,7 +839,7 @@ function disposeTile(entry, packet) {
   entry.marketLight?.dispose();
   entry.sun?.dispose();
   entry.tex?.dispose();
-  (entry.sun?.image ?? packet?.sun)?.close();
+  (entry.sun?.image ?? packet?.sun)?.close?.();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
 }
 
@@ -968,8 +935,7 @@ async function stageTile(entry, data, renderer, camera) {
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
-    tex = entry.tex = new T.Texture(data.bitmap);
-    tex.needsUpdate = true;
+    tex = entry.tex = pixelTexture(data.bitmap);
     await landmarkModels(entry.key);
     await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
@@ -1005,11 +971,9 @@ async function stageTile(entry, data, renderer, camera) {
     if (entry.key === stationTile)
       performance.mark("hsl-station", { detail: data.parts.length });
   } finally {
-    if (pendingTile === entry) pendingTile = undefined;
     try {
-      entry.staging?.dispose();
+      stopBinding(entry);
     } finally {
-      entry.staging = entry.bindings = undefined;
       if (active.get(entry.key) !== entry) disposeTile(entry, data);
     }
   }
@@ -1147,6 +1111,10 @@ export function streetPending(x, z) {
 // The tiles whose houses are in the picture.
 export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
+// What the first picture shows, also blocks that still wait for their terrain. The
+// scheduler does not know of those, so for it everything was there too early.
+let inView;
+export const blocksInView = () => inView && { here: inView.filter((key) => active.has(key)).length, all: inView.length };
 export function atCentralStation() {
   return active.has(stationTile);
 }
@@ -1187,18 +1155,22 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   // The relief of the whole region is as large as five blocks. It waits until
   // the blocks around the camera stand.
   around ||= (active.size > 0 && tiles.ready(1300)) || performance.now() > 20000;
-  const requests = streetRequests({
+  const view = {
     x, z, radius, quality, compact,
-    terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300),
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);
     },
-  });
+  };
+  const requests = streetRequests({ ...view, terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300) });
   if (ahead) {
     const known = new Set(requests.map((r) => r.key));
     for (const r of streetRequests({ x: ahead.x, z: ahead.z, radius: ahead.radius, quality, compact, terrainReady, visible: ahead.sees }))
       if (!known.has(r.key)) requests.push(r);
+  }
+  if (!warmup.ready) {
+    const all = (one) => streetRequests({ ...one, quality, compact, terrainReady: () => true }).map(({ key }) => key);
+    inView = [...new Set([...all(view), ...ahead ? all({ x: ahead.x, z: ahead.z, radius: ahead.radius, visible: ahead.sees }) : []])];
   }
   tiles.plan(requests, graceMs);
   // On compact GPUs, leave compilation capacity for the requested base
@@ -1243,9 +1215,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
-    if (s.lines) s.lines.visible = camera.position.y > 90;
+    if (s.lines) showCityLines(s.lines, camera.position.y);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
-    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
+    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? eyeRange * pointSize(camera, renderer) : 0);
   }
   followRooms();
   tiles.pump();

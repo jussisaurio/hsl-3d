@@ -61,17 +61,20 @@ async function lose(name, end) {
   });
   await end(page);
   await page.waitForFunction(() => !globalThis.first && globalThis.hslStart?.pose, null, { timeout: 40000 });
-  const after = await whole();
+  let after = await whole();
   const state = await page.evaluate(() => ({ pose: hslStart.pose(), faults: HSL_GL.faults.slice(0, 6) }));
   const compare = (...pictures) => page.evaluate(differ, pictures.map((picture) => picture.toString("base64")));
-  const usual = await compare(early, before), changed = await compare(before, after);
+  const usual = await compare(early, before), most = 2 * usual + 4;
+  let changed = await compare(before, after);
+  // On a busy machine the last houses and trees come later. They have to come.
+  for (const until = Date.now() + 45000; changed >= most && Date.now() < until;) changed = await compare(before, after = await whole());
   if (shots) for (const [when, picture] of Object.entries({ before, after })) writeFileSync(`${shots}/${name}-${when}.png`, picture);
   console.log(name, JSON.stringify({ ...state, loads, usual: +usual.toFixed(2), changed: +changed.toFixed(2) }), "\n  " + [...new Set(said)].slice(0, 8).join("\n  "));
   for (const key in pose) assert(Math.abs(pose[key] - state.pose[key]) < 0.02 * Math.max(1, Math.abs(pose[key])), `${name}: another ${key}, ${pose[key]} and then ${state.pose[key]}`);
   const link = { x: 745, z: 927 };
   assert(Math.hypot(pose.x - link.x, pose.z - link.z) > 5 || Math.abs(pose.yaw - 1.074) > 0.02, name + ": the view of the address, this proves nothing");
   assert.deepEqual(state.faults, []);
-  assert(changed < 2 * usual + 4, `${name}: ${changed.toFixed(1)} % of the picture is another, ${usual.toFixed(1)} % without a loss`);
+  assert(changed < most, `${name}: ${changed.toFixed(1)} % of the picture is another, ${usual.toFixed(1)} % without a loss`);
   assert.equal(loads, 2, `${name}: the page loaded ${loads} times`);
   await context.close();
 }
