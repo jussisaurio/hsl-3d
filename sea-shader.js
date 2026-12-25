@@ -92,8 +92,8 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
 // on the night maps. Land under the same texel is redder than any water.
 vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
  float glow=clamp((chart.g-.118-1.1*max(0.,chart.r-.031))*3.64,0.,1.);
- // Every crest carries some of it, and a gust pulls it apart.
- // Single crests carry it. Near the eye the lamps have paths of their own.
+ // The crests carry it and a gust pulls it apart. Near the eye the lamps have
+ // paths of their own.
  float broken=clamp(.60+1.65*(s.swell.z+s.chop.z)+.8*(.47-s.gust),.15,2.);
  float range=length(eye);
  // From high up the crests are finer than a pixel and only their mean is left,
@@ -241,18 +241,20 @@ ${[0, 1, 2, 3].map((t) => `
      float wander=.16*(s.swell.x+s.chop.x);
      vec3 lamps=vec3(0.),lit;
      vec2 at;
-     float d,warm=0.;${[0, 1, 2, 3, 4, 5].map((t) => `
+     float d,warm=0.,high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
+${[0, 1, 2, 3, 4, 5].map((t) => `${t === 4 ? "     if(high<1.){" : ""}
      d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
      at=st+look*d+across*d*wander;
      lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
-     lamps+=${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+     lamps+=${t > 3 ? "(1.-high)*" : ""}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+     }
      // From high up the lamps of a quarter run together, and reach further.
      // Only their warmth is left of them, the ground around them is blue.
-     float high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
-     if(high>0.){${[.07, .115, .17, .235].map((d, t) => `
+     // Round lookups take one sample each, long ones would take many.
+     if(high>0.){${[.065, .125, .21].map((d, t) => `
        at=st+look*${d.toFixed(3)}+across*wander*.12;
-       lit=textureGrad(base,at,look*${(.03 + .012 * t).toFixed(3)},across*${(.010 + .004 * t).toFixed(3)}).rgb;
-       warm+=${(1 - .17 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)},across*${(.020 + .006 * t).toFixed(3)}).rgb;
+       warm+=${(1.35 - .3 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
        lamps+=high*warm*.95;
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.05,.5-max(abs(st.x-.5),abs(st.y-.5)));

@@ -46,7 +46,7 @@ Shadows of houses and clouds take the sparkle of the sun and part of the light t
 
 At night `lamp-paths.js` draws the path of light of each lamp near the water into the shoreline reflection, for lamps that no roof hides from it, for the wheel at Katajanokka and for the domes of Uspenski. The lamps are those of the street map, the length and the width of a path follow the slope of the waves.
 
-`shore-glow.js` bakes the light that the lamps ashore throw on the water into the green channel of the night maps, up to 460 m out and weakened by houses. `bake.js` and `region.js` call it. The shader fades it near the eye, where the single paths take over, and from high up four wide lookups gather the light of whole quarters into long soft reflections. The brightness is chosen by eye, not measured.
+`shore-glow.js` bakes the light that the lamps ashore throw on the water into the green channel of the night maps, up to 460 m out and weakened by houses. `bake.js` and `region.js` call it. The shader fades it near the eye, where the single paths take over, and from high up three wide lookups gather the light of whole quarters into long soft reflections. The brightness is chosen by eye, not measured.
 
 The wake has two arms of feathered crests, waves across the track, a race of torn foam behind the propellers and a smooth pale lane that stays behind. The foam is fixed to the water and thins with the distance astern. All of it is simulated.
 

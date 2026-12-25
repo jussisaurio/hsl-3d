@@ -11,7 +11,7 @@ export function pacing(compact, opening = []) {
     drops = 0,
     count = 0,
     elapsed = 0,
-    previous;
+    previous, aim;
   let recover = 12000;
   // A slow renderer can miss every other tick at 60 Hz. Only infer a
   // 30 Hz browser limit from intervals with no city draw in between.
@@ -48,7 +48,10 @@ export function pacing(compact, opening = []) {
     sample(now, hidden = false, interval = 1000 / 60, ease) {
       const dt = now - previous;
       previous = now;
-      if (hidden || !(dt > 0) || dt > 350) {
+      // Frames that were meant to come at another rate say nothing about this one.
+      const other = aim !== interval;
+      aim = interval;
+      if (hidden || other || !(dt > 0) || dt > 350) {
         count = drops = good = elapsed = 0;
         return quality;
       }
@@ -95,7 +98,7 @@ export function cadence(compact) {
     prior = 0;
   // Refresh interval of the screen, once known, and the tick last drawn.
   let beat, drawn;
-  let brisk = false, eased = 0, retry = Infinity, patience = 60000;
+  let brisk = false, share = 0, eased = 0, retry = Infinity, patience = 60000;
   function measure(tick) {
     if (!(tick > 3 && tick < 40)) return;
     intervals.push(tick);
@@ -103,22 +106,29 @@ export function cadence(compact) {
     // Missed refreshes only ever lengthen an interval. A screen slower than
     // 60 Hz looks the same as an overloaded one, which pacing() tells apart.
     intervals.sort((a, b) => a - b);
-    beat = Math.min(intervals[6], 1000 / 60);
+    // A warm phone that misses every second refresh still has the same screen.
+    const missed = compact && beat ? intervals[6] / beat : 1;
+    if (!(missed > 1.5 && Math.abs(missed - Math.round(missed)) < 0.06)) beat = Math.min(intervals[6], 1000 / 60);
     intervals.length = 0;
   }
   function stride() {
     if (!beat) return 0;
     const calm = Math.max(1, Math.floor(1000 / 60 / beat + 0.1));
     if (brisk && !eased) return 1;
+    if (calm * beat > 12.5) return calm;
+    // A phone at 90 Hz takes every refresh if that still leaves a third of the
+    // time free, or every second one. Anything between would be uneven.
+    if (compact) return !eased && share * share * beat >= 1000 / 60 ? calm : calm + 1;
     // 60 draws on a 90 Hz screen are uneven, but two thirds of the work.
-    if ((compact || eased > 1) && calm * beat < 12.5) return 0;
-    return calm;
+    return eased > 1 ? 0 : calm;
   }
   return {
     wake(now) {
       awakeUntil = now + 1300;
       if (prior < 30) due = 0;
     },
+    // How much finer than needed a phone could draw 60 times a second, along an edge.
+    afford(found) { share = found || 0; },
     // Nobody has touched the view for a while and nothing carries it.
     rests: (now, moving = false) => !moving && now >= awakeUntil,
     rate(now, moving, distance) {
