@@ -146,6 +146,11 @@ test("city cache uses the submitted camera and keeps near or multisampled street
   // Above the roofs a view at rest takes its scenery from the cache, and only
   // the traffic is drawn 60 times a second.
   assert.equal(plan({ distance: 109, samples: 4, resting: true }).settling, false);
+  // A phone keeps still scenery from the street on, also right after arriving.
+  assert.equal(plan({ distance: 22, samples: 4, compact: true, resting: true }).settling, true);
+  assert.equal(plan({ distance: 21, samples: 4, compact: true, resting: true }).settling, false);
+  assert.equal(plan({ distance: 60, samples: 4, compact: true }).settling, true);
+  assert.equal(plan({ distance: 60, samples: 4, compact: true, gesturing: true }).settling, false);
   assert.equal(plan({ distance: 260, samples: 4 }).settling, false);
   assert.equal(plan({ distance: 260, samples: 4, resting: true }).settling, true);
   assert.equal(plan({ distance: 700, samples: 4, resting: true }).settleAge, 100);

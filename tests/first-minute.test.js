@@ -174,3 +174,14 @@ test("on a titled visit the rest takes turns once the title has faded, vehicles 
   assert.equal(drawn.length, 8);
   assert.equal(warmup.titled, false);
 });
+
+test("a measurement runs once: behind the title, or when all is complete", async () => {
+  for (const titled of [true, false]) {
+    const { mesh, states, run } = setup(), asked = [];
+    mesh("ground");
+    let frames = 0;
+    await run({ covered: () => titled && ++frames < 60, quiet: () => true,
+      measure: async (shown) => { asked.push([shown, states.at(-1).ready]); } });
+    assert.deepEqual(asked, titled ? [[false, false]] : [[true, true]]);
+  }
+});

@@ -3,6 +3,7 @@ import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
 import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
+import { smoothTouch } from "./device.js";
 import { wetStreet } from "./wet-street.js";
 import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
@@ -135,7 +136,7 @@ export function createWeather(
         .then((module) => {
           precipitation = module;
           last = -Infinity;
-          if (!compact && renderer.extensions) reflect(module);
+          if ((!compact || smoothTouch) && renderer.extensions) reflect(module);
           wake();
         })
         .catch(() => {

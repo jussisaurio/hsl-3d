@@ -23,10 +23,11 @@ function inView(object, camera) {
 // whether anything still hides the work. The
 // title does not wait until the streets are `furnished`.
 // `ahead` holds a sample of each kind that the first files will bring. What
-// `later` picks comes last of all.
+// `later` picks comes last of all. `measure` runs once the first view can be
+// drawn, while the title still hides it.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
-  later = () => false, holding = () => false, ahead, urgent = () => false, quiet,
+  measure, later = () => false, holding = () => false, ahead, urgent = () => false, quiet,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
@@ -125,6 +126,13 @@ export async function firstMinute({
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
+      // Nothing else runs now. Under the title nobody sees the drawings of a
+      // measurement, a visit without one waits until all is complete.
+      if (idle && measure && (hidden ? !ready : complete)) {
+        const ask = measure;
+        measure = undefined;
+        await ask(!hidden);
+      }
       // Without a target nothing was drawn ahead, and the driver builds it all in
       // the first pictures with the station. That stop belongs under the title.
       if (!ready && idle && (target || !hidden || ++drawn > 3)) {

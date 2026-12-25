@@ -34,8 +34,11 @@ await prepareField();
 const { setFixedLight } = await import("../lighting.js");
 const { Scene, BoxGeometry, Object3D, Vector3, Color } = await import("three");
 const scene = new Scene();
-streetLights(scene);
-const [poles, glow, distant] = scene.children;
+// A cached view would keep the square around a halo as black on the night sky.
+const over = new Scene();
+streetLights(scene, undefined, over);
+const [poles, distant] = scene.children, [glow] = over.children;
+assert(glow.isPoints);
 const near = poles.geometry,
   far = distant.geometry;
 const transforms = near.attributes.anchor.data;
