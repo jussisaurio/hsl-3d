@@ -7,7 +7,7 @@ export const wrap = (a) => ((a + 540) % 360 + 360) % 360 - 180;
 // The way was replaced by another while it was on screen. The picture goes on
 // from where it is, as fast and in the same direction. `was` is the picture as
 // it would be now, `now` the new way.
-export function part(shown, was, now) {
+export function part(shown, was, now, most = 150) {
   const bend = Math.max(-75, Math.min(75, wrap(now.angle - was.course))) * degrees;
   shown.dx = was.x - now.x;
   shown.dz = was.z - now.z;
@@ -15,7 +15,7 @@ export function part(shown, was, now) {
   shown.gain = was.speed * Math.cos(bend) - now.pace;
   shown.twist = wrap(was.angle - now.angle + bend / degrees);
   // Nobody drives after a leap like this.
-  if (Math.hypot(shown.dx, shown.dz) > 150) Object.assign(shown, offset);
+  if (Math.hypot(shown.dx, shown.dz) > most) Object.assign(shown, offset);
 }
 // The picture a moment after the last one, had nothing changed.
 export function carried(shown, dt, out) {

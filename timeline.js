@@ -59,7 +59,7 @@ function behind(v, was, time, since) {
 // own, and the reports of the metro do not fit one.
 export function interpolate(v, time, online) {
   let pose = sample(v, time, online, v.pose);
-  if (!pose || v.mode === "ferry" || v.mode === "metro") return pose;
+  if (!pose || v.mode === "ferry") return pose;
   const shown = v.shown ??= { time: -Infinity, x: 0, z: 0, angle: 0, pace: 0, late: 0, haste: 0, own: 0, planned: 0, ...offset };
   let step = time - shown.time;
   const steady = step >= 0 && step < 1;
@@ -74,7 +74,16 @@ export function interpolate(v, time, online) {
     let way = stretch(v.mode, v.points, v.cursor);
     way.known = next;
     // A report came late, while the picture went on without it.
-    if (steady && before && !before.next && way.from.time - before.from.time < maxPoseAge && (way.from === before.from || carriesOn(v.mode, before.from, way.from))) {
+    const follows = steady && before && way.from.time - before.from.time < maxPoseAge && (way.from === before.from || carriesOn(v.mode, before.from, way.from));
+    if (follows && v.mode === "metro") {
+      // Each place that becomes known can change the way there.
+      carried(shown, step, was);
+      way.at(time, now);
+      if (Math.hypot(was.x - now.x, was.z - now.z) > 0.02 || Math.abs(was.speed - now.pace) > 0.1) {
+        part(shown, was, now, 500);
+        step = 0;
+      }
+    } else if (follows && !before.next) {
       carried(shown, step, was);
       const late = behind(v, was, time - shown.late, before.from.time);
       if (late) {
@@ -84,7 +93,7 @@ export function interpolate(v, time, online) {
         way.known = v.points[v.cursor + 1];
       }
       way.at(time - shown.late, now).pace *= 1 + shown.haste;
-      part(shown, was, now);
+      part(shown, was, now, v.mode === "train" ? 300 : 150);
       if (shown.dx === 0 && shown.dz === 0 && shown.gain === 0) shown.late = shown.haste = 0;
       // The gap is of this moment already.
       step = 0;

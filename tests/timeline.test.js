@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { sample, interpolate } from "../timeline.js";
 import { drive, fleetOf, pose, recording } from "../tools/glide-check.js";
 
-// Ferries and the metro move straight from report to report, and everybody's
+// Ferries move straight from report to report, and everybody's
 // line, destination and speed come from the report before.
 test("sampling agrees with a backward scan, whatever the order of the questions", () => {
   let checked = 0;
@@ -25,7 +25,7 @@ test("sampling agrees with a backward scan, whatever the order of the questions"
     if (actual) assert.equal(actual, buffer);
     assert.deepEqual(actual, expected);
     assert.equal(v.cursor, i);
-    if (v.mode === "ferry" || v.mode === "metro") assert.deepEqual(interpolate({ ...v, pose: {} }, time, online), expected);
+    if (v.mode === "ferry") assert.deepEqual(interpolate({ ...v, pose: {} }, time, online), expected);
     if (actual) actual.x = NaN;
     checked++;
   }

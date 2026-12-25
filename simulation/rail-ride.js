@@ -1,11 +1,12 @@
-import { carried, closing, offset, part, rejoin } from "./rejoin.js";
+import { carried, closing, offset, part, rejoin, wrap } from "./rejoin.js";
 
 // A tram keeps to its track. Fixes wander by some metres, so the nearest rail
 // is now this one and now the next. This keeps a path along the rails, goes on
 // along it at the pace of the reports, takes the branch that they take, and
 // changes tracks only if they clearly fit another one better.
 const degrees = Math.PI / 180;
-const reach = 6, worse = 3, againstDrawing = 5, probes = [4, 10, 18, 28];
+const worse = 3;
+let kind;
 
 export function createRide() {
   return { path: [], raw: { x: NaN, z: NaN, angle: NaN, pace: 0 }, at: 0, gain: 0, look: -Infinity, shown: { x: 0, z: 0, angle: 0, pace: 0, ...offset } };
@@ -46,7 +47,7 @@ function onward(rails, e) {
   let best = Infinity, chosen;
   for (let k = 0; k < outs.length; k++) {
     let cost = k * 0.3, edge = outs[k], from = 0;
-    for (const s of probes) {
+    for (const s of kind.probes) {
       while (s > from + edge.length && edge.outs?.length) { from += edge.length; edge = edge.outs[0]; }
       const t = Math.min(s - from, edge.length + 5);
       cost += Math.min(8, toOutlook(edge.a + edge.dx * t, edge.b + edge.dz * t));
@@ -111,15 +112,15 @@ function misfit(path, at) {
     sum += w * Math.min(64, fit.d * fit.d);
     weight += w;
   }
-  return sum / weight + (path[0].edge.drawn ? 0 : againstDrawing);
+  return sum / weight + (path[0].edge.drawn ? 0 : kind.againstDrawing);
 }
 const long = () => { let d = 0; for (let i = 1; i < ahead.length - 1; i++) d += Math.hypot(ahead[i][0] - ahead[i - 1][0], ahead[i][1] - ahead[i - 1][1]); return Math.min(260, d) + 20; };
-function choose(rails, x, z, angle) {
-  const fx = Math.sin(angle * degrees), fz = -Math.cos(angle * degrees), tried = [];
+function choose(rails, x, z, angle, any = 0.64) {
+  const { reach } = kind, fx = Math.sin(angle * degrees), fz = -Math.cos(angle * degrees), tried = [];
   let best = Infinity, chosen;
   for (const e of rails.near(x, z) ?? []) {
     const dot = e.dx * fx + e.dz * fz;
-    if (Math.abs(dot) < 0.64) continue;
+    if (Math.abs(dot) < any) continue;
     const t = Math.max(0, Math.min(e.length, (x - e.a) * e.dx + (z - e.b) * e.dz)), d = Math.hypot(e.a + t * e.dx - x, e.b + t * e.dz - z);
     if (d > reach) continue;
     tried.push({ edge: dot > 0 ? e : e.reverse, at: dot > 0 ? t : e.length - t, rank: d + 6 * (1 - Math.abs(dot)) });
@@ -137,12 +138,29 @@ function choose(rails, x, z, angle) {
   }
   return chosen;
 }
+// The compass of a train at rest can point anywhere for minutes. Where all
+// tracks around it agree, it stands along them.
+function find(rails, raw, prior) {
+  const found = choose(rails, raw.x, raw.z, raw.angle);
+  if (found || !kind.reverses || !(Number.isFinite(raw.speed) && raw.speed >= 0 && raw.speed < 0.6)) return found;
+  let axis;
+  for (const e of rails.near(raw.x, raw.z) ?? []) {
+    const t = Math.max(0, Math.min(e.length, (raw.x - e.a) * e.dx + (raw.z - e.b) * e.dz));
+    if (Math.hypot(e.a + t * e.dx - raw.x, e.b + t * e.dz - raw.z) > kind.reach) continue;
+    if (axis && Math.abs(e.dx * axis.dx + e.dz * axis.dz) < 0.98) return;
+    axis ??= e;
+  }
+  return axis && choose(rails, raw.x, raw.z, prior ?? raw.angle, 0);
+}
 
 // `raw` is the way of the reports: x, z, angle and pace. Writes a pose into
-// ride.shown and returns whether it is on rails. `body` holds the metres that
-// the vehicle reaches before and behind its middle, `middle` tells its pose.
+// ride.shown and returns whether it is on rails. `body` tells what kind of
+// vehicle this is: the metres before and behind its middle, how far a rail may
+// be, where it looks at a junction, and pose(), which places it on a path.
+// `dock` may move it to a platform track and tells which.
 const now = {}, was = {};
-export function ride(state, rails, v, raw, dt, body, middle) {
+export function ride(state, rails, v, raw, dt, body, dock) {
+  kind = body;
   const { shown } = state, steady = dt >= 0 && dt < 4 && state.live;
   outlook(v, raw.x, raw.z, raw.angle);
   if (!steady) Object.assign(state, { path: [], gain: 0, look: -Infinity }, Object.assign(shown, offset));
@@ -160,16 +178,16 @@ export function ride(state, rails, v, raw, dt, body, middle) {
     }
     shown.pace = raw.pace + state.gain;
     // Judge the track now and then, and only while it moves.
-    const crosses = Math.abs(now.dx * Math.sin(raw.angle * degrees) - now.dz * Math.cos(raw.angle * degrees)) < 0.5;
+    const agrees = now.dx * Math.sin(raw.angle * degrees) - now.dz * Math.cos(raw.angle * degrees), crosses = Math.abs(agrees) < 0.5 || body.reverses && agrees < 0;
     const strays = crosses || now.d > 2.4 || Math.abs(state.at - now.at) > 25 || state.revision !== rails.revision;
-    if (strays && state.look > 0.5 && (raw.pace > 1 || crosses || state.revision !== rails.revision)) {
+    if (strays && (state.look > 0.5 || agrees < 0) && (raw.pace > 1 || crosses || state.revision !== rails.revision)) {
       state.look = 0;
-      const other = choose(rails, raw.x, raw.z, raw.angle);
+      const other = find(rails, raw, shown.angle);
       lay(rails, state.path, state.at, body.behind + 4, long() + 30);
       const cost = misfit(state.path, now.at);
       const gone = state.revision !== rails.revision && !rails.holds(state.path, state.at);
       replaced = gone && raw.pace < 0.3;
-      if (other ? gone || crosses || other.cost < cost - worse || now.d > reach + 3 : gone || crosses || now.d > reach + 1) {
+      if (other ? gone || crosses || other.cost < cost - worse || now.d > body.reach + 3 : gone || crosses || now.d > body.reach + 1) {
         state.path = other?.path ?? [];
         if (other) state.at = other.at;
         state.gain = 0;
@@ -179,7 +197,7 @@ export function ride(state, rails, v, raw, dt, body, middle) {
     }
   } else if (state.look > 0.25 || !steady) {
     state.look = 0;
-    const found = choose(rails, raw.x, raw.z, raw.angle);
+    const found = find(rails, raw, steady ? shown.angle : undefined);
     if (found) {
       state.path = found.path;
       state.at = found.at;
@@ -189,20 +207,33 @@ export function ride(state, rails, v, raw, dt, body, middle) {
   }
   const on = state.path.length > 0;
   carried(shown, steady ? dt : 0, was);
-  Object.assign(was, { front: shown.bends?.[0] ?? 0, rear: shown.bends?.[1] ?? 0 });
+  const bends = shown.bends?.slice();
   if (on) {
     lay(rails, state.path, state.at, body.behind + 4, body.before + 6);
-    middle(state.path, state.at, shown);
+    body.pose(state.path, state.at, shown);
   } else {
     Object.assign(shown, { x: raw.x, z: raw.z, angle: raw.angle });
     shown.bends?.fill(0);
   }
+  const berth = dock?.(shown);
+  if (berth !== state.berth) {
+    changed = true;
+    // The survey of the platforms has only just arrived.
+    if (state.surveyed && raw.pace < 0.3) replaced = true;
+  }
+  state.berth = berth;
   shown.pace = raw.pace + state.gain;
+  // Trains drive off backwards. They look the same from both ends.
+  if (changed && body.reverses && Math.abs(wrap(shown.angle - was.angle)) > 120) {
+    was.angle += 180;
+    was.course += 180;
+    bends?.reverse();
+  }
   // A tram at rest cannot drive to rails that came with a new street.
   if (replaced) Object.assign(shown, offset);
   else if (changed && steady) {
     part(shown, was, shown);
-    state.joints = [was.front - (shown.bends?.[0] ?? 0), was.rear - (shown.bends?.[1] ?? 0)];
+    state.joints = shown.bends?.map((bend, i) => (bends?.[i] ?? 0) - bend);
   }
   rejoin(shown, steady && !changed ? dt : 0, 0);
   if (!steady || replaced) state.joints = undefined;
@@ -212,7 +243,7 @@ export function ride(state, rails, v, raw, dt, body, middle) {
 }
 // The joints fold to a new track as the tram moves onto it.
 function straighten({ shown, joints }, way) {
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < joints.length; i++) {
     joints[i] *= Math.exp(-way / 5);
     if (shown.bends) shown.bends[i] += joints[i];
   }
