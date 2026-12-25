@@ -19,8 +19,27 @@ test("phones draw smooth edges, unless they say that they are small", async () =
 test("a laptop with weak graphics gets nothing meant for phones", async () => {
   const laptop = await device("laptop", { touch: false, memory: 8 });
   assert(!laptop.compactDevice() && !laptop.smoothTouch);
-  laptop.checkGraphics({ getExtension: () => ({}), getParameter: () => "Intel(R) UHD Graphics 620" });
+  laptop.checkGraphics({ vendor: "intel", architecture: "gen-9" });
   assert(laptop.compactDevice() && !laptop.smoothTouch);
+});
+
+test("WebGPU tells families of cards, and only where that is not enough the name is asked for", async () => {
+  const { modestFamily, checkGraphics, compactDevice } = await device("families", { touch: false, memory: 8 });
+  // As Dawn writes them, src/dawn/gpu_info.json.
+  for (const architecture of ["gen-7", "gen-8", "gen-9", "gen-11", "gen-12lp", "gen-12-lp"]) assert.equal(modestFamily({ vendor: "intel", architecture }), true, architecture);
+  for (const architecture of ["gen-12hp", "gen-12-hp", "xe-lpg", "xe-2-hpg"]) assert.equal(modestFamily({ vendor: "intel", architecture }), false, architecture);
+  assert.equal(modestFamily({ vendor: "google", architecture: "swiftshader" }), true);
+  assert.equal(modestFamily({ vendor: "apple", architecture: "metal-3" }), false);
+  assert.equal(modestFamily({ vendor: "nvidia", architecture: "turing" }), false);
+  for (const card of [{ vendor: "amd", architecture: "rdna-2" }, { vendor: "intel" }, {}, undefined]) assert.equal(modestFamily(card), undefined);
+  let asked = 0;
+  const say = (name) => () => { asked++; return name; };
+  checkGraphics({ vendor: "apple", architecture: "metal-3" }, say("never"));
+  assert.equal(asked, 0);
+  checkGraphics({ vendor: "amd", architecture: "rdna-2" }, say("ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)"));
+  assert(compactDevice());
+  checkGraphics({ vendor: "amd", architecture: "rdna-2" }, say("ANGLE (AMD, AMD Radeon RX 6800 XT Direct3D11)"));
+  assert(!compactDevice());
 });
 
 test("a phone that proved slow gets the plain picture, and is measured again", async () => {

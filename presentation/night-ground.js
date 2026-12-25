@@ -1,5 +1,6 @@
 import { letPictureGo, pictureOnly } from "./card-only.js";
 import { Box2, Texture, Vector2 } from "three";
+import { pixelTexture } from "./pixel-texture.js";
 
 // The picture of one block takes 9 MB of graphics memory. A phone needs a
 // whole frame to pass that on, so it goes in rows, a frame each. The picture
@@ -45,9 +46,8 @@ export function createNightGround({
       if (signal.aborted) return;
       await uploadSlot();
       if (signal.aborted) return;
-      texture = pictureOnly(new Texture(image));
+      texture = pictureOnly(pixelTexture(image));
       texture.anisotropy = 4;
-      texture.needsUpdate = true;
       const { base } = tile.ground.material.uniforms;
       if (renderer.properties.has(base.value)) {
         await uploadStrips(renderer, texture, async () => {
@@ -68,7 +68,7 @@ export function createNightGround({
       state.request = undefined;
       if (!texture || texture !== state.texture) {
         texture?.dispose();
-        image?.close();
+        image?.close?.();
       }
     }
   }

@@ -1,4 +1,4 @@
-import { ShaderMaterial, Vector2, Vector3, CustomBlending, OneFactor } from "three";
+import { ShaderMaterial, Vector2, Vector3, CustomBlending, NormalBlending, OneFactor, ZeroFactor } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
@@ -43,11 +43,29 @@ float covered(float a){
  return floor(clamp(a,0.,1.)*4.+fract(52.9829189*fract(dot(gl_FragCoord.xy+calm.y*5.588238,vec2(.06711056,.00583715)))))*.25;
 }
 `;
+// Leaves add their share to the alpha of the samples that they cover, instead of
+// leaving only that there. Over the empty ground of the kept picture a covered
+// sample is full then, and the average of the four tells what the sky may fill.
+// See aerial-cache.js. From the first drawing on, so no pipeline is built twice.
+function fillAlpha(shader, material) {
+  if (!material || material.transparent || shader.defines?.MOVES) return;
+  // The card rounds up, the faintest leaf covers one sample whole. Say so.
+  if (material.alphaToCoverage)
+    shader.fragmentShader = shader.fragmentShader.replace(entry, "void leafMain()") + "\nvoid main(){leafMain();gl_FragColor.a=gl_FragColor.a>.002?max(gl_FragColor.a,.25):0.;}";
+  if (material.alphaToCoverage && material.blending === NormalBlending)
+    Object.assign(material, { blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor }).userData.fills = true;
+  else if (!material.alphaToCoverage && material.userData.fills) {
+    // A device without samples cuts the leaves out.
+    material.blending = NormalBlending;
+    material.userData.fills = false;
+  }
+}
 // A shader cannot do that where alpha means coverage. temporal.js blends these.
 export const coverage = new Set();
 export function moving(shader, material) {
   const covers = material?.transparent || material?.alphaToCoverage;
   if (covers) coverage.add(material);
+  fillAlpha(shader, material);
   if (!shader.defines?.MOVES) return;
   const wrap = (source, line) =>
     "uniform vec3 ownMotion;\n" + source.replace(entry, "void ownMain()") + `\nvoid main(){ownMain();${line}}`;

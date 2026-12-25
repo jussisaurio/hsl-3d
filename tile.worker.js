@@ -5,7 +5,7 @@ import { kauppatori } from "./domain/kauppatori.js";
 import { cover, tones } from "./domain/paving-layers.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { streetGlow } from "./domain/street-glow.js";
-import { pixelsOf } from "./infrastructure/tile-images.js";
+import { decodedPixels, pixelsOf } from "./infrastructure/tile-images.js";
 import { keyAt, tileSize as size, stationTile, localTile } from "./domain/grid.js";
 import { kerbRows, packKerbs } from "./domain/snow-kerbs.js";
 import { spans, spanHalf } from "./bridge-model.js";
@@ -33,6 +33,7 @@ import {
   lampCells,
 } from "./tree-register.js";
 import { footways } from "./footways.js";
+import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
 import { gardens, pathHalf } from "./garden.js";
@@ -291,11 +292,7 @@ async function groundImage(key) {
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw Error(response.status);
-  const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: "none" }), side = image.width;
-  const context = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
-  context.drawImage(image, 0, 0);
-  image.close();
-  return pixelsOf(context, side);
+  return decodedPixels(await response.blob());
 }
 
 self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, snowy, generation } }) => {
@@ -402,7 +399,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       rails,
       railway,
     } = roads(layers.transportation, lamps, key, tracks, plan);
-    const walks = footways(layers.transportation, key, geometry.heights), strolls = packStrolls(walks);
+    const walks = footways(layers.transportation, key, geometry.heights), strolls = packStrolls(walks, apartIn(key));
     const wires = approachWires(
       key,
       railway,

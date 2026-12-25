@@ -43,7 +43,7 @@ function load() {
     const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
     const props = tileProps(key);
     const mask = readFileSync(`public/city/${key}.mask`);
-    const { heights, wall } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, tops: props.heights });
+    const { heights, frames } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, tops: props.heights });
     const { occupied, curb } = roads(layers.transportation, props.lamps, key);
     const stand = (records, x0, z0) => {
       for (let o = 0; o < records.length; o += recordFloats) {
@@ -51,7 +51,7 @@ function load() {
         if (width > 0.5) walls.push({ x: x + x0, z: z + z0, tx, tz, width, base, top: base + height });
       }
     };
-    stand(wall, ox, oz);
+    stand(frames, ox, oz);
     // Surveyed walls hold scene coordinates already.
     for (let i = 0; i < (surveyed[key]?.parts ?? 0); i++) {
       const name = key + "-" + i, bytes = readFileSync(`public/city/${name}.bin`);

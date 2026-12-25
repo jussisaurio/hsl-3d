@@ -124,8 +124,8 @@ test("separate views neither overwrite detail history nor reorder the street", (
 });
 
 test("walking lanes keep their population across permutations and unrelated edits", () => {
-  const east = [50, 100, 170, 100, 3, 0];
-  const south = [110, 40, 110, 160, 2, 0];
+  const east = [50, 100, 170, 100, 3, 0, 0];
+  const south = [110, 40, 110, 160, 2, 0, 0];
   const people = (...paths) =>
     prepareWalkers(tile, new Float32Array(paths.flat())).people;
   const baseline = people(east, south);
@@ -136,17 +136,17 @@ test("walking lanes keep their population across permutations and unrelated edit
     people(east),
   );
   for (const lane of [
-    [0, 0, 0, 0, 1, 0],
-    [0, 0, 1, 0, -1, 0],
-    [0, 0, 1, 0, NaN, 0],
+    [0, 0, 0, 0, 1, 0, 0],
+    [0, 0, 1, 0, -1, 0, 0],
+    [0, 0, 1, 0, NaN, 0, 0],
   ])
     assert.throws(() => people(lane), /Invalid walking lane/);
 });
 
 test("steering at a tile seam survives reversed publication and remount", () => {
   const right = { x: 0, y: 0, key: tileKey(0, 0) };
-  const west = [tile, [tileSize - 0.1, 50, tileSize - 0.1, 110, 5, 0]];
-  const east = [right, [0.1, 50, 0.1, 110, 5, 0]];
+  const west = [tile, [tileSize - 0.1, 50, tileSize - 0.1, 110, 5, 0, 0]];
+  const east = [right, [0.1, 50, 0.1, 110, 5, 0, 0]];
   function sample(order) {
     const world = createFootTraffic();
     for (const [entry, paths] of order) world.walkers(entry, paths);
