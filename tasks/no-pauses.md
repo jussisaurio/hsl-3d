@@ -75,11 +75,13 @@ What failed on this branch:
 - "No frame above 50 ms" was wrong. The page's clock ran on while the screen stood still for 111 ms. `long-frames.js` counts the screen now.
 - The stop when the sky dial opens is not caused by linking twilight at the same time. The dial is painted first since 041a7528, and it still took 160 ms.
 
+- A return visit had no title at all, so everything was built in view. And with several pipelines for each thing the queue went round in turns, nothing got done for 8 s, and the title took that for a hang and left.
+
 Open on r8/title:
 - The goal is not met everywhere. Cold at dusk: 76 ms down to the square, 235 ms to Pasila, 575 ms at the dial. PERFORMANCE.md names the programs.
 - Next, by what a visitor meets first: the two programs of the great hall and the balconies under the title, then the wall and sky programs that noon asks for after dusk.
 - Chrome's own shaders at the dial and probably at the search. A trace with `disabled-by-default-skia.shaders` names them, look for `$1DBlur16`. The text shadow of the footer is not the cause.
-- The title is long, about 78 s cold in December and 53 to 64 s with kept shaders, and can stand still for 2.5 s. A repeat visit is not short.
+- The title is long, about 78 s cold in December and 53 to 64 s with kept shaders, and can stand still for 2.5 s. A return visit is short, 8 s, but only while the driver has kept its pipelines, see PERFORMANCE.md, "Return visits". After a release that changes any shader the whole title comes again.
 - Not measured: a real phone and the phone profile, a return visit with a kept browser profile, the film, a ride by `r`, and the memory of the added pipelines.
 - `late-check.js` ran into its limit of 150 s, and its pictures differ from visit to visit, see `same-still-picture.md`.
 - With snow, buses and trams ask for 17 textures where the card allows 16 (`snowLamps`). Three warns about it under the title. Not traced further, and older than this branch.
