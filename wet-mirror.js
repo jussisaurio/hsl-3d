@@ -1,4 +1,5 @@
 import * as T from "three";
+import { smoothTouch } from "./device.js";
 import { sky } from "./lighting.js";
 import { roadUniforms } from "./road-light.js";
 import { lampHeads, lampUniforms } from "./street-irradiance.js";
@@ -202,7 +203,7 @@ export async function wetMirror(renderer) {
     // The ground finds its place in an older image just as well, so every
     // second drawing goes without a new one.
     if (rested = !rested && performance.now() - stamp < 40) return;
-    const share = Math.min(0.75, mirrorWidth / w), width = Math.ceil(w * share), height = Math.ceil(h * share);
+    const share = Math.min(smoothTouch ? 0.5 : 0.75, mirrorWidth / w), width = Math.ceil(w * share), height = Math.ceil(h * share);
     scene.setSize(width, height);
     image.setSize(width, height);
     if (sky.lampMix.value > 0) hang();
