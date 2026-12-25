@@ -115,7 +115,8 @@ export function gatherMonuments(scene, material, opened) {
     }
     if (idle && queue.length) next();
   };
-  // Models that are still on their way to the place of their outlines.
-  update.coming = () => queue.length > 0;
+  // Models that are still on their way to the place of their outlines. A full form in
+  // place of its light copy casts the same shadow, nothing waits for that.
+  update.coming = () => queue.some((job) => !job.near);
   return update;
 }
