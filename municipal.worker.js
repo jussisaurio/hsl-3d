@@ -4,6 +4,7 @@ import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
 import { wallFrames } from "./wall-frames.js";
 import { roofFrames } from "./roof-frames.js";
+import { readPaint } from "./survey-paint.js";
 import { sendFor, tileFetch as fetch } from "./early-tile.js";
 let manifest;
 const get = (path) => fetch("/city/" + path);
@@ -14,8 +15,17 @@ export async function unpackBlock(response) {
   if (head[0] !== 31 || head[1] !== 139 || head[2] !== 8) return blob.arrayBuffer();
   return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
+// The photograph only decides paint and building type. A release has read it already.
+async function photograph(path) {
+  const blob = await get("base/" + path + ".webp").then((r) => r.blob());
+  const size = 512, bitmap = await createImageBitmap(blob, { resizeWidth: size, resizeHeight: size, resizeQuality: "medium" });
+  const thumb = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
+  thumb.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return thumb.getImageData(0, 0, size, size);
+}
 export async function municipal(key, compact, progress, register, lacks) {
-  const parts = [], sheets = (i) => ["bin", "webp"].map((kind) => "/city/" + (kind === "bin" ? "" : files ? "compact/" : "base/") + key + "-" + i + "." + kind);
+  const parts = [], sheets = (i) => ["", "paint/"].map((folder) => "/city/" + folder + key + "-" + i + ".bin");
   try {
     // The Pages lookup already enumerates contiguous sheet numbers.
     // Avoid a manifest round trip and overlap coverage with the first batch.
@@ -34,20 +44,13 @@ export async function municipal(key, compact, progress, register, lacks) {
     // Keep the sheet order stable for detail-page triangle indices.
     async function readPart(i) {
       const path = key + "-" + i;
-      const [sheet, blob] = await Promise.all([
+      const [sheet, image] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
           .then((b) => readSheet(b, key, path)),
-        get((files ? "compact/" : "base/") + path + ".webp").then((r) => r.blob()),
+        files ? get("paint/" + path + ".bin").then(unpackBlock).then(readPaint) : photograph(path),
       ]);
       progress?.();
-      // The photograph only decides paint and building type. A thumbnail is
-      // enough, and it never leaves this worker.
-      const size = 512, bitmap = await createImageBitmap(blob, { resizeWidth: size, resizeHeight: size, resizeQuality: "medium" });
-      const thumb = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
-      thumb.drawImage(bitmap, 0, 0);
-      bitmap.close();
-      const image = thumb.getImageData(0, 0, size, size);
       const houseAt = await register, framed = { ...sheet, ...wallFrames(sheet, image, houseAt) };
       parts[i] = { ...framed, ...roofFrames(framed, image, houseAt), small: !!(compact && files) };
     }

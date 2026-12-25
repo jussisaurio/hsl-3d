@@ -4,6 +4,7 @@ import { tileSize } from "./domain/grid.js";
 import { uses } from "./building-kind.js";
 import { outlook } from "./building-register.js";
 import { plainWall } from "./domain/monuments.js";
+import { coloursOf } from "./survey-paint.js";
 
 // Split a surveyed building sheet into whole walls. Each wall gets one
 // record that the facade shader lays its architecture out on.
@@ -271,8 +272,10 @@ export function wallLook(wall, { vertices: v, indices }, image) {
   const at = (p) => samples[Math.min(samples.length - 1, (samples.length * p) | 0)];
   // The brighter half is wall. Glass and shade are the darker end.
   const upper = samples.slice(samples.length * 0.55 | 0, Math.max(1, samples.length * 0.92 | 0) + 1);
-  const mean = [0, 1, 2].map((k) => upper.reduce((s, c) => s + c[k], 0) / upper.length);
-  const level = luma(mean);
+  return lookOf([0, 1, 2].map((k) => upper.reduce((s, c) => s + c[k], 0) / upper.length));
+}
+function lookOf(mean) {
+  const level = mean[0] * 0.26 + mean[1] * 0.65 + mean[2] * 0.09;
   // Shaded walls photograph blue. Only a bright blue one is glass.
   const blue = level > 0.34 ? (mean[2] - mean[0]) / level : 0;
   return { mean, level, blue };
@@ -404,11 +407,12 @@ export function wallFrames(sheet, image, find) {
     const best = leaders.get(home[i]);
     if (!best || wall.area > walls[best].area) leaders.set(home[i], i);
   }
-  const dressed = new Map();
-  for (const [house, i] of leaders) {
+  const dressed = new Map(), fronts = [...leaders.values()];
+  const colours = coloursOf(image, "walls", fronts.map((i) => walls[i].members[0]), (n) => wallLook(walls[fronts[n]], mesh, image)?.mean);
+  for (const [n, [house, i]] of [...leaders].entries()) {
     const w = walls[i];
     const seed = houses[i]?.kind?.one ? houses[i].kind.tone : hash(w.x, w.z);
-    dressed.set(house, { ...dress(w, wallLook(w, mesh, image), hash(w.x, w.z), houses[i]), seed });
+    dressed.set(house, { ...dress(w, colours[n] ? lookOf(colours[n]) : null, hash(w.x, w.z), houses[i]), seed });
   }
   const height = Math.max(1, Math.ceil(walls.length / 256));
   const records = new Float32Array(256 * recordFloats * height);
