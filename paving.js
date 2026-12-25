@@ -123,6 +123,8 @@ vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec2 slope){
 // Dry ground under the same lamps. Rough stone scatters light forwards, so
 // a pool stretches towards the viewer, and a few crystals catch it.
 export const dryLampGLSL = `
+// Less where snow hides the stone.
+float bareStone=1.;
 vec3 dryLamps(vec3 eye,vec3 stone){
  vec3 view=normalize(eye);
  float graze=1.-view.y;
@@ -130,8 +132,8 @@ vec3 dryLamps(vec3 eye,vec3 stone){
  vec3 pool=textureLod(base,vec2(q.x,1.-q.y),2.8+1.6*graze).rgb;
  float lamp=max(0.,dot(pool,vec3(.3,.59,.11))-.17);
  float crystal=smoothstep(.09,.17,stone.x-.55*dot(stone.yz,view.xz));
- return pool*vec3(1.1,1.,.84)*lamp*(.06+.85*graze*graze)*(1.+7.*crystal)
-   +vec3(.030,.037,.050)*graze*graze*graze+vec3(.10,.11,.13)*crystal*(.3+graze);
+ return bareStone*(pool*vec3(1.1,1.,.84)*lamp*(.06+.85*graze*graze)*(1.+7.*crystal)
+   +vec3(.030,.037,.050)*graze*graze*graze+vec3(.10,.11,.13)*crystal*(.3+graze));
 }
 `;
 

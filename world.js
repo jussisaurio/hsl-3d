@@ -303,6 +303,9 @@ function groundMaterial(key, market, tex, sun) {
  vec4 drawn=texture2D(dayMap,st);
  vec3 c=daylight?drawn.rgb:texture2D(base,st).rgb;
  vec3 chart=c;
+ #if defined(SNOW)&&!defined(AERIAL_ATLAS)
+ bareStone=1.-snowPatch(pos.xz*.6);
+ #endif
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
  float foot=max(length(dx),length(dy)),soil=0.,field=0.;

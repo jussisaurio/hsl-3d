@@ -11,3 +11,15 @@ Done when: `node --test tests/squares.test.js` passes (every lamp stands on mapp
 Allowed: the lamp field and the night maps that exist, no new pass, no new light for each pixel, no new texture. ARCHITECTURE.md says what is illustrative.
 
 Notes:
+
+What failed on the way:
+- Pools painted as colour over the night map had hard edges and looked like separate discs. The shader reads the map through `lit * smoothstep(.20, .62, lit.r)`, so thin light vanishes. `square-glow.js` now adds light with the inverse of that curve.
+- The station forecourt stayed dark at the foot of a mast. Its paving in `world.js`, that of the pavement beside the bus station and that of the market have colours of their own and ignored the night map. They read it now.
+- The full strength of the pools in the lamp field, on top of the map, made paving near the eye 200 152 112 and put a haze over the sky (8 14 31 became 30 30 45). The field now adds `nearShare` = 0.32 of them.
+- In snow the joints of the lit forecourt shone through the snow, and from above the snow took hardly any light. Snow now gets an even light from the paving and the pools of the map directly.
+- `buckets().near` looks only one cell of 16 m around, too little for the distance between lamps. The bake compares with every lamp instead.
+- The lamps are 14 kB in the packed tiles and broke the limit of 2.5 MB in `tests/tile-package.test.js`, which had 4 kB left. The limit stays: lamps of streets and squares now travel as bytes like the trees, without loss, and all tiles together are 45 kB smaller than with text.
+
+Open:
+- The large dark ground east of Hakaniemi (view `1000,-560,140,.35,.4`) has no class in the vector tile, so the rule puts no lamps there.
+- `litFront` is still drawn with the white light and the shelves of a shop. Two small changes in `facade-engine.js` are asked of polish (forum #1580).

@@ -208,7 +208,7 @@ vec3 snowPlain(vec3 c,vec3 p,vec3 eye,float park,vec2 tilt,float water,float cle
  vec2 way=vec2(dot(at,vec2(dir.y,-dir.x)),dot(at,dir));
  vec3 s=snowGround(c,p,eye,mix(.97,.10,trodden),.96*trodden,.13*trodden,tilt*(park>.3?1.4:.8),.04+.80*trodden,way,dir);
  // The pools stay the same whether the lamps are near or far.
- if(!daylight)s+=max(vec3(0.),pools*vec3(.42,.285,.09)-max(vec3(0.),s-vec3(.215,.230,.305)));
+ if(!daylight)s+=max(vec3(0.),pools*vec3(.52,.355,.12)-max(vec3(0.),s-vec3(.215,.230,.305)));
  return mix(c,s,snowPatch(at*.6)*dry*mix(1.,.16,cleared));
 }
 // Streets, measured across (st.x) and along (st.y) in metres.
