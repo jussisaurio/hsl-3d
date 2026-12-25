@@ -1,3 +1,4 @@
+import test from "node:test";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";
 import { prepareWalkers } from "../simulation/foot-traffic.js";
@@ -6,7 +7,8 @@ import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
-import { crowdLevel, showLight, showMoment } from "../crowd-hours.js";
+import { crowdLevel, roadLevel, showLight, showMoment } from "../crowd-hours.js";
+import { isHoliday } from "../domain/helsinki-day.js";
 import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
 import { person } from "../pedestrian-model.js";
 import { createShelterLife } from "../simulation/shelter-life.js";
@@ -199,3 +201,28 @@ console.log(
   night.size,
   peak.size,
 );
+
+test("public holidays are quiet even on a working day", () => {
+  // Christmas Day 2026 and Good Friday 2027 are Fridays. HSL starts late then.
+  const at = (text) => Date.parse(text + ":00+02:00");
+  for (const day of ["2026-12-25", "2027-03-26", "2027-01-06", "2027-01-01"])
+    assert(roadLevel(at(day + "T08:00")) < 0.35, day);
+  assert.equal(roadLevel(at("2026-12-22T08:00")), 1);
+  assert(roadLevel(at("2026-12-25T08:00")) < roadLevel(at("2026-12-26T08:00")));
+  assert(crowdLevel(at("2026-12-25T08:00")) < 0.2);
+});
+
+test("the moving holidays fall on the right days", () => {
+  const days = (year) => {
+    const found = [];
+    for (let t = Date.UTC(year, 0, 1); t < Date.UTC(year + 1, 0, 1); t += 86400000) {
+      const d = new Date(t), date = { year, month: d.getUTCMonth(), day: d.getUTCDate() };
+      if (isHoliday(date)) found.push(`${date.month + 1}-${date.day}`);
+    }
+    return found.filter((d) => !["1-1", "1-6", "5-1", "12-6", "12-24", "12-25", "12-26"].includes(d));
+  };
+  // Good Friday, Easter Monday, Ascension Day, Midsummer Eve.
+  assert.deepEqual(days(2026), ["4-3", "4-6", "5-14", "6-19"]);
+  assert.deepEqual(days(2027), ["3-26", "3-29", "5-6", "6-25"]);
+  assert.deepEqual(days(2024), ["3-29", "4-1", "5-9", "6-21"]);
+});
