@@ -1,0 +1,105 @@
+# The audit repeated, 25 December 2026
+
+The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at commit d2bf1d9f. This one goes through its 60 faults and limits again, closes the open questions as far as one computer can, and repeats the measurements.
+
+@@TOP@@
+
+## What each old fault looks like now
+
+**Solved** means the cause is gone and a calculation, a test or a picture shows it. **Better** means that a part is left, and the row names the part. **Unchanged** means the code still does the same. *Calculated* means worked out with the modules and data of the app. *Measured* means timed or counted in the running app. *Read* means found in the source only. Numbers with a commit come from the work that made it, all others were worked out again for this report.
+
+@@COUNT@@
+
+### Geometry and geography (17)
+
+| Fault | On 24 December | Now | Verdict | Commit |
+| --- | --- | --- | --- | --- |
+| Depth steps far away | 0.35 to 0.50 m at 1 km in walking and cabin views | The same, `domain/projection.js` has not changed | Unchanged | |
+| Rounding on suburban trains | A cabin wall moves by up to 5.3 px at Kerava and 3.0 px at the airport | At most 0.01 px everywhere (calculated). No film of a ride at Kerava was made | Solved | 8a505729 |
+| Missing wall at tile cuts | A slit wherever the two halves of a house differ in height | The halves no longer differ in the 56 bundled tiles, see the next row. Streamed tiles further out still have it | Better | bd218c62 |
+| Seams between halves of a house | 325 of 573 joints had a step, up to 5.5 m within one house (the first audit matched only 141 pairs) | No step in floor or height at any of the 573 joints (calculated, held by a test). A guessed gable can still bend at the edge. Streamed tiles are not evened out | Better | bd218c62, 871d9744 |
+| Overlapping footprints | 174 mapped houses overlap surveyed roofs by 5 to 36 % | Same threshold, same data | Unchanged | |
+| Open edges in the survey | 78,481 open edges, no visible effect found | Same data | Unchanged | |
+| Tiles that pop in | A tile appears whole, without a fade | The same (read) | Unchanged | |
+| Ground that changes with detail | Rises by a median of 3.7 m when a fine tile replaces the backdrop | The same (read) | Unchanged | |
+| Map scale | North to south is 0.17 % longer | The same. Nothing on screen depends on it | Unchanged | |
+| Steps in terrain shading | 5.5 % of edge points differ by more than 0.05 | The same (calculated) | Unchanged | |
+| Sunken ground floors | The uphill corner is more than 1 m deep at 13.2 % of the houses | 13.2 % (calculated). One floor for each house does not change that | Unchanged | |
+| Bridges without height | 7.8 km of bridge lay on the water | 0.18 km is left, all of it short pieces at the ends of bridges and one small street bridge west of Töölö. On land 8.6 km of bridge lay on the ground, now 0.6 km (calculated). 79 bridges have a deck from laser scans or published figures | Better | 446bfb0b, 587a752f |
+| Default heights of 5 m | 5,113 of 8,533 houses without survey, 29 % of their area | 1,335 houses, 2.9 % of the area (calculated). They have no source and are listed, not guessed. Houses further out: 48,590 of 74,081 in Helsinki measured, none in Espoo and Vantaa | Better | 8c5269b9, 871d9744 |
+| Water that climbs the shore | Ground over 0.5 m high at 2.1 % of the points in the sea | The ground is the same. Quays, rocks and islands now have real edges that hide it in many places. The strip of sea behind the quay stone is gone | Better | 9ad44f66, 2e202763 |
+| Gaps in the far ground | 53 % of 832 views had a hole within 5 km | No hole inside the haze (calculated by a test from a grid of cameras). In the first 5 to 7 seconds of a visit the horizon still has its old gap | Solved | 36fb851a, 0a02ecfa |
+| Precision at the edge of the region | As for the suburban trains | As for the suburban trains | Solved | 8a505729 |
+| Floating building parts | The first audit counted 38 parts, the largest 24.7 m up at Hakaniemi | A better count, with the houses of the map and across tile edges, finds 10. Eight have walls to the ground now, one lies on the hall below it, one stays 5.5 m up in Länsisatama because the map says so too. Their lower walls are made up like other fronts | Solved | 81eaa540 |
+
+### Image, light and materials (24)
+
+| Fault | On 24 December | Now | Verdict | Commit |
+| --- | --- | --- | --- | --- |
+| No edge smoothing on phones | No multisampling and no filter | @@PHONES@@ | @@PHONEV@@ | @@PHONEC@@ |
+| Pixel limits | A Retina window of 1440 x 900 got 38 % of its pixels | A view at rest is collected in the full resolution of the screen, up to 5.2 million pixels. Each drawing still has 1.95 million at most, and a moving view three quarters of that in each direction. Phones: @@PHONEPX@@ | Better | be7be913, bca96a06 |
+| Glints that sparkle | Fixed exponents of 420 and 900 on lacquer and glass | The same exponents. At rest the collected image averages them, moving it does not | Unchanged | |
+| Fine line patterns | Slats of car grilles and shelves in shops without a filter | The same (read) | Unchanged | |
+| Bands in the night sky | Noise is added after the rounding that causes the bands | The same for the sky. The new clouds and glows cover a part of it. Open task `night-banding` | Unchanged | |
+| Shadow direction | Shadows of trams, buses and legs pointed 126° off the sun | One function gives the direction for all of them. No fixed direction is left in the source (read) | Solved | 280c4cef |
+| Light on trams and buses | White paint in shade: tram 0.58, bus 0.45, car 0.40, plaster 0.39 | Tram 0.40, bus 0.34, car 0.40, plaster 0.39 (measured on pictures by the work itself). Panes in a shaded street may still mirror a bright front | Solved | 483e1d74 |
+| Shadows from the air | End 860 to 1,014 m from the centre of view | The field of light grows to 4 and 8 km with height. No edge at 1,800, 3,000 and 3,800 m | Solved | 64f7ded0 |
+| Short shadows in low sun | People, cars, trees: 1.3 m for each metre of height | 4 m for each metre, right down to a sun of 14°. Below that they fade, so at noon in late December they are weak rather than long | Better | 483e1d74 |
+| Things that throw no shadow on walls | Trees, vehicles and people | Trees shade walls, cars and people. The three nearest buses and trams shade walls, people and each other. Cars, trains, ferries and people still darken only the ground, and bushes nothing | Better | 64f7ded0, 1f78308a |
+| Gap at the foot of thin posts | 16 to 29 cm | Same bias, same depth (read) | Unchanged | |
+| One shadow map for all distances | Changes its width at three distances | The same (read) | Unchanged | |
+| Corner shade in fog | About five times too strong at 300 m | Scaled by what shows through the haze, faded out before 2,300 m. It still darkens direct sun as well | Better | bf70405c, c6bd142a |
+| Fixed exposure | No adaptation of the eye | The same, by design | Unchanged | |
+| Strong tone curve on pale walls | Slope 0.29 at white | Slope 0.30 (calculated) | Unchanged | |
+| Light on screen colours | Outdoor light multiplies encoded colours | The same, by design. Vehicles now share the grade of the street | Unchanged | |
+| Dark floor | A grey of .10 left as 15.8 of 255 by day | 19.8 of 255 (calculated with the same skylight for both) | Better | ffa24fd1 |
+| Clouds over wires and lamps | The cloud layer hid 77 to 99 % of them | The sky is drawn before everything transparent | Solved | 280c4cef |
+| Glass that blends in the wrong order | Fleet glass is one unsorted batch | The same (read) | Unchanged | |
+| Tree edges on phones | Hard cut-outs | @@PHONET@@ | @@PHONEV@@ | @@PHONEC@@ |
+| Materials tuned by hand | Ambient light of walls, balconies and street furniture up to 18 % apart | The same constants. Vehicles left this list | Unchanged | |
+| Fixed gloss | Fixed for all but sea and wet roads | The same | Unchanged | |
+| Few things in reflections on vehicles | Buildings only, renewed about twice a second | The same | Unchanged | |
+| Windows that mirror the wrong thing | One window at a time is true, all others show made-up houses | The same for windows. New: wet streets mirror what stands on the screen, and at night a ride shows the street through its panes | Better | d114682c, 6c6296d5 |
+
+### Speed, memory, camera and simulation (19)
+
+| Fault | On 24 December | Now | Verdict | Commit |
+| --- | --- | --- | --- | --- |
+| Pixel load that jumps with quality | One step down could shade 45 % more pixels | Millions of pixels at quality 0.84, 0.76, 0.70, 0.62, 0.55: before 0.77, 1.13, 0.95, 0.75, 0.59, now 0.77, 0.63, 0.54, 0.42, 0.33 (calculated by the work itself). It is not faster on an M4 Pro, which is not short of pixels | Solved | c79fd568 |
+| 70, 72 and 75 Hz screens | Quality fell to 0.55 with perfect timing | Stays at 1.00 on a desktop (calculated with the real module). **Screens of 80 to 86 Hz fall to 0.55 instead**, and the phone profile holds only 0.77 at 70 to 75 Hz | Better | 77426c65 |
+| Light solved again for tiles out of reach | Every tile that left restarted it | Only tiles within reach do. On a flight at 250 m the light is solved 4 times instead of 16, and at most 2 sweeps run in one frame instead of 7 (counted) | Solved | 128b8d83, 8db5e794 |
+| Large render targets | About 227 MB | @@TARGETS@@ | @@TARGETV@@ | |
+| Texture memory | No limit but distance | @@TEXTURES@@ | @@TEXV@@ | |
+| Uncompressed textures | RGBA8 everywhere | The same | Unchanged | |
+| Tiles dropped in bulk | Up to 20 in one call | At most 2 (read) | Solved | 280c4cef |
+| Eviction follows quality | A slow moment threw away far tiles | The radius is fixed (read) | Solved | 280c4cef |
+| Lost graphics context | The city stayed almost black for at least 10 s | @@CONTEXT@@ | @@CONTEXTV@@ | 56fa352c |
+| Uneven frame pacing | Uneven at 75, 90, 144 and 165 Hz | Even at all of them. A desktop draws every refresh, also at 120 Hz. A view at rest draws 60 times a second up to 1,550 m away instead of 30 and 12 | Solved | 77426c65, 7dd504e1 |
+| Two clocks on live rides | A late callback of 6 ms moved a vehicle by 51 mm | Under 5 mm (simulated by the work itself) | Solved | f99abfb5 |
+| No detail levels for far houses | Every triangle is drawn at any distance | The same. The roof and front shaders cost less now, see below | Unchanged | |
+| No merged far city | A flat photograph beyond 3.65 km | The same | Unchanged | |
+| Double-sided walls | Survey and roofs | The same | Unchanged | |
+| Small allocations in each frame | About 154 KB for each frame, documented | @@GC@@ | Unchanged | |
+| Whole buffers sent again | Tree colours and near trees | The same (read) | Unchanged | |
+| Slow walking below 20 frames | The step is cut at 50 ms | The same (read) | Unchanged | |
+| Straight lines between reports | Speed jumps at each report | The same in the version measured here. Task `tram-jumps` is at work on it, and found jumps of up to 6.5 m on trams | Unchanged | |
+| Shader switch at 627 m | No margin | The same (read) | Unchanged | |
+
+## The questions that were still open
+
+@@OPEN@@
+
+## What the first audit missed
+
+- **The map of light was upside down.** The audited commit itself had begun to draw the height map in 16 pieces, each mirrored from north to south. The shade of one block fell on another, and the ground of the centre was dark from the air. So a part of the darkness in the pictures of 24 December below is this fault, not the usual look of that day. Solved in 56fa352c.
+- **A memory leak.** Every tile ever loaded left a small object behind, about 1 MB for each lap of twelve places. The first audit saw growth and could not name it. Solved, and held by a test (`tests/mirror-cull.test.js`).
+- **Only 141 of the 573 joints** between halves of a house were found.
+- **28 of the 38 floating parts** stood on something the count did not know.
+
+## Still open, and worth doing
+
+@@TODO@@
+
+## How it was measured
+
+@@HOW@@
