@@ -8,7 +8,7 @@ function open(...names) {
   const set = new Set(names), drawn = [];
   const page = { contains: (n) => set.has(n), add: (n) => set.add(n), remove: (n) => set.delete(n) };
   const log = { ends: 0 };
-  const opening = createOpening(page, { draw: (p) => drawn.push(p), end: () => log.ends++, painted: 100 });
+  const opening = createOpening(page, { draw: (p) => drawn.push(p), end: () => log.ends++, painted: 100, stall: 8000 });
   return { page, opening, drawn, log };
 }
 const ready = { done: 9, total: 9, ready: true };
