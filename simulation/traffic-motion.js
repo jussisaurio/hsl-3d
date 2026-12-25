@@ -1,4 +1,4 @@
-import { laneAhead, samplePose } from "./traffic-routes.js";
+import { laneAhead, laneGroups, samplePose } from "./traffic-routes.js";
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
@@ -102,6 +102,7 @@ function giveWay(a, b, x, z, along) {
 const cellSize = 48;
 const gridSide = 64;
 const overlapRange = cellSize / 2;
+const touchRange = 8; // two cars whose centres are farther apart have room
 const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
@@ -200,6 +201,7 @@ export function createTrafficSolver() {
     transit = [],
     nearbyCars = [];
   let occupiedCount = 0;
+  const resting = new Set();
   const key = (x, z) => wrap(x) + gridSide * wrap(z);
   function insert(c) {
     const k = key(cell(c.x), cell(c.z));
@@ -207,22 +209,37 @@ export function createTrafficSolver() {
     c.next = cells[k];
     cells[k] = c;
   }
-  function scan(c, overlaps) {
-    const x = cell(c.x),
-      z = cell(c.z);
-    let gap = 20;
-    for (let j = z - 1; j <= z + 1; j++)
-      for (let i = x - 1; i <= x + 1; i++) {
-        for (let b = cells[key(i, j)]; b; b = b.next) {
-          if (overlaps) {
-            if (!b.hsl && !b.shown) continue;
-            const u = b.x - c.x,
-              v = b.z - c.z;
-            if (Math.abs(u) < overlapRange && Math.abs(v) < overlapRange)
-              gap = Math.min(gap, clearance(c, b, u, v) * (b.hsl ? 1 : closeCars));
-          } else if (c !== b && (b.hsl || b.alpha > 0.25)) yieldTo(c, b);
+  // Whoever is close enough to touch a car, found while it looks around.
+  // Nobody moves between the two passes, so one visit serves both.
+  let company = new Array(1024), companions = 0;
+  function look(c) {
+    const { x, z, dx, dz } = c, cx = cell(x), cz = cell(z);
+    c.from = companions;
+    for (let j = cz - 1; j <= cz + 1; j++)
+      for (let i = cx - 1; i <= cx + 1; i++) {
+        let b = cells[key(i, j)];
+        if (!b) continue;
+        // Drivers give way to what is ahead. Skip a cell that is all behind
+        // them, unless it reaches into the range of an overlap.
+        const west = i * cellSize - x, north = j * cellSize - z;
+        const ahead = (dx > 0 ? west + cellSize : west) * dx + (dz > 0 ? north + cellSize : north) * dz > 0;
+        if (!ahead && (west > overlapRange || west + cellSize < -overlapRange || north > overlapRange || north + cellSize < -overlapRange)) continue;
+        for (; b; b = b.next) {
+          if (c === b) continue;
+          const u = Math.abs(b.x - x), v = Math.abs(b.z - z), reach = b.hsl ? overlapRange : touchRange;
+          if (u < reach && v < reach) company[companions++] = b;
+          if (ahead && (b.hsl || b.alpha > 0.25)) yieldTo(c, b);
         }
       }
+    c.until = companions;
+  }
+  function room(c) {
+    let gap = 20;
+    for (let i = c.from; i < c.until; i++) {
+      const b = company[i];
+      if (b.hsl) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z));
+      else if (b.shown) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z) * closeCars);
+    }
     return gap;
   }
   // Use the same 48 m grid as the traffic pass. Index the actual steered
@@ -300,42 +317,57 @@ export function createTrafficSolver() {
     }
     // Walk can step into a lane later than a normal braking distance.
     // Limit travel before advancing the path so an oncoming car stays solid.
-    for (const c of cars) {
-      if (player && dt > 0 && c.alpha >= roadClearance.solidAlpha) {
-        const dx = player.px - c.x,
-          dz = player.pz - c.z;
-        const along = dx * c.dx + dz * c.dz;
-        if (
-          along > 0 &&
-          along < 10 &&
-          Math.abs(dx * c.dz - dz * c.dx) < roadClearance.side
-        ) {
-          const step = Math.max(0, along - c.half - roadClearance.bumper);
-          if (c.speed * dt > step) c.speed = step / dt;
+    const reach = radius + 30;
+    for (const group of laneGroups(cars)) {
+      // A whole lane out of reach rests until somebody comes near.
+      const rests = !cut && (group.west > x + reach || group.east < x - reach || group.north > z + reach || group.south < z - reach);
+      if (rests && resting.has(group)) continue;
+      if (rests) resting.add(group);
+      else resting.delete(group);
+      for (let i = group.from; i < group.until; i++) {
+        const c = cars[i];
+        if (rests) {
+          c.alpha = c.waiting = 0;
+          c.shown = false;
+          continue;
         }
+        if (player && dt > 0 && c.alpha >= roadClearance.solidAlpha) {
+          const dx = player.px - c.x,
+            dz = player.pz - c.z;
+          const along = dx * c.dx + dz * c.dz;
+          if (
+            along > 0 &&
+            along < 10 &&
+            Math.abs(dx * c.dz - dz * c.dx) < roadClearance.side
+          ) {
+            const step = Math.max(0, along - c.half - roadClearance.bumper);
+            if (c.speed * dt > step) c.speed = step / dt;
+          }
+        }
+        c.shown = false;
+        c.t += c.speed * dt;
+        const ended = c.t >= c.length;
+        if (ended) c.t %= c.length;
+        const inRange = samplePose(c, x, z, reach ** 2);
+        // Drivers set out or go home where nobody sees it: at the end of the
+        // lane, out of range, or while the clock itself jumps.
+        if ((ended && !c.closed) || cut || !inRange) c.away = c.rank >= (c.taxi ? taxis : level);
+        if (!inRange || c.away) {
+          c.alpha = 0;
+          c.speed = c.desired;
+          c.waiting = 0;
+          continue;
+        }
+        c.crossingRoom = Infinity;
+        c.queued = false;
+        c.patience = 1;
+        insert(c);
+        near[count++] = c;
       }
-      c.shown = false;
-      c.t += c.speed * dt;
-      const ended = c.t >= c.length;
-      if (ended) c.t %= c.length;
-      const inRange = samplePose(c, x, z, (radius + 30) ** 2);
-      // Drivers set out or go home where nobody sees it: at the end of the
-      // lane, out of range, or while the clock itself jumps.
-      if (ended || cut || !inRange) c.away = c.rank >= (c.taxi ? taxis : level);
-      if (!inRange || c.away) {
-        c.alpha = 0;
-        c.speed = c.desired;
-        c.waiting = 0;
-        continue;
-      }
-      c.crossingRoom = Infinity;
-      c.queued = false;
-      c.patience = 1;
-      insert(c);
-      near[count++] = c;
     }
     near.length = count;
-    for (const a of near) scan(a, false);
+    companions = 0;
+    for (const a of near) look(a);
     for (const c of near) {
       const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
       const held =
@@ -361,11 +393,11 @@ export function createTrafficSolver() {
       if (c.waiting > 5) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.
-      const gap = Math.min(scan(c, true), clearance * 3);
+      const gap = Math.min(room(c), clearance * 3);
       const target = Math.min(
         1,
-        c.t / 15,
-        (c.length - c.t) / 15,
+        c.closed ? 1 : c.t / 15,
+        c.closed ? 1 : (c.length - c.t) / 15,
         opacityForGap(gap),
         c.waiting > 4 ? 0 : 1,
       );
@@ -376,6 +408,7 @@ export function createTrafficSolver() {
       }
     }
     for (const c of near) c.next = null;
+    company.fill(undefined, 0, companions);
     shown.length = visible;
     return shown;
   };

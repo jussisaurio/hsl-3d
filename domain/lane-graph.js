@@ -28,9 +28,10 @@ export function alongLine(points) {
   return points.map((p, i) => (d += i ? Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) : 0));
 }
 
-// Directed edges between junctions. Interior nodes that only bend stay inside.
-export function streetEdges(streets) {
-  const uses = new Map();
+// Directed edges between junctions. Interior nodes that only bend stay inside,
+// `marks` such as traffic lights end an edge.
+export function streetEdges(streets, marks = []) {
+  const uses = new Map(marks.map((n) => [n, 2]));
   for (const { nodes } of streets)
     nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i && i < nodes.length - 1 ? 1 : 2)));
   const edges = [];
@@ -90,7 +91,7 @@ export function laneLinks(a, b) {
         const aside = Math.abs(a.offsets[i] - b.offsets[j]);
         const least = Math.min(...to.map((k) => Math.abs(a.offsets[i] - b.offsets[k])));
         // The lane ahead, or one beside it where there is length to change.
-        if (aside > least + 0.1 && (aside > 4 || Math.min(a.length, b.length) < 30)) continue;
+        if (aside > least + 0.1 && (aside > 4.2 || Math.min(a.length, b.length) < 14)) continue;
         out.push([i, j, aside > least + 0.1 ? 60 : 0]);
       }
     return out;
@@ -136,9 +137,11 @@ class Heap {
   }
 }
 
+export const linkName = (a, b) => `${a.edge.id}:${a.lane}>${b.edge.id}:${b.lane}`;
+
 // Closed tours that together use every lane that lies on one. No car has to
 // begin or end in a street. `usable(edge)` leaves out what cannot be driven.
-export function laneTours(edges, { usable = () => true, reach = 700, longest = 9000 } = {}) {
+export function laneTours(edges, { usable = () => true, barred = new Set(), reach = 700, longest = 9000 } = {}) {
   const outOf = new Map();
   for (const e of edges) {
     if (!usable(e)) continue;
@@ -155,12 +158,12 @@ export function laneTours(edges, { usable = () => true, reach = 700, longest = 9
   for (const s of states)
     for (const b of outOf.get(s.edge.to) ?? [])
       for (const [i, j, extra] of laneLinks(s.edge, b))
-        if (i === s.lane) s.next.push([stateOf.get(b.id * 16 + j), extra]);
+        if (i === s.lane && !barred.has(linkName(s, { edge: b, lane: j }))) s.next.push([stateOf.get(b.id * 16 + j), extra]);
   // Cars park along small streets, which leaves one lane for one direction.
   const closed = new Uint8Array(edges.length);
   const single = (e) => e.kind === 0 && e.twin;
   const cost = new Float64Array(states.length), before = new Int32Array(states.length);
-  const price = ({ edge, shared }) => edge.length * (edge.kind ? 1 : 2.2) * (shared ? 2.5 + shared : 1);
+  const price = ({ edge, shared }) => edge.length * (edge.shares ? 3 : edge.kind ? 1 : 2.2) * (shared ? 2.5 + shared : 1);
   function search(start, goal, limit) {
     cost.fill(Infinity);
     before.fill(-1);

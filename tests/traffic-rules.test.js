@@ -155,8 +155,9 @@ test("simulated traffic keeps to its part of the real streets", async () => {
           near ||= Math.abs(ux * dx + uz * dz) > 0.94 && Math.hypot(u - x, v - z) < laneRoom.tram - 0.4;
       shared += near;
     }
-  // It was 6 %. What is left are tapers where a street starts or ends its tracks.
-  assert(shared / all < 0.003, `${shared} of ${all}`);
+  // It was 6 %. What is left are the main streets where the map gives cars no
+  // lane but the one with the tracks, such as Kaisaniemenkatu, and tapers.
+  assert(shared / all < 0.015, `${shared} of ${all}`);
   // Some drivers turn off at a junction, on an arc a car can follow.
   let corners = 0;
   for (const samples of lanes)

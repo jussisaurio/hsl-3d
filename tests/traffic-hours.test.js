@@ -67,15 +67,14 @@ test("nobody appears or vanishes in view while the hour changes", () => {
     for (const c of cars) {
       const last = before.get(c);
       // Beyond the radius the renderer has faded everybody out.
-      const inView = Math.hypot(c.x - town.x, c.z - town.z) < town.radius;
-      if (inView && last && last.away !== c.away) {
-        assert(last.alpha < 0.15 && c.alpha < 0.15, `${c.id} ${last.alpha} ${c.alpha}`);
+      if (last && last.away !== c.away) {
+        assert(Math.hypot(c.x - town.x, c.z - town.z) >= town.radius, `${c.id} at ${c.x},${c.z}`);
         left += c.away;
       }
       before.set(c, { away: c.away, alpha: c.alpha });
     }
   }
-  assert(left > 5, "Drivers go home in range too: " + left);
+  assert(left > 200, "Drivers go home " + left);
 });
 
 test("a chosen moment sets the streets at once, the passing hour does not", () => {

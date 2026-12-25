@@ -82,7 +82,10 @@ for (let i = 0; i < 180; i++) {
     assert.ok(Math.hypot(c.x - 170, c.z - 443) > 2.5);
   }
 }
-assert.ok(cars.every((c, i) => Math.abs(c.t - initial[i]) > 1));
+// A lane that lies wholly out of reach rests. Everybody else has moved on.
+const awake = new Set(cars.filter((c) => c.path.some((p) => Math.hypot(p.x - 145, p.z - 400) < 700)).map((c) => c.path));
+assert.ok(awake.size > 20);
+assert.ok(cars.every((c, i) => !awake.has(c.path) || Math.abs(c.t - initial[i]) > 1));
 console.log(
   "Verified",
   paths.size,
