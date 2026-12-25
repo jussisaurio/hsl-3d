@@ -106,8 +106,8 @@ function reach(last, p, next, bow) {
   return b;
 }
 // Metres and speed on the way to a place, some seconds after the one before.
-function progress(b, t) {
-  const { from: a, stand, way } = b, v = a.speed, w = b.speed;
+function progress(a, b, t) {
+  const { stand, way } = b, v = a.speed, w = b.speed;
   if (stand) {
     if (t < stand.arrives) return [v * t - v * t * t / stand.arrives / 2, v * (1 - t / stand.arrives)];
     if (t < stand.leaves) return [stand.stop, 0];
@@ -155,8 +155,9 @@ export function metroStretch(points, i, carriesOn, bow) {
       let k = 0;
       while (k + 1 < knots.length && knots[k + 1].time <= time) k++;
       const a = knots[k], b = knots[k + 1], t = Math.max(0, time - a.time);
-      if (!b) return open(a, t, out);
-      const [way, pace] = progress(b, t);
+      // After a jump in time the next place may not know the way from here.
+      if (!b?.way) return open(a, t, out);
+      const [way, pace] = progress(a, b, t);
       b.way.at(way, out);
       out.pace = pace;
       return out;

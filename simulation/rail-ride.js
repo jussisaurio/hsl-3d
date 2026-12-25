@@ -170,6 +170,8 @@ export function ride(state, rails, v, raw, dt, body, dock) {
     const pace = steady && dt ? raw.pace : 0;
     lay(rails, state.path, state.at, body.behind + 4, body.before + 30);
     closest(state.path, raw.x, raw.z, state.at, 30, now);
+    // The reports are at the end of this step already. Go there from its start.
+    if (steady) now.at -= pace * dt;
     for (let left = steady ? dt : 0; left > 1e-9; left -= 1 / 60) {
       const t = Math.min(left, 1 / 60);
       state.gain = closing(state.gain, state.at - now.at, pace, t);

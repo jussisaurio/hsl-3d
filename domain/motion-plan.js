@@ -166,7 +166,7 @@ const steps = 12;
 function bow(a, b) {
   const chord = Math.hypot(b.x - a.x, b.z - a.z);
   const s = Math.sin(a.angle * degrees), c = -Math.cos(a.angle * degrees), u = Math.sin(b.angle * degrees), w = -Math.cos(b.angle * degrees);
-  const along = new Float64Array(steps + 1);
+  const along = new Float64Array(steps + 1), quick = new Float64Array(steps + 1);
   const spot = (f, out) => {
     const g = 1 - f, k = f * f * (3 - 2 * f), p = chord * f * g * g, q = -chord * f * f * g;
     out.x = a.x + (b.x - a.x) * k + s * p + u * q;
@@ -176,8 +176,9 @@ function bow(a, b) {
     out.dz = (b.z - a.z) * dk + c * dp + w * dq;
   };
   const o = {}, pace = (f) => { spot(f, o); return Math.hypot(o.dx, o.dz); };
-  for (let i = 1, last = pace(0); i <= steps; i++) {
-    const next = pace(i / steps);
+  quick[0] = pace(0);
+  for (let i = 1, last = quick[0]; i <= steps; i++) {
+    const next = quick[i] = pace(i / steps);
     along[i] = along[i - 1] + (last + 4 * pace((i - 0.5) / steps) + next) / 6 / steps;
     last = next;
   }
@@ -194,11 +195,9 @@ function bow(a, b) {
       }
       let i = 0;
       while (along[i + 1] < way) i++;
-      let f = (i + (way - along[i]) / (along[i + 1] - along[i])) / steps;
       // The speed along the curve changes a little within a step.
-      const middle = along[i] + (along[i + 1] - along[i]) * (f * steps - i), from = pace(i / steps), to = pace((i + 1) / steps);
-      const e = f * steps - i, lean = (to - from) / (to + from || 1);
-      f += (way - middle - (along[i + 1] - along[i]) * lean * e * (e - 1)) / Math.max(1e-6, pace(f));
+      const long = along[i + 1] - along[i], from = quick[i], to = quick[i + 1], e = (way - along[i]) / long;
+      const f = (i + e) / steps - long * (to - from) / (to + from || 1) * e * (e - 1) / Math.max(1e-6, from + (to - from) * e);
       spot(f, o);
       out.x = o.x;
       out.z = o.z;
