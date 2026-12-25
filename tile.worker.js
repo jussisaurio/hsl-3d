@@ -39,6 +39,7 @@ import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
 import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
+import { edgeNear, packEdge } from "./domain/leaf-drift.js";
 import { modelledPier } from "./domain/pier-area.js";
 import { stationTracks } from "./station.js";
 import { mastLanes } from "./domain/squares.js";
@@ -416,8 +417,12 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     marked.set(beds, streets.length);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part));
-    const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
-    grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied, props?.yards, layers.landcover, layers.water);
+    const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
+    grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
+    // Bit 0 marks a tree in an iron collar. The bits from the seventh on say
+    // where its leaves come to rest, see root-shade.js.
+    const streetMask = Uint32Array.from({ length: grove.length / 5 }, (_, i) =>
+      (collars[i] ?? 0) + 64 * packEdge(edgeNear(cover, grove[5 * i], grove[5 * i + 1])));
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, lit);
     transfer.push(

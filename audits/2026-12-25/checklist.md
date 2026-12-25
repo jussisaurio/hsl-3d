@@ -30,7 +30,7 @@ The 149 items of sections 1 to 9: 74 absent, 56 exist, 12 unverified, 7 do not a
 | Item | 24 December | 25 December | Change | Why |
 | --- | --- | --- | --- | --- |
 | Aliasing | exists | exists | better | Phones and tablets with a touch screen now have four samples a pixel (read). Not measured on a phone |
-| Temporal aliasing | unverified | exists | better | Still visible in motion, a third of what it was over the rooftops (measured) |
+| Temporal aliasing | unverified | exists | better | Still visible in motion. Over the rooftops a third of what it was, in the street as much as before (measured) |
 | Specular aliasing | exists | exists | unchanged | The same exponents. At rest the collected image averages the glints |
 | Moiré patterns | exists | exists | unchanged | Slats of car grilles have no filter (read) |
 | Texture shimmering | absent | absent |  | Paving in a slow turn differs by 1.1 of 255 from picture to picture (measured), its filter is the same |
@@ -103,7 +103,7 @@ The 149 items of sections 1 to 9: 74 absent, 56 exist, 12 unverified, 7 do not a
 | Sunken buildings | exists | exists | unchanged | 13.2 % have a corner more than 1 m deep (calculated) |
 | Road–terrain Z-fighting | absent | absent |  | See Z-fighting in section 1 |
 | Road draping issues | absent | absent |  | The strips still lie 0.02 m over the ground everywhere (calculated) |
-| Road marking flickering | unverified | exists | better | A little flicker is left, about a third less (measured) |
+| Road marking flickering | unverified | exists | better | A little flicker is left, a fifth to a third less (measured) |
 | Bridge and tunnel layering | exists | exists | better | 0.18 km of bridge over water still lies on the water, 7.8 before (calculated) |
 | Building footprint misalignment | absent | absent |  | See coordinate systems, within 1 m (calculated) |
 | Incorrect building heights | exists | exists | better | 1,335 bundled houses with a made-up height, 5,113 before (calculated). None measured in Espoo and Vantaa |
@@ -129,7 +129,7 @@ The 149 items of sections 1 to 9: 74 absent, 56 exist, 12 unverified, 7 do not a
 | Overdraw | unverified | **unverified** |  | Timing belongs to r8/unseen as well |
 | Fill-rate bottlenecks | exists | absent | solved | Each step down in quality now shades fewer pixels (calculated) |
 | Excessive device pixel ratio | exists | exists | better | No loss at 70 to 85 Hz any more. The cap for each drawing is the same |
-| Expensive shaders | unverified | exists | worse | Coast +63 %, harbour at night from the air +43 %, from the air by day +23 % (measured). Rooftops by day are 13 % cheaper |
+| Expensive shaders | unverified | exists | worse | Coast +61 and +63 %, harbour from the air about +40 %, centre from the air by day +10 and +23 % (measured). Rooftops by day are 13 % cheaper |
 | Excessive material count | absent | absent |  | Many materials still share few programs, see the next row |
 | Shader variant proliferation | absent | absent |  | 87 programs at the station, 76 before, at most 108 (measured). More, but few |
 | Shader compilation stutter | absent | exists | worse | No late frame in the street. A first visit on a phone takes about a second longer (measured by the work itself). See also microstutter in section 9 |
