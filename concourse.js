@@ -18,6 +18,7 @@ import { below } from "./presentation/underground.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 
 function distance(eye, anchor) {
   return Math.hypot(eye.x - anchor.x, eye.y - anchor.y, eye.z - anchor.z);
@@ -42,7 +43,7 @@ function platformSigns({ columns, rows, cells }) {
       size * (row + 0.5) + 6,
       109,
     );
-  const plates = new T.CanvasTexture(c);
+  const plates = pictureOnly(new T.CanvasTexture(c));
   plates.anisotropy = 4;
   return plates;
 }
@@ -52,6 +53,7 @@ function unpackSection({index,attributes,center,radius}) {
       geometry.setAttribute(name,new T.BufferAttribute(array,itemSize));
     if (index) geometry.setIndex(new T.BufferAttribute(index, 1));
     geometry.boundingSphere = new T.Sphere(new T.Vector3().fromArray(center),radius);
+    cardOnly(geometry);
     return geometry;
 }
 // The start of the page links both kinds before the station is here.
@@ -362,7 +364,10 @@ ${hallLighting}
  gl_FragColor=vec4(airlight(eye,c),${translucent ? ".43" : "1."});}`,
     });
 }
+// Whose platforms people walk on. A block may take the place of another.
+let standing;
 export function concourse(entry, tracks, sections, extras) {
+  standing = entry;
   const signs = platformSigns(extras.signs);
   const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
   const details = [], sorted = [];
@@ -391,6 +396,7 @@ export function concourse(entry, tracks, sections, extras) {
   let way, digging = false;
   const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), ...view, (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
+    seenFrom = eye;
     const focal = .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5];
     for (const mesh of sorted) {
       const { center, radius } = mesh.geometry.boundingSphere;
@@ -413,10 +419,12 @@ export function concourse(entry, tracks, sections, extras) {
       if (near) way.update(eye, waveTime.value); else if (below.place) way.away();
     }
   };
+  let seenFrom;
+  entry.visited = () => !!below.place || !!seenFrom && distance(seenFrom, hallPlace) < 110;
   entry.releaseConcourse = () => {
     hall?.release();
     way?.release();
-    layFloor("platforms");
+    if (standing === entry) layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();
   };

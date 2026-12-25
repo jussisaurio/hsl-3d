@@ -29,8 +29,10 @@ test("only publication replaces a pedestrian group and retirement follows its ac
     /different tile/,
   );
   const read = () => sample(110 - tileSize, 100, 130, 1, true, 1);
-  assert(first.people.length > 0);
-  assert.deepEqual(read(), first.people);
+  assert.equal(first.people, undefined, "nobody before somebody looks");
+  const seen = [...read()];
+  assert(seen.length > 0);
+  assert.deepEqual(seen, first.people);
   assert.throws(() => walkers(tile, lanes.subarray(1)), /Incomplete/);
   assert(!first.corridor.retired);
   walkers(tile);
@@ -46,6 +48,28 @@ test("only publication replaces a pedestrian group and retirement follows its ac
   walkers(tile);
   walkers(tile);
   assert(next.corridor.retired);
+});
+
+test("a tile has people only near the camera, and the same ones when it comes back", () => {
+  let turns = 0;
+  const { walkers, sample } = createFootTraffic(new Map(), () => turns), group = walkers(tile, lanes);
+  const at = (x, radius = 130) => sample(x, 100, radius, 5, true, 1), near = 110 - tileSize;
+  const places = () => at(near).map((p) => [p.ax, p.az, p.size, p.coat]);
+  at(near);
+  assert.equal(group.people, undefined, "not its turn");
+  turns = 1;
+  at(near, 0);
+  assert.equal(group.people, undefined, "nobody is seen from high above");
+  const before = places(), { corridor } = group;
+  assert(before.length > 0);
+  at(near + 500);
+  assert(group.people, "a short way off they stay");
+  at(near + 3000);
+  assert.equal(group.people, undefined);
+  assert(corridor.retired, "whoever still knows one of them hears of it");
+  assert.deepEqual(places(), before);
+  for (let i = 0; i < 1000; i++) at(near, 0);
+  assert.equal(group.people, undefined, "a long look from above");
 });
 
 test("street trajectories and transfer input survive camera, filter and draw budget changes", () => {

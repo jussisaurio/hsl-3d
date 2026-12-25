@@ -20,6 +20,7 @@ import { coachGLSL } from "../road-light.js";
 import { groundToneGLSL } from "./ground-tone.js";
 import { cover, tones } from "../domain/paving-layers.js";
 import { tileVertex, unpackSphere } from "./tile-vertex.js";
+import { cardOnly } from "./card-only.js";
 import { mountCityLines } from "./city-lines.js";
 
 const streetVertex = tileVertex({
@@ -517,9 +518,10 @@ export function mountStreetSurface(entry, data, common) {
     return mesh;
   });
   street.name = streetName;
-  // Whoever looks for kerbs and marks reads all three.
-  street.geometry.userData.strips = geometry;
+  // For snow-banks.js, in winter.
+  street.userData.kerbs = data.kerbs;
   entry.street = street;
   entry.trims = [rims, marks];
   mountCityLines(entry, geometry, data.roadLines);
+  for (const mesh of [street, rims, marks, entry.lines]) if (mesh) cardOnly(mesh.geometry);
 }

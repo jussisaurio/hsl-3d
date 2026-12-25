@@ -131,6 +131,7 @@ import {
   blocksInView,
   streetPending,
   housesComing,
+  partsComing,
   trafficSignals,
   detail,
   suspendStreet,
@@ -1501,10 +1502,10 @@ function frame(now, elapsed, targetRate, rate) {
   if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
   // Houses that arrive together bring their light together, under the title at its end.
-  const coming = city && housesComing();
+  const coming = city && housesComing(), parts = city && partsComing();
   // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
-  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : 0);
-  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming ? 6000 : 0);
+  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : parts ? 2000 : 0);
+  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
   // The flat map covers the sky and the sea. Under it the wind goes on.
   updateClouds(now, camera.position, !regional && !below.deep);
   if (!regional) paintSeaSky(now);

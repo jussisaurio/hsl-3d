@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
@@ -210,7 +211,7 @@ export function mountRoofs(entry) {
     for (let n = 0; n < 16; n++) frame[c + n] = n % 4 < 3 ? kit[o + n] : n === 15 ? 1 : 0;
     c += 16;
   }
-  const texture = new T.DataTexture(data, kitRow, rows, T.RGBAFormat, T.FloatType);
+  const texture = pictureOnly(new T.DataTexture(data, kitRow, rows, T.RGBAFormat, T.FloatType));
   texture.needsUpdate = true;
   shader.uniforms.keen.value = compactDevice() ? 0.7 : 1;
   const material = new T.ShaderMaterial({ ...shader, side: T.DoubleSide, alphaToCoverage: true, uniforms: { ...shader.uniforms, kit: { value: texture } } });
