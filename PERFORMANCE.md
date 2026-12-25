@@ -14,6 +14,7 @@ Use the same display and power settings for comparisons. The throttled preset re
 | Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
 | Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| What does each pass of the picture cost the graphics card? | `node tools/pass-times.js --views street-day,phone-street-night` |
 | Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
 | Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
