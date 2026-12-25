@@ -4,6 +4,7 @@
 //   ceiling(x, z, eye)  the highest free eye there, -Infinity where a wall stands
 //   floor(x, z, eye)    what is underfoot, -Infinity where the room does not reach
 //   deep                it lies below the street
+//   cut(x, z)           the land is dug away there, for a house set into a slope
 //   carry(x, z, eye)    how a moving stair takes one along, [x, z] in metres a second
 //   people(eye, time, level)
 // Several floors can lie over each other. So a deep room only answers to an eye
@@ -31,6 +32,13 @@ export function deepFloor(x, z, eye) {
   if (!deepest) return -Infinity;
   let best = -Infinity;
   for (const room of rooms) if (room.deep && holds(room, x, z)) best = Math.max(best, room.floor(x, z, eye));
+  return best;
+}
+// The floor of a house that is set into a slope, for an eye in it. The land there
+// would lift a walker off it.
+export function cutFloor(x, z, eye) {
+  let best = -Infinity;
+  for (const room of rooms) if (room.cut && holds(room, x, z) && room.cut(x, z)) best = Math.max(best, room.floor(x, z, eye));
   return best;
 }
 // Below the street everything that no room admits is rock. `land` is the ground there.

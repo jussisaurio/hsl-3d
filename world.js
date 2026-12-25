@@ -21,7 +21,7 @@ import { walkingHeight } from "./walk-height.js";
 import { passageCeiling } from "./domain/passage.js";
 import { underPasila } from "./pasila.js";
 import { publishTrunks } from "./trunks.js";
-import { deepFloor, indoorFloor } from "./domain/indoors.js";
+import { cutFloor, deepFloor, indoorFloor } from "./domain/indoors.js";
 import { walkingProfile } from "./domain/street.js";
 import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
@@ -502,6 +502,8 @@ function groundMesh(entry, data, tex) {
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving and water. Road decals still follow at 1.
   ground.renderOrder = 0.5;
+  // From a hall set into a slope the land comes first, see surface-platforms.js.
+  ground.userData.places = [0.5, -3.3];
   ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
@@ -1080,7 +1082,7 @@ const entrance = (x, z) => (active.get(stationTile)?.concourse ? entryLift(x, z)
 // sky it is Infinity, and -Infinity is the land or water below every bridge.
 export function freeCameraGround(x, z, from) {
   if (from === undefined) throw Error("freeCameraGround needs the height of the viewer");
-  const deep = deepFloor(x, z, from);
+  const deep = Math.max(deepFloor(x, z, from), cutFloor(x, z, from));
   if (deep > -Infinity) return deep;
   const y = topAt(x, z);
   return Math.max(indoorFloor(x, z, from), (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z));
