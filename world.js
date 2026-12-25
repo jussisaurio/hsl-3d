@@ -578,7 +578,7 @@ function prepareBuildings(entry, data, map) {
   }
 }
 import { crownTop } from "./domain/foliage-atlas.js";
-import { vegetation, checkSamples } from "./vegetation.js";
+import { undergrowth, vegetation, checkSamples } from "./vegetation.js";
 
 // Keep the full-detail street texture only around the camera target.
 const ventGeometry = new T.BoxGeometry();
@@ -906,6 +906,7 @@ export function build(root, renderer, camera) {
   landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   bridges().catch(() => {});
+  undergrowth();
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
@@ -946,6 +947,7 @@ async function stageTile(entry, data, renderer, camera) {
     tex = entry.tex = new T.Texture(data.bitmap);
     tex.needsUpdate = true;
     await landmarkModels(entry.key);
+    await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
     if (!stillWanted()) return;
     // A single-sheet tile has no other uploads to hide a cold shader

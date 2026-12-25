@@ -207,6 +207,37 @@ export async function prepareAerial(renderer, scene, camera, full) {
 export function releaseAerial(full) {
   if (cache?.borrowed && cache.full === full) cache.version = -1;
 }
+// On desktop, reuse the existing MSAA target as scratch space. Store
+// just its resolved pair, avoiding a second multisample allocation.
+function capture(renderer, camera, lens, full, borrowed) {
+  const { copy, target } = cache, { uniforms } = copy.material;
+  try {
+    renderer.setRenderTarget(full || target);
+    const alpha = renderer.getClearAlpha();
+    renderer.getClearColor(cleared);
+    renderer.setClearColor(0, 0);
+    try { renderer.render(terrainLayer, lens); }
+    finally { renderer.setClearColor(cleared, alpha); }
+    if (full && !borrowed) {
+      renderer.setRenderTarget(target);
+      uniforms.image.value = full.texture;
+      uniforms.depths.value = full.depthTexture;
+      copy.visible = true;
+      keepAlpha(copy.material, true);
+      renderer.render(copy, camera);
+    }
+  } catch (error) {
+    cache.version = -1;
+    throw error;
+  } finally {
+    renderer.setRenderTarget(full);
+    copy.visible = false;
+    keepAlpha(copy.material, false);
+    uniforms.image.value = target.texture;
+    uniforms.depths.value = target.depthTexture;
+    copy.material.uniformsNeedUpdate = true;
+  }
+}
 export function renderAerial(
   renderer,
   scene,
@@ -215,7 +246,7 @@ export function renderAerial(
   full = null,
   pan = false,
   maxAge = 490,
-  { width, height } = renderer.domElement,
+  { width, height, part, renew } = renderer.domElement,
 ) {
   if (!cache) {
     cache = createCache();
@@ -282,6 +313,10 @@ export function renderAerial(
       cache.current.invert(),
     );
     uniforms.toNew.value.copy(uniforms.toOld.value).invert();
+  } else if (same && part && full && !border && now - cache.stamp < maxAge) {
+    // presentation/kept-view.js draws one part of it anew.
+    renew(part, camera, cache.lens, [full, target], width, height, () => capture(renderer, camera, cache.lens, full, false));
+    renderer.setRenderTarget(full);
   } else if (!same || now - cache.stamp >= maxAge) {
     cache.borrowed = borrowed;
     cache.border = border;
@@ -301,34 +336,7 @@ export function renderAerial(
     cache.version = version;
     projection.copy(camera.projectionMatrix);
     view.copy(camera.matrixWorldInverse);
-    // On desktop, reuse the existing MSAA target as scratch space. Store
-    // just its resolved pair, avoiding a second multisample allocation.
-    try {
-      renderer.setRenderTarget(full || target);
-      const alpha = renderer.getClearAlpha();
-      renderer.getClearColor(cleared);
-      renderer.setClearColor(0, 0);
-      try { renderer.render(terrainLayer, lens); }
-      finally { renderer.setClearColor(cleared, alpha); }
-      if (full && !borrowed) {
-        renderer.setRenderTarget(target);
-        uniforms.image.value = full.texture;
-        uniforms.depths.value = full.depthTexture;
-        copy.visible = true;
-        keepAlpha(copy.material, true);
-        renderer.render(copy, camera);
-      }
-    } catch (error) {
-      cache.version = -1;
-      throw error;
-    } finally {
-      renderer.setRenderTarget(full);
-      copy.visible = false;
-      keepAlpha(copy.material, false);
-      uniforms.image.value = target.texture;
-      uniforms.depths.value = target.depthTexture;
-      copy.material.uniformsNeedUpdate = true;
-    }
+    capture(renderer, camera, lens, full, borrowed);
   }
   if (borrowed) {
     renderer.setRenderTarget(target);

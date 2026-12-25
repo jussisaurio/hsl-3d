@@ -286,6 +286,33 @@ test("room for one behind a junction lets one car through, not the one that foll
   assert(last.t + last.half <= 200, "The second one waits before it " + last.t);
 });
 
+test("whoever gives way to a queue waits as long as it takes, in full view", () => {
+  // The first car stands behind a bus, across the street of the second.
+  const cars = makeCars([[3, [0, 0, 4000, 0], 1], [2, [2040, -2000, 2040, 2000], 1]]), advance = createTrafficSolver();
+  const [first, second] = cars;
+  Object.assign(first, { t: 204, speed: 0, alpha: 1 });
+  Object.assign(second, { t: 160, speed: 6, alpha: 1 });
+  const vehicles = [{ mode: "bus", x: 216, z: 0, angle: 90, speed: 0 }];
+  let least = 1;
+  for (let i = 0; i < 30 * 90; i++) {
+    advance(cars, { ...world, now: i / 30, vehicles });
+    if (i > 60) least = Math.min(least, first.alpha, second.alpha);
+  }
+  assert(second.speed < 0.1 && second.z < -3, "It waits");
+  assert(least > 0.95, "Nobody turned faint: " + least);
+});
+
+test("of two cars in one place the one that people see stays", () => {
+  for (const seen of [0, 1]) {
+    const cars = makeCars([[2, [0, 0, 4000, 0], 2]]), advance = createTrafficSolver();
+    cars.forEach((c, i) => Object.assign(c, { t: 100 + i, speed: 5, alpha: i === seen ? 1 : 0 }));
+    for (let i = 0; i < 30 * 5; i++) {
+      advance(cars, { ...world, now: 0 });
+      assert(cars[seen].alpha > 0.95, `Car ${seen} at step ${i}: ${cars[seen].alpha}`);
+    }
+  }
+});
+
 test("lanes cross only on one level, and not where they merge", async () => {
   const { laneCrossings } = await import("../domain/lane-crossings.js");
   const square = (x, z, size) => [[x, z], [x + size, z], [x + size, z + size], [x, z + size]];
