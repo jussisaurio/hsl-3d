@@ -1,27 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BufferAttribute, BufferGeometry, Mesh } from "three";
-import { bankHeight, isStreet, kerbRows, section } from "../snow-banks.js";
+import { bankHeight, kerbRows } from "../domain/snow-kerbs.js";
+import { isStreet, section } from "../snow-banks.js";
 import { streetName, strip, stripCode } from "../domain/street-strips.js";
 import { precipitation } from "../precipitation.mjs";
 import { sample } from "../weather-state.mjs";
 
 // Streets along x: quads from x0 to x1, z0 to z1 around an axis.
 function banks(...quads) {
-  const position = [], lane = [], index = [];
+  const road = [], index = [];
   for (const [kind, half, x0, x1, axis = 0, low = -half, high = half] of quads) {
-    const n = position.length / 3, code = stripCode(kind, half);
+    const n = road.length / 6, code = stripCode(kind, half);
     for (const [x, u] of [[x0, low], [x0, high], [x1, high], [x1, low]]) {
-      position.push(x, 0, axis + u);
-      lane.push(u, x, code);
+      road.push(x, 0, axis + u, u, x, code);
     }
     index.push(n, n + 1, n + 2, n + 2, n + 3, n);
   }
-  const found = kerbRows(new BufferAttribute(new Float32Array(position), 3),
-    new BufferAttribute(new Uint16Array(index), 1), new BufferAttribute(new Float32Array(lane), 3));
-  let step;
-  while (!(step = found.next()).done);
-  return step.value.map((run) => Array.from({ length: run.length / 6 }, (_, i) => run.slice(6 * i, 6 * i + 6)));
+  return kerbRows(new Float32Array(road), new Uint16Array(index)).map((run) => Array.from({ length: run.length / 6 }, (_, i) => run.slice(6 * i, 6 * i + 6)));
 }
 const snow = (runs) => runs.flat().filter((row) => row[5]);
 

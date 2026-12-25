@@ -155,7 +155,7 @@ if (import.meta.main ?? process.argv[1] === import.meta.filename) {
     const context = await browser.newContext({ viewport: size, deviceScaleFactor: say.desktop ? 2 : 3, isMobile: !say.desktop, hasTouch: !say.desktop });
     const page = await context.newPage(), client = await context.newCDPSession(page);
     page.on("pageerror", (error) => console.error("page:", error.message));
-    page.on("console", (line) => { if (line.type() === "error") console.error("console:", line.text().slice(0, 300)); });
+    page.on("console", (line) => { if (line.text().startsWith("KERBS")) console.log(line.text()); if (line.type() === "error") console.error("console:", line.text().slice(0, 300)); });
     await page.addInitScript(remember);
     await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; localStorage.setItem("hsl3d-title", "1"); localStorage.setItem("hsl3d-light", "day"); });
     // Workers speak through the session of the page.
