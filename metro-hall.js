@@ -14,6 +14,7 @@ import { tube, tunnel } from "./metro-tunnel.js";
 import { lightMap, metroMeshes, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
 import { toLocal, toWorld } from "./domain/great-hall.js";
+import { waveTime } from "./look.js";
 import { uploadSlot } from "./uploads.js";
 import { touchScreen } from "./device.js";
 
@@ -62,8 +63,17 @@ async function build(link) {
   // Who gets on and off. They go on as long as somebody is down here, also on the
   // compass level, or they would vanish behind the back of whoever goes up.
   const travellers = createTravellers(plan, touchScreen ? 26 : 40), nobody = [];
-  let trains = nobody, height = Infinity, told = -Infinity;
-  addRoom({ ...room, people: (eye, time, level) => (below.afoot && height < 0.5 && performance.now() - told < 2000 ? travellers(time, level, trains).filter((p) => !rockBetween(height, p.y)) : nobody) });
+  let trains = nobody, height = Infinity, told = -Infinity, passing = false;
+  function people(eye, time, level) {
+    if (!(below.afoot || below.company) || height > 0.5 || performance.now() - told > 2000) return nobody;
+    // Somebody in a train may arrive before the way up is there. Its doors are shut then.
+    const { way } = doors, list = travellers(time, level, trains, !way && below.company);
+    if (below.afoot) return list.filter((p) => !rockBetween(height, p.y));
+    // Out in the tunnel only those in the same train can be seen.
+    if (!passing) return list.filter((p) => p.doing === "aboard" && p.train.own);
+    return [...list, ...(way?.people(time, level) ?? nobody)].filter((p) => !rockBetween(height, p.y));
+  }
+  addRoom({ ...room, people });
   addPlatform({ name, deep: true, floor: (x, z) => room.floor(x, z, levels.platform + 1.68) });
   // The shutter at the foot of the escalators goes, and people come down.
   doors.open = true;
@@ -117,6 +127,13 @@ async function build(link) {
     // on its own side of the hall.
     update(eye, down, ride) {
       trains = down;
+      if (ride) {
+        height = eye.y; told = performance.now();
+        const at = plan.spans.find((one) => one.track === ride.track);
+        passing = !!at && ride.at > at.from - 70 && ride.at < at.to + 70;
+        for (const one of down) one.own = one.track === ride.track && Math.abs(one.s - ride.at) < half + 1;
+        doors.way?.update(eye, waveTime.value);
+      }
       eyeAt.copy(eye).applyMatrix4(back);
       const span = ride && plan.spans.find((one) => one.track === ride.track);
       const same = span && plan.spans.indexOf(span) % 2, side = !span ? 0 : ride.at < span.from ? -1 : ride.at > span.to ? 1 : 0;
@@ -129,7 +146,7 @@ async function build(link) {
         else uniforms.train.value.set(-1e5, half, 0, 0);
       });
       if (below.place) below.place.other = below.afoot ? listen(trains, eye) : undefined;
-      shutter.visible = !below.place || below.place === own;
+      shutter.visible = ride ? !doors.way : !below.place || below.place === own;
     },
   };
   halls.push(hall);

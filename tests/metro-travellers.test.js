@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { toLocal } from "../domain/great-hall.js";
 import { ends, platformRoom, survey } from "../domain/metro-hall.js";
-import { layTracks } from "../domain/metro-line.js";
+import { layTracks, trackPoint } from "../domain/metro-line.js";
 import { house, levels } from "../domain/metro-way.js";
 import { createTravellers } from "../simulation/metro-travellers.js";
 
@@ -31,6 +31,13 @@ test("the same people get off and on, and nobody appears, vanishes or leaps", ()
       const [u, w] = toLocal(p.px, p.pz), was = before.get(p), state = { u, w, y: p.y, doing: p.doing };
       now.set(p, state);
       assert(Number.isFinite(u + w + p.y + p.dir), p.doing);
+      // Whoever rides stays within the sides of the train, far out in the tunnel as well.
+      if (p.doing === "aboard") {
+        const { track, s } = p.train, a = [0, 0];
+        let near = Infinity;
+        for (let d = -36; d <= 36; d += 0.25) { trackPoint(track, s + d, a); near = Math.min(near, Math.hypot(a[0] - p.px, a[1] - p.pz)); }
+        assert(near < 1.1, `${near} m from the rails`);
+      }
       if (!was) assert(time === 0 || u < ends.west - 60 || u > ends.east + 60, `appears at ${u.toFixed(1)}, ${w.toFixed(1)} after ${time.toFixed(1)} s`);
       else if (p.doing !== "aboard" && was.doing !== "aboard") assert(Math.hypot(u - was.u, w - was.w, p.y - was.y) < 0.2, `leaps ${Math.hypot(u - was.u, w - was.w)} ${was.doing} ${p.doing} ${time}`);
       else if (was.doing !== p.doing) { assert(Math.hypot(u - was.u, w - was.w) < 0.25, `leaps at the door ${was.doing} ${p.doing}`); if (p.doing === "aboard") on++; else off++; }
@@ -56,4 +63,17 @@ test("while the doors stay shut nobody gets on or off", () => {
     const [u, w] = toLocal(p.px, p.pz), [n, s] = plan.edges(u);
     assert(p.y > levels.platform || w > n + 0.3 && w < s - 0.3);
   }
+});
+test("with the way up shut they stay on the platform and take another train", () => {
+  const folk = createTravellers(plan);
+  let off = 0;
+  const before = new Map();
+  for (let time = 0; time < 700; time += 1 / 15) for (const p of folk(time, 1, traffic(time), true)) {
+    const [u, w] = toLocal(p.px, p.pz), was = before.get(p);
+    if (was === "aboard" && p.doing === "walk") off++;
+    before.set(p, p.doing);
+    assert(p.doing !== "ride");
+    if (p.y === levels.platform) assert(u < house.west - 0.5 || w < house.north || w > house.south, `in the house at ${u}, ${w}`);
+  }
+  assert(off > 8, String(off));
 });

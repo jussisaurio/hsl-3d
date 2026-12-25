@@ -1523,6 +1523,12 @@ function frame(now, elapsed, targetRate, rate) {
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
   });
+  // The people of a platform, seen from the train. It has its place by now.
+  if (!city && below.company) {
+    const eye = camera.position;
+    roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    drawCrowd(sampleCrowd({ x: eye.x, z: eye.z, range: 20 }, now * 0.001), { eye, frustum: roadView, filter, date: skyClock.time, fineRange: walkerDetailRange(sceneSize(renderer).height, camera.projectionMatrix.elements[5]) });
+  }
   const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
     ribbon ? activePath : null,

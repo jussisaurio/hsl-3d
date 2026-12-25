@@ -105,7 +105,9 @@ export const doorways = Array.from({ length: house.doors }, (_, i) => {
 });
 // Whoever builds the platform hall opens the doors to it, and shuts them on leaving.
 // Until then a shutter stands there and nobody waits for a train.
-export const doors = { open: false };
+// `way` is the way up as long as it stands, for somebody who sees its foot from a
+// train: update(eye, seconds) and people(time, level).
+export const doors = { open: false, way: undefined };
 const inner = areas.length;
 for (const [a, b] of doorways) add([house.west - 3, house.west + 1.2, a + clear, b - clear], level(platform), platform + 2.5);
 

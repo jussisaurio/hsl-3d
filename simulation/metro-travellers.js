@@ -1,7 +1,7 @@
 import { attendance } from "../domain/attendance.js";
 import { toLocal, toWorld } from "../domain/great-hall.js";
 import { edge, ends } from "../domain/metro-hall.js";
-import { trackPoint } from "../domain/metro-line.js";
+import { railHeight, trackPoint } from "../domain/metro-line.js";
 import { metro } from "../domain/metro.js";
 import { doorways, levels, long } from "../domain/metro-way.js";
 import { props } from "../domain/street-life.js";
@@ -21,7 +21,7 @@ const doorsAt = metro.cars.flatMap(({ doors }) => doors.map(({ z }) => z)), far 
 const middle = (ends.west + ends.east) / 2, gate = (i) => (doorways[i][0] + doorways[i][1]) / 2;
 
 export function createTravellers(plan, count = 40) {
-  let people, last = -Infinity;
+  let people, last = -Infinity, shut = false;
   const list = [], here = [0, 0], ahead = [0, 0], step = { u: 0, y: 0, settled: 0 }, seen = new Map(), p0 = [0, 0], p1 = [0, 0];
   // The edge on the side of a train and the way from it into the hall.
   const edgeAt = (side, u) => plan.edges(u)[side], inward = (side) => (side ? -1 : 1);
@@ -44,6 +44,11 @@ export function createTravellers(plan, count = 40) {
   const home = (p) => [-51 + 15 * p.look(), 26.5 + 4 * p.look() + (p.look() < 0.5 ? 0 : 15)];
   // From beside a train to the compass level, and from there to the platform.
   function leave(p, from, now) {
+    // With the way up shut they stay and take another train.
+    if (shut) {
+      const [u] = from.at(-1), at = Math.max(ends.west + 12, Math.min(ends.east - 12, u + (p.look() < 0.5 ? -1 : 1) * (4 + 6 * p.look()))), spot = spotOn(p.side, at, 1.8 + 0.8 * p.look());
+      return go(p, [...from, spot], () => ready(p, spot), now);
+    }
     const [i, k] = p.look() < 0.5 ? [0, 0] : [4, 2], w = wayUp[k], out = gate(i), side = p.side;
     // Round the corner of the house, clear of its folded doors.
     const u = from.at(-1)[0], corner = u > -100 ? strip(side, u - 1.5, -101.5, 1.9) : u < -108 ? strip(side, u + 1.5, -107, 1.9) : [];
@@ -53,6 +58,7 @@ export function createTravellers(plan, count = 40) {
     }, p.now), now);
   }
   function arrive(now, p) {
+    if (shut) return void (p.until = now + 10);
     go(p, [p.at, [-56, 36], [-59.5, wayDown], [long.from + 0.1, wayDown]], (when) => ride(p, wayDown, 1, (then) => {
       p.side = p.look() < 0.5 ? 0 : 1;
       const out = gate(3), [u, w] = spotOn(p.side, place1(p), 1.7 + 0.9 * p.look()), corner = u > -99 ? strip(p.side, -101.5, u - 1, 1.9) : [];
@@ -63,15 +69,18 @@ export function createTravellers(plan, count = 40) {
   const ready = (p, at) => { wait(p, at, p.side ? 0 : Math.PI, undefined, Infinity); p.ready = true; p.train = undefined; };
 
   // Where a place in a train is: along it from its middle and across from its side.
-  function inTrain(train, along, deep, out) {
-    const { u, du, side } = train;
-    out[0] = u + du * along; out[1] = edgeAt(side, out[0]) - inward(side) * (edge - metro.width / 2 + deep);
+  // It follows the rails, which bend and climb in the tunnel.
+  const q0 = [0, 0], q1 = [0, 0];
+  function inTrain({ track, s, du, side }, along, deep, out) {
+    trackPoint(track, s + along - 0.5, q0); trackPoint(track, s + along + 0.5, q1);
+    const [u0, w0] = toLocal(...q0), [u1, w1] = toLocal(...q1), l = Math.hypot(u1 - u0, w1 - w0) || 1, off = inward(side) * du * (metro.width / 2 - deep) / l;
+    out[0] = (u0 + u1) / 2 - (w1 - w0) * off; out[1] = (w0 + w1) / 2 + (u1 - u0) * off;
     return out;
   }
   // What each train does, seen from the platform.
   function watch(trains, now) {
     for (const one of seen.values()) one.here = false;
-    for (const { v, track, s } of trains) {
+    for (const { v, track, s, own } of trains) {
       if (v.trails) continue;
       const i = plan.spans.findIndex((span) => span.track === track);
       if (i < 0) continue;
@@ -80,7 +89,7 @@ export function createTravellers(plan, count = 40) {
       const span = plan.spans[i], stop = (span.from + span.to) / 2;
       trackPoint(track, s, p0); trackPoint(track, s + 1, p1);
       const a = toLocal(...p0), b = toLocal(...p1);
-      one.here = true; one.u = a[0]; one.du = b[0] < a[0] ? -1 : 1;
+      one.here = true; one.track = track; one.s = s; one.own = !!own; one.u = a[0]; one.du = b[0] < a[0] ? -1 : 1;
       one.away = Math.abs(s - stop);
       one.coming = one.before !== undefined && one.away < one.before - 1e-3 ? true : one.away > (one.before ?? Infinity) + 1e-3 ? false : one.coming;
       one.before = one.away;
@@ -98,7 +107,7 @@ export function createTravellers(plan, count = 40) {
   const inside = (door, k) => [doorsAt[door] + (k ? 0.42 : -0.42), 0.75 + 0.35 * k];
   const onPlatform = (train, door) => { const u = train.u + train.du * doorsAt[door]; return u > ends.west + 2 && u < ends.east - 2; };
   function enter(p, train, door, k, off) {
-    p.train = train; p.door = door; p.k = k; p.off = off; p.doing = "aboard"; p.side = train.side; p.ready = false;
+    p.train = train; p.door = door; p.k = k; p.off = off; p.doing = "aboard"; if (off && train.own) p.aboard = false; p.side = train.side; p.ready = false;
     train.places.set(key(door, k), p);
   }
   // Those who are away get on far out in the tunnel, where nobody sees it.
@@ -162,8 +171,9 @@ export function createTravellers(plan, count = 40) {
     go(p, [p.at, spotOn(p.side, train.u + train.du * doorsAt[door], 0.35), end], () => { enter(p, train, door, k, false); p.turn = p.dir; }, p.now);
   }
 
-  return function folk(now, level, trains) {
+  return function folk(now, level, trains, noWay = false) {
     list.length = 0;
+    shut = noWay;
     // After a jump of the clock, or when one comes back, all is set up anew.
     if (!people || now < last || now > last + 4) { seen.clear(); invite(now); }
     last = now;
@@ -174,7 +184,9 @@ export function createTravellers(plan, count = 40) {
     }
     for (const p of people) {
       p.now = now;
-      if (p.doing === "aboard" && (!p.train.here || p.train.away > far && !p.off)) { p.train.places.delete(key(p.door, p.k)); p.doing = "away"; }
+      // In the visitor's own train they go when nobody looks, see staysAboard().
+      const gone = p.doing === "aboard" && p.train.away > far && !p.off;
+      if (p.doing === "aboard" && (!p.train.here || gone && (!p.train.own || p.aboard === false))) { p.train.places.delete(key(p.door, p.k)); p.doing = "away"; }
       if (p.doing === "away") continue;
       if (p.doing === "aboard" && p.off && p.train.open && now - p.train.opened > 0.3 + 1.1 * p.k && onPlatform(p.train, p.door)) {
         const [along, deep] = inside(p.door, p.k), { train, door } = p, u = train.u + train.du * doorsAt[door];
@@ -199,7 +211,7 @@ export function createTravellers(plan, count = 40) {
         u = step.u; y = step.y; w = p.w + 0.12 * step.settled; du = -p.way; dw = 0;
       } else if (p.doing === "aboard") {
         const [along, deep] = inside(p.door, p.k);
-        inTrain(p.train, along, deep, here); [u, w] = here; y = levels.platform;
+        inTrain(p.train, along, deep, here); [u, w] = here; y = railHeight(p.train.track, p.train.s + along) + 1.05;
         dw = inward(p.side) * (p.off ? 1 : -1);
       } else {
         [u, w] = p.at; y = p.floor;
@@ -217,7 +229,7 @@ export function createTravellers(plan, count = 40) {
       p.px = p.ax = x; p.pz = p.az = z; p.y = y; p.ground = 0;
       p.gaze = 0.4 * Math.sin(now * 0.17 + p.shift) * (1 - walk);
       p.dt = 0; p.time = now;
-      p.wanted = p.attendance < level;
+      p.wanted = p.attendance < level && !gone;
       list.push(p);
     }
     return list;

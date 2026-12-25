@@ -167,6 +167,7 @@ export async function metroWay(renderer, camera, scene) {
     group,
     open() {
       below.add(group);
+      doors.way = { update: (...now) => this.update(...now), people: folk };
       leave = addRoom({ ...wayDown, people: (eye, time, level) => (inside ? folk(time, level).filter(seen) : nobody) });
     },
     // `seconds` moves the steps, at the speed that carries a walker.
@@ -190,6 +191,7 @@ export async function metroWay(renderer, camera, scene) {
     away: leaveIt,
     release() {
       leave?.();
+      doors.way = undefined;
       leaveIt();
       below.remove(group);
       baked.dispose(); picture.dispose();

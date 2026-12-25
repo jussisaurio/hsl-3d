@@ -176,7 +176,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
   const wardrobeRange = walkerWardrobeRange(fineRange);
   // Below the ground a phone draws 100,000 triangles in all. A figure in full has
   // 8,692 of them, one in the middle 2,579 and a far one 536. The nearest come first.
-  const few = touchScreen && below.afoot, closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : closeLimit;
+  const few = touchScreen && (below.afoot || below.company), closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : closeLimit;
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {

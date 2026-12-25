@@ -306,4 +306,25 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 - **Kalasatama** in the app: up the four flights, 50-306 comes in and stands for 20 s, "Board", the seat, "Get off", and one stands on the platform again. **Kulosaari**: walked up to the platform in the app, but no train of the recording stands there long enough to board, so that is only tested with a made-up train.
 - Found there: a train was offered from the opposite platform too, across the other track. `domain/boarding.js` asks now whether the platform lies beside the train.
 
-**Open**: no milliseconds, neither on a quiet machine nor on a phone. With a second train in the hall the count was not taken. From a seat in the train nobody is seen on the platform, since people are drawn only for somebody on foot. Computers still draw up to about 180,000 triangles there.
+**Open**: no milliseconds, neither on a quiet machine nor on a phone. With a second train in the hall the count was not taken. Computers still draw up to about 180,000 triangles there.
+
+## Stage 3, third step: people seen from the train
+
+- From a seat one sees who waits, gets on and gets off, and whoever got on stands by the doors and rides along. Seen in the app from both seats of 50-123, standing and up to 59 km/h in the tunnel, with doors that only my test build called open.
+- **Triangles from the seat at phone size**: 77,144 at most in 11 directions, standing at the platform. The cabin is about 47,700 of the mesh, so the people are the smaller part. On a computer 131,000 at most.
+- **What failed**: whoever stood in the train was placed by the edge of the platform, slid out of the train in the first bend and was gone 150 m on. They follow the rails now, and a test holds them within the sides of the train.
+- If the way up is not loaded, which is so for somebody who comes by train from far, its foot is shut. Those who get off then stay on the platform. Only a test has seen that, not the app.
+- **Open**: 480 m from the hall whoever still stands in the visitor's train is gone, also if one looks at him. They go before that when nobody looks. The panel of the ride says 44 km/h while the train stands, since that is its last report.
+
+## To check by ear
+
+Nobody has listened yet. With headphones, sound on, at Rautatientori, in this order:
+
+1. **Down from the square**: the street gets quiet behind the first corner and is gone at the compass level. The escalators hum louder as one comes near them, from their own direction. No click or gap where one floor passes into the next.
+2. **On the platform with no train**: a hall with a long echo, low voices, no traffic, no gulls, no rain.
+3. **A train comes in**: first from the side of its tunnel, then past the ear and along the platform. It gets louder without a jump, the pitch falls as it brakes, and it is quiet when it stands.
+4. **Doors** (only when the trains open them): the opening, the signal before they close, the closing, each at the moment one sees it, and from the train and not from everywhere.
+5. **It leaves**: the pitch climbs with the speed, the sound goes away into the other tunnel and does not stop at once.
+6. **From the seat**: the hall is muffled. On the way out it changes to the closer, louder tunnel when the wall comes up to the window. Wheels and motor rise with the speed, and nothing repeats that one can count.
+7. **Get off and go up**: the sound of the cabin ends as one steps out, and the street comes back only near the top.
+8. **Loudness**: nothing in the hall is louder than a tram that passes close in the street, and one can leave the sound on for five minutes.
