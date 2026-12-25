@@ -151,14 +151,13 @@ try {
             function matches(mesh) {
               const attr = mesh.geometry?.attributes;
               return harbor
-                ? mesh.parent?.isLOD && attr?.finish && attr.uv?.array instanceof Uint8Array
+                ? mesh.name === "waterfront" && attr.uv.array instanceof Float32Array
                 : attr?.[id] && (!landmarks || mesh.material.uniforms?.[table]);
             }
             const parts = [];
             s.traverse(mesh => {
               if (mesh.visible && matches(mesh)) {
-                // Three updates each LOD child during the draw.
-                const target = harbor ? mesh.parent : mesh;
+                const target = mesh;
                 if (!target.visible) return;
                 parts.push(target);
                 target.visible = false;
