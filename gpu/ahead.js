@@ -7,13 +7,13 @@
 //   build(job)   resolves when Metal knows it, also when that failed: then the page builds it alone
 export function openAhead({ lanes, wish, idle = 4000, later = setTimeout, spawn = () => new Worker(new URL("./ahead.worker.js", import.meta.url), { type: "module", name: "pipelines" }) }) {
   const jobs = new Map(), workers = [];
-  let ids = 0, over = false;
+  let ids = 0, built = 0, over = false;
   function leave(lane) {
     if (lane.busy || !workers.includes(lane)) return;
     workers.splice(workers.indexOf(lane), 1);
     lane.worker.terminate();
   }
-  const settle = (id) => { const job = jobs.get(id); jobs.delete(id); if (job) { const { lane } = job, turn = ++lane.turn; lane.busy--; job.done(); if (!lane.busy) later(() => { if (lane.turn === turn) leave(lane); }, idle); } };
+  const settle = (id) => { const job = jobs.get(id); jobs.delete(id); if (job) { const { lane } = job, turn = ++lane.turn; lane.busy--; built++; job.done(); if (!lane.busy) later(() => { if (lane.turn === turn) leave(lane); }, idle); } };
   function close() {
     over = true;
     for (const lane of workers) lane.worker.terminate();
@@ -21,6 +21,8 @@ export function openAhead({ lanes, wish, idle = 4000, later = setTimeout, spawn 
   }
   return {
     close,
+    // For ?report.
+    state: () => ({ built, waiting: jobs.size, over }),
     build(job) {
       if (over) return Promise.resolve();
       let lane = workers.find((l) => !l.busy);

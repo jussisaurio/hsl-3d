@@ -26,9 +26,12 @@ function city(hidden = false, ours) {
   const seen = [], canvas = new EventTarget(), page = Object.assign(new EventTarget(), { hidden });
   canvas.addEventListener("webglcontextlost", () => seen.push("lost"));
   let lose;
-  const device = { lost: new Promise((done) => { lose = (reason = "unknown") => done({ reason, message: "" }); }) };
-  whenLost({ canvas, page, device, ours, startOver: () => seen.push("starts over") });
-  return { seen, page, lose };
+  const device = {
+    lost: new Promise((done) => { lose = (reason = "unknown") => done({ reason, message: "" }); }),
+    createTexture(wish) { if (wish) throw wish; return "a texture"; },
+  };
+  whenLost({ canvas, page, device, ours, startOver: (looked) => seen.push(looked ? "starts over" : "starts over, nobody looked") });
+  return { seen, page, lose, device };
 }
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
@@ -49,7 +52,7 @@ test("In the background the page waits until it is seen again", async () => {
   page.hidden = false;
   page.dispatchEvent(new Event("visibilitychange"));
   await settle();
-  assert.deepEqual(seen, ["lost", "starts over"]);
+  assert.deepEqual(seen, ["lost", "starts over, nobody looked"]);
 });
 
 test("A device we destroy ourselves is not missed", async () => {
@@ -66,10 +69,24 @@ test("When Safari's graphics process dies it says \"destroyed\" too, and the pag
   assert.deepEqual(seen, ["lost", "starts over"]);
 });
 
-function visits() {
-  const held = new Map(), clock = { time: 0 };
-  const store = { getItem: (key) => held.get(key) ?? null, setItem: (key, text) => held.set(key, text), removeItem: (key) => held.delete(key) };
-  return { clock, load: () => placeKept({ store, now: () => clock.time }) };
+test("Calls that throw because the card is gone count as its end, a wrong wish does not", async () => {
+  const { seen, device } = city();
+  assert.equal(device.createTexture(), "a texture");
+  assert.throws(() => device.createTexture(new TypeError("Unsupported texture format")), TypeError);
+  await settle();
+  assert.deepEqual(seen, []);
+  for (let i = 0; i < 3; i++) assert.throws(() => device.createTexture(new DOMException("Unable to create texture.", "InvalidStateError")));
+  await settle();
+  assert.deepEqual(seen, ["lost", "starts over"]);
+});
+
+function visits(phone = true) {
+  const clock = { time: 1e12 }, shelf = () => {
+    const held = new Map();
+    return { getItem: (key) => held.get(key) ?? null, setItem: (key, text) => held.set(key, String(text)), removeItem: (key) => held.delete(key) };
+  };
+  const store = shelf(), long = shelf();
+  return { clock, load: (tab = store) => placeKept({ store: tab, long, phone, now: () => clock.time }), shelf };
 }
 const view = { x: 5, z: 7 };
 
@@ -84,18 +101,48 @@ test("The page comes back to its place once, and forgets it after two minutes", 
   assert.equal(load().view, undefined);
 });
 
-test("A card that goes at once ends after two loads, one that a phone takes now and then never does", () => {
+test("A card that goes after half a minute each time does not load the page for ever", () => {
+  const { clock, load } = visits(), seen = [];
+  for (let i = 0; i < 5; i++) {
+    const page = load();
+    clock.time += 32000;
+    seen.push([page.again, page.less, page.leave(view)]);
+    if (!seen.at(-1)[2]) break;
+  }
+  assert.deepEqual(seen, [[0, false, true], [1, true, true], [2, true, false]]);
+});
+
+test("Lost before the city stood, the place is still known", () => {
   const { clock, load } = visits();
-  assert(load().leave(view));
-  const second = load();
+  load().leave(view);
   clock.time += 3000;
-  assert(second.leave(), "lost before the city stood");
-  const third = load();
-  assert.deepEqual(third.view, view, "the place is not forgotten for that");
-  assert(!third.leave(view));
+  load().leave(undefined);
+  assert.deepEqual(load().view, view);
+});
+
+test("In the background it means nothing, and a good while begins the count anew", () => {
+  const { clock, load } = visits();
   for (let i = 0; i < 6; i++) {
     const page = load();
     clock.time += 30000;
+    assert(page.leave(view, false));
+    assert.equal(page.less, false);
+  }
+  for (let i = 0; i < 6; i++) {
+    const page = load();
+    clock.time += 400000;
     assert(page.leave(view));
   }
+});
+
+test("A phone keeps the smaller city for a day, a computer never gets it", () => {
+  const { clock, load, shelf } = visits();
+  load().leave(view);
+  clock.time += 3600000;
+  assert.equal(load(shelf()).less, true, "in another tab, an hour later");
+  clock.time += 86400000;
+  assert.equal(load(shelf()).less, false);
+  const computer = visits(false);
+  computer.load().leave(view);
+  assert.equal(computer.load().less, false);
 });

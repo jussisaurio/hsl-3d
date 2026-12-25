@@ -45,7 +45,7 @@ export async function openContext(canvas, { alpha = false } = {}) {
 function build(gl, surface, { adapter, device }, alpha) {
   const { canvas } = gl, canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   surface.configure({ device, format: canvasFormat, alphaMode: alpha ? "premultiplied" : "opaque" });
-  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, bytes: 0, translated: 0, learned: 0, submits: 0, groups: 0 };
+  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, bytes: 0, translated: 0, submits: 0, groups: 0 };
   let encoder = null, garbage = [], scheduled = false, waiting = 0, drawn = false, lost = false, whole = [], news = true;
   const settle = () => { if (!--waiting) { const w = whole; whole = []; for (const done of w) done(); } };
   Object.assign(gl, {
@@ -563,7 +563,8 @@ function build(gl, surface, { adapter, device }, alpha) {
     setTimeout(() => { asleep = false; buildNext(); }, 500);
   }
   gl.quiet = () => true;
-  gl.ahead = () => ({ workers: lanes, done: counts.learned, waiting: queue.length });
+  // `waiting` is everything that is still to be built, also what no worker has yet.
+  gl.ahead = () => ahead && { ...ahead.state(), waiting: queue.length };
   // One more than there are workers, so that none waits for us. Later one at a time.
   function learnNext() {
     while (ahead && (gl.calm ? learning < 1 : learning <= lanes)) {
@@ -572,7 +573,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (!best) return;
       const { kit, kinds, recipe } = best;
       best.asked = true; learning++;
-      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe: forCard(recipe) }).then(() => { best.known = true; learning--; counts.learned++; learnNext(); buildNext(); });
+      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe: forCard(recipe) }).then(() => { best.known = true; learning--; learnNext(); buildNext(); });
     }
   }
   gl.calm = false;

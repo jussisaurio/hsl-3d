@@ -104,6 +104,70 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
   };
 }
 
+// What the page holds on the card, as far as the page can know: made and not
+// destroyed. What the browser frees by itself later still counts.
+const sizes = { r8unorm: 1, rg8unorm: 2, r16float: 2, r16uint: 2, depth16unorm: 2, rg16float: 4, r32float: 4, r32uint: 4, rgba16float: 8, rgba16uint: 8, rgba16sint: 8, rg32float: 8, rgba32float: 16, rgba32uint: 16 };
+export function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1, dimension }) {
+  const [width, height = 1, layers = 1] = size.width === undefined ? size : [size.width, size.height, size.depthOrArrayLayers];
+  const block = /^(bc|etc2|eac|astc)/.test(format), [, across, down] = /astc-(\d+)x(\d+)/.exec(format) ?? [0, 4, 4];
+  const each = /^(bc1|bc4|etc2-rgb8|eac-r11)/.test(format) && !/rgba8unorm|a8/.test(format.slice(5)) ? 8 : 16;
+  let sum = 0;
+  for (let level = 0; level < mipLevelCount; level++) {
+    const w = Math.max(1, width >> level), h = Math.max(1, height >> level), deep = dimension === "3d" ? Math.max(1, layers >> level) : layers;
+    sum += deep * (block ? Math.ceil(w / across) * Math.ceil(h / down) * each : w * h * (sizes[format] ?? 4));
+  }
+  return sum * sampleCount;
+}
+export function holdings() {
+  const held = new Map();
+  let sum = 0, most = 0, mostAt = 0, noted = 0, then = [];
+  const change = (name, bytes, count) => {
+    const one = held.get(name) ?? held.set(name, { bytes: 0, count: 0 }).get(name);
+    one.bytes += bytes;
+    one.count += count;
+    sum += bytes;
+  };
+  return {
+    get sum() { return sum; },
+    make(name, bytes, now) {
+      change(name, bytes, 1);
+      if (sum > most) { most = sum; mostAt = now; }
+      // What it was made of at the highest point, noted now and then.
+      if (sum > noted * 1.03 + 1048576) { noted = sum; then = [...held].map(([name, one]) => [name, { ...one }]); }
+      let gone = false;
+      return () => { if (!gone) change(name, -bytes, -1); gone = true; };
+    },
+    lines(count = 8) {
+      const mega = (bytes) => round(bytes / 1048576, 0);
+      return [
+        `on the card ${mega(sum)} MB, at most ${mega(most)} at ${round(mostAt / 1000, 0)} s, without what the browser frees by itself. Then it was:`,
+        ...then.sort((a, b) => b[1].bytes - a[1].bytes).slice(0, count).map(([name, { bytes, count }]) => `  ${mega(bytes)} MB in ${count}: ${name}`),
+      ];
+    },
+  };
+}
+
+// Where the map was and what the page held, for each ten seconds.
+export function places() {
+  const rows = [];
+  let flat;
+  return {
+    see(now, { distance, held, region }) {
+      const at = Math.floor(now / 10000);
+      if (at > 17) return;
+      const row = rows[at] ??= { near: Infinity, far: 0, held: 0 };
+      if (Number.isFinite(distance)) { row.near = Math.min(row.near, distance); row.far = Math.max(row.far, distance); }
+      row.held = Math.max(row.held, held);
+      if (region) flat ??= now;
+    },
+    lines: () => [
+      "from    MB held   eye to ground in m",
+      ...rows.flatMap(({ near, far, held }, i) => [`${i * 10}s`.padStart(4) + round(held / 1048576, 0).padStart(11) + "   " + (far ? near === far ? round(far, 0) : `${round(near, 0)} to ${round(far, 0)}` : "-")]),
+      flat === undefined ? "the flat map was not reached" : `the flat map came at ${round(flat / 1000)} s`,
+    ],
+  };
+}
+
 // The passes of a picture overlap on the cards of phones.
 export function working(times) {
   const spans = [];
@@ -114,6 +178,19 @@ export function working(times) {
     end = Math.max(end, to);
   }
   return sum / 1e6;
+}
+
+// What each pass adds. One that began while another still ran counts from its end.
+export function shares(names, times) {
+  const own = {};
+  let end = -Infinity;
+  for (const i of names.map((_, i) => i).sort((a, b) => Number(times[2 * a] - times[2 * b]))) {
+    const from = Number(times[2 * i]), to = Number(times[2 * i + 1]);
+    if (to <= from) continue;
+    own[names[i]] = (own[names[i]] ?? 0) + Math.max(0, to - Math.max(from, end)) / 1e6;
+    end = Math.max(end, to);
+  }
+  return own;
 }
 
 // How sharp the picture is, in pixels for each point of the screen.
@@ -149,16 +226,19 @@ export function cardLines(card, device) {
   ];
 }
 
-export function faultLines(faults, most = 6) {
+// The first ones tell what went wrong, the last ones how it ended.
+export function faultLines(faults, early = 6, late = 2) {
   const count = new Map();
   for (const [at, text] of faults) count.set(text, [count.get(text)?.[0] ?? at, (count.get(text)?.[1] ?? 0) + 1]);
-  const lines = [...count].slice(-most).map(([text, [at, times]]) => `${round(at / 1000)} s ${times > 1 ? times + " x " : ""}${text.replace(/\s+/g, " ").slice(0, 160)}`);
+  const all = [...count], cut = Math.max(0, all.length - early - late), shown = cut ? [...all.slice(0, early), ...all.slice(-late)] : all;
+  const lines = shown.map(([text, [at, times]]) => `${round(at / 1000)} s ${times > 1 ? times + " x " : ""}${text.replace(/\s+/g, " ").slice(0, 160)}`);
+  if (cut) lines.splice(early, 0, `... ${cut} more kinds ...`);
   return [`${faults.length} errors and warnings`, ...lines];
 }
 
 // What the page asks of the card, counted where it leaves the page. Uniforms go
 // up with every picture and are left out.
-function listen(first, book) {
+function listen(first, book, held, fate) {
   const now = () => performance.now();
   new PerformanceObserver((list) => {
     for (const { name, startTime } of list.getEntries()) if (name === "hsl-words-missing") first.add(startTime, "wgsl");
@@ -186,6 +266,29 @@ function listen(first, book) {
     mega(4 * width * height * depth);
     return copyExternalImageToTexture.call(this, from, to, size);
   };
+  // Every texture knows its own way out. Named by size and kind, as nobody labels them.
+  const P = GPUDevice.prototype, { createTexture, createBuffer } = P, exits = new WeakMap();
+  const making = (make, count) => function (wish) {
+    let made;
+    try { made = make.call(this, wish); } catch (error) {
+      if (!fate.threw) {
+        fate.threw = [now(), `${error.name}: ${error.message}`];
+        fate.keep?.();
+      }
+      throw error;
+    }
+    try { exits.set(made, held.make(...count(wish), now())); } catch {}
+    return made;
+  };
+  P.createTexture = making(createTexture, (wish) => {
+    const { size, format, sampleCount: samples = 1 } = wish, [w, h = 1, deep = 1] = size.width === undefined ? size : [size.width, size.height, size.depthOrArrayLayers];
+    return [`${w}x${h}${deep > 1 ? "x" + deep : ""} ${format}${samples > 1 ? " x" + samples : ""}`, textureBytes(wish)];
+  });
+  P.createBuffer = making(createBuffer, ({ size, usage }) => [`buffers for ${usage & GPUBufferUsage.INDEX || usage & GPUBufferUsage.VERTEX ? "geometry" : usage & GPUBufferUsage.UNIFORM ? "uniforms" : "copies"}`, size]);
+  for (const { prototype } of [GPUTexture, GPUBuffer]) {
+    const { destroy } = prototype;
+    prototype.destroy = function () { exits.get(this)?.(); return destroy.call(this); };
+  }
   // On top of the counting ones above.
   const timed = (owner, name, kind) => {
     const real = owner[name];
@@ -234,11 +337,24 @@ function follow(book) {
 // The card's own time for one picture a second. Safe only where a first try goes
 // through: a pass with a wrong wish would take the whole picture with it.
 function cardClock(tell) {
-  const most = 48, { beginRenderPass } = globalThis.GPUCommandEncoder?.prototype ?? {};
+  const most = 48, { beginRenderPass } = globalThis.GPUCommandEncoder?.prototype ?? {}, { createView } = globalThis.GPUTexture?.prototype ?? {};
+  // A view does not say of what it is one.
+  const seen = new WeakMap();
+  let names = [];
+  if (createView) GPUTexture.prototype.createView = function (...rest) {
+    const view = createView.apply(this, rest);
+    seen.set(view, this);
+    return view;
+  };
+  const nameOf = ({ colorAttachments: [first] = [], depthStencilAttachment: depth }) => {
+    const texture = seen.get(first?.view ?? depth?.view);
+    return texture ? `${texture.width}x${texture.height} ${texture.format}${texture.sampleCount > 1 ? " x" + texture.sampleCount : ""}` : "?";
+  };
   let device, set, sum, read, count = -1, busy = true, last = 0;
   if (beginRenderPass) GPUCommandEncoder.prototype.beginRenderPass = function (wish) {
     if (count < 0 || count >= most || wish.timestampWrites) return beginRenderPass.call(this, wish);
     const at = 2 * count++;
+    names.push(nameOf(wish));
     return beginRenderPass.call(this, { ...wish, timestampWrites: { querySet: set, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 } });
   };
   async function collect(passes) {
@@ -249,7 +365,7 @@ function cardClock(tell) {
     await read.mapAsync(GPUMapMode.READ, 0, size);
     const times = new BigUint64Array(read.getMappedRange(0, size).slice(0));
     read.unmap();
-    return working(times);
+    return times;
   }
   return {
     async meet(found) {
@@ -274,12 +390,14 @@ function cardClock(tell) {
       if (count > 0) {
         const passes = count;
         busy = true;
-        collect(passes).then((ms) => { tell(ms, passes); busy = false; }, () => {});
+        const own = names;
+        collect(passes).then((times) => { tell(working(times), own, times); busy = false; }, () => {});
       }
       count = -1;
       if (busy || now - last < 1000) return;
       last = now;
       count = 0;
+      names = [];
     },
   };
 }
@@ -303,10 +421,13 @@ export function showReport(build = "?") {
   document.body.append(line, panel);
   let unfolded = false, renderer, context, card, drawn = 0, tiles = 0, last, beats = 0;
   const own = pace(), draws = [], waits = [], works = [], empty = [], first = firstSeconds(), book = gapBook(), sharp = sharpness();
-  listen(first, book);
+  const held = holdings(), zoom = places(), costs = new Map(), fate = {};
+  listen(first, book, held, fate);
   const { ask, until } = follow(book);
-  const clock = cardClock((ms, passes) => {
-    works.push([ms, passes]);
+  const clock = cardClock((ms, names, times) => {
+    works.push([ms, names.length]);
+    const own = shares(names, times);
+    for (const name in own) costs.set(name, [...(costs.get(name) ?? []), own[name]].slice(-90));
     if (works.length > 40) works.shift();
     first.most(performance.now(), "gpu", ms);
   });
@@ -316,12 +437,12 @@ export function showReport(build = "?") {
     unfolded = open;
     panel.style.display = open ? "block" : "none";
     line.style.display = open ? "none" : "block";
-    if (open) text.textContent = report();
+    if (open) text.textContent = whole();
   };
   line.addEventListener("click", () => show(true));
   fold.addEventListener("click", () => show(false));
   copy.addEventListener("click", async () => {
-    const all = report();
+    const all = whole();
     let done = true;
     try { await navigator.clipboard.writeText(all); } catch {
       const field = make("textarea", "position:fixed;opacity:0", { value: all });
@@ -341,6 +462,7 @@ export function showReport(build = "?") {
     context = renderer.getContext();
     context.device?.addEventListener("uncapturederror", ({ error }) => hslFaults.push([Math.round(performance.now()), error.message]));
     clock.meet(context.device);
+    context.device?.lost.then(({ reason, message }) => { fate.lost ??= [performance.now(), `${reason ?? "no reason"}${message ? ", " + message : ""}`]; fate.keep(); });
     // Time of the page itself in each picture.
     const { render } = renderer;
     let depth = 0;
@@ -370,9 +492,12 @@ export function showReport(build = "?") {
     tiles = arrived;
     book.picture(start, { lifted: open, visible });
     until();
-    own.beat(now, { open, visible });
+    // A page without its card goes on at full speed and shows nothing.
+    const alive = !fate.lost && !fate.threw;
+    if (alive) own.beat(now, { open, visible });
+    zoom.see(now, { distance: globalThis.hslStart?.pose?.().distance, held: held.sum, region: document.body.classList.contains("regional") });
     if (open) first.lift(now);
-    if (last !== undefined && visible) {
+    if (last !== undefined && visible && alive) {
       if (now - last > 34) first.add(now, "late");
       first.most(now, "gap", now - last);
       if (!open && now > last) empty.push(now - last);
@@ -402,12 +527,22 @@ export function showReport(build = "?") {
   const place = "hsl-report";
   let visits = 1, before = 0;
   try { [visits, before] = JSON.parse(sessionStorage[place]); visits++; } catch {}
+  // The page loads again when the card is lost, or by itself, and what led to it
+  // would be gone with it. So each visit of this tab leaves its report to the next.
+  const older = "hsl-report-before";
+  let earlier = "";
+  try { earlier = sessionStorage[older] ?? ""; } catch {}
+  fate.keep = () => { try { sessionStorage[older] = whole().slice(0, 24000); } catch {} };
+  addEventListener("pagehide", () => fate.keep());
   function report() {
     const { width = 0, height = 0 } = renderer?.domElement ?? {}, now = performance.now();
-    const missing = performance.getEntriesByName("hsl-words-missing").length, offered = high(empty, 0.1), gaps = book.lines(), under = book.lines("title", 2);
+    const missing = performance.getEntriesByName("hsl-words-missing").length, offered = high(empty, 0.1), ahead = context?.ahead?.(), gaps = book.lines(), under = book.lines("title", 2);
     return [
       `build ${build}, ${new Date().toISOString().slice(0, 16)}Z, up ${round(now / 1000, 0)} s`,
       browserLine(navigator.userAgent),
+      ...(fate.lost ? [`THE CARD WAS LOST at ${round(fate.lost[0] / 1000)} s: ${fate.lost[1]}`] : []),
+      ...(fate.threw ? [`the card refused for the first time at ${round(fate.threw[0] / 1000)} s: ${fate.threw[1]}`] : []),
+      ...(globalThis.hslStart?.again ? [`loaded again because of a lost card, ${hslStart.again} in a row, ${hslStart.less ? "with less" : "with everything"}`] : []),
       offered ? `the browser offers ${round(1000 / offered, 0)} pictures a second (one every ${round(offered)} ms, under the title)` : "no picture under the title yet",
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
       `the page draws ${round(median(draws))} ms${waits.length ? `, the card is done ${round(median(waits))} ms later` : ""}, ${works.length ? `works ${round(median(works.map(([ms]) => ms)))} ms itself in ${median(works.map(([, passes]) => passes))} passes` : "its own time is not known"}`,
@@ -415,8 +550,13 @@ export function showReport(build = "?") {
       sharp.line(),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
       ...(context && "missing" in context ? [`left out ${context.missing}, being built ${context.waiting}, shaders not in the table ${missing}`] : []),
-      ...(context?.ahead ? [`workers built ${context.ahead().done} pipelines ahead, ${context.ahead().waiting} still wait`] : []),
-      ...(globalThis.hslStart?.again ? [`started over ${globalThis.hslStart.again} times after losing the graphics card`] : []),
+      ...(ahead ? [`workers ahead: ${ahead.built} built, ${ahead.waiting} waiting${ahead.over ? ", ended" : ""}`] : []),
+      "",
+      ...held.lines(),
+      ...zoom.lines(),
+      "",
+      `the card: what each pass adds in ms, the median, and in how many of ${works.length} pictures`,
+      ...[...costs].map(([name, list]) => [name, median(list), list.length]).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, ms, times]) => `  ${ms.toFixed(1).padStart(5)} ${String(times).padStart(3)}  ${name}`),
       "",
       ...first.lines(now),
       "",
@@ -428,7 +568,8 @@ export function showReport(build = "?") {
       ...faultLines(globalThis.hslFaults ?? []),
     ].join("\n");
   }
-  let since = performance.now();
+  const whole = () => report() + (earlier ? "\n\n======== the visit before ========\n" + earlier : "");
+  let since = performance.now(), kept = 0;
   function write() {
     const now = performance.now(), rate = 1000 * beats / (now - since), done = now > 90000;
     beats = 0;
@@ -436,7 +577,8 @@ export function showReport(build = "?") {
     try { sessionStorage[place] = JSON.stringify([visits, now]); } catch {}
     line.textContent = done ? "report is done, tap to read" : `${round(rate, 0)} a second, ${round(now / 1000, 0)} of 90 s, tap to open`;
     // Once it is done it stands still, so that it can be read and selected.
-    if (unfolded && !done) text.textContent = report();
+    if (unfolded && !done) text.textContent = whole();
+    if (now - kept > 10000) { kept = now; fate.keep(); }
   }
   write();
   setInterval(write, 1000);

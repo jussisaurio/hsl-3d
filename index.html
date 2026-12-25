@@ -216,16 +216,18 @@
         // The city is drawn with WebGPU. Without it the title stays and says so.
         // Who has it: github.com/gpuweb/gpuweb/wiki/Implementation-Status,
         // read on 25 December 2026.
-        globalThis.hslRefuse = () => {
+        // `tired`: there is a card, but it went away on every load.
+        globalThis.hslRefuse = (tired) => {
           const asleep = !!navigator.gpu;
           document.body.className = upright ? "failed tall" : "failed";
-          const lines = asleep
+          const lines = tired
+            ? ["The graphics card has got off, three times in a row.", "Most likely it ran out of memory. Close other tabs and apps, then load the page again."] : asleep
             ? ["Your browser knows WebGPU, but the graphics card is not picking up.", "Try this first: turn on hardware acceleration in the browser settings, update the browser, or restart it."]
             : ["Sorry, WebGPU is required here, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
-          const rows = ["Chrome and Edge on Windows, Mac, ChromeOS and most phones with Android 12 or newer", "Safari on any iPhone, iPad or Mac with system version 26 or newer", "Firefox on Windows and on Macs with an Apple chip"];
+          const rows = tired ? [] : ["Chrome and Edge on Windows, Mac, ChromeOS and most phones with Android 12 or newer", "Safari on any iPhone, iPad or Mac with system version 26 or newer", "Firefox on Windows and on Macs with an Apple chip"];
           const say = document.querySelector("#title span"), help = document.querySelector("#title small");
           say.textContent = lines[0];
-          help.innerHTML = `${lines[1]}<ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul>On Linux it depends on the graphics card: a new Chrome has the best chances.`;
+          help.innerHTML = tired ? lines[1] : `${lines[1]}<ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul>On Linux it depends on the graphics card: a new Chrome has the best chances.`;
           loading.textContent = [...lines, ...rows].join(" ");
         };
         globalThis.hslCard=Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null);
