@@ -56,9 +56,10 @@ export function makeVertices(gl) {
     j.list.forEach((a, i) => {
       if (j.versions[i] === a.buffer.version) return;
       j.versions[i] = a.buffer.version;
-      const size = a.size * bytesOf(a.type), u = device.createBuffer({ size: 32, usage: UNIFORM, mappedAtCreation: true });
-      new Uint32Array(u.getMappedRange()).set([a.offset, a.stride || size, size, j.place.get(a), j.stride, j.count]);
-      u.unmap(); temporary.push(u);
+      const size = a.size * bytesOf(a.type), u = device.createBuffer({ size: 32, usage: UNIFORM | COPY_DST });
+      // Not mapped: Safari would stand still here until its graphics process has caught up.
+      device.queue.writeBuffer(u, 0, new Uint32Array([a.offset, a.stride || size, size, j.place.get(a), j.stride, j.count]));
+      temporary.push(u);
       p.setBindGroup(0, device.createBindGroup({ layout: gather.getBindGroupLayout(0), entries: [u, a.buffer.gpu, j.gpu].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
       const groups = Math.ceil(j.count / 64);
       p.dispatchWorkgroups(Math.min(groups, 1023), Math.ceil(groups / 1023));
@@ -70,7 +71,7 @@ export function makeVertices(gl) {
   const fixed = new Map(), names = new Map();
   function constant(value) {
     const key = value.join();
-    if (!fixed.has(key)) { const b = device.createBuffer({ size: 16, usage: VERTEX, mappedAtCreation: true }); new Float32Array(b.getMappedRange()).set(value); b.unmap(); fixed.set(key, { gpu: b, size: 16 }); }
+    if (!fixed.has(key)) { const b = device.createBuffer({ size: 16, usage: VERTEX | COPY_DST }); device.queue.writeBuffer(b, 0, new Float32Array(value)); fixed.set(key, { gpu: b, size: 16 }); }
     return fixed.get(key);
   }
   // Which attributes arrive as whole numbers although the shader wants floats.
