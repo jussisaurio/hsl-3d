@@ -1,5 +1,5 @@
 # Get on the metro at Kalasatama, Kulosaari and Herttoniemi
-status: active
+status: review
 priority: high
 area: rides
 branch: r8/platforms
@@ -30,6 +30,9 @@ What failed:
 - The first roof of Kulosaari at the height of the map (16.0): trains stuck through it.
 - Rails at 7.6 before the western mouth of Herttoniemi: right for the eastbound track, 0.8 m under the ground of the other one. 8.2 clears both.
 - The bored tunnel of `metro-tunnel.js` in the mouths of Herttoniemi: its crown of 4.9 m stood out of the street. Portals now take their height from the ground behind them.
+- Walkers stopped 2.5 m before the street door of Kalasatama. The roofs of the survey keep 1.5 m for the camera in cells of 2 m, so the floor of a hall now goes on 4.6 m outside. The tests had only asked our own plan. A walk in the real page found it.
+- The land inside the halls (up to 1.7 m over the floor at Kulosaari, 3 m at Kalasatama) lifted walkers against the ceiling and was drawn over the floor. See `cut` and `layLand`.
+- An orbit camera does not show a hall: it stays outside of it. Walk there for a picture.
 
 Not known, so left plain: colours and materials, shapes of roofs except their outline, the eastern exits of Kalasatama into the shopping centre and the emergency stairs of Kulosaari.
 
