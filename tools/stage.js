@@ -391,6 +391,12 @@ export async function settle({ page, idle }, most = 150000) {
   throw Error("The city did not come to rest, or the machine is too busy: " + last);
 }
 
+// A view that is only reached on foot: `walk` is the way there, `yaw` where it looks.
+export async function walk(p, { walk: way, yaw }, most) {
+  await p.page.evaluate(([way, yaw]) => LAB.walk(way, yaw), [way, yaw]);
+  return settle(p, most);
+}
+
 // From here on both versions see the same instant: clock, second of the recording,
 // and the number of frames since.
 export async function pin({ page }, second, frames = 90, tries = 5) {

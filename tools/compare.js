@@ -31,7 +31,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "./browser.js";
 import { switchViews } from "./switch-views.js";
-import { alone, buildVersion, difference, nameOf, openPage, pin, serve, settle, skies, verdict, versionOf } from "./stage.js";
+import { alone, buildVersion, difference, nameOf, openPage, pin, serve, settle, skies, verdict, versionOf, walk } from "./stage.js";
 
 const views = {
   street: "245,420,22,.225,1.53", stop: "-58,440,24,.1,.55", rooftop: "300,500,260,.42,.43", aerial: "300,500,1800,.6,.3",
@@ -113,10 +113,7 @@ async function visit(shot, load, taken) {
       for (const { page } of pages) await page.evaluate((view) => { LAB.aim = () => view; }, free);
       await Promise.all(pages.map((p) => settle(p)));
     }
-    if (shot.walk) {
-      await Promise.all(pages.map(({ page }) => page.evaluate(([way, yaw]) => LAB.walk(way, yaw), [shot.walk, shot.yaw])));
-      await Promise.all(pages.map((p) => settle(p)));
-    }
+    if (shot.walk) await Promise.all(pages.map((p) => walk(p, shot)));
     for (const p of pages) await pin(p, Number(shot.second ?? say.second));
     if (!load && say.pictures) await sheet(shot, await Promise.all(pages.map(({ page }) => page.screenshot())));
     if (say.time) await time(shot, pages, load, taken);
