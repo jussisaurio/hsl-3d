@@ -56,6 +56,16 @@ Notes:
 | Cars | 16,000 | 46 | 21 | the rows of the design follow from its number |
 
 - Measured with two builds that take turns in one browser, phone at 34 x 60 pixels, 12 rounds, busy machine: the city pass 1.89 to 1.38 ms, by round 0.45 less (quartiles 0.30 and 0.55). That included points with four corners and the far trees with one look at the sun map (5c03a903). Not measured on a phone.
+- The change alone, 4be519f7 against d546c3d2, same method, city pass in ms, difference by round with its quartiles:
+
+| View, phone | Pixels | Before | After | Difference |
+| --- | --- | --- | --- | --- |
+| Opening, day | 34 x 60 | 1.70 | 1.50 | -0.15 (-0.39, -0.01) |
+| Opening, day | 566 x 1005 | 1.65 | 1.45 | -0.21 (-0.34, -0.11) |
+| Street, day | 566 x 1005 | 1.50 | 1.36 | -0.11 (-0.27, +0.07), not certain |
+| Opening, night | 34 x 60 | 18.52 | 18.33 | -0.19 (-0.25, -0.19) |
+
+- Why the night takes 18 ms at 34 x 60: the picture without one program at a time says the Christmas lights from afar (`christmas.js`, about 81,000 points, `gl_PointSize` at least 2.6 pixels). Without them 18.1 ms less. That is mostly the tiny picture, where so many points lie on 2,000 pixels. At sharpness 0.88 they take 1.1 of 2.9 ms, one run on a busy machine, and are still the dearest program there. So the tiny size does not measure corners alone at night. Not changed here. To try: fewer lamps on phones from far away.
 - The same pictures before and after, phone size: at most 0.1 % of the pixels differ by more than 8 of 255 at blue hour, at night, in the street and at the fortress.
 - `flat` values come from the first corner of a triangle (`@interpolate(flat)`), so a mesh needs its data only there. Tried on an Apple card in three orders.
 - Found on the way: the roof and a wall of the Music Centre have two surfaces in one place, which fight for the pixels. Not repaired.
