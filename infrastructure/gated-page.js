@@ -41,13 +41,13 @@ export function gatePage(html, { start, report, first = [] }) {
 // For Vite, which gives the two files their names in the release. `first`
 // picks chunks by their name.
 export function cardFirst({ first = [] } = {}) {
-  const files = { start: "gpu/start.js", report: "presentation/phone-report.js" }, made = {};
+  const files = { start: "gpu/start.js", report: "presentation/phone-report.js" }, calls = { start: "begin", report: "showReport" };
   let base = "/", building = false;
   return {
     name: "card-first",
     configResolved(config) { base = config.base; building = config.command === "build"; },
     buildStart() {
-      if (building) for (const kind in files) made[kind] = this.emitFile({ type: "chunk", id: files[kind] });
+      if (building) for (const kind in files) this.emitFile({ type: "chunk", id: files[kind], preserveSignature: "strict" });
     },
     transformIndexHtml: {
       order: "post",
@@ -56,7 +56,8 @@ export function cardFirst({ first = [] } = {}) {
         const paths = {}, chunks = Object.values(bundle ?? {}).filter(({ type }) => type === "chunk");
         for (const kind in files) {
           const own = chunks.find(({ facadeModuleId }) => facadeModuleId?.endsWith("/" + files[kind]));
-          if (building && !own) throw Error("Not in the release: " + files[kind]);
+          // Vite leaves out what no module asks for, and only the page does.
+          if (building && !own?.exports.includes(calls[kind])) throw Error("Not in the release: " + calls[kind] + " of " + files[kind]);
           paths[kind] = base + (own?.fileName ?? files[kind]);
         }
         return gatePage(html, { ...paths, first: first.map((name) => base + chunks.find((chunk) => chunk.name === name).fileName) });
