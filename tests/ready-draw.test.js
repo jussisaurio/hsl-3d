@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ShaderMaterial } from "three";
+import { BoxGeometry, ShaderMaterial } from "three";
 import { drawWhenReady, keepPrograms } from "../presentation/ready-draw.js";
 
 // The part of Three's renderer that matters here: a draw asks its program
@@ -220,4 +220,21 @@ test("the last material of a program leaves the program behind", (t) => {
   assert.equal(walls.usedTimes, 1);
   assert.equal(freed, 2);
   assert.deepEqual(last.uniforms, {});
+});
+
+test("a tile of known kinds appears whole, whatever materials it brings", () => {
+  const { renderer, city, mesh, draw } = fake(), geometry = new BoxGeometry();
+  const wall = (name, program) => {
+    const object = mesh(name);
+    renderer.info.programs.pop();
+    return Object.assign(object, { geometry, material: { program: program ?? object.program } });
+  };
+  const first = mesh("first");
+  first.program.id = "walls of the test";
+  first.geometry = geometry;
+  city.objects.push(first);
+  draw(city);
+  assert.equal(draw(city), "first");
+  for (let i = 0; i < 9; i++) city.objects.push(wall("wall " + i, first.program));
+  assert.equal(draw(city).split(",").length, 10);
 });

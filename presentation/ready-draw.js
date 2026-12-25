@@ -5,7 +5,7 @@
 // picture. Drawing hands the next pipelines to the driver, one at a time
 // while it needs long for them and more once it proves quick.
 import { ShaderMaterial } from "three";
-import { layoutOf } from "./pipelines.js";
+import { drawnKinds, kindOf, layoutOf } from "./pipelines.js";
 
 const later = Symbol("not ready");
 const share = { time: 4, count: 8, quick: 34 };
@@ -128,6 +128,12 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
   renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   follow();
 
+  // Every tile has materials of its own, but most are of a kind that has been
+  // drawn. The driver has it all then, and the tile can appear whole.
+  function kindNow(material, geometry) {
+    const program = renderer.properties.get(material).currentProgram;
+    return program && geometry && kindOf(program, material, geometry);
+  }
   const { render, renderBufferDirect } = renderer;
   renderer.renderBufferDirect = function (camera, scene, geometry, next, object, group) {
     // The stored city, for one, stands in for everything else.
@@ -139,7 +145,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       return;
     }
     const layout = kindKey(geometry, object);
-    const seen = shown.get(next), before = known = !!seen?.has(layout);
+    const seen = shown.get(next), before = known = !!seen?.has(layout) || (city && drawnKinds.has(kindNow(next, geometry)));
     // One that has not linked goes on and gets in line for that.
     if (city && !vital && !known && fresh >= room && linked.has(renderer.properties.get(next).currentProgram)) {
       skipped++;
@@ -149,8 +155,10 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     try {
       renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
       if (before) return;
+      const kind = city && kindNow(next, geometry), old = drawnKinds.has(kind);
+      if (kind) drawnKinds.add(kind);
       if (seen) seen.add(layout); else shown.set(next, new Set([layout]));
-      fresh++;
+      if (!old) fresh++;
     } catch (reason) {
       if (reason !== later) throw reason;
       skipped++;
