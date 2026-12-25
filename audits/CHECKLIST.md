@@ -3,6 +3,7 @@
 What to look for in every audit of the city, as it was given on 24 December 2026. Six words that were damaged in copying are repaired, the rest is unchanged. The answers are in one folder for each date:
 
 - [24 December 2026](2026-12-24/README.md): every item with a verdict, evidence and the first measurements.
+- [25 December 2026](2026-12-25/README.md): the same after the work, [item by item](2026-12-25/checklist.md), with the measurements before beside after and ten pairs of pictures.
 
 ## 1. Geometry and rendering issues
 
