@@ -165,12 +165,12 @@ export function mastGeometry(kind, detail = full) {
 // Which form a lamp takes: none out of view or behind houses, otherwise full or less.
 // `was` is the one it had, so that none goes back and forth at the border.
 export function mastForm(x, foot, z, kind, was, { eye, focal, frustum, hidden }) {
-  const { head } = mastKinds[kind], high = foot + head + 0.8;
+  const { head } = mastKinds[kind], high = foot + head + 0.8, away = Math.hypot(x - eye.x, foot + head - eye.y, z - eye.z);
   if (eye.y < low) {
-    if (frustum && !frustum.intersectsSphere(bounds.set(middle.set(x, (foot + high) / 2, z), (high - foot) / 2 + 1.1))) return none;
+    // The scenery of a moving map is drawn a little wider than the view.
+    if (frustum && !frustum.intersectsSphere(bounds.set(middle.set(x, (foot + high) / 2, z), (high - foot) / 2 + 1.1 + 0.05 * away))) return none;
     if (hidden?.(x, z, foot, high, 1.1)) return none;
   }
-  const away = Math.hypot(x - eye.x, foot + head - eye.y, z - eye.z);
   return away * unseen > off * focal * (was === less ? 0.9 : 1) ? less : full;
 }
 const bounds = new T.Sphere(), middle = new T.Vector3();
