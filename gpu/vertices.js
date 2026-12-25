@@ -5,6 +5,17 @@ const counted = { 0x1400: "sint8", 0x1401: "uint8", 0x1402: "sint16", 0x1403: "u
 const real = (a) => a.type === 0x1406 || a.type === 0x140b;
 export const bytesOf = (type) => kinds[type][1];
 
+// Safari 26.0 has no format of a single part. A wider one gives the same first part, as
+// long as it stays within the stride. The recipes keep what the city said.
+const single = /^([us](?:int|norm))(8|16)$/;
+export function widen(buffer) {
+  if (!buffer?.attributes.some((a) => single.test(a.format))) return buffer;
+  return { ...buffer, attributes: buffer.attributes.map((a) => {
+    const [, kind, bits] = a.format.match(single) ?? [], bytes = bits / 8, room = buffer.arrayStride - a.offset;
+    const parts = [4, 2].find((n) => kind && room >= n * bytes && a.offset % Math.min(4, n * bytes) === 0);
+    return parts ? { ...a, format: kind + bits + "x" + parts } : a;
+  }) };
+}
 export function makeVertices(gl) {
   const { device } = gl, most = device.limits.maxVertexBuffers;
   // Copies one attribute of every corner to a new place, byte by byte. For steps

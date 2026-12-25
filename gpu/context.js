@@ -1,7 +1,7 @@
 // A WebGL2 context that draws with WebGPU. See interface.js for the plan.
 import { openAhead } from "./ahead.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
-import { bytesOf, makeVertices } from "./vertices.js";
+import { bytesOf, makeVertices, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { openCard, NoWebGPU } from "./card.js";
 import { wordsNow, wordsFor, wordsAt, shippedRecipes } from "./words.js";
@@ -512,6 +512,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     kit.layouts.set(kinds, l = { kinds, entries, bindings, pipeline: device.createPipelineLayout({ bindGroupLayouts: [bindings] }), id: kit.layouts.size + 1 });
     return l;
   }
+  const forCard = ({ vertex, ...rest }) => ({ ...rest, vertex: { ...vertex, buffers: vertex.buffers?.map(widen) } });
   function pipelineFor(kit, kinds, recipe) {
     const name = kinds + JSON.stringify(recipe);
     let made = kit.made.get(name);
@@ -539,7 +540,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (!best) return;
       const { kit, kinds, recipe } = best;
       best.asked = true; learning++;
-      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe }).then(() => { best.known = true; learning--; learnNext(); buildNext(); });
+      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe: forCard(recipe) }).then(() => { best.known = true; learning--; learnNext(); buildNext(); });
     }
   }
   gl.calm = false;
@@ -553,7 +554,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   function buildNext() {
     learnNext();
     for (let at; building < atOnce && (at = next()) >= 0;) {
-      const [made] = queue.splice(at, 1), { kit, kinds, seen, recipe: { vertex, fragment, ...rest } } = made, start = performance.now();
+      const [made] = queue.splice(at, 1), { kit, kinds, seen } = made, { vertex, fragment, ...rest } = forCard(made.recipe), start = performance.now();
       building++;
       // Not before its turn: Safari reads the whole text in the queue of the pictures.
       kit.v ??= device.createShaderModule({ code: kit.words.vertex }); kit.f ??= device.createShaderModule({ code: kit.words.fragment });
@@ -591,7 +592,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     const v = variant(p, vertices.countedIn(vao.slots, p.words), points);
     plan = Object.assign(vertices.layoutOf(vao.slots, v.words, points), { version: vao.version, points, v });
     for (const j of plan.joined) j.sizes = j.list.map((a) => a.buffer.size);
-    plan.last = plan.layout.map((g) => Math.max(...g.attributes.map((a) => a.offset + bytesIn(a.format))));
+    plan.last = plan.layout.map(widen).map((g) => Math.max(...g.attributes.map((a) => a.offset + bytesIn(a.format))));
     vao.plans.set(p, plan);
     return plan;
   }
