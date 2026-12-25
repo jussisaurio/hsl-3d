@@ -75,6 +75,8 @@ float leafShare(){
 // No two trees stand quite straight or grow evenly round. Every level of
 // detail bends alike, or the crowns would jump as one replaces another.
 vec3 habit(float seed){return vec3(cos(seed*41.),sin(seed*41.),.24*fract(seed*57.)-.08);}
+// A crown in July is dark and rather grey, as deep as the roofs around it.
+vec3 summer(vec3 c){return daylight?mix(vec3(dot(c,vec3(.3,.59,.11))),c,.78)*.80:c;}
 vec3 leafColor(float seed,float id){
  // Maples flare from orange to red, birches and aspens to gold. Oaks rust,
  // while alders drop their leaves green.
@@ -83,7 +85,7 @@ vec3 leafColor(float seed,float id){
   genus==8.?vec3(.24,.27,.11):vec3(.50,.40,.08);
  bool stays=isPine||isSpruce&&!isLarch;
  // Neither the trees of a street nor the boughs of a tree turn all at once.
- return (.98+.22*seed)*mix(fract(instanceColor),turned*(.85+.3*id),stays?0.:smoothstep(0.,.6,season.y*1.35-.7*seed-.35*id));
+ return (.98+.22*seed)*mix(summer(fract(instanceColor)),turned*(.85+.3*id),stays?0.:smoothstep(0.,.6,season.y*1.35-.7*seed-.35*id));
 }
 vec3 barkColor(float y){
  if(isPine)return mix(vec3(.27,.225,.195),vec3(.43,.295,.205),smoothstep(-.55,.05,y));
@@ -250,7 +252,7 @@ const treeMaterial = new T.ShaderMaterial({
       #endif
       expose(albedo,eye,shade.rgb,sunny.rgb);
       // The open sky fills shaded foliage from above.
-      if(daylight)shade.rgb*=1.16+.2*n.y;
+      if(daylight)shade.rgb*=1.02+.2*n.y;
       if(!daylight){
         float lamps=streetLight(center,world.xyz,n);
         #ifdef SNOW
@@ -295,12 +297,12 @@ const treeMaterial = new T.ShaderMaterial({
         // Needles stay needles at a distance. Filtered, a tuft of them has the
         // outline of a maple leaf.
         bool needles=glow>=0.&&st.y<.75;
-        vec4 m=texture(leaves,st.xy,detailBias-(needles?1.2:0.));
+        vec4 m=texture(leaves,st.xy,detailBias-(needles?1.2:glow<0.?.9:0.));
         vec3 d=m.rgb/max(.03,m.a);
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
         vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.62+.71*v);
-        c=mix(c+vec3(.16,.19,.05)*sunLight*(max(0.,glow)*v*(1.-wood)),twigs(c),wood);
+        c=mix(c+vec3(.115,.13,.04)*sunLight*(max(0.,glow)*v*(1.-wood)),twigs(c),wood);
         // A spray seen edge-on would smear into streaks. Let it go.
         vec2 dx=dFdx(st.xy),dy=dFdy(st.xy);
         float facing=abs(dx.x*dy.y-dx.y*dy.x)/(dot(dx,dx)+dot(dy,dy)+1e-9);
@@ -319,7 +321,7 @@ const treeMaterial = new T.ShaderMaterial({
         float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
         // Leaves close up at a distance. Twigs keep the share they cover, and
         // the sky stays between them.
-        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.02,.09,facing):(needles?m.a*.95:clamp(m.a*1.55-.12,0.,1.))*smoothstep(.12,.32,facing);
+        float cover=glow<0.?min(1.,m.a*1.3)*smoothstep(.16,.36,facing):(needles?m.a*.95:clamp(m.a*1.55-.12,0.,1.))*smoothstep(.12,.32,facing);
         gl_FragColor=vec4(c,covered(cover*st.z*clear));
       }
       #ifdef CUTOUT
