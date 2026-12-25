@@ -3,7 +3,8 @@ import { crowdRange } from "./domain/street.js";
 import { bringsLoad, props } from "./domain/street-life.js";
 import { createCrowdDrawList } from "./crowd-draw.js";
 import { withinDetail } from "./domain/fleet-detail.js";
-import { outsideView, walkerWardrobeRange } from "./visibility.js";
+import { coarseWalker } from "./walker-coarse.js";
+import { outsideView, walkerCoarseRange, walkerWardrobeRange } from "./visibility.js";
 import {walkingSurface} from "./island-spans.js";
 import { heightAt } from "./terrain.js";
 import { roadUniforms } from "./road-light.js";
@@ -41,7 +42,7 @@ export function paintCrowd() {
     repaintAt = performance.now() + 20000;
   });
 }
-let closeWalker, middleWalker, walker, shadows, crowdScene, batches;
+let closeWalker, middleWalker, walker, shadows, crowdScene, batches, fullWalker;
 let requestedMiddle = false;
 
 // Only the index buffer changes. Keep the high-detail mesh until the
@@ -86,6 +87,11 @@ function shadowAndBreath() {
 function createCrowd(near, far) {
   closeWalker = new CrowdBatch(near, paint?.figure ?? unpainted, "near");
   walker = new CrowdBatch(far, paint?.figure ?? unpainted, "far");
+  // The few corners for people of some pixels lie behind those of the full
+  // figure. One draw shows everybody, with one or the other.
+  fullWalker = far.index.count;
+  walker.geometry.setIndex(new T.BufferAttribute(Uint16Array.of(...far.index.array, ...coarseWalker), 1));
+  walker.geometry.setDrawRange(0, fullWalker);
   shadows = new CrowdBatch(
     shadowAndBreath(),
     paint?.ground ?? unpainted,
@@ -171,7 +177,8 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
   let n = 0,
     near = 0,
     middle = 0,
-    far = 0;
+    far = 0,
+    nearestFar = Infinity;
   const wardrobeRange = walkerWardrobeRange(fineRange);
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
@@ -225,6 +232,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     const range = fineRange * p.size;
     record.fine = close && withinDetail(distance, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
+    if (!close) nearestFar = Math.min(nearestFar, distance / p.size);
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
@@ -240,6 +248,10 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     n++;
   }
   walker.count = far;
+  // From high above everybody is as small as the next. With somebody nearer
+  // all keep the full figure, so nobody changes alone.
+  const coarse = !withinDetail(nearestFar, walkerCoarseRange(fineRange), !walker.geometry.drawRange.start, 7);
+  walker.geometry.setDrawRange(coarse ? fullWalker : 0, coarse ? coarseWalker.length : fullWalker);
   closeWalker.count = near;
   if (middleWalker) middleWalker.count = middle;
   shadows.count = n;
