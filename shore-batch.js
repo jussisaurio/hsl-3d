@@ -19,12 +19,16 @@ export function nextLevel(away, change, end, now) {
 const spread = (v) => { let r = 0; for (let i = 0; i < 8; i++) r |= ((v >> i) & 1) << (2 * i); return r; };
 const place = ({ bounds: [x, , z] }) => spread(Math.floor(x / 960) + 128) | (spread(Math.floor(z / 960) + 128) << 1);
 
+const reachOf = (part) => part.reach ?? (part.detail ? 320 : 1700);
+
 export function joinParts(parts) {
   // Rock has normals in signed bytes, all else has metres. Rock casts no shadow.
-  const rock = [], stone = [];
-  for (const part of parts) if (part?.index.length) (part.uv instanceof Int8Array ? rock : stone).push(part);
+  // Bollards and ladders are half of all bytes and end after a few hundred metres.
+  // Beside a wall that shows from far they would lie on the card all the time.
+  const lists = [[], [], [], []];
+  for (const part of parts) if (part?.index.length) lists[(part.uv instanceof Int8Array ? 0 : 2) + (reachOf(part) > 400)].push(part);
   const groups = [];
-  for (const list of [rock, stone]) {
+  for (const list of lists) {
     let size = Infinity;
     for (const part of list.sort((a, b) => place(a) - place(b))) {
       const n = part.finish.length;
@@ -59,7 +63,7 @@ function join(parts) {
   });
   vertex = 0;
   parts.forEach((part, i) => {
-    const [x, y, z, radius] = part.bounds, end = radius + (part.reach ?? (part.detail ? 320 : 1700));
+    const [x, y, z, radius] = part.bounds, end = radius + reachOf(part);
     const far = put(part.far), change = far[1] ? Math.min(end, radius * 0.7 + 260) : end;
     ranges.set([x, y, z, radius, change, end, ...near[i], ...far], record * i);
     vertex += part.finish.length;
