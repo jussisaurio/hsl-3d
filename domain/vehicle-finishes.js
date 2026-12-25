@@ -50,4 +50,6 @@ export const steeringParts = Object.freeze([
 // the garment and U runs around it. The first four are the outerwear sheet.
 export const clothKind = Object.freeze({
   puffer: 0, shell: 1, fleece: 2, wool: 3, trousers: 4, knit: 5, bag: 6, phone: 7, book: 8, skin: 9, boot: 10, plastic: 11,
+  // Added to outerwear where it covers an arm.
+  sleeve: 12,
 });

@@ -1,3 +1,4 @@
+import { chill } from "./season.js";
 import { carriageFinish as railFinish, chartFinishes, rackSlots } from "./domain/carriage-materials.js";
 import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { vehicleProfiles } from "./domain/fleet-assets.js";
@@ -902,7 +903,7 @@ export function furnish(mode, body, glass, layout) {
       material === body && { ...riders.defines, ...riderDefines(rail) });
     material.uniforms = {
       ...material.uniforms, roadFilm, frost: snowCover, halt: dashboard.uniforms.halt, sway: sway.uniform,
-      ...(material === body && { ...riders.uniforms, ...lighting.uniforms, ...dashboard.uniforms }),
+      ...(material === body && { ...riders.uniforms, ...lighting.uniforms, ...dashboard.uniforms, chill }),
     };
   }
   return lighting.load;

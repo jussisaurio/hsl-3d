@@ -1,6 +1,8 @@
 // Mean air of each month at Helsinki Kaisaniemi, 1991 to 2020, in degrees: the
-// climatological normals of the Finnish Meteorological Institute, taken from the
-// table that Wikipedia's article on Helsinki quotes from them (25 December 2026).
+// normals of the Finnish Meteorological Institute as the table in Wikipedia's
+// article on Helsinki quotes them (read 25 December 2026; the institute's own
+// table was not at hand). The normals that the Japan Meteorological Agency
+// lists for the station are up to 0.9 degrees warmer, most so in late autumn.
 const middle = [-3.1, -3.8, -0.7, 4.4, 10.4, 14.9, 18.1, 16.9, 12.3, 6.6, 2.4, -0.7];
 // `hour` is the clock in Helsinki. Warmest in the middle of the afternoon, and more so in the light half of the year.
 export function usualAir(date, hour) {

@@ -14,9 +14,7 @@ import { poseWalker } from "./simulation/walk-cycle.js";
 import { staysAboard } from "./simulation/deck-company.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
-import { clothing, usualAir } from "./domain/usual-air.js";
-import { localHour } from "./helsinki-time.js";
-import { kaisaniemi } from "./station-cache.mjs";
+import { chill, dressPeople } from "./season.js";
 import { sunUniforms } from "./sunlight.js";
 
 // Keep the shadow and body on the same coverage ramp.
@@ -26,8 +24,6 @@ const lensNear = { value: 1 };
 // Seconds for the breath of the crowd, kept small enough for a shader.
 const breathClock = { value: 0 };
 const uniforms = { crowdExtent, lensNear, daylight, breathClock, ...lampUniforms, ...roadUniforms, ...sunUniforms };
-// How warmly people dress: 0 in July, 1 in January or on snow, more in a frost.
-const chill = { value: 1 };
 // Share of people who would sit down outside.
 export const mildness = () => 1 - 0.85 * Math.min(1, Math.max(0, chill.value));
 // How people look arrives with their figures, after the city opens. Until
@@ -107,14 +103,6 @@ export function installCrowd(scene) {
     return [shadows, walker];
   };
 }
-let dressed = false;
-// By the thermometer at Kaisaniemi when it has been read for the city's own
-// time, and by the usual air of the month and hour otherwise.
-function dressing(date = Date.now()) {
-  const now = Date.now();
-  const air = Math.abs(date - now) < 3600000 ? kaisaniemi.read(now)?.t2m : undefined;
-  return clothing(Number.isFinite(air) ? air : usualAir(date, localHour(date).h));
-}
 // Riders share these figures. Their bicycles wait until somebody can sit on them.
 export const crowdDressed = () => !!(walker && paint);
 const selectCrowd = createCrowdDrawList();
@@ -150,6 +138,7 @@ export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
+  dressPeople(date);
   if (radius) syncSteps(time);
   const unseen = (p) => frustum && !frustum.intersectsSphere(pedestrianBounds.set(position.set(p.px, p.y + 1, p.pz), 1.5));
   const aboard = company?.filter((p) => staysAboard(p, unseen));
@@ -162,11 +151,6 @@ export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   if (frustum?.planes) lensNear.value = -frustum.planes[5].distanceToPoint(eye);
   breathClock.value = time % 3600;
   if (radius) {
-    const wanted = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
-    // A new reading changes one person at a time, not the whole street.
-    const step = !dressed || Math.abs(wanted - chill.value) > 0.3 ? 2 : 0.0004;
-    chill.value += Math.max(-step, Math.min(step, wanted - chill.value));
-    dressed = true;
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
