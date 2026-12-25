@@ -99,7 +99,8 @@ export const onPhone = (page = globalThis) => !!page.matchMedia?.("(pointer: coa
 // The same answer as plainTouch in device.js, which may not run before the app.
 export function slowPhone(page = globalThis) {
   if (!onPhone(page) || page.navigator?.deviceMemory <= 2) return false;
-  try { return Number(page.localStorage["hsl3d-pace"] || 1) < .6; } catch { return false; }
+  // After a lost card a phone gets less for a day, see placeKept in card.js.
+  try { return Number(page.localStorage["hsl3d-pace"] || 1) < .6 || Date.now() - page.localStorage["hsl-less"] < 86400000; } catch { return false; }
 }
 // The release page fetches the table of its own build early, see build-pages.js. Without
 // one, as in development, every program goes through the worker.

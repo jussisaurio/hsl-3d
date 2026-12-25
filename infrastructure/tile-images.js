@@ -2,12 +2,22 @@
 // the graphics card in a call that waits until its graphics process has caught up, in the
 // middle of a drag. Bytes go there without waiting. The canvas has to be one that is read
 // often, so that it lies in memory.
-export function pixelsOf(context, side) {
-  const picture = context.getImageData(0, 0, side, side), { data } = picture, row = side * 4, kept = new Uint8ClampedArray(row);
-  for (let top = 0, low = (side - 1) * row; top < low; top += row, low -= row) {
+export function pixelsOf(context, width, height = width) {
+  const picture = context.getImageData(0, 0, width, height), { data } = picture, row = width * 4, kept = new Uint8ClampedArray(row);
+  for (let top = 0, low = (height - 1) * row; top < low; top += row, low -= row) {
     kept.set(data.subarray(top, top + row));
     data.copyWithin(top, low, low + row);
     data.set(kept, low);
   }
   return picture;
+}
+// The same for a file. Meant for a worker: the picture is there twice for a moment.
+export async function decodedPixels(blob) {
+  const image = await createImageBitmap(blob, { premultiplyAlpha: "none" }), { width, height } = image;
+  const canvas = new OffscreenCanvas(width, height), context = canvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(image, 0, 0);
+  image.close();
+  const pixels = pixelsOf(context, width, height);
+  canvas.width = canvas.height = 0;
+  return pixels;
 }
