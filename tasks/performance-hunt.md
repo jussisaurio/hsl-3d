@@ -170,6 +170,7 @@ In the files read last, lines were cut off after 170 to 200 characters. **Not re
 - **A trap for pictures.** Two pictures of the same place differed by 6.6 % because blocks stood without their surveyed houses on a busy machine. Count the sheets in both before comparing.
 - **Sorting walls by the way they face, not built.** At best 8 % fewer triangles from above, more near the ground, and twice the ranges to draw. That was sorting within the ranges of 96 indices; a second index for afar is another matter.
 - **City lines and cars with fewer triangles, withdrawn.** a52a7122 does both.
+- **The nine sheets with `uv,position,normal` are the ground**, one grid of 76 x 76 cells for each block. Found by reading the code and from the attributes, not in the running page. Counted in Node: joining cells of 16 m that lie in one plane leaves at least 8,940 of 11,552 triangles a block in the nine blocks around the station, so at most 23 % fewer, before the seams between large and small cells are closed. With 10 cm of error it is 28 %, and then the ground could come through the streets that lie on it. Not built. That most of its 0.34 ms is pixels and not corners is a guess: the ground is drawn after walls and roofs, so alone it also paints what they hide.
 
 ## What failed
 
