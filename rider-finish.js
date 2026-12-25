@@ -175,7 +175,11 @@ export const riderDye = `
      if(wear<4.&&fract(journey*5.3+person.w*7.)>.5)tint=mix(tint.brg,tint.ggg,.25);
      // Summer cloth is paler, and wool on the head, neck and hands was only
      // there for the cold.
-     if(wear<4.&&light>1.)tint=mix(tint,fract(person.w*29.)<.45?vec3(.62,.61,.57):sqrt(tint)*.7,.75);
+     if(wear<4.&&light>1.){
+       float shirt=fract(person.w*29.);
+       tint=mix(tint,shirt<.28?vec3(.6,.59,.55):shirt<.44?vec3(.3,.42,.58):shirt<.57?vec3(.5,.19,.17):shirt<.69?vec3(.22,.31,.2):
+         shirt<.8?vec3(.58,.4,.12):vec3(.06,.085,.15),.85);
+     }
      if(wear==${kind.knit}.&&light>0.)tint=p.y-seatRows[int(floor(uv.x)/float(SEATS_ACROSS))].y>.68?mane:bare*vec3(.9,.86,.83);
    }
  }`;
