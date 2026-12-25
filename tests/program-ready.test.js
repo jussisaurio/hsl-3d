@@ -46,3 +46,20 @@ test("a program that is disposed while it links is given up without a question",
   assert.equal(await ready, false);
   assert.equal(gone.asked, 0);
 });
+
+test("on WebGPU a pass is asked for with a draw that covers nothing, and leaves the renderer as it was", async () => {
+  const { linkPasses } = await import("../presentation/program-ready.js");
+  const { Vector4 } = await import("three");
+  const target = { scissorTest: false, scissor: new Vector4(1, 2, 3, 4) }, log = [];
+  let bound = "before", whole = false;
+  const renderer = {
+    autoClear: true, info: { programs: [] }, compile() {}, properties: { get: () => ({}) },
+    getRenderTarget: () => bound, setRenderTarget: (t) => { bound = t; },
+    getContext: () => ({ whole: async () => { whole = true; } }),
+    render() { log.push([bound === target, this.autoClear, target.scissorTest, ...target.scissor]); },
+  };
+  await linkPasses(renderer, [{ material: {} }], null, target);
+  assert.deepEqual(log, [[true, false, true, 0, 0, 0, 0]]);
+  assert.deepEqual([bound, renderer.autoClear, target.scissorTest, ...target.scissor], ["before", true, false, 1, 2, 3, 4]);
+  assert(whole);
+});

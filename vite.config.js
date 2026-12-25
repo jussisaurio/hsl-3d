@@ -39,6 +39,8 @@ export default defineConfig({
     ],
   },
   build: {
+    // renderer.js waits for the graphics card at its top level.
+    target: "es2022",
     rollupOptions: {
       output: { manualChunks: { three: ["three"] } },
     },

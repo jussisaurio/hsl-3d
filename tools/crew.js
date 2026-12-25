@@ -178,7 +178,8 @@ export async function serve({ port = 5300, file, tasks = join(root, "tasks"), wa
       // Safari plays a sound only from a server that hands it out in parts.
       const [, from, to] = request.headers.range?.match(/^bytes=(\d+)-(\d*)$/) ?? [];
       if (from === undefined) return response.writeHead(200, { ...all, "content-length": bytes.length }).end(bytes);
-      const end = Math.min(to ? +to : Infinity, bytes.length - 1);
+      // Small parts, so that no player keeps a connection for itself.
+      const end = Math.min(to ? +to : Infinity, +from + 5e5 - 1, bytes.length - 1);
       if (+from > end) return response.writeHead(416, { "content-range": "bytes */" + bytes.length }).end();
       return response.writeHead(206, { ...all, "content-length": end - from + 1, "content-range": `bytes ${from}-${end}/${bytes.length}` }).end(bytes.subarray(+from, end + 1));
     }

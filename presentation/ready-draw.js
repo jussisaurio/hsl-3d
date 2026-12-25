@@ -170,7 +170,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
   renderer.render = function (root, camera) {
     if (programs !== renderer.info.programs) follow();
     if (!depth) take();
-    const outer = patient, before = skipped, inner = city;
+    const outer = patient, before = skipped, gone = gl.skipped, inner = city;
     city = views.includes(root);
     depth++;
     // Behind the title no pass is worth stopping the driver for: it builds the
@@ -195,6 +195,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       renderer.hold();
     }
     if (views.includes(root)) gaps.set(root, { count: skipped - before, at: now });
-    if (skipped !== before) missed(root);
+    // WebGPU leaves out what has no pipeline yet, and counts it.
+    if (skipped !== before || gl.skipped > gone) missed(root);
   };
 }

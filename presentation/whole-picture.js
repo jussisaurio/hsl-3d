@@ -1,0 +1,75 @@
+// WebGPU builds the pipeline for a new kind of thing beside the page and leaves
+// its draw out until then. Nothing stops, but a picture can have a gap. This
+// tells which object was left out, asks for another picture, and lets others
+// wait for a whole one. It takes the place of ready-draw.js, which existed
+// because WebGL stops the page instead.
+//
+// What stands where something is not built yet:
+//   a tile that arrives   the blocks it replaces, until `knows` has all its houses
+//   another light, snow   the same thing in its old light (lit-shader.js)
+//   a pass that keeps its image    its old image, and it is drawn again
+//   anything else         nothing. It appears as soon as it is there
+import { layoutOf } from "./pipelines.js";
+
+const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedMesh + !!object.instanceColor;
+
+// `views` are the roots of the city, `missed` runs after a render that left
+// something out. What is `minor` is not even asked for. The context counts in
+// `skipped` at the call of a draw, from the start and never back.
+export function drawWhatIsThere(renderer, { context, views, missed, minor = () => false, clock = () => performance.now() }) {
+  const shown = new WeakMap(), gaps = new Map();
+  let city = false, left = 0;
+  const { render, renderBufferDirect } = renderer;
+  renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+    renderer.missed = city && !object.userData.vital && minor(object);
+    if (renderer.missed) return;
+    const before = context.skipped;
+    renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
+    if (context.skipped > before) {
+      renderer.missed = true;
+      left++;
+    } else if (shown.has(material)) shown.get(material).add(kindKey(geometry, object));
+    else shown.set(material, new Set([kindKey(geometry, object)]));
+  };
+  renderer.render = function (root, camera) {
+    const outer = city, before = left;
+    city = views.includes(root);
+    try {
+      render.call(renderer, root, camera);
+    } finally {
+      city = outer;
+    }
+    const count = left - before;
+    if (views.includes(root)) gaps.set(root, { count, at: clock() });
+    if (count) missed(root);
+  };
+  // Objects of the city that the last picture went without. A view with a gap
+  // is drawn again at once, so an old entry is of a view nobody uses now.
+  renderer.absent = () => {
+    let sum = 0;
+    for (const { count, at } of gaps.values()) if (clock() - at < 5000) sum += count;
+    return sum;
+  };
+  // Whether it has been drawn before, so that it will not leave a gap.
+  renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
+  renderer.settled = () => context.waiting === 0;
+}
+
+// The title lifts once the city has arrived and two pictures in a row had no
+// gap: the first whole one may still bring something new into view behind it.
+export function wholePicture(renderer, { arrived, need = 2 }) {
+  let whole = 0;
+  return () => (whole = arrived() && !renderer.absent() ? whole + 1 : 0) >= need;
+}
+
+// The rest is built while the visitor looks on: `next` draws one new thing off
+// screen, which starts its pipeline, and returns false when there is none left.
+// The view goes first, and asking takes no more than `share` ms of a picture.
+export function buildBeside(renderer, { context, next, most = 6, share = 2, clock = () => performance.now() }) {
+  let done = false;
+  return () => {
+    const start = clock();
+    while (!done && !renderer.absent() && context.waiting < most && clock() - start < share) done = !next();
+    return done;
+  };
+}

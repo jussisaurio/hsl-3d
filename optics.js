@@ -162,7 +162,7 @@ function createPipeline(samples, portrait = false) {
     rayScale: { value: new T.Vector2() },
     rayOrigin: { value: new T.Vector3() },
     depthScale: { value: new T.Vector2() },
-    eyeToWorld: { value: null },
+    eyeToWorld: { value: new T.Matrix4() }, // linkPasses draws before there is a view
     sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir,
     turn: { value: 0 },
     glow: { value: null },

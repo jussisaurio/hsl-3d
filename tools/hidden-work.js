@@ -56,7 +56,7 @@ try {
       const taken = Object.fromEntries(Object.keys(modes).map((m) => [m, []])), base = [];
       for (let round = Number(say.rounds) > 1 ? -1 : 0; round < Number(say.rounds); round++) for (const [m, mode] of Object.entries(modes)) {
         // Every reading stands beside one of the whole image: the card changes its speed.
-        const [all, ms] = await p.page.evaluate((mode) => [__hidden.time(LAB, null), __hidden.time(LAB, mode)], mode);
+        const [all, ms] = await p.page.evaluate(async (mode) => [await __hidden.time(LAB, null), await __hidden.time(LAB, mode)], mode);
         if (round >= 0) { taken[m].push(ms / all); base.push(all); }
       }
       const ms = median(base);

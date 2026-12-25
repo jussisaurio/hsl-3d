@@ -3,10 +3,12 @@ import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
+import { gatePage, needsCard } from "./infrastructure/gated-page.js";
 import { packWindows } from "./window-records.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
+import { markOf, shippedWords } from "./gpu/shipped-words.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
@@ -183,7 +185,7 @@ const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
   plugins:[lookup(),shaderBuild(), rendererShaders(), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
-  build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
+  build:{outDir:out, target:"es2022", rollupOptions:{output:{manualChunks(id) {
     if (id.endsWith("/three.core.js")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
   }}}},
@@ -249,6 +251,11 @@ for (const path of scripts) {
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
+// The WGSL of every program, if somebody has toured the city with these shaders.
+const mark = markOf(await readFile(out + "/index.html", "utf8")), words = shippedWords(".", mark);
+const wordsFile = words && `assets/words-${hash(words)}.json`;
+if (words) await writeFile(out + "/" + wordsFile, words);
+else console.log(`No WGSL for shaders ${mark}, each visitor would translate them: node tools/program-tour.js --out <folder> --ship`);
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack",...openingPhotos()];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
@@ -258,11 +265,10 @@ for (const page of ["index.html","credits.html"]) {
     if (dest == null) throw Error("Unknown page link " + path);
     return 'href="' + base + dest + '"';
   });
-  const hints = [
-    '<link rel="modulepreload" crossorigin href="'+base+index+'">',
-    `<script>
+  const begin = `
     const openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
-    if(location.search) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
+    ${wordsFile ? `globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});` : ""}
+    if(hslPlace) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
         if(!response.ok)return;
@@ -284,26 +290,27 @@ for (const page of ["index.html","credits.html"]) {
       worker.addEventListener("messageerror",worker.onerror);
       worker.postMessage(${JSON.stringify(openingRequest)});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
-    if(!location.search)try {
+    if(!hslPlace)try {
       // Browsers put the script of a worker behind every picture.
       fetch(${JSON.stringify(base+"assets/"+tileWorker)},{priority:"high"}).catch(()=>{});
       const worker=globalThis.__hslTile=new Worker(${JSON.stringify(base+"assets/"+tileWorker)},{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:${JSON.stringify(stationTile)}});
-    } catch {globalThis.__hslTile=null}
-    </script>`
-  ];
-  const renderer = `<script type="module" crossorigin src="${base}assets/${engine}"></script>`;
-  const prepared = page !== "index.html" ? linked : linked
-    .replace('<script type="module"', renderer + '\n    <script type="module"')
-    .replace("</head>", hints.join("\n    ") + "\n  </head>");
+    } catch {globalThis.__hslTile=null}`;
+  const first = base + "assets/" + engine;
+  const prepared = page !== "index.html" ? linked
+    : needsCard(linked) ? gatePage(linked, { begin, preload: [base + index], first: [first] })
+    : linked
+      .replace('<script type="module"', `<script type="module" crossorigin src="${first}"></script>\n    <script type="module"`)
+      .replace("</head>", `<link rel="modulepreload" crossorigin href="${base + index}">\n    <script>${begin}\n    </script>\n  </head>`);
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);
-const paths = [...new Set([...assets,...Object.values(files)])].sort();
+const paths = [...new Set([...assets, ...(wordsFile ? [wordsFile] : []), ...Object.values(files)])].sort();
 const bootstrap = [
   ...scripts,
+  ...(wordsFile ? [wordsFile] : []),
   ...assets.filter(path => /^assets\/index-.*\.css$/.test(path)),
   ...openingPaths.map(path => files[path]),
   files["/surround.bin"],
@@ -314,5 +321,7 @@ console.log(Object.keys(files).length, "files,", paths.length-assets.length, "un
 // rejects it. A nonzero exit still stops the deployment script.
 // Hold this line, and load new features on demand instead of raising it.
 // tasks/opening-weight.md says what was moved out.
-const scriptLimit = 470000;
+// 30 kB more while both renderers are in it. The await in renderer.js cuts the
+// opening into 144 modules, see tasks/webgpu-renderer.md. Back to 470000 after the switch.
+const scriptLimit = 500000;
 if (scriptBytes > scriptLimit) throw Error("Opening JavaScript exceeded " + scriptLimit + " gzip bytes");

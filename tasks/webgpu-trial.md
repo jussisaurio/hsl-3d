@@ -1,5 +1,5 @@
 # Would a renderer of our own on WebGPU make the city faster and end the stutters?
-status: review
+status: done
 priority: high
 area: performance
 branch: r8/webgpu
@@ -13,6 +13,8 @@ Done when: a table answers, on the reference Mac in the quiet queue, for street,
 Notes:
 
 ## Answer
+
+**Decided otherwise on 25 December 2026:** the owner wants the port and gives up WebGL, which removes the main price below (two renderers). See `webgpu-renderer.md`.
 
 **Do not port now, and do not port a part.** The same picture costs the card about the same in WebGPU. WebGPU does end the pause when a shader is built, and it could save 19 to 28 % of the main pass once `discard` is out of our opaque shaders. That is worth having, but the price is a renderer of our own beside the present one.
 
