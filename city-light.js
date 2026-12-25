@@ -144,6 +144,17 @@ export function invalidateCity(area) {
   since = performance.now();
   asked ??= since;
 }
+// What only a solution needs: 13 of 27 MB on a phone, 54 of 109 elsewhere. It goes a
+// few seconds after the last one and comes back by itself with the next. The houses
+// stay, for the sun moves on without them. Before the first day nothing is shown.
+const restAfter = 5000;
+let used = Infinity;
+function rest() {
+  used = Infinity;
+  const { city, shades, houses, shown, glow } = made;
+  for (const target of [city, ...shades, glow[1]]) target.dispose();
+  if (!lightField.cityFrame.value.w) for (const target of [houses, shown, glow[0]]) target.dispose();
+}
 function create(renderer) {
   if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
   const atlas = () => new T.WebGLRenderTarget(fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns, {
@@ -154,7 +165,7 @@ function create(renderer) {
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
-    .then(() => { linked = true; });
+    .then(() => { linked = true; used = performance.now(); });
 }
 
 // What light-change.js has to build before the field can be solved at once.
@@ -314,6 +325,8 @@ export function fieldCentre(at, before, snap) {
 // present one still shows, all but the last step, which comes with the cut.
 let held = false;
 export function updateCityLight(renderer, scene, x, z, range, busy, next, patience = 0) {
+  if (stage) used = performance.now();
+  else if (performance.now() - used > restAfter) rest();
   if (next) ({ x, z, range } = next);
   else if (held && Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > size / 8) stage = plot = 0;
   held = !!next;

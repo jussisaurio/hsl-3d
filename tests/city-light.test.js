@@ -58,6 +58,23 @@ test("the field appears only once every level is solved, a slice a frame", async
   assert.equal(steps(0, 0), 0, "a settled city costs nothing");
 });
 
+test("what only a solution needs is let go when none has run for a while", () => {
+  const gone = new Set(), targets = [...new Set(drawn.map(({ target }) => target))];
+  const shown = [lightField.cityGlow.value, lightField.cityShade.value];
+  for (const each of targets) each.addEventListener("dispose", () => gone.add(each));
+  steps(0, 0);
+  assert.equal(gone.size, 0);
+  clock += 6000;
+  steps(0, 0);
+  // The map from above with its depth, and both maps of the sweep.
+  assert.equal(gone.size, 3);
+  assert([...gone].every(({ texture }) => !shown.includes(texture)));
+  clock += 6000;
+  gone.clear();
+  steps(0, 0);
+  assert.equal(gone.size, 0, "once");
+});
+
 test("a moved sun keeps the height map, new houses redraw it", () => {
   drawn.length = 0;
   setSkyTime(Date.parse("2026-12-23T10:30:00Z"));
