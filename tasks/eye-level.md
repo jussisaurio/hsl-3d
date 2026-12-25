@@ -1,5 +1,5 @@
 # Streets that hold up at eye level
-status: active
+status: review
 priority: high
 area: ground
 branch: r8/banks
@@ -42,3 +42,5 @@ Four entries of the first list were wrong. The wedge of asphalt on Iso Roobertin
 ## Cost, not measured
 
 Street strips have 6.8 % more vertices (835,390 to 892,288) and there are 22,921 junction covers instead of 11,594. They are made in the tile worker, nothing more is downloaded. `plumbCorners()` runs once per survey sheet in the worker. The twilight mix has about ten operations more for each pixel, only between day and night. Open asphalt has a few operations more, without a loop or a texture read.
+
+The limit of 1 % for each view is therefore still open until the joined state is timed.
