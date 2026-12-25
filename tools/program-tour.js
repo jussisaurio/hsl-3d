@@ -228,7 +228,7 @@ async function release(folder) {
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] });
-  const visits = { day: `sky=${skies.day}`, dusk: `sky=${skies.dusk}`, rain: `sky=${skies.day}&rain`, snow: `sky=${skies.day}&snow`, metro: "station=metro" };
+  const visits = { day: `sky=${skies.day}`, dusk: `sky=${skies.dusk}`, rain: `sky=${skies.day}&rain`, snow: `sky=${skies.day}&snow`, "dusk-snow": `sky=${skies.dusk}&snow`, metro: "station=metro" };
   try {
     for (const phone of [true, false]) await Promise.all(Object.entries(visits).map(async ([name, query]) => {
       const context = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block" }), page = await context.newPage();
@@ -240,7 +240,7 @@ async function release(folder) {
       const keys = lacking.map(({ key }) => key), file = `built-${phone ? "phone" : "desktop"}-${name}`;
       for (const { key, ...program } of lacking) writeFileSync(join(sources, key + ".json"), JSON.stringify(program));
       // A second visit, with the table of the first, must not wipe out what that one found.
-      if (keys.length) writeFileSync(join(out, file + ".json"), JSON.stringify({ programs: keys, phases: [{ group: name === "dusk" ? 1 : 0, pipelines: drawn.filter(({ key }) => keys.includes(key)) }] }));
+      if (keys.length) writeFileSync(join(out, file + ".json"), JSON.stringify({ programs: keys, phases: [{ group: /dusk|snow/.test(name) ? 1 : 0, pipelines: drawn.filter(({ key }) => keys.includes(key)) }] }));
       console.log(`${file}: the table lacks ${keys.join(", ") || "nothing"}`);
       await context.close();
     }));
