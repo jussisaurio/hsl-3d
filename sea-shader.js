@@ -251,11 +251,12 @@ ${[0, 1, 2, 3].map((t) => `
      vec3 lamps=vec3(0.),lit;
      vec2 at;
      float d,warm=0.,high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
-${[0, 1, 2, 3, 4, 5].map((t) => `${t === 4 ? "     if(high<1.){" : ""}
+     // From high up two of these do for four.
+${[0, 2, 1, 3, 4, 5].map((t) => `${t === 1 ? "     if(high<1.){" : ""}
      d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
      at=st+look*d+across*d*wander;
-     lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
-     lamps+=${t > 3 ? "(1.-high)*" : ""}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+     lit=textureGrad(base,at,look*(.003+d*${t === 0 || t === 2 ? "(.30+.25*high)" : ".30"}),across*.0032).rgb;
+     lamps+=${t === 0 || t === 2 ? "(1.+.82*high)*" : "(1.-high)*"}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
      }
      // From high up the lamps of a quarter run together, and reach further.
      // Only their warmth is left of them, the ground around them is blue.
