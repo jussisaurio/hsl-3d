@@ -29,6 +29,7 @@
 //   context.waiting         shaders in translation and pipelines being built
 //   context.whole()         -> Promise, resolves when waiting is 0
 //   context.prepared        -> Promise, all pipelines of the shipped list are there
+//   context.opening         -> Promise, those of the first minute are there (group 0). The title waits for it
 //   context.patient        true inside a draw of Three.js: a program without words throws
 //                          context.unready instead of being translated in the page
 //   context.calm = true     the title has lifted: from now on what no draw has asked for

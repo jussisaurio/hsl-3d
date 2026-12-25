@@ -266,8 +266,10 @@ test("moving things are marked where they are opaque, by blending where they are
   const beam = new ShaderMaterial({ defines: { MOVES: 1 }, transparent: true, blending: AdditiveBlending });
   const leaves = new ShaderMaterial({ alphaToCoverage: true });
   const still = new ShaderMaterial({ transparent: true });
-  const all = [glass, beam, leaves, still], before = all.map((m) => ({ ...m }));
+  const all = [glass, beam, leaves, still];
   for (const material of all) assert.doesNotMatch(shader(material).fragmentShader, /ownMotion/);
+  // Still leaves blend this way from their first drawing on, see fillAlpha.
+  const before = all.map((m) => ({ ...m }));
   // Lamp light on the road is added without any cover, and still has to be seen.
   const lamp = new ShaderMaterial({ defines: { MOVES: 1 }, transparent: true, blending: CustomBlending,
     blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });

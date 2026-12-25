@@ -1,6 +1,5 @@
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
-import { calm } from "./lit-shader.js";
 import { withoutHidden } from "./presentation/behind-houses.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
@@ -73,12 +72,11 @@ function keepAlpha(material, on) {
   material.blendDstAlpha = on ? T.ZeroFactor : T.OneFactor;
 }
 const cleared = new T.Color();
-// Leaves write the share that they cover into the alpha of just the samples they
-// cover: a quarter on one of four leaves a sixteenth. While the image is
-// collected they add it to what is there, in steps of a quarter. Over an empty
-// ground of three quarters every covered sample is then full, and the average of
-// the four tells the share. Otherwise the ground is zero, as it was.
-export const emptyGround = () => (calm.value.y ? 0.75 : 0);
+// Leaves cover some of the four samples of a pixel and add their share to the
+// alpha of just those, see fillAlpha in lit-shader.js. Over an empty ground of
+// three quarters a covered sample is then full, and the average of the four tells
+// how much of the pixel the city covers. With one sample a pixel is covered or not.
+export const emptyGround = (renderer) => (renderer.sceneSamples ? 0.75 : 0);
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -233,7 +231,7 @@ function capture(renderer, camera, lens, full, borrowed) {
     renderer.setRenderTarget(full || target);
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(cleared);
-    renderer.setClearColor(0, uniforms.ground.value = emptyGround());
+    renderer.setClearColor(0, uniforms.ground.value = emptyGround(renderer));
     try { withoutHidden(renderer, lens, () => renderer.render(terrainLayer, lens)); }
     finally { renderer.setClearColor(cleared, alpha); }
     if (full && !borrowed) {
