@@ -1,7 +1,7 @@
 {
   "source": "OpenStreetMap contributors, bundled vector tiles. East of x 4870 the published shape of route M1 (HSL). Map metres (x, z), each track in the direction of traffic. The profile is an estimated height of the rails over the sea by map x, spans are the stretches on concrete by map x. halts is the map x of the middle of a standing train, as recorded reports place it.",
   "halts": { "Kalasatama": 2114, "Kulosaari": 3849, "Herttoniemi": 5093 },
-  "portal": 1532,
+  "portal": 1534,
   "spans": [[1752, 2722], [4304, 4378]],
   "east": [[1406,-1653],[1445,-1657],[1482,-1654],[1529,-1644],[1606,-1629],[1698,-1605],[1717,-1599],[1741,-1592],[1765,-1584],[1803,-1569],[1836,-1554],[1874,-1539],
     [1936,-1513],[1965,-1502],[1994,-1492],[2026,-1482],[2050,-1476],[2327,-1413],[2451,-1385],[2703,-1328],[2739,-1320],[2774,-1313],[2805,-1308],[2837,-1305],
