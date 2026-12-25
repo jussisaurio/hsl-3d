@@ -3,7 +3,7 @@
 // holds for two metres around the point, and outside of that, or before there is
 // one, everything is drawn. Shadows, mirrors and the light of the lamps have
 // other eyes and never look at it.
-import { Box3, Matrix4, Vector3 } from "three";
+import { Box3, Frustum, Matrix4, Vector3 } from "three";
 import { reach } from "../domain/behind-houses.js";
 import { assetFetch } from "../asset-url.js";
 import { localTile, tileSize } from "../domain/grid.js";
@@ -14,6 +14,8 @@ import { heightAt } from "../terrain.js";
 
 const above = 0.6, highest = 60, box = new Box3(), part = new Box3(), corner = new Vector3();
 const things = new Map(), waiting = new Set(), removed = [];
+// Not drawn yet since they came.
+const unsent = new Set(), view = new Frustum(), clip = new Matrix4();
 let worker, solidKeys, epoch = 0, room = 0, wasted = 0, turn = 0, busy = false, scanned = -1, scannedAt = -Infinity;
 let standing = "", fresh = [], tables = [], wanted = true;
 const last = new Vector3(), speed = new Vector3();
@@ -85,7 +87,7 @@ function register(mesh) {
   const thing = { first: room, size: n + 1, geometry: mesh.geometry, count: mesh.count, version: mesh.instanceMatrix?.version, refits: clusters?.refits, pose: new Matrix4().copy(matrixWorld), seen: scannedAt };
   room += n + 1;
   things.set(mesh, thing);
-  mesh.veilAt = thing.first + 1;
+  unsent.add(mesh);
   fresh.push({ first: thing.first, boxes });
   return n + 1;
 }
@@ -101,6 +103,7 @@ function registerSome() {
 function forget(mesh, thing) {
   things.delete(mesh);
   wasted += thing.size;
+  unsent.delete(mesh);
   mesh.veilAt = -1;
 }
 function scan(scenery, now) {
@@ -167,24 +170,34 @@ export function lookAhead(eye, scenery, version, keys, now) {
   fresh = [];
 }
 
+// What is in the view now goes to the card with this picture, and may be left
+// out from the next one on.
+const sending = [];
+function sendOff(camera) {
+  view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+  for (const mesh of unsent) if (mesh.visible && (mesh.intersectsFrustum?.(view) ?? view.intersectsObject(mesh))) sending.push(mesh);
+}
 const fits = ({ x, top, z }, eye) => Math.hypot(eye.x - x, eye.z - z) <= reach && eye.y <= top;
 // Around a drawing of the main picture. While something waits for its program,
 // a house may be missing, and everything is drawn. What the driver has never
-// seen is drawn as well, or it would stop the picture on the next corner.
+// seen is drawn as well, once, or it would stop the picture on the next corner.
 export function withoutHidden(renderer, camera, draw) {
   const eye = corner.setFromMatrixPosition(camera.matrixWorld), table = worker && wanted && !renderer.absent?.() && tables.find((t) => fits(t, eye));
   // Houses are solid down to the ground. From a tunnel one looks below them.
   if (!table || eye.y < heightAt(eye.x, eye.z)) return draw();
   for (const mesh of table.meshes) {
     const thing = things.get(mesh);
-    if (!mesh.visible || !thing || !same(thing, mesh) || renderer.knows?.(mesh) === false) continue;
+    if (!mesh.visible || !thing || unsent.has(mesh) || !same(thing, mesh) || renderer.knows?.(mesh) === false) continue;
     mesh.visible = false;
     removed.push(mesh);
   }
+  if (unsent.size) sendOff(camera);
   veil.table = table.hidden;
   veil.camera = camera;
   try { return draw(); } finally {
     veil.table = null;
     while (removed.length) removed.pop().visible = true;
+    for (const mesh of sending) if (unsent.delete(mesh)) mesh.veilAt = things.get(mesh).first + 1;
+    sending.length = 0;
   }
 }

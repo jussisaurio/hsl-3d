@@ -154,7 +154,9 @@ const guarded = (fields, line) => fields.map((field, i) => {
 
 export function litSource(source, stage, dusk = false, extra = "") {
   if (!lit.test(source)) return source;
-  const body = source
+  // What the library declares must not stand in the program a second time.
+  const twice = [...extra.matchAll(/^uniform \w+ \w+;$/gm)].map(([line]) => line);
+  const body = twice.reduce((text, line) => text.replaceAll(line, ""), source)
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
   const rig = declarations + cloudSunGLSL(stage) + facing[stage] + extra;

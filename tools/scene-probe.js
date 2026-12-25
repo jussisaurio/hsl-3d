@@ -106,7 +106,19 @@ export async function measure({ renderer, scene, camera, sun, frames = 24 }) {
     if (!r) rows.set(object, r = { files: sources.get(object) ?? [], name: object.name, calls: 0, main: 0, unseen: 0, sunCalls: 0, shadow: 0, mirror: 0, mirrorCalls: 0, post: 0, postCalls: 0, ms: 0, empty: 0 });
     return r;
   };
-  let pass = "main", passes = {}, queries, timed = false;
+  let pass = "main", passes = {}, queries, timed = false, latest;
+  // A sheet cut into pieces sends the first with three and the rest by itself,
+  // right after that. Those belong to the same object.
+  const several = context.getExtension("WEBGL_multi_draw"), pieces = several?.multiDrawElementsWEBGL;
+  if (several) several.multiDrawElementsWEBGL = function (topology, counts, from, type, starts, first, n) {
+    if (timed || !latest) return pieces.call(this, topology, counts, from, type, starts, first, n);
+    let triangles = 0, query;
+    for (let i = 0; i < n; i++) triangles += counts[from + i] / 3;
+    if (queries && pass === "main") context.beginQuery(context.ANY_SAMPLES_PASSED, query = context.createQuery());
+    pieces.call(this, topology, counts, from, type, starts, first, n);
+    if (query) { context.endQuery(context.ANY_SAMPLES_PASSED); queries.push([query, latest, triangles]); }
+    latest[pass === "main" ? "main" : pass === "shadow" ? "shadow" : pass === "mirror" ? "mirror" : "post"] += triangles;
+  };
   const render = renderer.render, draw = renderer.renderBufferDirect;
   const kind = (root, lens) => {
     if (lens.layers.mask === 2) return "shadow";
@@ -124,7 +136,7 @@ export async function measure({ renderer, scene, camera, sun, frames = 24 }) {
     try { return render.call(this, root, lens); } finally { pass = previous; }
   };
   renderer.renderBufferDirect = function (lens, root, geometry, material, object, group) {
-    const r = row(object), before = renderer.info.render.triangles;
+    const r = latest = row(object), before = renderer.info.render.triangles;
     let query;
     if (queries && pass === "main") context.beginQuery(context.ANY_SAMPLES_PASSED, query = context.createQuery());
     const start = timed ? performance.now() : 0;
@@ -173,6 +185,7 @@ export async function measure({ renderer, scene, camera, sun, frames = 24 }) {
   timed = false;
   for (const [o, r] of rows) (whole.rows.get(o) ?? {}).ms = r.ms / frames;
   renderer.render = render; renderer.renderBufferDirect = draw;
+  if (several) several.multiDrawElementsWEBGL = pieces;
 
   uploads = new Map(); last = new Map();
   stir(); await frame();
