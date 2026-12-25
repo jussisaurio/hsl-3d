@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { ferry } from "../ferry.js";
+import { ferryLayout } from "../domain/ferry.js";
 import { deckView } from "../cab-view.js";
 import { currentReport } from "../domain/service.js";
 import {
@@ -18,26 +19,15 @@ import { stationary } from "../domain/boarding.js";
 for (const near of [false, true]) {
   const bounds = new T.Box3();
   let triangles = 0;
-  const parts = new Set(),
-    seats = new Set();
+  const parts = new Set();
   function part(g, x, y, z, c, f = 0) {
     g.translate(x, y, z);
     for (const key of ["position", "uv", "normal"])
       assert(g.attributes[key].array.every(Number.isFinite));
     g.computeBoundingBox();
     bounds.union(g.boundingBox);
-    if (f === 15) {
-      seats.add(g.attributes.uv.getX(0));
-      assert.ok(g.boundingBox.min.y >= 4.85);
-      assert.ok(
-        Math.min(Math.abs(g.boundingBox.min.x), Math.abs(g.boundingBox.max.x)) >
-          0.75,
-      );
-      assert.ok(
-        Math.max(Math.abs(g.boundingBox.min.x), Math.abs(g.boundingBox.max.x)) <
-          3.2,
-      );
-    }
+    // The people on deck are figures of the streets, none is part of the hull.
+    assert.notEqual(f, 15);
     triangles += (g.index?.count ?? g.attributes.position.count) / 3;
     parts.add(f);
   }
@@ -52,8 +42,11 @@ for (const near of [false, true]) {
       Math.abs(size.z - (near ? 33.842 : 33.8)) < 0.001,
   );
   assert(parts.has(9) && parts.has(10) && parts.has(11) === near);
-  assert.equal(seats.size, near ? 6 : 0);
   assert(triangles < (near ? 12000 : 600));
+}
+for (const { x, y, z, seated } of ferryLayout.company) {
+  assert(y >= 4.85);
+  assert(Math.abs(x) < (seated ? 3.2 : 3.93) && Math.abs(z) < 14.12);
 }
 const fix = { x: 0, z: 0, time: 10, speed: 4, angle: 90, mode: "ferry" };
 let boat = { ...fix };
