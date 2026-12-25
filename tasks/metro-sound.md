@@ -1,5 +1,5 @@
 # Hear the metro: drive, rock, doors and platform
-status: active
+status: review
 priority: high
 area: sound
 branch: r8/metro-sound
@@ -17,7 +17,7 @@ What is our estimate, not measured in Helsinki: gears of M100 and M200, all swit
 
 Notes:
 
-- The first mix rose 21 dB(A) from rest to full speed, the published one 12. Rolling noise came down, rumble and ventilation went up.
+- The first mix rose 21 dB(A) from rest to full speed, the published one 12. Rolling noise came down, rumble and ventilation went up. Now the renders rise about 15 in the tunnel and 10 in the open.
 - Two playheads in one noise buffer came back audibly in the numbers (correlation 0.3 after 8.7 s), four at fixed speeds still did. Four that change speed by themselves every 1 to 3 s do not (below 0.04).
 - Brakes as separate partials sounded like an organ in the spectrum. One shaking of the caliper moves all partials together.
 - The echo of the hall took up to 5 ms to set up at 2.6 s, so it is 2.2 s long and has an update of its own.

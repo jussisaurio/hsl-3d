@@ -368,8 +368,8 @@ export function metroSound(ctx, out, layers, random = Math.random) {
     const thud = 1.15 * present * pace ** 0.85 * (0.75 + 0.25 * rough) * (1 + 0.3 * tunnel);
     parts.rumble.set(t, thud, 0.86 + 0.28 * pace);
     parts.turn.set(t, thud * 1.1, drive.wheelHz / driveLoops.turn);
-    parts.wheels.set(t, 0.62 * roll, 0.88 + 0.2 * pace);
-    parts.skim.set(t, 0.42 * roll, 0.85 + 0.3 * pace);
+    parts.wheels.set(t, 0.5 * roll, 0.88 + 0.2 * pace);
+    parts.skim.set(t, 0.36 * roll, 0.85 + 0.3 * pace);
     parts.boom.set(t, (inside ? 1.05 : 0.5) * present * tunnel * (1 - 0.8 * hall) * pace ** 1.1, 0.9 + 0.2 * pace, 0.3);
     glide(parts.rock.gain, (inside ? 0.95 : 0.8) * tunnel * (1 - hall), t, 0.12);
     glide(parts.passing.gain, 0.5 * hall, t, 0.25);
@@ -404,7 +404,7 @@ export function metroSound(ctx, out, layers, random = Math.random) {
     if (inside) cabinLife(t, speed, crowd);
 
     // Under the seats.
-    parts.vent.set(t, 0.2 * body.fan * present * (1 - 0.2 * open), 0.98, 0.6);
+    parts.vent.set(t, 0.34 * body.fan * present * (1 - 0.2 * open), 0.98, 0.6);
     const pumping = present && t > state.pump && t < state.pumpEnd;
     parts.pump.set(t, pumping ? 0.17 * body.piston : 0, pumping ? (body === bodies.M100 ? 0.92 : 1.24) : 0.5, pumping ? 0.25 : 0.4);
     if (present && !pumping && t > state.pumpEnd + 110 * (1 + random())) {
