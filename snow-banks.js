@@ -1,5 +1,5 @@
 import * as T from "three";
-import { drift } from "./domain/snow-kerbs.js";
+import { drift, kerbX, kerbZ, unpackKerb } from "./domain/snow-kerbs.js";
 import { streetName } from "./domain/street-strips.js";
 import { compactDevice } from "./device.js";
 import { daylight } from "./lighting.js";
@@ -119,20 +119,25 @@ export function snowBanks(scene) {
     for (const { userData, position: origin } of streets) {
       const { x: ox, z: oz } = origin;
       if (eyeX < ox - reach || eyeZ < oz - reach || eyeX > ox + 1216 + reach || eyeZ > oz + 1216 + reach) continue;
-      const runs = userData.kerbs ?? [];
-      for (const run of runs)
-        for (let from = 0; from < run.length / 6 - 1; from += piece) {
-          const middle = 6 * Math.min(run.length / 6 - 1, from + piece / 2), d = Math.hypot(run[middle] - eyeX, run[middle + 1] - eyeZ);
-          if (d < reach) near.push([d, run, from]);
+      const { kerbs } = userData;
+      if (!kerbs) continue;
+      for (let k = 1; k < kerbs.starts.length; k++) {
+        const start = kerbs.starts[k - 1], count = kerbs.starts[k] - start;
+        for (let from = 0; from < count - 1; from += piece) {
+          const middle = start + Math.min(count - 1, from + piece / 2), d = Math.hypot(kerbX(kerbs, middle) - eyeX, kerbZ(kerbs, middle) - eyeZ);
+          if (d < reach) near.push([d, kerbs, start, count, from]);
         }
+      }
       yield;
     }
     near.sort((a, b) => a[0] - b[0]);
     const P = new Float32Array(place.array.length), M = new Float32Array(P.length), R = new Float32Array(rise.array.length);
     const I = [], before = new Float32Array(across * 3), after = new Float32Array(across * 3);
     let rows = 0, worked = 0;
-    for (const [d, run, from] of near) {
-      const step = d < 42 ? 1 : d < 100 ? 2 : 4, count = run.length / 6, last = Math.min(count - 1, from + piece);
+    for (const [d, kerbs, start, all, begin] of near) {
+      // One row more on either side, for the normals.
+      const first = Math.max(0, begin - 1), run = unpackKerb(kerbs, start + first, start + Math.min(all, begin + piece + 2)), from = begin - first;
+      const step = d < 42 ? 1 : d < 100 ? 2 : 4, count = run.length / 6, last = Math.min(all - 1 - first, from + piece);
       if (rows + Math.ceil((last - from) / step) + 1 > capacity) break;
       for (let i = from; ; i = Math.min(last, i + step)) {
         const o = rows * across * 3;

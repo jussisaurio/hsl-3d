@@ -21,7 +21,6 @@ import { groundToneGLSL } from "./ground-tone.js";
 import { cover, tones } from "../domain/paving-layers.js";
 import { tileVertex, unpackSphere } from "./tile-vertex.js";
 import { cardOnly } from "./card-only.js";
-import { unpackKerbs } from "../domain/snow-kerbs.js";
 import { mountCityLines } from "./city-lines.js";
 
 const streetVertex = tileVertex({
@@ -520,7 +519,7 @@ export function mountStreetSurface(entry, data, common) {
   });
   street.name = streetName;
   // For snow-banks.js, in winter.
-  street.userData.kerbs = data.kerbs && unpackKerbs(data.kerbs);
+  street.userData.kerbs = data.kerbs;
   entry.street = street;
   entry.trims = [rims, marks];
   mountCityLines(entry, geometry, data.roadLines);

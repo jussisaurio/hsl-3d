@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BufferAttribute, BufferGeometry, Mesh } from "three";
-import { bankHeight, kerbRows } from "../domain/snow-kerbs.js";
+import { bankHeight, kerbRows, packKerbs, unpackKerb } from "../domain/snow-kerbs.js";
 import { isStreet, section } from "../snow-banks.js";
 import { streetName, strip, stripCode } from "../domain/street-strips.js";
 import { precipitation } from "../precipitation.mjs";
@@ -79,6 +79,14 @@ test("a bank runs out at both ends and has no smooth back", () => {
     for (let k = 0; k < 9; k++) assert((out[3 * k + 2] - run[i][1]) * side > -0.7);
   }
   assert(Math.max(...crest) - Math.min(...crest) > 0.15, "lumps");
+});
+
+test("the page gets the rows of a kerb as the worker found them", () => {
+  const run = Float32Array.from([[-30, 1230, 12.34, 0.6, -0.8, 0.312], [600.5, 0, -1.5, -1, 0, 0]].flat());
+  const kerbs = packKerbs([new Float32Array(6), run], 24320, -1216);
+  assert.deepEqual([...kerbs.starts], [0, 1, 3]);
+  const back = unpackKerb(kerbs, 1, 3);
+  run.forEach((v, i) => assert(Math.abs(back[i] - v - [24320, -1216, 0, 0, 0, 0][i % 6]) < 0.011, `${i}: ${back[i]} ${v}`));
 });
 
 test("banks stay below a car bonnet and have gaps", () => {

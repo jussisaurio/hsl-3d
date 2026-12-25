@@ -42,6 +42,7 @@ import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
+import { snowNear } from "./season.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
@@ -902,7 +903,11 @@ export function build(root, renderer, camera) {
   const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
   const adapters = {
     spawn: early.spawn,
-    sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
+    sample: (entry, grid) => {
+      // With snow about, the worker looks for the kerbs that it is ploughed against.
+      entry.snowy = snowNear(Date.now());
+      return sampleTile(entry.x, entry.y, heightAt, grid);
+    },
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
   };
   tiles.start(early.here ? 1 : concurrency, adapters);

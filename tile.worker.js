@@ -298,7 +298,7 @@ async function groundImage(key) {
   return pixelsOf(context, side);
 }
 
-self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, generation } }) => {
+self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, snowy, generation } }) => {
   if (early) {
     // The neighbours ask with more urgency. They wait until this is in.
     await fetchEarly(early);
@@ -429,9 +429,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines: roadLines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
       { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
-    const T0=performance.now();
-    const kerbs = packKerbs(kerbRows(road, roadIndex), column * size, row * size);
-    console.log("KERBS", key, performance.now()-T0, road.length/6, kerbs.rows.length);
+    const kerbs = snowy ? packKerbs(kerbRows(road, roadIndex), column * size, row * size) : null;
+    if (kerbs) transfer.push(kerbs.rows.buffer);
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, collars, occupied, props?.yards, layers.landcover, layers.water);
     // Bit 0 marks a tree in an iron collar. The bits from the seventh on say
@@ -473,7 +472,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, kerbs.rows.buffer, sun.data.buffer, lampPoints.buffer, masts.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, sun.data.buffer, lampPoints.buffer, masts.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap.data.buffer);
     self.postMessage(
       {
