@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync as read, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import { routeIndex } from "../route-codec.js";
 
@@ -23,7 +23,7 @@ const site = await preview({
 });
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch();
   const page = await browser.newPage({ serviceWorkers: "block" });
   const url = site.resolvedUrls.local[0],
     requests = [],

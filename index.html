@@ -130,7 +130,13 @@
       #title i { display: block; margin-top: 12px; color: #c3d0de; font-style: normal; animation: rise 0.6s 5s backwards }
       #title em { color: #ffd98a; animation: rise 0.5s backwards }
       #title q { font-size: 0.88em; color: #8fa6ba; font-variant-numeric: tabular-nums }
-      .failed #title small { display: none }
+      .failed #title > p { left: max(24px, 8cqw); bottom: auto; top: 50%; translate: 0 -50%; max-width: min(84cqw, 40em) }
+      .failed #title small { position: static; width: auto }
+      .failed #title span { display: block; margin-bottom: 8px; color: #ffd98a; font-size: 1.15em }
+      .failed .net { opacity: 0.28 }
+      .failed #title ul { margin: 10px 0; padding: 0 0 0 1.2em }
+      .failed #title li { margin: 4px 0 }
+      .failed #title strong { font-size: clamp(40px, 14cqmin, 120px) }
       @media (max-height: 500px) {
         #title > p { bottom: 74px }
         #title small { padding-top: 6px }
@@ -189,13 +195,23 @@
         addEventListener("pointermove", ({ movementX, movementY }) => {
           if (movementX || movementY) classList.add("touched");
         }, { capture: true, passive: true });
-        // Without 3D graphics there is no map. The title stays and says so.
-        addEventListener("error", ({ message }) => {
-          if (!/creating WebGL/.test(message)) return;
-          document.body.className = "failed";
-          document.querySelector("#title span").textContent = loading.textContent =
-            "This map needs 3D graphics, and the browser could not start them. Turn on hardware acceleration, or try another browser.";
-        });
+        // The city is drawn with WebGPU. Without it the title stays and says
+        // so. The release downloads nothing before this answer.
+        // Who has it: github.com/gpuweb/gpuweb/wiki/Implementation-Status,
+        // read on 25 December 2026.
+        globalThis.hslRefuse = asleep => {
+          document.body.className = upright ? "failed tall" : "failed";
+          const lines = asleep
+            ? ["Your browser knows WebGPU, but the graphics card is not picking up.", "Try this first: turn on hardware acceleration in the browser settings, update the browser, or restart it."]
+            : ["This city runs on WebGPU, and your browser missed that tram.", "It is not you, it is the browser. These ones have a ticket:"];
+          const rows = ["Chrome and Edge on Windows, Mac, ChromeOS and most phones with Android 12 or newer", "Safari 26 or newer, so any iPhone, iPad or Mac with system version 26", "Firefox on Windows and on Macs with an Apple chip"];
+          const say = document.querySelector("#title span"), help = document.querySelector("#title small");
+          say.textContent = lines[0];
+          help.innerHTML = `${lines[1]}<ul>${rows.map(row => `<li>${row}</li>`).join("")}</ul>On Linux it depends on the graphics card: a new Chrome has the best chances.`;
+          loading.textContent = [...lines, ...rows].join(" ");
+        };
+        globalThis.hslCard=Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null);
+        hslCard.then(card => card || hslRefuse(!!navigator.gpu));
         // Screen readers only announce what changes after the page exists.
         setTimeout(() => (loading.textContent ||= "Loading Helsinki"), 100);
 

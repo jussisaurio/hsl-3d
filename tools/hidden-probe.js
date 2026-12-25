@@ -177,10 +177,10 @@ async function look(LAB) {
   }
   return { systems, objects: [...objects.values()].sort((a, b) => b.k - a.k).slice(0, 40) };
 }
-function time(LAB, next, kind = next?.frame ? "frame" : "draw") {
+async function time(LAB, next, kind = next?.frame ? "frame" : "draw") {
   hiding(!next?.unhidden);
   mode = next && { ...next, no: next.none ? () => true : next.drop ? (of) => next.drop.includes(of) : next.keep ? (of) => !next.keep.includes(of) : undefined };
-  try { return LAB.time40(kind); } finally { mode = null; hiding(true); }
+  try { return await LAB.time40(kind); } finally { mode = null; hiding(true); }
 }
 // Triangles of the other passes during some frames of the running app.
 function others(LAB, frames) {

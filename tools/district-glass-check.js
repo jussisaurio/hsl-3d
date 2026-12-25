@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const daylight = process.argv.includes("--day");
@@ -6,7 +6,7 @@ const compact = process.argv.includes("--compact"),
   baseline = process.argv.includes("--before"),
   dev = process.argv.includes("--dev");
 const server = dev ? null : await preview({ preview: { port: 4184 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: compact

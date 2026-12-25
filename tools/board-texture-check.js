@@ -1,11 +1,11 @@
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 const server = await createServer({
   server: { port: 5199, host: "127.0.0.1", hmr: false },
 });
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const p = await browser.newPage();
   p.setDefaultTimeout(20000);

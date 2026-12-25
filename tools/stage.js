@@ -36,7 +36,9 @@ if (window.LAB) Object.assign(window.LAB, {
     el = view.elevation;
   },
   // A program that takes long to link changes no count, but its objects are missing.
-  state: () => [streetPending(x, z) || renderer.absent?.() > 0, renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
+  // WebGPU leaves out what has no pipeline yet, and counts it.
+  whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0),
+  state: () => [streetPending(x, z) || renderer.absent?.() > 0 || !window.LAB.whole(), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
   compile: () => compileCity(renderer, scene, camera, mapView.quality),
   work() {
     const { info, domElement: { width, height } } = renderer;
@@ -49,17 +51,17 @@ if (window.LAB) Object.assign(window.LAB, {
   // Forty in a row, then one wait for the card: the only way to time it that
   // repeats. "draw" is the city image alone with nothing kept from the last one,
   // "frame" is all the work of a frame while the camera turns.
-  time40(kind) {
-    const { LAB } = window, gl = renderer.getContext(), pixel = new Uint8Array(4), { aim, now } = LAB, view = aim?.();
-    const done = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
+  async time40(kind) {
+    const { LAB } = window, gl = renderer.getContext(), pixel = new Uint8Array(4), { aim, device } = LAB, view = aim?.();
+    const done = () => { if (device) return device.queue.onSubmittedWorkDone(); renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
     let turn = 0;
     if (view) LAB.aim = () => ({ ...view, yaw: view.yaw + 2e-4 * (turn++ % 50) });
     const one = kind === "draw" ? () => renderCity(renderer, scene, camera, mapView.quality, 0, 0, 0) : () => LAB.tick();
     for (let i = 0; i < 12; i++) one();
-    done();
+    await done();
     const start = LAB.real();
     for (let i = 0; i < 40; i++) one();
-    done();
+    await done();
     LAB.aim = aim;
     return (LAB.real() - start) / 40;
   },
@@ -239,6 +241,31 @@ function prepare({ view, vehicle }) {
     }
     return best;
   };
+  // WebGPU: the device of the page, and every mistake it reports.
+  const wrongs = {}, wrong = (what, where) => { (wrongs[what.trim().slice(0, 600)] ??= []).push(where || "no name"); };
+  if (window.GPUAdapter) {
+    const { requestDevice } = GPUAdapter.prototype, { createShaderModule, createRenderPipelineAsync, createComputePipelineAsync } = GPUDevice.prototype;
+    GPUAdapter.prototype.requestDevice = async function (...asked) {
+      const device = await requestDevice.apply(this, asked);
+      device.addEventListener("uncapturederror", ({ error }) => wrong(error.message, error.constructor.name));
+      device.lost.then(({ reason, message }) => { if (reason !== "destroyed") wrong("The device was lost: " + message, reason); });
+      return lab.device = device;
+    };
+    GPUDevice.prototype.createShaderModule = function (asked) {
+      const module = createShaderModule.call(this, asked);
+      module.getCompilationInfo().then(({ messages }) => {
+        const first = messages.find(({ type }) => type === "error");
+        if (first) wrong(first.message + "\n    " + (asked.code.split("\n")[first.lineNum - 1] ?? "").trim().slice(0, 160), asked.label);
+      });
+      return module;
+    };
+    for (const [name, make] of Object.entries({ createRenderPipelineAsync, createComputePipelineAsync })) GPUDevice.prototype[name] = function (asked) {
+      lab.linked++;
+      const made = make.call(this, asked);
+      made.catch((error) => wrong(error.message, asked.label));
+      return made;
+    };
+  }
   const gl = WebGL2RenderingContext.prototype, { linkProgram, deleteProgram } = gl;
   gl.linkProgram = function (program) { lab.linked++; lab.programs.set(program, this); return linkProgram.call(this, program); };
   gl.deleteProgram = function (program) { lab.programs.delete(program); return deleteProgram.call(this, program); };
@@ -263,7 +290,7 @@ function prepare({ view, vehicle }) {
   // once, with the first line of code that has it and the flags of its shaders.
   const usual = /HIGH_PRECISION|SHADER_|USE_INSTANCING|HAS_NORMAL|OPAQUE|DOUBLE_SIDED|varying|attribute|texture|gl_/;
   lab.broken = () => {
-    const found = {};
+    const found = { ...wrongs };
     for (const [program, gl] of lab.programs) {
       if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
       let what, flags = [];
@@ -282,8 +309,8 @@ function prepare({ view, vehicle }) {
 // the public feeds of ships and traffic are not there for tests.
 export const alone = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
-export async function openPage(browser, url, { query = "", network, view, vehicle, size = [1440, 900], density = 1 } = {}) {
-  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: density });
+export async function openPage(browser, url, { query = "", network, view, vehicle, size = [1440, 900], density = 1, phone = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: density, isMobile: phone, hasTouch: phone });
   const page = await context.newPage(), faults = new Set();
   page.setDefaultTimeout(60000);
   if (!network) {
@@ -340,8 +367,8 @@ export async function settle({ page, idle }, most = 150000) {
 
 // From here on both versions see the same instant: clock, second of the recording,
 // and the number of frames since.
-export async function pin({ page }, second, frames = 90) {
-  await page.evaluate(async ([second, frames]) => {
+export async function pin({ page }, second, frames = 90, tries = 5) {
+  const whole = await page.evaluate(async ([second, frames]) => {
     LAB.running = false;
     LAB.now = 600000;
     LAB.seek(second, LAB.now);
@@ -349,7 +376,13 @@ export async function pin({ page }, second, frames = 90) {
     LAB.tick();
     LAB.restart();
     await LAB.run(frames);
+    return LAB.whole?.() ?? true;
   }, [second, frames]);
+  if (whole) return;
+  // Something came into view that had no pipeline yet. Once more from the start.
+  if (!tries) throw Error("The picture never became whole");
+  await page.waitForTimeout(1000);
+  return pin({ page }, second, frames, tries - 1);
 }
 
 // All in Helsinki, by the clock of the day. Dusk is when the lamps and the sky

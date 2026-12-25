@@ -1,10 +1,10 @@
 import { installCrowd } from "../crowd.js";
 import { person } from "../pedestrian-model.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { port: 4196 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const compact = process.argv.includes("--compact");
   const page = await browser.newPage({

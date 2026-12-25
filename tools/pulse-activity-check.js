@@ -1,5 +1,5 @@
 import { createServer, preview } from "vite";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browser.js";
 import assert from "node:assert/strict";
 const remote = process.argv.includes("--live");
 const fixture = !process.argv.includes("--hsl");
@@ -15,7 +15,7 @@ if (headway) await server.listen();
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    const browser = await engine.launch();
     try {
       const p = await browser.newPage({
         viewport: phone

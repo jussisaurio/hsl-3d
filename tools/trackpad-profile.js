@@ -6,7 +6,7 @@ import { countDraws, sampleDevice, joinLoad } from "../gesture-load.js";
 import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { regionalTimer } from "../regional-timer.js";
 import { measure, checkBudget, gestureGpu, limits } from "../perf-budget.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { gpuStages, stageNames } from "../gpu-stages.js";
 import { gunzipSync } from "node:zlib";
 import { mkdtemp, rm, readdir } from "node:fs/promises";
@@ -100,7 +100,7 @@ const server = profile
       preview: { port: 4186 },
     });
 if (profile) await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1512, height: 945 },

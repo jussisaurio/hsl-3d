@@ -1,7 +1,7 @@
 import { rideStages } from "./frame-probes.js";
 import { readFrames } from "./frame-csv.js";
 import { framePhases } from "../frame-schema.js";
-import { webkit, chromium, devices } from "playwright";
+import { webkit, chromium, devices } from "./browser.js";
 import { build, preview } from "vite";
 import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,7 +37,7 @@ let browser;
 try {
   const chrome = process.argv.includes("--chrome");
   browser = chrome
-    ? await chromium.launch({ channel: "chrome" })
+    ? await chromium.launch()
     : await webkit.launch();
 
   for (let run = 0; run < runs; run++) {

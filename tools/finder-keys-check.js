@@ -1,9 +1,9 @@
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const live = process.argv.includes("--live");
 const server = live ? null : await preview({ preview: { port: 4183 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   for (const width of [1290, 390]) {
     const page = await browser.newPage({

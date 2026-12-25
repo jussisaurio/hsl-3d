@@ -3,7 +3,7 @@ import { routeProbe } from "./frame-probes.js";
 // readback forces deferred canvas work to finish. It includes synchronization
 // and is not an estimate of GPU time or whole-frame latency.
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -82,7 +82,7 @@ function measure({ data, range, angle, dpr, blur }) {
 }
 
 await site.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },

@@ -1,11 +1,11 @@
 import { installCrowd } from "../crowd.js";
 import { person } from "../pedestrian-model.js";
-import { chromium } from "playwright";
+import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 // Run after vite build --minify false to preserve function names.
 const server = await preview({ preview: { port: 4192 } });
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const cdp = await page.context().newCDPSession(page);
