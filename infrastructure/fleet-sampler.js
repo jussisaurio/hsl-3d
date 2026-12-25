@@ -1,4 +1,5 @@
 import { currentReport } from "../domain/service.js";
+import { passBy } from "../simulation/pass-by.js";
 import { idleFleet, outsideIdleView } from "../idle-fleet.js";
 
 // The city index is refreshed on each full sweep. Between sweeps, the
@@ -32,6 +33,7 @@ export function createFleetSampler(observe) {
         if (local) expired.add(stream.pose);
         continue;
       }
+      if (pose.mode === "bus") passBy(stream, pose, vehicles);
       if (!local) {
         vehicles[active++] = pose;
         if (distance && !nearby.add(stream, pose)) continue;

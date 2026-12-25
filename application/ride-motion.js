@@ -25,7 +25,8 @@ export function createRideMotion(roof) {
       // On a ride it is seen in time, so the arm sets off gently.
       s.goal = boom ? s.goal + (target - s.goal) * (1 - Math.exp(-dt / 0.2)) : target;
       spring(s, s.goal, corrections[name][target > s.value ? 0 : 1], dt);
-      if (Math.abs(s.value - target) > 5e-4) return s.value;
+      // An angle of half a thousandth is 2 cm at the end of the arm.
+      if (Math.abs(s.value - target) > 1e-5 || Math.abs(s.speed) > 1e-4) return s.value;
       s.speed = 0;
     }
     return (s.value = s.goal = target);
