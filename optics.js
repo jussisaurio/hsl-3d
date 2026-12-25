@@ -8,7 +8,8 @@ import { warmup } from "./presentation/warmup-state.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
 import { wetStreet } from "./wet-street.js";
-import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir } from "./finish.js";
+import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir, veilGLSL, veilUniforms } from "./finish.js";
+import { foggy, placed, showery } from "./weather-air.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -56,7 +57,7 @@ float depthAt(vec2 uv){return textureLod(depths,sourceUV(uv),0.).r;}
 vec3 positionAt(float d,vec3 ray){
  return ray/(depthScale.x*(d*2.-1.)+depthScale.y);
 }`;
-const gather = rays + `
+const gather = rays + veilGLSL + `
 float contact(){
  ${cut("ao") ? "return 0.;" : ""}
  vec2 uv=(floor(st/pixel)+.5)*pixel;
@@ -97,7 +98,10 @@ float contact(){
  return min(.7,ao*.36)*(1.-haze)*smoothstep(-2300.,-1700.,p.z);
 }
 void main(){
- gl_FragColor=vec4(texture2D(frame,sourceUV(st)).rgb,contact());
+ vec4 fog=vec4(0.,0.,0.,1.);
+ if(veiled)fog=veilAt(st,positionAt(min(depthAt(st),.99999994),rayOrigin+vec3(rayScale*(st*2.-1.),0.)));
+ // Fog hides the lamps behind it, and their glow with them.
+ gl_FragColor=vec4(through(texture2D(frame,sourceUV(st)).rgb,fog),contact()*fog.a);
 }`;
 const blur = `
 varying vec2 st;
@@ -127,8 +131,9 @@ uniform vec3 rayOrigin;
 void main(){
  vec2 at=sourceUV(st);
  vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
- float away=length(ray/(depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y));
- gl_FragColor=vec4(finish(texture2D(frame,at).rgb,nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
+ ray/=depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y;
+ float away=length(ray);
+ gl_FragColor=vec4(finish(through(texture2D(frame,at).rgb,veilAt(st,ray)),nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -169,15 +174,17 @@ function createPipeline(samples, portrait = false) {
     wide: { value: null },
     ...shaftUniforms,
     ...airUniforms,
+    ...veilUniforms,
   };
   const camera = new T.Camera();
-  function pass(fragmentShader, params = uniforms) {
+  function pass(fragmentShader, params = uniforms, glslVersion = null) {
     const screen = new T.Mesh(
       tri,
       new T.ShaderMaterial({
         vertexShader,
         fragmentShader,
         uniforms: params,
+        glslVersion,
         depthWrite: false,
         depthTest: false,
       }),
@@ -194,7 +201,7 @@ function createPipeline(samples, portrait = false) {
   const scatter = { ...uniforms, glow: bright, tap: tap2 };
   const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
     blur2 = pass(scatterBlur(), scatter);
-  let aim, beams, aimAir, march, settle;
+  let aim, beams, aimAir, march, settle, drawVeil;
   draw.link = async (renderer, effects) => {
     const target = flat();
     await Promise.all([
@@ -264,7 +271,17 @@ function createPipeline(samples, portrait = false) {
         aimAir = next;
       }).catch(console.warn);
     }
-    if (aimAir?.(view)) {
+    const fogs = foggy() || showery();
+    if (fogs && drawVeil === undefined) {
+      drawVeil = null;
+      import("./fog-air.js").then((m) => m.fogAir(renderer, { pass, rays, uniforms, camera }))
+        .then((ready) => { drawVeil = ready; }).catch(console.warn);
+    }
+    veilUniforms.veiled.value = !!(fogs && drawVeil);
+    if (veilUniforms.veiled.value) drawVeil(view, w, h, !!reconstruct);
+    // The march through the fog has sun and lamps of its own.
+    if (veilUniforms.veiled.value && foggy()) clearAir();
+    else if (aimAir?.(view)) {
       for (const target of [raw, mist]) target.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
       renderer.setRenderTarget(raw);
       renderer.render(march, camera);
@@ -371,7 +388,7 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor);
+  const effects = placed.drawn = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor);
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.

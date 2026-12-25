@@ -1,9 +1,10 @@
 import * as T from "three";
-import { cloudGround, cloudSky, deck, earth, skyRayGLSL, skyShare } from "./cloud-sky.js";
+import { cloudGround, cloudMatter, cloudSky, deck, earth, skyRayGLSL, skyShare } from "./cloud-sky.js";
 import { cloudNoise, noiseSize } from "./cloud-noise.js";
 import { compactDevice } from "./device.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { celestial, sky } from "./lighting.js";
+import { placed } from "./weather-air.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // Clouds with volume, marched through a block of noise into two maps: the sky
@@ -17,6 +18,7 @@ uniform highp sampler3D noise;
 uniform vec4 deck;    // underside, top, share of the sky (above 1 without a gap), 0 heaps to 1 sheet
 uniform vec4 matter;  // thickness of the fog in it, how it is grouped, age, veil of ice above
 uniform vec2 eye,drift;
+uniform vec4 showerA,showerB; // metres
 const float ground=${earth}.;
 float height(vec3 p){return p.y+dot(p.xz-eye,p.xz-eye)*${(0.5 / earth).toFixed(9)};}
 // The far view of a cloud, without its cauliflower. x: matter, y: height in the deck
@@ -25,7 +27,11 @@ vec2 body(vec3 p){
  if(h<=0.||h>=1.)return vec2(0.,h);
  vec2 at=p.xz-drift;
  float group=textureLod(noise,vec3(at/23.,.31+.02*matter.z),0.).r;
- float share=clamp(min(deck.z,1.)+(group-.5)*matter.y,0.,1.1);
+ float share=min(deck.z,1.)+(group-.5)*matter.y;
+ // A shower falls out of a cloud of its own.
+ if(showerA.w>0.)share=max(share,1.15-.75*smoothstep(.75,1.7,distance(p.xz*1e3,showerA.xy)/showerA.z));
+ if(showerB.w>0.)share=max(share,1.15-.75*smoothstep(.75,1.7,distance(p.xz*1e3,showerB.xy)/showerB.z));
+ share=clamp(share,0.,1.1);
  // Heaps are smaller than the bulges of a sheet.
  float wide=mix(4.3,6.1,deck.w);
  // Two sizes that never meet again keep the pattern from showing.
@@ -212,13 +218,14 @@ export async function createClouds(renderer) {
   noise.generateMipmaps = true;
   noise.unpackAlignment = 1;
   noise.needsUpdate = true;
+  cloudMatter.value = noise;
   const sheet = () => new T.WebGLRenderTarget(wide, tall, {
     depthBuffer: false, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true,
   });
   const u = {
     noise: { value: noise }, deck: { value: new T.Vector4() }, matter: { value: new T.Vector4() },
     eye: { value: new T.Vector2() }, drift: { value: new T.Vector2() }, lamp: { value: new T.Vector3() },
-    tile: { value: new T.Vector4() }, side: { value: side }, last: { value: null }, shift: { value: new T.Vector2() },
+    tile: { value: new T.Vector4() }, side: { value: side }, showerA: { value: new Float32Array(4) }, showerB: { value: new Float32Array(4) }, last: { value: null }, shift: { value: new T.Vector2() },
   };
   const view = pass(viewGLSL(compact ? 36 : 64), u), shade = pass(shadeGLSL, u);
   const maps = [sheet(), sheet()];
@@ -262,6 +269,9 @@ export async function createClouds(renderer) {
     u.matter.value.set(thick, groups, now / 330, ice);
     u.eye.value.copy(here);
     u.drift.value.copy(wind);
+    // A map takes many frames. The cloud must not move between its tiles.
+    u.showerA.value.set(placed.showerA.value);
+    u.showerB.value.set(placed.showerB.value);
     const light = lamp();
     u.lamp.value.set(...light);
     marks[1] = { back, eye: here.clone(), wind: wind.clone(), low: low + .15, deck: deck.asked, lamp: [...light] };
