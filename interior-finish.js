@@ -9,10 +9,10 @@ import { signShader } from "./presentation/vehicle-signs.js";
 import { cabDisplay } from "./cab-display.js";
 import { cabLighting, cabLightingGLSL } from "./cab-light.js";
 import { carriageLighting } from "./carriage-light.js";
+import { tilt } from "./presentation/rider-head.js";
 import { cabinSway } from "./simulation/cabin-sway.js";
 import { roadUniforms } from "./road-light.js";
 import { snowCover } from "./snow.js";
-import { Quaternion, Vector3 } from "three";
 
 // Everything a passenger sees from their seat. The module arrives with the
 // first cabin, so none of it weighs on the opening map. `vehicles.js` keeps
@@ -31,27 +31,10 @@ export function instruments(v, path, time, priority, next) {
   dashboard.update(v, path, time, priority, next);
 }
 
-// A seated rider gives a little to every stop and curve. The head moves by a
-// few centimetres and tips by less than a degree. Nobody who asked the system
-// for less motion gets any.
+// Nobody who asked the system for less motion gets any.
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const ahead = new Vector3(), right = new Vector3(), tip = new Quaternion();
-export function lean(camera, now) {
-  const { side, along, shake, heading } = sway.lean;
-  if (still.matches || !(side || along || shake)) return;
-  // Rails and joints: a slow roll of the body with a fine tremor on top.
-  const roll = shake * (0.6 * Math.sin(now * 0.0043) + 0.4 * Math.sin(now * 0.0101 + 2));
-  const heave = shake * (Math.sin(now * 0.0127) + 0.5 * Math.sin(now * 0.0311 + 1));
-  // In the frame of the vehicle, so a look out of the side window feels a
-  // right-hand bend as a pull backwards and not as a tilt.
-  const s = Math.sin(heading), c = Math.cos(heading);
-  ahead.set(s, 0, -c);
-  right.set(c, 0, s);
-  camera.position.addScaledVector(right, -0.13 * side + 0.004 * roll).addScaledVector(ahead, -0.16 * along);
-  camera.position.y += 0.0011 * heave;
-  camera.quaternion.premultiply(tip.setFromAxisAngle(right, 0.045 * along + 0.0003 * heave))
-    .premultiply(tip.setFromAxisAngle(ahead, -0.06 * side + 0.0012 * roll));
-  camera.updateMatrixWorld();
+export function lean(camera) {
+  if (!still.matches) tilt(camera, sway.lean);
 }
 
 // Glazing and lamps of a coach section, in the frame of the straight body.
@@ -157,6 +140,12 @@ const shared = `
    return ink;
  }
  vec3 toCabin(vec3 d){return vec3(dot(d,cabinX),d.y,dot(d,cabinZ));}
+ // Eyes in the street are used to the dark, and find this room bright. Those
+ // of its own passengers are not.
+ float seenLit(){
+   vec3 seat=local+toCabin(V);
+   return ${sign.active}&&abs(seat.x)<1.5&&abs(seat.y-1.9)<.95?0.:litWithin();
+ }
  vec3 hash3(vec2 p){
    return fract(sin(vec3(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)),dot(p,vec2(419.2,371.9))))*43758.5453);
  }
@@ -212,12 +201,13 @@ const saloon = `
  varying vec3 room;
  varying vec4 lampRay;
  vec3 saloonLight(vec3 p,vec3 n,float key){
+   float lamps=room.y*.3+room.z*.72,seen=seenLit();
    if(daylight){
      // A little under the street, as it is to eyes used to the daylight.
-     vec3 light=vec3(.63,.72,.835)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y;
+     vec3 light=vec3(.63,.72,.835)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y+2.6*seen*lamps*saloonLamp;
      return key>.001?light+vec3(1.9,1.68,1.36)*sunLight*key*opening(p,toCabin(sunVector),.004):light;
    }
-   vec3 light=vec3(1.,.83,.62)*(room.y*.3+room.z*.72);
+   vec3 light=vec3(1.,.83,.62)*lamps*(1.+2.2*seen);
    // Patches of lamplight sweep the seats with every pole outside.
    if(lampRay.w>.014){
      vec3 l=normalize(lampRay.xyz);
@@ -515,7 +505,8 @@ const carriageLight = `
    shadow*=1.-.27*exp(-abs(h-2.67)*7.)*smoothstep(.97,1.37,x);
    shadow*=1.-.32*exp(-abs(h-1.58)*12.)*smoothstep(1.24,1.48,x);
    vec3 indirect=mix(vec3(.24,.275,.34),vec3(.44,.49,.59),edge);
-   vec3 lit=vec3(1.,.817,.614)*warmth*(daylight?.54:1.)+indirect*(daylight?.9*skyLight:vec3(.34));
+   float seen=seenLit();
+   vec3 lit=vec3(1.,.817,.614)*warmth*((daylight?.54:1.)+1.3*seen)+indirect*(daylight?.9*skyLight:vec3(.34));
    // Ray-traced visibility is stored in the undeformed carriage frame.
    // Preserve the dynamic solar patch, passengers and emissive fittings.
    bool baked=litCarriage&&(${bakedCarriage});
@@ -523,7 +514,7 @@ const carriageLight = `
      vec2 energy=textureLod(carriageLight,mapUV,0.).rg;
      vec3 skylight=energy.x*vec3(.89,1.04,1.27);
      vec3 lamp=energy.y*vec3(1.,.844,.677);
-     lit=daylight?1.31*skylight*skyLight+.47*lamp:1.55*lamp+.12*skylight;
+     lit=daylight?1.31*skylight*skyLight+(.47+2.4*seen)*lamp:(1.55+1.6*seen)*lamp+.12*skylight;
      shadow=.95+.05*shadow;
    }
    vec3 surface=albedo;

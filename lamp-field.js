@@ -1,3 +1,4 @@
+export { lampPaths } from "./lamp-paths.js";
 import { lampHeads, lampUniforms, shops } from "./street-irradiance.js";
 import { recordFloats, shopBays } from "./wall-layout.js";
 import { rooms } from "./facade-engine.js";

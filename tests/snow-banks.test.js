@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BufferAttribute } from "three";
-import { bankHeight, kerbRows, section } from "../snow-banks.js";
-import { strip, stripCode } from "../domain/street-strips.js";
+import { BufferAttribute, BufferGeometry, Mesh } from "three";
+import { bankHeight, isStreet, kerbRows, section } from "../snow-banks.js";
+import { streetName, strip, stripCode } from "../domain/street-strips.js";
 import { precipitation } from "../precipitation.mjs";
 import { sample } from "../weather-state.mjs";
 
@@ -33,6 +33,18 @@ test("ploughed banks follow both kerbs and leave crossings open", () => {
     assert(x < 128 || x > 132, "a crossing stays walkable");
   }
   assert.equal(banks([strip.road, 2, 0, 300]).length, 0, "yards have no banks");
+});
+
+test("no bank on a painted sign, and none from the lines for views from the air", () => {
+  // A roundel that ends 30 cm before the kerb.
+  const rows = snow(banks([strip.road, 5, 0, 300], [strip.speed30, 1.9, 150, 153, 2.8]));
+  assert(rows.some(([, z]) => z > 0));
+  for (const [x, z] of rows) assert(z < 0 || x < 150 || x > 153, `${x} ${z}`);
+  // Both meshes hold the strips. The second has only some of their triangles.
+  const geometry = new BufferGeometry().setAttribute("lane", new BufferAttribute(new Float32Array(9), 3));
+  const mesh = (name) => Object.assign(new Mesh(geometry), { name });
+  assert.equal(isStreet(mesh(streetName)), true);
+  assert.equal(isStreet(mesh("City lines")), false);
 });
 
 test("asphalt that widens a road moves its bank to the new edge", () => {

@@ -58,7 +58,7 @@ import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
-import { compactDevice, touchScreen } from "./device.js";
+import { compactDevice, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
@@ -72,7 +72,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
+import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
@@ -115,7 +115,7 @@ import {
   build,
   bindTile,
   atCentralStation,
-  tilesReady,
+  openingKinds,
   streetPending,
   trafficSignals,
   detail,
@@ -164,7 +164,7 @@ drawWhenReady(renderer, {
     wake();
   },
 });
-streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene));
+streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene), scene);
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
   const group = new T.Group();
@@ -375,6 +375,15 @@ const compact = compactDevice();
 const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
 let nextQuality = budget.ceiling;
+// A visit with a title measures what the phone can afford, others remember it
+// and look again if that was little. The passes cost up to half a drawing.
+const pace = smoothTouch && import("./presentation/phone-pace.js").then((found) => {
+  if (!covered()) budget.limit(found.knownPace());
+  return found;
+});
+const measurePace = pace && ((shown) => pace.then(({ paceOf }) =>
+  paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality,
+    { most: budget.most, shown, spared: mapView.quality < phoneFloor ? 1.5 : 1 })).then(budget.limit).catch(console.warn));
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -424,7 +433,8 @@ let motion;
 const atlas = createRegionalMap({
   touch: touchScreen,
   distance: () => dist,
-  target: () => targetDist,
+  // The opening looks from high up on a phone, but it is on its way down.
+  target: () => opening.playing ? 0 : targetDist,
   clock: () => performance.now(),
   idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
     dist > 1000 && !navigating() && clockRate.rests(performance.now()),
@@ -1403,7 +1413,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride bind
     bindTile(renderer, camera);
     const { parked, panning, settling, settleAge } = cityCache({
-      now, distance: dist, resting, samples: renderer.sceneSamples,
+      now, distance: dist, resting, samples: renderer.sceneSamples, compact,
       tracking: session.follow || mapFocus.playing || opening.playing || motion?.flying,
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
@@ -1486,13 +1496,6 @@ function restoreLink(update) {
     failed,
   );
 }
-// The blocks around the station follow it closely. Do not wait for a lost one.
-let stationAt;
-function cityStands() {
-  if (!atCentralStation()) return false;
-  const now = performance.now();
-  return tilesReady(1300) || now - (stationAt ??= now) > 1500;
-}
 function startMap(restore) {
   shaders.titled = covered() && !rideId;
   // A passenger can restore the planner on top of a ride. Let the camera
@@ -1510,7 +1513,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: cityStands, furnished: loadFurniture,
+    ahead: openingKinds, arrived: atCentralStation, furnished: loadFurniture, measure: measurePace || undefined,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,

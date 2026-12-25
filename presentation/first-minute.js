@@ -22,10 +22,12 @@ function inView(object, camera) {
 // `arrived` tells when the city is complete enough to judge, and `covered`
 // whether anything still hides the work. The
 // title does not wait until the streets are `furnished`.
-// What `later` picks comes last of all.
+// `ahead` holds a sample of each kind that the first files will bring. What
+// `later` picks comes last of all. `measure` runs once the first view can be
+// drawn, while the title still hides it.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
-  later = () => false, holding = () => false, urgent = () => false, quiet,
+  measure, later = () => false, holding = () => false, ahead, urgent = () => false, quiet,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
@@ -34,7 +36,7 @@ export async function firstMinute({
   const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
   let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
-  let done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
+  let drawn = 0, done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
   const link = (objects) => {
     if (!objects.length) return;
     compileCity(renderer, { traverse: (visit) => objects.forEach(visit), traverseVisible() {} }, camera, quality(), scene);
@@ -46,7 +48,7 @@ export async function firstMinute({
     spare.clear();
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    scene.traverse((object) => {
+    const visit = (object) => {
       const { material } = object;
       if (!material?.isMaterial || !object.geometry?.attributes.position) return;
       const layout = layoutOf(object.geometry);
@@ -60,7 +62,9 @@ export async function firstMinute({
         fresh.push(object);
       }
       seen.get(material).add(layout);
-    });
+    };
+    ahead?.traverse(visit);
+    scene.traverse(visit);
     link(fresh);
   }
   try {
@@ -92,6 +96,7 @@ export async function firstMinute({
       if (arrivedAt === undefined && arrived()) {
         arrivedAt = now;
         scanned = -Infinity;
+        performance.mark("hsl-arrived");
       }
       if (!complete && now - scanned > 100) {
         scanned = now;
@@ -121,7 +126,19 @@ export async function firstMinute({
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
-      ready ||= idle;
+      // Nothing else runs now. Under the title nobody sees the drawings of a
+      // measurement, a visit without one waits until all is complete.
+      if (idle && measure && (hidden ? !ready : complete)) {
+        const ask = measure;
+        measure = undefined;
+        await ask(!hidden);
+      }
+      // Without a target nothing was drawn ahead, and the driver builds it all in
+      // the first pictures with the station. That stop belongs under the title.
+      if (!ready && idle && (target || !hidden || ++drawn > 3)) {
+        ready = true;
+        performance.mark("hsl-linked");
+      }
       reportWarmup(ready ? total : done, total, ready, complete);
       if (complete) warmup.titled = false;
       if (complete && !last.length && !queue.length) return;

@@ -1,5 +1,7 @@
 import { maxPoseAge } from "./domain/observation.js";
+import { carriesOn, stretch } from "./domain/motion-plan.js";
 import { continuesService } from "./domain/service.js";
+import { carried, catchUp, hasten, offset, part, rejoin } from "./simulation/rejoin.js";
 
 const angleDelta = (a, b) => ((b.angle - a.angle + 540) % 360) - 180;
 
@@ -33,39 +35,88 @@ export function sample(v, time, online, out = {}) {
   return out;
 }
 
-// Only the interpolated position and direction change inside a report
-// interval. Rail alignment modifies those same three fields afterwards.
-// Ferries interpolate speed too, so keep them on the general sampler.
+const was = {}, now = {}, longest = 60;
+// How far behind the reports a vehicle is that stands or drives at `was`: the
+// seconds since its way led past there. Only what lies after `since` counts.
+function behind(v, was, time, since) {
+  const { points, mode } = v;
+  let best = Infinity, late = 0;
+  for (let i = v.cursor; i >= 0; i--) {
+    const from = points[i], way = stretch(mode, points, i), end = Math.min(time, points[i + 1]?.time ?? time);
+    const first = Math.max(from.time, since, time - longest);
+    for (let t = end; t >= first; t -= 0.1) {
+      way.at(t, now);
+      const d = Math.hypot(now.x - was.x, now.z - was.z);
+      // At a stop it is as late as when the vehicle left it.
+      if (d < best - 0.05) { best = d; late = time - t; }
+    }
+    if (first > from.time || from.time <= since || !i || !carriesOn(mode, points[i - 1], from)) break;
+  }
+  return late;
+}
+// Vehicles on wheels follow a smooth way through their reports. Rail alignment
+// modifies the same three fields afterwards. Ferries have a motion of their
+// own, and the reports of the metro do not fit one.
 export function interpolate(v, time, online) {
-  const a = v.from,
-    b = v.until,
-    pose = v.pose;
-  if (
-    a &&
-    time >= a.time &&
-    time < b.time &&
-    v.points[v.cursor] === a &&
-    v.points[v.cursor + 1] === b
-  ) {
-    if (time - a.time > maxPoseAge) return null;
-    const f = (time - a.time) / v.duration;
-    pose.x = a.x + v.dx * f;
-    pose.z = a.z + v.dz * f;
-    pose.angle = a.angle + v.turn * f;
-    return pose;
+  let pose = sample(v, time, online, v.pose);
+  if (!pose || v.mode === "ferry") return pose;
+  const shown = v.shown ??= { time: -Infinity, x: 0, z: 0, angle: 0, pace: 0, late: 0, haste: 0, own: 0, planned: 0, ...offset };
+  let step = time - shown.time;
+  const steady = step >= 0 && step < 1;
+  if (!steady) Object.assign(shown, offset, { late: 0, haste: 0 });
+  // Whoever is late drives the same way after its reports and catches up.
+  if (shown.late) {
+    hasten(shown, step);
+    pose = sample(v, time - shown.late, online, v.pose) ?? pose;
   }
-  const result = sample(v, time, online, pose);
-  v.from = null;
-  if (result && v.mode !== "ferry" && v.cursor + 1 < v.points.length) {
-    const from = v.points[v.cursor],
-      until = v.points[v.cursor + 1];
-    if (!continuesService(v.mode, from, until)) return result;
-    v.from = from;
-    v.until = until;
-    v.duration = until.time - from.time;
-    v.dx = until.x - from.x;
-    v.dz = until.z - from.z;
-    v.turn = angleDelta(from, until);
+  const before = v.way, from = v.points[v.cursor], next = v.points[v.cursor + 1];
+  if (!before || before.from !== from || before.known !== next) {
+    let way = stretch(v.mode, v.points, v.cursor);
+    way.known = next;
+    // A report came late, while the picture went on without it.
+    const follows = steady && before && way.from.time - before.from.time < maxPoseAge && (way.from === before.from || carriesOn(v.mode, before.from, way.from));
+    if (follows && v.mode === "metro") {
+      // Each place that becomes known can change the way there.
+      carried(shown, step, was);
+      way.at(time, now);
+      if (Math.hypot(was.x - now.x, was.z - now.z) > 0.02 || Math.abs(was.speed - now.pace) > 0.1) {
+        part(shown, was, now, 500);
+        step = 0;
+      }
+    } else if (follows && !before.next) {
+      carried(shown, step, was);
+      const late = behind(v, was, time - shown.late, before.from.time);
+      if (late) {
+        shown.late += late;
+        pose = sample(v, time - shown.late, online, v.pose) ?? pose;
+        way = stretch(v.mode, v.points, v.cursor);
+        way.known = v.points[v.cursor + 1];
+      }
+      way.at(time - shown.late, now).pace *= 1 + shown.haste;
+      part(shown, was, now, v.mode === "train" ? 300 : 150);
+      if (shown.dx === 0 && shown.dz === 0 && shown.gain === 0) shown.late = shown.haste = 0;
+      // The gap is of this moment already.
+      step = 0;
+    } else if (!steady || !before || way.from !== before.from && (way.from !== before.next || !way.from.knot.way && !way.from.knot.still)) {
+      // Placed anew: what it did before says nothing about it.
+      Object.assign(shown, offset, { late: 0, haste: 0 });
+      step = 0;
+    }
+    v.way = way;
   }
-  return result;
+  const { pace } = shown;
+  v.way.at(time - shown.late, shown);
+  // How hard the way itself speeds up or brakes, apart from any catching up.
+  shown.planned = step > 0 ? (shown.pace - shown.own) / step / (1 + shown.haste) : 0;
+  shown.own = shown.pace;
+  if (shown.own > 0.005) shown.haste = Math.min(catchUp, shown.haste);
+  shown.pace *= 1 + shown.haste;
+  shown.time = time;
+  rejoin(shown, Math.max(0, step), step > 0 ? (shown.pace - pace) / step : 0);
+  pose.x = shown.x;
+  pose.z = shown.z;
+  pose.angle = shown.angle;
+  pose.clock = time;
+  pose.pace = shown.pace;
+  return pose;
 }

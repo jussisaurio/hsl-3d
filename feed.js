@@ -10,6 +10,7 @@ import { warmRoutes } from "./route-data.js";
 import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
 import { createFleetSampler } from "./infrastructure/fleet-sampler.js";
+import { farMotion } from "./infrastructure/far-motion.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
 import { sampleFerry } from "./simulation/ferry-motion.js";
@@ -81,7 +82,7 @@ export async function connect(crossing = false, ride = null, chapter) {
 }
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
-const sampleFleet = createFleetSampler(observe);
+const sampleFleet = createFleetSampler(farMotion(observe));
 const wallTime = wallClock();
 export const replayWindow = replay.window;
 export const canReplayIntro = replay.canReplayIntro;
@@ -102,7 +103,7 @@ export function read(now, view) {
     ? seconds - 3
     : replay.time(now);
   return sampleFleet(online ? live : recorded, {
-    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0,
+    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, eye: view,
   }, view);
 }
 
@@ -118,7 +119,8 @@ function observe(v, { online, connected, time, seconds, ferry }) {
   }
   const vehicle = interpolate(v, time, online);
   if (!vehicle) return;
-  sampleTelemetry(vehicle, v.points[v.cursor], time);
+  // Doors belong to the report that the picture is at, also when it runs late.
+  sampleTelemetry(vehicle, v.points[v.cursor], time - (v.shown?.late ?? 0));
   if (v.mode === "ferry")
     sampleFerry(v, vehicle, time, online, replay.crossingFor(v.id));
   if (v.mode === "tram" || v.mode === "train")

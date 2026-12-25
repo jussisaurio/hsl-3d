@@ -28,5 +28,9 @@ export function parseHelsinki(text, now) {
     const check = new Date(Date.UTC(year, month - 1, day));
     if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
   }
-  return helsinkiMidnight(date) + (h * 60 + m) * 60000;
+  // Not midnight plus the hours: on two days a year an hour is missing or
+  // comes twice. The first of the two counts then.
+  const clock = Date.UTC(date.year, date.month, date.day, h, m);
+  const early = clock - 3 * hour;
+  return helsinkiOffset(early) === 3 * hour ? early : clock - 2 * hour;
 }

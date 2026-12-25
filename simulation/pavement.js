@@ -15,6 +15,11 @@ export function publishPavement(pieces, height = () => 0) {
   seats = new Map();
   publishFootprints("street-kit", pieces.size ? pavementNear : null);
 }
+// The pieces of one tile are others than before.
+export function pavementChanged(key) {
+  grids.delete(key);
+  seats.delete(key);
+}
 // The first question about a tile only sorts its pieces into blocks. A block is
 // indexed on the first question about it: the whole of the station's tile at
 // once would stop the picture just when the crowd appears.
@@ -24,6 +29,7 @@ const margin = 6;
 function sorted(key) {
   const lists = new Map();
   for (const piece of tiles.get(key) ?? []) {
+    if (!solids[piece.kind][0]) continue;
     // Both blades of a name post hang from one pole.
     if (piece.kind === kit.nameplate && piece.variant >> 15) continue;
     for (let j = Math.floor((piece.z - margin) / block); j <= Math.floor((piece.z + margin) / block); j++)

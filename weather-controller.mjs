@@ -3,11 +3,13 @@ import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
 import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
+import { smoothTouch } from "./device.js";
 import { wetStreet } from "./wet-street.js";
 import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
 import { bumpSky, setWeatherAir } from "./lighting.js";
 import { chillSea } from "./sea-winter.js";
+import { blowSea } from "./sea-wind.js";
 export function createWeather(
   {
     skyNoise,
@@ -116,6 +118,7 @@ export function createWeather(
     lastZ = pos.z;
     cell = cameraCell(lastX, lastZ);
     snapshot = sample(mode, feed.cache, pos, now, online);
+    blowSea(snapshot.demo || snapshot.station || undefined);
     if (chillSea((snapshot.demo || snapshot.station)?.t2m)) bumpSky();
     wet = null;
     if (snapshot.rate && precipitation) {
@@ -133,7 +136,7 @@ export function createWeather(
         .then((module) => {
           precipitation = module;
           last = -Infinity;
-          if (!compact && renderer.extensions) reflect(module);
+          if ((!compact || smoothTouch) && renderer.extensions) reflect(module);
           wake();
         })
         .catch(() => {

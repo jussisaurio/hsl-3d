@@ -13,6 +13,10 @@ export function compactDevice(device = navigator, touch = touchScreen) {
   );
 }
 
+// Tiled graphics of phones and tablets resolve several samples in their own
+// memory, for little time. The smallest devices lack the room for it.
+export const smoothTouch = touchScreen && !(globalThis.navigator?.deviceMemory <= 2);
+
 // A laptop may report many logical CPUs even with integrated graphics.
 // Use the renderer string locally, only once, without storing identifiers.
 export function modestGPU(name) {
