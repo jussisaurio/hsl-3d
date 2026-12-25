@@ -1,5 +1,6 @@
 import * as T from "three";
 import { lanterns } from "./lanterns.js";
+import { frontDoors } from "./domain/hall-door.js";
 
 // Survey frame. X runs east along the canopy, Z points into the square.
 // All elevations include the 4.2 m ground level at the doors.
@@ -55,7 +56,9 @@ function sweep(inner, outer, depth, back) {
   return out;
 }
 
-export function portal(put, box) {
+// What stands in the way of the hall goes through `shut`: the window pane and
+// the doors that open once the hall behind them is there.
+export function portal(put, box, shut = (draw) => draw()) {
   const block = (x, y, z, w, h, d, c) =>
     box ? box(centre + x, y, z, w, h, d, c)
         : put(new T.BoxGeometry(w, h, d), centre + x, y, z, c);
@@ -83,13 +86,13 @@ export function portal(put, box) {
   opening.lineTo(glass, spring);
   opening.absarc(0, spring, glass, 0, Math.PI, false);
   opening.closePath();
-  put(
+  shut(() => put(
     new T.ShapeGeometry(opening, 32),
     centre,
     0,
     1.05,
     [0.23, 0.29, 0.315, 9],
-  );
+  ));
   for (let j = -15; j <= 15; j++) {
     const x = j * 0.354;
     const heavy = j % 3 === 0;
@@ -193,8 +196,14 @@ export function portal(put, box) {
 
   // Deep timber entrance beneath the projecting metal canopy.
   for (let j = -4; j <= 4; j++) {
-    const x = j * 2.14,
-      z = curve(x) + 0.5;
+    const x = j * frontDoors.pitch, z = curve(x) + 0.5;
+    if (frontDoors.open.includes(j)) shut(() => door(x, z));
+    else door(x, z);
+    block(x, 7.72, z + 0.267, 1.993, 0.149, 0.174, brass);
+    for (const dir of [-1, 1])
+      block(x + dir * 1.024, 5.93, z + 0.26, 0.069, 3.76, 0.178, dark);
+  }
+  function door(x, z) {
     block(x, 6.06, z - 0.25, 2.14, 4.13, 0.92, wood);
     for (const dir of [-1, 1]) {
       const a = x + dir * 0.516;
@@ -211,9 +220,7 @@ export function portal(put, box) {
       }
       block(a, 4.37, z + 0.317, 0.886, 0.245, 0.07, brass);
       block(x + dir * 0.101, 5.39, z + 0.397, 0.038, 0.66, 0.073, brass);
-      block(x + dir * 1.024, 5.93, z + 0.26, 0.069, 3.76, 0.178, dark);
     }
-    block(x, 7.72, z + 0.267, 1.993, 0.149, 0.174, brass);
   }
   for (const s of [-1, 1]) {
     post(s * 10.34, 4, 8.1, 2.86, 1.37, 2.01, base);
