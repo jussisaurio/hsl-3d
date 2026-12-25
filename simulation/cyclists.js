@@ -75,16 +75,17 @@ export function makeCyclists(paths) {
 }
 
 // Would a body stand where the rider arrives after `ahead` metres?
-function meets(r, ahead, b, half, width) {
-  const time = ahead / Math.max(2.2, r.speed);
-  const x = r.px + r.dx * ahead - b.x - b.dx * b.speed * time, z = r.pz + r.dz * ahead - b.z - b.dz * b.speed * time;
+function meets(r, ahead, b, half, width, speed) {
+  const way = (speed * ahead) / Math.max(2.2, r.speed);
+  const x = r.px + r.dx * ahead - b.x - b.dx * way, z = r.pz + r.dz * ahead - b.z - b.dz * way;
   return Math.abs(x * b.dx + z * b.dz) < half && Math.abs(x * b.dz - z * b.dx) < width;
 }
 function brakeFor(r, b, half, width) {
   const x = b.x - r.px, z = b.z - r.pz, far = half + 24;
   if (Math.abs(x) > far || Math.abs(z) > far) return;
   for (let ahead = 1; ahead < 9; ahead += 1.3)
-    if (meets(r, ahead, b, half, width)) {
+    // A slow one in a queue can stop at once, so its present place counts too.
+    if (meets(r, ahead, b, half, width, b.speed) || (b.speed < 4 && meets(r, ahead, b, half, width, 0))) {
       r.desired = Math.min(r.desired, Math.sqrt(2 * 2.2 * Math.max(0, ahead - 1.6)));
       return;
     }
@@ -150,6 +151,12 @@ export function createCyclists(paths) {
           transit.dz = -Math.cos(angle);
           transit.speed = o.speed || 0;
           brakeFor(r, transit, coachDesigns[o.mode].length / 2 + 0.9, 2.1);
+        }
+        // Whoever sets out waits, still unseen, until nothing stands in the way,
+        // and starts from rest where the pace of the last round is too fast.
+        if (r.t < 1.5 && (r.desired < 1 || r.speed > r.desired + 1)) {
+          r.t = r.speed = r.alpha = r.stuck = 0;
+          continue;
         }
         let aside = 0;
         if (people) for (const p of people) {

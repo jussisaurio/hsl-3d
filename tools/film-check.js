@@ -47,7 +47,7 @@ async function watch({ seconds, speed, width, height, seed }) {
   const shots = [], steps = 1000 / 30, start = LAB.real();
   while (!LAB.film()) { await frame(); LAB.tick(steps); if (LAB.real() - start > 20000) throw Error("The film did not begin"); }
   const from = LAB.now, eye = { x: 0, y: 0, z: 0 };
-  let now, last, clock = 0, wait = LAB.now, first;
+  let now, last, stood, clock = 0, wait = LAB.now, first;
   const keep = () => {
     const small = document.createElement("canvas");
     small.width = width;
@@ -91,9 +91,12 @@ async function watch({ seconds, speed, width, height, seed }) {
       const p = lens.eye, cut = now?.shot !== shot.name || film.age < 0.02;
       if (cut) {
         finish();
+        // temporal.js collects its image anew after a jump of 50 m or a turn of 20
+        // degrees. A smaller cut would begin with traces of the shot before.
+        const quarter = LAB.camera.quaternion, trace = !!stood && Math.hypot(stood.x - p.x, stood.y - p.y, stood.z - p.z) < 50 && Math.abs(stood.turn.dot(quarter)) > 0.985;
         const looks = [0.25, 0.5, 1].map((k) => [p.x + (lens.aim.x - p.x) * k, p.z + (lens.aim.z - p.z) * k]).map(([x, z]) => LAB.standing(x, z) || LAB.ground(x, z) < 0.3); // or open sea
         now = { shot: shot.name, kind: shot.kind, height: shot.height, lens: shot.lens, pace: shot.pace, caption: shot.caption, at: LAB.now, x: Math.round(p.x), z: Math.round(p.z),
-          standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, swerve: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0 };
+          standing: looks.every(Boolean) && LAB.standing(p.x, p.z), wall: 99, ground: 99, tree: 99, vehicle: 99, jerk: 0, swerve: 0, fov: [], pictures: [], drawn: 0, subject: shot.subject, seen: 0, n: 0, trace };
         last = undefined;
       }
       for (let r = 0; r <= 4 && r < now.wall; r += 0.5) for (let a = 0; a < 6.28; a += 0.7) if (LAB.roof(p.x + r * Math.sin(a), p.z + r * Math.cos(a), false) > p.y) { now.wall = r; break; }
@@ -107,6 +110,7 @@ async function watch({ seconds, speed, width, height, seed }) {
       }
       // How far the camera is from where an even movement would have put it.
       if (last?.before) { const dt = steps / 1000, a = ["x", "y", "z"].map((k) => (p[k] - 2 * last[k] + last.before[k]) / dt / dt); now.jerk = Math.max(now.jerk, Math.hypot(...a)); }
+      stood = { x: p.x, y: p.y, z: p.z, turn: LAB.camera.quaternion.clone() };
       last = { ...p, before: last && { x: last.x, y: last.y, z: last.z } };
       // The same for the vehicle, whose position report may jump by itself.
       const ride = shot.subject && LAB.vehicles().find((v) => v.id === shot.subject);
@@ -224,5 +228,6 @@ function report(name, { shots, first, counts, took }) {
   // shot is cut short by the end of the watch.
   for (const s of live) if (!s.seam && s !== shots.at(-1) && s.kind !== "hold" && s.seen < (s.kind === "kerb" ? 0.25 : 0.5) * s.n) faults.push(`${name}: ${s.shot} shows its subject for only ${Math.round(100 * s.seen / s.n)} % of the time`);
   for (const s of whole) if (!s.seam && s.seconds < 3) faults.push(`${name}: ${s.shot} lasts only ${s.seconds.toFixed(1)} s`);
+  for (const s of shots) if (s.trace) faults.push(`${name}: the cut to ${s.shot} is too small to clear the picture of the shot before`);
   for (const s of shots) if (!s.standing) faults.push(`${name}: cut to ${s.shot} before its streets stood`);
 }

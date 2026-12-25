@@ -647,7 +647,7 @@ Run `node --expose-gc tools/harbor-profile.js --pages` after the Pages build. Th
 
 These samples exclude worker startup, input decoding, terrain snapshot, rendering and driver memory. GC timing affects peaks and the probe can miss allocations between yields. A separate run reading the actual Pages file measured 9.44 MB and 10.11 ms. Local gzip of the two JSON files grew by 397 bytes.
 
-`node tests/harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 49,000 source bytes and 5,300,000 geometry bytes. `node tools/color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
+`node tests/harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 53,000 source bytes (49,000 before the 22 piers from the vector tiles, which add 4.1 KB, 1.7 KB compressed) and 5,300,000 geometry bytes. `node tools/color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
 
 ## Vehicle model construction
 
@@ -3070,5 +3070,9 @@ Other work can only make a drawing look slow. On a busy machine one of three fir
 A phone keeps still scenery from 22 m on from the first still frame. Waiting for `resting`, as desktops do, draws the whole street in every frame just after arriving.
 
 Late time in `long-frames.js --phone`, three visits each, before and after: opening 2250, 2250, 2117 and 2517, 2166, 2299 ms, street 767, 517, 533 and 667, 417, 550 ms. Pan, zoom and rest had no late frame in two visits each. The title leaves about 120 ms later in all three visits, the time of the measurement.
+
+One visit each on more paths, before and after: walk 683 and 567 ms, ride 1500 and 1500, snow 1216 and 867, night 1617 and 0, twilight 33 and 0, dive 533 and 733. The old version ran first and waited for the graphics driver in snow and at night, so these gains are probably shaders that the second run found ready. The dive had 22 single missed frames instead of 16, nearly all on the main thread. One visit does not tell whether that is real.
+
+With cold shaders, on a shared machine, the title of a phone leaves at 4.3, 4.5 and 4.3 s instead of 3.1 and 3.5. Late time after it is 3.7, 5.0 and 4.4 s instead of 2.7 and 2.2. Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there, but the graphics process stays as busy and the title does not come sooner.
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.

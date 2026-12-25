@@ -137,6 +137,18 @@ test("surface and millimetre dimensions survive float vertex transport", () => {
   assert.throws(() => stripCode(99));
 });
 
+test("the ground shows no pier where a deck stands", () => {
+  for (const day of [true, false]) {
+    const painted = [];
+    paintStreets({
+      c: { setLineDash() {} }, day,
+      paths: (layer, draw) => { for (const x of [10, 90]) draw(x, { class: "pier" }, [[{ x, y: 5 }]], 3); },
+      stroke: (key) => painted.push(key),
+      decked: (x) => x < 50,
+    });
+    assert.deepEqual(painted, [90]);
+  }
+});
 test("base maps preserve road widths, by day for bridges, and leave tunnels unpainted", () => {
   for (const day of [true, false]) {
     // The day picture holds paths and pavements already, save on bridges.

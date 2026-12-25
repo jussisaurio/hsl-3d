@@ -83,6 +83,9 @@ export function createDirector({ world, still, compact, random }) {
     // After a view of a place something that moves has its turn. The understudy
     // is there if nothing does.
     const turn = !places && last?.kind === "place" && past.length > 1;
+    // The film opens from the air, close to what the map has shown so far. That
+    // is in the memory of the graphics card already.
+    if (!past.length) for (const idea of list) idea.weight *= !idea.v && idea.height === "high" && stands(idea) ? 1 : 0.001;
     for (const idea of list) idea.score = turn && !idea.v ? 0 : (banned.get(idea.name + (idea.subject ?? "")) ?? 0) > now ? 0 : rate(idea, last) * (idea.v && !world.standing(idea.x, idea.z) ? 0.4 : 1);
     counts.ideas += list.length;
     return list.sort((a, b) => b.score - a.score).slice(0, 26);
@@ -193,7 +196,8 @@ export function createDirector({ world, still, compact, random }) {
     else if (over && spare && (!ready || ready.wait() > (shot?.subject ? 0.8 : 2.5) || overdue > (shot?.subject ? 1.2 : 3.2) || hit)) { next = spare; counts.understudy++; }
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;
-    if (!ready) plan = undefined;
+    // The work on the next one goes on behind an understudy.
+    if (!ready && !work) plan = undefined;
     spare = help = trail = undefined;
     overdue = 0;
     past.push({ kind: next.kind, name: next.name, subject: next.subject, x: next.x, z: next.z, height: next.height, lens: next.lens, pace: next.pace });

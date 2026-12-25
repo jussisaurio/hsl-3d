@@ -3,7 +3,7 @@
 // the kinds outside the first view are done as well.
 const state = { done: 0, total: 0, ready: false, complete: false };
 const listeners = new Set();
-const chosen = new WeakSet();
+const chosen = new WeakSet(), held = new WeakSet();
 let open, pending = 0, finished = -Infinity;
 const opened = new Promise((resolve) => { open = resolve; });
 export const warmup = {
@@ -12,13 +12,25 @@ export const warmup = {
   // turn comes, so they cannot hold it up or stop the picture afterwards.
   titled: false,
   may({ userData, material }) {
+    if (held.has(material)) return false;
     return !this.titled || !!userData?.first || chosen.has(material);
   },
   choose({ material }) {
     chosen.add(material);
   },
+  // Keeps something new out of the picture until its pipeline is there.
+  hold(material) { held.add(material); },
+  release(material) { held.delete(material); },
+  holds: (material) => held.has(material),
   // Resolves once the first picture is there.
   opened,
+  // New objects whose programs are linked pass here before they appear. A film
+  // sets `rehearse` and draws them when nobody sees the driver stand still.
+  rehearse: undefined,
+  rehearsed(meshes, appear = () => {}) {
+    const waiting = this.rehearse?.(meshes);
+    return waiting ? waiting.then(appear) : appear();
+  },
   // For what nobody can make out in the first view: it waits until that is
   // there, and the camera waits for it in turn.
   async follow(work) {

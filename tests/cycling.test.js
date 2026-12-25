@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -148,7 +149,7 @@ test("fewer people ride in snow, nobody on a scooter", async () => {
 });
 
 test("cyclists and cars share the real streets without touching", async () => {
-  const { paths } = await read("cycling.json"), routes = await read("traffic.json");
+  const { paths } = await read("cycling.json"), routes = trafficRoutes();
   let met = 0, still = 0, all = 0;
   for (const [x, z] of [[170, 430], [900, -900], [-300, 300]]) {
     const ride = createCyclists(makeCyclists(paths)), cars = makeCars(routes), drive = createTrafficSolver();

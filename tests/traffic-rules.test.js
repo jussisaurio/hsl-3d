@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -140,7 +141,7 @@ test("a car that turns minds people on the crossing round the corner", () => {
 });
 
 test("simulated traffic keeps to its part of the real streets", async () => {
-  const cars = makeCars(await read("traffic.json"));
+  const cars = makeCars(trafficRoutes());
   const lanes = [...new Set(cars.map((c) => c.samples))];
   const cells = new Map(), key = (x, z) => Math.floor(x / 20) + "," + Math.floor(z / 20);
   const { readdir } = await import("node:fs/promises");
@@ -169,8 +170,9 @@ test("simulated traffic keeps to its part of the real streets", async () => {
           near ||= Math.abs(ux * dx + uz * dz) > 0.94 && Math.hypot(u - x, v - z) < laneRoom.tram - 0.4;
       shared += near;
     }
-  // It was 6 %. What is left are tapers where a street starts or ends its tracks.
-  assert(shared / all < 0.003, `${shared} of ${all}`);
+  // It was 6 %. What is left are the main streets where the map gives cars no
+  // lane but the one with the tracks, such as Kaisaniemenkatu, and tapers.
+  assert(shared / all < 0.015, `${shared} of ${all}`);
   // Some drivers turn off at a junction, on an arc a car can follow.
   let corners = 0;
   for (const samples of lanes)
@@ -182,7 +184,7 @@ test("simulated traffic keeps to its part of the real streets", async () => {
 });
 
 test("the real streets run for minutes without a collision or a jam", async () => {
-  const cars = makeCars(await read("traffic.json")), advance = createTrafficSolver();
+  const cars = makeCars(trafficRoutes()), advance = createTrafficSolver();
   let shown = [], still = 0, seen = 0, faded = 0;
   for (let i = 0; i < 15 * 180; i++) {
     shown = advance(cars, { x: 170, z: 430, radius: 700, dt: 1 / 15, vehicles: [], now: i / 15 }, shown);
@@ -197,6 +199,112 @@ test("the real streets run for minutes without a collision or a jam", async () =
       }
     }
   }
+  assert(cars.every((c) => Number.isFinite(c.speed + c.t + c.waiting) && c.speed >= 0), "Every car has a place and a speed");
   assert(shown.length > 100, "Enough cars for a stream");
   assert(still / seen < 0.01 && faded / seen < 0.01, `${still / seen} ${faded / seen}`);
+});
+
+test("a car does not set off while somebody passes through its place", () => {
+  // It stands, and a walker slips past behind its middle. The road ahead is free.
+  for (const along of [-1.8, -0.6, 0.6, 1.8]) {
+    const [car] = makeCars([[2, [0, 0, 4000, 0]]]), advance = createTrafficSolver();
+    Object.assign(car, { t: 100, speed: 0, alpha: 1 });
+    const person = { px: 100 + along, pz: -2.4, vx: 0, vz: 1.2 };
+    let moved = 0;
+    for (let i = 0; i < 60 * 8; i++) {
+      person.pz += person.vz / 60;
+      advance([car], { x: 100, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people: [person] });
+      const inside = Math.abs(person.px - car.x) < 2.2 && Math.abs(person.pz - car.z) < 0.9;
+      if (inside) moved = Math.max(moved, car.speed);
+      assert(!inside || car.alpha > 0.9, "She sees a solid car");
+    }
+    assert(moved < 0.35, `Speed ${moved} with somebody ${along} m from the middle`);
+    assert(car.speed > 5, "And it drives on afterwards");
+  }
+});
+
+test("cars under a bridge and on it pass each other, cars at its end do not", () => {
+  const over = [2, [0, 0, 4000, 0], 1, [], [], [[190, 210, 1]]], under = [2, [2000, -2000, 2000, 2000], 1];
+  const meet = (rows, places) => {
+    const cars = makeCars(rows), advance = createTrafficSolver();
+    let least = Infinity;
+    for (const c of cars) Object.assign(c, places[c.samples[3] > 0.5 ? 0 : 1], { speed: 8 });
+    for (let i = 0; i < 60 * 4; i++) {
+      advance(cars, { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0 });
+      least = Math.min(least, ...cars.map((c) => c.speed));
+    }
+    return least;
+  };
+  assert(meet([over, under], [{ t: 176 }, { t: 176 }]) > 6, "Nobody brakes for the other level");
+  assert(meet([[2, over[1], 1], under], [{ t: 176 }, { t: 176 }]) < 5, "On one level somebody gives way");
+});
+
+test("a car drives at the pace of a motorway only where the road is one", () => {
+  const ring = [0, 0, 20000, 0, 20000, 400, 0, 400, 0, 0];
+  const [car] = makeCars([[5, ring, 1, [], [[200, 1500, 18]]]]);
+  const at = (t) => car.samples[Math.round(t / 2) * 5 + 2];
+  assert(at(900) > 17 && at(2010) < 8 && at(3000) < 12, `${at(900)} ${at(2010)} ${at(3000)}`);
+  for (let t = 0; t < car.length - 2; t += 2)
+    assert(Math.abs(at(t + 2) ** 2 - at(t) ** 2) / 4 < 3.2, `Nobody brakes that hard: ${t}`);
+});
+
+test("two cars that merge side by side do not wait for each other for ever", () => {
+  // Both see the other in front, because their headings still differ.
+  const rows = [[2, [0, 0, 4000, 0], 1], [2, [1000, -600, 1900, -60, 2000, -12, 2100, 0, 4000, 0], 1]];
+  const cars = makeCars(rows), advance = createTrafficSolver();
+  for (const c of cars) Object.assign(c, { t: c.length > 350 ? 200 : c.length - 198, speed: 0, alpha: 1 });
+  for (let i = 0; i < 60 * 15; i++) advance(cars, { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0 });
+  assert(cars.every((c) => c.speed > 4), "Both drive on " + cars.map((c) => c.speed));
+});
+
+test("a queue leaves a junction clear", () => {
+  const street = [0, 0, 4000, 0], crossings = [[200, 212]];
+  const where = (row) => {
+    const [first, second] = makeCars([[2, street, 2, [], [], [], row]]), advance = createTrafficSolver();
+    Object.assign(first, { t: 217, speed: 0, alpha: 1 });
+    Object.assign(second, { t: 160, speed: 7, alpha: 1 });
+    // Somebody holds up the first car for as long as we look.
+    const people = [{ px: 220.6, pz: 0, vx: 0, vz: 0 }];
+    for (let i = 0; i < 60 * 14; i++) advance([first, second], { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people });
+    return second.t + second.half;
+  };
+  assert(where([]) > 201, "Without the rule it stands in the junction");
+  const nose = where(crossings);
+  assert(Number.isFinite(nose));
+  assert(nose <= 200 && nose > 190, "It stands before it " + nose);
+});
+
+test("room for one behind a junction lets one car through, not the one that follows it", () => {
+  const cars = makeCars([[2, [0, 0, 4000, 0], 3, [], [], [], [[200, 212]]]]), advance = createTrafficSolver();
+  const [held, next, last] = cars;
+  Object.assign(held, { t: 223, speed: 0, alpha: 1 });
+  Object.assign(next, { t: 180, speed: 7, alpha: 1 });
+  Object.assign(last, { t: 169, speed: 7, alpha: 1 });
+  const people = [{ px: 226.6, pz: 0, vx: 0, vz: 0 }];
+  for (let i = 0; i < 60 * 16; i++) advance(cars, { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people });
+  assert(next.t - next.half > 211, "The first one is through " + next.t);
+  assert(last.t + last.half <= 200, "The second one waits before it " + last.t);
+});
+
+test("lanes cross only on one level, and not where they merge", async () => {
+  const { laneCrossings } = await import("../domain/lane-crossings.js");
+  const square = (x, z, size) => [[x, z], [x + size, z], [x + size, z + size], [x, z + size]];
+  const flat = (line) => ({ line, level: () => false });
+  const [a, b] = laneCrossings([flat(square(0, 0, 100)), flat(square(50, -50, 100))]);
+  assert.deepEqual(a, [[47, 53], [147, 153]]);
+  assert.equal(b.length, 2);
+  const over = { line: square(50, -50, 100), level: () => true };
+  assert.deepEqual(laneCrossings([flat(square(0, 0, 100)), over]), [[], []]);
+  assert.deepEqual(laneCrossings([flat(square(0, 0, 100)), flat(square(0, 0, 100).map(([x, z]) => [x, z + 2]))])[0].filter(([p, q]) => q - p > 45), []);
+});
+
+test("oncoming cars pass on a narrow street without giving way", () => {
+  const cars = makeCars([[2, [0, 0, 4000, 0], 1], [2, [4000, 29, 0, 29], 1]]), advance = createTrafficSolver();
+  for (const c of cars) Object.assign(c, { t: 170, speed: 8, alpha: 1 });
+  let slowest = Infinity;
+  for (let i = 0; i < 60 * 7; i++) {
+    advance(cars, { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0 });
+    slowest = Math.min(slowest, ...cars.map((c) => c.speed));
+  }
+  assert(slowest > 6.5, "Slowest " + slowest);
 });

@@ -1,3 +1,4 @@
+import { trafficRoutes } from "../tools/traffic-files.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -7,7 +8,7 @@ import { trafficStep } from "../infrastructure/traffic-step.js";
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 
-const routes = JSON.parse(await readFile(new URL("../public/traffic.json", import.meta.url)));
+const routes = trafficRoutes();
 const at = (utc) => ({ level: roadLevel(Date.parse(utc)), taxis: taxiLevel(Date.parse(utc)) });
 // Helsinki is two hours ahead of UTC in winter. 2 February 2026 is a Monday.
 const morning = at("2026-02-02T06:00Z"), noon = at("2026-02-02T10:00Z");
@@ -67,15 +68,14 @@ test("nobody appears or vanishes in view while the hour changes", () => {
     for (const c of cars) {
       const last = before.get(c);
       // Beyond the radius the renderer has faded everybody out.
-      const inView = Math.hypot(c.x - town.x, c.z - town.z) < town.radius;
-      if (inView && last && last.away !== c.away) {
-        assert(last.alpha < 0.15 && c.alpha < 0.15, `${c.id} ${last.alpha} ${c.alpha}`);
+      if (last && last.away !== c.away) {
+        assert(Math.hypot(c.x - town.x, c.z - town.z) >= town.radius, `${c.id} at ${c.x},${c.z}`);
         left += c.away;
       }
       before.set(c, { away: c.away, alpha: c.alpha });
     }
   }
-  assert(left > 5, "Drivers go home in range too: " + left);
+  assert(left > 200, "Drivers go home " + left);
 });
 
 test("a chosen moment sets the streets at once, the passing hour does not", () => {
