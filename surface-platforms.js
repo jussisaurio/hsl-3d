@@ -395,8 +395,9 @@ export async function surfacePlatforms({ scene, link }) {
       fixed.visible = own >= 0;
       halls.forEach((mesh, i) => {
         // The hall is the first room, the others open into it. What lies behind
-        // is drawn before what lies in front.
-        mesh.visible = own >= 0 && eye.y < rooms[i].top + 3;
+        // is drawn before what lies in front. Higher up only the own room is seen,
+        // and another one would show through the tracks.
+        mesh.visible = own >= 0 && (i === own || eye.y < rooms[0].top + 3);
         mesh.renderOrder = i === own ? -2 : i ? -2.8 : -2.4;
       });
     }
