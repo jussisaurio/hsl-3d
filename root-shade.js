@@ -166,7 +166,7 @@ export const rootShade = (foliage) => new T.ShaderMaterial({
   leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
   leaf.a=max(leaf.a,under.a);
   // Too small for a pixel, they only tint the grass.
-  leaf=mix(leaf,vec4(mix(vec3(.42,.29,.17),shed.rgb,.3),.5*min(1.,dense)),smoothstep(.03,.08,pixel));
+  leaf=mix(leaf,vec4(mix(vec3(.46,.34,.19),shed.rgb,.3),.34*min(1.,dense)),smoothstep(.03,.08,pixel));
   color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
   shade=max(shade,.9*leaf.a);
   }
