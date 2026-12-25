@@ -140,10 +140,10 @@ test("the light map is baked from this shape", () => {
 });
 
 test("people walk on the floor and ride on the steps", () => {
-  const steps = (time) => (f) => time / f.seconds % 1, seen = new Set();
+  const seen = new Set();
   let before;
   for (let time = 5000; time < 5400; time += 0.5) {
-    const now = createMetroFolk(steps(time))(time, 1);
+    const now = createMetroFolk()(time, 1);
     assert(now.length > 20);
     now.forEach((p, i) => {
       if (p.px < 42) return;
@@ -168,7 +168,7 @@ test("without a platform the doors are shut and people stay above", () => {
   doors.open = false;
   const y = levels.platform + eye, before = toWorld(house.west + 1.3, 35.55), behind = toWorld(house.west - 1, 35.55);
   assert(Number.isFinite(wayDown.ceiling(...before, y)) && wayDown.ceiling(...behind, y) === -Infinity);
-  const folk = createMetroFolk(() => 0);
+  const folk = createMetroFolk();
   for (let time = 0; time < 600; time += 7) for (const p of folk(time, 1)) assert(p.y > levels.compass - 0.01);
   doors.open = true;
   const seen = new Set();

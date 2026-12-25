@@ -50,7 +50,7 @@ Step (c) on board and near people, 7035bce0, both pages at the same instant. Cle
 | market square with its crowd, by day | 0.10 % | single points |
 | train compartment in low sun, train-window | 0.15 % | twigs and water behind the pane |
 | December crowd at dusk | 1.40 % | trees that WebGL leaves out |
-| ferry-deck | 14 % | the crossing was at another second in the two pages, repaired in `tools/stage.js`, not run again |
+| ferry-deck | 14 % | the crossing was at another second in the two pages, repaired in `tools/stage.js`. WebGPU repeats itself since then to 0.00 %, WebGL was not run again |
 | metro-tunnel | 47 % | the head sat differently, repaired. The light on the rock differed as well, not explained |
 
 stop-day and hall were equal by eye in an older build (18:35), with no numbers. Never compared: tram and bus compartment at dusk and night, and ferry, metro and train from outside.
@@ -79,3 +79,17 @@ The context costs the page 0.1 to 0.5 ms of script more. What WebGL does in Chro
 | `canvas-check.js` | Loses and restores a WebGL context, reads pixels at once | Write anew for a lost device and `context.read()` |
 | `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
 | `survey-batch-lab.js`, `frame-monitor.js` | Timer queries of WebGL | Work if the timer of the context measures whole passes, not tried |
+
+Cold visits, `tools/long-frames.js --cold --gpu --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
+
+| Version | Runs | Title left after | Longest gap, opening | Longest gap, sky dial |
+| --- | --- | --- | --- | --- |
+| WebGL, 91664c41 | 1 | 18.8 s | 850 ms, 61 late | 767 ms, 70 late |
+| WebGPU, 91664c41 | 3 | 13.1 to 13.9 s | 3.3 to 3.7 s | 2.0 s, 2.0 s and once 12 s |
+| WebGPU, 8940076f | 6 | 4.1 to 4.9 s, 8.3 s with one pipeline at a time | 50 to 83 ms, 1 to 3 late | 33 ms, none late |
+
+The stops of seconds in 91664c41 were Chrome's own drawing of the page, which waited in the graphics process. It looked as if it stood behind our 100 pipelines in the compiler of macOS. That is not the reason: 8940076f has no such stop with 100 at once either. What removed them came with the merges in between, most likely the new start that no longer draws everything once under the title. How that made Chrome wait is not known.
+
+Three pipelines at a time stays: as fast as 100 and what the newest picture misses goes first. One at a time only makes the title longer.
+
+Still open: about 250 pipelines are first needed after the title, and while the dial turns something is missing for up to 2.8 s in a row.

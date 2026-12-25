@@ -90,9 +90,7 @@ vec3 jettyWall(vec3 base,vec3 p,vec3 n,vec3 view,float sun){
  vec2 q=mat2(${gate.east},-${gate.south},${gate.south},${gate.east})*(p.xz-vec2(${gate.x},${gate.z}));
  float x=q.x,z=q.y,y=p.y;
  if(abs(x)>60.62||z<-.14||z>19.38||y>13.61||y<1.6)return base;
- float radius=2.45;
- float arch=length(vec2(x,max(0.,y-6.04)))-radius;
- if((abs(z-6.8)<.06||abs(z-19.18)<.06)&&arch<0.)discard;
+ // gate-opening.js cuts the arch out of both ends of the passage.
  float aa=max(.008,length(fwidth(p))*.58);
  float rough=textureLod(grain,vec2(x,y)*.117,clamp(log2(aa*29.),0.,6.)).r-.5;
  float trace=textureLod(grain,vec2(x*.08,y*.011),clamp(log2(aa*36.),0.,6.)).r-.5;
