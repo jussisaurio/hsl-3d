@@ -238,7 +238,7 @@ export function mountRoofs(entry) {
   skipInWater(casters);
   entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, seen: 0, listed: 0, across, down };
   entry.group.add(mesh, casters);
-  invalidateSun();
+  invalidateSun(false, bounds);
 }
 
 const ahead = new T.Vector3();
@@ -302,5 +302,5 @@ export function disposeRoofs(entry) {
   mesh.material.dispose();
   casters.dispose();
   entry.fittings = null;
-  invalidateSun();
+  invalidateSun(false, kit.bounds);
 }

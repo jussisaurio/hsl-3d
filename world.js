@@ -1116,6 +1116,8 @@ export function streetPending(x, z) {
 // The tiles whose houses are in the picture.
 export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
+// More houses are on their way into the light of the city and its sun map.
+export const housesComing = () => !active.size || !tiles.ready(1600);
 // What the first picture shows, also blocks that still wait for their terrain. The
 // scheduler does not know of those, so for it everything was there too early.
 let inView;
