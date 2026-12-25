@@ -57,3 +57,15 @@ export function readWords({ parts, table }) {
     },
   };
 }
+
+// Pipelines, see `recipes` in context.js. Many share their state, which is written once.
+export function packRecipes(recipes) {
+  const states = [], at = new Map();
+  const list = recipes.map(({ key, ints, kinds, recipe }) => {
+    const text = JSON.stringify(recipe);
+    if (!at.has(text)) at.set(text, states.push(recipe) - 1);
+    return [key, ints, kinds, at.get(text)];
+  });
+  return { states, list };
+}
+export const readRecipes = ({ pipelines }) => pipelines?.list.map(([key, ints, kinds, state]) => ({ key, ints, kinds, recipe: pipelines.states[state] })) ?? [];
