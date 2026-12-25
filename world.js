@@ -496,7 +496,7 @@ function horizonMap(entry, data) {
 
 function plant(entry,data,link) {
   entry.updateGrove = vegetation(entry.group,entry.key,data.grove,
-    data.streetMask,data.irradiance,data.lightCells,link);
+    data.streetMask,data.irradiance,data.lightCells,link,data.cover);
 }
 
 function assembleTile(entry, data, tex) {
