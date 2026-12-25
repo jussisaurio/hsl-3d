@@ -67,7 +67,7 @@ The context costs the page 0.1 to 0.5 ms of script more. What WebGL does in Chro
 
 ## What went with WebGL
 
-r8/no-webgl, 25 December 2026. The switch, the draw gate `ready-draw.js` and the opening `first-minute.js`, the questions whether programs link in parallel and draws can be joined, `renderer.hold` and `adopt`, the polled fence of `phone-pace.js`, `webgpu-trial/`, `compare.js --gpu`, `link-check.js`, `shader-cost.js`, `shader-scope.js`, `canvas-check.js`, `context-cost.js`, `survey-batch-check.js`, and `--exact` of `long-frames.js`. `webglcontextlost` and `webglcontextrestored` stay: `gpu/card.js` sends them itself.
+r8/no-webgl, 25 December 2026. The switch, the draw gate `ready-draw.js` and the opening `first-minute.js`, the questions whether programs link in parallel and draws can be joined, `renderer.hold` and `adopt`, the polled fence of `phone-pace.js`, `webgpu-trial/`, `compare.js --gpu`, `link-check.js`, `shader-cost.js`, `shader-scope.js`, `canvas-check.js`, `context-cost.js`, `gl-calls.js`, `survey-batch-check.js`, and `--exact` of `long-frames.js`. `webglcontextlost` and `webglcontextrestored` stay: `gpu/card.js` sends them itself.
 
 `tools/browser.js` lets the calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype`, so the tools that count or change calls there still work.
 
@@ -75,7 +75,7 @@ Still there, and why:
 
 | File | Why | What to do |
 | --- | --- | --- |
-| `gl-cases.js`, `gl-proof.js`, `gl-calls.js`, `gl-listen.js`, `wgsl-check.js` | Compare the context with real WebGL2, the only proof that context and translator are right | webgpu recommends keeping them. The lead decides |
+| `gl-cases.js`, `gl-proof.js`, `gl-listen.js`, `wgsl-check.js`, `gpu/calls.json` | Compare the context with real WebGL2, the only proof that context and translator are right | Keep. `gl-calls.js`, which made the list of calls, is gone |
 | 18 methods of `gpu/context.js` that nobody calls by name | webgpu has work in that file | webgpu takes them out |
 | `frame-monitor.js`, `gpu-stages.js`, `gesture-load.js`, `regional-timer.js` and the profiles that use them | Timer queries of WebGL, so the GPU column stays empty for the city | Write anew on `timestamp-query`, or delete |
 | `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
