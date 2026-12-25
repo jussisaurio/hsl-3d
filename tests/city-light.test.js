@@ -18,7 +18,8 @@ performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
 const canvas = new EventTarget();
 const renderer = {
-  domElement: canvas, getContext: () => ({}),
+  domElement: canvas, getContext: () => ({ whole: async () => {} }),
+  getScissorTest: () => false, setScissorTest() {}, getScissor: (area) => area, setScissor() {},
   autoClear: true, info: { programs: { includes: () => true } },
   properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
   compile() {}, getClearColor: (c) => c.copy(new Color()), getClearAlpha: () => 1, setClearColor() {},
