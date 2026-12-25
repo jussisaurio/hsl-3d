@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { harbor, mountHarbor } from "../harbor.js";
+import { layFloor } from "../floor-grid.js";
 import { side, half } from "../centre-grid.js";
 import { step, surfaceHeight } from "../surface.js";
 import { harborMeshes, landingLevel } from "../harbor-meshes.js";
@@ -19,10 +20,10 @@ const bytes = await readFile("public/harbor.json");
 const packed = packHarbor(bytes);
 assert(packed.byteLength < 53000);
 if (process.argv.includes("--pages")) assert.deepEqual(await readPackedHarbor(), packed);
-let batches;
+let batches, floor;
 globalThis.self = {
   postMessage(message, transfer) {
-    batches = structuredClone(message, { transfer });
+    ({ parts: batches, floor } = structuredClone(message, { transfer }));
     assert(transfer.every(buffer => !buffer.byteLength));
   },
 };
@@ -53,6 +54,7 @@ assert(size <= 5300000);
 console.log("Harbour bytes", size);
 assert.equal(hash.digest("hex"), "caac7c5ccb37f6b5030fcb27212033a5f11af680b0812dc59f2bcce9117774e8");
 for (const batch of batches) mountHarbor(scene, batch);
+layFloor("test", floor);
 assert(scene.children.length < 8, `${scene.children.length} draws for the quays`);
 // The joints of a quay run square to its edge, also in the stones that a
 // corner cuts along the mitre.

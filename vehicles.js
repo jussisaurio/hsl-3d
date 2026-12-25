@@ -228,6 +228,7 @@ const paintShader = new T.ShaderMaterial({
  mat4 m=modelMatrix;
  #if defined(USE_INSTANCING) && defined(ROUTE_SIGN)
  service=lineCode;
+ ${sign.blink}
  #else
  service=vec4(0.);
  #endif
@@ -792,6 +793,9 @@ const paintShader = new T.ShaderMaterial({
    #if defined(BUS_BODY) || defined(ARTICULATED)
    if(finish==${vehicleFinish.brakeLamp}. && ${sign.braking})
      c+=vec3(.92,.08,.026);
+   // The ring of the running light turns amber while it indicates. The doors,
+   // and so the right-hand side, are at negative x.
+   if(abs(mapUV.x-.5)<.6&&${sign.indicator}*local.x<-.1)c=vec3(1.,.40,.02)*(daylight?1.5:2.);
    #endif
  }
  #if defined(PANEL) && !defined(GLAZING)
@@ -830,6 +834,12 @@ const paintShader = new T.ShaderMaterial({
       bool brake=${sign.braking};
       power*=brake?2.45:(abs(mapUV.x-.5)<.2?.14:.74);
       if(brake)albedo*=vec3(1.,.72,.59);
+      if(${sign.indicator}*local.x<-.1){
+        float on=1.-smoothstep(18.,25.,length((vec2(abs(mapUV.x-.5),mapUV.y)-vec2(.4193,.2388))*vec2(768.,896.)));
+        albedo=mix(albedo,vec3(1.,.36,.015),on);
+        power=mix(power,1.8,on);
+        emission=max(emission,on);
+      }
     }
     #endif
     c=mix(c,albedo*power,emission);
@@ -841,7 +851,7 @@ const paintShader = new T.ShaderMaterial({
       if(all(lessThan(abs(uv-.5),vec2(.5)))) c=signColour*(daylight?1.18:2.);
     }else{
     #endif
-    float count=1.+step(.5,service.y)+step(.5,service.z)+step(.5,service.w);
+    float count=1.+step(.5,${sign.second})+step(.5,service.z)+step(.5,service.w);
     vec2 grid=(cab?(mapUV-vec2(.5,.869))*vec2(13.,12.):(mapUV-vec2(.5,.871))*vec2(12.,9.85))+vec2(.5*count,.5);
     if(finish==${coachFinish.sideDisplay}.){
       grid=(mapUV-.5)*vec2(4.32,1.08)+vec2(.5*count,.5);
@@ -1093,7 +1103,7 @@ function roadLight(scene) {
 const unpackParts = ({ parts }) => Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
 
 // Whoever asked for less motion gets bodies that stay upright.
-const still = matchMedia("(prefers-reduced-motion: reduce)"), upright = { roll: 0, pitch: 0 };
+const still = matchMedia("(prefers-reduced-motion: reduce)"), upright = { roll: 0, pitch: 0, drop: 0 };
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality, ready }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
@@ -1327,10 +1337,11 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         ));
       }
       if (d < 300 && !profile.deck) {
-        const lean = still.matches ? upright : bodyLean(v, yaw, waveTime.value);
+        const lean = still.matches ? upright : bodyLean(v, yaw, waveTime.value, doors.value(v));
         // Aboard, the straps already show it. The horizon must hold still.
         if (!(v === selected && mount?.interior)) {
           bank += lean.roll;
+          level -= lean.drop;
           if (!rail) slope += lean.pitch * Math.min(1, 12 / length);
         }
       }
@@ -1344,7 +1355,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           (!selected && d < 125 && deckLight.shipCenter.value.y === -100))
       )
         shadeDeck(renderer, mesh.geometry, obj);
-      const braking = slowing(v);
+      const braking = !!v.brakes || slowing(v);
       if (nearby.includes(v)) {
         const layout = coaches[v.mode], strength = coachShare(v);
         projectCoach(v, yaw, level, slope, bank, layout, braking);
@@ -1379,7 +1390,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         );
       if (rail) fit(mesh, offsets);
       if (mesh.geometry.attributes.lineCode)
-        routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
+        routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected, v.signal);
       obj.matrix.elements[12] -= corner.x;
       obj.matrix.elements[14] -= corner.z;
       if (mesh.scale.x < 0) {

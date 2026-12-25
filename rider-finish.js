@@ -35,6 +35,19 @@ const castingGLSL = `
 const sign = signShader();
 const rider = `(coat.a==${coachFinish.passenger}.||coat.a==${carriageFinish.passenger}.)`;
 const number = (v) => v.toFixed(4);
+// Stands in for the height of the rested head where a cap is drawn as hair.
+const capless = "(-20.)";
+
+// How lightly a rider is dressed: 0 in a coat, 1 in long sleeves without hat,
+// scarf or gloves, 2 in a T-shirt. The figures are built for winter and the
+// train has light traced for them, so summer changes them here.
+const lightness = `
+ float lightly(float seed){
+   float cold=chill+.3*(fract(seed*17.3)-.5);
+   return step(cold,.6)+step(cold,.3);
+ }
+ // The garment without the mark of a sleeve.
+ float wearOf(float v){float w=floor(v);return w>=${kind.sleeve}.?w-${kind.sleeve}.:w;}`;
 
 // Where each seat is, for the joints of whoever sits in it. Slots run across
 // a row and then along the vehicle.
@@ -55,6 +68,8 @@ export const riderVaryings = `
  uniform bool faceReady;
  uniform vec3 seatRows[SEAT_ROWS];
  uniform float seatColumns[SEATS_ACROSS];
+ uniform float chill;
+ ${lightness}
  // Face, eyelids, what they are doing and a number of their own.
  flat varying vec4 person;
  flat varying vec3 mane;
@@ -87,7 +102,7 @@ export const riderMotion = `
  }else
  #endif
  if(head||${rider}){
-   float slot=floor(uv.x),seed=fract(slot*.618034+journey),wear=floor(uv.y);
+   float slot=floor(uv.x),seed=fract(slot*.618034+journey),wear=wearOf(uv.y);
    #ifdef CABIN
    if(seed<.14){gl_Position=vec4(0.,0.,2.,1.);return;}
    #else
@@ -109,6 +124,24 @@ export const riderMotion = `
    vec2 give=vec2(.007*sin(t*.37+own),.006*cos(t*.29+own*2.));
    if(${sign.active})give+=sway*.17;
    p.xz+=give*high*(.35+.65*high);
+   if(!head&&lightly(seed)>0.){
+     float along=fract(uv.y);
+     if(wear<4.){
+       // One layer instead of a coat, and a collar that lies flat.
+       p.xz-=nn.xz*.011*smoothstep(0.,.1,high)*(1.-smoothstep(.54,.57,high));
+       p.y-=.6*max(0.,high-.6);
+     }else if(wear==${kind.knit}.){
+       if(high>.68){
+         if(along<.06){gl_Position=vec4(0.,0.,2.,1.);return;}
+         // A cap becomes the hair it hid.
+         p-=nn*.007;restHead.y=${capless};
+       }else if(high>.5&&along>.095&&along<.205){
+         // The scarf gives way to the slope from the neck to the shoulders.
+         vec2 neck=hip.xz+vec2(0.,.02*row.z);
+         p.xz=neck+(p.xz-neck)*mix(.92,.62,smoothstep(.1,.15,along));
+       }
+     }
+   }
    // Hats and headphones go with the head.
    if(head||(high>.68&&(wear==${kind.knit}.||wear==${kind.plastic}.))){
      float glance=smoothstep(.55,.85,sin(t*(.21+.1*seed)+own))-smoothstep(.62,.9,sin(t*(.17+.08*seed)+own*1.7));
@@ -136,10 +169,18 @@ export const riderDye = `
    if(finish==${coachFinish.hand}.)tint=bare*vec3(.9,.86,.83);
    #endif
    if(${rider}){
-     float wear=floor(uv.y);
+     float wear=wearOf(uv.y),light=lightly(person.w);
      if(wear==${kind.skin}.)tint=bare*vec3(.9,.86,.83);
      // The next vehicle carries other coats.
      if(wear<4.&&fract(journey*5.3+person.w*7.)>.5)tint=mix(tint.brg,tint.ggg,.25);
+     // Summer cloth is paler, and wool on the head, neck and hands was only
+     // there for the cold.
+     if(wear<4.&&light>1.){
+       float shirt=fract(person.w*29.);
+       tint=mix(tint,shirt<.28?vec3(.6,.59,.55):shirt<.44?vec3(.3,.42,.58):shirt<.57?vec3(.5,.19,.17):shirt<.69?vec3(.22,.31,.2):
+         shirt<.8?vec3(.58,.4,.12):vec3(.06,.085,.15),.85);
+     }
+     if(wear==${kind.knit}.&&light>0.)tint=p.y-seatRows[int(floor(uv.x)/float(SEATS_ACROSS))].y>.68?mane:bare*vec3(.9,.86,.83);
    }
  }`;
 
@@ -150,7 +191,9 @@ export const riderDeclare = `
  ${portraitFragment}
  uniform sampler2D fabricSheet;
  uniform bool fabricReady;
- uniform float waveTime;
+ uniform float waveTime,chill;
+ ${lightness}
+ ${palette("castSkin", skinColours)}
  const float beards[${beards.length}]=float[${beards.length}](${beards.map(number)});
  // The portrait on the front of the head and the same skin all round it, with
  // the hairline, sideburns and beard that a photograph from the front lacks.
@@ -214,10 +257,25 @@ export const riderDeclare = `
    float mass=sin(9.*a+2.1*sin(4.*a+person.w*40.))*(1.-smoothstep(.9,3.2,12.*wide));
    return shade*(c*(.8+.1*mass+.13*locks+.13*fibre+.22*max(0.,q.y))+(c*.5+.004)*satin*(1.+.44*locks+.57*fibre));
  }
- float wearing(){return floor(mapUV.y);}
+ float wearing(){return wearOf(mapUV.y);}
  vec3 garment(vec3 dye,vec3 m){
    float wear=wearing(),px=length(fwidth(local));
    vec2 q=vec2(fract(mapUV.x),fract(mapUV.y));
+   float light=lightly(person.w);
+   if(wear==${kind.knit}.&&light>0.)return dye;
+   if(wear<4.&&light>0.){
+     // A shirt: soft creases across the belly and at the elbow. The sleeve of
+     // a T-shirt ends above it.
+     bool sleeve=mapUV.y>=${kind.sleeve}.;
+     float hem=.3,edge=fwidth(q.y);
+     float crease=sin(q.y*(sleeve?46.:31.)+5.*sin(q.x*(sleeve?9.:7.)+person.w*30.))*(1.-smoothstep(.1,.35,edge*4.));
+     dye*=(1.+.07*crease)*(.8+.2*smoothstep(-.8,.6,m.y));
+     if(sleeve&&light>1.){
+       vec3 arm=castSkin[int(person.x)]*vec3(.9,.86,.83)*(.8+.2*smoothstep(-.8,.6,m.y));
+       dye=mix(dye*(1.-.3*smoothstep(hem-.03,hem,q.y)),arm*mix(.7,1.,smoothstep(hem,hem+.06,q.y)),smoothstep(hem-edge,hem+edge,q.y));
+     }
+     return dye;
+   }
    if(wear<4.){
      // Down, nylon, fleece or wool from the outerwear photographs.
      if(fabricReady){
@@ -293,7 +351,7 @@ export const riderSurface = `
 
 // And after it, for whatever shines by itself or in strands.
 export const riderShine = `
- if(finish==${headFinish.hair}.)c=strands(c,worn);
+ if(finish==${headFinish.hair}.||(dressed&&wearing()==${kind.knit}.&&lightly(person.w)>0.&&restHead.y<.5*${capless}))c=strands(c,worn);
  if(finish==${headFinish.skin}.&&faceReady)c=gaze(c);
  if(dressed&&wearing()==${kind.phone}.)c=handset();`;
 

@@ -12,7 +12,7 @@ import {
 import { coaches } from "../domain/coach.js";
 import { coachMount } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
-import { enterLane } from "./walk-cycle.js";
+import { enterLane, strideOf } from "./walk-cycle.js";
 
 const duration = 1.65;
 const maxPavementGap = 1.58, wander = 3;
@@ -376,7 +376,7 @@ export function advance(r, world) {
   if (r.exit) q.walk = smooth((t - 0.16) / 0.27);
   q.phase =
     (phase +
-      (progress * (side - layout.entrance.landing)) / (1.27 * q.size)) %
+      (progress * (side - layout.entrance.landing)) / strideOf(q)) %
     1;
   q.ax = q.px;
   q.az = q.pz;

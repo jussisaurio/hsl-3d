@@ -17,13 +17,13 @@ const site = await createServer({
       const nearbyStops=streetRegister.nearby(x,z);
       let samples=0,hidden=0,other=0,solid=0,example,changed=0;
       for(let a=x-150;a<=x+150;a+=6)for(let b=z-150;b<=z+150;b+=6){
-        const eye={x:a,y:freeCameraGround(a,b)+1.7,z:b};
+        const eye={x:a,y:freeCameraGround(a,b,Infinity)+1.7,z:b};
         if(walkRoof(a,b)>eye.y){solid++;continue}
         const options=nearbyStops.map(({x:u,z:v,code,name})=>({u,v,code,name,d:Math.hypot(u-a,v-b)}))
           .filter(p=>p.d<=180).sort((l,r)=>l.d-r.d);
         if(!options.length)continue;
         samples++;
-        const blocked=p=>hiddenByBuilding(eye,p.u,freeCameraGround(p.u,p.v)+2,p.v,walkRoof);
+        const blocked=p=>hiddenByBuilding(eye,p.u,freeCameraGround(p.u,p.v,eye.y)+2,p.v,walkRoof);
         const suggested=streetTarget([],0,a,b,nearbyStops,"",null,null,(u,v)=>blocked({u,v}));
         const first=options[0];
         if(!blocked(first))continue;

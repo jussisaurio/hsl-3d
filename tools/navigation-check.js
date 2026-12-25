@@ -17,7 +17,7 @@ const site = await createServer({
         return src.replace(
           hook,
           `window.pose = {
-        x:camera.position.x, y:camera.position.y, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
+        x:camera.position.x, y:camera.position.y, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z,camera.position.y),
         right:camera.matrixWorld.elements[0], rz:camera.matrixWorld.elements[2],
         forward:-camera.matrixWorld.elements[8], fz:-camera.matrixWorld.elements[10],
         vertical:-camera.matrixWorld.elements[9], range:dist, mode:session.view, head:rideLens.yaw, fov:camera.fov, near:camera.near, now

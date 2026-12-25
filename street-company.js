@@ -9,7 +9,7 @@ import { pedestrian } from "./simulation/pedestrian-state.js";
 import { wait, waiters } from "./simulation/waiting.js";
 import { benchesNear } from "./simulation/pavement.js";
 import { phase } from "./simulation/signal-cycle.js";
-import { eased, ramp, stride } from "./simulation/walk-cycle.js";
+import { eased, ramp, strideOf } from "./simulation/walk-cycle.js";
 import { sites } from "./signal-sites.js";
 
 // People who belong to a place rather than to a lane: waiting at a stop,
@@ -195,7 +195,7 @@ export function followCrossing(p, time) {
   if (!p.dt) {
     p.px = p.ax;
     p.pz = p.az;
-    p.phase = ((time * p.speed) / (stride * p.size)) % 1;
+    p.phase = ((time * p.speed) / strideOf(p)) % 1;
   }
 }
 

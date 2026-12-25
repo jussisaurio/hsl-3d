@@ -11,6 +11,7 @@ import { platforms } from "./platforms.js";
 import * as T from "three";
 import { eastWing } from "./station-east.js";
 import { localHeight } from "./surface.js";
+import { packFloor } from "./floor-grid.js";
 // Small structures missing from the survey. Keep platform edges parallel
 // to the actual paired rail centre lines, in the same frame as the trains.
 export function stationMeshes(tracks, grid, transfer) {
@@ -31,6 +32,9 @@ export function stationMeshes(tracks, grid, transfer) {
     (glass ? panes : solid).push({ x, y, z, w, h, d, tint, angle, tilt });
   }
   platforms(box, solid, tracks, part, heightAt);
+  // Welding changes the geometry, so take what carries before it.
+  const deck = solid.at(-1), xyz = deck.attributes.position.array;
+  const floor = packFloor([{ xyz, index: Uint32Array.from({ length: xyz.length / 3 }, (_, i) => i), treads: deck.userData.treads }], heightAt);
   // Repeated arch ribs, purlins and translucent roof lights.
   for (let bay = 0; bay < 4; bay++) {
     const x = 111.6 + bay * 15.98,
@@ -140,7 +144,7 @@ export function stationMeshes(tracks, grid, transfer) {
     wing(x, 4.37, 0.59, 3.32, 0.31, 0.89, red);
     wing(x, 14.34, 0.51, 3.22, 0.16, 0.68, red);
   }
-  return [
+  const sections = [
     { role: "structure", parts: solid },
     { role: "glazing", parts: panes, translucent: true },
     { role: "entrance", parts: entrance, detail },
@@ -156,6 +160,7 @@ export function stationMeshes(tracks, grid, transfer) {
     merged.setIndex(new T.BufferAttribute(index, 1));
     const section = pack(merged, transfer);
     section.role = role;
+    if (role === "structure") section.floor = floor;
     section.translucent = translucent;
     section.detail = detail;
     section.palette = palette;
@@ -166,6 +171,8 @@ export function stationMeshes(tracks, grid, transfer) {
     }
     return section;
   });
+  transfer.push(...Object.values(floor).map((list) => list.buffer));
+  return sections;
 }
 
 // A single box topology serves every beam, post and window frame.
