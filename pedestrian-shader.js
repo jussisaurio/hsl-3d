@@ -1,6 +1,6 @@
 import { auricle } from "./presentation/ear-relief.js";
 import { curtainColumns, curtainLean, curtainRows, curtainShape, headParts as parts } from "./domain/head-parts.js";
-import { hipHeight, kneeHeight, ankleHeight, shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
+import { hipHeight, kneeHeight, ankleHeight, ball, stanceShare, runningShare, shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
 import { reliefMap } from "./domain/face-shape.js";
 import { bike, seats } from "./domain/cycle-rig.js";
 import { beards, hairColours } from "./domain/commuters.js";
@@ -568,10 +568,13 @@ export const walkerVertex = `
      else if(grip.x*side>0.&&!seated)digits=grip.z>1.?1.:.45;
      else if(checking&&side>0.){digits=-1.;twist=-1.;}
      else if(seated){digits=.12;twist=1.;}
-     else digits=.35*run;
+     else digits=.2+.16*dice.y+.3*run;
    }
    float idle=riding?0.:1.-pace;
    float stride=cos(gait.x-.22)*side*pace;
+   // Some stroll with hardly a swing, some stride out, and the old take care.
+   // Whoever holds an umbrella keeps the measure that it follows.
+   float loose=step(abs(grip.x),.01),verve=mix(1.,(.75+.6*dice2.y)*(1.-.35*age*age),loose);
    // Which leg carries them, from -.5 to .5. The CPU bends the other one.
    float settle=smoothstep(-.35,.35,sin(shoes.w*.24+gait.z*61.))-.5;
    float free=1.-abs(grip.x)*step(.1,grip.x*side);
@@ -704,6 +707,15 @@ export const walkerVertex = `
        // Toes point slightly outward.
        p.x+=side*.15*position.z;
        if(woman>.5)p.x=side*.088+(p.x-side*.088)*.9;
+       // The heel lifts first. The shoe bends at the ball, and the toes stay
+       // on the ground until the foot has left it.
+       float tilt=angles.x+angles.y+(side>0.?shoes.x:shoes.y),since=fract(gait.x/6.2832+(side>0.?0.:.5))-${stanceShare}+${runningShare}*run;
+       float flex=riding||seated?0.:max(0.,tilt)*(1.-pace*smoothstep(0.,.17,since));
+       if(position.z>${ball - 0.03}&&flex>0.){
+         float c=cos(flex*.5*(1.+smoothstep(${ball - 0.03},${ball + 0.02},position.z))),s=sqrt(1.-c*c);
+         vec2 q=vec2(p.z-${ball},p.y-.024);
+         p.zy=vec2(${ball},.024)+vec2(c*q.x-s*q.y,c*q.y+s*q.x);n.zy=vec2(c*n.z-s*n.y,c*n.y+s*n.z);
+       }
        bend(p,n,${ankleHeight},side>0.?shoes.x:shoes.y);
      }
      bend(p,n,${kneeHeight},angles.y*(1.-smoothstep(.445,.57,y)));
@@ -711,8 +723,9 @@ export const walkerVertex = `
      // Walkers place their feet close to one line.
      p.x-=side*.026*pace*(1.-smoothstep(.05,.8,y));
      float hipLine=smoothstep(.15,.85,y);
-     p.z+=position.x*.09*cos(gait.x)*pace*hipLine;
-     p.y+=position.x*.05*sin(gait.x)*pace*hipLine;
+     p.z+=position.x*.11*verve*cos(gait.x)*pace*hipLine;
+     // The hip sinks on the side whose foot is in the air.
+     p.y+=position.x*(.075*sin(gait.x+.3)*pace+.09*idle*settle)*hipLine;
    }else{
      if(arm){
        float thick=(kind==7.?padding*(style<.27&&top<.5?1.08:top>.5?.95:.98):1.)*(.9+.06*heft+.15*stout)*(1.-.08*woman);
@@ -734,13 +747,19 @@ export const walkerVertex = `
        vec3 src=p,rest=n;
        float fore=kind==7.?1.-smoothstep(1.08,1.24,y):1.;
        shade=1.-.4*max(0.,-n.x*side)*(1.-.5*fore);
-       // Loose swing. The elbow folds as the arm comes forward.
-       float swing=.27+.17*dice2.y+.16*run;
-       float back=.05*idle+.5*stride+.5;
-       float raise=swing*(stride-.12)+.03*idle-stoop-lean;
+       // The arm hangs from the shoulder like a pendulum in three pieces: the
+       // forearm follows the upper arm, and the hand comes last.
+       float swing=.36*verve+.12*run;
+       float back=.5+.5*mix(1.,cos(gait.x-.75)*side,pace);
+       float raise=swing*(stride+.06)+.03*idle-stoop-lean;
+       if(kind==9.)bend(p,n,.9,-.1-.17*verve*cos(gait.x-1.25)*side*pace);
+       // Hanging arms turn the back of the hand half forward.
+       float palmar=side*.62*smoothstep(1.13,.9,y);
+       {float c=cos(palmar),s=sin(palmar);vec2 q=p.xz-vec2(sx,.008);
+        p.xz=vec2(sx,.008)+vec2(c*q.x-s*q.y,c*q.y+s*q.x);n.xz=vec2(c*n.x-s*n.z,c*n.z+s*n.x);}
        p.x+=side*clamp((1.42-y)*2.,0.,1.)*(.022+.035*(padding-.9)+.05*max(0.,build.z-.92)+.09*max(0.,build.y-1.));
-       p.x-=side*.018*fore*clamp((1.16-y)*3.,0.,1.);
-       bend(p,n,1.16,(-.2-.42*(1.-back)*pace-.06*idle-.95*run)*fore);
+       p.x-=side*(.012+.05*(1.-back)*pace)*fore*clamp((1.16-y)*3.,0.,1.);
+       bend(p,n,1.16,(-.17-.4*verve*(1.-back)*pace-.08*idle-.95*run)*fore);
        bend(p,n,1.42,raise);
        // Hands with something to do reach a point in front of the body.
        vec4 hold=vec4(0.);
@@ -810,14 +829,17 @@ export const walkerVertex = `
        p.z+=.05*age*age;
      }
      float high=arm||face?1.:smoothstep(.93,1.42,position.y);
-     float turn=face?(checking?-.12:look):mix(.09,-${shoulderTwist},high)*cos(gait.x)*pace;
+     // Pelvis and shoulders turn against each other, the shoulders a little late.
+     float turn=face?(checking?-.12:look):mix(.11*cos(gait.x),-${shoulderTwist}*cos(gait.x-.2*loose),high)*verve*pace;
      if(seated)turn=mix(turn,grip.y*(face?1.:.22),attention);
      mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
      p.xz=rot*p.xz;n.xz=rot*n.xz;
      headX.xz=rot*headX.xz;headY.xz=rot*headY.xz;
      float breath=sin(shoes.w*2.15+gait.z*37.);
      // Hips drop on the swinging side and the shoulders level them out.
-     p.y+=p.x*mix(.05,-.03,high)*sin(gait.x)*pace*(face?0.:free);
+     p.y+=p.x*mix(.075,-.045,high)*(sin(gait.x+.3)*pace+1.2*idle*settle)*(face?0.:free);
+     // The back takes up a part of the bounce, so that the head stays level.
+     p.y+=.011*pace*(1.-run)*loose*cos(2.*gait.x-.565)*smoothstep(1.05,1.5,position.y);
      if(!face)bend(p,n,1.2,stoop*(arm?1.:smoothstep(1.06,1.4,position.y)));
      else p.z+=sin(stoop)*.33;
      // Standing weight rests on one leg, then the other.
