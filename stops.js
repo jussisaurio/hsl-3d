@@ -18,6 +18,7 @@ import { navigating, zooming } from "./uploads.js";
 import { compactDevice } from "./device.js";
 import {streetPhoto} from "./street-photo.js";
 import { boardUniforms, updateGuides } from "./boards.js";
+import { viewFirst } from "./presentation/view-first.js";
 import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
 import { surfaceAt, loadCentre } from "./terrain.js";
@@ -44,7 +45,9 @@ let previousX = Infinity,
   atlas, words,
   ctx;
 // Models and print shaders arrive in their own chunk.
-let hardware, batches;
+let hardware, batches, inView;
+// Whose each piece of the frames and poles is, by the place in `nearby`.
+const owners = { frame: [], poles: [] };
 const palette = new Map();
 
 
@@ -262,6 +265,7 @@ export async function installStops(scene) {
     signs: allocate("signs", new T.PlaneGeometry()),
     contacts: allocate("contacts", new T.PlaneGeometry().rotateX(-Math.PI / 2), true),
   };
+  inView = viewFirst([batches.frame, batches.poles], { radius: 3, tall: 4 });
   Promise.all([fetch("/islands.json").then((res) => res.json()), loadCentre()])
     .then(async ([polygons]) => {
       await installIslands(scene, polygons);
@@ -301,17 +305,18 @@ function label(i,row) {
 // Far stops drop their brackets and trims. The refresh distance keeps this
 // well outside the range where one would be missed.
 const fineRange = 165;
-function furniture(row, slot, near) {
+function furniture(row, slot, near, things) {
   const { angle, shelter } = row;
   const c = Math.cos(angle), s = Math.sin(angle);
-  place(hardware.pole(row), row, slot, angle, c, s, near);
+  const thing = ({ x, z }) => things.push({ x, y: surfaceAt(x, z, c, s) + stopLift(x, z), z }) - 1;
+  place(hardware.pole(row), row, slot, angle, c, s, near, thing(row));
   if (!shelter) return;
   const map = shelterPoster.covers(shelter.x, shelter.z);
   if (map) mapNearby = true;
-  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s, near);
+  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s, near, thing(shelter));
 }
 
-function place(parts, { x: ox, z: oz }, slot, a, c, s, near) {
+function place(parts, { x: ox, z: oz }, slot, a, c, s, near, owner) {
   // The angle is that of the street, which can pass under a bridge.
   const ground = surfaceAt(ox, oz, c, s) + stopLift(ox, oz);
   // Prints follow the place, so a returning visitor meets the same poster.
@@ -320,6 +325,7 @@ function place(parts, { x: ox, z: oz }, slot, a, c, s, near) {
     if (fine && !near) continue;
     const mesh = batches[batch];
     const n = mesh.count++;
+    owners[batch]?.push(owner);
     // Furniture is upright. All the frame pieces share one heading.
     const cos = turn ? Math.cos(turn - a) : c;
     const sin = turn ? Math.sin(turn - a) : -s;
@@ -425,9 +431,11 @@ export function updateStops(x, z, dist, warm=false) {
   furnished.clear();
   for (const mesh of group.children) mesh.count = 0;
   mapNearby = false;
+  const things = [];
+  owners.frame.length = owners.poles.length = 0;
   // @ride furniture
   for (const row of nearby) {
-    furniture(row, labels.indexOf(row), Math.hypot(row.x - x, row.z - z) < fineRange);
+    furniture(row, labels.indexOf(row), Math.hypot(row.x - x, row.z - z) < fineRange, things);
     if (row.shelter?.bench) furnished.add(row.code);
   }
   preparePoster(dist);
@@ -441,4 +449,9 @@ export function updateStops(x, z, dist, warm=false) {
     uploadInstances(mesh.instanceColor, mesh.count);
     uploadInstances(mesh.geometry.attributes.kind, mesh.count);
   }
+  inView.fill(things, [owners.frame.slice(), owners.poles.slice()]);
+}
+// Before each picture, with the eye, its frustum and what houses hide from it.
+export function stopsInView(view) {
+  if (group?.visible && batches) inView.look(view);
 }

@@ -151,7 +151,7 @@ import {
   samplesFromAbove,
   housesStand,
 } from "./world.js";
-import { lookAhead, startHiding } from "./presentation/behind-houses.js";
+import { hiddenFrom, lookAhead, startHiding } from "./presentation/behind-houses.js";
 import { createSkyClock } from "./application/sky-clock.js";
 import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
@@ -1474,6 +1474,7 @@ function frame(now, elapsed, targetRate, rate) {
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // Before people and lamps ask what is hidden: a house that goes hides nothing from this picture on.
     lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
+    stops?.stopsInView({ eye: camera.position, frustum: roadView, hidden: hiddenFrom(camera.position) });
     // @ride glazing
     // No pane is seen from below the street, and none is drawn there.
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
