@@ -72,3 +72,6 @@ Parked cars and bicycles were not missing outside the traffic, as first feared: 
 - Live, about four in ten halts are still out of reach of the pole. The reports there lie more than 4.5 m off, or the halt is known too late.
 - Whether cars wait behind a bus that blinks to pull out belongs to bridges, not answered yet.
 - `tools/bus-transfer-check.js` cannot run: it replaces a line of `crowd.js` that is there twice by now. It is the check for boarding, so nothing noticed that nobody boarded.
+- `tools/instruments-check.js` fails, three times out of three, in Chromium: it waits for "Doors closed" and finds "Last known position, Reconnecting". The same happens on the release build 58f3e130 and not on a build of 24 December. Its fixed reports end 18 s after the page loads. That the longer opening outlasts them is a guess, not checked.
+
+Checks after the change of the lamp colour, on 3882bba8: `brake-check` by day (bus) and by night (tram), `bus-doors-check` in Chromium and WebKit, `link-check`, and both builds pass.

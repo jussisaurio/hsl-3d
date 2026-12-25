@@ -1,5 +1,5 @@
 # See the aisle and the people when you get on
-status: active
+status: review
 priority: high
 area: rides
 branch: r8/glide
@@ -21,14 +21,17 @@ Built:
 
 Mean brightness in the picture (0 to 255), street / cabin. The split of the pixels comes from rays against the body model:
 
-| First view | before | after |
-|---|---|---|
-| tram 40-417, noon in June | 134 / 93, other aim | 124 / 96 |
-| tram, noon in December | 143 / 99, other aim | 134 / 101 |
-| bus 22-1526 in the shade, June | 85 / 79, other aim | 108 / 95 |
-| bus, December | 133 / 82, other aim | 127 / 93 |
-| train 90-1012, June | 120 / 124 | 117 / 109 |
-| upright, June: tram, bus | 137 / 105, 92 / 95 | 103 / 98, 110 / 101 |
+| First view | before | new daylight (3882bba8) | with the new house colours (5507490e) |
+|---|---|---|---|
+| tram 40-417, noon in June | 134 / 93, other aim | 124 / 96 | 124 / 96 |
+| tram, noon in December | 143 / 99, other aim | 134 / 101 | 136 / 101 |
+| bus 22-1526 in the shade, June | 85 / 79, other aim | 108 / 95 | **84 / 93** |
+| bus, December | 133 / 82, other aim | 127 / 93 | 99 / 91 |
+| train 90-1012, June | 120 / 124 | 117 / 109 | 114 / 108 |
+| tram upright, June | 137 / 105, other aim | 103 / 98 | 101 / 98 |
+| bus upright, June | 92 / 95, other aim | 110 / 101 | **71 / 100** |
+
+**Not met in one place:** the bus stands in the shade beside a house that was pale stone and is dark red brick since the house colours. There the cabin is brighter than the street in June. A cabin dark enough to beat that paint would be gloomy everywhere else, so it was left. Each figure is one picture at one place.
 
 With the new aim but the old light the cabin of the bus was brighter than the street (92 / 104), upright in both vehicles (97 / 106 and 100 / 112).
 
@@ -44,3 +47,5 @@ So the bus is above the limit of 5 %. Timed apart, the new seat costs 0.05 ms an
 What failed: turning the upright view outwards (2 degrees instead of 12) showed no more street, because the post and frame of the door cover it. `tests/cabin.test.js` used to demand the grip of the seat in front at the edge of the picture; it now demands that no seat back stands closer than 1.5 m.
 
 Not here: the daylight itself (`look.js`, `lit-shader.js`, `finish.js`, `sky-uniforms.js`) is being changed by the coordinating session.
+
+Checks: 1,491 of 1,491 tests, link check and pages build (456,316 bytes of opening scripts) on 5507490e. The seat switch and ride camera checks ran on 3882bba8 and pass.
