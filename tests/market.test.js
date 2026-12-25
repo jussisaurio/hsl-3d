@@ -6,7 +6,7 @@ import * as T from "three";
 import { readFileSync } from "node:fs";
 import { kauppatori, survey } from "../domain/kauppatori.js";
 import { compileMarket } from "../domain/market.js";
-import { clearMarketStalls } from "../simulation/market.js";
+import { clearFootprints, footprintBlocked } from "../domain/footprints.js";
 import { marketGround } from "../presentation/market-ground.js";
 import { createHash } from "node:crypto";
 const { lanes: marketLanes, stalls, obstructed, crossesStalls } = kauppatori;
@@ -55,16 +55,6 @@ const corner = {
 };
 assert(crossesStalls(corner));
 assert(!crossesStalls({ ...corner, z: corner.z - 0.02 }));
-// The shopper may be outside the draw budget. The crossing solver must
-// already see the corrected position, while the seller stays in the stall.
-{
-  const {x,z}=stalls[0];
-  const shopper={market:true,px:x,pz:z,ax:x+4,az:z-4};
-  const seller={...shopper,seller:true};
-  clearMarketStalls([shopper,seller]);
-  assert.deepEqual([shopper.px,shopper.pz],[shopper.ax,shopper.az]);
-  assert.deepEqual([seller.px,seller.pz],[x,z]);
-}
 daylight.value = true;
 const scene = new T.Scene(),
   lod = market(scene),
@@ -72,6 +62,20 @@ const scene = new T.Scene(),
 scene.add(obelisk);
 scene.updateMatrixWorld();
 assert.ok(lod.visible);
+// The shopper may be outside the draw budget. The crossing solver must
+// already see the corrected position, while the seller stays in the stall.
+for (const { x, z } of stalls) {
+  // Between two rows is no way.
+  if (obstructed(x + 0.2, z + 2.3)) continue;
+  const shopper = { market: true, length: 10, dx: 1, dz: 0, raise: 0, px: x + 0.2, pz: z + 1 };
+  const seller = { ...shopper, px: x, pz: z, seller: true, locked: true };
+  clearFootprints([shopper, seller]);
+  assert(Math.hypot(shopper.px - x, shopper.pz - z) > 1.4);
+  assert.deepEqual([seller.px, seller.pz], [x, z]);
+  assert(footprintBlocked(x, z));
+}
+for (const [x, z, u, v] of marketLanes)
+  for (let j = 0; j <= 800; j++) assert(!footprintBlocked(x + ((u - x) * j) / 800, z + ((v - z) * j) / 800));
 assert.equal(lod.levels.length, 3);
 for (const { object } of lod.levels.slice(0, 2)) {
   assert.equal(object.count, 94);
@@ -189,7 +193,8 @@ for (let frame = 0; frame < 900; frame++) {
     assert.ok(array.subarray(i*stride,(i+1)*stride).every(Number.isFinite));
     if (vendors.has([x, z].join(","))) sellers++;
     else {
-      assert.ok(!obstructed(x, z, 1.9));
+      // Half a stall and the radius of a walker, less what the turned rows take away.
+      assert.ok(!obstructed(x, z, 1.6));
       assert.ok(Math.hypot(x - 856.37, z - 739.4) > 3.4);
       shoppers++;
     }

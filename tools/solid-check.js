@@ -1,6 +1,6 @@
 // Does anybody walk through a trunk, a lamp post or a pier?
 //   node tools/solid-check.js [--at x,z] [--minutes 10] [--time]
-// Goes to eight places, lets the crowd walk there and sends the player about at random
+// Goes to nine places, lets the crowd walk there and sends the player about at random
 // for ten minutes in all, once without trunks.js and once with it, in one page. The
 // trees and posts come from the tiles, not from the footprints that are tested.
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { alone, hooks, openPage, settle, skies } from "./stage.js";
 
 const { values: say } = parseArgs({ options: { at: { type: "string", multiple: true }, minutes: { type: "string", default: "10" }, time: { type: "boolean" } } });
 const root = resolve(import.meta.dirname, "..");
-const places = { Kaivokatu: "245,420", Esplanadi: "560,640", Bulevardi: "40,900", Hakaniemi: "900,-420", Kallio: "700,-1250", Töölö: "-1000,-300", Pasila: "-320,-2740", Ruoholahti: "-1250,1150" };
+const places = { Kaivokatu: "245,420", Esplanadi: "560,640", Bulevardi: "40,900", Hakaniemi: "900,-420", Kallio: "700,-1250", Kauppatori: "800,762", Töölö: "-1000,-300", Pasila: "-320,-2740", Ruoholahti: "-1250,1150" };
 const list = (say.at ?? Object.entries(places).map(([name, at]) => at + "," + name)).map((at) => { const [x, z, name] = at.split(","); return { x: +x, z: +z, name: name ?? at }; });
 
 const server = await createServer({
@@ -43,7 +43,9 @@ async function walk({ x, z, seconds, time }) {
   for (let i = -range; i <= range; i += 6) for (let j = -range; j <= range; j += 6) { const p = W.posts(x + i, z + j, 6, true); for (let k = 0; k < p.length; k += 3) if (p[k + 2] === .09) { const a = x + i + p[k], b = z + j + p[k + 1], key = a.toFixed(1) + "," + b.toFixed(1); if (!seen.has(key)) { seen.add(key); thin.push([a, b, .09]); } } }
   const cells = new Map(), cell = (a, b) => Math.floor(a / 4) + 1e5 * Math.floor(b / 4);
   for (const t of thin) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const k = cell(t[0] + 4 * i, t[1] + 4 * j); if (cells.has(k)) cells.get(k).push(t); else cells.set(k, [t]); }
-  const inside = (a, b) => cells.get(cell(a, b))?.find(([u, v, half]) => Math.hypot(a - u, b - v) < half);
+  // Kiosks, stalls and furniture have no other list than the one that is tested. Whoever
+  // stands with the middle of the body in one of their boxes has walked through it.
+  const inside = (a, b) => cells.get(cell(a, b))?.some(([u, v, half]) => Math.hypot(a - u, b - v) < half) || prints.footprintBlocked(a, b, -.02);
   const frames = (a, b) => { const f = []; prints.anyFootprint(a, b, (t) => { if (Math.hypot(t.x - a, t.z - b) < 3) f.push([t.x, t.z, ...t.boxes.flatMap((q) => [q.halfLength, q.halfDepth])]); }); return f.slice(0, 5); };
   const result = { things: thin.length };
   if (time) {
@@ -71,7 +73,7 @@ async function walk({ x, z, seconds, time }) {
       const { actors } = sampleCrowd({ x, z, range }, 5000 + t, W.platform);
       ms += LAB.real() - began; count++;
       for (const p of actors) {
-        if (p.seated || p.riding || p.ground === 0) continue;
+        if (p.seated || p.riding || p.seller || p.locked || p.raise > .6 || p.ground === 0) continue;
         all.add(p); out.steps++;
         if (inside(p.px, p.pz)) { out.through++; if (!met.has(p)) { met.add(p); if (out.places.length < 5) out.places.push([p.px, p.pz].map((n) => +n.toFixed(1))); } }
         const l = last.get(p), d = l ? Math.hypot(p.px - l[0], p.pz - l[1]) : 0;

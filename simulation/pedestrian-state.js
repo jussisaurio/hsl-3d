@@ -55,9 +55,6 @@ export function pedestrian(p) {
     locked: !!p.locked,
     riding: false,
     entrance: undefined,
-    // The post they are walking round, and on which side.
-    passed: undefined,
-    passedSide: 0,
     crosses: false,
     shelters: undefined,
     next: null,

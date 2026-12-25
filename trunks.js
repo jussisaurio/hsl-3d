@@ -1,9 +1,10 @@
 import { footprintTiles, publishFootprints } from "./domain/footprints.js";
 import { shrub } from "./domain/foliage-atlas.js";
+import { signalTiles } from "./signal-sites.js";
 import { heightAt, topAt } from "./terrain.js";
 import { pasilaPiers, pasilaTile, pierRadius, supports } from "./pasila.js";
 
-// Trunks, lamp posts, masts and the piers of Pasila, solid for the player and
+// Trunks, lamp posts, traffic lights, masts and the piers of Pasila, solid for the player and
 // the crowd alike. A piece is [x, z, half its width] in the metres of its tile.
 // The bole of branchwork.js has this share of the radius of the crown.
 const bole = 0.062, post = 0.09;
@@ -21,6 +22,7 @@ export function standing(key, { x: column, y: row, grove, posts }, size) {
     if (topAt(ox + x, oz + z) > ground + 2) continue;
     pieces.push({ x, z, half: Math.max(0.08, bole * grove[i + 2]) });
   }
+  for (const { x, z } of signalTiles.get(key) ?? []) pieces.push({ x: x - ox, z: z - oz, half: post });
   if (key === pasilaTile) pasilaPiers(Object.values(supports).flat(), (x, z) => pieces.push({ x, z, half: pierRadius }));
   return pieces;
 }

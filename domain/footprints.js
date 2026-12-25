@@ -42,6 +42,14 @@ export function footprintGrid() {
   };
 }
 
+// What never moves and belongs to no tile: stalls, a kiosk, stop poles. They share one
+// index, because every walker asks every owner.
+let fixed;
+export function addFootprints(frames) {
+  if (!fixed) publishFootprints("fixed", (fixed = footprintGrid()).near);
+  for (const frame of frames) fixed.add(frame);
+}
+
 // Solid pieces that come and go with the tiles, indexed as they are asked for. The
 // first question about a tile only sorts its pieces into blocks. A block is indexed
 // on the first question about it: the whole of the station's tile at once would stop
@@ -164,33 +172,19 @@ export function clearFootprints(actors) {
     }
   }
 }
-// A box pushes to its nearest side, and round a post the nearest side changes with
-// every step. Whoever walks goes round it in a curve and keeps to the side on which
-// the curve began, whatever the others around do.
+// A box pushes to its nearest side, and round a post the nearest side changes at every
+// corner. A round push lets people slide past it.
 const slim = 0.5;
-function pass(p, box, x, z) {
-  const u = p.px - x, v = p.pz - z, along = Math.abs(u * p.dx + v * p.dz), side = u * p.dz - v * p.dx;
-  const clearance = box.halfLength + room, t = Math.min(1, clearance + 1 - along);
-  if (t <= 0) {
-    if (p.passed === box) p.passed = undefined;
-    return;
-  }
-  let sign = side < 0 ? -1 : 1;
-  if (p.passed === box) sign = p.passedSide;
-  else if (!p.passed) {
-    p.passed = box;
-    p.passedSide = sign;
-  }
-  const gap = clearance - sign * side;
+function slide(p, x, z, half) {
+  const u = p.px - x, v = p.pz - z, away = Math.hypot(u, v), gap = half + room - away;
   if (gap <= 0) return;
-  const shift = sign * gap * t * t * (3 - 2 * t);
-  p.px += p.dz * shift;
-  p.pz -= p.dx * shift;
+  p.px += (away > 0.01 ? u / away : p.dz) * gap;
+  p.pz += (away > 0.01 ? v / away : -p.dx) * gap;
 }
 function clear(p, { x, z, c, s, boxes }) {
   for (const box of boxes) {
-    if (box.halfLength === box.halfDepth && box.halfLength < slim && p.length && (p.dx || p.dz)) {
-      pass(p, box, x + box.x * c - box.z * s, z + box.x * s + box.z * c);
+    if (box.halfLength === box.halfDepth && box.halfLength < slim) {
+      slide(p, x + box.x * c - box.z * s, z + box.x * s + box.z * c, box.halfLength);
       continue;
     }
     const u = (p.px - x) * c + (p.pz - z) * s - box.x, v = (p.pz - z) * c - (p.px - x) * s - box.z;

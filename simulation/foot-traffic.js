@@ -7,7 +7,6 @@ import { pedestrian } from "./pedestrian-state.js";
 import { locate, steer } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
-import { clearMarketStalls } from "./market.js";
 import { packStrolls, unpackStrolls } from "./stroll.js";
 import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 
@@ -172,12 +171,13 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   }
   // Everybody gets a longer way, and a party goes the same one.
   function sendOut() {
-    const routes = unpackStrolls(strolls, entry.x * tileSize, entry.y * tileSize);
+    let routes = unpackStrolls(strolls, entry.x * tileSize, entry.y * tileSize);
+    if (entry.key === kauppatori.tile)
+      routes = routes.map((list) => list.filter(({ legs }) => !legs.some((leg) => kauppatori.crossesStalls({ ...leg, offset: 0 }))));
     homes.forEach(({ length, seed, first, last, stays }, i) => {
       const chance = stream(seed ^ 0x6c1f93a5);
       for (let j = first; j < last; ) {
         const leader = people[j], start = leader.start, pick = chance(), pause = chance();
-        // Who crosses the market keeps to that lane, which is empty by day.
         const tour = stays ? undefined : routes[i][Math.floor(pick * routes[i].length)];
         const dwell = leader.speed * (5 + 25 * pause * pause);
         const longest = tour?.legs.reduce((a, b) => (a.length > b.length ? a : b));
@@ -263,7 +263,8 @@ function collectWalkers(
     if (p.attendance >= level || used?.has(p)) continue;
     const { tour } = p, reach = radius + Math.abs(p.offset) + (tour ? tour.reach : p.length);
     if (Math.abs((tour ? tour.x : p.x) - x) > reach || Math.abs((tour ? tour.z : p.z) - z) > reach) continue;
-    if (trading ? p.crosses : p.market) continue;
+    // The stalls stand there at night too, only the shoppers go home.
+    if (p.crosses || !trading && p.market) continue;
     if (p.seller) {
       p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
       p.avoidX = p.avoidZ = 0;
@@ -381,7 +382,6 @@ export function createFootTraffic(stations = new Map()) {
     platform?.company?.collect(actors, coat, x, z, radius, time, level, platform, nearbySidewalks);
     steer(actors, platform?.visitor);
     clearFootprints(actors);
-    clearMarketStalls(actors);
     return actors;
   }
   return { walkers, sample, nearbySidewalks };

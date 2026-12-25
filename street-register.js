@@ -1,7 +1,13 @@
 import { stopSource } from "./stop-source.js";
 import { stopGrid, stopRetryMs } from "./stop-grid.js";
+import { addFootprints } from "./domain/footprints.js";
+import { topAt } from "./terrain.js";
 import { nearestStops } from "./domain/street-stop.js";
 import { stopRadius, stopRefreshDistance } from "./domain/street.js";
+
+// The sign of a stop is solid like a lamp post. The player alone asks for the height,
+// and the ground may load after the page.
+const pole = ({ x, z }) => ({ x, z, c: 1, s: 0, boxes: [{ x: 0, z: 0, halfLength: 0.08, halfDepth: 0.08 }], get y() { return topAt(x, z); } });
 
 // The renderer can retain old signs through zoom and hide distant furniture.
 // Boarding and guidance must still use the current walking or riding position.
@@ -16,8 +22,9 @@ export function createStreetRegister(source) {
     centerZ;
   const grid =
     source.page &&
-    stopGrid(source.page, (n) => {
+    stopGrid(source.page, (n, rows) => {
       count += n;
+      addFootprints(rows.map(pole));
       pageRevision++;
     });
   const revision = () => (grid ? pageRevision : source.revision);
