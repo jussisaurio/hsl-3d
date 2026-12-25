@@ -203,7 +203,7 @@ test("alternate angles share their exterior toggle, invalid links stay supported
     const s = ride(mode, initialRideView(mode, angle));
     assert.equal(rideActions(s).alongside.target, "follow");
   }
-  assert.equal(initialRideView("metro", "seat"), "follow");
+  assert.equal(initialRideView("metro", "seat"), "passenger");
   assert.equal(initialRideView("ferry", "toString", true), "chase");
   assert.equal(initialRideView("bus", "__proto__"), "alongside");
   assert.equal(initialRideView("unknown", "operator"), undefined);

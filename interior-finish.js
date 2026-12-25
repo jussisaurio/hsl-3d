@@ -13,6 +13,7 @@ import { cabLighting, cabLightingGLSL } from "./cab-light.js";
 import { carriageLighting } from "./carriage-light.js";
 import { tilt } from "./presentation/rider-head.js";
 import { cabinSway } from "./simulation/cabin-sway.js";
+import { tunnelCabin } from "./metro-cabin.js";
 import { roadUniforms } from "./road-light.js";
 import { snowCover } from "./snow.js";
 
@@ -906,5 +907,6 @@ export function furnish(mode, body, glass, layout) {
       ...(material === body && { ...riders.uniforms, ...lighting.uniforms, ...dashboard.uniforms, chill }),
     };
   }
+  if (mode === "metro") tunnelCabin(body, glass);
   return lighting.load;
 }
