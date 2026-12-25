@@ -64,6 +64,9 @@ function bench() {
     extensions: { get: () => null, has: () => false },
     getRenderTarget: () => target,
     setRenderTarget(to) { target = to; },
+    initRenderTarget() {},
+    // A tile counts for the map that it is copied into.
+    copyTextureToTexture(from, to, part, place) { Object.assign(drawn.at(-1), { map: { texture: to }, place: [...place.toArray(), ...part.max.toArray()] }); },
     render(mesh) {
       const { drift, eye, tile } = mesh.material.uniforms;
       drawn.push({ map: target, drift: drift.value.toArray(), eye: eye.value.toArray(), tile: tile.value.toArray() });
@@ -109,6 +112,18 @@ test("one tile a frame once a sky stands, and the same clouds at the same time",
   const from = one.drawn.length;
   run(update, 600_000, 0);
   assert.deepEqual(one.drawn[from].drift, two.drawn[0].drift);
+});
+
+test("the tiles of a map cover it once, in whole pixels", async () => {
+  const gpu = bench(), update = await createClouds(gpu);
+  run(update, 600_000, 6);
+  const { texture } = gpu.drawn[0].map, tiles = gpu.drawn.slice(0, 248).map(({ place }) => place), covered = new Uint8Array(3456 * 768);
+  assert.ok(gpu.drawn.slice(0, 248).every(({ map }) => map.texture === texture));
+  for (const [x, y, w, h] of tiles) {
+    assert.ok([x, y, w, h].every(Number.isInteger));
+    for (let row = y; row < y + h; row++) for (let i = x; i < x + w; i++) covered[row * 3456 + i]++;
+  }
+  assert.ok(covered.every((times) => times === 1));
 });
 
 test("pages with different pasts show one sky ninety frames after the clock is set", async () => {
