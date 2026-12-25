@@ -61,6 +61,16 @@ ${sunlightGLSL}
 ${windowGLSL}
 float stored(float layer){float v=texture(baked,vec3(spot,layer)).r;return v*v*peaks[int(layer)];}
 float edge(float d,float blur){return smoothstep(-.5*blur,.5*blur,d);}
+// Whether a house or the portal stands before the sun. The soft shadows of the
+// city, its coaches and trees are 15 to 35 % of what the driver has to prepare
+// for the first draw. Two lookups are enough for a patch on the floor.
+float pastHouses(vec3 p){
+ if(sunParams.z<=0.)return 1.;
+ vec3 q=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
+ if(max(abs(q.x-.5),abs(q.y-.5))>.49)return 1.;
+ q.xy+=sunScroll;vec3 d=vec3(vec2(.34,.17)*sunParams.x,0.);
+ return .5*(texture(sunDepth,q+d)+texture(sunDepth,q-d));
+}
 // Direct sun through the big window on a point that faces it.
 float sunPatch(vec3 p,vec3 n){
  float f=dot(n,sunAt);
@@ -104,7 +114,7 @@ float sunPatch(vec3 p,vec3 n){
  if(open<=.002)return 0.;
  // Houses across the square and the portal itself, from the city's shadows.
  vec2 ground=vec2(140.5,395.5)+mat2(.998542,-.053974,.053974,.998542)*vec2(q.x,1.5+.2*sunAt.z);
- return f*open*exposureAt(vec3(ground.x,q.y+.2*sunAt.y,ground.y),vec3(.053974,0.,.998542),1.);
+ return f*open*pastHouses(vec3(ground.x,q.y+.2*sunAt.y,ground.y));
 }
 // What the polished floor mirrors: window, lamps and the walls, more blurred
 // the farther they are.
@@ -146,7 +156,9 @@ vec3 mirrored(vec3 p,vec3 r,vec3 sky,float level){
 }
 // The fronts to the platforms stand in the open.
 vec3 outdoors(vec3 n,vec3 view){
- float sun=max(dot(n,sunVector),0.)*exposureAt(P,n,1.),grain=texture2D(minerals,vec2(at.x+at.z,at.y)/3.1).r-.5,wash=texture2D(minerals,vec2(at.x*.21,at.y*.017)).r-.5;
+ float facing=max(dot(n,sunVector),0.),sun=facing*min(citySun(P,n,1.),pastHouses(P+n*sunParams.y));
+ sunHit=sunUsed=sun;
+ float grain=texture2D(minerals,vec2(at.x+at.z,at.y)/3.1).r-.5,wash=texture2D(minerals,vec2(at.x*.21,at.y*.017)).r-.5;
  vec3 r=reflect(-view,n);
  if(kind==9.||kind==14.){
   vec3 sky=horizonColor(vec3(r.x,abs(r.y),r.z));

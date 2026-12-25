@@ -228,3 +228,5 @@ From the square by the escalators K or L into the passage under the square, down
 - Vault, columns and one wall were wound the wrong way. The bake took their rays for rays inside a wall, and the vault came out black. A small check of every triangle against its normal found them.
 - The flat roof of the house on the platform cut through the shaft where that rises past it. The test that looks up from every place one can stand on found it.
 - The end of the handrails stood in the way of the landing. The same test found it.
+- After some seconds on the compass level a visitor stood in the street again. Below ground the streets are not worth any work, so the block of the station was dropped, and my floors belong to it. `cityWaits` holds for a ride only now, with a test.
+- "The longest pause is 50 ms now" in the commit "Let the parts of the station come one at a time" is wrong. I had counted by the page's clock, which runs on while the graphics process stands still. On the screen it was 65 to 75 ms, four times.
