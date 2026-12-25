@@ -663,6 +663,8 @@ const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
   active, opening: openingStream, settling: settlingZoom,
   report: (entry, error) => console.warn("Tile unavailable", entry.key, error),
+  // Not under the feet of somebody in the great hall.
+  replaceable: (entry) => !entry.visited?.(),
 });
 async function firstBlocks(){
   if(!files?.["/skyline.bin"])return;
@@ -830,7 +832,7 @@ function disposeTile(entry, packet) {
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
-  shops.doors.delete(entry.key);
+  if (shops.doors.get(entry.key)?.walls === entry.frames?.userData.walls) shops.doors.delete(entry.key);
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   entry.lines?.geometry.dispose();
@@ -964,6 +966,7 @@ async function stageTile(entry, data, renderer, camera) {
     // Lighting can change during the staged uploads.
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
+    entry.lacking = data.lacking?.length ? data.lacking : undefined;
     publish(entry, data);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,

@@ -364,7 +364,10 @@ ${hallLighting}
  gl_FragColor=vec4(airlight(eye,c),${translucent ? ".43" : "1."});}`,
     });
 }
+// Whose platforms people walk on. A block may take the place of another.
+let standing;
 export function concourse(entry, tracks, sections, extras) {
+  standing = entry;
   const signs = platformSigns(extras.signs);
   const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
   const details = [], sorted = [];
@@ -393,6 +396,7 @@ export function concourse(entry, tracks, sections, extras) {
   let way, digging = false;
   const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), ...view, (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
+    seenFrom = eye;
     const focal = .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5];
     for (const mesh of sorted) {
       const { center, radius } = mesh.geometry.boundingSphere;
@@ -415,10 +419,12 @@ export function concourse(entry, tracks, sections, extras) {
       if (near) way.update(eye, waveTime.value); else if (below.place) way.away();
     }
   };
+  let seenFrom;
+  entry.visited = () => !!below.place || !!seenFrom && distance(seenFrom, hallPlace) < 110;
   entry.releaseConcourse = () => {
     hall?.release();
     way?.release();
-    layFloor("platforms");
+    if (standing === entry) layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();
   };
