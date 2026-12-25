@@ -1145,6 +1145,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec3 cloth=pick<.35?vec3(.46,.16,.14):pick<.7?vec3(.14,.27,.23):vec3(.74,.70,.62);
      float stripe=clamp((.16-abs(fract(q.x/.64-.25)-.5)*.64)/w.px.x+.5,0.,1.);
      cloth=mix(cloth,vec3(.88,.85,.77),pick<.18?stripe:0.);
+     // The valance hangs upright and sees less of the sky. Lengths are sewn together.
+     cloth*=(flap?.76:1.)*(1.-.16*cover((fract(q.x/.96)-.5)*.96,.012,w.px.x));
      float under=!flap&&slip.y<-fallOff?1.:0.;
      float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
      vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);
