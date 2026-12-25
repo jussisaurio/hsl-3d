@@ -74,6 +74,27 @@ Targets of 1 × 1 to 4 × 4 in `metro.js`, `prime-mesh.js`, `variant-warmup.js`,
 - Nothing reads a target while drawing into it. All ping-pongs use two textures.
 - No integer targets, no stencil, no blending of more than one output.
 
+## The same picture?
+
+Every render target read back from both, the same view, build e10d8495, mean difference per value of 255.
+
+| | Street by day | Harbour by night | Coast by day |
+| --- | --- | --- | --- |
+| Main picture | 0.02 to 0.04 in all three, about 0.1 % of the values differ by more than 2 | | |
+| Collected picture | 0.03 | 0.09 | 0.22 |
+| Screenshot | 0.155 | 0.129 | 0.289 |
+| Values of the screenshot that differ by more than 2 | 0.22 % | 0.49 % | 1.27 % |
+
+Light field, glow, sky for the sea, air, depth of the city and the mirror of the water are practically equal (mean below 0.02). WebGPU reported no faults and no missing draws. Enlarged crops look the same to the eye.
+
+WebGL compared with itself gives a difference of zero in every target of the street by day, so the method is exact. Only the cloud maps differ there too, and by far more (mean 21 instead of 0.2), so their edges depend on the moment and are no fault of the port.
+
+Not shown yet: the sun map (the reading in WebGL gave only zeros), rain, snow, a moving camera and rides.
+
+One quiet run, turning picture, whole picture with its script, WebGL to WebGPU: street by day 4.60 to 5.22 ms, harbour by night 5.61 to 5.61, coast by day 4.40 to 4.89. So by day it was slower by 0.5 to 0.6 ms. The times of single passes of that run are not usable and come after the switch.
+
+The canvas now gets its depth in `gpu/context.js` only once a draw tests one. Before, each picture cleared and stored 20 MB for the last pass, which has no use for it. The 367 cases of `tools/gl-proof.js` give the same result with and without it.
+
 ## What can go or be merged on WebGPU
 
 Not before the picture is the same. The savings are guesses until measured.
@@ -82,6 +103,7 @@ Not before the picture is the same. The savings are guesses until measured.
 | --- | --- |
 | Draw vehicle surroundings straight into the cube face, resolved by the pass | Drops the sheet and the copy |
 | Sun map and deck shadow without a colour target | Drops 4 MB and 1 MB of R8 that nobody reads |
+| Throw away the depth of the 4 samples when nobody resolves it | Three keeps it, about 32 MB per picture |
 | Survey and collect in one compute shader | Drops up to 28 bytes per pixel of the picture between the two |
 | Depth read from the 4 samples directly | Drops the pass that resolves it, where only a few pixels are read (contact shade, air) |
 | Contact shade, glow and both blurs in one compute shader | Three passes less |
