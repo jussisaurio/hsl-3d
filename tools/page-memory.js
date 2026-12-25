@@ -97,7 +97,32 @@ export function read({ snapshot: { meta }, nodes, edges, strings }) {
     return [...groups.values()].filter((g) => g.all >= least).sort((a, b) => b.all - a.all)
       .map(({ of, ...row }) => ({ ...row, of: deep ? tree(of, deep - 1) : [] }));
   }
-  return { total, tree: tree([0], 14) };
+  // What several things hold has no single owner. For those: who holds them, a few steps up.
+  const by = (e, to) => { for (let k = first[e]; k < first[e + 1]; k++) if (good(k) && edges[k * E + 2] / N === to) return label(k); return "?"; };
+  function holders(i) {
+    const found = new Set();
+    for (let e = degree[i]; e < degree[i + 1] && found.size < 4; e++) {
+      const way = [];
+      for (let at = i, r = back[e], step = 0; r && step < 7; step++) {
+        const word = by(r, at);
+        if (!/^(\[\]|buffer|array|data|table|context|scope_info|value|0|\d+)$/.test(word)) way.push(word.slice(0, 24));
+        // Up through whatever has the fewest holders, away from where we came.
+        at = r;
+        let next = 0;
+        for (let k = degree[r]; k < degree[r + 1]; k++) if (back[k] !== i && lord[r] === back[k]) next = back[k];
+        r = next || back[degree[r]];
+      }
+      found.add(way.slice(0, 4).join(" < "));
+    }
+    return [...found].sort().join(" + ");
+  }
+  const shared = new Map();
+  for (const root of kids.get(0) ?? []) for (const i of kids.get(root) ?? []) {
+    if (all[i] < 2e4 || !raw[i]) continue;
+    const key = name(i) + ": " + holders(i), row = shared.get(key) ?? shared.set(key, { key, count: 0, all: 0, raw: 0, of: [] }).get(key);
+    row.count++; row.all += all[i]; row.raw += raw[i];
+  }
+  return { total, tree: tree([0], 14), shared: [...shared.values()].filter((g) => g.all >= least / 3).sort((a, b) => b.all - a.all) };
 }
 export function print(tree, write = console.log, deep = 0) {
   for (const { key, count, all, raw, of } of tree) {
@@ -220,6 +245,9 @@ if (import.meta.main ?? process.argv[1] === import.meta.filename) {
       for (const { bytes, count, by } of pictures.filter(({ bytes }) => bytes > 3e5)) console.log("  " + mb(bytes), "x" + count, by);
       writeFileSync(out, JSON.stringify(result));
     }
-    print(result[say.scenes.split(",").at(-1)].page.tree);
+    const { tree, shared } = result[say.scenes.split(",").at(-1)].page;
+    print(tree);
+    console.log("\nheld by several");
+    print(shared);
   } finally { await browser.close(); server.close(); }
 }
