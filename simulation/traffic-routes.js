@@ -180,8 +180,9 @@ export function makeCars(routes, retainPaths = false) {
         next: null,
         from: 0,
         until: 0,
-        queued: false,
-        patience: 1,
+        cause: null,
+        seen: 0,
+        light: false,
         shown: false,
         braking: false,
         // What the renderer remembers of the car while it is in view.

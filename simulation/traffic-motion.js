@@ -42,7 +42,18 @@ function levelAt({ bridges }, t) {
   }
   return level;
 }
-const clearSight = 14;
+const clearSight = 14, queueSight = 34;
+const creeping = 2; // seconds in a ring before its drivers move
+// Does this car, over all those ahead, wait for itself? A chain that ends at a
+// red light, a bus or somebody who moves needs nothing but time.
+function inRing(c) {
+  let b = c.cause;
+  for (let n = 0; n < 60 && b && !b.hsl && !b.light && b.speed < 1.1; n++) {
+    if (b === c) return true;
+    b = b.cause;
+  }
+  return false;
+}
 function yieldTo(a, b) {
   const x = b.x - a.x,
     z = b.z - a.z;
@@ -77,6 +88,12 @@ function yieldTo(a, b) {
     if (back > 0 && (front < back || (front === back && a.id < b.id))) return;
   }
   const gap = clearance(a, b, x, z);
+  // Everybody in a ring waits for the next one. Its drivers creep past each
+  // other where there is room for that.
+  if (!b.hsl && a.waiting > creeping && b.speed < 0.5 && along < 0.97 && clearance(a, b, x - a.dx, z - a.dz) > 0.12) {
+    a.desired = Math.min(a.desired, 1.8);
+    return;
+  }
   if (gap < 1.6 || clearance(a, b, x + time * vx, z + time * vz) < 0.85) {
     const queue = along > 0.85;
     let limit = queue
@@ -86,13 +103,8 @@ function yieldTo(a, b) {
       // A car at rest sleeps until the one ahead has drawn away. That passes
       // a green light down the queue one car after another.
       if (a.speed < 0.2 && gap < startGap(a)) limit = 0;
-      // Behind a driver who has a reason to wait there is no jam to break.
-      // Behind a bus at its stop, or somebody stuck, it takes a while longer.
-      if (gap < 6 && b.speed < 1.1) {
-        if (b.hsl || b.waiting) a.patience = 0.2;
-        else a.queued = true;
-      }
     }
+    if (limit < a.desired) a.cause = b;
     a.desired = Math.min(a.desired, limit);
     // Stop short of the crossing lane even when an actor first appears
     // inside normal braking distance. Project both bodies onto its normal.
@@ -136,7 +148,7 @@ const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
 // Envelopes are padded, so drivers side by side or nose to tail stay solid
 // down to 45 cm between them. Live transit appears without warning: full gap.
-const closeCars = 3;
+const closeCars = 6, padding = 0.1;
 const touching = -0.12; // yieldToPeople() measures to an envelope around the body
 const opacityForGap = (gap) => Math.max(0, gap / clearGap);
 // Before and in a corner the nose points past the crossing that the lane
@@ -267,27 +279,34 @@ export function createTrafficSolver() {
   // Otherwise a queue shuts the street that crosses it, whose queue shuts the
   // next, until nobody around the block can move.
   function keepClear(c) {
+    if (c.waiting > creeping) return;
     for (const row of c.crossings) {
       let before = row[0] - c.t;
       if (before < -c.length / 2) before += c.length;
       if (before < c.half || before > c.half + clearSight) continue;
-      const leave = row[1] - row[0] + before, need = leave + 2 * c.half + 1;
-      placeOn(c, leave + c.half + 0.5, exit);
+      // Where the car would stand once it is through.
+      const inside = row[1] - row[0] + 2 * c.half;
+      placeOn(c, before + row[1] - row[0] + c.half + 0.5, exit);
       const cx = cell(exit.x), cz = cell(exit.z);
-      for (let j = cz - 1; j <= cz + 1; j++)
-        for (let i = cx - 1; i <= cx + 1; i++)
-          for (let b = cells[key(i, j)]; b; b = b.next) {
-            if (b === c || b.speed > 1.2 || b.alpha < 0.25) continue;
-            let gone = Infinity;
-            if (b.samples === c.samples) { gone = b.t - c.t; if (gone < 0) gone += c.length; }
-            const u = b.x - exit.x, v = b.z - exit.z;
-            const there = b.dx * exit.dx + b.dz * exit.dz > 0.6 && Math.abs(u * exit.dx + v * exit.dz) < c.half + b.half && Math.abs(v * exit.dx - u * exit.dz) < 1.4;
-            if (!there && !(gone > before && gone < need)) continue;
-            const left = Math.max(0, before - c.half - 0.3);
-            c.crossingRoom = Math.min(c.crossingRoom, left);
-            c.desired = Math.min(c.desired, left * 0.6);
-            return;
-          }
+      let tail = Infinity, last = null;
+      for (const still of [true, false])
+        for (let j = cz - 1; j <= cz + 1; j++)
+          for (let i = cx - 1; i <= cx + 1; i++)
+            for (let b = cells[key(i, j)]; b; b = b.next) {
+              if (b === c || b.speed < 1.2 !== still || b.alpha < 0.25 || b.dx * exit.dx + b.dz * exit.dz < 0.6) continue;
+              const u = b.x - exit.x, v = b.z - exit.z, ahead = u * exit.dx + v * exit.dz;
+              if (Math.abs(v * exit.dx - u * exit.dz) > 1.4 || ahead < -inside || ahead > queueSight) continue;
+              // First the end of the queue behind the junction, then everybody
+              // who is on the way there and takes some of the room.
+              if (still) {
+                if (ahead - b.half < tail) { tail = ahead - b.half; last = b; }
+              } else if (ahead < tail) tail -= 2 * b.half + 2.2;
+            }
+      if (tail > c.half + 0.3) return;
+      const left = Math.max(0, before - c.half - 0.3);
+      c.crossingRoom = Math.min(c.crossingRoom, left);
+      if (left * 0.6 < c.desired) c.cause = last;
+      c.desired = Math.min(c.desired, left * 0.6);
       return;
     }
   }
@@ -296,7 +315,9 @@ export function createTrafficSolver() {
     for (let i = c.from; i < c.until; i++) {
       const b = company[i];
       if (b.hsl) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z));
-      else if (b.shown && !apart(c, b, c.dx * b.dx + c.dz * b.dz, b.x - c.x, b.z - c.z)) gap = Math.min(gap, clearance(c, b, b.x - c.x, b.z - c.z) * closeCars);
+      // Of two cars in one place the one that people see already stays.
+      else if ((b.seen > c.seen || (b.seen === c.seen && b.shown)) && !apart(c, b, c.dx * b.dx + c.dz * b.dz, b.x - c.x, b.z - c.z))
+        gap = Math.min(gap, (clearance(c, b, b.x - c.x, b.z - c.z) + padding) * closeCars);
     }
     return gap;
   }
@@ -423,8 +444,8 @@ export function createTrafficSolver() {
           continue;
         }
         c.crossingRoom = Infinity;
-        c.queued = false;
-        c.patience = 1;
+        c.cause = null;
+        c.seen = c.alpha;
         insert(c);
         near[count++] = c;
       }
@@ -432,14 +453,12 @@ export function createTrafficSolver() {
     near.length = count;
     companions = 0;
     for (const a of near) look(a);
-    for (const c of near) if (c.crossings?.length) keepClear(c);
+    for (const c of near) {
+      if (c.crossings?.length) keepClear(c);
+      c.light = signalLimit(c, now);
+    }
     for (const c of near) {
       const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
-      const held =
-        signalLimit(c, now) ||
-        c.queued ||
-        c.crossingRoom < Infinity ||
-        (c.desired < 1.1 && people?.length && clearance < 3);
       const braking = c.speed - c.desired > 1;
       c.speed += Math.max(
         -brakingRate * dt,
@@ -454,11 +473,10 @@ export function createTrafficSolver() {
       }
       // A car that may drive but has not picked up speed is not stuck.
       const stuck = c.speed < 1.1 && c.desired < 1.1;
-      // Around a full block everybody can wait for the next one. After some
-      // hundred seconds before a junction one of them leaves the picture.
-      const locked = held && !c.queued && c.crossingRoom < Infinity;
-      c.waiting = stuck && (!held || locked) ? c.waiting + dt * (locked ? 0.04 : c.patience) : 0;
-      if (c.waiting > 5) c.speed = 5;
+      // It keeps its impatience for a moment once it moves, to get past.
+      if (stuck && !c.light && inRing(c)) c.waiting += c.waiting > 4 ? dt / 60 : dt;
+      else if (!stuck || c.light) c.waiting = Math.max(0, c.waiting - dt / 2);
+      if (c.waiting > 6) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.
       // Whoever walks past sees a solid car, and one that stands stays. Only a
@@ -469,7 +487,7 @@ export function createTrafficSolver() {
         c.closed ? 1 : c.t / 15,
         c.closed ? 1 : (c.length - c.t) / 15,
         opacityForGap(gap),
-        c.waiting > 4 ? 0 : 1,
+        c.waiting > 5 ? 0 : 1,
       );
       c.alpha = Math.max(0, Math.min(c.alpha + dt * 2, target));
       if (c.alpha > visibleAlpha) {

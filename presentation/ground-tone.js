@@ -25,6 +25,8 @@ vec3 groundTone(vec3 picture,vec2 p,float pixel){
  classes=textureLod(cover,(p*${coverScale}+.5)/${coverSide}.,0.);
  // A tile without its classes yet keeps the picture.
  if(classes.a<.5)return picture;
+ // Feet, not spades, draw the line between gravel and grass.
+ if(classes.r>.5&&classes.b<.5)classes.g+=.022*sin(p.x*2.3+2.*sin(p.y*1.7))+.014*sin(p.y*6.1+2.*sin(p.x*4.3));
  vec3 w=clamp((classes.rgb-.5)*3.4/max(pixel,.02)+.5,0.,1.);
  vec3 low=mix(mix(${tone(0)},${tone(1)},w.x),mix(${tone(2)},${tone(3)},w.x),w.y);
  vec3 high=mix(mix(${tone(4)},${tone(5)},w.x),mix(${tone(6)},${tone(7)},w.x),w.y);

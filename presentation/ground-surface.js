@@ -70,6 +70,11 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
  // Damp grit lies where one surface meets the next.
  float dirt=1.-smoothstep(.0,.34,border+soil*.4);
  g.colour*=1.-(lawn?.10:.13)*dirt;
+ // Beside a gravel path the grass is trodden thin, and tufts stray into it.
+ if(k.x>.5&&k.z<.5&&rim.y<rim.x&&rim.y<rim.z){
+   float worn=1.-smoothstep(.05,lawn?.75:.32,border+soil*1.1+.35*field);
+   g.colour=mix(g.colour,lawn?vec3(.43,.385,.30)*(1.+1.6*m.x):g.colour*vec3(.74,.84,.60),worn*(lawn?.62:.3));
+ }
  g.colour=mix(g.colour,c*(1.+.8*m.x+.2*soil),edging);
  g.colour=mix(c,g.colour,near);
  g.slope*=near;

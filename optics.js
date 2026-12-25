@@ -218,7 +218,7 @@ function createPipeline(samples, portrait = false) {
     let source = full;
     uniforms.turn.value = reconstruct?.turn ?? 0;
     if (reconstruct) setDetail(w / renderer.domElement.width * room.detail, w / room.width);
-    if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { width: w, height: h });
+    if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge, { ...reconstruct, width: w, height: h });
     else renderer.render(scene, view);
     setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
@@ -302,6 +302,10 @@ function prepareUpscale(renderer) {
   return import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
     .then(render => { temporal = render; }).catch(console.warn);
 }
+// Whether a view at rest is the average of many drawings.
+export const cityCollected = () => !!temporal;
+// Whether the last drawing took all its scenery from the cache.
+export const cityKept = () => !!temporal?.kept;
 // Until this is there, a sweep over the city is drawn like any other view.
 let layer;
 export async function loadMovingLayer() {
