@@ -57,7 +57,8 @@ const hash = (x, z, k = 0) => { const v = sin(x * 12.9898 + z * 78.233 + k * 37.
 export function yardsOf(key) {
   const layers = tileLayers(key), props = tileProps(key), [col, row] = localTile(key), ox = col * size, oz = row * size;
   const ground = sampleTile(col, row, heightAt);
-  const { heights, frames } = extrude(layers.building, key, ground, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, kinds: props.kinds, levels: props.levels, tops: props.heights });
+  // With the corner of the tile, since paint and style of a house go by its place in the city.
+  const { heights, frames } = extrude(layers.building, key, ground, undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: ox, z: oz, kinds: props.kinds, levels: props.levels, tops: props.heights });
   const { ground: { kindAt } } = paintCover(layers, props.soil), { occupied, curb } = roads(layers.transportation, props.lamps, key);
   const register = registered(key), standing = crowd(), trunks = crowd();
   const bytes = register.length && read(`public/trees/${key}.bin`);

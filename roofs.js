@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
@@ -210,7 +211,7 @@ export function mountRoofs(entry) {
     for (let n = 0; n < 16; n++) frame[c + n] = n % 4 < 3 ? kit[o + n] : n === 15 ? 1 : 0;
     c += 16;
   }
-  const texture = new T.DataTexture(data, kitRow, rows, T.RGBAFormat, T.FloatType);
+  const texture = pictureOnly(new T.DataTexture(data, kitRow, rows, T.RGBAFormat, T.FloatType));
   texture.needsUpdate = true;
   shader.uniforms.keen.value = compactDevice() ? 0.7 : 1;
   const material = new T.ShaderMaterial({ ...shader, side: T.DoubleSide, alphaToCoverage: true, uniforms: { ...shader.uniforms, kit: { value: texture } } });
@@ -237,7 +238,7 @@ export function mountRoofs(entry) {
   skipInWater(casters);
   entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, seen: 0, listed: 0, across, down };
   entry.group.add(mesh, casters);
-  invalidateSun();
+  invalidateSun(false, bounds);
 }
 
 const ahead = new T.Vector3();
@@ -301,5 +302,5 @@ export function disposeRoofs(entry) {
   mesh.material.dispose();
   casters.dispose();
   entry.fittings = null;
-  invalidateSun();
+  invalidateSun(false, kit.bounds);
 }

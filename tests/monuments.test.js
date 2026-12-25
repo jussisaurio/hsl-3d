@@ -50,6 +50,9 @@ test("a landmark loses triangles only while its cells stay about two pixels wide
     assert.equal(farRange(part, 1), part.far);
     assert.equal(farRange(part, 1.2), part.stages[0].range);
     assert.equal(farRange(part, 2.4), part.stages[1].range);
+    // A phone may take cells of three of its pixels.
+    assert.equal(farRange(part, 1.6, 3), part.stages[1].range);
+    assert.equal(farRange(part, 1.5, 3), part.stages[0].range);
   }
 });
 
@@ -131,10 +134,14 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
     while (!posted.length) await new Promise((done) => setTimeout(done, 1));
     const [outline] = scene.children;
     assert.equal(scene.children.length, 1);
+    // The light of the city waits for the last of them.
+    assert(gather.coming());
     const first = answer();
     gather(on(...tiles));
     await first;
+    assert(gather.coming());
     await answer();
+    assert(!gather.coming());
     assert.deepEqual(posted.map(({ key }) => key), tiles);
     assert.equal(scene.children.length, 3);
     const [, , stays] = scene.children;

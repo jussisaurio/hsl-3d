@@ -1,8 +1,9 @@
+import { pictureOnly } from "./card-only.js";
 import { layerGLSL } from "../paving.js";
 import * as T from "three";
 
 export function marketGround({ values, width, height, frame, apron, skew }) {
-  const light = new T.DataTexture(values, width, height, T.RGFormat);
+  const light = pictureOnly(new T.DataTexture(values, width, height, T.RGFormat));
   light.generateMipmaps = true;
   light.minFilter = T.LinearMipmapLinearFilter;
   light.magFilter = T.LinearFilter;

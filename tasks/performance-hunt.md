@@ -38,6 +38,34 @@ Notes:
 | **Tiles made again** when the view returns | `tile.worker.js` | 5.2 s of one worker in a drag of 20 s that goes to and fro | Not known | Measured, but not whether tiles repeat. Open |
 | **Ground cover painted on every visit**, although the map of the 56 tiles of the centre is the same for everybody | `ground-cover.js`, `paintCover` | A third of the work of the tile workers, 2.3 s in the first 30 s on this Mac, all beside the page | Most of it, for 21.5 KB more to download a tile (gzip, five bits a pixel). Softening and colouring would stay | Measured on 14 tiles. Open: loading may take its time, but on a phone the workers share their cores with the page |
 
+## Area A: main.js, application/, presentation/
+
+Counted at phone size, 402 x 714 at density 3 with touch, in Chromium on the busy Mac, dev server, without the feed of the ships. Bytes and calls are exact, times only compare. Nothing here was counted on an iPhone.
+
+| What | Where | How often, what it costs | State |
+| --- | --- | --- | --- |
+| **The flat map was built on phones although nobody had asked for it**: a second WebGL context, its own canvas and MapLibre with its tiles. The warm-up saw the distance of the opening, 2300 m, and took it for a visitor zooming out | `application/regional-map.js`, `warm` and `update` | Before the first touch, at the home view: canvas of 669 x 1137, 1,268 draws. This way needs `requestIdleCallback`, which Safari does not have. There one short zoom past 1800 m was enough, and the map was then built at the next rest anywhere above 1000 m | Repaired: a phone loads it from 1800 m on and builds it from 2700 m on, or at rest between 1800 and 2000 m. Zoomed out in five pinches from home to the flat map, before and after: context before the first touch, now at the third pinch; draws at 1000 to 2700 m 1,007, now 0; longest gap 17 ms in every pinch both times on this Mac. New risk: it is built during the pinch, and how long that takes on an iPhone is not measured |
+| **Three asks for every attribute of every object** in the picture whether it has changed | Three, `WebGLGeometries.update` | 0.83 of the 3.26 ms the page needs for a picture while it is dragged and pinched, the largest single function. It is the entry of the list above, at phone size a quarter of the page's time | Open. Needs a change in Three: compare the version on the attribute itself, or skip shapes marked as final |
+| **Cars are written to the card whole in every picture**, each with a matrix of 16 numbers and 11 more | `car-fleet.js` (area B) | While dragging about 32 KB a picture, 103 of the 246 MB of corners and instances in 77 s. A place, a turn and a lean would be 7 numbers instead of 16 | Open, small: writing takes under 0.1 ms a picture |
+| **Values for the shaders** are put together anew for each draw | `gpu/context.js` (webgpu) | About 41 KB a picture while dragging, 56 KB in a run with the film | Open. The report on the phone does not count them |
+| **The film visits the station**: all 22 layers of light for its hall, 17 MB on the card, though at most six are used at a time and only two at night | `great-hall.js` (area D) | Once, when the eye comes within 320 m and low | Open. Bringing the layers around the present sun would save about 12 MB |
+
+**The question from the iPhone's report, who writes about 10 MB a second late in a visit:** no single thing does it again and again. In this count it is the arriving blocks (ground pictures of 9 MB and 2.25 MB each, houses, landmarks), then the cars. The share of each on the iPhone is not known.
+
+Small ones, read and not counted unless it says so:
+
+- `presentation/behind-houses.js`, `lookAhead`: joins the names of the blocks in every picture, also high up where its answer is not used.
+- `presentation/map-overlay.js`: clears and paints the whole canvas in every picture. Counted: 0.07 ms.
+- `presentation/navigation-warmup.js`, `scan`: joins whole shader texts and starts again after each interruption. It does nothing in Safari.
+- `presentation/lamp-view.js`: new lists for each plane whenever the camera moves.
+
+What was suspected and is not so:
+
+- **People written whole in every picture** (`presentation/crowd-instances.js`): 25 MB in 115 s with the film, none worth naming from above.
+- **The sheet of line signs sent whole for each new sign** (`presentation/vehicle-signs.js`): sent once in 77 s of dragging and pinching. A walk in a busy street was not counted.
+
+Read from top to bottom: `main.js`, all of `application/`, and all of `presentation/` but for these, which were read in part: `christmas-models.js`, `street-kit-models.js`, `yard-models.js` (shapes built once), `ground-surface.js` and `poster-art.js` (shader text).
+
 ## What the main pass is made of, kind by kind
 
 One picture of the city from above, recorded in the page while it was dragged, then drawn again with one kind alone, 40 passes in a row, 12 rounds in turn. 356 x 635 with 4 samples, by day, Chrome for Testing on this Mac, 5c03a903. `tools/` has nothing for it yet. **The machine was busy**, so the best round and the best quarter are given. Under 0.1 ms they say nothing. Alone a kind also shades what others would hide, so the parts add up to more than the whole. The whole: 2.02 best, 2.67 best quarter. An empty pass: 0.00 and 0.07. Nothing of this is measured on an iPhone.
@@ -107,6 +135,89 @@ Measured with `tools/replay-picture.js`: it records one picture, stops the page 
 | The class of the page's body is written again with each move of the finger | listener that adds `touched` | About one write a picture, no time measured | Counted. Open |
 | Landmarks drew cells of 1.2 m where a pixel covers more | `monument-draw.js` | About 91,000 to 55,000 triangles a picture at 495 x 882 | Repaired, b0f34498. 0.15 % of the pixels clearly differ |
 
+## What the page itself holds
+
+`node tools/page-memory.js <out.json> --built <folder> --scenes load`, Chromium at phone size (390 x 844 at density 3), by day, one run each on a quiet Mac on 26 December. Before is r8/christmas 1e32885f, after is r8/memory c57cbb4f, which has it merged in. MB on the page, without the workers:
+
+| Scene | Arrays before | after | Pictures and canvases before | after | Objects before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| After the start | 212.3 | 98.7 | 34.0 | 10.3 | 63.7 | 55.3 |
+| After a drag | 242.2 | 108.2 | 33.6 | 12.6 | 72.0 | 60.8 |
+| After a zoom | 324.1 | 123.3 | 60.8 | 21.3 | 90.4 | 81.4 |
+
+So the arrays are less than half and grow by 25 instead of 112 MB from the first scene to the last. The objects lost 8 to 11 MB. Much of the rest is code and the text of the shaders. The heap picture after the zoom comes 4 s after the last tiles, so six ground maps of 1.2 MB were still unpacked in it. Not measured on an iPhone or in Safari.
+
+Nearly all of the arrays were one thing: Three keeps the arrays of every shape and every decoded picture after the card has them. `presentation/card-only.js` lets both go after the upload. A lost card starts the page over, so nobody needs them again. The rest: the search for kerbs under snow banks runs in the tile worker (`domain/snow-kerbs.js`), and the lanes of the cars are in single precision (8.9 to 4.5 MB in their worker).
+
+Then three owners one by one:
+
+- **Walkers.** Every loaded tile had its people, about 1 MB and 2 ms each, 19,418 people and 57 MB for the 56 tiles of the centre in Node, although they are seen within 455 m only. Now the tiles near the camera get them, one every sixth picture, the nearest first (`simulation/foot-traffic.js`).
+- **Ground maps.** 1.18 MB a tile became 117 KB deflated and 46 KB of runs for the sound of steps. The picture worker packs them 8 s after the tile came, in 7 to 39 ms (`presentation/tile-cover.js`).
+- **Floors.** Triangles share their corners: 8.2 to 5.2 MB with the same height at 200,000 places and the same time a look.
+
+**Whoever writes a new shape:** `cardOnly(geometry)` if nobody reads or changes it later and it is not drawn after `dispose()`. An array that has gone reads as a few zeros, without an error. That nearly took the vehicles away from above on phones: `presentation/far-bodies.js` read their corners later. Its short list now comes from the worker.
+
+Still held. Sizes after a zoom, mostly from state 5f4eae38, all open:
+
+| What | Where | MB |
+| --- | --- | --- |
+| Floors of the waterfront and the platforms | `floor-grid.js` | 5.5 |
+| Shapes that were not sent to the card yet, probably those of the waterfront that wait until somebody comes near | `harbor.js` | about 9 |
+| Recorded trips of the replay | `application/replay.js` | 7 |
+| Picture of the night, held by day too, 0.59 a tile, 2.36 for one outside the bundle | `world.js`, `tex` | 5.9 |
+| Models of the street furniture | `street-kit.js` | 5.9 |
+| Terrain of the region, packed already | `regional-backdrop.js` | 5.6 |
+| Decoded pictures of the backdrop that wait for the card | `regional-backdrop.js` | 5 to 9 |
+| Parked cars in a table of cells, each in about nine | `cells` of the footprints | 4.9 |
+| Samples of the cars | `car-fleet.js` | 4.4 |
+| Ring for the uniforms | `gpu/context.js` | 4.2 |
+| Sheet of the stop names | `stops.js` | 4.2 |
+| Canvas of the guide boards, 1024 x 1024, printed on again when the stops change | `boards.js`, `guideContext` | 4.2 |
+| Canvas of the flat map | `overview.js` | 3.4 |
+| Canvas of the board in the great hall | `great-hall.js`, `hallBoard` | 2.6 |
+
+Passed by on the way, not memory of the page:
+
+- Buffers sent whole again although little changed, `street-kit.js` (`lampBatch`), `vehicle-model.js` (`assemble`), instance matrices. Counted by the size of the array, so perhaps too high: 298 MB, 146 MB and 1,564 MB in about 100 s.
+- `drawOne` (`presentation/pipelines.js`) also draws shapes of a tile that has just left, which makes their buffers anew. In eight scenes that was all that asked for an array after it had gone, and nothing of it is in the picture.
+
+## Sky, light, sea, halls and the rest (area D of the sweep)
+
+Counted at phone size (390 x 844 at 3) by day, camera still, first 60 s and 6 s of rest, Chromium on the Mac, build 76ef507a, unless it says "read". Who started a pass comes from a copy of the build that notes the caller. Nothing of this was measured on an iPhone.
+
+| What | Where | How often, how much | State |
+| --- | --- | --- | --- |
+| **The still city was captured again and again.** Its picture lived 100 ms on a phone, and each tiny draw of the warm-up that had to wait for its pipeline declared the whole city out of date | `application/street-frame.js`, `presentation/whole-picture.js`, `presentation/pipelines.js`, `stage-draw.js` | 573 captures in 60 s, 101 in the last 10 s. 115 of the calls came from the warm-up, 25 in the last 10 s | Repaired, 5d32aa89 and bf75edb7. Traced again on f3fcbce7: 63 captures, 7 in the last 10 s. Pictures after 30 s of rest, old against new: 0.02 % of the pixels clearly differ, two runs of the old build 0.12 % |
+| **The sun map was drawn again with every picture while the city arrived**, because it reported its own missing pipelines as a change, and the light of the city with it. Roofs, tiles and landmarks each started both again | `main.js` `missed`, `sunlight.js`, `city-light.js`, `world.js` | 37 sun maps, most of them in the first seconds. 11 surveys of the city | Repaired, 5d32aa89, f97f2e11 and 52f6abf6. Traced again: 13 maps, 4 surveys. These traces had no title, for `index.html` leaves it out for an automated browser. With one: a map at 0.5 s, one with the last tile, two more 150 ms apart for pipelines that were missing |
+| **Each landmark and each roof with equipment started the map and the city light anew after the title** | `main.js` `frame`, `world.js` `partsComing`, `landmarks.js`, `monuments.js` | First 13 s with a title: 12 maps and 7 surveys | Repaired, 803ebf54: 8 and 4. The outlines of the landmarks cast their shadow meanwhile |
+| **Light of the great hall kept for good** once somebody had been near the station | `great-hall.js`, `lightMap` | 17 MB (read, from its format and size) | Repaired for phones, b140ed11: gone after a minute beyond 900 m, back from 700 m. The hall shows from 420 m |
+| **What the light of the city needs only while it is solved** | `city-light.js` | 13 of 27 MB on a phone, 54 of 109 elsewhere (from formats and sizes) | Repaired, 4b2129b0: gone 5 s after the last solution |
+| **Surface line of the metro in one block**, when a metro is chosen or near its line, not for everybody | `metro.js` `trackGeometry`, `metro-tunnel.js` `grain` | 66,924 corners: 275 ms cold in Node, 17 to 30 warm. The rock: 119 ms cold | Repaired, 1cfbff97: 732 and 11 steps, up to 3.4 ms warm. Cold single steps still took up to 161 ms in Node while the code was compiled |
+| **Sky for the sea painted five times a second**, though its clouds move a quarter of a texel in two seconds | `sea-sky.js` | 297 passes of 256 x 256 in 60 s | Repaired, 670a55f8, and again at once when fog drifts in |
+| **Clouds and the sky for the sea drawn on under the flat map** | `main.js` `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s (counted by an earlier entry) | Repaired, f3fcbce7 |
+| Heights of the ground under vehicles, asked for in every picture also from above | `floorAt` through `surfaceAt`: `car-fleet.js` `settle` and `bank`, `domain/rail-profile.js` `railGrades` and `railLevel`, `main.js` `screen` | 2.7 million looks in 60 s, about 750 a picture. Cars 58 %, trams and trains 26 %, labels 11 % | Open, belongs to the vehicles |
+| Sun map drawn again every 150 ms while one of its pipelines is missing | `sunlight.js` `updateSun` | 2 to 3 maps at each change of place | Open, small. It could wait for the pipeline instead |
+| The whole recording is fetched and unpacked also when live reports arrive | `infrastructure/packed-replay.js` | 133 KB, 70 ms in 13 slices, 4.7 MB (Node, packed much as the build does) | Open, small. The recording also stands in when the reports stop |
+| Heights under the fog, 16,384 at once on the page | `fog-map.js` `fogTops` | Once when fog or a shower comes, again when the wide terrain arrives. First time 35 to 350 ms in Node on a busy machine, then 3 to 27 | Open, small. Nothing in clear weather |
+| Colour image of the sun map, which nobody reads | `sunlight.js` `sunTarget`, the same in `deck-light.js` | 1 MB on a phone, 4 MB elsewhere (read) | Open. Three gives every target a colour, so `gpu/` would have to leave it out |
+| Bollards, benches and bins: buffers for 96,000 corners, and the whole selection again for each tile that arrives | `street-kit.js` | About 3 MB (read) | Open |
+| Heights and colours of all trees of a tile worked out on the page | `vegetation.js` | Once a tile (read) | Open, could go into the tile worker |
+| Floors of the streets laid again for each tile | `streets.js` `layFloor` | Once a tile (read) | Open |
+| Whole buffers sent for a few ships | `ais-ships.js` | With each change of a ship (read) | Open, small |
+| Market, harbour, obelisk and Christmas come for everybody, wherever the view opens | `main.js` `startMap` | One time each. The harbour is the largest | Open. `horizon` has reduced the harbour |
+
+**Draws at rest:** 34.8 a picture on 76ef507a, 4.7 on 803ebf54. The second includes the work of the others that was merged by then. The card held 298 and 240 MB after the first minute, with the same remark.
+
+**Nothing to repair:** `rooms.js`, `wall-props.js`, `meadow.js` and `masts.js` pack only what is near and send only that part. Weather, side trips, radio, finder, postcards, history and the travel map start nothing before somebody asks. `setInterval` runs only in the departure board, the event panel and the radio, while they are open.
+
+**Tried without gain:** a box for each triangle in `floorAt` (`floor-grid.js`). Over floors 82 ns a look before and after, elsewhere 26 and 29. Small integer keys: 79 and 18, within the noise of a busy machine. Reverted. With 242 of 4,714 ms it still has the largest time of its own on the page. The number of looks is what counts, not the look itself.
+
+**Read from top to bottom:** `aerial-cache`, `air`, `air-lines`, `ais-data`, `ais-feed`, `ais-motion`, `ais-mqtt`, `ais-ships`, `ais-trail`, `ais-wash`, `ambience`, `api-client`, `asset-url`, `atmosphere`, `aurora`, `boot-assets`, `city-light`, `city-pulse`, `clouds`, `clouds.worker`, `concourse`, `counts-store`, `crown-shade`, `deck-height`, `deck-light`, `decode-map`, `decode-map.worker`, `device`, `feature-slot`, `ferry`, `finder`, `finder-keys`, `finish`, `fmi-weather`, `frame-monitor`, `gesture-load`, `gpu-residency`, `great-hall`, `harbor`, `harbor.worker`, `harbour-layer`, `harbour-watch`, `idle-fleet`, `lamp-field`, `lamp-paths`, `lamp-view`, `landmarks`, `light-change`, `light-field`, `light-rays`, `lighting`, `lighting-preview`, `look`, `main`, `map-pixels`, `market`, `market-front`, `market-light`, `metrics`, `metro`, `metro-cabin`, `metro-hall`, `metro-mesh.worker`, `metro-model`, `metro-ride`, `metro-tunnel`, `metro-way`, `monument-draw`, `monuments`, `moorings`, `nearby-poles`, `on-demand`, `optics`, `pack-harbor`, `paving`, `perf-budget`, `platforms`, `precipitation`, `radar-data`, `radar-image`, `rain-cover`, `rain-splash`, `rain-veil`, `reflection`, `road-light`, `roofs`, `sea-sky`, `sea-winter`, `season`, `self-start`, `shore-batch`, `shore-glow`, `sky-uniforms`, `snow`, `snow-banks`, `snow-cover`, `sound-layers`, `square-glow`, `stars`, `station-cache`, `stop-grid`, `stop-label`, `stop-led`, `stop-register`, `stop-source`, `stops`, `street-irradiance`, `street-register`, `street-sound`, `streets`, `sun-shafts`, `sunlight`, `surface-platforms`, `surface-rain`, `sustained-energy`, `temporal`, `terrain`, `traffic`, `traffic-ahead`, `tyre-spray`, `umbrellas`, `vegetation`, `weather-code`, `weather-layer`, `weather-sky`, `weather.worker`, `wet-mirror`, `wet-street`, `world` (`.js` or `.mjs`, all in the main folder), `infrastructure/*`, `backend/*`, `gpu/*` except `wgsl.js`, `interface.js` and parts of `words*.js`, and `aerial-atlas.js`, `atmosphere.mjs`, `branch-view.js`, `building-survey.js`, `buildings.js`, `cloud-noise.js`, `cloud-sky.js`, `energy-windows.js`, `feed.js`, `field-notes.js`, `fmi-weather.mjs`, `grove-view.js`, `gulls.js`, `harbor-meshes.js`, `harbour-chart.js`, `infrastructure/early-worker.js`, `infrastructure/street-sources.js`, `infrastructure/tile-scheduler.js`, `island-spans.js`, `islands.js`, `keisarinnankivi.js`, `lanterns.js`, `markers.js`, `massing.js`, `masts.js`, `meadow.js`, `metro-synth.js`, `opening-region.js`, `overview-programs.js`, `overview-schedule.js`, `overview.js`, `pacing.js`, `pages-sw.js`, `pin-map.js`, `places.js`, `prepare.js`, `presentation/warmup-state.js`, `rail-feed.js`, `relief-index.js`, `road-strips.js`, `rooms.js`, `route-poles.js`, `sea-spectrum.js`, `sea-wind.js`, `sea.worker.js`, `stage-draw.js`, `station-east.js`, `station-meshes.js`, `station-portal.js`, `station.js`, `street-kit.js`, `street-kit.worker.js`, `street-residency.js`, `subway-entry.js`, `surface.js`, `survey-bounds.js`, `survey-codec.js`, `survey-envelope.js`, `survey-feet.js`, `survey-index.js`, `survey-normals.js`, `survey-openings.js`, `survey-sheet.js`, `survey-view.js`, `suspension.js`, `tile-props.js`, `turf.js`, `uploads.js`, `variant-warmup.js`, `visibility.js`, `wall-props.js`, `weather-controller.mjs`, `weather-state.mjs`.
+
+**Read in the second round:** `ambience-synth.js`, `asset-index.js`, `beat/beat-engine.mjs`, `beat/beat.mjs`, `behind-houses.worker.js`, `building-footprints.js`, `building-mesh.js`, `christmas.js`, `clock.worker.js`, `crossings.js`, `detail-flat.js`, `detail-index.js`, `early-tile.js`, `excursions.js`, `exterior.worker.js`, `facade-engine.js`, `fleet-envelope.js`, `fleet-packet.js`, `fleet-radar.js`, `gpu-stages.js`, `gpu/word-table.js`, `gpu/words.js`, `gpu/words.worker.js`, `ground-cover.js`, `helsinki-time.js`, `hfp-batch.js`, `hfp-stream.js`, `hfp.worker.js`, `infrastructure/far-motion.js`, `infrastructure/fleet-sampler.js`, `infrastructure/fleet-stream.js`, `infrastructure/foot-router.js`, `infrastructure/live-subscription.js`, `infrastructure/packed-replay.js`, `infrastructure/tile-images.js`, `infrastructure/tile-residency.js`, `infrastructure/tile-slot.js`, `infrastructure/traffic-channel.js`, `infrastructure/traffic-step.js`, `infrastructure/vehicle-stream.js`, `infrastructure/worker-errors.js`, `infrastructure/worker-job.js`, `late.worker.js`, `market-hall.js`, `mirror-cull.js`, `monument-meshes.js`, `monument-outlines.js`, `monument-parts.js`, `monument.worker.js`, `municipal.js`, `municipal.worker.js`, `night-room.js`, `opening-stream.js`, `optics-lab.js`, `precipitation.mjs`, `prime-hours.js`, `pulse-map.js`, `radar-cell.mjs`, `radar-map.mjs`, `rail-board.js`, `rain-cover.mjs`, `rain-splash.mjs`, `rain-veil.mjs`, `reach/reach.mjs`, `recorder.js`, `regional-style.js`, `relief-view.js`, `renderer.js`, `replay-codec.js`, `replay-stream.js`, `ride-camera.js`, `road-station.mjs`, `roof-engine.js`, `roof-kit.js`, `route-codec.js`, `route-data.js`, `service-notices.js`, `surface-rain.mjs`, `tile-layers.js`, `walk-hud.js`, `wall-clock.js`, `weather-link.js`, `weather-sky.mjs`, `weather.worker.mjs`. Most of these run only once somebody opens or asks for something, or it rains.
+
+**Not read, only searched** for timers, buffers and textures sent whole, and images that are kept. Many belong to the areas of the others: `ais-hull.js`, `alight.js`, `api-contract.js`, `arcade.js`, `ateneum.js`, `boards.js`, `branchwork.js`, `bridge-model.js`, `building-kind.js`, `building-register.js`, `building-style.js`, `bus-apertures.js`, `bus-wheel.js`, `cab-display.js`, `cab-light.js`, `cab-radio.js`, `cab-shapes.js`, `cab-view.js`, `cabin-clutter.js`, `cabin-loader.js`, `cabin-model.js`, `cabin.js`, `cabin.worker.js`, `car-fleet.js`, `car-matrix.js`, `car-model.js`, `car-paint.js`, `carriage-atlas.js`, `carriage-light.js`, `carriage-view.js`, `carriage.js`, `catenary.js`, `catenary.worker.js`, `cathedral.js`, `central-layout.js`, `centre-grid.js`, `classical.js`, `coach-door.js`, `coach-seat.js`, `coach-shade.js`, `concourse-details.js`, `crowd-draw.js`, `crowd-hours.js`, `crowd-live.js`, `crowd-paint.js`, `crowd.js`, `crowns-afar.js`, `cycle-model.js`, `cycles.js`, `deck-meshes.js`, `departures.js`, `doorway.js`, `driver-cab.js`, `driver-hands.js`, `entry-geometry.js`, `esplanade-palaces.js`, `event-display.js`, `event-panel.js`, `finlandia.js`, `fleet-buffers.js`, `fleet-instances.js`, `floor-grid.js`, `foot-route.js`, `foot-route.worker.js`, `foot-sheets.js`, `footways.js`, `frame-schema.js`, `garden.js`, `gate-opening.js`, `glazing.js`, `gpu/wgsl.js`, `great-hall-board.js`, `great-hall-meshes.js`, `great-hall-shader.js`, `grilli.js`, `hfp-events.js`, `history/lost-time.mjs`, `history/time-machine-core.mjs`, `history/time-machine.mjs`, `history/viewpoints.mjs`, `house-paint.js`, `indoor-sheets.js`, `inspection-round.js`, `inspection.js`, `interior-finish.js`, `island-church.js`, `island-profile.js`, `island-walls.js`, `jetty.js`, `journey.js`, `kaivokatu.js`, `kamppi-chapel.js`, `kiasma.js`, `kiosk-footprint.js`, `kirjatalo.js`, `lane-levels.js`, `line-hops.js`, `lit-shader.js`, `marine-map.js`, `mesh-sphere.js`, `metric-names.js`, `metro-hall-meshes.js`, `metro-way-meshes.js`, `metro-way-shader.js`, `monument-kit.js`, `monument-material.js`, `music-centre.js`, `national-museum.js`, `national-theatre.js`, `oodi.js`, `palace-paving.js`, `palace-trim.js`, `palace.js`, `parked-cars.js`, `parliament.js`, `pasila.js`, `passengers.js`, `path.js`, `pedestrian-head.js`, `pedestrian-model.js`, `pedestrian-shader.js`, `pitched-roof.js`, `platform-furniture.js`, `platform-profile.js`, `platform-search.js`, `pohjoisesplanadi.js`, `port-calls.js`, `port-panel.js`, `portrait.js`, `postcard-album.js`, `postcard-sheet.js`, `postcard-store.js`, `prime-mesh.js`, `promenade.js`, `pulse-activity.js`, `pulse-data.js`, `pulse-insights.js`, `pulse-pairs.js`, `quay-visit.js`, `radar-scan.js`, `rail-curves.js`, `rail-data.js`, `rail-shader.js`, `railway-wires.js`, `reach/deadline.mjs`, `reach/destination.mjs`, `reach/meeting.mjs`, `reach/reach-engine.mjs`, `reach/reach.worker.mjs`, `reach/shore.mjs`, `recorder-data.js`, `reflected-bank.js`, `retail-print.js`, `ride-connections.js`, `ride-exit.js`, `ride-framing.js`, `ride-links.js`, `ride-notices.js`, `ride-postcard.js`, `ride-reminder.js`, `ride-stops.js`, `rider-finish.js`, `road-clearance.js`, `rock-church.js`, `roof-frames.js`, `roof-kinds.js`, `roof-profile.js`, `roof-tones.js`, `root-shade.js`, `route-line.js`, `saved-stops.js`, `sculpture.js`, `sea-shader.js`, `seated-passenger.js`, `ship-camera.js`, `ship-card.js`, `ship-details.js`, `ship-material.js`, `shoal.js`, `shop-places.js`, `shop-signs.js`, `shore-meshes.js`, `shown-moment.js`, `signal-geometry.js`, `signal-sites.js`, `signals.js`, `skywheel.js`, `sm5.js`, `sound-writers.js`, `souvenir.js`, `stadium-tower.js`, `stamp-sheet.js`, `station-bays.js`, `station-cache.mjs`, `station-flow.js`, `station-paint.js`, `station-tower.js`, `station-wire.js`, `stop-label.worker.js`, `stop-search.js`, `street-company.js`, `street-crowd.js`, `street-cycles.js`, `street-fronts.js`, `street-lines.js`, `street-notices.js`, `street-photo.js`, `street-population.js`, `street-raster.js`, `street-stop-codec.js`, `surface-palette.js`, `survey-landmarks.js`, `swedish-names.js`, `terminal-frame.js`, `terrain-blocks.js`, `terrain-grid.js`, `terrain-mesh.js`, `terrain.worker.js`, `tile-bounds.js`, `tile-package.js`, `tile.worker.js`, `timeline.js`, `touch-stick.js`, `track-end-geometry.js`, `track-ends.js`, `traffic-ahead.worker.js`, `traffic.worker.js`, `train-cab.js`, `train-cushion.js`, `train-door.js`, `train-nose.js`, `tram.js`, `tramspotting.js`, `transit-endpoint.js`, `transit-fm.js`, `tree-register.js`, `trip-book.js`, `trip-menu.mjs`, `trip-reveal.js`, `trunks.js`, `tyre-spray.mjs`, `umbrellas.mjs`, `uspenski.js`, `vehicle-ends.js`, `vehicle-front.js`, `vehicle-model.js`, `vehicle-radio.js`, `vehicle-reflections.js`, `vehicle-roofs.js`, `vehicle-shell.js`, `vehicles.js`, `walk-board.js`, `walk-clearance.js`, `walk-corridor.js`, `walk-departure.js`, `walk-doors.js`, `walk-guide.js`, `walk-height.js`, `walk-trail.js`, `wall-dress.js`, `wall-frames.js`, `wall-height.js`, `wall-kinds.js`, `wall-layout.js`, `wall-record.js`, `wall-style.js`, `wall-twins.js`, `wardrobe.js`, `water-view.js`, `west-hall.js`, `west-terminal.js`, `window-records.js` are among them. So are the files that only bake data or test.
+
 ## What the card holds
 
 By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
@@ -122,8 +233,46 @@ By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest part
 
 The depth buffer of the light field (16.8 MB) is needed only while a plot is drawn. Open.
 
+## Area B: people, vehicles, ferries, their insides, simulation and reach
+
+Read file by file at 76ef507a. **Nothing here explains a slow phone.** From above few of these things are in view and the page spends under a millisecond on them. Counted in Node with the real lanes of three places and the recorded fleet, picture 353 x 628, 45 degrees. No time on a card and nothing on an iPhone was measured.
+
+| What | Where | How often and how much | Repaired or open |
+| --- | --- | --- | --- |
+| People of 2.5 to 3.7 pixels drawn with 536 triangles | `crowd.js`, `writeCrowd` | Each picture. 40 to 195 people at 350 to 530 m: 22,000 to 105,000 triangles | 284580e4 and the commit after it: 214 triangles under 8 pixels, so 9,000 to 42,000. Counted |
+| Seats and cabs of buses and trams built from 500 m on, though drawn within 63 m only | `vehicles.js`, `draw` | Once a visit. About 4 MB, a worker, new shaders | 239a886e: phones wait until 220 m, an eye under 130 m or a ride. The size is counted, the gain is not |
+| Shells of vehicles to 302 m, whatever the pixels | `domain/fleet-detail.js`, `fleetTier` | Each picture. To 121 m on phones would save about 5,600 triangles in the mean at 220 m | Open, belongs with the vehicles from above. Counted |
+| Buffers for street furniture sized for the busiest place | `street-kit.js:35` | Always. 3.2 MB on the card and again in memory, 0.07 to 0.45 MB used on a phone (yards not counted) | Open. Needs a count with yards |
+| Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
+| 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
+| Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture | Open. Only read |
+| From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
+| New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |
+
+Looked at and not guilty:
+
+- **Vehicles from above:** 0 to 10 in view, 7,700 triangles in the mean, 15,216 at most. Shells hold about 3 MB, insides of bus and tram about 4 MB, so they are not the 125 MB of geometry in the phone's report.
+- **Cars:** 161 to 639 solved, 0 to 270 in view, about 1 ms or less for the page. From high up at most 700 boxes with 46 triangles.
+- **Street furniture:** at most 4 fine pieces on a phone, about 700 triangles.
+- **Reach** works in a worker, and only when its panel is open. **The camera crew of the film** holds itself to 1.2 ms a picture. The way of a vehicle is worked out once for each report.
+
+Files read whole:
+
+- People and vehicles at the top level: crowd, crowd-hours, crowd-live, crowd-draw, crowd-paint, street-population, street-crowd, street-company, compile-walker, pedestrian-model, pedestrian-head, wardrobe, passengers, seated-passenger, portrait, vehicles, vehicle-model, vehicle-shell, vehicle-front, vehicle-ends, vehicle-roofs, vehicle-reflections, fleet-buffers, fleet-instances, fleet-packet, fleet-envelope, fleet-radar, idle-fleet, exterior.worker, late.worker, traffic, traffic-ahead with its worker, traffic.worker, car-fleet, car-model, car-paint, parked-cars, road-light, bus-wheel, bus-apertures, suspension, sm5, train-cab, train-cushion, train-door, train-nose, ferry, promenade, deck-light, gulls, cycles, cycle-model, street-cycles.
+- Insides: cabin, cabin-loader, cabin-model, cabin.worker, cabin-clutter, coach-door, coach-seat, coach-shade, carriage, carriage-atlas, carriage-light, carriage-probe, carriage-view, cab-view, cab-light, cab-display, cab-radio, cab-shapes, driver-hands.
+- Metro: metro, metro-ride, metro-hall, metro-hall-meshes, metro-model, metro-cabin, metro-mesh.worker, metro-way, metro-way-shader, metro-tunnel, station-flow.
+- Rides, walks and street: ride-camera, ride-framing, ride-links, ride-exit, ride-reminder, ride-notices, ride-connections, ride-stops, ride-postcard, ride-render-lab, tramspotting, walk-hud, walk-board, walk-departure, walk-doors, walk-guide, walk-height, walk-trail, street-kit with its worker, street-register, island-spans, visibility, uploads.
+- `simulation/`: traffic-motion, traffic-routes, foot-traffic, cyclists, waiting, bus-transfer, ferry-motion, ferry-link, shelter-life, footpath, metro-folk, metro-drive, platform-folk, hall-folk, christmas-folk, wheel-motion, walk-cycle, pavement, bench, bus-door-motion, body-lean, cabin-sway, pedestrian-state, stroll, rejoin, route-progress, trail-progress, pass-by, rail-ride, rail-tremor, ride-pose, gentle-stop, flyover, street-random, sound-field, film-path, film-route, film-clearance, film-sets.
+- `domain/`: fleet, fleet-detail, fleet-assets, footprints, vehicle-instruments, motion-plan, lane-graph, lane-path, lane-crossings, junction-lights, behind-houses, camera, coach-grade, ferry, rail-profile, boarding. `reach/`: reach-engine, reach.worker, meeting, destination, deadline, shore.
+
+Read in part: tram, metro-way-meshes, streets, street-sound, metro-synth, interior-finish, rider-finish, pedestrian-shader, driver-cab, walk-corridor, walk-clearance, subway-entry, surface-platforms; `simulation/` deck-company, signal-cycle, street-audio, film-director; `domain/` service, metro-way, prediction, surface-stations, parking, street-kit; reach.mjs.
+
+In the files read last, lines were cut off after 170 to 200 characters. **Not read:** `simulation/` film-shots; most other tables in `domain/`; the bakes and checks in `reach/`.
+
 ## What failed
 
+- **Rows of kerbs sent from the worker as plain numbers.** 0.95 MB for the largest tile. They are packed to 10 bytes a row now, and only made when snow is near.
+- **Less in the workers.** A tile worker has 9 to 10 MB of objects, mostly its own code, and under 1 MB of arrays. Nothing cheap there.
 - **Smaller cells for floors** (`floor-grid.js`). 4 m instead of 8 m cells answer in 262 instead of 372 ns, but take twice the memory. Sorting by height brought nothing.
 - **Looking up a car's sideways lean only every 3 m** from 140 m on. One look takes 0.15 µs, so it brings less than 0.1 ms. In one of a hundred places the lean would have been off by 1.75 degrees or more, up to 10.
 - `getImageData` in `ground-cover.js` looks expensive (0.7 s in a drag), but its canvas already draws on the processor. The time is the drawing itself.

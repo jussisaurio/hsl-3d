@@ -4,8 +4,9 @@ import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
 import { hallMeshes } from "./great-hall-meshes.js";
 import { hallFragment, hallVertex, partOf } from "./great-hall-shader.js";
-import { openHall } from "./domain/hall-door.js";
+import { farLight, openHall } from "./domain/hall-door.js";
 import { createHallFolk } from "./simulation/hall-folk.js";
+import { stationWalls as walls } from "./domain/monuments.js";
 import { inside as plan, site, sunHeights, sunTurns } from "./domain/great-hall.js";
 import { stand, leave, minerals } from "./landmarks.js";
 import { daylight, sky } from "./lighting.js";
@@ -17,7 +18,7 @@ import { uploadSlot } from "./uploads.js";
 // The inside of the central station, brought when the visitor is near. The
 // municipal model has solid walls where the doors are: the hall takes the front
 // between the portal's piers and the whole wall to the platforms.
-const walls = { survey: site, clearing: [[-6.4, 6.2, -0.3, 0.3], [-34.8, 34.4, -52.9, -52.2]] };
+// See `stationWalls` in domain/monuments.js.
 const colours = [
   [0.80, 0.72, 0.55], [0.79, 0.715, 0.56], [0.43, 0.42, 0.405], [0.10, 0.16, 0.135], [0.34, 0.19, 0.105], [0.66, 0.49, 0.21], [1, 0.95, 0.84],
   [0.09, 0.10, 0.10], [0.36, 0.20, 0.15], [0.80, 0.86, 0.90], [0.82, 0.74, 0.57], [0.30, 0.22, 0.16], [0.555, 0.445, 0.365], [0.62, 0.72, 0.74], [0.13, 0.17, 0.19],
@@ -104,8 +105,14 @@ export async function greatHall(renderer, camera, scene) {
   await linkReady(renderer, group.children, camera, 1, scene);
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   let drawn = "";
+  const lamp = farLight({
+    bring: async () => { uniforms.baked.value = await lightMap(renderer); },
+    drop: () => uniforms.baked.value.dispose(),
+  });
   return {
     group,
+    // The walls stay, for the city has a gap in their place.
+    lit: (range, now) => lamp.there(range, now),
     open() { stand([walls]); openHall({ ...plan, people: createHallFolk() }); },
     update(eye) {
       board.update(uniforms.eyeAt.value.copy(eye).applyMatrix4(back));
@@ -133,7 +140,7 @@ export async function greatHall(renderer, camera, scene) {
     release() {
       openHall();
       leave([walls]);
-      baked.dispose();
+      lamp.end();
       for (const { geometry, material } of parts) { geometry.dispose(); material.dispose(); }
       board.release();
     },

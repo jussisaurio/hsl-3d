@@ -22,6 +22,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { foliage } from "./vegetation.js";
 import { sprayGLSL } from "./domain/foliage-atlas.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 
 // Christmas in the centre: the market and spruce on Senate Square, garlands
 // across the shopping streets, lights in the trees of Esplanadi. Each site is
@@ -288,7 +289,7 @@ function paintSigns() {
   g.letterSpacing = "2px";
   signs.forEach((name, i) => g.fillText(name, 128 + 256 * (i % 2), 32 * (i >> 1) + 17, 236));
   const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
-  const map = new T.DataTexture(Uint8Array.from({ length: pixels.length / 4 }, (_, i) => pixels[4 * i]), canvas.width, canvas.height, T.RedFormat);
+  const map = pictureOnly(new T.DataTexture(Uint8Array.from({ length: pixels.length / 4 }, (_, i) => pixels[4 * i]), canvas.width, canvas.height, T.RedFormat));
   map.minFilter = T.LinearMipmapLinearFilter;
   map.magFilter = T.LinearFilter;
   map.generateMipmaps = true;
@@ -302,6 +303,8 @@ function paintSigns() {
 const turned = (material) => Object.assign(material.clone(), { uniforms: material.uniforms, defines: { ...material.defines, MOVES: 1 } });
 
 function site(name, scene, { position, facing, pigment, st, motion, index, coarse, large, bulbs, glass }, near) {
+  // `show` lives on, so it must not hold the lists.
+  const count = index.length;
   const parts = [], turns = motion.some(Boolean), own = turns ? turned : (material) => material;
   if (index.length) {
     const geometry = new T.BufferGeometry();
@@ -311,18 +314,18 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     geometry.setAttribute("uv", new T.BufferAttribute(st, 2));
     geometry.setAttribute("motion", new T.BufferAttribute(motion, 2, true));
     geometry.setIndex(new T.BufferAttribute(index, 1));
-    geometry.computeBoundingSphere();
+    cardOnly(geometry);
     const mesh = new T.Mesh(geometry, own(solid));
     mesh.name = "christmas-" + name;
     mesh.layers.enable(1);
     parts.push(mesh);
   }
-  const spread = spreadBulbs(bulbs, glass), all = { ...spread, count: bulbs.length / 3 };
+  const spread = spreadBulbs(bulbs, glass), all = { haze: spread.haze, wide: spread.wide, count: bulbs.length / 3 };
   const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(spread.glass, 8);
   cloud.setAttribute("position", new T.BufferAttribute(spread.bulbs, 3));
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
-  cloud.computeBoundingSphere();
+  cardOnly(cloud);
   // Each street has its own share of bulbs, and all else with the others in common.
   const paint = own(glow.clone()), gain = { value: 1 };
   paint.uniforms = { ...glow.uniforms, gain };
@@ -330,7 +333,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
   points.name = "christmas-lights-" + name;
   parts.push(points);
   scene.add(...parts);
-  const { center, radius } = cloud.boundingSphere, mesh = index.length ? parts[0] : null;
+  const { center, radius } = cloud.boundingSphere, mesh = count ? parts[0] : null;
   return {
     // All but the carousel stands still.
     fixed: mesh && !turns ? [mesh] : [],
@@ -344,7 +347,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
       // Garlands and lanterns are half a metre high. On a phone they go below three pixels.
       const tiny = touchScreen && large < coarse && .5 * lens.value < 3 * range;
       mesh.visible = on && range < 1500 && (large > 0 || !tiny);
-      mesh.geometry.setDrawRange(0, tiny ? large : range < near ? index.length : coarse);
+      mesh.geometry.setDrawRange(0, tiny ? large : range < near ? count : coarse);
     },
   };
 }

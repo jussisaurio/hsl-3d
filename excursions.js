@@ -1,5 +1,6 @@
 import { metresPerPixel, rangeForScale, overheadPitch } from "./domain/projection.js";
 import { sameService, serviceOffer } from "./domain/service.js";
+import { speedOf } from "./domain/vehicle-instruments.js";
 import { modes } from "./domain/transit-modes.js";
 import { labels } from "./presentation/transit-modes.js";
 import { dailySeed, course, locate, choices, fieldTrip, puzzle } from "./domain/trip-games.js";
@@ -57,7 +58,7 @@ const esc = (value) =>
     .replaceAll('"', "&quot;");
 const label = (v) => esc(labels[v.mode] + " " + v.line);
 const speed = (v) =>
-  Number.isFinite(v.speed) ? Math.round(v.speed * 3.6) + " km/h" : "—";
+  Number.isFinite(speedOf(v)) ? Math.round(speedOf(v) * 3.6) + " km/h" : "—";
 const feed = (online) => (online ? "Live" : "Replay");
 const button = (id, text, css = "") =>
   `<button data-go="${id}" class="${css}">${text}</button>`;

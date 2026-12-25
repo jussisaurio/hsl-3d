@@ -73,5 +73,7 @@ export function gatherMonuments(scene, material, opened) {
     }
     if (idle && queue.length) next();
   }
+  // Models that are still on their way to the place of their outlines.
+  update.coming = () => queue.length > 0;
   return update;
 }

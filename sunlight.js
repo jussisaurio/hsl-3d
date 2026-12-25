@@ -153,15 +153,21 @@ let cache,
   dirty = true,
   lastX,
   lastY,
-  lastWidth;
+  lastWidth,
+  drawnAt = -Infinity;
 const center = new T.Vector3();
 // The light field smooths away what is narrower than three metres. `thin`
-// things such as stops and benches do not solve it again.
-export function invalidateSun(thin = false) {
-  if (!thin) invalidateCity();
+// things such as stops and benches do not solve it again, nor does a change
+// whose `area` lies outside the field.
+// Something was left out of one of the two maps from above. The other is whole.
+export const missedLight = (material) => material === depth ? invalidateSun(true) : invalidateCity();
+export function invalidateSun(thin = false, area) {
+  if (!thin) invalidateCity(area);
   dirty = true;
 }
-export function updateSun(renderer, scene, x, z, range, moving = false) {
+// While houses arrive one after the other, `gap` is the least time between two
+// maps that differ by nothing else, in milliseconds.
+export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0) {
   const params = sunUniforms.sunParams.value;
   const baked = sunIsBaked();
   const lit = daylight.value && sky.sunLight.value[0] > 0;
@@ -189,7 +195,9 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
   const a = Math.round(center.x / snap) * snap,
     b = Math.round(center.y / snap) * snap;
   // Once closer detail is visible, retire any strips retained at altitude.
-  if (!dirty && !leaving && lastX === a && lastY === b && lastWidth === width) return;
+  // At least a moment, or a map that lacks something is drawn again with every picture.
+  const waits = !dirty || performance.now() - drawnAt < Math.max(gap, 150);
+  if (waits && !leaving && lastX === a && lastY === b && lastWidth === width) return;
   redraw(renderer, scene, a, b, width, range);
 }
 
@@ -231,6 +239,7 @@ function redraw(renderer, scene, a, b, width, range) {
     renderer.render(scene, light);
   }
   dirty = false;
+  drawnAt = performance.now();
   const prev = renderer.getRenderTarget(),
     material = scene.overrideMaterial,
     background = scene.background;

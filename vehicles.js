@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
 import { nearRails } from "./domain/metro-stretch.js";
@@ -48,14 +49,15 @@ import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
 const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
-function surface(width, height, paint) {
+function surface(width, height, paint, later) {
   const slot = { value: null };
-  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
+  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint, later); }));
   return slot;
 }
+// With `later` more is painted on it, and the canvas has to stay until then.
 // The tail of a bus has 320 texels a metre. Where it fills the screen of a phone, that
 // shows less than half as many, so a phone paints at half the size.
-function paintSurface(width, height, paint) {
+function paintSurface(width, height, paint, later) {
   const canvas = document.createElement("canvas"), scale = compactDevice() ? 0.5 : 1;
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -63,6 +65,7 @@ function paintSurface(width, height, paint) {
   g.scale(scale, scale);
   paint(g);
   const t = new T.CanvasTexture(canvas);
+  if (!later) pictureOnly(t);
   t.wrapS = T.RepeatWrapping;
   t.anisotropy = 4;
   return t;
@@ -155,9 +158,9 @@ function tail(mode, colour, height = 896, width = 768) {
     artwork ??= import("./vehicle-ends.js");
     artwork.then(({ drawEnd }) => {
       drawEnd(g, mode);
-      slot.value.needsUpdate = true;
+      pictureOnly(slot.value).needsUpdate = true;
     }, (error) => console.warn("Tail artwork unavailable", error));
-  });
+  }, true);
   return slot;
 }
 const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
@@ -1176,6 +1179,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     },
   }));
   globalThis.__hslShell = null;
+  const approach = compactDevice() ? 220 : 500;
   const prepareCabins = cabinStream({
     spawn: cabinWorker,
     async receive(data) {
@@ -1253,8 +1257,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
+    // A phone waits longer: many visits never come that near.
     const streetGroup = vehicleFamilies.coach.cabin;
-    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins(streetGroup);
+    if (dist < approach || selected || lens?.position.y < 130) prepareCabins(streetGroup);
     const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
     if (selectedGroup && selectedGroup !== streetGroup && (selected.mode !== "metro" || selected.surfaced)) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;

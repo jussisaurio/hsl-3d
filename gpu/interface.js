@@ -51,6 +51,7 @@
 //                           readRenderTargetPixelsAsync does it that way.
 //   context.counts          { passes, draws, triangles, pipelines, uploads, submits, groups }
 //                           since the start
+//   context.passed(pass) is called with each pass before it goes to the card, if set: see gpu/city-counts.js
 //   context.faults          texts of everything that WebGPU refused
 //
 // WHEN IS SOMETHING READY

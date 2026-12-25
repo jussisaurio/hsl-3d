@@ -35,6 +35,7 @@ import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { bindLater, stopBinding } from "./presentation/tile-binding.js";
 export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
+import { cardOnly, pictureOnly } from "./presentation/card-only.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -43,6 +44,8 @@ import { createNightGround } from "./presentation/night-ground.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
+import { snowNear } from "./season.js";
+import { groundAt } from "./domain/ground-runs.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
@@ -69,10 +72,11 @@ import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, compileCity, linkReady } from "./optics.js";
-import { prepareWalkers, walkers } from "./street-crowd.js";
+import { walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
+import { landmarksComing } from "./landmarks.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
@@ -497,7 +501,8 @@ function groundMesh(entry, data, tex) {
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
   entry.cover = data.cover;
-  entry.sun = pixelTexture(data.sun);
+  entry.footing = data.footing;
+  entry.sun = pictureOnly(pixelTexture(data.sun));
   entry.sun.anisotropy = 4;
   tex.anisotropy = 4;
   const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
@@ -515,7 +520,7 @@ function groundMesh(entry, data, tex) {
 }
 
 function horizonMap(entry, data) {
-  const map = new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat);
+  const map = pictureOnly(new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat));
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   entry.shadow = map;
@@ -565,6 +570,7 @@ function prepareBuildings(entry, data, map) {
   geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
   geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
+  cardOnly(geo);
   const material = buildings.clone();
   entry.frames = wallTexture(frames, data.shops);
   if (data.yard) {
@@ -629,7 +635,7 @@ let scene;
 // Equipment on the roofs starts to show on the way down from the opening
 // view. Its code follows the first tile, and the camera waits for it. Tiles
 // that already stand get theirs one by one.
-let fittings, fitting;
+let fittings, fitting, fitted = true;
 // Does nothing for a tile that has its equipment.
 function fit(entry) {
   if (!fittings || !entry.city) return;
@@ -640,11 +646,12 @@ function fitRoofs() {
   fitting ??= import("./roofs.js").then((roofs) => warmup.follow(async () => {
     bringLattice(roofs.kaivokatu);
     fittings = roofs;
+    fitted = false;
     for (const entry of [...active.values()]) {
       await uploadSlot();
       if (active.get(entry.key) === entry) fit(entry);
     }
-  })).catch((error) => {
+  })).finally(() => { fitted = true; }).catch((error) => {
     console.warn("Roof equipment unavailable", error);
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
@@ -657,6 +664,8 @@ const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
   active, opening: openingStream, settling: settlingZoom,
   report: (entry, error) => console.warn("Tile unavailable", entry.key, error),
+  // Not under the feet of somebody in the great hall.
+  replaceable: (entry) => !entry.visited?.(),
 });
 async function firstBlocks(){
   if(!files?.["/skyline.bin"])return;
@@ -740,7 +749,6 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (data.station) {
         if (phase.concourse) concourse(entry,data.tracks,data.station,data.extras);
         if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-        if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
         if (phase.market && entry.marketLight) renderer.initTexture(entry.marketLight);
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
@@ -779,7 +787,6 @@ function prepareTile(entry, data, tex, renderer, camera) {
     } else if (data.landmarks) {
       if (phase.landmark) link(mountLandmark(entry, phase.landmark));
       if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
-      if (phase.walkers) data.people = prepareWalkers(entry,data.walks,data.strolls);
       if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
     }
     if (data.station && phase.concourse) {
@@ -826,7 +833,7 @@ function disposeTile(entry, packet) {
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
-  shops.doors.delete(entry.key);
+  if (shops.doors.get(entry.key)?.walls === entry.frames?.userData.walls) shops.doors.delete(entry.key);
   entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   entry.lines?.geometry.dispose();
@@ -904,7 +911,11 @@ export function build(root, renderer, camera) {
   const early = earlyWorker(globalThis.__hslTile, () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }));
   const adapters = {
     spawn: early.spawn,
-    sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
+    sample: (entry, grid) => {
+      // With snow about, the worker looks for the kerbs that it is ploughed against.
+      entry.snowy = snowNear(Date.now());
+      return sampleTile(entry.x, entry.y, heightAt, grid);
+    },
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
   };
   tiles.start(early.here ? 1 : concurrency, adapters);
@@ -935,7 +946,7 @@ async function stageTile(entry, data, renderer, camera) {
     const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
-    tex = entry.tex = pixelTexture(data.bitmap);
+    tex = entry.tex = pictureOnly(pixelTexture(data.bitmap));
     await landmarkModels(entry.key);
     await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
@@ -956,6 +967,7 @@ async function stageTile(entry, data, renderer, camera) {
     // Lighting can change during the staged uploads.
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
+    entry.lacking = data.lacking?.length ? data.lacking : undefined;
     publish(entry, data);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
@@ -1093,11 +1105,8 @@ export function ceilingAt(x, z, level) {
 export const closedAt = (x, z, level = topAt(x, z)) => ceilingAt(x, z, level) < level + 2.1;
 // The painted ground class at a point, one of `cover`, for the sound of steps.
 export function underfoot(x, z) {
-  const a = Math.floor(x / size), b = Math.floor(z / size), map = active.get(tileKey(a, b))?.cover;
-  if (!map) return;
-  const side = Math.sqrt(map.length), at = (v) => Math.floor((v / size) * side);
-  const p = map[at(x - a * size) + side * at(z - b * size)];
-  return (p >> 15) | ((p >> 9) & 2) | ((p >> 3) & 4);
+  const a = Math.floor(x / size), b = Math.floor(z / size), map = active.get(tileKey(a, b))?.footing;
+  return map && groundAt(map, x / size - a, z / size - b);
 }
 // Do not cut into a blank street while its base sheet is already in
 // flight. A distant ride outside this queue still needs the cut to load.
@@ -1111,6 +1120,11 @@ export function streetPending(x, z) {
 // The tiles whose houses are in the picture.
 export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
+// More houses are on their way into the light of the city and its sun map.
+export const housesComing = () => !active.size || !tiles.ready(1600);
+// So are parts that change its light only a little: equipment on the roofs, and the
+// models of landmarks, whose outlines cast a shadow already.
+export const partsComing = () => !fitted || landmarksComing();
 // What the first picture shows, also blocks that still wait for their terrain. The
 // scheduler does not know of those, so for it everything was there too early.
 let inView;

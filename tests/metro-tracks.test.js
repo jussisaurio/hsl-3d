@@ -14,6 +14,13 @@ try {
 } finally {
   globalThis.fetch = oldFetch;
 }
+function laid(options) {
+  const steps = metroTracks(options);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
 const parts = sections(), triangles = (g) => (g.index ?? g.attributes.position).count / 3;
 
 test("every piece of rail in the open is in one section, and no two sections share one", () => {
@@ -31,7 +38,7 @@ test("every piece of rail in the open is in one section, and no two sections sha
 });
 
 test("rails cost nothing far away and little from above", () => {
-  const { group, look, mouths } = metroTracks({ phone: true }), standing = (eye) => {
+  const { group, look, mouths } = laid({ phone: true }), standing = (eye) => {
     look(eye);
     const shown = [...group.children, ...mouths.group.children].filter(({ visible }) => visible);
     return { draws: shown.length, triangles: shown.reduce((sum, { geometry }) => sum + triangles(geometry), 0) };

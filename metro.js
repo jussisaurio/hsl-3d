@@ -7,11 +7,12 @@ import { lightCabin, slidingDoors, underSea } from "./metro-cabin.js";
 import { moveDoors, platformSide } from "./domain/metro-doors.js";
 import { doorByte } from "./domain/metro-leaves.js";
 import { halls, metroRide } from "./metro-ride.js";
+import { blastRock } from "./metro-tunnel.js";
 import { metroTracks } from "./metro-tracks.js";
 import { name as hallName } from "./domain/metro-hall.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
-import { uploadSlot } from "./uploads.js";
+import { inPieces, uploadSlot } from "./uploads.js";
 import { mountedOrbit } from "./cab-view.js";
 import { lateMounts } from "./ride-framing.js";
 import { railShift } from "./domain/rail-profile.js";
@@ -27,7 +28,8 @@ const depthOfTrain = -4, capacity = 24;
 // take a turn between frames. Nothing shows before it can draw at once.
 export async function metroLine({ scene, paint, link }) {
   await loadTracks(assetFetch);
-  const { group: track, mouths, look, see } = metroTracks();
+  await inPieces(blastRock());
+  const { group: track, mouths, look, see } = await inPieces(metroTracks());
   const body = new T.ShaderMaterial({ vertexShader: slidingDoors(paint.vertexShader), fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
   body.uniforms = paint.uniforms;
   body.defaultAttributeValues = paint.defaultAttributeValues;

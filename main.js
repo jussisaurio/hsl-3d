@@ -1,6 +1,6 @@
 import { aerialRange, cachedRange, cityCache, createStreetSchedule, overviewRange, streetSampling } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
-import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
+import { regionalStart, mapLens, mapPitch, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, hasBody, isCoach, interiorReady } from "./domain/fleet-assets.js";
@@ -87,7 +87,7 @@ import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { invalidateSun, updateSun } from "./sunlight.js";
+import { missedLight, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -130,6 +130,8 @@ import {
   atCentralStation,
   blocksInView,
   streetPending,
+  housesComing,
+  partsComing,
   trafficSignals,
   detail,
   suspendStreet,
@@ -180,7 +182,7 @@ gpu.drawWhatIsThere(renderer, {
   minor: ({ material }) => shaders.holds(material),
   views: [scene, terrainLayer, below.scene],
   missed(root) {
-    root.overrideMaterial ? invalidateSun() : invalidateAerial();
+    root.overrideMaterial ? missedLight(root.overrideMaterial) : invalidateAerial();
     wake();
   },
 });
@@ -1253,8 +1255,9 @@ const platform = createStreetPlatform({
   history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
-if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
+const linkedWeather = linkedAurora ? "frost" : linkedSnow ? "snow" : ["rain", "fog", "shower"].find((key) => query.has(key));
+if (linkedWeather)
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedWeather));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1498,11 +1501,13 @@ function frame(now, elapsed, targetRate, rate) {
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
   if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
+  // Houses that arrive together bring their light together, under the title at its end.
+  const coming = city && housesComing(), parts = city && partsComing();
   // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
-  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
-  // The flat map covers the sky and the sea.
-  updateClouds(now, camera.position, !below.deep && !regional);
+  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : parts ? 2000 : 0);
+  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
+  // The flat map covers the sky and the sea. Under it the wind goes on.
+  updateClouds(now, camera.position, !regional && !below.deep);
   if (!regional) paintSeaSky(now);
   // @ride street-ready
   monitor?.mark('street');
@@ -1574,6 +1579,7 @@ function frame(now, elapsed, targetRate, rate) {
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
       collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
+      pixel: metresPerPixel(dist, sceneSize(renderer).height),
     });
     if (!below.sheltered) activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,

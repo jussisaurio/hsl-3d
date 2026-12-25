@@ -1,3 +1,4 @@
+import test from "node:test";
 import assert from "node:assert/strict";
 import { surveyBounds } from "../survey-view.js";
 import { uploadSlot, gestureWork, deferDetail } from "../uploads.js";
@@ -144,7 +145,7 @@ const { showCover, coverSlot } = await import("../paving.js");
 global.requestAnimationFrame = (f) => frames.push(f);
 {
   const tiles = [0, 1, 2].map(() => ({
-    cover: new Uint16Array(16), ground: { material: { uniforms: { cover: coverSlot() } } },
+    cover: new Uint16Array(16), coverKept: true, ground: { material: { uniforms: { cover: coverSlot() } } },
   }));
   const slot = (s) => s.ground.material.uniforms.cover;
   const bare = slot(tiles[0]).value;
@@ -229,3 +230,19 @@ try {
 } finally {
   delete global.requestAnimationFrame;
 }
+
+test("long work stops for other things and gives back its result", async () => {
+  const { inPieces } = await import("../uploads.js");
+  let clock = 0, other = 0;
+  const { now } = performance;
+  performance.now = () => clock;
+  const beside = setInterval(() => other++, 0);
+  try {
+    function* work() { for (let i = 0; i < 20; i++) { clock += 3; yield; } return "done"; }
+    assert.equal(await inPieces(work()), "done");
+    assert(other >= 1, "a timer ran in between");
+  } finally {
+    clearInterval(beside);
+    performance.now = now;
+  }
+});

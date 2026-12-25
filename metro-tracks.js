@@ -60,11 +60,20 @@ function apart(track, s, twin) {
 }
 // [{ spine, runs: [{ track, from, to }], mouths, platforms }], a spine of points along it.
 export function sections(list = tracks) {
+  const steps = cutting(list);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+// The same in steps of 400 m, see metroTracks.
+function* cutting(list) {
   const out = [];
-  function pieces(track, twin) {
+  function* pieces(track, twin) {
     const found = [];
     let from;
     for (let s = step; s <= track.length - step; s += step) {
+      if (s % 400 === 0) yield;
       const here = s + step <= track.length - step && (open(wayAt(track, s)) || open(wayAt(track, s + step))) && apart(track, s, twin);
       if (here) from ??= s;
       else if (from !== undefined) {
@@ -74,7 +83,7 @@ export function sections(list = tracks) {
     }
     return found;
   }
-  for (const k of [0, 2]) for (const { track, from, to } of list[k] ? pieces(list[k], list[k - 2]) : []) {
+  for (const k of [0, 2]) for (const { track, from, to } of list[k] ? yield* pieces(list[k], list[k - 2]) : []) {
     const count = Math.max(1, Math.round((to - from) / stretch));
     for (let i = 0; i < count; i++) {
       const cut = (j) => j === count ? to : from + Math.round((to - from) * j / count / step) * step;
@@ -94,8 +103,9 @@ export function sections(list = tracks) {
     }
     return best;
   };
-  for (const k of [1, 3]) for (const { track, from, to } of list[k] ? pieces(list[k], list[k - 2]) : [])
+  for (const k of [1, 3]) for (const { track, from, to } of list[k] ? yield* pieces(list[k], list[k - 2]) : [])
     for (let s = from; s < to; s += step) {
+      if (s % 400 === 0) yield;
       const part = nearest(...trackPoint(track, s + step / 2, [0, 0])), last = part.runs.at(-1);
       if (last.track === track && last.to === s) last.to = s + step;
       else part.runs.push({ track, from: s, to: s + step });
@@ -103,6 +113,7 @@ export function sections(list = tracks) {
   // Three stations have rooms and roofs of their own in surface-platforms.js.
   const own = new Set(rooms.map(({ name }) => name));
   for (const [k, track] of list.entries()) {
+    yield;
     const twin = k > 1 && list[k - 2];
     for (const mouth of track.mouths) if (!mouth.cover && apart(track, mouth.s, twin)) nearest(...trackPoint(track, mouth.s, [0, 0])).mouths.push({ track, ...mouth });
     for (const stop of track.stations)
@@ -276,8 +287,9 @@ function trackMaterial() {
 // its depth. Whatever is drawn before the lid can be seen in the tunnel, and
 // the hill that lies across it cannot.
 const depthOf = { stub: -3.6, lid: -3.5 };
-function openings(mouths, { mouth: far, stubs: most }, phone) {
+function* openings(mouths, { mouth: far, stubs: most }, phone) {
   const group = new T.Group(), simple = tube(40, 4, true), full = phone ? simple : tube(40);
+  yield;
   // A lid hides the hill in the mouth from somebody outside, not the city from
   // somebody who comes out.
   const lids = [T.BackSide, T.FrontSide].map((side) => new T.MeshBasicMaterial({ colorWrite: false, side }));
@@ -326,9 +338,11 @@ function openings(mouths, { mouth: far, stubs: most }, phone) {
 }
 
 // The rails and the mouths, and which of them stand for an eye at a place. All
-// of them do until the first look, so that their programs get linked.
-export function metroTracks({ phone = compactDevice() } = {}) {
-  const reach = reachOf(phone), material = trackMaterial(), group = new T.Group(), parts = sections();
+// of them do until the first look, so that their programs get linked. All that
+// at once is too much for one picture, so it stops now and then for whoever has
+// something else to do.
+export function* metroTracks({ phone = compactDevice() } = {}) {
+  const reach = reachOf(phone), material = trackMaterial(), group = new T.Group(), parts = yield* cutting(tracks);
   group.name = "Surface metro track";
   function mesh(part, detail) {
     const made = new T.Mesh(sectionGeometry(part, detail), material);
@@ -339,8 +353,12 @@ export function metroTracks({ phone = compactDevice() } = {}) {
     group.add(made);
     return made;
   }
-  for (const part of parts) part.far = mesh(part, 0);
-  const mouths = openings(parts.flatMap((part) => part.mouths), reach, phone);
+  yield;
+  for (const part of parts) {
+    part.far = mesh(part, 0);
+    yield;
+  }
+  const mouths = yield* openings(parts.flatMap((part) => part.mouths), reach, phone);
   const awayFrom = ({ spine }, { x, y, z }) => {
     let least = Infinity;
     for (const p of spine) least = Math.min(least, Math.hypot(p[0] - x, p[1] - y, p[2] - z));

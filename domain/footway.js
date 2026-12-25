@@ -21,8 +21,11 @@ export function sortedFootways(buffer) {
 }
 // Half the width that people spread over.
 export const footwayRoom = (density) => (density > 2 ? 1.27 : 0.425);
-export function forEachFootway(buffer, visit) {
+export function wholeFootways(buffer) {
   if (buffer.length % stride) throw Error("Incomplete walking lane");
+}
+export function forEachFootway(buffer, visit) {
+  wholeFootways(buffer);
   for (let i = 0; i < buffer.length; i += stride)
     visit(
       buffer[i],

@@ -1,3 +1,4 @@
+import { partsOnly, pictureOnly } from "./card-only.js";
 import { Mesh, Texture, Sphere, Vector3 } from "three";
 import { tileSize } from "../domain/grid.js";
 import { regionPixels, regionSheets, regionSpan } from "../domain/region-grid.js";
@@ -5,7 +6,7 @@ import { terrainMesh } from "../terrain-mesh.js";
 import { clipRelief } from "../relief-view.js";
 import { surveyBounds } from "../survey-bounds.js";
 import { clipSurvey, veil } from "../survey-view.js";
-import { flatRegion, flatSteps, mapRegion } from "../opening-region.js";
+import { flatRegion, flatSteps, mapRegion, previewLines } from "../opening-region.js";
 import { regionSteps, regionGrid, terrainPending } from "../terrain.js";
 import { takeBoot } from "../boot-assets.js";
 import { decodeTexture } from "../decode-map.js";
@@ -68,7 +69,7 @@ function relief(sheet, preview) {
       Math.hypot(regionSpan, regionSpan, max - min) / 2 + 0.001,
     );
     if (preview) mapRegion(geo, regionSteps, preview);
-    const trim = clipRelief(geo, values, regionSteps, regionSpan);
+    const trim = clipRelief(geo, values, regionSteps, regionSpan, previewLines(sheet.key, regionSteps));
     return { geo: reachOut(geo, sheet), trim };
   } catch (error) {
     geo.dispose();
@@ -81,6 +82,8 @@ function relief(sheet, preview) {
 export function cutBackdrop(ground, trim) {
   const { geometry } = ground, { index, attributes: { position }, drawRange: { count } } = geometry;
   clipSurvey(ground, surveyBounds(position.array, 3, index.array.subarray(0, count)), undefined, true);
+  // The places in the photo may still change.
+  partsOnly([index, position]);
   const { onBeforeRender: cut, onAfterRender: rest } = ground;
   let pieces = false;
   ground.onBeforeRender = function (...view) {
@@ -126,7 +129,7 @@ export function regionalBackdrop({
     const { geo, trim } = flat
       ? { geo: reachOut(flatRegion(regionSpan), sheet) }
       : relief(sheet);
-    const map = new Texture();
+    const map = pictureOnly(new Texture());
     let ground, shader;
     try {
       shader = material(map);
@@ -150,9 +153,10 @@ export function regionalBackdrop({
       }
       if (map.image) {
         map.dispose();
-        map.image.close();
+        map.image.close?.();
       }
       map.image = image;
+      map.source.dataReady = true;
       map.needsUpdate = true;
       ground.visible = true;
       invalidate();
@@ -209,7 +213,7 @@ export function regionalBackdrop({
       pending?.close();
       pending = undefined;
       layer.remove(ground);
-      map.image?.close();
+      map.image?.close?.();
       map.dispose();
       ground.material.dispose();
       ground.geometry.dispose();

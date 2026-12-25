@@ -8,13 +8,12 @@ const linked = [
   { concourse: true },
   { landmark: "lattice", trees: true },
   { landmark: "frontage", street: true },
-  { walkers: true },
   { lawn: true },
 ];
 const ordinary = [
   { start: true },
   { landmark: "grill", rails: true },
-  { landmark: "palace", walkers: true },
+  { landmark: "palace" },
   { landmark: "frontage", lawn: true },
   { landmark: "lattice" },
   { concourse: true },
@@ -25,7 +24,6 @@ export function compactStages(canLink, sheets) {
 }
 
 const later = [
-  { walkers: true },
   { market: true },
   { lawn: true },
   { trees: true },
