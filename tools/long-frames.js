@@ -23,6 +23,9 @@ import { blame, summarise } from "./frame-blame.js";
 // return visit. Give both the same --cold=number. --release makes that visit
 // the first one after a release, and --press=5 clicks the title away then.
 // At the end it lists every pipeline that was first needed after the title.
+// --gpu makes the same visit with WebGPU. No picture waits for a pipeline there,
+// but whatever needs one that is not built yet is left out. So it also counts the
+// pictures after the title in which something was missing.
 const flags = process.argv.slice(2);
 const has = name => flags.some(s => s === "--" + name || s.startsWith("--" + name + "="));
 const value = (name, fallback) =>
@@ -31,7 +34,7 @@ const root = resolve(value("root", "."));
 const limit = Number(value("limit", 25));
 const runs = Number(value("runs", 1));
 const seed = 1000 + Math.floor(Math.random() * 1e6);
-const phone = has("phone"), night = has("night");
+const phone = has("phone"), night = has("night"), gpu = has("gpu");
 const scenes = value("scenes", "open,zoom,pan,walk,ride,snow").split(",");
 const types = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -117,6 +120,7 @@ function watch({ cold, night, exact, release }) {
     if (performance.now() - start > 1) note("JSON.parse", start, (text.length >> 10) + " KB");
     return result;
   };
+  window.pipelines = [];
   const gl = WebGL2RenderingContext.prototype;
   const sources = new WeakMap(), names = new WeakMap(), seen = new WeakMap();
   const wrap = (name, run) => {
@@ -216,7 +220,7 @@ function watch({ cold, night, exact, release }) {
   wrap("linkProgram", function (run, [p]) {
     const start = performance.now(); run(); note("link", start, names.get(p));
   });
-  const met = window.pipelines = [], drawnTo = new WeakSet();
+  const met = window.pipelines, drawnTo = new WeakSet();
   let targets = 0;
   for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"])
     wrap(name, function (run, [topology]) {
@@ -265,6 +269,47 @@ function watch({ cold, night, exact, release }) {
       if (performance.now() - start > 1) note("wait " + name, start, names.get(args[0]));
       return result;
     });
+}
+
+// The same for WebGPU, where shaders and pipelines are asked for on the device.
+function watchCard({ cold }) {
+  const device = globalThis.GPUDevice?.prototype, codes = new WeakMap(), met = window.pipelines, log = window.frameLog;
+  if (!device) return;
+  const { createShaderModule } = device;
+  device.createShaderModule = function (asked) {
+    let { code } = asked;
+    // Every pixel lies right of the first line, and no vertex has the second depth.
+    if (cold) code = code.replace(/(@fragment fn main\([^]*?)\bmain_\(\);/, `$1if(i.at.x>-${cold}.0f){main_();}`)
+      .replace(/(@vertex fn main\([^]*?)\bmain_\(\);/, `$1main_();if(gl_Position_.w==-${cold}.0f){gl_Position_.w=1.0f;}`);
+    const module = createShaderModule.call(this, { ...asked, code });
+    // Named after its last functions of its own.
+    codes.set(module, asked.label || [...code.matchAll(/^fn (\w+?)_?\(/gm)].map(([, name]) => name).filter((name) => name !== "main").slice(-3).join(" ") || code.slice(0, 60).replace(/\s+/g, " "));
+    return module;
+  };
+  for (const name of ["createRenderPipelineAsync", "createRenderPipeline", "createComputePipelineAsync", "createComputePipeline"]) {
+    const make = device[name];
+    device[name] = function (asked) {
+      const start = performance.now(), made = make.call(this, asked);
+      const detail = [asked.vertex, asked.fragment, asked.compute].filter(Boolean).map(({ module }) => codes.get(module)).join(" / ") +
+        ` [${(asked.fragment?.targets ?? []).map((t) => t?.format + (t?.blend ? " blended" : "")).join(", ")}, ${asked.multisample?.count ?? 1} samples]`;
+      const row = [made, start, "pipeline", detail];
+      met.push(row);
+      const ready = () => {
+        const ms = performance.now() - start;
+        row[2] = `pipeline, ready after ${ms.toFixed(0)} ms`;
+        log.calls.push([/Async/.test(name) ? "pipeline" : "wait " + name, start, ms, detail]);
+      };
+      if (made.then) made.then(ready, () => { row[2] = "pipeline that was refused"; }); else ready();
+      return made;
+    };
+  }
+  // How many draws the last picture went without.
+  const gone = window.leftOut = [];
+  requestAnimationFrame(function look(now) {
+    const missing = window.drawnCity?.renderer.getContext().missing ?? 0;
+    gone.push([now, missing]);
+    requestAnimationFrame(look);
+  });
 }
 
 async function climb(page, size, way, count) {
@@ -523,7 +568,7 @@ let server, browser;
 try {
   await bundle(outDir);
   server = await serve(outDir);
-  const url = `http://127.0.0.1:${server.address().port}/?` + value("query", "");
+  const url = `http://127.0.0.1:${server.address().port}/?` + [value("query"), gpu && "webgpu"].filter(Boolean).join("&");
   const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
   const report = [], faults = new Set();
   for (let k = 0; k < runs; k++) {
@@ -540,7 +585,7 @@ try {
     await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());
     page.on("pageerror", error => faults.add(error.stack ?? error.message));
     page.on("console", message => {
-      if (/Shader Error|VALIDATE_STATUS|WebGL: INVALID|GL_INVALID/.test(message.text())) faults.add(message.text().slice(0, 300));
+      if (/Shader Error|VALIDATE_STATUS|WebGL: INVALID|GL_INVALID|GPUValidationError|WGSL|\[Invalid |device (?:was|is) lost/i.test(message.text())) faults.add(message.text().slice(0, 300));
     });
     const session = await page.context().newCDPSession(page);
     if (phone || has("slow")) {
@@ -557,6 +602,7 @@ try {
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     });
     await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, exact: has("exact"), release: has("release") });
+    if (gpu) await page.addInitScript(watchCard, { cold: has("cold") ? Number(value("cold")) || seed : 0 });
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
@@ -575,7 +621,8 @@ try {
       .map(({ name, startTime }) => `${name.slice(11)} ${(startTime / 1000).toFixed(1)}`));
     if (stages.length) console.log("Under the title, from second: " + stages.join(", "));
     // What the driver built while somebody looked on, and for which object.
-    const met = await page.evaluate(() => {
+    const met = await page.evaluate((gpu) => {
+      if (gpu) return window.pipelines.filter(([, at]) => at > window.titleLeft).map(([, at, kind, detail]) => [at, kind, "", detail]);
       const { renderer, scene } = window.drawnCity, owners = new Map();
       scene.traverse((o) => {
         const up = [];
@@ -585,9 +632,24 @@ try {
             if (!owners.has(p.program)) owners.set(p.program, up.join(" < ") || Object.keys(o.geometry.attributes).join());
       });
       return window.pipelines.filter(([, at]) => at > window.titleLeft).map(([p, at, kind, detail]) => [at, kind, owners.get(p) ?? "not in the scene", detail]);
-    });
+    }, gpu);
     console.log(`${met.length} pipelines after the title`);
-    for (const [at, kind, owner, detail] of met) console.log(`  ${(at / 1000).toFixed(2)} s ${kind}, ${owner}: ${detail}`);
+    for (const [at, kind, owner, detail] of met) console.log(`  ${(at / 1000).toFixed(2)} s ${kind}${owner && ", " + owner}: ${detail}`);
+    if (gpu) {
+      const { asked, holes } = await page.evaluate(() => {
+        const holes = [];
+        let since;
+        for (const [at, missing] of window.leftOut) {
+          if (at < window.titleLeft) continue;
+          if (missing && !since) holes.push(since = { at, until: at, pictures: 0, most: 0 });
+          if (!missing) { if (since) since.until = at; since = undefined; } else { since.until = at; since.pictures++; since.most = Math.max(since.most, missing); }
+        }
+        return { asked: !!window.drawnCity?.renderer.getContext().device, holes };
+      });
+      if (!asked) faults.add("Was asked for WebGPU and drew without it");
+      console.log(`${holes.reduce((sum, h) => sum + h.pictures, 0)} pictures after the title without something, longest for ${Math.max(0, ...holes.map((h) => h.until - h.at)).toFixed(0)} ms`);
+      for (const { at, until, pictures, most } of holes) console.log(`  ${(at / 1000).toFixed(2)} s, ${pictures} pictures in ${(until - at).toFixed(0)} ms without up to ${most} draws`);
+    }
     await browser.close();
     browser = undefined;
   }
