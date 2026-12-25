@@ -6,7 +6,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 
 ## Pictures
 
-Left the city of 24 December (d2bf1d9f), right the one of 25 December (30b26eac). Same place, same direction, same fixed clock. The window has 1440 x 900 points at density 2, the pictures here are smaller, so the gain in sharpness hardly shows in them.
+Left the city of 24 December (d2bf1d9f), right the one of 25 December (a4da35bc). Same place, same direction, same fixed clock. The window has 1440 x 900 points at density 2, the pictures here are smaller, so the gain in sharpness hardly shows in them.
 
 | | |
 | --- | --- |
@@ -85,8 +85,8 @@ Left the city of 24 December (d2bf1d9f), right the one of 25 December (30b26eac)
 | Pixel load that jumps with quality | One step down could shade 45 % more pixels | Millions of pixels at quality 0.84, 0.76, 0.70, 0.62, 0.55: before 0.77, 1.13, 0.95, 0.75, 0.59, now 0.77, 0.63, 0.54, 0.42, 0.33 (calculated by the work itself). It is not faster on an M4 Pro, which is not short of pixels | Solved | c79fd568 |
 | 70, 72 and 75 Hz screens | Quality fell to 0.55 with perfect timing | Keeps its ceiling at all sixteen rates tried from 50 to 240 Hz, on desktops and phones (calculated with the real module). This audit found the same fall at 81 to 85 Hz, it is gone too | Solved | 77426c65, 058842d2 |
 | Light solved again for tiles out of reach | Every tile that left restarted it | Only tiles within reach do. On a flight at 250 m the light is solved 4 times instead of 16, and at most 2 sweeps run in one frame instead of 7 (counted) | Solved | 128b8d83, 8db5e794 |
-| Large render targets | About 227 MB | @@TARGETS@@ | @@TARGETV@@ | |
-| Texture memory | No limit but distance | @@TEXTURES@@ | @@TEXV@@ | |
+| Large render targets | About 227 MB | More: about 94 MB of new images to draw into at the station, two of them in the full resolution of the screen (39.6 MB), one for the light (32 MB) and three kept views (22 MB). What each is for is judged by its size. The field of light still has 2048 x 2048 points | Worse | be7be913, 06d63f82, 64f7ded0 |
+| Texture memory | No limit but distance | Still no limit but distance, and more to hold: 412 MB at the station, 275 before. That includes the images of the row above. Highest on a tour of twelve places: 507 MB, 395 before | Worse | |
 | Uncompressed textures | RGBA8 everywhere | The same | Unchanged | |
 | Tiles dropped in bulk | Up to 20 in one call | At most 2 (read) | Solved | 280c4cef |
 | Eviction follows quality | A slow moment threw away far tiles | The radius is fixed (read) | Solved | 280c4cef |
@@ -96,7 +96,7 @@ Left the city of 24 December (d2bf1d9f), right the one of 25 December (30b26eac)
 | No detail levels for far houses | Every triangle is drawn at any distance | The same. The roof and front shaders cost less now, see below | Unchanged | |
 | No merged far city | A flat photograph beyond 3.65 km | The same | Unchanged | |
 | Double-sided walls | Survey and roofs | The same | Unchanged | |
-| Small allocations in each frame | About 154 KB for each frame, documented | Not counted in KB. The collector for short-lived objects runs 83 times in a minute of walking instead of 25, so more is thrown away. Each run takes 0.5 ms at most and no picture came late | Worse | |
+| Small allocations in each frame | About 154 KB for each frame, documented | Not counted in KB. The collector for short-lived objects runs 90 times in a minute of walking instead of 25, so more is thrown away. Each run takes 0.6 ms at most and no picture came late | Worse | |
 | Whole buffers sent again | Tree colours and near trees | The same (read) | Unchanged | |
 | Slow walking below 20 frames | The step is cut at 50 ms | The same (read) | Unchanged | |
 | Straight lines between reports | Speed jumps at each report. In the recording trams also jumped by up to 6.6 m, 1,498 times by more than 0.1 m | A smooth way through places and speeds, along the rails. Jumps of more than 0.1 m: none left on trams, 4 on one bus. Trains still step on 4 of 39 (all counted by the work itself in the recording, no real live feed) | Better | d826165a, dc707a3f, 4af1ff89 |
@@ -109,20 +109,20 @@ The first audit left 15 items unverified. All have an answer now, for one comput
 | Question | Answer | Evidence |
 | --- | --- | --- |
 | Do road markings flicker? | A little, about 35 % less than before | Same measure as in the next row, at walking speed towards the station: crossings and arrows at 20 to 60 m 4.32 before and 2.84 now, at 40 to 120 m 2.70 and 1.72 |
-| Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.52 now, tram stop with wires 3.28 and 2.61, street 2.39 and 1.99 of 255. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
+| Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.56 now, tram stop with wires 3.28 and 2.77 of 255. The street is as before, 2.39 and 2.40. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
 | Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 2.9, and the resting picture ends almost 80 % sharper than the resting one of before. One small dip is left, about 0.7 s after the stop |
 | Do leaves bleed into each other? | They did, solved | Leaf pictures touched their neighbours in the shared image (alpha up to 1.0 at the edge). The new ones end before the left and right edge on all cells (calculated from the image) |
 | Does light leak through thin wings? | Only through wings thinner than 4.4 m, and then at most 35 % of it | Calculated from the code, no picture was compared. A wall reads the light 2.6 m in front of it, on a lattice of 4 m. So only cells up to 1.4 m behind the wall take part, and those look for free air no further than 3 m first |
 | Steps at the shoreline? | Before yes, now mostly hidden | At a natural shore the water used to end in torn foam. Rocks and quays with real edges stand there now (pictures, 9ad44f66). Where neither stands, the old edge is left |
 | Does the script leak memory? | It did, solved | See "What the first audit missed" |
-| Does graphics memory leak? | No | Geometries and textures level after the second lap of twelve places, in eight laps (measured by the work on `memory-growth`). @@TOUR@@ |
+| Does graphics memory leak? | No | Geometries and textures level after the second lap of twelve places, in eight laps (measured by the work on `memory-growth`). The tour of the first audit, three laps of twelve places, shows the same as then: the third lap ends about 2 MB of script memory above the second, 3 before, with up to 33 more buffers, 25 before. But all of it lies higher: script memory at most 432 MB, 388 before, and 2,600 buffers instead of 1,290 |
 | Would hiding covered houses help? | Hardly, on this computer | Drawing everything a second time costs 1.0 ms over the rooftops and up to 0.3 ms in the street. That is the most that sorting or hiding could save. Apple's graphics chips find the front surface before they shade. Other chips may differ |
 | Are pixels shaded several times? | Not worth fixing, on this computer | The same test |
 | What do the walls cost? | A quarter over the rooftops | Survey walls and roofs took 1.32 of 5.60 ms over the rooftops and 0.57 of 4.95 ms in the street before the shaders were rebuilt (PERFORMANCE.md) |
-| How large is the scene? | Four times larger than before: worse | 2,315 objects at the station, 549 before. Going through them took 0.23 ms a picture at first, 0.02 before. About 540 are parts of the harbour that never move. This audit found them, and since 41b50073 they are worked out once. Now it takes 0.04 ms |
-| Does garbage collection stop the picture? | No | 60 s of walking: longest pause 3.5 ms, 7.1 before. Small collections rose from 25 to 83 a minute, so more is thrown away in each frame than before |
+| How large is the scene? | Four times larger than before: worse | 2,315 objects at the station, 549 before. Going through them took 0.23 ms a picture at first, 0.02 before. About 540 are parts of the harbour that never move. This audit found them, and since 41b50073 they are worked out once. Now it takes 0.05 ms |
+| Does garbage collection stop the picture? | No | 60 s of walking: longest pause 5.9 ms, 7.1 before. Small collections rose from 25 to 90 a minute, so more is thrown away in each frame than before |
 | Do tiles load and leave in turn near quality 0.8? | Cannot happen any more | The radius no longer follows quality |
-| Do large pictures stop the frame at night? | Less than before | Largest amount in one frame of a night flight: 5.5 MB, before 9.3. Frames with more than 4 MB: 9, before 22. The slowest frame took 67 ms, 100 before, both at the start |
+| Do large pictures stop the frame at night? | Less than before | Largest amount in one frame of a night flight: 8.0 MB, before 9.3. Frames with more than 4 MB: 11, before 22. No frame came late, the slowest took 16.8 ms, 100 before |
 
 ## What the first audit missed
 
@@ -146,7 +146,7 @@ Not worth doing, after what was measured: sorting or hiding covered houses, reve
 
 ## How it was measured
 
-- **Subjects.** Before is d2bf1d9f. After is fca478b3, live since 06:32 on 25 December. All times come from it. The pictures and the tests of shimmer and stopping, which compare images and not times, were made on 30b26eac, an hour earlier. Between the two lie the seams of the ground, a cheaper harbour at night, repairs for phones and queues at the traffic lights.
+- **Subjects.** Before is d2bf1d9f. After is a4da35bc, live since 07:03 on 25 December. All measurements, pictures and counts of today come from it unless a row says otherwise. Runs that had begun on earlier commits of the morning were thrown away.
 - **Same tools.** The scripts of the first audit with the same 14 views, window (1440 x 900 at density 2), clock, 15 s of waiting and 10 to 25 s of recording, in Chrome on the same M4 Pro Mac at 60 Hz, with a production build and a local server. Nobody else used the graphics card during the timing runs.
 - **Two differences.** Live feeds were blocked in all runs of today. And both versions were built with one added line that places the camera, as in the first audit.
 - **Noise.** Each version was measured twice. The table shows both numbers instead of a margin.
