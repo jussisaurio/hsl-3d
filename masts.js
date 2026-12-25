@@ -4,12 +4,21 @@ import { mast, mastKinds } from "./domain/squares.js";
 import { skipInMirrors } from "./mirror-cull.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
+import { touchScreen } from "./device.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
 // The lamps of squares, pedestrian streets and platforms close up. streets.js
 // says which of them stand in reach, draws their halos and lights the ground.
 const most = 400;
 export const mastRange = 480;
+// Hundreds of them stand in reach, 90,000 triangles in all. From above a phone draws
+// plain ones, once a stem of 20 cm is thinner than a pixel and a half, and none below a
+// quarter of a pixel. `focal` is the pixels of a metre at a distance of one metre.
+export const full = 0, plain = 1, none = 2;
+export function mastDetail(above, focal, touch = touchScreen) {
+  const stem = .2 * focal / Math.max(above, 1);
+  return !touch || stem > 1.5 ? full : stem > .25 ? plain : none;
+}
 const zinc = [0.36, 0.39, 0.4], iron = [0.075, 0.105, 0.095], glass = [1, 0.88, 0.7];
 const around = (count, visit) => { for (let i = 0; i < count; i++) visit(Math.cos((i + 0.5) * 2 * Math.PI / count), Math.sin((i + 0.5) * 2 * Math.PI / count)); };
 const models = [];
@@ -40,6 +49,28 @@ models[mast.branched] = (m, { head }) => {
     globe(0.92 * x, head - 0.12, 0.92 * z);
   });
   globe(0, head + 0.5, 0);
+};
+
+// The same from afar: a stem of three sides, and flat heads of the same size.
+const stem = (m, tint, r, height) => m.use(tint, surface.metal).turn(0, 0, [[0, r], [height, r]], 3);
+const flat = (m, x, y, z, r) => m.quad([x - r, y, z + r], [x + r, y, z + r], [x + r, y, z - r], [x - r, y, z - r], [0, 1, 0]);
+const simple = [];
+simple[mast.tall] = (m, { head }) => {
+  stem(m, zinc, 0.09, head + 0.12);
+  m.use([0.19, 0.205, 0.21], surface.metal);
+  around(4, (x, z) => flat(m, 0.78 * x, head + 0.08, 0.78 * z, 0.24));
+};
+simple[mast.lantern] = (m, { head }) => {
+  stem(m, [0.16, 0.175, 0.18], 0.06, head - 0.25);
+  m.use(glass, surface.light).turn(0, 0, [[head - 0.25, 0.15], [head + 0.2, 0.17]], 4);
+  m.use([0.16, 0.175, 0.18], surface.metal);
+  flat(m, 0, head + 0.25, 0, 0.21);
+};
+simple[mast.branched] = (m, { head }) => {
+  stem(m, iron, 0.1, head + 0.3);
+  m.use(glass, surface.light);
+  around(4, (x, z) => flat(m, 0.92 * x, head - 0.1, 0.92 * z, 0.18));
+  flat(m, 0, head + 0.5, 0, 0.18);
 };
 
 const material = new T.ShaderMaterial({
@@ -80,9 +111,9 @@ const material = new T.ShaderMaterial({
   }`,
 });
 
-export function mastGeometry(kind) {
+export function mastGeometry(kind, detail = full) {
   const m = sketch();
-  models[kind](m, mastKinds[kind]);
+  (detail === plain ? simple : models)[kind](m, mastKinds[kind]);
   const { points, corners, count } = m.done(), geometry = new T.InstancedBufferGeometry();
   const rows = new T.InterleavedBuffer(points, 12);
   geometry.setIndex(new T.BufferAttribute(corners, 1));
@@ -96,13 +127,16 @@ export function mastGeometry(kind) {
 // x, foot, z, cosine and sine of the yaw, and the kind of each.
 export async function mastMeshes(scene, link) {
   const meshes = mastKinds.map((_, kind) => {
-    const geometry = mastGeometry(kind);
+    const levels = [full, plain].map((detail) => mastGeometry(kind, detail)), [geometry] = levels;
     const lanes = new T.InstancedInterleavedBuffer(new Float32Array(most * 5), 5).setUsage(T.DynamicDrawUsage);
-    geometry.setAttribute("anchor", new T.InterleavedBufferAttribute(lanes, 3, 0));
-    geometry.setAttribute("turn", new T.InterleavedBufferAttribute(lanes, 2, 3));
-    geometry.instanceCount = 0;
+    for (const level of levels) {
+      level.setAttribute("anchor", new T.InterleavedBufferAttribute(lanes, 3, 0));
+      level.setAttribute("turn", new T.InterleavedBufferAttribute(lanes, 2, 3));
+      level.instanceCount = 0;
+    }
     const mesh = new T.Mesh(geometry, material);
     mesh.name = "masts";
+    mesh.userData.levels = levels;
     mesh.frustumCulled = false;
     mesh.visible = false;
     skipInMirrors(mesh);
@@ -110,8 +144,20 @@ export async function mastMeshes(scene, link) {
   });
   await link?.(meshes);
   scene.add(...meshes);
+  let detail = full;
+  function turnOn() {
+    for (const mesh of meshes) {
+      const { instanceCount } = mesh.geometry;
+      if (detail !== none) mesh.geometry = mesh.userData.levels[detail];
+      mesh.geometry.instanceCount = instanceCount;
+      mesh.visible = detail !== none && instanceCount > 0;
+    }
+  }
   return {
     meshes,
+    seen(above, focal) {
+      if (detail !== (detail = mastDetail(above, focal))) turnOn();
+    },
     show(lamps, count, width) {
       for (const { geometry } of meshes) geometry.instanceCount = 0;
       for (let i = 0; i < count * width; i += width) {
@@ -127,7 +173,7 @@ export async function mastMeshes(scene, link) {
         data.addUpdateRange(0, 5 * geometry.instanceCount);
         data.needsUpdate = true;
       }
-      for (const mesh of meshes) mesh.visible = mesh.geometry.instanceCount > 0;
+      turnOn();
     },
   };
 }

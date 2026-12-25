@@ -8,7 +8,7 @@ function open(...names) {
   const set = new Set(names), drawn = [];
   const page = { contains: (n) => set.has(n), add: (n) => set.add(n), remove: (n) => set.delete(n) };
   const log = { ends: 0 };
-  const opening = createOpening(page, { draw: (p) => drawn.push(p), end: () => log.ends++, painted: 100 });
+  const opening = createOpening(page, { draw: (p) => drawn.push(p), end: () => log.ends++, painted: 100, stall: 8000 });
   return { page, opening, drawn, log };
 }
 const ready = { done: 9, total: 9, ready: true };
@@ -75,17 +75,26 @@ test("nothing holds the title past its limit, or when the work stands still", ()
     opening.sample(end + 100, true);
     assert.equal(page.contains("open"), true);
   }
-  // If the first frame comes later still, the map comes up at home.
-  const late = open("first");
-  assert.equal(late.opening.sample(9000, true), undefined);
-  assert.equal(late.page.contains("first"), false);
+});
+
+test("code that comes late still opens behind the title, and missing blocks hold it", () => {
+  const { page, opening } = open("first");
+  opening.report({ done: 3, total: 9, ready: false });
+  assert.deepEqual(opening.sample(9000, false), firstShots.wide);
+  for (let now = 9100; now <= 40000; now += 100) opening.sample(now, false);
+  assert.equal(page.contains("open"), false);
+  opening.sample(40100, true);
+  assert.equal(page.contains("open"), false, "its pipelines may still follow");
+  opening.report(ready);
+  opening.sample(40200, true);
+  assert.equal(page.contains("open"), true);
 });
 
 test("one long frame at the limit does not cost the visitor the way down", () => {
   const { opening, page } = open("first");
   opening.report({ done: 1, total: 9, ready: false });
   opening.sample(7700, false);
-  assert(opening.sample(15750, true), "the camera still starts above the city");
+  assert(opening.sample(15850, true), "the camera still starts above the city");
   assert(page.contains("open") && page.contains("first"));
 });
 

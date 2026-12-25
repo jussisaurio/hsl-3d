@@ -95,3 +95,23 @@ The stops of seconds in 91664c41 were Chrome's own drawing of the page, which wa
 Three pipelines at a time stays: as fast as 100 and what the newest picture misses goes first. One at a time only makes the title longer.
 
 Still open: about 250 pipelines are first needed after the title, and while the dial turns something is missing for up to 2.8 s in a row.
+
+## Safari, 25 December 2026
+
+Tried in a window with the WebKit of macOS (621, like Safari 18.6), WebGPU switched on. "Read" is from the sources of branch 7626.1, which is most likely Safari 27.2 on the owner's iPhone. That match is inferred from numbers and dates.
+
+What waits, and what that cost:
+
+| What | How we know | Answer |
+| --- | --- | --- |
+| A pipeline compiles in the queue that the pictures wait in (621). In 7626.1 it compiles beside it | Measured: own pipelines 134 and 205 ms, with workers that compile first 5 and 4 ms. Time in late pictures 10.0 and 12.5 s, then 2.8 and 4.3 s (two quiet runs each, cold, 58 s) | `gpu/ahead.js` |
+| A buffer mapped at its creation asks the graphics process and waits until that has done all else | Measured: 565 to 645 ms while a pipeline is built, 0 with `writeBuffer`, four times each | `writeBuffer` |
+| `copyExternalImageToTexture` waits in 7626.1, not in 621 | Read. In the owner's report all uploads of a gap of 446 ms took 7 ms, so it does not look like a cause | stall looks at the tiles |
+| A command buffer that is not done 3 s after its commit ends the whole graphics process, also when it only waited for others | Read, `Queue.mm` | `gpu/backlog.js` |
+| Every range of indices that is new to a buffer is checked with a draw of its own. A write into the buffer forgets all of them | Measured: 4.3 ms with the same ranges, 9.0 with new ones, 3.2 in blocks that come back (3.9 million triangles). While the map is dragged only 3 % of our triangles are new, so it is not what stutters | `gpu/ranges.js` on `r8/gpu`, not merged |
+
+When the graphics process dies, `device.lost` gives "destroyed" as the reason, as for a device that the page destroyed itself, and the page gets no new adapter. We took it for our own doing and the city stood still for good. Tried by ending the process under the running city: now the page loads again at the same place.
+
+Memory at phone size after 47 s, one run each, finished builds: graphics process 1070 MB with 423 pipelines and two workers that stay, 648 MB with 177 and one worker that ends. The page held 969 and 816 MB, but it varied by 500 MB between runs after 20 s.
+
+Not known: why the iPhone lost its card after 32 s. Memory and the limit of 3 s both fit.
