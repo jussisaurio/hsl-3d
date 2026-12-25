@@ -109,7 +109,8 @@ export function metroRide({ clock = () => performance.now() } = {}) {
       if (end.visible && rock.mouth > 0) {
         const f = held({ track, s: rock.mouth });
         end.position.set(f.x, f.y, f.z);
-        end.rotation.y = f.yaw;
+        // Out of the rock, forwards or back.
+        end.rotation.y = f.yaw + (rock.mouth === rock.from ? Math.PI : 0);
         const day = sky.dayMix.value;
         end.material.color.setRGB(0.04 + 0.9 * day, 0.05 + 0.9 * day, 0.08 + 0.9 * day);
         held(spot);

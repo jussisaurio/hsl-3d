@@ -1,6 +1,7 @@
 import * as T from "three";
 import { bore, metro as layout } from "./domain/metro.js";
 import { bodyPose, loadTracks, locate, railHeight, trackPoint, tracks, way, wayAt } from "./domain/metro-line.js";
+import { underSea } from "./metro-cabin.js";
 import { metroRide } from "./metro-ride.js";
 import { section, tunnel } from "./metro-tunnel.js";
 import { terrainLayer } from "./aerial-cache.js";
@@ -202,11 +203,7 @@ const capacity = 24;
 export async function metroLine({ scene, renderer, camera, paint, link }) {
   await loadTracks();
   const track = trackMesh(), mouths = openings();
-  // Made for mirror images in the sea, one line of the paint would cut off
-  // every train that runs below it.
-  const cut = "if(cameraPosition.y<0. && V.y>cameraPosition.y)discard;";
-  if (!paint.fragmentShader.includes(cut)) throw Error("The paint of the trains has changed");
-  const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: paint.fragmentShader.replace(cut, ""), defines: paint.defines });
+  const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
   body.uniforms = paint.uniforms;
   body.defaultAttributeValues = paint.defaultAttributeValues;
   const meshes = [];

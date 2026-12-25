@@ -85,10 +85,10 @@ vec3 tunnelLight(vec3 p,vec3 n){
   for(int k=-1;k<2;k++){
    vec3 l=vec3(side==0?${(bore.lamp.side - 0.12).toFixed(2)}:-${(bore.lamp.side - 0.12).toFixed(2)},${bore.lamp.height.toFixed(2)},(cell+float(k)+shift)*every)-p;
    float d2=dot(l,l);
-   sum+=(.12+max(0.,dot(n,l)*inversesqrt(d2)))/(.55+d2);
+   sum+=(.05+max(0.,dot(n,l)*inversesqrt(d2)))/(.35+d2);
   }
  }
- vec3 light=lampTint*sum*3.4+vec3(.010,.011,.013);
+ vec3 light=lampTint*sum*4.2+vec3(.006,.0065,.008);
  float into=abs(p.z-mouth.x);
  return light+mouth.yzw*(.9*exp(-into*.16)+.35*exp(-into*.05))*(.6+.4*abs(n.z));
 }
@@ -99,9 +99,9 @@ attribute vec4 shape;
 uniform sampler2D way;
 uniform float first;
 uniform vec2 reach;
-varying vec3 at,N;
-varying vec2 q;
-varying vec3 V;
+centroid varying vec3 at,N;
+centroid varying vec2 q;
+centroid varying vec3 V;
 flat varying float kind;
 float hash(vec2 c){return fract(sin(dot(c,vec2(41.3,289.1)))*4375.5);}
 float swell(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
@@ -128,9 +128,9 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*eye;
 }`;
 const fragmentShader = `
-varying vec3 at,N;
-varying vec2 q;
-varying vec3 V;
+centroid varying vec3 at,N;
+centroid varying vec2 q;
+centroid varying vec3 V;
 flat varying float kind;
 uniform float smear;
 ${lights}
@@ -142,11 +142,11 @@ vec2 wide;
 float kept(vec2 f){vec2 w=wide*f;return (1.-smoothstep(.35,1.1,w.x))*(1.-smoothstep(.35,1.1,w.y));}
 float rough(vec2 p){
  float sum=0.,share=.5;
- vec2 f=vec2(1.3,1.5);
- for(int i=0;i<5;i++){
+ vec2 f=vec2(.7,.9);
+ for(int i=0;i<6;i++){
   float k=kept(f);
   if(k>0.)sum+=share*k*(noise(p*f+float(i)*17.3)-.5);
-  f*=2.3;share*=.56;
+  f*=2.05;share*=.62;
  }
  // Streaks stay: along the track everything has run together, across it not.
  return sum+.16*(1.-smoothstep(.35,1.1,fwidth(p.y)*9.))*(noise(vec2(p.x*.25,p.y*9.))-.5);
@@ -162,10 +162,11 @@ void main(){
  float shine=0.,shade=1.;
  if(kind<.5){
   float e=.03,h=rough(q),a=rough(q+vec2(e,0.)),b=rough(q+vec2(0.,e));
-  vec2 slope=vec2(a-h,b-h)/e*.30;
+  vec2 slope=vec2(a-h,b-h)/e*.55;
   vec3 up=vec3(-n.y,n.x,0.);
   n=normalize(n-up*slope.y-vec3(0.,0.,1.)*slope.x);
-  shade=clamp(.85+1.5*h,.35,1.25);
+  // Hollows of the blasted rock lie in shade.
+  shade=clamp(.8+2.6*h,.18,1.3);
   // Seams where one coat of concrete ends, and water that came through.
   float wet=smoothstep(.62,.8,noise(vec2(q.x*.19,q.y*.12+3.)))*kept(vec2(.19,.12));
   c=vec3(.33,.315,.295)*(.8+.7*h);
@@ -204,7 +205,7 @@ void main(){
  float along=at.z-train.x,beside=1.-smoothstep(train.y-1.5,train.y+1.5,abs(along));
  float side=max(0.,abs(at.x)-1.5);
  float pane=.72+.28*smoothstep(-.35,.35,cos(along*2.992));
- light+=train.z*beside*pane*vec3(1.,.83,.62)*.62*exp(-pow((at.y-2.15)/.95,2.))*max(0.,abs(n.x)*.85+.15)*smoothstep(0.,.6,side);
+ light+=train.z*beside*pane*vec3(1.,.83,.62)*.30*exp(-pow((at.y-2.15)/.95,2.))*max(0.,abs(n.x)*.85+.15)*smoothstep(0.,.6,side);
  float ahead=along-train.y;
  if(ahead>0.)light+=train.w*vec3(.95,.97,1.)*26./(60.+ahead*ahead)*(.25+max(0.,-n.z))*exp(-pow((at.y-1.)/3.,2.));
  // Below the floor of the train it is dark.
@@ -271,11 +272,17 @@ export function tunnel(rings) {
   return { mesh, uniforms, place, dispose };
 }
 
-// The open air at the end of a tunnel, too bright for eyes that are used to it.
+// The open air at the end of a tunnel, too bright for eyes that are used to
+// the dark. A long box, open towards the rock, since the train runs through it.
 export function daylightAhead() {
-  const outline = section(), shape = new T.Shape(outline.map(([x, y]) => new T.Vector2(x, y)));
-  const material = new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false });
-  const mesh = new T.Mesh(new T.ShapeGeometry(shape), material);
+  const wide = 7, high = 9, low = -2, long = 90, xyz = [], corners = [[-wide, low], [wide, low], [wide, high], [-wide, high]];
+  corners.forEach(([x, y], i) => {
+    const [u, w] = corners[(i + 1) % 4];
+    xyz.push(x, y, 0, u, w, 0, x, y, -long, x, y, -long, u, w, 0, u, w, -long);
+  });
+  for (const i of [0, 1, 2, 0, 2, 3]) xyz.push(...corners[i], -long);
+  const g = new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+  const mesh = new T.Mesh(g, new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false }));
   mesh.name = "End of the tunnel";
   mesh.frustumCulled = false;
   return mesh;
