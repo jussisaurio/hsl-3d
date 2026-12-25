@@ -160,15 +160,16 @@ void main(){
  vec3 ray=normalize(relative);
  // Against the sky a flake is a grey speck, against a wall it is white.
  vec3 color=mix(vec3(0.71,0.84,0.94),vec3(0.98,0.985,1.0)*(1.0-0.22*smoothstep(0.02,0.35,ray.y)*(1.0-lamps)),snow)*shade;
- // Between the lamps a flake is as dark as the night. In their light it shines.
- vec3 lit=airSpan.z>0.0?textureLod(airLight,vec3(clip.xy/clip.w*.5+.5,airSlice(length(relative))),0.0).rgb:vec3(0.0);
- color=color*(1.0-.72*lamps)+lit*mix(.55,.8,snow);
+ // Between the lamps a flake is as dark as the night.
+ color*=1.0-.72*lamps;
  // Against the light of the street behind it a drop is hardly brighter. What
  // makes it visible is the sky or the lamp that it bends towards the eye.
  if(snow<.5&&seenReady>0.){
    vec3 behind=sqrt(textureLod(seenImage,clip.xy/clip.w*.5+.5,4.).rgb);
    color=mix(color,behind*1.45+.05,.35+.35*lamps);
  }
+ // In their light it shines.
+ if(airSpan.z>0.0)color+=mix(.55,.8,snow)*textureLod(airLight,vec3(clip.xy/clip.w*.5+.5,airSlice(length(relative))),0.0).rgb;
  float opacity=mix(0.46+.12*lamps,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
