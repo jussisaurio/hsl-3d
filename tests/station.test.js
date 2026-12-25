@@ -238,10 +238,10 @@ function streamHash(buffers) {
   return hash.digest("hex");
 }
 // The last four hold the floor of the platforms.
-assert.equal(streamHash(transfers.slice(0, -4)), "04800ccd9ef7db10a68fa50eb31d07d78a1564c5aca629deb0053618b4f37211");
+assert.equal(streamHash(transfers.slice(0, -4)), "d62fac10014c1f96a7fc08dddd3e11225486958576485e086a60f54c0b5d5172");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers.slice(0, -4)), "0e84bf81b5314aee3016a2363c239f4bbdbaf8976c631111f515102a1ce67e97");
+assert.equal(streamHash(terrainTransfers.slice(0, -4)), "6333163bcaae8bf821f018caac90b13682be865d025f1c7d9f103529689ee767");
 // The last section is what opens for the hall: the window pane and the doors.
 assert.equal(sections.length, 4);
 const restored = structuredClone(sections, { transfer: transfers });
@@ -308,6 +308,7 @@ assert(sectionBytes < 6550000, "Excessive station geometry");
 // Compare the new worker output to the original local constructors after
 // transfer. The worker samples the Float32 tile instead of the NLS doubles.
 import { stationExtras } from "../station-meshes.js";
+import { packNormals } from "../packed-normals.js";
 import { portals as entrancePortals } from "../domain/station-entrances.js";
 import { entryGeometry } from "../entry-geometry.js";
 const extraBuffers = [];
@@ -317,7 +318,7 @@ for(const p of entrancePortals.toReversed()){
     const section = extras.entries[p.code][role];
     assert(section.radius>0);
     for(const [key,attr] of Object.entries(g.attributes))
-      assert.deepEqual(section.attributes[key].array,attr.array);
+      assert.deepEqual(section.attributes[key].array,key==="normal"?packNormals(attr.array):attr.array);
   }
 }
 const actual = extras.ends.attributes.position.array;

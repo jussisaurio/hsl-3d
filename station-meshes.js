@@ -2,6 +2,7 @@ import { signs } from "./central-layout.js";
 import { surfacePalette } from "./surface-palette.js";
 import { surveyBounds } from "./survey-view.js";
 import { indexVehicle } from "./fleet-buffers.js";
+import { packNormals } from "./packed-normals.js";
 import { portals } from "./domain/station-entrances.js";
 import { entryGeometry } from "./entry-geometry.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
@@ -264,8 +265,8 @@ function pack(geometry, transfer) {
   for (const [name, { array, itemSize }] of Object.entries(
     geometry.attributes,
   )) {
-    attributes[name] = { array, itemSize };
-    transfer.push(array.buffer);
+    attributes[name] = name === "normal" ? { array: packNormals(array), itemSize: 4, normalized: true } : { array, itemSize };
+    transfer.push(attributes[name].array.buffer);
   }
   const { center, radius } = geometry.boundingSphere;
   const index = geometry.index?.array;

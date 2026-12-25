@@ -257,7 +257,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   // levels in place whenever the draw order changes, including restoration.
   return () => {
     const position = g.attributes.position;
-    surveyBounds(position.data.array, position.data.stride, g.index.array, boxes);
+    surveyBounds(position.array, 3, g.index.array, boxes);
     groupBounds(boxes, groups);
     mesh.clusters.refits++;
   };

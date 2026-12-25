@@ -1,4 +1,5 @@
 import { BufferGeometry, BufferAttribute, Sphere, Vector3 } from "three";
+import { packNormals } from "./packed-normals.js";
 import { subdivisions, step, span, terrainNormals } from "./surface.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { clipSurvey, surveyBounds } from "./survey-view.js";
@@ -148,7 +149,7 @@ export function prepareTerrain(grid, patch, transfer) {
   g.setAttribute("normal", new BufferAttribute(terrainNormals(grid), 3));
   const surface = patch ? openEntrances(g, patch) : g;
   const position = surface.attributes.position.array;
-  const normal = surface.attributes.normal.array;
+  const normal = packNormals(surface.attributes.normal.array);
   const boxes = terrainBoxes(surface, grid);
   transfer.push(position.buffer, normal.buffer, boxes.buffer);
   const packet = { position, normal, boxes, low, high };
@@ -168,7 +169,7 @@ export function terrainGeometry({ position, normal, low, high, index, uv }) {
     g.setAttribute("position", points);
     g.setAttribute("uv", new BufferAttribute(uv, 2));
   }
-  g.setAttribute("normal", new BufferAttribute(normal, 3));
+  g.setAttribute("normal", new BufferAttribute(normal, 4, true));
   g.boundingSphere = new Sphere(
     new Vector3(span / 2, (low + high) / 2, span / 2),
     Math.hypot(span, span, high - low) / 2 + 0.001,

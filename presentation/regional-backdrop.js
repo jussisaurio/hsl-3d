@@ -48,6 +48,18 @@ export function reachOut(geo, { dz }) {
   return geo;
 }
 
+// Once its photo is whole, every sheet has the same texture coordinates. A sheet that
+// goes leaves them on the card for the others.
+let whole;
+function shareUV(geo) {
+  geo.setAttribute("uv", (whole ??= geo.getAttribute("uv")));
+  const { dispose } = geo;
+  geo.dispose = function () {
+    if (this.getAttribute("uv") === whole) this.deleteAttribute("uv");
+    dispose.call(this);
+  };
+}
+
 function relief(sheet, preview) {
   const { dx, dz } = sheet;
   const values = regionGrid(dx, dz);
@@ -68,6 +80,7 @@ function relief(sheet, preview) {
       Math.hypot(regionSpan, regionSpan, max - min) / 2 + 0.001,
     );
     if (preview) mapRegion(geo, regionSteps, preview);
+    else shareUV(geo);
     const trim = clipRelief(geo, values, regionSteps, regionSpan);
     return { geo: reachOut(geo, sheet), trim };
   } catch (error) {
@@ -146,6 +159,8 @@ export function regionalBackdrop({
       if (signal.aborted) return image.close();
       if (small || preview) {
         preview = small ? key : undefined;
+        const uv = ground.geometry.getAttribute("uv");
+        if (uv === whole) ground.geometry.setAttribute("uv", uv.clone());
         mapRegion(ground.geometry, flat ? flatSteps : regionSteps, preview);
       }
       if (map.image) {

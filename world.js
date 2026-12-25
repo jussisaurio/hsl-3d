@@ -268,6 +268,8 @@ function groundMaterial(key, market, tex, sun) {
       vertexShader: tileVertex({
         declarations: "varying vec3 terrainNormal;",
         attributes: "terrainNormal=normal;",
+        // As terrainMesh lays it. The card need not read what it can tell from the place.
+        uv: `vec2(position.x,${size}.-position.z)/${size}.`,
       }),
       uniforms: {
         daylight,
@@ -853,12 +855,11 @@ function linkAhead(renderer, camera) {
   };
   const three = (Kind, size, normalized) => new T.BufferAttribute(new Kind(3 * size), size, normalized);
   const uv = three(Float32Array, 2), normal = three(Float32Array, 3), surfaceId = three(Uint8Array, 1);
-  const terrain = shape({ uv, normal }), corners = new T.InterleavedBuffer(new Float32Array(15), 5);
+  const fine = three(Int16Array, 4, true), terrain = shape({ uv, normal: fine });
   const walls = shape({
-    position: new T.InterleavedBufferAttribute(corners, 3, 0), uv: new T.InterleavedBufferAttribute(corners, 2, 3),
-    normal: three(Int8Array, 4, true), wall: three(Float32Array, 1),
+    face: three(Int8Array, 4, true), wall: three(Float32Array, 1),
   });
-  const hall = shape({ normal, uv: three(Uint8Array, 2), surfaceId }), signs = shape({ normal, uv, surfaceId });
+  const hall = shape({ normal: fine, uv: three(Uint8Array, 2), surfaceId }), signs = shape({ normal: fine, uv, surfaceId });
   const solid = hallMaterial(false, emptyHall());
   const kinds = [
     [walls, surveyMaterial({

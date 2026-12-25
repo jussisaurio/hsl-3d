@@ -43,14 +43,14 @@ function clear(geometry, { survey, clearing }) {
   // The farthest corner of any clearing, so most triangles leave early.
   const { min, max } = geometry.boundingBox, reach = Math.max(0, ...clearing.map(([a, b, c, d]) => Math.hypot(Math.max(-a, b), Math.max(-c, d))));
   if (min.x > survey.x + reach || max.x < survey.x - reach || min.z > survey.z + reach || max.z < survey.z - reach) return;
-  const { array } = geometry.index, points = geometry.attributes.position.data.array;
+  const { array } = geometry.index, points = geometry.attributes.position.array;
   const c = Math.cos(survey.yaw), s = Math.sin(survey.yaw), p = new Float64Array(9);
   let cut = false;
   for (let i = 0; i < array.length; i += 3) {
-    const first = array[i] * 5;
+    const first = array[i] * 3;
     if (Math.hypot(points[first] - survey.x, points[first + 2] - survey.z) > reach) continue;
     for (let k = 0; k < 3; k++) {
-      const o = array[i + k] * 5, x = points[o] - survey.x, z = points[o + 2] - survey.z;
+      const o = array[i + k] * 3, x = points[o] - survey.x, z = points[o + 2] - survey.z;
       p[k * 3] = c * x - s * z;
       p[k * 3 + 1] = points[o + 1];
       p[k * 3 + 2] = s * x + c * z;
