@@ -22,6 +22,7 @@ import {splitReplay} from "./replay-columns.js";
 import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-assets.js";
 import { build } from "vite";
 import { threeChunk, threeClasses, threeParts } from "./infrastructure/three-parts.js";
+import { threeFields } from "./infrastructure/three-fields.js";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -184,7 +185,7 @@ const sharedCabin = {
 };
 const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
-  plugins:[lookup(),threeParts(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
+  plugins:[lookup(),threeParts(),threeFields(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
     // With Vite's few lines for import(): the report needs them before the renderer may load.
