@@ -8,6 +8,8 @@ export const spans = [
   const d = Math.hypot(a - x, b - z);
   return { id, x, z, d, u: (a - x) / d, v: (b - z) / d, r: w / 2, h, lit };
 });
+// Half the width on which the street of the map gives way to the bridge.
+export const spanHalf = 4.5;
 
 function point(s, t, k = 0) {
   return [s.x + t * s.u - k * s.v, s.z + t * s.v + k * s.u];
