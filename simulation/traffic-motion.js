@@ -68,6 +68,8 @@ function yieldTo(a, b) {
           (a.priority === b.priority && a.id > b.id))))
   )
     return;
+  // Oncoming cars pass each other in their own lanes, however narrow the street.
+  if (!b.hsl && along < -0.8 && Math.abs(x * a.dz - z * a.dx) > 2 * carHalfWidth + 0.2 && Math.abs(x * b.dz - z * b.dx) > 2 * carHalfWidth + 0.2) return;
   if (!b.hsl && along >= 0.8) {
     // Where two lanes merge each can see the other in front. The one that is
     // farther along goes first, or both would wait for ever.

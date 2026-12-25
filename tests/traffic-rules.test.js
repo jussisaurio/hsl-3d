@@ -285,3 +285,14 @@ test("lanes cross only on one level, and not where they merge", async () => {
   assert.deepEqual(laneCrossings([flat(square(0, 0, 100)), over]), [[], []]);
   assert.deepEqual(laneCrossings([flat(square(0, 0, 100)), flat(square(0, 0, 100).map(([x, z]) => [x, z + 2]))])[0].filter(([p, q]) => q - p > 45), []);
 });
+
+test("oncoming cars pass on a narrow street without giving way", () => {
+  const cars = makeCars([[2, [0, 0, 4000, 0], 1], [2, [4000, 29, 0, 29], 1]]), advance = createTrafficSolver();
+  for (const c of cars) Object.assign(c, { t: 170, speed: 8, alpha: 1 });
+  let slowest = Infinity;
+  for (let i = 0; i < 60 * 7; i++) {
+    advance(cars, { x: 200, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0 });
+    slowest = Math.min(slowest, ...cars.map((c) => c.speed));
+  }
+  assert(slowest > 6.5, "Slowest " + slowest);
+});

@@ -156,7 +156,7 @@ console.log("Turns barred", barred.size);
 // Metres of one lane per car in the fullest hour, by class of street, from
 // residential to motorway. An estimate. Much denser and the lights cannot
 // clear the queues: whole blocks then stand for minutes.
-const headway = [300, 90, 26, 30, 38, 42];
+const headway = [300, 90, 20, 30, 38, 42];
 const lit = junctions(lights, edges);
 // The lights at the station have lamps and lines of their own.
 const own = (x, z) => stopLines.some(([a, b]) => Math.hypot(a - x, b - z) < 45);
