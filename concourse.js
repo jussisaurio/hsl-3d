@@ -2,6 +2,8 @@ import { compactDevice } from "./device.js";
 import { hallPlace, towardsHall } from "./domain/hall-door.js";
 import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
+import { shownFrom, widths } from "./broad-first.js";
+import { sceneSize } from "./optics.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
 import { warmup } from "./presentation/warmup-state.js";
@@ -55,7 +57,7 @@ function unpackSection({index,attributes,center,radius}) {
 // The start of the page links both kinds before the station is here.
 export const emptyHall = () => ({
   granitePhoto: { value: null }, graniteReady: { value: false }, signs: { value: null },
-  plateGrid: { value: new T.Vector2(1, 1) }, finishes: { value: new Float32Array(256) },
+  plateGrid: { value: new T.Vector2(1, 1) }, finishes: { value: new Float32Array(256) }, ribsOut: { value: 0 },
 });
 export function hallMaterial(translucent, own) {
   return new T.ShaderMaterial({
@@ -76,7 +78,7 @@ export function hallMaterial(translucent, own) {
  varying vec2 plate;varying vec4 tint;varying vec3 N,P;
  void main(){vec4 pigment=finishes[int(surfaceId)];plate=pigment.w==6.?uv:pigment.w>10.5?uv*2.-1.:(uv+vec2(pigment.x,plateGrid.y-1.-pigment.y))/plateGrid; tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
- uniform sampler2D signs,minerals,granitePhoto; uniform bool graniteReady; uniform vec4 hands; varying vec2 plate; uniform bool daylight; varying vec4 tint; varying vec3 N,P;
+ uniform float ribsOut; uniform sampler2D signs,minerals,granitePhoto; uniform bool graniteReady; uniform vec4 hands; varying vec2 plate; uniform bool daylight; varying vec4 tint; varying vec3 N,P;
  ${atmosphereGLSL}
  ${glazingGLSL}
 ${sunlightGLSL}
@@ -353,7 +355,7 @@ ${hallLighting}
      c*=1.-detail*.19*smoothstep(.46,.5,max(seam.x,seam.y));
    }
  }
- ${translucent ? "c+=horizonColor(normalize(eye))*.24+pow(max(0.,dot(N,normalize(normalize(eye)+sunVector))),42.)*.52;" : ""}
+ ${translucent ? "c+=horizonColor(normalize(eye))*.24+pow(max(0.,dot(N,normalize(normalize(eye)+sunVector))),42.)*.52;c*=1.-.1*ribsOut;" : ""}
  #ifdef SNOW
  if(P.y>6.5)c=snowCap(c,eye);
  #endif
@@ -363,7 +365,9 @@ ${hallLighting}
 export function concourse(entry, tracks, sections, extras) {
   const signs = platformSigns(extras.signs);
   const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
-  const details = [];
+  const details = [], sorted = [];
+  // The ribs of 21 cm under the glass roof darken it, also where they are too thin to be drawn.
+  const ribsOut = { value: 0 }, ribs = widths.indexOf(.25) + 1;
   let ends, hall, bringing;
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
@@ -387,6 +391,12 @@ export function concourse(entry, tracks, sections, extras) {
   let way, digging = false;
   const bringWay = (...view) => bring(() => import("./metro-way.js").then(({ metroWay }) => () => metroWay(...view)), ...view, (made) => { way = made; }, () => { digging = false; });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
+    const focal = .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5];
+    for (const mesh of sorted) {
+      const { center, radius } = mesh.geometry.boundingSphere;
+      mesh.userData.shown = shownFrom(mesh.userData.ends, distance(eye, center) - radius, focal);
+    }
+    ribsOut.value = +(sorted[0].userData.shown < sorted[0].userData.ends[ribs]);
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
@@ -412,7 +422,7 @@ export function concourse(entry, tracks, sections, extras) {
     const granitePhoto = { value: null }, graniteReady = { value: false };
     const geometry = unpackSection(section);
     const mat = hallMaterial(translucent, {
-      granitePhoto, graniteReady, signs: { value: signs }, plateGrid: { value: plateGrid }, finishes: { value: section.palette },
+      ribsOut, granitePhoto, graniteReady, signs: { value: signs }, plateGrid: { value: plateGrid }, finishes: { value: section.palette },
     });
     const mesh = new T.Mesh(geometry, mat);
     mesh.userData.shut = role === "shut";
@@ -435,7 +445,15 @@ export function concourse(entry, tracks, sections, extras) {
     if (!translucent) {
       mesh.layers.enable(1);
       skipInWater(mesh);
-      clipSurvey(mesh, section.boxes, before, true);
+      mesh.userData.ends = section.ends;
+      mesh.userData.shown = Infinity;
+      sorted.push(mesh);
+      // The sun sees all of it, for its map stays when the eye comes nearer.
+      const prepare = before;
+      clipSurvey(mesh, section.boxes, (renderer, scene, camera) => {
+        prepare(renderer, scene, camera);
+        geometry.setDrawRange(0, camera.isOrthographicCamera ? Infinity : mesh.userData.shown);
+      }, true);
     }
     entry.group.add(mesh);
   }
