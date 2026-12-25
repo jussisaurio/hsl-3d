@@ -94,7 +94,12 @@ vec3 airAt(vec2 uv,float away){
 }
 // Beams move while the street behind them stands still, so whoever collects
 // pictures adds this to the finished one.
-vec3 lampsInAir(vec2 uv,float away){return airSpan.w>0.?textureLod(airSum,vec3(uv,airSlice(away)),0.).rgb:vec3(0.);}
+// Close to a lamp the light levels off, so that no channel ends in a hard ring.
+vec3 lampsInAir(vec2 uv,float away){
+ if(airSpan.w<=0.)return vec3(0.);
+ vec3 light=textureLod(airSum,vec3(uv,airSlice(away)),0.).rgb;
+ return light/(1.+1.3*max(light.r,max(light.g,light.b)));
+}
 // Belongs to the place: local contrast and contact shade.
 vec3 shade(vec3 c,vec4 near){
  c+=clamp((c-near.rgb)*.18,-.03,.03);

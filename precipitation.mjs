@@ -161,7 +161,7 @@ void main(){
  // Against the sky a flake is a grey speck, against a wall it is white.
  vec3 color=mix(vec3(0.71,0.84,0.94),vec3(0.98,0.985,1.0)*(1.0-0.22*smoothstep(0.02,0.35,ray.y)*(1.0-lamps)),snow)*shade;
  // Between the lamps a flake is as dark as the night.
- color*=1.0-.55*lamps;
+ color*=1.0-.38*lamps;
  // Against the light of the street behind it a drop is hardly brighter. What
  // makes it visible is the sky or the lamp that it bends towards the eye.
  if(snow<.5&&seenReady>0.){
@@ -172,7 +172,7 @@ void main(){
  if(airSpan.z>0.0)color+=mix(.55,.8,snow)*textureLod(airLight,vec3(clip.xy/clip.w*.5+.5,airSlice(length(relative))),0.0).rgb;
  float opacity=mix(0.46+.12*lamps,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
  // One that catches no light covers nothing of the bright street behind it.
- opacity*=mix(1.0,smoothstep(.12,.75,max(color.r,max(color.g,color.b))),lamps*snow);
+ opacity*=mix(1.0,smoothstep(.05,.55,max(color.r,max(color.g,color.b))),lamps*snow);
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;
