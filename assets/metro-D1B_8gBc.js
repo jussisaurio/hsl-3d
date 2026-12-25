@@ -1,0 +1,1 @@
+import{s as o,c as i}from"./vehicle-datum-BI5ijPIe.js";const r={...o,doors:[-5.4,0,5.4],doorWidth:1.5,windowPitch:2.1,driving:{pairs:[-2.7,2.7],monitor:1.3},middle:{pairs:[-7.75,-2.7,2.7,7.75],monitor:1.3},banks:[{x:-1.03,count:2},{x:1.03,count:2}]},n=i(r),t={wall:2.75,spring:2.6,crown:4.9,bed:-.28,lamp:{every:32,side:2.52,height:3.15}};export{t as b,n as m};
