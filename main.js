@@ -291,8 +291,8 @@ let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 // A film draws what it needs beforehand, when it does not show.
-const mapQuiet = () => twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
-  dist >= overviewRange && clockRate.rests(performance.now()));
+const mapQuiet = () => !gpu.held && (twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
+  dist >= overviewRange && clockRate.rests(performance.now())));
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
   .catch(error => console.warn("Shader warmup failed", error));
@@ -312,8 +312,10 @@ function snowfall(cover) {
 // inside, rain, the city from high above, the other light, and where snow is near
 // both lights with it. Whatever else has to do with snow is built at rest.
 function workAhead() {
-  // A phone that has lost its card builds only what it shows.
-  if (gpu.less) return [];
+  // A phone builds only what it shows. On the owner's iPhone these steps stopped the
+  // picture for up to 1.5 s each, on a night without rain. Rain, the other light and
+  // snow are built when they come.
+  if (compact) return [];
   const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
   const light = (dusk, snow, more) => ({ variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
@@ -329,7 +331,7 @@ function workAhead() {
 }
 let snowLeft = !navigator.webdriver;
 async function otherSnow() {
-  if (!snowLeft) return;
+  if (!snowLeft || compact) return;
   snowLeft = false;
   await loadSnow();
   const { dusk, snow } = variantNow();
@@ -547,7 +549,7 @@ function home() {
 }
 home();
 // The graphics card was lost and the page had to start over: back to the same place.
-gpu.pose = () => ({ x, z, elevation: el, yaw, distance: dist });
+Object.assign(gpu, { stand, pose: () => ({ x, z, elevation: el, yaw, distance: dist }) });
 if (gpu.view) {
   stand(gpu.view);
   document.body.classList.add("linked");
@@ -1304,7 +1306,8 @@ function frame(now, elapsed, targetRate, rate) {
   }
 
   const shot = opening.sample(now, regional || blocksHere.stands());
-  if (selfStart(now)) openFilm(true);
+  // The test of ?report=parts holds the camera and the quality.
+  if (!gpu.held && selfStart(now)) openFilm(true);
   if (shot) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
@@ -1600,7 +1603,8 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
   const cached = resting && dist >= cachedRange;
-  if (now > 2700 && !regional) {
+  if (gpu.held) nextQuality = gpu.held(nextQuality);
+  else if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
     nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.spacing(targetRate), () => clockRate.ease(now));

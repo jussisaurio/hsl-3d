@@ -4,6 +4,8 @@ import { backlog } from "./backlog.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
+import { makeClock } from "./clock.js";
+import { lasting } from "./ranges.js";
 import { openCard, NoWebGPU } from "./card.js";
 import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes } from "./words.js";
 import { keyOf } from "./word-table.js";
@@ -52,7 +54,7 @@ export function prepareFirst(gl, list) {
 function build(gl, surface, { adapter, device }, alpha) {
   const { canvas } = gl, canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   surface.configure({ device, format: canvasFormat, alphaMode: alpha ? "premultiplied" : "opaque" });
-  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, bytes: 0, translated: 0, submits: 0, groups: 0 };
+  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, calls: 0, uploads: 0, bytes: 0, translated: 0, submits: 0, groups: 0 };
   let encoder = null, garbage = [], scheduled = false, waiting = 0, drawn = false, lost = false, whole = [], news = true;
   const settle = () => { if (!--waiting) { const w = whole; whole = []; for (const done of w) done(); } };
   Object.assign(gl, {
@@ -72,6 +74,13 @@ function build(gl, surface, { adapter, device }, alpha) {
 
   const command = () => { schedule(); return encoder ??= device.createCommandEncoder(); };
   gl.encoder = () => { end(); return command(); };
+  const clock = makeClock(device);
+  gl.clock = clock.run; gl.cardTime = clock.read; gl.cardTimes = clock.take;
+  // For the tour of ?report=parts: draws: 2 leaves out every second one, uploads: true every
+  // write into a buffer that is there already.
+  gl.without = {};
+  // Only WebKit checks index ranges on the card. Off until a phone has shown a gain in the tour.
+  gl.lasting = false; gl.checksRanges = oneLane;
   const small = gl.small = makeSmall(device, command), textures = makeTextures(gl), vertices = makeVertices(gl);
   const line = backlog();
   gl.behind = line.behind;
@@ -91,7 +100,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     end();
     for (let i = 0; i <= ring; i++) if (chunks[i]?.at) { counts.bytes += chunks[i].at; device.queue.writeBuffer(chunks[i].gpu, 0, chunks[i].bytes, 0, chunks[i].at); chunks[i].at = 0; }
     ring = 0;
-    if (encoder) { device.queue.submit([encoder.finish()]); encoder = null; counts.submits++; }
+    if (encoder) { clock.collect(encoder); device.queue.submit([encoder.finish()]); clock.sent(); encoder = null; counts.submits++; }
     gl.epoch++;
     for (const o of garbage) o.destroy();
     garbage = [];
@@ -137,7 +146,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.bufferSubData = (target, at, data, from = 0, length = 0) => {
     const b = bufferAt(target), unit = data.BYTES_PER_ELEMENT ?? 1;
     let begin = from * unit, size = length ? length * unit : data.byteLength - begin;
-    if (!size) return;
+    if (!size || gl.without.uploads && b.version > 1) return;
     // Whole words only. The neighbours stand in the same array.
     const before = at & 3, after = -(at + size) & 3;
     if (before) { if (begin < before) return gl.fault("A write that starts inside a word"); begin -= before; at -= before; size += before; }
@@ -306,6 +315,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     counts.passes++;
     const load = (c) => c.clear !== null || c.image.object.live === false ? "clear" : "load";
     const e = command().beginRenderPass({
+      ...clock.times(p),
       colorAttachments: p.colours.map((c) => c && { view: c.image.view, loadOp: load(c), clearValue: c.clear ?? [0, 0, 0, 0], storeOp: c.discard || c.resolve ? "discard" : "store", ...(c.resolve ? { resolveTarget: c.resolve.view } : {}) }),
       ...(p.depth ? { depthStencilAttachment: { view: p.depth.image.view, depthLoadOp: load(p.depth), depthClearValue: p.depth.clear ?? 1, depthStoreOp: p.depth.discard && !p.depth.resolve ? "discard" : "store", ...(p.depthFormat.endsWith("stencil8") ? { stencilLoadOp: "clear", stencilStoreOp: "discard" } : {}) } } : {}),
     });
@@ -321,8 +331,8 @@ function build(gl, surface, { adapter, device }, alpha) {
       const { ranges } = d;
       if (d.index) {
         if (d.index !== index) e.setIndexBuffer(index = d.index, d.wide);
-        for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) e.drawIndexed(ranges[i + 1], d.instances, ranges[i]);
-      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
+        for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; e.drawIndexed(ranges[i + 1], d.instances, ranges[i]); }
+      } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
     // Nobody needs the four samples again after they were joined.
@@ -603,7 +613,10 @@ function build(gl, surface, { adapter, device }, alpha) {
         .then((gpu) => { made.gpu = gpu; made.there = performance.now(); }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); })
         .finally(() => {
           const took = performance.now() - start;
-          building--; made.finish(); gl.built.push([Math.round(start), Math.round(took), seen > 0]);
+          building--; made.finish();
+          // Safari holds 0.9 MB for each parsed text, and next to nothing for the pipeline itself.
+          if (!queue.some((other) => other.kit === kit)) kit.v = kit.f = null;
+          gl.built.push([Math.round(start), Math.round(took), seen > 0]);
           if (gl.calm && (oneLane || !seen)) { resting = true; setTimeout(() => { resting = false; buildNext(); }, seen ? Math.max(34, took) : Math.max(oneLane ? 100 : 50, took * (oneLane ? 2 : 1))); }
           buildNext();
         });
@@ -753,6 +766,8 @@ function build(gl, surface, { adapter, device }, alpha) {
     }
     for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += ranges[i + 1] / 3 * copies; }
     counts.draws++;
+    if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
+    if (type && mode === 4 && gl.lasting) ranges = lasting(ranges);
     target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
   }
   gl.drawArrays = (mode, first, count) => draw(mode, [first, count], 1);
