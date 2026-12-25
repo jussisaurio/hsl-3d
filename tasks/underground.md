@@ -255,6 +255,7 @@ The work on these stops ended here on purpose, because the city moves to WebGPU,
 ## Stage 2, checked on 25 December 2026
 
 - Walked in the running app from the mouths of K and of L down to the shutter, in March and June light, in rain and on a December evening. With snow only down to the passage behind K: none falls inside. The way back up is walked by a test, not in the app.
+- `npm run test:offline`: 1,540 of 1,540 on 5712097f. Opening scripts 466,068 bytes, limit 470 kB. That state has the metro as of 53dfbffe inside.
 - `tools/link-check.js`: every shader links by day, dusk and night and with snow, 16 textures at most.
 - Time for a frame, 1440x900 at density 2, median of six, **not on a quiet machine**: square 3.9 to 4.3 ms, deck 2.2, compass level 2.8, long escalators 3.0, platform doors 2.5.
 - The lights of the way are one file of 35 kB.
