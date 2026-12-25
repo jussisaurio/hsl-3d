@@ -16,12 +16,17 @@ export function section() {
   return points;
 }
 function strips() {
-  const list = [], add = (a, b, kind, u0 = 0, u1 = Math.hypot(b[0] - a[0], b[1] - a[1])) => list.push({ a, b, kind, u0, u1 });
+  const list = [], add = (a, b, kind, u0 = 0, u1 = Math.hypot(b[0] - a[0], b[1] - a[1]), normals) => list.push({ a, b, kind, u0, u1, normals });
   const wall = section();
+  // Lumps push the rock along these. Two strips share them, or it would crack.
+  const inward = wall.map((_, i) => {
+    const p = wall[Math.max(0, i - 1)], q = wall[Math.min(wall.length - 1, i + 1)], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [(p[1] - q[1]) / d, (q[0] - p[0]) / d];
+  });
   let u = 0;
   for (let i = 1; i < wall.length; i++) {
     const d = Math.hypot(wall[i][0] - wall[i - 1][0], wall[i][1] - wall[i - 1][1]);
-    add(wall[i - 1], wall[i], part.rock, u, u + d);
+    add(wall[i - 1], wall[i], part.rock, u, u + d, [inward[i - 1], inward[i]]);
     u += d;
   }
   add([-bore.wall, bore.bed], [bore.wall, bore.bed], part.bed, -bore.wall, bore.wall);
@@ -52,11 +57,11 @@ function strips() {
 }
 function tube(rings) {
   const list = strips(), at = [], shape = [], index = [];
-  for (const { a, b, kind, u0, u1 } of list) {
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), first = at.length / 3;
-    for (let i = 0; i < rings; i++) for (const [p, u] of [[a, u0], [b, u1]]) {
+  for (const { a, b, kind, u0, u1, normals } of list) {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), first = at.length / 3, flat = [(a[1] - b[1]) / d, (b[0] - a[0]) / d], [na, nb] = normals ?? [flat, flat];
+    for (let i = 0; i < rings; i++) for (const [p, u, n] of [[a, u0, na], [b, u1, nb]]) {
       at.push(p[0], p[1], i);
-      shape.push((a[1] - b[1]) / d, (b[0] - a[0]) / d, kind, u);
+      shape.push(n[0], n[1], kind, u);
     }
     for (let i = 0; i < rings - 1; i++) {
       const k = first + 2 * i;
@@ -99,6 +104,7 @@ attribute vec4 shape;
 uniform sampler2D way;
 uniform float first;
 uniform vec2 reach;
+uniform vec2 ends;     // where the rock begins and ends, between two rings
 centroid varying vec3 at,N;
 centroid varying vec2 q;
 centroid varying vec3 V;
@@ -106,7 +112,7 @@ flat varying float kind;
 float hash(vec2 c){return fract(sin(dot(c,vec2(41.3,289.1)))*4375.5);}
 float swell(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
 void main(){
- float k=clamp(first+position.z,reach.x,reach.y),s=k*${ring.toFixed(1)};
+ float k=clamp(first+position.z,reach.x,reach.y),s=clamp(k*${ring.toFixed(1)},ends.x,ends.y);
  int slot=int(mod(k,${slots}.));
  vec4 p=texelFetch(way,ivec2(slot,0),0),d=texelFetch(way,ivec2(slot,1),0);
  vec2 o=position.xy;
@@ -119,7 +125,7 @@ void main(){
  // Cables hang between their brackets.
  if(kind>4.5&&kind<5.5){float t=fract(s/6.);o.y-=.3*t*(1.-t)*(.6+.8*hash(vec2(floor(s/6.),shape.w)));}
  vec3 right=vec3(-d.z,0.,d.x);
- vec3 world=p.xyz+right*o.x+vec3(0.,o.y,0.);
+ vec3 world=p.xyz+d.xyz*(s-k*${ring.toFixed(1)})+right*o.x+vec3(0.,o.y,0.);
  at=vec3(o,s);
  N=vec3(shape.xy,0.);
  q=vec2(s,shape.w);
@@ -226,7 +232,7 @@ export function tunnel(rings) {
   const data = new Float32Array(slots * 2 * 4);
   const way = new T.DataTexture(data, slots, 2, T.RGBAFormat, T.FloatType);
   const uniforms = {
-    way: { value: way }, first: { value: 0 }, reach: { value: new T.Vector2(0, 1e6) },
+    way: { value: way }, first: { value: 0 }, reach: { value: new T.Vector2(0, 1e6) }, ends: { value: new T.Vector2(0, 1e6) },
     train: { value: new T.Vector4(0, 0, 0, 0) }, mouth: { value: new T.Vector4(-1e5, 0, 0, 0) },
     smear: { value: 0 }, gain: { value: 1 },
   };
@@ -261,7 +267,8 @@ export function tunnel(rings) {
     until = last;
     if (changed) way.needsUpdate = true;
     uniforms.first.value = first;
-    uniforms.reach.value.set(Math.max(first, Math.ceil(lo / ring)), Math.min(last, Math.floor(hi / ring)));
+    uniforms.reach.value.set(Math.max(first, Math.floor(lo / ring)), Math.min(last, Math.ceil(hi / ring)));
+    uniforms.ends.value.set(lo, hi);
   }
   function dispose() {
     mesh.removeFromParent();
