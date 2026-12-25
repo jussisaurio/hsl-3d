@@ -8,6 +8,7 @@ import { locate, steer } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
 import { clearMarketStalls } from "./market.js";
+import { strolls } from "./stroll.js";
 import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 
 const maxOffset = 1.27;
@@ -40,6 +41,8 @@ export function prepareWalkers(entry, lanes) {
   const corridor = { retired: false };
   const people = [];
   const sidewalks = [];
+  // Which people started on which lane, for the longer routes.
+  const homes = [];
   // Use world millimetres so an unrelated tile or lane insertion cannot
   // move a walker. Attendance, movement and clothing evolve independently.
   function seedAt(...coordinates) {
@@ -57,7 +60,11 @@ export function prepareWalkers(entry, lanes) {
     if (!market) {
       const lane = { x: originX, z: originZ, dx, dz, length, raise, corridor };
       if (entry.key !== kauppatori.tile || !kauppatori.crossesStalls({ ...lane, offset: 0 }))
+        {
         sidewalks.push(lane);
+        lane.room = density > 2 ? maxOffset : 0.425;
+        homes.push({ lane, seed, first: people.length });
+      }
     }
     const first = people.length;
     const n = Math.floor((length * density) / 24 + random());
@@ -90,6 +97,7 @@ export function prepareWalkers(entry, lanes) {
     if (!market) {
       befriend(first, length, density, seed);
       bring(first, seed, streetLife((originX + u - x + originX) / 2, (originZ + v - z + originZ) / 2));
+      if (homes.at(-1)?.first === first) homes.at(-1).last = people.length;
     }
   }
   // Some walkers belong together. The head count stays the same: the next
@@ -115,6 +123,7 @@ export function prepareWalkers(entry, lanes) {
           p.attendance = leader.attendance;
           p.speed = speed;
           p.offset = middle + (k === 2 ? 0 : (k ? 0.5 : -0.5) * beside);
+          p.beside = p.offset - middle;
           p.start = start - behind;
           p.rest = rest;
           p.stop = stop - behind;
@@ -137,14 +146,14 @@ export function prepareWalkers(entry, lanes) {
         second.skin = youngFaces[Math.floor(other * 97) % youngFaces.length];
         p.attendance = second.attendance = 0.45 + 0.55 * p.attendance;
         const middle = (p.offset + second.offset) / 2;
-        p.offset = middle - 0.3;
-        second.offset = middle + 0.3;
+        p.offset = middle + (p.beside = -0.3);
+        second.offset = middle + (second.beside = 0.3);
         p.speed = second.speed = Math.min(p.speed, 1.02);
         hold(p, second);
       } else if (pair && roll < life.child + life.couple) {
         const middle = (p.offset + second.offset) / 2;
-        p.offset = middle - 0.35;
-        second.offset = middle + 0.35;
+        p.offset = middle + (p.beside = -0.35);
+        second.offset = middle + (second.beside = 0.35);
         hold(p, second);
       } else if (!p.party || pair) {
         if (other < life.luggage) p.prop = props.luggage;
@@ -163,6 +172,31 @@ export function prepareWalkers(entry, lanes) {
       if (people[i].attendance < 1) people[kept++] = people[i];
     }
     people.length = kept;
+  }
+  // Everybody gets a longer way, and a party goes the same one.
+  function sendOut() {
+    const routes = strolls(homes.map(({ lane }) => lane), homes.map(({ seed }) => seed));
+    homes.forEach(({ lane, seed, first, last }, i) => {
+      const chance = stream(seed ^ 0x6c1f93a5);
+      for (let j = first; j < last; ) {
+        const leader = people[j], start = leader.start, pick = chance(), pause = chance();
+        const tour = routes[i][Math.floor(pick * routes[i].length)];
+        const dwell = leader.speed * (5 + 25 * pause * pause);
+        const longest = tour?.legs.reduce((a, b) => (a.length > b.length ? a : b));
+        do {
+          const p = people[j], behind = start - p.start;
+          if (tour) {
+            p.tour = tour;
+            const whole = tour.closed ? tour.total + p.rest : 2 * (tour.total + dwell) + p.rest;
+            p.start = (start / (2 * lane.length)) * whole - behind;
+            // They stop to talk on a straight, never in a corner.
+            if (p.rest) p.stop = longest.at + longest.length * (0.3 + 0.4 * pick) - behind;
+          }
+          p.dwell = dwell;
+          j++;
+        } while (j < last && people[j].party && people[j].party === leader.party);
+      }
+    });
   }
   function hold(a, b) {
     a.mate = b;
@@ -206,6 +240,7 @@ export function prepareWalkers(entry, lanes) {
     populate(x, z, u, v, density, raise, false);
     previous = path;
   }
+  sendOut();
   if (entry.key === kauppatori.tile) {
     for (const p of people) p.crosses = kauppatori.crossesStalls(p);
     for (const lane of kauppatori.lanes) populate(...lane, true);
@@ -261,11 +296,8 @@ function collectWalkers(
 ) {
   for (const p of people) {
     if (p.attendance >= level || used?.has(p)) continue;
-    if (
-      Math.abs(p.x - x) > radius + p.length + Math.abs(p.offset) ||
-      Math.abs(p.z - z) > radius + p.length + Math.abs(p.offset)
-    )
-      continue;
+    const { tour } = p, reach = radius + Math.abs(p.offset) + (tour ? tour.reach : p.length);
+    if (Math.abs((tour ? tour.x : p.x) - x) > reach || Math.abs((tour ? tour.z : p.z) - z) > reach) continue;
     if (daylight ? p.crosses : p.market) continue;
     if (p.seller) {
       p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);

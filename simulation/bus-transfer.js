@@ -331,6 +331,8 @@ function rejoin(q, lane, clock) {
   q.dir = q.yaw = lane.yaw;
   q.speed = 1.16;
   q.party = 0;
+  q.tour = undefined;
+  q.dwell = 0;
   q.rest = q.face = q.haste = q.run = 0;
   q.chase = undefined;
   enterLane(q, lane.at, clock);
