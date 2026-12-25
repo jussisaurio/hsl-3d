@@ -1,4 +1,5 @@
 import { keyAt, tileSize } from "./grid.js";
+import { stationSites } from "./landmarks.js";
 
 // Monuments that join once the map is running. Position and yaw follow the
 // surveyed walls. Survey triangles that lie wholly inside a clearing
@@ -7,6 +8,7 @@ import { keyAt, tileSize } from "./grid.js";
 // The optional last box holds the parts of the city map the model includes.
 const site = (id, x, z, yaw, clearing, parts) => ({ id, tile: keyAt(x, z), survey: { x, z, yaw }, clearing, parts });
 export const monuments = [
+  ...stationSites,
   site("uspenski", 1158.5, 643.9, 0.062, [[-19, 19, -15.5, 29.6]]),
   site("market-hall", 762, 895, 0.055, [[-7.8, 11.5, -31.5, 54.7, true]]),
   site("palace", 965, 665, 0.05, [[-20.2, 13, 2.4, 6.5], [-28, -19.2, 2.9, 25.6, true], [12, 21.3, 2.9, 25.6, true]]),

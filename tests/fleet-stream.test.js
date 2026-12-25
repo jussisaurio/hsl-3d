@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cabinStream, exteriorStream } from "../infrastructure/fleet-stream.js";
-import { shellRequest } from "../domain/fleet-assets.js";
+import { lateRequest, shellRequest } from "../domain/fleet-assets.js";
 
 function fixture(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -38,7 +38,7 @@ function fixture(t) {
   };
 }
 
-test("preloaded silhouettes and reordered shells have independent lifetimes", async (t) => {
+test("preloaded silhouettes and reordered shells have independent lifetimes", (t) => {
   const f = fixture(t);
   const worker = f.spawn();
   worker.opening = [{ kind: "opening", mode: "bus" }];
@@ -52,25 +52,14 @@ test("preloaded silhouettes and reordered shells have independent lifetimes", as
     assert.equal(stream.waitingFor(mode), false);
   }
   assert.deepEqual(f.received, ["bus", ...[...shellRequest.modes].reverse()]);
-  t.mock.timers.runAll();
-  assert.equal(worker.stops, 0);
-  const pending = stream.landmarks("grid");
-  assert.equal(stream.landmarks("grid"), pending);
-  assert.equal(worker.requests.length, 2);
-  const data = { kind: "landmarks", meshes: [], palette: new Float32Array() };
-  worker.onmessage({ data });
-  assert.equal(await pending, data);
   assert.equal(worker.stops, 1);
-  assert.equal(stream.landmarks("later"), null);
 });
 
-test("stalled exteriors unblock local rendering and the pending landmark request", async (t) => {
+test("stalled exteriors unblock local rendering", (t) => {
   const f = fixture(t);
   const stream = exteriorStream(f);
   const [worker] = f.workers;
-  const pending = stream.landmarks("grid");
   t.mock.timers.runAll();
-  assert.equal(await pending, null);
   assert.equal(stream.waitingFor("train"), false);
   worker.send("shell", "train");
   assert.deepEqual(f.received, []);
@@ -154,43 +143,35 @@ test("adopting the Pages worker replaces the bootstrap error handler", (t) => {
   assert.equal(stream.waitingFor("bus"), false);
 });
 
-test("exterior failure retries only undelivered geometry and preserves landmark demand", async (t) => {
+test("exterior failure retries only undelivered geometry", (t) => {
   const f = fixture(t);
   const stream = exteriorStream(f);
   const [first] = f.workers;
-  const pending = stream.landmarks("grid");
   for (const mode of shellRequest.modes)
-    if (mode !== "pedestrians") first.send("shell", mode);
+    if (mode !== "cars") first.send("shell", mode);
   first.dispatchEvent(new Event("messageerror"));
   assert.equal(first.stops, 1);
   assert.equal(f.workers.length, 2);
   const retry = f.workers[1];
   assert.deepEqual(retry.requests, [
-    { kind: "shell", modes: ["pedestrians"] },
-    { kind: "landmarks", grid: "grid" },
+    { kind: "shell", modes: ["cars"] },
   ]);
-  first.send("shell", "pedestrians");
+  first.send("shell", "cars");
   first.onerror();
-  assert(!f.received.includes("pedestrians"));
-  const landmark = { kind: "landmarks", meshes: [] };
-  retry.onmessage({ data: landmark });
-  assert.equal(await pending, landmark);
+  assert(!f.received.includes("cars"));
   assert.equal(retry.stops, 0);
-  retry.send("shell", "pedestrians");
+  retry.send("shell", "cars");
   assert.equal(retry.stops, 1);
   assert.deepEqual(f.received, shellRequest.modes);
 });
 
-test("persistent failure frees local fallbacks and settles requests once", async (t) => {
+test("persistent failure frees local fallbacks and stops at the second worker", (t) => {
   const f = fixture(t);
   const stream = exteriorStream(f);
-  const pending = stream.landmarks("grid");
   f.workers[0].onerror();
   assert.equal(stream.waitingFor("bus"), false);
   assert.equal(f.workers.length, 2);
   f.workers[1].onerror();
-  assert.equal(await pending, null);
-  assert.equal(stream.landmarks("grid"), null);
   t.mock.timers.runAll();
   assert.deepEqual(
     f.workers.map((w) => w.stops),
@@ -267,4 +248,14 @@ test("late link failure cannot resubmit a sibling that is still linking", async 
   f.advance();
   prepare("street");
   assert.equal(f.workers.length, 2);
+});
+
+test("a stream asks for its own parts and ends with them", (t) => {
+  const f = fixture(t);
+  exteriorStream(f);
+  exteriorStream({ ...f, parts: lateRequest });
+  const [shells, people] = f.workers;
+  assert.deepEqual(people.requests, [lateRequest]);
+  people.send("shell", "pedestrians");
+  assert.deepEqual([shells.stops, people.stops], [0, 1]);
 });

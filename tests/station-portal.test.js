@@ -1,4 +1,8 @@
-import { landmarks } from "../landmarks.js";
+import { landmarkUniforms } from "../landmarks.js";
+import { monumentMaterial, raise } from "../monument-draw.js";
+import { monumentTile } from "../monument-meshes.js";
+import { sampleTile } from "../surface.js";
+import { heightAt } from "../terrain.js";
 import { portal } from "../station-portal.js";
 import * as T from "three";
 import assert from "node:assert/strict";
@@ -94,7 +98,7 @@ console.log("Central Station entrance checked", triangles, "triangles");
 // alone so baked survey artefacts cannot mask a gap in the cladding.
 const scene = new T.Scene();
 const { claimSurvey } = await import("../landmarks.js");
-const { cathedral, clockTower } = await import("../domain/landmarks.js");
+const { cathedral, clockTower, stationSites } = await import("../domain/landmarks.js");
 const { x: sx, z: sz } = cathedral.survey;
 // A surveyed sheet with one wall inside the clearing and one well outside.
 function sheet() {
@@ -113,8 +117,8 @@ claimSurvey(evicted);
 evicted.dispose();
 // The survey stays whole until its model stands.
 assert.deepEqual(cleared(early), [false, false]);
-const { landmarkMeshes } = await import("../landmark-meshes.js");
-await landmarks(scene, landmarkMeshes);
+const { mesh, finishes: { palette } } = monumentTile(stationSites, sampleTile(0, 0, heightAt));
+raise(scene, mesh, monumentMaterial(landmarkUniforms(palette)), stationSites);
 assert.deepEqual(cleared(early), [true, false]);
 assert.deepEqual(cleared(evicted), [false, false]);
 const late = sheet();

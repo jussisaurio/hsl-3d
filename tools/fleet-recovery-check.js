@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
-import { openingRequest, shellRequest } from "../domain/fleet-assets.js";
+import { lateRequest, openingRequest, shellRequest } from "../domain/fleet-assets.js";
 
-// Lose the last exterior and the second street interior independently.
+// Lose the people of the late worker and the second street interior independently.
 // Both replacements must retain already delivered work.
 const site = await preview({
   base: "/hsl-3d/",
@@ -46,7 +46,7 @@ async function check(browser) {
     window.Worker = class extends Worker {
       constructor(url, options) {
         super(url, options);
-        const match = String(url).match(/\/(cabin|exterior)\.worker-/);
+        const match = String(url).match(/\/(cabin|exterior|late)\.worker-/);
         if (!match) return;
         this.role = match[1];
         this.fleetWorker = true;
@@ -74,7 +74,7 @@ async function check(browser) {
       }
       postMessage(data, ...args) {
         if (this.fleetWorker) {
-          const expected = data.kind === "cabin" ? "cabin" : "exterior";
+          const expected = data.kind === "cabin" ? "cabin" : data.kind === "landmarks" || data.modes.includes("pedestrians") ? "late" : "exterior";
           if (this.role !== expected) throw Error("Misrouted " + data.kind);
           trace.requests.push({ kind: data.kind, modes: data.modes });
         }
@@ -106,13 +106,13 @@ async function check(browser) {
   );
   assert.deepEqual(
     retired,
-    { cabin: true, exterior: true },
+    { cabin: true, late: true },
     "messageerror must release the worker without waiting for a timeout",
   );
   assert.deepEqual(requests.slice(0, 2), [openingRequest, shellRequest]);
   assert.deepEqual(
     requests.filter((r) => r.kind === "shell").map((r) => r.modes),
-    [shellRequest.modes, ["pedestrians"]],
+    [shellRequest.modes, lateRequest.modes, lateRequest.modes],
   );
   for (const mode of shellRequest.modes)
     assert.equal(delivered.filter((x) => x === "shell:" + mode).length, 1);
