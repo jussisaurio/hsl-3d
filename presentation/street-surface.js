@@ -527,6 +527,8 @@ export function mountStreetSurface(entry, data, common) {
   above.boundingSphere = geometry.boundingSphere;
   mountCityLines(entry, above, data.roadLines.index);
   // Shown once they are on the card, see detail() in world.js.
+  // A block that replaces another brings its own.
+  entry.stripsSent = false;
   for (const mesh of [street, rims, marks]) mesh.visible = false;
   for (const mesh of [street, rims, marks, entry.lines]) if (mesh) cardOnly(mesh.geometry);
 }

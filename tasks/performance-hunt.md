@@ -213,7 +213,7 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | Before the sweep | 109.7 MB | 122.2 MB |
 | Waterfront split (5663a9e9) | 103.2 | 114.1 |
 | Landmarks and strips (c0f1fc94, e28f74e2) | 70.9 | 103.5 |
-| With r8/christmas 45d8902c, whose walls share corners, and strips from 650 m (31c8acce) | **57.4** | **93.4** |
+| With r8/christmas 055ff3ae, whose walls share corners, and strips from 650 m (31c8acce) | **57.2** | **93.4** |
 
 | What | Where | Costs | State |
 | --- | --- | --- | --- |
