@@ -18,7 +18,18 @@
 // something out. What is `minor` is not even asked for. The context counts in
 // `skipped` at the call of a draw, from the start and never back.
 export function drawWhatIsThere(renderer, { context = renderer.getContext(), views, missed, wake = () => {}, layoutOf, minor = () => false, clock = () => performance.now() }) {
-  const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedMesh + !!object.instanceColor;
+  // A number for each kind of geometry. This runs for every draw of every picture,
+  // where putting texts together adds up.
+  const layouts = new Map(), numbers = new WeakMap();
+  function kindKey(geometry, object) {
+    let number = numbers.get(geometry);
+    if (number === undefined) {
+      const layout = layoutOf(geometry);
+      if (!layouts.has(layout)) layouts.set(layout, layouts.size);
+      numbers.set(geometry, number = layouts.get(layout));
+    }
+    return number * 4 + (object.isInstancedMesh ? 2 : 0) + (object.instanceColor ? 1 : 0);
+  }
   const shown = new WeakMap(), gaps = new Map();
   let city = false, left = 0, looked = 0, asked = false, vain = 0;
   const { render, renderBufferDirect } = renderer;
@@ -40,8 +51,11 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
     if (context.skipped > before) {
       renderer.missed = true;
       left++;
-    } else if (shown.has(material)) shown.get(material).add(kindKey(geometry, object));
-    else shown.set(material, new Set([kindKey(geometry, object)]));
+    } else {
+      const kinds = shown.get(material), key = kindKey(geometry, object);
+      if (!kinds) shown.set(material, new Set([key]));
+      else if (!kinds.has(key)) kinds.add(key);
+    }
   };
   renderer.render = function (root, camera) {
     const outer = city, before = left;
