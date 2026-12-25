@@ -21,30 +21,45 @@ function bedAt(map, x, z) {
   }
   return bedOf[kind];
 }
-const turns = 16, stride = 0.5;
+// The same from the nearest texel alone. A tile holds a thousand trees and
+// more, and most of the way there is nothing to interpolate.
+function coarse(map, x, z) {
+  const u = Math.min(last, Math.max(0, Math.round(x * coverScale))), v = Math.min(last, Math.max(0, Math.round(z * coverScale)));
+  const p = map[u + coverSide * v];
+  return bedOf[(p >> 15) | ((p >> 9) & 2) | ((p >> 3) & 4)];
+}
+const turns = 16, stride = 0.9;
 export const reach = 6.3;
 const ways = Array.from({ length: turns }, (_, k) => [Math.cos((k * 2 * Math.PI) / turns), Math.sin((k * 2 * Math.PI) / turns)]);
 // A carriageway this wide is a main street, and the city sweeps it.
 const mainStreet = 13;
 // `map` is the cover of the tile, x and z are metres from its corner.
 export function edgeNear(map, x, z) {
-  const here = bedAt(map, x, z);
-  for (let d = stride; d <= reach; d += stride)
+  const here = coarse(map, x, z);
+  for (let d = stride; d <= reach; d += stride) {
+    // Several ways cross an edge at once. It lies across the middle of them.
+    let east = 0, south = 0, first = -1;
     for (let k = 0; k < turns; k++) {
       const [c, s] = ways[k];
-      if (bedAt(map, x + c * d, z + s * d) === here) continue;
-      let low = d - stride, high = d;
-      for (let i = 0; i < 3; i++) {
-        const middle = (low + high) / 2;
-        if (bedAt(map, x + c * middle, z + s * middle) === here) low = middle;
-        else high = middle;
-      }
-      const beyond = bedAt(map, x + c * (high + 0.3), z + s * (high + 0.3));
-      const other = beyond === here ? bedAt(map, x + c * d, z + s * d) : beyond;
-      let wide = 0;
-      if (other === beds.road) while (wide < mainStreet && bedAt(map, x + c * (high + wide + 0.5), z + s * (high + wide + 0.5)) === beds.road) wide++;
-      return { turn: k, distance: high, here, beyond: other, swept: wide >= mainStreet };
+      if (coarse(map, x + c * d, z + s * d) === here) continue;
+      if (first < 0) first = k;
+      east += c;
+      south += s;
     }
+    if (first < 0) continue;
+    let k = (Math.round((Math.atan2(south, east) * turns) / (2 * Math.PI)) + turns) % turns;
+    if (coarse(map, x + ways[k][0] * d, z + ways[k][1] * d) === here) k = first;
+    const [c, s] = ways[k], other = coarse(map, x + c * d, z + s * d);
+    let low = Math.max(0, d - stride), high = Math.min(reach, d + 0.5);
+    for (let i = 0; i < 4; i++) {
+      const middle = (low + high) / 2;
+      if (bedAt(map, x + c * middle, z + s * middle) === here) low = middle;
+      else high = middle;
+    }
+    let wide = 0;
+    if (other === beds.road) while (wide < mainStreet && coarse(map, x + c * (high + wide + 0.5), z + s * (high + wide + 0.5)) === beds.road) wide++;
+    return { turn: k, distance: high, here, beyond: other, swept: wide >= mainStreet };
+  }
   return { turn: 0, distance: reach, here, beyond: here, swept: false };
 }
 // Fifteen bits. tile.worker.js puts them beside what the shade of a tree
