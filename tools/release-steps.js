@@ -24,6 +24,8 @@ export const checks = [
   // Port 4197
   [...["station", "landmarks", "signals", "harbor"].map((name) => browser("color-check.js --" + name)), browser("terrain-stream-check.js")],
   [browser("survey-batch-check.js"), browser("canvas-check.js"), browser("overview-ride-check.js"), browser("pages-check.js")],
+  // Without WebGPU, and when the graphics card goes away. Any free port
+  [browser("refusal-check.js"), browser("lost-card-check.js")],
 ];
 const profile = (name) => `node tools/release-profile.js ${name}`;
 export const performance = [[
