@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { arms, axis, concourse, crown, floorAt, inside as hall, nave, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
 import { indoorCeiling as hallCeiling, indoorFloor as hallFloor, peopleIndoors as hallPeople } from "../domain/indoors.js";
-import { doorstep, onceOpen, openHall } from "../domain/hall-door.js";
+import { doorstep, hallPlace, onceOpen, openHall, towardsHall } from "../domain/hall-door.js";
 import { hallMeshes } from "../great-hall-meshes.js";
 import { boardRows } from "../great-hall-board.js";
 import { createHallFolk, ways } from "../simulation/hall-folk.js";
@@ -146,4 +146,16 @@ test("the board shows the trains that still leave, and nothing without news", ()
 test("the twilight can wrap every shader of the station", () => {
   for (const [stage, ...sources] of [["vertex", hallVertex, wayVertex], ["fragment", hallFragment, wayFragment]])
     for (const source of sources) assert.doesNotThrow(() => litSource(source, stage, true));
+});
+
+test("a phone brings the hall for whoever goes there, not for a look from above", () => {
+  const at = (x, y, z) => ({ x: hallPlace.x + x, y: hallPlace.y + y, z: hallPlace.z + z });
+  for (const phone of [false, true]) {
+    assert.ok(towardsHall(at(0, 2, 150), 320, phone));
+    assert.ok(towardsHall(at(-120, 40, 200), 320, phone));
+    assert.ok(!towardsHall(at(0, 2, 330), 320, phone));
+    assert.ok(towardsHall({ ...doorstep, y: 8 }, 230, phone));
+  }
+  assert.ok(towardsHall(at(0, 200, 150), 320, false));
+  assert.ok(!towardsHall(at(0, 200, 150), 320, true));
 });
