@@ -215,3 +215,26 @@ test("a camera on a long arm turns evenly round the joint of a route", () => {
   }
   assert.ok(jump > 7 && most < 0.7, `${jump} becomes ${most}`);
 });
+
+test("a ferry under way is found among many buses and stays in the picture", () => {
+  const director = createDirector({ world: flat(), still: false, compact: false, random: dice(11) });
+  const buses = Array.from({ length: 300 }, (_, i) => ({ id: "b" + i, mode: "bus", line: "1", x: 300, z: 300, angle: 0, speed: 0 }));
+  const feed = (t) => ({ time: t, vehicles: [...buses, { id: "f", mode: "ferry", line: "19", to: "Suomenlinna", x: 600 + 4 * t, z: 1500, angle: 90, speed: 4, time: t }].map((v) => ({ time: t, ...v })) });
+  let shot, started = 0, filmed = 0, before, last;
+  const out = { eye: {}, aim: {} };
+  for (let t = 0; t < 400; t += 1 / 30) {
+    const now = t * 1000, next = director.step({ dt: 1 / 30, now, feed: feed(t), aspect: 16 / 9, night: false, shot, age: t - started });
+    if (next) { shot = next; started = t; before = last = undefined; }
+    if (shot?.kind !== "ferry") continue;
+    shot.pose(out, t - started, 1 / 30, feed(t), 16 / 9, now);
+    const { x, y, z } = out.eye, f = feed(t).vehicles.at(-1), away = Math.hypot(x - f.x, z - f.z);
+    const ax = out.aim.x - x, az = out.aim.z - z, off = Math.abs(Math.atan2(ax * (f.z - z) - az * (f.x - x), ax * (f.x - x) + az * (f.z - z)));
+    assert.ok(away > 25 && away < 160 && y > 1.5 && y < 12, `${away} m away, ${y} m up`);
+    assert.ok(off < 0.45, `${off} beside it`);
+    if (before) assert.ok(Math.hypot(x - 2 * last.x + before.x, z - 2 * last.z + before.z) * 900 < 40, "it jolts");
+    before = last;
+    last = { x, z };
+    filmed++;
+  }
+  assert.ok(filmed > 150, `only ${filmed} pictures`);
+});

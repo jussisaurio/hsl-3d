@@ -60,8 +60,11 @@ export function createDirector({ world, still, compact, random }) {
     }
     // A sample of the fleet is enough and keeps this short.
     const start = Math.floor(random() * feed.vehicles.length), wanted = places ? 0 : 26, kinds = still ? live.filter((kind) => kind.steady) : live;
-    for (let i = 0, seen = 0; i < feed.vehicles.length && seen < wanted; i++) {
-      const v = feed.vehicles[(start + i * 7) % feed.vehicles.length];
+    // There are hundreds of buses and one or two ferries, so these always count.
+    const sailing = places ? [] : feed.vehicles.filter((v) => v.mode === "ferry" && v.speed > 1.2);
+    for (let i = -sailing.length, seen = 0; i < feed.vehicles.length && seen < wanted; i++) {
+      const v = i < 0 ? sailing[i + sailing.length] : feed.vehicles[(start + i * 7) % feed.vehicles.length];
+      if (i >= 0 && v.mode === "ferry") continue;
       if (!v.line || !kinds.some((kind) => kind.modes.includes(v.mode)) || feed.time - v.time > 8) continue;
       const range = Math.hypot(v.x - 250, v.z - 350);
       if (range > (v.mode === "ferry" ? 5200 : 3400)) continue;
