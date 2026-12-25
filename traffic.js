@@ -8,6 +8,7 @@ import * as T from "three";
 import { streetTraffic } from "./application/street-traffic.js";
 import { trafficRange } from "./application/street-frame.js";
 import { makeCars } from "./simulation/traffic-routes.js";
+import { roadLevel, taxiLevel } from "./crowd-hours.js";
 
 async function sampleRoutes(request) {
   await Promise.resolve();
@@ -31,7 +32,7 @@ async function buildModels() {
 
 export function roadTraffic(scene, skyline, renderer, camera, quality) {
   let drive, fleet, sample, parked, cycles, deliver, actors;
-  const road = [];
+  const road = [], hour = { level: 1, taxis: 1 };
   const compact = compactDevice();
   const delivered = new Promise((resolve) => { deliver = resolve; });
   // Start the tiny sampler before survey downloads fill the request queue.
@@ -91,7 +92,9 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
         for (const r of riders) road.push(r);
         people = road;
       }
-      return (actors = sample(street, platform, people, period));
+      hour.level = roadLevel();
+      hour.taxis = taxiLevel();
+      return (actors = sample(street, platform, people, period, hour));
     },
     riders: (eye) => cycles?.people(eye),
     draw(cars, street, eye, frustum, mirror) {
