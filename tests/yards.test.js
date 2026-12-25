@@ -92,3 +92,39 @@ test("no tree of a mapped wood stands in the water", () => {
   assert(wet(plantTrees(undefined, grove)) > 200);
   assert.equal(wet(plantTrees(undefined, grove, undefined, undefined, undefined, undefined, undefined, layers.water)), 0);
 });
+
+test("a door lights the ground before it, and nothing once its tile has gone", async () => {
+  const { lampUniforms, shops } = await import("../street-irradiance.js");
+  const { doorPoints, relight } = await import("../lamp-field.js");
+  const { layoutWall, recordFloats, styles } = await import("../wall-layout.js");
+  const { doorsOf } = await import("../garden.js");
+  const house = (height) => {
+    const r = new Float32Array(recordFloats);
+    // Along x, with its outside towards smaller z.
+    r.set([100, 100, 3, 0.31, 1, 0, 24, height, 0.5, 0.5, 0.5, styles.panel]);
+    layoutWall(r, 0);
+    return r;
+  };
+  const light = (x, z) => {
+    const { x: left, y: top } = lampUniforms.lampCorner.value, { data, width } = lampUniforms.lampField.value.image;
+    return data[4 * (Math.floor((x - left) / 2) + width * Math.floor((z - top) / 2)) + 3];
+  };
+  const walls = house(12), door = 1000 + 100 + doorsOf(walls, 0)[0];
+  shops.doors.set("a", { walls, x: 1000, z: 2000 });
+  try {
+    relight(1100, 2100, [], 0);
+    assert(light(door, 2098) > 60);
+    assert(light(door, 2098) > 2 * light(door, 2094));
+    assert.equal(light(door, 2085), 0);
+    // Two new tiles at once share the work between two frames.
+    shops.doors.set("b", { walls: house(12), x: 1000, z: 2060 }).set("c", { walls: house(12), x: 1000, z: 2030 });
+    relight(1100, 2100, [], 0);
+    assert(shops.stale && light(door, 2158) > 60 && !light(door, 2128));
+    relight(1100, 2100, [], 0);
+    assert(!shops.stale && light(door, 2128) > 60);
+    // A low house has no stairs to light.
+    assert.equal(doorPoints({ walls: house(12), x: 0, z: 0 }).length, 2 * doorPoints({ walls: house(5), x: 0, z: 0 }).length);
+  } finally { shops.doors.clear(); }
+  relight(1100, 2100, [], 0);
+  assert.equal(light(door, 2098), 0);
+});

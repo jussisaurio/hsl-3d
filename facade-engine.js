@@ -212,6 +212,8 @@ Hole holeAt(Wall w,vec2 p){
      head=${part("head")};
      if(head==1&&row<w.floors-1.5)head=0;
      if(balcony(w,vec2(col,row))){float up=mid+h.y;h.y=.5*(up-.14);mid=.14+h.y;o.kind=4;}
+     // The windows over a door belong to the stairs: one light, no curtains.
+     else if(door&&w.room==0&&w.floors>2.5&&(w.street>0.||${has("door")})){o.shop=-5;o.id.y=-2.;}
    }
  }
  // One great room has all its windows, and one light.
@@ -402,7 +404,7 @@ vec3 bulbOf(Hole o,float h2){
  return h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
 }
 // Decks are lit all night, greenhouses never, all else but homes empties before the homes do.
-float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:step(h,o.shop<0?rooms.z:rooms.y)*(o.shop==-3?0.:great(o)?.5:1.);}
+float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:o.shop==-5?.8:step(h,o.shop<0?rooms.z:rooms.y)*(o.shop==-3?0.:great(o)?.5:1.);}
 // Somebody standing a little out of focus: head, neck and shoulders in one line.
 float person(vec2 p){
  float wide=mix(mix(.17,.225,smoothstep(.95,1.32,p.y)),.058,smoothstep(1.34,1.45,p.y));

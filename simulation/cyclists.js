@@ -151,6 +151,11 @@ export function createCyclists(paths) {
           transit.speed = o.speed || 0;
           brakeFor(r, transit, coachDesigns[o.mode].length / 2 + 0.9, 2.1);
         }
+        // Whoever sets out waits, still unseen, until nothing stands in the way.
+        if (r.t < 1.5 && r.desired < 1) {
+          r.t = r.speed = r.alpha = r.stuck = 0;
+          continue;
+        }
         let aside = 0;
         if (people) for (const p of people) {
           const a = p.px - r.x, b = p.pz - r.z;

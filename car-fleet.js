@@ -131,20 +131,18 @@ export function carFleet(group, models, compact) {
   // Springs and brake lamps have a short memory. Everything else follows
   // from the lane and the solver, so a replayed street looks the same.
   let last = 0;
-  function moving(cars) {
-    const levelOf = new Uint8Array(cars), looks = new Array(cars);
-    const pace = new Float32Array(cars), dive = new Float32Array(cars), glow = new Float32Array(cars);
-    const seen = new Float64Array(cars), pose = {};
+  function moving() {
+    const pose = {};
     return function drive(actors, street) {
       const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0.001, now - last));
       last = now;
       const radius = trafficRadius(street.range);
       for (const car of actors) {
-        const { id, x, z } = car;
+        const { x, z } = car;
         if (hidden(x, z)) continue;
         const opacity = trafficOpacity(car, street, radius);
         if (opacity <= 0.01) continue;
-        const look = (looks[id] ??= carLook(car));
+        const was = (car.drawn ??= { look: carLook(car), level: 0, pace: 0, dive: 0, glow: 0, seen: 0 }), look = was.look;
         const design = carDesigns[look.kind];
         const away = Math.hypot(x - eye.x, z - eye.z);
         const near = car.samples && away < 140;
@@ -153,14 +151,14 @@ export function carFleet(group, models, compact) {
         if (unseen()) continue;
         carMatrix(matrix, 0, position, body, rise, bank(body, body.x, body.z));
         const distance = position.distanceTo(eye);
-        const fresh = now - seen[id] > 0.5;
-        seen[id] = now;
+        const fresh = now - was.seen > 0.5;
+        was.seen = now;
         const settleRate = fresh ? 1 : 1 - Math.exp(-dt * 5);
-        const force = fresh ? 0 : Math.max(-5, Math.min(3, (car.speed - pace[id]) / dt));
-        pace[id] = car.speed;
-        dive[id] += (force - dive[id]) * settleRate;
+        const force = fresh ? 0 : Math.max(-5, Math.min(3, (car.speed - was.pace) / dt));
+        was.pace = car.speed;
+        was.dive += (force - was.dive) * settleRate;
         // The solver taps the brake from frame to frame. A driver holds it.
-        glow[id] += (+car.braking - glow[id]) * (fresh ? 1 : 1 - Math.exp(-dt * (car.braking ? 18 : 2.6)));
+        was.glow += (+car.braking - was.glow) * (fresh ? 1 : 1 - Math.exp(-dt * (car.braking ? 18 : 2.6)));
         // Lane curvature in 1/m sets the steering, the lean and, further
         // ahead, the indicator.
         let bend = 0, signal = 0;
@@ -170,13 +168,13 @@ export function carFleet(group, models, compact) {
         }
         style[0] = look.code;
         style[1] = opacity;
-        style[2] = Math.min(0.99, glow[id]) + signal;
+        style[2] = Math.min(0.99, was.glow) + signal;
         style[3] = 1 + Math.min(0.99, car.speed / 26);
         motion[0] = (car.t / design.radius) % turn;
         motion[1] = Math.max(-0.55, Math.min(0.55, Math.atan(bend * (design.front - design.rear))));
-        motion[2] = Math.max(-0.028, Math.min(0.022, dive[id] * 0.0062));
+        motion[2] = Math.max(-0.028, Math.min(0.022, was.dive * 0.0062));
         motion[3] = Math.max(-0.045, Math.min(0.045, -bend * car.speed * car.speed * 0.014));
-        levelOf[id] = submit(distance, levelOf[id], look.rgb);
+        was.level = submit(distance, was.level, look.rgb);
       }
     };
   }
