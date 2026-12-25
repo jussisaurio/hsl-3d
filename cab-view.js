@@ -1,5 +1,5 @@
 import { bodyLift } from "./domain/vehicle-datum.js";
-import { railGrades, railShift } from "./domain/rail-profile.js";
+import { railGrades, railLevel, railShift } from "./domain/rail-profile.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { train } from "./domain/train.js";
@@ -96,12 +96,13 @@ export function roofView(
   const s = Math.sin(yaw),
     c = Math.cos(yaw);
   const { rail } = layout;
-  railGrades(rail, v, ground, ground(v.x, v.z), s, c, grades);
+  const level = railLevel(v, ground, s, c), rise = level - ground(v.x, v.z);
+  railGrades(rail, v, ground, level, s, c, grades);
   const at = ({ z, x: side, y: h }) => {
     const x = side + railShift(rail, v.railOffsets, z);
     return {
       x: x * c + z * s,
-      y: h + bodyLift + railShift(rail, grades, z),
+      y: h + rise + bodyLift + railShift(rail, grades, z),
       z: z * c - x * s,
     };
   };
