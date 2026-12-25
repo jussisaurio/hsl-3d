@@ -79,15 +79,7 @@ vec4 column(vec3 from,vec3 ray,float far,vec4 shower){
  if(span<=0.)return vec4(0.);
  span=sqrt(span);
  float a=max(0.,near-span/wide),b=min(far,near+span/wide);
- float under=0.;
- if(ray.y>0.){
-  // A sight that leaves through the top ends in the cloud the shower falls from.
-  float up=(showerFall.z-from.y)/ray.y;
-  if(up<0.)return vec4(0.);
-  vec2 o=from.xz-shower.xy-showerFall.xy*showerFall.z*.6+ray.xz*up;
-  if(up<far)under=2.4*smoothstep(0.,.55,1.-dot(o,o)/(radius*radius))*min(1.,shower.w*1500.);
-  b=min(b,up);
- }
+ if(ray.y>0.)b=min(b,(showerFall.z-from.y)/ray.y);
  if(b<=a)return vec4(0.);
  float high=clamp((from.y+ray.y*.5*(a+b))/showerFall.z,0.,1.);
  // Streaks hang side by side, long ones of the block of noise, and lean with the fall.
@@ -95,7 +87,7 @@ vec4 column(vec3 from,vec3 ray,float far,vec4 shower){
  vec2 at=vec2(s+shower.x*.3,y*.10);
  float streak=1.5*textureLod(matter,vec3(at.x/2100.,.35,at.y/900.),lod).r+.9*textureLod(matter,vec3(at.x/620.,.7,at.y/420.),lod).r-1.2;
  float depth=span/radius,thick=shower.w*(b-a)*pow(depth,2.2)*max(.10,1.+streak*(1.45-.8*depth))*(1.-smoothstep(.84,1.,high));
- return vec4(thick+under,high,streak,a);
+ return vec4(thick,high,streak,a);
 }
 void main(){
  vec2 uv=(floor(st/pixel)+.5)*pixel;
@@ -170,7 +162,9 @@ void main(){
   float lit=.5-.5*dot(ray.xz,sunSide)/max(.01,length(ray.xz));
   vec3 day=pale(.20)*mix(1.04,.62,seen.x)+sunLight*vec3(.24,.225,.205)*lit*lit*(1.-.7*seen.x);
   vec3 grey=mix(vec3(.145,.155,.19)*mix(1.12,.8,seen.x),day,dayShare)*(1.+.09*seen.y);
-  float share=(1.-exp(-thick))*exp2(-seen.z*.00016);
+  // Far away the air in front pales it. It hides what is behind it all the same.
+  grey=mix(mix(vec3(.105,.115,.150),pale(.7),dayShare),grey,exp2(-seen.z*.00016));
+  float share=1.-exp(-thick);
   sum+=left*share*grey;
   left*=1.-share;
  }

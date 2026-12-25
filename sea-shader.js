@@ -201,6 +201,8 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
  }
  vec3 sky=seaSky(s.ray);
  vec3 sea=seaSurface(s,eye,depth,bed,sky,sun);
+ // What a bank of fog leaves of the lamps on the shore, see sea-sky.js.
+ float clear=daylight?1.:textureLod(skyMirror,vec2(.75,.5),0.).a;
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
    vec4 projection=shoreProject*vec4(p.x,0.,p.y,1.);
@@ -216,7 +218,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
    vec3 tint=daylight?vec3(.67,.756,.805):vec3(.91,.855,.769);
    // Transparent black clear gives premultiplied samples across silhouettes.
    // Black water at your feet mirrors far less than the sheet further out.
-   float strength=shoreStrength*falloff*min(.92,(daylight?.30:mix(.16,.30,rough))+1.1*s.fresnel)*(1.-.24*rough);
+   float strength=shoreStrength*falloff*min(.92,(daylight?.30:mix(.16,.30,rough))+1.1*s.fresnel)*(1.-.24*rough)*clear;
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
    if(!daylight){
      // Facets that lean this way carry a lamp far down the water.
@@ -226,14 +228,13 @@ ${[0, 1, 2, 3].map((t) => `
      // Only lamps gain from this. Snowy roofs are bright too, but blue, and
      // from the quay a floodlit wall must not pass for a lamp either.
      vec3 glow=(max(reflected.rgb-mix(.45,.27,rough),vec3(0.))*.6+lamps*1.3)*min(1.,.25+1.2*s.fresnel+rough);
-     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b)*max(vec3(0.),1.-sea);
+     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*clear*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b)*max(vec3(0.),1.-sea);
    }
  }
  #endif
  // Draw the lamps of the night map out into streaks that run from the shore
  // towards the camera. The reflection capture is too coarse for far lamps.
  float streaks=daylight?0.:(1.-.5*shoreStrength)*smoothstep(.08,.45,s.span);
- float clear=textureLod(skyMirror,vec2(.75,.5),0.).a;
  streaks*=clear;
  if(!daylight)sea+=clear*seaGlow(s,eye,chart);
  if(streaks>0.){
