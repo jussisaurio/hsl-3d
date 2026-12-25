@@ -3,6 +3,9 @@
 export const shopKinds = Object.freeze({
   cafe: 1, restaurant: 2, bar: 3, clothes: 4, grocery: 5, salon: 6, goods: 7, flowers: 8, office: 9,
 });
+// Lit glass on the ground floor of a house on a busy square, where the map has no
+// shop. Illustrative: it has no name and shows no trade.
+export const litFront = 10;
 const byClass = {
   cafe: "cafe", bakery: "cafe", ice_cream: "cafe", restaurant: "restaurant", fast_food: "restaurant",
   bar: "bar", beer: "bar", clothing_store: "clothes", grocery: "grocery", alcohol_shop: "grocery",
@@ -33,7 +36,7 @@ export function mapped(f) {
 }
 
 // Opening hours as they usually are, [from, to) in local hours.
-const open = [, [8, 20], [11, 23], [15, 26], [10, 20], [7, 23], [9, 19], [10, 19], [9, 19], [9, 17]];
+const open = [, [8, 20], [11, 23], [15, 26], [10, 20], [7, 23], [9, 19], [10, 19], [9, 19], [9, 17], [6, 25]];
 // One bit for each kind that is open at an hour of the day.
 export function openKinds(hour) {
   let bits = 0;

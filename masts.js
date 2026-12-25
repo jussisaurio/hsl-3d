@@ -1,0 +1,133 @@
+import * as T from "three";
+import { sketch, surface } from "./presentation/street-kit-models.js";
+import { mast, mastKinds } from "./domain/squares.js";
+import { skipInMirrors } from "./mirror-cull.js";
+import { daylight } from "./lighting.js";
+import { atmosphereGLSL } from "./look.js";
+import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+
+// The lamps of squares, pedestrian streets and platforms close up. streets.js
+// says which of them stand in reach, draws their halos and lights the ground.
+const most = 400;
+export const mastRange = 480;
+const zinc = [0.36, 0.39, 0.4], iron = [0.075, 0.105, 0.095], glass = [1, 0.88, 0.7];
+const around = (count, visit) => { for (let i = 0; i < count; i++) visit(Math.cos((i + 0.5) * 2 * Math.PI / count), Math.sin((i + 0.5) * 2 * Math.PI / count)); };
+const models = [];
+// Four round floodlights on a crown, their glass towards the ground.
+models[mast.tall] = (m, { head }) => {
+  m.use(zinc, surface.metal).turn(0, 0, [[0, 0.17, 0.55], [0.04, 0.17, 0.7], [0.06, 0.105, 0.8], [1.3, 0.1], [1.35, 0.085], [head + 0.12, 0.06], [head + 0.2, 0]], 10);
+  around(4, (x, z) => {
+    m.use(zinc, surface.metal).bar([[0.05 * x, head - 0.1, 0.05 * z], [0.62 * x, head + 0.07, 0.62 * z]], 0.032, 5);
+    m.use([0.19, 0.205, 0.21], surface.metal).turn(0.78 * x, 0.78 * z, [[head - 0.01, 0.27], [head + 0.05, 0.29], [head + 0.12, 0.2], [head + 0.14, 0]], 12);
+    m.use(glass, surface.light).turn(0.78 * x, 0.78 * z, [[head - 0.01, 0.255], [head - 0.03, 0.2], [head - 0.035, 0]], 12);
+  });
+};
+// A glass cylinder under a flat cap.
+models[mast.lantern] = (m, { head }) => {
+  m.use([0.16, 0.175, 0.18], surface.metal).turn(0, 0, [[0, 0.13, 0.55], [0.03, 0.13, 0.7], [0.05, 0.075], [head - 0.3, 0.05], [head - 0.28, 0.12], [head - 0.25, 0.12]], 10);
+  m.use(glass, surface.light).turn(0, 0, [[head - 0.25, 0.13], [head + 0.2, 0.17]], 12);
+  m.use([0.16, 0.175, 0.18], surface.metal).turn(0, 0, [[head + 0.2, 0.24], [head + 0.23, 0.25], [head + 0.3, 0.12], [head + 0.32, 0]], 12);
+};
+// Cast iron with four hanging globes and one on top.
+models[mast.branched] = (m, { head }) => {
+  m.use(iron, surface.metal).turn(0, 0, [[0, 0.34, 0.6], [0.16, 0.34], [0.2, 0.25], [0.8, 0.2], [0.86, 0.25], [0.92, 0.25], [0.98, 0.14], [1.7, 0.1], [1.76, 0.14], [1.84, 0.14], [1.9, 0.08], [head - 0.4, 0.055], [head - 0.34, 0.1], [head - 0.24, 0.1], [head - 0.2, 0.05], [head + 0.3, 0.04]], 10);
+  const globe = (x, y, z) => {
+    m.use(glass, surface.light).turn(x, z, [[y - 0.2, 0], [y - 0.16, 0.12], [y, 0.2], [y + 0.13, 0.15]], 9);
+    m.use(iron, surface.metal).turn(x, z, [[y + 0.12, 0.16], [y + 0.16, 0.15], [y + 0.24, 0.05], [y + 0.3, 0]], 8);
+  };
+  around(4, (x, z) => {
+    m.use(iron, surface.metal).bar([[0, head - 0.3], [0.25, head - 0.34], [0.55, head - 0.1], [0.72, head + 0.16], [0.86, head + 0.2], [0.92, head + 0.1]].map(([r, y]) => [r * x, y, r * z]), 0.026, 4);
+    globe(0.92 * x, head - 0.12, 0.92 * z);
+  });
+  globe(0, head + 0.5, 0);
+};
+
+const material = new T.ShaderMaterial({
+  uniforms: { daylight, ...sunUniforms },
+  side: T.DoubleSide,
+  vertexShader: `
+  attribute vec3 anchor,tint;
+  attribute vec2 turn;
+  attribute float role;
+  varying vec3 world,n,pigment;
+  varying float foot;
+  flat varying float part;
+  void main(){
+    foot=anchor.y;
+    mat2 yaw=mat2(turn.x,-turn.y,turn.y,turn.x);
+    world=anchor+vec3(yaw*position.xz,position.y).xzy;
+    n=vec3(yaw*normal.xz,normal.y).xzy;
+    pigment=tint;part=role;
+    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+  }`,
+  fragmentShader: `
+  uniform bool daylight;
+  varying vec3 world,n,pigment;
+  varying float foot;
+  flat varying float part;
+  ${atmosphereGLSL}
+  ${sunlightGLSL}
+  void main(){
+    vec3 eye=cameraPosition-world,view=normalize(eye),N=normalize(n),c;
+    if(dot(N,view)<0.)N=-N;
+    if(part==${surface.light}.)c=pigment*(daylight?.86:1.9);
+    else if(daylight){
+      float sun=max(0.,dot(N,sunVector));
+      if(sun>0.)sun*=exposureAt(world,N,1.);
+      c=pigment*(vec3(.62,.68,.76)*(.8+.2*N.y)+vec3(.70,.58,.45)*sun)+.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
+    }else c=pigment*(vec3(.17,.21,.30)+vec3(.50,.34,.18)*(.6-.4*N.y)*(1.-.6*smoothstep(3.,9.,world.y-foot)));
+    gl_FragColor=vec4(airlight(eye,c),1.);
+  }`,
+});
+
+export function mastGeometry(kind) {
+  const m = sketch();
+  models[kind](m, mastKinds[kind]);
+  const { points, corners, count } = m.done(), geometry = new T.InstancedBufferGeometry();
+  const rows = new T.InterleavedBuffer(points, 12);
+  geometry.setIndex(new T.BufferAttribute(corners, 1));
+  for (const [name, size, at] of [["position", 3, 0], ["normal", 3, 3], ["tint", 3, 6], ["role", 1, 9]])
+    geometry.setAttribute(name, new T.InterleavedBufferAttribute(rows, size, at));
+  geometry.userData.count = count;
+  return geometry;
+}
+
+// Resolves once they can draw without waiting. `show` takes the lamps in reach:
+// x, foot, z, cosine and sine of the yaw, and the kind of each.
+export async function mastMeshes(scene, link) {
+  const meshes = mastKinds.map((_, kind) => {
+    const geometry = mastGeometry(kind);
+    const lanes = new T.InstancedInterleavedBuffer(new Float32Array(most * 5), 5).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute("anchor", new T.InterleavedBufferAttribute(lanes, 3, 0));
+    geometry.setAttribute("turn", new T.InterleavedBufferAttribute(lanes, 2, 3));
+    geometry.instanceCount = 0;
+    const mesh = new T.Mesh(geometry, material);
+    mesh.name = "masts";
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    skipInMirrors(mesh);
+    return mesh;
+  });
+  await link?.(meshes);
+  scene.add(...meshes);
+  return {
+    meshes,
+    show(lamps, count, width) {
+      for (const { geometry } of meshes) geometry.instanceCount = 0;
+      for (let i = 0; i < count * width; i += width) {
+        const { geometry } = meshes[lamps[i + 5]];
+        if (geometry.instanceCount === most) continue;
+        const { array } = geometry.attributes.anchor.data;
+        for (let k = 0; k < 5; k++) array[5 * geometry.instanceCount + k] = lamps[i + k];
+        geometry.instanceCount++;
+      }
+      for (const { geometry } of meshes) if (geometry.instanceCount) {
+        const { data } = geometry.attributes.anchor;
+        data.clearUpdateRanges();
+        data.addUpdateRange(0, 5 * geometry.instanceCount);
+        data.needsUpdate = true;
+      }
+      for (const mesh of meshes) mesh.visible = mesh.geometry.instanceCount > 0;
+    },
+  };
+}
