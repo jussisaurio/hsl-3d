@@ -70,7 +70,8 @@ try {
       await page.close();
     }
     if (what === "cull") for (let load = 0; load < +say.loads; load++) {
-      const { page } = await open(view), r = await page.evaluate((n) => TRIAL.cull(n), +say.rounds);
+      const { page } = await open(view), { a, b, ...r } = await page.evaluate((n) => TRIAL.cull(n), +say.rounds);
+      if (say.out) { mkdirSync(say.out, { recursive: true }); for (const [name, data] of [["view", a], ["depth", b]]) writeFileSync(join(say.out, `${view}-cull-${name}.png`), Buffer.from(data.split(",")[1], "base64")); }
       if (!load) console.log(view, say.set, JSON.stringify({ ...r, rows: undefined }).slice(0, 3000));
       for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
       results.push({ view, load, set: say.set, ...r });

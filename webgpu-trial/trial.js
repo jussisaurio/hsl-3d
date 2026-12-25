@@ -23,6 +23,15 @@ async function forty(side, options, n = 40) {
 // The same draws with programs that never leave a hole. A card like Apple's shades
 // only the front of what is opaque, but not where a program might discard.
 const filled = new Map();
+function picture(p) {
+  const c = document.createElement("canvas"), x = c.getContext("2d");
+  c.width = scene.width; c.height = scene.height;
+  const image = x.createImageData(c.width, c.height);
+  for (let y = 0; y < c.height; y++) image.data.set(p.subarray((c.height - 1 - y) * c.width * 4, (c.height - y) * c.width * 4), y * c.width * 4);
+  for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+  x.putImageData(image, 0, 0);
+  return c.toDataURL("image/png");
+}
 function solid(list, which) {
   return list.map((d) => {
     const p = scene.programs[d.program];
@@ -46,8 +55,8 @@ window.TRIAL = {
     const [a, b] = [await gl.pixels(), await gpu.pixels()], bins = [0, 0, 0, 0];
     let sum = 0, differ = 0;
     for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); sum += d; if (d) differ++; bins[d < 2 ? 0 : d < 8 ? 1 : d < 32 ? 2 : 3]++; }
-    const n = a.length / 4, url = (p) => { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = scene.width; c.height = scene.height; const image = x.createImageData(c.width, c.height); for (let y = 0; y < c.height; y++) image.data.set(p.subarray((c.height - 1 - y) * c.width * 4, (c.height - y) * c.width * 4), y * c.width * 4); for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255; x.putImageData(image, 0, 0); return c.toDataURL("image/png"); };
-    return { mean: sum / n, differ: differ / n, shares: bins.map((x) => x / n), a: url(a), b: url(b), faults: gpu.faults };
+    const n = a.length / 4;
+    return { mean: sum / n, differ: differ / n, shares: bins.map((x) => x / n), a: picture(a), b: picture(b), faults: gpu.faults };
   },
   // Every variant in turn, `rounds` times, each round in the other order.
   async time(variants, rounds = 6) {
@@ -84,7 +93,7 @@ window.TRIAL = {
     gpu.draw(); await gpu.done(); const a = await gpu.pixels(); once.draw(); await gpu.done(); const b = await gpu.pixels();
     let near = 0, wrong = 0;
     for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d > 2) near++; if (d > 24) wrong++; }
-    for (const p of [a, b]) { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = scene.width; c.height = scene.height; const image = x.createImageData(c.width, c.height); for (let y = 0; y < c.height; y++) image.data.set(p.subarray((c.height - 1 - y) * c.width * 4, (c.height - y) * c.width * 4), y * c.width * 4); for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255; x.putImageData(image, 0, 0); url.push(c.toDataURL("image/png")); }
+    for (const p of [a, b]) url.push(picture(p));
     const filledDraws = solid(draws, () => true), filledList = await gpu.arrange(filledDraws), found = await seen(gpu, scene, filledList), pixels = scene.width * scene.height;
     const variants = [["WebGL2", gl, {}], ["WebGPU", gpu, {}], ["WebGL2, no discard", gl, { list: gl.arrange(filledDraws) }], ["WebGPU, no discard", gpu, { list: filledList }], ["each pixel once", once, {}], ["only the numbers", once, { only: "numbers" }]], got = variants.map(() => []);
     for (let r = -1; r < rounds; r++) for (const i of r % 2 ? variants.keys() : [...variants.keys()].reverse()) { const side = variants[i][1], [ms] = await forty({ draw: side.draw, done: side === gl ? gl.done : gpu.done }, variants[i][2]); if (r >= 0) got[i].push(ms); }
@@ -101,8 +110,12 @@ window.TRIAL = {
       cull.forget(); cull.draw({ turn: 0 }); cull.draw({ turn: by });
       out.moved.push({ by, drawn: await cull.drawn(), wrong: await same() });
     }
+    out.b = picture(await gpu.pixels());
+    const same = await differ({});
     cull.forget(); cull.draw({ occlusion: false });
     out.viewOnly = await cull.drawn();
+    out.viewWrong = await same();
+    out.a = picture(await gpu.pixels());
     const found = await seen(gpu, scene), best = await gpu.arrange(keep(scene, draws, found, 32)), rows = [];
     const variants = [["today, WebGL2", gl, {}], ["today, WebGPU", gpu, {}], ["culled by view", cull, { occlusion: false }], ["culled by view and depth", cull, {}], ["only the compute steps", cull, { only: "compute" }], ["only seen groups of 32", gpu, { list: best }]];
     const got = variants.map(() => []), script = variants.map(() => []);

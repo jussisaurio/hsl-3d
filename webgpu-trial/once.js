@@ -39,7 +39,7 @@ export async function makeOnce(gpu, scene, list) {
       return `V${name}_=${type ? n === 1 ? type[0] : `vec${n}f(${type.slice(0, n)})` : `${unpack[a.type]}(${b}[${at}])${n < 4 ? "." + "xyzw".slice(0, n) : ""}`};`;
     }).join("");
     const passed = [...m.fragment.slice(m.fragment.indexOf("struct In{"), m.fragment.indexOf("@fragment")).matchAll(/@location\(\d+\)(@interpolate\([^)]*\))?(\w+)_:([^,}]+)/g)].map((x) => ({ name: x[2], flat: !!x[1], type: x[3] })).filter((p) => new RegExp(`var<private> V${p.name}_:`).test(own));
-    const each = [0, 1, 2].map((i) => `corner(${d.wide ? `idx[t*3u+${i}u]` : `idx[(t*3u+${i}u)>>1u]>>(((t*3u+${i}u)&1u)*16u)&65535u`});let p${i}=Vgl_Position_;${passed.filter((p) => !p.flat || !i).map((p) => `let ${p.name}${i}=V${p.name}_;`).join("")}`).join("\n");
+    const each = [0, 1, 2].map((i) => `corner(${d.wide ? `idx[t*3u+${i}u]` : `(idx[(t*3u+${i}u)>>1u]>>(((t*3u+${i}u)&1u)*16u))&65535u`});let p${i}=Vgl_Position_;${passed.filter((p) => !p.flat || !i).map((p) => `let ${p.name}${i}=V${p.name}_;`).join("")}`).join("\n");
     const start = m.vertex.match(/->Out\{\n([^\n]*)/)[1].split(/\w+_=\(?\w+_a0/)[0].replace(/(?<!U\.)\b([A-Za-z]\w*_)\b/g, "V$1"), body = m.fragment.slice(m.fragment.indexOf("@fragment")), result = body.match(/return (\w+_);\}$/)[1], fstart = body.split("{\n")[1].split("gl_FragCoord_=")[0].split(/gl_FrontFacing_=|\w+_=i\./)[0];
     const code = inside + own + `
       @group(1)@binding(0)var ids:texture_multisampled_2d<f32>;@group(1)@binding(1)var<storage,read> idx:array<u32>;

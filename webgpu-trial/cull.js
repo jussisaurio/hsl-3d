@@ -1,7 +1,8 @@
 // Culling on the card, which WebGL2 cannot do: a compute pass looks at every group
 // of 32 triangles, drops what is outside the view or behind the depth of the last
 // picture, and writes the draws itself. Only for what stands still and has a plain
-// list of triangles; the rest is drawn as before.
+// list of triangles; the rest is drawn as before. Lines on the road lie in the plane
+// and the mesh of the road, so what is left has to keep its order.
 const group = 32;
 export async function makeCull(gpu, scene, list) {
   const { device, depth4 } = gpu, { width: w, height: h } = scene;
@@ -19,21 +20,24 @@ export async function makeCull(gpu, scene, list) {
     const a = d.attributes.find((x) => x.name === "position"), corners = new Float32Array(scene.buffers[a.buffer]), stride = (a.stride || 12) / 4, from = a.offset / 4;
     const source = d.type === 0x1405 ? new Uint32Array(scene.buffers[d.raw]) : new Uint16Array(scene.buffers[d.raw], 0, scene.buffers[d.raw].byteLength >> 1);
     const first = at;
+    while (boxes.length % 32) boxes.push(null); // each draw begins with a word of its own
     for (const [offset, count] of d.ranges) for (let k = offset / d.bytes; k < offset / d.bytes + count; k += group * 3) {
       const end = Math.min(offset / d.bytes + count, k + group * 3), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       for (let i = k; i < end; i++) { indices.push(source[i]); for (let c = 0; c < 3; c++) { const v = corners[from + source[i] * stride + c]; lo[c] = Math.min(lo[c], v); hi[c] = Math.max(hi[c], v); } }
-      boxes.push({ lo, hi, draw: n, at, count: end - k });
-      at += end - k;
+      for (let i = end - k; i < group * 3; i++) indices.push(0); // full groups, the rest without an area
+      boxes.push({ lo, hi, draw: n, at });
+      at += group * 3;
     }
-    draws.push({ first, count: at - first });
+    draws.push({ first });
   }
   const { STORAGE, INDEX, INDIRECT, COPY_DST, COPY_SRC } = GPUBufferUsage;
   const about = new ArrayBuffer(boxes.length * 32), f = new Float32Array(about), u = new Uint32Array(about);
-  boxes.forEach((b, i) => { f.set(b.lo, i * 8); u[i * 8 + 3] = b.draw; f.set(b.hi, i * 8 + 4); u[i * 8 + 7] = b.at << 7 >>> 0 | b.count; });
+  boxes.forEach((b, i) => { if (!b) return void (u[i * 8 + 3] = 0xffffffff); f.set(b.lo, i * 8); u[i * 8 + 3] = b.draw; f.set(b.hi, i * 8 + 4); u[i * 8 + 7] = b.at; });
   const make = (data, usage) => gpu.upload(data, usage), groups = make(about, STORAGE), source = make(new Uint32Array(indices).buffer, STORAGE), out = device.createBuffer({ size: indices.length * 4, usage: STORAGE | INDEX });
   const args = new Uint32Array(draws.length * 5);
   draws.forEach((d, i) => args.set([0, 1, d.first, 0, 0], i * 5));
   const fresh = make(args.buffer, COPY_SRC), commands = device.createBuffer({ size: args.byteLength, usage: STORAGE | INDIRECT | COPY_DST | COPY_SRC });
+  const bits = device.createBuffer({ size: Math.ceil(boxes.length / 32) * 4, usage: STORAGE | COPY_DST });
   const matrices = device.createBuffer({ size: draws.length * 64, usage: STORAGE | COPY_DST }), poses = new Float32Array(draws.length * 16);
   // The pyramid keeps the furthest depth of ever larger squares, from half the size on.
   const levels = Math.floor(Math.log2(Math.max(w, h) / 2)) + 1, pw = Math.ceil(w / 2), ph = Math.ceil(h / 2);
@@ -41,8 +45,7 @@ export async function makeCull(gpu, scene, list) {
   const module = device.createShaderModule({ code: `
     struct Box{lo:vec3f,draw:u32,hi:vec3f,place:u32}
     @group(0)@binding(0)var<storage,read> boxes:array<Box>;
-    @group(0)@binding(1)var<storage,read> source:array<u32>;
-    @group(0)@binding(2)var<storage,read_write> out:array<u32>;
+    @group(0)@binding(2)var<storage,read_write> bits:array<atomic<u32>>;
     struct Command{count:atomic<u32>,instances:u32,first:u32,base:u32,start:u32}
     @group(0)@binding(3)var<storage,read_write> commands:array<Command>;
     @group(0)@binding(4)var<storage,read> pose:array<mat4x4f>;
@@ -50,7 +53,7 @@ export async function makeCull(gpu, scene, list) {
     override hidden:bool=true;
     @compute @workgroup_size(64) fn cull(@builtin(global_invocation_id)g:vec3u){
       if(g.x>=arrayLength(&boxes)){return;}
-      let b=boxes[g.x];let m=pose[b.draw];
+      let b=boxes[g.x];if(b.draw==0xffffffffu){return;}let m=pose[b.draw];
       var lo=vec3f(1e9);var hi=vec3f(-1e9);var crosses=false;
       for(var i=0u;i<8u;i++){
         let p=m*vec4f(select(b.lo,b.hi,vec3<bool>((i&1u)>0u,(i&2u)>0u,(i&4u)>0u)),1f);
@@ -67,11 +70,29 @@ export async function makeCull(gpu, scene, list) {
           let s=vec2i(textureDimensions(pyramid,level))-1;
           let c=min(vec2i(a)>>vec2u(level),s);let d=min(vec2i(z)>>vec2u(level),s);
           let far=max(max(textureLoad(pyramid,c,level).r,textureLoad(pyramid,d,level).r),max(textureLoad(pyramid,vec2i(c.x,d.y),level).r,textureLoad(pyramid,vec2i(d.x,c.y),level).r));
-          if(lo.z>far+1e-6f){return;}
+          if(lo.z>far+5e-6f){return;}
         }
       }
-      let count=b.place&127u;let at=commands[b.draw].first+atomicAdd(&commands[b.draw].count,count);
-      for(var i=0u;i<count;i++){out[at+i]=source[(b.place>>7u)+i];}
+      atomicOr(&bits[g.x>>5u],1u<<(g.x&31u));atomicAdd(&commands[b.draw].count,96u);
+    }` });
+  // Each group that stays goes after those before it.
+  const packing = device.createShaderModule({ code: `
+    struct Box{lo:vec3f,draw:u32,hi:vec3f,place:u32}
+    struct Command{count:u32,instances:u32,first:u32,base:u32,start:u32}
+    @group(0)@binding(0)var<storage,read> boxes:array<Box>;
+    @group(0)@binding(1)var<storage,read> source:array<u32>;
+    @group(0)@binding(2)var<storage,read> bits:array<u32>;
+    @group(0)@binding(3)var<storage,read> commands:array<Command>;
+    @group(0)@binding(4)var<storage,read_write> out:array<u32>;
+    @compute @workgroup_size(64) fn pack(@builtin(global_invocation_id)g:vec3u){
+      if(g.x>=arrayLength(&boxes)){return;}
+      let word=g.x>>5u;let mine=1u<<(g.x&31u);
+      if((bits[word]&mine)==0u){return;}
+      let b=boxes[g.x];let first=commands[b.draw].first;
+      var before=countOneBits(bits[word]&(mine-1u));
+      for(var w=(g.x-(b.place-first)/96u)>>5u;w<word;w++){before+=countOneBits(bits[w]);}
+      let at=first+before*96u;
+      for(var i=0u;i<96u;i++){out[at+i]=source[b.place+i];}
     }` });
   const down = device.createShaderModule({ code: `
     @group(0)@binding(0)var above:texture_depth_multisampled_2d;
@@ -90,11 +111,11 @@ export async function makeCull(gpu, scene, list) {
       for(var y=0;y<3;y++){for(var x=0;x<3;x++){far=max(far,textureLoad(above,min(vec2i(g.xy)*2+vec2i(x,y),most),0).r);}}
       textureStore(to,g.xy,vec4f(far));}` });
   const build = (m, entryPoint, constants) => device.createComputePipelineAsync({ layout: "auto", compute: { module: m, entryPoint, ...(constants ? { constants } : {}) } });
-  const [cull, view, first, more] = await Promise.all([build(module, "cull", { hidden: 1 }), build(module, "cull", { hidden: 0 }), build(down, "first"), build(next, "next")]);
+  const [pack, cull, view, first, more] = await Promise.all([build(packing, "pack"), build(module, "cull", { hidden: 1 }), build(module, "cull", { hidden: 0 }), build(down, "first"), build(next, "next")]);
   const level = (baseMipLevel) => pyramid.createView({ baseMipLevel, mipLevelCount: 1 });
   const binds = (p, resources) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: resources.flatMap((resource, binding) => resource ? [{ binding, resource }] : []) });
-  const buffers = [groups, source, out, commands, matrices].map((buffer) => ({ buffer }));
-  const withDepth = binds(cull, [...buffers, pyramid.createView()]), without = device.createBindGroup({ layout: view.getBindGroupLayout(0), entries: [...buffers, pyramid.createView()].map((resource, binding) => ({ binding, resource })) });
+  const buffers = [groups, null, bits, commands, matrices].map((buffer) => buffer && { buffer }), packed = binds(pack, [groups, source, bits, commands, out].map((buffer) => ({ buffer })));
+  const withDepth = binds(cull, [...buffers, pyramid.createView()]), without = device.createBindGroup({ layout: view.getBindGroupLayout(0), entries: [...buffers, pyramid.createView()].flatMap((resource, binding) => resource ? [{ binding, resource }] : []) });
   const chain = [binds(first, [depth4.createView(), level(0)]), ...Array.from({ length: levels - 1 }, (_, i) => binds(more, [level(i), level(i + 1)]))];
   const bundle = (() => {
     const p = device.createRenderBundleEncoder({ colorFormats: ["rgba8unorm"], depthStencilFormat: "depth24plus", sampleCount: 4 });
@@ -125,10 +146,11 @@ export async function makeCull(gpu, scene, list) {
   function draw({ turn: t = 0, depth = true, occlusion = true, only } = {}) {
     turn(t);
     const e = device.createCommandEncoder();
+    e.clearBuffer(bits);
     e.copyBufferToBuffer(fresh, 0, commands, 0, args.byteLength);
     let c = e.beginComputePass();
     c.setPipeline(occlusion && known ? cull : view); c.setBindGroup(0, occlusion && known ? withDepth : without);
-    c.dispatchWorkgroups(Math.ceil(boxes.length / 64)); c.end();
+    c.dispatchWorkgroups(Math.ceil(boxes.length / 64)); c.setPipeline(pack); c.setBindGroup(0, packed); c.dispatchWorkgroups(Math.ceil(boxes.length / 64)); c.end();
     if (only !== "compute") { const p = e.beginRenderPass(gpu.pass(true)); p.executeBundles([bundle]); p.end(); if (depth) gpu.flattenDepth(e); }
     if (occlusion) {
       c = e.beginComputePass();
