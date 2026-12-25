@@ -1,6 +1,7 @@
-// Usual air of central Helsinki in the middle of each month, in degrees. Rounded
-// from memory of the published means, good enough to choose a jacket by.
-const middle = [-3, -4, -1, 4.5, 10.5, 15, 18, 17, 12.5, 6.5, 2.5, -1];
+// Mean air of each month at Helsinki Kaisaniemi, 1991 to 2020, in degrees: the
+// climatological normals of the Finnish Meteorological Institute, taken from the
+// table that Wikipedia's article on Helsinki quotes from them (25 December 2026).
+const middle = [-3.1, -3.8, -0.7, 4.4, 10.4, 14.9, 18.1, 16.9, 12.3, 6.6, 2.4, -0.7];
 // `hour` is the clock in Helsinki. Warmest in the middle of the afternoon, and more so in the light half of the year.
 export function usualAir(date, hour) {
   const year = new Date(date), month = year.getUTCMonth() + (year.getUTCDate() - 15) / 30.4;
