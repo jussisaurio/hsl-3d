@@ -5,7 +5,7 @@
 // its whole graphics process when anything takes more than 3 s from being sent to done.
 //   sent(done)  a picture went off, `done` resolves when the card has finished it
 //   behind()    whether to leave this refresh out: two on their way, the older one late
-export function backlog({ late = 40, forget = 4000, clock = () => performance.now() } = {}) {
+export function backlog({ late = 50, forget = 4000, clock = () => performance.now() } = {}) {
   const pictures = [];
   return {
     sent(done) {
