@@ -196,7 +196,8 @@ export function createDirector({ world, still, compact, random }) {
     else if (over && spare && (!ready || ready.wait() > (shot?.subject ? 0.8 : 2.5) || overdue > (shot?.subject ? 1.2 : 3.2) || hit)) { next = spare; counts.understudy++; }
     if (!next) return;
     if (next === ready || ready?.wait() < 7) ready = undefined;
-    if (!ready) plan = undefined;
+    // The work on the next one goes on behind an understudy.
+    if (!ready && !work) plan = undefined;
     spare = help = trail = undefined;
     overdue = 0;
     past.push({ kind: next.kind, name: next.name, subject: next.subject, x: next.x, z: next.z, height: next.height, lens: next.lens, pace: next.pace });

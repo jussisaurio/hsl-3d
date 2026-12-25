@@ -264,3 +264,22 @@ test("a ferry under way is found among many buses and stays in the picture", () 
   }
   assert.ok(filmed > 150, `only ${filmed} pictures`);
 });
+
+test("a plan keeps its name when an understudy steps in before it is ready", () => {
+  // Two places of three never load and the third takes seven seconds, so that
+  // the plan is often late.
+  let now = 0, goal, since = 0, turns = 0;
+  const loaded = (x) => x < 300 || (turns % 3 === 0 && now - since > 7000);
+  const director = createDirector({ world: flat({ standing: loaded }), still: false, compact: false, random: dice(5) });
+  let shot, started = 0, early = 0;
+  for (; now < 400000; now += 33) {
+    if (director.plan && director.plan.name !== goal) { goal = director.plan?.name; since = now; turns++; }
+    const next = director.step({ dt: 0.033, now, feed: { time: now / 1000, vehicles: [] }, aspect: 1.8, night: false, shot, age: (now - started) / 1000 });
+    assert.ok(!director.armed || director.plan, `no plan at ${now}`);
+    if (!next) continue;
+    if (director.plan) early++;
+    shot = next;
+    started = now;
+  }
+  assert.ok(early, "no understudy stepped in");
+});
