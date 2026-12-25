@@ -106,10 +106,17 @@ const streetMaterial = (key, uniforms, common, holes) => {
  ${holes ? `if((mapped&&dist>330.)||(exposed&&(abs(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)})>.105||fwidth(st.x)>.2)))discard;` : ""}
  // The night map paints even an unlit lane pale, to be found from the air.
  if(!daylight&&(road||mouth||marking||mapped))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));
- // What the strip comes to once its details are smaller than a pixel. The
- // terrain draws the same colours, so the strips can end unnoticed.
- // Under tracks it has asphalt, and their setts have to get there first.
- vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?mix(${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))),${tone(cover.yard)},${holes ? "0." : "smoothstep(360.,460.,dist)"}):railway?${tone(cover.ballast)}:${tone(cover.yard)};
+ // What the strip comes to once its details are smaller than a pixel.
+ vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
+ // Without holes a strip cannot end at a distance. It turns into the ground instead,
+ // as the terrain draws it from there on.
+ ${holes ? "" : `if(daylight&&dist>360.){
+   vec2 far=pos.xz,farX=dFdx(far),farY=dFdy(far);
+   vec3 ground=groundTone(texture2D(dayMap,lightUV).rgb,far,max(length(farX),length(farY)));
+   const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
+   ground*=1.+.07*(textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*farX,turn*farY).r-.5);
+   plain=mix(plain,ground,smoothstep(360.,460.,dist));
+ }`}
  // Under the lamps a carriageway is as bright as the night map says.
  plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway||garden?groundNight(light,plain):light;
  if(!daylight&&(pavement||tactile||exposed))light=groundNight(light,vec3(.55));
@@ -420,7 +427,7 @@ const streetMaterial = (key, uniforms, common, holes) => {
          c=mix(c,(daylight?vec3(.18,.172,.166)*(.5+lum):tar*.75)*(1.+.35*frameLine)*(1.-.88*slot),drain*micro);
        }
      }
-     dash=band((fract(st.y/${dashGLSL})-.5)*${dashGLSL},1.55,aa.y)*band(x,.063,aa.x)*step(4.,halfWidth);
+     dash=band((fract(st.y/${dashGLSL})-.5)*${dashGLSL},1.55,aa.y)*band(x,.063,aa.x)*step(4.,halfWidth)*step(dist,470.);
      float paint=1.-.75*smoothstep(.05,.13,mineral.x*.9+wear*.22+patches*.55-.05)*micro;
      #ifdef STATION
      if((pos.x>45.&&pos.x<318.&&abs(pos.z+.046*pos.x-438.)<19.)||

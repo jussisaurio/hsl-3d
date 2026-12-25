@@ -32,7 +32,7 @@ So walls bring most. Everything that moves brings 0.07 to 0.10 ms together. **No
 ## What a visitor could notice
 
 - The sun now shines into the King's Gate, and a wrong shadow on the sheds by the dock is gone. Both came from walls that were invisible but still threw shadows.
-- Setts of tram tracks fade into asphalt between 360 and 460 m, instead of ending in a ring at 470 m.
+- Between 360 and 460 m the streets turn into the colour that the ground has there, instead of ending in a ring at 470 m.
 
 ## What still has holes
 
