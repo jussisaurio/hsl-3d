@@ -6,7 +6,7 @@ The first audit is in [audits/2026-12-24](../2026-12-24/README.md) and looked at
 
 **What a visitor gains.** The bridges stand above the water. 3,778 houses that were guessed to be 5 m high have a real height. The Kallio church is a church. Traffic fills the lanes. Shadows point away from the sun, for trams too. A city at rest is drawn in the full resolution of the screen instead of 38 % of it. Phones have smooth edges. Screens of any rate get even steps. Rides near Kerava no longer tremble.
 
-**What it costs.** The city holds more: about 130 MB more on the graphics card at the station (582 instead of about 450) and 30 to 50 MB more script memory. In motion there are about half as many draws again, and the script needs about 1 ms more for each picture. A full drawing of the coast takes 63 % longer than on 24 December, the harbour at night from the air 43 %, the view from the air by day 23 %. While the camera turns, the street costs 16 % more by day and 28 % by night.
+**What it costs.** The city holds more: about 130 MB more on the graphics card at the station (582 instead of about 450) and 30 to 50 MB more script memory. In motion there are about half as many draws again, and the script needs about 1 ms more for each picture. A full drawing of the coast takes 63 % longer than on 24 December, the harbour from the air about 40 %, by day and by night, the view from the air by day 10 to 23 %. While the camera turns, the street costs 16 % more by day and 28 % by night.
 
 **Where it got cheaper.** Rooftops by day take 13 % less. A street by day takes the same time, with all that is new in it. A resting street gives the graphics card a little less to do in each second than before, because it keeps the picture of its houses.
 
@@ -20,17 +20,20 @@ Before is d2bf1d9f, after is a4da35bc. Two numbers with "to" are the lowest and 
 
 ### A full drawing
 
-This is the fairest test. Forty drawings in a row, both versions in turns, nothing kept from the last picture. "Doubt" is the margin that `tools/compare.js` gives. **Drawing** is the city image alone, **turning** is all the work of a picture while the camera turns.
+This is the fairest test. Forty drawings in a row, both versions in turns, nothing kept from the last picture. Where a view was tested twice, both results are shown. The milliseconds of two tests differ because the card chose another clock speed, the change in per cent is what counts. "Doubt" is the margin that `tools/compare.js` gives. **Drawing** is the city image alone, **turning** is all the work of a picture while the camera turns.
 
 | View | Drawing, before | now | Change | Turning, before | now | Change |
 | --- | --- | --- | --- | --- | --- | --- |
 | Street, day | 4.13 ms | 4.18 ms | none (doubt 1.8 %) | 3.34 ms | 3.88 ms | **+16 %** (4.2) |
 | Rooftop, day | 5.74 | 5.02 | **-13 %** (0.5) | 4.47 | 4.36 | none (3.1) |
 | Aerial, day | 7.59 | 9.37 | **+23 %** (13.9) | 6.97 | 9.78 | **+36 %** (7.0) |
+| The same again | 4.72 | 5.21 | **+10 %** (2.8) | 4.13 | 5.70 | **+35 %** (4.9) |
 | Coast, day | 4.22 | 6.71 | **+63 %** (6.0) | 3.96 | 6.77 | **+74 %** (10.8) |
+| The same again | 2.23 | 3.59 | **+61 %** (2.0) | 2.04 | 3.70 | **+81 %** (8.2) |
 | Street, night | 4.97 | 5.37 | **+9 %** (3.5) | 3.80 | 4.94 | **+28 %** (7.7) |
 | Rooftop, night | 7.87 | 8.29 | none (5.1) | 6.21 | 7.74 | **+21 %** (7.3) |
 | Harbour from the air, night | 5.38 | 7.80 | **+43 %** (4.1) | 4.89 | 7.32 | **+52 %** (6.0) |
+| Harbour from the air, day | 3.42 | 4.75 | **+39 %** (0.7) | 2.99 | 4.36 | **+48 %** (5.4) |
 
 The city is drawn with the same number of pixels in both. Only the last step, which collects the picture, works in the full resolution. The cause of the rise at the water is not proven here, the work on `sea-cost` looks for it.
 
@@ -107,9 +110,24 @@ The browser refreshed 60 times a second in every view, 95 % of the frames within
 | Largest upload in one frame of a night flight | 9.3 MB | 8.0 MB |
 | Slowest frame of that flight | 100 ms | 17 ms |
 
+### Picture size
+
+How the card copes with more pixels in each drawing, while the camera sways, one run each. 5.18 million is the full screen. The app itself stays at 1.95 million. The first audit did this test with the camera moving in the same way.
+
+| View and pixels | Pictures drawn a second, before | now | Graphics median (ms), before | now | 95th, before | now |
+| --- | --- | --- | --- | --- | --- | --- |
+| Street, 1.95 million | 60 | 60 | 8.1 | 6.3 | 10.7 | 7.5 |
+| Rooftop, 1.95 million | 35 | 60 | 6.3 | 7.1 | 10.1 | 8.6 |
+| Aerial, 1.95 million | 12 | 40 | 18.2 | 7.2 | 30.8 | 8.9 |
+| Street, 5.18 million | 60 | 60 | 8.9 | 9.1 | 10.6 | 10.4 |
+| Rooftop, 5.18 million | 35 | 60 | 11.6 | 8.4 | 20.2 | 11.1 |
+| Aerial, 5.18 million | 12 | 40 | 14.0 | 10.7 | 24.1 | 11.7 |
+
+In the full size, 95 % of the pictures now stay under 12 ms in all three views. On 24 December the rooftops and the view from the air passed 20 ms. This does not mean that the view from the air got cheaper, the table of full drawings says the opposite. It is drawn 40 times a second now instead of 12, and a card with little to do probably runs at a lower clock speed and takes longer for each picture.
+
 ### What could not be repeated
 
-- **Picture size.** The test with 1.95 and 5.18 million pixels for each drawing waits for a quiet machine and will be added.
+- **Two of the four picture sizes.** 2.6 and 3.5 million pixels were left out, to keep the quiet time short.
 - **Hidden houses and pixels painted twice.** Their timing belongs to the work on `unseen-work` (r8/unseen), so there is none here.
 - **Phones and fast screens.** They were not measured on 24 December either. Rates other than 60 Hz are calculated.
 - **Time until the title lifts.** The first audit had no number for it.
@@ -218,9 +236,9 @@ The first audit left these items unverified. All but two have an answer now, for
 
 | Question | Answer | Evidence |
 | --- | --- | --- |
-| Do road markings flicker? | A little, about 35 % less than before | Same measure as in the next row, at walking speed towards the station: crossings and arrows at 20 to 60 m 4.32 before and 2.84 now, at 40 to 120 m 2.70 and 1.72 |
-| Does the picture shimmer in motion? | Yes, less than before | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.52 now, tram stop with wires 3.28 and 2.61, street 2.39 and 1.99 of 255. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
-| Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 2.9, and the resting picture ends almost 80 % sharper than the resting one of before. One small dip is left, about 0.7 s after the stop |
+| Do road markings flicker? | A little, a fifth to a third less than before | Same measure as in the next row, at walking speed towards the station: crossings and arrows at 20 to 60 m 4.32 before and 3.46 now, at 40 to 120 m 2.70 and 1.72 |
+| Does the picture shimmer in motion? | Yes, over rooftops much less than before, in the street as much | In a very slow turn, difference of each picture to the mean of its neighbours: rooftops 4.49 before and 1.57 now, tram stop with wires 3.28 and 2.77 of 255. The street has not gained, 2.39 and 2.53. New: in a steady turn the sharpness swings by about 2 % from picture to picture. It was even before |
+| Does the sharpness jump when motion stops? | It did, now it grows | Before: one jump, 7.5 of 255 on average, in the seventh picture after the stop. Now no step is larger than 3.2, and the resting picture ends almost 80 % sharper than the resting one of before. One small dip is left, about 0.7 s after the stop |
 | Do leaves bleed into each other? | They did, solved | Leaf pictures touched their neighbours in the shared image (alpha up to 1.0 at the edge). The new ones end before the left and right edge on all cells (calculated from the image) |
 | Does light leak through thin wings? | Only through wings thinner than 4.4 m, and then at most 35 % of it | Calculated from the code, no picture was compared. A wall reads the light 2.6 m in front of it, on a lattice of 4 m. So only cells up to 1.4 m behind the wall take part, and those look for free air no further than 3 m first |
 | Steps at the shoreline? | Before yes, now mostly hidden | At a natural shore the water used to end in torn foam. Rocks and quays with real edges stand there now (pictures, 9ad44f66). Where neither stands, the old edge is left |
@@ -245,7 +263,7 @@ The first audit left these items unverified. All but two have an answer now, for
 
 In the order in which I would take them.
 
-1. **The water and the view from the air.** They cost a quarter to three quarters more than on 24 December. Work on both has begun.
+1. **The water and the view from the air.** A full drawing costs 10 to 63 % more than on 24 December, and up to 81 % more while the camera turns. Work on both has begun.
 2. **The stop in the zoom.** 117 and 133 ms in two runs, once each, somewhere between the street and 2.5 km. Script takes at most 24 ms in any frame, so the wait is elsewhere. Cause unknown.
 3. **The first visit on a phone.** With shaders that the phone has not stored yet it takes about a second longer than before (measured by the work itself, eaeea75f).
 4. **The dip in sharpness 0.7 s after a stop.** The resting picture begins from nothing instead of from what the moving one had.
@@ -258,7 +276,7 @@ Not worth doing, after what was measured: reversed depth, the open edges of the 
 
 ## How it was measured
 
-- **Subjects.** Before is d2bf1d9f. After is a4da35bc, live since 07:03 on 25 December. All measurements, pictures and counts of today come from it unless a row says otherwise. Exceptions: the tests of shimmer, road markings and stopping come from 30b26eac, an hour and a half earlier. The calculations of geometry ran on f3839994, the next state of the branch. Times measured between 05:54 and 06:27, when the computer was slow, were thrown away.
+- **Subjects.** Before is d2bf1d9f. After is a4da35bc, live since 07:03 on 25 December. All measurements, pictures and counts of today come from it unless a row says otherwise. Exception: the calculations of geometry ran on f3839994, the next state of the branch. Times measured between 05:54 and 06:27, when the computer was slow, were thrown away.
 - **Same tools.** The scripts of the first audit with the same 14 views, window (1440 x 900 at density 2), clock, 15 s of waiting and 10 to 25 s of recording, in Chrome on the same M4 Pro Mac at 60 Hz, with a production build and a local server. Nobody else used the graphics card during the timing runs.
 - **Two differences.** Live feeds were blocked in all runs of today. And both versions were built with one added line that places the camera, as in the first audit.
 - **Noise.** The old version was measured two or three times, the new one twice. The tables show the lowest and the highest number instead of a margin.
