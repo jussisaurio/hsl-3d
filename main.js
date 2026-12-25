@@ -1465,7 +1465,7 @@ function frame(now, elapsed, targetRate, rate) {
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
-    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? (targetRate === 60 ? clockRate.interval / 1000 : 1 / targetRate) : 0);
+    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? clockRate.spacing(targetRate) / 1000 : 0);
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
@@ -1595,7 +1595,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
-    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.interval, () => clockRate.ease(now));
+    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.spacing(targetRate), () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (!cached) sampleCounts(rate,online);
