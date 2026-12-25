@@ -2,6 +2,7 @@ import "../film.css";
 import { createFilm } from "../application/film.js";
 import { sky } from "../lighting.js";
 import { roadUniforms } from "../road-light.js";
+import { cabView } from "../cab-view.js";
 import { spareTerrainShader } from "../aerial-atlas.js";
 import { createRehearsal } from "./rehearsal.js";
 
@@ -14,7 +15,7 @@ const calm = 5, covered = 250;
 
 // The screen around a film: the map steps back, a caption says what the data
 // knows, and the first touch, key or turn of the wheel ends it.
-export function openFilm({ viewport, stand, cut, night, names, colors, compact, drawn, stop, renderer, scene, camera, quality, alone, ...world }) {
+export function openFilm({ viewport, stand, cut, night, names, colors, compact, drawn, stop, renderer, scene, camera, quality, alone, terrain, ...world }) {
   const { body } = document, lifetime = new AbortController(), { signal } = lifetime;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const root = document.createElement("div"), line = document.createElement("p");
@@ -135,9 +136,19 @@ export function openFilm({ viewport, stand, cut, night, names, colors, compact, 
     },
   };
 
+  // Where a passenger of this vehicle sits, and what they look at.
+  function seat(v) {
+    const turn = v.angle * Math.PI / 180, road = (a, b) => terrain(a, b, -Math.sin(turn), Math.cos(turn), 4), level = road(v.x, v.z);
+    const { yaw, pitch, distance, aim } = cabView(v, innerWidth < innerHeight, road, "passenger"), flat = distance * Math.cos(pitch);
+    return {
+      eye: { x: v.x + flat * Math.sin(yaw), y: level + distance * Math.sin(pitch), z: v.z + flat * Math.cos(yaw) },
+      aim: { x: v.x + aim.x, y: level + aim.y, z: v.z + aim.z },
+    };
+  }
+
   const film = createFilm({
     curtain,
-    world: { ...world, night, sun: () => sky.sunRay.value, clock: () => performance.now() },
+    world: { ...world, seat, night, rain: () => roadUniforms.rainClock.value >= 0, sun: () => sky.sunRay.value, clock: () => performance.now() },
     stand, title, still, dissolve, compact,
     cut() {
       // A wet street mirrors the last drawing, and that shows another street now.

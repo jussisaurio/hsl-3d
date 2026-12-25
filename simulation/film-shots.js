@@ -470,4 +470,71 @@ export const ferry = {
   },
 };
 
-export const live = [long, kerb, track, flank, glide, hold, ferry];
+// Positions of two trams in a row can run into each other.
+const close = (feed, v) => {
+  const a = v.angle * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a);
+  return feed.vehicles.some((o) => o.id !== v.id && Math.abs((o.x - v.x) * dx + (o.z - v.z) * dz) < 45 && Math.abs((o.z - v.z) * dx - (o.x - v.x) * dz) < 2.2);
+};
+
+// From a passenger's seat, through the glass. The city goes by, near and far.
+export const seat = {
+  kind: "window", height: "low", lens: "wide", pace: "fast", modes: ["tram", "bus"], weight: 0.7,
+  // Rain and the lamps of a night are at home on a pane.
+  best: ({ rain, night }) => (rain ? 1.9 : 1) * (night ? 1.3 : 1),
+  *build({ world, left }, v, path, at) {
+    const run = runner(v, path, at), { line, m } = run, total = m.at(-1), span = 14 * expected(v), mount = world.seat(v);
+    at += until(v, left);
+    if (!mount || !(v.speed > 3)) return;
+    // Where the passenger sits and looks, as metres and an angle of the vehicle.
+    const a = v.angle * Math.PI / 180, fx = Math.sin(a), fz = -Math.cos(a), { eye, aim } = mount;
+    const ahead = (eye.x - v.x) * fx + (eye.z - v.z) * fz, out = (eye.z - v.z) * fx - (eye.x - v.x) * fz, high = eye.y - world.ground(v.x, v.z);
+    const turn = Math.atan2((aim.z - eye.z) * fx - (aim.x - eye.x) * fz, (aim.x - eye.x) * fx + (aim.z - eye.z) * fz);
+    const halts = stopsBetween(path, m, at, at + span + 260);
+    let best;
+    for (let from = at + 8; from < Math.min(at + 230, total - span - 20); from += 24) {
+      if (halts.some((s) => s > from - 12 && s < from + span + 15) || bend(line, m, from, from + span) > 0.9) continue;
+      let sum = 0, n = 0, near = Infinity;
+      for (let s = from; s <= from + span; s += 9) {
+        const p = pointAt(line, m, s), x = p.x + p.dx * ahead - p.dz * out, z = p.z + p.dz * ahead + p.dx * out, y = world.ground(p.x, p.z) + high;
+        for (const more of [-0.25, 0.25]) {
+          const c = Math.cos(turn + more), q = Math.sin(turn + more), dx = p.dx * c - p.dz * q, dz = p.dz * c + p.dx * q;
+          let free = 5;
+          while (free < 140 && !(world.roof(x + dx * free, z + dz * free) > y + 0.02 * free)) free += 5;
+          sum += free;
+          n++;
+          near = Math.min(near, free);
+        }
+      }
+      yield;
+      const score = sum / n;
+      if (score > 30 && near > 6 && !(score <= best?.score)) best = { score, from };
+    }
+    if (!best) return;
+    const { from } = best, look = {};
+    return {
+      kind: "window", name: `window ${v.line} ${Math.round(from / 200)}`, subject: v.id, aboard: v.id, near: 0.169, x: v.x, z: v.z, seconds: 13, min: 6, caption: caption(v),
+      first: { ...spot(line, m, from), distance: 30 },
+      ready(feed, now) { const one = run.follow(feed, now); return !!one && world.cabin(v.mode) && !close(feed, one) && run.at >= from - 6 && run.at < from + 40 && one.speed > 2.5 && run.still < 0.3; },
+      lost(feed, now) { run.follow(feed, now); return run.gone || run.at > from + 42 || run.still > 6; },
+      wait: () => (from - run.at) / expected(v),
+      gone: () => run.gone,
+      done: (age) => run.at > from + span || (run.still > 2.5 && age > 6) || run.gone,
+      // Rigid to the vehicle, like everything around the seat. Only the head turns.
+      pose(out, t, dt, feed, aspect, now) {
+        const one = run.follow(feed, now), there = one && world.seat(one);
+        if (!there) return;
+        const { eye, aim } = there, way = (0.5 - travel(t, 13, 4)) * 0.3 * Math.sign(turn), c = Math.cos(way), q = Math.sin(way), dx = aim.x - eye.x, dz = aim.z - eye.z;
+        set(out.eye, eye);
+        out.aim.x = eye.x + dx * c + dz * q;
+        out.aim.z = eye.z + dz * c - dx * q;
+        out.aim.y = aim.y;
+        out.fov = lensFor(56, aspect);
+        look.x = eye.x + 2 * dx;
+        look.z = eye.z + 2 * dz;
+      },
+      focus: () => look,
+    };
+  },
+};
+
+export const live = [long, kerb, track, flank, glide, hold, ferry, seat];

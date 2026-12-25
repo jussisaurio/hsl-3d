@@ -60,7 +60,7 @@ export function createDirector({ world, still, compact, random }) {
       list.push(idea);
     }
     // A sample of the fleet is enough and keeps this short.
-    const start = Math.floor(random() * feed.vehicles.length), wanted = places ? 0 : 26, kinds = still ? live.filter((kind) => kind.steady) : live;
+    const start = Math.floor(random() * feed.vehicles.length), wanted = places ? 0 : 26, kinds = live.filter((kind) => still ? kind.steady : kind.kind !== "window" || world.seat);
     // There are hundreds of buses and one or two ferries, so these always count.
     const sailing = places ? [] : feed.vehicles.filter((v) => v.mode === "ferry" && v.speed > 1.2);
     for (let i = -sailing.length, seen = 0; i < feed.vehicles.length && seen < wanted; i++) {
@@ -78,7 +78,7 @@ export function createDirector({ world, still, compact, random }) {
       const share = { tram: 1.25, bus: 0.62, train: 1, ferry: 1.6 }[v.mode] * (range < 1700 ? 1 : 0.6);
       for (const kind of kinds) {
         if (!kind.modes.includes(v.mode)) continue;
-        list.push({ ...kind, weight: kind.weight * share, subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
+        list.push({ ...kind, weight: kind.weight * share * (kind.best?.({ rain: world.rain?.(), night }) ?? 1), subject: v.id, name: `${kind.kind} ${v.line}`, x: v.x, z: v.z, v, path, at: where?.at });
       }
     }
     // After a view of a place something that moves has its turn. The understudy
@@ -140,20 +140,21 @@ export function createDirector({ world, still, compact, random }) {
   });
 
   // The camera flies on for a second. Is there a wall, or a bus in the next lane?
-  function ahead(eye, dt, feed, subject) {
+  // A passenger only minds what drives through their own vehicle.
+  function ahead(eye, dt, feed, subject, aboard) {
     const from = trail;
     trail = { x: eye.x, y: eye.y, z: eye.z };
     if (!from || !(dt > 0)) return false;
     const u = (eye.x - from.x) / dt, w = (eye.z - from.z) / dt, up = (eye.y - from.y) / dt;
     if (Math.hypot(u, w) > 60) return false;
-    if ([0, 0.35, 0.7, 1].some((t) => world.roof(eye.x + u * t, eye.z + w * t) > eye.y + up * t - 0.3)) return true;
+    if (!aboard && [0, 0.35, 0.7, 1].some((t) => world.roof(eye.x + u * t, eye.z + w * t) > eye.y + up * t - 0.3)) return true;
     if (eye.y - world.ground(eye.x, eye.z) > 5) return false;
     return feed.vehicles.some((v) => {
       if (v.id === subject || Math.abs(v.x - eye.x) > 60 || Math.abs(v.z - eye.z) > 60) return false;
       const a = v.angle * Math.PI / 180, half = v.mode === "bus" ? 7 : 15;
       return [0, 0.4, 0.8, 1.2, 1.6].some((t) => {
         const dx = eye.x + u * t - v.x, dz = eye.z + w * t - v.z;
-        return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 2.2 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a) - (v.speed || 0) * t) < half;
+        return Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < (aboard ? 1.5 : 2.2) && Math.abs(dx * Math.sin(a) - dz * Math.cos(a) - (v.speed || 0) * t) < half;
       });
     });
   }
@@ -173,7 +174,7 @@ export function createDirector({ world, still, compact, random }) {
     cue = undefined;
     const { now, feed, shot, age } = context;
     context.left = shot ? shot.seconds - age : 0;
-    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!shot?.eye && !!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt, feed, shot.subject)));
+    const hit = age > 1 && ((!!shot?.eye && onto(feed, shot)) || (!shot?.eye && !!shot?.subject && !!given.pose && ahead(given.pose.eye, given.dt, feed, shot.subject, shot.aboard)));
     // A subject that left the feed leaves an empty street behind.
     const over = !shot || age >= shot.seconds || (age >= shot.min && shot.done(age)) || (age > 2 && shot.gone?.()) || hit;
     overdue = over && shot ? overdue + given.dt : 0;

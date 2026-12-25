@@ -69,6 +69,7 @@ export function createFilm({ world, stand, cut, title, still, dissolve, curtain,
       shot.pose(fresh ? pose : unseen, shot.seconds * 0.55, fresh ? 0 : dt, feed, aspect, now);
     }
     shape = aspect;
+    pose.near = shot.near;
     return frame(width, height);
   }
   // Leaves the map with the same eye. Returns what it looks at above the ground.
@@ -85,6 +86,8 @@ export function createFilm({ world, stand, cut, title, still, dissolve, curtain,
     sample, end, log, director,
     get lens() { return shot && !over ? pose : undefined; },
     get shot() { return shot; },
+    // The vehicle whose passenger holds the camera.
+    get aboard() { return over ? undefined : shot?.aboard; },
     get age() { return (last - started) / 1000; },
     // What the light of the next shot is solved for.
     get next() { return over ? undefined : (coming?.shot ?? director.armed)?.first; },

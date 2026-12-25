@@ -29,7 +29,7 @@ import { installRideControls } from "./presentation/ride-controls.js";
 import { dismissMap } from "./application/map-dismissal.js";
 import { createTransitFrame } from "./application/transit-frame.js";
 import { createRideEntry } from "./application/ride-entry.js";
-import { activeMount } from "./application/ride-view.js";
+import { activeMount, rideView } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
 import { createOpening } from "./application/opening-shot.js";
@@ -512,7 +512,7 @@ function openFilm(alone = false) {
     leaveShip();
     mapFocus.show(openFilm({
       viewport, route, stand, cut: cutCamera, stop: interruptTour, night: () => !daylight.value, names, colors,
-      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
+      roof: (a, b) => roofAt(a, b, false), ground: surfaceAt, terrain: surfaceAt, cabin: (mode) => models.cabinLinked(mode), trees: treesNear, posts: nearbyObstacles, underfoot, standing: raceStreetReady, stops: streetRegister,
       drawn: (run) => { afterRender = run; wake(); }, compact, renderer, scene, camera, quality: () => mapView.quality, alone,
     }));
   }, () => alone || popup("The film is unavailable. Try again."));
@@ -1265,7 +1265,10 @@ function frame(now, elapsed, targetRate, rate) {
     document.body.classList.toggle("regional", regional);
   }
   // Compose above the vehicle panel without moving the tracked ground point.
-  const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
+  // A film can sit in a vehicle as well. Nobody has chosen that one.
+  const { aboard } = mapFocus.film ?? {}, carriage = aboard && vehicles.find(({ id }) => id === aboard), rider = carriage || v;
+  const mount = carriage ? activeMount(rideView(carriage.mode, "passenger"), 0, models.cabinLinked(carriage.mode)) :
+    activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const seated = !!mount?.interior;
   document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
@@ -1287,7 +1290,7 @@ function frame(now, elapsed, targetRate, rate) {
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
-  if (seated) models.lean(camera, now);
+  if (seated && !carriage) models.lean(camera, now);
   transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkSurvey, getOn, faceStop, history, feed);
@@ -1347,7 +1350,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
   // @ride sound
   updateAmbience(now, camera, {
-    vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && v, roofAt, underfoot,
+    vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && rider, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
   });
@@ -1368,14 +1371,14 @@ function frame(now, elapsed, targetRate, rate) {
     dist,
     quality,
     now,
-    work.reflections && v && hasBody(v.mode),
+    work.reflections && rider && hasBody(rider.mode),
     !!windscreen,
   );
   // @frame fleet
   models.draw({
     path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
-    vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
-    hidePreview: session.chasing || rideControls.folded || h <= 650,
+    vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
+    hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,
   });
   const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
@@ -1419,7 +1422,7 @@ function frame(now, elapsed, targetRate, rate) {
     });
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
-      cabin: mount?.sheltered ? v : null, outdoors: !!mapFocus.film,
+      cabin: mount?.sheltered ? rider : null, outdoors: !!mapFocus.film,
     });
     try {
       drawUnseen();
