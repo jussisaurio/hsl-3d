@@ -166,7 +166,7 @@ export function streetLights(scene, link, over = scene) {
   over.add(glow);
 }
 // Lamps of squares, with the lanes of the others and the kind for the last one.
-function standing(a, b, masts) {
+function mastPlaces(a, b, masts) {
   const batch = new Float64Array((masts?.length ?? 0) / mastLanes * lanes);
   for (let i = 0, j = 0; j < batch.length; i += mastLanes, j += lanes) {
     const x = a * tileSize + masts[i] / 10, z = b * tileSize + masts[i + 1] / 10, yaw = masts[i + 2] / 100;
@@ -223,7 +223,7 @@ export function setLamps(key, a, b, pts, yard, masts) {
     batch[j + 4] = Math.sin(yaw);
     batch[j + 5] = family(x, z);
   }
-  props.set(key, { batch, masts: standing(a, b, masts), x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
+  props.set(key, { batch, masts: mastPlaces(a, b, masts), x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
 // Decorations light the ground like lamps but bring their own bulbs. Their
 // positions wait behind the lamps that are drawn.
