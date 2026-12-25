@@ -2,6 +2,7 @@
 // programs, buffers, textures, uniforms and state, so that webgpu-trial/index.html
 // can repeat the same drawing in WebGL2 and in WebGPU.
 //   node webgpu-trial/capture.js <folder for the captures> --views street,rooftop --keep <folder for builds>
+// --version <commit> takes another version of the city, --only builds it and stops.
 // Not part of the release build.
 import { createWriteStream, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -12,7 +13,7 @@ import { alone, buildVersion, openPage, pin, serve, settle, skies, versionOf } f
 
 const views = { street: "245,420,22,.225,1.53", rooftop: "300,500,260,.42,.43", aerial: "300,500,1800,.6,.3", coast: "804,752,30,.16,-1.72" };
 const text = { type: "string" };
-const { values: say, positionals: [out] } = parseArgs({ allowPositionals: true, options: { views: { ...text, default: "street,rooftop,aerial" }, sky: { ...text, default: "day" }, keep: text, size: { ...text, default: "1440x900" } } });
+const { values: say, positionals: [out] } = parseArgs({ allowPositionals: true, options: { version: { ...text, default: resolve(import.meta.dirname, "..") }, only: { type: "boolean" }, views: { ...text, default: "street,rooftop,aerial" }, sky: { ...text, default: "day" }, keep: text, size: { ...text, default: "1440x900" } } });
 
 // Runs before the app.
 function listen() {
@@ -165,8 +166,9 @@ function listen() {
   };
 }
 
-const keep = resolve(say.keep ?? join(out, "builds")), version = versionOf(resolve(import.meta.dirname, ".."));
+const keep = resolve(say.keep ?? join(out, "builds")), version = versionOf(say.version);
 version.built = await buildVersion(version, keep);
+if (say.only) process.exit();
 const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] }), server = await serve(version, version.built);
 let folder;
 const store = createServer((req, res) => {

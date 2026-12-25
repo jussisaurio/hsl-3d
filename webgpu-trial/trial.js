@@ -87,6 +87,32 @@ window.TRIAL = {
     const pixels = scene.width * scene.height, whole = await seen(gpu, scene, await gpu.arrange(sets[5][1]));
     return { without: [whole.covered / pixels, whole.shaded / pixels, whole.quads / pixels], total: found.total, visible: found.visible, holed: found.holed, holedSeen: found.holedSeen, covered: found.covered / pixels, shaded: found.shaded / pixels, quads: found.quads / pixels, about, rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
   },
+  // Why does WebGL win so little without discard? With several samples Chrome's WebGL
+  // writes a sample mask from every shader, and the card must then shade what is
+  // hidden. One sample shows it, and a depth drawn first is what WebGL can do about it.
+  async front(rounds = 5) {
+    const found = await seen(gpu, scene), few = keep(scene, draws, found, 32), bare = new Map(), about = {}, variants = [];
+    // Opaque draws once without a fragment shader, then with it where the depth is the same.
+    const twice = (list) => {
+      const can = (d) => !d.state.blend && !d.state.coverage && d.state.write && d.state.depth && !/\bdiscard\b/.test(scene.programs[d.program].fragment);
+      const first = list.filter(can).map((d) => {
+        if (!bare.has(d.program)) bare.set(d.program, scene.programs.push({ ...scene.programs[d.program], fragment: "#version 300 es\nprecision highp float;void main(){}" }) - 1);
+        return { ...d, program: bare.get(d.program), state: { ...d.state, colour: [0, 0, 0, 0] } };
+      });
+      return { first: gl.arrange(first), list: gl.arrange(list.map((d) => can(d) ? { ...d, state: { ...d.state, write: false, depth: 0x0202 } } : d)) };
+    };
+    const filledAll = solid(draws, () => true), filledFew = solid(few, () => true);
+    for (const [name, api, options] of [
+      ["WebGL2, 4 samples", "gl", {}], ["WebGL2, 4 samples, no discard", "gl", { list: gl.arrange(filledAll) }],
+      ["WebGL2, 1 sample", "gl", { samples: 0 }], ["WebGL2, 1 sample, no discard", "gl", { samples: 0, list: gl.arrange(filledAll) }],
+      ["WebGL2, depth first", "gl", twice(filledAll)], ["WebGL2, seen groups, no discard", "gl", { list: gl.arrange(filledFew) }], ["WebGL2, seen groups, depth first", "gl", twice(filledFew)],
+      ["WebGPU, no discard", "gpu", { list: await gpu.arrange(filledAll) }], ["WebGPU, seen groups, no discard", "gpu", { list: await gpu.arrange(filledFew) }],
+    ]) variants.push({ name, api, options });
+    gl.draw(variants[1].options); await gl.done();
+    const before = await gl.pixels();
+    for (const { name, api, options } of variants) if (api === "gl" && options.samples !== 0) { gl.draw(options); await gl.done(); const after = await gl.pixels(); let wrong = 0; for (let i = 0; i < after.length; i++) if (Math.abs(after[i] - before[i]) > 1) wrong++; about[name] = wrong; }
+    return { about, error: gl.error(), rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
+  },
   // Each pixel shaded once, for walls and ground alone (open with the set "city").
   async once(rounds = 5) {
     const once = await makeOnce(gpu, scene, gpu.list), rows = [], url = [];
@@ -103,6 +129,20 @@ window.TRIAL = {
     for (let r = -1; r < rounds; r++) for (const i of r % 2 ? variants.keys() : [...variants.keys()].reverse()) { const side = variants[i][1], [ms] = await forty({ draw: side.draw, done: side === gl ? gl.done : gpu.done }, variants[i][2]); if (r >= 0) got[i].push(ms); }
     variants.forEach(([name], i) => rows.push({ name, ms: median(got[i]), least: Math.min(...got[i]), most: Math.max(...got[i]), script: 0 }));
     return { near: near / pixels, wrong: wrong / pixels, cut: cut / pixels, shading: [found.covered / pixels, found.shaded / pixels, found.quads / pixels], rows, a: url[0], b: url[1], faults: gpu.faults };
+  },
+  // What a renderer of two halves pays: a WebGL canvas carried into WebGPU each time.
+  async share(rounds = 5) {
+    const { gl: g } = gl, { device } = gpu, canvas = g.canvas, size = [canvas.width, canvas.height];
+    const target = device.createTexture({ size, format: "rgba8unorm", usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+    let shade = 0;
+    const paint = () => { g.bindFramebuffer(g.FRAMEBUFFER, null); g.disable(g.SCISSOR_TEST); g.colorMask(true, true, true, true); g.clearColor((shade = (shade + 7) % 256) / 255, .5, .25, 1); g.clear(g.COLOR_BUFFER_BIT); };
+    const carry = () => device.queue.copyExternalImageToTexture({ source: canvas }, { texture: target }, size);
+    const ways = { "a cleared WebGL canvas": () => paint(), "the same, carried into WebGPU": () => { paint(); carry(); } }, got = {}, script = {};
+    for (let r = -1; r < rounds; r++) for (const [name, draw] of Object.entries(ways)) { const [ms, js] = await forty({ draw, done: async () => { await gl.done(); await gpu.done(); } }, {}); if (r >= 0) { (got[name] ??= []).push(ms); (script[name] ??= []).push(js); } }
+    paint(); carry();
+    const out = device.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder();
+    e.copyTextureToBuffer({ texture: target, origin: [9, 9] }, { buffer: out, bytesPerRow: 256 }, [1, 1]); device.queue.submit([e.finish()]); await out.mapAsync(1);
+    return { size, right: new Uint8Array(out.getMappedRange())[0] === shade, rows: Object.keys(ways).map((name) => ({ name, ms: median(got[name]), least: Math.min(...got[name]), most: Math.max(...got[name]), script: median(script[name]) })) };
   },
   // Culling on the card against today's draws and against perfect knowledge.
   async cull(rounds = 5, moved = [0, .002, .01, .03]) {

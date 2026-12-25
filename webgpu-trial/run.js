@@ -4,6 +4,8 @@
 //   ceiling what could culling save at most, and how often is a pixel shaded?
 //   cull    what does culling on the card save, and what does it get wrong in motion?
 //   once    walls and ground with each pixel shaded once (needs --set city)
+//   front   does the card skip what is hidden: samples, discard, depth first
+//   share   a WebGL canvas carried into WebGPU each time
 //   --views street,rooftop,aerial   --set all|city|walls   --out <folder for pictures>
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -67,6 +69,20 @@ try {
       if (say.out) { mkdirSync(say.out, { recursive: true }); for (const [name, data] of [["forward", a], ["once", b]]) writeFileSync(join(say.out, `${view}-${say.set}-${name}.png`), Buffer.from(data.split(",")[1], "base64")); }
       for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})`);
       results.push({ view, load, set: say.set, ...r });
+      await page.close();
+    }
+    if (what === "front") for (let load = 0; load < +say.loads; load++) {
+      const { page } = await open(view), r = await page.evaluate((n) => TRIAL.front(n), +say.rounds);
+      console.log(view, JSON.stringify({ ...r, rows: undefined }).slice(0, 1500));
+      for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
+      results.push({ view, load, ...r });
+      await page.close();
+    }
+    if (what === "share") for (let load = 0; load < +say.loads; load++) {
+      const { page } = await open(view), r = await page.evaluate((n) => TRIAL.share(n), +say.rounds);
+      console.log(view, JSON.stringify({ size: r.size, right: r.right }));
+      for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
+      results.push({ view, load, ...r });
       await page.close();
     }
     if (what === "cull") for (let load = 0; load < +say.loads; load++) {

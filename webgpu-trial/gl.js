@@ -78,9 +78,14 @@ export function makeGL(scene, draws, canvas) {
   });
   const all = arrange(draws);
   // The targets as Three.js makes them.
-  const { width: w, height: h } = scene, frame = gl.createFramebuffer(), flat = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-  for (const [format, place] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, r); }
+  const { width: w, height: h } = scene, frames = {}, flat = gl.createFramebuffer();
+  function frameOf(samples) {
+    if (frames[samples]) return frames[samples];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frames[samples] = gl.createFramebuffer());
+    for (const [format, place] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, r); }
+    return frames[samples];
+  }
+  frameOf(4);
   gl.bindFramebuffer(gl.FRAMEBUFFER, flat);
   for (const [format, place] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); gl.framebufferTexture2D(gl.FRAMEBUFFER, place, gl.TEXTURE_2D, t, 0); }
   const toggle = (what, on) => on ? gl.enable(what) : gl.disable(what);
@@ -91,13 +96,14 @@ export function makeGL(scene, draws, canvas) {
     toggle(gl.SAMPLE_ALPHA_TO_COVERAGE, s.coverage); toggle(gl.POLYGON_OFFSET_FILL, s.offset); if (s.offset) gl.polygonOffset(...s.offset);
   }
   // One picture. `turn` moves the camera a little, as a pan does.
-  function draw({ turn = 0, depth = true, swap, list = all } = {}) {
+  function draw({ turn = 0, depth = true, swap, list = all, samples = 4, first } = {}) {
+    const frame = frameOf(samples);
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.viewport(0, 0, w, h);
     gl.depthMask(true); gl.colorMask(true, true, true, true); gl.clearColor(.5, .6, .7, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let state, now;
-    for (const d of list) {
+    for (const d of first ? [...first, ...list] : list) {
       const p = swap?.has(d.program) ? swap.get(d.program) : programs.get(d.program);
       if (!p) continue;
       if (now !== p) { gl.useProgram(p.p); now = p; }
