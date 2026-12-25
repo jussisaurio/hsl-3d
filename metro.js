@@ -301,6 +301,7 @@ export async function metroLine({ scene, paint, link }) {
       if (v.mode !== "metro") continue;
       const spot = find(v);
       v.surfaced = !!spot;
+      v.trails = false;
       if (spot) spots.push(spot);
     }
     coupleMetros(spots, seat);
@@ -315,6 +316,7 @@ export async function metroLine({ scene, paint, link }) {
       mesh.position.copy(corner);
     }
     for (const { v, track, at, drawn } of spots) {
+      v.trails = !drawn;
       v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
       // The hill hides who is all inside, but not from somebody down there.
       if (!drawn || range >= 4000 || v.below && v !== seat && !deep && !hall) continue;

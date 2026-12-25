@@ -19,6 +19,8 @@ import { finish, wayMeshes } from "./metro-way-meshes.js";
 const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
 const albedo = { [finish.floor]: 0.55, [finish.wall]: 0.6, [finish.ceiling]: 0.16, [finish.beam]: 0.12, [finish.lamp]: 0.7, [finish.steel]: 0.4, [finish.rubber]: 0.04, [finish.stone]: 0.4, [finish.column]: 0.62, [finish.brown]: 0.18, [finish.ribbed]: 0.12, [finish.vault]: 0.6, [finish.dark]: 0.08, [finish.edge]: 0.4, [finish.tread]: 0.12, [finish.rock]: 0.42, [finish.guard]: 0.3 };
 const name = process.argv.includes("hall") ? "metro-hall" : "metro-way";
+// The hall has colours of its own, see metro-hall.js.
+if (name === "metro-hall") Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46 });
 function shape() {
   if (name === "metro-way") return wayMeshes();
   layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);

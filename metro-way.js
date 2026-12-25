@@ -98,9 +98,10 @@ export function partGeometry(part, count = part.inner) {
   geometry.computeBoundingSphere();
   return geometry;
 }
-export const wayUniforms = (baked, light, eyeAt, belts, ends) => ({
+// `paint` gives some finishes another colour, for one hall.
+export const wayUniforms = (baked, light, eyeAt, belts, ends, paint = {}) => ({
   minerals, baked: { value: baked }, peak: { value: light.peak }, lightSize: { value: new T.Vector2(light.width, light.height) }, eyeAt: { value: eyeAt },
-  colours: { value: colours }, belts: { value: belts }, ends: { value: ends },
+  colours: { value: colours.map((c, id) => paint[id] ? new T.Vector3(...paint[id]) : c) }, belts: { value: belts }, ends: { value: ends },
 });
 export const wayMaterial = (uniforms, defines = {}, transparent = false) => new T.ShaderMaterial({ vertexShader: wayVertex, fragmentShader: wayFragment, uniforms, defines, transparent, depthWrite: !transparent, side: T.DoubleSide });
 export const signPlates = (signs, picture) => new T.Mesh(signGeometry(signs), new T.ShaderMaterial({

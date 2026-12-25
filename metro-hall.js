@@ -2,6 +2,7 @@ import * as T from "three";
 import { assetFetch } from "./asset-url.js";
 import light from "./metro-hall-light.json" with { type: "json" };
 import { crown, hallMeshes } from "./metro-hall-meshes.js";
+import { finish } from "./metro-way-meshes.js";
 import { ends, inHall, name, platformRoom, survey } from "./domain/metro-hall.js";
 import { addRoom } from "./domain/indoors.js";
 import { loadTracks } from "./domain/metro-line.js";
@@ -18,6 +19,8 @@ import { uploadSlot } from "./uploads.js";
 // The platform hall of Rautatientori. It comes when somebody goes down there on foot
 // or rides towards it, and stays from then on: nothing of it is drawn, and nothing
 // calculated, for anybody who is somewhere else.
+// The steel, the ribs, the tiles and the sprayed vault, as photographs show them.
+const paint = { [finish.beam]: [0.33, 0.315, 0.30], [finish.ribbed]: [0.135, 0.125, 0.12], [finish.brown]: [0.40, 0.27, 0.18], [finish.rock]: [0.66, 0.645, 0.61], [finish.stone]: [0.50, 0.49, 0.47] };
 const reach = 90, half = layout.length / 2;
 let coming;
 export const platformHall = (link) => coming ??= build(link).catch((error) => { coming = undefined; throw error; });
@@ -27,7 +30,7 @@ async function build(link) {
   const plan = survey(tracks), { solid, signs } = hallMeshes(plan), group = stationGroup(), eyeAt = new T.Vector3();
   const none = [new T.Vector4(0, 1, 1, 0), new T.Vector4(0, 1, 1, 0)];
   const picture = signPicture();
-  group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none))), signPlates(signs, picture));
+  group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none, paint))), signPlates(signs, picture));
   group.name = "Platform hall of " + name;
   // The rock behind the four openings. A ride brings its own up to there.
   const stubs = plan.spans.slice(0, 2).flatMap(({ track, from, to }) => [[from, -1], [to, 1]].map(([s, out]) => {

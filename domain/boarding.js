@@ -93,7 +93,8 @@ export function boardingOption(v, time, x, z, stops, route, eye = Infinity) {
 export function boardingOptions(vehicles, time, x, z, stops, route, filter, eye) {
   const options = [];
   for (const v of vehicles) {
-    if (filter && v.mode !== filter) continue;
+    // The second half of a metro is no train of its own, see metro-pairs.js.
+    if (filter && v.mode !== filter || v.trails) continue;
     const option = boardingOption(v, time, x, z, stops, route, eye);
     if (option) options.push(option);
   }

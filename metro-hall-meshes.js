@@ -117,7 +117,7 @@ export function hallMeshes(plan) {
         box(a, b, y - 0.08, y - 0.01, w - 0.06, w + 0.06, lamp);
         for (const t of [0.125, 0.375, 0.625, 0.875]) lamps.push([a + (b - a) * t, y - 0.12, w, 1.15 * (b - a) / 3, 0, -1]);
         // What the open beams let through to the rock.
-        lamps.push([(a + b) / 2, y + high + 0.1, w + 0.2, 0.75, 0, 1]);
+        lamps.push([(a + b) / 2, y + high + 0.1, w + 0.2, 1.5, 0, 1]);
       }
     }
   }

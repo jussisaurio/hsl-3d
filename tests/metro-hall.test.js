@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { landing } from "../alight.js";
-import { boardingOption } from "../domain/boarding.js";
+import { boardingOption, boardingOptions } from "../domain/boarding.js";
+import { seats } from "../domain/metro-stretch.js";
 import { slideEye } from "../domain/camera.js";
 import { toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, deepFloor } from "../domain/indoors.js";
@@ -148,6 +149,11 @@ test("a recorded train stands in the hall and lets one in, though its report tel
     open.push(time);
   }
   assert(open.length > 60 && open.at(-1) - open[0] === (open.length - 1) / 4, `open from ${open[0]} to ${open.at(-1)}, ${open.length} times`);
+  // Its two units are one train and one offer.
+  const stop = tracks.find((one) => one.name === "east").stations.find((one) => one.name === name), one = standing(tracks.find((track) => track.name === "east"), stop);
+  const [u, w] = toLocal(one.x, one.z), foot = toWorld(u, w + (w > 36 ? -1 : 1) * (edge + 0.9)), route = () => ({ stops: [[one.x, one.z, name]] });
+  assert.deepEqual(boardingOptions([one, { ...one, id: "other", trails: true }], 80, ...foot, [], route, undefined, y).map(({ v }) => v.id), [one.id]);
+  assert(seats({ mode: "metro", surfaced: true }) && !seats({ mode: "metro", surfaced: false }) && seats({ mode: "tram" }));
   for (const leave of away) leave();
 });
 
