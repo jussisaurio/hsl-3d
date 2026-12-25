@@ -9,6 +9,7 @@ function fixture(hidden = false) {
     events = [],
     ticks = [];
   let id = 0,
+    late = false,
     ready = true;
   const host = Object.assign(new EventTarget(), {
     requestAnimationFrame(fn) {
@@ -26,6 +27,7 @@ function fixture(hidden = false) {
     clock: { ready: () => ready },
     budget: { tick: (...args) => ticks.push(args) },
     targetRate: () => 60,
+    held: () => late,
     render: (...args) => frames.push(args),
     idle: () => events.push("idle"),
     pause: () => events.push("pause"),
@@ -46,6 +48,9 @@ function fixture(hidden = false) {
       queued.delete(key);
       ready = draw;
       tick(now);
+    },
+    card(value) {
+      late = value;
     },
     hide(value) {
       page.hidden = value;
@@ -124,4 +129,17 @@ test("cancellation works for request zero and disposal detaches activity listene
   f.start();
   assert.equal(f.queued.size, 0);
   assert.deepEqual(f.events, ["pause", "resume"]);
+});
+
+test("a card that is behind gets no new picture, and the next one covers the time", () => {
+  const f = fixture();
+  f.start();
+  f.step(100);
+  f.card(true);
+  f.step(116);
+  f.step(133);
+  f.card(false);
+  f.step(150);
+  assert.deepEqual(f.frames.map(([now, elapsed]) => [now, elapsed]), [[100, 0], [150, 50]]);
+  assert.deepEqual(f.ticks.map(([, idle]) => idle), [false, true, true, false]);
 });

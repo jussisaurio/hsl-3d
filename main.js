@@ -1017,7 +1017,7 @@ function resetCameraInput() {
   travel.clear();
 }
 const mapLoop = mountMapLoop({
-  clock: clockRate, budget, targetRate: requestedRate, render: frame,
+  clock: clockRate, budget, targetRate: requestedRate, render: frame, held: () => renderer.getContext().behind(),
   idle() { if (!regional) bindTile(renderer, camera, true); },
   pause() {
     warmup.cancel();
