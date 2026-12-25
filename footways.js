@@ -1,18 +1,26 @@
 import { appendFootway } from "./domain/footway.js";
 import { roofCell } from "./domain/roof-grid.js";
-import { stationTile, tileSize, tileKey } from "./domain/grid.js";
+import { localTile, stationTile, tileSize, tileKey } from "./domain/grid.js";
 import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
 const northStationTile = tileKey(0, -1);
+// The map has paths along the platforms of the metro, high over the street and
+// between the rails: Kalasatama and Kulosaari as [x, z, x, z] of their middle.
+const metro = [[2050, -1478, 2175, -1450], [3751, -1603, 3917, -1635]];
+const alongMetro = (x, z) => metro.some(([a, b, c, d]) => {
+  const u = c - a, w = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * w) / (u * u + w * w)));
+  return Math.hypot(x - a - t * u, z - b - t * w) < 9;
+});
 // Bake walking corridors in tile-local metres. Never generate routes from the
 // live feed. Endpoints stop short of carriageway crossings and building walls.
 export function footways(layer, key, heights) {
-  const lanes = [];
+  const lanes = [], [west, north] = localTile(key).map((v) => v * tileSize);
   function route(x, z, u, v, density = 1, raise = 0, forced = false) {
     const length = Math.hypot(u - x, v - z);
     if (length < 11 || Math.min(x, z, u, v) < 0 || Math.max(x, z, u, v) > tileSize)
       return;
     if (!forced) {
+      if (alongMetro(x + west, z + north) && alongMetro(u + west, v + north)) return;
       // The elevated islands have their own surveyed walking lanes below.
       if (key === northStationTile && Math.min(x, u) < 190 && Math.max(z, v) > 1040)
         return;

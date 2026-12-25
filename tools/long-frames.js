@@ -22,6 +22,8 @@ import { blame, summarise } from "./frame-blame.js";
 // --profile=folder keeps the browser's profile there, so a second run is a
 // return visit. Give both the same --cold=number. --release makes that visit
 // the first one after a release, and --press=5 clicks the title away then.
+// --words=file ships the table of tools/program-tour.js, as a release does, and
+// --before="HSL_AT_ONCE=1" runs in the page before the app.
 // At the end it lists every pipeline that was first needed after the title.
 const flags = process.argv.slice(2);
 const has = name => flags.some(s => s === "--" + name || s.startsWith("--" + name + "="));
@@ -532,6 +534,7 @@ const outDir = await mkdtemp(join(tmpdir(), "hsl-frames-"));
 let server, browser;
 try {
   await bundle(outDir);
+  if (has("words")) await writeFile(join(outDir, "__words"), await readFile(value("words")));
   server = await serve(outDir);
   const url = `http://127.0.0.1:${server.address().port}/?` + value("query", "");
   const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
@@ -566,6 +569,8 @@ try {
         seen.disconnect();
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     });
+    if (has("words")) await page.addInitScript(() => { globalThis.__hslWords = fetch("/__words").then((answer) => answer.json()); });
+    if (has("before")) await page.addInitScript(value("before"));
     await page.addInitScript(watch, { cold: has("cold") ? Number(value("cold")) || seed : 0, night, exact: has("exact"), release: has("release") });
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);

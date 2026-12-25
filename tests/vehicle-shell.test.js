@@ -147,7 +147,7 @@ test("failed portrait capture restores the viewport, releases its scene and can 
     copies = 0;
   const show = vehiclePortrait({
     renderer: {
-      domElement: { width: 800, height: 600 },
+      domElement: { width: 800, height: 600 }, getContext: () => ({ flush() {} }),
       getPixelRatio: () => 2,
       getViewport: (out) => out.copy(viewport),
       setViewport: (x, y, w, h) =>

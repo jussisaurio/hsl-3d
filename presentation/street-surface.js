@@ -110,9 +110,9 @@ const streetMaterial = (key, uniforms, common, holes) => {
  vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
  // Without holes a strip cannot end at a distance. It turns into the ground instead,
  // as the terrain draws it from there on.
- ${holes ? "" : `if(daylight&&dist>360.){
-   vec2 far=pos.xz,farX=dFdx(far),farY=dFdy(far);
-   vec3 ground=groundTone(texture2D(dayMap,lightUV).rgb,far,max(length(farX),length(farY)));
+ ${holes ? "" : `vec2 farX=dFdx(pos.xz),farY=dFdy(pos.xz);
+ if(daylight&&dist>360.){
+   vec3 ground=groundTone(textureLod(dayMap,lightUV,0.).rgb,pos.xz,max(length(farX),length(farY)));
    const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
    ground*=1.+.07*(textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*farX,turn*farY).r-.5);
    plain=mix(plain,ground,smoothstep(360.,460.,dist));
@@ -492,6 +492,7 @@ export function mountStreetSurface(entry, data, common) {
     const mesh = new T.Mesh(part, i === 1 ? whole : holed);
     mesh.name = "Street part";
     mesh.renderOrder = 1 + i / 10;
+    mesh.userData.places = [mesh.renderOrder, -3.2 + i / 100];
     mesh.position.copy(entry.ground.position);
     clipSurvey(mesh, boxes, undefined, true);
     entry.group.add(mesh);
