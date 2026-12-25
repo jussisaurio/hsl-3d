@@ -10,6 +10,7 @@ import { localTile, tileSize } from "../domain/grid.js";
 import { bundledKeys } from "../domain/map-source.js";
 import { solidStep } from "../domain/solid-grid.js";
 import { veil } from "../survey-view.js";
+import { heightAt } from "../terrain.js";
 
 const above = 0.6, highest = 60, box = new Box3(), part = new Box3(), corner = new Vector3();
 const things = new Map(), removed = [];
@@ -154,7 +155,8 @@ const fits = ({ x, top, z }, eye) => Math.hypot(eye.x - x, eye.z - z) <= reach &
 // seen is drawn as well, or it would stop the picture on the next corner.
 export function withoutHidden(renderer, camera, draw) {
   const eye = corner.setFromMatrixPosition(camera.matrixWorld), table = worker && wanted && !renderer.absent?.() && tables.find((t) => fits(t, eye));
-  if (!table) return draw();
+  // Houses are solid down to the ground. From a tunnel one looks below them.
+  if (!table || eye.y < heightAt(eye.x, eye.z)) return draw();
   for (const mesh of table.meshes) {
     const thing = things.get(mesh);
     if (!mesh.visible || !thing || !same(thing, mesh) || renderer.knows?.(mesh) === false) continue;
