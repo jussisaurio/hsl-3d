@@ -44,12 +44,14 @@ function commit(root) {
 // picks chunks by their name.
 export function cardFirst({ first = [] } = {}) {
   const files = { start: "gpu/start.js", report: "presentation/phone-report.js" }, calls = { start: "begin", report: "showReport" };
-  let base = "/", building = false, build = "development";
+  let base = "/", root = "", building = false, build = "development";
   return {
     name: "card-first",
-    configResolved(config) { base = config.base; building = config.command === "build"; if (building) build = commit(config.root); },
+    configResolved(config) { base = config.base; root = config.root; building = config.command === "build"; if (building) build = commit(root); },
     buildStart() {
-      if (building) for (const kind in files) this.emitFile({ type: "chunk", id: files[kind], preserveSignature: "strict" });
+      // With the folder: the bundler looks from where it was started, and the tools
+      // build other checkouts and older versions than the one they stand in.
+      if (building) for (const kind in files) this.emitFile({ type: "chunk", id: `${root}/${files[kind]}`, preserveSignature: "strict" });
     },
     transformIndexHtml: {
       order: "post",

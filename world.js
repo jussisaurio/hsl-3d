@@ -1132,9 +1132,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   const moving = deferDetail();
   requestPaving(dist);
   backdrop(camera.position);
-  const radius = streetRadius(quality);
+  const { less } = globalThis.hslStart ?? {}, radius = streetRadius(quality, less);
   const compact = compactDevice();
-  const retirement = retirementRange(quality, compact);
+  const retirement = retirementRange(quality, compact, less);
   let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(

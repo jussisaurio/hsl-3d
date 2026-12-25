@@ -2,6 +2,7 @@ import { overviewRoutes } from "./domain/route-assets.js";
 import { bundledVector } from "./domain/region-grid.js";
 import { metresPerPixel } from "./domain/projection.js";
 import { overviewSource } from "./domain/map-source.js";
+import { touchScreen } from "./device.js";
 import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
 import { routeData } from "./route-data.js";
 import { linkAhead } from "./overview-programs.js";
@@ -55,6 +56,8 @@ export async function loadOverview(container, needed, idle) {
       container.style.inset = "-" + px + "px";
       return px;
     }
+    // With the density of a phone, 3, it would hold 14 times the pixels of the city.
+    const density = Math.min(window.devicePixelRatio || 1, touchScreen ? 1.5 : Infinity);
     let margin = overscan(container.clientWidth, container.clientHeight);
     const map = new VectorMap({
       container,
@@ -65,6 +68,7 @@ export async function loadOverview(container, needed, idle) {
       attributionControl: false,
       trackResize: false,
       fadeDuration: 0,
+      pixelRatio: density,
       transformRequest(url) {
         const match = url.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
         if (match) {
@@ -96,7 +100,7 @@ export async function loadOverview(container, needed, idle) {
       let center = [lon, lat];
       if (visible && translating) {
         const p = map.project(center);
-        const ratio = window.devicePixelRatio || 1;
+        const ratio = map.getPixelRatio();
         const dx = Math.round((w / 2 + margin - p.x) * ratio) / ratio;
         const dy = Math.round((h / 2 + margin - p.y) * ratio) / ratio;
         if (Math.max(Math.abs(dx), Math.abs(dy)) <= margin - 1) {
