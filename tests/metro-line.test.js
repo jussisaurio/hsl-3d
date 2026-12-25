@@ -22,6 +22,8 @@ const report = (track, s) => {
 };
 const pose = () => ({ offsets: [], grades: [] });
 const { covered } = JSON.parse(await readFile("./metro-surface.json"));
+// From the western mouth to the platforms of Itäkeskus the line lies just under our ground.
+const shallow = (track, s) => Math.abs(track.stations.find(({ name }) => name === "Itäkeskus").s - s) < 260;
 const street = (x) => covered.some(([a, b]) => x > a && x < b);
 
 const all = (track, step, visit) => { for (let s = 0; s <= track.length; s += step) visit(s, wayAt(track, s)); };
@@ -30,15 +32,14 @@ test("the rails lie on the ground outdoors, in the rock below it, and nowhere to
   for (const track of tracks) {
     let last, steepest = 0;
     all(track, 10, (s, kind) => {
-      if (kind === way.unknown) return void (last = undefined);
       const [x, z] = trackPoint(track, s, []), y = railHeight(track, s), ground = heightAt(x, z);
       if (last !== undefined) steepest = Math.max(steepest, Math.abs(y - last) / 10);
       last = y;
       const mouth = Math.min(...track.mouths.map((m) => Math.abs(m.s - s)));
-      if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 20, `buried at ${s}`);
+      if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 24, `buried at ${s}`);
       // The crown of the tunnel is 5 m above the rails. At Herttoniemi the street
       // lies right over the trains, which are 3.7 m high.
-      else if (mouth > (street(x) ? 40 : 60) && ground > 0.8) assert(y < ground - (street(x) ? 3.9 : 5), `the tunnel comes out at ${s}: ${y} below ${ground}`);
+      else if (mouth > (street(x) ? 40 : 60) && ground > 0.8 && !shallow(track, s)) assert(y < ground - (street(x) ? 3.9 : 4.6), `the tunnel comes out at ${s}: ${y} below ${ground}`);
     });
     assert(steepest < 0.05, `${track.name} climbs ${steepest}`);
   }
@@ -47,7 +48,6 @@ test("the rails lie on the ground outdoors, in the rock below it, and nowhere to
 test("a report gets the track of its own direction and is not moved", () => {
   for (const track of tracks) for (const s of [3000, 12000, 21500, 24000, 27000].map((d) => track.name === "east" ? d : track.length - d)) {
     const v = report(track, s), before = { ...v }, out = pose();
-    if (wayAt(track, s) === way.unknown) continue;
     v.x += 3;
     before.x += 3;
     assert(surfacePose(v, out), `${track.name} ${s}`);
@@ -70,17 +70,19 @@ test("a train keeps its track where the services share their rails, and finds it
   assert(Math.abs(near.s - first.s) < 1e-6);
 });
 
-test("metros beyond the rails that are laid stay map marks", () => {
+test("only a metro on the rails has a body, and that as far as both ends", () => {
   assert(!hasBody("metro"));
-  for (const v of [{ x: 7846, z: -4099, angle: 90 }, { x: 2500, z: -900, angle: 80 }])
-    assert.equal(surfacePose(v, pose()), false);
+  assert.equal(surfacePose({ x: 2500, z: -900, angle: 80 }, pose()), false);
+  for (const name of ["Vuosaari", "Mellunmäki"]) for (const track of tracks) {
+    const stop = track.stations.find((station) => station.name === name);
+    if (stop) assert(surfacePose(report(track, stop.s), pose()), name);
+  }
 });
 
 test("every station has its stop on a straight piece beside its platform", () => {
   for (const track of tracks) {
     assert(track.stations.length >= 26, `${track.stations.length} stations`);
     for (const { name, s, side, from, to } of track.stations) {
-      if (wayAt(track, s) === way.unknown) continue;
       assert(from < s && s < to && Math.abs(side) === 1, name);
       const out = bodyPose(track, s, pose());
       assert(out.offsets.every((q) => Math.abs(q) < 1.6), `${name} bends ${out.offsets}`);

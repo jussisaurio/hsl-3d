@@ -11,13 +11,13 @@ test("a metro offers its seat wherever its rails are laid", () => {
   const v = { id: "50-1", mode: "metro", line: "M1", x: 3000, z: -1300, angle: 90 };
   const session = new Session();
   session.select(v, false);
-  for (const [surfaced, x] of [[undefined, 6000], [false, 3000]]) {
-    Object.assign(v, { surfaced, x });
+  {
+    Object.assign(v, { surfaced: false });
     assert(!session.canTrack("passenger") && !session.canTrack("cab"));
     assert(session.canTrack("follow"));
     assert.equal(rideActions(session).seat, undefined);
   }
-  // Before the line has loaded, the place decides.
+  // Before the line has loaded every metro may have rails.
   Object.assign(v, { surfaced: undefined, x: 231, z: 434 });
   assert(session.canTrack("passenger"));
   v.surfaced = true;
