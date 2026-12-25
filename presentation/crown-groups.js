@@ -51,5 +51,5 @@ export function crownLevels(list) {
 }
 
 // Which list to draw where a crown of the usual size is that many pixels in radius.
-export const crownLevel = (pixels) => pixels < 1 ? 3 : pixels < 1.6 ? 2 : pixels < 3 ? 1 : 0;
+export const crownLevel = (pixels) => pixels < .7 ? 3 : pixels < 1.2 ? 2 : pixels < 2 ? 1 : 0;
 export const usualCrown = 3.5;
