@@ -38,6 +38,20 @@ test("a queue leaves uneven gaps and never touches", () => {
   assert(Math.max(...gaps) - Math.min(...gaps) > 0.4, "A ruler laid this queue: " + gaps);
 });
 
+test("a car at a crossing stays solid among the people around it", () => {
+  const advance = createTrafficSolver(), cars = queue(1), at = cars[0];
+  // Somebody waits on the crossing. Others pass both sides and the boot at arm's length.
+  const front = 206 + 2.45 + 2.4, people = [{ px: front, pz: 0 }];
+  for (let i = 0; i < 30 * 4; i++) advance(cars, { ...world, now: 0, people });
+  assert(at.speed < 0.05);
+  for (const side of [-1.32, 1.32, -1.0, 1.0])
+    for (let i = 0; i < 30 * 6; i++) {
+      const walker = { px: at.x - 5 + i * 0.05, pz: side, vx: 1.5, vz: 0 };
+      advance(cars, { ...world, now: 0, people: [...people, walker] });
+      assert(at.shown && at.alpha > 0.99, `${side} ${walker.px - at.x} ${at.alpha}`);
+    }
+});
+
 test("a queue sets off softly, one car after another", () => {
   const advance = createTrafficSolver(), cars = queue(6);
   const [x, z, yaw] = stopLines[0], samples = lane(x - 150 * Math.cos(yaw), z - 150 * Math.sin(yaw), Math.cos(yaw), Math.sin(yaw), 400);
