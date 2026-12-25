@@ -19,7 +19,7 @@ const lampsIn = () => {
   for (let i = 0; i < u[23]; i++) list.push(u.slice(32 + 12 * i, 44 + 12 * i));
   return list;
 };
-const put = (...points) => Object.assign(lampHeads, { points: new Float32Array(points.flat()), count: points.length });
+const put = (...points) => Object.assign(lampHeads, { points: new Float32Array(points.flat()), count: points.length, from: points.length, to: points.length, turn: lampHeads.turn + 1 });
 
 test("nothing is lit by day, in dry air, or before the kernel is built", async () => {
   sky.lampMix.value = 1;
@@ -54,6 +54,17 @@ test("a car sends its beam the way it drives, and a tram has two and its lit pan
   lightAir(renderer, view, { ...street, actors: [{ x: 0, z: -30, angle: 0, mode: "tram" }, { x: 0, z: -30, angle: 0, mode: "ferry" }] });
   const kinds = lampsIn().map((l) => l[7]);
   assert.deepEqual(kinds, [1, 1, 1, 2]);
+});
+
+test("lamps of squares reach further, bulbs on a string count as one faint light", () => {
+  put([0, 7, -10], [0, 14, -30], [1, 5, -21], [2, 5, -22], [3, 5, -23]);
+  Object.assign(lampHeads, { from: 1, to: 2, turn: lampHeads.turn + 1 });
+  lightAir(renderer, view, street);
+  const [lamp, square, string, ...more] = lampsIn();
+  assert.equal(more.length, 0);
+  assert.equal(square[3], 2 * lamp[3]);
+  assert.deepEqual(string.slice(0, 3), [2, 5, -22]);
+  assert(string[8] < lamp[8] / 5);
 });
 
 test("the list never outgrows the kernel, and the nearest stay", () => {

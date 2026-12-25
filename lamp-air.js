@@ -32,14 +32,27 @@ export const prepareLampAir = (renderer) => { if (!kit) create(renderer); return
 // Street lamps within reach of the eye. The list of the whole quarter is long, and
 // changes only when the eye has moved on.
 const close = [];
-let from = null, last = 0, x = Infinity, z = Infinity;
-function lampsAround(eye) {
-  const { points, count } = lampHeads;
-  if (!points || (from === points && last === count && Math.hypot(eye.x - x, eye.z - z) < 6)) return;
-  from = points; last = count; x = eye.x; z = eye.z;
+let from = null, last, x = Infinity, z = Infinity;
+function lampsAround(eye, heightAt) {
+  const { points, count, turn } = lampHeads;
+  if (!points || (from === points && last === turn && Math.hypot(eye.x - x, eye.z - z) < 6)) return;
+  from = points; last = turn; x = eye.x; z = eye.z;
   close.length = 0;
-  for (let i = 0; i < count * 3; i += 3)
-    if (Math.hypot(points[i] - x, points[i + 2] - z) < street) close.push([points[i], points[i + 1], points[i + 2]]);
+  const strings = new Map();
+  for (let i = 0; i < count; i++) {
+    const [a, y, b] = points.subarray(3 * i, 3 * i + 3);
+    if (Math.hypot(a - x, b - z) > street) continue;
+    if (i < lampHeads.from || i < lampHeads.to) {
+      // Those of squares hang higher, and are as bright on the ground.
+      const high = i < lampHeads.from ? 1 : Math.max(1, (y - heightAt(a, b)) / 7);
+      close.push([a, y, b, 15 * high, 0.3, 14 * high * high]);
+    } else {
+      // The bulbs of a string are many and small: five metres of it are one light.
+      const key = Math.floor(a / 5) + "," + Math.floor(y / 5) + "," + Math.floor(b / 5), one = strings.get(key);
+      if (one) { one[0] += a; one[1] += y; one[2] += b; one[3]++; } else strings.set(key, [a, y, b, 1]);
+    }
+  }
+  for (const [a, y, b, n] of strings.values()) close.push([a / n, y / n, b / n, 6, -2, Math.min(2.5, 0.4 * n)]);
 }
 
 const found = [];
@@ -87,9 +100,9 @@ export function lightAir(renderer, view, { cars, actors, heightAt, thick, gather
   if (!kit) create(renderer);
   if (!kit.fill.ready || !lightField.cityGlow.value) return rest();
   const eye = view.position, { work, columns, rows, light, sum, fill } = kit;
-  lampsAround(eye);
+  lampsAround(eye, heightAt);
   used = 0;
-  for (const [x, y, z] of close) add(eye, x, y, z, 15, down, 0, amber, 0.3, 14);
+  for (const [x, y, z, radius, edge, power] of close) add(eye, x, y, z, radius, down, 0, amber, edge, power);
   drivers(eye, cars, actors, heightAt);
   // Those behind the back light nothing that is seen.
   const look = view.matrixWorld.elements, all = found.slice(0, used).filter((l) =>
