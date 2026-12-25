@@ -56,6 +56,7 @@ What is left: 1 % of the pictures in a tram seat still have more than 5 m/s² ac
 - At the eastern end of Kruunuvuorensilta (3963,466) a house stood on the deck, across both tracks. The map has a room below the bridge there without a height, drawn with 5 m on ground 2.4 m below the deck. `bridgePart()` leaves it out, as it does the pylon.
 - The arm behind the tram snapped by up to 17 mm in one picture whenever a correction ended. It now eases to the end.
 - At 600 s the pylon slid between the camera and the tram. The view behind a vehicle knows it now as it knows trees and posts (`pylonNear()`), and passes it 4 m aside, straight behind the tram.
+- In pictures taken with a clock driven by a script the camera rose 17 m after a start, and once the tram nearly stopped at 599 s. On the clock of the page neither happens: from 537 to 609 s, and after a hidden tab, the camera stays 35.35 m from the tram and the tram passes 599 s at 17 m/s.
 - Eye behind the tram, 99 %: along 2.0, up 5.7 m/s², largest shiver 3 mm (31 before). Seats: along 0.8, across 3.4, up 4.3.
 
 **Bridge ends.** 4332,-1756 (Naurissalmen silta): the pieces of a deck left a wedge open outside of a bend, 9 m from the axis a bus fell through to the ground. `deck-height.js` closes it. -256,-2648 (Pasilansilta): the nose of a tram that turns onto the bridge heads across it and was taken for something below. `surfaceAt()` can be told the level a vehicle stands on, and chooses the closer of two.
