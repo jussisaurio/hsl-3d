@@ -1,6 +1,6 @@
 // Which pass of the picture is this? For ?report and tools/pass-times.js. A pass has no
 // name of its own on the card, so it goes by what it draws into. `plan` is
-// { colours: [{ w, h, format, samples, level }], depth }, as passPlan() reads it.
+// { colours: [{ w, h, format, samples, level }], depth }.
 const fixed = {
   "2048x2048 depth16unorm": "sun map", "1024x1024 depth16unorm": "sun map",
   "1024x1024 depth": "ship shadow", "512x512 depth": "ship shadow",
@@ -20,22 +20,4 @@ export function passName({ colours, depth }) {
   if (/^r(16float|gba16float)$|^r8/.test(c.format)) return "light field";
   if (depth) return c.samples > 1 ? "city" : "kept city";
   return "effects " + size;
-}
-
-const views = new WeakMap();
-// Before the first texture is made. What a view shows is not to be read from it.
-export function watchViews() {
-  const { createView } = GPUTexture.prototype;
-  GPUTexture.prototype.createView = function (how) {
-    const view = createView.call(this, how);
-    views.set(view, { texture: this, level: how?.baseMipLevel ?? 0 });
-    return view;
-  };
-}
-export function passPlan(wish) {
-  const part = (a) => {
-    const { texture: t, level } = views.get(a?.view) ?? {};
-    return t && { w: Math.max(1, t.width >> level), h: Math.max(1, t.height >> level), format: t.format, samples: t.sampleCount, level };
-  };
-  return { colours: [...wish.colorAttachments].map(part), depth: part(wish.depthStencilAttachment) };
 }
