@@ -98,6 +98,8 @@ test("prediction state is atomic for malformed or duplicate poses", () => {
     { alpha: -0.1 },
     { t: Infinity },
     { waiting: -1 },
+    { cause: { id: 1.5 } },
+    { cause: { id: cars.length } },
   ]) {
     const bad = trafficStep([{ ...cars[0], ...patch }, ...cars.slice(1)]);
     bad.writeResult(state, actors);
@@ -340,7 +342,7 @@ function approach(id, dx, dz, priority, paint) {
     priority,
     paint,
     grade: 2,
-    half: 2.45,
+    half: 2.45, body: { half: 2.45, width: 1.04 },
     t: 42,
     length: 100,
     speed: 8,

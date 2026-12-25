@@ -1,5 +1,5 @@
 import { laneSeed, stream } from "./street-random.js";
-import { isTaxi, roadCar } from "../domain/road-car.js";
+import { isTaxi, roadCar, carDesigns, carKind } from "../domain/road-car.js";
 import { laneCentre, stopLines } from "./signal-cycle.js";
 
 // Uniform spacing in metres along the lane. The route worker transfers
@@ -170,6 +170,7 @@ export function makeCars(routes, retainPaths = false) {
         waiting: 0,
         crossingRoom: Infinity,
         half: roadCar.halfEnvelope,
+        body: carDesigns[carKind(shape)],
         // Establish one layout for active and distant cars. Start pose
         // fields as doubles before the first sub-metre interpolation.
         x: -0,
@@ -181,6 +182,7 @@ export function makeCars(routes, retainPaths = false) {
         from: 0,
         until: 0,
         cause: null,
+        held: null,
         seen: 0,
         light: false,
         shown: false,

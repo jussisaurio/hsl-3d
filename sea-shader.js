@@ -1,11 +1,15 @@
 import { ferryLayout } from "./domain/ferry.js";
 import { wakeCapacity } from "./look.js";
-import { domeGLSL } from "./look.js";
+
+// Pixels of one half of the mirrored sky, and how far its horizon is from the
+// middle, as a share of the half. The rest is for the filter.
+export const skyMirrorSize = 256;
+export const skyMirrorEdge = .49;
 
 // Open water shared by the street tiles and the regional backdrop. Both
 // evaluate the same world-space fields, so their edge never shows at sea.
 export const seaGLSL = `
-uniform sampler2D waveField;
+uniform sampler2D waveField,skyMirror;
 uniform float waveTime;
 uniform vec4 seaWind;
 // Metres along the wind and across it.
@@ -101,8 +105,11 @@ vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
  broken=mix(broken,.55,smoothstep(700.,2200.,range));
  return vec3(.34,.180,.062)*glow*(.12+.60*glow)*broken*mix(.08,1.,smoothstep(90.,420.,range))*(1.-.45*smoothstep(700.,2200.,range));
 }
+// The sky with its clouds in this direction, painted by sea-sky.js: day on the
+// left, night on the right.
 vec3 seaSky(vec3 ray){
- return mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(0.,.77,ray.y));
+ vec2 at=.5+ray.xz*(${skyMirrorEdge.toFixed(3)}/(1.+ray.y));
+ return textureLod(skyMirror,vec2(.5*at.x+(daylight?0.:.5),at.y),0.).rgb;
 }
 // Cox and Munk's Gaussian slopes give a round patch under a high sun and a
 // long path under a low one from the same expression.
@@ -144,7 +151,6 @@ uniform float shoreStrength;
 uniform sampler2D shoreImage;
 uniform mat4 shoreProject;
 ${seaGLSL}
-${domeGLSL}
 #ifdef SNOW
 float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-vec2(x,z))/r);}
 #endif
@@ -193,7 +199,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
      s.ray.y=abs(s.ray.y);
    }
  }
- vec3 sky=photographedSky(s.ray,2.8);
+ vec3 sky=seaSky(s.ray);
  vec3 sea=seaSurface(s,eye,depth,bed,sky,sun);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
@@ -238,28 +244,32 @@ ${[0, 1, 2, 3].map((t) => `
      // A low view meets more facets tilted towards a far lamp.
      float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
      vec2 across=vec2(-look.y,look.x);
-     float wander=.16*(s.swell.x+s.chop.x);
+     // Seen from kilometres away the paths melt into a soft sheen that stays
+     // darker than the street beside it.
+     float afar=smoothstep(700.,2200.,length(eye));
+     float wander=.16*(s.swell.x+s.chop.x)*(1.-afar);
      vec3 lamps=vec3(0.),lit;
      vec2 at;
      float d,warm=0.,high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
-${[0, 1, 2, 3, 4, 5].map((t) => `${t === 4 ? "     if(high<1.){" : ""}
+     // From high up two of these do for four.
+${[0, 2, 1, 3, 4, 5].map((t) => `${t === 1 ? "     if(high<1.){" : ""}
      d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
      at=st+look*d+across*d*wander;
-     lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
-     lamps+=${t > 3 ? "(1.-high)*" : ""}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
+     lit=textureGrad(base,at,look*(.003+d*${t === 0 || t === 2 ? "(.30+.25*high)" : ".30"}),across*.0032).rgb;
+     lamps+=${t === 0 || t === 2 ? "(1.+.82*high)*" : "(1.-high)*"}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
      }
      // From high up the lamps of a quarter run together, and reach further.
      // Only their warmth is left of them, the ground around them is blue.
      // Round lookups take one sample each, long ones would take many.
      if(high>0.){${[.065, .125, .21].map((d, t) => `
        at=st+look*${d.toFixed(3)}+across*wander*.12;
-       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)},across*${(.020 + .006 * t).toFixed(3)}).rgb;
+       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)}*(1.+1.5*afar),across*${(.020 + .006 * t).toFixed(3)}*(1.+1.5*afar)).rgb;
        warm+=${(1.35 - .3 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
        lamps+=high*warm*.95;
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.05,.5-max(abs(st.x-.5),abs(st.y-.5)));
      float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
-     lamps*=streaks*broken*3.;
+     lamps*=streaks*mix(broken*3.,.5,afar);
      sea+=lamps/(1.+.75*lamps.r);
    }
  }

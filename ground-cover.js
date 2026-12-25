@@ -417,14 +417,28 @@ export function paintCover(layers, soil) {
       roads.push({ path: part, p, width: own[r] ? 0 : width, aisle: 2 * own[r], short: own[r] ? undefined : ended([r]) });
     });
   });
+  // The way from a square to a door of the station lies on railway land. The
+  // map calls it paved, and the slabs of the square go on there.
+  const doorways = new Path2D(), besideSquare = ({ x, y }, k) => {
+    const u = Math.round(x * k * metre), v = Math.round(y * k * metre);
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++)
+      if (u + i >= 0 && v + j >= 0 && u + i < n && v + j < n && squares[(v + j) * n + u + i] & 0x80) return true;
+    return false;
+  };
+  if (squares) each("transportation", (path, p, type, size, rings, k) => {
+    if (type !== 2 || p.brunnel || p.surface === "unpaved" || p.subclass !== "footway" && p.subclass !== "corridor") return;
+    for (const ring of rings) if (besideSquare(ring[0], k) || besideSquare(ring.at(-1), k))
+      ring.forEach(({ x, y }, j) => doorways[j ? "lineTo" : "moveTo"](x * k, y * k));
+  });
   each("building", (path, p) => { if (!p.hide_3d) fill(path, 0, "#f00"); });
   each("water", (path) => fill(path, 0));
   function paint() {
-    const planted = new Path2D();
+    const planted = new Path2D(), railway = new Path2D();
     each("landuse", (path, p) => {
       if (!land[p.class]) return;
       fill(path, land[p.class]);
       planted.addPath(path);
+      if (p.class === "railway") railway.addPath(path);
     });
     each("landcover", (path, p) => {
       const kind = p.class === "rock" ? cover.rock : p.class === "sand" ? cover.gravel : cover.grass;
@@ -443,6 +457,8 @@ export function paintCover(layers, soil) {
       c.clip(planted);
       for (const { path, p } of roads)
         if (walk(p) && p.subclass !== "pedestrian" && p.subclass !== "platform") stroke(path, p.surface === "unpaved" ? cover.gravel : cover.yard, 2.8);
+      c.clip(railway);
+      stroke(doorways, cover.slabs, 2.8);
       c.restore();
     }
     for (const { path, p, width } of roads) {

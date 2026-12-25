@@ -59,8 +59,8 @@ const material = new T.ShaderMaterial({
       float aa=max(.005,fwidth(edge)*.65);
       vec2 uv=vec2(st.x/.40,st.y/.20);
       vec2 dx=dFdx(uv),dy=dFdy(uv);
-      vec2 slope;
-      vec3 slab=flagstone(uv,dx,dy,vec3(.418,.415,.409),vec2(.34,.48),slope);
+      vec3 scan;
+      vec3 slab=flagstone(uv,dx,dy,vec3(.418,.415,.409),vec2(.34,.48),scan);
       float dirt=texture2D(grain,world.xz/26.).r-.5;
       float graininess=texture2D(grain,world.xz/5.).r-.5;
       vec3 stone=slab;
@@ -80,7 +80,7 @@ const material = new T.ShaderMaterial({
       vec2 bump=vec2(dirt,graininess)*.086;
       float gloss=.16;
       Wet wet=Wet(0.,0.,vec2(0.));
-      if(roadFilm>0.)wet=damp(c,eye,grain,bump+slope*.5,gloss,graininess,-.12,.85);
+      if(roadFilm>0.)wet=damp(c,eye,grain,bump+scan.yz*.5,gloss,graininess,-.12,.85);
       if(coachCount>0)c=roadResponse(c,eye,bump,gloss);
       gl_FragColor=vec4(airlight(eye,c),1.);
       if(roadFilm>0.)gl_FragColor.rgb=mirrored(gl_FragColor.rgb,eye,wet);
