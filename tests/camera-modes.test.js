@@ -318,7 +318,7 @@ test("street orbit shortens at a nearby wall without lifting over it or moving i
   close(camera.position.z, input.distance * Math.cos(input.pitch));
 });
 
-const flat = { terrain: () => 0, ground: () => 0 };
+const flat = { top: () => 0, ground: () => 0 };
 
 test("leaving a passenger seat for Fly keeps the direction seen through the side window", () => {
   const { rig, camera, input, session, targets } = orbitFixture();
@@ -349,7 +349,7 @@ test("leaving a passenger seat for Fly keeps the direction seen through the side
 
 test("Walk lands on the visible street nearby and on the map anchor from altitude", () => {
   const { session, targets, input, camera } = orbitFixture();
-  const surfaces = { ground: () => 30, terrain: () => 0 };
+  const surfaces = { ground: () => 30, top: () => 0 };
   for (const [height, near] of [
     [37, true],
     [90, false],
@@ -399,7 +399,7 @@ test("Fly to Pan uses the terrain below the focus when rejoining the orbit", () 
     session,
     targets,
     sightline(camera),
-    { terrain: () => 3, ground: () => 10 },
+    { top: () => 3, ground: () => 10 },
     { ...input, distance: 100, elevation: -Math.acos(0.6) },
   );
   close(pose.elevation, Math.atan2(80, 60));

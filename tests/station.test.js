@@ -220,6 +220,8 @@ for (const angle of [0, 42, 90, 201, 313])
     }
 
 import { stationMeshes } from "../station-meshes.js";
+import outlines from "../central-platforms.json" with { type: "json" };
+import { section as platformSection } from "../platform-profile.js";
 import { sampleTile } from "../surface.js";
 const transfers = [];
 const sections = stationMeshes(
@@ -234,20 +236,37 @@ function streamHash(buffers) {
   for (const buffer of buffers) hash.update(new Uint8Array(buffer));
   return hash.digest("hex");
 }
-assert.equal(streamHash(transfers), "3859a9ca7defeb9c61669d02419a0131403fa40c6b6f904b9edeb75477d1ee3a");
+// The last four hold the floor of the platforms.
+assert.equal(streamHash(transfers.slice(0, -4)), "04800ccd9ef7db10a68fa50eb31d07d78a1564c5aca629deb0053618b4f37211");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers), "5e5d19802408752942538e7383c9a902d29cbcba8fa6971474eb2d7c90b280a2");
-assert.equal(sections.length, 3);
+assert.equal(streamHash(terrainTransfers.slice(0, -4)), "0e84bf81b5314aee3016a2363c239f4bbdbaf8976c631111f515102a1ce67e97");
+// The last section is what opens for the hall: the window pane and the doors.
+assert.equal(sections.length, 4);
 const restored = structuredClone(sections, { transfer: transfers });
 const roles = new Map([...restored].reverse().map(section => [section.role, section]));
 assert.equal(roles.get("structure").index.length, 151050);
+// Whoever steps onto a platform stands on its paving, 55 cm over the ground.
+{
+  const { layFloor, floorAt } = await import("../floor-grid.js"), { floor } = roles.get("structure");
+  layFloor("test", floor);
+  let on = 0;
+  for (const points of Object.values(outlines)) for (let z = 20; z < 150; z += 10) {
+    const span = platformSection(points, z);
+    if (!span || span[1] - span[0] < 3) continue;
+    on++;
+    assert(Math.abs(floorAt((span[0] + span[1]) / 2, z, 0) - 4.55) < 1e-4, `platform at ${z}`);
+  }
+  assert(on > 50);
+  layFloor("test");
+}
 assert.equal(roles.get("glazing").index.length, 1152);
-assert.equal(roles.get("entrance").index.length, 126255);
+assert.equal(roles.get("entrance").index.length, 124860);
+assert.equal(roles.get("shut").index.length, 1395);
 for (const [role, section] of roles) {
   assert.equal(section.translucent, role === "glazing");
   assert.equal(Boolean(section.boxes), !section.translucent);
-  assert.equal(Boolean(section.detail), role === "entrance");
+  assert.equal(Boolean(section.detail), role === "entrance" || role === "shut");
 }
 // Full-precision pigment and UV streams captured before palette packing
 // for the flat station fixture, in platform, canopy and entrance order.
@@ -282,7 +301,7 @@ console.log(
   restored.map((s) => s.index.length / 3),
   sectionBytes, "bytes",
 );
-assert.equal(surfaces.digest("hex"), "e7ce17a6a1381dfd375d9f602b5fb76154fc8cfd984d5df073406a9bffa1fa1a");
+assert.equal(surfaces.digest("hex"), "69b8cb00236533b30a19bc0dbb7f97c61468b3187fd8698731627bb8d2958e06");
 assert(sectionBytes < 6550000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after

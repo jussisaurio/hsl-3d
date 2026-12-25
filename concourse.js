@@ -10,6 +10,7 @@ import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
+import { layFloor } from "./floor-grid.js";
 
 const hallPlace = { x: 139, y: 12, z: 370 };
 function distance(eye, anchor) {
@@ -384,6 +385,7 @@ export function concourse(entry, tracks, sections, extras) {
   };
   entry.releaseConcourse = () => {
     hall?.release();
+    layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();
   };
@@ -396,6 +398,7 @@ export function concourse(entry, tracks, sections, extras) {
     });
     const mesh = new T.Mesh(geometry, mat);
     mesh.userData.shut = role === "shut";
+    if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
     let before = updateClock;
     if (detail) {

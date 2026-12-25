@@ -15,7 +15,7 @@ test("tiles keep their walking lanes until the people arrive", async () => {
   assert.equal(prepareWalkers(tiles[0], "lanes a"), undefined);
   for (const entry of tiles) walkers(entry, "lanes " + entry.key);
   walkers(tiles[1]);
-  const empty = sampleCrowd(far, 5, true, {});
+  const empty = sampleCrowd(far, 5, {});
   assert.deepEqual({ ...empty, nearbySidewalks: [...empty.nearbySidewalks()] },
     { ...far, radius: 0, time: 5, actors: [], nearbySidewalks: [] });
 
@@ -32,7 +32,7 @@ test("tiles keep their walking lanes until the people arrive", async () => {
   assert.deepEqual([...placed.keys()].map(({ key }) => key), ["c", "d", "e"]);
   assert.equal(placed.get(next).lanes, "lanes e");
 
-  assert.equal(sampleCrowd(far, 5, true, {}), "people");
+  assert.equal(sampleCrowd(far, 5, {}), "people");
   assert.equal(prepareWalkers(tiles[0], "again").lanes, "again");
   walkers(tiles[2]);
   assert.equal(placed.has(tiles[2]), false);

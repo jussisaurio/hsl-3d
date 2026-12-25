@@ -2,6 +2,7 @@ import { attendance } from "../domain/attendance.js";
 import { axis, floorAt, hallOpen, innerDoors, archways, porches, toWorld, within } from "../domain/great-hall.js";
 import { props } from "../domain/street-life.js";
 import { pedestrian } from "./pedestrian-state.js";
+import { strideOf } from "./walk-cycle.js";
 import { laneSeed, stream } from "./street-random.js";
 
 // People in the great hall of the station: from the square to the trains or
@@ -60,6 +61,7 @@ export function createHallFolk() {
       size: 0.92 + 0.12 * look(), skin: Math.sqrt(look()), hair: look(), choice: look(), coat: coats[Math.floor(look() * coats.length)],
     });
     const line = lines[i % lines.length], speed = 1.12 + 0.35 * look();
+    p.speed = speed;
     p.case = look() < 0.42;
     p.idles = look() < 0.6 ? props.phone : props.waiting;
     // Two waits of their own length, and a way of their own through the crowd.
@@ -89,7 +91,7 @@ export function createHallFolk() {
       p.dx = Math.sin(p.dir); p.dz = Math.cos(p.dir);
       p.walk = Math.min(smooth(since / 0.8), 1 - standing);
       p.rested = 1 - p.walk;
-      p.phase = (gone / (1.27 * p.size)) % 1;
+      p.phase = (gone / strideOf(p)) % 1;
       p.prop = p.case ? props.luggage : p.walk < 0.5 ? p.idles : props.none;
       p.vx = p.dx * speed * p.walk; p.vz = p.dz * speed * p.walk;
       p.px = p.ax = x; p.pz = p.az = z;

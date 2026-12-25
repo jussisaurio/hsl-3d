@@ -7,6 +7,9 @@ import { roadUniforms } from "./road-light.js";
 import { createDeckCompany } from "./simulation/deck-company.js";
 import { createHallFolk } from "./simulation/hall-folk.js";
 import { crowdLevel } from "./crowd-hours.js";
+import { shownMoment } from "./shown-moment.js";
+import { localHour } from "./helsinki-time.js";
+import { marketOpen } from "./domain/shop-kinds.js";
 import { stationTile } from "./domain/grid.js";
 import { createFootTraffic } from "./simulation/foot-traffic.js";
 import { commuters, sampleCommuter, nearCommuters } from "./station-flow.js";
@@ -39,9 +42,9 @@ function invite(platform) {
 export function sampleCrowd(
   { x, z, range },
   time,
-  daylight,
   platform,
   level = crowdLevel(),
+  trading = marketOpen(localHour(shownMoment()).h),
 ) {
   const radius =
     range < crowdRange ? Math.min(455, Math.max(245, range * 1.65 + 60)) : 0;
@@ -51,7 +54,7 @@ export function sampleCrowd(
     z,
     radius,
     time,
-    daylight,
+    trading,
     level,
     platform,
   );

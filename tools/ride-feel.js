@@ -28,7 +28,7 @@ const rate = 60, dt = 1 / rate, width = 1280, height = 720;
 // Calls watch(time, camera, vehicle) for each picture of a ride.
 export function rideAlong(stream, view, watch, { bare = false, from = stream.points[0].time, to = stream.points.at(-1).time } = {}) {
   const camera = new PerspectiveCamera(45, width / height), roof = () => -Infinity;
-  const rig = cameraRig(camera, { terrain: surfaceAt, bare: heightAt, ground: surfaceAt, roof, entrance: () => -Infinity });
+  const rig = cameraRig(camera, { terrain: surfaceAt, bare: heightAt, ground: (x, z, from) => surfaceAt(x, z, undefined, undefined, 1, from), roof, entrance: () => -Infinity });
   const targets = { ride: new RideLens(), walk: new WalkLens() }, sway = cabinSway(), session = new Session();
   const motion = { ...createRideMotion(roof), trail: () => 0, carry() {} };
   let cut, yaw = 0;

@@ -6,6 +6,7 @@ import { filmStrength, surfaceRain } from "./surface-rain.mjs";
 import { smoothTouch } from "./device.js";
 import { wetStreet } from "./wet-street.js";
 import { coverFor } from "./snow.js";
+import { snowKeeps } from "./domain/usual-air.js";
 import { skyLayer } from "./weather-sky.mjs";
 import { bumpSky, setWeatherAir } from "./lighting.js";
 import { chillSea } from "./sea-winter.js";
@@ -25,6 +26,7 @@ export function createWeather(
     attach,
     live,
     snowfall,
+    shown,
   },
   options = {},
 ) {
@@ -149,7 +151,7 @@ export function createWeather(
     strength = filmStrength(wet);
     // Live cover follows the depth measured at Kaisaniemi.
     if (mode !== "off")
-      snowfall?.(mode === "snow" || mode === "frost" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
+      snowfall?.(mode === "snow" || mode === "frost" ? 1 : mode === "live" && snowKeeps(shown?.() ?? now, now) ? coverFor(snapshot.station?.snow_aws) : 0);
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }

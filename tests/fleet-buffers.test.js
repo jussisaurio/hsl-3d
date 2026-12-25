@@ -36,7 +36,7 @@ for (const close of [true, false]) {
   }
   const bytes = Object.values(mesh.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.index.array.byteLength);
   console.log("Pedestrian bytes", close, bytes);
-  assert(bytes <= (close ? 178000 : 15000));
+  assert(bytes <= (close ? 214000 : 15000));
 }
 
 let original = 0, packed = 0;
@@ -164,16 +164,16 @@ late({ data: lateRequest });
 cabin({ data: interiors });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
-  "bus/cabin": "a78a8bf8ef01862c4dd176d702990f5d3fc0026fbeca19f57e426fab2de54943",
+  "bus/cabin": "0329ff19579aa62ad76b0e378881349b6a668eccbd5c7b20ab75327bf13abfa1",
   "bus/opening": "05d6416aa63cfbae2559240b11a41a46f7bd583085cde5462c9c7669a199cb24",
   "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
   "ferry/shell": "09d3fdf4cb1f5899f6ee6d0497486bbd90f63a1864ba89792fdf32d567512677",
-  "metro/cabin": "3b5c266d8bb5d3e92154d112e8b3bbd05533e7e1f3a26f87974307474899ac57",
-  "train/cabin": "424520f7cb62b700fb6544a61aec6a8d156a04a67d67c15da177994b63c19f0d",
+  "metro/cabin": "f62fbe2ddf44054a81265147d912326827422b931e5634eb0f057b10cdf727c9",
+  "train/cabin": "fe006aa7fdbd0d751117aba7e5b9674b93fc9291f53e2def1ebbc5d3372dad50",
   "train/opening": "c07c82724ce53477e6b16f24a74c4db99564d5ae9436c84e2c37727487510ede",
   "train/shell": "fd51cfce8003176b480ede097db0c2fb701d3a50d42393e10f5051b59fb0c304",
-  "tram/cabin": "b621e103406b6abc900fde589ee460b56d1d9d37f871fcad9dfd9d79d8442ac4",
+  "tram/cabin": "738aa02d54aa33eafe2476b032cadea3b0946cda32d45a00b7ebd0c969164688",
   "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
   "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"
 });

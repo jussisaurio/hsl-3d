@@ -225,15 +225,16 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
   // Where to come down for a walk: facing the longest open view near the
   // present direction, which is along the street.
   function landing({ x, z }, yaw) {
+    const floor = ground(x, z, Infinity);
     let best = -Infinity, angle = yaw;
     for (let i = -9; i <= 9; i++) {
       const a = yaw + (i * Math.PI) / 18, s = Math.sin(a), c = Math.cos(a);
       let open = 4;
-      while (open < 90 && !(roof(x - s * open, z - c * open) > ground(x, z) + 2.5)) open += 3;
+      while (open < 90 && !(roof(x - s * open, z - c * open) > floor + 2.5)) open += 3;
       let worth = open - 2.2 * Math.abs(i);
       // The eye comes down from behind, so there must be no house there.
       for (let d = 3; d < 24; d += 3)
-        if (roof(x + s * d, z + c * d) > ground(x, z) + 1.2 * d) worth -= 12;
+        if (roof(x + s * d, z + c * d) > floor + 1.2 * d) worth -= 12;
       if (worth > best) (best = worth), (angle = a);
     }
     // Look at the pavement a few steps ahead, from high over the street.
@@ -270,7 +271,7 @@ export function createCameraMotion({ orbit, input, session, held, tracked, move,
   function descend(walkRoof, steer) {
     if (session.view !== "pan" || orbit.distance < 50) return false;
     const { x, z } = orbit;
-    const spot = walkLanding(x, z, walkRoof, ground);
+    const spot = walkLanding(x, z, walkRoof, ground, Infinity);
     if (spot === false) return false;
     const down = landing(spot ?? { x, z }, orbit.yaw);
     return start(down.view, () => {

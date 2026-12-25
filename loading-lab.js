@@ -30,7 +30,7 @@ const phases = {
     ["retire", "retireOpening(entry.key);"],
   ],
   "tile-residency.js": [
-    ["lamps", "setLamps(key, x, y, data.lamps, data.yard);"],
+    ["lamps", "setLamps(key, x, y, data.lamps, data.yard, data.masts);"],
     ["rails", "tramTile(entry, data.rails,"],
     ["mounted", "active.set(entry.key, entry);"],
   ],

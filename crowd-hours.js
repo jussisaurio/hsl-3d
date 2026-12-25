@@ -1,6 +1,6 @@
-import { apparentElevation, sunDirection } from "./domain/sun.js";
 import { helsinkiDate, isHoliday } from "./domain/helsinki-day.js";
 import { localHour } from "./helsinki-time.js";
+import { shownMoment } from "./shown-moment.js";
 // Artistic estimates of pedestrian activity, expressed as fractions of the
 // existing peak population. They follow the hour that the sky shows.
 const work = [
@@ -32,28 +32,13 @@ const isWeekend = (day) => day === 6 || day === 0;
 // The city is at its quietest from Christmas Eve at four until the metro starts
 // on Christmas Day at eleven. Half of a weekend is an estimate as well.
 const christmas = ({ month, day }, h) => month === 11 && (day === 24 && h >= 16 || day === 25 && h < 11) ? 0.5 : 1;
-const dayHour = 13, nightHour = 19;
-let shown = () => Date.now();
-// A chosen moment, or the live one.
-export function showMoment(ms) {
-  shown = () => ms;
-}
-// The fixed day and night. They stand for the present as long as its sun
-// agrees, else for the middle of this day or its evening.
-export function showLight(day) {
-  shown = () => {
-    const now = Date.now(), height = apparentElevation(sunDirection(now));
-    if (day ? height >= 0 : height <= -4) return now;
-    return now + ((day ? dayHour : nightHour) - localHour(now).h) * 3600000;
-  };
-}
 function byHour(levelAt) {
   let previousHour, start, end;
   const at = (hour) => {
     const { day, h } = localHour(hour * 3600000), date = helsinkiDate(hour * 3600000);
     return levelAt(day, h, isWeekend(day) || isHoliday(date), christmas(date, h));
   };
-  return (ms = shown()) => {
+  return (ms = shownMoment()) => {
     const hour = Math.floor(ms / 3600000);
     // Helsinki's UTC offset is a whole number of hours. Cache both endpoints
     // so daylight saving changes and weekend transitions stay continuous.
