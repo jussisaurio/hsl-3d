@@ -193,17 +193,21 @@ From the square through two open pairs of doors, a vestibule, the great hall and
 - `?station=hall` first put the visitor on the square, because the walls were still solid when the link was opened. One now waits before the doors until the hall is there, unless one walks on.
 - Pictures taken after 12 seconds showed the paving outside without joints. That was the picture and not the hall.
 
-## Open before the hall can go live
+## Checked for the release, 25 December 2026
 
-Work stopped here on 25 December 2026 at the usage limit. r5/join is merged up to 1f5cf30c.
+On a86a1f93, with r8/christmas 629fee04 merged:
 
-- `npm run test:offline` has not run on this state, it was cancelled while it waited in the queue. Only `tests/great-hall.test.js` and `tests/station.test.js` passed. The expected values of the station test are new: the triangles of the front are the same, compared one by one, 1,395 of its indices moved to the part that opens.
-- The opening scripts are not measured. The release before had 454.9 kB of 456, and the plan of the hall is in them.
-- Nothing is timed. By count: 28,892 triangles, about 17 MB for the light on the card. Whether the hall costs no more than the street, and whether it arrives without a stutter, is to be measured.
-- `node tools/hidden-check.js --at 190,400 --at 190,250` with the open hall has not run. `public/solids.bin` was baked with the hall as open.
-- The last repair in `great-hall-shader.js` (no sun of the big window in the lobby) has not been compiled or seen in a picture.
-- The board has only been seen empty, because the picture runs block the rail feed. Its rows are covered by a test.
-- `?station=hall` was seen by day only. The walk from the square to the trains was last tried before the light was in.
-- director does not know about the link yet.
+- `npm run test:offline`: 1,479 of 1,479. `tools/link-check.js`: every shader links by day, dusk and night and with snow, 16 textures at most.
+- `tools/hidden-check.js`: nothing visible is missing, 20 eyes each round 190,400 and 190,250, and 24 eyes in the hall (`--hall`, new, it stops when the hall is not there).
+- Opening scripts: 455,786 bytes, 576 more than without the hall, 214 below the limit. The plan, the people and the board come with the hall now. `domain/hall-door.js` is what stays in front: which doors open, and that nobody gets in before.
+- Time to draw on a quiet machine, 1440x900 at density 2, median: the hall 3.48 ms in March at noon and 3.07 ms on a December evening, the street at 245,420 4.25 and 3.94 ms in the same turns. The square before the station 4.25 ms with the hall and 4.11 without, +0.16 ms or 3.8 % ± 0.6.
+- Walking from the square through the doors to the trains and back, twice: the longest frame was 16.8 ms at 60 pictures a second, none was late.
+- The board was seen with the real departures.
 
-After that: stage 2, stage 3, and the platforms at Kalasatama, Kulosaari and Herttoniemi.
+## Still weak or open
+
+- Not measured: frames while the hall itself arrives, about 1.1 MB of light and one layer a frame.
+- The back of the shut middle door is a plain wooden slab from the lobby.
+- By day the big window has no reflection from outside, one looks straight through.
+- From close by, the roof of the porch hides the last row of the board.
+- Next: stage 2, stage 3, and the platforms at Kalasatama, Kulosaari and Herttoniemi.
