@@ -74,20 +74,20 @@ export async function makeCull(gpu, scene, list) {
       for(var i=0u;i<count;i++){out[at+i]=source[(b.place>>7u)+i];}
     }` });
   const down = device.createShaderModule({ code: `
-    @group(0)@binding(0)var from:texture_depth_multisampled_2d;
+    @group(0)@binding(0)var above:texture_depth_multisampled_2d;
     @group(0)@binding(1)var to:texture_storage_2d<r32float,write>;
     @compute @workgroup_size(8,8) fn first(@builtin(global_invocation_id)g:vec3u){
       let size=textureDimensions(to);if(any(g.xy>=size)){return;}
-      let most=vec2i(textureDimensions(from))-1;var far=0f;
-      for(var i=0;i<4;i++){let p=min(vec2i(g.xy)*2+vec2i(i&1,i>>1u),most);for(var s=0;s<4;s++){far=max(far,textureLoad(from,p,s));}}
+      let most=vec2i(textureDimensions(above))-1;var far=0f;
+      for(var i=0;i<4;i++){let p=min(vec2i(g.xy)*2+vec2i(i&1,i>>1u),most);for(var s=0;s<4;s++){far=max(far,textureLoad(above,p,s));}}
       textureStore(to,g.xy,vec4f(far));}` }), next = device.createShaderModule({ code: `
-    @group(0)@binding(0)var from:texture_2d<f32>;
+    @group(0)@binding(0)var above:texture_2d<f32>;
     @group(0)@binding(1)var to:texture_storage_2d<r32float,write>;
     @compute @workgroup_size(8,8) fn next(@builtin(global_invocation_id)g:vec3u){
       let size=textureDimensions(to);if(any(g.xy>=size)){return;}
       // Odd sizes lose a row, so the last one looks one further.
-      let most=vec2i(textureDimensions(from))-1;var far=0f;
-      for(var y=0;y<3;y++){for(var x=0;x<3;x++){far=max(far,textureLoad(from,min(vec2i(g.xy)*2+vec2i(x,y),most),0).r);}}
+      let most=vec2i(textureDimensions(above))-1;var far=0f;
+      for(var y=0;y<3;y++){for(var x=0;x<3;x++){far=max(far,textureLoad(above,min(vec2i(g.xy)*2+vec2i(x,y),most),0).r);}}
       textureStore(to,g.xy,vec4f(far));}` });
   const build = (m, entryPoint, constants) => device.createComputePipelineAsync({ layout: "auto", compute: { module: m, entryPoint, ...(constants ? { constants } : {}) } });
   const [cull, view, first, more] = await Promise.all([build(module, "cull", { hidden: 1 }), build(module, "cull", { hidden: 0 }), build(down, "first"), build(next, "next")]);

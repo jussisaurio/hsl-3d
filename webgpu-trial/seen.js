@@ -5,8 +5,8 @@
 // lies in front of the rest.
 const opaque = (d) => !d.state.blend && !d.state.coverage && d.state.depth && d.state.write && !/\bdiscard;|frag_depth/.test(d.m.fragment);
 
-export async function seen(gpu, scene) {
-  const { device } = gpu, { width: w, height: h } = scene, solid = gpu.list, rows = [];
+export async function seen(gpu, scene, list = gpu.list) {
+  const { device } = gpu, { width: w, height: h } = scene, solid = list, rows = [];
   let total = 0;
   for (const d of solid) for (const [n, [, count]] of d.ranges.entries()) { rows.push({ d, n, base: total, each: count / 3 }); total += count / 3 * d.instances; }
   const about = device.createBuffer({ size: Math.max(256, rows.length * 256), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), words = new Uint32Array(rows.length * 64);
@@ -88,7 +88,7 @@ export async function seen(gpu, scene) {
   read.destroy(); marks.destroy(); ids.destroy();
   let visible = 0, holed = 0, holedSeen = 0;
   for (const r of rows) for (let i = r.base; i < r.base + r.each * r.d.instances; i++) { visible += was(i); if (!opaque(r.d)) { holed++; holedSeen += was(i); } }
-  return { rows: rows.map(({ d, ...r }) => ({ ...r, draw: gpu.list.indexOf(d) })), was, total, visible, holed, holedSeen, covered: bits[0], shaded: bits[1], quads: bits[2] };
+  return { rows: rows.map(({ d, ...r }) => ({ ...r, draw: list.indexOf(d) })), was, total, visible, holed, holedSeen, covered: bits[0], shaded: bits[1], quads: bits[2] };
 }
 
 // `grain` is how many neighbouring triangles stay or go together, 0 the whole draw.

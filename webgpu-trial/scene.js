@@ -35,7 +35,7 @@ export async function loadScene(folder) {
   // The picture itself: the part of the target that the camera uses.
   scene.width = Math.max(...scene.draws.map((d) => d.viewport[2]));
   scene.height = Math.max(...scene.draws.map((d) => d.viewport[3]));
-  for (const p of scene.programs) p.kind = p.fragment.includes("vec3 facade(") ? "walls" : /terrain|paving|soil/i.test(p.fragment) && p.fragment.length > 60000 ? "ground" : "other";
+  for (const p of scene.programs) p.kind = p.fragment.includes("vec3 facade(") ? "walls" : /varying vec3 terrainNormal/.test(p.vertex) ? "ground" : "other";
   return scene;
 }
 // Only these programs take part: "city" is walls and ground, "all" is everything.

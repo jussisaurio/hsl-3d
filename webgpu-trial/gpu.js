@@ -63,8 +63,8 @@ export async function makeGPU(scene, draws, canvas) {
     w.bindings = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: {} }, ...w.slots.flatMap((s) => {
       const type = s.type.replace(/^sampler/, "").replace("Shadow", ""), viewDimension = { "2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array" }[type];
       if (!viewDimension) throw Error("Sampler " + s.type);
-      if (s.type.endsWith("Shadow")) return [{ binding: s.texture, visibility: s.stages, texture: { sampleType: "depth", viewDimension } }, { binding: s.sampler, visibility: s.stages, sampler: { type: "comparison" } }];
-      return [{ binding: s.texture, visibility: s.stages, texture: { sampleType: "float", viewDimension } }, { binding: s.sampler, visibility: s.stages, sampler: { type: "filtering" } }];
+      if (s.type.endsWith("Shadow")) return [{ binding: s.texture, visibility: 3, texture: { sampleType: "depth", viewDimension } }, { binding: s.sampler, visibility: 3, sampler: { type: "comparison" } }];
+      return [{ binding: s.texture, visibility: 3, texture: { sampleType: "float", viewDimension } }, { binding: s.sampler, visibility: 3, sampler: { type: "filtering" } }];
     })] });
     w.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [w.bindings] });
     made.modules.set(key, w);

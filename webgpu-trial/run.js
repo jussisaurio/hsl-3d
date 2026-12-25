@@ -3,6 +3,7 @@
 //   pause   how long does the picture stand when the wall program is built?
 //   ceiling what could culling save at most, and how often is a pixel shaded?
 //   cull    what does culling on the card save, and what does it get wrong in motion?
+//   once    walls and ground with each pixel shaded once (needs --set city)
 //   --views street,rooftop,aerial   --set all|city|walls   --out <folder for pictures>
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -55,8 +56,16 @@ try {
     }
     if (what === "ceiling") for (let load = 0; load < +say.loads; load++) {
       const { page } = await open(view), r = await page.evaluate((n) => TRIAL.ceiling(n), +say.rounds);
-      if (!load) console.log(view, say.set, `triangles ${r.total}, seen ${r.visible}, of those that can have holes ${r.holed}, seen ${r.holedSeen}; shading of the rest per pixel: covered ${n(r.covered)}, by triangle ${n(r.shaded)}, by two by two ${n(r.quads)}`, JSON.stringify(r.about), ...r.faults);
+      if (!load) console.log(view, say.set, `triangles ${r.total}, seen ${r.visible}, of those that can have holes ${r.holed}, seen ${r.holedSeen}; shading of the rest per pixel: covered ${n(r.covered)}, by triangle ${n(r.shaded)}, by two by two ${n(r.quads)}; the same if nothing had holes ${r.without.map((x) => n(x))}`, JSON.stringify(r.about), ...r.faults);
       for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
+      results.push({ view, load, set: say.set, ...r });
+      await page.close();
+    }
+    if (what === "once") for (let load = 0; load < +say.loads; load++) {
+      const { page } = await open(view), { a, b, ...r } = await page.evaluate((n) => TRIAL.once(n), +say.rounds);
+      if (!load) console.log(view, say.set, JSON.stringify({ ...r, rows: undefined }).slice(0, 3000));
+      if (say.out) { mkdirSync(say.out, { recursive: true }); for (const [name, data] of [["forward", a], ["once", b]]) writeFileSync(join(say.out, `${view}-${say.set}-${name}.png`), Buffer.from(data.split(",")[1], "base64")); }
+      for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})`);
       results.push({ view, load, set: say.set, ...r });
       await page.close();
     }

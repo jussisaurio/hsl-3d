@@ -4,6 +4,7 @@ import { makeGL } from "./gl.js";
 import { makeGPU } from "./gpu.js";
 import { keep, seen } from "./seen.js";
 import { makeCull } from "./cull.js";
+import { makeOnce } from "./once.js";
 
 const now = () => performance.now(), frame = () => new Promise(requestAnimationFrame), median = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1];
 let scene, draws, gl, gpu;
@@ -74,8 +75,21 @@ window.TRIAL = {
       about[name] = { draws: list.length, triangles: count(list), wrong };
       variants.push({ name: "WebGL2, " + name, api: "gl", options: { list: a } }, { name: "WebGPU, " + name, api: "gpu", options: { list: b } });
     }
-    const pixels = scene.width * scene.height;
-    return { total: found.total, visible: found.visible, holed: found.holed, holedSeen: found.holedSeen, covered: found.covered / pixels, shaded: found.shaded / pixels, quads: found.quads / pixels, about, rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
+    const pixels = scene.width * scene.height, whole = await seen(gpu, scene, await gpu.arrange(sets[5][1]));
+    return { without: [whole.covered / pixels, whole.shaded / pixels, whole.quads / pixels], total: found.total, visible: found.visible, holed: found.holed, holedSeen: found.holedSeen, covered: found.covered / pixels, shaded: found.shaded / pixels, quads: found.quads / pixels, about, rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
+  },
+  // Each pixel shaded once, for walls and ground alone (open with the set "city").
+  async once(rounds = 5) {
+    const once = await makeOnce(gpu, scene, gpu.list), rows = [], url = [];
+    gpu.draw(); await gpu.done(); const a = await gpu.pixels(); once.draw(); await gpu.done(); const b = await gpu.pixels();
+    let near = 0, wrong = 0;
+    for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d > 2) near++; if (d > 24) wrong++; }
+    for (const p of [a, b]) { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = scene.width; c.height = scene.height; const image = x.createImageData(c.width, c.height); for (let y = 0; y < c.height; y++) image.data.set(p.subarray((c.height - 1 - y) * c.width * 4, (c.height - y) * c.width * 4), y * c.width * 4); for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255; x.putImageData(image, 0, 0); url.push(c.toDataURL("image/png")); }
+    const filledDraws = solid(draws, () => true), filledList = await gpu.arrange(filledDraws), found = await seen(gpu, scene, filledList), pixels = scene.width * scene.height;
+    const variants = [["WebGL2", gl, {}], ["WebGPU", gpu, {}], ["WebGL2, no discard", gl, { list: gl.arrange(filledDraws) }], ["WebGPU, no discard", gpu, { list: filledList }], ["each pixel once", once, {}], ["only the numbers", once, { only: "numbers" }]], got = variants.map(() => []);
+    for (let r = -1; r < rounds; r++) for (const i of r % 2 ? variants.keys() : [...variants.keys()].reverse()) { const side = variants[i][1], [ms] = await forty({ draw: side.draw, done: side === gl ? gl.done : gpu.done }, variants[i][2]); if (r >= 0) got[i].push(ms); }
+    variants.forEach(([name], i) => rows.push({ name, ms: median(got[i]), least: Math.min(...got[i]), most: Math.max(...got[i]), script: 0 }));
+    return { near: near / pixels, wrong: wrong / pixels, shading: [found.covered / pixels, found.shaded / pixels, found.quads / pixels], rows, a: url[0], b: url[1], faults: gpu.faults };
   },
   // Culling on the card against today's draws and against perfect knowledge.
   async cull(rounds = 5, moved = [0, .002, .01, .03]) {
