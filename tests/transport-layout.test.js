@@ -381,14 +381,18 @@ test("deck shadows refresh after a mesh swap and retry a failed render", () => {
   let frame,
     draws = 0,
     target = "scene",
-    fail = false;
+    fail = false,
+    gaps = 0;
+  const context = { skipped: 0 };
   const renderer = {
+    getContext: () => context,
     getRenderTarget: () => target,
     setRenderTarget(next) {
       target = next;
     },
     render(mesh, camera) {
       draws++;
+      context.skipped += gaps;
       if (fail) throw Error("interrupted");
       frame = { geometry: mesh.geometry, radius: camera.right };
     },
@@ -408,4 +412,12 @@ test("deck shadows refresh after a mesh swap and retry a failed render", () => {
   fail = false;
   shadeDeck(renderer, larger, vessel);
   assert.equal(draws, 4);
+  // WebGPU counts what it leaves out. Then the shadow is drawn again.
+  vessel.rotation.y += 0.5;
+  gaps = 1;
+  shadeDeck(renderer, larger, vessel);
+  gaps = 0;
+  shadeDeck(renderer, larger, vessel);
+  shadeDeck(renderer, larger, vessel);
+  assert.equal(draws, 6);
 });

@@ -68,8 +68,8 @@ export function makeVertices(gl) {
     for (const { name, type, location, columns } of words.attributes) {
       const a = slots[location];
       if (columns > 1 || !a?.on || a.integer || a.normalized || real(a)) continue;
-      if (counted[a.type][0] === "s") gl.fault("Whole numbers with a sign in " + name);
-      if (/^(float|vec)/.test(type)) names.push(name);
+      const signed = counted[a.type][0] === "s";
+      if (/^(float|vec)/.test(type) || signed !== /^i/.test(type)) names.push(signed ? name + ":int" : name);
     }
     return names;
   }

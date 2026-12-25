@@ -80,7 +80,9 @@
 //   First the table made at build time (key: hash of the text and the variant), then
 //   a worker. How the table is filled is up to the owner: Three puts the programs
 //   together at run time, so I expect a run of the page that writes them down.
-//   A missing entry must only cost time, never a fault.
+//   A missing entry must only cost time, never a fault. The same program gives the
+//   same object every time, also for two GLSL texts that differ only in defines that
+//   nobody uses: pipelines can be kept by it.
 //
 // ------------------------------------------------------------ gpu/textures.js (core)
 // Formats, uploads (memory, ImageBitmap, canvas, UNPACK_FLIP_Y, PREMULTIPLY),
