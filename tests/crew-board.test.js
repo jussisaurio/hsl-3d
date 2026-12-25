@@ -66,6 +66,26 @@ test("the forum keeps posts, threads and strangers apart", async () => {
   }
 });
 
+test("a picture is kept by what it holds, and nothing else is taken for one", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "crew-")), server = await start(join(folder, "forum.db"));
+  const send = (body, type = "image/png", headers = {}) => fetch(server.base + "/images", { method: "POST", headers: { "content-type": type, ...headers }, body });
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  try {
+    const sent = await send(png), { name } = await sent.json();
+    assert.equal(sent.status, 201);
+    assert.match(name, /^[0-9a-f]{20}\.png$/);
+    assert.equal((await (await send(png, "image/jpeg")).json()).name, name, "the same picture is kept once");
+    const back = await fetch(`${server.base}/images/${name}`);
+    assert.equal(back.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await back.arrayBuffer()), png);
+    assert.equal((await send("<svg onload='alert(1)'/>", "image/svg+xml")).status, 415);
+    assert.equal((await send(png, "text/plain")).status, 415);
+    assert.equal((await send(png, "image/png", { origin: "https://example.com" })).status, 403);
+    assert.equal((await send(Buffer.concat([png, Buffer.alloc(12e6)]))).status, 413);
+    for (const path of ["/images/forum.db", "/images/..%2fforum.db", "/images/" + "0".repeat(20) + ".png"]) assert.equal((await fetch(server.base + path)).status, 404, path);
+  } finally { await server.stop(); rmSync(folder, { recursive: true }); }
+});
+
 const address = Object.values(networkInterfaces()).flat().find(({ family, internal }) => family === "IPv4" && !internal)?.address;
 test("a phone in the network needs the key", { skip: !address }, async () => {
   const folder = mkdtempSync(join(tmpdir(), "crew-")), file = join(folder, "forum.db");
