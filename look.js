@@ -43,8 +43,9 @@ vec3 streetLight(vec3 p, vec4 city) {
  float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
  vec3 shade=mix(vec3(1.02,.99,.96),vec3(1.30,1.20,1.05),weatherAir.x);
  vec3 grade=relight(city)*mix(mix(shade,vec3(1.32,1.235,1.10),lit),vec3(1.),selfLit);
- // The eye opens up under a low sun, whose long shadows fill the streets.
- grade*=mix(1.20,1.,smoothstep(.05,.45,sunRay.y));
+ // The eye opens up under a low sun, whose long shadows fill the streets. In
+ // a December noon hardly anything else is there to set the exposure.
+ grade*=1.+(1.-smoothstep(.05,.45,sunRay.y))*(.20+.60*smoothstep(-.02,.045,sunRay.y)*(1.-lit)*(1.-selfLit));
  // The cloud that takes the sun away is bright itself: its shade is lighter
  // than that of a house, and hardly blue. Where no sun was, nothing changes.
  grade*=1.+smoothstep(.2,.7,taken)*(1.-weatherAir.x)*vec3(.26,.14,0.);
