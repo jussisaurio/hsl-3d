@@ -161,8 +161,14 @@ try {
               .replace(landmarks ? "attribute vec4 finish;" : `attribute float ${id};`,
                 landmarks ? `attribute vec4 finish; attribute vec4 ${label};` : `attribute vec4 ${label};`)
               .replace(landmarks
-                ? "surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);"
-                : "vec4 pigment=finishes[int(surfaceId)];", landmarks ? `surface=${label};` : "");
+                ? "finishId=finish.x;"
+                : "vec4 pigment=finishes[int(surfaceId)];", landmarks ? `finishId=finish.x;expanded=${label};` : "");
+            if (landmarks) {
+              mat.vertexShader = mat.vertexShader.replace("flat varying float finishId;", "flat varying float finishId; flat varying vec4 expanded;");
+              mat.fragmentShader = mat.fragmentShader
+                .replace("flat varying float finishId;", "flat varying vec4 expanded;")
+                .replace("texelFetch(landmarkFinishes,ivec2(int(finishId+.5),0),0)", "expanded");
+            }
             if (!mat.vertexShader.includes(`attribute vec4 ${label};`))
               throw Error("Reference shader did not expand material IDs");
             mat.needsUpdate = true;
