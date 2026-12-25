@@ -128,17 +128,17 @@
       @keyframes name { from { opacity: 0; transform: scale(0.6) } 50% { opacity: 1; transform: scale(1.25) } }
       @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
     </style>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-C8rxYLxJ.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-7W4N_gtP.js"></script>
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-ChpSasZx.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-C8rxYLxJ.js">
+    <script type="module" crossorigin src="/hsl-3d/assets/three-BqYlIVtz.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-B_fALibY.js"></script>
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-DPoXBQoV.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-BqYlIVtz.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/coach-BhTswhSt.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-Bc__-a6u.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/surface-zVOWyB2-.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-DRjhw6On.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/landmarks-Bq-9-7DX.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-PbgZrifR.js">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-2c0e693fcc52f8f7b816fb70.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-Bp7ReJyp.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-datum-C_jyikIH.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-CMJ4VIjd.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/road-car-BxvHQ4fO.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-DtlQlsNx.js">
+  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-b6466c9fd338a94e397331bb.js">
     <script>
     const openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
     if(location.search) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
@@ -156,7 +156,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-utnQK3sQ.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-DBI-mK-2.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -164,7 +164,7 @@
       worker.postMessage({"kind":"opening","modes":["bus","tram","train","ferry"]});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!location.search)try {
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-DupoUQjz.js",{type:"module"});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-BWjZdiK8.js",{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:"9327-4742"});
@@ -180,7 +180,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "39e46bdd";
+        const shaders = "4843a520";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -266,8 +266,8 @@
         <button
           id="flyover"
           class="glass"
-          title="Fly over Helsinki"
-          aria-label="Fly over Helsinki"
+          title="Watch a live film of Helsinki"
+          aria-label="Watch a live film of Helsinki"
           aria-pressed="false"
         ></button>
         <button
