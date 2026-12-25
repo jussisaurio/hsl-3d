@@ -4,12 +4,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { renderAerial, terrainLayer, emptyGround } from "../aerial-cache.js";
-import { calm } from "../lit-shader.js";
+import { moving } from "../lit-shader.js";
 
 const scene = new T.Scene(), camera = new T.PerspectiveCamera();
 scene.add(terrainLayer);
 let clear = 1, captured;
 const renderer = {
+  sceneSamples: 4,
   domElement: { width: 640, height: 400 },
   getClearColor: (color) => color, getClearAlpha: () => clear, setClearColor: (_, alpha) => { clear = alpha; }, setRenderTarget() {},
   render(root) { if (root === terrainLayer) captured = clear; },
@@ -29,31 +30,39 @@ function stored(covered, alpha, ground) {
 }
 
 test("the share of a pixel that twigs cover comes back exactly, however thin they are", () => {
-  calm.value.y = 5;
-  const ground = emptyGround();
+  const ground = emptyGround(renderer);
   for (const alpha of [0.25, 0.5, 0.75, 1]) for (const covered of [0, 1, 2, 3, 4])
     assert(Math.abs(shareOf(stored(covered, alpha, ground), ground) - covered / 4) < 0.01, `${covered} samples of ${alpha}`);
-  calm.value.y = 0;
 });
 
 test("a crown before the sky lets it through, even with a depth at every pixel around", () => {
-  calm.value.y = 5;
-  const ground = emptyGround();
+  const ground = emptyGround(renderer);
   assert.equal(solid(shareOf(stored(1, 0.25, ground), ground), ground, 0.9), false);
   assert.equal(solid(shareOf(stored(4, 0.25, ground), ground), ground, 0.9), true);
   // What moves leaves no alpha and is there all the same.
   assert.equal(shareOf(0, ground), 1);
-  calm.value.y = 0;
 });
 
 test("the empty ground of the kept picture goes with it, and the clear colour comes back", () => {
-  calm.value.y = 5;
   draw(5000);
   assert.deepEqual([captured, uniforms.ground.value, clear], [0.75, 0.75, 1]);
-  // Kept: another way of drawing in between does not change what it holds.
-  calm.value.y = 0;
-  draw(5010);
-  assert.equal(uniforms.ground.value, 0.75);
+  // A device without samples cuts leaves out: a pixel is covered or it is not.
+  renderer.sceneSamples = 0;
   draw(9000);
   assert.deepEqual([captured, uniforms.ground.value, clear], [0, 0, 1]);
+});
+
+test("still leaves fill the alpha on every device, whether or not the image is collected", () => {
+  const shader = () => ({ vertexShader: "void main(){}", fragmentShader: "void main(){}", uniforms: {}, defines: {} });
+  const leaves = new T.ShaderMaterial({ alphaToCoverage: true }), drawn = shader();
+  moving(drawn, leaves);
+  assert.match(drawn.fragmentShader, /void leafMain\(\)\{\}\nvoid main\(\)\{leafMain\(\);.*max\(gl_FragColor\.a,\.25\)/);
+  assert.deepEqual([leaves.blending, leaves.blendSrc, leaves.blendDst, leaves.blendSrcAlpha, leaves.blendDstAlpha],
+    [T.CustomBlending, T.OneFactor, T.ZeroFactor, T.OneFactor, T.OneFactor]);
+  leaves.alphaToCoverage = false;
+  moving(shader(), leaves);
+  assert.equal(leaves.blending, T.NormalBlending);
+  const wall = new T.ShaderMaterial();
+  moving(shader(), wall);
+  assert.equal(wall.blending, T.NormalBlending);
 });
