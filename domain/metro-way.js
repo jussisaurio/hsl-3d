@@ -52,7 +52,7 @@ function flight(from, to, high, low, metres, lanes) {
   const height = (u) => high - drop * Math.max(0, Math.min(1, (from - flat - u) / run));
   return { from, to, high, low, run, flat, steps, depth, rise: drop / steps, speed, seconds: depth / speed, half: 0.5, lanes, height, begin: from - flat, end: to + flat };
 }
-export const short = flight(-17.9, -25.6, upper, lower, 0.65, [{ w: 34.3, way: 1 }, { w: 35.62, way: 0 }, { w: 36.94, way: -1 }]);
+export const short = flight(-17.7, -25.4, upper, lower, 0.65, [{ w: 34.3, way: 1 }, { w: 35.62, way: 0 }, { w: 36.94, way: -1 }]);
 export const long = flight(-61.8, -94.9, lower, platform, 0.75, [{ w: 32.93, way: -1 }, { w: 34.68, way: -1 }, { w: 36.43, way: 1 }, { w: 38.18, way: -1 }]);
 export const flights = [short, long];
 // Where they are heard, in world metres.
@@ -64,6 +64,8 @@ export const escalators = [...mouths.map((m) => [m.at(5.4), m.w, m.foot + 2]), .
 const room = 0.36, clear = 0.3;
 const roomy = ({ west, east, north, south }) => [west + room, east - room, north + room, south - room];
 const between = (a, b, c, d) => [Math.min(a, b), Math.max(a, b), c, d];
+// So far the handrails reach beyond the last steps.
+export const rails = 0.75;
 const level = (y) => () => y;
 export const areas = [];
 const add = (area, floor, ceiling, carry) => areas.push({ area, floor, ceiling, carry });
@@ -84,19 +86,17 @@ add(roomy(passage), level(tunnel), passage.ceiling);
 const down = ({ from, steps, tread }, w) => tunnel - (tunnel - upper) * Math.max(0, Math.min(1, (w - from) / (steps * tread)));
 add([stair.west + room, stair.east - room, stair.north - 1, stair.south + 1], (u, w) => down(stair, w), (w) => (w < stair.drop ? passage.ceiling : stair.ceiling));
 for (const [north, south, east] of [[deck.north, cut.north, deck.east], [cut.south, deck.south, deck.east]]) add([deck.west + room, east - room, north + room, south - room], level(upper), deck.ceiling);
-add([cut.east + 0.1, deck.east - room, deck.north + room, deck.south - room], level(upper), deck.ceiling);
+add([cut.east + 0.4, deck.east - room, deck.north + room, deck.south - room], level(upper), deck.ceiling);
 add(roomy(hall), level(lower), hall.ceiling);
-// Under the deck, before the short escalators.
-add([hall.east - 1, short.to + 0.6, cut.north + room, cut.south - room], level(lower), hall.ceiling);
-add([long.from - 0.3, hall.west + 1, shaft.north + room, shaft.south - room], level(lower), lower + shaft.door);
-add([house.foot - 0.6 - 3.8, long.to + 0.3, shaft.north + room, shaft.south - room], level(platform), house.ceiling);
-for (const f of flights) for (const lane of f.lanes) add([f.to - 0.4, f.from + 1.2, lane.w - f.half + 0.2, lane.w + f.half - 0.2], f.height, Infinity, lane.way ? { from: f.from, to: f.to, speed: -lane.way * f.speed } : undefined);
+add([long.from + rails, hall.west + 1, shaft.north + room, shaft.south - room], level(lower), lower + shaft.door);
+add([house.west + 0.3 + room, long.to - rails, shaft.north + room, shaft.south - room], level(platform), house.ceiling);
+for (const f of flights) for (const lane of f.lanes) add([f.to - 1.2, f.from + 1.2, lane.w - f.half + 0.2, lane.w + f.half - 0.2], f.height, Infinity, lane.way ? { from: f.from, to: f.to, speed: -lane.way * f.speed } : undefined);
 // The doors of the house, two leaves folded back in each.
 export const doorways = Array.from({ length: house.doors }, (_, i) => {
   const [a, b] = house.panes, wide = (b - a) / house.doors;
   return [a + wide * i + 0.09, a + wide * (i + 1) - 0.09];
 });
-for (const [a, b] of doorways) add([house.west - 3, house.west + 1, a + clear, b - clear], level(platform), platform + 2.5);
+for (const [a, b] of doorways) add([house.west - 3, house.west + 1.2, a + clear, b - clear], level(platform), platform + 2.5);
 
 const posts = columns.places.map(([u, w]) => [u, w, columns.radius + 0.42]);
 const holds = ([west, east, north, south], u, w) => u >= west && u <= east && w >= north && w <= south;

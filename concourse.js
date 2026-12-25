@@ -8,6 +8,7 @@ import { stationHands, minerals, updateClock } from "./landmarks.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { waveTime } from "./sky-uniforms.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 import { layFloor } from "./floor-grid.js";
@@ -376,15 +377,37 @@ export function concourse(entry, tracks, sections, extras) {
     console.warn("Station hall unavailable", error);
     setTimeout(() => { bringing = false; }, 20000);
   });
+  // The way down to the metro, for whoever comes near its entrances.
+  let way, digging = false;
+  const bringWay = (...view) => import("./metro-way.js").then(({ metroWay }) => warmup.follow(async () => {
+    if (entry.retired) return;
+    const made = await metroWay(...view);
+    await warmup.rehearsed(made.group.children);
+    if (entry.retired) return made.release();
+    way = made;
+    entry.group.add(way.group);
+    way.open();
+  })).catch((error) => {
+    console.warn("Way to the metro unavailable", error);
+    setTimeout(() => { digging = false; }, 20000);
+  });
   entry.updateConcourse = (eye, renderer, camera, scene) => {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
     if (!bringing && distance(eye, hallPlace) < 320) { bringing = true; bringHall(renderer, camera, scene); }
     if (hall && (hall.group.visible = distance(eye, hallPlace) < 420)) hall.update(eye);
+    // Nothing of it shows from farther than the steps of the entrances do.
+    if (!digging && entry.sham && distance(eye, hallPlace) < 200) { digging = true; bringWay(renderer, camera, scene); }
+    if (way) {
+      const near = way.group.visible = distance(eye, hallPlace) < 240;
+      for (const mesh of entry.sham) mesh.visible = !near;
+      if (near) way.update(eye, waveTime.value);
+    }
   };
   entry.releaseConcourse = () => {
     hall?.release();
+    way?.release();
     layFloor("platforms");
     signs.dispose();
     for (const item of details) item.texture?.dispose();

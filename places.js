@@ -448,6 +448,7 @@ function stationViews(w, h) {
     // Under a roof one stands on one's own feet, here at the far end of the hall
     // and looking back at the great window.
     { ...place("hall", "Station hall", 138.7, 367.6, 12, Math.PI + 0.054, 0.09), indoors: true },
+    { ...place("metro", "Down to the metro", 101.6, 399.4, 12, 0.054 - Math.PI / 2, 0.09), indoors: "mouth" },
     place(
       "entrance",
       "Station entrance",

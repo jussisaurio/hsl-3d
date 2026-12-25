@@ -1040,6 +1040,7 @@ function goToPlace(a, b, d, angle, elevation, aim, indoors) {
       wake();
     };
     steer("walk");
+    if (indoors === "mouth") return arrive(a, b, angle, elevation);
     // Until the hall is there one waits before its doors, and goes in unless
     // one has walked on meanwhile.
     arrive(doorstep.x, doorstep.z, doorstep.yaw, doorstep.elevation);
