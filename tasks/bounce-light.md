@@ -13,3 +13,9 @@ Budget: 1.5 ms on an M4 Pro at 2880 x 1800, passes and lookups together. A phone
 Done when: pictures of the street by day, at dusk and at night with and without it differ at first glance, the budget is measured with old and new in turns, and nothing stops in the first minute.
 
 Notes:
+
+- Phones: off for now. A report from an iPhone on 25 December (build 92bc7ec4) says 23.8 ms of the card for each picture, with one every 31 ms. Nothing can be added there before the main picture is cheaper. `?bounce&report` switches it on to measure it.
+- First strength was invisible by day and in snow. Paving multiplied the light by its night colour, and snow has its own lookup and never asked.
+- At dusk it was off at first, without a fault to be seen: the sun moves, `city-light.js` solves its field again and again, and the bounce waited for a pause that never came. It only has to wait while the houses are drawn anew.
+- Light is added as light (`lightUp`), not as display values. Added directly, bright facades burnt out.
+- One uncertain time (another search ran beside it): 1.25 ms by day and 1.33 ms at night at 2880 x 1800, before two of the kernels were cut to a quarter of the cells a picture.

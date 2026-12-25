@@ -84,6 +84,9 @@ varying vec2 st;uniform sampler2D shade;
 void main(){gl_FragColor=vec4(textureLod(shade,st,0.).r,0.,0.,0.);}`, { shade: u.shade });
 const oneCrown = crownSample();
 
+// Light between the houses around the eye. A phone needs all its time for the
+// picture itself (tasks/bounce-light.md). ?bounce measures it there.
+const bounces = !cut("bounce") && (!compactDevice() || !!globalThis.location?.search.includes("bounce"));
 let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 export function invalidateCity() {
   dirty = true;
@@ -110,7 +113,7 @@ function create(renderer) {
     .then(() => gather.built)
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
     .then(() => { linked = gather.ready; });
-  if (!cut("bounce")) import("./bounce-light.js").then(({ bounce }) => {
+  if (bounces) import("./bounce-light.js").then(({ bounce }) => {
     afterCity.bounce = (renderer, view, picture, w, h) =>
       bounce(renderer, view, picture, w, h, cityHouses(), heightAt(view.position.x, view.position.z));
   }).catch(console.warn);
@@ -146,7 +149,7 @@ const foreseen = () => early && sky.dayMix.value === 1 && alike(early.ray, sky.s
   alike(early.sun, sky.sunLight.value) && alike(early.air, sky.skyLight.value);
 
 // What bounce-light.js needs, once it is all of one place.
-export const cityHouses = () => made?.frame && !stage && {
+export const cityHouses = () => made?.frame && stage !== 1 && {
   city: made.houses.texture, ground, shade: lightField.cityFrame.value.w ? lightField.cityShade.value : made.houses.texture, frame: made.frame, ...light,
 };
 // A few houses at a time. Most have never been drawn before, and the first
@@ -291,7 +294,7 @@ function groundKnown(x, z, across) {
 function advance(renderer, scene, x, z, range, busy) {
   // At night only the houses count, for the light between them.
   const dark = !sky.dayMix.value && !ahead;
-  if (dark && (cut("bounce") || fieldSizeFor(range) !== fieldSizes[0] && !stage) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
+  if (dark && (!bounces || fieldSizeFor(range) !== fieldSizes[0] && !stage) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
   if (!made) create(renderer);
   if (!linked) return;
   if (held && stage === 2 + fieldLevels) return;

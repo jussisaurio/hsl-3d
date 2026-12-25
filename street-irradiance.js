@@ -39,9 +39,11 @@ vec3 lampAt(vec3 p,vec3 n,vec3 viewDir,float gloss){
  float shine=max(0.,dot(reflect(-viewDir,n),l));
  return weight*vec3(1.,.726,.438)*(.13+1.15*diffuse+gloss*pow(shine,29.));
 }
-// And what comes back from the houses and the ground.
+// And what comes back from the houses and the ground. Light adds up, the
+// display shows its root: what is bright already hardly gains.
+vec3 lightUp(vec3 c,vec3 more){return sqrt(c*c+more*more);}
 vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
  vec4 back=bounced(p,n);
- return lampAt(p,n,viewDir,gloss)+back.rgb*back.a;
+ return lightUp(lampAt(p,n,viewDir,gloss),back.rgb*back.a);
 }
 `;

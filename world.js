@@ -101,7 +101,12 @@ ${lampGLSL}
 // Lamps and shop windows on paving, over what the map tile already holds.
 vec3 lampSpill(vec3 c){
  ${cut("spill") ? "return c;" : ""}
- return daylight?c:c+(.7*c+.075)*localLamp(cameraPosition-eyeVector,vec3(0.,1.,0.),normalize(eyeVector),0.);
+ if(daylight)return c;
+ vec3 p=cameraPosition-eyeVector;
+ // The night colour of the paving is dark already. What comes back from the
+ // houses falls on the stone itself.
+ vec4 back=bounced(p,vec3(0.,1.,0.));
+ return lightUp(c+(.7*c+.075)*lampAt(p,vec3(0.,1.,0.),normalize(eyeVector),0.),min(.55,.05+3.1*dot(c,vec3(.3,.59,.11)))*back.a*back.rgb);
 }
 #ifdef STATION
 ${palacePaving}

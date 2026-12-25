@@ -97,6 +97,8 @@ vec4 cityLight(vec3 p,vec3 n){
  vec4 near=mix(cityLevel(uv,low),cityLevel(uv,low+1.),level-low);
  float open=min(1.05,near.a/mix(.52,.96,max(0.,n.y)));
  vec4 close=bounced(p,n);
+ // Colour counts more than strength: the eye takes the grey of a street for given.
+ close.rgb=max(vec3(0.),mix(vec3(dot(close.rgb,vec3(.3,.59,.11))),close.rgb,1.35))*1.6;
  near.rgb=mix(near.rgb,close.rgb,close.a);
  // What lies below lights walls and soffits, not the paving itself.
  return mix(far,vec4(near.rgb*mix(1.,.3,up),open),inside);

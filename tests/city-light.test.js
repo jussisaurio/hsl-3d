@@ -5,7 +5,7 @@ import { standInCard } from "./stand-in-card.js";
 
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 const { dayRig, setFixedLight, setSkyTime } = await import("../lighting.js");
-const { invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
+const { cityHouses, invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
 const { lightField, lightFieldGLSL, fieldLevels, fieldSize, fieldSizes } = await import("../light-field.js");
 const { crownLayer } = await import("../crown-shade.js");
 
@@ -69,6 +69,18 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   invalidateCity();
   assert.equal(steps(0, 0, true), 0, "a zoom is not interrupted");
   assert.equal(steps(0, 0), houses + winter + fieldLevels);
+});
+
+test("the houses are known while the light is solved, but not while they are drawn", () => {
+  const known = [];
+  invalidateCity();
+  for (let i = 0; i < 80; i++) {
+    clock += 16;
+    updateCityLight(renderer, scene, 0, 0, 500, false);
+    known.push(!!cityHouses());
+  }
+  assert.equal(known.filter((k) => !k).length, houses - 1);
+  assert(known.at(-1));
 });
 
 test("the field follows the view in steps", () => {
