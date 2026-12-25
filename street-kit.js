@@ -5,7 +5,7 @@ import { yardRows } from "./domain/yards.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { workerJob } from "./infrastructure/worker-job.js";
-import { growthAt, lookOf, modelKey, standsOut, surface } from "./presentation/street-kit-models.js";
+import { growthAt, leavesLie, lookOf, modelKey, standsOut, surface } from "./presentation/street-kit-models.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
 import { boardUniforms, guideContext } from "./boards.js";
 import { uploadSlot } from "./uploads.js";
@@ -228,7 +228,8 @@ function lampGeometry({ position, facing, pigment, index }, simple) {
 
 // `link` resolves once the programs of some meshes can draw without waiting.
 // `yardOf` gives the packed yard of a resident tile.
-export async function streetKit(scene, resident, simple, link, yardOf) {
+// `treesNear` calls back for every tree within some metres of a place.
+export async function streetKit(scene, resident, simple, link, yardOf, treesNear) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const bytes = await response.arrayBuffer();
@@ -302,7 +303,7 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
 
   // A phone keeps the same street with a shorter reach.
   const reach = compactDevice() ? 0.62 : 1;
-  let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0, snowy = false;
+  let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0, snowy = false, littered = false;
   // Live minutes for the departure display closest to the eye.
   const here = { x: 0, z: 0 };
   let eye = null, looked = 0, boards;
@@ -315,6 +316,11 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
     else yards.delete(key);
     joined.delete(key);
     pavementChanged(key);
+  }
+  function underTree(piece, x, z) {
+    if (!littered || piece.raise) return false;
+    if (!piece.shaded) treesNear?.(x, z, 7, () => { piece.shaded = true; });
+    return piece.shaded === true;
   }
   function select(x, z) {
     near.length = 0;
@@ -344,7 +350,9 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
       let tag = variant;
       if (kind === kit.nameplate) tag = plate.slot(variant & 0x7fff);
       else if (kind === kit.column) tag = 64 + variant;
-      add(models.get(modelKey(kind, lookOf(kind, variant, growth), d < spans[kind][0] * reach)), x, y, z, yaw, tag);
+      const fine = d < spans[kind][0] * reach;
+      const look = lookOf(kind, variant, growth, kind === kit.bench && fine && underTree(piece, x, z));
+      add(models.get(modelKey(kind, look, fine)), x, y, z, yaw, tag);
     }
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
@@ -366,11 +374,13 @@ export async function streetKit(scene, resident, simple, link, yardOf) {
       if (eye) boards ??= import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
         .catch((error) => console.warn("Live displays unavailable", error));
       const grown = growthAt(season.value), white = snowCover.value >= 0.1;
-      const turned = growth !== grown || snowy !== white;
+      const fallen = leavesLie(season.value) && !white;
+      const turned = growth !== grown || snowy !== white || littered !== fallen;
       if (visible && (seen !== revision || turned || Math.hypot(x - lastX, z - lastZ) > step)) {
         const fresh = seen !== revision || turned || !mesh.visible;
         growth = grown;
         snowy = white;
+        littered = fallen;
         lastX = x;
         lastZ = z;
         seen = revision;
