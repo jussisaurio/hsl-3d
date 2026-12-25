@@ -10,6 +10,8 @@ import {
   metresToMm,
   tracks,
   streetName,
+  wholeStrips,
+  holedStrips,
   vertexStride,
 } from "../domain/street-strips.js";
 import { clipSurvey } from "../survey-view.js";
@@ -36,7 +38,7 @@ const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 // ground between them. They have holes. The streets themselves have none, and must
 // not mention any: a card that may meet one shades the hidden ground below too.
 const streetMaterial = (key, uniforms, common, holes) => {
-  const kind = (is, k) => is ? `kind==${k}.` : "false", holed = (k) => kind(holes, k), solid = (k) => kind(!holes, k);
+  const is = (k) => (holes ? holedStrips : wholeStrips).includes(k) ? `kind==${k}.` : "false";
   return new T.ShaderMaterial({
     defines: key === stationTile ? { STATION: 1 } : {},
     uniforms,
@@ -88,19 +90,19 @@ const streetMaterial = (key, uniforms, common, holes) => {
  ${holes ? "if(dist>470.)discard;" : ""}
  vec2 lightUV=vec2(pos.x,${size}.-pos.z)/${size}.;
  vec3 light=daylight?vec3(.5):texture2D(base,lightUV).rgb;
- bool road=${solid(strip.road)};
- bool mouth=${solid(strip.junction)};
+ bool road=${is(strip.road)};
+ bool mouth=${is(strip.junction)};
  // Below a bridge the map holds water. Its lanes get the tone of any street.
  if(!daylight)light=mix(light,road||mouth?vec3(.404,.29,.255):vec3(.263,.255,.318),smoothstep(.115,.173,light.b-light.r));
- bool tactile=${holed(strip.tactile)};
- bool pavement=${holed(strip.pavement)};
- bool mapped=${holed(strip.kerb)};
- bool garden=${solid(strip.garden)};
- bool exposed=${holed(strip.exposedTram)};
- bool tram=${solid(strip.tram)}||exposed;
- bool terminal=${solid(strip.terminal)};
- bool railway=terminal||${solid(strip.railway)};
- bool marking=${[strip.zebra, strip.line, strip.hatch, strip.border, strip.speed30].map(holed).join("||")};
+ bool tactile=${is(strip.tactile)};
+ bool pavement=${is(strip.pavement)};
+ bool mapped=${is(strip.kerb)};
+ bool garden=${is(strip.garden)};
+ bool exposed=${is(strip.exposedTram)};
+ bool tram=${is(strip.tram)}||exposed;
+ bool terminal=${is(strip.terminal)};
+ bool railway=terminal||${is(strip.railway)};
+ bool marking=${[strip.zebra, strip.line, strip.hatch, strip.border, strip.speed30].map(is).join("||")};
  ${holes ? `if((mapped&&dist>330.)||(exposed&&(abs(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)})>.105||fwidth(st.x)>.2)))discard;` : ""}
  // The night map paints even an unlit lane pale, to be found from the air.
  if(!daylight&&(road||mouth||marking||mapped))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));

@@ -4,7 +4,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { clipCorners, clipHouses, clipIndexed } from "../domain/tile-clip.js";
 import { spanHalf } from "../bridge-model.js";
-import { strip, stripCode, vertexStride } from "../domain/street-strips.js";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
+import { markedStrips, roads } from "../road-strips.js";
+import { holedStrips, strip, stripCode, stripType, vertexStride, wholeStrips } from "../domain/street-strips.js";
 import { sampleTile } from "../surface.js";
 import { roadMesh } from "../tile-bounds.js";
 import { gate } from "../domain/passage.js";
@@ -114,4 +117,18 @@ test("strips end at the edge of the tile and where a bridge takes the road", () 
     assert.ok(Math.abs(open.road[i + 2] - 300 - open.road[i + 3]) < 1e-3);
     assert.ok(Math.abs(open.road[i] + 40 - open.road[i + 4]) < 1e-3);
   }
+});
+
+test("each part of the streets holds only what its shader can draw", () => {
+  const crossings = JSON.parse(readFileSync(new URL("../public/crossings.json", import.meta.url))), folder = new URL("../public/tiles/", import.meta.url);
+  const grid = sampleTile(0, 0, () => 5), seen = new Set();
+  for (const name of readdirSync(folder)) {
+    if (!name.endsWith(".pbf")) continue;
+    const key = name.slice(0, -4), { layers } = new VectorTile(new PbfReader(readFileSync(new URL(name, folder))));
+    const { road, rims } = roads(layers.transportation, [], key);
+    const { parts, index, road: corners } = roadMesh(markedStrips(road, key, crossings[key]), grid, undefined, { size: 1216, marks: [rims, road.length] });
+    for (const [i, { start, count }] of parts.entries()) for (const k of index.subarray(start, start + count)) seen.add(i * 100 + stripType(corners[k * vertexStride + 5]));
+  }
+  assert.ok(seen.size > 8);
+  for (const found of seen) assert.ok((found >= 100 && found < 200 ? wholeStrips : holedStrips).includes(found % 100), `${found % 100} in part ${Math.floor(found / 100)}`);
 });
