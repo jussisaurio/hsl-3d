@@ -235,6 +235,17 @@ export function litCompile(shader) {
   moving(shader, this);
 }
 
+// For an image that keeps day and night apart also at dusk. `day` says which
+// of the two this material draws now.
+export function litAlone(material, day) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = litSource(shader.vertexShader, "vertex");
+    shader.fragmentShader = litSource(shader.fragmentShader, "fragment");
+    Object.assign(shader.uniforms, shared, { daylight: day });
+  };
+  material.customProgramCacheKey = () => "alone";
+}
+
 // Materials with a program and whether they carry snow, so a change of light can reach the ones that
 // are detached or swapped between frames as well.
 const known = new Map();

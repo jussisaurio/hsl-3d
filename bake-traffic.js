@@ -12,6 +12,7 @@ import { laneOffset } from "./domain/lane-layout.js";
 import { laneTours, linkName, streetEdges } from "./domain/lane-graph.js";
 import { thin, tourLine } from "./domain/lane-path.js";
 import { signalPlan } from "./domain/signal-plan.js";
+import { yellowBox } from "./domain/yellow-box.js";
 import { coordinate, greenOf, junctions, shareGreen, stopsOf } from "./domain/junction-lights.js";
 import { stopLines } from "./simulation/signal-cycle.js";
 import { createTrafficSolver } from "./simulation/traffic-motion.js";
@@ -234,7 +235,7 @@ function layOut() {
   crossings ??= laneCrossings(made.map((route, i) => ({
     line: paths[i].line,
     level: (at) => route[5].some(([from, until]) => at > from && at < until),
-  })));
+  })), [yellowBox]);
   crossings.forEach((list, i) => { made[i][6] = list; });
   return made;
 }

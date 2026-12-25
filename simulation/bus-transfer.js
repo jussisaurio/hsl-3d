@@ -16,6 +16,9 @@ import { enterLane } from "./walk-cycle.js";
 
 const duration = 1.65;
 const maxPavementGap = 1.58, wander = 3;
+// Nobody at a stop is larger. With a woollen hat that is 1.92 m, below a door
+// of 1.96 m.
+const tallest = 1.045;
 const smooth = (t) => {
   t = Math.min(1, Math.max(0, t));
   return t * t * (3 - 2 * t);
@@ -188,7 +191,7 @@ export function candidate(v, list, world, used, released) {
       p.route ||
       p.seated ||
       p.riding ||
-      p.size > 0.972 ||
+      p.size > tallest ||
       p.raise > 0.18 ||
       !p.dt ||
       !(p.length || p.boards) ||
@@ -334,6 +337,8 @@ function rejoin(q, lane, clock) {
   q.dir = q.yaw = lane.yaw;
   q.speed = 1.16;
   q.party = 0;
+  q.tour = undefined;
+  q.dwell = 0;
   q.rest = q.face = q.haste = q.run = 0;
   q.chase = undefined;
   enterLane(q, lane.at, clock);
