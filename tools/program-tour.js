@@ -60,6 +60,12 @@ function known() {
       if (!programs.has(key)) programs.set(key, { ...JSON.parse(readFileSync(join(sources, key + ".json"), "utf8")), name, views: [] });
       programs.get(key).views.push(file.slice(0, -5));
     }
+  // Few shaders have a name, but most have functions that nobody else has.
+  const own = ({ vertex, fragment }) => [...new Set([...(fragment + vertex).matchAll(/\b(?:float|vec[234]|mat[234]|int|bool|void)\s+(\w+)\s*\([^;{)]*\)\s*\{/g)].map((m) => m[1]))];
+  const users = new Map();
+  for (const program of programs.values()) for (const one of own(program)) users.set(one, (users.get(one) ?? 0) + 1);
+  for (const program of programs.values())
+    program.name ||= own(program).sort((a, b) => users.get(a) - users.get(b)).slice(0, 3).join(" ") || "nameless";
   return programs;
 }
 
@@ -165,7 +171,7 @@ function record() {
       const ways = uses.size ? uses : [[/\bgl_PointCoord\b/.test(fragment), []]];
       for (const [points, into] of ways) {
         const id = points + vertex + fragment;
-        if (!found.has(id)) found.set(id, { vertex, fragment, points, name: fragment.match(/#define SHADER_NAME (.*)/)?.[1] ?? "nameless", into: new Set() });
+        if (!found.has(id)) found.set(id, { vertex, fragment, points, name: fragment.match(/#define SHADER_NAME (.*)/)?.[1].trim() ?? "", into: new Set() });
         for (const one of into) found.get(id).into.add(one);
       }
     }
@@ -179,7 +185,6 @@ async function compile(words) {
   const browser = await chromium.launch({ args: [alone] });
   try {
     const page = await browser.newPage();
-    page.setDefaultTimeout(120000);
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const jobs = words.keys.map((key) => ({ key, ...words.get(key) }));
     const { said, wrong } = await page.evaluate(async (jobs) => {

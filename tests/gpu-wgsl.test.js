@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../gpu/wgsl.js";
 
-// That WebGPU takes the text and draws the same is for tools/wgsl-check.js, which needs a card.
+// That WebGPU takes the text and draws the same is for tools/wgsl-check.js and
+// tools/program-tour.js --compile, which need a card.
 const head = "#version 300 es\nprecision highp float;\n";
 const vertex = head + "in vec3 position;in float size;out float n;void main(){n=float(gl_VertexID);gl_Position=vec4(position,1.);gl_PointSize=size;}";
 
