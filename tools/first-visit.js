@@ -125,6 +125,23 @@ function watch([salt, timeline, light]) {
     shaderSource.call(this, shader, open ? text.slice(0, open) +
       (vertex.has(shader) ? `if(gl_VertexID==-${salt})return;` : `if(gl_FragCoord.x<-${salt}.)return;`) + text.slice(open) : text);
   };
+  // The same for WebGPU (--query=?webgpu), in the words of gpu/wgsl.js.
+  if (globalThis.GPUDevice) {
+    const { createShaderModule, createRenderPipelineAsync } = GPUDevice.prototype;
+    GPUDevice.prototype.createShaderModule = function ({ code, ...rest }) {
+      return createShaderModule.call(this, { ...rest, code: code
+        .replace("let p=gl_Position_;", `let p=gl_Position_;if(p.x==-${salt}.5){return Out();}`)
+        .replace("@fragment fn main(i:In)->Result{", `$&if(i.at.x< -${salt}.0){return Result();}`) });
+    };
+    seen.pipelines = [];
+    GPUDevice.prototype.createRenderPipelineAsync = async function (what) {
+      const row = [Math.round(performance.now())];
+      seen.pipelines.push(row);
+      const made = await createRenderPipelineAsync.call(this, what);
+      row.push(Math.round(performance.now()));
+      return made;
+    };
+  }
   seen.links = [];
   gl.linkProgram = function (program) { seen.links.push(Math.round(performance.now())); linkProgram.call(this, program); };
   if (!timeline) return;
@@ -231,7 +248,7 @@ try {
       const row = { build: b, title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
         arrived: seen.marks.arrived, linked: seen.marks.linked, outlines: seen.marks.outlines, landmarks: seen.marks.landmarks, monuments: seen.marks.monuments, picture: Math.round(open), home: Math.round(seen.over),
         requests: log.filter((r) => r.start < open).length, KB: Math.round(log.reduce((sum, r) => sum + (r.end < open ? r.bytes : 0), 0) / 1024),
-        links: seen.links.filter((t) => t < open).length, // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
+        whole: seen.marks.whole, links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
         "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       console.log(JSON.stringify(row));
       rows[b].push({ ...row, seen, log, errors });

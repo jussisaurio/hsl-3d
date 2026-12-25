@@ -9,14 +9,16 @@
 //   another light, snow   the same thing in its old light (lit-shader.js)
 //   a pass that keeps its image    its old image, and it is drawn again
 //   anything else         nothing. It appears as soon as it is there
-import { layoutOf } from "./pipelines.js";
-
-const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedMesh + !!object.instanceColor;
+//
+// renderer.js waits for this file before the app may start. So it imports
+// nothing: what it shares with the app would leave the main chunk, and a
+// hundred others with it. `layoutOf` is the one of pipelines.js.
 
 // `views` are the roots of the city, `missed` runs after a render that left
 // something out. What is `minor` is not even asked for. The context counts in
 // `skipped` at the call of a draw, from the start and never back.
-export function drawWhatIsThere(renderer, { context, views, missed, minor = () => false, clock = () => performance.now() }) {
+export function drawWhatIsThere(renderer, { context = renderer.getContext(), views, missed, layoutOf, minor = () => false, clock = () => performance.now() }) {
+  const kindKey = (geometry, object) => layoutOf(geometry) + !!object.isInstancedMesh + !!object.instanceColor;
   const shown = new WeakMap(), gaps = new Map();
   let city = false, left = 0;
   const { render, renderBufferDirect } = renderer;
@@ -53,13 +55,16 @@ export function drawWhatIsThere(renderer, { context, views, missed, minor = () =
   // Whether it has been drawn before, so that it will not leave a gap.
   renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   renderer.settled = () => context.waiting === 0;
+  // Nothing has to be handed over one at a time.
+  renderer.hold = renderer.adopt = () => {};
 }
 
 // The title lifts once the city has arrived and two pictures in a row had no
 // gap: the first whole one may still bring something new into view behind it.
 export function wholePicture(renderer, { arrived, need = 2 }) {
   let whole = 0;
-  return () => (whole = arrived() && !renderer.absent() ? whole + 1 : 0) >= need;
+  // A gap in one of the passes would be a hole as well.
+  return () => (whole = arrived() && !renderer.absent() && !renderer.getContext().missing ? whole + 1 : 0) >= need;
 }
 
 // The rest is built while the visitor looks on: `next` draws one new thing off

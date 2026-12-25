@@ -7,26 +7,19 @@ import "./lit-shader.js";
 // Only geometry needs multisampling. The final canvas receives a single
 // full-screen triangle, including when adaptive quality skips the effects.
 const smooth = !compactDevice() || smoothTouch;
-const canvas = document.getElementById("city");
-// Before anything here can fail.
-if (globalThis.hslFaults) import("./presentation/phone-report.js").then(({ showReport }) => showReport());
-// With ?webgpu Three.js is given a WebGL2 context that draws with WebGPU.
-let context;
-if (globalThis.hslGPU) {
-  const { openContext, NoWebGPU } = await import("./gpu/context.js");
-  try { context = await openContext(canvas); } catch (error) {
-    if (error instanceof NoWebGPU) globalThis.hslRefuse?.();
-    throw error;
-  }
-}
+// With WebGPU the page has opened a context before the app (gpu/start.js): it
+// has the methods of WebGL2 and draws with WebGPU. `own` also brings what takes
+// the place of the waiting that only WebGL needs.
+export const own = globalThis.hslStart;
 export const renderer = new WebGLRenderer({
-  canvas,
-  context,
+  canvas: document.getElementById("city"),
+  context: own?.context,
   antialias: false,
   // A smooth scene keeps its depth in the multisampled target.
   depth: !smooth,
   powerPreference: "default",
 });
+if (globalThis.hslFaults) hslFaults.renderer = renderer;
 renderer.sceneSamples = smooth ? Math.min(4, renderer.capabilities.maxSamples) : 0;
 checkGraphics(renderer.getContext());
 // The first question about an extension waits until the driver has done all it

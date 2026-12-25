@@ -1,6 +1,6 @@
 // ?report: what this device does, for one screenshot from a phone that hangs
-// on no cable. Nothing is sent anywhere. renderer.js loads it before anything
-// that can fail, so that a city that does not come up can say why.
+// on no cable. Nothing is sent anywhere. The page loads it before anything that
+// can fail, so that a city that does not come up can say why.
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const high = (list, share) => [...list].sort((a, b) => a - b)[Math.floor(list.length * share)];
 const round = (value, digits = 1) => value === undefined || !Number.isFinite(value) ? "?" : +value.toFixed(digits) + "";
@@ -60,8 +60,10 @@ export function showReport() {
   for (const type of ["pointerdown", "pointerup", "touchstart", "click"]) panel.addEventListener(type, (event) => event.stopPropagation());
   panel.addEventListener("click", () => { folded = !folded; write(); });
   globalThis.hslCard?.then((found) => { card = found; });
-  import("../renderer.js").then((module) => {
-    ({ renderer } = module);
+  // renderer.js leaves it there. Importing it would start it too early.
+  function meet() {
+    ({ renderer } = globalThis.hslFaults ?? {});
+    if (!renderer) return;
     context = renderer.getContext();
     context.device?.addEventListener("uncapturederror", ({ error }) => hslFaults.push([Math.round(performance.now()), error.message]));
     // Time of the page itself in each picture.
@@ -72,9 +74,10 @@ export function showReport() {
       depth++;
       try { return render.apply(this, rest); } finally { if (!--depth) drawn += performance.now() - start; }
     };
-  }, () => {});
+  }
   let asked = 0, open = false;
   requestAnimationFrame(function beat(now) {
+    if (!renderer) meet();
     open ||= document.body.classList.contains("open") || !document.body.classList.contains("first") && !!renderer;
     own.beat(now, { open, visible: !document.hidden });
     if (drawn) {

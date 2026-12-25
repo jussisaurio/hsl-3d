@@ -30,6 +30,25 @@ Steps, each committed and compared with WebGL from the same view:
 
 Notes:
 
+Step (a), 25 December 2026. The first run already drew the city with live traffic, two hours after the interface was written down. What was wrong in it, and is repaired:
+
+- Three.js asks for 10.58 levels of a texture with 768 rows. WebGL cuts that off, WebGPU made one level too many invalid and the whole submit with it: the sea was grey.
+- The coach passes 18 values between its shaders, a default device allows 16. The translator packs small ones together now.
+- Bytes with a sign that arrive as whole numbers (`face`) need `i32` in the shader, not `u32`.
+- The full-screen passes are now linked by drawing into an empty scissor. The finish had no matrix at that time (`eyeToWorld`), which stopped the picture with an error.
+
+Same picture, by looking at sheets of `tools/compare.js --gpu --switch`: street, rooftop and aerial by day. About 90 % of the pixels differ, nearly all by little: thin edges, leaves, some clouds. How large the small differences are is not counted yet.
+
+Times on the M4 Pro, 99f6b396, 2880x1800, by day, the camera stands still, median of 200 pictures in turns, quiet machine:
+
+| View | until the card is done, WebGL | WebGPU | script, WebGL | WebGPU |
+| --- | --- | --- | --- | --- |
+| street | 11.1 ms | 9.9 ms | 3.2 ms | 3.7 ms |
+| rooftop | 12.1 ms | 10.8 ms | 3.8 ms | 4.1 ms |
+| aerial | 4.3 ms | 4.0 ms | 1.9 ms | 2.0 ms |
+
+The context costs the page 0.1 to 0.5 ms of script more. What WebGL does in Chrome's own process is not in these numbers.
+
 ## Tools at the switch
 
 `HSL_WEBGPU=1 node tools/<name>.js` lets any tool see the city drawn with WebGPU. The calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype` then, so the tools that count or change calls there still work (`tools/browser.js`). After the switch this must stay on for all.
