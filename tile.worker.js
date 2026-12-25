@@ -311,6 +311,10 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (!local) props.heights = fittingHeights(layers.building, streetProps[key]);
       return { layers, props, trees, houseAt: buildingRegister(layers.building, props?.finishes, props?.kinds, props?.heights) };
     });
+    // A third of the work on a tile. It needs the map alone, so it is done
+    // while the sheets still travel.
+    const covering = map.then(({ layers, props }) => paintCover(layers, props?.soil));
+    covering.catch(() => {});
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
     const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([
       map,
@@ -373,7 +377,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
           geometry.normals.buffer,
         ]
       : [];
-    const { cover, picture, ground: plan } = paintCover(layers, props?.soil);
+    const { cover, picture, ground: plan } = await covering;
     const {
       road: raw,
       occupied,

@@ -678,7 +678,7 @@ let pendingTile;
 export function bindTile(renderer,camera,betweenFrames = false) {
   if (!pendingTile || renderer.getRenderTarget()) return;
   const { bindings } = pendingTile;
-  const start = performance.now();
+  const start = performance.now(), room = pendingTile.first ? 12 : 2;
   // A single shader still linking must not hold up unrelated ready meshes.
   // Inspect each candidate at most once in this frame.
   for (let remaining = bindings.length; remaining > 0; remaining--) {
@@ -686,7 +686,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
     const program = renderer.properties.get(mesh.material).currentProgram;
     if (program && !(program.isReady() && program.getUniforms())) {
       bindings.push(mesh);
-      if (performance.now() - start > 2) break;
+      if (performance.now() - start > room) break;
       continue;
     }
     if (betweenFrames || pendingTile.linear) {
@@ -699,7 +699,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
         renderer.setRenderTarget(null);
       }
     } else stageDraw(renderer,camera,mesh);
-    if (performance.now()-start>2) break;
+    if (performance.now() - start > room) break;
   }
 }
 

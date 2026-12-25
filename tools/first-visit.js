@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 
 // Where the time of a first visit goes, for one or more Pages builds in turn:
 //   node tools/first-visit.js dist-pages [another/dist-pages]
-//     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
+//     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--again] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
 // The server speaks HTTP/2 as GitHub Pages does, sends at --mbit in all and
 // starts each answer one round trip late. Requests take turns by the urgency
 // the browser gives them. It leaves out the slow start of a connection.
@@ -18,6 +18,7 @@ import { gzipSync } from "node:zlib";
 // `station` when the houses around the station stand. Only the page is slowed down by
 // --cpu, its workers are not. --list prints the requests of the last visit, --timeline its
 // programs, workers and uploads (this costs a little time of its own).
+// --again measures a second visit. It has no title, so look at `station`.
 // --trace=file writes a recording for the performance panel of Chrome.
 const flags = process.argv.slice(2);
 const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
@@ -208,6 +209,13 @@ try {
       await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
       await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 }).catch(() => {});
       await page.waitForTimeout(wait * 1000);
+      if (has("again")) {
+        log = [];
+        visitStart = performance.now();
+        await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
+        await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length, null, { timeout: 60000 });
+        await page.waitForTimeout(wait * 1000);
+      }
       const seen = await page.evaluate(() => ({ ...window.visit, kinds: globalThis.__kinds, origin: performance.timeOrigin,
         paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
@@ -223,7 +231,8 @@ try {
       const row = { build: b, title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
         arrived: seen.marks.arrived, linked: seen.marks.linked, outlines: seen.marks.outlines, landmarks: seen.marks.landmarks, monuments: seen.marks.monuments, picture: Math.round(open), home: Math.round(seen.over),
         requests: log.filter((r) => r.start < open).length, KB: Math.round(log.reduce((sum, r) => sum + (r.end < open ? r.bytes : 0), 0) / 1024),
-        links: seen.links.filter((t) => t < open).length, "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
+        links: seen.links.filter((t) => t < open).length, // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
+        "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       console.log(JSON.stringify(row));
       rows[b].push({ ...row, seen, log, errors });
       if (errors.length) console.log("  ", [...new Set(errors)].slice(0, 6).join("\n   "));
