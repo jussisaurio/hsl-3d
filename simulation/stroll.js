@@ -82,7 +82,8 @@ function wander(lanes, links, home, way, random) {
     const end = dir > 0 ? l.length : 0;
     // Straight on past a corner now and then, but not into a dead end.
     let next = ways.at(-1);
-    for (const way of ways) if (random() < 0.45) { next = way; break; }
+    // Few leave a busy lane for a quiet one, so that each keeps its share of people.
+    for (const way of ways) if (random() < 0.45 * Math.min(1, lanes[way.lane].density / l.density)) { next = way; break; }
     if (!next) {
       go(at(l, end), l.room);
       return { points, total };
@@ -154,7 +155,7 @@ function plan(lanes, seeds) {
 export function packStrolls(buffer) {
   const lanes = sortedFootways(buffer).map(({ x, z, u, v, density, raise }) => {
     const length = Math.hypot(u - x, v - z);
-    return { x, z, dx: (u - x) / length, dz: (v - z) / length, length, raise, room: footwayRoom(density) };
+    return { x, z, dx: (u - x) / length, dz: (v - z) / length, length, raise, density, room: footwayRoom(density) };
   });
   const seeds = lanes.map((l) => laneSeed([l.x, l.z, l.dx, l.dz, l.length].map((n) => Math.round(n * 1000))));
   const packed = [];
