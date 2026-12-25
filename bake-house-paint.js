@@ -3,6 +3,8 @@
 // family stays, the second half of the code names one of the seven paints in
 // house-paint.js. Chosen by the register extract and the survey photographs.
 // Run it after bake:finishes, and when the footprints or the paints change.
+// Then run bake-yards.js: a paint decides on the style of some houses, and so
+// on where their doors are.
 import { alphabet, familyCount } from "./building-style.js";
 import { buildingRegister } from "./building-register.js";
 import { knownUses, photograph, surveySheet, tileLayers } from "./building-survey.js";
