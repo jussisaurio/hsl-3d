@@ -5,9 +5,7 @@ import { compactDevice } from "./device.js";
 import { compileCity } from "./optics.js";
 import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
-import { streetTraffic } from "./application/street-traffic.js";
 import { trafficRange } from "./application/street-frame.js";
-import { makeCars } from "./simulation/traffic-routes.js";
 import { roadLevel, taxiLevel } from "./crowd-hours.js";
 
 async function sampleRoutes(request) {
@@ -18,6 +16,7 @@ async function sampleRoutes(request) {
       request,
     );
   } catch {
+    const { makeCars } = await import("./simulation/traffic-routes.js");
     return makeCars(await request, false);
   }
 }
@@ -38,8 +37,8 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
   // Start the tiny sampler before survey downloads fill the request queue.
   const routes = fetch("/traffic.json").then((r) => r.json());
   const sampled = sampleRoutes(routes);
-  const prepared = Promise.all([import("./car-fleet.js"), routes]).then((parts) => warmup.follow(() => prepare(parts)));
-  async function prepare([{ carFleet }]) {
+  const prepared = Promise.all([import("./car-fleet.js"), import("./application/street-traffic.js"), routes]).then((parts) => warmup.follow(() => prepare(parts)));
+  async function prepare([{ carFleet }, { streetTraffic }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
     const models = (await Promise.race([delivered, late])) ?? (await buildModels());
     // Compile while the worker samples the routes. Landmark geometry can
@@ -50,12 +49,12 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
     if (renderer.extensions.has("KHR_parallel_shader_compile"))
       compileCity(renderer, group, camera, quality(), scene);
     renderer.initTexture(fleet.map);
-    return { group, fleet };
+    return { group, fleet, streetTraffic };
   }
   // All of it joins the scene inside one `follow`, so that the first minute
   // links and draws every kind once while the camera still waits.
   Promise.all([prepared, sampled, routes])
-    .then(([{ group, fleet: ready }, cars, routes]) => warmup.follow(async () => {
+    .then(([{ group, fleet: ready, streetTraffic }, cars, routes]) => warmup.follow(async () => {
       await uploadSlot(32);
       const loadPrediction = async (advance) => {
         if (navigator.connection?.saveData) return;
