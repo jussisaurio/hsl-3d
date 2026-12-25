@@ -50,7 +50,7 @@ Step (c) on board and near people, 7035bce0, both pages at the same instant. Cle
 | market square with its crowd, by day | 0.10 % | single points |
 | train compartment in low sun, train-window | 0.15 % | twigs and water behind the pane |
 | December crowd at dusk | 1.40 % | trees that WebGL leaves out |
-| ferry-deck | 14 % | the crossing was at another second in the two pages, repaired in `tools/stage.js`, not run again |
+| ferry-deck | 14 % | the crossing was at another second in the two pages, repaired in `tools/stage.js`. WebGPU repeats itself since then to 0.00 %, WebGL was not run again |
 | metro-tunnel | 47 % | the head sat differently, repaired. The light on the rock differed as well, not explained |
 
 stop-day and hall were equal by eye in an older build (18:35), with no numbers. Never compared: tram and bus compartment at dusk and night, and ferry, metro and train from outside.
