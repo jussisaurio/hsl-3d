@@ -187,6 +187,7 @@ export function market(scene) {
     vertexShader: `
   attribute float textiles;
   uniform float waveTime;
+  uniform bool ready;
   attribute vec3 detail;
   varying vec3 p,local;
   varying vec2 uv0;
@@ -202,6 +203,9 @@ export function market(scene) {
     if(knit<.5&&kind>=16.)a=vec3(0.);
     if(knit>.5&&kind==19.)a.y+=.16*sin(floor(a.x/.522+.5)*7.+seed*21.)*(1.-uv0.y);
     if(knit>.5&&kind==14.)a.y+=.135;
+    // No signs before their picture is here, and some stalls have one less.
+    float style=knit>.5?6.+floor(seed*2.):floor(seed*8.);
+    if((kind==14.||kind==15.)&&!ready||kind==15.&&mod(style,3.)==0.)a=vec3(0.);
     if(kind==13.)a.z+=.033*sin(a.x*12.+seed*4.)*(1.-uv0.y);
     if(kind==11.)a.y+=.05*sin(seed*30.+a.x*6.);
     if(kind==1.){
@@ -278,7 +282,6 @@ export function market(scene) {
       if(kind==2.)c+=.23*pow(max(0.,dot(normalize(normalize(eye)+sunVector),n)),15.);
       if(kind==14.||kind==15.){
         if(knit>.5)style=6.+floor(seed*2.);
-        if((kind==15.&&mod(style,3.)==0.)||!ready) discard;
         vec2 uv=vec2(.252+.746*uv0.x,(7.-style+uv0.y)*.125);
         c=texture2D(signs,uv).rgb;
         if(!gl_FrontFacing)c=vec3(.65,.53,.398);

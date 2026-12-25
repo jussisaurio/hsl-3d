@@ -27,7 +27,7 @@ for (const n of [1, Math.ceil((36 * 17000) / paint.length)]) {
   const strips = new Float32Array(n * paint.length);
   for (let i = 0; i < n; i++) strips.set(paint, i * paint.length);
   const original = drape(strips, grid);
-  const { road, index, bounds, boxes } = roadMesh(strips, grid);
+  const { road, index, bounds, parts: [{ boxes }] } = roadMesh(strips, grid);
   assert.deepEqual(boxes, surveyBounds(original, 6));
   assert.equal(index.length * 6, original.length);
   assert(index instanceof (n === 1 ? Uint16Array : Uint32Array));

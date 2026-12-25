@@ -36,6 +36,8 @@ export function makeTextures(gl) {
     const f = formatOf(internal), volume = target === 0x806f, usable = !unrenderable.test(f.format) && (f.format !== "rg11b10ufloat" || device.features.has("rg11b10ufloat-renderable"));
     if (t.gpu) gl.later(t.gpu);
     Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), renderable: usable && !volume });
+    // A canvas that has no size yet. WebGL makes nothing of it either.
+    if (!(w && h && t.d)) { t.gpu = null; return t; }
     t.gpu = device.createTexture({ size: [w, h, t.d], dimension: volume ? "3d" : "2d", mipLevelCount: levels, format: f.format, usage: TEXTURE_BINDING | COPY_DST | COPY_SRC | (usable ? RENDER_ATTACHMENT : 0) | (written ? STORAGE_BINDING : 0) });
     return t;
   }
@@ -74,6 +76,7 @@ export function makeTextures(gl) {
     if (given === t.stored && !unpack.flip && !unpack.premultiply) {
       const need = start + image * (d - 1) + row * (h - 1) + w * texel;
       if (from.length < need) throw Error(`Too little data for ${t.format}: ${from.length} of ${need}`);
+      gl.counts.bytes += need - start;
       device.queue.writeTexture({ texture: t.gpu, mipLevel: level, origin: [x, y, z] }, from, { offset: start, bytesPerRow: row, rowsPerImage: unpack.image || h }, [w, h, d]);
       return;
     }
@@ -86,6 +89,7 @@ export function makeTextures(gl) {
         else if (unpack.premultiply && unit === 1 && given === 4) for (let c = 0; c < 3; c++) to[b + c] = Math.round(to[b + c] * to[b + 3] / 255);
       }
     }
+    gl.counts.bytes += to.length;
     device.queue.writeTexture({ texture: t.gpu, mipLevel: level, origin: [x, y, z] }, to, { bytesPerRow: w * out, rowsPerImage: h }, [w, h, d]);
   }
   function spread16(from, type) {

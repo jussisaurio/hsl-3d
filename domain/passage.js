@@ -8,6 +8,16 @@ export const gateOrigin = [gate.x, gate.z],
 const c = Math.cos(gateAngle),
   s = Math.sin(gateAngle);
 
+// The edge of the opening, from the western foot over the arch to the eastern
+// one: across and up in metres. The lining and the wall share it.
+export const passageRadius = 2.45, passageSpring = 6.04;
+export const passageOutline = [[-passageRadius, 1.58]];
+for (let i = 0; i <= 32; i++) {
+  const a = Math.PI * (1 - i / 32);
+  passageOutline.push([passageRadius * Math.cos(a), passageSpring + passageRadius * Math.sin(a)]);
+}
+passageOutline.push([passageRadius, 1.58]);
+
 // Maximum safe eye elevation in a verified opening. Test the eye centre
 // once, before the conservative nine-sample roof footprint. The roof
 // itself remains intact for viewpoints above the arch and for shadows.
@@ -28,8 +38,8 @@ function archCeiling(x, z) {
   // each portal. Stay 40 cm away from walls and the raised stone trim.
   if (along < -0.4 || along > 19.85) return Infinity;
   if (along < 6.13) return 9.5;
-  const radius = 2.45 - 0.4;
+  const radius = passageRadius - 0.4;
   return across < radius
-    ? 6.04 + Math.sqrt(radius * radius - across * across)
+    ? passageSpring + Math.sqrt(radius * radius - across * across)
     : -Infinity;
 }
