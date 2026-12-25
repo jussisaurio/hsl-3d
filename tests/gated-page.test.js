@@ -74,3 +74,18 @@ test("A release takes the two files from the checkout that is built, wherever th
   plugin.buildStart.call({ emitFile: ({ id }) => asked.push(id) });
   assert.deepEqual(asked, ["/another/checkout/gpu/start.js", "/another/checkout/presentation/phone-report.js"]);
 });
+
+test("A release in which the report or the start loads the renderer too early is refused", () => {
+  const chunk = (fileName, moduleIds, exports = [], imports = []) => ({ type: "chunk", fileName, name: fileName, facadeModuleId: moduleIds[0], moduleIds, exports, imports });
+  const bundle = (helper) => Object.fromEntries([
+    chunk("three.js", ["/x/renderer.js"]), chunk("core.js", ["/x/three.core.js"]),
+    chunk("start.js", ["/x/gpu/start.js"], ["begin"]), chunk("report.js", ["/x/presentation/phone-report.js"], ["showReport"], [helper]),
+  ].map((own) => [own.fileName, own]));
+  const plugin = cardFirst();
+  plugin.configResolved({ base: "/", root: new URL("..", import.meta.url).pathname, command: "build" });
+  const html = built(page).replace(/hslCard=/, "hslCard=");
+  assert.throws(() => plugin.transformIndexHtml.handler(html, { bundle: bundle("three.js") }), /phone-report.js loads the renderer/);
+  let said = "";
+  try { plugin.transformIndexHtml.handler(html, { bundle: bundle("core.js") }); } catch (error) { said = error.message; }
+  assert.doesNotMatch(said, /loads the renderer/);
+});
