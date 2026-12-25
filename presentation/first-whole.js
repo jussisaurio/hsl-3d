@@ -50,6 +50,7 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   try {
     for (const { name, prepare, variant, done, visits } of turns()) {
       if (visits) continue;
+      if (globalThis.hslFaults) hslFaults.step = name;
       while (!quiet()) await new Promise((next) => setTimeout(next, 200));
       let own;
       try { own = await prepare?.(); } catch (error) { console.warn("Not prepared: " + name, error); continue; }
@@ -80,6 +81,7 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
       performance.mark("hsl-beside: " + name);
     }
   } finally {
+    if (globalThis.hslFaults) hslFaults.step = undefined;
     target.dispose();
     for (const { material } of samples.children) material?.dispose();
   }

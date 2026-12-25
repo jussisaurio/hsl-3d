@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+
 // How the page starts the app. With WebGPU the graphics card comes first: it
 // answers later, and an `await` in a module of the app would make the bundler
 // cut the opening into 140 files, for everybody. So the page opens the card
@@ -8,7 +10,8 @@ const tag = /[ \t]*<(?:script type="module"|link rel="modulepreload")[^>]*>(?:<\
 export const needsCard = (html) => /const everyone = true\b/.test(html);
 
 // `first` are modules that should run before those the page names itself.
-export function gatePage(html, { start, report, first = [] }) {
+// `build` is what the report calls this version.
+export function gatePage(html, { start, report, first = [], build = "" }) {
   const modules = [...first], ahead = [], everyone = needsCard(html);
   const plain = html.replace(tag, (text) => {
     const [, kind, path] = /(src|href)="([^"]+)"/.exec(text) ?? [];
@@ -26,7 +29,7 @@ export function gatePage(html, { start, report, first = [] }) {
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
         const run=()=>{for(const src of ${JSON.stringify(modules)})add("script",{type:"module",async:false,src})};
-        if(globalThis.hslFaults)import(${JSON.stringify(report)}).then(({showReport})=>showReport());
+        if(globalThis.hslFaults)import(${JSON.stringify(report)}).then(({showReport})=>showReport(${JSON.stringify(build)}));
         if(!hslGPU)run();
         else hslCard.then(card=>{
           if(!card)return;${everyone ? `
@@ -38,14 +41,18 @@ export function gatePage(html, { start, report, first = [] }) {
   ` + plain.slice(at);
 }
 
+function commit(root) {
+  try { return execFileSync("git", ["describe", "--always", "--exclude=*", "--abbrev=8", "--dirty=+"], { cwd: root, encoding: "utf8" }).trim(); } catch { return "unknown"; }
+}
+
 // For Vite, which gives the two files their names in the release. `first`
 // picks chunks by their name.
 export function cardFirst({ first = [] } = {}) {
   const files = { start: "gpu/start.js", report: "presentation/phone-report.js" }, calls = { start: "begin", report: "showReport" };
-  let base = "/", building = false;
+  let base = "/", building = false, build = "development";
   return {
     name: "card-first",
-    configResolved(config) { base = config.base; building = config.command === "build"; },
+    configResolved(config) { base = config.base; building = config.command === "build"; if (building) build = commit(config.root); },
     buildStart() {
       if (building) for (const kind in files) this.emitFile({ type: "chunk", id: files[kind], preserveSignature: "strict" });
     },
@@ -60,7 +67,7 @@ export function cardFirst({ first = [] } = {}) {
           if (building && !own?.exports.includes(calls[kind])) throw Error("Not in the release: " + calls[kind] + " of " + files[kind]);
           paths[kind] = base + (own?.fileName ?? files[kind]);
         }
-        return gatePage(html, { ...paths, first: first.map((name) => base + chunks.find((chunk) => chunk.name === name).fileName) });
+        return gatePage(html, { ...paths, build, first: first.map((name) => base + chunks.find((chunk) => chunk.name === name).fileName) });
       },
     },
   };

@@ -33,7 +33,7 @@ export function pace() {
 
 // The first ninety seconds in tens, and what went on in each. Afterwards it
 // stands still, so that a later screenshot still shows it.
-const columns = { late: 5, gap: 6, draw: 5, card: 5, pipe: 5, wgsl: 5, MB: 6, tile: 5 }, step = 10000, rows = 9;
+const columns = { late: 5, gap: 6, draw: 5, gpu: 5, done: 5, pipe: 5, wgsl: 5, MB: 6, tile: 5 }, step = 10000, rows = 9;
 export function firstSeconds() {
   const table = Array.from({ length: rows }, () => Object.fromEntries(Object.keys(columns).map((name) => [name, 0])));
   let lifted;
@@ -47,8 +47,88 @@ export function firstSeconds() {
       return [
         "from" + Object.entries(columns).map(([name, wide]) => name.padStart(wide)).join(""),
         ...table.slice(0, Math.floor(now / step) + 1).map((own, i) => (i * 10 + (i === lifted ? "T" : "s")).padStart(4) + Object.keys(columns).map((name) => cell(name, own[name])).join("")),
-        "late: over 34 ms. gap, draw, card: longest ms. T: title left",
+        "late: over 34 ms. gap, draw, gpu, done: longest ms. T: title left",
       ];
+    },
+  };
+}
+
+// The longest gaps between two pictures and what filled them. The page does one
+// thing at a time: begin() ends what went on before. What was drawn in it is
+// counted apart. A tick comes twenty times a second as long as the page is free,
+// so what is left over was either busy with something unnamed or waited.
+export function gapBook({ most = 5, until = 90000 } = {}) {
+  const kept = { title: [], after: [] };
+  let parts = {}, extra = {}, open, at, ticked;
+  const add = (list, name, value) => { list[name] = (list[name] ?? 0) + value; };
+  const end = (now) => { if (open) add(parts, open.name, now - open.at); open = undefined; };
+  return {
+    begin(name, now) { end(now); open = { name, at: now }; },
+    end,
+    drew(ms) {
+      add(parts, "drawing", ms);
+      if (!open) return;
+      open.at += ms;
+      if (open.name === "a step") open.name = "the loop";
+    },
+    // Uploads and shaders happen inside the others.
+    within(name, value) { add(extra, name, value); },
+    tick(now) {
+      if (ticked !== undefined && at !== undefined && now - ticked <= 120) add(extra, "idle", now - Math.max(ticked, at));
+      ticked = now;
+    },
+    picture(now, { lifted, visible = true }) {
+      end(now);
+      const gap = now - at, list = kept[lifted ? "after" : "title"];
+      if (visible && gap > 34 && now < until && (list.length < most || gap > list.at(-1).gap)) {
+        list.push({ at, gap, parts, extra });
+        list.sort((a, b) => b.gap - a.gap).splice(most);
+      }
+      parts = {};
+      extra = {};
+      at = visible ? now : undefined;
+    },
+    lines: (part = "after", count = most) => kept[part].slice(0, count).map(({ at, gap, parts, extra }) => {
+      const rest = Math.max(0, gap - Object.values(parts).reduce((sum, ms) => sum + ms, 0)), idle = Math.min(rest, extra.idle ?? 0);
+      // Between the last tick and the picture nobody knows.
+      const busy = rest - idle > 60 ? rest - idle : 0;
+      const said = Object.entries(parts).filter(([, ms]) => ms >= 10).sort((a, b) => b[1] - a[1]).map(([name, ms]) => `${name} ${Math.round(ms)}`);
+      if (busy) said.push(`busy, unnamed ${Math.round(busy)}`);
+      if (rest - busy >= 10) said.push(`nothing of ours ${Math.round(rest - busy)}`);
+      const inside = [
+        extra.uploads >= 5 && `uploads ${Math.round(extra.uploads)} ms`, extra.MB >= 0.5 && `${extra.MB.toFixed(1)} MB`, extra.shaders >= 5 && `shaders ${Math.round(extra.shaders)} ms`,
+        ...["tiles", "pipelines"].map((name) => extra[name] && `${extra[name]} ${name}`),
+      ].filter(Boolean);
+      return `${round(at / 1000)} s, ${Math.round(gap)} ms: ${said.join(", ") || "?"}${inside.length ? `. In it ${inside.join(", ")}` : ""}`;
+    }),
+  };
+}
+
+// The passes of a picture overlap on the cards of phones.
+export function working(times) {
+  const spans = [];
+  for (let i = 0; i + 1 < times.length; i += 2) if (times[i + 1] > times[i]) spans.push([Number(times[i]), Number(times[i + 1])]);
+  let sum = 0, end = -Infinity;
+  for (const [from, to] of spans.sort((a, b) => a[0] - b[0])) {
+    if (to > end) sum += to - Math.max(from, end);
+    end = Math.max(end, to);
+  }
+  return sum / 1e6;
+}
+
+// How sharp the picture is, in pixels for each point of the screen.
+export function sharpness(most = 5) {
+  const steps = [];
+  return {
+    see(now, value) {
+      if (!Number.isFinite(value) || value <= 0 || Math.abs(value - (steps.at(-1)?.[1] ?? 0)) < 0.01) return;
+      steps.push([now, value]);
+      if (steps.length > most + 1) steps.splice(1, 1);
+    },
+    line() {
+      if (!steps.length) return "nothing drawn yet";
+      const [[, first], ...later] = steps, last = steps.at(-1)[1];
+      return `sharpness ${last.toFixed(2)}` + (later.length ? `, began at ${first.toFixed(2)}, then ${later.map(([at, value]) => `${value.toFixed(2)} at ${round(at / 1000, 0)} s`).join(", ")}` : ", never changed");
     },
   };
 }
@@ -63,7 +143,7 @@ export function cardLines(card, device) {
   if (!card) return ["no card"];
   const { vendor, architecture, device: model, description } = card.info ?? {};
   return [
-    "card " + ([vendor, architecture, model, description].filter(Boolean).join(" ") || "gives no name"),
+    "card " + ([...new Set([vendor, architecture, model, description])].filter(Boolean).join(" ") || "gives no name"),
     "has " + Object.entries(limits).map(([name, short]) => `${short} ${card.limits[name] ?? "?"}` + (device && device.limits[name] !== card.limits[name] ? ` (we ${device.limits[name] ?? "?"})` : "")).join(", "),
     extras.map((name) => (card.features.has(name) ? "+" : "-") + name).join(" "),
   ];
@@ -78,17 +158,17 @@ export function faultLines(faults, most = 6) {
 
 // What the page asks of the card, counted where it leaves the page. Uniforms go
 // up with every picture and are left out.
-function listen(first) {
+function listen(first, book) {
   const now = () => performance.now();
   new PerformanceObserver((list) => {
     for (const { name, startTime } of list.getEntries()) if (name === "hsl-words-missing") first.add(startTime, "wgsl");
   }).observe({ type: "mark", buffered: true });
   if (!globalThis.GPUDevice) return;
-  const mega = (bytes) => { if (bytes > 0) first.add(now(), "MB", bytes / 1048576); };
+  const mega = (bytes) => { if (bytes > 0) { first.add(now(), "MB", bytes / 1048576); book.within("MB", bytes / 1048576); } };
   const { createRenderPipelineAsync } = GPUDevice.prototype, { writeBuffer, writeTexture, copyExternalImageToTexture } = GPUQueue.prototype;
   GPUDevice.prototype.createRenderPipelineAsync = function (...rest) {
     const made = createRenderPipelineAsync.apply(this, rest);
-    made.then(() => first.add(now(), "pipe"), () => {});
+    made.then(() => { first.add(now(), "pipe"); book.within("pipelines", 1); }, () => {});
     return made;
   };
   GPUQueue.prototype.writeBuffer = function (buffer, at, data, from = 0, size = undefined) {
@@ -106,18 +186,153 @@ function listen(first) {
     mega(4 * width * height * depth);
     return copyExternalImageToTexture.call(this, from, to, size);
   };
+  // On top of the counting ones above.
+  const timed = (owner, name, kind) => {
+    const real = owner[name];
+    owner[name] = function (...rest) {
+      const start = now();
+      try { return real.apply(this, rest); } finally { book.within(kind, now() - start); }
+    };
+  };
+  for (const name of ["createShaderModule", "createRenderPipeline", "createRenderPipelineAsync"]) timed(GPUDevice.prototype, name, "shaders");
+  for (const name of ["writeBuffer", "writeTexture", "copyExternalImageToTexture"]) timed(GPUQueue.prototype, name, "uploads");
 }
 
-export function showReport() {
-  const panel = Object.assign(document.createElement("div"), { id: "report", title: "Fold or unfold" });
-  panel.style.cssText = "position:fixed;z-index:9999;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));max-width:min(94vw,620px);padding:8px 10px;border-radius:8px;background:#000d;cursor:pointer;color:#dfe;font:11px/1.45 ui-monospace,monospace;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere";
-  document.body.append(panel);
-  let folded = false, renderer, context, card, drawn = 0, tiles = 0, last;
-  const own = pace(), draws = [], cards = [], first = firstSeconds();
-  listen(first);
-  // Touching the panel is no touch of the map.
-  for (const type of ["pointerdown", "pointerup", "touchstart", "click"]) panel.addEventListener(type, (event) => event.stopPropagation());
-  panel.addEventListener("click", () => { folded = !folded; write(); });
+// What the page does between two pictures: callbacks for a picture and words from
+// workers. Each ends when the next begins or when a message to itself comes back,
+// so what a promise does afterwards counts as well.
+function follow(book) {
+  const now = () => performance.now(), { port1, port2 } = new MessageChannel(), ask = window.requestAnimationFrame.bind(window);
+  port1.onmessage = () => book.end(now());
+  const until = () => port2.postMessage(0);
+  window.requestAnimationFrame = (call) => ask((time) => {
+    const { step } = globalThis.hslFaults ?? {};
+    book.begin(step ? "step " + step : "a step", now());
+    call(time);
+  });
+  const names = new WeakMap(), met = new WeakSet(), { addEventListener } = EventTarget.prototype, own = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage");
+  const meet = (worker) => {
+    if (met.has(worker)) return;
+    met.add(worker);
+    const name = names.get(worker) ?? (worker === globalThis.__hslTile ? "tile" : "a worker");
+    addEventListener.call(worker, "message", () => { book.begin("word from " + name, now()); until(); });
+  };
+  // Ours has to be the first listener.
+  Worker.prototype.addEventListener = function (type, ...rest) { if (type === "message") meet(this); return addEventListener.call(this, type, ...rest); };
+  if (own?.set) Object.defineProperty(Worker.prototype, "onmessage", { ...own, set(call) { meet(this); own.set.call(this, call); } });
+  const Real = globalThis.Worker;
+  globalThis.Worker = class Worker extends Real {
+    constructor(url, options) {
+      super(url, options);
+      names.set(this, String(url).split("/").at(-1).split(/[.-]/)[0]);
+    }
+  };
+  const ticks = setInterval(() => { book.tick(now()); if (now() > 91000) clearInterval(ticks); }, 50);
+  return { ask, until };
+}
+
+// The card's own time for one picture a second. Safe only where a first try goes
+// through: a pass with a wrong wish would take the whole picture with it.
+function cardClock(tell) {
+  const most = 48, { beginRenderPass } = globalThis.GPUCommandEncoder?.prototype ?? {};
+  let device, set, sum, read, count = -1, busy = true, last = 0;
+  if (beginRenderPass) GPUCommandEncoder.prototype.beginRenderPass = function (wish) {
+    if (count < 0 || count >= most || wish.timestampWrites) return beginRenderPass.call(this, wish);
+    const at = 2 * count++;
+    return beginRenderPass.call(this, { ...wish, timestampWrites: { querySet: set, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 } });
+  };
+  async function collect(passes) {
+    const encoder = device.createCommandEncoder(), size = 16 * passes;
+    encoder.resolveQuerySet(set, 0, 2 * passes, sum, 0);
+    encoder.copyBufferToBuffer(sum, 0, read, 0, size);
+    device.queue.submit([encoder.finish()]);
+    await read.mapAsync(GPUMapMode.READ, 0, size);
+    const times = new BigUint64Array(read.getMappedRange(0, size).slice(0));
+    read.unmap();
+    return working(times);
+  }
+  return {
+    async meet(found) {
+      if (!beginRenderPass || !found?.features.has("timestamp-query")) return;
+      device = found;
+      try {
+        device.pushErrorScope("validation");
+        set = device.createQuerySet({ type: "timestamp", count: 2 * most });
+        sum = device.createBuffer({ size: 16 * most, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+        read = device.createBuffer({ size: 16 * most, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const small = device.createTexture({ size: [4, 4], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT }), encoder = device.createCommandEncoder();
+        beginRenderPass.call(encoder, { colorAttachments: [{ view: small.createView(), loadOp: "clear", storeOp: "store" }], timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }).end();
+        device.queue.submit([encoder.finish()]);
+        const tried = collect(1), wrong = await device.popErrorScope();
+        await tried;
+        small.destroy();
+        busy = !!wrong;
+      } catch {}
+    },
+    // Before the first pass of a picture. The one before has been handed in.
+    picture(now) {
+      if (count > 0) {
+        const passes = count;
+        busy = true;
+        collect(passes).then((ms) => { tell(ms, passes); busy = false; }, () => {});
+      }
+      count = -1;
+      if (busy || now - last < 1000) return;
+      last = now;
+      count = 0;
+    },
+  };
+}
+
+const box = "position:fixed;z-index:9999;background:#000d;color:#dfe;font:11px/1.45 ui-monospace,monospace;";
+const button = "all:unset;cursor:pointer;padding:9px 14px;margin:0 8px 8px 0;border-radius:6px;background:#dfe;color:#000;font:600 13px ui-sans-serif,system-ui";
+export function showReport(build = "?") {
+  const make = (tag, css, more) => {
+    const made = Object.assign(document.createElement(tag), more);
+    made.style.cssText = css;
+    return made;
+  };
+  // At the left edge, half way up, where the map has no controls.
+  const line = make("div", box + "left:env(safe-area-inset-left);top:50%;transform:translateY(-50%);writing-mode:vertical-rl;padding:12px 7px;border-radius:0 8px 8px 0;cursor:pointer;white-space:nowrap;user-select:none;-webkit-user-select:none", { id: "report" });
+  line.setAttribute("role", "button");
+  const panel = make("div", box + "left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));max-width:min(94vw,620px);max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:10px;border-radius:8px;text-align:left", { id: "report-text" });
+  panel.style.display = "none";
+  const copy = make("button", button, { type: "button", textContent: "Copy all" }), fold = make("button", button, { type: "button", textContent: "Close" });
+  const text = make("div", "white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text");
+  panel.append(copy, fold, text);
+  document.body.append(line, panel);
+  let unfolded = false, renderer, context, card, drawn = 0, tiles = 0, last, beats = 0;
+  const own = pace(), draws = [], waits = [], works = [], empty = [], first = firstSeconds(), book = gapBook(), sharp = sharpness();
+  listen(first, book);
+  const { ask, until } = follow(book);
+  const clock = cardClock((ms, passes) => {
+    works.push([ms, passes]);
+    if (works.length > 40) works.shift();
+    first.most(performance.now(), "gpu", ms);
+  });
+  // Touching the report is no touch of the map.
+  for (const part of [line, panel]) for (const type of ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "wheel", "click", "keydown"]) part.addEventListener(type, (event) => event.stopPropagation());
+  const show = (open) => {
+    unfolded = open;
+    panel.style.display = open ? "block" : "none";
+    line.style.display = open ? "none" : "block";
+    if (open) text.textContent = report();
+  };
+  line.addEventListener("click", () => show(true));
+  fold.addEventListener("click", () => show(false));
+  copy.addEventListener("click", async () => {
+    const all = report();
+    let done = true;
+    try { await navigator.clipboard.writeText(all); } catch {
+      const field = make("textarea", "position:fixed;opacity:0", { value: all });
+      panel.append(field);
+      field.select();
+      done = document.execCommand("copy");
+      field.remove();
+    }
+    copy.textContent = done ? "Copied" : "Not allowed, please select the text";
+    setTimeout(() => { copy.textContent = "Copy all"; }, 2500);
+  });
   globalThis.hslCard?.then((found) => { card = found; });
   // renderer.js leaves it there. Importing it would start it too early.
   function meet() {
@@ -125,63 +340,101 @@ export function showReport() {
     if (!renderer) return;
     context = renderer.getContext();
     context.device?.addEventListener("uncapturederror", ({ error }) => hslFaults.push([Math.round(performance.now()), error.message]));
+    clock.meet(context.device);
     // Time of the page itself in each picture.
     const { render } = renderer;
     let depth = 0;
     renderer.render = function (...rest) {
       const start = performance.now();
       depth++;
-      try { return render.apply(this, rest); } finally { if (!--depth) drawn += performance.now() - start; }
+      try { return render.apply(this, rest); } finally {
+        if (!--depth) {
+          const took = performance.now() - start;
+          drawn += took;
+          book.drew(took);
+        }
+      }
     };
   }
   let asked = 0, open = false;
-  requestAnimationFrame(function beat(now) {
+  ask(function beat(now) {
+    const start = performance.now(), visible = !document.hidden;
     if (!renderer) meet();
     open ||= document.body.classList.contains("open") || !document.body.classList.contains("first") && !!renderer;
-    own.beat(now, { open, visible: !document.hidden });
+    beats++;
+    const arrived = globalThis.hslFaults?.tiles ?? 0;
+    if (arrived > tiles) {
+      first.add(now, "tile", arrived - tiles);
+      book.within("tiles", arrived - tiles);
+    }
+    tiles = arrived;
+    book.picture(start, { lifted: open, visible });
+    until();
+    own.beat(now, { open, visible });
     if (open) first.lift(now);
-    if (last !== undefined && !document.hidden) {
+    if (last !== undefined && visible) {
       if (now - last > 34) first.add(now, "late");
       first.most(now, "gap", now - last);
+      if (!open && now > last) empty.push(now - last);
     }
-    last = document.hidden ? undefined : now;
-    const arrived = globalThis.hslFaults?.tiles ?? 0;
-    if (arrived > tiles) first.add(now, "tile", arrived - tiles);
-    tiles = arrived;
+    last = visible ? now : undefined;
+    if (renderer) sharp.see(now, renderer.domElement.width / innerWidth);
+    clock.picture(now);
     if (drawn) {
       draws.push(drawn);
       first.most(now, "draw", drawn);
       if (draws.length > 300) draws.shift();
       drawn = 0;
-      // How long the card takes to be done with a picture, twice a second.
+      // How long until the card is done with a picture, twice a second.
       if (context?.device && now - asked > 500) {
         asked = now;
-        const start = performance.now();
-        context.device.queue.onSubmittedWorkDone().then(() => { cards.push(performance.now() - start); first.most(now, "card", performance.now() - start); if (cards.length > 40) cards.shift(); }, () => {});
+        context.device.queue.onSubmittedWorkDone().then(() => {
+          const wait = performance.now() - start;
+          waits.push(wait);
+          first.most(now, "done", wait);
+          if (waits.length > 40) waits.shift();
+        }, () => {});
       }
     }
-    requestAnimationFrame(beat);
+    ask(beat);
   });
   // A phone that runs out of memory loads the page again without a word.
   const place = "hsl-report";
   let visits = 1, before = 0;
   try { [visits, before] = JSON.parse(sessionStorage[place]); visits++; } catch {}
-  function write() {
-    try { sessionStorage[place] = JSON.stringify([visits, performance.now()]); } catch {}
-    const { width = 0, height = 0 } = renderer?.domElement ?? {};
-    const missing = performance.getEntriesByName("hsl-words-missing").length;
-    panel.textContent = folded ? "report" : [
-      `${globalThis.hslGPU ? "WebGPU" : "WebGL"}, ${new Date().toISOString().slice(0, 16)}Z, up ${round(performance.now() / 1000, 0)} s`,
+  function report() {
+    const { width = 0, height = 0 } = renderer?.domElement ?? {}, now = performance.now();
+    const missing = performance.getEntriesByName("hsl-words-missing").length, offered = high(empty, 0.1), gaps = book.lines(), under = book.lines("title", 2);
+    return [
+      `build ${build}, ${globalThis.hslGPU ? "WebGPU" : "WebGL"}, ${new Date().toISOString().slice(0, 16)}Z, up ${round(now / 1000, 0)} s`,
       browserLine(navigator.userAgent),
-      ...(globalThis.hslGPU ? cardLines(card, context?.device) : []),
-      `screen ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, drawn ${width} x ${height}, samples ${renderer?.sceneSamples ?? "?"}`,
+      offered ? `the browser offers ${round(1000 / offered, 0)} pictures a second (one every ${round(offered)} ms, under the title)` : "no picture under the title yet",
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
+      `the page draws ${round(median(draws))} ms${waits.length ? `, the card is done ${round(median(waits))} ms later` : ""}, ${works.length ? `works ${round(median(works.map(([ms]) => ms)))} ms itself in ${median(works.map(([, passes]) => passes))} passes` : "its own time is not known"}`,
+      `screen ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, drawn ${width} x ${height}, samples ${renderer?.sceneSamples ?? "?"}`,
+      sharp.line(),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
-      `the page draws ${round(median(draws))} ms${cards.length ? `, the card is done ${round(median(cards))} ms later` : ""}`,
       ...(context && "missing" in context ? [`left out ${context.missing}, being built ${context.waiting}, shaders not in the table ${missing}`] : []),
-      ...first.lines(performance.now()),
+      "",
+      ...first.lines(now),
+      "",
+      "longest gaps after the title: start, length, what filled it in ms",
+      ...(gaps.length ? gaps : ["none over 34 ms"]),
+      ...(under.length ? ["under the title", ...under] : []),
+      "",
+      ...(globalThis.hslGPU ? cardLines(card, context?.device) : []),
       ...faultLines(globalThis.hslFaults ?? []),
     ].join("\n");
+  }
+  let since = performance.now();
+  function write() {
+    const now = performance.now(), rate = 1000 * beats / (now - since), done = now > 90000;
+    beats = 0;
+    since = now;
+    try { sessionStorage[place] = JSON.stringify([visits, now]); } catch {}
+    line.textContent = done ? "report is done, tap to read" : `${round(rate, 0)} a second, ${round(now / 1000, 0)} of 90 s, tap to open`;
+    // Once it is done it stands still, so that it can be read and selected.
+    if (unfolded && !done) text.textContent = report();
   }
   write();
   setInterval(write, 1000);
