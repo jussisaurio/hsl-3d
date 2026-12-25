@@ -67,10 +67,10 @@ export function stationary(v, time) {
 }
 
 // Nobody boards through the ground: under the street only from the platform that the
-// train stands at. `eye` is the height of a walker's eyes.
-function onLevel({ mode }, stop, x, z, eye) {
+// train stands at. `eye` is the height of a walker's eyes, `below` is set by metro.js.
+function onLevel({ mode, below }, stop, x, z, eye) {
   const deep = deepFloor(x, z, eye) > -Infinity, platform = mode === "metro" ? platformOf(stop.label) : undefined;
-  return platform ? isOn(platform, x, z, eye) && deep === !!platform.deep : !deep;
+  return platform ? isOn(platform, x, z, eye) && deep === !!platform.deep : !deep && !(mode === "metro" && below);
 }
 
 export function boardingOption(v, time, x, z, stops, route, eye = Infinity) {
