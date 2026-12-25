@@ -592,6 +592,7 @@ const rides = createRideSelection({
   publish: syncRide,
 });
 const { selectVehicle, trackCamera, untrack } = rides;
+let buried = false;
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
   load: () => import("./ride-exit.js"),
@@ -1263,6 +1264,13 @@ function frame(now, elapsed, targetRate, rate) {
   if (lost) {
     const message = rides.retire(lost);
     if (message) popup(message);
+  }
+  if (session.buried !== buried) {
+    buried = session.buried;
+    if (session.chasing && v?.surfaced === false) {
+      trackCamera("follow");
+      popup("The metro goes underground here.");
+    } else rideControls.render();
   }
   // A held pose is visual only. Sound, traffic and boarding must not
   // treat the last camera position as a fresh transit observation.

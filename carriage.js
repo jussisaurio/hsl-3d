@@ -9,9 +9,15 @@ import { train } from "./domain/train.js";
 
 // Approximate the three-plus-two bays in Kallerna's 2020 Sm5 photographs.
 // The outer shell, internal wall liners and glazing share the same openings.
-const beside = neighbours(train.seats, { x: -0.6, z: train.views.seat.eye.z - 1.4 }, 1);
+const company = new Map();
+const besides = (layout) => {
+  if (!company.has(layout)) company.set(layout, neighbours(layout.seats, { x: -0.6, z: layout.views.seat.eye.z - 1.4 }, 1));
+  return company.get(layout);
+};
+const purple = { side: "#8147af", trim: "#ebedf4", door: "#8147af", head: "#792635", seat: "#606073", back: "#747382", seam: "#525263" };
 
-export function carriage({ box, part, car }) {
+export function carriage({ box, part, car, layout = train, fabric = purple }) {
+  const beside = besides(layout);
   const {
     lo,
     hi,
@@ -29,14 +35,14 @@ export function carriage({ box, part, car }) {
     grey = "#898688",
     inox = "#a7a5a0",
     rubber = "#242326",
-    plum = "#792635";
+    plum = fabric.head;
   const slab = (x, y, z, w, h, d, c, k = material.lining, rx = 0, rz = 0) =>
     box(x, y, z, w, h, d, c, 0, k, rx, rz);
   // Terminate both ends inside the headrest mount. Only the handles around
   // the passenger's camera are ever large enough to need a fine tube.
   const handles = new Map();
   const arc = 1.4 * Math.PI;
-  const close = (z) => Math.abs(z - train.views.seat.eye.z) < 3;
+  const close = (z) => Math.abs(z - layout.views.seat.eye.z) < 3;
   for (const side of [-1, 1])
     for (const fine of [true, false])
       handles.set(
@@ -92,16 +98,16 @@ export function carriage({ box, part, car }) {
     slab(s * 1.495, 1.549, center, 0.175, 0.064, len, inox);
     // These three meet edge to edge. Seen from a distance, overlapping skins
     // of one shell fray, because no depth buffer tells them apart.
-    slab(s * 1.59, 1.105, center, 0.018, 0.754, len, "#8147af", 0);
-    slab(s * 1.59, 1.5095, center, 0.018, 0.055, len, "#ebedf4", 0);
+    slab(s * 1.59, 1.105, center, 0.018, 0.754, len, fabric.side, 0);
+    slab(s * 1.59, 1.5095, center, 0.018, 0.055, len, fabric.trim, 0);
     slab(s * 1.59, 2.922, center, 0.02, 0.376, len, rubber, 0);
     slab(s * 1.59, 1.592, center, 0.02, 0.11, len, rubber, 0);
     for (const opening of doors) {
       const { z, width, leaves, panel, glass, stile } = opening;
       for (const { z: u, jamb, rail } of leaves) {
         slab(s * 1.555, 2.092, jamb, 0.105, 2.437, 0.111, rubber);
-        slab(s * 1.586, 1.086, u, 0.103, 0.921, panel, "#8147af", 0);
-        slab(s * 1.586, 2.96, u, 0.103, 0.435, panel, "#8147af", 0);
+        slab(s * 1.586, 1.086, u, 0.103, 0.921, panel, fabric.door, 0);
+        slab(s * 1.586, 2.96, u, 0.103, 0.435, panel, fabric.door, 0);
         for (const f of [-1, 1])
           slab(
             s * 1.58,
@@ -110,7 +116,7 @@ export function carriage({ box, part, car }) {
             0.116,
             1.207,
             0.11,
-            "#8147af",
+            fabric.door,
             0,
           );
         pane(s, 1.618, 2.144, u, glass, 1.215);
@@ -142,7 +148,7 @@ export function carriage({ box, part, car }) {
         slab(s * 1.427, 2.71, u, 0.113, 0.09, 0.132, "#58595a", material.metal);
       }
     }
-    slab(s * 1.389, 4.031, center, 0.082, 0.071, len, "#ebedf4", 0);
+    slab(s * 1.389, 4.031, center, 0.082, 0.071, len, fabric.trim, 0);
   }
   // Ceiling-hung route monitors over the three-seat side. The passenger
   // face points back towards its own bay, clear of the overhead shelves.
@@ -239,7 +245,7 @@ export function carriage({ box, part, car }) {
     slab(0, 3.232, u, 1.21, 0.86, 0.46, grey);
   }
   // Two free seats across from the rider.
-  const { eye } = train.views.seat;
+  const { eye } = layout.views.seat;
   const left = (x) => rows.flatMap((row) => row.facing > 0 && row.z < eye.z && eye.z - row.z < 2.6
     ? row.places.filter((p) => !p.occupied && Math.abs(p.x - x) < 0.1).map((p) => ({ x: p.x, y: row.y, z: row.z, facing: 1 })) : [])[0];
   const read = left(-0.29), packed = left(1.23);
@@ -265,11 +271,11 @@ export function carriage({ box, part, car }) {
     const pad = pads.get(f);
     for (const place of places) {
       const { x, handle: side, occupied } = place;
-      part(pad.seat, x, y - 0.054, z, "#606073", material.upholstery);
-      part(pad.back, x, y + 0.308, z - 0.174 * f, "#747382", material.upholstery);
+      part(pad.seat, x, y - 0.054, z, fabric.seat, material.upholstery);
+      part(pad.back, x, y + 0.308, z - 0.174 * f, fabric.back, material.upholstery);
       part(pad.head, x, y + 0.643, z - 0.157 * f, plum, material.headrest);
       slab(x, y + 0.651, z - 0.22 * f, 0.321, 0.254, 0.052, plum, material.headrest);
-      part(pad.seam, x, y + 0.444, z - 0.119 * f, "#525263", material.upholstery);
+      part(pad.seam, x, y + 0.444, z - 0.119 * f, fabric.seam, material.upholstery);
       slab(x, y + 0.685, z - 0.252 * f, 0.294, 0.166, 0.064, "#bab8b4");
       if (side)
         part(
