@@ -6,6 +6,7 @@ import { clipCarriage } from "../carriage-view.js";
 import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
 import { mirrorRadius } from "../fleet-envelope.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
+import { warmup } from "./warmup-state.js";
 
 // Keep empty batches available for one initial upload. Subsequent empty
 // draws hide the batch before Three sorts and binds materials.
@@ -19,6 +20,8 @@ export function warmBatch(mesh) {
 
 function configure(mesh, mode, near, body, glass) {
   vehicleInstances(mesh, mode, near, mesh.glazing);
+  mesh.userData.mode = mode;
+  if (mesh.glazing) mesh.glazing.userData.mode = mode;
   const profile = vehicleProfiles[mode];
   if (profile.deck) mesh.layers.enable(2);
   if (profile.family === "coach") {
@@ -53,7 +56,11 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     pending = new Set(),
     shells = new Map();
   const key = (mode, tier) => mode + ":" + tier;
-  const has = (mode, tier) => active.has(key(mode, tier));
+  // A cabin that a film has yet to rehearse leaves the vehicle its exterior.
+  function has(mode, tier) {
+    const mesh = active.get(key(mode, tier));
+    return !!mesh && !warmup.holds(mesh.material);
+  }
   function offerShell({ kind, mode, parts }) {
     const tier = kind === "opening" ? detail.distant : detail.exterior;
     const id = key(mode, tier);
@@ -145,6 +152,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
           );
         }),
       ]);
+      await warmup.rehearsed([mesh, glass]);
       scene.add(staging);
       active.set(id, mesh);
     } catch (error) {
