@@ -1,11 +1,15 @@
 import { currentReport } from "../domain/service.js";
 import { idleFleet, outsideIdleView } from "../idle-fleet.js";
+import { stopRefreshDistance } from "../domain/street.js";
+import { streetRegister } from "../street-register.js";
 
-// Only a bus without reports or late after an outage has to go round others,
-// so that part arrives with the first of them.
+// A bus near the eye comes to the kerb of its stop, and one that is late after
+// an outage or without reports goes round others. That part arrives with the
+// first bus.
+const near = 420, nobody = [];
 let passBy, asked;
-function around(stream, pose, vehicles) {
-  if (passBy) return passBy(stream, pose, vehicles);
+function around(stream, pose, vehicles, stops) {
+  if (passBy) return passBy(stream, pose, vehicles, stops);
   asked ??= import("../simulation/pass-by.js").then((part) => { passBy = part.passBy; }, () => { asked = undefined; });
 }
 
@@ -13,8 +17,19 @@ function around(stream, pose, vehicles) {
 // local streams update their existing poses in place. Draw poses may coast
 // after a dropout. Only current observations may drive street activity.
 // All three arrays are borrowed until the next sample.
-export function createFleetSampler(observe) {
+export function createFleetSampler(observe, register = streetRegister) {
   const nearby = idleFleet();
+  let poles = nobody, polesX, polesZ, polesAt;
+  function polesNear(x, z) {
+    const { revision } = register;
+    if (revision !== polesAt || !(Math.hypot(x - polesX, z - polesZ) < stopRefreshDistance)) {
+      poles = register.nearest(x, z);
+      polesAt = revision;
+      polesX = x;
+      polesZ = z;
+    }
+    return poles;
+  }
   const vehicles = [],
     actors = [],
     visible = [];
@@ -22,6 +37,8 @@ export function createFleetSampler(observe) {
 
   return function sample(streams, frame, view) {
     const { x, z, distance = 0, moving, planes } = view;
+    // No distance stands for the whole fleet, also while somebody rides.
+    const stops = distance < near && Number.isFinite(x) ? polesNear(x, z) : nobody;
     const local = nearby.begin(
       streams,
       frame.time,
@@ -40,7 +57,10 @@ export function createFleetSampler(observe) {
         if (local) expired.add(stream.pose);
         continue;
       }
-      if (pose.mode === "bus" && stream.shown && (stream.shown.aside || stream.shown.late > 0 || stream.cursor === stream.points.length - 1)) around(stream, pose, vehicles);
+      if (pose.mode === "bus" && stream.shown) {
+        const close = distance < near && Math.abs(pose.x - x) + Math.abs(pose.z - z) < near + distance;
+        if (close || stream.shown.aside || stream.shown.late > 0 || stream.cursor === stream.points.length - 1) around(stream, pose, vehicles, close ? stops : nobody);
+      }
       if (!local) {
         vehicles[active++] = pose;
         if (distance && !nearby.add(stream, pose)) continue;

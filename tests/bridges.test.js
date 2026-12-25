@@ -5,8 +5,9 @@ import { addDecks, deckHeight, stripHeight, decks } from "../deck-height.js";
 import { deckLine, deckMeshes } from "../deck-meshes.js";
 import { PerspectiveCamera } from "three";
 import { Session } from "../application/session.js";
+import { walkingSurface } from "../island-spans.js";
 import { cameraRig } from "../presentation/camera-rig.js";
-import { roadAlong, surfaceAt, useDecks } from "../terrain.js";
+import { belowDecks, roadAlong, standingAt, surfaceAt, topAt, useDecks } from "../terrain.js";
 import { bridgePart } from "../domain/monuments.js";
 import { gunzipSync } from "node:zlib";
 import { columns, unpack } from "../terrain-grid.js";
@@ -91,9 +92,30 @@ test("ramps meet the ground without a step and slope away at the sides", () => {
 
 test("ground lookups follow the deck only where they may", () => {
   const n = middle("Lauttasaaren silta");
-  assert(surfaceAt(n.x, n.z) > 5);
+  assert(topAt(n.x, n.z) > 5);
   assert(roadAlong(n.u, n.v)(n.x, n.z) > 5);
-  assert.equal(surfaceAt(0, 0), surfaceAt(0, 0, 1, 0));
+  assert.equal(topAt(0, 0), surfaceAt(0, 0, 1, 0));
+  // Two levels, and nobody gets one of them by default.
+  assert.throws(() => surfaceAt(n.x, n.z));
+  assert(belowDecks(n.x, n.z) < 2);
+  assert(surfaceAt(n.x, n.z, undefined, undefined, 1, 0) < 2 && surfaceAt(n.x, n.z, undefined, undefined, 1, 8) > 5);
+});
+
+test("people who walk along a bridge are on it, and those below stay below", () => {
+  const out = [0, 0, 0];
+  let checked = 0;
+  for (const deck of list) {
+    const { nodes, first, last } = deckLine(deck);
+    for (let i = first + 1; i < last; i++) {
+      const n = nodes[i];
+      walkingSurface(n.x, n.z, out, n.u, n.v);
+      assert(out[0] > n.h - 0.1, `${deck.name}: ${out[0]} on a deck at ${n.h}`);
+      walkingSurface(n.x, n.z, out);
+      assert.equal(out[0], standingAt(n.x, n.z));
+      checked++;
+    }
+  }
+  assert(checked > 200);
 });
 
 test("strips along a bridge rise and those crossing below it do not", () => {

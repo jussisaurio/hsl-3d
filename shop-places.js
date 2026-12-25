@@ -1,8 +1,9 @@
-import { mapped } from "./domain/shop-kinds.js";
+import { litFront, mapped } from "./domain/shop-kinds.js";
 import { tileSize as size, roofStep } from "./domain/grid.js";
 import { recordFloats, shopStep, signRow } from "./wall-record.js";
 
-// Shop windows stand only where the map has a shop. Each place goes to the
+// Shop windows with a trade and a name stand only where the map has a shop. Lit
+// glass without either fills some bays round busy squares. Each place goes to the
 // street wall next to it and takes the bays around its own point.
 const reach = 7, bays = { 1: 2, 2: 2, 3: 2, 4: 2, 5: 3, 6: 1, 7: 2, 8: 1, 9: 2 };
 const streetClass = new Set(["primary", "secondary", "tertiary", "trunk", "minor", "busway"]);
@@ -39,7 +40,61 @@ export function streetMap(layer) {
   return map;
 }
 
-export const onStreet = (map, x, z) => map[at(x, z)] === 1;
+export const onStreet = (map, x, z) => (map[at(x, z)] & 1) === 1;
+
+// The same cells for the ground inside mapped squares.
+const least = 1500, square = 2;
+function markSquares(map, layer) {
+  for (let i = 0; i < (layer?.length ?? 0); i++) {
+    const f = layer.feature(i), { class: group, subclass, brunnel } = f.properties;
+    if (f.type !== 3 || brunnel || group !== "path" || subclass !== "pedestrian") continue;
+    const k = size / f.extent, rings = f.loadGeometry().map((ring) => ring.map((p) => [p.x * k, p.y * k]));
+    let area = 0, west = size, east = 0, north = size, south = 0;
+    for (const ring of rings) for (let j = 0; j < ring.length; j++) {
+      const [x, z] = ring[j], [u, v] = ring[(j + 1) % ring.length];
+      area += x * v - u * z;
+      west = Math.min(west, x); east = Math.max(east, x); north = Math.min(north, z); south = Math.max(south, z);
+    }
+    if (Math.abs(area) < 2 * least) continue;
+    for (let z = Math.max(0, north) + cell / 2; z < Math.min(size, south); z += cell)
+      for (let x = Math.max(0, west) + cell / 2; x < Math.min(size, east); x += cell) {
+        let odd = false;
+        for (const ring of rings) for (let j = 0; j < ring.length; j++) {
+          const [a, b] = ring[j], [u, v] = ring[(j + 1) % ring.length];
+          if (b > z !== v > z && x < (u - a) * (z - b) / (v - b) + a) odd = !odd;
+        }
+        if (odd) map[at(x, z)] |= square;
+      }
+  }
+  return map;
+}
+// Open ground from the wall to such a square, over a street if one lies between.
+function facesSquare(x, z, nx, nz, map, heights) {
+  const cells = Math.sqrt(heights.length);
+  for (let d = 4; d <= 46; d += 3) {
+    const a = x + nx * d, b = z + nz * d;
+    if (a < 0 || b < 0 || a >= size || b >= size) return false;
+    if (heights[Math.min(cells - 1, Math.floor(b / roofStep)) * cells + Math.min(cells - 1, Math.floor(a / roofStep))] > 3) return false;
+    if (map[at(a, b)] & square) return true;
+  }
+  return false;
+}
+// Bays of a wall on a busy square that stay lit after closing time: groups of one
+// to three with dark ones between. Busy is where the map has shops all around.
+const busy = 8, around = 110;
+function litBays(front, places, map, heights) {
+  const [r, o, x0, z0] = front, count = r[o + 16], bay = r[o + 17], margin = (r[o + 6] - count * bay) / 2, lit = [];
+  const spot = (u) => [x0 + r[o + 4] * u, z0 + r[o + 5] * u], [x, z] = spot(r[o + 6] / 2);
+  let near = 0;
+  for (const p of places) if (Math.hypot(p.x - x, p.z - z) < around + r[o + 6] / 2) near++;
+  if (near < busy) return lit;
+  for (let c = 0; c < count;) {
+    const dice = Math.abs(Math.sin((c + 1) * 12.9898 + r[o + 3] * 78.233) * 43758.5453) % 1, wide = 1 + Math.floor(dice * 7 % 3);
+    if (dice < 0.7 && facesSquare(...spot(margin + (c + 0.5) * bay), r[o + 5], -r[o + 4], map, heights)) lit.push([c, wide]);
+    c += wide + (dice > 0.45 ? 1 : 0);
+  }
+  return lit;
+}
 
 // Open ground from the wall to a street. Courtyards end at another wing.
 function facesStreet(x, z, nx, nz, streets, heights) {
@@ -61,7 +116,7 @@ export const isEntry = (col, count, seed) =>
 // Returns four floats for each bay of the walls that have a shop. A record
 // carries the first of them, plus one, in its style: see shopAt.
 export function placeShops(places, sets, roads, heights) {
-  const streets = streetMap(roads), walls = new Map(), signs = [], fronts = [];
+  const streets = markSquares(streetMap(roads), roads), walls = new Map(), signs = [], fronts = [];
   // Whole storeys above a street level, standing on the pavement.
   for (const [r, ox, oz] of sets)
     for (let o = 0; o < r.length; o += recordFloats)
@@ -81,7 +136,9 @@ export function placeShops(places, sets, roads, heights) {
     walls.get(wall.front).push({ ...place, u: wall.u });
   }
   const cells = [];
-  for (const [[r, o], found] of walls) {
+  if (places.length) for (const front of fronts) if (!walls.has(front)) walls.set(front, []);
+  for (const [front, found] of walls) {
+    const [r, o] = front;
     const count = r[o + 16], bay = r[o + 17], margin = (r[o + 6] - count * bay) / 2, owner = new Array(count).fill(null);
     const free = (c) => c >= 0 && c < count && !owner[c] && !isEntry(c, count, r[o + 3]);
     found.sort((a, b) => a.u - b.u);
@@ -100,6 +157,13 @@ export function placeShops(places, sets, roads, heights) {
         const next = free(p.to + 1) ? ++p.to : free(p.from - 1) ? --p.from : -1;
         if (next >= 0) owner[next] = p;
       }
+    for (const [from, wide] of litBays(front, places, streets, heights)) {
+      if (!free(from)) continue;
+      let to = from;
+      while (to + 1 < from + wide && free(to + 1)) to++;
+      const p = { kind: litFront, from, to };
+      for (let c = from; c <= to; c++) owner[c] = p;
+    }
     if (!owner.some(Boolean)) continue;
     r[o + 11] += shopStep * (cells.length / 4 + 1);
     for (let c = 0; c < count; c++) {

@@ -12,6 +12,7 @@ import { passBy } from "../simulation/pass-by.js";
 import { cabinSway } from "../simulation/cabin-sway.js";
 import { jolt, roll } from "../simulation/rail-tremor.js";
 import { offset, part, rejoin } from "../simulation/rejoin.js";
+import { interpolate } from "../timeline.js";
 import { roadAlong } from "../terrain.js";
 import { layGround } from "../tools/ride-feel.js";
 import { fleetOf, layRails, pose, recording } from "../tools/glide-check.js";
@@ -147,4 +148,32 @@ test("ground below the windows does not lift the view behind a vehicle, higher g
   const at = (rise) => clearView(0, 0, 0, 0.2, 36, true, () => -Infinity, {}, 1 / 60, (x, z) => z > 3 && z < 8 ? rise : 0, false, { ahead: { x: 0, z: -5 }, settle: (_, target) => target }).angle;
   assert(Math.abs(at(1.5) - 0.2) < 1e-6);
   assert(at(5) > 0.4);
+});
+
+test("a compass that jumps does not turn a tram, and a real bend still does", () => {
+  // As tram 40-644 at Laajasalo: straight on, with a heading 40 to 56 degrees off now and then.
+  const turning = (points, mode) => {
+    const stream = { id: "t", mode, pose: {}, points };
+    let last, most = 0;
+    for (let t = points[0].time; t < points.at(-1).time; t += 1 / 60) {
+      const { angle } = interpolate(stream, t, false);
+      if (last !== undefined) most = Math.max(most, Math.abs((angle - last + 540) % 360 - 180) * 60);
+      last = angle;
+    }
+    return most;
+  };
+  const way = (heading, speed = 10) => { let x = 0, z = 0; return Array.from({ length: 12 }, (_, i) => {
+    const a = heading(i) * Math.PI / 180, p = { time: 1 + 3 * i, x, z, speed, headingKnown: true, line: "12", to: "East" };
+    x += Math.sin(a) * speed * 3;
+    z -= Math.cos(a) * speed * 3;
+    return p;
+  }); };
+  const straight = way(() => 78), jumps = { 3: 134, 6: 118, 9: 25 };
+  assert(turning(straight.map((p, i) => ({ ...p, angle: jumps[i] ?? 78 })), "tram") < 3);
+  // A quarter circle of 40 m radius within 9 s at 7 m/s.
+  const bend = (i) => Math.max(0, Math.min(90, (i - 3) * 30)), curve = way((i) => bend(i) + (i >= 3 && i < 6 ? 15 : 0), 7);
+  assert(turning(curve.map((p, i) => ({ ...p, angle: bend(i) })), "tram") > 9);
+  // A train that creeps into a station cannot swing its nose either.
+  const creeping = way(() => 27, 1).map((p, i) => ({ ...p, angle: i % 2 ? 24 : 30 }));
+  assert(turning(creeping, "train") < 1.5);
 });

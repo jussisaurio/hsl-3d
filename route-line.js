@@ -7,21 +7,23 @@ import { surfaceAt } from "./terrain.js";
 // Subdivide long GTFS chords before draping them over the elevation grid.
 export function routePoints(line, height = surfaceAt) {
   const positions = [];
-  let dx, dz;
+  // Without a direction the route would climb onto the bridges above it.
+  let dx = 0, dz = 0;
   function append(x, z) {
     positions.push(x, height(x, z, dx, dz, 4) + 0.18, z);
   }
   for (let i = 0; i < line.length; i++) {
     const [x, z] = line[i];
+    const [a, b] = line[i ? i - 1 : 1] ?? line[0];
+    const d = Math.hypot(x - a, z - b), n = Math.ceil(d / 3);
+    if (d) {
+      dx = (x - a) / d;
+      dz = (z - b) / d;
+    }
     if (!i) {
       append(x, z);
       continue;
     }
-    const [a, b] = line[i - 1];
-    const d = Math.hypot(x - a, z - b), n = Math.ceil(d / 3);
-    // Without a direction the route would climb onto the bridges above it.
-    dx = (x - a) / d;
-    dz = (z - b) / d;
     for (let j = 1; j <= n; j++)
       append(a + ((x - a) * j) / n, b + ((z - b) * j) / n);
   }

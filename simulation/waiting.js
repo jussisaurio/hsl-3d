@@ -7,7 +7,7 @@ import { props } from "../domain/street-life.js";
 import { insideShelter } from "../domain/street-stop.js";
 import { observeArrival } from "./bench.js";
 import { laneSeed, stream } from "./street-random.js";
-import { stride } from "./walk-cycle.js";
+import { strideOf } from "./walk-cycle.js";
 
 // People at a stop. They stand with their weight on one leg, read a phone or
 // talk in pairs. When their tram or bus stops they walk to its nearest door,
@@ -161,7 +161,7 @@ export function wait(p, platform, time, level = 1) {
     if (p.shuffle < 0.04) p.shuffle = 0;
     p.walk = Math.max(Math.sqrt(Math.min(1, speed / 1.3)), 0.26 * p.shuffle);
     if (p.walk < 0.03) p.walk = 0;
-    p.phase = (p.phase + step / (stride * p.size * Math.max(0.3, p.walk)) + 0.9 * p.dt * p.shuffle) % 1;
+    p.phase = (p.phase + step / (strideOf(p) * Math.max(0.3, p.walk)) + 0.9 * p.dt * p.shuffle) % 1;
     p.rested += ((p.walk ? 0 : 1) - p.rested) * (1 - Math.exp(-(p.walk ? 9 : 3) * p.dt));
   }
   p.px = p.ax;
