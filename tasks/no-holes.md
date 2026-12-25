@@ -1,5 +1,5 @@
 # Walls and streets without holes: less work for the card, above all with WebGPU
-status: active
+status: review
 priority: high
 area: performance
 branch: r8/gpu-discard
@@ -42,3 +42,17 @@ So walls bring most. Everything that moves brings 0.07 to 0.10 ms together. **No
 
 - **Blending the strips instead** (alpha 0 in place of a hole): 4.7 instead of 2.2 ms on the street.
 - **Taking kinds of strips for granted.** The station paints out old lanes with asphalt among its marks. The shader of marks did not know asphalt and drew wheel tracks on it. A test now checks each part of every shipped tile against its shader.
+- **Forgetting snow and lamps.** The first version turned the streets into the ground's colour only by day without snow. Under snow plough stripes and tram beds showed past 470 m. Repaired in 3fd721fd.
+
+## Pictures before and after
+
+WebGPU, 2880 x 1800, r8/christmas at fad31cdb against 3fd721fd. Share of pixels that clearly differ:
+
+| View | share |
+| --- | --- |
+| street, day | 0.02 % |
+| 500 m, snow, day | 0.78 % |
+| 500 m, night | 0.77 % |
+| 500 m, snow, night | 0.92 % |
+
+Looked at: apart from things that move, every difference lies in the ring from 360 to 470 m where the streets now fade. The view from 500 m by day without snow was compared on an older state only, because the run for this pair failed.
