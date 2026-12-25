@@ -50,10 +50,10 @@ export function footprintGrid() {
 //   frame from one, state(key) is another object once the pieces are others.
 const block = 32, blocks = Math.ceil(tileSize / block);
 // No piece matters further away than this.
-const margin = 6;
+const margin = 6, across = block / cell;
 export function footprintTiles({ pieces, frame, state = () => pieces }) {
   const tiles = new Map();
-  let lastCol, lastRow, lastKey;
+  let lastCol, lastRow, lastKey, last;
   function sort(key, now) {
     const lists = new Map();
     for (const piece of pieces(key))
@@ -64,30 +64,41 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
           if (list) list.push(piece);
           else lists.set(i + blocks * j, [piece]);
         }
-    const tile = { lists, near: new Map(), state: now };
+    const tile = { lists, near: [], state: now };
     tiles.set(key, tile);
     return tile;
   }
+  // Every walker asks here twice per step, so a block keeps its cells in a plain array.
   function index(tile, id, col, row) {
-    const grid = footprintGrid();
-    for (const piece of tile.lists.get(id) ?? []) grid.add(frame(piece, piece.x + col * tileSize, piece.z + row * tileSize));
-    tile.near.set(id, grid.near);
-    return grid.near;
+    const list = tile.lists.get(id), cells = [];
+    if (list) {
+      const grid = footprintGrid(), ox = col * tileSize, oz = row * tileSize;
+      for (const piece of list) grid.add(frame(piece, piece.x + ox, piece.z + oz));
+      const x = ox + (id % blocks) * block, z = oz + Math.floor(id / blocks) * block;
+      for (let i = 0; i < across * across; i++) cells.push(grid.near(x + (i % across + 0.5) * cell, z + (Math.floor(i / across) + 0.5) * cell));
+    }
+    return (tile.near[id] = cells);
   }
   return {
     near(x, z) {
       const col = Math.floor(x / tileSize), row = Math.floor(z / tileSize);
-      if (col !== lastCol || row !== lastRow) lastKey = tileKey((lastCol = col), (lastRow = row));
-      const now = state(lastKey);
-      let tile = tiles.get(lastKey);
-      if (tile?.state !== now || !tile) {
-        if (now === undefined) return void tiles.delete(lastKey);
-        tile = sort(lastKey, now);
+      if (col !== lastCol || row !== lastRow) {
+        lastKey = tileKey((lastCol = col), (lastRow = row));
+        last = tiles.get(lastKey);
       }
-      const id = Math.floor((x - col * tileSize) / block) + blocks * Math.floor((z - row * tileSize) / block);
-      return (tile.near.get(id) ?? index(tile, id, col, row))(x, z);
+      const now = state(lastKey);
+      if (!last || last.state !== now) {
+        if (now === undefined) return void (tiles.delete(lastKey), (last = undefined));
+        last = sort(lastKey, now);
+      }
+      const u = x - col * tileSize, v = z - row * tileSize, i = Math.floor(u / block), j = Math.floor(v / block);
+      const id = i + blocks * j, cells = last.near[id] ?? index(last, id, col, row);
+      return cells[Math.floor((u - i * block) / cell) + across * Math.floor((v - j * block) / cell)];
     },
-    forget: (key) => tiles.delete(key),
+    forget(key) {
+      tiles.delete(key);
+      if (key === lastKey) last = undefined;
+    },
   };
 }
 
@@ -153,8 +164,35 @@ export function clearFootprints(actors) {
     }
   }
 }
+// A box pushes to its nearest side, and round a post the nearest side changes with
+// every step. Whoever walks goes round it in a curve and keeps to the side on which
+// the curve began, whatever the others around do.
+const slim = 0.5;
+function pass(p, box, x, z) {
+  const u = p.px - x, v = p.pz - z, along = Math.abs(u * p.dx + v * p.dz), side = u * p.dz - v * p.dx;
+  const clearance = box.halfLength + room, t = Math.min(1, clearance + 1 - along);
+  if (t <= 0) {
+    if (p.passed === box) p.passed = undefined;
+    return;
+  }
+  let sign = side < 0 ? -1 : 1;
+  if (p.passed === box) sign = p.passedSide;
+  else if (!p.passed) {
+    p.passed = box;
+    p.passedSide = sign;
+  }
+  const gap = clearance - sign * side;
+  if (gap <= 0) return;
+  const shift = sign * gap * t * t * (3 - 2 * t);
+  p.px += p.dz * shift;
+  p.pz -= p.dx * shift;
+}
 function clear(p, { x, z, c, s, boxes }) {
   for (const box of boxes) {
+    if (box.halfLength === box.halfDepth && box.halfLength < slim && p.length && (p.dx || p.dz)) {
+      pass(p, box, x + box.x * c - box.z * s, z + box.x * s + box.z * c);
+      continue;
+    }
     const u = (p.px - x) * c + (p.pz - z) * s - box.x, v = (p.pz - z) * c - (p.px - x) * s - box.z;
     const du = box.halfLength + room - Math.abs(u), dv = box.halfDepth + room - Math.abs(v);
     if (du <= 0 || dv <= 0) continue;

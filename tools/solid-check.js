@@ -44,29 +44,42 @@ async function walk({ x, z, seconds, time }) {
   const cells = new Map(), cell = (a, b) => Math.floor(a / 4) + 1e5 * Math.floor(b / 4);
   for (const t of thin) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const k = cell(t[0] + 4 * i, t[1] + 4 * j); if (cells.has(k)) cells.get(k).push(t); else cells.set(k, [t]); }
   const inside = (a, b) => cells.get(cell(a, b))?.find(([u, v, half]) => Math.hypot(a - u, b - v) < half);
+  const frames = (a, b) => { const f = []; prints.anyFootprint(a, b, (t) => { if (Math.hypot(t.x - a, t.z - b) < 3) f.push([t.x, t.z, ...t.boxes.flatMap((q) => [q.halfLength, q.halfDepth])]); }); return f.slice(0, 5); };
   const result = { things: thin.length };
+  if (time) {
+    // In turns of a second, so that both see the same people and the same machine.
+    const spent = [[], []];
+    for (let i = 0; i < seconds * 30; i++) {
+      const solid = Math.floor(i / 30) % 2;
+      if (i % 30 === 0) prints.publishFootprints("trunks", solid ? near : undefined);
+      const began = LAB.real();
+      sampleCrowd({ x, z, range }, 5000 + i / 30, W.platform);
+      spent[solid].push(LAB.real() - began);
+    }
+    const [without, all] = spent.map((l) => l.sort((a, b) => a - b)).map((l) => ({ median: l[l.length >> 1], mean: l.slice(0, Math.floor(l.length * .95)).reduce((a, b) => a + b, 0) / Math.floor(l.length * .95) }));
+    return { ...result, without, with: { ...all, through: 0, more: +(all.mean - without.mean).toFixed(4) } };
+  }
   for (const solid of [false, true]) {
     prints.publishFootprints("trunks", solid ? near : undefined);
-    const out = result[solid ? "with" : "without"] = { people: 0, steps: 0, through: 0, who: 0, jumps: 0, worst: 0, places: [] };
+    const out = result[solid ? "with" : "without"] = { people: 0, steps: 0, through: 0, who: 0, jumps: 0, worst: 0, places: [], at: [] };
     // The crowd, with its own clock.
     const last = new Map(), met = new Set(), all = new Set();
     W.platform.sample({ actors: [], time: 0, online: false }, 5000, range, W.rows(x, z));
-    let ms = 0, frames = 0;
+    let ms = 0, count = 0;
     for (let t = 0; t < seconds; t += 1 / 30) {
       const began = LAB.real();
       const { actors } = sampleCrowd({ x, z, range }, 5000 + t, W.platform);
-      ms += LAB.real() - began; frames++;
+      ms += LAB.real() - began; count++;
       for (const p of actors) {
         if (p.seated || p.riding || p.ground === 0) continue;
         all.add(p); out.steps++;
         if (inside(p.px, p.pz)) { out.through++; if (!met.has(p)) { met.add(p); if (out.places.length < 5) out.places.push([p.px, p.pz].map((n) => +n.toFixed(1))); } }
         const l = last.get(p), d = l ? Math.hypot(p.px - l[0], p.pz - l[1]) : 0;
-        if (d > .25 && d < 5) { out.jumps++; out.worst = Math.max(out.worst, d); }
+        if (d > .25 && d < 5) { out.jumps++; out.worst = Math.max(out.worst, d); if (out.at.length < 6) out.at.push({ from: l, to: [p.px, p.pz], lane: [p.ax, p.az, p.dx, p.dz], d, frames: frames(p.px, p.pz) }); }
         last.set(p, [p.px, p.pz]);
       }
     }
-    out.people = all.size; out.who = met.size; out.ms = +(ms / frames).toFixed(4);
-    if (time) continue;
+    out.people = all.size; out.who = met.size; out.ms = +(ms / count).toFixed(4);
     // The player runs, turns at random every few seconds and says when no way leads on.
     W.steer("walk"); LAB.tick(); W.put(x, z); LAB.tick(); LAB.tick();
     let seed = 7, heading = 0, held = 0, from = W.place();
