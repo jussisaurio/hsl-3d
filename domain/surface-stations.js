@@ -8,6 +8,10 @@ export const edge = 1.65; // from the middle of the rails to the platform
 export const rise = 1.05; // from the rails to the platform
 const clear = 4.35; // from the rails to a roof over them, our estimate
 
+// The survey's roofs stop a walker up to 3.5 m in front of a house: a margin of 1.5 m
+// for the camera, in cells of 2 m. So the floor of a hall goes on that far outside.
+export const approach = 4.6;
+
 // Rooms are boxes [a0, a1, w0, w1] from `floor` to `top`, so that every line of
 // sight meets one inner face, see surface-platforms.js. An opening lies in the
 // wall `at` one of the four sides, from p to q along it and from `low` to `high`.
@@ -44,7 +48,7 @@ function kulosaari() {
         lifts: [[-16.5, -14.4, 1.0, 2.67, street, up + doorHigh]],
         // Where a walker's middle may be, with the floor there.
         areas: [
-          [-32.9, -30.4, -1.05, 1.05, street],
+          [-31.4 - approach, -30.4, -1.05, 1.05, { along: [-31.4, -31.4 - approach], low: street, high: street - 0.2 }],
           [-31, -16.9, -2.34, 2.39, street],
           [-17.1, -5.8, -0.32, 0.32, { along: [-15.8, -7.2], low: street, high: up }],
           [-6.1, -2.3, -2.28, 2.33, up],
@@ -86,7 +90,7 @@ function kalasatama() {
           { at: "a0", p: -6.3, q: -4.1, low: street, high: street + doorHigh, out: true },
         ],
       });
-      plan.areas.push([43.3, 55.9, -6.3, 7.6, street], [55.7, 57.4, 2.5, 4.3, street], [41.8, 43.5, -6, -4.4, street]);
+      plan.areas.push([43.3, 55.9, -6.3, 7.6, street], [55.7, 56.2 + approach, 2.5, 4.3, { along: [56.2, 56.2 + approach], low: street, high: street - 0.4 }], [43 - approach, 43.5, -6, -4.4, { along: [43, 43 - approach], low: street, high: street - 0.4 }]);
       for (const s of [-1, 1]) {
         const wall = s > 0 ? 8 : -6.7, across = (p, q) => [wall + s * p, wall + s * q].sort((x, y) => x - y);
         const room = plan.rooms.length, door = { p: 53.4, q: 55.2 };
@@ -173,7 +177,7 @@ export function walkway(at) {
       : halves.some((h) => h.sign * (w - h.edge(a)) > shoulder && [-shoulder, 0, shoulder].every((d) => h.sign * (h.back(a + d) - w) > shoulder)));
   for (const [a, b, left, right, floor] of plan.areas) areas.push({ a, b, left, right, floor: typeof floor === "number" ? () => floor : (x) => flightHeight(floor, x) });
   areas.push({ a: start, b: to, left: -12, right: 12, floor: level, free });
-  const ends = plan.rooms.flatMap(({ box }) => box.slice(0, 2)), lo = Math.min(from, ...ends) - 2, hi = Math.max(to, ...ends) + 2;
+  const ends = plan.areas.flatMap((area) => area.slice(0, 2)), lo = Math.min(from, ...ends) - 2, hi = Math.max(to, ...ends) + 2;
   const spots = [[lo, -13], [lo, 13], [hi, -13], [hi, 13]].map(([a, w]) => at.world(a, w));
   const box = [0, 1].flatMap((k) => [Math.min(...spots.map((p) => p[k])), Math.max(...spots.map((p) => p[k]))]);
   function floor(x, z, eye) {

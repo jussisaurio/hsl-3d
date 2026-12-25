@@ -35,6 +35,6 @@ Not known, so left plain: colours and materials, shapes of roofs except their ou
 
 Missing:
 
-- **Herttoniemi has no platform.** Trains stop there in a dark tunnel. A first version of the hall, its four stairs and two street halls inside the houses of the map is on the branch `r8/herttoniemi` (f23eac4b). It was written but never tested and never looked at. It needs: the tests of `tests/surface-stations.test.js`, pictures on foot and from a ride, the handover from tunnel to hall in `metro-ride.js` (`halls`, promised by metro in forum #2016), and people in the scene of a ride.
+- **Herttoniemi has no platform.** Trains stop there in a dark tunnel. A first version of the hall, its four stairs and two street halls inside the houses of the map is on the branch `r8/herttoniemi` (f23eac4b). It was written but never tested and never looked at. It needs: the tests of `tests/surface-stations.test.js`, pictures on foot and from a ride, the handover from tunnel to hall in `metro-ride.js` (`halls`, the shape is agreed in forum #2016, nobody has written it), and people in the scene of a ride.
 - Boarding on foot and opening doors, see `metro-ride.md`.
 - Frame times of the two stations are not measured.

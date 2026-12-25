@@ -64,6 +64,20 @@ test("one walks from the street to both ends of every platform", () => {
   }
 });
 
+test("the roofs of the survey let a walker up to every door on the street", () => {
+  for (const at of surveys) {
+    const walk = walkway(at);
+    for (const { box, holes } of at.plan.rooms) for (const { at: side, p, q, low, out } of holes) if (out && low === at.plan.rooms[0].floor) {
+      const door = box[side === "a0" ? 0 : 1], way = side === "a0" ? -1 : 1;
+      for (let d = 0; d <= 4.5; d += 0.25) {
+        const [x, z] = at.world(door + way * d, (p + q) / 2), { box: [x0, x1, z0, z1] } = walk;
+        assert.ok(Number.isFinite(walk.floor(x, z, low + 1.45)), `${at.station.name}: stopped ${d} m before the door`);
+        assert.ok(x > x0 && x < x1 && z > z0 && z < z1, `${at.station.name}: outside of the room's box`);
+      }
+    }
+  }
+});
+
 test("walls, rails and the room on the platform stop a walker", () => {
   for (const at of surveys) {
     const { station: { from, to, booths }, plan } = at, walk = walkway(at);
