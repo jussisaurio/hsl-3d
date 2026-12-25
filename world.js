@@ -504,7 +504,6 @@ function groundMesh(entry, data, tex) {
   ground.renderOrder = 0.5;
   // From a hall set into a slope the land comes first, see surface-platforms.js.
   ground.userData.places = [0.5, -3.3];
-  ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
@@ -881,13 +880,11 @@ function disposeTile(entry, packet) {
 
 // The driver has nothing to do until the first tile is here. Hand it the large
 // programs of that tile now, on stand-ins that are never drawn.
-export const openingKinds = new T.Group();
+const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
-  // The driver also builds a pipeline for each kind of vertex. firstMinute
-  // draws a triangle of every shape here while the files still arrive, or the
-  // first picture of the station would stand still for a second.
+  // The attributes are those of the real things, or Three makes other programs.
   const shape = (own) => {
     const geometry = new T.BufferGeometry();
     for (const [name, attribute] of Object.entries({ position: new T.Float32BufferAttribute(9, 3), ...own })) geometry.setAttribute(name, attribute);
@@ -913,7 +910,6 @@ function linkAhead(renderer, camera) {
   ];
   for (const [geometry, material] of kinds) {
     const mesh = new T.Mesh(geometry, material);
-    mesh.userData.first = true;
     mesh.frustumCulled = false;
     openingKinds.add(mesh);
   }

@@ -1,6 +1,5 @@
-// The start of a visit with WebGPU, in place of first-minute.js. Pipelines are
-// built beside the page, all at once, so the title only has to wait for a
-// first view without a gap. The rest follows while the visitor looks on.
+// The start of a visit. Pipelines are built beside the page, all at once, so
+// the title only has to wait for a first view without a gap. The rest follows while the visitor looks on.
 import { Group, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { asVariant, litMaterials, markReady } from "../lit-shader.js";
@@ -25,8 +24,7 @@ function kindsIn(roots, wanted) {
   return found;
 }
 
-// `turns` are those of workAhead in main.js. What moves the camera behind the
-// title is not needed here: what comes into view on the way down is built then.
+// `turns` are those of workAhead in main.js.
 export async function firstWhole({ renderer, scene, camera, quality, covered, arrived, passes, measure, turns, ways, quiet }) {
   const context = renderer.getContext(), { counts } = context;
   const whole = wholePicture(renderer, { arrived });
@@ -34,7 +32,7 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   passes().catch((error) => console.warn("Passes not ready", error)).then(() => { passed = true; });
   while (covered() && !(whole() && passed)) {
     // The total still grows while the city arrives.
-    reportWarmup(counts.pipelines - context.waiting, counts.pipelines + 1, false, false, { kind: "shaders", name: "the city", done: counts.pipelines - context.waiting, total: counts.pipelines });
+    reportWarmup(counts.pipelines - context.waiting, counts.pipelines + 1, false, false, { name: "the city", done: counts.pipelines - context.waiting, total: counts.pipelines });
     await frame();
   }
   performance.mark("hsl-whole");
@@ -48,8 +46,7 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   if (!target) return;
   const samples = new Group();
   try {
-    for (const { name, prepare, variant, done, visits } of turns()) {
-      if (visits) continue;
+    for (const { name, prepare, variant, done } of turns()) {
       while (!quiet()) await new Promise((next) => setTimeout(next, 200));
       let own;
       try { own = await prepare?.(); } catch (error) { console.warn("Not prepared: " + name, error); continue; }

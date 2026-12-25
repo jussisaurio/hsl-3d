@@ -58,7 +58,6 @@ export function raise(scene, part, material, sites) {
     renderer.info.update(total, gl.TRIANGLES, 1);
   };
   for (const { id } of sites) (part.outline ? outlined : modelledSites).add(id);
-  mesh.userData.first = true;
   scene.add(mesh);
   stand(sites);
   return mesh;
