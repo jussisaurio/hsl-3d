@@ -251,11 +251,12 @@ for (const path of scripts) {
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
-// The WGSL of every program, if somebody has toured the city with these shaders.
-const mark = markOf(await readFile(out + "/index.html", "utf8")), words = shippedWords(".", mark);
-const wordsFile = words && `assets/words-${hash(words)}.json`;
-if (words) await writeFile(out + "/" + wordsFile, words);
-else console.log(`No WGSL for shaders ${mark}, each visitor would translate them: node tools/program-tour.js --out <folder> --ship`);
+// The WGSL and the pipelines of the whole city, see tools/program-tour.js.
+const mark = markOf(await readFile(out + "/index.html", "utf8")), { bytes: words, current, usable } = shippedWords(".", mark);
+if (!usable) throw Error("gpu/wgsl.js has changed since the table was made: node tools/program-tour.js --out <folder> --ship");
+const wordsFile = `assets/words-${hash(words)}.json`;
+await writeFile(out + "/" + wordsFile, words);
+if (!current) console.log("Some shaders have changed since the table of WGSL was made. Visitors translate those themselves, until somebody runs: node tools/program-tour.js --out <folder> --ship");
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack",...openingPhotos()];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
@@ -267,7 +268,7 @@ for (const page of ["index.html","credits.html"]) {
   });
   const begin = `
     const openingFiles=globalThis.openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
-    ${wordsFile ? `if(hslGPU){globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{})}` : ""}
+    if(hslGPU){globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{})}
     if(hslPlace) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -308,10 +309,10 @@ for (const page of ["index.html","credits.html"]) {
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);
-const paths = [...new Set([...assets, ...(wordsFile ? [wordsFile] : []), ...Object.values(files)])].sort();
+const paths = [...new Set([...assets, wordsFile, ...Object.values(files)])].sort();
 const bootstrap = [
   ...scripts,
-  ...(wordsFile && needsCard(await readFile("index.html", "utf8")) ? [wordsFile] : []),
+  ...(needsCard(await readFile("index.html", "utf8")) ? [wordsFile] : []),
   ...assets.filter(path => /^assets\/index-.*\.css$/.test(path)),
   ...openingPaths.map(path => files[path]),
   files["/surround.bin"],

@@ -89,7 +89,7 @@ test("the table brings the pipelines along, each state once", async () => {
   const recipes = [{ key, ints: ["kind"], kinds: "f", recipe: state }, { key, ints: [], kinds: "f", recipe: { ...state } }];
   const pipelines = packRecipes(recipes);
   assert.equal(pipelines.states.length, 1);
-  assert.deepEqual(await createWords({ table: { ...table, pipelines }, spawn: forbidden }).recipes(), recipes);
+  assert.deepEqual(await createWords({ table: { ...table, pipelines }, spawn: forbidden }).recipes(), recipes.map((one) => ({ ...one, group: 0 })));
   assert.deepEqual(await createWords({ table, spawn: forbidden }).recipes(), []);
   assert.deepEqual(await createWords({ spawn: forbidden }).recipes(), []);
 });
