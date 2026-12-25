@@ -40,6 +40,12 @@ function board(id, layout) {
   });
 }
 
+// Somebody comes or goes only while `hidden` says that nobody would see it.
+export function staysAboard(p, hidden) {
+  if (p.aboard !== p.wanted && (p.aboard === undefined || hidden(p))) p.aboard = p.wanted;
+  return p.aboard;
+}
+
 export function createDeckCompany(layout, lift = 0) {
   const boats = new Map(), list = [], near = [];
   return function aboard(vehicles, eye, time, mild, wet = 0) {
@@ -58,7 +64,7 @@ export function createDeckCompany(layout, lift = 0) {
       const c = Math.cos(yaw), s = Math.sin(yaw), cr = Math.cos(bank), sr = Math.sin(bank), cp = Math.cos(slope), sp = Math.sin(slope);
       for (const p of boats.get(v.id)) {
         const { x, y, z, facing, seated } = p.place;
-        if (p.attendance >= deckLevel(p.place, mild, wet)) continue;
+        p.wanted = p.attendance < deckLevel(p.place, mild, wet);
         // The same turns as the hull takes: roll, pitch, then heading.
         const u = x * cr - y * sr, h = x * sr + y * cr, up = h * cp - z * sp, w = h * sp + z * cp;
         p.px = p.ax = v.x + c * u + s * w;

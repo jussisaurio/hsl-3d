@@ -53,7 +53,8 @@ export function sampleCrowd(
     level,
     platform,
   );
-  // They ride with the hull, so they swell with the same clock as it does.
-  const company = radius ? aboard(platform?.vehicles, { x, z }, waveTime.value, mildness(), roadUniforms.roadFilm.value) : undefined;
+  // They ride with the hull, so they swell with the same clock as it does. The
+  // film on the ground only counts while a picture is drawn, the puddles stay.
+  const company = radius ? aboard(platform?.vehicles, { x, z }, waveTime.value, mildness(), roadUniforms.puddles.value) : undefined;
   return { x, z, range, radius, time, actors, company, nearbySidewalks: population.nearbySidewalks };
 }

@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Euler, Vector3 } from "three";
 import { ferryLayout as layout } from "../domain/ferry.js";
-import { createDeckCompany, deckLevel } from "../simulation/deck-company.js";
+import { createDeckCompany, deckLevel, staysAboard } from "../simulation/deck-company.js";
 import { ferryPose } from "../simulation/ferry-motion.js";
 
 const boat = { id: "60-4", mode: "ferry", x: 2210, z: 2480, angle: 137 }, eye = { x: 2200, z: 2500 };
-const at = (time, mild, wet, vehicles = [boat]) => createDeckCompany(layout, 0.025)(vehicles, eye, time, mild, wet);
+const at = (time, mild, wet, vehicles = [boat]) => createDeckCompany(layout, 0.025)(vehicles, eye, time, mild, wet).filter((p) => staysAboard(p, () => true));
 
 test("people on deck stand and sit where the hull is, however it rolls", () => {
   for (const time of [0, 1.7, 33]) {
@@ -43,4 +43,12 @@ test("a mild day fills the deck, winter and rain empty it, and nobody is swapped
   assert(winter.every((p) => places.has(p.place)));
   assert(deckLevel({ seated: true }, 0.15) < deckLevel({ seated: false }, 0.15), "standing is warmer than sitting");
   assert.equal(at(5, 1, 0, [{ ...boat, x: 9000 }, { ...boat, mode: "tram" }]).length, 0);
+});
+
+test("nobody vanishes from a deck in view when rain begins", () => {
+  const aboard = createDeckCompany(layout), here = (wet, hidden) =>
+    aboard([boat], eye, 5, 1, wet).filter((p) => staysAboard(p, () => hidden)).length;
+  const dry = here(0, false);
+  assert.equal(here(1, false), dry);
+  assert(here(1, true) < dry);
 });
