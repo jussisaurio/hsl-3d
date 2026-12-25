@@ -96,7 +96,9 @@ const common = `
 uniform bool daylight;
 varying vec3 pos;
 varying vec2 st;
-varying vec3 eyeVector;
+// A tile is only moved, never turned.
+uniform mat4 modelMatrix;
+#define eyeVector (cameraPosition-modelMatrix[3].xyz-pos)
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
@@ -184,6 +186,7 @@ void main(){
  if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
  if(skin>=0.){
    float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
+   placeWall(skin,pos);
    gl_FragColor=atmosphere(facade(world,n,normalize(eyeVector),sunlight>0.?sunlight/max(.02,dot(n,sunVector)):0.,ambient));
    return;
  }
@@ -1106,6 +1109,10 @@ export function streetPending(x, z) {
 // The tiles whose houses are in the picture.
 export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
+// What the first picture shows, also blocks that still wait for their terrain. The
+// scheduler does not know of those, so for it everything was there too early.
+let inView;
+export const blocksInView = () => inView && { here: inView.filter((key) => active.has(key)).length, all: inView.length };
 export function atCentralStation() {
   return active.has(stationTile);
 }
@@ -1146,18 +1153,22 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   // The relief of the whole region is as large as five blocks. It waits until
   // the blocks around the camera stand.
   around ||= (active.size > 0 && tiles.ready(1300)) || performance.now() > 20000;
-  const requests = streetRequests({
+  const view = {
     x, z, radius, quality, compact,
-    terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300),
     visible(cx, cz) {
       footprint.center.set(cx, 25, cz);
       return frustum.intersectsSphere(footprint);
     },
-  });
+  };
+  const requests = streetRequests({ ...view, terrainReady: (column, row, range) => terrainReady(column, row, !around && range > 1300) });
   if (ahead) {
     const known = new Set(requests.map((r) => r.key));
     for (const r of streetRequests({ x: ahead.x, z: ahead.z, radius: ahead.radius, quality, compact, terrainReady, visible: ahead.sees }))
       if (!known.has(r.key)) requests.push(r);
+  }
+  if (!warmup.ready) {
+    const all = (one) => streetRequests({ ...one, quality, compact, terrainReady: () => true }).map(({ key }) => key);
+    inView = [...new Set([...all(view), ...ahead ? all({ x: ahead.x, z: ahead.z, radius: ahead.radius, visible: ahead.sees }) : []])];
   }
   tiles.plan(requests, graceMs);
   // On compact GPUs, leave compilation capacity for the requested base

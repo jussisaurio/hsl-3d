@@ -36,9 +36,11 @@ import { createRideEntry } from "./application/ride-entry.js";
 import { activeMount, rideView } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
+import { streetRadius } from "./domain/street-coverage.js";
 import { createOpening } from "./application/opening-shot.js";
 import { createSelfStart } from "./application/self-start.js";
 import { warmup as shaders } from "./presentation/warmup-state.js";
+import { arrival, landing } from "./presentation/arrival.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -126,7 +128,7 @@ import {
   build,
   bindTile,
   atCentralStation,
-  tilesReady,
+  blocksInView,
   streetPending,
   trafficSignals,
   detail,
@@ -289,8 +291,8 @@ let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 // A film draws what it needs beforehand, when it does not show.
-const mapQuiet = () => twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
-  dist >= overviewRange && clockRate.rests(performance.now()));
+const mapQuiet = () => !gpu.held && (twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
+  dist >= overviewRange && clockRate.rests(performance.now())));
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
   .catch(error => console.warn("Shader warmup failed", error));
@@ -310,8 +312,10 @@ function snowfall(cover) {
 // inside, rain, the city from high above, the other light, and where snow is near
 // both lights with it. Whatever else has to do with snow is built at rest.
 function workAhead() {
-  // A phone that has lost its card builds only what it shows.
-  if (gpu.less) return [];
+  // A phone builds only what it shows. On the owner's iPhone these steps stopped the
+  // picture for up to 1.5 s each, on a night without rain. Rain, the other light and
+  // snow are built when they come.
+  if (compact) return [];
   const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
   const light = (dusk, snow, more) => ({ variant: { dusk, snow }, ...more,
     name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
@@ -327,7 +331,7 @@ function workAhead() {
 }
 let snowLeft = !navigator.webdriver;
 async function otherSnow() {
-  if (!snowLeft) return;
+  if (!snowLeft || compact) return;
   snowLeft = false;
   await loadSnow();
   const { dusk, snow } = variantNow();
@@ -545,7 +549,7 @@ function home() {
 }
 home();
 // The graphics card was lost and the page had to start over: back to the same place.
-gpu.pose = () => ({ x, z, elevation: el, yaw, distance: dist });
+Object.assign(gpu, { stand, pose: () => ({ x, z, elevation: el, yaw, distance: dist }) });
 if (gpu.view) {
   stand(gpu.view);
   document.body.classList.add("linked");
@@ -563,6 +567,7 @@ shaders.subscribe(({ complete }) => {
   globalThis.hslWarmed?.();
   otherSnow().catch((error) => console.warn("Snow not prepared", error));
 });
+const blocksHere = arrival(blocksInView);
 if (covered()) {
   const [joke, fact] = $("#title small").children;
   const tell = titleNotes((text, truth) => {
@@ -571,7 +576,7 @@ if (covered()) {
     joke.textContent = text;
     joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
   }, [
-    ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
+    ["buildings", () => !regional && blocksHere.note()],
     ["shaders", () => {
       const { ready, work } = shaders.state;
       return !ready && work && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
@@ -1300,8 +1305,9 @@ function frame(now, elapsed, targetRate, rate) {
     z += along[1] * seconds;
   }
 
-  const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
-  if (selfStart(now)) openFilm(true);
+  const shot = opening.sample(now, regional || blocksHere.stands());
+  // The test of ?report=parts holds the camera and the quality.
+  if (!gpu.held && selfStart(now)) openFilm(true);
   if (shot) {
     ({ distance: dist, elevation: el, yaw } = shot);
     targetDist = dist;
@@ -1437,7 +1443,8 @@ function frame(now, elapsed, targetRate, rate) {
   // @ride scheduled
   if (work.tiles) {
     if (!city) suspendStreet(renderer, now);
-    else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead);
+    else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead ??
+      (opening.playing && x === homeView.x ? landing(camera, homeView, streetRadius(quality, gpu.less)) : undefined));
   }
   monitor?.mark('tiles');
   // @frame hud
@@ -1596,7 +1603,8 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
   const cached = resting && dist >= cachedRange;
-  if (now > 2700 && !regional) {
+  if (gpu.held) nextQuality = gpu.held(nextQuality);
+  else if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
     nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete || mapFocus.film?.learning, clockRate.spacing(targetRate), () => clockRate.ease(now));
@@ -1638,14 +1646,6 @@ function restoreLink(update) {
     failed,
   );
 }
-// The title lifts over the whole centre, never over one block on bare ground.
-// Do not wait for a lost part of it.
-let stationAt;
-function cityStands() {
-  if (!atCentralStation()) return false;
-  const now = performance.now();
-  return tilesReady(1300) || now - (stationAt ??= now) > 5000;
-}
 function startMap(restore) {
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
@@ -1660,7 +1660,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: () => x === homeView.x ? cityStands() : !streetPending(x, z), measure: measurePace || undefined,
+    arrived: () => regional || blocksHere.stands(), measure: measurePace || undefined,
     quiet: mapQuiet, turns: workAhead, ways: otherWays,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   }));
