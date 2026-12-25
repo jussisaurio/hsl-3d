@@ -163,7 +163,7 @@ for (const pos of [
     lod.update(camera);
     const [mesh] = lod.children;
     if (!mesh.visible) continue;
-    mesh.onBeforeRender({}, scene, camera);
+    mesh.onBeforeRender({ domElement: { width: 1600, height: 1000 } }, scene, camera);
     triangles += mesh.geometry.drawRange.count / 3;
     mesh.geometry.setDrawRange(0, Infinity);
   }

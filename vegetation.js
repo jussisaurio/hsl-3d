@@ -744,7 +744,7 @@ export function vegetation(
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);
   const canopyView = groveView(far, lod.position, near, partial);
-  const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms);
+  const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms, centres);
   lod.add(canopyView.partial, crownShade(far), dots);
   const middle = far.boundingSphere.center.clone().add(lod.position);
   let primary;
