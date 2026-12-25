@@ -1,39 +1,62 @@
 // Which triangles reach a sample of the picture? Every opaque triangle writes its
 // number, and what is left at the end was seen. `keep` then makes draws of only
 // those, for either side: no culling of any kind can save more in this view.
+// What can have holes hides nothing here, and counts as seen where any of it
+// lies in front of the rest.
 const opaque = (d) => !d.state.blend && !d.state.coverage && d.state.depth && d.state.write && !/\bdiscard;|frag_depth/.test(d.m.fragment);
 
 export async function seen(gpu, scene) {
-  const { device } = gpu, { width: w, height: h } = scene, solid = gpu.list.filter(opaque), rows = [];
+  const { device } = gpu, { width: w, height: h } = scene, solid = gpu.list, rows = [];
   let total = 0;
   for (const d of solid) for (const [n, [, count]] of d.ranges.entries()) { rows.push({ d, n, base: total, each: count / 3 }); total += count / 3 * d.instances; }
   const about = device.createBuffer({ size: Math.max(256, rows.length * 256), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), words = new Uint32Array(rows.length * 64);
-  rows.forEach((r, i) => words.set([r.base + 1, r.each], i * 64));
+  rows.forEach((r, i) => words.set([r.base + 1, r.each, r.d.state.depth ? 1 : 0], i * 64));
   device.queue.writeBuffer(about, 0, words);
   const bases = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 2, buffer: { hasDynamicOffset: true, minBindingSize: 16 } }] });
   const group = device.createBindGroup({ layout: bases, entries: [{ binding: 0, resource: { buffer: about, size: 16 } }] });
   const paint = device.createShaderModule({ code: `enable primitive_index;
     @group(1)@binding(0)var<uniform> at:vec4u;
-    @fragment fn main(@builtin(primitive_index)p:u32,@location(14)@interpolate(flat,either)inst:u32)->@location(0)vec4f{return unpack4x8unorm(at.x+inst*at.y+p);}` });
-  const number = (m) => m.numbered ??= device.createShaderModule({ code: m.vertex.replace("struct Out{@builtin(position)at:vec4f,", "struct Out{@builtin(position)at:vec4f,@location(14)@interpolate(flat,either)inst:u32,")
-    .replace(/(@vertex fn main\()([^{]*?)(\)->Out)/, (all, a, list, b) => list.includes("iid:u32") ? all : a + (list ? list + "," : "") + "@builtin(instance_index)iid:u32" + b).replace(/return o;\}$/, "o.inst=iid;return o;}") });
+    @fragment fn main(@builtin(primitive_index)p:u32,@location(0)@interpolate(flat,either)inst:u32)->@location(0)vec4f{return unpack4x8unorm(at.x+inst*at.y+p);}` });
+  const holes = device.createShaderModule({ code: `enable primitive_index;
+    @group(1)@binding(0)var<uniform> at:vec4u;
+    @group(1)@binding(1)var depth:texture_depth_multisampled_2d;
+    @group(1)@binding(2)var<storage,read_write> out:array<atomic<u32>>;
+    @fragment fn main(@builtin(position)p:vec4f,@builtin(sample_index)s:u32,@builtin(primitive_index)n:u32,@location(0)@interpolate(flat,either)inst:u32)->@location(0)vec4f{
+      let slack=8f*fwidth(p.z)+1e-6;let id=at.x+inst*at.y+n;
+      if(at.z==0u||p.z-slack<=textureLoad(depth,vec2i(p.xy),s)){atomicOr(&out[4u+(id>>5u)],1u<<(id&31u));}
+      return vec4f(0f);}` });
+  // Only where a corner is and which copy it belongs to go on.
+  const number = (m) => m.numbered ??= device.createShaderModule({ code: m.vertex
+    .replace(/struct Out\{[^}]*\}/, "struct Out{@builtin(position)at:vec4f,@location(0)@interpolate(flat,either)inst:u32}")
+    .replace(/(@vertex fn main\()([^{]*?)(\)->Out)/, (all, a, list, b) => list.includes("iid:u32") ? all : a + (list ? list + "," : "") + "@builtin(instance_index)iid:u32" + b)
+    .replace(/(o\.at=vec4f\([^;]*;)[^]*$/, "$1o.inst=iid;return o;}") });
+  const size = Math.ceil((total + 1) / 32) * 4, marks = device.createBuffer({ size: size + 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const behind = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 2, buffer: { hasDynamicOffset: true, minBindingSize: 16 } }, { binding: 1, visibility: 2, texture: { sampleType: "depth", multisampled: true } }, { binding: 2, visibility: 2, buffer: { type: "storage" } }] });
+  const second = device.createBindGroup({ layout: behind, entries: [{ binding: 0, resource: { buffer: about, size: 16 } }, { binding: 1, resource: gpu.depth4.createView() }, { binding: 2, resource: { buffer: marks } }] });
   const pipelines = new Map();
   for (const d of solid) if (!pipelines.has(d.key)) {
     const base = gpu.describe(d, d.m, d.groups);
-    pipelines.set(d.key, device.createRenderPipeline({ ...base, layout: device.createPipelineLayout({ bindGroupLayouts: [d.m.bindings, bases] }), vertex: { module: number(d.m), buffers: d.groups }, fragment: { module: paint, targets: [{ format: "rgba8unorm" }] } }));
+    if (!opaque(d)) pipelines.set(d.key, device.createRenderPipeline({ ...base, depthStencil: undefined, multisample: { count: 4 }, layout: device.createPipelineLayout({ bindGroupLayouts: [d.m.bindings, behind] }), vertex: { module: number(d.m), buffers: d.groups }, fragment: { module: holes, targets: [{ format: "rgba8unorm", writeMask: 0 }] } }));
+    else pipelines.set(d.key, device.createRenderPipeline({ ...base, layout: device.createPipelineLayout({ bindGroupLayouts: [d.m.bindings, bases] }), vertex: { module: number(d.m), buffers: d.groups }, fragment: { module: paint, targets: [{ format: "rgba8unorm" }] } }));
   }
   const ids = device.createTexture({ size: [w, h], format: "rgba8unorm", sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-  const e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: ids.createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }], depthStencilAttachment: { view: gpu.depth4.createView(), depthLoadOp: "clear", depthStoreOp: "discard", depthClearValue: 1 } });
-  rows.forEach(({ d, n }, i) => {
-    p.setPipeline(pipelines.get(d.key)); p.setBindGroup(0, d.group); p.setBindGroup(1, group, [i * 256]);
+  const e = device.createCommandEncoder();
+  let p = e.beginRenderPass({ colorAttachments: [{ view: ids.createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 0] }], depthStencilAttachment: { view: gpu.depth4.createView(), depthLoadOp: "clear", depthStoreOp: "store", depthClearValue: 1 } });
+  const some = (which, extra) => rows.forEach(({ d, n }, i) => {
+    if (opaque(d) !== which) return;
+    p.setPipeline(pipelines.get(d.key)); p.setBindGroup(0, d.group); p.setBindGroup(1, extra, [i * 256]);
     d.bound.forEach((b, k) => p.setVertexBuffer(k, b.buffer, b.offset));
     const [offset, count] = d.ranges[n];
     if (d.index) { p.setIndexBuffer(d.index, d.wide ? "uint32" : "uint16"); p.drawIndexed(count, d.instances, offset / d.bytes); } else p.draw(count, d.instances, offset);
   });
+  some(true, group);
+  p.end();
+  const spare = device.createTexture({ size: [w, h], format: "rgba8unorm", sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  p = e.beginRenderPass({ colorAttachments: [{ view: spare.createView(), loadOp: "clear", storeOp: "discard" }] });
+  some(false, second);
   p.end();
   // Marks what is there. Counts as well how often the card shades: once for each
   // triangle in a pixel, and always for two by two pixels together.
-  const size = Math.ceil((total + 1) / 32) * 4, marks = device.createBuffer({ size: size + 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const count = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: `
     @group(0)@binding(0)var ids:texture_multisampled_2d<f32>;
     @group(0)@binding(1)var<storage,read_write> out:array<atomic<u32>>;
@@ -63,9 +86,9 @@ export async function seen(gpu, scene) {
   await read.mapAsync(1);
   const bits = new Uint32Array(read.getMappedRange()).slice(), was = (id) => bits[4 + ((id + 1) >> 5)] >>> ((id + 1) & 31) & 1;
   read.destroy(); marks.destroy(); ids.destroy();
-  let visible = 0;
-  for (let i = 0; i < total; i++) visible += was(i);
-  return { rows: rows.map(({ d, ...r }) => ({ ...r, draw: gpu.list.indexOf(d) })), was, total, visible, covered: bits[0], shaded: bits[1], quads: bits[2] };
+  let visible = 0, holed = 0, holedSeen = 0;
+  for (const r of rows) for (let i = r.base; i < r.base + r.each * r.d.instances; i++) { visible += was(i); if (!opaque(r.d)) { holed++; holedSeen += was(i); } }
+  return { rows: rows.map(({ d, ...r }) => ({ ...r, draw: gpu.list.indexOf(d) })), was, total, visible, holed, holedSeen, covered: bits[0], shaded: bits[1], quads: bits[2] };
 }
 
 // `grain` is how many neighbouring triangles stay or go together, 0 the whole draw.

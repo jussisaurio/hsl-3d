@@ -2,6 +2,7 @@
 //   same    do WebGL2 and WebGPU draw the same picture?   time    what does it cost the card?
 //   pause   how long does the picture stand when the wall program is built?
 //   ceiling what could culling save at most, and how often is a pixel shaded?
+//   cull    what does culling on the card save, and what does it get wrong in motion?
 //   --views street,rooftop,aerial   --set all|city|walls   --out <folder for pictures>
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -24,7 +25,7 @@ async function open(view, sides) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(120000);
   page.on("pageerror", (e) => console.log("  page error:", e.message.slice(0, 600)));
-  page.on("console", (m) => { if (["error", "warning"].includes(m.type())) console.log("  console:", m.text().slice(0, 900)); });
+  page.on("console", (m) => { if (/404|index count of 0/.test(m.text())) return; if (["error", "warning"].includes(m.type())) console.log("  console:", m.text().slice(0, 900)); });
   await page.goto(url);
   await page.waitForFunction(() => window.TRIAL);
   const said = await page.evaluate(([f, set, sides]) => TRIAL.open(f, set, sides), ["/caps/" + view, say.set, sides]);
@@ -54,14 +55,21 @@ try {
     }
     if (what === "ceiling") for (let load = 0; load < +say.loads; load++) {
       const { page } = await open(view), r = await page.evaluate((n) => TRIAL.ceiling(n), +say.rounds);
-      if (!load) console.log(view, say.set, `opaque triangles ${r.opaque}, seen ${r.visible}; shading per pixel: covered ${n(r.covered)}, by triangle ${n(r.shaded)}, by two by two ${n(r.quads)}`, JSON.stringify(r.about), ...r.faults);
-      for (const x of r.rows) console.log(`  ${x.name.padEnd(26)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
+      if (!load) console.log(view, say.set, `triangles ${r.total}, seen ${r.visible}, of those that can have holes ${r.holed}, seen ${r.holedSeen}; shading of the rest per pixel: covered ${n(r.covered)}, by triangle ${n(r.shaded)}, by two by two ${n(r.quads)}`, JSON.stringify(r.about), ...r.faults);
+      for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
+      results.push({ view, load, set: say.set, ...r });
+      await page.close();
+    }
+    if (what === "cull") for (let load = 0; load < +say.loads; load++) {
+      const { page } = await open(view), r = await page.evaluate((n) => TRIAL.cull(n), +say.rounds);
+      if (!load) console.log(view, say.set, JSON.stringify({ ...r, rows: undefined }).slice(0, 3000));
+      for (const x of r.rows) console.log(`  ${x.name.padEnd(36)} ${n(x.ms)} ms (${n(x.least)} to ${n(x.most)})   script ${n(x.script, 3)} ms`);
       results.push({ view, load, set: say.set, ...r });
       await page.close();
     }
     if (what === "pause") {
       let salt = +(say.salt ?? Date.now() % 1e6);
-      for (let load = 0; load < +say.loads; load++) for (const way of ["gl", "gpu", "gl-at-once", "gpu-at-once"]) {
+      for (let load = 0; load < +say.loads; load++) for (const way of ["gl-careful", "gpu", "gl", "gl-at-once", "gpu-at-once"]) {
         const { page } = await open(view, [way.slice(0, way.startsWith("gl") ? 2 : 3)]);
         const r = await page.evaluate(([w, s]) => TRIAL.pause(w, s), [way, ++salt]);
         console.log(`  ${view} ${way.padEnd(12)} before ${n(r.calm, 1)}   longest ${n(r.longest, 1)} ms   ${r.over20} over 20 ms   late in all ${n(r.late, 0)} ms   ready after ${n(r.build, 0)} ms, asking took ${n(r.handed, 1)}   ${r.faults.join(" ")}`);

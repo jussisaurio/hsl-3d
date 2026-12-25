@@ -122,9 +122,14 @@ export function makeGL(scene, draws, canvas) {
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | (depth ? gl.DEPTH_BUFFER_BIT : 0), gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
   }
+  // One triangle in the same target, out of sight: the pipeline is built for it.
+  function once(p, like) {
+    const d = all.find((x) => x.program === like.program && x.index === like.index);
+    draw({ list: [{ ...d, program: -1, starts: d.starts.slice(0, 1), counts: new Int32Array([3]) }], swap: new Map([[-1, p]]) });
+  }
   const pixel = new Uint8Array(4);
   return {
-    gl, list: all, arrange, programs, link, know, parallel, draw,
+    gl, list: all, arrange, once, programs, link, know, parallel, draw,
     async done() { gl.bindFramebuffer(gl.FRAMEBUFFER, flat); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); },
     show() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, flat); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); },
     async pixels() { const all = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, flat); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, all); return all; },

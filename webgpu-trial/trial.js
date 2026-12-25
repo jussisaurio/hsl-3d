@@ -3,6 +3,7 @@ import { choose, loadScene } from "./scene.js";
 import { makeGL } from "./gl.js";
 import { makeGPU } from "./gpu.js";
 import { keep, seen } from "./seen.js";
+import { makeCull } from "./cull.js";
 
 const now = () => performance.now(), frame = () => new Promise(requestAnimationFrame), median = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1];
 let scene, draws, gl, gpu;
@@ -17,6 +18,17 @@ async function forty(side, options, n = 40) {
   const script = now() - start;
   await side.done();
   return [(now() - start) / n, script / n];
+}
+// The same draws with programs that never leave a hole. A card like Apple's shades
+// only the front of what is opaque, but not where a program might discard.
+const filled = new Map();
+function solid(list, which) {
+  return list.map((d) => {
+    const p = scene.programs[d.program];
+    if (d.state.blend || d.state.coverage || !which(p) || !/\bdiscard\b/.test(p.fragment)) return d;
+    if (!filled.has(d.program)) filled.set(d.program, scene.programs.push({ ...p, fragment: p.fragment.replace(/\bdiscard\b/g, "") }) - 1);
+    return { ...d, program: filled.get(d.program) };
+  });
 }
 window.TRIAL = {
   async open(folder, set, sides = ["gl", "gpu"]) {
@@ -50,8 +62,11 @@ window.TRIAL = {
     const found = await seen(gpu, scene), variants = [], about = {}, count = (list) => Math.round(list.reduce((n, d) => n + d.instances * d.ranges.reduce((m, r) => m + r[1] / 3, 0), 0));
     gl.draw(); await gl.done();
     const before = await gl.pixels();
-    for (const [name, grain] of [["today", -1], ["whole draws", 0], ["groups of 32", 32], ["single triangles", 1]]) {
-      const list = grain < 0 ? draws : keep(scene, draws, found, grain), a = gl.arrange(list), b = await gpu.arrange(list);
+    const sets = [["today", draws], ["only seen draws", keep(scene, draws, found, 0)], ["only seen groups of 32", keep(scene, draws, found, 32)], ["only seen triangles", keep(scene, draws, found, 1)],
+      ["walls without discard", solid(draws, (p) => p.kind === "walls")], ["no discard but in blending", solid(draws, () => true)]];
+    sets.push(["seen groups and no discard", solid(sets[2][1], () => true)]);
+    for (const [name, list] of sets) {
+      const a = gl.arrange(list), b = await gpu.arrange(list);
       gl.draw({ list: a }); await gl.done();
       const after = await gl.pixels();
       let wrong = 0;
@@ -60,7 +75,29 @@ window.TRIAL = {
       variants.push({ name: "WebGL2, " + name, api: "gl", options: { list: a } }, { name: "WebGPU, " + name, api: "gpu", options: { list: b } });
     }
     const pixels = scene.width * scene.height;
-    return { opaque: found.total, visible: found.visible, covered: found.covered / pixels, shaded: found.shaded / pixels, quads: found.quads / pixels, about, rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
+    return { total: found.total, visible: found.visible, holed: found.holed, holedSeen: found.holedSeen, covered: found.covered / pixels, shaded: found.shaded / pixels, quads: found.quads / pixels, about, rows: await TRIAL.time(variants, rounds), faults: gpu.faults };
+  },
+  // Culling on the card against today's draws and against perfect knowledge.
+  async cull(rounds = 5, moved = [0, .002, .01, .03]) {
+    const cull = await makeCull(gpu, scene, gpu.list), out = { about: cull.about, moved: [] };
+    const differ = async (options) => { gpu.draw(options); await gpu.done(); const a = await gpu.pixels(); return async () => { await gpu.done(); const b = await gpu.pixels(); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 1) n++; return n; }; };
+    // Uses the depth of a picture taken a little to the side, as in a pan.
+    for (const by of moved) {
+      const same = await differ({ turn: by });
+      cull.forget(); cull.draw({ turn: 0 }); cull.draw({ turn: by });
+      out.moved.push({ by, drawn: await cull.drawn(), wrong: await same() });
+    }
+    cull.forget(); cull.draw({ occlusion: false });
+    out.viewOnly = await cull.drawn();
+    const found = await seen(gpu, scene), best = await gpu.arrange(keep(scene, draws, found, 32)), rows = [];
+    const variants = [["today, WebGL2", gl, {}], ["today, WebGPU", gpu, {}], ["culled by view", cull, { occlusion: false }], ["culled by view and depth", cull, {}], ["only the compute steps", cull, { only: "compute" }], ["only seen groups of 32", gpu, { list: best }]];
+    const got = variants.map(() => []), script = variants.map(() => []);
+    for (let r = -1; r < rounds; r++) for (const i of r % 2 ? variants.keys() : [...variants.keys()].reverse()) {
+      const side = variants[i][1], [ms, js] = await forty({ draw: side.draw, done: side === gl ? gl.done : gpu.done }, variants[i][2]);
+      if (r >= 0) { got[i].push(ms); script[i].push(js); }
+    }
+    variants.forEach(([name], i) => rows.push({ name, ms: median(got[i]), least: Math.min(...got[i]), most: Math.max(...got[i]), script: median(script[i]) }));
+    return { ...out, rows, faults: gpu.faults };
   },
   // The camera moves while the wall program is built anew, and then it is drawn.
   // `salt` changes a number in the source, or macOS would find the old one.
@@ -68,6 +105,9 @@ window.TRIAL = {
     const side = way.startsWith("gl") ? gl : gpu, target = draws.find((d) => scene.programs[d.program].kind === kind), index = target.program, source = scene.programs[index];
     const change = (text) => { const at = text.lastIndexOf("}"); const out = text.match(/out \w*p? *vec4 (\w+)/)[1]; return text.slice(0, at) + `${out}.rgb*=${(1 + salt * 1e-7).toFixed(9)};\n}`; };
     const gaps = [], marks = {}, done = [];
+    // The words are ready before, as a build would have them.
+    const salted = Object.assign((x) => change(x), { toString: () => "salt" + salt });
+    if (way.startsWith("gpu")) gpu.words(index, salted);
     let running = true, i = 0, swap, last = now();
     const loop = (async () => {
       while (running) {
@@ -85,17 +125,22 @@ window.TRIAL = {
     const calm = [...gaps];
     marks.start = now();
     if (way.startsWith("gl")) {
+      // "gl" asks at once whether it is linked. "gl-careful" does as the app: it asks
+      // nothing until the driver has done all it was given, and draws one triangle
+      // of it out of sight before the street needs it.
       const { gl: g, parallel } = gl, p = gl.link(source.vertex, change(source.fragment), source.attributes.map((a) => [a.name, a.at]));
       marks.handed = now();
+      if (way === "gl-careful") { const fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); do await frame(); while (g.getSyncParameter(fence, g.SYNC_STATUS) !== g.SIGNALED); }
       if (way !== "gl-at-once") while (!g.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) await wait(4);
       marks.built = now();
       // The caller takes the place of the old one at the next picture.
       await frame();
       if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p));
       const known = gl.know(p, source);
+      if (way === "gl-careful") { await wait(50); gl.once(known, target); const fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); do await frame(); while (g.getSyncParameter(fence, g.SYNC_STATUS) !== g.SIGNALED); }
       swap = new Map([[index, known]]);
     } else {
-      const m = gpu.modules(index, Object.assign((x) => change(x), { toString: () => "salt" + salt })), entries = [...new Map(gpu.list.filter((d) => d.program === index).map((d) => [d.key, d])).values()];
+      const m = gpu.modules(index, salted), entries = [...new Map(gpu.list.filter((d) => d.program === index).map((d) => [d.key, d])).values()];
       marks.handed = now();
       const make = (d) => { const about = gpu.describe(d, m, d.groups); about.layout = d.m.pipelineLayout; return way === "gpu-at-once" ? gpu.device.createRenderPipeline(about) : gpu.device.createRenderPipelineAsync(about); };
       const built = await Promise.all(entries.map(make));

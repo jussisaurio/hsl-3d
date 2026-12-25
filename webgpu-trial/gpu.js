@@ -47,12 +47,18 @@ export async function makeGPU(scene, draws, canvas) {
     if (!made.samplers.has(key)) made.samplers.set(key, device.createSampler(about));
     return made.samplers.get(key);
   }
-  function modules(i, change = (x) => x) {
+  const spoken = new Map();
+  function words(i, change, like) {
     const { vertex, fragment } = scene.programs[i], key = i + change.toString();
-    if (made.modules.has(key)) return made.modules.get(key);
+    if (spoken.has(key)) return spoken.get(key);
     // Bytes that count, rather than stand for 0 to 1, arrive as whole numbers.
-    const ints = new Set(draws.find((d) => d.program === i).attributes.filter((a) => a.type === 0x1401 && !a.normalized && (a.stride || a.size) % 4 === 0).map((a) => a.name));
-    const w = translate(vertex, change(fragment), { ints });
+    const ints = new Set((like ?? draws.find((d) => d.program === i)).attributes.filter((a) => a.type === 0x1401 && !a.normalized && (a.stride || a.size) % 4 === 0).map((a) => a.name));
+    return spoken.set(key, translate(vertex, change(fragment), { ints })).get(key);
+  }
+  function modules(i, change = (x) => x, like) {
+    const key = i + change.toString();
+    if (made.modules.has(key)) return made.modules.get(key);
+    const w = words(i, change, like);
     w.v = device.createShaderModule({ code: w.vertex }); w.f = device.createShaderModule({ code: w.fragment });
     w.bindings = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: {} }, ...w.slots.flatMap((s) => {
       const type = s.type.replace(/^sampler/, "").replace("Shadow", ""), viewDimension = { "2D": "2d", "3D": "3d", Cube: "cube", "2DArray": "2d-array" }[type];
@@ -143,9 +149,9 @@ export async function makeGPU(scene, draws, canvas) {
   // Draws with their pipelines, uniforms and groups, and a bundle of them all.
   async function arrange(draws) {
     const list = draws.map((d) => {
-      const m = modules(d.program), { groups, bound } = plan(d), key = d.program + JSON.stringify([d.state, groups]);
+      const m = modules(d.program, undefined, d), { groups, bound } = plan(d), key = d.program + JSON.stringify([d.state, groups]);
       if (!made.pipelines.has(key)) made.pipelines.set(key, device.createRenderPipelineAsync(describe(d, m, groups)));
-      return { ...d, m, bound, key, groups, wide: d.type === 0x1405, bytes: d.type === 0x1405 ? 4 : 2 };
+      return { ...d, raw: d.index, m, bound, key, groups, wide: d.type === 0x1405, bytes: d.type === 0x1405 ? 4 : 2 };
     });
     for (const [key, promise] of made.pipelines) made.pipelines.set(key, await promise);
     // One buffer for all uniforms, written anew for every picture.
@@ -194,7 +200,7 @@ export async function makeGPU(scene, draws, canvas) {
     device.queue.submit([e.finish()]);
   }
   return {
-    device, adapter, features, list: all, arrange, made, modules, plan, describe, draw, faults, upload, buffer, colour, colour4, depth4, depth1, pass, flattenDepth, record, translate,
+    device, adapter, features, list: all, arrange, made, words, modules, plan, describe, draw, faults, upload, buffer, colour, colour4, depth4, depth1, pass, flattenDepth, record, translate,
     done: () => device.queue.onSubmittedWorkDone(),
     show() { const e = device.createCommandEncoder(); e.copyTextureToTexture({ texture: colour }, { texture: context.getCurrentTexture() }, [w, h]); device.queue.submit([e.finish()]); },
     async pixels(from = colour) {
