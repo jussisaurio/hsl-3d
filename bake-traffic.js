@@ -9,7 +9,7 @@ import { parseRouteFile } from "./domain/route-assets.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { addDecks, deckHeight } from "./deck-height.js";
 import { laneOffset } from "./domain/lane-layout.js";
-import { laneTours, wayRound, linkName, streetEdges } from "./domain/lane-graph.js";
+import { laneStates, laneTours, linkName, wayHome, streetEdges } from "./domain/lane-graph.js";
 import { thin, tourLine } from "./domain/lane-path.js";
 import { signalPlan } from "./domain/signal-plan.js";
 import { yellowBox } from "./domain/yellow-box.js";
@@ -171,26 +171,40 @@ function turnsBack(tours, paths, ways) {
 }
 const closedLine = (line) => thin([...line, line[0]]).flatMap((p) => p.map((v) => Math.round(v * 10)));
 const barred = new Set();
-// Turns that a car could drive but that are better avoided. A motorway may have
-// no other way home, so such a turn stays in use unless there is a way round.
-const avoided = new Map(), needed = new Set();
-function avoid(from, to) {
-  const name = linkName(from, to);
-  if (barred.has(name) || needed.has(name)) return false;
-  if (!wayRound(states, from, to, barred)) { needed.add(name); return false; }
-  barred.add(name);
-  avoided.set(name, [from, to]);
+// Turns and lanes that a car could drive but that are better avoided, and those
+// that stay in use because a main street has no other way home.
+const avoided = new Set(), needed = new Set();
+function avoid(what) {
+  if (avoided.has(what) || needed.has(what) || barred.has(what)) return false;
+  avoided.add(what);
+  if (what.id === undefined) barred.add(what);
+  else drivable.set(what.id, false);
   return true;
 }
-// The same for a whole lane: everyone who comes through it needs a way round.
-function giveUp(edge) {
-  const through = states.filter((s) => s.edge === edge);
-  const into = states.filter((s) => s.next.some(([n]) => states[n].edge === edge));
-  const own = new Set([...barred, ...into.flatMap((a) => through.map((b) => linkName(a, b)))]);
-  for (const a of into) for (const b of through) for (const [n] of b.next)
-    if (states[n].edge !== a.edge.twin && states[n].edge.kind && a.edge.kind && !wayRound(states, a, states[n], own)) return false;
-  drivable.set(edge.id, false);
-  return true;
+function takeBack(what) {
+  avoided.delete(what);
+  needed.add(what);
+  if (what.id === undefined) barred.delete(what);
+  else drivable.set(what.id, true);
+}
+// Main streets that had cars before anything was avoided keep them. Looks for
+// the way home of each one that lost them and takes back what lies on it.
+let busyLanes;
+const nameOf = ({ edge, lane }) => edge.id + ":" + lane;
+function restore(tours) {
+  const driven = new Set(tours.flat().map(nameOf)), softly = (e) => drivable.get(e.id) || avoided.has(e);
+  const all = laneStates(edges, { usable: softly, barred: new Set([...barred].filter((name) => !avoided.has(name))) });
+  const dear = (a, b) => (avoided.has(linkName(a, b)) || avoided.has(b.edge) ? 2000 : 0);
+  let taken = 0;
+  all.forEach((state, start) => {
+    if (!busyLanes.has(nameOf(state)) || driven.has(nameOf(state)) || avoided.has(state.edge)) return;
+    const way = wayHome(all, start, dear) ?? [];
+    way.forEach((from, k) => {
+      const to = way[(k + 1) % way.length];
+      for (const what of [linkName(from, to), to.edge]) if (avoided.has(what)) { takeBack(what); taken++; }
+    });
+  });
+  return taken;
 }
 // The stop line before the station on Kaivokatu, the first street people see.
 const busy = ({ edge }) => busyLights.some(([x, z]) => Math.hypot(edge.points.at(-1)[0] - x, edge.points.at(-1)[1] - z) < 6 && edge.kind > 1);
@@ -218,23 +232,21 @@ for (let round = 0; ; round++) {
     }
   });
   // Only once every tour can be driven alone, or they shift again anyway.
+  if (!bad && !busyLanes) busyLanes = new Set(states.filter((s) => s.shared && s.edge.kind > 1).map(nameOf));
+  if (!bad) bad += why.again = restore(tours);
   if (!bad) for (const [i, at] of collisions(tours, paths, ways)) {
     const { starts, length } = paths[i], k = Math.max(0, starts.findLastIndex((d) => d <= at)), { edge } = tours[i][k];
     const from = at - starts[k], until = (starts[k + 1] ?? length) - at;
     if (tours[i].busy || dropped.has(edge)) continue;
     const j = from < until ? k : (k + 1) % tours[i].length;
     if (Math.min(from, until) > 6) {
-      if (needed.has(edge)) continue;
-      if (!giveUp(edge)) { needed.add(edge); continue; }
+      if (!avoid(edge)) continue;
       dropped.add(edge);
-    } else if (!avoid(tours[i].at(j - 1), tours[i][j])) continue;
+    } else if (!avoid(linkName(tours[i].at(j - 1), tours[i][j]))) continue;
     bad++;
     why.oncoming++;
   }
-  if (!bad) for (const turn of turnsBack(tours, paths, ways)) if (avoid(...turn)) { bad++; why.back++; }
-  // Other turns have gone since, and with them perhaps the way round.
-  for (const [name, [from, to]] of avoided)
-    if (!wayRound(states, from, to, barred)) { barred.delete(name); avoided.delete(name); needed.add(name); bad++; why.again++; }
+  if (!bad) for (const turn of turnsBack(tours, paths, ways)) if (avoid(linkName(...turn))) { bad++; why.back++; }
   console.log("Round", round, "tours", tours.length, "places where no car can drive", why, "barred", barred.size, "lanes given up", dropped.size);
   if (!bad) break;
   if (round === 60) throw Error("Still " + bad + " places where no car can drive");
@@ -247,7 +259,7 @@ for (let round = 0; ; round++) {
     break;
   }
 }
-console.log("Turns barred", barred.size, "kept because there is no other way", needed.size);
+console.log("Turns barred", barred.size, "avoided", avoided.size, "kept as the way home of a main street", needed.size);
 // Metres of one lane per car in the fullest hour, by class of street, from
 // residential to motorway. An estimate. Much denser and the lights cannot
 // clear the queues: whole blocks then stand for minutes.
