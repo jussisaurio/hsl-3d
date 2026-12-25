@@ -36,6 +36,10 @@ function board(id, layout) {
         p.grip = [1, 0.13, 1.36, 0.42];
       } else if (does < 0.8) p.grip = [side, side * 0.2, place.rail / p.size, 0.34];
       p.turn = (look() - 0.5) * 0.7;
+      // What the hands do when dry. In rain some let go and open an umbrella.
+      p.dry = { grip: p.grip, prop: p.prop };
+      // The same draw as in umbrellas.mjs, so nobody lets go without getting one.
+      p.umbrella = (p.attendance * 73.37) % 1 < 0.7;
     } else p.turn = (look() - 0.5) * 0.24;
     return p;
   });
@@ -65,6 +69,12 @@ export function createDeckCompany(layout, lift = 0) {
       const c = Math.cos(yaw), s = Math.sin(yaw), cr = Math.cos(bank), sr = Math.sin(bank), cp = Math.cos(slope), sp = Math.sin(slope);
       for (const p of boats.get(v.id)) {
         const { x, y, z, facing, seated } = p.place;
+        if (!seated) {
+          const open = wet > 0.3 && p.umbrella;
+          p.locked = !open;
+          p.grip = open ? null : p.dry.grip;
+          p.prop = open ? props.waiting : p.dry.prop;
+        }
         p.wanted = p.attendance < deckLevel(p.place, mild, wet);
         // The same turns as the hull takes: roll, pitch, then heading.
         const u = x * cr - y * sr, h = x * sr + y * cr, up = h * cp - z * sp, w = h * sp + z * cp;

@@ -10,6 +10,7 @@ import { localHeight } from "./surface.js";
 import { facadeVariant } from "./building-style.js";
 import { layoutWall, recordFloats } from "./wall-layout.js";
 import { registered } from "./wall-dress.js";
+import { freePlace } from "./domain/track-room.js";
 import earcut from "earcut";
 export { cells };
 const chimney = -100;
@@ -103,11 +104,11 @@ export function floorLevel(ring, grid) {
 // `town` holds the corner of the tile in the scene, the floors (`levels`) of the houses that
 // reach into the next tile (bake-levels.js), and tells from the roof
 // raster what lies in front of a wall. Its `kinds` tell what buildings are for, its `tops` how high they are, and `owners` receives the
-// footprint of each wall record.
+// footprint of each wall record. `tracks` are the rails that columns keep clear of.
 export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, town = { x: 0, z: 0 }) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
-  const shelters = [], supports = [];
+  const shelters = [], supports = [], { tracks } = town;
   const xyz = [],
     owners = [],
     vents = [];
@@ -238,19 +239,36 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges, roofs, t
         (c, p) => [c[0] + p.x / ring.length, c[1] + p.y / ring.length],
         [0, 0],
       );
+      const standing = supports.length;
+      let missing = 0;
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i],
           b = ring[(i + 1) % ring.length];
         const length = Math.hypot(a.x - b.x, a.y - b.y);
         if (length < 1.6) continue;
         const count = Math.ceil(length / 5.5);
+        const place = (t) => [
+          centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
+          centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t),
+        ];
         for (let j = 0; j < count; j++) {
-          const t = (j + 0.5) / count;
-          const x = centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
-            y = centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t);
+          // Roofs over platforms reach over the tracks. Their columns must not.
+          const wanted = (j + 0.5) / count;
+          const t = tracks?.length ? freePlace(tracks, place, wanted, 1 / count, length, 0.069) : wanted;
+          if (t !== wanted) town.shifted?.(t === undefined ? "left out" : "moved", ...place(wanted));
+          if (t === undefined) {
+            missing++;
+            continue;
+          }
+          const [x, y] = place(t);
           supports.push(x, y);
           column(x, y, 0.069, level - 1, min, h);
         }
+      }
+      // It would float, and right over a track.
+      if (missing && supports.length === standing) {
+        town.shifted?.("roof", centre[0], centre[1]);
+        continue;
       }
       nx = nz = 0;
     }

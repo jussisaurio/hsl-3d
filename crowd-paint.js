@@ -243,8 +243,10 @@ ${bookshopFrame}
    }
    vec2 d=sunThrow()*size;
    float ao=.28*(1.-smoothstep(.0,.54,length(offset)));
-   float contact=max(weight.x*capsule(soles.xy-.062*forward,soles.xy+.146*forward,.089,.056),
-                     weight.y*capsule(soles.zw-.062*forward,soles.zw+.146*forward,.089,.056));
+   // Dark under the shoe and gone a hand's breadth beside it. A wider spot looks
+   // like a black streak from a seat, where the ground is seen flat.
+   float contact=max(weight.x*capsule(soles.xy-.05*forward,soles.xy+.135*forward,.052,.05),
+                     weight.y*capsule(soles.zw-.05*forward,soles.zw+.135*forward,.052,.05));
    if(bulk.x>0.)ao=max(ao,.4*capsule(load.xy,load.zw,bulk.x,.12));
    float shadow=0.;
    if(daylight){

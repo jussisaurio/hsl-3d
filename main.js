@@ -21,6 +21,7 @@ import { navigationPose } from "./application/navigation-pose.js";
 import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
+import { quietFeed, recordedEvening } from "./presentation/quiet-feed.js";
 import { travelKeys } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { colors, labels as names } from "./presentation/transit-modes.js";
@@ -53,13 +54,14 @@ import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js
 import { drawWhenReady } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
+import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
-import { compactDevice, smoothTouch, touchScreen } from "./device.js";
+import { compactDevice, phoneFloor, plainTouch, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
@@ -73,7 +75,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
 import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
@@ -161,6 +163,8 @@ scene.background = new T.Color("#314b70");
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 drawWhenReady(renderer, {
   hurry: covered,
+  // Phones take a new program for each picture, and none under a finger.
+  gentle: touchScreen ? navigating : undefined,
   minor: (object) => !shaders.may(object),
   views: [scene, terrainLayer],
   missed(root) {
@@ -381,8 +385,9 @@ const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
 let nextQuality = budget.ceiling;
 // A visit with a title measures what the phone can afford, others remember it
-// and look again if that was little. The passes cost up to half a drawing.
-const pace = smoothTouch && import("./presentation/phone-pace.js").then((found) => {
+// and look again if that was little. The passes cost up to half a drawing, the
+// samples as well.
+const pace = (smoothTouch || plainTouch) && import("./presentation/phone-pace.js").then((found) => {
   if (!covered()) affords(found.knownPace());
   return found;
 });
@@ -392,7 +397,7 @@ function affords(found) {
 }
 const measurePace = pace && ((shown) => pace.then(({ paceOf }) =>
   paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality,
-    { most: budget.most, shown, spared: mapView.quality < phoneFloor ? 1.5 : 1 })).then(affords).catch(console.warn));
+    { most: budget.most, shown, spared: plainTouch ? 2 : mapView.quality < phoneFloor ? 1.5 : 1 })).then(affords).catch(console.warn));
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -502,8 +507,27 @@ const opening = createOpening(document.body.classList, {
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
+  // All of a cold start belongs under the title there, so it needs an end.
+  limit: touchScreen ? 7000 : undefined,
 });
 shaders.subscribe(opening.report);
+// Only then the next visit can do without a title.
+shaders.subscribe(({ complete }) => { if (complete) globalThis.hslWarmed?.(); });
+if (covered()) {
+  const [joke, fact] = $("#title small").children;
+  const tell = titleNotes((text, truth) => {
+    if (fact.textContent !== truth) fact.textContent = truth;
+    if (joke.textContent === text) return;
+    joke.textContent = text;
+    joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
+  }, [
+    ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
+    ["shaders", () => !shaders.ready && `compiling shaders, done so far: ${renderer.info.programs.length}`],
+    ["feed", () => !transit.current.online && "connecting to the live HSL feed"],
+  ]);
+  const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
+}
+||||||| f6d3adf9
 const selfStart = createSelfStart(document.body.classList, { saveData: () => navigator.connection?.saveData });
 function playTour() {
   leaveShip();
@@ -576,6 +600,7 @@ const rides = createRideSelection({
   publish: syncRide,
 });
 const { selectVehicle, trackCamera, untrack } = rides;
+let buried = false;
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
   load: () => import("./ride-exit.js"),
@@ -662,6 +687,7 @@ const notices = installMapNotices({
   },
 });
 const popup = notices.message;
+const tellQuiet = quietFeed((text, label) => notices.suggest(text, label, recordedEvening));
 const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
 const search = installSearchPanel({
   root: $("#finder"), trigger: $("#search"), navigation,
@@ -1247,6 +1273,13 @@ function frame(now, elapsed, targetRate, rate) {
     const message = rides.retire(lost);
     if (message) popup(message);
   }
+  if (session.buried !== buried) {
+    buried = session.buried;
+    if (session.chasing && v?.surfaced === false) {
+      trackCamera("follow");
+      popup("The metro goes underground here.");
+    } else rideControls.render();
+  }
   // A held pose is visual only. Sound, traffic and boarding must not
   // treat the last camera position as a fresh transit observation.
   const { filter } = transitControls;
@@ -1258,6 +1291,8 @@ function frame(now, elapsed, targetRate, rate) {
   const showLive = session.canReturnLive(feed.connected, boarding.pending);
   if (backLive.hidden === showLive) backLive.hidden = !showLive;
   transitControls.update(now, feed, session);
+  tellQuiet(now, feed, covered() || opening.playing || mapFocus.playing || !!session.selected || session.walking ||
+    search.visible || notices.visible || trips.active || document.hidden);
   const activePath = route(v);
   const ride = session.request;
   const priority = radioReading(online && ride?.radio ? session.observed : null, feedTime);
@@ -1543,7 +1578,7 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet,
+    quiet: mapQuiet, gentle: touchScreen,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

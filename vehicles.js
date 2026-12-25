@@ -1134,7 +1134,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         for (const ensure of surfaces) ensure();
         surfaces.length = 0;
       }
-      if (vehicleProfiles[mode].family === "rail") return trainPaint;
+      if (vehicleProfiles[mode].carriage) return trainPaint;
       if (vehicleProfiles[mode].deck && near) {
         loadTimber();
         return vesselPaint;
@@ -1143,7 +1143,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     },
   });
   const { batch } = batches;
-  const cabinLinked = mode => batches.has(mode, detail.interior);
+  const cabinLinked = mode => batches.has(mode, detail.interior) && (mode !== "metro" || !!metro?.draw);
   const exteriors = exteriorStream({
     spawn: exteriorWorker,
     preloaded: globalThis.__hslShell,
@@ -1242,7 +1242,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     const streetGroup = vehicleFamilies.coach.cabin;
     if (dist < 500 || selected || lens?.position.y < 130) prepareCabins(streetGroup);
     const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
-    if (selectedGroup && selectedGroup !== streetGroup) prepareCabins(selectedGroup);
+    if (selectedGroup && selectedGroup !== streetGroup && (selected.mode !== "metro" || selected.surfaced)) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;
     const display = syncDisplay(selected, family);
     if (show) show(selected, family, display, daylight.value, hidePreview);
@@ -1399,7 +1399,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);
+      const seat = selected?.mode === "metro" && mount?.interior && cabinLinked("metro") ? selected : undefined;
+      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, seat && batch("metro", detail.interior));
+      if (seat) instrumentVehicle = seat;
       if (effects.count > before) trainEffects = effects.count;
     }
     interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);
@@ -1428,7 +1430,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       for (const mode of streetOpening) batch(mode, detail.distant);
     },
     warmCabins() {
-      for (const group of Object.keys(cabinGroups)) prepareCabins(group);
+      for (const group of Object.keys(cabinGroups)) if (group !== "metro") prepareCabins(group);
     },
   };
 }

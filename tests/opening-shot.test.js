@@ -140,3 +140,13 @@ test("the camera holds still until the shaders for the way down are there", () =
   slow.sample(8500, true);
   assert.equal(slow.holding, false);
 });
+
+test("a phone ends the title earlier when the work does not", () => {
+  const set = new Set(["first"]), page = { contains: (n) => set.has(n), add: (n) => set.add(n), remove: (n) => set.delete(n) };
+  const opening = createOpening(page, { limit: 7000 });
+  opening.report({ done: 1, total: 9, ready: false });
+  opening.sample(6990, true);
+  assert(!set.has("open"));
+  opening.sample(7010, true);
+  assert(set.has("open"));
+});

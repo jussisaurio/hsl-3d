@@ -104,7 +104,7 @@
       #title > p {
         position: absolute;
         left: 60cqw;
-        bottom: 11cqh;
+        bottom: max(11cqh, 104px);
         width: max-content;
         max-width: 37cqw;
         text-wrap: balance;
@@ -123,6 +123,18 @@
         letter-spacing: -0.01em;
       }
       .tall #title strong { font-size: 18.5cqw; margin-bottom: 12px }
+      /* Hangs below, so that a longer joke moves nothing. */
+      #title small { position: absolute; top: 100%; left: 0; width: 36cqw; padding-top: 14px; font-size: 0.85em }
+      .tall #title small { width: 80cqw }
+      #title :is(em, q) { display: block; font-style: normal }
+      #title em { color: #ffd98a; animation: rise 0.5s backwards }
+      #title q { font-size: 0.88em; color: #8fa6ba; font-variant-numeric: tabular-nums }
+      .failed #title small { display: none }
+      @media (max-height: 500px) {
+        #title > p { bottom: 74px }
+        #title small { padding-top: 6px }
+        :not(.failed) > #title span { display: none }
+      }
       /* Now the light in the lines becomes the light in the streets. It turns
          to lamp gold from the station outwards, or to rails by day, and the
          night lifts after it. Then the lamps of the real streets take over. */
@@ -148,7 +160,7 @@
     <p id="loading" role="status"></p>
     <div id="title" aria-hidden="true">
       <div class="net"></div>
-      <p><strong>Helsinki</strong><span>Trams, buses, trains and ferries, in 3D</span></p>
+      <p><strong>Helsinki</strong><span>Trams, buses, trains and ferries, in 3D</span><small><em>Waiting for the green man at an empty crossing</em><q>downloading the JavaScript</q></small></p>
     </div>
     <script>
       // A first visit opens on the title while the city gets ready. Later
@@ -160,8 +172,8 @@
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
-          localStorage["hsl3d-visited"] = shaders;
         } catch {}
+        globalThis.hslWarmed = () => { try { localStorage["hsl3d-visited"] = shaders; } catch {} };
         const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
         // The network only fits the view that home opens on.
         const linked = !!location.search;
