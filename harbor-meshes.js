@@ -119,6 +119,9 @@ export class Batch {
   }
 }
 
+// The slabs of the ferry landing at Suomenlinna. Its coping lies flush with
+// them: a lip of a few centimetres reads as loose beams from eye height.
+export const landingLevel = 2.18;
 // The drawn shoreline runs up to a metre outside the surveyed one. The wall
 // stands clear of it, so no strip of dry ground shows at its foot.
 const face = 1.3;
@@ -138,9 +141,10 @@ function quay(batch, detail, path, index, landing, port) {
   // mitre, so its two ends lie at different places along the wall.
   const along = (...corners) => corners.map(([x, , z]) => index * 41 + ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / d);
   const course = (p, q, r, s, k, h) => batch.course(p, q, r, s, k, along(p, q, r, s), h);
+  const flush = (p) => landing && p[0] < 2582;
   const top = (p) =>
     Math.max(
-      landing && p[0] < 2582 ? 2.2 : 0.88,
+      flush(p) ? landingLevel + 0.02 : 0.88,
       batch.ground(p) + 0.21,
       batch.ground(side(p, -0.95)) + 0.12,
     );
@@ -160,7 +164,7 @@ function quay(batch, detail, path, index, landing, port) {
       R,
       up(side(q, -1.68), batch.ground(side(q, -1.68)) - 0.06),
       up(side(p, -1.68), batch.ground(side(p, -1.68)) - 0.06),
-      0,
+      flush(p) ? 1 : 0,
     );
     if (i === 0 && index === 1)
       batch.quad(P, L, up(side(p, -0.95), -0.15), up(side(p, face), -0.15), 0);
@@ -310,7 +314,7 @@ function deck(batch, detail, points, stone, level, apron = false) {
 
 function lifering(batch, p) {
   const y =
-    p[0] > 2497 && p[0] < 2581 && p[1] > 2775 && p[1] < 2804 ? 2.13 : batch.ground(p);
+    p[0] > 2497 && p[0] < 2581 && p[1] > 2775 && p[1] < 2804 ? landingLevel : batch.ground(p);
   batch.post(p, y, [
     [0.047, -0.15],
     [0.047, 1.63, 4],
@@ -383,13 +387,13 @@ function* populate(data, heightAt, cells, create) {
     chains.push(path);
   }
   // The elevation grid averages water into both Suomenlinna ferry platforms.
-  // Level the pavement slightly below the coping and keep the ramp sloped.
+  // Level the pavement with the coping and keep the ramp sloped.
   const quayStart = data.walls.find(([id]) => id === 117426265)?.[1][0];
   const terminals = new Set(data.walls.filter(([id]) => berthed.has(id)).flatMap(([, path]) => path.map((p) => p.join())));
   for (const path of chains) {
     const landing = path[0] === quayStart;
     if (landing) {
-      const pavement = () => 2.13;
+      const pavement = () => landingLevel;
       deck(...cell(path[1]), path.slice(1, 9), true, pavement, true);
       deck(
         ...cell(path[9]),
@@ -408,7 +412,7 @@ function* populate(data, heightAt, cells, create) {
     const group = cell(path[0]);
     if (id === 117426287)
       deck(...group, path.slice(0, -1), stone, ([x, z]) =>
-        Math.min(2.13, 1.16 + 0.081 * (x - 2484.5) + 0.054 * (z - 2790.86)),
+        Math.min(landingLevel, 1.16 + 0.081 * (x - 2484.5) + 0.054 * (z - 2790.86)),
       );
     else if (!width) deck(...group, path.slice(0, -1), stone);
     else

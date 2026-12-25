@@ -152,7 +152,8 @@ const shader = {
       // A flue under its rain cap.
       base*=1.-.62*step(size.y-.13,p.y-foot.y);
     }else if(${is("shrub")})base*=.65+.7*hashed(p.xz*1.7+p.y*2.3);
-    float occlusion=(${is("gable")}?1.:mix(.66,1.,smoothstep(0.,.55,p.y-foot.y)))*(.86+.14*N.y);
+    // Whatever faces up sees the whole sky, however thin the piece is.
+    float occlusion=(top||${is("gable")}?1.:mix(.66,1.,smoothstep(0.,.55,p.y-foot.y)))*(.86+.14*N.y);
     vec3 c=base*(daylight?vec3(.60,.685,.81)*occlusion+sun*vec3(.70,.585,.42):vec3(.46,.455,.520)*occlusion);
     if(glass>0.){
       float fresnel=.06+.94*pow(1.-clamp(dot(view,N),0.,1.),5.);
