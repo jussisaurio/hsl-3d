@@ -3,7 +3,7 @@ import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
-import { gatePage } from "./infrastructure/gated-page.js";
+import { gatePage, needsCard } from "./infrastructure/gated-page.js";
 import { packWindows } from "./window-records.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
@@ -261,7 +261,7 @@ for (const page of ["index.html","credits.html"]) {
   });
   const begin = `
     const openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
-    if(location.search) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
+    if(hslPlace) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
         if(!response.ok)return;
@@ -283,7 +283,7 @@ for (const page of ["index.html","credits.html"]) {
       worker.addEventListener("messageerror",worker.onerror);
       worker.postMessage(${JSON.stringify(openingRequest)});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
-    if(!location.search)try {
+    if(!hslPlace)try {
       // Browsers put the script of a worker behind every picture.
       fetch(${JSON.stringify(base+"assets/"+tileWorker)},{priority:"high"}).catch(()=>{});
       const worker=globalThis.__hslTile=new Worker(${JSON.stringify(base+"assets/"+tileWorker)},{type:"module"});
@@ -291,8 +291,12 @@ for (const page of ["index.html","credits.html"]) {
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:${JSON.stringify(stationTile)}});
     } catch {globalThis.__hslTile=null}`;
+  const first = base + "assets/" + engine;
   const prepared = page !== "index.html" ? linked
-    : gatePage(linked, { begin, preload: [base + index], first: [base + "assets/" + engine] });
+    : needsCard(linked) ? gatePage(linked, { begin, preload: [base + index], first: [first] })
+    : linked
+      .replace('<script type="module"', `<script type="module" crossorigin src="${first}"></script>\n    <script type="module"`)
+      .replace("</head>", `<link rel="modulepreload" crossorigin href="${base + index}">\n    <script>${begin}\n    </script>\n  </head>`);
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);

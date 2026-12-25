@@ -11,7 +11,7 @@ function visit({ search = "", calm = false, seen, saveData = false } = {}) {
   const marks = new Set(), listeners = [], storage = seen ? { "hsl3d-visited": seen } : {};
   const page = { contains: (name) => marks.has(name), add: (name) => marks.add(name), remove: (name) => marks.delete(name) };
   runInNewContext(script, {
-    document: { body: { classList: page } }, localStorage: storage, navigator: {}, location: { search, hash: "" },
+    document: { body: { classList: page } }, localStorage: storage, navigator: {}, location: { search, hash: "" }, hslPlace: search,
     innerWidth: 1280, innerHeight: 720, matchMedia: () => ({ matches: calm }),
     addEventListener: (type, run, { once } = {}) => listeners.push({ type, run, once }),
   });
