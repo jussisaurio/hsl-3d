@@ -10,6 +10,6 @@ Done when: Kaisaniemi, Esplanadi and a suburb wood hold up at 1.7 m eye height i
 
 Step 1, the dots, is done:
 - There were two causes. The card spreads coverage in a pattern fixed to the pixels, so the average kept it. And the crowns went on swaying while up to 64 drawings were averaged, so the longer a view rested, the more its twigs turned to fog.
-- Now crowns round their coverage themselves with a noise that changes with each drawing, and the wind in the trees dies down over the first 20 drawings of a resting view. It goes on from there when the camera moves (`calm` in `lit-shader.js`, set in `temporal.js`). Where nothing is collected, as on phones, nothing changes.
+- Now crowns round their coverage themselves with a noise that changes with each drawing, and the wind in the trees dies down over the first 20 drawings of a resting view. It goes on from there when the camera moves (`calm` in `lit-shader.js`, set in `temporal.js`). Where nothing is collected, as on phones today, coverage and wind stay as they were. The branch r8/phones collects on touch screens too, so it takes the change over when both are merged; that was not looked at.
 - Dots in the crown of the view `stop`, 24 December, mean contrast of 255: 0.53 before and 0.35 now after 300 frames, 0.22 and 0.20 in a slow turn.
 - Trees stand still in a resting view. Before, they were a blur there.
