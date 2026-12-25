@@ -37,7 +37,7 @@ test("a point becomes a square, one instance each", () => {
 
 test("attributes say what they are, and whole numbers may come as a list", () => {
   const words = translate(head + "in vec4 kind;in mat4 place;void main(){gl_Position=place*kind;}", head + "out vec4 a;void main(){a=vec4(1.);}", { ints: ["kind"] });
-  assert.match(translate(head + "in vec4 kind;void main(){gl_Position=kind;}", head + "out vec4 a;void main(){a=vec4(1.);}", { ints: ["-kind"] }).vertex, /kind_a0:vec4<i32>/);
+  assert.match(translate(head + "in vec4 kind;void main(){gl_Position=kind;}", head + "out vec4 a;void main(){a=vec4(1.);}", { ints: ["kind:int"] }).vertex, /kind_a0:vec4<i32>/);
   assert.deepEqual(words.attributes, [{ name: "kind", type: "vec4", location: 0, columns: 1 }, { name: "place", type: "mat4", location: 1, columns: 4 }]);
   assert.match(words.vertex, /kind_a0:vec4<u32>/);
   assert.match(words.vertex, /kind_=vec4<f32>\(kind_a0\)/);

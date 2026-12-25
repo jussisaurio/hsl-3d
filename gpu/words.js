@@ -1,13 +1,14 @@
 import { workerErrors } from "../infrastructure/worker-errors.js";
 import { translate, whole } from "./wgsl.js";
-import { keyOf, readWords } from "./word-table.js";
+import { keyOf, readRecipes, readWords } from "./word-table.js";
 
 // The WGSL of a program, see interface.js. From the table made at build time, and what
-// is not in it from a worker. `missing` lists those, for tools/program-tour.js.
+// is not in it from a worker. `missing` has the GLSL of those. A page without a table so
+// lists all of its programs, which is how tools/program-tour.js finds them.
 export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
-  let listed, worker;
-  const reading = Promise.resolve(table).then((data) => { if (data) listed = readWords(data); }).catch((error) => console.warn("No table of shaders", error));
+  let listed, recipes = [], worker;
+  const reading = Promise.resolve(table).then((data) => { if (data) { listed = readWords(data); recipes = readRecipes(data); } }).catch((error) => console.warn("No table of shaders", error));
   // What was handed out once stays, also when the table arrives later.
   const known = (key) => made.get(key) ?? listed?.get(key);
   function miss(key, points, vertex, fragment) {
@@ -54,12 +55,14 @@ export function createWords({ table, spawn, onMissing = () => {} } = {}) {
   }
   return {
     missing,
+    // What context.prepare() takes: every pipeline that the tour has seen drawn.
+    recipes: () => reading.then(() => recipes),
     // For whoever cannot wait.
     now(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
       let words = known(key);
       if (!words) {
-        if (listed) miss(key, points, vertex, fragment);
+        miss(key, points, vertex, fragment);
         words = here(key, vertex, fragment, points);
       }
       return whole(words, ints);
@@ -91,4 +94,5 @@ const city = createWords({
   onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
-export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing;
+export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
+globalThis.HSL_WORDS = missingWords;

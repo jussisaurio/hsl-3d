@@ -68,8 +68,8 @@ export function makeVertices(gl) {
     for (const { name, type, location, columns } of words.attributes) {
       const a = slots[location];
       if (columns > 1 || !a?.on || a.integer || a.normalized || real(a)) continue;
-      // A minus stands in front of those that have a sign.
-      if (/^(float|vec)/.test(type)) names.push((counted[a.type][0] === "s" ? "-" : "") + name);
+      const signed = counted[a.type][0] === "s";
+      if (/^(float|vec)/.test(type) || signed !== /^i/.test(type)) names.push(signed ? name + ":int" : name);
     }
     return names;
   }

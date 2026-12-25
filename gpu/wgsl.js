@@ -526,11 +526,8 @@ export function whole(words, ints) {
 }
 function turned(words, names) {
   let { vertex } = words;
-  for (const said of names) {
-    // -name: numbers with a sign.
-    const signed = said[0] === "-", name = said.slice(signed);
-    vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fiu]32`, "g"), signed ? "$1i32" : "$1u32");
-  }
+  // "name" for bytes without a sign, "name:int" for those with one.
+  for (const [name, sign] of names.map((n) => n.split(":"))) vertex = vertex.replaceAll(new RegExp(`(\\b${name}_a\\d:(?:vec\\d<)?)[fiu]32`, "g"), sign ? "$1i32" : "$1u32");
   return vertex === words.vertex ? words : { ...words, vertex };
 }
 
