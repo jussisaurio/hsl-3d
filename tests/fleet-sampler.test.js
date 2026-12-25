@@ -68,7 +68,8 @@ test("a stationary camera sees a new batch replacing the same fleet number", () 
 });
 
 test("turning away changes only draw membership and retains the suggested line", () => {
-  const near = bus("offer", hopRange.first.retain);
+  // It rolls on a little while no new report comes.
+  const near = bus("offer", hopRange.first.retain - 1);
   const { read, calls } = fixture(near, bus("offscreen", 3200));
   const first = read(100);
   const previous = { ...first.actors[0] };
