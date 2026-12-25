@@ -129,8 +129,10 @@ const material = () => new T.ShaderMaterial({
   void main(){
     vec3 eye=cameraPosition-world,view=normalize(eye);
     vec3 N=normalize(n);
-    if(dot(N,view)<0.)N=-N;
     float kind=role.x;
+    // A hedge is a closed body. Its far edge leans away and still faces the sky.
+    bool hedge=kind==${surface.leaf}.&&st.x>0.;
+    if(dot(N,view)<0.&&!hedge)N=-N;
     vec3 base=tint;
     float gloss=.10,glow=0.;
     float close=1.-smoothstep(9.,30.,length(eye));
@@ -138,7 +140,7 @@ const material = () => new T.ShaderMaterial({
     // A hedge brings metres along and round it. See yard-models.js.
     vec2 leafAt=st*${patch}.*vec2(24.,26.);
     float leafFoot=max(length(dFdx(leafAt)),length(dFdy(leafAt)));
-    if(kind==${surface.leaf}.&&st.x>0.){
+    if(hedge){
       gloss=.03;
       float near=1.-smoothstep(.3,1.1,leafFoot);
       if(near>0.)hedgeLeaves(leafAt,st.x*${patch}.>${twigs}.,near,base,N);
