@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BoxGeometry, Mesh, PerspectiveCamera } from "three";
-import { bindLater, bindTile, stopBinding } from "../presentation/tile-binding.js";
+import { bindLater, bindTile, sendAhead, stopBinding } from "../presentation/tile-binding.js";
 
 const camera = new PerspectiveCamera();
 function stand(sceneSamples) {
@@ -43,4 +43,17 @@ test("a tile that has left is not prepared any more, and leaves the next one alo
   stopBinding(next);
   bindTile(renderer, camera);
   assert.equal(renderer.into.length, 1);
+});
+
+test("hidden pieces are sent before they are shown, and stay hidden", () => {
+  const renderer = stand(4), meshes = [new Mesh(new BoxGeometry()), new Mesh(new BoxGeometry())];
+  for (const mesh of meshes) mesh.visible = false;
+  assert(sendAhead(renderer, camera, meshes));
+  assert.deepEqual(renderer.into.map((target) => target.samples), [4, 4]);
+  assert(meshes.every(({ visible }) => !visible));
+  assert.equal(renderer.getRenderTarget(), null);
+  // Not in the middle of another pass.
+  renderer.setRenderTarget({});
+  assert.equal(sendAhead(renderer, camera, meshes), false);
+  assert.equal(renderer.into.length, 2);
 });

@@ -18,7 +18,8 @@ import { tileLayers } from "./tile-layers.js";
 import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
-import { meshSphere, roadMesh } from "./tile-bounds.js";
+import { meshSphere, ownCorners, roadMesh } from "./tile-bounds.js";
+import { vertexStride } from "./domain/street-strips.js";
 import { fetchEarly, tileFetch as fetch, waitAtMost } from "./early-tile.js";
 import {signalVertices} from "./signal-geometry.js";
 import { stationMeshes, stationExtras } from "./station-meshes.js";
@@ -43,6 +44,7 @@ import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
 import { shareCorners } from "./first-corners.js";
+import { dropFloors } from "./survey-floors.js";
 import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
 import { edgeNear, packEdge } from "./domain/leaf-drift.js";
@@ -353,11 +355,12 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const parts = city?.parts || [];
     if (parts.length) {
       const facing = geometry.heights && wallOutlook(layers.transportation, geometry.heights, houseAt);
-      for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size),
+      const groundAt = (x, z) => localHeight(grid, x - column * size, z - row * size);
+      for (const part of parts) groundWalls(part, groundAt,
         facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
       // The plans hold all that the page needs.
       for (const part of parts) delete part.kinds, delete part.eaves, delete part.whole, delete part.spires;
-      for (const [i, part] of parts.entries()) parts[i] = shareCorners(openGate(part, key), key === stationTile);
+      for (const [i, part] of parts.entries()) parts[i] = shareCorners(dropFloors(openGate(part, key), groundAt), key === stationTile);
     }
     const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);
@@ -424,9 +427,10 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     marked.set(raw);
     marked.set(beds, raw.length);
     marked.set(streets.subarray(raw.length), raw.length + beds.length);
-    const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines: roadLines} = roadMesh(marked, grid,
+    const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
       { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
+    const roadLines = ownCorners(road, lines, vertexStride);
     const kerbs = snowy ? packKerbs(kerbRows(road, roadIndex), column * size, row * size) : null;
     if (kerbs) transfer.push(kerbs.rows.buffer);
     const collars = new Uint8Array((trees?.byteLength ?? 0) / 6);
@@ -470,7 +474,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.buffer, sun.data.buffer, lampPoints.buffer, masts.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.corners.buffer, roadLines.index.buffer, sun.data.buffer, lampPoints.buffer, masts.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap.data.buffer);
     self.postMessage(
       {

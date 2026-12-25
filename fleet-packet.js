@@ -2,7 +2,7 @@ import { mirrorRadius } from "./fleet-envelope.js";
 import { coaches } from "./domain/coach.js";
 import { meshSphere } from "./mesh-sphere.js";
 import { indexVehicle } from "./fleet-buffers.js";
-import { largeParts } from "./presentation/far-bodies.js";
+import { largeParts } from "./large-parts.js";
 
 // One disposable geometry per role. Build optional clipping data after
 // welding so the triangle ranges refer to the index actually transferred.
