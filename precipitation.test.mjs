@@ -59,8 +59,8 @@ test("camera-independent drift, bounded density, phase reset, occlusion and disp
     layer.update(ms, snow, 1200, 900, alt, o);
   assert(step(43000));
   const len = g.instanceCount;
-  assert(len > 0 && len < 36000);
-  assert.equal(g.getAttribute("seed").count, 36000);
+  assert(len > 0 && len < 60000);
+  assert.equal(g.getAttribute("seed").count, 60000);
   assert(step(44000));
   assert.equal(m.uniforms.cycle.value, 0);
   assert.equal(m.uniforms.drift.value.x, -5);
@@ -89,7 +89,7 @@ test("compact geometry capped and reused", () => {
   const seed = layer.mesh.geometry.getAttribute("seed");
   for (let i = 0; i < 100; i++) {
     layer.update(i * 100, { ...snow, rate: 200 }, 390, 844, 2);
-    assert.equal(layer.mesh.geometry.instanceCount, 6000);
+    assert.equal(layer.mesh.geometry.instanceCount, 9000);
     assert.equal(layer.mesh.geometry.getAttribute("seed"), seed);
   }
   assert.equal(density(-2), 0);

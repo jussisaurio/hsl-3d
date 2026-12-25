@@ -45,14 +45,14 @@ function lampsAround(eye, heightAt) {
     if (i < lampHeads.from || i < lampHeads.to) {
       // Those of squares hang higher, and are as bright on the ground.
       const high = i < lampHeads.from ? 1 : Math.max(1, (y - heightAt(a, b)) / 7);
-      close.push([a, y, b, 15 * high, 0.3, 14 * high * high]);
+      close.push([a, y, b, 17 * high, 0.3, 34 * high * high]);
     } else {
       // The bulbs of a string are many and small: five metres of it are one light.
       const key = Math.floor(a / 5) + "," + Math.floor(y / 5) + "," + Math.floor(b / 5), one = strings.get(key);
       if (one) { one[0] += a; one[1] += y; one[2] += b; one[3]++; } else strings.set(key, [a, y, b, 1]);
     }
   }
-  for (const [a, y, b, n] of strings.values()) close.push([a / n, y / n, b / n, 6, -2, Math.min(2.5, 0.4 * n)]);
+  for (const [a, y, b, n] of strings.values()) close.push([a / n, y / n, b / n, 6, -2, Math.min(4, 0.6 * n)]);
 }
 
 const found = [];
@@ -77,7 +77,7 @@ function drivers(eye, cars, actors, heightAt) {
     const pair = Math.hypot(x - eye.x, z - eye.z) < 30 ? [-1, 1] : [0];
     for (const hand of pair)
       add(eye, x + dx * half - dz * side * hand, y + (lamps[2] + lamps[3]) / 2, z + dz * half + dx * side * hand,
-        34, [dx, -dip, dz], 1, white, 26, 9 * alpha / pair.length);
+        34, [dx, -dip, dz], 1, white, 26, 22 * alpha / pair.length);
     add(eye, x - dx * half, y + (lamps[6] + lamps[7]) / 2, z - dz * half, 3.5, [-dx, 0, -dz], 1, red, 1.2, 0.5 * alpha);
   }
   for (const { x, z, angle, mode } of actors ?? []) {
@@ -85,9 +85,9 @@ function drivers(eye, cars, actors, heightAt) {
     if (!layout || Math.hypot(x - eye.x, z - eye.z) > reach + 20) continue;
     const a = angle * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a), half = layout.length / 2, y = heightAt(x, z), { front, rear } = layout.lamps;
     for (const hand of [-1, 1])
-      add(eye, x + dx * half - dz * front.offset * hand, y + front.height, z + dz * half + dx * front.offset * hand, 40, [dx, -dip, dz], 1, white, 20, 8);
+      add(eye, x + dx * half - dz * front.offset * hand, y + front.height, z + dz * half + dx * front.offset * hand, 40, [dx, -dip, dz], 1, white, 20, 20);
     add(eye, x - dx * half, y + rear.height, z - dz * half, 4, [-dx, 0, -dz], 1, red, 1.2, 0.8);
-    add(eye, x, y + 1.9, z, 6, [dx * half * 0.9, 0, dz * half * 0.9], 2, cabin, 0, 0.9);
+    add(eye, x, y + 1.9, z, 6, [dx * half * 0.9, 0, dz * half * 0.9], 2, cabin, 0, 1.6);
   }
 }
 
