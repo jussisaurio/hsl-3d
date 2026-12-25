@@ -294,7 +294,8 @@ export async function metroLine({ scene, paint, link }) {
     });
   };
   // Mark the services that have a body, so the map can drop their dots.
-  // `seat` is the train the camera sits in, `cabin` the open body for it.
+  // `seat` is the train the camera sits in, `cabin` the open body for it. Returns
+  // whether a train is so near that somebody may get in.
   function draw(vehicles, eye, range, cast, seat, cabin) {
     const spots = [];
     for (const v of vehicles) {
@@ -315,6 +316,7 @@ export async function metroLine({ scene, paint, link }) {
       mesh.count = 0;
       mesh.position.copy(corner);
     }
+    let close = false;
     for (const { v, track, at, drawn } of spots) {
       v.trails = !drawn;
       v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
@@ -323,7 +325,8 @@ export async function metroLine({ scene, paint, link }) {
       if (hall && v.below) down.push({ v, track, s: at });
       held({ track, s: at });
       if ((deep || hall) && v !== seat && Math.hypot(pose.x - eye.x, pose.z - eye.z) > 420) continue;
-      const mesh = v === seat ? cabin : meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
+      const far = Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y), mesh = v === seat ? cabin : meshes[+(far < 330)];
+      close ||= far < 145;
       if (mesh.count >= capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
       obj.rotation.y = pose.yaw;
@@ -345,6 +348,7 @@ export async function metroLine({ scene, paint, link }) {
     if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(deep && cabin ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);
     showing = !!(deep || hall);
+    return close;
   }
   return { draw, track };
 }

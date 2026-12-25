@@ -125,7 +125,7 @@ test("one gets on and off at every platform by the same rule", () => {
   // Where one cannot go down, a train in the rock is out of reach from the street.
   const kamppi = tracks[0].stations.find((s) => s.name === "Kamppi"), v = standing(tracks[0], kamppi);
   const above = (below) => boardingOption({ ...v, below }, 80, v.x + 4, v.z, [], () => ({ stops: [[v.x, v.z, "Kamppi"]] }), 12);
-  assert(above(false) && !above(true));
+  assert(above(false) && !above(true) && !above(undefined));
   // A bus on the square is out of reach from the platform.
   const [x, z] = toWorld(-120, 30), bus = { mode: "bus", line: "1", id: "b", x: x + 2, z, angle: 0, speed: 0, time: 80 };
   const call = (from) => boardingOption(bus, 80, x, z, [], () => ({ stops: [[x, z, "Square"]] }), from);
