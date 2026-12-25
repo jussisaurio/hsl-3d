@@ -41,7 +41,7 @@ export const columns = { radius: 0.55, places: [-52, -42.75, -33.5].flatMap((u) 
 export const rose = { u: -43.5, w: 36.3, radius: 5.2 };
 export const shaft = { north: 31.4, south: 39.7, middle: 35.55, spring: 2.25, rise: 1.45, door: 3.3 };
 // The house round the foot of the long escalators stands on the platform.
-export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foot: -94.4, ceiling: platform + 3.2, front: 3.9, roof: -10, panes: [32.0, 39.1], doors: 5 };
+export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foot: -94.4, ceiling: platform + 3.2, front: 3.9, panes: [32.0, 39.1], doors: 5 };
 
 // Escalators run west and down. Between the combs the steps are level for a while,
 // then fall by thirty degrees. `way` is 1 down, -1 up and 0 for a fixed stair.

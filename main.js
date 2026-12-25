@@ -469,7 +469,7 @@ let dist,
   z;
 const walkObstacles = createWalkSweep();
 const walkAccess = createWalkAccess({
-  position: () => session.walking && !session.selected && !sprint && { x, z },
+  position: () => session.walking && !session.selected && !sprint && { x, z, y: camera.position.y },
   nearby: (x, z) => streetRegister.nearby(x, z),
   route,
   guidance: () => !trips.active && !search.visible && !notices.visible &&

@@ -1,6 +1,8 @@
 import { stoppedSpeed } from "./vehicle-instruments.js";
 import { vehicleClearance, nearBody } from "./vehicle-footprint.js";
 import { central, atCentralPlatform } from "./rail-network.js";
+import { deepFloor } from "./indoors.js";
+import { isOn, platformOf } from "./platforms.js";
 
 // Distances in metres from the body, platform pole and route stop respectively.
 const access = {
@@ -61,14 +63,21 @@ export function stationary(v, time) {
   );
 }
 
-export function boardingOption(v, time, x, z, stops, route) {
+// Nobody boards through the ground: under the street only from the platform that the
+// train stands at. `eye` is the height of a walker's eyes.
+function onLevel({ mode }, stop, x, z, eye) {
+  const deep = deepFloor(x, z, eye) > -Infinity, platform = mode === "metro" ? platformOf(stop.label) : undefined;
+  return platform ? isOn(platform, x, z, eye) && deep === !!platform.deep : !deep;
+}
+
+export function boardingOption(v, time, x, z, stops, route, eye = Infinity) {
   if (!stationary(v, time)) return;
   const { reach } = access[v.mode];
   if (!nearBody(v, x, z, reach)) return;
   const distance = vehicleClearance(v, x, z);
   if (!(distance <= reach)) return;
   const stop = servedStop(v, stops, route);
-  if (!stop) return;
+  if (!stop || eye < Infinity && !onLevel(v, stop, x, z, eye)) return;
   return {
     v,
     stop: stop.label,
@@ -78,11 +87,11 @@ export function boardingOption(v, time, x, z, stops, route) {
   };
 }
 
-export function boardingOptions(vehicles, time, x, z, stops, route, filter) {
+export function boardingOptions(vehicles, time, x, z, stops, route, filter, eye) {
   const options = [];
   for (const v of vehicles) {
     if (filter && v.mode !== filter) continue;
-    const option = boardingOption(v, time, x, z, stops, route);
+    const option = boardingOption(v, time, x, z, stops, route, eye);
     if (option) options.push(option);
   }
   return options.sort(

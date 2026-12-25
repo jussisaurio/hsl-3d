@@ -9,6 +9,7 @@ import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades, railLevel } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
+import { below } from "./presentation/underground.js";
 import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
@@ -1405,7 +1406,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    if (!metro && (selected?.mode === "metro" || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {

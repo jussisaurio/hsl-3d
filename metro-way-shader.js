@@ -22,7 +22,7 @@ void tread(out vec3 place,out vec3 normal,out vec2 spot,out float along){
  spot=vec2(c.x+.5+(step.z*.5+.5)*(c.z-1.),c.y+.5+s/all*(c.w-1.));
 }`;
 export const wayVertex = `
-uniform vec2 lightSize;uniform vec3 colours[16];
+uniform vec2 lightSize;uniform vec3 colours[18];
 varying vec3 at,facing,tone;varying vec2 spot;varying float nose;flat varying float kind;
 #ifdef TREADS
 ${steps}
@@ -114,6 +114,10 @@ void main(){
  }else if(kind==${finish.ribbed}.){
   float rib=fract((w.x>w.z?at.z:at.x)/.16),aa=fwidth((w.x>w.z?at.z:at.x)/.16);
   c*=1.+.5*cos(rib*6.283)*(1.-smoothstep(.25,.8,aa));
+ }else if(kind==${finish.rock}.){
+  // Concrete sprayed on blasted rock.
+  float pit=texture2D(minerals,flat2*.9).r-.5,wash=texture2D(minerals,flat2/7.).r-.5;
+  c*=1.+(1.1*grain+.8*pit)*near+.35*cloud+.4*wash;
  }else if(kind==${finish.stone}.)c*=1.+.35*grain*near+.1*cloud;
  else if(kind==${finish.column}.)c*=1.+.05*grain*near;
  else if(kind==${finish.steel}.||kind==${finish.rubber}.){c*=1.+.08*grain;mirror=kind==${finish.steel}.?1.4:.6;}
