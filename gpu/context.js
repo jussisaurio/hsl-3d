@@ -230,6 +230,20 @@ function build(gl, surface, { adapter, device }, alpha) {
   }
   gl.copyTexSubImage2D = (target, level, x, y, sx, sy, w, h) => copyTo(target, level, x, y, faceOf(target), sx, sy, w, h);
   gl.copyTexSubImage3D = copyTo;
+  // For gpu/compute.js: a texture that a compute pass writes and every shader reads, a
+  // view of any texture for one pass, and numbers for one pass from the long buffer.
+  gl.workTexture = (internal, w, h, d = 1, target = 0x0de1) => {
+    const t = textures.create();
+    Object.assign(t.params, { 0x2801: 0x2601, 0x2802: 0x812f, 0x2803: 0x812f, 0x8072: 0x812f });
+    return textures.allocate(t, target, internal, w, h, d, 1, true);
+  };
+  gl.viewOf = (t) => { t.used = gl.epoch; return textures.all(t); };
+  gl.numbers = (values) => {
+    const { c, at } = room(values.byteLength);
+    c.bytes.set(bytes(values, 0, values.byteLength), at);
+    schedule();
+    return { buffer: c.gpu, offset: at, size: values.byteLength };
+  };
   // Shown where a texture is bound that has no picture yet.
   const blanks = new Map();
   function blank(type) {
@@ -571,6 +585,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   const queue = [];
   let building = 0, resting = false, learning = 0;
   const ahead = lanes ? openAhead({ lanes, wish }) : null;
+  gl.learn = (job) => ahead ? ahead.build(job) : Promise.resolve();
   device.lost.then(() => ahead?.close());
   // What no draw has asked for waits once somebody looks, until the hand is off the map.
   const mayStart = (made) => !gl.calm || made.seen > 0 || gl.quiet();

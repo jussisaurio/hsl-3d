@@ -8,7 +8,8 @@ import { sizedTargets } from "./presentation/sized-targets.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
 import { wetStreet } from "./wet-street.js";
-import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir, veilGLSL, veilUniforms } from "./finish.js";
+import { afterCity } from "./light-field.js";
+import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir, lampAir, veilGLSL, veilUniforms } from "./finish.js";
 import { foggy, placed, showery } from "./weather-air.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -133,7 +134,7 @@ void main(){
  vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
  ray/=depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y;
  float away=length(ray);
- gl_FragColor=vec4(finish(through(texture2D(frame,at).rgb,veilAt(st,ray)),nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
+ gl_FragColor=vec4(finish(through(texture2D(frame,at).rgb,veilAt(st,ray)),nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)+lampsInAir(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -172,6 +173,7 @@ function createPipeline(samples, portrait = false) {
     wide: { value: null },
     ...shaftUniforms,
     ...airUniforms,
+    ...lampAir,
     ...veilUniforms,
   };
   const camera = new T.Camera();
@@ -228,6 +230,7 @@ function createPipeline(samples, portrait = false) {
     else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
+    if (effects && source.depthTexture) afterCity.bounce?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {
