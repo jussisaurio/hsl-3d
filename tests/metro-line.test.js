@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { hasBody } from "../domain/fleet-assets.js";
-import { portal, railHeight, raised, stations, surfacePose, trackPoint, tracks } from "../domain/metro-line.js";
+import { bodyPose, loadTracks, locate, railHeight, surfacePose, trackPoint, tracks, way, wayAt } from "../domain/metro-line.js";
 import { train } from "../domain/train.js";
 import { interpolate } from "../timeline.js";
 import { drive, fleetOf, pose as drawn, recording } from "../tools/glide-check.js";
@@ -12,6 +12,7 @@ const oldFetch = globalThis.fetch;
 globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
 try {
   await loadTerrain();
+  await loadTracks();
 } finally {
   globalThis.fetch = oldFetch;
 }
@@ -21,49 +22,78 @@ const report = (track, s) => {
 };
 const pose = () => ({ offsets: [], grades: [] });
 
-test("surface rails clear the terrain and stay within a metro's gradient", () => {
+const all = (track, step, visit) => { for (let s = 0; s <= track.length; s += step) visit(s, wayAt(track, s)); };
+
+test("the rails lie on the ground outdoors, in the rock below it, and nowhere too steep", () => {
   for (const track of tracks) {
-    let last;
-    for (let s = 0; s < track.length; s += 10) {
-      const [x, z] = trackPoint(track, s, []), y = railHeight(x);
-      if (x < portal + 20) continue;
-      if (last !== undefined) assert(Math.abs(y - last) < 0.5, `step at ${x}`);
+    let last, steepest = 0;
+    all(track, 10, (s, kind) => {
+      if (kind === way.unknown) return void (last = undefined);
+      const [x, z] = trackPoint(track, s, []), y = railHeight(track, s), ground = heightAt(x, z);
+      if (last !== undefined) steepest = Math.max(steepest, Math.abs(y - last) / 10);
       last = y;
-      assert(y > heightAt(x, z) - 0.25, `buried at ${x}`);
-    }
+      const mouth = Math.min(...track.mouths.map((m) => Math.abs(m.s - s)));
+      if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 20, `buried at ${s}`);
+      // The crown of the tunnel is 5 m above the rails.
+      else if (mouth > 60 && ground > 0.8) assert(y < ground - 5, `the tunnel comes out at ${s}: ${y} below ${ground}`);
+    });
+    assert(steepest < 0.05, `${track.name} climbs ${steepest}`);
   }
 });
 
-test("a surface report gets the track of its own direction and is not moved", () => {
-  for (const [i, track] of tracks.entries()) {
-    const v = report(track, 900), before = { ...v }, out = pose();
+test("a report gets the track of its own direction and is not moved", () => {
+  for (const track of tracks) for (const s of [3000, 12000, 21500, 24000, 27000].map((d) => track.name === "east" ? d : track.length - d)) {
+    const v = report(track, s), before = { ...v }, out = pose();
+    if (wayAt(track, s) === way.unknown) continue;
     v.x += 3;
     before.x += 3;
-    assert(surfacePose(v, out));
+    assert(surfacePose(v, out), `${track.name} ${s}`);
     assert.deepEqual(v, before);
     assert(Math.hypot(out.x - v.x, out.z - v.z) < 5);
     // The body faces along the reported heading, -Z forward.
     const h = (v.angle * Math.PI) / 180;
-    assert(-Math.sin(out.yaw) * Math.sin(h) + Math.cos(out.yaw) * Math.cos(h) > 0.98, "track " + i);
+    assert(-Math.sin(out.yaw) * Math.sin(h) + Math.cos(out.yaw) * Math.cos(h) > 0.98);
     assert.equal(out.offsets.length, train.rail.stations.length);
     assert([...out.offsets, ...out.grades].every((q) => Number.isFinite(q) && Math.abs(q) < 5));
   }
 });
 
-test("underground and distant metros stay map marks", () => {
+test("a train keeps its track where the services share their rails, and finds its place from the last one", () => {
+  const [track] = tracks, v = report(track, 15000), first = { ...locate(v) };
+  for (const other of tracks.filter((t) => t.name === track.name))
+    assert.equal(locate({ ...v, to: "Nowhere" }, other).track, other);
+  const near = locate(v, first.track, 14960);
+  assert.equal(near.track, first.track);
+  assert(Math.abs(near.s - first.s) < 1e-6);
+});
+
+test("metros beyond the rails that are laid stay map marks", () => {
   assert(!hasBody("metro"));
-  for (const v of [{ x: 231, z: 434, angle: 90 }, { x: 1405, z: -1653, angle: 90 }, { x: 7846, z: -4099, angle: 90 }, { x: 2500, z: -900, angle: 80 }])
+  for (const v of [{ x: 7846, z: -4099, angle: 90 }, { x: 2500, z: -900, angle: 80 }])
     assert.equal(surfacePose(v, pose()), false);
 });
 
-test("station stops lie on both tracks and bridges cover the water", () => {
-  for (const track of tracks)
-    for (const [i, s] of track.stops.entries()) {
-      const [x] = trackPoint(track, s, []);
-      assert(Math.abs(x - stations[i]) < 2);
-      assert(s > 100 && s < track.length - 100);
+test("every station has its stop on a straight piece beside its platform", () => {
+  for (const track of tracks) {
+    assert(track.stations.length >= 26, `${track.stations.length} stations`);
+    for (const { name, s, side, from, to } of track.stations) {
+      if (wayAt(track, s) === way.unknown) continue;
+      assert(from < s && s < to && Math.abs(side) === 1, name);
+      const out = bodyPose(track, s, pose());
+      assert(out.offsets.every((q) => Math.abs(q) < 1.6), `${name} bends ${out.offsets}`);
     }
-  assert(raised(2500) && raised(4340) && !raised(3000) && !raised(2700, 2740));
+  }
+});
+
+test("bridges cover the water and the tunnel ends in the hill of Sörnäinen", () => {
+  for (const track of tracks) {
+    const kindAt = (x) => { let kind; all(track, 8, (s, k) => { if (Math.abs(trackPoint(track, s, [])[0] - x) < 6) kind ??= k; }); return kind; };
+    assert.equal(kindAt(2500), way.raised);
+    assert.equal(kindAt(4340), way.raised);
+    assert.equal(kindAt(3000), way.ground);
+    const doors = track.mouths.map((m) => trackPoint(track, m.s, [])[0]);
+    assert(doors.some((x) => x > 1500 && x < 1550), String(doors));
+  }
 });
 
 // Reports of a train on the surface: passes fixed points every fifty metres,
@@ -79,7 +109,7 @@ function reports(track, places) {
 }
 
 test("a train whose reports fall silent stands at the platform", () => {
-  const [track] = tracks, stop = track.stops[1], places = [];
+  const [track] = tracks, stop = track.stations.find(({ name }) => name === "Kulosaari").s, places = [];
   for (let k = 0; k < 10; k++) places.push({ time: 3 * k, s: stop - 512 + 50 * k, speed: [16.5, 16.5, 16.5, 16.5, 16.5, 16.5, 16.5, 16, 15, 13][k] });
   // The next one comes past the platform, still with the speed of the start.
   places.push({ time: 65, s: stop + 65, speed: 2.7 });

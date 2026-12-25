@@ -3,10 +3,10 @@ import { assetFetch as fetch } from "./asset-url.js";
 import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
 import { hallMeshes } from "./great-hall-meshes.js";
-import { hallFragment, hallVertex } from "./great-hall-shader.js";
+import { hallFragment, hallVertex, partOf } from "./great-hall-shader.js";
 import { openHall } from "./domain/hall-door.js";
 import { createHallFolk } from "./simulation/hall-folk.js";
-import { inside, site, sunHeights, sunTurns } from "./domain/great-hall.js";
+import { inside as plan, site, sunHeights, sunTurns } from "./domain/great-hall.js";
 import { stand, leave, minerals } from "./landmarks.js";
 import { daylight, sky } from "./lighting.js";
 import { sunUniforms } from "./sunlight.js";
@@ -55,6 +55,18 @@ function between(steps, value) {
   return [i, Math.min(1, Math.max(0, (value - steps[i]) / (steps[i + 1] - steps[i])))];
 }
 
+// Whole triangles of an index whose first corner fits.
+function pick(index, fits) {
+  const list = [];
+  for (let i = 0; i < index.length; i += 3) if (fits(index[i])) list.push(index[i], index[i + 1], index[i + 2]);
+  return new index.constructor(list);
+}
+function ball(position, index) {
+  const box = new T.Box3(), at = new T.Vector3();
+  for (const v of index) box.expandByPoint(at.fromArray(position, 3 * v));
+  return box.getBoundingSphere(new T.Sphere());
+}
+
 export async function greatHall(renderer, camera, scene) {
   const group = new T.Group(), { solid, clear } = hallMeshes(), baked = await lightMap(renderer);
   group.position.set(site.x, 0, site.z);
@@ -68,18 +80,24 @@ export async function greatHall(renderer, camera, scene) {
     // How far the eye has got used to the light of the hall.
     used: { value: 1 },
   };
-  for (const [part, defines, transparent] of [[solid, {}, false], [clear, { CLEAR: true }, true]]) {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.BufferAttribute(part.position, 3));
-    geometry.setAttribute("normal", new T.BufferAttribute(part.normal, 3, true));
-    geometry.setAttribute("lit", new T.BufferAttribute(part.lit, 2));
-    geometry.setAttribute("finish", new T.BufferAttribute(part.ids, 1));
-    geometry.setIndex(new T.BufferAttribute(part.index, 1));
-    geometry.computeBoundingSphere();
-    geometry.userData.inner = part.inner;
-    group.add(new T.Mesh(geometry, new T.ShaderMaterial({
-      vertexShader: hallVertex, fragmentShader: hallFragment, uniforms, defines: { ...gains, ...defines }, transparent, depthWrite: !transparent, side: T.DoubleSide,
-    })));
+  const inside = [];
+  for (const [part, sets] of [[solid, { PART: [0, 1, 2, 3] }], [clear, { CLEAR: [false, true] }]]) {
+    const { position, normal, lit, ids, index, inner } = part, transparent = part === clear;
+    const attributes = { position: new T.BufferAttribute(position, 3), normal: new T.BufferAttribute(normal, 3, true), lit: new T.BufferAttribute(lit, 2), finish: new T.BufferAttribute(ids, 1) };
+    const within = index.subarray(0, inner), outer = index.subarray(inner);
+    for (const [name, kinds] of Object.entries(sets)) for (const kind of kinds) {
+      const chosen = !kind ? outer : transparent ? within : pick(within, (v) => partOf(ids[v]) === kind), defines = { [name]: transparent || kind };
+      if (!chosen.length) continue;
+      const geometry = new T.BufferGeometry();
+      for (const key in attributes) geometry.setAttribute(key, attributes[key]);
+      geometry.setIndex(new T.BufferAttribute(chosen, 1));
+      geometry.boundingSphere = ball(position, chosen);
+      const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
+        vertexShader: hallVertex, fragmentShader: hallFragment, uniforms, defines: { ...gains, ...defines }, transparent, depthWrite: !transparent, side: T.DoubleSide,
+      }));
+      if (kind) inside.push(mesh);
+      group.add(mesh);
+    }
   }
   const board = hallBoard(), parts = [...group.children];
   group.add(board.mesh);
@@ -88,7 +106,7 @@ export async function greatHall(renderer, camera, scene) {
   let drawn = "";
   return {
     group,
-    open() { stand([walls]); openHall({ ...inside, people: createHallFolk() }); },
+    open() { stand([walls]); openHall({ ...plan, people: createHallFolk() }); },
     update(eye) {
       board.update(uniforms.eyeAt.value.copy(eye).applyMatrix4(back));
       const { x: across, y: level, z: out } = uniforms.eyeAt.value;
@@ -98,7 +116,7 @@ export async function greatHall(renderer, camera, scene) {
       // From elsewhere than the square, the platforms and the hall itself only
       // the wall to the platforms can be seen.
       const near = from <= 0 || (level < 45 && (out > 0 ? out < 190 : out < -50 && out > -170));
-      for (const { geometry } of parts) geometry.setDrawRange(near ? 0 : geometry.userData.inner, Infinity);
+      for (const mesh of inside) mesh.visible = near;
       uniforms.used.value = 1 - 0.38 * Math.min(1, Math.max(0, from / 7));
       const [x, y, z] = sky.sunRay.value, now = `${x},${y},${z}`;
       if (now === drawn) return;

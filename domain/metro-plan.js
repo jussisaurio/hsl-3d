@@ -16,11 +16,11 @@ const round = (a) => (a % 360 + 360) % 360;
 const same = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 0.5;
 const course = (a, b) => round(Math.atan2(b.x - a.x, a.z - b.z) / degrees);
 
-// A place that the train passed, on the surveyed track where it runs outdoors.
-function passed(p, before, after) {
+// A place that the train passed, on its track as far as that is laid.
+function passed(p, before, after, held) {
   const known = before && !same(before, p) ? (after ? course(before, after) : course(before, p)) : after ? course(p, after) : p.angle;
-  const knot = { x: p.x, z: p.z, angle: known, speed: Math.max(slowest, p.speed >= 0 ? p.speed : 10), time: p.time, track: null, s: 0 };
-  const spot = locate(knot);
+  const knot = { x: p.x, z: p.z, angle: known, speed: Math.max(slowest, p.speed >= 0 ? p.speed : 10), time: p.time, to: p.to, track: null, s: 0 };
+  const spot = locate(knot, held);
   if (spot) {
     knot.track = spot.track;
     knot.s = spot.s;
@@ -69,7 +69,7 @@ function begin(points, i, carriesOn) {
   return knot;
 }
 function reach(last, p, next, bow) {
-  const a = last.knot, b = passed(p, a, next), way = line(a, b, bow), d = way.length, v = a.speed;
+  const a = last.knot, b = passed(p, a, next, a.track), way = line(a, b, bow), d = way.length, v = a.speed;
   // Now and then a report says that it stands while it runs.
   if (!(p.speed > 0.5) && next?.speed > 0.5) {
     const n = Math.hypot(next.x - p.x, next.z - p.z);
@@ -80,7 +80,7 @@ function reach(last, p, next, bow) {
   b.from = a;
   const standing = v <= slowest;
   if (standing || from - time > patience || crawls(p) && v > 6 && d > 40) {
-    // It stood between the two, on the surface at a known platform.
+    // It stood between the two, at a known platform if one is there.
     const platform = a.track && a.track === b.track ? a.track.stops.find((s) => s > a.s + 5 && s < b.s - 5) : undefined;
     const stop = standing ? 0 : platform ? platform - a.s : Math.max(0.3 * d, Math.min(0.75 * d, v * v / 2));
     // The longer it was silent, the surer it has stood.

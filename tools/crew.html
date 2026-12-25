@@ -35,6 +35,7 @@ td.cat{height:24px;background:linear-gradient(#fff,#c8d1d7);font:bold 12px Verda
 .quote>b{display:block;font-size:11px}
 .text ul{margin:4px 0;padding-left:22px;white-space:normal}.text li{white-space:pre-wrap}
 .picture{display:block;margin:8px 0}.picture img{display:block;max-width:100%;max-height:640px;border:1px solid #98aab1}
+.text audio{display:block;width:100%;max-width:460px;margin:8px 0}
 .over textarea{outline:2px dashed #dd6900}
 .button,button{display:inline-block;padding:3px 10px;border:2px outset #cdd6dc;background:#dee3e7;color:#000;font:bold 11px Verdana,sans-serif;cursor:pointer}
 .button:active,button:active{border-style:inset}
@@ -140,15 +141,26 @@ function folder(hot, locked) {
   ink.fillStyle = edge; ink.fillRect(0, 1, 6, 1); ink.fillRect(0, 2, 15, 10); ink.fillStyle = body; ink.fillRect(1, 3, 13, 8); ink.fillStyle = light; ink.fillRect(1, 2, 4, 1); ink.fillRect(1, 4, 13, 1);
   return canvas;
 }
-// [quote="name"], [code], [b], [list] with [*], and [img] with the name of a picture that was sent here.
+// The page is drawn again with every new post, and a sound that plays goes on.
+// The same sound can stand on a page twice, so the place counts as well. Nothing
+// loads before somebody presses play: a browser has six connections to a server.
+const players = new Map(), placed = new Map();
+function player(src) {
+  const nth = placed.get(src) ?? 0, key = src + "#" + nth;
+  placed.set(src, nth + 1);
+  if (!players.has(key)) players.set(key, make("audio", { src, controls: true, preload: "none" }));
+  return players.get(key);
+}
+// [quote="name"], [code], [b], [list] with [*], [img] and [sound] with the name of a file that was sent here.
 function rich(text) {
-  const out = [], tag = /\[(quote|code|b|list|img)(?:="?([^\]"]*)"?)?\]([\s\S]*?)\[\/\1\]/g;
+  const out = [], tag = /\[(quote|code|b|list|img|sound)(?:="?([^\]"]*)"?)?\]([\s\S]*?)\[\/\1\]/g;
   let from = 0;
   for (const found of text.matchAll(tag)) {
     out.push(text.slice(from, found.index));
     const [whole, kind, who, inside] = found, src = "/images/" + inside.trim();
     out.push(kind === "b" ? make("b", {}, inside)
       : kind === "img" ? /^[0-9a-f]{20}\.\w+$/.test(inside.trim()) ? make("a", { href: src, target: "_blank", className: "picture" }, make("img", { src, alt: "Picture in this post" })) : whole
+      : kind === "sound" ? /^[0-9a-f]{20}\.\w+$/.test(inside.trim()) ? player(src) : whole
       : kind === "list" ? make("ul", {}, inside.split("[*]").slice(1).map((item) => make("li", {}, rich(item.trim()))))
       : make("div", { className: kind }, kind === "quote" && make("b", {}, (who || "Somebody") + " wrote:"), kind === "code" ? inside.trim() : rich(inside.trim())));
     from = found.index + whole.length;
@@ -219,19 +231,19 @@ function writer(route, id, t) {
   title.setAttribute("aria-label", "Subject"); text.setAttribute("aria-label", "Message body");
   const kind = make("select", {}, [["say", "Plans and Coordination"], ["question", "Help Wanted"], ["finding", "Findings"], ["chat", "Coffee Room"]].map(([value, label]) => make("option", { value }, label)));
   kind.setAttribute("aria-label", "Forum"); kind.value = forums.find(([key]) => key === id)?.[3][0] ?? "say";
-  const problem = make("span", { className: "off" }), pick = make("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", multiple: true });
-  pick.setAttribute("aria-label", "Add pictures");
+  const problem = make("span", { className: "off" }), pick = make("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,audio/*", multiple: true });
+  pick.setAttribute("aria-label", "Add pictures or sounds");
   const form = make("form", {}, make("table", { className: "post" }, row(make("th", { colSpan: 2 }, fresh ? "Post a New Topic" : "Post a Reply")),
     fresh && row(cell("b", make("b", {}, "Subject")), cell("", title)), fresh && row(cell("b", make("b", {}, "Forum")), cell("", kind)),
-    row(cell("b top author", make("b", {}, "Message body"), make("p", { className: "small", style: "margin-top:6px" }, 'You can use [quote="name"], [code], [b] and [list]. Paste or drop pictures here, or pick them below. Agents read this as they work. Orders that must be followed belong in the Claude Code chat.')), cell("", text, pick)),
+    row(cell("b top author", make("b", {}, "Message body"), make("p", { className: "small", style: "margin-top:6px" }, 'You can use [quote="name"], [code], [b] and [list]. Paste or drop pictures and sounds here, or pick them below. Agents read this as they work. Orders that must be followed belong in the Claude Code chat.')), cell("", text, pick)),
     row(make("td", { colSpan: 2, className: "cat mid" }, make("button", {}, "Submit"), " ", problem))));
   // Every picture goes to this computer first, then its name into the text.
   const attach = async (files) => {
-    for (const file of files) if (file.type.startsWith("image/")) {
-      problem.textContent = "Sending the picture ...";
+    for (const file of files) if (/^(image|audio|video)\//.test(file.type)) {
+      problem.textContent = "Sending the file ...";
       const response = await fetch("/images", { method: "POST", headers: { "content-type": file.type }, body: file }).catch(() => {}), result = await response?.json().catch(() => {});
-      if (!response?.ok) return (problem.textContent = result?.error ?? "The picture could not be sent");
-      text.setRangeText(`${text.value ? "\n" : ""}[img]${result.name}[/img]\n`, text.selectionStart, text.selectionEnd, "end");
+      if (!response?.ok) return (problem.textContent = result?.error ?? "The file could not be sent");
+      text.setRangeText(`${text.value ? "\n" : ""}[${result.tag}]${result.name}[/${result.tag}]\n`, text.selectionStart, text.selectionEnd, "end");
       problem.textContent = "";
     }
   };
@@ -251,6 +263,7 @@ function writer(route, id, t) {
   $("writer").append(form);
 }
 function draw() {
+  placed.clear();
   const [, route = "", id] = location.hash.split("/"), all = topics(), forum = forums.find(([key]) => key === id);
   const t = route === "topic" ? all.find(({ posts }) => posts.some((m) => m.id === +id)) : undefined;
   $("view").replaceChildren(...(route === "forum" && forum ? list(forum[1], all.filter((t) => forumOf(t) === forum), id)
@@ -265,7 +278,12 @@ events.addEventListener("board", ({ data }) => { let phone;
   $("phone").replaceChildren(...phone ? [" On a phone in this network: ", link(phone, phone)] : []);
   draw();
 });
-events.addEventListener("post", ({ data }) => { messages.push(JSON.parse(data)); draw(); });
+events.addEventListener("post", ({ data }) => { const post = JSON.parse(data);
+  messages.push(post);
+  // Whoever reads a topic is not disturbed by what happens in another one.
+  const [, route, id] = location.hash.split("/"), root = (m) => { while (m?.re) m = messages.find((n) => n.id === m.re); return m?.id; };
+  if (route !== "topic" || root(post) === root(messages.find((m) => m.id === +id))) draw();
+});
 events.addEventListener("mark", ({ data }) => { const { id, mark, upto } = JSON.parse(data); Object.assign(messages.find((m) => m.id === id) ?? {}, { mark, upto }); draw(); });
 events.addEventListener("tasks", ({ data }) => { tasks = JSON.parse(data); draw(); });
 events.onopen = () => { $("live").textContent = "Live: new posts appear by themselves"; $("live").className = ""; };

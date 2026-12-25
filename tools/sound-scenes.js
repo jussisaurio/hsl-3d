@@ -62,6 +62,27 @@ const walker = (x, z, ax, az, period) => (t) => {
   return { px: x + ax * u, pz: z + az * u, walk: 1, speed: Math.hypot(ax, az) / period, riding: false };
 };
 const eye = (x, z, { up = 1.7, yaw = 0, y } = {}) => ({ x, y: y ?? heightAt(x, z) + up, z, yaw });
+// A ride from one station to the next, as facts about the picture. Times are
+// seconds: doors shut, off, top speed reached, brakes on, standing.
+function metroRide(id, { shut, off, fast, brake, stand, open, top, bends = [], mouths = [], next = "Hakaniemi", crowd = 0.6 }) {
+  const knots = [[0, 0], [off, 0], [fast, top], [brake, top], [stand, 0]];
+  const near = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  let last = 0;
+  return (t) => {
+    const { speed } = pace(knots, t), effort = (speed - last) / 0.1;
+    last = speed;
+    let tunnel = 1;
+    for (const [at, inside] of mouths) if (t >= at) tunnel = inside ? near(t, at, at + 1) : 1 - near(t, at, at + 1);
+    const v = { id, mode: "metro", line: "M1", to: "Vuosaari", x: 200, z: 300, angle: 90, speed, time: t, alpha: 1 };
+    const facts = {
+      id, inside: true, speed, effort, tunnel, walls: 1.1, crowd, next,
+      hall: Math.max(1 - near(t, off + 7, off + 11), near(t, stand - 11, stand - 8)),
+      bend: bends.some(([from, to]) => t > from && t < to) ? 1 / 320 : 0,
+      doors: t < shut || t > open ? 1 : 0, closing: t > shut - 1.6 && t < shut,
+    };
+    return { at: eye(200, 300, { y: -18, yaw: 90 }), aboard: v, mount: { interior: true, family: "metro" }, vehicles: [], cars: [], metro: facts };
+  };
+}
 const stop = [[0, 9], [6, 9], [14, 0], [26, 0], [36, 10], [60, 12]];
 
 export const scenes = {
@@ -110,6 +131,36 @@ export const scenes = {
     const shelter = { sound(field) { field.rain[0] = 0.05; field.patter = [0.13, 0.2]; } };
     return (t) => ({ at: eye(15, 698), vehicles: [], cars: cars(t), weather: shelter });
   } },
+  metro300: { seconds: 112, day: true, make: () => metroRide("50-319", { shut: 9, off: 12, fast: 32, brake: 72, stand: 92, open: 94, top: 20.5, bends: [[42, 56]] }) },
+  metro100: { seconds: 112, day: true, make: () => metroRide("50-137", { shut: 9, off: 12, fast: 32, brake: 72, stand: 92, open: 94, top: 20.5, bends: [[42, 56]] }) },
+  // Out into the open at Kalasatama and back into the rock.
+  metro200: { seconds: 100, day: true, make: () => metroRide("50-205", { shut: 5, off: 8, fast: 27, brake: 74, stand: 93, open: 95, top: 20, mouths: [[34, false], [58, true]] }) },
+  // Three stations with the oldest train: in the rock, out into the open and
+  // back, and through a bend. The one to judge the whole by.
+  metroline: { seconds: 275, day: true, make() {
+    const legs = [
+      [0, metroRide("50-137", { shut: 9, off: 12, fast: 32, brake: 60, stand: 80, open: 82, top: 20.5, bends: [[36, 48]] })],
+      [92, metroRide("50-137", { shut: 9, off: 11.5, fast: 33, brake: 68, stand: 89, open: 91, top: 21.5, mouths: [[38, false], [56, true]], next: "Kalasatama" })],
+      [194, metroRide("50-137", { shut: 8, off: 10.5, fast: 24, brake: 44, stand: 60, open: 62, top: 16, bends: [[26, 40]], next: "Kulosaari", crowd: 0.9 })],
+    ];
+    return (t) => {
+      const [from, leg] = legs.findLast(([at]) => t >= at);
+      return leg(t - from);
+    };
+  } },
+  // On the platform: a train comes in, opens, shuts and goes.
+  platform: { seconds: 90, day: true, make() {
+    const knots = [[0, 19], [16, 19], [36, 0], [58, 0], [76, 19], [90, 19]], away = pace(knots, 36).run;
+    let last = 19;
+    return (t) => {
+      const { run, speed } = pace(knots, t), effort = (speed - last) / 0.1;
+      last = speed;
+      return { at: eye(200, 300, { y: -18, yaw: 90 }), walking: t > 4 && t < 9, vehicles: [], cars: [], metro: {
+        inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.6, escalators: [{ x: 214, z: 300 }],
+        other: { id: "50-205", along: away - run, speed, effort, doors: t > 38 && t < 55 ? 1 : 0, closing: t > 53.4 && t < 55 },
+      } };
+    };
+  } },
   climb: { seconds: 40, day: true, make() {
     const cars = stream(436, 14, 420, 141, 9, 1);
     return (t) => ({ at: eye(141, 404, { up: 1.7 * 1.165 ** t }), vehicles: [], cars: cars(t) });
@@ -144,10 +195,11 @@ export async function render(name) {
   snowCover.value = scene.snow ?? 0;
   roadUniforms.roadFilm.value = scene.wet ?? 0;
   const rate = 48000, ctx = new OfflineAudioContext(2, rate * scene.seconds, rate);
-  let nodes = 0, players = 0;
-  for (const make of ["createGain", "createBiquadFilter", "createStereoPanner", "createConvolver", "createChannelMerger", "createDynamicsCompressor", "createBufferSource"]) {
+  let nodes = 0, players = 0, longest = 0;
+  const builds = [];
+  for (const make of ["createGain", "createBiquadFilter", "createStereoPanner", "createConvolver", "createChannelMerger", "createDynamicsCompressor", "createDelay", "createBufferSource"]) {
     const original = ctx[make].bind(ctx);
-    ctx[make] = () => (make === "createBufferSource" ? players++ : nodes++, original());
+    ctx[make] = (...a) => (make === "createBufferSource" ? players++ : nodes++, original(...a));
   }
   const master = outlet(ctx);
   const street = streetSound(ctx, master, {
@@ -155,6 +207,20 @@ export async function render(name) {
     failed: (error) => { throw error; },
   });
   if (scene.wet) street.layers.load("rain", (error) => { throw error; });
+  if (name.startsWith("metro") || name === "platform") {
+    // Eleven calls build the mixer. They would cost the first seconds of a scene.
+    const { metro } = scene.make()(0);
+    const load = () => street.update({ position: { x: 200, y: -18, z: 300 }, matrixWorld: { elements: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] } }, { vehicles: [], cars: [], metro, roofAt: () => -Infinity });
+    while (!street.layers.buffers.has("cues")) await new Promise((r) => setTimeout(r, 20));
+    load();
+    while (!street.layers.buffers.has("metroCues")) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 200));
+    for (let i = 0; i < 12; i++) {
+      const began = performance.now();
+      load();
+      builds.push(+(performance.now() - began).toFixed(1));
+    }
+  }
   while (!street.layers.buffers.has("cues") || (scene.wet && !street.layers.buffers.has("rain"))) await new Promise((r) => setTimeout(r, 20));
   master.gain.setTargetAtTime(1, 0, 0.5);
   const camera = { position: null, matrixWorld: { elements: new Float64Array(16) } };
@@ -169,7 +235,9 @@ export async function render(name) {
       m[0] = Math.cos(a); m[2] = Math.sin(a); m[8] = -Math.sin(a); m[10] = Math.cos(a);
       const before = performance.now();
       street.update(camera, { vehicles, cars, roofAt: scene.roof ?? (() => -Infinity), ...rest });
-      work += performance.now() - before;
+      const took = performance.now() - before;
+      work += took;
+      if (calls > 3) longest = Math.max(longest, took);
       calls++;
       return ctx.resume();
     }));
@@ -188,5 +256,5 @@ export async function render(name) {
       pcm[2 * i + ear] = Math.max(-1, Math.min(1, data[i])) * 32767;
     }
   }
-  return { pcm, heard: scene.heard, info: { nodes, players, over, wall: Math.round(wall), update: +(work / calls).toFixed(3) } };
+  return { pcm, heard: scene.heard, info: { nodes, players, over, wall: Math.round(wall), update: +(work / calls).toFixed(3), longest: +longest.toFixed(1), ...(builds.length && { builds }) } };
 }

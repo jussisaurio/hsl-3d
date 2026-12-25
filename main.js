@@ -12,6 +12,7 @@ import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { doorstep, onceOpen } from "./domain/hall-door.js";
+import { carried, deepFloor } from "./domain/indoors.js";
 import { mountMapViewport } from "./presentation/map-viewport.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
@@ -48,14 +49,16 @@ import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { mountMapLoop } from "./presentation/map-loop.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
-import { renderer } from "./renderer.js";
+import { own as gpu, renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
 import { drawWhenReady, keepPrograms } from "./presentation/ready-draw.js";
+import { layoutOf } from "./presentation/pipelines.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
+import { below, cityWaits, inTheDark, rehearseCity } from "./presentation/underground.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -171,12 +174,13 @@ scene.background = new T.Color("#314b70");
 
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 keepPrograms(renderer);
-drawWhenReady(renderer, {
+(gpu?.drawWhatIsThere ?? drawWhenReady)(renderer, {
+  layoutOf,
   hurry: covered,
   // Phones take a new program for each picture, and none under a finger.
   gentle: touchScreen ? navigating : undefined,
   minor: (object) => !shaders.may(object),
-  views: [scene, terrainLayer],
+  views: [scene, terrainLayer, below.scene],
   missed(root) {
     root.overrideMaterial ? invalidateSun() : invalidateAerial();
     wake();
@@ -321,14 +325,14 @@ function workAhead() {
   return [
     { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
     { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
-    { kind: "shaders", name: "the street", needed: true, prepare: () => {
+    { kind: "shaders", name: "the street", needed: true, visits: true, prepare: () => {
       const parts = [updateStops, updateStars, updateGulls, updateClouds].map((feature) => feature.prepare());
       opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
       return Promise.all([...parts, new Promise(resolve => setTimeout(resolve, 2500))]).then(() => {});
     } },
     { kind: "shaders", name: "the view from above", needed: true, prepare: samplesFromAbove },
     light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
-    { kind: "shaders", name: "the way back up", needed: true, prepare: () => {
+    { kind: "shaders", name: "the way back up", needed: true, visits: true, prepare: () => {
       opening.visit();
       return new Promise(resolve => setTimeout(resolve, 500));
     } },
@@ -957,7 +961,8 @@ function moveGround(dx, dy) {
   }
   const safe = session.walking && slideEye(
     foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkObstacles(
+    // Trams and poles of the street are in nobody's way below it.
+    deepFloor(x, z, foot.y) > -Infinity ? null : walkObstacles(
       foot, destination, transit.current.actors, transitControls.filter,
       platform.cars, streetRegister.nearby(foot.x, foot.z),
     ),
@@ -1086,6 +1091,7 @@ function goToPlace(a, b, d, angle, elevation, aim, indoors) {
       wake();
     };
     steer("walk");
+    if (indoors === "mouth") return arrive(a, b, angle, elevation);
     // Until the hall is there one waits before its doors, and goes in unless
     // one has walked on meanwhile.
     arrive(doorstep.x, doorstep.z, doorstep.yaw, doorstep.elevation);
@@ -1261,9 +1267,11 @@ const models = fleet({
 });
 const street = {};
 let resting = false;
+// The moving stair under a walker, as metres a second.
+const stairs = () => session.walking && !sprint ? carried(x, z, camera.position.y) : undefined;
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || !!turning || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || motion?.moving || sprint?.running || travel.active || !!stairs() || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   resting = clockRate.rests(now, moving);
   return clockRate.rate(now, moving, dist);
@@ -1291,6 +1299,14 @@ function frame(now, elapsed, targetRate, rate) {
   if (travel.active || movement.stick?.active) {
     gestureWork(now);
     travel.step(elapsed, travelControls);
+  }
+
+  const along = stairs();
+  if (along) {
+    // Not farther than a walker's step after a pause, so that nobody lands beyond the end.
+    const seconds = Math.min(0.1, elapsed * 0.001);
+    x += along[0] * seconds;
+    z += along[1] * seconds;
   }
 
   const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
@@ -1345,7 +1361,7 @@ function frame(now, elapsed, targetRate, rate) {
     buried = session.buried;
     if (session.chasing && v?.surfaced === false) {
       trackCamera("follow");
-      popup("The metro goes underground here.");
+      popup("The ride ends here for now.");
     } else rideControls.render();
   }
   // A held pose is visual only. Sound, traffic and boarding must not
@@ -1421,11 +1437,13 @@ function frame(now, elapsed, targetRate, rate) {
   }
   monitor?.mark('camera');
   // @frame tiles
+  // A long way from the open air a metro needs no street above it.
+  const city = !regional && !cityWaits();
   const work = streetSchedule.sample(now, session, regional, idleLocal, dist);
   if (work.rideCut) rideUploadCut(now);
   // @ride scheduled
   if (work.tiles) {
-    if (regional) suspendStreet(renderer, now);
+    if (!city) suspendStreet(renderer, now);
     else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead);
   }
   monitor?.mark('tiles');
@@ -1435,7 +1453,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (!regional) monitor?.gpu();
   // @ride passes
   let cars, pedestrians;
-  if (!regional) {
+  if (city) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
     // @frame stops
@@ -1446,7 +1464,7 @@ function frame(now, elapsed, targetRate, rate) {
     ? streetRegister.nearby(street.x, street.z)
     : undefined;
   platform.sample(feed, now * 0.001, localRange, transferStops);
-  if (!regional) {
+  if (city) {
     // @ride signals
     trafficSignals.update(street.x, street.z, street.range, platform.clock);
     // Include offscreen actors only on frames that redraw a visible pane.
@@ -1472,15 +1490,15 @@ function frame(now, elapsed, targetRate, rate) {
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, mount, aboard: mount && rider, roofAt, underfoot,
     walking: session.walking, clock: platform.clock,
-    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather, scene: mapFocus.film?.shot, metro: below.ride ?? below.place,
   });
   // @frame lights
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
+  if (city) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
-  if (!regional) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
+  if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
-  if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
-  if (!regional) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
+  if (city) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  if (city) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next);
   updateClouds(now, camera.position);
   paintSeaSky(now);
   // @ride street-ready
@@ -1494,7 +1512,7 @@ function frame(now, elapsed, targetRate, rate) {
     dist,
     quality,
     now,
-    work.reflections && rider && hasBody(rider.mode),
+    work.reflections && !below.deep && rider && hasBody(rider.mode),
     !!windscreen,
   );
   // @frame fleet
@@ -1515,8 +1533,10 @@ function frame(now, elapsed, targetRate, rate) {
   if (regional) {
     activeWeather?.update(now, { online, regional });
     atlas.draw(x, z, yaw, w, h);
-  }
-  else {
+  } else if (below.deep) {
+    if (city) rehearseCity(renderer, [scene, terrainLayer], camera);
+    inTheDark(() => renderCity(renderer, below.scene, camera, quality));
+  } else {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
     updateGulls(camera, now * 0.001, inRange);
@@ -1544,7 +1564,7 @@ function frame(now, elapsed, targetRate, rate) {
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
       collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
     });
-    activeWeather?.update(now, {
+    if (!below.sheltered) activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
       cabin: mount?.sheltered ? rider : null, outdoors: !!mapFocus.film,
     });
@@ -1631,7 +1651,7 @@ function cityStands() {
   return tilesReady(1300) || now - (stationAt ??= now) > 5000;
 }
 function startMap(restore) {
-  shaders.titled = covered() && !rideId;
+  shaders.titled = covered() && !rideId && !gpu;
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
@@ -1645,7 +1665,7 @@ function startMap(restore) {
   landmarks(terrainLayer, shaders.opened).catch((error) => console.warn("Landmarks unavailable", error));
   import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
-  firstMinute({
+  (gpu ? (all) => import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole(all)) : firstMinute)({
     renderer, scene, camera, covered, quality: () => mapView.quality,
     ahead: openingKinds, arrived: cityStands, furnished: loadFurniture, measure: measurePace || undefined,
     // Nobody sees the inside of a vehicle from the air.
