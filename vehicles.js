@@ -1418,7 +1418,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const before = effects.count;
       const seat = selected?.mode === "metro" && mount?.interior && cabinLinked("metro") ? selected : undefined;
       // Whoever may get in soon finds the cabin ready, or boarding waits for it.
-      if (metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, seat && batch("metro", detail.interior))) prepareCabins(vehicleFamilies.metro.cabin);
+      if (metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro, seat, cabinLinked("metro") && batch("metro", detail.interior))) prepareCabins(vehicleFamilies.metro.cabin);
       if (seat) instrumentVehicle = seat;
       if (effects.count > before) trainEffects = effects.count;
     }

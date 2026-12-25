@@ -1,5 +1,6 @@
 import { Vector4 } from "three";
 import { bore } from "./domain/metro.js";
+import { leafFinish, leafShader } from "./domain/metro-leaves.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
 import { daylight, sky } from "./lighting.js";
 import { litCompile } from "./lit-shader.js";
@@ -64,6 +65,8 @@ export function swap(text, from, to) {
 // Made for mirror images in the sea, this would cut off all that lies below it.
 const cut = "if(cameraPosition.y<0. && V.y>cameraPosition.y)discard;";
 export const underSea = (fragmentShader) => swap(fragmentShader, cut, "");
+// The doors slide in the vertex shader, inside and outside alike.
+export const slidingDoors = (vertexShader) => swap(swap(vertexShader, "vec3 p=position,nn=normal;", "vec3 p=position,nn=normal;" + leafShader), "gl_Position=projectionMatrix*seen;", leafFinish + "gl_Position=projectionMatrix*seen;");
 function compile(shader) {
   litCompile.call(this, shader);
   Object.assign(shader.uniforms, own);
@@ -71,6 +74,7 @@ function compile(shader) {
 export function tunnelCabin(body, glass) {
   for (const material of [body, glass]) {
     material.fragmentShader = underSea(material.fragmentShader);
+    material.vertexShader = slidingDoors(material.vertexShader);
     material.uniforms = { ...material.uniforms, outside, tunnelRun };
     material.onBeforeCompile = compile;
   }

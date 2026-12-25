@@ -100,7 +100,7 @@ async function build(link) {
       heard.effort += ((speed - heard.speed) / time - heard.effort) * -Math.expm1(-time / 0.35);
       heard.time = now; heard.speed = speed;
     }
-    return Object.assign(other, { id: v.id, along, speed, effort: heard.effort, doors: v.doorsOpen ?? 0, closing: !!v.doorsClosing });
+    return Object.assign(other, { id: v.id, along, speed, effort: heard.effort, doors: +!!v.doorsReleased, closing: !!v.doorsClosing });
   }
   // Where on a track somebody in the hall is. The one to the west runs against u.
   function placeOf({ track, from, to }, eye) {
