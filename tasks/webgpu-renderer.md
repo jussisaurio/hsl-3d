@@ -128,4 +128,36 @@ Memory of the graphics process in the last row: two workers 768 and 787 MB at mo
 
 The longest submits while zooming in to Kluuvi, Chrome on the Mac, two runs on a noisy machine: 13.8 and 10.2 ms, ordinary whole pictures. The 170 ms of the owner's iPhone did not show here.
 
+### What the graphics process holds
+
+WebKit 621 on the Mac, phone size, `footprint` of the window's own process. The older figures above took the newest WebKit process, which could be somebody else's.
+
+| What | Cost | How sure |
+|---|---|---|
+| Parsed text of 176 shaders, kept for ever | 166 MB, gone since 515fbf31 | Empty page: 218 MB with the modules, 52 without, one run each |
+| 176 compiled pipelines | about 25 MB | The same runs, 27 MB with none |
+| Any animated canvas | about 110 MB, at a quarter of the size too, a still one nothing | One run each |
+| Triangles, see below | 85 to 159 MB in the city | City without our draws: 7 MB, one run |
+| Textures and buffers | Booked to the page, at most 7 MB here for 100 MB of them | One run each |
+| Interface, blur, 2D canvases | No difference beyond the spread | One run each |
+
+The driver sets memory aside for the triangles of a pass. A page that draws only small triangles, 495x879, no shared corners:
+
+| Triangles in one pass | Numbers for each corner | Memory |
+|---|---|---|
+| none | 4 | 6 MB |
+| 150,000 | 4 | 35 MB |
+| 500,000 | 4 | 101 MB |
+| 1,000,000 | 4 | 197 MB |
+| 2,000,000 | 4 | 387 MB |
+| 500,000 | 32 | 328 MB |
+| 500,000, no samples | 4 | 79 MB |
+| twice 250,000 in two passes | 4 | 55 MB |
+
+None, 500,000 and 1,000,000 were measured twice and gave the same. So the largest pass counts, not the sum, and what a corner hands on counts as much as the number of triangles. How large this is on an iPhone is not known. A guess: if its card has less room for it, it has to draw a large pass in several goes, which would be slow as well.
+
+In the city about 100 MB of "accelerator" memory are still without an explanation. They are there without our draws too.
+
+Tried and dropped: letting worker and page take turns at the compiler after the title. Four pairs, no difference to be seen.
+
 Not known: why the iPhone lost its card after 32 s. Memory and the limit of 3 s both fit.

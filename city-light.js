@@ -87,21 +87,40 @@ const oneCrown = crownSample();
 // Light between the houses around the eye. A phone needs all its time for the
 // picture itself (tasks/bounce-light.md). ?bounce measures it there.
 const bounces = !cut("bounce") && (!compactDevice() || !!globalThis.location?.search.includes("bounce"));
-let made, linking, linked, dirty = true, since = 0, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
-export function invalidateCity() {
+let made, linking, linked, dirty = true, since = 0, asked, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
+// `area` is where something changed, a box of the world. The field ends sharply:
+// what lies outside is not drawn into it, and a field that moves is drawn anew.
+export function invalidateCity(area) {
+  if (area && frame && (area.max.x < frame.x || area.min.x > frame.x + frame.size ||
+    area.max.z < frame.z || area.min.z > frame.z + frame.size)) return;
   dirty = true;
   since = performance.now();
+  asked ??= since;
+}
+// What only a solution needs: 13 of 27 MB on a phone, 54 of 109 elsewhere. It goes a
+// few seconds after the last one and comes back by itself with the next. The houses
+// stay, for the sun moves on without them. Before the first day nothing is shown.
+const restAfter = 5000;
+let used = Infinity;
+function rest() {
+  used = Infinity;
+  const { city, shades, houses, shown, glow } = made;
+  for (const target of [city, ...shades]) target.dispose();
+  glow[1]?.dispose();
+  glow[1] = null; // a map of a compute pass does not come back by itself
+  // Light between the houses asks for them at night too.
+  if (!lightField.cityFrame.value.w && !bounces) for (const target of [houses, shown]) target.dispose();
 }
 function create(renderer) {
   if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
   const atlas = () => work.texture(RGBA8, fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns * 1.5);
   const work = computeOn(renderer), gather = work.kernel({ name: "city light", code: gatherWGSL });
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
-    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [atlas(), atlas()], work, gather };
+    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [null, null], atlas, work, gather };
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => gather.built)
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
-    .then(() => { linked = gather.ready; });
+    .then(() => { linked = gather.ready; used = performance.now(); });
   if (bounces) import("./bounce-light.js").then(({ bounce }) => {
     afterCity.bounce = (renderer, view, picture, w, h) =>
       bounce(renderer, view, picture, w, h, cityHouses(), heightAt(view.position.x, view.position.z));
@@ -262,16 +281,20 @@ export function fieldCentre(at, before, snap) {
 // Called once a frame before the city is drawn. Every call does one slice of
 // the work, about a millisecond. A new size takes three, to arrive while the
 // camera still moves: a view at rest draws few frames and would show the step.
+// Houses that arrive together are solved once: with `patience` more of them are
+// on their way, and the field waits that many milliseconds for the last one.
 // `next` is where a film cuts to. The field for that place is solved while the
 // present one still shows, all but the last step, which comes with the cut.
 let held = false;
-export function updateCityLight(renderer, scene, x, z, range, busy, next) {
+export function updateCityLight(renderer, scene, x, z, range, busy, next, patience = 0) {
+  if (stage) used = performance.now();
+  else if (performance.now() - used > restAfter) rest();
   if (next) ({ x, z, range } = next);
   else if (held && Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > size / 8) stage = plot = 0;
   held = !!next;
   if (stage && fieldSizeFor(range) !== size) stage = plot = 0;
   for (let i = 0; i < 3; i++) {
-    advance(renderer, scene, x, z, range, busy);
+    advance(renderer, scene, x, z, range, busy, patience);
     if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
   }
 }
@@ -280,7 +303,7 @@ function groundKnown(x, z, across) {
   const reach = across / 2 / tileSize, column = x / tileSize, row = z / tileSize;
   return terrainReady(column - reach, row - reach) && terrainReady(column + reach, row + reach);
 }
-function advance(renderer, scene, x, z, range, busy) {
+function advance(renderer, scene, x, z, range, busy, patience) {
   // At night only the houses count, for the light between them.
   const dark = !sky.dayMix.value && !ahead;
   if (dark && (!bounces || fieldSizeFor(range) !== fieldSizes[0] && !stage) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
@@ -291,13 +314,16 @@ function advance(renderer, scene, x, z, range, busy) {
   if (!stage) {
     const across = fieldSizeFor(range), snap = across / 16;
     const moved = centerX === undefined || across !== size || Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > snap;
-    const settled = performance.now() - since > (frame ? 400 : 0);
+    const now = performance.now(), waits = dirty && patience && now - (asked ??= now) < patience;
+    const settled = !waits && now - since > (frame ? 400 : 0);
+    if (!frame && waits) return;
     // A zoom is not interrupted, except to change the size: nobody sees that
     // while everything moves.
     if (busy && frame && across === size) return;
     if ((dirty && settled) || moved) {
       if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; }
       dirty = false;
+      asked = undefined;
       stage = 1;
     } else if (dark) return;
     else if (ahead ? early !== ahead : solved !== skyEpoch()) {
@@ -308,13 +334,13 @@ function advance(renderer, scene, x, z, range, busy) {
   if (stage === 1) {
     if (!plot) { survey(centerX, centerZ); renderer.initTexture(ground); }
     drawCity(renderer, scene, plot);
-    if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = dark ? 0 : 2; if (dark) { solved = -1; lightField.cityGlow.value ??= made.glow[0]; } }
+    if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = dark ? 0 : 2; if (dark) { solved = -1; lightField.cityGlow.value ??= made.glow[0] ??= made.atlas(); } }
   }
   else if (stage === 2) {
     if (!plot) aimLight();
     if (sweepShade(renderer)) stage = 3;
   } else {
-    const level = stage - 3, target = made.glow[1], { work, gather } = made;
+    const level = stage - 3, { work, gather } = made, target = made.glow[1] ??= made.atlas();
     const numbers = work.numbers(gatherNumbers({ level, cells: fieldCells, frame, ...light }));
     gather.run([{ bind: [target, made.houses.texture, u.shade.value, ground, work.soft, numbers], groups: [fieldCells / 8, fieldCells / 8] }]);
     if (++stage === 3 + fieldLevels) {

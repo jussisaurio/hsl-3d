@@ -1,3 +1,4 @@
+import { foggy } from "./weather-air.js";
 import { cameraCell } from "./radar-cell.mjs";
 import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
@@ -48,6 +49,7 @@ export function createWeather(
     spray,
     canopies,
     precipitation,
+    lampLight,
     snapshot,
     wet,
     loading,
@@ -80,7 +82,7 @@ export function createWeather(
     else wake();
   }
   function select(key) {
-    if (!["off", "rain", "snow", "frost", "live"].includes(key)) return;
+    if (!["off", "rain", "snow", "frost", "fog", "shower", "live"].includes(key)) return;
     if (mode !== key) {
       // Rain that is switched off leaves a street that still has to dry.
       const drying = soaked > 0.02 && !doc.hidden && street;
@@ -216,7 +218,7 @@ export function createWeather(
     if (
       regional ||
       (mode === "live" && !online) ||
-      (!snapshot.cover && !snapshot.mist && snapshot.cloud === null && !wet && !sky)
+      (!snapshot.cover && !snapshot.mist && snapshot.cloud === null && !snapshot.showers.length && !wet && !sky)
     )
       return;
     if (p.y > 1600) return;
@@ -224,9 +226,15 @@ export function createWeather(
     // A film stays in the street, also close beside a wall.
     const indoor = !outdoors && altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
-    if (snapshot.cover || snapshot.mist || snapshot.cloud !== null) sky ??= skyLayer();
-    sky?.update(now, snapshot, altitude);
+    if (snapshot.cover || snapshot.mist || snapshot.showers.length || snapshot.cloud !== null) sky ??= skyLayer();
+    sky?.update(now, snapshot, altitude, p.y);
     if (!indoor && altitude < 700 && (snapshot.demo || snapshot.grid)) soak(now, strength, p);
+    opts.air = renderer.getContext && { renderer, view: camera, cars, actors, heightAt };
+    // Fog marches through the light of the lamps, also when nothing falls.
+    if (foggy() && !wet && opts.air && altitude < 180) {
+      lampLight ??= import("./lamp-air.js").then((module) => { lampLight = module; }, console.warn);
+      lampLight.lightAir?.(renderer, camera, { ...opts.air, gather: false });
+    }
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {
       rain = precipitation.precipitation({ compact, noise: skyNoise });
@@ -251,7 +259,6 @@ export function createWeather(
     opts.cabin = cabin;
     opts.day = daylight.value;
     opts.eye = p;
-    opts.air = renderer.getContext && { renderer, view: camera, cars, actors, heightAt };
     // Streaks are as wide as pixels of the drawing, not of a finer canvas.
     const { width, height } = renderer.domElement, share = renderer.drawnShare || 1;
     rain.cover.refresh(now, p, roofAt, shelters?.roofs, heightAt);
@@ -265,6 +272,7 @@ export function createWeather(
       rain.mesh.visible = false;
       precipitation.rest?.();
     }
+    lampLight?.rest?.();
     if (spray) spray.mesh.visible = false;
     if (canopies) canopies.mesh.visible = false;
   }

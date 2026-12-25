@@ -1,4 +1,4 @@
-import { Data3DTexture, DataTexture, Vector3, Vector4 } from "three";
+import { Data3DTexture, DataTexture, Matrix3, Vector3, Vector4 } from "three";
 
 export const shaftUniforms = {
   sunSpot: { value: new Vector4() },
@@ -37,6 +37,57 @@ vec3 lampLight(vec2 uv,float away){
 }`;
 export const clearAir = () => { airUniforms.air.value = still; airUniforms.airSun.value.setScalar(0); airUniforms.airLamp.value.setScalar(0); };
 
+// Fog and showers, from fog-air.js while there are any.
+export const veilUniforms = {
+  veiled: { value: false },
+  veil: { value: still },
+  veilFar: { value: still },
+  // The fog's density, top and softness, and the height of the eye.
+  veilBank: { value: new Vector4() },
+  veilWorld: { value: new Matrix3() },
+};
+// How much fog lies on a way of `far` metres that rises by `rise` for each: the
+// bank is even up to its top and ends within a few metres there.
+export const fogAlongGLSL = `
+float fogBelow(float y,vec4 bank){return bank.z*log(1.+exp(min(40.,(bank.y-y)/bank.z)));}
+float fogAlong(float from,float rise,float far,vec4 bank){
+ float up=rise*far;
+ if(abs(up)<.4)up=up<0.?-.4:.4;
+ return bank.x*far*max(0.,(fogBelow(from,bank)-fogBelow(from+up,bank))/up);
+}`;
+// Its light, and the share that is left of what lies behind it at `to`, a point in
+// view space. The image has a quarter of the resolution, so at an edge take what
+// ended where this point is, and make up for the rest by the fog in between.
+export const veilGLSL = fogAlongGLSL + `
+uniform bool veiled;
+uniform highp sampler2D veil,veilFar;
+uniform vec4 veilBank;
+uniform mat3 veilWorld;
+vec4 veilAt(vec2 uv,vec3 to){
+ if(!veiled)return vec4(0.,0.,0.,1.);
+ float away=length(to),rise=(veilWorld*to).y/away;
+ away=min(away,3e4);
+ float here=log2(max(1.,away));
+ ivec2 most=textureSize(veil,0)-1;
+ vec2 at=uv*vec2(most+1)-.5,f=fract(at),g=1.-f;
+ ivec2 o=ivec2(floor(at)),p0=clamp(o,ivec2(0),most),p1=clamp(o+1,ivec2(0),most);
+ vec4 ends=vec4(texelFetch(veilFar,p0,0).r,texelFetch(veilFar,ivec2(p1.x,p0.y),0).r,texelFetch(veilFar,ivec2(p0.x,p1.y),0).r,texelFetch(veilFar,p1,0).r);
+ vec4 off=abs(ends-here);
+ if(max(max(off.x,off.y),max(off.z,off.w))<.02)return textureLod(veil,uv,0.);
+ vec4 w=(vec4(g.x*g.y,f.x*g.y,g.x*f.y,f.x*f.y)+.02)/(.01+off*off);
+ w/=dot(w,vec4(1.));
+ vec4 s=texelFetch(veil,p0,0)*w.x+texelFetch(veil,ivec2(p1.x,p0.y),0)*w.y+texelFetch(veil,ivec2(p0.x,p1.y),0)*w.z+texelFetch(veil,p1,0)*w.w;
+ if(veilBank.x<=0.||s.a>.998)return s;
+ float mine=fogAlong(veilBank.w,rise,away,veilBank),its=fogAlong(veilBank.w,rise,exp2(dot(ends,w)),veilBank);
+ float left=pow(max(s.a,1e-4),clamp(mine/max(its,1e-3),0.,6.));
+ return vec4(s.rgb*((1.-left)/(1.-s.a)),left);
+}
+// Lamps and lit walls show through for longer than anything dark.
+vec3 through(vec3 c,vec4 fog){
+ float left=mix(fog.a,sqrt(fog.a),.5*(1.-dayShare)*smoothstep(.30,1.1,max(c.r,max(c.g,c.b))));
+ return c*left+fog.rgb;
+}`;
+
 // Only light sources and glints spill over their edges.
 export const glowGLSL = `
 vec4 bright(vec4 c){
@@ -52,6 +103,7 @@ uniform vec3 sunTint,airSun,airLamp;
 uniform sampler2D air;
 uniform highp sampler3D airSum;
 uniform float dayShare;
+${veilGLSL}
 ${glowGLSL}
 ${lampAirGLSL}
 // Four bilinear reads cover the 4x4 texels that share one set of phases.

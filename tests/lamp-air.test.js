@@ -81,3 +81,18 @@ test("the numbers stand where the kernel looks for them", () => {
   const struct = lampAirWGSL(160, 96).match(/struct Air\{(.*?)\}/)[1];
   assert.equal(struct, `toWorld:mat4x4f,rays:vec4f,depth:vec4f,low:vec3f,cells:f32,near:vec3f,panes:f32,lamps:array<vec4f,${mostLamps * 3}>`);
 });
+
+test("in fog the light is known, but the last pass adds nothing of its own", () => {
+  put([0, 8, -10]);
+  assert.equal(lightAir(renderer, view, { ...street, thick: 0, gather: false }), true);
+  assert.deepEqual([lampAir.airSpan.value.z, lampAir.airSpan.value.w], [1, 0]);
+  rest();
+});
+
+test("without a map of the city light the lamps shine all the same", () => {
+  const { value } = lightField.cityGlow;
+  lightField.cityGlow.value = null;
+  put([0, 8, -10]);
+  assert.equal(lightAir(renderer, view, street), true);
+  lightField.cityGlow.value = value;
+});

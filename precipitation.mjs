@@ -11,6 +11,8 @@ import { seenUniforms } from "./wet-street.js";
 import { intensity } from "./fmi-weather.mjs";
 import { sky } from "./lighting.js";
 import { cityHouses } from "./city-light.js";
+import { lampUniforms } from "./street-irradiance.js";
+import { foggy } from "./weather-air.js";
 import { lampAir, lampAirGLSL } from "./finish.js";
 import { lightAir, prepareLampAir, rest } from "./lamp-air.js";
 
@@ -67,11 +69,11 @@ export function density(rate) {
 
 const vertexShader = `
 attribute vec4 seed;
-uniform sampler2D coverMap,seenImage,houseTops;
+uniform sampler2D coverMap,seenImage,houseTops,lampField;
 uniform highp sampler3D airLight;
 uniform vec3 houseFrame;
 uniform float seenReady;
-uniform vec2 coverOrigin;
+uniform vec2 coverOrigin,lampCorner;
 uniform vec2 wind;
 uniform vec2 drift;
 uniform vec2 viewport;
@@ -161,18 +163,29 @@ void main(){
  // Against the sky a flake is a grey speck, against a wall it is white.
  vec3 color=mix(vec3(0.71,0.84,0.94),vec3(0.98,0.985,1.0)*(1.0-0.22*smoothstep(0.02,0.35,ray.y)*(1.0-lamps)),snow)*shade;
  // Between the lamps a flake is as dark as the night.
- color*=1.0-.38*lamps;
+ color*=1.0-.38*lamps*airSpan.z;
  // Against the light of the street behind it a drop is hardly brighter. What
  // makes it visible is the sky or the lamp that it bends towards the eye.
  if(snow<.5&&seenReady>0.){
    vec3 behind=sqrt(textureLod(seenImage,clip.xy/clip.w*.5+.5,4.).rgb);
    color=mix(color,behind*1.45+.05,.35+.35*lamps);
  }
- // In their light it shines.
+ // In their light it shines. Without the volume of lamp-air.js only the nearest counts.
  if(airSpan.z>0.0)color+=mix(.55,.8,snow)*textureLod(airLight,vec3(clip.xy/clip.w*.5+.5,airSlice(length(relative))),0.0).rgb;
+ else if(lamps>0.0){
+   vec2 uv=(world.xz-lampCorner)/384.0;
+   vec4 s=max(abs(uv.x-0.5),abs(uv.y-0.5))<0.49?texture2D(lampField,uv):vec4(0.0);
+   if(s.a>0.014){
+     vec3 at=s.rgb/s.a;
+     vec3 toLamp=vec3((at.x-0.5)*36.0,at.z*128.0-10.0-world.y,(at.y-0.5)*36.0);
+     float cone=s.a*smoothstep(-0.3,0.9,toLamp.y/max(0.3,length(toLamp)))/(0.45+0.018*dot(toLamp,toLamp));
+     float through=0.55+0.9*pow(max(0.0,dot(ray,normalize(toLamp))),3.0);
+     color+=lamps*vec3(1.0,0.72,0.42)*min(1.6,cone*through);
+   }
+ }
  float opacity=mix(0.46+.12*lamps,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
  // One that catches no light covers nothing of the bright street behind it.
- opacity*=mix(1.0,smoothstep(.05,.55,max(color.r,max(color.g,color.b))),lamps*snow);
+ opacity*=mix(1.0,smoothstep(.05,.55,max(color.r,max(color.g,color.b))),lamps*snow*airSpan.z);
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;
@@ -212,6 +225,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
     coverMap: { value: cover.texture },
     coverOrigin: { value: cover.origin },
     lamps: sky.lampMix,
+    ...lampUniforms,
     houseTops: { value: null },
     houseFrame: { value: new T.Vector3() },
     ...lampAir,
@@ -331,7 +345,7 @@ export function precipitation({ compact = false, noise = null } = {}) {
       u.houseTops.value = houses.city;
       u.houseFrame.value.set(x, z, 1 / size);
     } else u.houseFrame.value.z = 0;
-    if (air) lightAir(air.renderer, air.view, { ...air, thick: amount * (0.010 + 0.034 * weather.snow) * u.brightness.value });
+    if (air) lightAir(air.renderer, air.view, { ...air, gather: !foggy(), thick: amount * (0.010 + 0.034 * weather.snow) * u.brightness.value });
     mesh.visible = true;
     return true;
   }

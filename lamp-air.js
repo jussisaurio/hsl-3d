@@ -1,5 +1,5 @@
 import * as T from "three";
-import { computeOn, RGBA16F } from "./gpu/compute.js";
+import { computeOn, RGBA16F, RGBA8 } from "./gpu/compute.js";
 import { compactDevice } from "./device.js";
 import { sky } from "./lighting.js";
 import { cut } from "./lit-shader.js";
@@ -16,18 +16,20 @@ import { lampAirWGSL, mostLamps, slices } from "./lamp-air-wgsl.js";
 // the light that passes through a point, turned towards the eye as flakes and
 // drops do it. `airSum` is what has gathered up to there, for thin snow or rain.
 // Flakes, the last pass and the march through fog read the same volume.
+// A phone needs its time for the city itself. There flakes and fog keep to the map of
+// the nearest lamps. ?lampair measures the volume on one.
+export const lampsShine = !compactDevice() || !!globalThis.location?.search.includes("lampair");
 const nearest = 0.5, reach = 120, street = 130;
 let kit;
 const numbers = new Float32Array(40 + mostLamps * 12), rate = Math.log(reach / nearest) / slices;
 function create(renderer) {
   const work = computeOn(renderer), small = compactDevice(), [columns, rows] = small ? [64, 64] : [160, 96];
   const volume = () => work.texture(RGBA16F, columns, rows, slices);
-  kit = { work, columns, rows, light: volume(), sum: volume(), fill: work.kernel({ name: "light in the air", code: lampAirWGSL(columns, rows) }) };
+  kit = { work, columns, rows, dark: work.texture(RGBA8, 1, 1), light: volume(), sum: volume(), fill: work.kernel({ name: "light in the air", code: lampAirWGSL(columns, rows) }) };
   lampAir.airLight.value = kit.light;
   lampAir.airSum.value = kit.sum;
-  renderer.domElement.addEventListener("webglcontextrestored", () => { kit = undefined; rest(); }, { once: true });
 }
-export const prepareLampAir = (renderer) => { if (!kit) create(renderer); return kit.fill.built; };
+export const prepareLampAir = (renderer) => { if (!lampsShine) return; if (!kit) create(renderer); return kit.fill.built; };
 
 // Street lamps within reach of the eye. The list of the whole quarter is long, and
 // changes only when the eye has moved on.
@@ -96,10 +98,10 @@ function drivers(eye, cars, actors, heightAt) {
 // light, so `gather` is false. Returns whether there is light to see.
 export function lightAir(renderer, view, { cars, actors, heightAt, thick, gather = true }) {
   const lit = sky.lampMix.value;
-  if (!(lit > 0.02) || (gather && !(thick > 0)) || cut("lampair")) return rest();
+  if (!lampsShine || !(lit > 0.02) || (gather && !(thick > 0)) || cut("lampair")) return rest();
   if (!kit) create(renderer);
-  if (!kit.fill.ready || !lightField.cityGlow.value) return rest();
-  const eye = view.position, { work, columns, rows, light, sum, fill } = kit;
+  if (!kit.fill.ready) return rest();
+  const eye = view.position, { work, columns, rows, light, sum, fill, dark } = kit;
   lampsAround(eye, heightAt);
   used = 0;
   for (const [x, y, z, radius, edge, power] of close) add(eye, x, y, z, radius, down, 0, amber, edge, power);
@@ -113,7 +115,7 @@ export function lightAir(renderer, view, { cars, actors, heightAt, thick, gather
   numbers.set([m[0], m[5], m[12], m[13], nearest, rate, thick, all.length], 16);
   numbers.set([near.x, near.y, near.z, near.w, 0, 0, 0, near.w > 0 ? 1 : 0], 24);
   all.forEach((l, i) => { for (let k = 0; k < 12; k++) numbers[32 + i * 12 + k] = k > 7 && k < 11 ? l[k] * lit : l[k]; });
-  fill.run([{ bind: [work.numbers(numbers), lightField.cityGlow.value, work.soft, light, sum], groups: [Math.ceil(columns / 8), Math.ceil(rows / 8)] }]);
+  fill.run([{ bind: [work.numbers(numbers), lightField.cityGlow.value ?? dark, work.soft, light, sum], groups: [Math.ceil(columns / 8), Math.ceil(rows / 8)] }]);
   lampAir.airSpan.value.set(nearest, 1 / (rate * slices), 1, gather ? 1 : 0);
   return true;
 }

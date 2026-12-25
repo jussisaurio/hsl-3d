@@ -1,6 +1,6 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
-import { airUniforms, lampAir, finishGLSL, shaftUniforms } from "./finish.js";
+import { airUniforms, lampAir, finishGLSL, shaftUniforms, veilUniforms } from "./finish.js";
 import { sceneryVersion } from "./aerial-cache.js";
 import { calm, ownMotion, coverage } from "./lit-shader.js";
 import { waveTime } from "./sky-uniforms.js";
@@ -57,9 +57,11 @@ void main(){
   }
   vec2 uv=gl_FragCoord.xy/size,far=1./max(linearize.x*(2.*vec2(near,here)-1.)+linearize.y,vec2(1e-5));
   vec4 around=nearby(glow,uv,1./size);
-  float away=far.y*length(rayOrigin+vec3(rayScale*(uv*2.-1.),0.));
+  vec3 to=far.y*(rayOrigin+vec3(rayScale*(uv*2.-1.),0.));
+  float away=length(to);
+  vec4 fog=veilAt(uv,to);
   vec3 haze=airAt(uv,away)+sunTint*farGlow(wide,uv,away).a;
-#define LAID(c) lifted(shade(c,around),haze)
+#define LAID(c) lifted(shade(through(c,fog),around),haze)
   lit=vec4(LAID(c.rgb),c.a);
   // Light lifts a colour as a whole, so the ends may close in on it.
   low=vec4(min(LAID(lo.rgb),lit.rgb),lo.a);
@@ -68,7 +70,7 @@ void main(){
   // to hold all of them, so the range spans what it may come to, with none of
   // it and with nearly twice as much. Else a wall would follow every drawing.
   vec4 bare=vec4(around.rgb,0.),deep=vec4(around.rgb,min(.8,around.a*1.8+.04));
-#define SHADED(c,near) lifted(shade(c,near),haze)
+#define SHADED(c,near) lifted(shade(through(c,fog),near),haze)
   if(still&&fresh){
     low.rgb=min(low.rgb,SHADED(lo.rgb,deep));
     high.rgb=max(high.rgb,SHADED(hi.rgb,bare));
@@ -338,6 +340,7 @@ export function temporalCity() {
     ...shaftUniforms,
     ...airUniforms,
     ...lampAir,
+    ...veilUniforms,
     ...Object.fromEntries(["frame", "depths", "glow", "wide", "past"].map((name) => [name, { value: null }])),
     ...Object.fromEntries(Object.entries({ low, high, lit, reach }).map(([name, value]) => [name, { value }])),
     linearize: { value: new T.Vector2() },

@@ -12,6 +12,8 @@
 //   --against <file>      fails for every program that the table of this file does not have
 //   --compile             has WebGPU build all of it with the limits of a phone, and fails when it refuses one
 //   --no-visit            leaves the city alone and only works on the folder
+//   --list                says which views there are, and does nothing else
+// tools/make-words.js does all of it for a release.
 // The folder gets one file for each view, with its programs and pipelines, and one for
 // each program with its GLSL. Needs a real graphics card.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -44,8 +46,9 @@ const minute = [
 ];
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say, positionals } = parseArgs({ allowPositionals: true, allowNegative: true, options: {
-  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, steps: flag, built: text, visit: { ...flag, default: true },
+  out: text, only: text, keep: text, table: text, against: text, compile: flag, ship: flag, steps: flag, list: flag, built: text, visit: { ...flag, default: true },
 } });
+if (say.list) { console.log(Object.keys(stops).join("\n")); process.exit(); }
 if (!say.out) throw Error("Say where the records go: --out <folder>");
 const out = resolve(say.out), sources = join(out, "programs"), faults = [];
 mkdirSync(sources, { recursive: true });
@@ -199,9 +202,12 @@ async function tour() {
       }
       const said = await page.page.evaluate(() => [...HSL_GL.faults]);
       for (const fault of new Set(said)) faults.push(`${name}: ${fault}`);
+      // The records are written while a visit goes on. This one came to its end.
+      if (!said.length) writeFileSync(join(out, name + ".done"), "");
       console.log(`${name}: ${found.length} programs, ${seen.size} pipelines (${phases.map(({ group, pipelines }) => `${pipelines.length} in group ${group}`).join(", ")}). ${((Date.now() - start) / 1000).toFixed(0)} s`);
     } catch (error) { faults.push(`${name}: ${error.message}`); }
-    for (const fault of page.faults) faults.push(`${name}: ${fault}`);
+    // Streets that the repository does not have say nothing about a shader.
+    for (const fault of page.faults) if (/^Tile unavailable.*Failed to fetch/.test(fault)) console.log(`  ${name}: ${fault.split(".")[0]}`); else faults.push(`${name}: ${fault}`);
     await page.close();
   }
 

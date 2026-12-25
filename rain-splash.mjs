@@ -1,6 +1,7 @@
 import * as T from "three";
 import { shelterLayout } from "./domain/shelter.js";
 import { sky } from "./lighting.js";
+import { lampUniforms } from "./street-irradiance.js";
 import { lampAir, lampAirGLSL } from "./finish.js";
 
 // Where rain lands: rings that spread on wet ground, the crown of droplets
@@ -8,11 +9,11 @@ import { lampAir, lampAirGLSL } from "./finish.js";
 const { roof } = shelterLayout;
 const vertexShader = `
 attribute vec4 seed;
-uniform sampler2D coverMap;
+uniform sampler2D coverMap,lampField;
 uniform highp sampler3D airLight;
 uniform highp sampler2D groundMap;
-uniform vec2 coverOrigin,viewport;
-uniform float seconds,day,power;
+uniform vec2 coverOrigin,lampCorner,viewport;
+uniform float seconds,day,power,lamps;
 uniform vec4 eave;   // x, z, underside of the roof, ground
 uniform vec2 eaveTurn;
 varying vec4 shape;  // card position, kind, softness
@@ -71,6 +72,11 @@ void main(){
  shape=vec4(card,kind>.5&&kind<1.5?1.+.4*fract(seed.x*7.3+turn*.618):kind,life);
  vec3 light=mix(vec3(.30,.36,.48),vec3(.80,.87,.93),day);
  if(airSpan.z>0.)light+=textureLod(airLight,vec3(gl_Position.xy/gl_Position.w*.5+.5,airSlice(length(eye.xyz))),0.).rgb;
+ else if(lamps>0.){
+   vec2 uv=(p.xz-lampCorner)/384.;
+   float a=max(abs(uv.x-.5),abs(uv.y-.5))<.49?texture2D(lampField,uv).a:0.;
+   light+=lamps*a*vec3(1.,.70,.40);
+ }
  tint=vec4(light,alpha*power);
 }`;
 const fragmentShader = `
@@ -117,6 +123,8 @@ export function rainSplash(compact, cover, viewport) {
     groundMap: { value: cover.ground },
     viewport,
     ...lampAir,
+    ...lampUniforms,
+    lamps: sky.lampMix,
     day: sky.dayMix,
     seconds: { value: 0 },
     power: { value: 0 },
