@@ -95,6 +95,8 @@ After the browser took the graphics context away and gave it back, the daytime c
 
 ## Checklist
 
+The list itself, with what each item looks like, is in [CHECKLIST.md](../CHECKLIST.md).
+
 The lists below give the verdict for all 152 items. The full tables, with file and line, root cause, fix, visual gain, performance effect and complexity for each item are in [geometry.md](geometry.md), [image.md](image.md) and [runtime.md](runtime.md).
 
 ### Geometry and geography (36 items)
