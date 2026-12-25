@@ -780,15 +780,15 @@ A window of 1440 × 900 with two pixels for each CSS pixel, on the reference Mac
 
 | Milliseconds per drawing | Before | Now |
 | --- | ---: | ---: |
-| Street, at rest | 2.91 | 4.14 |
-| Street, moving | 2.44 | 3.25 |
-| Rooftop, at rest | 3.50 | 4.89 |
-| Rooftop, moving | 2.92 | 3.93 |
-| Overview from 1,800 m, at rest | 4.51 | 4.73 |
-| Overview, moving | 4.01 | 4.80 |
-| Overview, sweeping sideways | 1.53 | 3.07 |
+| Street, at rest | 2.95 | 4.26 |
+| Street, moving | 2.51 | 3.38 |
+| Rooftop, at rest | 3.51 | 5.04 |
+| Rooftop, moving | 2.95 | 4.08 |
+| Overview from 1,800 m, at rest | 4.71 | 5.04 |
+| Overview, moving | 4.20 | 5.15 |
+| Overview, sweeping sideways | 1.70 | 3.24 |
 
-Measured on 8381fe22, 40 drawings within one frame, five times each.
+Measured on 76ffd06c, 40 drawings within one frame, five times each. The figures at rest are for a drawing with all its scenery, see the next section for how seldom that is.
 
 From 500 metres up a resting view is drawn with 71 % of the pixels in each direction, because the time is shortest there. `held < 6` in `temporal.js` decides what counts as motion.
 
@@ -798,12 +798,30 @@ From 500 metres up a resting view is drawn with 71 % of the pixels in each direc
 | --- | ---: | ---: | ---: |
 | Station by day | 4.0 | 1.1 % | 91 % |
 | Station at night | 3.0 | 0.7 % | 90 % |
-| Overview | 4.9 | 0.6 % | 89 % |
+| Overview | 5.3 | 0.8 % | 87 % |
 
 - **Memory, calculated from the sizes and not measured.** The two collected images take 41.5 MB, the four images of the first pass about 31 MB, and each buffer of the canvas 13 MB more than before. The history used to take 4.4 MB.
 - **Wires and rain** count their width in pixels. Where a drawing is smaller than the canvas they have to ask `renderer.drawnShare`, or they break into dots.
 - **An earlier version** fed its own result back into the next drawing and went soft. The average at rest does not, because each drawing enters once and the weight falls with their number.
 - **Two samples per pixel** instead of four saved about 10 % at rest in an early version. Nobody has judged the picture yet, so the city keeps four. Half precision in the passes saved nothing.
+
+## A city at rest
+
+After 42 drawings the image of a resting view is complete. From then on the scenery comes from the cache of `aerial-cache.js` and only what moves is drawn over it. The scenery is drawn anew ten times a second, and 20 times below 110 m, where a flag would be seen to step, or where water fills more than 3 % of the picture. Below 110 m with that much water nothing is kept, the waves would stutter. While a tram or bus moves its shadow or its lamps through the picture, the rectangle they can reach is drawn anew each time, and for half a second after. Above 40 % of the picture that is a whole drawing.
+
+| Milliseconds per drawing | All drawn | Kept | Kept, a tram passing | Average without a tram, before | Now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Street by day | 4.15 | 1.34 | 2.09 | 4.0 | 1.8 |
+| Street at night | 3.92 | 1.29 | 2.20 | 4.0 | 1.7 |
+| Rooftop | 5.04 | 1.23 | 1.67 | 2.7 | 1.8 |
+
+Measured on 81a9e5be with this change, 2880x1800, 40 drawings within one frame, five times each, before and after in turns. The averages are calculated for ten scenery drawings a second: at 60 pictures a second 15 % of them draw it. With the 20 a street has now it is a third, which makes 2.3 ms by day and 2.2 at night. Before it was all of them on the street and a third on the rooftop. In the case with a tram one moves in the middle of the view and its rectangle is drawn anew each time. A tram ride never rests and costs the same as before (4.42 and 4.35).
+
+- **The cache used to start at 110 m**, because the extra resolve cost more than it saved while the scenery was drawn anew every third time. One in six pays.
+- **Two clocks** for the age of the cache drew the scenery twice with the same shift. `temporal.js` alone decides now.
+- **A sphere around each tram** with the reach of its lamps kept half of the pictures by day and three quarters at night from the cache. The rectangle follows the limits in `roadResponse()`.
+- **At night little is gained while trams pass.** The lamps light the road 22 m ahead and 7 m to each side, which is two thirds of a street view.
+- **The trail of a shadow.** A moving tram left a band of its shadow in the collected image, for more than a second. `presentation/coach-trail.js` compares the shadow with the one two drawings ago and starts the image anew where it differs.
 
 ## Batched survey visibility
 
@@ -3070,5 +3088,9 @@ Other work can only make a drawing look slow. On a busy machine one of three fir
 A phone keeps still scenery from 22 m on from the first still frame. Waiting for `resting`, as desktops do, draws the whole street in every frame just after arriving.
 
 Late time in `long-frames.js --phone`, three visits each, before and after: opening 2250, 2250, 2117 and 2517, 2166, 2299 ms, street 767, 517, 533 and 667, 417, 550 ms. Pan, zoom and rest had no late frame in two visits each. The title leaves about 120 ms later in all three visits, the time of the measurement.
+
+One visit each on more paths, before and after: walk 683 and 567 ms, ride 1500 and 1500, snow 1216 and 867, night 1617 and 0, twilight 33 and 0, dive 533 and 733. The old version ran first and waited for the graphics driver in snow and at night, so these gains are probably shaders that the second run found ready. The dive had 22 single missed frames instead of 16, nearly all on the main thread. One visit does not tell whether that is real.
+
+With cold shaders, on a shared machine, the title of a phone leaves at 4.3, 4.5 and 4.3 s instead of 3.1 and 3.5. Late time after it is 3.7, 5.0 and 4.4 s instead of 2.7 and 2.2. Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there, but the graphics process stays as busy and the title does not come sooner.
 
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.

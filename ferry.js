@@ -1,49 +1,7 @@
 import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
-import { passenger } from "./seated-passenger.js";
 
 import { ferryLayout } from "./domain/ferry.js";
-
-function promenade(part, riders) {
-  for (const { direction, x, y, z, slot: seed } of riders) {
-    const trousers = seed % 2 ? "#424855" : "#354761";
-    function seated(g, px, py, pz, colour) {
-      // UV is unused on cloth. It carries a common phase for each person.
-      const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, seed, 0);
-      part(g, px, py, pz, colour, vehicleFinish.matte);
-    }
-    passenger(seated, x, y, z, direction, seed);
-    for (const side of [-1, 1]) {
-      const leg = x + side * 0.094;
-      seated(
-        new T.CylinderGeometry(0.079, 0.065, 0.388, 6).rotateX(
-          (-direction * Math.PI) / 2,
-        ),
-        leg,
-        y + 0.051,
-        z + direction * 0.187,
-        trousers,
-      );
-      seated(
-        new T.CylinderGeometry(0.069, 0.045, 0.432, 6).rotateX(
-          direction * 0.09,
-        ),
-        leg,
-        y - 0.226,
-        z + direction * 0.37,
-        trousers,
-      );
-      seated(
-        new T.BoxGeometry(0.106, 0.092, 0.257),
-        leg,
-        y - 0.456,
-        z + direction * 0.426,
-        "#25252a",
-      );
-    }
-  }
-}
 
 // Representative Suomenlinna II. The HFP heading determines which end
 // leads. All sections are measured from the waterline in metres.
@@ -174,7 +132,6 @@ export function ferry({ part, box, near, layout = ferryLayout }) {
   box(0, sill + 3.21, 0, 3.4, 0.12, 0.17, white);
   box(0, sill + 4.77, 0, 0.18, 0.21, 0.18, lamp, 0, 2);
   if (!near) return;
-  promenade(part, layout.riders);
 
   for (const { x, y, z, direction, width: span } of layout.benches) {
     box(x, y - 0.285, z, seating.baseWidth, 0.43, seating.baseDepth, "#35484c");

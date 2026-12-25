@@ -78,7 +78,7 @@ export function nearestRailPoint({ anchors, lanes }, offsets, x, z, out) {
 const railEnds = ["frontJoint", null, "rearJoint", "tail"];
 
 // The mean over the length of a bogie and its neighbours, on springs.
-function bed(v, name, ground, x, z, s, c) {
+export function bed(v, name, ground, x, z, s, c) {
   let mean = ground(x, z);
   if (v.clock !== undefined) {
     const a = 6 + 0.2 * (v.pace ?? 0);

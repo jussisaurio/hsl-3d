@@ -1,6 +1,14 @@
 import { currentReport } from "../domain/service.js";
 import { idleFleet, outsideIdleView } from "../idle-fleet.js";
 
+// Only a bus without reports or late after an outage has to go round others,
+// so that part arrives with the first of them.
+let passBy, asked;
+function around(stream, pose, vehicles) {
+  if (passBy) return passBy(stream, pose, vehicles);
+  asked ??= import("../simulation/pass-by.js").then((part) => { passBy = part.passBy; }, () => { asked = undefined; });
+}
+
 // The city index is refreshed on each full sweep. Between sweeps, the
 // local streams update their existing poses in place. Draw poses may coast
 // after a dropout. Only current observations may drive street activity.
@@ -32,6 +40,7 @@ export function createFleetSampler(observe) {
         if (local) expired.add(stream.pose);
         continue;
       }
+      if (pose.mode === "bus" && stream.shown && (stream.shown.aside || stream.shown.late > 0 || stream.cursor === stream.points.length - 1)) around(stream, pose, vehicles);
       if (!local) {
         vehicles[active++] = pose;
         if (distance && !nearby.add(stream, pose)) continue;

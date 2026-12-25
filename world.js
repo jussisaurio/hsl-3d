@@ -80,6 +80,7 @@ import {
 import { seaGLSL, waterGLSL } from "./sea-shader.js";
 import { cut } from "./lit-shader.js";
 import * as T from "three";
+import { pylonNear } from "./domain/pylon.js";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
 const common = `
@@ -578,7 +579,7 @@ function prepareBuildings(entry, data, map) {
   }
 }
 import { crownTop } from "./domain/foliage-atlas.js";
-import { vegetation, checkSamples } from "./vegetation.js";
+import { undergrowth, vegetation, checkSamples } from "./vegetation.js";
 
 // Keep the full-detail street texture only around the camera target.
 const ventGeometry = new T.BoxGeometry();
@@ -906,6 +907,7 @@ export function build(root, renderer, camera) {
   landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   bridges().catch(() => {});
+  undergrowth();
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
@@ -946,6 +948,7 @@ async function stageTile(entry, data, renderer, camera) {
     tex = entry.tex = new T.Texture(data.bitmap);
     tex.needsUpdate = true;
     await landmarkModels(entry.key);
+    await undergrowth();
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
     if (!stillWanted()) return;
     // A single-sheet tile has no other uploads to hide a cold shader
@@ -1273,5 +1276,5 @@ export function nearbyObstacles(x, z, range, includePosts) {
         obstacles.push(dx, dz, p[i + 2]);
     }
   }
-  return obstacles;
+  return pylonNear(x, z, span, obstacles);
 }

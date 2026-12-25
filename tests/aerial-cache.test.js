@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import { renderAerial, terrainLayer } from "../aerial-cache.js";
 import { daylight } from "../lighting.js";
+import { ownMotion } from "../lit-shader.js";
+import { renewPart } from "../presentation/kept-view.js";
 const scene = new T.Scene();
 scene.add(terrainLayer);
 const camera = new T.PerspectiveCamera();
@@ -70,6 +72,48 @@ console.log(
   "Aerial cache preserves dynamic frames and invalidates on view, mode, size and tile changes",
 );
 
+// A part of a kept view is drawn on the very pixels it has in the whole one,
+// and nothing beside it is cleared or resolved.
+{
+  const plain = renderer.render, w = 900, h = 600, part = [0.31, 0.12, 0.64, 0.4];
+  const options = { width: w, height: h };
+  const spot = new T.Vector4(12, 3, -40, 1);
+  let seen;
+  renderer.render = (root, lens) => {
+    if (root === terrainLayer) seen = {
+      lens: lens.projectionMatrix.clone(), viewport: output.viewport.clone(), scissor: output.scissorTest && output.scissor.clone(),
+      shift: ownMotion.value.clone(),
+    };
+    plain(root);
+  };
+  full.setSize(w + 36, h + 36);
+  full.viewport.set(0, 0, w, h);
+  renderAerial(renderer, scene, camera, 690, full, false, 0, options);
+  const whole = seen;
+  assert.equal(whole.scissor, false);
+  seen = null;
+  renderAerial(renderer, scene, camera, 700, full, false, Infinity, options);
+  assert.equal(seen, null, "kept");
+  ownMotion.value.set(2e-4, -3e-4, 0);
+  renderAerial(renderer, scene, camera, 710, full, false, Infinity, { ...options, part, renew: renewPart });
+  const { viewport: v, scissor } = seen;
+  assert.deepEqual(scissor.toArray(), v.toArray());
+  assert(v.x <= part[0] * w - 1 && v.y <= part[1] * h - 1 && v.x + v.z >= part[2] * w + 1 && v.y + v.w >= part[3] * h + 1);
+  assert(v.z * v.w < w * h * 0.12);
+  const pixel = (matrix, box) => {
+    const at = spot.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(matrix);
+    return [box.x + (at.x / at.w / 2 + 0.5) * box.z, box.y + (at.y / at.w / 2 + 0.5) * box.w, at.z / at.w];
+  };
+  const [a, b] = [pixel(whole.lens, whole.viewport), pixel(seen.lens, v)];
+  a.forEach((value, i) => assert(Math.abs(value - b[i]) < 1e-6, `${a} ${b}`));
+  // Moving things take the shift back by as many pixels as before.
+  assert(Math.abs(seen.shift.x * v.z - 2e-4 * w) < 1e-9 && Math.abs(seen.shift.y * v.w + 3e-4 * h) < 1e-9);
+  assert.deepEqual(ownMotion.value.toArray(), [2e-4, -3e-4, 0]);
+  assert.deepEqual(full.viewport.toArray(), [0, 0, w, h]);
+  assert.equal(full.scissorTest, false);
+  ownMotion.value.set(0, 0, 1);
+  renderer.render = plain;
+}
 camera.position.y = 700;
 camera.zoom = 1;
 camera.updateProjectionMatrix();
