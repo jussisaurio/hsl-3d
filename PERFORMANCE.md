@@ -647,7 +647,7 @@ Run `node --expose-gc tools/harbor-profile.js --pages` after the Pages build. Th
 
 These samples exclude worker startup, input decoding, terrain snapshot, rendering and driver memory. GC timing affects peaks and the probe can miss allocations between yields. A separate run reading the actual Pages file measured 9.44 MB and 10.11 ms. Local gzip of the two JSON files grew by 397 bytes.
 
-`node tests/harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 49,000 source bytes and 5,300,000 geometry bytes. `node tools/color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
+`node tests/harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 53,000 source bytes (49,000 before the 22 piers from the vector tiles, which add 4.1 KB, 1.7 KB compressed) and 5,300,000 geometry bytes. `node tools/color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
 
 ## Vehicle model construction
 
@@ -3038,3 +3038,39 @@ starts at a random depth lights another depth in every texel, which looks like
 sand, so the skin of a cloud is found by bisection first. And a material with
 sixteen textures fails to link only in its snow variant, so run
 `node tools/link-check.js` after adding a texture to the shared light.
+
+## Phones with the passes of a desktop
+
+Touch screens draw the city with four samples for each pixel and then run the same passes as a desktop: contact shade, glow, haze, sun shafts and, in rain, the wet mirror at half the size along each edge. Devices that report 2 GB of memory or less, and laptops with integrated graphics, stay as they were. The temporal path of desktops is left out.
+
+| At 390 x 844, density 3, quality 0.77 | Pixels |
+| --- | --- |
+| City | 480 x 1,039, four samples |
+| Contact shade and glow | 240 x 520 |
+| Blurs | 80 x 174 and 40 x 87 |
+| Haze, two passes | 120 x 260 |
+| Wet mirror, two passes, in rain | 240 x 520 |
+
+By calculation the images take 16 MB for the four samples of colour and depth, 4 MB for the resolved pair, 1 MB for the passes and 3 MB in rain. The canvas no longer has a depth buffer of its own.
+
+Time of one drawing by the timer of the graphics card, before and after in turns, on an M-series Mac with a phone window:
+
+| Place | Before | After | Change |
+| --- | --- | --- | --- |
+| Street at night | 4.64 ms | 6.10 ms | +32 % ± 6 |
+| Street at night in rain, with mirror | 5.68 ms | 6.50 ms | +12 % ± 4 |
+| Opening view | 5.04 ms | 5.61 ms | +16 % ± 34, too noisy to count |
+
+The card ran at a low clock, so the percentages say more than the milliseconds.
+
+Ways down. Behind the title of a first visit `presentation/phone-pace.js` times twelve drawings with a fence, since Safari has no timer for the graphics card. A drawing may take 11 ms, two thirds of a frame, because phones grow warm. Slower devices get fewer pixels, and the next visit remembers that. Below quality 0.6 a phone draws the city with its samples and without the passes.
+
+Other work can only make a drawing look slow. On a busy machine one of three first visits measured 21 ms instead of less than 11 and lost the passes. So a visit that was held back measures again once all is complete, one drawing at a time, and the best result counts.
+
+A phone keeps still scenery from 22 m on from the first still frame. Waiting for `resting`, as desktops do, draws the whole street in every frame just after arriving.
+
+Late time in `long-frames.js --phone`, three visits each, before and after: opening 2250, 2250, 2117 and 2517, 2166, 2299 ms, street 767, 517, 533 and 667, 417, 550 ms. Pan, zoom and rest had no late frame in two visits each. The title leaves about 120 ms later in all three visits, the time of the measurement.
+
+One visit each on more paths, before and after: walk 683 and 567 ms, ride 1500 and 1500, snow 1216 and 867, night 1617 and 0, twilight 33 and 0, dive 533 and 733. The old version ran first and waited for the graphics driver in snow and at night, so these gains are probably shaders that the second run found ready. The dive had 22 single missed frames instead of 16, nearly all on the main thread. One visit does not tell whether that is real.
+
+Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.

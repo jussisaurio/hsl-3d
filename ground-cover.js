@@ -32,6 +32,28 @@ function sheet() {
   c.lineJoin = c.lineCap = "round";
   return c;
 }
+// Lines are painted with round ends, which close the joint to the next line.
+// Where a road simply stops, the round end would stick out of its asphalt.
+// Such a line is cut back, so that its end lies where the road does.
+function cutBack(ring, k, reach, stops) {
+  const line = ring.map(({ x, y }) => ({ x: x * k, y: y * k }));
+  for (const end of [0, -1]) {
+    if (!stops(ring.at(end))) continue;
+    for (let left = reach; line.length > 1;) {
+      const a = line.at(end), b = line.at(end ? -2 : 1), d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d > left) { a.x += (b.x - a.x) * left / d; a.y += (b.y - a.y) * left / d; break; }
+      // A road shorter than it is wide keeps its last metre.
+      if (line.length === 2) { a.x = b.x + (a.x - b.x) * 0.1; a.y = b.y + (a.y - b.y) * 0.1; break; }
+      line.splice(end, 1);
+      left -= d;
+    }
+  }
+  return line;
+}
+// How far ballast goes on under a deck, and the widest gap between tracks and
+// the ends of tracks that it fills.
+const underDeck = 14, trackGap = 5;
+
 // What the plan of a tile tells apart, one colour channel each.
 const built = 0xff, mapped = 0xff00, street = 0xff0000;
 
@@ -154,6 +176,27 @@ function fillGaps(plan, shown) {
     for (let i = n; i < kinds.length - n; i++)
       if (!kinds[i] && plan[i] & built) kinds[i] = kinds[i - 1] || kinds[i - n] || kinds[i + 1] || kinds[i + n];
   return kinds;
+}
+
+// Between the tracks of a yard, and between their ends, lies ballast. Closes the
+// gaps in it and leaves its outer edge where it was. `decks` holds the first
+// metres of tracks that run on under a deck.
+function bedTracks(classes, plan, decks) {
+  const out = classes.slice();
+  const bed = new Uint32Array(n * n), wide = Math.ceil(2.3 * metre);
+  for (let i = 0; i < bed.length; i++) if (classes[i] === cover.ballast) bed[i] = 1;
+  for (const [x, y] of decks)
+    for (let v = -wide; v <= wide; v++)
+      for (let u = -wide; u <= wide; u++) {
+        const a = Math.round(x * metre) + u, b = Math.round(y * metre) + v;
+        if (a >= 0 && b >= 0 && a < n && b < n && u * u + v * v <= (2.3 * metre) ** 2) bed[b * n + a] = 1;
+      }
+  const near = distances(bed, 1), outside = new Uint32Array(n * n);
+  for (let i = 0; i < bed.length; i++) if (near(i) > trackGap) outside[i] = 1;
+  const inner = distances(outside, 1);
+  for (let i = 0; i < bed.length; i++)
+    if (!(plan[i] & (mapped | built)) && (bed[i] || inner(i) > trackGap)) out[i] = cover.ballast;
+  return out;
 }
 
 // A second plan, of the streets alone: carriageways, mapped pedestrian areas
@@ -316,15 +359,58 @@ export function paintCover(layers, soil) {
     }
     return all > 0 && sides > 0.8 * all;
   };
+  // The open roads, how many of them use each point, and which tracks lie in
+  // the open. A road that goes on in a tunnel stops at its mouth.
+  const open = [], uses = new Map(), spot = ({ x, y }) => x * 65536 + y, tracks = new Set(), decks = [];
   each("transportation", (path, p, type, size, rings, k, i) => {
     if (type !== 2 || p.brunnel === "tunnel") return;
+    if (p.class === "rail") for (const ring of rings) tracks.add(spot(ring[0])).add(spot(ring.at(-1)));
+    if (!roadWidths[p.class]) return;
+    for (const [r, ring] of rings.entries()) {
+      open.push({ ring, id: i * 65536 + r, half: roadWidths[p.class] / 2 });
+      for (const point of ring) uses.set(spot(point), (uses.get(spot(point)) ?? 0) + 1);
+    }
+  });
+  // Many side roads end on the line of another road without a common point.
+  const meets = (point, own, k) => open.some(({ ring, id, half }) => {
+    if (id === own) return false;
+    for (let j = 1; j < ring.length; j++) {
+      const a = ring[j - 1], x = ring[j].x - a.x, y = ring[j].y - a.y, u = point.x - a.x, v = point.y - a.y;
+      const t = Math.max(0, Math.min(1, (u * x + v * y) / (x * x + y * y || 1)));
+      if (Math.hypot(u - x * t, v - y * t) * k < half) return true;
+    }
+    return false;
+  });
+  each("transportation", (path, p, type, size, rings, k, i) => {
+    if (type !== 2) return;
+    if (p.brunnel === "tunnel") {
+      if (p.class === "rail") for (const ring of rings) for (const line of [ring, [...ring].reverse()]) {
+        if (!tracks.has(spot(line[0]))) continue;
+        for (let j = 1, left = underDeck; j < line.length && left > 0; j++) {
+          const a = line[j - 1], b = line[j], d = Math.hypot(b.x - a.x, b.y - a.y) * k;
+          for (let t = 0; t < Math.min(d, left); t += 0.5) decks.push([(a.x + (b.x - a.x) * t / d) * k, (a.y + (b.y - a.y) * t / d) * k]);
+          left -= d;
+        }
+      }
+      return;
+    }
+    const inside = (v) => v * k > 1 && v * k < tileSize - 1;
+    const stops = (point, r) => uses.get(spot(point)) === 1 && inside(point.x) && inside(point.y) && !meets(point, i * 65536 + r, k);
+    // The plan keeps the whole line, because the surface of a yard hangs on
+    // every pixel of its outline.
+    const ended = (parts) => {
+      if (!roadWidths[p.class] || !parts.some((r) => stops(rings[r][0], r) || stops(rings[r].at(-1), r))) return;
+      const short = new Path2D();
+      for (const r of parts) cutBack(rings[r], k, roadWidths[p.class] / 2, (point) => stops(point, r)).forEach(({ x, y }, j) => short[j ? "lineTo" : "moveTo"](x, y));
+      return short;
+    };
     const width = roadWidths[p.class], own = squares && p.class === "service" && !p.brunnel ? rings.map((ring) => [5, 11].find((away) => onSquare(ring, k, away)) ?? 0) : [];
-    if (!own.some(Boolean)) { roads.push({ path, p, width }); return; }
+    if (!own.some(Boolean)) { roads.push({ path, p, width, short: ended([...rings.keys()]) }); return; }
     rings.forEach((ring, r) => {
       const part = new Path2D();
       ring.forEach(({ x, y }, j) => part[j ? "lineTo" : "moveTo"](x * k, y * k));
       if (own[r]) aisles.add(i * 65536 + r);
-      roads.push({ path: part, p, width: own[r] ? 0 : width, aisle: 2 * own[r] });
+      roads.push({ path: part, p, width: own[r] ? 0 : width, aisle: 2 * own[r], short: own[r] ? undefined : ended([r]) });
     });
   });
   each("building", (path, p) => { if (!p.hide_3d) fill(path, 0, "#f00"); });
@@ -352,7 +438,7 @@ export function paintCover(layers, soil) {
       c.save();
       c.clip(planted);
       for (const { path, p } of roads)
-        if (walk(p) && p.subclass !== "pedestrian") stroke(path, p.surface === "unpaved" ? cover.gravel : cover.yard, 2.8);
+        if (walk(p) && p.subclass !== "pedestrian" && p.subclass !== "platform") stroke(path, p.surface === "unpaved" ? cover.gravel : cover.yard, 2.8);
       c.restore();
     }
     for (const { path, p, width } of roads) {
@@ -361,8 +447,8 @@ export function paintCover(layers, soil) {
     }
     // Aisles and drives stop at the edge of a square.
     const carriageway = (wide) => {
-      for (const { path, width } of roads)
-        if (width && width > 5 === wide) stroke(path, cover.yard, width);
+      for (const { path, width, short } of roads)
+        if (width && width > 5 === wide) stroke(planning ? path : short ?? path, cover.yard, width);
     };
     carriageway(false);
     each("transportation", (path, p, type, size) => {
@@ -405,8 +491,8 @@ export function paintCover(layers, soil) {
     outline.strokeStyle = outline.fillStyle = style;
     if (width) { outline.lineWidth = width; outline.stroke(path); } else outline.fill(path, "evenodd");
   };
-  for (const { path, p, width } of roads)
-    if (width > 5) ink(path, "#f00", width);
+  for (const { path, p, width, short } of roads)
+    if (width > 5) ink(short ?? path, "#f00", width);
     else if (p.subclass === "tram") ink(path, "#00f", bedWidth);
   each("transportation", (path, p, type) => {
     if (type === 3 && p.class === "path" && !p.brunnel && p.subclass !== "steps") ink(path, "#0f0");
@@ -415,7 +501,7 @@ export function paintCover(layers, soil) {
   const painted = new Uint32Array(c.getImageData(0, 0, n, n).data.buffer), classes = new Uint8Array(n * n);
   for (let i = 0; i < classes.length; i++)
     classes[i] = (painted[i] >> 7 & 1) | (painted[i] >> 14 & 2) | (painted[i] >> 21 & 4);
-  const settled = sweep(settleStreets(classes, plan, lanes), lanes);
+  const settled = sweep(settleStreets(tracks.size ? bedTracks(classes, plan, decks) : classes, plan, lanes), lanes);
   for (let i = 0; i < fills.length; i++) {
     const k = settled[i];
     fills[i] = k === classes[i] ? painted[i] : 0xff000000 | (k & 1 ? 0xff : 0) | (k & 2 ? 0xff00 : 0) | (k & 4 ? 0xff0000 : 0);

@@ -26,7 +26,8 @@ if (window.LAB) Object.assign(window.LAB, {
   renderer, scene, camera, seek: labSeek, roof: roofAt, ground: typeof surfaceAt === "undefined" ? heightAt : surfaceAt, trees: nearbyObstacles, crowns: typeof treesNear === "undefined" ? undefined : treesNear, standing: raceStreetReady, sky: skyClock,
   film: () => mapFocus.film, time: () => transit.current.time, vehicles: () => transit.current.vehicles,
   before() {
-    nextQuality = 1;
+    // A phone starts at 0.77, see pacing.js.
+    nextQuality = window.LAB.grade ?? 1;
     wake();
     const view = window.LAB.aim?.();
     if (!view) return;
