@@ -73,7 +73,9 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
+import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
+import { wetUniforms } from "./wet-street.js";
+import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
@@ -1431,6 +1433,7 @@ function frame(now, elapsed, targetRate, rate) {
       tracking: session.follow || mapFocus.playing || opening.playing || motion?.flying,
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active || motion?.moving,
+      collected: cityCollected(), mirrors: wetUniforms.roadFilm.value > 0, waves: waterSeen.share > 0.03,
     });
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
@@ -1471,7 +1474,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (now > 2700 && !regional) {
     // Frames that wait for new shaders, or take the scenery from its cache,
     // say nothing about the graphics card.
-    nextQuality = budget.sample(now, cached || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
+    nextQuality = budget.sample(now, cached || cityKept() || !shaders.complete, clockRate.interval, () => clockRate.ease(now));
   }
   if (rate !== undefined) {
     if (!cached) sampleCounts(rate,online);
