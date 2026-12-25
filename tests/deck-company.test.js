@@ -1,3 +1,4 @@
+import { props } from "../domain/street-life.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Euler, Vector3 } from "three";
@@ -51,4 +52,15 @@ test("nobody vanishes from a deck in view when rain begins", () => {
   const dry = here(0, false);
   assert.equal(here(1, false), dry);
   assert(here(1, true) < dry);
+});
+
+test("the elbow of a raised hand stays outside the chest", () => {
+  // The reach of pedestrian-shader.js: shoulder, hand and the side the elbow falls to.
+  const raised = createDeckCompany(layout)([boat], eye, 5, 1).filter((p) => p.grip);
+  assert(raised.some((p) => p.prop === props.phone) && raised.some((p) => p.prop !== props.phone));
+  for (const { grip: [hold, x, y, z] } of raised) {
+    const side = Math.sign(hold), reach = [x - side * 0.19, y - 1.42, z], d = Math.hypot(...reach);
+    const along = (reach[0] * side * 0.3 - reach[2]) / d;
+    assert(side * (side * 0.3 - (along * reach[0]) / d) > 0.05);
+  }
 });

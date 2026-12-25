@@ -32,7 +32,8 @@ function board(id, layout) {
       // One in three takes a picture. Others rest a hand on the rail or stand.
       if (does < 0.34) {
         p.prop = props.phone;
-        p.grip = [1, 0.045, 1.4, 0.36];
+        // In front of the shoulder: nearer to the middle the elbow turns into the chest.
+        p.grip = [1, 0.13, 1.36, 0.42];
       } else if (does < 0.8) p.grip = [side, side * 0.2, place.rail / p.size, 0.34];
       p.turn = (look() - 0.5) * 0.7;
     } else p.turn = (look() - 0.5) * 0.24;
