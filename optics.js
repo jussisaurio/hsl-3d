@@ -326,7 +326,7 @@ function usesPipeline(renderer) {
   return (!compactDevice() || smoothTouch) && renderer.capabilities.maxSamples >= 4;
 }
 // A phone that still is too slow with far fewer pixels goes without the passes.
-const phoneFloor = 0.6;
+export const phoneFloor = 0.6;
 
 // Match the output colour space of renderCity. Three keys shader programs
 // by the current render target at compile time, including hidden meshes.

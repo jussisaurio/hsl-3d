@@ -4,7 +4,8 @@ import { glideRange } from "./application/street-frame.js";
 // Adapt to sustained missed refreshes, not a single shader compile. Stay
 // within the compact device budget even after long stretches of empty sea.
 export function pacing(compact, opening = []) {
-  let ceiling = compact ? 0.77 : 1;
+  const most = compact ? 0.77 : 1;
+  let ceiling = most;
   let quality = ceiling,
     good = 0,
     drops = 0,
@@ -34,10 +35,11 @@ export function pacing(compact, opening = []) {
     get ceiling() {
       return ceiling;
     },
+    most,
     // What the device turned out to afford. It never goes above that.
     limit(affordable) {
       if (!affordable) return;
-      ceiling = Math.max(0.55, Math.min(ceiling, affordable));
+      ceiling = Math.max(0.55, Math.min(most, affordable));
       quality = Math.min(quality, ceiling);
     },
     tick,

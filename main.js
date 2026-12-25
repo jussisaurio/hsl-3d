@@ -72,7 +72,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
+import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize } from "./optics.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
 import { invalidateSun, updateSun } from "./sunlight.js";
@@ -374,13 +374,15 @@ const compact = compactDevice();
 const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
 let nextQuality = budget.ceiling;
-// A visit with a title measures what the phone can afford, others remember it.
+// A visit with a title measures what the phone can afford, others remember it
+// and look again if that was little. The passes cost up to half a drawing.
 const pace = smoothTouch && import("./presentation/phone-pace.js").then((found) => {
   if (!covered()) budget.limit(found.knownPace());
   return found;
 });
-const measurePace = pace && (() => pace.then(({ paceOf }) =>
-  paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality)).then(budget.limit).catch(console.warn));
+const measurePace = pace && ((shown) => pace.then(({ paceOf }) =>
+  paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality,
+    { most: budget.most, shown, spared: mapView.quality < phoneFloor ? 1.5 : 1 })).then(budget.limit).catch(console.warn));
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());

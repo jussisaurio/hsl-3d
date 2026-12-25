@@ -122,8 +122,13 @@ export async function firstMinute({
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
-      // Nothing else runs now, and nobody sees the drawings of a measurement.
-      if (idle && !ready && hidden) await measure?.();
+      // Nothing else runs now. Under the title nobody sees the drawings of a
+      // measurement, a visit without one waits until all is complete.
+      if (idle && measure && (hidden ? !ready : complete)) {
+        const ask = measure;
+        measure = undefined;
+        await ask(!hidden);
+      }
       ready ||= idle;
       reportWarmup(ready ? total : done, total, ready, complete);
       if (complete) warmup.titled = false;
