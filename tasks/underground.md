@@ -1,0 +1,213 @@
+# Walk through the central station and down to the metro
+status: active
+priority: high
+area: station
+branch: r8/underground
+
+The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, is built, see "Stage 1 as built" at the end. Stages 2 and 3 are not.
+
+**Answer.** Yes for the central station, and its great hall first. Floor plans of the halls, doors, corridors, stairs and escalators are open data, the arch of the main window is already measured in our model, and there are free photographs and Saarinen's own drawings. For the metro stations there is a plan of the routes, platform lengths and single figures for depth, but no open source with the shape of a hall: no section, no ceiling height, no point cloud. They can be built true in plan and length and must be declared as illustrative above the floor. Rautatientori is being rebuilt from December 2026 to spring 2029, so whatever we draw there shows a past state.
+
+The owner said yes to the files and to building on 25 December 2026.
+
+## What we have already
+
+- The outside of the station, surveyed: portal, wings, tower, canopy. The arch of the main window springs at 13.45 m and has a radius of 5.56 m, with the ground at the doors at 4.2 m (`station-portal.js:14`).
+- Behind the glass there is no room. `concourse.js:296-325` paints an imagined hall into the panes.
+- The covered platforms with 19 faces (`central-platforms.json`, OpenStreetMap), buffers, track ends, and trains that stand at them.
+- Two metro entrances on the square, K and L, with moving escalators, 20 steps and 3.86 m deep (`domain/station-entrances.js`). "Lane widths and lower passages approximate the architecture." They end in a short passage. The crowd rides them, a visitor cannot get further. `tests/subway-entry.test.js` covers their footprints and the height of the camera over them.
+- `bake-platforms.py` reads platform outlines from the HSL extract of OpenStreetMap, only those of the railway. `bake-platform-stops.py` reads the lines of each platform from GTFS. For the metro we keep two points for each station and no depth.
+- The metro runs as a body on 4.5 km from the Kalasatama portal to past Herttoniemi (`domain/metro-line.js`), with an estimated height of the rails. The seat is offered only there (`tests/metro-seat.test.js`). At the portal the visitor is put outside with "The metro goes underground here." (`main.js:1277`). So between the underground stations a rider sees nothing today, only a mark on the map.
+- The three surface stations on that stretch have no platforms: "The map does not hold their platforms in enough detail to draw any" (`domain/metro-line.js`). That is no longer true, see "Found on the way".
+
+## What data exists
+
+Checked on 25 December 2026 by reading pages and by small queries. No data file and no picture was downloaded for this.
+
+| Source | What is in it | Licence | How exact |
+| --- | --- | --- | --- |
+| [OpenStreetMap](https://www.openstreetmap.org/#map=19/60.17120/24.94140) round the central station | 246 objects with `indoor=yes`, 191 corridors, 114 stairs, 32 of them escalators, 19 lifts, 24 metro entrances, most with their letter, levels -3 to 10. Outlines of three halls with a height, three porches, and each sliding door. | [ODbL 1.0](https://www.openstreetmap.org/copyright), as for our platforms | Outlines good to about a metre. Corridors are lines: none of 1,069 round the metro stations has a width, 614 of 1,345 stairs have a number of steps. Levels are numbers, not metres. |
+| OpenStreetMap, 30 metro stations | Both platforms of every station with length, entrances, lifts, escalators, level | ODbL 1.0 | Below. The tunnels in the centre carry `source=extrapolation, local knowledge`. |
+| [Digitraffic infra-api](https://www.digitraffic.fi/rautatieliikenne/), Väylävirasto/Fintraffic | All 19 platforms of Helsinki with length (236 to 444 m), height class ("korkea") and geometry in EPSG:3067 | CC BY 4.0 | Official. The height is a class, not a number. No buildings. |
+| [HSL GTFS](https://mobilitydatabase.org/feeds/gtfs/mdb-865) | Station and platform points | not checked again | **No `pathways.txt` and no `levels.txt`**, according to the [validator report of 25 December](https://files.mobilitydatabase.org/mdb-865/mdb-865-202612250049/report_9.0.1.json). |
+| HSL floor guides, for example [Rautatientori](https://www.hsl.fi/sites/default/files/uploads/rautatientori_1730x1180_09102020.pdf). [Kaupunkiliikenne](https://kaupunkiliikenne.fi/liikennointi/metrolla/metroasemat/) links one for each station. | Schematic plans of levels -1, -2, -3 | **None. "© HSL"** | Good to check which level joins which. Not to be copied. |
+| [City of Helsinki WFS](https://kartta.hel.fi/ws/geoserver/avoindata/wfs?service=WFS&version=2.0.0&request=GetCapabilities) | Areas of underground town plans, metro line and stations of the regional map, noise zones | open data of the city | No rooms, no depths, no plans of stations. |
+| [City 3D models](https://avoindata.fi/data/en/dataset/helsingin-3d-kaupunkimalli) and [laser scans](https://hri.fi/data/en_GB/dataset/helsingin-laserkeilausaineistot) | Outside of buildings, from the air | models CC BY 4.0, scans not checked | No interiors. |
+| [City service map](https://www.hel.fi/palvelukarttaws/rest/v4/unit/27404) | Entrances of metro stations as points, artworks in stations with their authors | not checked | Points only. |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Great_hall_of_Helsinki_Central_railway_station) | Great hall 34 pictures, [rest of the interior 149](https://commons.wikimedia.org/wiki/Category:Interior_of_Helsinki_Central_railway_station), [Rautatientori metro 114](https://commons.wikimedia.org/wiki/Category:Rautatientori_metro_station), [Hakaniemi 145](https://commons.wikimedia.org/wiki/Category:Hakaniemi_metro_station) | mixed, mostly CC BY-SA 4.0. 8 are CC0 in the two station categories. | References |
+| [Museum of Architecture and Design on Finna](https://www.finna.fi/Search/Results?lookfor=Helsingin+rautatieasema) | Saarinen's perspective of the [central hall, 1913](https://www.finna.fi/Record/mfa.4ac76461-c455-43b9-9b86-adc531c35d31), [side hall, 1911](https://www.finna.fi/Record/mfa.5faade89-4baa-4805-8e98-b49bd8764570), [waiting room, 1910](https://www.finna.fi/Record/mfa.d567fbff-ce0a-4bf2-925b-deee01c3c330), and a [plan of the basement, 1:50](https://www.finna.fi/Record/mfa.a21ce17e-da12-4cff-aab6-d384ec8910d3) | CC BY 4.0 | Designs, not surveys. The plan is undated. No section turned up. |
+| [Helsinki City Museum](https://hri.fi/data/en/dataset/helsingin-kaupunginmuseon-aineistot) | Metro platforms and halls, 1977 to 2025 | CC BY 4.0 for those seen | References |
+| [Finnish Wikipedia](https://fi.wikipedia.org/wiki/Helsingin_p%C3%A4%C3%A4rautatieasema) and its article for each metro station | Areas of the halls, depths, escalators, architects | CC BY-SA 4.0, single facts are free | One source each, some marked there as unsourced |
+| [Costs of metro stations, HKL 2009](https://www.hsl.fi/sites/default/files/uploads/metroasemien_rakennus_ja_kayttokustannukset.pdf) | Floor areas, escalators, lifts of the 17 stations of that time | none stated | Official figures, from 2009 |
+| [Interviews with the station architects, Ark-byroo 2025](https://kaupunkiliikenne.fi/content/uploads/2026/01/Rautatientorin-metroasema-haastattelut-saavutettava.pdf) | Materials and ideas behind Rautatientori and Kamppi, in words | © Ark-byroo | Text. It belongs to a building history of Rautatientori (February 2025) that a [library lists](https://www.finna.fi/Record/jykdok.2187538) and that I did not find online. That study would be the best source of all. |
+
+Point clouds or free 3D models of the interiors: none found. The [Aalto scan](https://zenodo.org/records/5578198) covers Kalasatama from outside.
+
+Not reachable for me: the open data page of HSL, Transitland and a thesis at Aalto refused automated reading, and the search did not find the entry of the Finnish Heritage Agency (RKY) on the station.
+
+### A trap
+
+`Helsingin rautatieasema - pohjapiirustus.jpg` on Commons is a fine free floor plan, and of the wrong building: Bruno Granholm's plan of 1903, before Saarinen's design.
+
+## Central station: what is known
+
+**Measured or published as a figure**
+
+- Great hall: outline 36.0 x 17.9 m, 644 m², roof 18.03 m high and round ([way 396524848](https://www.openstreetmap.org/way/396524848)). In our scene metres it is x 130 to 149, z 360 to 396, right behind our portal. Wikipedia says about 780 m² and a barrel vault as high as the building. The two areas do not agree and I cannot say which walls each one counts.
+- Waiting halls: 44 x 19 m and 47 x 12 m as boxes round the outlines, roofs 14 m ([west](https://www.openstreetmap.org/way/485568194), [east](https://www.openstreetmap.org/way/485568197)). Wikipedia: about 450 m² each, vaulted.
+- Three porches of 7.8 x 7.2 m between the kiosk hall and the platforms, with the position of 16 glass sliding doors. Some of the oak doors there gave way to them in November 2025.
+- Kiosk hall about 1,100 m², exit halls 200 and 350 m² (Wikipedia).
+- The vault of the great hall: no figure anywhere. From our arch its window ends 14.8 m above the ground, and the roof is at 18.0 m. If the window is seen whole from inside, the vault lies between the two. That is my inference.
+
+**Only in photographs and drawings:** colour of the walls, ribs and coffers, floor pattern, chandeliers, benches, woodwork, clocks.
+
+**Nobody publishes:** heights inside, sections, the exact wall between great hall and kiosk hall, furniture, today's tenants with their fronts as free pictures.
+
+## Metro stations: what is known
+
+Platform boxes are measured from OpenStreetMap, longest side by width. "edge only" means a line without width. The three counts come from a box of 490 x 490 m, so shopping centres next door are in them. Depth and escalators are from the Finnish Wikipedia article of the station, "?" means that I found no figure.
+
+| Station | Platforms, m | Entrances / escalators / lifts in OSM | Depth and escalators |
+| --- | --- | --- | --- |
+| Kivenlahti | 80 x 16, 80 x 15 | 1 / 6 / 2 | ? |
+| Espoonlahti | 80 x 15, 80 x 15 | 4 / 13 / 7 | ? |
+| Soukka | 80 x 15, 80 x 15 | 3 / 6 / 10 | ? |
+| Kaitaa | 79 x 10, 79 x 10 | 1 / 2 / 2 | ? |
+| Finnoo | 80 x 11, 80 x 11 | 3 / 7 / 8 | escalators 78 m long, rise 34.5 m |
+| Matinkylä | 85 x 13, 85 x 14 | 5 / 21 / 18 | ? |
+| Niittykumpu | 82 x 10, 82 x 11 | 3 / 5 / 7 | ? |
+| Urheilupuisto | 105 x 14, 105 x 14 | 3 / 1 / 5 | about 27 m, unsourced there |
+| Tapiola | 80 x 9, 80 x 10 | 4 / 21 / 27 | ? |
+| Aalto-yliopisto | 100 x 13, 100 x 12 | 7 / 4 / 9 | ? |
+| Keilaniemi | 111 x 12, 111 x 13 | 4 / 4 / 11 | ? |
+| Koivusaari | 93 x 14, 93 x 15 | 2 / 1 / 4 | escalators 76.2 m long, rise 33.5 m |
+| Lauttasaari | 121 x 13, 122 x 15 | 2 / 5 / 6 | ? |
+| Ruoholahti | 135 x 14, 135 x 14 | 2 / 1 / 8 | 26 m, 3 escalators of 67 m |
+| Kamppi | 130, edge only | 9 / 16 / 11 | 30 m under the street, 15 m under the sea. Escalators 65 m, rise 23.3 m (Kaupunkiliikenne says 31 m) |
+| Rautatientori | 134, edge only | 24 / 30 / 12 | 27 m under the street, 22 m under the sea, 4 long escalators in one shaft |
+| Helsingin yliopisto | 173 and 175, edge only | 8 / 7 / 3 | ?, 3 long escalators and 2 inclined lifts |
+| Hakaniemi | 148, edge only | 6 / 8 / 7 | 23 m under the street, 21 m under the sea, unsourced there |
+| Sörnäinen | 120, edge only | 6 / 3 / 6 | 25 m under the street, 3 m under the sea, 3 escalators and 2 inclined lifts |
+| Kalasatama | 127 x 8, 127 x 10 | 5 / 12 / 14 | above ground, glass roof, 135 m by Wikipedia |
+| Kulosaari | 135 x 8, 136 x 7 | 1 / 1 / 1 | above ground, 135 m by Wikipedia |
+| Herttoniemi | 133 x 12, 133 x 10 | 4 / 4 / 2 | above ground |
+| Siilitie | 138 x 5, 138 x 5 | 3 / 3 / 1 | above ground |
+| Itäkeskus | 137 x 6, 137 x 13, 137 x 6 | 4 / 13 / 7 | above ground, three tracks |
+| Myllypuro | 133 x 8, 133 x 7 | 2 / 3 / 2 | above ground |
+| Kontula | 140 x 7, 140 x 6 | 4 / 2 / 3 | above ground |
+| Mellunmäki | 157 x 8, 157 x 9 | 2 / 2 / 2 | above ground |
+| Puotila | 147 x 11, 146 x 10 | 2 / 1 / 2 | covered trench |
+| Rastila | 137 x 9, 137 x 9 | 3 / 1 / 3 | platform 138 m, hall 19 m wide |
+| Vuosaari | 130 x 11, 131 x 10 | 3 / 7 / 11 | above ground |
+
+- Tracks: two at every station but Itäkeskus. In OpenStreetMap they lie 30 m apart at Rautatientori, 37 m at Kamppi, 51 m at Helsingin yliopisto and 13 m at Hakaniemi. Hakaniemi is one hall without pillars, its two platforms side by side. Kamppi has pillars of rock in the middle, Rautatientori an island platform with the escalators in the middle, and Helsingin yliopisto two separate platforms. The drawn position is a guess of the mappers by their own note.
+- Rautatientori in detail: compass level ([way 18379563](https://www.openstreetmap.org/way/18379563)) 33.5 x 26.3 m, 881 m². Four long escalators, 37.8 m on the plan and 51 s. At a slope of 30 degrees, which is my assumption, that is a rise of 22 m.
+- **Only in photographs and words:** red granite and a compass in the floor at Rautatientori, blue walls at Hakaniemi, yellow at Sörnäinen, blue rock at Helsingin yliopisto, waves over the tracks at Koivusaari, a ceiling of rusted steel at Aalto-yliopisto. Ceilings, lamps, benches.
+- **Nobody publishes:** sections, height of halls, radius of vaults, thickness of pillars, slope and depth of the tunnels, as open data.
+- **Honest verdict:** no underground station has data for a faithful room. Plan and length are there for all. Good enough for a recognisable one with a declared ceiling: Hakaniemi (one plain hall, no pillars, one colour, many free photographs) and Rautatientori. For the other underground stations I would not claim more than platforms, length, name and colour.
+
+### Building works
+
+- Rautatientori: works since 7 December 2026, shops demolished and the Kaivokatu entrance closed from the end of February 2027, trains pass without stopping from about October 2027 to March 2028, ready in spring 2029 ([city](https://www.sttinfo.fi/tiedote/72542852/rautatientorin-metroaseman-uudistustyot-alkavat-joulukuussa)). All escalators are replaced and a fifth is added. The ceiling of the platform already went in 2024, so most photographs show an older state.
+- No metro between Hakaniemi and Herttoniemi from 3 May to 8 December 2027 ([city](https://www.sttinfo.fi/tiedote/72249081/rautatientorin-metroaseman-perusparannus-etenee-paatoksentekoon?lang=fi)). Sörnäinen gets a new platform level in 2027 and 2028.
+
+## Rights
+
+- Photographs as references: all of the above. As textures: only CC0 and CC BY, with the name in `public/credits.html`. CC BY-SA would put its terms on the texture made from it, so leave those out. No picture with shop fronts, adverts, people or art in it.
+- The building of Saarinen, who died in 1950, is out of copyright. For the metro stations the Finnish Copyright Act (section 25a) says "a building may be freely reproduced in pictorial form" ([Commons on Finland](https://commons.wikimedia.org/wiki/Commons:Copyright_rules_by_territory/Finland)). Whether that covers a model to walk in, and the inside, I could not confirm.
+- Artworks are not covered: the ceramic walls of the Rautatientori platform (Juurinen and Pensanen) and the painting Metrolinjat (Christiansson) must not be copied. Leave a plain surface.
+
+## Proposal: the great hall first
+
+Great hall before metro, for four reasons: the home view is centred 150 m from it (`domain/home-view.js`), the outline and the arch are measured, Saarinen's drawing and free photographs show the rest, and it is not being rebuilt. It also joins two things we have, the square and the platforms, which one can only reach by walking round the house.
+
+**In and out.** Walk through the main doors under the arch, up to the kiosk hall, through the glass sliding doors to the buffers, and back. No menu and no loading screen: the room loads while the visitor is on the square. `domain/passage.js` already lets the camera pass under a surveyed arch, `tile.openings` in `walk-height.js` already lets walkers under roofs, and `freeCameraGround` already picks a floor by the height of the viewer, for bridges. Later the escalators K and L lead down, and a rider gets off at the platform.
+
+**How it stays cheap.** One mesh and one program for the room, light baked, people from the crowd we have. Drawn only when the camera is inside or looks through an open door. Below ground no window shows the city, so nothing of it is drawn. In the great hall that is not quite so: the big window and the glass doors show the outside. Keep the still picture of the city that we already keep at rest, seen through dull glass. That it gets cheaper than the street is an expectation, not a measurement. An early reference run at the station took 4.0 ms on the graphics card (`PERFORMANCE.md:86`), newer code is faster.
+
+**Honest labels.** Measured parts and illustrative parts live in separate lists in one domain file with their sources, like `domain/station-entrances.js`. A line in the credits says what is illustrative. Kiosks are plain closed fronts without names. For the metro also the year that is shown.
+
+**Stage 1, the great hall.** Shell from the outline, vault between the two known heights, window from our arch, floor, porches and doors. The waiting halls stay closed doors. To show: a walk from the square to a train without a cut, by day and at night.
+Done when: a visitor walks from the square through the hall to platform 5 and back in walk mode, on a phone too. No picture above 33 ms on the way in. The median drawing time inside is not above that of the square outside, measured with `quiet.sh`. A test holds the hall against the outline from OpenStreetMap to 0.5 m. Everything that is not measured is in the list of illustrative parts.
+
+**Stage 2, down to the metro.** Escalator K or L, station tunnel, compass level, long escalators, platform of Rautatientori with live trains in our carriages. To show: from the square to a standing metro in one walk. Shown as of 2025, before the works.
+Done when: every level can be reached and left on foot, corridors join as in OpenStreetMap, no terrain, sea or street shows below ground, and the drawing time on the platform is below that of the square.
+
+**Stage 3, the ride.** The seat stays when the train enters the rock at Kalasatama. A dark tunnel with lamps, then Hakaniemi as the first full station, and Rautatientori, where one can get off and walk up. Sörnäinen and Helsingin yliopisto pass as plain halls with their name and colour. To show: from Herttoniemi over the sea into the rock and out on the station square.
+Done when: a rider stays seated from Herttoniemi to Rautatientori in live and recorded traffic, the train stands at the platform when the feed says so, and nothing pauses above 33 ms at the portal or at a station.
+
+If only one stage is wanted, stage 1 is whole by itself.
+
+**Risks**
+
+- The ceiling of the great hall is the thing people know, and its shape comes from photographs. Somebody has to compare from the same standpoint before it goes live.
+- One height for each place on the ground is assumed in many places (`heightAt`). Three levels under the square touch walk mode, crowd, shadows, sound and rain. This is the largest piece of work in stage 2.
+- Tunnel positions are guesses and the feed reports a train only every fifty metres or so. Without a surveyed track the train can slide along the platform. A stop has to be fitted to the platform, as on the surface.
+- Rautatientori changes until 2029, and a line break in 2027 empties stage 3 of live trains for seven months. The recorded ride has to carry it.
+- Phones: one more program and one more light bake in memory. Give the figures before the merge.
+
+## Files that need a yes
+
+All of these were fetched on 25 December 2026 after the yes. The raw files are not in the repository.
+
+| What | From | Size | Licence | Why |
+| --- | --- | --- | --- | --- |
+| Indoor objects round the station | [Overpass API](https://overpass-api.de/), one query, box 60.1685,24.9365 to 60.1745,24.9445 | 0.3 MB | ODbL 1.0 | Halls, doors, stairs, levels. Stages 1 and 2 |
+| The same for the 30 metro stations | Overpass API, six queries | 2.1 MB | ODbL 1.0 | Platforms, entrances. Stages 2 and 3, and the surface stations |
+| Saarinen's central hall of 1913, side hall of 1911, waiting room of 1910, basement plan 1:50 | Finna, links above | the side hall is 28.5 MB as TIFF, the others not known | CC BY 4.0 | Shape and ornament of the vaults |
+| Up to four pictures of the hall, [Interior of Helsingin päärautatieasema at night 2022-09-18, 01 to 07](https://commons.wikimedia.org/wiki/Category:Interior_of_Helsinki_Central_railway_station) | Wikimedia Commons | 42 to 47 MB each, about 1 MB when reduced | CC0 | Colours and materials, textures allowed. I know only the titles and have not looked at them |
+| [Great hall, April 2020](https://commons.wikimedia.org/wiki/File:Great_hall_of_the_Central_Station_in_Helsinki,_Finland_during_the_COVID-19_pandemic,_2020_April.jpg) | Wikimedia Commons | 10.9 MB | CC BY 4.0 | The hall almost empty, by its title |
+| Rautatientori: two pictures of the platform entrance of July 2025, one of the compass level of 2019 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Rautatientori_metro_station) | 5.1, 5.8 and 10.5 MB | CC0, CC0, CC BY 4.0 | Stage 2, state after 2024 |
+| Platforms of Helsinki with official lengths | Digitraffic infra-api, `laiturit.json` | 50 KB | CC BY 4.0 | Check of our 19 platforms |
+
+A question instead of a file, if the owner wants to ask: Kaupunkiliikenne for the building history of Rautatientori (2025) with its sections, and for leave to use the floor guides. VR for a section of the great hall. One dimensioned section would replace most of what is illustrative above.
+
+## Found on the way
+
+- Kalasatama, Kulosaari and Herttoniemi have platform outlines in OpenStreetMap now (127 to 136 m long, 7 to 12 m wide). A rider with a window seat glides through three stations that are not there today. That is the cheapest gain for the metro, needs no underground at all, and could be a task of its own.
+- The Kaivokatu side of the metro will look different from the end of February 2027.
+
+Notes: the counts come from OpenStreetMap as of 25 December 2026. Ask Overpass for `indoor`, `level`, `highway=steps|corridor|elevator`, `railway=platform|subway|subway_entrance` in the boxes above. Large queries fail with a 502 when the server is busy, five stations at a time worked.
+
+## Stage 1 as built
+
+From the square through two open pairs of doors, a vestibule, the great hall and one of three archways into the hall across the platform ends, out through the glass porches to the trains, and back. `ARCHITECTURE.md`, "The great hall", says how it works and where it is.
+
+**From data:** outer walls, roof ridge at 24.3 m, floor at the doors at 4.2 m (municipal model); the outline of 36 x 18 m, the three porches with their doors, the kiosks beside them, the place of the escalators, the two entrances that are open (OpenStreetMap); the arch of the window (our model of the front).
+
+**Our drawing, after Saarinen's perspective of 1913 and the photographs:** where the vault starts (14.2 m) and that it is a half circle of 9 m, its ribs, how deep the side arms are, the blind arch and the archways, every ledge, relief and tile, the pattern and the polish of the floor, all lamps and how bright they are, doors inside, benches, parapet, the render and the windows of the wall to the platforms, the board's case, the people. The relief is a plain bud pattern and not the carving.
+
+**Live:** the board over the way to the trains shows the real next departures (Digitraffic, the feed of the station board). Its place and look are our drawing. It shows the present minute, whatever hour the city shows.
+
+**Left out on purpose:** other names, signs, shops, ticket windows, adverts, art. The doors to the waiting halls are shut. The escalators do not run and cannot be entered.
+
+**What failed or was wrong on the way**
+
+- The photographs called "interior at night" on Commons show the hall towards Rautatientori and the hall across the platforms, not the great hall. Only the picture of April 2020 and the drawing of 1913 show that one.
+- The ground of the city lies at 3.4 to 4.2 m under the hall and came through the well and the floor. The well is cut out of the terrain now (`compile-entrances.js`), and the floor lies 2 cm over the paving.
+- Dark dotted lines beside the pilasters: the contact shade of `optics.js` samples a few points at each pixel and turns a step of 12 cm in an evenly lit wall into dots. With the baked light on the wall they are gone in the pictures.
+- The first bake had bright lines along edges. The outermost texel of a wall lies exactly in the corner, and its rays slipped through the seam to the sky. Such texels now look from a little inside, and a ray only counts as sky when it leaves by a real opening.
+- WebP cannot hold a picture taller than 16,383 pixels: one picture for each light instead of one for all.
+- What the walls give back of the sun was there even when the houses across the square kept the sun off the window. In December they do at noon. Five looks at the shadow map now scale it.
+- The sun drew a dashed bright band on the wall over the inner doors: the ray to the big window did not know the wall below it. The lobby is left out now.
+- `?station=hall` first put the visitor on the square, because the walls were still solid when the link was opened. One now waits before the doors until the hall is there, unless one walks on.
+- Pictures taken after 12 seconds showed the paving outside without joints. That was the picture and not the hall.
+
+## Checked for the release, 25 December 2026
+
+On a86a1f93, with r8/christmas 629fee04 merged:
+
+- `npm run test:offline`: 1,479 of 1,479. `tools/link-check.js`: every shader links by day, dusk and night and with snow, 16 textures at most.
+- `tools/hidden-check.js`: nothing visible is missing, 20 eyes each round 190,400 and 190,250, and 24 eyes in the hall (`--hall`, new, it stops when the hall is not there).
+- Opening scripts: 455,786 bytes, 576 more than without the hall, 214 below the limit. The plan, the people and the board come with the hall now. `domain/hall-door.js` is what stays in front: which doors open, and that nobody gets in before.
+- Time to draw on a quiet machine, 1440x900 at density 2, median: the hall 3.48 ms in March at noon and 3.07 ms on a December evening, the street at 245,420 4.25 and 3.94 ms in the same turns. The square before the station 4.25 ms with the hall and 4.11 without, +0.16 ms or 3.8 % ± 0.6.
+- Walking from the square through the doors to the trains and back, twice: the longest frame was 16.8 ms at 60 pictures a second, none was late.
+- The board was seen with the real departures.
+
+## Still weak or open
+
+- Not measured: frames while the hall itself arrives, about 1.1 MB of light and one layer a frame.
+- The back of the shut middle door is a plain wooden slab from the lobby.
+- By day the big window has no reflection from outside, one looks straight through.
+- From close by, the roof of the porch hides the last row of the board.
+- Next: stage 2, stage 3, and the platforms at Kalasatama, Kulosaari and Herttoniemi.

@@ -18,6 +18,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
+import { hallFloor } from "./domain/hall-door.js";
 import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
@@ -1071,7 +1072,7 @@ const entrance = (x, z) => (active.get(stationTile)?.concourse ? entryLift(x, z)
 export function freeCameraGround(x, z, from) {
   if (from === undefined) throw Error("freeCameraGround needs the height of the viewer");
   const y = topAt(x, z);
-  return (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z);
+  return Math.max(hallFloor(x, z), (y <= from + 1 ? y : belowDecks(x, z)) + entrance(x, z));
 }
 // For a way on foot, which says itself whether it runs along a bridge or below it.
 export function wayGround(x, z, dx, dz) {
@@ -1194,7 +1195,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       cityDetail(s, x, z, dist, camera, renderer, baseReady);
     }
-    s.updateConcourse?.(camera.position);
+    s.updateConcourse?.(camera.position, renderer, camera, scene);
     // Tile centres and the camera target are both poor proxies for the
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);
