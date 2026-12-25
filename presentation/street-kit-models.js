@@ -220,11 +220,11 @@ export const standsOut = (kind, growth, snowy) => kind !== kit.terrace && kind !
 // few on the open ground before them.
 function drifted(m) {
   const next = random(41);
-  for (let i = 0; i < 26; i++) {
-    const x = 1.9 * next() - 0.95, z = i < 20 ? 0.42 * next() * next() - 0.3 : 0.1 + 0.45 * next();
+  for (let i = 0; i < 32; i++) {
+    const x = 1.9 * next() - 0.95, z = i < 25 ? 0.42 * next() * next() - 0.3 : 0.1 + 0.45 * next();
     const a = 6.283 * next(), long = 0.045 + 0.02 * next(), c = Math.cos(a), s = Math.sin(a), y = 0.014 + 0.018 * next();
     const at = (u, w, up) => [x + long * (u * c - w * s), y + up, z + long * (u * s + w * c)];
-    m.use([[0.70, 0.53, 0.13], [0.60, 0.42, 0.12], [0.45, 0.30, 0.15]][i % 3], surface.leaf);
+    m.use([[0.84, 0.63, 0.16], [0.72, 0.50, 0.15], [0.52, 0.35, 0.18]][i % 3], surface.leaf);
     m.quad(at(-1, 0, 0), at(0, 0.6, 0.008), at(1.1, 0, 0.004), at(0, -0.6, 0), [0, 1, 0]);
   }
 }

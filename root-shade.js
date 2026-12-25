@@ -66,7 +66,8 @@ export const rootShade = (foliage) => new T.ShaderMaterial({
   vec2 away=1.14*sunThrow()*crown.y,dir=normalize(away);
   thrown=vec4(dir,length(away),length(vec2(crown.x,.614*length(away))));
   // Leaves fall further out than the shade of the trunk and the lower boughs.
-  float wide=crown.x*(1.+.45*smoothstep(.05,.3,lying)),reach=max(1.27*wide,thrown.z+1.21*thrown.w);
+  // From afar they are only a tint, and the smaller card will do.
+  float wide=crown.x*(1.+smoothstep(.05,.3,lying)*mix(.75,.3,smoothstep(60.,90.,range))),reach=max(1.27*wide,thrown.z+1.21*thrown.w);
   delta=dir*(position.x*(reach+1.33*wide)+.5*(reach-1.33*wide))+vec2(-dir.y,dir.x)*position.z*2.54*wide;
   vec3 p=origin+vec3(delta.x,.049+dot(delta,instanceColor.xy),delta.y);
   // The street bends away from this plane further out. Pull that end along
@@ -95,11 +96,13 @@ export const rootShade = (foliage) => new T.ShaderMaterial({
  // Fallen leaves, one to a cell of the ground. Neighbouring trees share the
  // cells, so their leaves never lie twice.
  vec4 fallen(vec2 p,float dense){
+  // Bend the rows of cells, or the leaves stand like seedlings in a field.
+  p+=.42*sin(p.yx*.61+1.7*sin(p.yx*.23));
   vec2 cell=floor(p),q=fract(p)-.5;
   vec3 h=fract(sin(vec3(dot(cell,vec2(12.99,78.23)),dot(cell,vec2(39.35,11.14)),dot(cell,vec2(73.16,52.24))))*43758.5);
-  q-=.3*(h.xy-.5);
+  q-=.4*(h.xy-.5);
   float a=h.z*6.283,soft=.03+.7*fwidth(p.x+p.y);
-  q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))/(.62+.38*h.x);
+  q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))/(.46+.26*h.x);
   // Maples drop stars, the others a blade with a tip, bent about its rib.
   float rim=shed.a<.9?length(q)-.27-.13*cos(5.*atan(q.y,q.x)):abs(q.y+.35*(h.z-.5)*q.x*q.x*4.)-.23*(1.-q.x*q.x*5.6)*(1.1+q.x);
   float on=step(h.y,dense)*(1.-smoothstep(-soft,soft,rim));
@@ -182,15 +185,20 @@ export const rootShade = (foliage) => new T.ShaderMaterial({
   // The wind leaves them in patches, along the kerb and round the trunk on
   // the side that it blows from.
   float off=dot(delta,edge.xy)-edge.z,patches=sin(at.x*.9+2.*sin(at.y*.6))*sin(at.y*1.1+origin.x);
-  float heap=swept.w*exp(-pow((off*swept.z-.17)/.23,2.))*(.85+.35*sin(at.x*1.3+at.y*1.7));
-  heap+=.6*exp(-pow((d-.13*crown.x-.2)/.24,2.))*(1.-.6*dot(delta,seaWind.xy)/max(.1,d));
-  float dense=litter*((off<0.?swept.x:swept.y)*(.8+.4*patches)+heap)*(1.-smoothstep(.85,1.82,d/crown.x+1.5*shore));
+  float heap=1.5*swept.w*exp(-pow((off*swept.z-.24)/.3,2.))*(.8+.45*sin(at.x*1.3+at.y*1.7));
+  heap+=.9*exp(-pow((d-.13*crown.x-.2)/.3,2.))*(1.-.6*dot(delta,seaWind.xy)/max(.1,d));
+  float out_=d/crown.x+1.7*shore;
+  float dense=litter*((off<0.?swept.x:swept.y)*(.8+.4*patches)*(1.-smoothstep(1.,2.2,out_))+heap*(1.-smoothstep(1.6,2.2,out_)));
   float fine=.72+.28*shed.a;
   // Each lookup costs, and most of a long shadow has no leaves.
   if(dense>.004){
-  vec4 leaf=fallen(at*7.7*fine,dense),under=fallen(at.yx*9.1*fine+.5,dense);
+  vec4 leaf=fallen(at*7.7*fine,dense),under=fallen(mat2(.82,.57,-.57,.82)*at*9.1*fine,dense);
   leaf.rgb=mix(under.rgb,leaf.rgb,leaf.a);
   leaf.a=max(leaf.a,under.a);
+  // In a drift older leaves lie below, brown and matted.
+  float mat_=smoothstep(.75,1.5,dense+.5*(grit-.5));
+  leaf.rgb=mix(vec3(.33,.225,.125)*(.7+.6*grit),leaf.rgb,leaf.a);
+  leaf.a=max(leaf.a,.8*mat_);
   // Too small for a pixel, they only tint the grass.
   leaf=mix(leaf,vec4(mix(vec3(.46,.34,.19),shed.rgb,.3),.34*min(1.,dense)),smoothstep(.03,.08,pixel));
   color=mix(color,leaf.rgb*(daylight?1.-.6*shade:.2),leaf.a);
