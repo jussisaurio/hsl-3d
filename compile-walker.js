@@ -60,8 +60,9 @@ else
 // People further off are a few pixels tall. They get the far figure with its
 // parts cut down to three centimetres: a second list of corners into the same mesh.
 const far = person(), farJoint = far.attributes.joint, farSource = far.index.array, coarse = [];
-// Arms and hands are thinner, and wheels or paws are as simple as they get.
-const coarseError = { 7: 0.023, 9: 0.024, 26: 0.021, 35: 0 };
+// Arms and hands are thinner. Backpack, hood and drums stay whole: the shader makes
+// dogs, prams and cases of them, where each ring stands for something else.
+const coarseError = { 7: 0.023, 9: 0.024, 3: 0, 26: 0, 35: 0 };
 const farPart = (i) => farJoint.getX(i) * 9 + (farJoint.getX(i) === 10 ? 0 : farJoint.getY(i));
 for (let start = 0, end; start < farSource.length; start = end) {
   const id = farPart(farSource[start]), allowed = coarseError[farJoint.getX(farSource[start])] ?? 0.032;

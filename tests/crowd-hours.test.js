@@ -105,6 +105,10 @@ for (const name of ["position","normal","joint"])
   assert(coarseWalker.length < full * 0.42);
   const parts = (from, count) => new Set(Array.from(index.array.subarray(from, from + count), (i) => far.geometry.attributes.joint.getX(i)));
   assert.deepEqual(parts(full, coarseWalker.length), parts(0, full), "every part of a figure is still there");
+  // The shader makes dogs, prams and cases of backpack, hood and drums.
+  const whole = (from, count) => { const { joint } = far.geometry.attributes, corners = index.array.subarray(from, from + count);
+    return Array.from(corners).filter((i) => [3, 26, 35].includes(joint.getX(i))).sort((a, b) => a - b); };
+  assert.deepEqual(whole(full, coarseWalker.length), whole(0, full), "what turns into a dog is not simplified");
   const from = (y) => { updateCrowd(141, 405, y, 12.25, new Vector3(141, y, 405), rush); return [far.geometry.drawRange.start, far.geometry.drawRange.count, far.count > 0]; };
   assert.deepEqual(from(400), [full, coarseWalker.length, true]);
   assert.deepEqual(from(60), [0, full, true]);
