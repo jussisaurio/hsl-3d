@@ -6,8 +6,8 @@ function place(id, name, x, z, distance = 1200, yaw, pitch, aim) {
 }
 
 export function focusPlace(place, goToPlace) {
-  const { x, z, distance, yaw, pitch, aim } = place;
-  goToPlace(x, z, distance, yaw, pitch, aim);
+  const { x, z, distance, yaw, pitch, aim, indoors } = place;
+  goToPlace(x, z, distance, yaw, pitch, aim, indoors);
 }
 
 function harborViews(w, h) {
@@ -445,6 +445,9 @@ function streetViews(w, h) {
 }
 function stationViews(w, h) {
   return [
+    // Under a roof one stands on one's own feet, here at the far end of the hall
+    // and looking back at the great window.
+    { ...place("hall", "Station hall", 138.7, 367.6, 12, Math.PI + 0.054, 0.09), indoors: true },
     place(
       "entrance",
       "Station entrance",

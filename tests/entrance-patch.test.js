@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BufferAttribute, Mesh, Raycaster, Vector3, DoubleSide } from "three";
 import { portals } from "../domain/station-entrances.js";
+import { toLocal, toWorld, well } from "../domain/great-hall.js";
 import {
   localTerrain,
   prepareTerrain,
@@ -85,10 +86,11 @@ for (const edge of edges) {
     );
   } else rim += Math.hypot(p.getX(a) - p.getX(b), p.getZ(a) - p.getZ(b));
 }
-const expected = portals.reduce((a, v) => a + (v.width - 0.74) * 7.73, 0);
+const wide = well.east - well.west, long = well.south - well.north;
+const expected = portals.reduce((a, v) => a + (v.width - 0.74) * 7.73, wide * long);
 assert(Math.abs(span * span - area - expected) < 0.001);
 assert(
-  Math.abs(rim - portals.reduce((a, v) => a + 2 * (v.width - 0.74 + 7.73), 0)) <
+  Math.abs(rim - portals.reduce((a, v) => a + 2 * (v.width - 0.74 + 7.73), 2 * (wide + long))) <
     0.001,
 );
 for (let i = old; i < p.count; i++) {
@@ -129,5 +131,10 @@ for (const { x, z, yaw, width } of portals) {
       }
     }
 }
+for (const u of [well.west - 0.02, well.west + 0.02, 1, well.east - 0.02, well.east + 0.02])
+  for (const w of [well.north - 0.02, well.north + 0.02, -6, well.south - 0.02, well.south + 0.02]) {
+    const [x, z] = toWorld(u, w), [a, b] = toLocal(x, z), ray = new Raycaster(new Vector3(x, 10, z), new Vector3(0, -1, 0));
+    assert.equal(ray.intersectObject(mesh).length === 0, a > well.west && a < well.east && b > well.north && b < well.south);
+  }
 assert.deepEqual(g.index.array, localTerrain().index.array);
 console.log("Entrance area and perimeter", span * span - area, rim);

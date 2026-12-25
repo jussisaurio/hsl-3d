@@ -1,9 +1,8 @@
 import { central, airport, destinationLabel } from "./domain/rail-network.js";
 import { createDialog } from "./presentation/dialog.js";
 import { clock, compareArrivals, platformView } from "./rail-data.js";
-import { createRailFeed, refreshMs, expireMs } from "./rail-feed.js";
+import { railFeed as feed, refreshMs, expireMs } from "./rail-feed.js";
 import "./rail-board.css";
-const feed = createRailFeed();
 const wall = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Helsinki",
   timeStyle: "medium",

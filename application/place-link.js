@@ -15,6 +15,7 @@ export function placeLink(query) {
     if (light === "day" || light === "night")
       return { tour, light, id: query.get("view") };
   }
+  if (query.get("station") === "hall") return { tour: "station", id: "hall" };
   for (const sight in sights) if (query.has(sight)) return sights[sight];
   return null;
 }
