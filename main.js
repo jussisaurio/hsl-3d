@@ -1619,7 +1619,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
 }
 const openingPanel = linkedPanel(query, startTour || rideId || replayCrossing);
-const initialPlace = !startTour && !replayCrossing && !rideId && linkedPlace;
+const initialPlace = !startTour && !replayCrossing && !rideId && !gpu?.view && linkedPlace;
 prepareMap(navigation, loadTerrain(), initialPlace && {
   load: () => import("./places.js"),
   apply({ preset, focusPlace }) {
