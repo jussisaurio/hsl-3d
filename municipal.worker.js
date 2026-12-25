@@ -6,13 +6,7 @@ import { wallFrames } from "./wall-frames.js";
 import { roofFrames } from "./roof-frames.js";
 import { tileFetch as fetch } from "./early-tile.js";
 let manifest;
-async function get(path) {
-  const r = await fetch("/city/" + path, {
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!r.ok) throw Error(path + " HTTP " + r.status);
-  return r;
-}
+const get = (path) => fetch("/city/" + path);
 // Source datasets may also be served directly, without the Vite packer.
 export async function unpackBlock(response) {
   const blob = await response.blob();
@@ -20,7 +14,7 @@ export async function unpackBlock(response) {
   if (head[0] !== 31 || head[1] !== 139 || head[2] !== 8) return blob.arrayBuffer();
   return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
-export async function municipal(key, compact, progress, register) {
+export async function municipal(key, compact, progress, register, lacks) {
   const parts = [];
   try {
     // The Pages lookup already enumerates contiguous sheet numbers.
@@ -29,7 +23,7 @@ export async function municipal(key, compact, progress, register) {
     if (files) {
       while (files["/city/" + key + "-" + count + ".bin"]) count++;
     } else {
-      manifest ??= get("index.json").then((r) => r.json());
+      manifest ??= get("index.json").then((r) => r.json()).catch((error) => { manifest = undefined; throw error; });
       count = (await manifest)[key]?.parts;
     }
     if (!count) return;
@@ -69,5 +63,6 @@ export async function municipal(key, compact, progress, register) {
     return { mask, parts };
   } catch (error) {
     console.warn("Using mapped footprint fallback", key, error);
+    lacks?.("houses");
   }
 }
