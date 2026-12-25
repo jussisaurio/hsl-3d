@@ -178,7 +178,7 @@ vec3 outdoors(vec3 n,vec3 view){
 #ifdef CLEAR
 // Glass only mirrors. A program of its own keeps the driver from preparing all
 // the stone and tiles below a second time.
-void main(){
+void paint(){
  vec3 n=normalize(facing),view=normalize(eyeAt-at),eye=cameraPosition-P;
  if(dot(n,view)<0.)n=-n;
  if(at.z<-52.62){
@@ -194,7 +194,7 @@ void main(){
  gl_FragColor=vec4(inAir(eye,shown(seen*min(.55,.06+.7*pow(bare,4.)))),.10+.6*pow(bare,4.));
 }
 #else
-void main(){
+void paint(){
  vec3 n=normalize(facing),view=normalize(eyeAt-at);
  if(dot(n,view)<0.)n=-n;
  vec3 eye=cameraPosition-P;
@@ -322,4 +322,6 @@ void main(){
  gl_FragColor=vec4(inAir(eye,shown(c)),1.);
  #endif
 }
-#endif`;
+#endif
+// The twilight wraps the one main it finds.
+void main(){paint();}`;
