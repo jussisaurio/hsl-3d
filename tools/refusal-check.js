@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { extname, join, resolve } from "node:path";
-import { chromium, webkit } from "./browser.js";
+import { chromium, safari as webkit } from "./browser.js";
 import { needsCard } from "../infrastructure/gated-page.js";
 
 const root = resolve(process.argv[2] ?? "dist-pages");
