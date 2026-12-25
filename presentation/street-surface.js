@@ -94,6 +94,7 @@ const streetMaterial = (key, uniforms, common, holes) => {
  bool mouth=${is(strip.junction)};
  // Below a bridge the map holds water. Its lanes get the tone of any street.
  if(!daylight)light=mix(light,road||mouth?vec3(.404,.29,.255):vec3(.263,.255,.318),smoothstep(.115,.173,light.b-light.r));
+ vec3 chart=light;
  bool tactile=${is(strip.tactile)};
  bool pavement=${is(strip.pavement)};
  bool mapped=${is(strip.kerb)};
@@ -110,12 +111,24 @@ const streetMaterial = (key, uniforms, common, holes) => {
  vec3 plain=garden&&halfWidth<.6?${stoneBed}:tactile||pavement||garden?${tone(cover.slabs)}:tram?${tone(cover.rows)}*(1.-.42*(exposed?1.:band(abs(st.x)-${(tracks.tram.gauge / 2 - 0.013).toFixed(3)},.105,fwidth(st.x)))):railway?${tone(cover.ballast)}:${tone(cover.yard)};
  // Without holes a strip cannot end at a distance. It turns into the ground instead,
  // as the terrain draws it from there on.
- ${holes ? "" : `vec2 farX=dFdx(pos.xz),farY=dFdy(pos.xz);
- if(daylight&&dist>360.){
-   vec3 ground=groundTone(textureLod(dayMap,lightUV,0.).rgb,pos.xz,max(length(farX),length(farY)));
+ ${holes ? "" : `float turned=smoothstep(360.,460.,dist);
+ vec3 ground=plain;
+ vec2 farX=dFdx(pos.xz),farY=dFdy(pos.xz);
+ if(turned>0.){
+   vec3 drawn=textureLod(dayMap,lightUV,0.).rgb;
+   ground=groundTone(drawn,pos.xz,max(length(farX),length(farY)));
+   float park=smoothstep(.027,.083,ground.g-ground.r),blue=drawn.b-drawn.r;
+   float lane=smoothstep(.02,.04,blue)*(1.-smoothstep(.09,.14,blue))*(1.-smoothstep(.45,.50,drawn.g));
    const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
    ground*=1.+.07*(textureGrad(grain,turn*(cameraPosition-eyeVector).xz,turn*farX,turn*farY).r-.5);
-   plain=mix(plain,ground,smoothstep(360.,460.,dist));
+   #ifdef SNOW
+   if(!daylight)ground=max(ground,vec3(snowCover*(.30+.40*smoothstep(.25,.6,chart.r))));
+   #endif
+   if(daylight)ground*=vec3(.91,.922,.932);
+   else ground=mix(groundNight(chart,ground),chart,lane);
+   #ifdef SNOW
+   ground=snowPlain(ground,cameraPosition-eyeVector,eyeVector,park,vec2(0.),0.,lane*smoothstep(170.,460.,dist),groundLamps(chart).r);
+   #endif
  }`}
  // Under the lamps a carriageway is as bright as the night map says.
  plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway||garden?groundNight(light,plain):light;
@@ -442,9 +455,14 @@ const streetMaterial = (key, uniforms, common, holes) => {
  }
  // Each part has faded to its average by now. Settle on the plain colour.
  if(!marking)c=mix(c,plain,settle);
+ ${holes ? "" : `
+ #ifndef SNOW
+ c=mix(c,ground,turned);
+ #endif`}
  if(dash>0.)c=mix(c,vec3(.86,.86,.835)*(daylight?.5+.92*lum:.24+.62*light.r),dash);
  #ifdef SNOW
  c=snowStreet(c,kind,st,halfWidth,cameraPosition-eyeVector,eyeVector,patches,wear);
+ ${holes ? "" : "c=mix(c,ground,turned);"}
  #endif
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,grit),pos.xz,grit);
