@@ -18,7 +18,7 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
-import { showLight, showMoment } from "./crowd-hours.js";
+import { showLight, showMoment } from "./shown-moment.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms, shops } from "./street-irradiance.js";
@@ -1206,6 +1206,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
   }
+  followRooms();
   tiles.pump();
 }
 
@@ -1223,8 +1224,9 @@ function relight() {
 }
 export function setDaylight(day, ms) {
   setFixedLight(day, ms);
-  followRooms(Date.now(), day ? 13 : 19);
-  showLight(day);
+  // No time means a picture that has to repeat.
+  showLight(day, !ms);
+  followRooms();
   relight();
 }
 export function crossCity(day) {
@@ -1238,8 +1240,8 @@ export function crossCity(day) {
 // Returns whether anything cached from the previous sky is now stale.
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
-  followRooms(ms);
   showMoment(ms);
+  followRooms();
   if (changed) relight();
   return changed;
 }

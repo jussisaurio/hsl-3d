@@ -1,29 +1,34 @@
 import { bayPeriod, kitBits, recordTexels, shopStep, signRow } from "./wall-record.js";
 import { openKinds } from "./domain/shop-kinds.js";
 import { localHour } from "./helsinki-time.js";
+import { shownMoment } from "./shown-moment.js";
+import { helsinkiDate } from "./domain/helsinki-day.js";
 import { tileSize } from "./domain/grid.js";
 
 // What the hour does to the windows: the season, the share of homes and of
 // offices with a light on, and a bit for each kind of shop that is open.
 // Homes fill up after work and go dark by midnight. Offices empty, but some
-// corridors stay lit.
+// corridors stay lit. The hour is that of the people in the street.
 const hours = [
   [0, .30, .16], [3, .05, .14], [5.5, .10, .18], [7.5, .45, .70], [10, .30, .85],
   [16, .42, .80], [18, .64, .46], [21, .64, .24], [22.5, .50, .18], [24, .30, .16],
 ];
 export const rooms = { value: new Float32Array(4) };
-export function followRooms(ms, hour = localHour(ms).h + ((ms / 3600000) % 1)) {
-  const date = new Date(ms), month = date.getMonth();
+let followed;
+export function followRooms() {
+  const minute = Math.floor(shownMoment() / 60000), ms = minute * 60000;
+  if (minute === followed) return;
+  followed = minute;
+  const hour = localHour(ms).h + ((ms / 3600000) % 1), { month, day } = helsinkiDate(ms);
   const i = Math.max(1, hours.findIndex(([h]) => h >= hour)), a = hours[i - 1], b = hours[i];
   const t = (hour - a[0]) / (b[0] - a[0]);
   // Candle arches stand on Finnish window sills from Advent to St Knut's
   // day, 1. Cafes put their awnings out from May to September, 2.
   rooms.value.set([
-    month === 11 || (month === 0 && date.getDate() < 14) ? 1 : month > 3 && month < 9 ? 2 : 0,
+    month === 11 || (month === 0 && day < 14) ? 1 : month > 3 && month < 9 ? 2 : 0,
     a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, openKinds(hour),
   ]);
 }
-followRooms(Date.now(), 19);
 
 const part = (name) => `((w.kit>>${kitBits[name][0]})&${kitBits[name][1] - 1})`;
 const has = (name) => part(name) + "==1";

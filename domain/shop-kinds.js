@@ -42,6 +42,9 @@ export function openKinds(hour) {
   return bits;
 }
 
+// Traders on the market squares, an estimate like the hours above.
+export const marketOpen = (hour) => hour >= 7 && hour < 18;
+
 // The name as it would be painted over a window. Empty if it does not fit.
 export const longestSign = 22;
 export function signText(name) {
