@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { Group, Vector3 } from "three";
+import { Frustum, Group, Matrix4, PerspectiveCamera, Vector3 } from "three";
 import { sampleTile, localHeight } from "../surface.js";
 import { catenaryData } from "../catenary.worker.js";
-import { mountCatenary } from "../catenary.js";
+import { mountCatenary, trimWires } from "../catenary.js";
 const grid = sampleTile(0, 0, (x, z) => 2 + x / 195 + z / 117);
 let raw = [];
 function band(x, z, u, v, width, kind = strip.road, t = 0) {
@@ -49,7 +49,28 @@ for (let i = 0; i < wires.length; i += 8) {
 assert.ok(poles > 55 && poles <= 72);
 const entry = { x: 0, y: 0, group: new Group() };
 mountCatenary(entry, wires);
-assert.equal(entry.wires.geometry.instanceCount, wires.length / 8);
+{
+  const { geometry, userData: kit } = entry.wires, lens = new PerspectiveCamera(50, 0.56, 1, 2000);
+  const look = (x, y, z, to) => { lens.position.set(x, y, z); lens.lookAt(...to); lens.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse));
+    trimWires(entry, lens, frustum); return frustum; };
+  entry.wires.visible = true;
+  assert.equal(kit.plots.reduce((sum, { lines }) => sum + lines.length, 0), wires.length);
+  const has = (n) => new Set(Array.from({ length: n }, (_, i) => geometry.attributes.startPoint.data.array.subarray(i * 8, i * 8 + 8).join()));
+  for (const [eye, to] of [[[222, 12, 100], [300, 5, 100]], [[222, 12, 100], [120, 5, 160]], [[90, 30, 40], [200, 0, 200]]]) {
+    const frustum = look(...eye, to), seen = has(kit.seen), listed = has(kit.listed);
+    assert.ok(kit.seen < wires.length / 8, "less than all");
+    for (let i = 0; i < wires.length; i += 8) {
+      const row = wires.subarray(i, i + 8), ends = [0, 3].map((k) => new Vector3().fromArray(row, k));
+      if (Math.min(...ends.map((p) => p.distanceTo(lens.position))) > 310) continue;
+      assert.ok(listed.has(row.join()));
+      if (ends.some((p) => frustum.containsPoint(p))) assert.ok(seen.has(row.join()));
+    }
+    const { version } = geometry.attributes.startPoint.data;
+    look(eye[0] + 1, eye[1], eye[2], [to[0] + 1, to[1], to[2]]);
+    assert.equal(geometry.attributes.startPoint.data.version, version, "one list for a few metres");
+  }
+}
 const sphere = entry.wires.geometry.boundingSphere;
 for (let i = 0; i < wires.length; i += 8)
   for (const offset of [0, 3])

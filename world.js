@@ -74,7 +74,7 @@ import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
-import { mountCatenary } from "./catenary.js";
+import { mountCatenary, trimWires } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
@@ -1226,6 +1226,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
       s.props.update?.(camera);
     } else s.props?.hide?.();
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
+    trimWires(s, camera, frustum);
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
     // From above only the city lines are drawn. The strips, about 9 MB in all, go to the
