@@ -11,7 +11,7 @@ function visit(calm, animations) {
   const classes = new Set(), net = { getAnimations: () => animations };
   const classList = { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) };
   const world = {
-    document: { body: { classList }, querySelector: () => net }, localStorage: {}, location: { search: "" }, navigator: {},
+    document: { body: { classList }, querySelector: () => net }, localStorage: {}, location: { search: "" }, navigator: { gpu: { requestAdapter: async () => ({}) } },
     matchMedia: () => ({ matches: calm }), innerWidth: 1440, innerHeight: 900, addEventListener() {}, setTimeout() {},
   };
   runInNewContext(script, world);
