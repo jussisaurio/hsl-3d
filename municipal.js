@@ -1,4 +1,3 @@
-import { farMaterial, farMesh } from "./far-walls-view.js";
 import { cut } from "./lit-shader.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -24,21 +23,17 @@ import { atmosphereGLSL } from "./look.js";
 
 // Walls and roofs are drawn from the records the tile worker measured.
 // Landmarks with their own finish still ask which faces lack survey
-// photography, so their tiles keep the texture coordinates.
+// photography, which the first corner of a face says, see first-corners.js.
 const vertexShader = `
 attribute float wall;
 ${wallVertex}
 flat varying float wallId;
 varying vec3 world;
-#ifdef DETAIL_FLAT
 flat varying vec3 faceNormal;
-#else
-varying vec3 faceNormal;
-#endif
-varying vec2 st;
+flat varying float unseen;
 void main(){
  world=position;faceNormal=normal;wallId=wall;placeWall(wall,position);
- st=uv;
+ unseen=uv.x;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
@@ -46,18 +41,14 @@ uniform sampler2D horizon,grain;
 uniform vec2 origin;
 uniform bool daylight;
 varying vec3 world;
-#ifdef DETAIL_FLAT
 flat varying vec3 faceNormal;
-#else
-varying vec3 faceNormal;
-#endif
 ${atmosphereGLSL}
 ${sunlightGLSL}
 ${lampGLSL}
 ${facadeEngine}
 ${roofEngine}
 flat varying float wallId;
-varying vec2 st;
+flat varying float unseen;
 // Few surfaces in the city need these. Each looks at the place first, so that
 // all tiles share one program instead of building a copy apiece.
 ${westTerminalGLSL}
@@ -84,8 +75,7 @@ void main(){
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
  float sun=facing*exposure;
  c=westOffices(c,world,n,view);
- vec2 footprint=fwidth(st);
- bool placeholder=st.x<-.5||max(footprint.x,footprint.y)<.0000005;
+ bool placeholder=unseen<-.5;
  c=jettyWall(c,world,n,view,sun);
  vec2 parish=${churchRotation}*(world.xz-vec2(${churchCentre.join(",")}));
  if(placeholder&&dot(parish,parish)<24.*24.&&world.y>11.8)
@@ -166,12 +156,11 @@ export function mountMunicipal(entry, data, map) {
   const { parts } = data;
   entry.signs ??= signSheet(data.signs);
   entry.city = [];
-  entry.far = [];
   entry.tables = mergeRecords(data);
   if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.userData.walls);
   shops.stale = true;
   entry.kits = parts.map((part) => part.kit);
-  for (const { vertices, indices, boxes, normals, min, max, center, radius, wall, far } of parts) {
+  for (const { vertices, indices, boxes, normals, min, max, center, radius, wall } of parts) {
       openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
@@ -206,9 +195,6 @@ export function mountMunicipal(entry, data, map) {
       clipSurvey(mesh, boxes, undefined, true);
       entry.city.push(mesh);
       entry.group.add(mesh);
-      const afar = farMesh(mesh, far, boxes, entry.far[0]?.material ?? farMaterial(mat.uniforms));
-      entry.far.push(afar);
-      entry.group.add(afar);
   }
 }
 export function disposeMunicipal(entry) {
@@ -218,7 +204,7 @@ export function disposeMunicipal(entry) {
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
   shops.walls.delete(entry.key);
-  for (const mesh of [...entry.city || [], ...entry.far || []]) {
+  for (const mesh of entry.city || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();
   }
