@@ -71,6 +71,7 @@ import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { isChristmas } from "./domain/christmas.js";
 import { onDemand } from "./application/on-demand.js";
 import { followVariants, holdVariants, isBuilt, markBuilt, variantNow } from "./lit-shader.js";
+import { shownMoment } from "./shown-moment.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
@@ -1081,7 +1082,7 @@ const weather = create => weatherTool ??= create({
   shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
-  snowfall,
+  snowfall, shown: shownMoment,
 });
 const trips = createSideTrips({
   navigation, boarding, search, session, transit, trigger: tripsButton,
@@ -1390,7 +1391,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride glazing
     const mirrorView = planGlazing(camera, dist, quality, now);
     // @frame crowd
-    const crowd = sampleCrowd(street, now * 0.001, daylight.value, platform);
+    const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
     cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? (targetRate === 60 ? clockRate.interval / 1000 : 1 / targetRate) : 0);

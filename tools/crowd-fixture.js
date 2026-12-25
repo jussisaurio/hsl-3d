@@ -1,4 +1,3 @@
-import { daylight } from "../lighting.js";
 import { sampleCrowd } from "../street-population.js";
 import { drawCrowd } from "../crowd.js";
 
@@ -15,7 +14,6 @@ export function updateCrowd(
   const crowd = sampleCrowd(
     { x, z, range },
     time,
-    daylight.value,
     undefined,
     level,
   );

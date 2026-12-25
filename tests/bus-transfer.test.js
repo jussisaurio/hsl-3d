@@ -150,10 +150,14 @@ test("reject unsafe approaches, obstacles, opposite platforms and cars entering 
     { locked: true },
     { route: {} },
     { dt: 0 },
-    { size: 1.04 },
+    { size: 1.1 },
   ]) {
     assert.equal(candidate(v, [{ ...p, ...patch }], world), undefined);
   }
+  // The tallest at a stop get in, with a woollen hat of three centimetres.
+  const { floor, lintel } = coaches.bus.entrance;
+  assert(1.042 * (1.802 + 0.03) < lintel - floor);
+  assert.ok(candidate(v, [{ ...p, size: 1.042 }], world));
 });
 test("continuous pose, sill and travel in both bays without spawning extra people", () => {
   for (const bay of coaches.bus.doors) {

@@ -41,8 +41,8 @@ export function walkers(entry, packed, prepared, strolls) {
   code?.walkers(entry);
 }
 
-export function sampleCrowd(focus, time, daylight, platform) {
-  if (live) return live.sampleCrowd(focus, time, daylight, platform);
+export function sampleCrowd(focus, time, platform) {
+  if (live) return live.sampleCrowd(focus, time, platform);
   if (focus.range < near && !loading && performance.now() - failed > retry)
     loadCrowd().catch((error) => console.warn("People unavailable", error));
   const { x, z, range } = focus;
