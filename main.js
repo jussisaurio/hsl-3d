@@ -57,7 +57,7 @@ import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
-import { below, cityWaits, inTheDark } from "./presentation/underground.js";
+import { below, cityWaits, inTheDark, rehearseCity } from "./presentation/underground.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -1531,8 +1531,10 @@ function frame(now, elapsed, targetRate, rate) {
   if (regional) {
     activeWeather?.update(now, { online, regional });
     atlas.draw(x, z, yaw, w, h);
-  } else if (below.deep) inTheDark(() => renderCity(renderer, below.scene, camera, quality));
-  else {
+  } else if (below.deep) {
+    if (city) rehearseCity(renderer, [scene, terrainLayer], camera);
+    inTheDark(() => renderCity(renderer, below.scene, camera, quality));
+  } else {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
     updateGulls(camera, now * 0.001, inRange);

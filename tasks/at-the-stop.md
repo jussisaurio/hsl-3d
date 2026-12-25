@@ -1,5 +1,5 @@
 # A stop you can believe
-status: active
+status: review
 priority: high
 area: vehicles
 branch: r8/glide
@@ -15,7 +15,7 @@ Found by reading the code (20e0bf86):
 - **The place at the stop**: a bus stands where its receiver says. Nothing pulls it to the kerb.
 - **Boarding** asks that the report and the drawn place are within 12 cm (`stableOpening()`), but since `tram-jumps` the drawn way does not go through the reports. Unverified: whether anybody still gets on.
 
-Done when: all of these hold.
+Done when: these six points hold.
 
 1. Tram 40-644 at Laajasalo and train 90-1006 at 5008,-9913 no longer turn on the spot, and buses that turn in the loop (22-1229 with 22-1526, 6-147, both in `ride-feel`) do not drive through each other. `tools/ride-feel.js` and the overlap count show it.
 2. A count over the recording says how far from the pole buses come to rest, before and after. A bus that halts at a stop of its line stands along the kerb, within reach of a step, and does not swing there sideways while it stands. Trams and trains stay on their rails.
@@ -28,7 +28,7 @@ Allowed area: `simulation/` (`pass-by.js`, `body-lean.js`, `rail-ride.js`, `bus-
 
 ## What was done
 
-**The place at the stop** (`simulation/pass-by.js`). A bus that is about to halt at a stop of its line steers along the kerb: it knows 1.3 m beside its flank as the aim, moves at most 3.5 m towards the kerb and 4.5 m away from it, and only while it rolls. It never slides at rest. Halts at rest within reach of a step (0.52 to 2.22 m between flank and pole):
+**The place at the stop** (`simulation/pass-by.js`). A bus that is about to halt at a stop of its line steers along the kerb: it aims for 1.3 m between its flank and the pole, moves at most 3.5 m towards the kerb and 4.5 m away from it, and only while it rolls. It never slides at rest. Halts at rest within reach of a step (0.52 to 2.22 m between flank and pole):
 
 | reports | before | after |
 | --- | --- | --- |
@@ -45,11 +45,11 @@ Allowed area: `simulation/` (`pass-by.js`, `body-lean.js`, `rail-ride.js`, `bus-
 3. At 5,605 of 6,213 bus stops there is no simulated traffic in reach, and "no cars" was given as "cars not known", in which case nobody may step up. `street-traffic.js` now answers with an empty list and `traffic-areas.js` says so when a visit begins in such a place (agreed with the lead, #1594).
 4. Four in ten people at stops counted as too tall. The tallest one is 1.92 m high with a woollen hat, the door 1.96 m. Of 99 long halts of the recording where somebody stands ready at a door, 53 let one in before and 82 do now. In 14 the pole is beside the door, there it stays refused.
 
-Seen in pictures at Viikki, bus 22-1380 and a stop without traffic: somebody walks to the open front door, steps over the sill and stands inside. The page ran on the recording with reports refilled to one each second, doors and next stop added, as the live feed has them. Nobody got in at the three other stops filmed the same way: at Kalasatama the ground plan of the station is too close, at Haartmaninkatu and Elielinaukio the reason is not found. Not yet seen with the real live feed.
+Seen in pictures at Viikki, bus 22-1380 and a stop without traffic: somebody walks to the open front door, steps over the sill and stands inside. The page ran on the recording with reports refilled to one each second, doors and next stop added, as the live feed has them. Nobody got in at the three other stops filmed the same way: at Kalasatama it is probably the ground plan of the station, because leaving out cars, posts, roofs and other vehicles changed nothing. At Haartmaninkatu and Elielinaukio the reason is not found. Not yet seen with the real live feed.
 
 Parked cars and bicycles were not missing outside the traffic, as first feared: all 27,045 parking bays and 193 groups of scooters lie within its reach.
 
-**Lamps.** Buses blink right while they draw in and left before and while they pull out. Brake lights follow the drawn motion and stay on at a halt for up to 45 s. The bits travel in the line code, so there is no new buffer. The vehicle report says that both are simulated.
+**Lamps.** Buses blink right while they draw in and left before and while they pull out. Brake lights follow the drawn motion and stay on at a halt for up to 45 s. The bits travel in the line code, so there is no new buffer. The vehicle report says that both are simulated. Seen in pictures by day and night, front and rear, on bus 22-1153 at Auroran sairaala, six pictures each time. That shows the right-hand side while it draws in. The left-hand side, when it pulls out, is tested in Node but not seen in a picture.
 
 **The dip** (`simulation/body-lean.js`): the door side of a bus sinks by 2.0 cm while the doors are open and the driver's side by 0.3 cm, read from the drawn matrix, and both rise again. A tram sinks by a third of that.
 
@@ -61,7 +61,7 @@ Parked cars and bicycles were not missing outside the traffic, as first feared: 
 
 - The steering and the indicators were off for everybody who rode or followed a vehicle: with one selected, the fleet is sampled with distance 0, and that was read as "far away". The counts did not show it, because they call the steering directly. A test now goes through the sampler, beside the bus and aboard.
 - Train 90-1006 does not turn on the spot, as this file claimed. It swung its nose by 2 degrees within a second when it halted and left, because a train was allowed a bend of 8 m. It is 150 m now, and the swing below 0.1 degrees.
-- The indicators first shone on the left when they should on the right: in the mesh the doors are at negative x. All numbers were right, only the pictures showed it.
+- The indicators first shone on the left when they should on the right: in the mesh the doors are at negative x. All numbers were right, only the pictures showed it. At night they were lemon yellow at first, now they have the brightness of the cars' lamps.
 - Looking along the known way for parked buses did not help the loops: 14.3 s of overlap before and after in one, 18.3 against 18.5 s in the other. Dropped.
 
 ## Left
@@ -69,4 +69,9 @@ Parked cars and bicycles were not missing outside the traffic, as first feared: 
 - Buses still cross each other in a loop after an outage of the feed: 22-1229 with 22-1526 for 0.5 s, 12-1900 with 22-1267 for 3.6 s. Over the recording 23.3 s of 24.1 s remain, mostly oncoming buses in narrow streets.
 - A bus that already stands when its stop is loaded is not moved.
 - Trams have no indicators. The recording has no door reports, so there no door opens and no body dips.
-- Whether cars wait behind a bus that blinks to pull out belongs to bridges.
+- Live, about four in ten halts are still out of reach of the pole. The reports there lie more than 4.5 m off, or the halt is known too late.
+- Whether cars wait behind a bus that blinks to pull out belongs to bridges, not answered yet.
+- `tools/bus-transfer-check.js` cannot run: it replaces a line of `crowd.js` that is there twice by now. It is the check for boarding, so nothing noticed that nobody boarded.
+- `tools/instruments-check.js` fails, three times out of three, in Chromium: it waits for "Doors closed" and finds "Last known position, Reconnecting". The same happens on the release build 58f3e130 and not on a build of 24 December. Its fixed reports end 18 s after the page loads. That the longer opening outlasts them is a guess, not checked.
+
+Checks after the change of the lamp colour, on 3882bba8: `brake-check` by day (bus) and by night (tram), `bus-doors-check` in Chromium and WebKit, `link-check`, and both builds pass.

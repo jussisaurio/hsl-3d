@@ -1,4 +1,4 @@
-import { Color, Scene } from "three";
+import { Color, Scene, WebGLRenderTarget } from "three";
 import { daylight, sky } from "../lighting.js";
 
 // What is drawn while the eye is below the ground, in place of the city. Its
@@ -58,4 +58,25 @@ export function inTheDark(draw) {
     sky.dayMix.value = mix;
     sky.lampMix.value = lamps;
   }
+}
+
+// Somebody who boards below ground comes out into a city that was never drawn,
+// and what the driver has not drawn yet stays out of the picture at first. So
+// it is drawn on a stamp beforehand, now and then, until nothing is missing.
+// Again shortly before the way out, when other things have come into view.
+const early = 450, late = 140;
+let stamp, rehearsed = 0, turn = 0;
+export function rehearseCity(renderer, roots, camera) {
+  const part = below.portal > early ? 0 : below.portal > late ? 1 : 2;
+  if (part <= rehearsed) {
+    rehearsed = part;
+    return;
+  }
+  if (turn++ % 4) return;
+  stamp ??= new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 0 });
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(stamp);
+  for (const root of roots) renderer.render(root, camera);
+  renderer.setRenderTarget(before);
+  if (!renderer.absent?.()) rehearsed = part;
 }

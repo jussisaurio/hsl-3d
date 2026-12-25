@@ -180,18 +180,23 @@ function trackMesh() {
 const portalLength = 48, depthOf = { stub: -3.6, lid: -3.5, train: -4 };
 function openings() {
   const group = new T.Group(), stubs = [], shape = new T.ShapeGeometry(new T.Shape(section().map(([x, y]) => new T.Vector2(x, y))));
-  const lidPaint = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
+  // A lid hides the hill in the mouth from somebody outside, not the city from
+  // somebody who comes out.
+  const lids = [T.BackSide, T.FrontSide].map((side) => new T.MeshBasicMaterial({ colorWrite: false, side }));
   for (const track of tracks.slice(0, 2)) for (const { s, into } of track.mouths) {
-    const stub = tunnel(40), f = frame(track, s), lid = new T.Mesh(shape, lidPaint);
+    const stub = tunnel(40), f = frame(track, s), lid = new T.Mesh(shape, lids[+into]);
     stub.place(track, into ? s + 24 : s - 24, 27, into ? s : 0, into ? 1e6 : s);
-    stub.mesh.renderOrder = depthOf.stub;
+    const { mesh } = stub, inner = frame(track, into ? s + 28 : s - 28);
+    mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(inner.x, inner.y, inner.z).sub(mesh.position), 40);
+    mesh.frustumCulled = true;
+    mesh.renderOrder = depthOf.stub;
     lid.renderOrder = depthOf.lid;
     lid.position.set(f.x, f.y, f.z);
     // Its x runs across the track as the section does.
     lid.rotation.y = Math.atan2(-f.ax, -f.az);
     stub.uniforms.mouth.value.x = s;
     stubs.push(stub);
-    group.add(stub.mesh, lid);
+    group.add(mesh, lid);
   }
   group.name = "Mouths of the metro tunnel";
   return { group, stubs };
@@ -200,7 +205,7 @@ function openings() {
 const capacity = 24;
 // Building the meshes, linking the programs and uploading the buffers each
 // take a turn between frames. Nothing shows before it can draw at once.
-export async function metroLine({ scene, renderer, camera, paint, link }) {
+export async function metroLine({ scene, paint, link }) {
   await loadTracks();
   const track = trackMesh(), mouths = openings();
   const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
@@ -217,23 +222,15 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
     mesh.count = 1;
     meshes.push(mesh);
   }
-  // Behind the title the first minute links and draws newcomers in turn.
+  // Behind the title the first minute links and draws newcomers in turn. Else
+  // they link here, and the city draws each when it comes into view: a metro in
+  // the rock can be chosen without a train or a viaduct in sight, and drawing
+  // them once here held the screen for 107 ms.
   if (!warmup.titled) {
     const staging = new T.Group();
     staging.add(track, mouths.group, ...meshes);
     // The first draw can still compile if this one could not link.
     await Promise.resolve(link(staging)).catch(() => {});
-    const target = new T.WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 0 });
-    track.frustumCulled = false;
-    for (const mesh of [track, ...mouths.group.children, ...meshes]) {
-      await uploadSlot();
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
-      renderer.render(mesh, camera);
-      renderer.setRenderTarget(previous);
-    }
-    target.dispose();
-    track.frustumCulled = true;
   }
   for (const mesh of meshes) mesh.count = 0;
   scene.add(track, ...meshes);

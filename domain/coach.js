@@ -126,7 +126,8 @@ export function compileCoach(design) {
     !sides.includes(view.facing)
   )
     throw Error("Invalid coach section or passenger view");
-  let windowSeat, display;
+  // The best window seat has the open floor of a door in front of it.
+  let windowSeat, behindDoor, display;
   let nextSlot = 0;
   const cars = sections.map(
     (
@@ -191,14 +192,14 @@ export function compileCoach(design) {
               seats.push(seat);
               bank.push(seat);
               if (
-                !windowSeat &&
                 role === view.section &&
                 side === view.side &&
                 window &&
-                offset * facing < 0 &&
                 facing === view.facing
-              )
-                windowSeat = seat;
+              ) {
+                if (offset * facing < 0) windowSeat ??= seat;
+                else if (accessible.includes(i + facing)) behindDoor ??= seat;
+              }
             }
           }
           return { t, banks };
@@ -231,10 +232,12 @@ export function compileCoach(design) {
     },
   );
   if (!windowSeat) throw Error("No passenger window matches the coach layout");
-  windowSeat.occupied = false;
-  // Nobody sits between the visitor and the view ahead.
+  windowSeat = behindDoor ?? windowSeat;
+  // The edge of the lens would cut a head in the visitor's own row in half.
+  for (const seat of seats) if (seat.z === windowSeat.z) seat.occupied = false;
+  // Nobody sits close between the visitor and the view ahead.
   const ahead = seatAhead(seats, windowSeat);
-  if (ahead) ahead.occupied = false;
+  if (ahead && Math.abs(ahead.z - windowSeat.z) < pitch) ahead.occupied = false;
   const driver = {
     ...operator,
     y: 1.263,
@@ -297,16 +300,18 @@ export function compileCoach(design) {
           y: windowSeat.y + 0.806,
           z: windowSeat.z + view.facing * 0.035,
         },
+        // Along the car, a little towards the aisle: people on one side, the
+        // street on the other.
         aim: {
-          x: -view.side * 4.85,
-          y: 1.84,
-          z: windowSeat.z + view.facing * 3.48,
+          x: -windowSeat.x + view.side * 1.45,
+          y: windowSeat.y + 0.55,
+          z: windowSeat.z + view.facing * 5,
         },
         portrait: {
           aim: {
-            x: -view.side * 4.85,
-            y: 1.65,
-            z: windowSeat.z + view.facing * 3.86,
+            x: -windowSeat.x + view.side * 1.15,
+            y: windowSeat.y + 0.45,
+            z: windowSeat.z + view.facing * 5,
           },
         },
       },

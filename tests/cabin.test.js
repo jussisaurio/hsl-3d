@@ -298,36 +298,41 @@ for (const mode of ["bus", "tram"]) {
       Math.PI / 2 - passenger.pitch,
       passenger.yaw,
     );
-    assert(origin.x > 0 && passenger.aim.x > origin.x, "curb-side passenger facing north");
+    assert(origin.x > 0 && passenger.aim.x < origin.x, "curb-side passenger looks into the car");
     const direction = passenger.aim.clone().sub(origin).normalize();
     origin.y -= 0.025;
     const ray = new T.Raycaster(origin, direction, 0, 1);
-    const first = ray.intersectObjects(meshes)[0];
-    assert(
-      first && first.object.geometry === pane && first.distance > 0.169,
-      mode + " passenger window obstructed",
-    );
-    // Protect the frame as well as the centre ray. Both materials should
-    // sit to one side with enough of the rail in view to read as a grip.
+    assert.equal(ray.intersectObjects(meshes).length, 0, mode + " passenger view obstructed");
+    // Protect the frame as well as the centre ray. The back of a seat belongs
+    // to the car further on, and the street stays in view beside it.
     const lens = new T.PerspectiveCamera(
       portrait ? 86 : 74, portrait ? 390 / 844 : 1400 / 860, .169, 200,
     );
     lens.position.copy(origin);
     lens.lookAt(origin.clone().add(direction));
     lens.updateMatrixWorld();
-    const seen = new Set();
-    const {position, coat} = body.attributes;
-    for (let i = 0; i < position.count; i++) {
-      const finish = coat.getW(i);
-      if (finish !== coachFinish.grip && finish !== coachFinish.pad) continue;
-      const p = new T.Vector3().fromBufferAttribute(position, i);
+    const p = new T.Vector3();
+    const inFrame = (position, i) => {
+      p.fromBufferAttribute(position, i);
       p.x = -p.x;
+      const distance = p.distanceTo(origin);
       p.project(lens);
-      if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > 1) continue;
-      assert(p.x < -.08, mode + " trim blocks centre");
-      seen.add(finish);
+      return Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) <= 1 && distance;
+    };
+    const {position, coat} = body.attributes;
+    let backs = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (coat.getW(i) !== coachFinish.grip && coat.getW(i) !== coachFinish.pad) continue;
+      const distance = inFrame(position, i);
+      if (!distance) continue;
+      assert(distance > 1.5, mode + " seat back in the foreground");
+      backs++;
     }
-    assert.deepEqual(seen, new Set([coachFinish.grip, coachFinish.pad]));
+    assert(backs > 0, mode + " shows no seats");
+    const panes = pane.attributes.position;
+    let street = 0;
+    for (let i = 0; i < panes.count; i++) if (inFrame(panes, i) && Math.abs(panes.getX(i)) > 1) street++;
+    assert(street > 20, mode + " shows no side window");
   }
   const seat = cabView(
     { mode, x: 0, z: 0, angle: 0 },
