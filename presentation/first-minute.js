@@ -2,7 +2,8 @@ import { Frustum, Matrix4, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { reportWarmup, warmup } from "./warmup-state.js";
 import { navigating } from "../uploads.js";
-import { drawOne, kindOf, layoutOf } from "./pipelines.js";
+import { asVariant, litMaterials, markReady } from "../lit-shader.js";
+import { drawOne, drawnKinds as kinds, kindOf, layoutOf } from "./pipelines.js";
 
 const frame = () => new Promise(requestAnimationFrame);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -15,36 +16,56 @@ function inView(object, camera) {
   return !object.frustumCulled || frustum.intersectsObject(object);
 }
 
-// Behind the title, link what the first view shows and draw one triangle of
-// each kind off screen. The title can go then. The rest of the city follows
-// while the camera holds still over it (`holding`), where a long frame does
-// not show, or else one by one whenever `quiet` tells that nothing moves.
+// Behind the title, link and draw one triangle of each kind off screen: first
+// what the opening view shows, then the rest of the city, and last the same
+// again for each of the `turns`, the other kinds of light and snow. After the
+// title every new program is a stop, and before it nobody notices. Whoever ends
+// the title early gets the rest while the camera holds still over the city
+// (`holding`), or else one by one whenever `quiet` tells that nothing moves.
 // `arrived` tells when the city is complete enough to judge, and `covered`
-// whether anything still hides the work. The
-// title does not wait until the streets are `furnished`.
-// `ahead` holds a sample of each kind that the first files will bring. What
-// `later` picks comes last of all. `measure` runs once the first view can be
-// drawn, while the title still hides it. On a phone (`gentle`) the title of a
-// cold start hides the rest as well, since there every late program is a stop.
+// whether anything still hides the work. `ahead` holds a sample of each kind
+// that the first files will bring. What `later` picks comes last of all.
+// `measure` runs once the first view can be drawn, and `more` fetches what else
+// has programs. On a phone (`gentle`) nothing new comes under a moving finger.
 export async function firstMinute({
   renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
   measure, later = () => false, holding = () => false, ahead, urgent = () => false, quiet, gentle = false,
+  more = () => {}, turns,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer) &&
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
   // Objects by material and vertex layout. One material can serve several.
-  const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
+  const seen = new WeakMap(), spare = new Set(), last = [], queue = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
-  let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, judged = drawnAt, busyAt = drawnAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
-  // What the driver spent on pipelines, and whether all has to be done at once.
-  let built = 0, wide = false;
+  let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
+  // Whether the first view is done, and what the present turn has yet to link.
+  let wide = false, base, light, lights, rest = [];
   let drawn = 0, done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
-  const link = (objects) => {
+  const within = (variant, work) => variant ? asVariant(variant, work) : work();
+  const link = (objects, variant) => {
     if (!objects.length) return;
-    compileCity(renderer, { traverse: (visit) => objects.forEach(visit), traverseVisible() {} }, camera, quality(), scene);
-    queue.push(...objects);
+    within(variant, () => compileCity(renderer, { traverse: (visit) => objects.forEach(visit), traverseVisible() {} }, camera, quality(), scene));
+    for (const object of objects) {
+      queue.push({ object, variant, program: renderer.properties.get(object.material).currentProgram });
+      // The picture goes on with the programs of its own light.
+      if (variant) object.material.needsUpdate = true;
+    }
   };
+  // One object for each lit material and layout, which are what a turn changes.
+  function lit() {
+    const met = new Map(), found = [];
+    scene.traverse((object) => {
+      const { material, geometry } = object;
+      if (!material?.isMaterial || !geometry?.attributes.position || !litMaterials.has(material)) return;
+      const layout = layoutOf(geometry);
+      if (!met.has(material)) met.set(material, new Set());
+      if (met.get(material).has(layout)) return;
+      met.get(material).add(layout);
+      found.push(object);
+    });
+    return found;
+  }
   const rank = (object) => 2 * !!object.userData.next + inView(object, camera);
   function scan() {
     const fresh = [];
@@ -57,7 +78,11 @@ export async function firstMinute({
       const layout = layoutOf(object.geometry);
       if (!seen.has(material)) seen.set(material, new Set());
       if (seen.get(material).has(layout)) return;
-      if (later(material)) last.push(object);
+      if (!(wide && covered()) && later(material)) {
+        // Under the title its turn comes with the rest.
+        if (covered()) return;
+        last.push(object);
+      }
       // The driver builds about two at a time, so the first view goes first.
       else if (!warmup.may(object) || (!ready && !wide && !inView(object, camera))) return void spare.add(object);
       else {
@@ -108,28 +133,23 @@ export async function firstMinute({
       if (complete && !queue.length && !hidden && !held && !(gentle && moving)) link(last.splice(0, 1));
       renderer.adopt();
       let left = 0;
-      // Busy when asked means busy until now. A slow page does not count, as it
-      // only asks later.
-      const free = renderer.settled();
-      if (!free) busyAt = now;
-      else if (drawnAt !== judged) {
-        built += Math.max(0, busyAt - drawnAt);
-        judged = drawnAt;
-      }
-      if (free && (hidden || !gentle || !moving)) {
+      if (renderer.settled() && (hidden || !gentle || !moving)) {
         left = batch = gentle && !hidden || complete || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(16, 2 * batch) : 1;
       }
       for (let i = 0; left && i < queue.length; i++) {
-        const object = queue[i], program = renderer.properties.get(object.material).currentProgram;
+        const { object, variant, program } = queue[i];
         const alive = program && object.parent && renderer.info.programs.includes(program);
         if (alive && !(program.isReady() && program.getUniforms())) continue;
         queue.splice(i--, 1);
         if (!ready) done++;
+        if (variant && alive) markReady(variant, object.material);
         if (!alive || !target) continue;
         const kind = kindOf(program, object.material, object.geometry);
         if (kinds.has(kind)) continue;
         kinds.add(kind);
-        drawOne(renderer, object, camera, target);
+        if (variant) object.material.needsUpdate = true;
+        within(variant, () => drawOne(renderer, object, camera, target));
+        if (variant) object.material.needsUpdate = true;
         drawnAt = now;
         left--;
       }
@@ -147,15 +167,28 @@ export async function firstMinute({
       // Without a target nothing was drawn ahead, and the driver builds it all in
       // the first pictures with the station. That stop belongs under the title.
       if (!ready && idle && !wide && (target || !hidden || ++drawn > 3)) {
-        performance.mark("hsl-linked", { detail: Math.round(built) });
-        // A driver that knows the programs is quick, and nobody has to wait: 0.2
-        // to 0.4 s in all, and 1.1 to 1.2 s for one that has to build them.
-        if (gentle && hidden && built > 700) {
+        performance.mark("hsl-linked");
+        if (hidden) {
           wide = true;
           warmup.begin();
+          waiting = Promise.resolve(more()).catch(() => {}).then(() => { waiting = null; });
         } else ready = true;
-      } else if (!ready && idle && wide && !spare.size && standing && !warmup.following) ready = true;
-      reportWarmup(ready ? total : done, total, ready, complete);
+      } else if (!ready && idle && wide && !rest.length && !spare.size && standing && !warmup.following) {
+        light?.done?.();
+        lights ??= turns?.() ?? [];
+        base ??= total;
+        light = lights.shift();
+        if (light) {
+          rest = await Promise.resolve(light.prepare?.()).then(lit, () => []);
+          total += rest.length;
+        } else ready = true;
+      }
+      // Enough at a time for all the threads that link.
+      if (!hidden) rest = [];
+      if (rest.length && queue.length < 16) link(rest.splice(0, 8), light.variant);
+      // What a turn will add is not known before it starts, but it is about as much.
+      const coming = ready || !turns ? 0 : (lights?.length ?? 3) * (base ?? total);
+      reportWarmup(ready ? total : done, total + coming, ready, complete);
       if (complete) warmup.titled = false;
       if (complete && !last.length && !queue.length) return;
     }

@@ -54,7 +54,7 @@ export const warmup = {
   },
   // Work for later views waits for this: the driver builds one after another.
   get complete() {
-    return state.complete || performance.now() > 20000;
+    return state.complete || performance.now() > 40000;
   },
   subscribe(callback) {
     listeners.add(callback);

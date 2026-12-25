@@ -277,7 +277,7 @@ let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 // A film draws what it needs beforehand, when it does not show.
-const mapQuiet = () => twilightSoon || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
+const mapQuiet = () => twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
   dist >= overviewRange && clockRate.rests(performance.now()));
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
@@ -293,6 +293,15 @@ function snowfall(cover) {
     setSnow(cover);
     wake();
   });
+}
+// Behind the title: the other light, then both with snow, or without it if it lies.
+function lightsAhead() {
+  const { dusk, snow } = variantNow(), prepare = loadSnow;
+  return [
+    { variant: { dusk: !dusk, snow }, done: () => markBuilt(!dusk) },
+    { variant: { dusk, snow: !snow }, prepare },
+    { variant: { dusk: !dusk, snow: !snow }, prepare },
+  ];
 }
 const prepareTwilight = () => prepareTurn(true);
 function prepareTurn(soon, dusk = soon || !inTwilight()) {
@@ -506,8 +515,6 @@ const opening = createOpening(document.body.classList, {
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
-  // All of a cold start belongs under the title there, so it needs an end.
-  limit: touchScreen ? 7000 : undefined,
 });
 shaders.subscribe(opening.report);
 // Only then the next visit can do without a title.
@@ -1554,7 +1561,7 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen,
+    quiet: mapQuiet, gentle: touchScreen, more: () => models.warmCabins(), turns: lightsAhead,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

@@ -2,6 +2,8 @@
 // blending. The first draw does so and holds up the driver meanwhile.
 export const kindOf = (program, { transparent, blending, alphaToCoverage, colorWrite }, geometry) =>
   [program.id, transparent, blending, alphaToCoverage, colorWrite, layoutOf(geometry)].join();
+// Those that have been drawn, whoever did it.
+export const drawnKinds = new Set();
 const layouts = new WeakMap();
 export function layoutOf(geometry) {
   let layout = layouts.get(geometry);

@@ -1,7 +1,7 @@
 import { WebGLRenderTarget } from "three";
 import { asVariant, litMaterials, markReady } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
-import { drawOne, kindOf, layoutOf } from "./presentation/pipelines.js";
+import { drawOne, drawnKinds as drawn, kindOf, layoutOf } from "./presentation/pipelines.js";
 import { programReady } from "./presentation/program-ready.js";
 import { unseen } from "./presentation/unseen.js";
 
@@ -25,7 +25,7 @@ async function driverIdle(renderer, alive, ready = () => true) {
 // switching only has to look them up. Browsers link on other threads but leave the last step,
 // building the GPU pipeline, to the first draw. Do that off screen as well.
 // Later calls only prepare materials that arrived since.
-const visited = new Map(), drawn = new Set();
+const visited = new Map();
 export async function warmVariant(renderer, scene, camera, quiet, variant) {
   const name = JSON.stringify(variant);
   if (!visited.has(name)) visited.set(name, new WeakMap());

@@ -217,7 +217,8 @@
             // A halo out of ever thinner and brighter strokes.
             sheet("lamps", [28, 23, 18, 14, 10, 7, 2.8].map((w, i) => path.replace("/", ` stroke-width="${w}" stroke-opacity="${[4, 4, 6, 8, 12, 20, 95][i] / 100}"/`)).join("")) + html;
           // The lines keep growing by themselves. The app hurries them to
-          // what is ready, and at the end makes the rest arrive together.
+          // what is ready, slows them on a long wait, and at the end makes the rest
+          // arrive together.
           let all, last;
           globalThis.hslTitle = part => {
             all ??= net.getAnimations({ subtree: true });
@@ -227,7 +228,7 @@
             last ??= all.reduce((a, b) => (end(b) > end(a) ? b : a));
             const now = last.currentTime ?? 0;
             const rate = part === 1 ? (end(last) - now) / 600 : (2200 * part + 7000 * part ** 5 - now) / 900;
-            for (const a of all) a.updatePlaybackRate(Math.max(1, rate));
+            for (const a of all) a.updatePlaybackRate(Math.max(.3, rate));
           };
         }
       }
