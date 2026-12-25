@@ -1,7 +1,7 @@
 import { WebGLRenderTarget } from "three";
 import { asVariant, litMaterials, markReady } from "./lit-shader.js";
 import { cityCompileTarget, otherWays } from "./optics.js";
-import { drawAhead, drawOne, drawnKinds as drawn, kindOf, layoutOf } from "./presentation/pipelines.js";
+import { drawAhead, drawOne, drawnKinds as drawn, kindOf, layoutOf, unbuilt } from "./presentation/pipelines.js";
 import { programReady } from "./presentation/program-ready.js";
 import { unseen } from "./presentation/unseen.js";
 
@@ -65,7 +65,7 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
     while (queue.length) {
       await turn(quiet);
       const start = performance.now();
-      let program, object, kind;
+      let program, object;
       submit(() => {
         while (queue.length && performance.now() - start < 4) {
           object = queue.pop();
@@ -74,14 +74,13 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
           program = renderer.properties.get(material).currentProgram;
           // Return to the current program before the next frame.
           material.needsUpdate = true;
-          kind = kindOf(program, material, object.geometry);
-          if (!drawn.has(kind)) break;
+          if (unbuilt(object, program, drawn, direct ? undefined : otherWays)) break;
           finish(object);
           program = undefined;
         }
       });
       if (!program) continue;
-      if (direct) drawn.add(kind);
+      if (direct) drawn.add(kindOf(program, object.material, object.geometry));
       // A tile can leave while its programs link.
       const alive = () => renderer.info.programs.includes(program);
       renderer.hold?.();
@@ -91,16 +90,22 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
         finish(object);
         continue;
       }
-      await turn(quiet);
+      let more = 0;
       const draw = () => alive() && object.material && submit(() => {
         object.material.needsUpdate = true;
         if (direct) drawOne(renderer, object, camera, target);
-        else drawAhead(renderer, object, program, camera, [[target, drawn]], otherWays);
+        else more = drawAhead(renderer, object, program, camera, [[target, drawn]], otherWays, 1);
         object.material.needsUpdate = true;
       });
-      await (direct ? unseen(draw) : draw());
-      renderer.hold?.();
-      await driverIdle(renderer, alive);
+      // One pipeline at a time. Another light may be on its way as well, so look
+      // once more just before.
+      do {
+        more = 0;
+        do await turn(quiet); while (!(renderer.settled?.() ?? true));
+        await (direct ? unseen(draw) : draw());
+        renderer.hold?.();
+        await driverIdle(renderer, alive);
+      } while (more);
       finish(object);
     }
   } finally {

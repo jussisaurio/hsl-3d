@@ -18,15 +18,24 @@ export function layoutOf(geometry) {
   return layout;
 }
 
+// Whether the driver has yet to build something for it.
+export function unbuilt(object, program, kinds, ways) {
+  let found = false;
+  const look = () => { found ||= !kinds.has(kindOf(program, object.material, object.geometry)); };
+  look();
+  ways?.(object.material, look);
+  return found;
+}
 // One triangle for every pipeline that an object will need. `targets` pairs an
 // image with the kinds drawn into such a one, and `ways` draws again with the
 // other blending that the city uses (see optics.js). Tells how many were new.
-export function drawAhead(renderer, object, program, camera, targets, ways) {
+// Where somebody looks on, `most` is one and the caller comes back until none is.
+export function drawAhead(renderer, object, program, camera, targets, ways, most = Infinity) {
   let drawn = 0;
   const draw = () => {
     for (const [target, kinds] of targets) {
       const kind = kindOf(program, object.material, object.geometry);
-      if (kinds.has(kind)) continue;
+      if (drawn >= most || kinds.has(kind)) continue;
       kinds.add(kind);
       drawOne(renderer, object, camera, target);
       drawn++;

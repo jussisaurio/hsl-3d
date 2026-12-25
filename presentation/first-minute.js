@@ -140,7 +140,7 @@ export async function firstMinute({
       renderer.adopt();
       let left = 0;
       if (renderer.settled() && (hidden || !gentle || !moving)) {
-        left = batch = gentle && !hidden || complete || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(4, 2 * batch) : 1;
+        left = batch = !hidden || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(4, 2 * batch) : 1;
       }
       // Not more at once: asking about the next program waits for the draw before
       // it, and the title would stand still for seconds.
@@ -155,9 +155,11 @@ export async function firstMinute({
         if (variant && alive) markReady(variant, object.material);
         if (!alive || !target) continue;
         if (variant) object.material.needsUpdate = true;
-        const count = within(variant, () => drawAhead(renderer, object, program, camera, hidden && moves(object) ? both : usual, ways));
+        const count = within(variant, () => drawAhead(renderer, object, program, camera, hidden && moves(object) ? both : usual, ways, hidden ? Infinity : 1));
         if (variant) object.material.needsUpdate = true;
         if (!count) continue;
+        // It may need another one, in a later picture.
+        if (!hidden) queue.push({ object, variant, program });
         drawnAt = now;
         left -= count;
       }

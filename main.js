@@ -73,6 +73,7 @@ import { onDemand } from "./application/on-demand.js";
 import { followVariants, holdVariants, isBuilt, markBuilt, variantNow } from "./lit-shader.js";
 import { shownMoment } from "./shown-moment.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
+import { snowNear } from "./season.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
@@ -308,12 +309,13 @@ function under(root, object) {
   return !!object;
 }
 // Behind the title, after the city as it is: the vehicles from inside, rain, what
-// is only there from near, the city from high above, the other light, and then both
-// lights with snow, or without it if it lies.
+// is only there from near, the city from high above, the other light, and where
+// snow is near both lights with it. Whatever else has to do with snow is built at
+// rest once the title is gone.
 function workAhead() {
-  const { dusk, snow } = variantNow(), prepare = loadSnow;
+  const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
   const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
-    name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : kind === "snow" ? " without snow" : "") });
+    name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
   return [
     { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
     { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
@@ -328,9 +330,17 @@ function workAhead() {
       opening.visit();
       return new Promise(resolve => setTimeout(resolve, 500));
     } },
-    light("snow", dusk, !snow, { prepare }),
-    light("snow", !dusk, !snow, { prepare }),
+    ...near && !snow ? [light("snow", dusk, true, { prepare }), light("snow", !dusk, true, { prepare })] : [],
   ];
+}
+let snowLeft = !navigator.webdriver;
+async function otherSnow() {
+  if (!snowLeft) return;
+  snowLeft = false;
+  await loadSnow();
+  const { dusk, snow } = variantNow();
+  await warm(mapQuiet, { dusk, snow: !snow });
+  await warm(mapQuiet, { dusk: !dusk, snow: !snow });
 }
 const prepareTwilight = () => prepareTurn(true);
 function prepareTurn(soon, dusk = soon || !inTwilight()) {
@@ -547,7 +557,11 @@ const opening = createOpening(document.body.classList, {
 });
 shaders.subscribe(opening.report);
 // Only then the next visit can do without a title.
-shaders.subscribe(({ complete }) => { if (complete) globalThis.hslWarmed?.(); });
+shaders.subscribe(({ complete }) => {
+  if (!complete) return;
+  globalThis.hslWarmed?.();
+  otherSnow().catch((error) => console.warn("Snow not prepared", error));
+});
 if (covered()) {
   const [joke, fact] = $("#title small").children;
   const tell = titleNotes((text, truth) => {
