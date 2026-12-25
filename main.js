@@ -51,7 +51,7 @@ import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, prepareAerial, terrainLayer } from "./aerial-cache.js";
-import { drawWhenReady } from "./presentation/ready-draw.js";
+import { drawWhenReady, keepPrograms } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
@@ -161,6 +161,7 @@ const scene = new T.Scene(),
 scene.background = new T.Color("#314b70");
 
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
+keepPrograms(renderer);
 drawWhenReady(renderer, {
   hurry: covered,
   // Phones take a new program for each picture, and none under a finger.

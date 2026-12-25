@@ -4,6 +4,7 @@
 // linked and the driver is idle, and until then its objects stay out of the
 // picture. Drawing hands the next pipelines to the driver, one at a time
 // while it needs long for them and more once it proves quick.
+import { ShaderMaterial } from "three";
 import { layoutOf } from "./pipelines.js";
 
 const later = Symbol("not ready");
@@ -13,6 +14,21 @@ const share = { time: 4, count: 8, quick: 34 };
 const kindsAtOnce = 4;
 const patience = 1500;
 const kindKey = (geometry, object) => (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
+
+// Three deletes a program with the last material that uses it, and a district
+// that comes back would stop the map to link it again. So what it would release
+// with that one is hidden from it, and the program and its source stay. The
+// material itself is gone: never use one again after letting it go.
+export function keepPrograms({ properties }) {
+  const { dispose } = ShaderMaterial.prototype;
+  ShaderMaterial.prototype.dispose = function () {
+    const own = properties.has(this) && properties.get(this);
+    if (own && [...own.programs?.values() ?? []].some(({ usedTimes }) => usedTimes === 1)) own.programs = undefined;
+    dispose.call(this);
+    // Three still holds it for its source. Its textures can go.
+    if (own && !own.programs) this.uniforms = {};
+  };
+}
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
