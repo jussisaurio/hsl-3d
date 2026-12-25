@@ -161,8 +161,8 @@ const edits = {
   ],
   "foot-traffic.js": [
     [
-      "clearMarketStalls(actors);",
-      `
+      "clearFootprints(actors);",
+      `clearFootprints(actors);
     const b=window.bt;
     b.p ??= Object.assign(pedestrian(b.walker),{dt:.016,walk:1,time:1,vx:b.walker.dx,vz:b.walker.dz});
     const walking=actors.includes(b.body);

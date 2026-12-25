@@ -21,6 +21,8 @@ test("lit entry points are wrapped once and lose their uniform", () => {
   const result = litSource(source, "fragment", true);
   assert.equal(result.match(/void main\(\)/g).length, 1);
   assert(result.includes("void litMain()"));
+  // A loop, or a way round one half, and the driver does the work of both twice.
+  assert.match(result, /void main\(\)\{(?:(?!\b(?:for|if|continue)\b)[\s\S])*$/, "both rigs run straight on");
   assert(result.includes("uniform bool ready;"));
   assert(!/uniform\s+bool\s+daylight/.test(result));
   assert.throws(() => litSource("bool a=daylight;", "fragment", true), /entry point/);
@@ -287,7 +289,8 @@ snow=vec4(room,1.);
 #endif
 after=1.;}`, "vertex", true);
   assert.match(dusk, /#ifdef SNOW\nvec4 sum1=vec4\(0\.\);\n#endif/);
-  assert.match(dusk, /#ifdef SNOW\nsum1\+=share\*snow;\n#endif/);
+  assert.match(dusk, /#ifdef SNOW\nsum1=dayMix\*snow;\n#endif/);
+  assert.match(dusk, /#ifdef SNOW\nsum1\+=\(1\.-dayMix\)\*snow;\n#endif/);
   assert.match(dusk, /#ifdef SNOW\nsnow=sum1;\n#endif/);
   assert.match(dusk, /after=sum2;/);
   // Without snow nothing outside a condition may name it.

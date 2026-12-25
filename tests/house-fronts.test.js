@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildingRegister, outlook, wallOutlook } from "../building-register.js";
 import { alphabet, facade } from "../building-style.js";
+import { rendered } from "../house-paint.js";
 import { houseStyle } from "../wall-dress.js";
 import { layoutWall, recordFloats, styles, unpack } from "../wall-layout.js";
 import { roofArea, roofCells } from "../domain/roof-grid.js";
@@ -50,13 +51,14 @@ test("courtyards are plainer than the street and party walls are blind", () => {
 });
 
 test("the register decides the tradition and the quarter its manner", () => {
-  const at = (family, x, z, height, look) => [...Array(40)].map((_, i) => houseStyle({ family }, x, z, height, i / 40, look));
+  const at = (family, x, z, height, variation = 3) => [...Array(40)].map((_, i) => houseStyle({ family, variation }, x, z, height, i / 40));
   const only = (kinds, allowed) => assert(kinds.every((k) => allowed.map((n) => styles[n]).includes(k)), kinds.join());
-  only(at(facade.ornate, 1607, 835, 22), ["jugend", "granite", "classic"]);
+  only(at(facade.ornate, 1607, 835, 22), ["jugend", "classic"]);
+  only(at(facade.ornate, 1607, 835, 22, 0), ["granite"]);
   only(at(facade.ornate, 749, 535, 11), ["empire", "classic"]);
   only(at(facade.plaster, -1160, -1079, 18), ["funkis", "stucco"]);
   only(at(facade.modernBrick, -1326, 2100, 25), ["modern"]);
   // The register calls rendered brick by the name of brick.
-  only(at(facade.brick, 1607, 835, 22, { warmth: .2, level: .7 }), ["jugend", "granite", "classic"]);
-  only(at(facade.brick, 1607, 835, 22, { warmth: .6, level: .4 }), ["brick"]);
+  only(at(facade.brick, 1607, 835, 22, rendered), ["jugend", "classic"]);
+  only(at(facade.brick, 1607, 835, 22, 1), ["brick"]);
 });

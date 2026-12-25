@@ -795,7 +795,7 @@ const paintShader = new T.ShaderMaterial({
      c+=vec3(.92,.08,.026);
    // The ring of the running light turns amber while it indicates. The doors,
    // and so the right-hand side, are at negative x.
-   if(abs(mapUV.x-.5)<.6&&${sign.indicator}*local.x<-.1)c=vec3(1.,.40,.02)*(daylight?1.5:2.);
+   if(abs(mapUV.x-.5)<.6&&${sign.indicator}*local.x<-.1)c=vec3(1.,.32,.02)*(daylight?1.5:1.2);
    #endif
  }
  #if defined(PANEL) && !defined(GLAZING)
@@ -836,8 +836,8 @@ const paintShader = new T.ShaderMaterial({
       if(brake)albedo*=vec3(1.,.72,.59);
       if(${sign.indicator}*local.x<-.1){
         float on=1.-smoothstep(18.,25.,length((vec2(abs(mapUV.x-.5),mapUV.y)-vec2(.4193,.2388))*vec2(768.,896.)));
-        albedo=mix(albedo,vec3(1.,.36,.015),on);
-        power=mix(power,1.8,on);
+        albedo=mix(albedo,vec3(1.,.32,.015),on);
+        power=mix(power,daylight?1.5:1.2,on);
         emission=max(emission,on);
       }
     }
@@ -1440,8 +1440,18 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);
     },
-    warmCabins() {
-      for (const group of Object.keys(cabinGroups)) if (group !== "metro") prepareCabins(group);
+    // Also the bodies of kinds that nobody has met yet, such as the ferry.
+    warmFleet() {
+      for (const mode of Object.keys(vehicleProfiles)) if (mode !== "metro")
+        for (const tier of [detail.distant, detail.exterior]) batch(mode, tier);
+      return this.warmCabins();
+    },
+    // Resolves when all are there, or not to be had soon.
+    async warmCabins() {
+      const groups = Object.keys(cabinGroups).filter(group => group !== "metro");
+      groups.forEach(prepareCabins);
+      const end = performance.now() + 6000, modes = groups.flatMap(group => cabinGroups[group]);
+      while (performance.now() < end && !modes.every(cabinLinked)) await new Promise(resolve => setTimeout(resolve, 50));
     },
   };
 }

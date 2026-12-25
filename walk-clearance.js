@@ -4,30 +4,8 @@ import { fleetBodies } from "./domain/fleet.js";
 import { bodyGap, nearBody } from "./domain/vehicle-footprint.js";
 import { walkingProfile, carBlocks, roadClearance } from "./domain/street.js";
 import { anyFootprint, hasFootprints } from "./domain/footprints.js";
-import { pasilaPiers, supports, west, north, pierRadius } from "./pasila.js";
-
-const piers = [];
-const radius = pierRadius + walkingProfile.radius;
-let left = Infinity,
-  right = -Infinity,
-  top = Infinity,
-  bottom = -Infinity;
-pasilaPiers(Object.values(supports).flat(), (u, v) => {
-  const x = u + west,
-    z = v + north;
-  piers.push(x, z);
-  left = Math.min(left, x - radius);
-  right = Math.max(right, x + radius);
-  top = Math.min(top, z - radius);
-  bottom = Math.max(bottom, z + radius);
-});
 
 export function streetBlocked(x, z, cars) {
-  if (x >= left && x <= right && z >= top && z <= bottom) {
-    for (let i = 0; i < piers.length; i += 2)
-      if ((piers[i] - x) ** 2 + (piers[i + 1] - z) ** 2 < radius ** 2)
-        return true;
-  }
   if (cars) for (const car of cars) if (carBlocks(car, x, z)) return true;
   return false;
 }
@@ -121,12 +99,7 @@ export function createWalkSweep() {
         )
           traffic.push(car);
       }
-    const station =
-      Math.max(eye.x, end.x) >= left &&
-      Math.min(eye.x, end.x) <= right &&
-      Math.max(eye.z, end.z) >= top &&
-      Math.min(eye.z, end.z) <= bottom;
-    return count || traffic.length || shelterCount || station || hasFootprints()
+    return count || traffic.length || shelterCount || hasFootprints()
       ? occupied : null;
   };
 }

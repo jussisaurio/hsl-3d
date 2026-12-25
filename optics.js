@@ -292,7 +292,7 @@ export function sceneSize(renderer) {
   const { width, height } = renderer.domElement, share = renderer.sceneShare || 1;
   return { width: Math.round(width * share), height: Math.round(height * share) };
 }
-let pipeline, portraitPipeline, temporal, linking = false;
+let pipeline, portraitPipeline, temporal, drawMarked, linking = false;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
 const nativePan = cut("pan");
@@ -303,9 +303,13 @@ let held = 0;
 let reducing = !cut("upscale") && !smoothTouch;
 function prepareUpscale(renderer) {
   reducing = false;
-  return import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
-    .then(render => { temporal = render; }).catch(console.warn);
+  return import("./temporal.js").then(async (m) => {
+    drawMarked = m.drawMarked;
+    temporal = await m.temporalCity().prepare(renderer);
+  }).catch(console.warn);
 }
+// Draws once more as a view does that is the average of many drawings.
+export const otherWays = (material, draw) => drawMarked?.(material, draw);
 // Whether a view at rest is the average of many drawings.
 export const cityCollected = () => !!temporal;
 // Whether the last drawing took all its scenery from the cache.

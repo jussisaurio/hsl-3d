@@ -35,6 +35,8 @@ float cityEdge(vec2 uv){
 }
 // Share of the sun that crowns let through to the last point asked for.
 float treeSun=1.;
+// How far the surface last asked for looks up.
+float skyward=0.;
 // Share of the sun that clears the roofs, at any height above the ground.
 float citySun(vec3 p,vec3 n,float outside){
  treeSun=1.;
@@ -60,6 +62,7 @@ vec4 cityLevel(vec2 uv,float level){
 // Bounced light, and how open the sky is compared with an unobstructed
 // surface facing the same way.
 vec4 cityLight(vec3 p,vec3 n){
+ skyward=max(0.,n.y);
  vec2 uv=(p.xz-cityFrame.xy)*cityFrame.w+n.xz*max(2.6*cityFrame.w,${0.65 / fieldLeast * 0.5});
  float inside=cityEdge(uv);
  // Beyond the field, assume an average street.

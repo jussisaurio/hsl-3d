@@ -90,7 +90,9 @@ export function metroRide({ clock = () => performance.now() } = {}) {
       end = daylightAhead();
       parts.push(sleeve.mesh, end);
     }
-    below.deep = into > 3;
+    // On the way in the lid of the mouth lies behind the eye at once, and the
+    // hill would show ahead. On the way out the street may come a little early.
+    below.deep = into > (rock?.mouth === rock?.to ? 3 : 0);
     below.portal = Math.abs(into);
     // Eyes take a moment to get used to the dark, and to the day.
     const target = into > 0 ? 0 : 1;

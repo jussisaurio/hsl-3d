@@ -206,8 +206,8 @@ const saloon = `
  vec3 saloonLight(vec3 p,vec3 n,float key){
    float lamps=room.y*.3+room.z*.72,seen=seenLit();
    if(daylight){
-     // A little under the street, as it is to eyes used to the daylight.
-     vec3 light=vec3(.63,.72,.835)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y+2.6*seen*lamps*saloonLamp;
+     // Clearly under the street, as it is to eyes used to the daylight.
+     vec3 light=vec3(.36,.414,.48)*skyLight*(.78*room.x+room.z)+vec3(.058,.052,.043)*room.y+2.6*seen*lamps*saloonLamp;
      return key>.001?light+vec3(1.9,1.68,1.36)*sunLight*key*opening(p,toCabin(sunVector),.004):light;
    }
    vec3 light=vec3(1.,.83,.62)*lamps*(1.+2.2*seen);
@@ -509,7 +509,7 @@ const carriageLight = `
    shadow*=1.-.32*exp(-abs(h-1.58)*12.)*smoothstep(1.24,1.48,x);
    vec3 indirect=mix(vec3(.24,.275,.34),vec3(.44,.49,.59),edge);
    float seen=seenLit();
-   vec3 lit=vec3(1.,.817,.614)*warmth*((daylight?.54:1.)+1.3*seen)+indirect*(daylight?.9*skyLight:vec3(.34));
+   vec3 lit=vec3(1.,.817,.614)*warmth*((daylight?.32:1.)+1.3*seen)+indirect*(daylight?.52*skyLight:vec3(.34));
    // Ray-traced visibility is stored in the undeformed carriage frame.
    // Preserve the dynamic solar patch, passengers and emissive fittings.
    bool baked=litCarriage&&(${bakedCarriage});
@@ -517,7 +517,7 @@ const carriageLight = `
      vec2 energy=textureLod(carriageLight,mapUV,0.).rg;
      vec3 skylight=energy.x*vec3(.89,1.04,1.27);
      vec3 lamp=energy.y*vec3(1.,.844,.677);
-     lit=daylight?1.31*skylight*skyLight+(.47+2.4*seen)*lamp:(1.55+1.6*seen)*lamp+.12*skylight;
+     lit=daylight?.76*skylight*skyLight+(.27+2.4*seen)*lamp:(1.55+1.6*seen)*lamp+.12*skylight;
      shadow=.95+.05*shadow;
    }
    vec3 surface=albedo;

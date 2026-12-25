@@ -1,5 +1,6 @@
 // Does presentation/behind-houses.js leave out anything that can be seen?
 //   node tools/hidden-check.js [--at 245,420 --at 460,740] [--eyes 40] [--sky day] [--shot folder]
+//   node tools/hidden-check.js --hall      eyes in the great hall of the station, looking out
 //   node tools/hidden-check.js --way walk|ride|flight [--seconds 60]
 // Puts the eye on streets, squares, tracks and in the air around each place,
 // off the middle of the answer as in motion, looks to all four sides and draws
@@ -17,8 +18,9 @@ import { alone, hooks, openPage, pin, settle, skies } from "./stage.js";
 
 const { values: say } = parseArgs({ options: {
   at: { type: "string", multiple: true, default: ["245,420"] }, eyes: { type: "string", default: "40" }, sky: { type: "string", default: "day" },
-  shot: { type: "string" }, side: { type: "string", default: "1000" }, seconds: { type: "string", default: "90" }, seed: { type: "string", default: "1" }, way: { type: "string" },
+  shot: { type: "string" }, side: { type: "string", default: "1000" }, seconds: { type: "string", default: "90" }, seed: { type: "string", default: "1" }, way: { type: "string" }, hall: { type: "boolean" },
 } });
+if (say.hall) say.at = ["139,370"];
 const root = resolve(import.meta.dirname, "..");
 const server = await createServer({
   root, configFile: join(root, "vite.config.js"), logLevel: "error", cacheDir: join(tmpdir(), "hidden-work" + root.replaceAll("/", "-")),
@@ -32,9 +34,10 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", alone] });
 let wrong = 0;
 // In the page.
-async function prepare({ x, z, side, seed }) {
+async function prepare({ x, z, side, seed, hall }) {
   const [{ lookAhead, withoutHidden, hidingNow }, { terrainLayer, sceneryVersion }, { housesStand }] = await Promise.all(["/presentation/behind-houses.js", "/aerial-cache.js", "/world.js"].map((m) => import(m)));
-  const { renderer, scene, camera } = LAB, { info } = renderer;
+  const { hallCeiling } = await import("/domain/hall-door.js"), { renderer, scene, camera } = LAB, { info } = renderer;
+  if (hall && hallCeiling(138.7, 367.6) === -Infinity) throw Error("The hall is not there");
   const target = new __three.WebGLRenderTarget(side, side, { samples: 4 }), lens = camera.clone();
   lens.clearViewOffset();
   Object.assign(lens, { fov: 91, aspect: 1, near: .3 });
@@ -76,11 +79,12 @@ async function prepare({ x, z, side, seed }) {
   };
   globalThis.__ready = () => hidingNow(camera.position).ready;
   globalThis.__look = async (n) => {
-    const high = [1.7, 1.7, 3, 6, 14, 30][n % 6], c = camera.position.clone(), bad = [];
+    const high = hall ? 1.7 : [1.7, 1.7, 3, 6, 14, 30][n % 6], c = camera.position.clone(), bad = [];
     for (let k = 0; k < 400; k++) {
       c.x = x + 260 * (random() - .5); c.z = z + 260 * (random() - .5);
       const ground = LAB.ground(c.x, c.z);
       c.y = ground + high;
+      if (hall) { if (hallCeiling(c.x, c.z) > -Infinity) break; continue; }
       // In the open, as every camera is.
       if ([-1.5, 0, 1.5].every((u) => [-1.5, 0, 1.5].every((w) => !(LAB.roof(c.x + u, c.z + w) > ground + 1)))) break;
     }
@@ -138,7 +142,7 @@ try {
     const p = await openPage(browser, url, { query: `sky=${skies[say.sky] ?? say.sky}`, view: { x, z, distance: 60, elevation: .3, yaw: .5 }, size: [900, 600] });
     const rest = await settle(p);
     await pin(p, 60);
-    await p.page.evaluate(prepare, { x, z, side: Number(say.side), seed: Number(say.seed) });
+    await p.page.evaluate(prepare, { x, z, side: Number(say.side), seed: Number(say.seed), hall: say.hall });
     console.log(`\n${at}, ${say.sky}: at rest after ${rest.toFixed(0)} s`);
     if (process.env.WHY) {
       await p.page.evaluate(() => __look(0));

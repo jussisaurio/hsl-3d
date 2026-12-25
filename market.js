@@ -1,5 +1,6 @@
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
+import { addFootprints } from "./domain/footprints.js";
 import { kauppatori } from "./domain/kauppatori.js";
 const { stalls } = kauppatori;
 import { heightAt } from "./terrain.js";
@@ -381,5 +382,10 @@ export function market(scene) {
     pools.visible = lampsLit() && !lod.levels[2].object.visible;
   };
   scene.add(lod);
+  // Table, posts and the goods behind the seller. The stalls stand there at night too.
+  addFootprints(stalls.map((s) => ({
+    x: s.x, z: s.z, y: heightAt(s.x, s.z), c: Math.cos(s.heading), s: -Math.sin(s.heading),
+    boxes: [{ x: 0, z: 0, halfLength: 1.43, halfDepth: 1.43 }],
+  })));
   return lod;
 }

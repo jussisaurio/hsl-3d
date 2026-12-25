@@ -11,6 +11,7 @@ import { createWalkAccess } from "./application/walk-access.js";
 import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
+import { doorstep, onceOpen } from "./domain/hall-door.js";
 import { mountMapViewport } from "./presentation/map-viewport.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
@@ -46,12 +47,11 @@ import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { mountMapLoop } from "./presentation/map-loop.js";
-import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
 import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from "./aerial-cache.js";
-import { drawWhenReady } from "./presentation/ready-draw.js";
+import { drawWhenReady, keepPrograms } from "./presentation/ready-draw.js";
 import { prepareDetailIndex } from "./asset-url.js";
 import { firstMinute } from "./presentation/first-minute.js";
 import { titleNotes } from "./presentation/title-notes.js";
@@ -74,10 +74,11 @@ import { onDemand } from "./application/on-demand.js";
 import { followVariants, holdVariants, isBuilt, markBuilt, variantNow } from "./lit-shader.js";
 import { shownMoment } from "./shown-moment.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
+import { snowNear } from "./season.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept, otherWays } from "./optics.js";
 import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
@@ -134,12 +135,15 @@ import {
   raceStreetReady,
   freeCameraGround,
   wayGround,
+  walkRoof,
+  closedAt,
   entranceFloor,
   nearbyObstacles,
   treesNear,
   setDaylight,
   setCityTime,
   crossCity,
+  samplesFromAbove,
   housesStand,
 } from "./world.js";
 import { lookAhead, startHiding } from "./presentation/behind-houses.js";
@@ -167,6 +171,7 @@ const scene = new T.Scene(),
 scene.background = new T.Color("#314b70");
 
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
+keepPrograms(renderer);
 drawWhenReady(renderer, {
   hurry: covered,
   // Phones take a new program for each picture, and none under a finger.
@@ -285,7 +290,7 @@ let dial;
 // Prepare twilight before anything can lead there.
 let twilight, twilightSoon = false;
 // A film draws what it needs beforehand, when it does not show.
-const mapQuiet = () => twilightSoon || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
+const mapQuiet = () => twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
   dist >= overviewRange && clockRate.rests(performance.now()));
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
@@ -301,6 +306,46 @@ function snowfall(cover) {
     setSnow(cover);
     wake();
   });
+}
+function under(root, object) {
+  while (object && object !== root) object = object.parent;
+  return !!object;
+}
+// Behind the title, after the city as it is: the vehicles from inside, rain, what
+// is only there from near, the city from high above, the other light, and where
+// snow is near both lights with it. Whatever else has to do with snow is built at
+// rest once the title is gone.
+function workAhead() {
+  const { dusk, snow } = variantNow(), prepare = loadSnow, near = snowNear(skyClock.time);
+  const light = (kind, dusk, snow, more) => ({ kind, variant: { dusk, snow }, ...more,
+    name: (dusk ? "twilight" : "day and night") + (snow ? " with snow" : "") });
+  return [
+    { kind: "rides", name: "rides", prepare: () => models.warmFleet() },
+    { kind: "rain", name: "rain", prepare: async () => (await import("./precipitation.mjs")).rainSamples({ compact, noise: skyNoise, heightAt: surfaceAt, roofAt }) },
+    { kind: "shaders", name: "the street", prepare: () => {
+      const parts = [updateStops, updateStars, updateGulls, updateClouds].map((feature) => feature.prepare());
+      opening.visit({ distance: 40, elevation: .2, yaw: homeView.yaw });
+      return Promise.all([...parts, new Promise(resolve => setTimeout(resolve, 2500))]).then(() => {});
+    } },
+    { kind: "shaders", name: "the view from above", prepare: samplesFromAbove },
+    light("light", !dusk, snow, { done: () => markBuilt(!dusk) }),
+    { kind: "shaders", name: "the way back up", needed: true, prepare: () => {
+      opening.visit();
+      return new Promise(resolve => setTimeout(resolve, 500));
+    } },
+    // For what has arrived since the first time.
+    light("light", !dusk, snow),
+    ...near && !snow ? [light("snow", dusk, true, { prepare }), light("snow", !dusk, true, { prepare })] : [],
+  ];
+}
+let snowLeft = !navigator.webdriver;
+async function otherSnow() {
+  if (!snowLeft) return;
+  snowLeft = false;
+  await loadSnow();
+  const { dusk, snow } = variantNow();
+  await warm(mapQuiet, { dusk, snow: !snow });
+  await warm(mapQuiet, { dusk: !dusk, snow: !snow });
 }
 const prepareTwilight = () => prepareTurn(true);
 function prepareTurn(soon, dusk = soon || !inTwilight()) {
@@ -464,7 +509,6 @@ const atlas = createRegionalMap({
 });
 const skyChip = $("#clock .sky-chip");
 const toggleDial = onDemand(async () => {
-  prepareTwilight();
   dial = (await import("./presentation/sky-dial.js")).skyDial({
     root: $("#sky-dial"), trigger: $("#clock"), sky: skyClock, now: Date.now,
     wake() {
@@ -473,6 +517,9 @@ const toggleDial = onDemand(async () => {
       wake();
     },
   });
+  // First the browser paints the dial. It builds its shaders with the same
+  // compiler, and waited 150 ms behind the programs of the city.
+  setTimeout(prepareTwilight, 700);
   return dial.toggle;
 }, { needed: () => true, retry: 0 });
 $("#clock").onclick = () => toggleDial();
@@ -514,12 +561,14 @@ const opening = createOpening(document.body.classList, {
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
-  // All of a cold start belongs under the title there, so it needs an end.
-  limit: touchScreen ? 7000 : undefined,
 });
 shaders.subscribe(opening.report);
 // Only then the next visit can do without a title.
-shaders.subscribe(({ complete }) => { if (complete) globalThis.hslWarmed?.(); });
+shaders.subscribe(({ complete }) => {
+  if (!complete) return;
+  globalThis.hslWarmed?.();
+  otherSnow().catch((error) => console.warn("Snow not prepared", error));
+});
 if (covered()) {
   const [joke, fact] = $("#title small").children;
   const tell = titleNotes((text, truth) => {
@@ -529,7 +578,10 @@ if (covered()) {
     joke.getAnimations().forEach(rise => { rise.currentTime = 0; rise.play(); });
   }, [
     ["buildings", () => !cityStands() && `loading buildings, pieces so far: ${renderer.info.memory.geometries}`],
-    ["shaders", () => !shaders.ready && `compiling shaders, done so far: ${renderer.info.programs.length}`],
+    ...["shaders", "rides", "rain", "light", "snow"].map(kind => [kind, () => {
+      const { ready, work } = shaders.state;
+      return !ready && work?.kind === kind && `compiling shaders for ${work.name}, ${work.done} of ${work.total} pieces ready`;
+    }]),
     ["feed", () => !transit.current.online && "connecting to the live HSL feed"],
   ]);
   const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
@@ -892,9 +944,6 @@ function positionFly() {
   el = focus.elevation;
   dist = targetDist = focus.distance;
 }
-function walkRoof(x, z, centre) {
-  return underPasila(x,z) ? -Infinity : roofAt(x,z,false,true,centre);
-}
 function moveGround(dx, dy) {
   if (mapFocus.tracking && (dx || dy)) leaveShip();
   if (sprint?.locked) return;
@@ -1028,9 +1077,23 @@ function myLocation() {
   const source = ride ? ride.mode + " " + ride.line : session.walking ? "on foot" : session.steering ? "below camera" : "map centre";
   return { x: point.x, z: point.z, name: "My location · " + source };
 }
-function goToPlace(a, b, d, angle, elevation, aim) {
+function goToPlace(a, b, d, angle, elevation, aim, indoors) {
   steer("pan");
   resetSelection();
+  if (indoors) {
+    const arrive = (...pose) => {
+      [x, z, yaw, el] = pose;
+      cutCamera();
+      wake();
+    };
+    steer("walk");
+    // Until the hall is there one waits before its doors, and goes in unless
+    // one has walked on meanwhile.
+    arrive(doorstep.x, doorstep.z, doorstep.yaw, doorstep.elevation);
+    return onceOpen(() => {
+      if (session.walking && yaw === doorstep.yaw && Math.hypot(x - doorstep.x, z - doorstep.z) < 3) arrive(a, b, angle, elevation);
+    });
+  }
   mapFocus.place(a, b, aim);
   travelTo({ x: a, z: b, distance: d, yaw: angle ?? yaw, elevation: elevation ?? (angle === undefined ? obliquePitch : 0.39) });
 }
@@ -1186,7 +1249,7 @@ function screen(x, z, y = 4, out = {}) {
 }
 const platform = createStreetPlatform({
   sampleCars: traffic.sample,
-  history, height: topAt, ground: freeCameraGround, obstacles: nearbyObstacles, roof: roofAt,
+  history, height: topAt, ground: freeCameraGround, closed: closedAt,
   shelterHeight: (x, z) => topAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))
@@ -1594,7 +1657,8 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet, gentle: touchScreen,
+    quiet: mapQuiet, gentle: touchScreen, turns: workAhead, spent: () => performance.now() > 75000,
+    ways: otherWays, moves: (object) => !compact && !under(terrainLayer, object),
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>

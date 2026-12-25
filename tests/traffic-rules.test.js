@@ -183,6 +183,35 @@ test("simulated traffic keeps to its part of the real streets", async () => {
   assert(corners >= 40, "Turns " + corners);
 });
 
+test("oncoming lanes leave room for two cars, and the motorway is busy both ways", () => {
+  const lanes = new Map(makeCars(trafficRoutes()).map((c) => [c.samples, c])), cells = new Map(), places = [];
+  const key = (x, z) => Math.floor(x / 8) + "," + Math.floor(z / 8);
+  for (const [s, { bridges }] of lanes)
+    for (let i = 0; i + 5 < s.length; i += 5) {
+      const above = !!bridges?.some(([a, b]) => (i / 5) * 2 > a && (i / 5) * 2 < b);
+      const p = { x: s[i], z: s[i + 1], speed: s[i + 2], dx: s[i + 3], dz: s[i + 4], above }, k = key(p.x, p.z);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(p);
+      places.push(p);
+    }
+  let tight = 0;
+  for (const p of places) {
+    let near = false;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++)
+      for (const q of cells.get(key(p.x + a * 8, p.z + b * 8)) ?? []) {
+        if (p.above !== q.above || p.dx * q.dx + p.dz * q.dz > -0.94) continue;
+        const u = q.x - p.x, v = q.z - p.z;
+        near ||= Math.abs(u * p.dx + v * p.dz) < 1.1 && Math.abs(u * p.dz - v * p.dx) < 1.8;
+      }
+    tight += near;
+  }
+  assert(tight / places.length < 0.001, `${tight} of ${places.length} places`);
+  // Länsiväylä between the bridges of Lauttasaari and the city.
+  for (const way of [-1, 1])
+    for (let x = -2800; x < -1700; x += 100)
+      assert(places.some((p) => p.speed > 16 && p.dx * way > 0.7 && Math.abs(p.x - x) < 20 && p.z > 700 && p.z < 1200), `Nobody drives ${way < 0 ? "west" : "east"} at ${x}`);
+});
+
 test("the real streets run for minutes without a collision or a jam", async () => {
   const cars = makeCars(trafficRoutes()), advance = createTrafficSolver();
   let shown = [], still = 0, seen = 0, faded = 0;

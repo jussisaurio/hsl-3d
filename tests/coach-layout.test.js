@@ -1,6 +1,7 @@
 import { vehicleFinish, coachFinish } from "../domain/vehicle-finishes.js";
 import { coachDesigns } from "../domain/coach-designs.js";
 import test from "node:test";
+import { cabinLens } from "../domain/projection.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { coaches, compileCoach, seatAhead } from "../domain/coach.js";
@@ -73,7 +74,7 @@ for (const [name, layout] of Object.entries({ ...coaches, variant })) {
         0,
         1,
       ).intersectObjects(meshes)[0];
-      assert.equal(first?.object.geometry, glass);
+      assert.equal(first, undefined, "something stands right before the visitor");
       const glassCoat = glass.attributes.coat;
       const centres = new Set();
       for (let i = 0; i < glassCoat.count; i += 6) {
@@ -246,9 +247,9 @@ test("the tram passenger sightline rotates with its own section, including backw
             0,
             1,
           );
-          assert.equal(ray.intersectObjects(meshes)[0]?.object.geometry, glass);
+          assert.equal(ray.intersectObjects(meshes).length, 0);
         }
-        assert((mount.aim.x - mount.eye.x) * side < 0);
+        assert((mount.aim.x - mount.eye.x) * side > 0, "looks into the car");
         assert((mount.aim.z - mount.eye.z) * facing > 0);
         const pivot = car.centre / 2;
         for (const portrait of [false, true]) {
@@ -323,7 +324,11 @@ test("clear bays keep all other seat identities stable and reject invalid placem
   const seats = new Map(full.seats.map((p) => [p.slot, p]));
   const layout = coaches.bus;
   assert.equal(full.seats.length - layout.seats.length, 4);
-  for (const seat of layout.seats) assert.deepEqual(seats.get(seat.slot), seat);
+  // Who sits there may differ: the visitor's own row stays empty.
+  for (const { occupied, ...seat } of layout.seats) {
+    const { occupied: _, ...same } = seats.get(seat.slot);
+    assert.deepEqual(same, seat);
+  }
   for (const patch of [
     { accessible: [0] },
     { accessible: [4] },
@@ -381,15 +386,35 @@ test("distant coaches use brake lamps only at the two rear light mounts", () => 
   }
 });
 
-test("the seat ahead of the visitor is free in every kind of vehicle", () => {
+test("nobody sits close ahead of the visitor in any kind of vehicle", () => {
   for (const [name, { seats, windowSeat }] of Object.entries({ ...coaches, variant, train })) {
     const ahead = seatAhead(seats, windowSeat);
     assert(ahead && ahead !== windowSeat, name);
-    assert.equal(ahead.occupied, false, name);
+    assert(!ahead.occupied || Math.abs(ahead.z - windowSeat.z) > 1.4, name);
     assert(seats.some((s) => s.occupied), name);
   }
   // On the ferry nobody sits between the bench of the camera and the bow.
   const { eye, aim } = ferryLayout.views.bench;
   for (const { x, z } of ferryLayout.company)
     assert((z - eye.z) * (aim.z - eye.z) < 0 || Math.abs(x - eye.x) > 1.4 || Math.abs(z - eye.z) > 2.9, `${x}, ${z}`);
+});
+
+test("the first view on board shows open floor, the aisle and other passengers", () => {
+  for (const [mode, layout] of Object.entries(coaches))
+    for (const [aspect, portrait] of [[16 / 9, false], [390 / 844, true]]) {
+      const { eye, aim } = { ...layout.views.passenger, ...(portrait && layout.views.passenger.portrait), eye: layout.views.passenger.eye };
+      const camera = new T.PerspectiveCamera(portrait ? cabinLens.portrait : cabinLens.fov, aspect, 0.1, 50);
+      camera.position.copy(eye);
+      camera.lookAt(aim.x, aim.y, aim.z);
+      camera.updateMatrixWorld();
+      // Seats are laid out unmirrored, the camera is not.
+      const at = (x, y, z) => new T.Vector3(-x, y, z).project(camera);
+      const inside = ({ x, y, z }) => Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1;
+      const own = layout.windowSeat;
+      const near = layout.seats.filter((s) => s !== own && (s.z - own.z) * own.facing > -0.1 && Math.hypot(s.x - own.x, s.z - own.z) < 1.4);
+      assert(near.every((s) => !s.occupied && Math.abs(s.z - own.z) < 0.1), mode + ": a seat back or a head fills the foreground");
+      const heads = layout.seats.filter((s) => s.occupied && Math.abs(s.z - own.z) < 7 && inside(at(s.x, s.y + 0.7, s.z)));
+      assert(heads.length >= 3, `${mode}: ${heads.length} passengers in sight`);
+      assert(inside(at(0, layout.entrance.floor, own.z + own.facing * 3)), mode + ": no aisle in sight");
+    }
 });

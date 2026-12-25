@@ -4,7 +4,8 @@
 // linked and the driver is idle, and until then its objects stay out of the
 // picture. Drawing hands the next pipelines to the driver, one at a time
 // while it needs long for them and more once it proves quick.
-import { layoutOf } from "./pipelines.js";
+import { ShaderMaterial } from "three";
+import { drawnKinds, kindOf, layoutOf } from "./pipelines.js";
 
 const later = Symbol("not ready");
 const share = { time: 4, count: 8, quick: 34 };
@@ -13,6 +14,22 @@ const share = { time: 4, count: 8, quick: 34 };
 const kindsAtOnce = 4;
 const patience = 1500;
 const kindKey = (geometry, object) => (geometry ? layoutOf(geometry) : "") + !!object.isInstancedMesh + !!object.instanceColor;
+
+// Three deletes a program with the last material that uses it, and a district
+// that comes back would stop the map to link it again. So what it would release
+// with that one is hidden from it, and the program and its source stay. The
+// material itself is gone: never use one again after letting it go.
+export function keepPrograms({ properties }) {
+  const { dispose } = ShaderMaterial.prototype;
+  ShaderMaterial.prototype.dispose = function () {
+    const own = properties.has(this) && properties.get(this);
+    const last = !!own && [...own.programs?.values() ?? []].some(({ usedTimes }) => usedTimes === 1);
+    if (last) own.programs = undefined;
+    dispose.call(this);
+    // Three still holds it for its source. Its textures can go.
+    if (last) this.uniforms = {};
+  };
+}
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
@@ -112,6 +129,12 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
   renderer.knows = (object) => !!shown.get(object.material)?.has(kindKey(object.geometry, object));
   follow();
 
+  // Every tile has materials of its own, but most are of a kind that has been
+  // drawn. The driver has it all then, and the tile can appear whole.
+  function kindNow(material, geometry) {
+    const program = renderer.properties.get(material).currentProgram;
+    return program && geometry && kindOf(program, material, geometry);
+  }
   const { render, renderBufferDirect } = renderer;
   renderer.renderBufferDirect = function (camera, scene, geometry, next, object, group) {
     // The stored city, for one, stands in for everything else.
@@ -123,7 +146,8 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       return;
     }
     const layout = kindKey(geometry, object);
-    const seen = shown.get(next), before = known = !!seen?.has(layout);
+    const seen = shown.get(next);
+    known = !!seen?.has(layout) || (city && drawnKinds.has(kindNow(next, geometry)));
     // One that has not linked goes on and gets in line for that.
     if (city && !vital && !known && fresh >= room && linked.has(renderer.properties.get(next).currentProgram)) {
       skipped++;
@@ -132,9 +156,11 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     }
     try {
       renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
-      if (before) return;
+      if (seen?.has(layout)) return;
+      const kind = city && kindNow(next, geometry), old = drawnKinds.has(kind);
+      if (kind) drawnKinds.add(kind);
       if (seen) seen.add(layout); else shown.set(next, new Set([layout]));
-      fresh++;
+      if (!old) fresh++;
     } catch (reason) {
       if (reason !== later) throw reason;
       skipped++;
