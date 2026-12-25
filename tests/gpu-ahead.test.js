@@ -35,3 +35,17 @@ test("without its workers the page goes on alone", async () => {
   const none = bench({ spawn() { throw Error("not allowed"); } });
   await none.ahead.build({});
 });
+
+test("a worker with nothing to do ends, and the next pipeline starts a new one", async () => {
+  const timers = [], { ahead, workers } = bench({ lanes: 1, later: (run) => timers.push(run) });
+  const answer = (n) => workers[n].onmessage({ data: { id: workers[n].sent.at(-1).id } });
+  const first = ahead.build({}); answer(0); await first;
+  const second = ahead.build({});
+  timers.shift()();
+  assert(!workers[0].ended, "it has work again");
+  answer(0); await second;
+  timers.shift()();
+  assert(workers[0].ended);
+  const third = ahead.build({}); answer(1); await third;
+  assert.equal(workers.length, 2);
+});

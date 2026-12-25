@@ -41,7 +41,7 @@
     "profile:survey-rides": "node tools/survey-ride-profile.js",
     "profile:energy": "node tools/energy-profile.js",
     "test:temporal": "node tests/temporal.test.js && node tools/temporal-check.js",
-    "test:survey-batch": "node tests/survey-view.test.js && node tools/survey-batch-check.js",
+    "test:survey-batch": "node tests/survey-view.test.js",
     "bake:night-windows": "node bake-night-windows.js",
     "test:night-windows": "npm run build && node tools/night-window-check.js && node tools/night-window-check.js --compact && node tools/night-window-check.js --sea",
     "test:timeline": "node tests/timeline.test.js",

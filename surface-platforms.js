@@ -2,6 +2,7 @@ import * as T from "three";
 import { terrainLayer } from "./aerial-cache.js";
 import { tracks } from "./domain/metro-line.js";
 import { addRoom } from "./domain/indoors.js";
+import { addPlatform } from "./domain/platforms.js";
 import { stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
@@ -368,7 +369,9 @@ export async function surfacePlatforms({ scene, link }) {
       folk ??= platformFolk(at, Math.round(cx));
       return folk(eye, time, level);
     };
-    addRoom({ ...walkway(at), people: crowd });
+    const { platform, ...room } = walkway(at);
+    addRoom({ ...room, people: crowd });
+    addPlatform({ name: station.name, floor: platform });
     built.push({ at, rooms, cx, cz, doors, parts, halls, fixed });
   }
   invalidateCity();

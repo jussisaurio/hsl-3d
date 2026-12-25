@@ -31,7 +31,8 @@ import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
-import { stageDraw } from "./stage-draw.js";
+import { bindLater, stopBinding } from "./presentation/tile-binding.js";
+export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
 import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
 import {openingBytes} from "./boot-assets.js";
@@ -65,7 +66,7 @@ import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
+import { displayMaterial, compileCity, linkReady } from "./optics.js";
 import { prepareWalkers, walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -503,7 +504,6 @@ function groundMesh(entry, data, tex) {
   ground.renderOrder = 0.5;
   // From a hall set into a slope the land comes first, see surface-platforms.js.
   ground.userData.places = [0.5, -3.3];
-  ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
@@ -704,46 +704,13 @@ function retireOpening(key){
   mesh.geometry.dispose();
   if(!opening.size)mesh.material.dispose();
 }
-// Keep the opening mesh until all the incoming tile's pieces are ready.
-// Link the exact production materials between texture uploads. On compact
-// devices Three draws directly to the canvas, so the program keys match.
-let pendingTile;
-export function bindTile(renderer,camera,betweenFrames = false) {
-  if (!pendingTile || renderer.getRenderTarget()) return;
-  const { bindings } = pendingTile;
-  const start = performance.now(), room = pendingTile.first ? 12 : 2;
-  // A single shader still linking must not hold up unrelated ready meshes.
-  // Inspect each candidate at most once in this frame.
-  for (let remaining = bindings.length; remaining > 0; remaining--) {
-    const mesh = bindings.shift();
-    const program = renderer.properties.get(mesh.material).currentProgram;
-    if (program && !(program.isReady() && program.getUniforms())) {
-      bindings.push(mesh);
-      if (performance.now() - start > room) break;
-      continue;
-    }
-    if (betweenFrames || pendingTile.linear) {
-      // The visible canvas must remain untouched until the next real draw.
-      const target = pendingTile.staging ??= new T.WebGLRenderTarget(1,1);
-      renderer.setRenderTarget(target);
-      try {
-        stageDraw(renderer,camera,mesh,target);
-      } finally {
-        renderer.setRenderTarget(null);
-      }
-    } else stageDraw(renderer,camera,mesh);
-    if (performance.now() - start > room) break;
-  }
-}
-
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
-  const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   if (!entry.compact) {
     // Start the terrain, street and survey variants on the first upload.
     // Wait offscreen while the remaining atlases arrive. Otherwise the
     // first visible draw synchronously asks for every program's uniforms.
-    if (!parallel || !data.horizon) return;
+    if (!data.horizon) return;
     // Resident materials retain Three's shared programs. Reuse them without
     // starting another compile pass. Once evicted, the next tile warms again.
     const variant = entry.key === portTile ? "port" :
@@ -772,12 +739,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
         if (phase.trees && data.grove.length) plant(entry,data);
         if (phase.bind) {
-          pendingTile = entry;
-          entry.staging = cityCompileTarget(renderer);
-          entry.linear = !!entry.staging;
-          // A pipeline serves only targets with as many samples.
-          if (entry.staging) entry.staging.samples = renderer.sceneSamples || 0;
-          entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
+          bindLater(entry, renderer, [...entry.concourse, entry.ground, ...entry.city.slice(0, step)]);
         }
         entry.bindings?.push(entry.city[step]);
       }
@@ -792,19 +754,16 @@ function prepareTile(entry, data, tex, renderer, camera) {
     return stage;
   }
   function link(object) {
-    if (!parallel || !object) return;
+    if (!object) return;
     renderer.compile(object, camera, scene);
     if (entry.bindings && object.isMesh) entry.bindings.push(object);
   }
-  const stages = compactStages(parallel && data.landmarks && data.horizon, data.parts.length);
+  const stages = compactStages(data.landmarks && data.horizon, data.parts.length);
   return (step) => {
     const phase = stages[step] ?? {};
     if (phase.start) {
       entry.group = new T.Group();
-      if (phase.bind) {
-        pendingTile = entry;
-        entry.bindings = [];
-      }
+      if (phase.bind) bindLater(entry, renderer, []);
       groundMesh(entry,data,tex);
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
@@ -880,13 +839,10 @@ function disposeTile(entry, packet) {
 
 // The driver has nothing to do until the first tile is here. Hand it the large
 // programs of that tile now, on stand-ins that are never drawn.
-export const openingKinds = new T.Group();
+const openingKinds = new T.Group();
 function linkAhead(renderer, camera) {
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
   const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length }, uniforms: { marketLight: { value: null } } };
-  // The driver also builds a pipeline for each kind of vertex. firstMinute
-  // draws a triangle of every shape here while the files still arrive, or the
-  // first picture of the station would stand still for a second.
+  // The attributes are those of the real things, or Three makes other programs.
   const shape = (own) => {
     const geometry = new T.BufferGeometry();
     for (const [name, attribute] of Object.entries({ position: new T.Float32BufferAttribute(9, 3), ...own })) geometry.setAttribute(name, attribute);
@@ -912,7 +868,6 @@ function linkAhead(renderer, camera) {
   ];
   for (const [geometry, material] of kinds) {
     const mesh = new T.Mesh(geometry, material);
-    mesh.userData.first = true;
     mesh.frustumCulled = false;
     openingKinds.add(mesh);
   }
@@ -1011,11 +966,9 @@ async function stageTile(entry, data, renderer, camera) {
     if (entry.key === stationTile)
       performance.mark("hsl-station", { detail: data.parts.length });
   } finally {
-    if (pendingTile === entry) pendingTile = undefined;
     try {
-      entry.staging?.dispose();
+      stopBinding(entry);
     } finally {
-      entry.staging = entry.bindings = undefined;
       if (active.get(entry.key) !== entry) disposeTile(entry, data);
     }
   }
@@ -1179,9 +1132,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   const moving = deferDetail();
   requestPaving(dist);
   backdrop(camera.position);
-  const radius = streetRadius(quality);
+  const { less } = globalThis.hslStart ?? {}, radius = streetRadius(quality, less);
   const compact = compactDevice();
-  const retirement = retirementRange(quality, compact);
+  const retirement = retirementRange(quality, compact, less);
   let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(

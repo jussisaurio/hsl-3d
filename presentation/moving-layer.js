@@ -3,10 +3,9 @@ import { drawOne, flatKinds as built, kindOf } from "./pipelines.js";
 import { warmup } from "./warmup-state.js";
 
 // High over the city a moving map keeps the scenery and draws only what moves,
-// into an image without multisampling. The driver needs a second pipeline for
-// every kind of thing in it, a third of a second together. So this way of
-// drawing waits until they are built: behind the title, see first-minute.js, or
-// while the map rests.
+// into an image without multisampling. That takes a second pipeline for every
+// kind of thing in it. So this way of drawing waits until they are built, while
+// the map rests.
 const wanted = new Map();
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -42,7 +41,6 @@ export async function prepareMovingLayer({ renderer, scene, scenery, camera, qui
     const program = object.parent && renderer.properties.get(object.material).currentProgram;
     if (!program || !program.isReady() || kindOf(program, object.material, object.geometry) !== kind) continue;
     drawOne(renderer, object, camera, target);
-    renderer.hold();
     built.add(kind);
   }
 }

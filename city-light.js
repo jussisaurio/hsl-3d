@@ -146,14 +146,6 @@ function create(renderer) {
   });
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
     shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [atlas(), atlas()] };
-  // The maps come back empty after a lost context. Do without until then.
-  renderer.domElement.addEventListener("webglcontextrestored", () => {
-    lightField.cityFrame.value.w = 0;
-    stage = plot = 0;
-    solved = -1;
-    early = undefined;
-    invalidateCity();
-  });
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))

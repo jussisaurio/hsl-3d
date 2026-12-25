@@ -4,7 +4,7 @@ import { keyOf, readRecipes, readWords } from "./word-table.js";
 // The WGSL of a program, see interface.js. From the table made at build time, and what
 // is not in it from a worker. `missing` has the GLSL of those. A page without a table so
 // lists all of its programs, which is how tools/program-tour.js finds them.
-export function createWords({ table, spawn, onMissing = () => {}, plain = false } = {}) {
+export function createWords({ table, spawn, onMissing = () => {}, plain = false, few = false } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
   let listed, recipes = [], worker;
   const reading = Promise.resolve(table).then((data) => { if (data) { listed = readWords(data); recipes = readRecipes(data); } }).catch((error) => console.warn("No table of shaders", error));
@@ -58,7 +58,7 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false 
     missing,
     // What context.prepare() takes: every pipeline that the tour has seen drawn in a visit
     // like this one. A slow phone draws with one sample and needs others.
-    recipes: () => reading.then(() => recipes.filter(({ use }) => use & (plain ? 2 : 1))),
+    recipes: () => reading.then(() => recipes.filter(({ use, group }) => use & (plain ? 2 : 1) && !(few && group))),
     // For whoever cannot wait.
     now(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
@@ -68,6 +68,11 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false 
         words = here(key, vertex, fragment, points);
       }
       return whole(words, ints);
+    },
+    // What is there already, or nothing.
+    peek(vertex, fragment, { ints, points = false } = {}) {
+      const words = known(keyOf(vertex, fragment, points));
+      return words && whole(words, ints);
     },
     // By its key alone, from the table: for whoever has no GLSL yet.
     async at(key, ints) {
@@ -88,18 +93,21 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false 
   };
 }
 
+// A phone builds only the first minute ahead (group 0 in word-table.js), 176 of 433.
+// Dusk and snow are asked for when they come near, other places when they are seen.
+export const onPhone = (page = globalThis) => !!page.matchMedia?.("(pointer: coarse) and (hover: none)")?.matches;
 // The same answer as plainTouch in device.js, which may not run before the app.
 export function slowPhone(page = globalThis) {
-  if (!page.matchMedia?.("(pointer: coarse) and (hover: none)")?.matches || page.navigator?.deviceMemory <= 2) return false;
+  if (!onPhone(page) || page.navigator?.deviceMemory <= 2) return false;
   try { return Number(page.localStorage["hsl3d-pace"] || 1) < .6; } catch { return false; }
 }
 // The release page fetches the table of its own build early, see build-pages.js. Without
 // one, as in development, every program goes through the worker.
 const city = createWords({
-  table: globalThis.__hslWords, plain: slowPhone(),
+  table: globalThis.__hslWords, plain: slowPhone(), few: onPhone(),
   // For the tools: which programs the tour did not find.
   onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
-export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
+export const wordsNow = city.now, wordsThere = city.peek, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
 globalThis.HSL_WORDS = missingWords;

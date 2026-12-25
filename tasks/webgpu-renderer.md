@@ -65,22 +65,24 @@ Times on the M4 Pro, 99f6b396, 2880x1800, by day, the camera stands still, media
 
 The context costs the page 0.1 to 0.5 ms of script more. What WebGL does in Chrome's own process is not in these numbers.
 
-## Tools at the switch
+## What went with WebGL
 
-`HSL_WEBGPU=1 node tools/<name>.js` lets any tool see the city drawn with WebGPU. The calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype` then, so the tools that count or change calls there still work (`tools/browser.js`). After the switch this must stay on for all.
+r8/no-webgl, 25 December 2026. The switch, the draw gate `ready-draw.js` and the opening `first-minute.js`, the questions whether programs link in parallel and draws can be joined, `renderer.hold` and `adopt`, the polled fence of `phone-pace.js`, `webgpu-trial/`, `compare.js --gpu`, `link-check.js`, `shader-cost.js`, `shader-scope.js`, `canvas-check.js`, `context-cost.js`, `gl-calls.js`, `survey-batch-check.js`, and `--exact` of `long-frames.js`. `webglcontextlost` stays: `gpu/card.js` sends it, and Three stops drawing. Nobody sends `webglcontextrestored` any more, because the page loads again, so the six listeners for it are gone.
 
-| Tool | Why | What to do |
+`tools/browser.js` lets the calls of `gpu/context.js` go through `WebGL2RenderingContext.prototype`, so the tools that count or change calls there still work.
+
+Still there, and why:
+
+| File | Why | What to do |
 | --- | --- | --- |
-| `link-check.js` | Links GLSL and counts textures for the WebGL driver | Delete. `program-tour.js --compile` builds every program with WebGPU |
-| `shader-cost.js`, `shader-scope.js` | Read what ANGLE makes of GLSL, and its link times | Delete, or write anew for WGSL when somebody needs it |
-| `gl-cases.js`, `gl-proof.js`, `gl-calls.js`, `gl-listen.js`, `wgsl-check.js` | Compare the context with real WebGL2 | Keep as long as Chrome has WebGL2: they prove `gpu/context.js`, not the old renderer |
-| `compare.js --gpu`, `webgpu-trial/` | Compare or try both | Delete with WebGL. `compare.js` with two versions stays |
-| `long-frames.js --exact`, and its part for WebGL | Asks the WebGL driver to finish | Delete that part |
-| `canvas-check.js` | Loses and restores a WebGL context, reads pixels at once | Write anew for a lost device and `context.read()` |
+| `gl-cases.js`, `gl-proof.js`, `gl-listen.js`, `wgsl-check.js`, `gpu/calls.json` | Compare the context with real WebGL2, the only proof that context and translator are right | Keep. `gl-calls.js`, which made the list of calls, is gone |
+| 18 methods of `gpu/context.js` that nobody calls by name | webgpu has work in that file | webgpu takes them out |
+| `frame-monitor.js`, `gpu-stages.js`, `gesture-load.js`, `regional-timer.js` and the profiles that use them | Timer queries of WebGL, so the GPU column stays empty for the city | Write anew on `timestamp-query`, or delete |
 | `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
-| `survey-batch-lab.js`, `frame-monitor.js` | Timer queries of WebGL | Work if the timer of the context measures whole passes, not tried |
+| `grove-transition.js` | Draws with a WebGL renderer of its own | Move to the context |
+| `modestGPU` in `device.js` | Knows weak cards by names such as "Intel UHD". WebGPU often tells only vendor and architecture, so such a laptop may now pass for a strong one. Read in the code, not tried | Find out what these laptops answer |
 
-Cold visits, `tools/long-frames.js --cold --gpu --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
+Cold visits, `tools/long-frames.js --cold --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
 
 | Version | Runs | Title left after | Longest gap, opening | Longest gap, sky dial |
 | --- | --- | --- | --- | --- |

@@ -15,8 +15,7 @@ async function turn(quiet) {
   while (!quiet()) await pause(200);
 }
 
-// Any question to the driver waits for all it still has to build. So hand it
-// one program at a time, and ask nothing until it is done.
+// One program at a time: what the picture misses goes first.
 async function driverIdle(renderer, alive, ready = () => true) {
   do await pause(16); while (alive() && !((renderer.settled?.() ?? true) && ready()));
 }
@@ -85,7 +84,6 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
       if (direct) drawn.add(kindOf(program, object.material, object.geometry));
       // A tile can leave while its programs link.
       const alive = () => renderer.info.programs.includes(program);
-      renderer.hold?.();
       await driverIdle(renderer, alive, () => program.isReady());
       await programReady(renderer, program);
       if (!alive() || !object.material || !object.geometry) {
@@ -105,7 +103,6 @@ export async function warmVariant(renderer, scene, camera, quiet, variant) {
         more = 0;
         do await turn(quiet); while (!(renderer.settled?.() ?? true));
         await (direct ? unseen(draw) : draw());
-        renderer.hold?.();
         await driverIdle(renderer, alive);
       } while (more);
       finish(object);

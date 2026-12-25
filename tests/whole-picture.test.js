@@ -119,3 +119,16 @@ test("A draw that passes by the renderer still brings another picture, but not f
   await rest();
   assert.equal(woken.length, 5, "a whole picture in between starts anew");
 });
+
+test("A shader that is still being translated is a gap and no fault, and any other error comes through", () => {
+  const { context, scene, again, thing } = city(), lamp = thing("lamp");
+  context.unready = Error("not yet");
+  let thrown = context.unready, patient;
+  const inner = { render() {}, renderBufferDirect() { patient = context.patient; context.skipped++; throw thrown; } };
+  drawWhatIsThere(inner, { context, layoutOf, views: [scene], missed: (root) => again.push(root) });
+  inner.renderBufferDirect(null, scene, lamp.geometry, lamp.material, lamp);
+  assert(patient && !context.patient && inner.missed);
+  thrown = Error("broken");
+  assert.throws(() => inner.renderBufferDirect(null, scene, lamp.geometry, lamp.material, lamp), /broken/);
+  assert(!context.patient);
+});

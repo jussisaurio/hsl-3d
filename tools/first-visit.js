@@ -125,7 +125,7 @@ function watch([salt, timeline, light]) {
     shaderSource.call(this, shader, open ? text.slice(0, open) +
       (vertex.has(shader) ? `if(gl_VertexID==-${salt})return;` : `if(gl_FragCoord.x<-${salt}.)return;`) + text.slice(open) : text);
   };
-  // The same for WebGPU (--query=?webgpu), in the words of gpu/wgsl.js.
+  // The same in the words of gpu/wgsl.js.
   if (globalThis.GPUDevice) {
     const { createShaderModule, createRenderPipelineAsync } = GPUDevice.prototype;
     GPUDevice.prototype.createShaderModule = function ({ code, ...rest }) {

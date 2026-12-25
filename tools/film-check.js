@@ -3,7 +3,6 @@
 //   node tools/film-check.js --sky day,lowsun,night,2026-12-24T15:35 --minutes 10
 //   --weather snow|rain   --size 1280x720   --seed 3   --phone   --still
 //   --out previews/film   where the sheets and the numbers go
-//   --gpu                 draws it with WebGPU
 //   --keep <folder>       the build stays there and is used again
 //   --hand 8              also takes the camera over in the middle of that many shots
 //                         and says how far the picture jumps when it does
@@ -23,7 +22,7 @@ import { alone, buildVersion, median, openPage, serve, settle, skies, versionOf 
 const text = { type: "string" }, flag = { type: "boolean" };
 const { values: say } = parseArgs({ options: {
   sky: { ...text, default: "day" }, weather: text, minutes: { ...text, default: "10" }, size: { ...text, default: "1280x720" }, seed: { ...text, default: "1" },
-  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, middle: flag, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" }, gpu: flag,
+  out: { ...text, default: "previews/film" }, keep: text, rows: { ...text, default: "6" }, middle: flag, phone: flag, still: flag, speed: { ...text, default: "8" }, hand: { ...text, default: "0" },
 } });
 const temporary = say.keep ? null : mkdtempSync(join(tmpdir(), "hsl-film-"));
 process.on("exit", () => temporary && rmSync(temporary, { recursive: true, force: true }));
@@ -170,7 +169,7 @@ async function takeOver(times) {
 const names = say.sky.split(",");
 try {
   for (const sky of names) {
-    const query = [`sky=${skies[sky] ?? sky}`, "recording", say.weather, Number(say.hand) && "motion", say.gpu && "webgpu"].filter(Boolean).join("&");
+    const query = [`sky=${skies[sky] ?? sky}`, "recording", say.weather, Number(say.hand) && "motion"].filter(Boolean).join("&");
     const visit = await openPage(browser, server.url, { query, size, density: 1 });
     if (say.still) await visit.page.emulateMedia({ reducedMotion: "reduce" });
     await settle(visit, 90000).catch((error) => console.log(error.message));
