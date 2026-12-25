@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BoxGeometry } from "three";
+import { buildBeside, drawWhatIsThere, wholePicture } from "../presentation/whole-picture.js";
+
+function city({ minor } = {}) {
+  const context = { missing: 0, waiting: 0 }, built = new Set(), again = [], drawn = [], scene = { things: [] }, map = { things: [] };
+  const renderer = {
+    render(root) { for (const thing of root.things) renderer.renderBufferDirect(null, root, thing.geometry, thing.material, thing); },
+    renderBufferDirect(camera, root, geometry, material, object) {
+      if (built.has(material.kind)) return void drawn.push(object);
+      context.missing++;
+    },
+  };
+  let now = 0;
+  drawWhatIsThere(renderer, { context, views: [scene], missed: (root) => again.push(root), minor, clock: () => now });
+  const thing = (kind) => ({ geometry: new BoxGeometry(), material: { kind }, userData: {} });
+  return { context, built, again, drawn, scene, map, renderer, thing, pass: (ms) => { now += ms; } };
+}
+
+test("A gap is counted, asks for another picture, and closes once the pipeline is there", () => {
+  const { renderer, scene, built, again, drawn, thing } = city();
+  const house = thing("wall"), tram = thing("tram");
+  scene.things = [house, tram];
+  built.add("wall");
+  renderer.render(scene);
+  assert.equal(renderer.absent(), 1);
+  assert(renderer.missed && renderer.knows(house) && !renderer.knows(tram));
+  assert.deepEqual(again, [scene]);
+  built.add("tram");
+  renderer.render(scene);
+  assert.equal(renderer.absent(), 0);
+  assert(!renderer.missed && renderer.knows(tram));
+  assert.equal(again.length, 1);
+  assert.equal(drawn.length, 3);
+});
+
+test("A pass with a gap is drawn again, but is no gap of the city", () => {
+  const { renderer, map, again, thing } = city();
+  map.things = [thing("depth")];
+  renderer.render(map);
+  assert.equal(renderer.absent(), 0);
+  assert.deepEqual(again, [map]);
+});
+
+test("What is minor asks for nothing and leaves no gap", () => {
+  const { renderer, scene, context, thing } = city({ minor: () => true });
+  scene.things = [thing("lamp")];
+  renderer.render(scene);
+  assert.equal(context.missing, 0);
+  assert.equal(renderer.absent(), 0);
+  assert(renderer.missed);
+});
+
+test("An old gap of a view nobody draws any more does not count", () => {
+  const { renderer, scene, thing, pass } = city();
+  scene.things = [thing("wall")];
+  renderer.render(scene);
+  pass(6000);
+  assert.equal(renderer.absent(), 0);
+});
+
+test("The title waits for the city and two whole pictures in a row", () => {
+  let here = false, gap = 0;
+  const lift = wholePicture({ absent: () => gap }, { arrived: () => here });
+  assert(!lift() && !lift());
+  here = true;
+  assert(!lift());
+  gap = 1;
+  assert(!lift());
+  gap = 0;
+  assert(!lift());
+  assert(lift());
+});
+
+test("The rest is built beside the page, after the view and a few at a time", () => {
+  const context = { waiting: 0 }, todo = [1, 2, 3, 4, 5, 6, 7, 8];
+  let gap = 1, now = 0;
+  const step = buildBeside({ absent: () => gap }, { context, clock: () => now, next: () => { if (!todo.length) return false; todo.pop(); context.waiting++; now += .1; return true; } });
+  step();
+  assert.equal(todo.length, 8, "the view goes first");
+  gap = 0;
+  step();
+  assert.equal(todo.length, 2);
+  context.waiting = 0;
+  assert(step());
+});
