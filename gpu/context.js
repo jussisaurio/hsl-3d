@@ -554,6 +554,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   let building = 0, resting = false, learning = 0;
   const ahead = lanes ? openAhead({ lanes, wish }) : null;
   device.lost.then(() => ahead?.close());
+  gl.ahead = () => ahead?.state();
   // One more than there are workers, so that none waits for us.
   function learnNext() {
     while (ahead && learning <= lanes) {

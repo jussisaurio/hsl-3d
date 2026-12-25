@@ -13,7 +13,7 @@ export async function begin() {
     if (error instanceof NoWebGPU) globalThis.hslRefuse?.();
     throw error;
   }
-  const place = placeKept();
-  const own = globalThis.hslStart = { context, drawWhatIsThere, view: place.view };
-  whenLost({ canvas, device: context.device, ours: () => context.ended, startOver: () => place.leave(own.pose?.()) ? location.reload() : globalThis.hslRefuse?.() });
+  const place = placeKept({ phone: matchMedia("(pointer: coarse) and (hover: none)").matches });
+  const own = globalThis.hslStart = { context, drawWhatIsThere, view: place.view, again: place.again, less: place.less };
+  whenLost({ canvas, device: context.device, ours: () => context.ended, startOver: (seen) => place.leave(own.pose?.(), seen) ? location.reload() : globalThis.hslRefuse?.(true) });
 }
