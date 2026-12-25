@@ -5,7 +5,7 @@ import { isChristmas } from "./domain/christmas.js";
 import { carousel, huts, signs, solidFrames, spruce, stationSpruce, statue } from "./domain/christmas-square.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import {
-  addCarousel, addGarland, addHut, addLantern, addPresents, addSpruce, addTreeLights, addWreath, batch, bulbShare, lightPools, role, spreadBulbs,
+  addCarousel, addGarland, addHut, addLantern, addPresents, addSpruce, addTreeLights, addWreath, batch, lightPools, role,
 } from "./presentation/christmas-models.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { marketFolk } from "./simulation/christmas-folk.js";
@@ -13,6 +13,7 @@ import { walkers } from "./street-population.js";
 import { addStreetLamps } from "./streets.js";
 import { snowCover } from "./snow.js";
 import { uploadSlot } from "./uploads.js";
+import { bulbsDrawn, spreadBulbs } from "./presentation/bulb-share.js";
 import { compactDevice, touchScreen } from "./device.js";
 import { heightAt, loadCentre } from "./terrain.js";
 import { daylight, season, lampsLit } from "./lighting.js";
@@ -158,9 +159,9 @@ const solid = new T.ShaderMaterial({
 // One point for each bulb. Close up it is a small lit glass with a halo. A
 // bulb smaller than a pixel keeps its size and gives its share of light, so
 // a street of them melts into a glow and nothing shimmers.
-const lens = { value: 1 }, all = { value: 1 };
+const lens = { value: 1 };
 const glow = new T.ShaderMaterial({
-  uniforms: { daylight, waveTime, lens, gain: all },
+  uniforms: { daylight, waveTime, lens, gain: { value: 1 } },
   transparent: true,
   depthWrite: false,
   blending: T.CustomBlending,
@@ -316,18 +317,16 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     mesh.layers.enable(1);
     parts.push(mesh);
   }
-  // Only a phone draws a part of them.
-  const haze = touchScreen ? spreadBulbs(bulbs, glass) : 0, plain = bulbs.length / 3 - haze;
-  const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(glass, 8);
-  cloud.setAttribute("position", new T.BufferAttribute(bulbs, 3));
+  const spread = spreadBulbs(bulbs, glass), all = { ...spread, count: bulbs.length / 3 };
+  const cloud = new T.BufferGeometry(), looks = new T.InterleavedBuffer(spread.glass, 8);
+  cloud.setAttribute("position", new T.BufferAttribute(spread.bulbs, 3));
   cloud.setAttribute("glass", new T.InterleavedBufferAttribute(looks, 4, 0, true));
   cloud.setAttribute("form", new T.InterleavedBufferAttribute(looks, 4, 4, true));
   cloud.computeBoundingSphere();
-  const points = new T.Points(cloud, own(glow));
-  if (touchScreen) {
-    if (points.material === glow) points.material = glow.clone();
-    points.material.uniforms = { ...glow.uniforms, gain: { value: 1 } };
-  }
+  // Each street has its own share of bulbs, and all else with the others in common.
+  const paint = own(glow.clone()), gain = { value: 1 };
+  paint.uniforms = { ...glow.uniforms, gain };
+  const points = new T.Points(cloud, paint);
   points.name = "christmas-lights-" + name;
   parts.push(points);
   scene.add(...parts);
@@ -338,11 +337,9 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     show(eye, on) {
       const range = Math.max(0, eye.distanceTo(center) - radius);
       points.visible = on && range < 5200 && (lampsLit() || range < 60);
-      if (touchScreen) {
-        const part = bulbShare(range, lens.value);
-        points.material.uniforms.gain.value = part;
-        cloud.setDrawRange(0, haze + Math.ceil(plain / part));
-      }
+      const drawn = bulbsDrawn(all, range, lens.value);
+      cloud.setDrawRange(0, drawn.count);
+      gain.value = drawn.light;
       if (!mesh) return;
       // Garlands and lanterns are half a metre high. On a phone they go below three pixels.
       const tiny = touchScreen && large < coarse && .5 * lens.value < 3 * range;

@@ -39,8 +39,9 @@ const has = (name) => part(name) + "==1";
 // keeps whatever a corner hands on until the picture is drawn: 23 numbers for a wall.
 // So there each pixel reads the record.
 const inPixels = touchScreen;
-const place = `void placeWall(float id,vec3 at){
- wallShops=-1.;wallPoint=vec2(0.);wallA=wallB=wallC=wallD=wallE=vec4(0.);
+// `from` keeps where the wall begins: its first corner and its foot.
+const place = (none, from) => `void placeWall(float id,vec3 at){
+ wallShops=-1.;${none}wallA=wallB=wallC=wallD=wallE=vec4(0.);
  if(id<0.)return;
  int i=int(id+.5);
  ivec2 o=ivec2((i%256)*${recordTexels},i/256);
@@ -51,15 +52,15 @@ const place = `void placeWall(float id,vec3 at){
  wallC=texelFetch(wallRecords,o+ivec2(3,0),0);
  wallD=texelFetch(wallRecords,o+ivec2(4,0),0);
  wallE=texelFetch(wallRecords,o+ivec2(5,0),0);
- wallPoint=vec2(dot(at.xz-a.xy,wallA.xy),at.y-a.z);
+ ${from}
 }`;
 const handed = `flat varying float wallShops;
-flat varying vec4 wallA,wallB,wallC,wallD,wallE;
-varying vec2 wallPoint;`;
+flat varying vec3 wallFrom;
+flat varying vec4 wallA,wallB,wallC,wallD,wallE;`;
 export const wallVertex = inPixels ? "void placeWall(float id,vec3 at){}" : `
 uniform highp sampler2D wallRecords;
 ${handed}
-${place}`;
+${place("wallFrom=vec3(0.);", "wallFrom=a.xyz;")}`;
 
 // Metres to the houses opposite, as the glass of a street storey mirrors them.
 const opposite = "17.";
@@ -82,8 +83,10 @@ uniform vec4 rooms;
 ${inPixels ? `float wallShops;
 vec4 wallA,wallB,wallC,wallD,wallE;
 vec2 wallPoint;
-${place}` : `${handed}
-void placeWall(float id,vec3 at){}`}
+${place("wallPoint=vec2(0.);", "wallPoint=vec2(dot(at.xz-a.xy,wallA.xy),at.y-a.z);")}` : `${handed}
+vec2 wallPoint;
+// Corners are shared between walls, so where a pixel lies on its wall is found here.
+void placeWall(float id,vec3 at){wallPoint=vec2(dot(at.xz-wallFrom.xy,wallA.xy),at.y-wallFrom.z);}`}
 struct Wall{
  vec2 p,size,px;     // position, extent and pixel footprint in metres
  float foot;
