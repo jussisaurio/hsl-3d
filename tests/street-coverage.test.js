@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { streetRequests, streetRadius } from "../domain/street-coverage.js";
+import { retirementRange, streetRequests, streetRadius } from "../domain/street-coverage.js";
 import { bounds, tileSize, tileKey, stationTile } from "../domain/grid.js";
 import { regionalTileURL } from "../domain/map-source.js";
 
@@ -67,4 +67,13 @@ test("worker requests switch from bundled to regional data at the survey boundar
   assert.equal(west.url, "/tiles/" + tileKey(3, 0) + ".pbf");
   assert.equal(east.url, regionalTileURL(4, 0));
   assert(rows.every((r) => r.compact && r.quality === 1));
+});
+
+test("what is asked for is not let go of at once, at any quality", () => {
+  for (const compact of [true, false]) for (const quality of [0, .5, .79, .8, 1, 1.5]) {
+    const keep = retirementRange(quality, compact);
+    assert.ok(keep >= streetRadius(quality) + 300, `${quality} ${compact}: ${keep}`);
+    // A slow spell alone throws nothing away on a computer.
+    if (!compact) assert.equal(keep, retirementRange(1, false));
+  }
 });
