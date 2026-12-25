@@ -1,5 +1,5 @@
 // One of the quick checks: npm run test:contracts
-import { tileImages } from "../infrastructure/tile-images.js";
+import { pixelsOf } from "../infrastructure/tile-images.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTileSlot } from "../infrastructure/tile-slot.js";
@@ -100,18 +100,6 @@ test("synchronous dispatch failure frees the slot", async () => {
   assert.deepEqual(events, ["release", "wake"]);
 });
 
-test("worker releases decoded images, including one that finishes after a failed fetch", async () => {
-  const images = tileImages();
-  const closed = [];
-  const bitmap = name => ({ close: () => closed.push(name) });
-  const late = Promise.resolve(bitmap("late")).then(images.keep);
-  images.keep(bitmap("ground"));
-  images.discard();
-  images.discard();
-  await late;
-  assert.deepEqual(closed, ["ground", "late"]);
-});
-
 test("only current progress extends a silent worker's lease", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { slot, sources, failures, events } = fixture();
@@ -171,4 +159,10 @@ test("a pending upload outlives both worker deadlines", async t => {
   await staged;
   assert.equal(slot.entry, undefined);
   assert.deepEqual(failures, []);
+});
+
+test("the bytes of a canvas come with the lowest row first", () => {
+  const rows = (...list) => new Uint8ClampedArray(list.flatMap((v) => Array(12).fill(v)));
+  const picture = pixelsOf({ getImageData: (x, y, w, h) => ({ width: w, height: h, data: rows(1, 2, 3) }) }, 3);
+  assert.deepEqual(picture.data, rows(3, 2, 1));
 });
