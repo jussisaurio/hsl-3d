@@ -7,6 +7,7 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import fs from "node:fs";
 import { saveTopic } from "./tile-props.js";
+import { paintGlow } from "./shore-glow.js";
 addDecks(JSON.parse(fs.readFileSync("public/decks.json")));
 let seed = 123;
 function rand() {
@@ -78,10 +79,14 @@ for (let file of fs.readdirSync("public/tiles")) {
       c.fillRect(u - r, v - r, 2 * r, 2 * r);
     }
   });
+  const water = [];
   paths("water", (p) => {
     stroke(p, 1.15, "#1c2835");
     fill(p, "#081e38");
+    water.push(p);
   });
+  // The lamps of the last bake, which come out the same unless the streets change.
+  paintGlow(c, water, column / tileSize, row / tileSize, tileSize);
   paintDecks({ c, paths, raised });
   paintStreets({
     c, paths, stroke, lamps, rand, raised,
