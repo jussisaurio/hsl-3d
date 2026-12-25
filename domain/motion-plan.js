@@ -1,4 +1,5 @@
 import { continuesService } from "./service.js";
+import { metroStretch } from "./metro-plan.js";
 
 // The way of a vehicle between its reports. Each report says where it was and
 // how fast it went, both with small errors. Straight lines between them change
@@ -6,7 +7,8 @@ import { continuesService } from "./service.js";
 // with both as well as gentle acceleration allows, and stands still at a stop.
 const lookahead = 4;
 // What is left to go after a stretch. Nobody drives after a leap beyond this.
-const lost = 150;
+// A train is let drive after it: it can only be further along its track.
+const lost = { train: 300, other: 150 };
 const share = (error) => 1 / (error * error);
 const weigh = { place: share(1.2), speed: share(0.35), rest: share(0.03), gain: share(0.7) };
 const resting = 0.1;
@@ -15,7 +17,8 @@ const degrees = Math.PI / 180;
 // The speeds of the metro do not belong to its positions.
 const sudden = 1.7;
 // A report of standing still, followed by one at full speed, was late.
-const stale = (p, next) => next && next.speed - p.speed > sudden * (next.time - p.time);
+// So is one after which the vehicle stands somewhere else.
+const stale = (p, next) => next && (next.speed - p.speed > sudden * (next.time - p.time) || p.speed <= resting && next.speed <= resting && Math.hypot(next.x - p.x, next.z - p.z) > 15);
 const measured = (mode, p, next) => mode !== "metro" && Number.isFinite(p.speed) && p.speed >= 0 && p.headingKnown !== false && Number.isFinite(p.angle) && !stale(p, next);
 const rests = (mode, p, next) => mode !== "metro" && p.speed >= 0 && p.speed <= resting && !stale(p, next);
 // A hull keeps moving when its line or destination changes, but a number can
@@ -74,7 +77,7 @@ export function settle(mode, points, i) {
     const p = points[j];
     if (p.knot) continue;
     const before = points[j - 1], still = rests(mode, p, points[j + 1]);
-    if (!before?.knot || !carriesOn(mode, before, p) || Math.hypot(p.x - before.knot.x, p.z - before.knot.z) - Math.max(p.speed ?? 0, before.knot.speed) * (p.time - before.time) > lost) p.knot = begin(mode, points, j);
+    if (!before?.knot || !carriesOn(mode, before, p) || Math.hypot(p.x - before.knot.x, p.z - before.knot.z) - Math.max(p.speed ?? 0, before.knot.speed) * (p.time - before.time) > (lost[mode] ?? lost.other)) p.knot = begin(mode, points, j);
     // Fixes wander while a vehicle stands.
     else if (still && before.knot.speed === 0 && rests(mode, before, p) && Math.hypot(p.x - before.knot.x, p.z - before.knot.z) < 6)
       p.knot = { ...before.knot, way: undefined, still: true };
@@ -94,8 +97,11 @@ function begin(mode, points, j) {
 }
 // How fast it may go to catch up, for a reported speed and a gap in metres.
 const limit = (speed, gap) => speed * most.hurry + most.extra + Math.min(4, 0.08 * gap);
+// Trains drive off either way.
+const reversed = (mode, knot, p) => mode === "train" && knot.speed < 0.1 && p.speed > 0.5 && Math.hypot(p.x - knot.x, p.z - knot.z) > 1 &&
+  Math.abs(wrap(p.angle - knot.angle)) > 120 ? { ...knot, angle: round(knot.angle + 180) } : knot;
 function reach(mode, points, j, before, still) {
-  const p = points[j], a = before.knot, h = p.time - before.time, s = Math.sin(a.angle * degrees), c = -Math.cos(a.angle * degrees);
+  const p = points[j], a = reversed(mode, before.knot, p), h = p.time - before.time, s = Math.sin(a.angle * degrees), c = -Math.cos(a.angle * degrees);
   const { after, dd, dv, vw, bend: [i00, i01, i11] } = link(view(mode, points, j, Math.min(points.length - 1, j + lookahead)), h);
   const axis = (place, speed, from, v) => {
     const e = place + dd * from - dv * v, f = speed + dv * from - vw * v;
@@ -160,7 +166,7 @@ const steps = 12;
 function bow(a, b) {
   const chord = Math.hypot(b.x - a.x, b.z - a.z);
   const s = Math.sin(a.angle * degrees), c = -Math.cos(a.angle * degrees), u = Math.sin(b.angle * degrees), w = -Math.cos(b.angle * degrees);
-  const along = new Float64Array(steps + 1);
+  const along = new Float64Array(steps + 1), quick = new Float64Array(steps + 1);
   const spot = (f, out) => {
     const g = 1 - f, k = f * f * (3 - 2 * f), p = chord * f * g * g, q = -chord * f * f * g;
     out.x = a.x + (b.x - a.x) * k + s * p + u * q;
@@ -170,8 +176,9 @@ function bow(a, b) {
     out.dz = (b.z - a.z) * dk + c * dp + w * dq;
   };
   const o = {}, pace = (f) => { spot(f, o); return Math.hypot(o.dx, o.dz); };
-  for (let i = 1, last = pace(0); i <= steps; i++) {
-    const next = pace(i / steps);
+  quick[0] = pace(0);
+  for (let i = 1, last = quick[0]; i <= steps; i++) {
+    const next = quick[i] = pace(i / steps);
     along[i] = along[i - 1] + (last + 4 * pace((i - 0.5) / steps) + next) / 6 / steps;
     last = next;
   }
@@ -188,11 +195,9 @@ function bow(a, b) {
       }
       let i = 0;
       while (along[i + 1] < way) i++;
-      let f = (i + (way - along[i]) / (along[i + 1] - along[i])) / steps;
       // The speed along the curve changes a little within a step.
-      const middle = along[i] + (along[i + 1] - along[i]) * (f * steps - i), from = pace(i / steps), to = pace((i + 1) / steps);
-      const e = f * steps - i, lean = (to - from) / (to + from || 1);
-      f += (way - middle - (along[i + 1] - along[i]) * lean * e * (e - 1)) / Math.max(1e-6, pace(f));
+      const long = along[i + 1] - along[i], from = quick[i], to = quick[i + 1], e = (way - along[i]) / long;
+      const f = (i + e) / steps - long * (to - from) / (to + from || 1) * e * (e - 1) / Math.max(1e-6, from + (to - from) * e);
       spot(f, o);
       out.x = o.x;
       out.z = o.z;
@@ -204,6 +209,7 @@ function bow(a, b) {
 
 // One stretch of the way. at() writes x, z, angle and speed.
 export function stretch(mode, points, i) {
+  if (mode === "metro") return metroStretch(points, i, carriesOn, bow);
   const from = points[i], next = points[i + 1], a = settle(mode, points, i);
   // It waits here for an assignment that begins elsewhere.
   if (!next || !carriesOn(mode, from, next)) return coast(from, next ? { ...a, speed: 0 } : a);

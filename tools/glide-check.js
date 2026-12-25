@@ -48,13 +48,20 @@ export function pose(stream, time, online = false) {
 export function* liveFeed(rows, random) {
   const smooth = fleetOf(rows);
   for (const stream of smooth.values()) {
-    if (!["tram", "bus"].includes(stream.mode)) continue;
+    if (!["tram", "bus", "train", "metro"].includes(stream.mode)) continue;
     const { points } = stream, mail = [];
-    let silent = -1, off = 0, dx = 0, dz = 0, blocked = 0;
+    let mark, silent = -1, off = 0, dx = 0, dz = 0, blocked = 0;
     for (let time = points[0].time; time < points.at(-1).time; time++) {
       const seen = interpolate(stream, time, false);
       if (!seen) continue;
       const { x, z, angle, line, to } = seen, { pace } = stream.shown;
+      // The metro reports where it passes fixed points, and repeats the last one.
+      if (stream.mode === "metro") {
+        if (!mark || Math.hypot(x - mark.x, z - mark.z) >= 50) mark = { x, z, angle: Math.round(angle) % 360, speed: +pace.toFixed(2) };
+        blocked = Math.max(blocked, time + 0.6 + random() * 1.2 + (random() < 0.03 ? random() * 6 : 0));
+        if (random() > 0.04) mail.push({ at: blocked, point: { time, ...mark, headingKnown: true, line, to } });
+        continue;
+      }
       if (random() < 0.01) silent = time + 2 + random() * 8;
       if (random() < 0.01) { off = time + 5; dx = (random() - 0.5) * 24; dz = (random() - 0.5) * 24; }
       const lost = time < silent || random() < 0.04, wrong = time < off;

@@ -38,6 +38,14 @@ function append(live, store,
     v.points.pop();
   }
 
+  // A unit that lost its connection repeats itself: the same speed to the digit
+  // and the same heading, but hardly any way. The metro does so by design.
+  if (v?.mode === mode && mode !== "metro" && mode !== "ferry" && speed > 3 && speed === latest.speed && angle === latest.angle &&
+      Math.hypot(x - latest.x, z - latest.z) < 0.3 * speed * (time - latest.time)) return;
+  // A fix that says neither where the vehicle heads nor how fast, and is out of
+  // its reach, is an error of the receiver.
+  if (v?.mode === mode && mode !== "ferry" && !Number.isFinite(angle) && !Number.isFinite(speed) && Number.isFinite(latest.speed) &&
+      Math.hypot(x - latest.x, z - latest.z) > 1.5 * latest.speed * (time - latest.time) + 80) return;
   if (v && v.mode !== mode) {
     // A replay cursor must remain seekable in both directions. Its mode
     // is fixed by the recording. A new live assignment gets a fresh pose.
