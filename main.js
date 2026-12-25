@@ -117,6 +117,7 @@ import {
   bindTile,
   atCentralStation,
   openingKinds,
+  tilesReady,
   streetPending,
   trafficSignals,
   detail,
@@ -1509,6 +1510,14 @@ function restoreLink(update) {
     failed,
   );
 }
+// The title lifts over the whole centre, never over one block on bare ground.
+// Do not wait for a lost part of it.
+let stationAt;
+function cityStands() {
+  if (!atCentralStation()) return false;
+  const now = performance.now();
+  return tilesReady(1300) || now - (stationAt ??= now) > 5000;
+}
 function startMap(restore) {
   shaders.titled = covered() && !rideId;
   // A passenger can restore the planner on top of a ride. Let the camera
@@ -1526,7 +1535,7 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    ahead: openingKinds, arrived: atCentralStation, furnished: loadFurniture, measure: measurePace || undefined,
+    ahead: openingKinds, arrived: cityStands, furnished: loadFurniture, measure: measurePace || undefined,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
