@@ -44,6 +44,10 @@ float panes(vec2 q,float blur){
 }`;
 const list = (values) => values.map((v) => v.toFixed(3)).join(",");
 
+// The driver takes a tenth of a second to prepare all of it at the first draw. So
+// each kind of surface has a program of its own: 0 what stands in the open, 1
+// plaster and reliefs, 2 the floor, 3 all the rest.
+export const partOf = (id) => ([0, 1, 10].includes(id) ? 1 : id === 2 ? 2 : 3);
 export const hallFragment = `
 precision highp sampler2DArray;
 uniform bool daylight;
@@ -57,6 +61,16 @@ ${sunlightGLSL}
 ${windowGLSL}
 float stored(float layer){float v=texture(baked,vec3(spot,layer)).r;return v*v*peaks[int(layer)];}
 float edge(float d,float blur){return smoothstep(-.5*blur,.5*blur,d);}
+// Whether a house or the portal stands before the sun. The soft shadows of the
+// city, its coaches and trees are 15 to 35 % of what the driver has to prepare
+// for the first draw. Two lookups are enough for a patch on the floor.
+float pastHouses(vec3 p){
+ if(sunParams.z<=0.)return 1.;
+ vec3 q=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
+ if(max(abs(q.x-.5),abs(q.y-.5))>.49)return 1.;
+ q.xy+=sunScroll;vec3 d=vec3(vec2(.34,.17)*sunParams.x,0.);
+ return .5*(texture(sunDepth,q+d)+texture(sunDepth,q-d));
+}
 // Direct sun through the big window on a point that faces it.
 float sunPatch(vec3 p,vec3 n){
  float f=dot(n,sunAt);
@@ -100,7 +114,7 @@ float sunPatch(vec3 p,vec3 n){
  if(open<=.002)return 0.;
  // Houses across the square and the portal itself, from the city's shadows.
  vec2 ground=vec2(140.5,395.5)+mat2(.998542,-.053974,.053974,.998542)*vec2(q.x,1.5+.2*sunAt.z);
- return f*open*exposureAt(vec3(ground.x,q.y+.2*sunAt.y,ground.y),vec3(.053974,0.,.998542),1.);
+ return f*open*pastHouses(vec3(ground.x,q.y+.2*sunAt.y,ground.y));
 }
 // What the polished floor mirrors: window, lamps and the walls, more blurred
 // the farther they are.
@@ -142,7 +156,9 @@ vec3 mirrored(vec3 p,vec3 r,vec3 sky,float level){
 }
 // The fronts to the platforms stand in the open.
 vec3 outdoors(vec3 n,vec3 view){
- float sun=max(dot(n,sunVector),0.)*exposureAt(P,n,1.),grain=texture2D(minerals,vec2(at.x+at.z,at.y)/3.1).r-.5,wash=texture2D(minerals,vec2(at.x*.21,at.y*.017)).r-.5;
+ float facing=max(dot(n,sunVector),0.),sun=facing*min(citySun(P,n,1.),pastHouses(P+n*sunParams.y));
+ sunHit=sunUsed=sun;
+ float grain=texture2D(minerals,vec2(at.x+at.z,at.y)/3.1).r-.5,wash=texture2D(minerals,vec2(at.x*.21,at.y*.017)).r-.5;
  vec3 r=reflect(-view,n);
  if(kind==9.||kind==14.){
   vec3 sky=horizonColor(vec3(r.x,abs(r.y),r.z));
@@ -159,18 +175,33 @@ vec3 outdoors(vec3 n,vec3 view){
  c*=daylight?vec3(.69,.78,.86)+sun*vec3(.66,.53,.40):vec3(.35,.47,.72)+vec3(.85,.56,.28)*(.25+.75*exp(-.35*abs(at.y-7.)));
  return c;
 }
-void main(){
+#ifdef CLEAR
+// Glass only mirrors. A program of its own keeps the driver from preparing all
+// the stone and tiles below a second time.
+void paint(){
+ vec3 n=normalize(facing),view=normalize(eyeAt-at),eye=cameraPosition-P;
+ if(dot(n,view)<0.)n=-n;
+ if(at.z<-52.62){
+  vec3 N=vec3(.998542*n.x+.053974*n.z,n.y,.998542*n.z-.053974*n.x),r=reflect(-normalize(eye),N);
+  vec3 seen=horizonColor(vec3(r.x,abs(r.y),r.z));
+  gl_FragColor=vec4(airlight(eye,daylight?tone*.7+.2*seen:tone*vec3(.40,.45,.5)),.2);
+  return;
+ }
+ vec3 r=reflect(-view,n);
+ float bare=1.-max(0.,dot(n,view));
+ vec3 glow=daylight?skyLight*vec3(.93,.98,1.04)*1.2:vec3(.10,.13,.20);
+ vec3 seen=mirrored(at,vec3(r.x,abs(r.y),r.z),glow,used*.62);
+ gl_FragColor=vec4(inAir(eye,shown(seen*min(.55,.06+.7*pow(bare,4.)))),.10+.6*pow(bare,4.));
+}
+#else
+void paint(){
  vec3 n=normalize(facing),view=normalize(eyeAt-at);
  if(dot(n,view)<0.)n=-n;
  vec3 eye=cameraPosition-P;
- if(kind==12.||at.z<-52.62){
+ #if PART==0
   vec3 N=vec3(.998542*n.x+.053974*n.z,n.y,.998542*n.z-.053974*n.x);
   gl_FragColor=vec4(airlight(eye,outdoors(N,normalize(eye))),1.);
- #ifdef CLEAR
-  gl_FragColor.a=.2;
- #endif
-  return;
- }
+ #else
  vec3 sky=skyLight*vec3(.93,.98,1.04),light,shade;
  float direct=0.,steady;
  if(daylight){
@@ -193,6 +224,7 @@ void main(){
  vec2 flat2=w.y>.7?at.xz:w.x>w.z?at.zy:at.xy;
  float grain=texture2D(minerals,flat2/2.3).r-.5,cloud=texture2D(minerals,flat2/19.).r-.5;
  float mirror=0.;vec3 glossy=n;
+ #if PART==1
  if(kind==10.){
   // Carved buds in rows, on the corners and round the window. Their light
   // comes from the side of the window by day and from the crowns by night.
@@ -216,7 +248,9 @@ void main(){
    float aa=max(.001,fwidth(along2)),d=abs(fract(along2+.5*mod(floor(bay),2.))-.5),b=abs(fract(bay*3.)-.5),ab=max(.001,fwidth(bay*3.));
    c*=1.-.13*(1.-smoothstep(.012,.03+aa,d))*(1.-smoothstep(.2,.7,aa))-.06*smoothstep(.485-ab,.5,b)*(1.-smoothstep(.2,.7,ab));
   }
- }else if(kind<2.5){
+ }
+ #elif PART==2
+ {
   vec2 slab=at.xz/.6,cell=floor(slab),cut=abs(fract(slab)-.5),aa=max(vec2(.001),fwidth(slab));
   float each=textureLod(minerals,(cell+.5)/256.,0.).r-.5,speck=texture2D(minerals,at.xz*1.7).r-.5;
   vec2 line=smoothstep(.5-.004-aa,vec2(.5),cut);
@@ -227,7 +261,9 @@ void main(){
   c*=1.-.26*joint;
   mirror=(1.-.8*joint)*(1.-.35*worn)*(.85+.5*cloud);
   glossy=normalize(n+vec3(.010*each+.010*cloud,0.,.010*(each*7.-floor(each*7.)-.5)+.012*grain*near));
- }else if(kind<3.5){
+ }
+ #else
+ if(kind<3.5){
   // Glazed tiles on end.
   vec2 brick=vec2(flat2.x/.11,at.y/.235),aa=max(vec2(.001),fwidth(brick)),cut=abs(fract(brick)-.5);
   float each=textureLod(minerals,(floor(brick)+.5)/256.,0.).r-.5;
@@ -253,25 +289,22 @@ void main(){
   c*=1.+fade*.5*each+.2*grain*near;
   c=mix(c,vec3(.45,.42,.38),.55*fade*max(line.x,line.y));
  }
+ #endif
  vec3 glow=sky*1.2;
  if(!daylight)glow=vec3(.10,.13,.20);
  c*=light;
  if(kind==6.)c=daylight?vec3(.98,.94,.84)*(.78+.3*min(1.,steady)):vec3(1.34,1.13,.80);
  else if(kind==9.)c=(daylight?vec3(.90,.96,1.)*sky:vec3(.09,.12,.19))*(.93+.2*cloud);
  else if(kind==14.){c=vec3(.03,.035,.035);mirror=2.2;}
- #ifdef CLEAR
- mirror=2.2;c=vec3(0.);
- #endif
+ #if PART!=1
  if(mirror>0.){
   vec3 r=reflect(-view,glossy);
   float bare=1.-max(0.,dot(glossy,view)),shine=mirror*(.045+.62*pow(bare,4.));
-  #ifdef CLEAR
-  shine=.06+.7*pow(bare,4.);
-  #endif
   vec3 seen=mirrored(at,vec3(r.x,abs(r.y),r.z),glow,used*(.30+.45*min(1.,dot(light,vec3(.33)))));
   if(kind==5.)c=c*.45+seen*tone*1.1;
   else c=mix(c,seen,min(.55,shine));
  }
+ #endif
  #ifdef HAZE
  // Dust in the sunbeam: how much of the way to the eye runs through it. Every
  // point of that way sees the sun through a point on one line in the window.
@@ -287,7 +320,8 @@ void main(){
  }
  #endif
  gl_FragColor=vec4(inAir(eye,shown(c)),1.);
- #ifdef CLEAR
- gl_FragColor.a=.10+.6*pow(1.-max(0.,dot(n,view)),4.);
  #endif
-}`;
+}
+#endif
+// The twilight wraps the one main it finds.
+void main(){paint();}`;

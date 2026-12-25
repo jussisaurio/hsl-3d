@@ -15,6 +15,8 @@ export const recordedRides = [
   { mode: "train", id: "90-1020", line: "I", to: "Lentoasema", departure: 1797190573 },
   // Out of Kulosaari and over the strait to Kalasatama, all of it above ground.
   { mode: "metro", id: "50-319", line: "M1", to: "Kivenlahti", departure: 1797190551 },
+  // From the platform of Sörnäinen out of the rock, over the streets to Kulosaari.
+  { mode: "metro", id: "50-306", line: "M2", to: "Mellunmäki", departure: 1797190533 },
   { mode: "ferry", id: "60-4", line: "19", to: "Suomenlinna, päälait", departure: 1797190564 },
 ];
 

@@ -1,0 +1,69 @@
+// Offline. The light of the lamps on the way down to the metro, and what comes
+// back from the walls. No daylight gets there, so one map is enough.
+//   node bake-metro-way.js            writes public/metro-way-light.webp
+//   node bake-metro-way.js --rays=36  a quick look
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+import { createCanvas, ImageData } from "@napi-rs/canvas";
+import { lightWidth } from "./indoor-sheets.js";
+import { gather, settle, surfels, tracer, tree } from "./light-rays.js";
+import { finish, wayMeshes } from "./metro-way-meshes.js";
+
+const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
+const albedo = { [finish.floor]: 0.55, [finish.wall]: 0.6, [finish.ceiling]: 0.16, [finish.beam]: 0.12, [finish.lamp]: 0.7, [finish.steel]: 0.4, [finish.rubber]: 0.04, [finish.stone]: 0.4, [finish.column]: 0.62, [finish.brown]: 0.18, [finish.ribbed]: 0.12, [finish.vault]: 0.6, [finish.dark]: 0.08, [finish.edge]: 0.4, [finish.tread]: 0.12 };
+
+if (!isMainThread) {
+  const { world, bvh, points, rays, hits, first, spoiled, next, lamps } = workerData, { at, way, id } = points, trace = tracer(world, bvh), { index, lit } = world;
+  let seed = 7;
+  const chance = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
+  const side = Math.round(Math.sqrt(rays)), step = 2048;
+  for (let from; (from = Atomics.add(next, 0, step)) < world.texels;) {
+    seed = from * 977 + 13;
+    for (let k = from; k < Math.min(world.texels, from + step); k++) {
+      if (id[k] === 255 || id[k] === finish.lamp) continue;
+      const [nx, ny, nz] = [way[3 * k], way[3 * k + 1], way[3 * k + 2]], ox = at[3 * k] + nx * 2e-3, oy = at[3 * k + 1] + ny * 2e-3, oz = at[3 * k + 2] + nz * 2e-3;
+      const flip = Math.abs(ny) < 0.9 ? [nz, 0, -nx] : [0, -nz, ny], l = Math.hypot(...flip), t = flip.map((v) => v / l), b = [ny * t[2] - nz * t[1], nz * t[0] - nx * t[2], nx * t[1] - ny * t[0]];
+      let back = 0;
+      for (let i = 0; i < side * side; i++) {
+        const r = (Math.floor(i / side) + chance()) / side, a = Math.PI * 2 * ((i % side) + chance()) / side, s = Math.sqrt(r), c = Math.sqrt(1 - r), x = s * Math.cos(a), z = s * Math.sin(a);
+        const hit = trace(ox, oy, oz, x * t[0] + z * b[0] + c * nx, x * t[1] + z * b[1] + c * ny, x * t[2] + z * b[2] + c * nz);
+        if (hit.tri < 0) { hits[k * rays + i] = -1; continue; }
+        if (hit.back) back++;
+        const [p, q, m] = [index[3 * hit.tri], index[3 * hit.tri + 1], index[3 * hit.tri + 2]], g = 1 - hit.u - hit.v;
+        hits[k * rays + i] = Math.round(g * lit[2 * p + 1] + hit.u * lit[2 * q + 1] + hit.v * lit[2 * m + 1] - 0.5) * lightWidth + Math.round(g * lit[2 * p] + hit.u * lit[2 * q] + hit.v * lit[2 * m] - 0.5);
+      }
+      if (back > 0.35 * rays) spoiled[k] = 1;
+      let sum = 0;
+      for (const [x, y, z, power, , facing] of lamps) {
+        const dx = x - ox, dy = y - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
+        if (d > 24) continue;
+        const c = (dx * nx + dy * ny + dz * nz) / d, beam = Math.max(0, -dy / d * facing) * 2;
+        if (c <= 0 || beam <= 0 || trace(ox, oy, oz, dx / d, dy / d, dz / d, d - 0.06, true).tri >= 0) continue;
+        sum += power * beam * c / (d * d + 0.15);
+      }
+      first[k] = sum;
+    }
+    parentPort.postMessage(from);
+  }
+} else {
+  const { solid, charts, lightHeight, lamps } = wayMeshes(), world = { ...solid, texels: lightWidth * lightHeight }, bvh = tree(world), points = surfels({ charts, texels: world.texels }), { texels } = world, rays = Math.round(Math.sqrt(say("rays", 256))) ** 2;
+  const shared = (Type, n) => new Type(new SharedArrayBuffer(n * Type.BYTES_PER_ELEMENT));
+  const hits = shared(Int32Array, texels * rays), first = shared(Float32Array, texels), spoiled = shared(Uint8Array, texels), next = shared(Int32Array, 1);
+  await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, () => new Promise((done, fail) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { world, bvh, points, rays, hits, first, spoiled, next, lamps } });
+    worker.on("error", fail); worker.on("exit", done);
+  })));
+  const { id } = points, share = Float32Array.from({ length: 256 }, (_, i) => albedo[i] ?? 0), on = { charts, spoiled };
+  const round = settle(gather(first, { hits, rays, id, spoiled, share, bounces: 8 }), 2, on), map = settle(first.map((v, i) => v + round[i]), 1, on);
+  const all = map.filter((v, k) => id[k] !== 255 && id[k] !== finish.lamp).sort(), peak = all[Math.floor(all.length * 0.998)];
+  const picture = new ImageData(lightWidth, lightHeight);
+  for (let k = 0; k < texels; k++) picture.data.set([0, 1, 2].map(() => Math.round(255 * Math.sqrt(Math.min(1, map[k] / peak)))), 4 * k), picture.data[4 * k + 3] = 255;
+  const canvas = createCanvas(lightWidth, lightHeight);
+  canvas.getContext("2d").putImageData(picture, 0, 0);
+  const file = canvas.toBuffer("image/webp", 92);
+  writeFileSync("public/metro-way-light.webp", file);
+  writeFileSync("metro-way-light.json", JSON.stringify({ shape: createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), width: lightWidth, height: lightHeight, peak: Number(peak.toPrecision(5)) }) + "\n");
+  console.log("peak", peak.toFixed(4), "middle", all[all.length >> 1].toFixed(4), "spoiled", spoiled.reduce((a, b) => a + b, 0), "bytes", file.length);
+}

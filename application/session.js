@@ -1,4 +1,4 @@
-import { aboveGround } from "../domain/metro-stretch.js";
+import { ridable } from "../domain/metro-stretch.js";
 import { rememberPose } from "./held-pose.js";
 import { visibleVehicle } from "../domain/fleet-assets.js";
 import { rideView } from "./ride-view.js";
@@ -93,9 +93,9 @@ export class Session {
   get inside() {
     return !!this.request?.mount?.interior;
   }
-  // A metro has a body on its surface stretch only.
+  // A metro has a body where its rails are laid.
   get buried() {
-    return this.mode === "metro" && !(this.#observed && aboveGround(this.#observed));
+    return this.mode === "metro" && !(this.#observed && ridable(this.#observed));
   }
   get held() {
     return this.#waiting !== undefined;
