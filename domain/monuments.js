@@ -49,7 +49,8 @@ export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
 // not lift a camera that rides past it, and stands across the edge of two tiles.
 // Then a room below its eastern end. Nobody has written down its height, and
 // with the 5 m of the map it stood out of the deck, across both tracks.
-const ofBridges = [[pylon.x, pylon.z, 16], [3963, 466, 16]];
+// Last the hall and the platform roof of Kulosaari, see surface-stations.js.
+const ofBridges = [[pylon.x, pylon.z, 16], [3963, 466, 16], [3766.5, -1605.5, 17], [3828, -1616, 51]];
 export const bridgePart = (west, north, points) =>
   ofBridges.some(([x, z, reach]) => points.every((p) => Math.hypot(west + p.x - x, north + p.y - z) < reach));
 

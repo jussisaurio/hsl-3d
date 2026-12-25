@@ -239,6 +239,8 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
   scene.add(track, ...meshes);
   terrainLayer.add(mouths.group);
   const ride = metroRide();
+  let platforms;
+  import("./surface-platforms.js").then((m) => m.surfacePlatforms({ scene, link })).then((see) => { platforms = see; }, console.warn);
   // Where each train was a moment ago.
   const last = new WeakMap();
   function find(v) {
@@ -272,6 +274,7 @@ export async function metroLine({ scene, renderer, camera, paint, link }) {
   function draw(vehicles, eye, range, cast, seat, cabin) {
     const corner = nearCorner(eye), deep = ride.update(seat && find(seat), seat, eye, held);
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
+    platforms?.(eye);
     for (const mesh of meshes) {
       mesh.count = 0;
       mesh.position.copy(corner);
