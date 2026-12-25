@@ -36,7 +36,15 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
     renderer.missed = city && !object.userData.vital && minor(object);
     if (renderer.missed) return;
     const before = context.skipped;
-    renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
+    // Its shader may still be on the way. The context has counted it then.
+    context.patient = true;
+    try {
+      renderBufferDirect.call(renderer, camera, scene, geometry, material, object, group);
+    } catch (error) {
+      if (error !== context.unready) throw error;
+    } finally {
+      context.patient = false;
+    }
     if (context.skipped > before) {
       renderer.missed = true;
       left++;
