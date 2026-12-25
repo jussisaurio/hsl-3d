@@ -11,7 +11,7 @@
 //   passes             of drawing and of computing
 //   uploads, KB        writes to the card
 //   made               new buffers and textures
-//   pictures           of 240 ticks of a 60 Hz screen. At rest there should be few
+//   pictures           of 48 ticks of a 60 Hz screen. At rest there should be few
 // For the whole visit: pipelines asked for, and MB in buffers and textures at the end.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -57,13 +57,13 @@ function prepare({ view }) {
     if (counts.passes > before.passes || (budget.sums.passes ?? 0) > passes) budget.pictures++;
   };
   // As fast as the machine can. A task between two ticks lets the context hand in
-  // what it has, and now and then the card has to catch up.
+  // what it has. The card always catches up, or the page would hold pictures back.
   budget.run = async (ticks) => {
     running = false;
     for (let i = 1; i <= ticks; i++) {
       tick();
       await new Promise((done) => setTimeout(done));
-      if (i % 8 === 0 || i === ticks) await HSL_GL.device.queue.onSubmittedWorkDone();
+      await HSL_GL.device.queue.onSubmittedWorkDone();
     }
   };
   budget.count = async (ticks) => {
@@ -140,7 +140,14 @@ async function visit(browser, url, { view, scenes, beside }) {
     // New clouds take 112 pictures after a jump of the clock.
     await budget.run(200);
     if (key) { budget.press("keydown", key); await budget.run(60); }
-    const sums = await budget.count(240);
+    // The sun map or a cloud that is renewed once would count or not by chance. So
+    // the middle one of five stretches counts, for each number.
+    const parts = [], sums = {};
+    for (let i = 0; i < 5; i++) {
+      const { pictures, ...sum } = await budget.count(48);
+      parts.push({ pictures, ...Object.fromEntries(Object.entries(sum).map(([name, value]) => [name, value / Math.max(1, pictures)])) });
+    }
+    for (const name of new Set(parts.flatMap(Object.keys))) sums[name] = parts.map((part) => part[name] ?? 0).sort((a, b) => a - b)[2];
     if (key) { budget.press("keyup", key); await budget.run(60); }
     return sums;
   }, [key, at += 100000]);
@@ -156,8 +163,8 @@ const counted = {};
 try {
   const visits = await Promise.all(Object.entries(views).map(async ([name, one]) => [name, await visit(browser, server.resolvedUrls.local[0], one)]));
   for (const [name, { found, whole, stood, seconds }] of visits) {
-    for (const [scene, { pictures, ...sums }] of Object.entries(found))
-      counted[scene] = { pictures, ...Object.fromEntries(["draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, (sums[key] ?? 0) / Math.max(1, pictures)])) };
+    for (const [scene, sums] of Object.entries(found))
+      counted[scene] = Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0]));
     counted[name + ", whole visit"] = { pipelines: whole.pipelines, MB: whole.MB };
     console.log(`${name}: drawn ${whole.drawn.join(" x ")}, stood after ${stood.toFixed(0)} s, counted after ${seconds.toFixed(0)} s`);
   }
