@@ -95,7 +95,11 @@ vec3 seaGlow(Sea s,vec3 eye,vec3 chart){
  // Every crest carries some of it, and a gust pulls it apart.
  // Single crests carry it. Near the eye the lamps have paths of their own.
  float broken=clamp(.60+1.65*(s.swell.z+s.chop.z)+.8*(.47-s.gust),.15,2.);
- return vec3(.40,.198,.050)*glow*(.18+.82*glow)*broken*mix(.08,1.,smoothstep(90.,420.,length(eye)));
+ float range=length(eye);
+ // From high up the crests are finer than a pixel and only their mean is left,
+ // and the water stays darker than the streets that light it.
+ broken=mix(broken,.55,smoothstep(700.,2200.,range));
+ return vec3(.34,.180,.062)*glow*(.12+.60*glow)*broken*mix(.08,1.,smoothstep(90.,420.,range))*(1.-.45*smoothstep(700.,2200.,range));
 }
 vec3 seaSky(vec3 ray){
  return mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(0.,.77,ray.y));
