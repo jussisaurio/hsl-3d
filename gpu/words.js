@@ -69,6 +69,11 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false 
       }
       return whole(words, ints);
     },
+    // What is there already, or nothing.
+    peek(vertex, fragment, { ints, points = false } = {}) {
+      const words = known(keyOf(vertex, fragment, points));
+      return words && whole(words, ints);
+    },
     // By its key alone, from the table: for whoever has no GLSL yet.
     async at(key, ints) {
       await reading;
@@ -101,5 +106,5 @@ const city = createWords({
   onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
-export const wordsNow = city.now, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
+export const wordsNow = city.now, wordsThere = city.peek, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
 globalThis.HSL_WORDS = missingWords;
