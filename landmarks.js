@@ -102,6 +102,7 @@ export function claimSurvey(geometry, key) {
 let gather;
 // In every picture: whose full form is worth its memory.
 export const landmarksFrom = (eye) => gather?.approach(eye);
+export const landmarksComing = () => !!gather?.coming();
 export function stand(sites) {
   for (const site of sites) {
     standing.add(site);

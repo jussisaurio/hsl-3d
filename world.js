@@ -10,7 +10,7 @@ import { marketGround, marketDeclarations, marketPaving } from "./presentation/m
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
-import { landmarksFrom } from "./landmarks.js";
+import { landmarksComing, landmarksFrom } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
@@ -635,7 +635,7 @@ let scene;
 // Equipment on the roofs starts to show on the way down from the opening
 // view. Its code follows the first tile, and the camera waits for it. Tiles
 // that already stand get theirs one by one.
-let fittings, fitting;
+let fittings, fitting, fitted = true;
 // Does nothing for a tile that has its equipment.
 function fit(entry) {
   if (!fittings || !entry.city) return;
@@ -646,11 +646,12 @@ function fitRoofs() {
   fitting ??= import("./roofs.js").then((roofs) => warmup.follow(async () => {
     bringLattice(roofs.kaivokatu);
     fittings = roofs;
+    fitted = false;
     for (const entry of [...active.values()]) {
       await uploadSlot();
       if (active.get(entry.key) === entry) fit(entry);
     }
-  })).catch((error) => {
+  })).finally(() => { fitted = true; }).catch((error) => {
     console.warn("Roof equipment unavailable", error);
     setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
   });
@@ -1121,6 +1122,9 @@ export const housesStand = () => active.keys();
 export const tilesReady = (within) => tiles.ready(within);
 // More houses are on their way into the light of the city and its sun map.
 export const housesComing = () => !active.size || !tiles.ready(1600);
+// So are parts that change its light only a little: equipment on the roofs, and the
+// models of landmarks, whose outlines cast a shadow already.
+export const partsComing = () => !fitted || landmarksComing();
 // What the first picture shows, also blocks that still wait for their terrain. The
 // scheduler does not know of those, so for it everything was there too early.
 let inView;
