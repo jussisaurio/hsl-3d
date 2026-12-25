@@ -61,7 +61,7 @@ import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
-import { compactDevice, smoothTouch, touchScreen } from "./device.js";
+import { compactDevice, phoneFloor, plainTouch, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
@@ -75,7 +75,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, phoneFloor, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept } from "./optics.js";
 import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
@@ -163,6 +163,8 @@ scene.background = new T.Color("#314b70");
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 drawWhenReady(renderer, {
   hurry: covered,
+  // Phones take a new program for each picture, and none under a finger.
+  gentle: touchScreen ? navigating : undefined,
   minor: (object) => !shaders.may(object),
   views: [scene, terrainLayer],
   missed(root) {
@@ -383,8 +385,9 @@ const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
 let nextQuality = budget.ceiling;
 // A visit with a title measures what the phone can afford, others remember it
-// and look again if that was little. The passes cost up to half a drawing.
-const pace = smoothTouch && import("./presentation/phone-pace.js").then((found) => {
+// and look again if that was little. The passes cost up to half a drawing, the
+// samples as well.
+const pace = (smoothTouch || plainTouch) && import("./presentation/phone-pace.js").then((found) => {
   if (!covered()) affords(found.knownPace());
   return found;
 });
@@ -394,7 +397,7 @@ function affords(found) {
 }
 const measurePace = pace && ((shown) => pace.then(({ paceOf }) =>
   paceOf(renderer.getContext(), () => renderCity(renderer, scene, camera, mapView.quality), mapView.quality,
-    { most: budget.most, shown, spared: mapView.quality < phoneFloor ? 1.5 : 1 })).then(affords).catch(console.warn));
+    { most: budget.most, shown, spared: plainTouch ? 2 : mapView.quality < phoneFloor ? 1.5 : 1 })).then(affords).catch(console.warn));
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -504,8 +507,12 @@ const opening = createOpening(document.body.classList, {
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
+  // All of a cold start belongs under the title there, so it needs an end.
+  limit: touchScreen ? 7000 : undefined,
 });
 shaders.subscribe(opening.report);
+// Only then the next visit can do without a title.
+shaders.subscribe(({ complete }) => { if (complete) globalThis.hslWarmed?.(); });
 if (covered()) {
   const [joke, fact] = $("#title small").children;
   const tell = titleNotes((text, truth) => {
@@ -520,6 +527,7 @@ if (covered()) {
   ]);
   const telling = setInterval(() => covered() ? tell(performance.now()) : clearInterval(telling), 200);
 }
+||||||| f6d3adf9
 const selfStart = createSelfStart(document.body.classList, { saveData: () => navigator.connection?.saveData });
 function playTour() {
   leaveShip();
@@ -1570,7 +1578,7 @@ function startMap(restore) {
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     holding: () => opening.holding,
     urgent: () => !!session.follow,
-    quiet: mapQuiet,
+    quiet: mapQuiet, gentle: touchScreen,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   });
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>
