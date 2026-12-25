@@ -110,7 +110,12 @@ function prepare({ sky, counts }) {
   };
   const area = ({ width = 1, height = 1, depthOrArrayLayers = 1, ...list }) => list[0] ? list[0] * (list[1] ?? 1) * (list[2] ?? 1) : width * height * depthOrArrayLayers;
   const Q = window.GPUQueue?.prototype, D = window.GPUDevice?.prototype, E = window.GPUCommandEncoder?.prototype, R = window.GPURenderPassEncoder?.prototype;
-  wrap(Q, "writeBuffer", ([, , data, , length]) => note("write buffer", length === undefined ? data.byteLength : length * (data.BYTES_PER_ELEMENT ?? 1)));
+  // A buffer that is filled for the first time, or one that is written again and again.
+  const filled = new WeakSet();
+  wrap(Q, "writeBuffer", ([buffer, , data, , length]) => {
+    note(filled.has(buffer) ? `write again, buffer of ${buffer.size}` : "write buffer", length === undefined ? data.byteLength : length * (data.BYTES_PER_ELEMENT ?? 1));
+    filled.add(buffer);
+  });
   wrap(Q, "writeTexture", ([, data]) => note("write texture", data.byteLength));
   wrap(Q, "copyExternalImageToTexture", ([, , size]) => note("copy image", area(size) * 4));
   wrap(Q, "submit", ([list]) => note("submit", 0));
