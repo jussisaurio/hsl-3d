@@ -13,3 +13,11 @@ Step 1, the dots, is done:
 - Now crowns round their coverage themselves with a noise that changes with each drawing, and the wind in the trees dies down over the first 20 drawings of a resting view. It goes on from there when the camera moves (`calm` in `lit-shader.js`, set in `temporal.js`). Where nothing is collected, as on phones today, coverage and wind stay as they were. The branch r8/phones collects on touch screens too, so it takes the change over when both are merged; that was not looked at.
 - Dots in the crown of the view `stop`, 24 December, mean contrast of 255: 0.53 before and 0.35 now after 300 frames, 0.22 and 0.20 in a slow turn.
 - Trees stand still in a resting view. Before, they were a blur there.
+
+Steps 2 and 3:
+- Trunks stand in a ragged patch of bare earth, needles lie under pines and spruces all year, and moss creeps up the northern side of the foot. Each species has its own bark: plates on pines, furrows on oaks, willows and aspens, a smooth skin on rowans and fruit trees. The old bark was drawn out three times too long and looked like planks.
+- Fallen leaves have the shape and colour of the tree above them (stars under maples), lie in drifts and become a tint of the lawn where they are smaller than a pixel. None lie on the water any more.
+- Gravel paths have a worn, wandering edge. Lawns held in by granite keep it.
+- Winter lawns had flat patches: the winter tone took every lush green for a painted summer crown. It does that only from afar now.
+- Pine tufts between 20 and 60 m closed to the outline of maple leaves, and read as green leaves in December. They keep their needles.
+- Benches, bins, tubs and picnic tables come from OpenStreetMap (`bake-seats.js`, `mapped-seats.json`): 3,039 mapped benches instead of 2,449 invented ones, with or without a back and in the material that is tagged. Of ours, tubs stand at every other terrace only, and fewer tables and bins in the yards. The map rarely says where a sitter looks, so that is still a guess.
