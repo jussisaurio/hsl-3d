@@ -28,7 +28,7 @@ export function frame(track, s) {
   const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz) || 1;
   return { x: p[0], z: p[1], ax: dx / d, az: dz / d, y: railHeight(track, s), s, way: wayAt(track, s) };
 }
-const open = (kind) => kind === way.ground || kind === way.raised;
+const open = (kind) => kind !== way.tunnel;
 
 // The box behind an opening runs into the hill until that covers it, and where no
 // hill does, a little past the piece of tunnel that one can look into.
@@ -104,7 +104,7 @@ export function sections(list = tracks) {
   const own = new Set(rooms.map(({ name }) => name));
   for (const [k, track] of list.entries()) {
     const twin = k > 1 && list[k - 2];
-    for (const mouth of track.mouths) if (apart(track, mouth.s, twin)) nearest(...trackPoint(track, mouth.s, [0, 0])).mouths.push({ track, ...mouth });
+    for (const mouth of track.mouths) if (!mouth.cover && apart(track, mouth.s, twin)) nearest(...trackPoint(track, mouth.s, [0, 0])).mouths.push({ track, ...mouth });
     for (const stop of track.stations)
       if (open(wayAt(track, stop.s)) && !own.has(stop.name) && stop.far && apart(track, stop.s, twin)) nearest(...trackPoint(track, stop.s, [0, 0])).platforms.push({ track, ...stop });
   }

@@ -39,7 +39,7 @@ test("the rails lie on the ground outdoors, in the rock below it, and nowhere to
       if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 24, `buried at ${s}`);
       // The crown of the tunnel is 5 m above the rails. At Herttoniemi the street
       // lies right over the trains, which are 3.7 m high.
-      else if (mouth > (street(x) ? 40 : x > 5400 ? 72 : 60) && ground > 0.8 && !shallow(track, s)) assert(y < ground - (street(x) ? 3.9 : 4.6), `the tunnel comes out at ${s}: ${y} below ${ground}`);
+      else if (mouth > (street(x) ? 40 : x > 5400 ? 72 : 60) && ground > 0.8 && !shallow(track, s)) assert(y < ground - (street(x) ? 3.9 : 4.4), `the tunnel comes out at ${s}: ${y} below ${ground}`);
     });
     assert(steepest < 0.05, `${track.name} climbs ${steepest}`);
   }

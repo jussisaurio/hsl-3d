@@ -5,7 +5,10 @@ import { train } from "./train.js";
 // shapes and the map and says what about them is an estimate, above all every
 // height. They arrive in /metro.bin when somebody comes near the line or
 // boards. Until then a metro has no body.
-export const way = { ground: 0, raised: 1, tunnel: 2 };
+// A cover is a tunnel for whoever rides through it, but from outside a house or a
+// street of the map over rails that lie on the ground.
+export const way = { ground: 0, raised: 1, tunnel: 2, cover: 3 };
+const roofed = (kind) => kind === way.tunnel || kind === way.cover;
 export const sampleStep = 8;
 export const tracks = [];
 
@@ -52,7 +55,7 @@ export function layTracks(buffer) {
       track.kind.fill(kind, from, runs[i + 1]?.[0] ?? count);
       // Where it goes into the rock and comes out of it.
       const before = runs[i - 1]?.[1];
-      if (i && (kind === way.tunnel) !== (before === way.tunnel)) track.mouths.push({ s: from * sampleStep, into: kind === way.tunnel });
+      if (i && roofed(kind) !== roofed(before)) track.mouths.push({ s: from * sampleStep, into: roofed(kind), cover: kind === way.cover || before === way.cover });
     });
     for (let i = 0; i < count - 1; i += 32) {
       const end = Math.min(count - 1, i + 32), x = (track.x[i] + track.x[end]) / 2, z = (track.z[i] + track.z[end]) / 2;

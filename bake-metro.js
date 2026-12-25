@@ -191,7 +191,7 @@ export const edge = 1.05;
 const cover = 13, underSea = -21, steepest = 0.04;
 // East of Herttoniemi the rails lie this far over our ground, and on bridges this
 // far over the street and over the sea. All three are assumptions of ours.
-const bed = 0.5, overStreet = 5.8, overSea = 6;
+const bed = 0.5, overStreet = 4, overSea = 6;
 // Height of the rails where they run above ground, by map x: out of the rock,
 // through the Kalasatama canopy at platform level, over the strait, then with
 // the terrain. An estimate as well.
@@ -224,17 +224,18 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
 }));
 
 const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);
+const laid = [];
 const tracks = rails.map((rail, k) => {
   const n = Math.floor(rail.length / sampleStep) + 1, spots = Array.from({ length: n }, (_, i) => along(rail, i * sampleStep));
   const x = spots.map((p) => p[0]), z = spots.map((p) => p[1]);
   const kind = [];
   spots.forEach((p, i) => kind.push(p[0] < portal ? way.tunnel : p[0] <= last ? within(mapped.covered, p[0]) ? way.tunnel : within(mapped.spans, p[0]) ? way.raised : way.ground : wayOf(p) ?? kind[i - 1]));
   // The map calls three stations a tunnel where a street or a house covers them, for
-  // 140 to 200 m. Our ground lies at the height of the rails there, so they stay open.
+  // 140 to 200 m. Our ground lies at the height of the rails there, not above them.
   for (let i = 0; i < n; i++) if (x[i] > last && kind[i] === way.tunnel) {
     let end = i;
     while (kind[end + 1] === way.tunnel) end++;
-    if ((end - i) * sampleStep < 420 && end < n - 1) kind.fill(way.ground, i, end + 1);
+    if ((end - i) * sampleStep < 420 && end < n - 1) kind.fill(way.cover, i, end + 1);
     i = end;
   }
   // The portal is a box of 64 m where no hill covers it. It would stand on the street
@@ -280,14 +281,23 @@ const tracks = rails.map((rail, k) => {
       return kind[j] === way.raised && (b - a) * sampleStep > 40;
     };
     for (let j = i; j <= end; j++) {
-      const ground = heightAt(x[j], z[j]);
+      // The higher ground of the two directions counts.
+      const pair = nearest(rails[k ^ 1], x[j], z[j]), ground = Math.max(heightAt(x[j], z[j]), pair.d < 20 ? heightAt(...along(rails[k ^ 1], pair.s)) : -Infinity);
       least.push(high(j) ? Math.max(overSea, ground + overStreet) : ground + bed);
     }
     // Goes on from the profile at Herttoniemi.
     for (const [at, beside] of [[0, i - 1], [least.length - 1, end + 1]]) if (x[beside] <= last && x[beside] >= portal) least[at] = Math.max(least[at], railHeight(x[beside]));
     const platforms = stops[k].map(({ from, to, s }) => [Math.floor(Math.min(from, s - 45) / sampleStep) - i, Math.ceil(Math.max(to, s + 45) / sampleStep) - i])
       .filter(([a, b]) => b > 0 && a < least.length).map(([a, b]) => [Math.max(0, a), Math.min(least.length - 1, b)]);
-    layHeights(least, 0.035 * sampleStep, platforms).forEach((h, j) => fixed.set(i + j, h));
+    // Both directions of a line lie at one height, that of the way east.
+    const beside = k % 2 && laid[k - 1];
+    const heights = layHeights(least, 0.035 * sampleStep, platforms).map((h, j) => {
+      const other = beside && nearest(rails[k - 1], x[i + j], z[i + j]), there = other && Math.min(beside.y.length - 2, Math.floor(other.s / sampleStep)), t = other && other.s / sampleStep - there;
+      return !beside || other.d >= 20 ? h : beside.kind[there] !== way.tunnel ? beside.y[there] * (1 - t) + beside.y[there + 1] * t : undefined;
+    });
+    // A mouth may lie a little further on than that of the other direction.
+    const first = heights.find((h) => h !== undefined);
+    for (let j = 0, h = first; j < heights.length; j++) fixed.set(i + j, h = heights[j] ?? h);
     i = end;
   }
   // Straight from station to station, lower where the ground is.
@@ -314,15 +324,13 @@ const tracks = rails.map((rail, k) => {
     for (let j = -reach; j <= reach; j++) sum += round[i + j];
     return sum / (2 * reach + 1);
   });
-  return { name: services[k].name, to: services[k].to, x, z, y: [...round], kind, stops: stops[k] };
+  return laid[k] = { name: services[k].name, to: services[k].to, x, z, y: [...round], kind, stops: stops[k] };
 });
 const bytes = packTracks(tracks);
 writeFileSync("public/metro.bin", bytes);
 for (const t of tracks) {
   let steep = 0;
-  let where;
-  for (let i = 1; i < t.y.length; i++) { const g = Math.abs(t.y[i] - t.y[i - 1]) / sampleStep; if (g > steep) { steep = g; where = t.x[i] | 0; } }
-  console.log(where);
+  for (let i = 1; i < t.y.length; i++) { const g = Math.abs(t.y[i] - t.y[i - 1]) / sampleStep; steep = Math.max(steep, g); }
   console.log(`${t.name} to ${t.to}: ${(t.x.length * sampleStep / 1000).toFixed(1)} km, lowest ${Math.min(...t.y).toFixed(1)} m, steepest ${(steep * 100).toFixed(1)} %`);
 }
 for (const s of tracks[0].stops) console.log(s.name.padEnd(20), "s", s.s.toFixed(0), "level", s.level?.toFixed(1) ?? "open", "platform", (s.to - s.from).toFixed(0), "m,", s.side < 0 ? "left" : "right", s.near?.toFixed(1), s.far?.toFixed(1));
