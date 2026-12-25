@@ -14,6 +14,13 @@ const ready = 700, keep = 20000;
 // Clear way between the side of a car and the rock.
 const clearance = 1.1;
 
+// Halls that take the place of the rock: { spans: [{ track, from, to }], ... } in metres
+// of each track. Whoever builds one adds it when it can be drawn, see metro-hall.js.
+export const halls = [];
+const spanAt = (track, s, near) => {
+  for (const { spans } of halls) for (const span of spans) if (span.track === track && s > span.from - near && s < span.to + near) return span;
+};
+
 // The rock around a place: where it begins and ends, and how far inside the
 // place is. That is negative in the open.
 export function rockAt(track, s) {
@@ -47,8 +54,9 @@ function bendAt(track, s) {
 export function metroRide({ clock = () => performance.now() } = {}) {
   let sleeve, end, used = -Infinity, before, open = 1;
   const parts = [];
-  const facts = {};
+  const facts = {}, place = { track: undefined, at: 0 };
   function leave(now) {
+    place.track = undefined;
     below.deep = false;
     below.portal = Infinity;
     below.ride = undefined;
@@ -97,12 +105,17 @@ export function metroRide({ clock = () => performance.now() } = {}) {
     // Eyes take a moment to get used to the dark, and to the day.
     const target = into > 0 ? 0 : 1;
     open += Math.sign(target - open) * Math.min(Math.abs(target - open), time / 1.1);
+    // At a hall the rock ends, and begins again behind it.
+    const span = spanAt(track, at, behind + rings * 1.5), hall = span ? Math.min(1, Math.max(0, 0.5 + Math.min(at - span.from, span.to - at) / 8)) : 0;
+    Object.assign(place, { track, at });
     const smear = Math.min(30, Math.max(0, before.speed)) / 120;
     lightCabin(open, s, smear);
     if (sleeve && into > -ready) {
       used = now;
       const { uniforms } = sleeve;
-      sleeve.place(track, at, behind, rock.from, rock.to);
+      const from = span && at > span.to ? span.to : rock.from, to = span && at < span.from ? span.from : rock.to;
+      sleeve.mesh.visible = !span || at <= span.from || at >= span.to;
+      if (sleeve.mesh.visible) sleeve.place(track, at, behind, Math.max(from, rock.from), Math.min(to, rock.to));
       uniforms.train.value.set(s, half, 1, 1);
       uniforms.smear.value = smear;
       uniforms.gain.value = 1 - 0.5 * open;
@@ -120,8 +133,8 @@ export function metroRide({ clock = () => performance.now() } = {}) {
     }
     below.ride = Object.assign(facts, {
       id: v.id, inside: true, speed: Math.max(0, before.speed), effort: before.effort, bend: bendAt(track, at),
-      tunnel: Math.min(1, Math.max(0, 0.5 + into / 12)), hall: 0, walls: into > 0 ? clearance : 0, portal: below.portal,
-      doors: 0, closing: false, next: nextStation(track, s)?.name, crowd: 0,
+      tunnel: Math.min(1, Math.max(0, 0.5 + into / 12)), hall, walls: into > 0 ? clearance + 6 * hall : 0, portal: below.portal,
+      doors: v.doorsOpen ?? 0, closing: !!v.doorsClosing, next: nextStation(track, s)?.name, crowd: 0,
     });
     return below.deep;
   }
@@ -136,5 +149,5 @@ export function metroRide({ clock = () => performance.now() } = {}) {
     if (before) uniforms.train.value.set(before.s, half, 1, 1);
     else uniforms.train.value.z = uniforms.train.value.w = 0;
   }
-  return { update, dimmed, parts };
+  return { update, dimmed, parts, place };
 }

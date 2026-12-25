@@ -6,14 +6,31 @@ Run `npm run perf:gate` with desktop Chrome on the reference Mac, hardware accel
 
 Use the same display and power settings for comparisons. The throttled preset reports four hardware threads and slows JavaScript 4× on the same GPU. It does not emulate another GPU or measure heat or fan noise. Each browser context starts cold. The tests block the live HSL socket and use the bundled recording. They exercise the regional map, which can still contact OpenFreeMap. The city lighting is fixed during the gestures. Crowd density varies with Helsinki time.
 
+## What is in here
+
+Each line leads to its sections, new and old. The numbers are those of the day they were measured, and most sections were written while the city was drawn with WebGL: take the method, not the milliseconds.
+
+- **Measure and release:** [Which tool answers which question](#which-tool-answers-which-question), [Release timing confirmation](#release-timing-confirmation), [What fails the run](#what-fails-the-run), [Finding an expensive pass](#finding-an-expensive-pass), [Calls and loops in large shaders](#calls-and-loops-in-large-shaders), [Release verification](#release-verification), [Rendering quality under a browser refresh cap](#rendering-quality-under-a-browser-refresh-cap), [Desktop camera stops and GPU stage measurements](#desktop-camera-stops-and-gpu-stage-measurements), [GPU performance states and estimated energy](#gpu-performance-states-and-estimated-energy), [Diagnosing desktop GPU timing failures](#diagnosing-desktop-gpu-timing-failures), [Comparing packaged ride builds](#comparing-packaged-ride-builds), [Paired trackpad power diagnostics](#paired-trackpad-power-diagnostics), [Street timing repeatability on 2be891f](#street-timing-repeatability-on-2be891f)
+- **The first minute and loading:** [First pan after opening the map](#first-pan-after-opening-the-map), [Mobile loading during a drag](#mobile-loading-during-a-drag), [Lossless replay and loading input](#lossless-replay-and-loading-input), [First street activation](#first-street-activation), [Main-thread task attribution during mobile loading](#main-thread-task-attribution-during-mobile-loading), [Lossless atlas prediction](#lossless-atlas-prediction), [Reload contention and first-visit caching](#reload-contention-and-first-visit-caching), [Close-up asset lookup and bookshop loading](#close-up-asset-lookup-and-bookshop-loading), [Touch delivery while loading at 30 Hz](#touch-delivery-while-loading-at-30-hz), [Offline municipal scene compilation](#offline-municipal-scene-compilation), [Compiled municipal base geometry](#compiled-municipal-base-geometry), [Municipal worker scratch space](#municipal-worker-scratch-space), [Route geometry and startup index](#route-geometry-and-startup-index), [Live worker startup cost](#live-worker-startup-cost), [Compiled map layers and packaged gesture replay](#compiled-map-layers-and-packaged-gesture-replay), [Every program under the title](#every-program-under-the-title), [Return visits](#return-visits), [Repeat navigation after the compression change](#repeat-navigation-after-the-compression-change), [Shared Pages geometry modules](#shared-pages-geometry-modules)
+- **The finished picture:** [The image in the resolution of the screen](#the-image-in-the-resolution-of-the-screen), [Desktop canvas multisampling](#desktop-canvas-multisampling), [Native-spacing desktop pan captures](#native-spacing-desktop-pan-captures), [Phones with the passes of a desktop](#phones-with-the-passes-of-a-desktop), [The sea at the coast and over the harbour](#the-sea-at-the-coast-and-over-the-harbour), [Clouds with volume](#clouds-with-volume), [Incremental sunlight depth rendering](#incremental-sunlight-depth-rendering), [Compact aerial shadow reuse](#compact-aerial-shadow-reuse), [Compact daylight cache dimensions](#compact-daylight-cache-dimensions)
+- **Day, night and dusk:** [Switching between night and day](#switching-between-night-and-day), [Slow night pinches](#slow-night-pinches), [Night aerial panning](#night-aerial-panning), [Desktop night pan](#desktop-night-pan), [Daylight terrain program](#daylight-terrain-program), [Night contact shading and first boarding](#night-contact-shading-and-first-boarding)
+- **Streets, ground and lamps:** [Street geometry](#street-geometry), [Sustained street movement](#sustained-street-movement), [Roof queries and allocation sampling](#roof-queries-and-allocation-sampling), [Street lamp transforms](#street-lamp-transforms), [Road mesh construction during travel](#road-mesh-construction-during-travel), [Ground page streaming](#ground-page-streaming), [Local terrain submission](#local-terrain-submission), [A city at rest](#a-city-at-rest), [Stationary street scenery on single-sample devices](#stationary-street-scenery-on-single-sample-devices), [Traffic at 60 FPS over cached scenery](#traffic-at-60-fps-over-cached-scenery)
+- **Houses, stations and landmarks:** [Forecourt reflections](#forecourt-reflections), [Repeated trips and façade memory](#repeated-trips-and-façade-memory), [Short references in municipal geometry](#short-references-in-municipal-geometry), [Central Station material and UV storage](#central-station-material-and-uv-storage), [Central Station tower and cathedral material storage](#central-station-tower-and-cathedral-material-storage), [Street-level wall visibility](#street-level-wall-visibility), [Road and station batches](#road-and-station-batches), [Central Station assembly](#central-station-assembly), [Nearby branch submissions](#nearby-branch-submissions), [Raster cost and station terrain](#raster-cost-and-station-terrain), [Distant buildings on compact devices](#distant-buildings-on-compact-devices), [Filtering distant crowns on nearby tiles](#filtering-distant-crowns-on-nearby-tiles), [Shorter gaps in multi-draw city geometry](#shorter-gaps-in-multi-draw-city-geometry), [First distant ferry during a street pan](#first-distant-ferry-during-a-street-pan), [Removing periodic skips at native refresh](#removing-periodic-skips-at-native-refresh), [Street allocation and program setup at Central Station](#street-allocation-and-program-setup-at-central-station), [Harbour and fleet preparation during a drag](#harbour-and-fleet-preparation-during-a-drag), [Harbour worker peak storage](#harbour-worker-peak-storage), [Station and window visibility experiment](#station-and-window-visibility-experiment), [Tree visibility and buffer reuse](#tree-visibility-and-buffer-reuse), [Opening pan and high-altitude building shaders](#opening-pan-and-high-altitude-building-shaders), [Building depth prepass](#building-depth-prepass)
+- **Rides, vehicles and stops:** [Surprise Ride](#surprise-ride), [Regional map and 3D handoff](#regional-map-and-3d-handoff), [Repeated travel and regional terrain storage](#repeated-travel-and-regional-terrain-storage), [First two ride frames](#first-two-ride-frames), [Empty vehicle batches](#empty-vehicle-batches), [Stop uploads on boarding](#stop-uploads-on-boarding), [Ride submission timing and night lighting](#ride-submission-timing-and-night-lighting), [Background regional rendering during boarding](#background-regional-rendering-during-boarding), [Vehicle submissions in street reflections](#vehicle-submissions-in-street-reflections), [Vehicle model construction](#vehicle-model-construction), [Per-frame rail matching](#per-frame-rail-matching), [Ride startup and stalls](#ride-startup-and-stalls), [Ride GPU diagnostics and visibility](#ride-gpu-diagnostics-and-visibility), [Bus and tram cabin visibility](#bus-and-tram-cabin-visibility), [Indexed street signals](#indexed-street-signals), [Whole-frame GPU comparisons on a moving ride](#whole-frame-gpu-comparisons-on-a-moving-ride), [Desktop tree submission during rides](#desktop-tree-submission-during-rides), [Moving aerial traffic and static tile transforms](#moving-aerial-traffic-and-static-tile-transforms), [Avoid empty render submissions](#avoid-empty-render-submissions), [Reuse identical survey transforms and remove redundant clipping planes](#reuse-identical-survey-transforms-and-remove-redundant-clipping-planes), [Window reflection branch visibility](#window-reflection-branch-visibility), [Night boarding trace](#night-boarding-trace), [Stop signs during ride changes](#stop-signs-during-ride-changes), [Matched ride rendering and energy](#matched-ride-rendering-and-energy), [Cold electronic stop panels](#cold-electronic-stop-panels), [Buffered ride prediction](#buffered-ride-prediction), [Ride exception for short multi-draw gaps](#ride-exception-for-short-multi-draw-gaps), [Sustained Bus 67 replay on the Pages build](#sustained-bus-67-replay-on-the-pages-build), [Ride shader readiness](#ride-shader-readiness)
+- **People and traffic:** [Portrait street geometry and pedestrian animation](#portrait-street-geometry-and-pedestrian-animation), [Pedestrian terrain sampling and garbage collection](#pedestrian-terrain-sampling-and-garbage-collection), [Street pan and pedestrian ground queries](#street-pan-and-pedestrian-ground-queries), [Predicting road traffic at idle](#predicting-road-traffic-at-idle), [Close pedestrian geometry](#close-pedestrian-geometry), [Interleaved pedestrian draws](#interleaved-pedestrian-draws)
+- **Maps, routes and labels:** [Selected route overlay](#selected-route-overlay), [Route paint and forecourt replay on f7cf3a0](#route-paint-and-forecourt-replay-on-f7cf3a0), [Regional marker experiments](#regional-marker-experiments), [Regional label connectors](#regional-label-connectors)
+- **Touch, trackpad and zoom:** [Repeated zoom experiment](#repeated-zoom-experiment), [Station staging during mobile panning](#station-staging-during-mobile-panning), [Trackpad camera response](#trackpad-camera-response), [Host cadence and mobile WebKit](#host-cadence-and-mobile-webkit), [Touch input cadence control](#touch-input-cadence-control), [Predicting municipal detail requests](#predicting-municipal-detail-requests), [Geometry and GPU utilization during gestures](#geometry-and-gpu-utilization-during-gestures), [Settled compact aerial views](#settled-compact-aerial-views), [Prediction during continuous camera movement](#prediction-during-continuous-camera-movement), [Forecasting a Fly descent](#forecasting-a-fly-descent), [Faster manual flight](#faster-manual-flight)
+- **Energy, heat and idle:** [Live feed and idle cost](#live-feed-and-idle-cost), [Sustained energy and thermal measurements](#sustained-energy-and-thermal-measurements), [Host GPU utilization during rides](#host-gpu-utilization-during-rides), [Diagnosing skipped animation frames](#diagnosing-skipped-animation-frames), [Sustained GPU workload](#sustained-gpu-workload), [Isolating GPU costs during sustained street movement](#isolating-gpu-costs-during-sustained-street-movement), [Primary raster cost and progressive pedestrian geometry](#primary-raster-cost-and-progressive-pedestrian-geometry), [Street GPU cost and distance-based survey shading](#street-gpu-cost-and-distance-based-survey-shading), [Idle cost of packaged scenes](#idle-cost-of-packaged-scenes), [Street replay at comparable GPU clock states](#street-replay-at-comparable-gpu-clock-states)
+- **History**, about drawing with survey photographs and an earlier trial of WebGPU, both gone: [Survey visibility during movement](#survey-visibility-during-movement), [WebGPU survey culling](#webgpu-survey-culling), [Batched survey visibility](#batched-survey-visibility), [Survey plane order during camera motion](#survey-plane-order-during-camera-motion), [Compact survey shading](#compact-survey-shading), [WebGPU detail streaming and stable survey indices](#webgpu-detail-streaming-and-stable-survey-indices), [WebGL survey detail without index rewrites](#webgl-survey-detail-without-index-rewrites), [Reserving WebGPU draws while requests are in flight](#reserving-webgpu-draws-while-requests-are-in-flight), [Reusing WebGPU visibility across moving frames](#reusing-webgpu-visibility-across-moving-frames), [Captured ride cameras and visibility costs](#captured-ride-cameras-and-visibility-costs), [Throttled 3D handoff costs](#throttled-3d-handoff-costs), [Flat survey normal experiment](#flat-survey-normal-experiment), [WebGPU survey texture filtering](#webgpu-survey-texture-filtering), [Irregular WebGPU detail pages](#irregular-webgpu-detail-pages), [Hardware filtering for WebGPU page generation](#hardware-filtering-for-webgpu-page-generation), [Mixed-width WebGPU survey indices](#mixed-width-webgpu-survey-indices), [Sharing detail corners across hard edges](#sharing-detail-corners-across-hard-edges), [Indexed detail in the city renderer](#indexed-detail-in-the-city-renderer), [Indexed detail worker workspace](#indexed-detail-worker-workspace), [Reusing WebGPU geometry storage across detail pages](#reusing-webgpu-geometry-storage-across-detail-pages), [Streaming detail across moving WebGPU views](#streaming-detail-across-moving-webgpu-views), [Triangle-at-a-time position decoding](#triangle-at-a-time-position-decoding)
+
 ## Which tool answers which question
 
 | Question | Command |
 | --- | --- |
 | Does my version look different, and does it cost more? | `node tools/compare.js main . --views street,rooftop` |
-| Do all shaders link, by day, at dusk, at night and in snow? | `node tools/link-check.js` |
-| Which shader costs what, and does one call a function that slows it down? | `node tools/shader-scope.js . main --views rooftop,street --time` |
+| Does WebGPU build all shaders, by day, at dusk, at night and in snow? | `node tools/program-tour.js --compile` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
+| What does each pass of the picture cost the graphics card? | `node tools/pass-times.js --views street-day,phone-street-night` |
 | Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
 | Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
@@ -89,7 +106,7 @@ The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with pos
 
 ## Calls and loops in large shaders
 
-`tools/shader-scope.js` hands the Metal text of every program to the compiler of macOS and reads its statistics, through an option of Xcode that Apple does not document. Measured on one M4, so other cards may differ:
+A tool that is gone since the change to WebGPU handed the Metal text of every program to the compiler of macOS and read its statistics. Measured on one M4, so other cards may differ:
 
 - **A function that is not inlined** slows down the whole program. `distantRoom()` runs at night only. It crossed the limit of the compiler (cost 760, limit 744, six callers), and roofs by day took 30 % longer. The tool predicted which variants would be slow before they were timed: +30, 0 and 0 %, measured +29.6, +0.4 and +1.6 %.
 - **One loop** did the same, also where it never ran: the edges of a roof in `roofing()`. Written out, rooftops went from 10.9 to 7.3 ms, the street from 8.4 to 6.4, the aerial view from 7.9 to 7.1 (quiet machine, one page, median of about 300 pairs, readings include JavaScript). Running that loop less often gained 1 %.
@@ -97,7 +114,7 @@ The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with pos
 - The compiler unrolls short loops itself if their count is constant and nothing leaves them early. `break`, or a count from a uniform, keeps them. `continue` in place of `break` was not enough for bodies of 30 lines.
 - Size, registers and spilled bytes explained none of this. A program that returned early with all its code left was as quick as one without the code.
 
-The tool says what to look at, not how many milliseconds it costs. `--time` turns one program off at a time for that. On a busy machine its ratios were good to about 3 %.
+It said what to look at, not how many milliseconds it cost.
 
 ## First pan after opening the map
 
@@ -384,7 +401,7 @@ Run `node tools/travel-profile.js --long --inspect` after a production build for
 
 After `npm run build:pages`, run `node tools/travel-profile.js --pages --compact`. Opening station backing storage fell from 90.41 to 84.41 MiB and the last return from 117.30 to 111.30 MiB. The worker path releases 6,290,064 decoded bytes after upload and holds a 683,464-byte compressed Blob for recovery. The fallback loader keeps the pixels. These counters exclude GPU storage and do not establish peak or total process savings.
 
-The façade atlas is gone. Walls are laid out in workers and drawn from six texels each, so the figures above describe earlier releases. `node tools/canvas-check.js` still checks stop sign uploads and offline recovery after forced WebGL context loss.
+The façade atlas is gone. Walls are laid out in workers and drawn from six texels each, so the figures above describe earlier releases. `node tools/lost-card-check.js` checks that the city comes back after the graphics card was lost.
 
 ## First two ride frames
 
@@ -1550,8 +1567,7 @@ Idle work uses loaded stop records only and retains at most 448 compressed
 labels on desktop or 128 on compact devices. Cache misses paint immediately.
 `node tests/stops.test.js` checks lossless restoration of 429 central labels
 (5,148,276 bytes packed vs 28,114,944 raw on the test machine), stable
-layers at rest and reuse after movement. `node tools/canvas-check.js` checks GPU
-readback after offline context restoration with one changed layer.
+layers at rest and reuse after movement.
 
 ### Compact survey shading
 
@@ -2257,7 +2273,7 @@ or change to public WebGL is implied.
 
 ### Sharing detail corners across hard edges
 
-Run `node tests/detail-flat.test.js` and `node tools/survey-batch-check.js --detail-flat`.
+Run `node tests/detail-flat.test.js`.
 Repeat each with `--first` for the
 [WebGL first vertex convention](https://registry.khronos.org/webgl/extensions/WEBGL_provoking_vertex/).
 The browser experiment owns its WebGL context. It selects the convention
@@ -3062,7 +3078,7 @@ Two things cost picture quality before they were understood. A march that
 starts at a random depth lights another depth in every texel, which looks like
 sand, so the skin of a cloud is found by bisection first. And a material with
 sixteen textures fails to link only in its snow variant, so run
-`node tools/link-check.js` after adding a texture to the shared light.
+`node tools/program-tour.js --compile` after adding a texture to the shared light.
 
 ## Phones with the passes of a desktop
 
@@ -3109,13 +3125,13 @@ The first visit with cold shaders got worse with this at first: the title left a
 
 Compare equal stretches: the recording ends 11 s after loading, so a later title alone makes the sum smaller. Whether the driver is cold is told by the time in which it says itself that it is busy: 0.2 to 0.4 s warm, 1.1 to 1.2 s cold. Long frames do not tell it, a slow page has them too.
 
-Asking for `WEBGL_multi_draw` when the context is made frees the main thread for about half a second there.
-
 Do not time this with forty drawings in a row (`time40` in `tools/stage.js`): that showed the new picture 48 % faster, although it draws the same triangles and six passes more. Nobody has measured on a real phone. `node tools/long-frames.js --phone` now reports a touch screen, before that it measured a small laptop.
 
 ## Every program under the title
 
-A program costs about 0.1 s when a cold driver first draws with it, a large one up to 0.5 s, and every picture stands still meanwhile. So the title now stays until each kind that the city can need has been drawn once (`presentation/first-minute.js`, `workAhead()` in `main.js`).
+This was WebGL. Since 25 December 2026 the city is drawn with WebGPU, which builds beside the picture, and `presentation/first-minute.js` is gone.
+
+A program cost about 0.1 s when a cold driver first drew with it, a large one up to 0.5 s, and every picture stood still meanwhile. So the title stayed until each kind that the city can need had been drawn once.
 
 The minute after the title on a desktop with cold shaders, one visit each on a quiet machine, eee03d41 and 6846e581: 9 s at rest above the city, 9 s in the street at 245,420, from 25 m up to 2.5 km and back in 10 s, then the sky dial with blue hour, night and noon, and a ride.
 

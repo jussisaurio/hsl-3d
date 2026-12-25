@@ -5,6 +5,9 @@ import * as T from "three";
 
 // Collapse vertices that share a cell and a facing onto one of them. Every
 // cell keeps a common anchor, so neighbouring faces still meet at corners.
+// Farther stages of that copy, by the size of their cells in metres. The kit adds
+// them, and monument-draw.js takes the one whose cells are about two pixels wide.
+export const farStages = [2.4, 4.8];
 export function farIndex(position, normal, finish, near, size = 1.2) {
   const anchors = new Map(), kept = new Map(), swap = new Uint32Array(finish.length), side = (n) => Math.round(n * 1.4) + 1;
   const list = [], seen = new Set();
@@ -41,7 +44,11 @@ export function joinSites(meshes) {
     [name, { ...a, array: new a.array.constructor(count * a.itemSize) }]));
   const index = new (count > 65535 ? Uint32Array : Uint16Array)(meshes.reduce((n, m) => n + m.index.length, 0));
   const back = new T.Matrix4().makeRotationY(first.yaw).setPosition(first.x, first.y, first.z).invert(), v = new T.Vector3();
-  let base = 0, light = 0, full = meshes.reduce((n, m) => n + m.parts[0].far[1], 0);
+  // One stage after the other, each with all sites, so that neighbours join into one draw.
+  const stages = first.parts[0].stages?.length ?? 0, sizes = [(p) => p.far[1], ...Array.from({ length: stages }, (_, k) => (p) => p.stages[k].range[1]), (p) => p.near[1]];
+  const next = [];
+  let base = 0, sum = 0;
+  for (const size of sizes) { next.push(sum); sum += meshes.reduce((n, m) => n + size(m.parts[0]), 0); }
   const parts = [];
   for (const mesh of meshes) {
     const [part] = mesh.parts, n = mesh.attributes.finish.array.length / 4;
@@ -55,8 +62,9 @@ export function joinSites(meshes) {
         v.fromArray(array, i * 4).applyMatrix3(spin).normalize().multiplyScalar(127).round().toArray(out, o + i * 4);
     }
     const put = ([start, size], at) => { for (let i = 0; i < size; i++) index[at + i] = mesh.index[start + i] + base; return [at, size]; };
-    parts.push({ ...part, far: put(part.far, light), near: put(part.near, full), centre: v.fromArray(part.centre).applyMatrix4(move).toArray() });
-    light += part.far[1]; full += part.near[1]; base += n;
+    const lay = (range, k) => { const at = next[k]; next[k] += range[1]; return put(range, at); };
+    parts.push({ ...part, far: lay(part.far, 0), stages: (part.stages ?? []).map(({ cell, range }, k) => ({ cell, range: lay(range, k + 1) })), near: lay(part.near, stages + 1), centre: v.fromArray(part.centre).applyMatrix4(move).toArray() });
+    base += n;
   }
   const whole = new T.Sphere().makeEmpty();
   for (const { centre, radius } of parts) whole.union(new T.Sphere(new T.Vector3(...centre), radius));

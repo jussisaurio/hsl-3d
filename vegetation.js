@@ -592,7 +592,7 @@ const farMaterial = new T.ShaderMaterial({
 export function checkSamples(renderer) {
   if (farMaterial.userData.checked) return;
   farMaterial.userData.checked = true;
-  if (renderer.sceneSamples || renderer.getContext().getContextAttributes()?.antialias) return;
+  if (renderer.sceneSamples) return;
   // Thousands of crossing sprays cannot be sorted. Use a cutout with a
   // stable depth buffer if the canvas has no MSAA.
   for (const material of [treeMaterial, farMaterial]) {

@@ -18,7 +18,9 @@ export function makeSmall(device, encoder) {
       return { layout, pipeline: device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module: m }, fragment: { module: m, targets: [{ format }] } }) };
     });
     const e = encoder().beginRenderPass({ colorAttachments: [{ view: to, loadOp: part ? "load" : "clear", storeOp: "store" }] }), entries = [{ binding: 0, resource: from }, { binding: 1, resource: smooth && !plain ? linear : nearest }];
-    if (source) { const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true }); new Float32Array(b.getMappedRange()).set(source); b.unmap(); entries.push({ binding: 2, resource: { buffer: b } }); }
+    // Written, not mapped: Safari answers getMappedRange() only when its graphics process has
+    // done all that was sent before, so the picture would stand still in the middle.
+    if (source) { const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, new Float32Array(source)); entries.push({ binding: 2, resource: { buffer: b } }); }
     e.setPipeline(p.pipeline); e.setBindGroup(0, device.createBindGroup({ layout: p.layout, entries }));
     if (part) e.setViewport(...part, 0, 1);
     e.draw(3); e.end();

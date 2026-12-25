@@ -209,7 +209,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       counts = new Int32Array(size);
     }
     multi = batch && g.index && !group && !material?.wireframe && !material?.transparent &&
-      renderer?.extensions?.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
+      renderer.extensions.get("WEBGL_multi_draw");
     // At aerial heights the broad footprint makes the extra probes
     // expensive. Ride cameras also benefit from fewer ranges.
     const wide = camera.userData.riding || camera.position.y >= 500;

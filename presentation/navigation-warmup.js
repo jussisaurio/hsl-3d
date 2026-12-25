@@ -119,18 +119,13 @@ export function navigationWarmup({
   }
 
   function crowd(batches) {
-    if (!host.requestIdleCallback || !allowed() || !parallel()) return;
+    if (!host.requestIdleCallback || !allowed()) return;
     for (const mesh of batches) materials.set(mesh.material, mesh);
     if (materials.size) offer(linkNext);
   }
 
-  const parallel = () => renderer.extensions.has("KHR_parallel_shader_compile");
   function scan() {
     if (scanning || scanned) return;
-    if (!parallel()) {
-      scanned = true;
-      return;
-    }
     const panes = template();
     // Its module may still be on the way. The next overview asks again.
     if (!panes) return;

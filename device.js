@@ -23,7 +23,8 @@ export const phoneFloor = 0.6, pacePlace = "hsl3d-pace";
 function slow() {
   try { return Number(localStorage[pacePlace] || 1) < phoneFloor; } catch { return false; }
 }
-export const smoothTouch = roomyTouch && !slow();
+// Nor does one that has lost its card, see gpu/card.js.
+export const smoothTouch = roomyTouch && !slow() && !globalThis.hslStart?.less;
 export const plainTouch = roomyTouch && !smoothTouch;
 
 // A laptop may report many logical CPUs even with integrated graphics.

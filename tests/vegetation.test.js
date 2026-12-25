@@ -159,7 +159,7 @@ const reach = limit === 64 ? 76 : 114;
 // omissions from the shader's coverage envelope, independently of the
 // CPU distance threshold. Even the brightest texel must be discarded.
 for (const samples of [4, 0]) {
-  if (!samples) checkSamples({sceneSamples:0,getContext:()=>({getContextAttributes:()=>({antialias:false})})});
+  if (!samples) checkSamples({sceneSamples:0});
   assert.equal(fine.material.alphaToCoverage, !!samples);
   let promoted = 0, visible = 0, omitted = 0, invisible = 0;
   const box = new T.Box3(), size = new T.Vector3();

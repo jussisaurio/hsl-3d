@@ -118,7 +118,6 @@ const glow = new T.Points(
   }),
 );
 glow.frustumCulled = false;
-glow.userData.first = true;
 // Six thousand lamps along the streets, then those of the squares.
 const bulbs = new T.BufferAttribute(new Float32Array(3 * 6800), 3);
 lights.setAttribute("position", bulbs);
@@ -135,7 +134,7 @@ export function prepareStreet(link) {
 // Benches, bins, racks and signs load on the first visit to street level.
 const yards = new Map();
 let layer, linkKit, kit, retryAt = 0, revision = 0;
-export function loadFurniture() {
+function loadFurniture() {
   if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     Promise.all([import("./street-kit.js"), import("./world.js")])
@@ -284,6 +283,7 @@ export function primeStreetField(deadline) {
 // `view` holds the eye, the frustum and the pixels in a radian.
 export function updateStreet(x, z, dist, quality, height, eye, view) {
   const fresh = choose(x, z, dist, quality, height, eye);
+  if (view) posts?.seen(view.eye.y, view.focal);
   if (kit && view) inView(standing, poles, kit.lamps, view, fresh);
 }
 let floors = 0;

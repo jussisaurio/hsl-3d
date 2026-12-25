@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { primeHiddenMesh } from "../prime-mesh.js";
 
@@ -9,7 +10,6 @@ let target = initial,
   disposed = 0;
 const mesh = { parent: {}, visible: false };
 const renderer = {
-  extensions: { has: () => true },
   capabilities: { maxSamples: 4 },
   compileAsync: async () => {},
   getRenderTarget: () => target,

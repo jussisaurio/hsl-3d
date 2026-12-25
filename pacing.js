@@ -147,6 +147,8 @@ export function cadence(compact) {
     get interval() {
       return stride() * beat || 1000 / 60;
     },
+    // Time between two pictures at the rate that was asked for.
+    spacing(rate) { return rate === 60 ? this.interval : 1000 / rate; },
     // Fewer draws, if that is still possible above 60 a second.
     ease(now) {
       const before = stride();

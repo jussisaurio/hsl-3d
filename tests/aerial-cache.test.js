@@ -207,6 +207,13 @@ function settle(t, expected, maxAge) {
 const direct = [1, 0, 0], capture = [0, 1, 1], cached = [0, 0, 1];
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 renderer.capabilities = { maxSamples: 4 };
+// The passes are linked once, and nothing is drawn until they are.
+Object.assign(renderer, {
+  compile() {}, info: { programs: [] }, properties: { get: () => ({}) }, getContext: () => ({ whole: async () => {} }),
+  getRenderTarget: () => output, getScissorTest: () => false, setScissorTest() {}, getScissor: (area) => area, setScissor() {},
+});
+settle(5900, [0, 0, 0]);
+await new Promise(setImmediate);
 for (const samples of [0, 4]) {
   renderer.sceneSamples = samples;
   camera.position.set(1 + samples, 850, 200);

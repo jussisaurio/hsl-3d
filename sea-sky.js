@@ -41,7 +41,6 @@ export function seaSky(renderer) {
   wakeUniforms.skyMirror.value = image.texture;
   let ready = false, drawn = -Infinity, state;
   linkPasses(renderer, [mesh], camera, image).then(() => { ready = true; });
-  renderer.domElement.addEventListener("webglcontextrestored", () => { drawn = -Infinity; });
   function paint(day) {
     half.value = day;
     image.viewport.set(day ? 0 : skyMirrorSize, 0, skyMirrorSize, skyMirrorSize);

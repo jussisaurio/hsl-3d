@@ -2,7 +2,7 @@
 status: review
 priority: high
 area: station
-branch: r8/underground
+branch: r8/rautatientori
 
 The owner asked in #1518: "Should we build the central railway station interior and the metro underground stations? This would be cool, but what real world data exists to build it?" This file is the answer. Stage 1, the great hall, and stage 2, the way down to the platform of Rautatientori, are built, see "as built" at the end. Stage 3, the platform halls and the ride, belongs to `metro-ride.md`.
 
@@ -226,6 +226,8 @@ From the square by the escalators K or L into the passage under the square, down
 - The coarse land that lies under the street tiles as a backdrop was 0.4 to 1.8 m high here and covered the floor of the passage with a navy sheet. It is 12 m lower round the station now (`overCellar` in `terrain-grid.js`).
 - The skirts of the station's walls reach down to 1.5 m and hung into the lobby behind K. Both lobbies end before them.
 - Vault, columns and one wall were wound the wrong way. The bake took their rays for rays inside a wall, and the vault came out black. A small check of every triangle against its normal found them.
+- **Flicker at the foot of the escalators, seen by the owner on the live site.** Two surfaces lay in one place and the card picked one or the other: the floor of the compass level ran on under the lowest steps (0 mm apart, 1.9 m2), the floor of the passage began 13 cm too early under the last steps of K and L (2 mm), the walls there overlapped (1 to 2 mm), and so did the back of a sign, the edges of the stair, the lines before the steps and both ends of the fixed stair (0 to 4 mm). Each time one of the two is gone. `tools/shared-surfaces.js` finds such places from the triangles, a test asks it for the whole way with the steps in motion.
+- The yellow edge of the steps broke into dots: `fract()` jumps from 1 to 0 exactly there.
 - The flat roof of the house on the platform cut through the shaft where that rises past it. The test that looks up from every place one can stand on found it.
 - The end of the handrails stood in the way of the landing. The same test found it.
 - After some seconds on the compass level a visitor stood in the street again. Below ground the streets are not worth any work, so the block of the station was dropped, and my floors belong to it. `cityWaits` holds for a ride only now, with a test.
@@ -262,8 +264,35 @@ The work on these stops ended here on purpose, because the city moves to WebGPU,
 
 ## Stage 2, missing or weak
 
-- The platform hall and the trains, so one cannot board yet. `metro-ride.md` has them. The seam: the hall answers for the floor from x = 43.2 westwards at y = -22, sets `doors.open`, and `cityWaits()` has to turn false about 900 m before a rider gets off, or the way up is not loaded.
 - The square with and without the way was not timed against each other, nor were the stops on the screen during the whole walk.
 - `tools/hidden-check.js` was not run again after stage 2.
 - The sounds on the way were not listened to.
 - Whoever is moved more than about 0.8 m up or down in one step falls out of a room below ground and stands in the street. Walking and riding do not do that, a frame counts for 0.1 s at most.
+
+## Stage 3, the platform hall of Rautatientori: first step, plain materials
+
+Through the glass doors onto the platform, a train comes in, one gets on by the same button as in the street, rides away, and can get off there again. `ARCHITECTURE.md`, "The platform hall of Rautatientori", says how it works, what is mapped and what is our estimate.
+
+**Checked in the running app, 25 December 2026** (WebGPU, recording): walked from the mouth of K to the platform, saw 50-123 come in from 72 m and 10 m/s to a stand, got on by the button, rode off to 58 km/h in the tunnel, and in a second run got off again at the platform and went back to the foot of the long escalators. Nothing missing in any picture. On the platform 24 draws and 107,000 to 131,000 triangles, 17 and 44,000 on the compass level, 192 to 202 and a million in the street. The light is one file of 19 kB.
+
+**What failed or was wrong on the way**
+
+- **Nobody could have got on at an underground station.** While a metro stands it is silent, and its last report still tells the speed on the way in: 50-135 stands at Rautatientori in the recording from second 23.5 to 43 and says 9.2 m/s, 79 m before the stop. `domain/metro-plan.js` knows that it stands, `stationary()` in `domain/boarding.js` read the report. It reads the way now. A test boards that train.
+- With that repaired, somebody in the street over Hakaniemi would have been offered a train 21 m below. A metro in the rock is offered only from a platform now.
+- Boarding took 6 seconds and then showed the city from below for 0.6 s, since nobody had asked for the cabin of the metro. It is made when a train is within 145 m now: 81 ms, and no picture of the city.
+- "Follow" stood where "Board" belongs, a train of two units was offered twice, and there was no "Get off": the metro had been left out of all three as long as it had no platforms. That was so at Kalasatama and Kulosaari as well.
+- Somebody in the street was offered a train under the ground while `metro.js` had not loaded. A test had asked only for the two answers it can give afterwards.
+- Making the surfaces stopped the picture for 238 ms. They come from a worker.
+- The hall did not load for somebody on foot: `linkReady` takes meshes and got a group.
+- The end walls lay in themselves (38 m2) and closed the inner 0.8 m of each tunnel mouth. The search for two surfaces in one place found it.
+- Slits between the end walls and the rough vault: the walls reach 0.4 m into it.
+- The "Exit" on the signs of the stair was hidden by a beam. They hang lower.
+
+**Open**
+
+- The look. Against the photographs of July 2025 the tiles of the house have too much contrast, the vault is too even, and the band with the name should run round the corner of the house. In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
+- The people wait and walk, but nobody gets on or off a train.
+- The sound was not listened to. Its facts were read: the train that comes is named from 72 m before the stop, with its speed.
+- The hall was not timed on a quiet machine or on a phone.
+- The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
+- The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.

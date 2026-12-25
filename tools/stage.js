@@ -1,4 +1,4 @@
-// Puts a version of the app on stage for tools/compare.js and tools/link-check.js:
+// Puts a version of the app on stage for tools/compare.js and others:
 // a production build with a handle for the tool, and a page whose clock only the
 // tool moves. The handle exists in these temporary builds, never in `npm run build`.
 import { build } from "vite";
@@ -37,6 +37,7 @@ if (window.LAB) Object.assign(window.LAB, {
     dist = targetDist = view.distance;
     el = view.elevation;
   },
+  where: () => [x, z, dist, el, yaw],
   // Blocks around the view that have been asked for and do not stand yet.
   late: () => typeof tilesReady !== "undefined" && !tilesReady(),
   // On foot through these places, for floors that one only reaches step by step.
@@ -90,7 +91,7 @@ if (window.LAB) Object.assign(window.LAB, {
 const seek = `
 export function labSeek(second, now) {
   const { from, until, crossing } = replay.window();
-  if (crossing) return;
+  if (crossing) return window.LAB.sail(second, now);
   second = Math.min(until - 1, Math.max(from, from - 4 + second));
   replay.start({ start: from, end: until, from: second, until, period: until - second }, now);
 }
@@ -101,6 +102,10 @@ export function labSeek(second, now) {
 export const memories = {
   "temporal.js": ["const collected = pass(collect), presented = pass(present);", "if (globalThis.LAB) LAB.fresh = () => { filled = false; index = gathered = repeats = stamp = calm.value.x = 0; };"],
   "clouds.js": ["let marks = [], step = 0, turn = 1, shown = 0, last, hurry = true, back = false, now = 0;", "if (globalThis.LAB) LAB.clear = () => { marks = []; step = shown = 0; turn = 1; hurry = true; back = false; offset.set(0, 0); };"],
+  "application/replay.js": ["let span, origin, pausedAt, voyage;", "if (globalThis.LAB) LAB.sail = (second, now) => { origin = (pausedAt ?? now) - 1000 * second; };"],
+  // The metres driven rock a body and the head of who sits in it.
+  "simulation/cabin-sway.js": ["function rest() {", "  way = 0;"],
+  "simulation/body-lean.js": ["s.pace = s.turn = s.pitch = s.low.speed = 0;", "  s.way = 0;"],
   "application/street-traffic.js": ["export function streetTraffic(cars, loadPrediction) {", "globalThis.LAB?.remember(cars);"],
   "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
   "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],

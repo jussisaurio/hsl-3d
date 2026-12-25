@@ -4,11 +4,11 @@ import { coupleMetros } from "./domain/metro-pairs.js";
 import { bodyPose, loadTracks, locate, railHeight, trackPoint, tracks, way, wayAt } from "./domain/metro-line.js";
 import { assetFetch } from "./asset-url.js";
 import { underSea } from "./metro-cabin.js";
-import { metroRide } from "./metro-ride.js";
+import { halls, metroRide } from "./metro-ride.js";
 import { section, tunnel } from "./metro-tunnel.js";
+import { name as hallName } from "./domain/metro-hall.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
-import { warmup } from "./presentation/warmup-state.js";
 import { uploadSlot } from "./uploads.js";
 import { mountedOrbit } from "./cab-view.js";
 import { lateMounts } from "./ride-framing.js";
@@ -233,21 +233,29 @@ export async function metroLine({ scene, paint, link }) {
     mesh.count = 1;
     meshes.push(mesh);
   }
-  // Behind the title the first minute links and draws newcomers in turn. Else
-  // they link here, and the city draws each when it comes into view. Drawing
-  // them once here made the page wait 47 ms for the driver.
-  if (!warmup.titled) {
-    const staging = new T.Group();
-    staging.add(track, mouths.group, ...meshes);
-    // The first draw can still compile if this one could not link.
-    await Promise.resolve(link(staging)).catch(() => {});
-  }
+  const staging = new T.Group();
+  staging.add(track, mouths.group, ...meshes);
+  // The first draw can still compile if this one could not link.
+  await Promise.resolve(link(staging)).catch(() => {});
   for (const mesh of meshes) mesh.count = 0;
   scene.add(track, ...meshes);
   terrainLayer.add(mouths.group);
   const ride = metroRide();
   let platforms;
   import("./surface-platforms.js").then((m) => m.surfacePlatforms({ scene, link })).then((see) => { platforms = see; }, console.warn);
+  // The hall comes for whoever rides towards it. On foot the way down brings it.
+  let asked;
+  function askHall({ track, s }) {
+    const stop = track.stations.find(({ name }) => name === hallName);
+    if (asked || !stop || Math.abs(stop.s - s) > 1200) return;
+    asked = import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => {
+      const staging = new T.Group();
+      staging.add(...parts);
+      return link(staging);
+    })).catch((error) => { console.warn("Platform hall unavailable", error); setTimeout(() => { asked = undefined; }, 20000); });
+  }
+  let showing = false;
+  const down = [];
   // Where each train was a moment ago.
   const last = new WeakMap();
   function find(v) {
@@ -267,7 +275,6 @@ export async function metroLine({ scene, paint, link }) {
     middle.s = spot.at;
     return middle;
   }
-  let drawnAt = -Infinity;
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
   const held = ({ track: line, s }) => bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
@@ -287,31 +294,39 @@ export async function metroLine({ scene, paint, link }) {
     });
   };
   // Mark the services that have a body, so the map can drop their dots.
-  // `seat` is the train the camera sits in, `cabin` the open body for it.
+  // `seat` is the train the camera sits in, `cabin` the open body for it. Returns
+  // whether a train is so near that somebody may get in.
   function draw(vehicles, eye, range, cast, seat, cabin) {
-    const now = performance.now(), spots = [];
+    const spots = [];
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
       const spot = find(v);
       v.surfaced = !!spot;
+      v.trails = false;
       if (spot) spots.push(spot);
     }
-    coupleMetros(spots, seat, Math.min(0.25, (now - drawnAt) / 1000));
-    drawnAt = now;
-    const corner = nearCorner(eye), deep = ride.update(seat && trainAt(seat), seat, eye, held);
+    coupleMetros(spots, seat);
+    const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
+    if (own) askHall(own);
+    const hall = halls.find((one) => deep ? one.near(eye) : one.sees(eye));
+    down.length = 0;
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
     platforms?.(eye);
     for (const mesh of meshes) {
       mesh.count = 0;
       mesh.position.copy(corner);
     }
+    let close = false;
     for (const { v, track, at, drawn } of spots) {
+      v.trails = !drawn;
       v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
       // The hill hides who is all inside, but not from somebody down there.
-      if (!drawn || range >= 4000 || v.below && v !== seat && !deep) continue;
+      if (!drawn || range >= 4000 || v.below && v !== seat && !deep && !hall) continue;
+      if (hall && v.below) down.push({ v, track, s: at });
       held({ track, s: at });
-      if (deep && v !== seat && Math.hypot(pose.x - eye.x, pose.z - eye.z) > 420) continue;
-      const mesh = v === seat ? cabin : meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
+      if ((deep || hall) && v !== seat && Math.hypot(pose.x - eye.x, pose.z - eye.z) > 420) continue;
+      const far = Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y), mesh = v === seat ? cabin : meshes[+(far < 330)];
+      close ||= far < 145;
       if (mesh.count >= capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
       obj.rotation.y = pose.yaw;
@@ -328,7 +343,12 @@ export async function metroLine({ scene, paint, link }) {
       mesh.visible = mesh.count > 0;
       if (mesh.count) uploadVehicle(mesh);
     }
-    if (deep) below.show([...ride.parts, ...meshes, ...(cabin ? [cabin, cabin.glazing] : [])]);
+    hall?.update(eye, down, deep ? ride.place : undefined);
+    if (!hall && below.place?.other) below.place.other = undefined;
+    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(deep && cabin ? [cabin, cabin.glazing] : [])]);
+    else if (showing) below.show([]);
+    showing = !!(deep || hall);
+    return close;
   }
   return { draw, track };
 }

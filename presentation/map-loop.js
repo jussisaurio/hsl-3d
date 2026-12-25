@@ -14,6 +14,8 @@ export function mountMapLoop({
   pause,
   resume,
   behind = freshInput({ host }),
+  // Whether the graphics card still works on earlier pictures.
+  held = () => false,
 }) {
   let started = false,
     suspended = false,
@@ -38,7 +40,7 @@ export function mountMapLoop({
     request = undefined;
     if (suspended || disposed) return;
     // The next draw covers the time of this one, so nothing jumps.
-    if (behind(now)) {
+    if (behind(now) || held()) {
       budget.tick(now, true);
       return schedule();
     }

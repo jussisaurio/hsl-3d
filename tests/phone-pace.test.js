@@ -5,27 +5,21 @@ import { pacing } from "../pacing.js";
 
 // A card that works for `cost` milliseconds on every drawing, and is asleep at first.
 function card(cost) {
-  let now = 0, busy = 0, asleep = 30, open = 0;
-  const gl = {
-    SYNC_STATUS: 1, SIGNALED: 2, SYNC_GPU_COMMANDS_COMPLETE: 3,
-    fenceSync: () => (open++, { at: busy }), flush() {}, deleteSync() { open--; },
-    getSyncParameter: (fence) => ((now += 1), now >= fence.at ? 2 : 0),
-  };
-  return { gl, draw() { busy = Math.max(busy, now) + cost + asleep; asleep = 0; }, clock: () => now, open: () => open };
+  let now = 0, busy = 0, asleep = 30, given = 0;
+  const context = { flush() { given = busy; }, device: { queue: { async onSubmittedWorkDone() { now = Math.max(now, given); } } } };
+  return { context, draw() { busy = Math.max(busy, now) + cost + asleep; asleep = 0; }, clock: () => now };
 }
 
-test("a fence tells how long a drawing takes, without the time the card needs to wake", async () => {
-  const { gl, draw, clock, open } = card(8);
-  const time = await drawingTime(gl, draw, { clock });
+test("the card tells how long a drawing takes, without the time the card needs to wake", async () => {
+  const { context, draw, clock } = card(8);
+  const time = await drawingTime(context, draw, { clock });
   assert(time >= 8 && time < 8.6, String(time));
-  assert.equal(open(), 0);
 });
 
-test("a lost card ends the measurement", async () => {
-  const { gl, draw, clock } = card(1e9);
-  assert(await drawingTime(gl, draw, { clock }) > 100);
-  assert(clock() < 1100);
-  assert.equal(await drawingTime({ ...gl, fenceSync: () => null }, draw, { clock }), undefined);
+test("a slow card ends the measurement after one round", async () => {
+  const { context, draw, clock } = card(1e9);
+  assert(await drawingTime(context, draw, { clock }) > 100);
+  assert(clock() < 5e9);
 });
 
 test("a phone keeps a third of the time between two pictures free", () => {
@@ -37,10 +31,10 @@ test("a phone keeps a third of the time between two pictures free", () => {
 test("the next visit remembers it, and quality never climbs above it", async () => {
   globalThis.localStorage = {};
   const real = performance.now;
-  const { gl, draw, clock } = card(20);
+  const { context, draw, clock } = card(20);
   performance.now = clock;
   let fit;
-  try { fit = await paceOf(gl, draw, 0.77); } finally { performance.now = real; }
+  try { fit = await paceOf(context, draw, 0.77); } finally { performance.now = real; }
   assert(fit > 0.55 && fit < 0.6, String(fit));
   assert.equal(knownPace(), Number(fit.toFixed(2)));
   const budget = pacing(true);
@@ -58,9 +52,9 @@ test("a busy first visit does not hold a fast phone back for good", async () => 
   globalThis.localStorage = {};
   const real = performance.now;
   const visit = async (cost, quality, options) => {
-    const { gl, draw, clock } = card(cost);
+    const { context, draw, clock } = card(cost);
     performance.now = clock;
-    try { return await paceOf(gl, draw, quality, options); } finally { performance.now = real; }
+    try { return await paceOf(context, draw, quality, options); } finally { performance.now = real; }
   };
   const budget = pacing(true);
   budget.limit(await visit(21, 0.77));

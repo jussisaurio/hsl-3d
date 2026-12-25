@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { shelterLayout } from "../domain/shelter.js";
 import { angleCount } from "../domain/pedestrian-rig.js";
 import { decodeStops } from "../street-stop-codec.js";

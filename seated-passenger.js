@@ -240,8 +240,8 @@ export function passenger(part, x, seatY, z, facing, index, { close = false, fin
   const lean = operator ? 0.038 : busy ? 0.05 + random() * 0.03 : dozing ? 0.006 : 0.012 + random() * 0.03;
   const swivel = operator || busy ? (random() - 0.5) * 0.12
     : dozing ? window * 0.22 : near ? window * (0.5 + random() * 0.6) : (random() - 0.5) * 1.1;
-  const pitch = operator ? 0.025 : busy ? 0.32 + random() * 0.12 : dozing ? 0.3 + random() * 0.14 : leaning ? 0.08 : random() * 0.14 - 0.03;
-  const roll = dozing ? -window * (0.12 + random() * 0.16) : leaning ? -window * 0.09 : (random() - 0.5) * 0.08;
+  const pitch = operator ? 0.025 : busy ? 0.32 + random() * 0.12 : dozing ? 0.15 + random() * 0.07 : leaning ? 0.08 : random() * 0.14 - 0.03;
+  const roll = dozing ? -window * (0.06 + random() * 0.08) : leaning ? -window * 0.09 : (random() - 0.5) * 0.08;
   const turn = facing === -1 ? Math.PI : 0;
   function emit(g, color, finish = vehicleFinish.matte) {
     g.scale(1, height, 1);

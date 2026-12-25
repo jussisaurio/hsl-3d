@@ -273,6 +273,7 @@ const forget = ({ target }) => {
   coverage.delete(target);
   known.delete(target);
 };
+const blend = ["blending", "blendSrc", "blendDst", "blendSrcAlpha", "blendDstAlpha"];
 export function markMoving(on, materials = coverage) {
   for (const material of materials) {
     if (!known.has(material)) {
@@ -283,8 +284,8 @@ export function markMoving(on, materials = coverage) {
     // What is see-through and stands still blends as it always does.
     if (!moves && material.transparent) continue;
     if (on) {
-      const { blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha } = material;
-      material.userData.blend = { blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha };
+      const { blending } = material, kept = material.userData.blend ??= {};
+      for (const key of blend) kept[key] = material[key];
       if (blending === T.AdditiveBlending || blending === T.NormalBlending) {
         material.blendSrc = material.transparent ? T.SrcAlphaFactor : T.OneFactor;
         material.blendDst = !material.transparent ? T.ZeroFactor
@@ -323,7 +324,7 @@ export function temporalCity() {
   const previous = new T.Matrix4(), current = new T.Matrix4();
   const projection = new T.Matrix4(), inverse = new T.Matrix4();
   const lastEye = new T.Vector3(), lastRotation = new T.Quaternion();
-  let filled = false, canvas, day, lastSky, scenery, gathered = 0, index = 0, wind = 0, stamp = -Infinity, repeats = 0, lastWidth, keeping = false;
+  let filled = false, day, lastSky, scenery, gathered = 0, index = 0, wind = 0, stamp = -Infinity, repeats = 0, lastWidth, keeping = false;
   const trail = coachTrail();
   const u = {
     ...trail.uniforms,
@@ -367,12 +368,7 @@ export function temporalCity() {
   // `idle` is the time when still scenery may come from its cache.
   function render(pipeline, renderer, scene, view, { width, height, idle = 0, maxAge = 490, held = 0, pan = 0 }) {
     const now = performance.now();
-    if (canvas !== renderer.domElement) {
-      canvas = renderer.domElement;
-      canvas.addEventListener("webglcontextrestored", reset);
-      reset();
-    }
-    const W = canvas.width, H = canvas.height;
+    const { width: W, height: H } = renderer.domElement;
     if (images[0].width !== W || images[0].height !== H) {
       for (const image of images) image.setSize(W, H);
       reset();

@@ -54,17 +54,18 @@ test("a material that is out of textures brings the share of sun as a varying", 
 
 // Counts what would be drawn. Nothing reaches a GPU.
 function bench() {
-  const drawn = [], listeners = {};
+  const drawn = [];
   let target = null;
   return {
-    drawn, listeners, autoClear: true, info: { programs: [] },
-    domElement: { addEventListener: (name, call) => { listeners[name] = call; } },
+    drawn, autoClear: true, info: { programs: [] },
     properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms() {} } }) },
-    compile() {}, getContext: () => ({ getExtension: () => null }),
-    extensions: { get: () => null, has: () => false },
+    compile() {}, getContext: () => ({ whole: async () => {} }),
+    getScissorTest: () => false, setScissorTest() {}, getScissor: (to) => to, setScissor() {},
     getRenderTarget: () => target,
     setRenderTarget(to) { target = to; },
     render(mesh) {
+      // Asks for the pipeline and covers nothing.
+      if (target.scissorTest && !target.scissor.z) return;
       const { drift, eye, tile } = mesh.material.uniforms;
       drawn.push({ map: target, drift: drift.value.toArray(), eye: eye.value.toArray(), tile: tile.value.toArray() });
     },
@@ -111,6 +112,42 @@ test("one tile a frame once a sky stands, and the same clouds at the same time",
   assert.deepEqual(one.drawn[from].drift, two.drawn[0].drift);
 });
 
+test("on a phone a finished sky rests, but not when another one is asked for", async () => {
+  setSkyTime(parseHelsinki("2026-06-21T14:00"));
+  setClouds(null);
+  const phone = bench(), update = await createClouds(phone, { compact: true, touch: true });
+  const still = [];
+  let most = 0;
+  for (let i = 0; i < 40 * 60; i++) {
+    const count = phone.drawn.length;
+    update(600_000 + i * 1000 / 60, { x: 0, z: 0 });
+    most = Math.max(most, phone.drawn.length - count);
+    if (i > 5 * 60) still.push(phone.drawn.length === count);
+  }
+  const share = still.filter(Boolean).length / still.length;
+  assert.ok(share > .85, `nothing is drawn in ${share} of the pictures`);
+  assert.ok(share < 1, "the clouds go on");
+  assert.ok(most <= 2, `${most} draws in one picture`);
+  // It rests now. The weather changes, and the next picture begins a new sky.
+  const at = 640_000;
+  setClouds({ share: 1 });
+  const before = phone.drawn.length;
+  for (let i = 0; i < 5; i++) update(at + i * 16, { x: 0, z: 0 });
+  assert.ok(phone.drawn.length > before);
+  setClouds(null);
+});
+
+test("below the ground no cloud is drawn, and the sky goes on afterwards", async () => {
+  setSkyTime(parseHelsinki("2026-06-21T14:00"));
+  setClouds(null);
+  const down = bench(), update = await createClouds(down, { compact: false, touch: false });
+  let at = 600_000;
+  const run = (seconds, seen) => { const from = down.drawn.length; for (let i = 0; i < seconds * 60; i++) update(at += 1000 / 60, { x: 0, z: 0 }, seen); return down.drawn.length - from; };
+  assert.ok(run(5, true) > 0);
+  assert.equal(run(30, false), 0);
+  assert.ok(run(5, true) > 0);
+});
+
 test("pages with different pasts show one sky ninety frames after the clock is set", async () => {
   setSkyTime(parseHelsinki("2026-06-21T14:00"));
   setClouds(null);
@@ -142,13 +179,10 @@ test("a change of the weather never leaves the sky without an end", async () => 
     for (const v of [...cloudSky.cloudDrift.value.toArray(), ...cloudGround.cloudFrame.value.toArray()]) assert.ok(Number.isFinite(v));
   }
   assert.ok(swaps > 2, `${swaps} skies in thirty seconds`);
-  // A clock that jumps while the next one is half done, and a lost context.
+  // A clock that jumps while the next one is half done.
   update(900_000, { x: 0, z: 0 });
   update(300_000, { x: 9000, z: 0 });
-  gpu.listeners.webglcontextrestored();
-  update(300_016, { x: 9000, z: 0 });
-  assert.equal(cloudSky.cloudBlend.value.y, 0, "a clear sky until there is another");
-  run(update, 300_032, 5);
+  run(update, 300_016, 5);
   assert.equal(cloudSky.cloudBlend.value.y, 1);
   setClouds(null);
 });

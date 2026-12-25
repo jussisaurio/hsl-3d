@@ -83,12 +83,12 @@ const rail = {
     title: "Ride in the passenger compartment",
   }),
 };
-// Aboard only, and only while the train is out of its tunnel.
+// Aboard only. One gets off where domain/platforms.js knows a platform.
 const metroRoof = { ...roof, family: "metro" };
 const metro = {
   follow,
-  cab: { ...rail.cab, stops: false, mount: inside(metroRoof, "window") },
-  passenger: { ...rail.passenger, stops: false, mount: inside(metroRoof, "seat") },
+  cab: { ...rail.cab, mount: inside(metroRoof, "window") },
+  passenger: { ...rail.passenger, mount: inside(metroRoof, "seat") },
 };
 const ferry = {
   ...exterior,
