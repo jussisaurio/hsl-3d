@@ -8,19 +8,20 @@ const ending = course.warns + course.closes + course.rests;
 // Live nobody knows that a train leaves before it has left. It then closes after the
 // time that most of the recorded trains stood, except at the end of the line.
 export const usual = 19;
-// Not worth opening for less, nor further from the middle of the platform.
-const least = course.waits + course.opens + ending + 1, reach = 27;
+// Not worth opening for less. The outer doors are this far from the middle of a train,
+// and all of them have to be at the platform.
+const least = course.waits + course.opens + ending + 1, reach = 30;
 
 // The side of the platform at a place where a train stands, 1 right and -1 left in the
 // direction of travel, or 0 without one. `halls` are those of metro-ride.js. In the
 // rock there is a platform only in them.
 export function platformSide(track, s, halls = []) {
-  const stop = track.stations.find((one) => Math.abs(one.s - s) < reach);
+  const stop = track.stations.find((one) => s > one.from + reach && s < one.to - reach);
   if (!stop) return 0;
   const kind = wayAt(track, stop.s), open = kind === way.ground || kind === way.raised;
   return open && stop.far || halls.some(({ spans }) => spans.some((span) => span.track === track && stop.s > span.from && stop.s < span.to)) ? Math.sign(stop.side) : 0;
 }
-const isEnd = (track, s) => s < track.stations[0].s + reach || s > track.stations.at(-1).s - reach;
+const isEnd = (track, s) => s < track.stations[0].to || s > track.stations.at(-1).from;
 
 // Keeps v.doorsOpen from 0 to 1, v.doorsClosing from the warning until they are shut,
 // v.doorsReleased while they open or are open, and v.doorsSide. `state` belongs to the
