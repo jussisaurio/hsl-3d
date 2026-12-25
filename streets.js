@@ -2,6 +2,7 @@ import { classic, lampBatch, lampView, lanes, show } from "./presentation/lamp-v
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
+import { floorsLaid } from "./floor-grid.js";
 import { daylight, lampsLit } from "./lighting.js";
 import { eachPool, mastKinds, mastLanes, nearShare } from "./domain/squares.js";
 import * as T from "three";
@@ -209,8 +210,8 @@ export function setLamps(key, a, b, pts, yard, masts) {
     props.delete(key);
     return;
   }
-  // Terrain is resident before tile publication. Resolve each fixed
-  // transform once, using the same lanes as the fixture buffer.
+  // Terrain is resident before tile publication. Resolve each fixed transform
+  // once and again when a floor is laid, using the lanes of the fixture buffer.
   const batch = new Float64Array((pts.length / 3) * lanes);
   for (let i = 0, j = 0; i < pts.length; i += 3, j += lanes) {
     const x = a * tileSize + pts[i], z = b * tileSize + pts[i + 1];
@@ -280,8 +281,17 @@ export function updateStreet(x, z, dist, quality, height, eye, view) {
   const fresh = choose(x, z, dist, quality, height, eye);
   if (kit && view) inView(standing, poles, kit.lamps, view, fresh);
 }
+let floors = 0;
+function level() {
+  if (floors === (floors = floorsLaid())) return;
+  for (const { batch } of props.values())
+    for (let j = 0; j < batch.length; j += lanes) batch[j + 1] = surfaceAt(batch[j], batch[j + 2], batch[j + 4], batch[j + 3]);
+  prevX = Infinity;
+  revision++;
+}
 // Returns whether other lamps stand around now.
 function choose(x, z, dist, quality, height, eye) {
+  level();
   furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;

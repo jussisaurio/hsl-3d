@@ -9,7 +9,8 @@ import { section, platformSpan } from "./platform-profile.js";
 export function platforms(box, solid, tracks, part, heightAt) {
   const rails = new Map(tracks.map((track) => [track.platform, track]));
   const xyz = [],
-    colors = [];
+    colors = [],
+    treads = [];
   function quad(a, b, c, d, p) {
     for (const v of [a, b, c, a, c, d]) {
       xyz.push(...v);
@@ -41,7 +42,8 @@ export function platforms(box, solid, tracks, part, heightAt) {
       ).map((x) => [x, heightAt(x, z) + 0.55, z]);
       const down = ([x, y, z]) => [x, y - 0.83, z];
       if (last) {
-        for (let i = 0; i < 3; i++)
+        for (let i = 0; i < 3; i++) {
+          treads.push(xyz.length / 3, xyz.length / 3 + 6);
           quad(
             last[i],
             row[i],
@@ -49,6 +51,7 @@ export function platforms(box, solid, tracks, part, heightAt) {
             last[i + 1],
             i === 1 ? [0.93, 0.77, 0.33, 4] : [0.535, 0.53, 0.499, 3],
           );
+        }
         quad(
           last[0],
           down(last[0]),
@@ -221,5 +224,6 @@ export function platforms(box, solid, tracks, part, heightAt) {
     new T.Float32BufferAttribute(new Float32Array((xyz.length / 3) * 2), 2),
   );
   geo.computeVertexNormals();
+  geo.userData.treads = treads;
   solid.push(geo);
 }
