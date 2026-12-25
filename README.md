@@ -406,7 +406,7 @@ Run `npm run test:smooth` for repeated Chrome flyover and pan timings on the bun
 
 The opening flyover holds its first shot for the central tile, with a timeout. Camera progress smooths out isolated long frames independently of the vehicle clock. Sustained missed refreshes lower render resolution. Recovery is deliberately slower, with a ceiling for compact devices. Workers build the station, vehicle shells and terrain, and prepare bounds for photographed city blocks. Large municipal textures upload across frames. Nearby stops keep their label cells as the camera moves.
 
-Use `node tools/street-sound-check.js` to render street, ride, harbour and weather scenes through the mixer and check their level, headroom, stereo placement and node count. Add `--out=folder` to write each scene as a WAV file to listen to. Use `node tools/ambience-check.js` after building to exercise sound activation, audio output, mute and toolbar layout. `node tests/crowd-hours.test.js` checks the local clock, weekend and daylight saving transitions.
+Use `node tools/street-sound-check.js` to render street, ride, metro, harbour and weather scenes through the mixer and check their level, headroom, stereo placement and node count. Add `--out=folder` to write each scene as a WAV file to listen to. Use `node tools/ambience-check.js` after building to exercise sound activation, audio output, mute and toolbar layout. `node tests/crowd-hours.test.js` checks the local clock, weekend and daylight saving transitions.
 
 High-resolution image resizing runs in a shared image worker. The tile workers compute municipal surface normals and bounds before transferring the mesh to the renderer. The tests compare these with Three.js on the full municipal dataset. If the image worker cannot start, the renderer uses the browser's main-thread bitmap API.
 
@@ -434,7 +434,7 @@ Run `npm run test:street` for traffic and geometry tests followed by desktop and
 
 ### Rautatientori street views
 
-Search for **Rautatientori** to choose [entrance K](http://localhost:5173/?station=night&view=k), [entrance L](http://localhost:5173/?station=day&view=l) or [the escalators](http://localhost:5173/?station=day&view=stairs). Use the sun or moon control to change lighting in place. See [the data notes](STOPS.md#rautatientori-entrances-k-and-l) for the limits of the reconstruction.
+Search for **Rautatientori** to choose [entrance K](http://localhost:5173/?station=night&view=k), [entrance L](http://localhost:5173/?station=day&view=l) or [the escalators](http://localhost:5173/?station=day&view=stairs). [Start before entrance K](http://localhost:5173/?station=metro) on foot to walk or ride down to the metro platform. Use the sun or moon control to change lighting in place. See [the data notes](STOPS.md#rautatientori-entrances-k-and-l) for the limits of the reconstruction.
 
 Run `npm run test:entries` to capture both lighting states and rotate the camera in desktop and compact Chrome. The compact test throttles the CPU and uses four logical cores. It still uses the host GPU.
 

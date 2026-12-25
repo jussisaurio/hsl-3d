@@ -6,7 +6,7 @@ import { patrols } from "./gulls.js";
 import { daylight } from "./lighting.js";
 import { announcements } from "./presentation/announcements.js";
 import { soundLayers } from "./presentation/sound-layers.js";
-import { glide, lowpass, place, shots, voicePool } from "./presentation/sound-voices.js";
+import { echoBuffer, glide, lowpass, place, shots, voicePool } from "./presentation/sound-voices.js";
 import { roadUniforms } from "./road-light.js";
 import { sites } from "./signal-sites.js";
 import { phase } from "./simulation/signal-cycle.js";
@@ -48,28 +48,52 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
   let echoes, posts, last = -Infinity, raining = 0;
   let nextChat = 0, reply, nextGull = 0, nextLap = 0, nextGust = 0, gust = 1, gustGoal = 1;
   let room = { at: -Infinity, walls: 0, hall: 0, covered: false };
+  // Rides on the metro bring their own sounds and take them away again.
+  let metro, metroUntil = 0, metroRetry = 0, metroLoading = false;
   const strides = [{ next: 0 }, { next: 0 }];
   const feet = { x: 0, z: 0, gone: 0, length: 1 };
 
-  // Echoes are recorded by the worker at its own rate. A convolver wants the
-  // rate of the context.
   function reverb(name) {
-    const from = buffers.get(name).getChannelData(0), half = from.length >> 1;
-    const ratio = buffers.get(name).sampleRate / ctx.sampleRate, n = Math.floor((half - 1) / ratio);
-    const tail = ctx.createBuffer(2, n, ctx.sampleRate);
-    for (let ear = 0; ear < 2; ear++) {
-      const to = tail.getChannelData(ear);
-      for (let i = 0; i < n; i++) {
-        const u = i * ratio, k = Math.floor(u);
-        to[i] = (from[ear * half + k] * (1 - u + k) + from[ear * half + k + 1] * (u - k)) * Math.sqrt(ratio);
-      }
-    }
     const send = ctx.createGain(), space = ctx.createConvolver();
     space.normalize = false;
-    space.buffer = tail;
+    space.buffer = echoBuffer(ctx, buffers.get(name));
     send.gain.value = 0;
     street.connect(send).connect(space).connect(wall);
     return send;
+  }
+  function underground(t, x, z, { metro: facts, aboard }) {
+    if (!facts) {
+      if (metro) {
+        metro.quiet(t);
+        if (t > metroUntil) metro = metro.dispose();
+      }
+      return 0;
+    }
+    metroUntil = t + 6;
+    if (!metro) {
+      if (!metroLoading && t >= metroRetry) {
+        metroLoading = true;
+        import("./presentation/metro-sound.js").then(({ metroSound }) => {
+          metro = metroSound(ctx, out, layers, random);
+          layers.load("metro", noMetro);
+        }).catch(noMetro).finally(() => { metroLoading = false; });
+      }
+      return 0;
+    }
+    metro.update(t, context.dt, facts, {
+      speaking: !!aboard && window.speechSynthesis?.speaking,
+      stairs(list = []) {
+        const best = { range: 60 };
+        for (const s of list) best.range = Math.min(best.range, Math.hypot(s.x - x, s.z - z));
+        return best;
+      },
+    });
+    return clamp(Math.max(facts.tunnel || 0, facts.deep || 0));
+  }
+  function noMetro(error) {
+    metroRetry = ctx.currentTime + 30;
+    metro = metro?.dispose();
+    console.warn("Metro sound unavailable", error);
   }
   function crossing() {
     const pan = ctx.createStereoPanner(), cut = lowpass(ctx, 6000);
@@ -241,10 +265,11 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     feet.gone %= stride;
     feet.left = !feet.left;
     feet.length = 0.95 + 0.1 * random();
-    const under = ground(x, z, frame);
-    play(under, t + 0.01, {
+    const under = ground(x, z, frame), sound = {
       level: 0.17 + 0.04 * clamp(pace / 4), pan: feet.left ? -0.12 : 0.12, cut: under === "snow" ? 9000 : 5200, rate: 0.95 + 0.1 * random(),
-    });
+    };
+    if (metro && frame.metro) metro.step(sound, t + 0.01);
+    else play(under, t + 0.01, sound);
   }
   function ground(x, z, frame) {
     if (snowCover.value > 0.3 && !room.covered) return "snow";
@@ -346,6 +371,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     reply = undefined;
     say(t);
     traffic.reset();
+    metro?.quiet(t);
     road.quiet(t);
     rail.quiet(t);
     water.quiet(t);
@@ -378,21 +404,25 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     const field = soundField({ x, y, z, rightX: m[0], rightZ: m[2] }, vehicles, cars, crowdLevel(), topAt);
     const { height } = field;
 
-    if (ride && stop && !naming) {
+    const next = frame.metro?.next ?? stop, rider = ride ?? (frame.metro?.inside !== false && frame.metro ? frame.aboard : undefined);
+    if (rider && next && !naming) {
       naming = true;
       import("./swedish-names.js")
         .then(({ default: names }) => Object.assign(translations, names))
         .catch(() => {});
     }
-    say(t, ride, stop);
+    say(t, rider, next);
+    // The deeper the train, the less is left of the street above.
+    const under = underground(t, x, z, frame), buried = under > 0.97;
 
-    if (regional) {
+    if (regional || buried) {
       // Far above the region there is only air.
       for (const pool of [road, rail, water]) pool.quiet(t);
       if (posts) for (const beat of [posts.wait, posts.walk]) glide(beat.gain, 0, t);
       traffic.reset();
       field.surf[0] = field.city[0] = 0;
-      field.wind[0] = 0.15;
+      field.wind[0] = buried ? 0 : 0.15;
+      if (buried) ownSteps(t, x, z, frame.metro.height ?? 1.7, frame);
     } else {
       weather?.sound(field);
       if (field.rain[0] || field.patter[0]) rain(t);
@@ -420,7 +450,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     field.rain[0] *= 1.7;
     // Drops drum on the roof of the vehicle you sit in.
     field.patter[0] = Math.max(field.patter[0] * 1.7, closed * field.rain[0] * 1.6);
-    field.cabin = [closed * (deck ? 0.05 : 0.1), 0];
+    field.cabin = [frame.metro ? 0 : closed * (deck ? 0.05 : 0.1), 0];
     for (const [name, { gain, pan, sources }] of layers.layers) {
       const [level, balance] = field[name];
       glide(gain.gain, level, t, name === "wind" ? 0.5 : 0.25);
@@ -430,8 +460,8 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     const open = 1 - closed;
     glide(wall.frequency, 780 * ((14000 * (1 - 0.45 * context.snow)) / 780) ** (open ** 0.6), t, 0.22);
     // Speech from the browser does not pass through here, so step aside.
-    const speaking = ride && window.speechSynthesis?.speaking ? 0.62 : 1;
-    glide(shell.gain, (0.42 + 0.58 * open) * speaking, t, 0.3);
+    const speaking = rider && window.speechSynthesis?.speaking ? 0.62 : 1;
+    glide(shell.gain, (0.42 + 0.58 * open) * speaking * (1 - under), t, 0.3);
     glide(cabin.gain, speaking, t, 0.3);
     // Snow swallows the echo of a street.
     const hall = regional ? 0 : room.hall * open, low = 1 / (1 + (height / 30) ** 2);
@@ -446,6 +476,7 @@ export function streetSound(ctx, out, { spawn, failed, random = Math.random } = 
     });
   }
   function dispose() {
+    metro = metro?.dispose();
     layers.dispose();
   }
   return { update, quiet, dispose, layers };

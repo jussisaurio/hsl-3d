@@ -48,7 +48,8 @@ test("inspection preserves walking until a valid camera takes ownership", () => 
   s.navigate("walk");
   assert(!s.selected);
   assert.throws(() => s.navigate("operator"));
-  s.select({ ...bus, mode: "metro" }, true);
+  // Past Herttoniemi the metro has no rails here yet, so no seat either.
+  s.select({ ...bus, mode: "metro", x: 9000 }, true);
   assert(!s.track("cab"));
   assert(s.track("follow"));
 });
@@ -156,8 +157,8 @@ test("every reported mode has an orbit and only supported ride commands", async 
     const s = new Session();
     s.select({ ...bus, mode }, true);
     assert(s.canTrack("follow"), mode);
-    assert.equal(s.canTrack("cab"), ["bus", "tram", "train"].includes(mode));
-    assert.equal(s.canTrack("passenger"), mode !== "metro");
+    assert.equal(s.canTrack("cab"), ["bus", "tram", "train", "metro"].includes(mode));
+    assert(s.canTrack("passenger"), mode);
     assert.equal(s.canTrack("railSide"), mode === "train");
     assert.equal(s.canTrack("front"), ["tram", "bus"].includes(mode));
     assert(!s.track("unknown"));

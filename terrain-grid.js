@@ -32,6 +32,11 @@ export function unpack(bytes) {
 // all 16 m triangles touching its four coarse cells from below. Consequently
 // the entire coarse triangle stays below every fine triangle that covers it,
 // including steep shores and joins between two 9.7 km background patches.
+// Round the central station it sinks deeper: people walk under the street there,
+// see domain/metro-way.js. Steps of 16 m from the origin, the corners at 64 to 192
+// and 384 to 448 m.
+export const overCellar = (x, z) => x >= 4 && x <= 12 && z >= 24 && z <= 28;
+export const cellarDepth = 12;
 export const regionSteps = (subdivisions * regionTiles) / 4;
 export function coarse(grid, dx, dz, blocks) {
   const count = regionSteps + 1;
@@ -65,7 +70,7 @@ export function coarse(grid, dx, dz, blocks) {
       const joined = Math.min(cells[i + 1], minimum);
       cells[i + 1] = minimum;
       if (i >= 0 && j >= 0)
-        result[j * count + i] = Math.min(joined, prev) * 0.1 - 2;
+        result[j * count + i] = Math.min(joined, prev) * 0.1 - (overCellar(dx * subdivisions + i * 4, dz * subdivisions + j * 4) ? cellarDepth : 2);
       prev = joined;
     }
   }

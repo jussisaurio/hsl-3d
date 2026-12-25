@@ -1,6 +1,7 @@
 import {
   archways, arms, axis, beadPlace, beads, clock, concourse, crowns, floor, floorAt, frontDoors, innerDoors, lobbyLamps, lunette, nave, panes, pavilions, porches, recess, sconces, seats, tubePlace, tubes, vestibule, well,
 } from "./domain/great-hall.js";
+import { light, lightWidth, pack, planes, sheet } from "./indoor-sheets.js";
 
 // The great hall and the concourse as triangles, in the local metres of
 // domain/great-hall.js. No Three here, so that the light can be baked from the
@@ -10,58 +11,13 @@ export const finish = {
 };
 const { floor: floorTile, plaster, vault, tile, wood, brass, lamp, iron, brick, window, relief, copper, outside, glass, pane } = finish;
 
-// Each surface has a small rectangle of its own in the light map. Its corners
-// lie on the middles of texels, so that no neighbour shines in.
-export const lightWidth = 1024;
+export { lightWidth };
 const texel = { [floorTile]: 0.14, [lamp]: 1e9, [glass]: 1e9 };
-function sheet() {
-  const position = [], normal = [], ids = [], index = [], charts = [], spot = [];
-  const add = (p, n, id) => { position.push(...p); normal.push(...n); ids.push(id); return ids.length - 1; };
-  const span = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-  // `rows` is a grid of [point, normal], evenly spread over the rectangle.
-  function chart(rows, first, id) {
-    const size = texel[id] ?? 0.16, line = (points) => points.reduce((sum, p, i) => sum + (i ? span(p[0], points[i - 1][0]) : 0), 0);
-    const wide = Math.max(...rows.map(line)), high = Math.max(...rows[0].map((_, j) => line(rows.map((row) => row[j]))));
-    const count = (length) => Math.max(2, Math.min(250, Math.ceil(length / size) + 1));
-    const made = { w: count(wide), h: count(high), rows, first, id };
-    charts.push(made);
-    rows.forEach((row, i) => row.forEach((_, j) => spot.push([made, j / (row.length - 1), i / (rows.length - 1)])));
-  }
-  return {
-    position, normal, ids, index, charts, spot,
-    // Corners run against the clock as seen from the side that shows.
-    quad(a, b, c, d, id) {
-      const p = b.map((v, i) => v - a[i]), q = d.map((v, i) => v - a[i]);
-      const n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], l = Math.hypot(...n) || 1;
-      const unit = n.map((v) => v / l);
-      chart([[[a, unit], [b, unit]], [[d, unit], [c, unit]]], ids.length, id);
-      const [i, j, m, k] = [a, b, d, c].map((point) => add(point, unit, id));
-      index.push(i, j, k, i, k, m);
-    },
-    // A curved strip between two rows of [point, normal].
-    strip(rows, id) {
-      chart(rows, ids.length, id);
-      const at = rows.map((row) => row.map(([p, n]) => add(p, n, id)));
-      for (let i = 1; i < at.length; i++) for (let j = 1; j < at[i].length; j++) index.push(at[i - 1][j - 1], at[i][j - 1], at[i][j], at[i - 1][j - 1], at[i][j], at[i - 1][j]);
-    },
-  };
-}
 
 export function hallMeshes() {
-  const solid = sheet(), clear = sheet();
+  const solid = sheet(texel), clear = sheet(texel);
   const { quad } = solid;
-  // Walls that face north (-w), south (+w), east (+u) and west (-u).
-  const north = (u0, u1, y0, y1, w, id, to = quad) => to([u1, y0, w], [u0, y0, w], [u0, y1, w], [u1, y1, w], id);
-  const south = (u0, u1, y0, y1, w, id, to = quad) => to([u0, y0, w], [u1, y0, w], [u1, y1, w], [u0, y1, w], id);
-  const east = (w0, w1, y0, y1, u, id, to = quad) => to([u, y0, w1], [u, y0, w0], [u, y1, w0], [u, y1, w1], id);
-  const west = (w0, w1, y0, y1, u, id, to = quad) => to([u, y0, w0], [u, y0, w1], [u, y1, w1], [u, y1, w0], id);
-  const up = (u0, u1, w0, w1, y, id, to = quad) => to([u0, y, w1], [u1, y, w1], [u1, y, w0], [u0, y, w0], id);
-  const down = (u0, u1, w0, w1, y, id, to = quad) => to([u0, y, w0], [u1, y, w0], [u1, y, w1], [u0, y, w1], id);
-  function box(u0, u1, y0, y1, w0, w1, id, to = quad) {
-    north(u0, u1, y0, y1, w0, id, to); south(u0, u1, y0, y1, w1, id, to);
-    west(w0, w1, y0, y1, u0, id, to); east(w0, w1, y0, y1, u1, id, to);
-    up(u0, u1, w0, w1, y1, id, to); down(u0, u1, w0, w1, y0, id, to);
-  }
+  const { north, south, east, west, up, down, box } = planes(quad);
   // A wall with a dark tiled foot.
   const foot = 5.4;
   const dado = (wall, a, b, y1, at, low = floor) => { wall(a, b, low, foot, at, tile); wall(a, b, foot, y1, at, plaster); };
@@ -373,31 +329,7 @@ export function hallMeshes() {
   }
   function sheetOf(u0, u1, y0, y1, w) { south(u0, u1, y0, y1, w, glass, clear.quad); north(u0, u1, y0, y1, w, glass, clear.quad); }
   void pavilions;
-  return { ...light(solid), solid: pack(solid), clear: pack(clear) };
-}
-// Shelves of rectangles, highest first.
-function light({ charts }) {
-  let x = 0, y = 0, shelf = 0;
-  for (const chart of [...charts].sort((a, b) => b.h - a.h || b.w - a.w)) {
-    if (x + chart.w > lightWidth) { x = 0; y += shelf; shelf = 0; }
-    Object.assign(chart, { x, y });
-    x += chart.w;
-    shelf = Math.max(shelf, chart.h);
-  }
-  return { charts, lightHeight: Math.ceil((y + shelf) / 4) * 4 };
-}
-function pack({ position, normal, ids, index, spot }) {
-  const lit = new Float32Array(ids.length * 2);
-  spot.forEach(([{ x = 0, y = 0, w, h }, s, t], i) => { lit[2 * i] = x + 0.5 + s * (w - 1); lit[2 * i + 1] = y + 0.5 + t * (h - 1); });
   // The side towards the platforms comes last. It is all that shows from afar.
-  const inner = [], outer = [];
-  for (let i = 0; i < index.length; i += 3) {
-    const three = index.slice(i, i + 3);
-    (three.some((v) => ids[v] === outside || position[3 * v + 2] < concourse.north - 0.1) ? outer : inner).push(...three);
-  }
-  return {
-    lit, inner: inner.length,
-    position: new Float32Array(position), normal: Int8Array.from(normal, (v) => Math.round(v * 127)),
-    ids: Uint8Array.from(ids), index: new (ids.length > 65535 ? Uint32Array : Uint16Array)([...inner, ...outer]),
-  };
+  const far = ({ ids, position }) => (three) => three.some((v) => ids[v] === outside || position[3 * v + 2] < concourse.north - 0.1);
+  return { ...light(solid), solid: pack(solid, far(solid)), clear: pack(clear, far(clear)) };
 }

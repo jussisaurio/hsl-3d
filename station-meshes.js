@@ -252,8 +252,8 @@ export function stationExtras(tracks, grid, transfer) {
     signs,
     ends: pack(ends, transfer),
     entries: Object.fromEntries(portals.map(p => {
-      const { solid, glass } = entryGeometry(p);
-      return [p.code, { solid: pack(solid, transfer), glass: pack(glass, transfer) }];
+      const { solid, glass, behind } = entryGeometry(p);
+      return [p.code, { solid: pack(solid, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
     })),
   };
 }
