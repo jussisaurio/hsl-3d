@@ -128,19 +128,19 @@
       @keyframes name { from { opacity: 0; transform: scale(0.6) } 50% { opacity: 1; transform: scale(1.25) } }
       @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
     </style>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-BqYlIVtz.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-B_fALibY.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/three-D27np0W2.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-CbhdJavN.js"></script>
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-DPoXBQoV.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-BqYlIVtz.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/coach-BhTswhSt.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-Bp7ReJyp.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-datum-C_jyikIH.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-CMJ4VIjd.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-D27np0W2.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/coach-BiUMDt1y.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-B-eanUoG.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-datum-DvWVyh1k.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/kauppatori-CsaEIkZe.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/road-car-BxvHQ4fO.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-DtlQlsNx.js">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-b6466c9fd338a94e397331bb.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-CEh-HBKL.js">
+  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-e8387712fe794eb16c5a943d.js">
     <script>
-    const openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
+    const openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
     if(location.search) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -156,7 +156,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-DBI-mK-2.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-Bo0yNki9.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -164,7 +164,9 @@
       worker.postMessage({"kind":"opening","modes":["bus","tram","train","ferry"]});
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!location.search)try {
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-BWjZdiK8.js",{type:"module"});
+      // Browsers put the script of a worker behind every picture.
+      fetch("/hsl-3d/assets/tile.worker-Brv1rs1-.js",{priority:"high"}).catch(()=>{});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-Brv1rs1-.js",{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:"9327-4742"});
@@ -180,7 +182,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "4843a520";
+        const shaders = "b67f29d1";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -404,7 +406,7 @@
       <template id="help-keys">Hold arrows to look around. R starts a surprise ride. G opens Side trips. T prints a ticket.</template>
       <template id="help-ride">Compass centres your view. H folds the controls and P takes a postcard while seated. At a stop, press E or tap Get off to walk. Unlock to explore freely.</template>
       <template id="help-map">Select a marker to follow a vehicle. Tap a white dot on its route to watch that stop.</template>
-      <template id="help-counts">Counts cover the mapped area. Cars and pedestrians are simulated.</template>
+      <template id="help-counts">Counts cover the mapped area. Cars and pedestrians are simulated. How many are out at each hour is an estimate, not a count.</template>
       <template id="help-recording">Recorded HSL service on 13 December 2026. Passengers and lighting are simulated. Remove the ride parameter for live service.</template>
       <template id="help-crossing">20 Dec 2026 replay · Suomenlinna II to Kauppatori and tram 2. HSL service data and Fintraffic / Digitraffic vessel positions (CC BY 4.0). Passenger activity and lighting are simulated. Remove the crossing parameter for live service.</template>
       <template id="help-live">Live HSL positions via Digitransit HFP with a three-second buffer. Live · AIS means Fintraffic / Digitraffic (CC BY 4.0) is supplying ferry positions at the pier. Route and destination are from the last HSL report. Stops are inferred from position and speed.</template>
