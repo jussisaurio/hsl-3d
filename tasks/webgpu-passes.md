@@ -93,7 +93,28 @@ The sun map is the same in every value (mean 0.000, real depths from 0.467 to 1)
 
 Not compared: rain, snow, a moving camera and rides. The city moved to WebGPU for everybody before that, and from then on the live picture counts.
 
-One quiet run, turning picture, whole picture with its script, WebGL to WebGPU: street by day 4.60 to 5.22 ms, harbour by night 5.61 to 5.61, coast by day 4.40 to 4.89. So by day it was slower by 0.5 to 0.6 ms. The times of single passes of that run are not usable and come after the switch.
+One quiet run, turning picture, whole picture with its script, WebGL to WebGPU: street by day 4.60 to 5.22 ms, harbour by night 5.61 to 5.61, coast by day 4.40 to 4.89. So by day it was slower by 0.5 to 0.6 ms.
+
+## What each pass costs
+
+`tools/pass-times.js` puts the timer of WebGPU into each pass of the running picture. Quiet machine, camera turning, 90 pictures, canvas 2880 × 1800, milliseconds of the card for each picture. Passes overlap on Apple cards, so each is counted from the end of the one before.
+
+| Pass | Street, day | Street, night | Coast, low sun | Harbour, night |
+| --- | --- | --- | --- | --- |
+| Main picture | 2.62 | 2.56 | 2.30 | 3.54 |
+| Collect | 0.84 | 0.93 | 0.96 | 0.52 |
+| Present | 0.29 | 0.36 | 0.30 | 0.29 |
+| Clouds, one tile | 0.25 | 0.28 | 0.27 | 0.27 |
+| Survey | 0.15 | 0.15 | 0.15 | 0.15 |
+| Copy to the canvas (`finish` in `gpu/context.js`) | 0.09 | 0.12 | 0.10 | 0.10 |
+| Depth from 4 samples | 0.06 | 0.09 | 0.06 | 0.06 |
+| Air, contact shade, glow, five passes | 0.09 | 0.14 | 0.10 | 0.09 |
+| Mirror of the water | - | - | 0.02 | 0.05 |
+| **All** | **4.37** | **4.53** | **4.20** | **4.93** |
+
+Three runs of the street by day gave 4.35, 4.37 and 4.55 ms. A fourth, the first of its turn, gave 7.77 with every pass slower, so the first view of a run is not to be trusted. Differences below 0.1 ms mean nothing.
+
+Tried and taken back: a tile of the clouds drawn beside the map and copied into it, so that the card need not load and store the whole map of 10 MB. A tile cost 0.289 ms there and 0.279 to 0.289 in the map. The march through the cloud is what costs. What would help is fewer tiles: the map is drawn again without a pause, also where no sky is to be seen.
 
 The canvas now gets its depth in `gpu/context.js` only once a draw tests one. Before, each picture cleared and stored 20 MB for the last pass, which has no use for it. The 367 cases of `tools/gl-proof.js` give the same result with and without it.
 
