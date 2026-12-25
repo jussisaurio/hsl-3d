@@ -28,16 +28,34 @@ Notes: counts by the hour are illustrative unless a source is in the repository,
 - Kaivokatu at rush hour 11 cars, 6 of them standing, at noon 3.5.
 - Drawing is not measured here.
 
+## Queues at the lights (second hand-in)
+
+Processor time in Node at rush hour, cars that stand at the end of red.
+
+| | before | now |
+| --- | --- | --- |
+| Kaivokatu westbound, ten cycles | 12 6 3 1 5 2 0 0 0 0 | 12 14 12 15 12 14 13 5 1 3 |
+| its lane for turning left, cars per green | 0 | 2.6 |
+| Kaivokatu eastbound, ten cycles | 0 to 1 | 9 14 12 12 6 6 3 2 1 7 |
+| Cars in the city | 7,317 | 5,839 |
+| Simulation, Kaivokatu / dearest street / air, ms | 0.27 / 0.32 / 0.75 | 0.16 / 0.21 / 0.60 |
+
+23 of 70 approaches within 600 m of the station have a queue of four or more.
+
 ## What failed, and what it taught
 
 - Density by the average class of a tour left Kaivokatu empty: in OpenStreetMap it is only a secondary road. The cars per tour are now fitted to the class of each lane.
 - More cars did not fill the main streets, they jammed them. Half of the traffic stood behind seven pairs of merging cars that each waited for the other, and oncoming cars gave way to each other on narrow streets. Look for who waits for whom before changing the number of cars.
 - The guess that crossing lanes had green together was wrong: 4 crossings in the whole city.
+- Shifting the lights to a green wave, alone, changed nothing: 6 cars waited and 2 passed. Most green was lost because the next block was full. Watching one lane second by second showed the root: a car entered a junction because the last car behind it still rolled, that one then stopped, and the crossing street stood for whole cycles. Everybody who rolls towards the free place now counts.
+- Sharing the green by load also changed little alone. No sum over the map finds the chains that jam, driving the city does.
+- Two cyclists grazed cars that now stand where none stood before: one set out at the full pace of his last round, one passed behind a car that stopped at once.
 - The first rule for a clear junction gave a car whose nose stood at the line an undefined speed. `tests/traffic-ahead.test.js` found it.
 
 ## Still weak
 
-- Kaivokatu fills in groups with gaps between them, not with a standing queue, and its lane for turning left is not used.
+- After some seven minutes at one place the westbound queue on Kaivokatu thins to one to five cars.
+- Only the junctions at the station have lamps. At all others the cars stop for a light that nobody sees.
 - Kehä I and most of Itäväylä lie outside the 56 tiles with drawn streets, so they have no cars. Länsiväylä has a stream.
 - 9,752 of 17,876 mapped lanes are driven, mostly the small two-way streets in one direction only.
 - A car held before a full junction for some hundred seconds fades out in view.
