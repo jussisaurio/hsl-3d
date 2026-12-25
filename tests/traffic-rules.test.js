@@ -6,7 +6,7 @@ import { laneRoom } from "../domain/lane-layout.js";
 import { parseRouteFile } from "../domain/route-assets.js";
 import { project } from "../domain/grid.js";
 import { noticing, phase, stopLines } from "../simulation/signal-cycle.js";
-import { clearance, createTrafficSolver, pickUp, queueGap, startGap } from "../simulation/traffic-motion.js";
+import { bodyGap, clearance, createTrafficSolver, pickUp, queueGap, startGap } from "../simulation/traffic-motion.js";
 import { makeCars, packPath } from "../simulation/traffic-routes.js";
 
 const step = 1 / 30;
@@ -15,7 +15,7 @@ const read = async (name) => JSON.parse(await readFile(new URL("../public/" + na
 const lane = (x, z, dx, dz, length = 400, speed = 9) =>
   packPath(Array.from({ length: length / 2 + 1 }, (_, i) => ({ x: x + dx * i * 2, z: z + dz * i * 2, dx, dz, speed })));
 const car = (samples, t, extra) => ({
-  id: 0, samples, length: (samples.length / 5 - 1) * 2, t, speed: 9, alpha: 1, half: 2.45,
+  id: 0, samples, length: (samples.length / 5 - 1) * 2, t, speed: 9, alpha: 1, half: 2.45, body: { half: 2.45, width: 1.04 },
   waiting: 0, grade: 2, priority: 0.5, ...extra,
 });
 const world = { x: 0, z: 0, radius: 600, dt: step, vehicles: [] };
@@ -195,8 +195,8 @@ test("the real streets run for minutes without a collision or a jam", async () =
       faded += a.alpha < 0.9 && a.t > 20 && a.length - a.t > 20;
       for (let j = k + 1; j < shown.length; j++) {
         const b = shown[j], x = b.x - a.x, z = b.z - a.z;
-        // The outlines are 10 cm wider than the widest car on each side.
-        if (x * x + z * z < 64 && Math.min(a.alpha, b.alpha) > 0.5) assert(clearance(a, b, x, z) > -0.05, `${a.id} ${b.id}`);
+        // Nobody sees two bodies in one place.
+        if (x * x + z * z < 64 && Math.min(a.alpha, b.alpha) > 0.5) assert(bodyGap(a, b, x, z) > -0.05, `${a.id} ${b.id} ${bodyGap(a, b, x, z)}`);
       }
     }
   }
@@ -352,6 +352,50 @@ test("a tour that closes inside a junction still has one stretch to keep clear",
   for (let i = 0; i < 60 * 14; i++) advance([first, second], { x: 50, z: 0, radius: 600, dt: 1 / 60, vehicles: [], now: 0, people });
   const nose = second.t + second.half;
   assert(nose <= 1192 && nose > 1180, "It stands before it " + nose);
+});
+
+test("the right of way ends where somebody stands in the lane, unless he waits for this very car", () => {
+  // The second car has the right of way. The first one stands across its lane
+  // behind a bus, or before the lane of the second.
+  const run = (t, busZ) => {
+    const cars = makeCars([[2, [0, 0, 4000, 0], 1], [2, [2000, -2000, 2000, 2000], 1]]), advance = createTrafficSolver();
+    const [ahead, stands] = cars;
+    Object.assign(ahead, { t: 170, speed: 7, alpha: 1, priority: 0.9 });
+    Object.assign(stands, { t, speed: 0, alpha: 1, priority: 0.1 });
+    const vehicles = busZ === undefined ? [] : [{ mode: "bus", x: 200, z: busZ, angle: 180, speed: 0 }];
+    let least = 1;
+    for (let i = 0; i < 30 * 12; i++) {
+      advance(cars, { ...world, now: 0, vehicles });
+      least = Math.min(least, ahead.alpha, stands.alpha);
+    }
+    return { nose: ahead.t + ahead.half, least };
+  };
+  const blocked = run(200, 10.5);
+  assert(blocked.nose < 199 && blocked.nose > 190, "It stops before it " + blocked.nose);
+  assert(blocked.least > 0.95, "Nobody turned faint: " + blocked.least);
+  assert(run(192).nose > 215, "It drives past one that lets it pass");
+});
+
+test("cars wait behind a bus at its stop in full view and follow it when it leaves", () => {
+  const cars = makeCars([[2, [0, 0, 4000, 0], 2]]), advance = createTrafficSolver(), [first, second] = cars;
+  Object.assign(first, { t: 180, speed: 8, alpha: 1 });
+  Object.assign(second, { t: 165, speed: 8, alpha: 1 });
+  const bus = { mode: "bus", x: 216, z: 0, angle: 90, speed: 0 };
+  let least = 1;
+  const run = (seconds, speed) => {
+    bus.speed = speed;
+    for (let i = 0; i < 30 * seconds; i++) {
+      bus.x += speed / 30;
+      advance(cars, { ...world, now: 0, vehicles: [bus] });
+      least = Math.min(least, first.alpha, second.alpha);
+    }
+  };
+  run(40, 0);
+  const stood = first.t;
+  assert(first.speed < 0.1 && second.speed < 0.1 && second.t < first.t - 5, "Both wait");
+  run(12, 7);
+  assert(first.t > stood + 20 && second.speed > 2, "Both follow");
+  assert(least > 0.95, "Nobody turned faint: " + least);
 });
 
 test("a passing tram leaves the cars beside its track solid", () => {

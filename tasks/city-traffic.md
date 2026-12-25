@@ -58,12 +58,30 @@ The last two lines belong together: the gain at the three places does not hold f
 
 `bake-crossings.js` recomputes the stretches to keep clear without a new bake of the tours.
 
+## Right of way, and cars behind buses (fourth hand-in)
+
+Simulation in Node, rush hour, within 500 m of eight places for 350 s, lights starting at 0, 17 and 31 s.
+
+| | third hand-in | now |
+| --- | --- | --- |
+| Cars that turn faint | 1,002 / 903 / 967 | 693 / 628 / 679 |
+| Mean speed, m/s | 3.84 / 4.03 / 3.88 | 3.82 / 3.67 / 3.57 |
+| Standing cars that stand on a junction | 1.2 to 1.4 % | 1.5 to 1.7 % |
+| Queue on Kaivokatu westbound, mean | 8.1 | 8.7 |
+
+A driver with the right of way used to ignore a car that already stood in his lane, and drove through it. Now he stops, unless that car waits for him. Only drawn bodies that touch count, not the outline of 4.90 by 2.08 m that every car has in the solver. For whom a car waits is part of the checkpoint for the prediction worker.
+
+Recorded real buses and trams at five places: a car stands behind a standing one, or rolls up to it, in 285 seconds of observation, one of them with a faint car. No moving bus or tram was inside a solid car. In 175 s they turn 21 cars faint at the station and 35 at 620,-100.
+
 ## What failed, and what it taught
 
 - Six tours close in the middle of a junction, those through the yellow box among them. Their stretch to keep clear was cut in two there, and the farther half came first in the list, so the driver forgot the nearer one 3 m before it. Follow one car step by step before inventing a rule.
 - Reckoning with cars that still roll up to a red light passed its own test and changed nothing in the city (faint cars 1,061 instead of 1,002, cars on junctions 1.4 % both). Taken out again.
 - Letting each driver look along his lane for standing cars doubled the cost, and more cars stood.
 - Three places are too few to judge a rule by. Eight told another story.
+- Stopping for every car that stands in the lane, also for one that waits for oneself: 801 faint cars instead of 1,002, but 2.28 instead of 3.84 m/s. Letting the standing car go first instead: 1,653 instead of 2,872 in three runs, at 2.69 m/s. Both jam the city.
+- The guess that the wide outlines were the main cause was wrong: without any fading 839 pairs of outlines and 678 pairs of bodies would overlap, most by more than half a metre.
+- A new state of a car has to go into the checkpoint, or the worker decides differently. `tests/traffic-ahead.test.js` found it.
 
 - Density by the average class of a tour left Kaivokatu empty: in OpenStreetMap it is only a secondary road. The cars per tour are now fitted to the class of each lane.
 - More cars did not fill the main streets, they jammed them. Half of the traffic stood behind seven pairs of merging cars that each waited for the other, and oncoming cars gave way to each other on narrow streets. Look for who waits for whom before changing the number of cars.
@@ -79,6 +97,7 @@ The last two lines belong together: the gain at the three places does not hold f
 - Only the junctions at the station have lamps. At all others the cars stop for a light that nobody sees.
 - Kehä I and most of Itäväylä lie outside the 56 tiles with drawn streets, so they have no cars. Länsiväylä has a stream.
 - 9,752 of 17,876 mapped lanes are driven, mostly the small two-way streets in one direction only.
-- Cars whose outlines touch still turn faint in view, some three a second within 500 m of eight places together, mostly where lanes merge.
+- Cars still turn faint in view, about two a second within 500 m of eight places together.
+- The traffic is 6 % slower than before the rule for the right of way.
 - One car in ten of the queue on Kaivokatu still reaches over the far edge of the yellow box.
 - Two limits in the tests were loosened: cars that share a lane with trams (0.3 to 1.5 %, some main streets have no other lane) and blinking (0.06 to 0.13).
