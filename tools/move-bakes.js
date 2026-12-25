@@ -23,6 +23,7 @@ const texts = tracked.filter((f) => f !== own && !/^public\//.test(f) && /\.(m?j
 const steps = /((?:\bfrom|\bimport)\s*\(?\s*|new URL\(\s*)(["'`])(\.{1,2}\/[^"'`]*)\2/g;
 const nameList = [...moved.keys()].sort((a, b) => b.length - a.length).map((f) => f.replace(/[.]/g, "\\.")).join("|");
 const mention = new RegExp(`(?<![\\w./-])(${nameList})(?![\\w-]|\\.\\w)`, "g");
+const command = new RegExp(`(\\b(?:node|uv run|python3?) (?:-\\S+ )*)(${nameList})(?![\\w-])`, "g");
 const linked = new RegExp(`(\\]\\()(?:\\./)?(${nameList})(?=[)#])`, "g");
 
 function rewrite(f, text) {
@@ -45,9 +46,17 @@ function rewrite(f, text) {
   }
   if (f === "tools/corridors/README.md") text = text.replace('PYTHONPATH="$PWD:', 'PYTHONPATH="$PWD/bake:');
   // The start page says in words where the bakes lie.
-  if (f === "ARCHITECTURE.md") text = text.replace("the older and larger part, and the bake scripts |", "the older and larger part |\n| `bake/` | What prepares data: `bake-*`, `compile-*`, `fit-*` and the Python for the city's own models. Run them from the root |").replace("Scripts called `bake-*` turn", "The scripts in `bake/` turn");
+  if (f === "ARCHITECTURE.md") text = text.replace("the older and larger part, and the bake scripts |", "the older and larger part |\n| `bake/` | What prepares data: `bake-*`, `compile-*`, `fit-*` and the Python for the city's own models. Run them from the root. The record below names them without the folder |").replace("Scripts called `bake-*` turn", "The scripts in `bake/` turn");
   if (f.endsWith(".md") && at === ".") text = text.replace(linked, "$1bake/$2");
-  return text.replace(mention, "bake/$1");
+  // Rewriting what nobody runs would only meet the open branches: the long record
+  // of ARCHITECTURE.md stays as it is, and a comment in the app keeps the bare
+  // name, unless it is a command. A search still finds both.
+  if (f === "ARCHITECTURE.md") {
+    const cut = text.indexOf("\n## Decision");
+    return text.slice(0, cut).replace(mention, "bake/$1") + text.slice(cut);
+  }
+  const cut = isCode(f) && !inside && !/^(tests|tools)\//.test(f) && f !== "build-pages.js" ? 0 : text.length;
+  return text.slice(0, cut).replace(mention, "bake/$1") + text.slice(cut).replace(command, "$1bake/$2");
 }
 // Local paths of the code that lead nowhere, as "file: path".
 function lost(files, read, there) {
