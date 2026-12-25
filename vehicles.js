@@ -1196,23 +1196,21 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
   }
   // Link remaining silhouettes separately from the opening street view.
-  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
-    for (const mode of deferredOpening) {
-      prepareOnce(() => {
-        if (batches.has(mode, detail.distant)) return;
-        const mesh = batch(mode, detail.distant);
-        if (!mesh) return;
-        mesh.visible = false;
-        mesh.userData.linking = true;
-        warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
-          mesh.userData.linking = false;
-        });
+  for (const mode of deferredOpening) {
+    prepareOnce(() => {
+      if (batches.has(mode, detail.distant)) return;
+      const mesh = batch(mode, detail.distant);
+      if (!mesh) return;
+      mesh.visible = false;
+      mesh.userData.linking = true;
+      warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
+        mesh.userData.linking = false;
       });
-    }
+    });
   }
   // Link distant fleet variants separately before the first feed batch.
   // Empty batches upload once, then stay hidden until a vehicle is in view.
-  if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {
+  if (compactDevice()) {
     for (const mode of streetOpening)
       prepareOnce(() => {
         const mesh = batch(mode, detail.distant);

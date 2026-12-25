@@ -74,6 +74,50 @@ Targets of 1 × 1 to 4 × 4 in `metro.js`, `prime-mesh.js`, `variant-warmup.js`,
 - Nothing reads a target while drawing into it. All ping-pongs use two textures.
 - No integer targets, no stencil, no blending of more than one output.
 
+## The same picture?
+
+Every render target read back from both, the same view, build e10d8495, mean difference per value of 255.
+
+| | Street by day | Harbour by night | Coast by day |
+| --- | --- | --- | --- |
+| Main picture, 0.1 % of the values differ by more than 2 | 0.02 to 0.04 | 0.02 to 0.04 | 0.02 to 0.04 |
+| Collected picture | 0.03 | 0.09 | 0.22 |
+| Screenshot | 0.155 | 0.129 | 0.289 |
+| Values of the screenshot that differ by more than 2 | 0.22 % | 0.49 % | 1.27 % |
+
+Light field, glow, sky for the sea, air, depth of the city and the mirror of the water are practically equal (mean below 0.02). WebGPU reported no faults and no missing draws. Enlarged crops look the same to the eye.
+
+WebGL compared with itself gives a difference of zero in every target of the street by day, so the method is exact. Only the cloud maps differ there too, and by far more (mean 21 instead of 0.2), so their edges depend on the moment and are no fault of the port.
+
+The sun map is the same in every value (mean 0.000, real depths from 0.467 to 1), read again from build 4a087a82.
+
+Not compared: rain, snow, a moving camera and rides. The city moved to WebGPU for everybody before that, and from then on the live picture counts.
+
+One quiet run, turning picture, whole picture with its script, WebGL to WebGPU: street by day 4.60 to 5.22 ms, harbour by night 5.61 to 5.61, coast by day 4.40 to 4.89. So by day it was slower by 0.5 to 0.6 ms.
+
+## What each pass costs
+
+`tools/pass-times.js` puts the timer of WebGPU into each pass of the running picture. Quiet machine, camera turning, 90 pictures, canvas 2880 × 1800, milliseconds of the card for each picture. Passes overlap on Apple cards, so each is counted from the end of the one before.
+
+| Pass | Street, day | Street, night | Coast, low sun | Harbour, night |
+| --- | --- | --- | --- | --- |
+| Main picture | 2.62 | 2.56 | 2.30 | 3.54 |
+| Collect | 0.84 | 0.93 | 0.96 | 0.52 |
+| Present | 0.29 | 0.36 | 0.30 | 0.29 |
+| Clouds, one tile | 0.25 | 0.28 | 0.27 | 0.27 |
+| Survey | 0.15 | 0.15 | 0.15 | 0.15 |
+| Copy to the canvas (`finish` in `gpu/context.js`) | 0.09 | 0.12 | 0.10 | 0.10 |
+| Depth from 4 samples | 0.06 | 0.09 | 0.06 | 0.06 |
+| Air, contact shade, glow, five passes | 0.09 | 0.14 | 0.10 | 0.09 |
+| Mirror of the water | - | - | 0.02 | 0.05 |
+| **All** | **4.37** | **4.53** | **4.20** | **4.93** |
+
+Three runs of the street by day gave 4.35, 4.37 and 4.55 ms. A fourth, the first of its turn, gave 7.77 with every pass slower, so the first view of a run is not to be trusted. Differences below 0.1 ms mean nothing.
+
+Tried and taken back: a tile of the clouds drawn beside the map and copied into it, so that the card need not load and store the whole map of 10 MB. A tile cost 0.289 ms there and 0.279 to 0.289 in the map. The march through the cloud is what costs. What would help is fewer tiles: the map is drawn again without a pause, also where no sky is to be seen.
+
+The canvas now gets its depth in `gpu/context.js` only once a draw tests one. Before, each picture cleared and stored 20 MB for the last pass, which has no use for it. The 367 cases of `tools/gl-proof.js` give the same result with and without it.
+
 ## What can go or be merged on WebGPU
 
 Not before the picture is the same. The savings are guesses until measured.
@@ -82,6 +126,7 @@ Not before the picture is the same. The savings are guesses until measured.
 | --- | --- |
 | Draw vehicle surroundings straight into the cube face, resolved by the pass | Drops the sheet and the copy |
 | Sun map and deck shadow without a colour target | Drops 4 MB and 1 MB of R8 that nobody reads |
+| Throw away the depth of the 4 samples when nobody resolves it | Three keeps it, about 32 MB per picture |
 | Survey and collect in one compute shader | Drops up to 28 bytes per pixel of the picture between the two |
 | Depth read from the 4 samples directly | Drops the pass that resolves it, where only a few pixels are read (contact shade, air) |
 | Contact shade, glow and both blurs in one compute shader | Three passes less |

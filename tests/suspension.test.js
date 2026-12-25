@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock } from "node:test";

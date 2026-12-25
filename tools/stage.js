@@ -1,4 +1,4 @@
-// Puts a version of the app on stage for tools/compare.js and tools/link-check.js:
+// Puts a version of the app on stage for tools/compare.js and others:
 // a production build with a handle for the tool, and a page whose clock only the
 // tool moves. The handle exists in these temporary builds, never in `npm run build`.
 import { build } from "vite";

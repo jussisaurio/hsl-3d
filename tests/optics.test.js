@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { reportWarmup } from "../presentation/warmup-state.js";
 import { PerspectiveCamera, Vector4 } from "three";
 import assert from "node:assert/strict";
@@ -130,7 +131,7 @@ const { ShaderMaterial, Box3, Vector3, BufferGeometry } = await import("three");
 const idle = [];
 globalThis.requestIdleCallback = fn => idle.push(fn);
 reportWarmup(1, 1, true);
-for (const scenario of ["compact", "compact-ready", "no-extension", "early", "late", "ready", "failed"]) {
+for (const scenario of ["compact", "compact-ready", "early", "late", "ready", "failed"]) {
   const view = new PerspectiveCamera();
   view.position.y = 710;
   view.updateMatrixWorld();
@@ -151,7 +152,6 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   const renderer = {
     sceneSamples: entry.compact ? 0 : 4,
     capabilities: { maxSamples: entry.compact ? 0 : 4 },
-    extensions: { has: () => scenario !== "no-extension" },
     getRenderTarget: () => bound,
     setRenderTarget(target) { bound = target; },
     compileAsync(object) {
@@ -165,7 +165,7 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   };
   prepareAtlas(entry, renderer, view, scenario !== "compact");
   prepareAtlas(entry, renderer, view, scenario !== "compact");
-  if (scenario === "compact" || scenario === "no-extension") {
+  if (scenario === "compact") {
     assert.equal(idle.length, 0);
     continue;
   }
@@ -236,7 +236,6 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   const entry = { ground, quality: .7 };
   let warmed, disposed = 0;
   const renderer = {
-    extensions: { has: () => true },
     capabilities: { maxSamples: 4 },
     getRenderTarget: () => null,
     setRenderTarget() {},

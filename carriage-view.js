@@ -74,7 +74,7 @@ export function clipCarriage(mesh, boxes, layout) {
     counts = new Int32Array(capacity);
   const instances = new Int32Array(capacity);
   const bytes = g.index.array.BYTES_PER_ELEMENT;
-  let used, multi;
+  let used;
   mesh.onBeforeRender = function (
     renderer,
     scene,
@@ -126,11 +126,8 @@ export function clipCarriage(mesh, boxes, layout) {
         }
       }
     }
-    multi =
-      renderer.extensions.has("WEBGL_multi_draw") &&
-      renderer.extensions.get("WEBGL_multi_draw");
     // Bridge short gaps rather than paying for many tiny ranges.
-    const gap = multi ? 3 : 16;
+    const gap = 3;
     let end = 0;
     for (let j = 0; j < visible.length; j++) {
       if (!visible[j]) continue;
@@ -154,28 +151,21 @@ export function clipCarriage(mesh, boxes, layout) {
   ) {
     try {
       if (used < 2 || renderer.missed) return;
-      if (multi) {
-        const gl = renderer.getContext();
-        multi.multiDrawElementsInstancedWEBGL(
-          gl.TRIANGLES,
-          counts,
-          1,
-          bytes === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT,
-          starts,
-          1,
-          instances,
-          1,
-          used - 1,
-        );
-        let total = 0;
-        for (let i = 1; i < used; i++) total += counts[i];
-        renderer.info.update(total, gl.TRIANGLES, mesh.count);
-      } else {
-        for (let i = 1; i < used; i++) {
-          g.setDrawRange(starts[i] / bytes, counts[i]);
-          renderer.renderBufferDirect(camera, scene, g, material, mesh, group);
-        }
-      }
+      const gl = renderer.getContext();
+      renderer.extensions.get("WEBGL_multi_draw").multiDrawElementsInstancedWEBGL(
+        gl.TRIANGLES,
+        counts,
+        1,
+        bytes === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT,
+        starts,
+        1,
+        instances,
+        1,
+        used - 1,
+      );
+      let total = 0;
+      for (let i = 1; i < used; i++) total += counts[i];
+      renderer.info.update(total, gl.TRIANGLES, mesh.count);
     } finally {
       g.setDrawRange(0, Infinity);
     }

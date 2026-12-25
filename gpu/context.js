@@ -1,9 +1,10 @@
 // A WebGL2 context that draws with WebGPU. See interface.js for the plan.
+import { openAhead } from "./ahead.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
-import { bytesOf, makeVertices } from "./vertices.js";
+import { bytesOf, makeVertices, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { openCard, NoWebGPU } from "./card.js";
-import { wordsNow, wordsFor, wordsAt, shippedRecipes } from "./words.js";
+import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes } from "./words.js";
 import { keyOf } from "./word-table.js";
 
 export { NoWebGPU };
@@ -18,7 +19,12 @@ const samplerTarget = (type) => /Cube/.test(type) ? 0x8513 : /Array/.test(type) 
 const viewDimension = { 0x0de1: "2d", 0x8c1a: "2d-array", 0x806f: "3d", 0x8513: "cube" };
 const texels = { r8unorm: 1, rg8unorm: 2, rgba8unorm: 4, "rgba8unorm-srgb": 4, r16float: 2, rg16float: 4, rgba16float: 8, r32float: 4, rg32float: 8, rgba32float: 16, depth32float: 4, depth16unorm: 2, rg11b10ufloat: 4 };
 const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$/); return bits / 8 * (n ?? 1); };
-const atOnce = globalThis.HSL_AT_ONCE ?? 3; // pipelines that are built at the same time
+// Safari up to WebKit 625 builds a pipeline to its end in the one queue that our pictures wait
+// in too, "Async" or not (Device::createRenderPipelineAsync in WebKit's release branches).
+// Several at once are then only several without a picture in between.
+const oneLane = globalThis.HSL_ONE_LANE ?? (/AppleWebKit/.test(globalThis.navigator?.userAgent) && !/Chrom/.test(navigator.userAgent));
+const lanes = globalThis.HSL_AHEAD ?? (oneLane ? 2 : 0); // workers that build ahead, see ahead.js
+const atOnce = globalThis.HSL_AT_ONCE ?? (oneLane ? 1 : 3); // pipelines that are built at the same time
 const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query"], chunk = 1 << 22;
 
 export async function openContext(canvas, { alpha = false } = {}) {
@@ -38,13 +44,16 @@ export async function openContext(canvas, { alpha = false } = {}) {
 function build(gl, surface, { adapter, device }, alpha) {
   const { canvas } = gl, canvasFormat = navigator.gpu.getPreferredCanvasFormat();
   surface.configure({ device, format: canvasFormat, alphaMode: alpha ? "premultiplied" : "opaque" });
-  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, submits: 0, groups: 0 };
+  const faults = [], counts = { passes: 0, draws: 0, triangles: 0, pipelines: 0, uploads: 0, bytes: 0, translated: 0, submits: 0, groups: 0 };
   let encoder = null, garbage = [], scheduled = false, waiting = 0, drawn = false, lost = false, whole = [], news = true;
   const settle = () => { if (!--waiting) { const w = whole; whole = []; for (const done of w) done(); } };
   Object.assign(gl, {
     device, faults, counts, epoch: 0,
     missing: 0, // draws left out in the last picture, or in this one so far
     skipped: 0, // the same since the start
+    patient: false, // see `known`
+    unready: Error("This program has no words yet"),
+    built: [], // for the report, each pipeline: when it was begun, how many ms, whether a picture missed it
     fault(text) { if (faults.length < 200) faults.push(text); if (faults.length < 20) console.error("WebGPU: " + text); },
     later: (o) => { garbage.push(o); },
     whole: () => waiting ? new Promise((done) => whole.push(done)) : Promise.resolve(),
@@ -68,7 +77,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   }
   function submit() {
     end();
-    for (let i = 0; i <= ring; i++) if (chunks[i]?.at) { device.queue.writeBuffer(chunks[i].gpu, 0, chunks[i].bytes, 0, chunks[i].at); chunks[i].at = 0; }
+    for (let i = 0; i <= ring; i++) if (chunks[i]?.at) { counts.bytes += chunks[i].at; device.queue.writeBuffer(chunks[i].gpu, 0, chunks[i].bytes, 0, chunks[i].at); chunks[i].at = 0; }
     ring = 0;
     if (encoder) { device.queue.submit([encoder.finish()]); encoder = null; counts.submits++; }
     gl.epoch++;
@@ -97,6 +106,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   function put(gpu, at, from) {
     counts.uploads++;
     const even = from.length & ~3;
+    counts.bytes += from.length;
     if (even) device.queue.writeBuffer(gpu, at, from, 0, even);
     if (even < from.length) { const last = new Uint8Array(4); last.set(from.subarray(even)); device.queue.writeBuffer(gpu, at + even, last); }
   }
@@ -172,7 +182,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.texStorage2D = (target, levels, format, w, h) => { textures.allocate(here(target), target, format, w, h, 1, levels); };
   gl.texStorage3D = (target, levels, format, w, h, d) => { textures.allocate(here(target), target, format, w, h, d, levels); };
   function fill(t, level, x, y, z, w, h, d, format, type, data, from) {
-    if (!data) return;
+    if (!data || !t.gpu) return;
     before(t);
     if (ArrayBuffer.isView(data)) textures.write(t, level, x, y, z, w, h, d, format, type, from ? data.subarray(from) : data, unpack); else textures.draw(t, level, x, y, z, w, h, data, unpack);
   }
@@ -191,7 +201,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     if (a.length === 3) { const [w, h] = pictureSize(a[2]); fill(here(target), level, x, y, faceOf(target), w, h, 1, a[0], a[1], a[2]); } else fill(here(target), level, x, y, faceOf(target), a[0], a[1], 1, a[2], a[3], a[4], a[5]);
   };
   gl.texSubImage3D = (target, level, x, y, z, w, h, d, format, type, data, from) => fill(here(target), level, x, y, z, w, h, d, format, type, data, from);
-  gl.generateMipmap = (target) => { const t = here(target); end(); textures.mipmap(t); t.used = gl.epoch; };
+  gl.generateMipmap = (target) => { const t = here(target); if (!t.gpu) return; end(); textures.mipmap(t); t.used = gl.epoch; };
   function copyTo(target, level, x, y, z, sx, sy, w, h) {
     const t = here(target), from = imageOf(state.read, 0x8ce0);
     end(); t.used = from.object.used = gl.epoch;
@@ -435,7 +445,21 @@ function build(gl, surface, { adapter, device }, alpha) {
     p.samplers = new Map();
     for (const { uniform, name, type, index } of words.slots) { const s = p.samplers.get(uniform) ?? { type, size: 0 }; if (name !== uniform) s.size = Math.max(s.size, index + 1); p.samplers.set(uniform, s); }
   }
-  function known(p) { if (!p.words && !p.failed) try { ready(p, wordsNow(p.vertex, p.fragment)); } catch (error) { wrong(p, error); } return p.words; }
+  // Translating takes up to half a second on a phone, so while the city is drawn the page
+  // never does it. A draw that comes before its words is given up (`unready`, caught in
+  // whole-picture.js) and counts as a gap. Three.js asks for the uniforms before it changes
+  // any state, so nothing is left half done. What draws without Three.js still waits.
+  const left = () => { gl.missing++; gl.skipped++; };
+  function known(p) {
+    if (p.words || p.failed) return p.words;
+    // Once is enough: linkProgram brings them as soon as they are there.
+    const there = p.sought ? null : wordsThere(p.vertex, p.fragment);
+    p.sought = true;
+    if (there) { ready(p, there); return p.words; }
+    if (gl.patient) { left(); throw gl.unready; }
+    return now(p);
+  }
+  function now(p) { counts.translated++; try { ready(p, wordsNow(p.vertex, p.fragment)); } catch (error) { wrong(p, error); } return p.words; }
   gl.deleteProgram = (p) => { if (p) { p.variants.clear(); p.deleted = true; } };
   gl.isProgram = (p) => !!p && !p.deleted;
   gl.useProgram = (p) => { state.program = p; };
@@ -489,7 +513,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   const kits = new Map();
   function kitOf(key, ints, words) {
     // Two GLSL texts that say the same get the same words from the table, and so one pipeline.
-    if (!kits.has(words)) kits.set(words, { key, ints, words, v: device.createShaderModule({ code: words.vertex }), f: device.createShaderModule({ code: words.fragment }), targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
+    if (!kits.has(words)) kits.set(words, { key, ints, words, v: null, f: null, targets: words.slots.map((s) => samplerTarget(s.type)), layouts: new Map(), made: new Map() });
     return kits.get(words);
   }
   // `kinds` has a letter for each texture, see kindFor. A recipe says "l" where another
@@ -498,18 +522,20 @@ function build(gl, surface, { adapter, device }, alpha) {
     let l = kit.layouts.get(kinds);
     if (l) return l;
     const { slots, size } = kit.words;
-    const bindings = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: { hasDynamicOffset: true, minBindingSize: size } }, ...slots.flatMap((s, i) => [
+    const entries = [{ binding: 0, visibility: 3, buffer: { hasDynamicOffset: true, minBindingSize: size } }, ...slots.flatMap((s, i) => [
       { binding: s.texture, visibility: s.stages, texture: { viewDimension: viewDimension[kit.targets[i]], sampleType: sampleType[kinds[i]] } },
-      { binding: s.sampler, visibility: s.stages, sampler: { type: kinds[i] === "s" ? "comparison" : kinds[i] === "f" || kinds[i] === "l" ? "filtering" : "non-filtering" } }])] });
-    kit.layouts.set(kinds, l = { kinds, bindings, pipeline: device.createPipelineLayout({ bindGroupLayouts: [bindings] }), id: kit.layouts.size + 1 });
+      { binding: s.sampler, visibility: s.stages, sampler: { type: kinds[i] === "s" ? "comparison" : kinds[i] === "f" || kinds[i] === "l" ? "filtering" : "non-filtering" } }])];
+    const bindings = device.createBindGroupLayout({ entries });
+    kit.layouts.set(kinds, l = { kinds, entries, bindings, pipeline: device.createPipelineLayout({ bindGroupLayouts: [bindings] }), id: kit.layouts.size + 1 });
     return l;
   }
+  const forCard = ({ vertex, ...rest }) => ({ ...rest, vertex: { ...vertex, buffers: vertex.buffers?.map(widen) } });
   function pipelineFor(kit, kinds, recipe) {
     const name = kinds + JSON.stringify(recipe);
     let made = kit.made.get(name);
     if (made) return made;
     counts.pipelines++;
-    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, skips: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
+    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, skips: 0, known: !ahead, asked: false, key: kit.key, ints: kit.ints, kinds, recipe, kit });
     made.done = new Promise((done) => { made.finish = done; });
     queue.push(made);
     queueMicrotask(buildNext); // the draw says first that it waits
@@ -520,23 +546,41 @@ function build(gl, surface, { adapter, device }, alpha) {
   // stood still for 12 s. Once somebody looks (`calm`), what no draw has asked for comes one
   // by one, with a pause after each as long as it took.
   const queue = [];
-  let building = 0, resting = false;
+  let building = 0, resting = false, learning = 0;
+  const ahead = lanes ? openAhead({ lanes, wish }) : null;
+  device.lost.then(() => ahead?.close());
+  // One more than there are workers, so that none waits for us.
+  function learnNext() {
+    while (ahead && learning <= lanes) {
+      let best = null;
+      for (const made of queue) if (!made.asked && (!best || made.seen > best.seen)) best = made;
+      if (!best) return;
+      const { kit, kinds, recipe } = best;
+      best.asked = true; learning++;
+      ahead.build({ vertex: kit.words.vertex, fragment: kit.words.fragment, bindings: layoutFor(kit, kinds).entries, recipe: forCard(recipe) }).then(() => { best.known = true; learning--; learnNext(); buildNext(); });
+    }
+  }
   gl.calm = false;
   function next() {
+    if (oneLane && resting) return -1; // whole pictures between any two
     let best = -1;
-    for (let i = 0; i < queue.length; i++) if (queue[i].seen > (best < 0 ? 0 : queue[best].seen)) best = i;
+    for (let i = 0; i < queue.length; i++) if (queue[i].known && queue[i].seen > (best < 0 ? 0 : queue[best].seen)) best = i;
     if (best >= 0) return best;
-    return queue.length && !(gl.calm && (building || resting)) ? 0 : -1;
+    return gl.calm && (building || resting) ? -1 : queue.findIndex((made) => made.known);
   }
   function buildNext() {
+    learnNext();
     for (let at; building < atOnce && (at = next()) >= 0;) {
-      const [made] = queue.splice(at, 1), { kit, kinds, seen, recipe: { vertex, fragment, ...rest } } = made, start = performance.now();
+      const [made] = queue.splice(at, 1), { kit, kinds, seen } = made, { vertex, fragment, ...rest } = forCard(made.recipe), start = performance.now();
       building++;
+      // Not before its turn: Safari reads the whole text in the queue of the pictures.
+      kit.v ??= device.createShaderModule({ code: kit.words.vertex }); kit.f ??= device.createShaderModule({ code: kit.words.fragment });
       device.createRenderPipelineAsync({ ...rest, layout: layoutFor(kit, kinds).pipeline, vertex: { ...vertex, module: kit.v }, fragment: { ...fragment, module: kit.f } })
         .then((gpu) => { made.gpu = gpu; }, (error) => { made.failed = true; if (!lost) gl.fault(`Pipeline for ${kit.key}: ${error.message}`); })
         .finally(() => {
-          building--; made.finish();
-          if (gl.calm && !seen) { resting = true; setTimeout(() => { resting = false; buildNext(); }, Math.max(50, performance.now() - start)); }
+          const took = performance.now() - start;
+          building--; made.finish(); gl.built.push([Math.round(start), Math.round(took), seen > 0]);
+          if (gl.calm && (oneLane || !seen)) { resting = true; setTimeout(() => { resting = false; buildNext(); }, seen ? Math.max(34, took) : Math.max(oneLane ? 100 : 50, took * (oneLane ? 2 : 1))); }
           buildNext();
         });
     }
@@ -553,7 +597,17 @@ function build(gl, surface, { adapter, device }, alpha) {
     const name = ints.join() + (points ? "|points" : "");
     let v = p.variants.get(name);
     if (v) return v;
-    const words = ints.length || points ? wordsNow(p.vertex, p.fragment, { ints, points }) : p.words, kit = kitOf(keyOf(p.vertex, p.fragment, points), ints, words);
+    let words = p.words;
+    if (ints.length || points) {
+      words = p.asked ? null : wordsThere(p.vertex, p.fragment, { ints, points });
+      if (!words && !gl.patient) { counts.translated++; words = wordsNow(p.vertex, p.fragment, { ints, points }); }
+    }
+    if (!words) {
+      // The same program for points has words of its own.
+      if (!p.asked) { p.asked = true; waiting++; wordsFor(p.vertex, p.fragment, { ints, points }).catch((error) => wrong(p, error)).finally(() => { p.asked = false; settle(); }); }
+      return null;
+    }
+    const kit = kitOf(keyOf(p.vertex, p.fragment, points), ints, words);
     v = { words, kit, targets: kit.targets, pipelines: new Map(), groups: new Map(), last: [], group: null, chunk: null, port: points ? words.layout.find((u) => u.name === "viewport").offset / 4 : -1 };
     p.variants.set(name, v);
     return v;
@@ -561,11 +615,12 @@ function build(gl, surface, { adapter, device }, alpha) {
   function planOf(p, vao, points) {
     let plan = vao.plans.get(p);
     if (plan?.version === vao.version && plan.points === points && plan.joined.every((j) => j.list.every((a, i) => a.buffer.size === j.sizes[i]))) return plan;
-    if (plan) for (const j of plan.joined) gl.later(j.gpu);
     const v = variant(p, vertices.countedIn(vao.slots, p.words), points);
+    if (!v) return null;
+    if (plan) for (const j of plan.joined) gl.later(j.gpu);
     plan = Object.assign(vertices.layoutOf(vao.slots, v.words, points), { version: vao.version, points, v });
     for (const j of plan.joined) j.sizes = j.list.map((a) => a.buffer.size);
-    plan.last = plan.layout.map((g) => Math.max(...g.attributes.map((a) => a.offset + bytesIn(a.format))));
+    plan.last = plan.layout.map(widen).map((g) => Math.max(...g.attributes.map((a) => a.offset + bytesIn(a.format))));
     vao.plans.set(p, plan);
     return plan;
   }
@@ -582,6 +637,12 @@ function build(gl, surface, { adapter, device }, alpha) {
       multisample: { count: target.samples, alphaToCoverageEnabled: s.coverage && target.samples > 1 },
     };
   }
+  // Colours where the shader compares depths would cost the whole picture. WebGL only
+  // reads something undefined there.
+  function textureFor(p, v, i) {
+    const { type } = v.words.slots[i], bound = units[p.units[i]][v.targets[i]];
+    return bound?.gpu && (bound.depth || !type.endsWith("Shadow")) ? bound : blank(type);
+  }
   function groupOf(p, v, list) {
     const key = p.c.id + "|" + list.join();
     let g = v.groups.get(key);
@@ -589,7 +650,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     const { slots, size } = v.words, entries = [{ binding: 0, resource: { buffer: p.c.gpu, size } }];
     let kinds = "";
     slots.forEach((s, i) => {
-      const bound = units[p.units[i]][v.targets[i]], t = bound?.gpu ? bound : blank(s.type), kind = kindFor(s, t);
+      const t = textureFor(p, v, i), kind = kindFor(s, t);
       kinds += kind;
       entries.push({ binding: s.texture, resource: textures.all(t) }, { binding: s.sampler, resource: textures.sampler(t, kind === "u" || kind === "i" ? "p" : kind).gpu });
     });
@@ -602,7 +663,9 @@ function build(gl, surface, { adapter, device }, alpha) {
   function draw(mode, ranges, instances, type) {
     const p = state.program, { vao } = state;
     if (!p || instances < 1 || !known(p)) return;
-    const points = mode === 0, plan = planOf(p, vao, points), { v, bind } = plan;
+    const points = mode === 0, plan = planOf(p, vao, points);
+    if (!plan) return left();
+    const { v, bind } = plan;
     // A submit may come out of these, so before the pass is opened.
     for (const j of plan.joined) vertices.refresh(j);
     let target = open();
@@ -620,7 +683,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     const { slots, size } = v.words, list = v.last;
     let fresh = !v.group;
     for (let i = 0; i < slots.length; i++) {
-      const bound = units[p.units[i]][v.targets[i]], t = bound?.gpu ? bound : blank(slots[i].type);
+      const t = textureFor(p, v, i);
       t.used = gl.epoch;
       if (list[i * 2] !== t.id || !t.sampler || list[i * 2 + 1] !== t.sampler) {
         const kind = kindFor(slots[i], t);

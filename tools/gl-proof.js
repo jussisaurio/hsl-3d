@@ -110,7 +110,7 @@ try {
 const needed = () => results.filter((r) => r.state !== "right" && !r.spare).length;
 const count = (state) => results.filter((r) => r.state === state).length;
 console.log(`${count("right")} right, ${count("wrong")} wrong, ${count("missing")} missing, of ${results.length}. Wrong or missing and needed by the city: ${needed()}`);
-// What the city does and no case has done, by the list of tools/gl-calls.js.
+// What the city does and no case has done, by the list in gpu/calls.json.
 const untested = [];
 try {
   const { sections } = JSON.parse(readFileSync(join(here, "gpu/calls.json")));

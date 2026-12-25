@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Script, createContext } from "node:vm";
-import { gatePage, needsCard } from "../infrastructure/gated-page.js";
+import { cardFirst, gatePage } from "../infrastructure/gated-page.js";
 
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 // What Vite makes of index.html, and then the gate.
@@ -33,13 +33,10 @@ const app = [["/a/three.js", false], ["/a/main.js", false]];
 
 test("The report comes before anything that can fail", async () => {
   const { started } = await visit(built(page), { gpu: card, search: "?report", begin: () => new Promise(() => {}) });
-  assert.equal(started.indexOf("/a/start.js") > started.indexOf("/a/report.js"), true);
-  assert.equal(started.includes("report shown"), true);
-  assert.equal(started.includes(app[0]), false);
+  assert.deepEqual(started, ["/a/report.js", "report shown", "/a/core.js", "/a/start.js"]);
 });
 
-test("Everybody gets WebGPU, and nothing starts before the card has answered", async () => {
-  assert(needsCard(page));
+test("Nothing starts before the card has answered, and it is open before the app starts", async () => {
   const html = built(page), { atOnce, started } = await visit(html, { gpu: card });
   assert.doesNotMatch(html, /<script type="module"|<link rel="modulepreload"/);
   assert.deepEqual(atOnce, []);
@@ -69,4 +66,11 @@ test("The words for the renderer are no link to a place", async () => {
   assert.equal(await place("?webgpu&report"), "");
   assert.match(await place("?webgpu&view=harbor"), /view=harbor/);
   assert.equal(await place("?view=webgpu"), "?view=webgpu");
+});
+
+test("A release takes the two files from the checkout that is built, wherever the build was started", () => {
+  const asked = [], plugin = cardFirst();
+  plugin.configResolved({ base: "/", root: "/another/checkout", command: "build" });
+  plugin.buildStart.call({ emitFile: ({ id }) => asked.push(id) });
+  assert.deepEqual(asked, ["/another/checkout/gpu/start.js", "/another/checkout/presentation/phone-report.js"]);
 });

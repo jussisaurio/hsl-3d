@@ -1,8 +1,8 @@
 // The graphics card goes away while the city is on the screen, in two ways:
-//   the device alone, as when a phone takes it from a page in the background.
-//     The city has to come back in the same page, with the same picture.
-//   the whole graphics process of the browser. Then the 2D canvases with signs
-//     and paint are blank too, and the page has to load again at the same place.
+//   the device alone, as when a phone takes it from a page in the background
+//   the whole graphics process of the browser
+// Each time the page has to load again and stand where the visitor was, which is
+// not where the address says.
 //   node tools/lost-card-check.js [built page, dist-pages] [folder for pictures]
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -40,7 +40,7 @@ async function lose(name, end) {
     const { get } = Object.getOwnPropertyDescriptor(GPUDevice.prototype, "lost");
     Object.defineProperty(GPUDevice.prototype, "lost", { get() { return get.call(this).then(({ message }) => ({ reason: "unknown", message })); } });
   });
-  await page.goto(server.resolvedUrls.local[0] + "?webgpu&harbor=day&view=waterline");
+  await page.goto(server.resolvedUrls.local[0] + "?harbor=day&view=waterline");
   const whole = async () => {
     await page.waitForFunction(() => {
       const gl = globalThis.HSL_GL;
@@ -49,31 +49,35 @@ async function lose(name, end) {
     await page.waitForTimeout(5000);
     return page.screenshot();
   };
+  await page.waitForFunction(() => globalThis.hslStart?.pose, null, { timeout: 45000 });
+  await page.waitForTimeout(3000);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight", { delay: 300 });
+  // What boats, waves and trams change by themselves in the meantime.
+  const early = await whole();
+  await page.waitForTimeout(10000);
   const before = await whole(), pose = await page.evaluate(() => {
-    globalThis.heard = [];
-    for (const type of ["webglcontextlost", "webglcontextrestored"]) HSL_GL.canvas.addEventListener(type, () => heard.push(type.slice(12)));
-    globalThis.first = HSL_GL.device;
+    globalThis.first = true;
     return hslStart.pose();
   });
   await end(page);
-  await page.waitForFunction(() => globalThis.hslStart?.pose && HSL_GL.device !== globalThis.first && !HSL_GL.isContextLost(), null, { timeout: 40000 });
+  await page.waitForFunction(() => !globalThis.first && globalThis.hslStart?.pose, null, { timeout: 40000 });
   const after = await whole();
-  const state = await page.evaluate(() => ({ heard: globalThis.heard, pose: hslStart.pose(), faults: HSL_GL.faults.slice(0, 6) }));
-  const changed = await page.evaluate(differ, [before, after].map((picture) => picture.toString("base64")));
+  const state = await page.evaluate(() => ({ pose: hslStart.pose(), faults: HSL_GL.faults.slice(0, 6) }));
+  const compare = (...pictures) => page.evaluate(differ, pictures.map((picture) => picture.toString("base64")));
+  const usual = await compare(early, before), changed = await compare(before, after);
   if (shots) for (const [when, picture] of Object.entries({ before, after })) writeFileSync(`${shots}/${name}-${when}.png`, picture);
-  console.log(name, JSON.stringify({ ...state, loads, changed: +changed.toFixed(2) }), "\n  " + [...new Set(said)].slice(0, 8).join("\n  "));
+  console.log(name, JSON.stringify({ ...state, loads, usual: +usual.toFixed(2), changed: +changed.toFixed(2) }), "\n  " + [...new Set(said)].slice(0, 8).join("\n  "));
   for (const key in pose) assert(Math.abs(pose[key] - state.pose[key]) < 0.02 * Math.max(1, Math.abs(pose[key])), `${name}: another ${key}, ${pose[key]} and then ${state.pose[key]}`);
+  const link = { x: 745, z: 927 };
+  assert(Math.hypot(pose.x - link.x, pose.z - link.z) > 5 || Math.abs(pose.yaw - 1.074) > 0.02, name + ": the view of the address, this proves nothing");
   assert.deepEqual(state.faults, []);
-  // Boats, waves and trams have moved on.
-  assert(changed < 6, `${name}: ${changed.toFixed(1)} % of the picture is another`);
+  assert(changed < 2 * usual + 4, `${name}: ${changed.toFixed(1)} % of the picture is another, ${usual.toFixed(1)} % without a loss`);
+  assert.equal(loads, 2, `${name}: the page loaded ${loads} times`);
   await context.close();
-  return { ...state, loads };
 }
 try {
-  const device = await lose("device", (page) => page.evaluate(() => HSL_GL.device.destroy()));
-  assert.deepEqual([device.loads, device.heard], [1, ["lost", "restored"]], "The page did not come back by itself");
-  const all = await lose("process", async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess"));
-  assert.equal(all.loads, 2, "The page did not load again");
+  await lose("device", (page) => page.evaluate(() => HSL_GL.device.destroy()));
+  await lose("process", async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess"));
 } finally {
   await browser.close();
   await server.close();

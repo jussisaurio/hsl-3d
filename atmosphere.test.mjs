@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { deck } from "./cloud-sky.js";
 import test from "node:test";
 import assert from "node:assert/strict";

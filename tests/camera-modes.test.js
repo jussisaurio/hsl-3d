@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { metresPerPixel, rangeForScale } from "../domain/projection.js";
 import { mapInstruments } from "../presentation/map-instruments.js";
 import assert from "node:assert/strict";

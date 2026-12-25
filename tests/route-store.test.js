@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import { readFileSync, readdirSync } from "node:fs";
 import {
   parseRouteFile,

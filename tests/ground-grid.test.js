@@ -1,3 +1,4 @@
+// One of the quick checks: npm run test:contracts
 import assert from "node:assert/strict";
 import { groundPack, coreGround } from "../ground-grid.js";
 assert.equal(groundPack(0, 0), coreGround);
