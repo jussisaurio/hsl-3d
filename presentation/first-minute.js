@@ -27,8 +27,9 @@ function inView(object, camera) {
 // whether anything still hides the work. `ahead` holds a sample of each kind
 // that the first files will bring. `measure` runs once the first view can be
 // drawn. On a phone (`gentle`) nothing new comes under a moving finger. Once the
-// time is `spent` no turn starts but one that is `needed`: what the driver has
-// in hand when the title lifts would stop the first pictures. `ways` draws with
+// time is `spent` no turn starts but one that is `needed`, and such a one is
+// finished: what the driver has in hand when the title lifts would stop the
+// first pictures. `ways` draws with
 // the other blending of the city, and what `moves` is also drawn alone, over a
 // kept city.
 export async function firstMinute({
@@ -45,7 +46,9 @@ export async function firstMinute({
   // What the turns bring to be drawn here only. A turn of light needs them too.
   const samples = new Group();
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
-  let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
+  // So the batch doubles while the driver is done with a full one by the next
+  // picture or the one after, and begins at one again when it was not.
+  let batch = 1, handed = 0, handedAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
   // Whether the first view is done, and what the present turn has yet to link.
   let wide = false, inside = false, cut = false, plan, base, rest = [];
   let stage = { kind: "shaders", name: "the city" }, from = { done: 0, total: 0 };
@@ -140,7 +143,9 @@ export async function firstMinute({
       renderer.adopt();
       let left = 0;
       if (renderer.settled() && (hidden || !gentle || !moving)) {
-        left = batch = !hidden || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(4, 2 * batch) : 1;
+        if (handed) batch = now - handedAt > 40 ? 1 : handed < batch ? batch : Math.min(8, 2 * batch);
+        handed = 0;
+        left = hidden ? batch : 1;
       }
       // Not more at once: asking about the next program waits for the draw before
       // it, and the title would stand still for seconds.
@@ -160,12 +165,14 @@ export async function firstMinute({
           if (variant && alive) markReady(variant, object.material);
           continue;
         }
-        // It may need another one, in a later picture.
-        queue.push({ object, variant, program });
-        drawnAt = now;
+        // It may need another one, and is done with before the next begins. Side by
+        // side none would get done for long, and the title leaves when nothing moves.
+        queue.splice(i + 1, 0, { object, variant, program });
+        handed += count;
+        handedAt = now;
         left -= count;
       }
-      if (drawnAt === now) renderer.hold();
+      if (handedAt === now) renderer.hold();
       const standing = furnished();
       const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       complete ||= ready && idle && !spare.size && standing && !warmup.following;
@@ -196,7 +203,7 @@ export async function firstMinute({
           const own = await Promise.resolve(stage.prepare?.()).then((own) => own ?? [], (error) => void console.warn("Not prepared: " + stage.name, error));
           if (own?.length) samples.add(...rest = own);
           else if (stage.variant) rest = own ? lit() : [];
-          else {
+          else if (!cut) {
             inside = true;
             rest = last.splice(0);
           }
@@ -206,7 +213,7 @@ export async function firstMinute({
         } else ready = true;
       }
       cut ||= hidden && wide && spent();
-      if (rest.length && (cut || !hidden)) {
+      if (rest.length && ((cut && !stage.needed) || !hidden)) {
         // Lights can wait until someone turns to them, see main.js.
         if (!stage.variant) last.push(...rest);
         rest = [];
