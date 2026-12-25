@@ -70,7 +70,7 @@ export function wholePicture(renderer, { arrived, need = 2 }) {
 // The rest is built while the visitor looks on: `next` draws one new thing off
 // screen, which starts its pipeline, and returns false when there is none left.
 // The view goes first, and asking takes no more than `share` ms of a picture.
-export function buildBeside(renderer, { context, next, most = 6, share = 2, clock = () => performance.now() }) {
+export function buildBeside(renderer, { context, next, most = 3, share = 2, clock = () => performance.now() }) {
   let done = false;
   return () => {
     const start = clock();
