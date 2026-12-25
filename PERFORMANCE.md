@@ -809,6 +809,8 @@ From 500 metres up a resting view is drawn with 71 % of the pixels in each direc
 
 After 42 drawings the image of a resting view is complete. From then on the scenery comes from the cache of `aerial-cache.js` and only what moves is drawn over it. The scenery is drawn anew ten times a second, and 20 times below 110 m, where a flag would be seen to step, or where water fills more than 3 % of the picture. Below 110 m with that much water nothing is kept, the waves would stutter. While a tram or bus moves its shadow or its lamps through the picture, the rectangle they can reach is drawn anew each time, and for half a second after. Above 40 % of the picture that is a whole drawing.
 
+Under a moving thing the image keeps the street as it was, so that it is there when the thing has passed. That holds for a complete image only. Before, a parked car's shadow kept the first colours it was drawn over, often sunlit asphalt from before the houses had shadows, and showed them as a bright line round its thin rim. The rim, up to 5 % of cover, is collected like the street now.
+
 | Milliseconds per drawing | All drawn | Kept | Kept, a tram passing | Average without a tram, before | Now |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Street by day | 4.15 | 1.34 | 2.09 | 4.0 | 1.8 |
@@ -1950,7 +1952,8 @@ experiment stays behind `--street-settle --desktop` in the lab. Run
 
 A view at rest used to draw 30 pictures a second from 110 m and 12 from
 500 m, so vehicles stepped. Now it draws 60 (30 on compact devices) up to
-1,550 m and half of that beyond. The scenery comes from the cache: drawn
+1,550 m and 15 beyond, where a car at 50 km/h moves about half a CSS pixel
+from one picture to the next. The scenery comes from the cache: drawn
 again 20 times a second below 500 m, 10 times below 850 m, twice above.
 Measured on an M4 Pro at 2880x1800, whole frames with a wait for the card
 after each, milliseconds for one second of city:

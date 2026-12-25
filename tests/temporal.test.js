@@ -27,7 +27,7 @@ function fixture() {
       if (pass === "collect") {
         assert.equal(bound.width, canvas.width);
         assert.notEqual(u.past.value, bound.texture, "read from the image it writes");
-        log.collected = { valid: u.valid.value, still: u.still.value, doubt: u.doubt.value, ripe: u.ripe.value, toPast: u.toPast.value.clone() };
+        log.collected = { valid: u.valid.value, still: u.still.value, doubt: u.doubt.value, ripe: u.ripe.value, complete: u.complete.value, toPast: u.toPast.value.clone() };
         log.written = bound.texture;
       }
       if (pass === "present" && log.written) assert.equal(u.past.value, log.written, "showed an old image");
@@ -141,6 +141,18 @@ test("a view at rest is the average of its drawings until the scenery changes", 
   assert(draw().ripe > first);
   view.position.x += 1;
   assert(draw().ripe < first);
+});
+
+test("only a complete image keeps the street under what stands on it", () => {
+  // Before that it may hold the light of a street whose houses have no shadows yet.
+  const { draw } = fixture();
+  for (let i = 0; i < 30; i++) assert.equal(draw().complete, false);
+  for (let i = 0; i < 20; i++) draw();
+  assert.equal(draw().complete, true);
+  invalidateAerial();
+  for (let i = 0; i < 30; i++) assert.equal(draw().complete, false);
+  for (let i = 0; i < 20; i++) draw();
+  assert.equal(draw().complete, true);
 });
 
 test("the wind in the trees dies down with the view and goes on without a jump", () => {
