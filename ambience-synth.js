@@ -1,72 +1,9 @@
 // All sound is computed once from arithmetic, in a worker: no recordings,
 // downloads or permission requests, and no per-sample work on the page.
-import { cues, engineCycle, sampleCount, sampleRate, soundGroups } from "./domain/sound-layers.js";
+import { cueBanks, echoes, engineCycle, sampleCount, sampleRate, soundGroups } from "./domain/sound-layers.js";
+import { metroLoops, metroLoudness, metroShort } from "./metro-synth.js";
+import { bed, between, bubble, drone, ease, held, hiss, knock, level, murmur, noise, sow, struck, swell, tau, tone } from "./sound-writers.js";
 
-const tau = 2 * Math.PI;
-let seed = 1;
-// Even noise from -1 to 1. The full state decides, so takes never line up.
-function noise() {
-  seed = (seed + 0x6d2b79f5) >>> 0;
-  let k = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  k = (k + Math.imul(k ^ (k >>> 7), 61 | k)) ^ k;
-  return ((k ^ (k >>> 14)) >>> 0) / 2147483648 - 1;
-}
-const between = (a, b) => a + (b - a) * (0.5 + 0.5 * noise());
-
-// Writers add to a buffer and wrap at its end, so an event may straddle the
-// seam of a loop. `shape` gives the level at t seconds of `span`.
-function hiss(out, at, span, hz, q, level, shape = swell) {
-  const a = (tau * hz) / sampleRate, alpha = Math.sin(a) / (2 * q);
-  const f = alpha / (1 + alpha), b = (2 * Math.cos(a)) / (1 + alpha), c = (1 - alpha) / (1 + alpha);
-  // Equal loudness whatever the bandwidth, or every retuning needs a new level.
-  const gain = level * Math.sqrt((q * 1500) / hz);
-  let u1 = 0, u2 = 0, y1 = 0, y2 = 0;
-  const start = Math.round(at * sampleRate), n = Math.round(span * sampleRate);
-  for (let i = 0; i < n; i++) {
-    const u = noise(), y = (u - u2) * f + y1 * b - y2 * c;
-    u2 = u1; u1 = u; y2 = y1; y1 = y;
-    out[(start + i) % out.length] += gain * shape(i / sampleRate, span) * y;
-  }
-}
-// A sine that slides from one pitch to another.
-function tone(out, at, span, from, to, level, shape = struck) {
-  const start = Math.round(at * sampleRate), n = Math.round(span * sampleRate);
-  let phase = 0;
-  for (let i = 0; i < n; i++) {
-    const t = i / sampleRate;
-    phase += (tau * (from + ((to - from) * i) / n)) / sampleRate;
-    out[(start + i) % out.length] += level * shape(t, span) * Math.sin(phase);
-  }
-}
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-const swell = (t, span) => Math.sin((Math.PI * t) / span) ** 2;
-// Quick but rounded onset, then a natural decay that reaches zero.
-const struck = (t, span) => ease(t / 0.004) * Math.exp((-5 * t) / span) * ease((span - t) / (0.2 * span));
-const knock = (t, span) => ease(t / 0.0015) * Math.exp((-6 * t) / span) * ease((span - t) / (0.3 * span));
-const held = (rise, fall) => (t, span) => ease(t / rise) * ease((span - t) / fall);
-
-// Steady noise for a loop: the tail is folded over the head at equal power.
-function bed(out, layers) {
-  const fold = 4096, n = out.length;
-  const pcm = new Float32Array(n + fold);
-  for (const [hz, q, level, depth = 0.2, cycles = 3] of layers) {
-    const phase = between(0, tau), other = between(0, tau), k = tau / (n / sampleRate);
-    hiss(pcm, 0, pcm.length / sampleRate, hz, q, level,
-      (t) => 1 + depth * 0.5 * (Math.sin(cycles * k * t + phase) + Math.sin((cycles * 2 + 1) * k * t + other)));
-  }
-  for (let i = 0; i < n; i++)
-    out[i] += i < fold
-      ? pcm[i] * Math.sin((Math.PI / 2) * (i / fold)) + pcm[n + i] * Math.cos((Math.PI / 2) * (i / fold))
-      : pcm[i];
-}
-// Steady tones, moved to the nearest pitch that closes the loop.
-function drone(out, tones) {
-  const span = out.length / sampleRate;
-  for (const [hz, level] of tones) {
-    const w = (tau * Math.round(hz * span)) / out.length, phase = between(0, tau);
-    for (let i = 0; i < out.length; i++) out[i] += level * Math.sin(w * i + phase);
-  }
-}
 // Four-stroke engine. The cylinders differ a little, which gives an idle its
 // slow lope. Each firing rings the block and the exhaust pipe.
 function engine(out, cycle, cylinders, ring, clatter) {
@@ -80,9 +17,6 @@ function engine(out, cycle, cylinders, ring, clatter) {
       hiss(out, at + 0.002, 0.03, clatter, 1.1, 0.35 * power, knock);
     }
 }
-const bubble = (out, at, hz, level) =>
-  tone(out, at, 12 / hz + 0.012, hz, hz * 1.35, level, struck);
-
 const loops = {
   wind(out) {
     bed(out, [[120, 0.6, 1, 0.3, 2], [330, 0.9, 0.55, 0.4, 3], [850, 0.7, 0.2, 0.4, 5]]);
@@ -150,6 +84,7 @@ const loops = {
   },
   street: (out) => echo(out, 2.1, 6, 3200),
   hall: (out) => echo(out, 0.72, 11, 2400),
+  ...metroLoops,
 };
 function ticks(out, count) {
   const step = out.length / sampleRate / count;
@@ -178,7 +113,6 @@ function echo(out, decay, walls, treble) {
 }
 
 // One take of a short sound, written from the start of `out`.
-const vowels = [[720, 1190], [480, 1870], [330, 2260], [490, 870], [340, 1010], [610, 1590]];
 const short = {
   // Heel, then the ball of the foot.
   stone(out) {
@@ -290,6 +224,7 @@ const short = {
     for (const [hz, level] of [[392, 0.4], [494, 0.34], [784, 0.16], [988, 0.12], [1176, 0.06]])
       tone(out, 0.01, 0.34, hz * 0.985, hz, level, held(0.03, 0.12));
   },
+  ...metroShort,
 };
 function cry(out, at, span, base, level) {
   const n = Math.round(span * sampleRate), start = Math.round(at * sampleRate);
@@ -306,51 +241,17 @@ function cry(out, at, span, base, level) {
     out[start + i] += 0.42 * level * y * ease(u / 0.08) * ease((1 - u) / 0.45) * (1 + 0.5 * rough);
   }
 }
-// Speech without words, as it reaches you from across a pavement: a voice
-// through two moving resonances, with the consonants worn away.
-function murmur(out, base, syllables, turn) {
-  let t = 0.02;
-  const state = [0, 0, 0, 0];
-  let phase = 0, last = vowels[1], before = 0;
-  for (let s = 0; s < syllables; s++) {
-    const final = s === syllables - 1;
-    const span = final ? 0.27 : between(0.12, 0.19);
-    const next = vowels[Math.floor(between(0, vowels.length - 0.001))];
-    const from = base * (1.08 - 0.03 * s) * between(0.96, 1.06), to = final ? from * turn : from * 0.98;
-    const n = Math.round(span * sampleRate), start = Math.round(t * sampleRate);
-    for (let i = 0; i < n; i++) {
-      const u = i / n;
-      phase = (phase + (from + (to - from) * u) / sampleRate) % 1;
-      // Air through the vocal folds: a slow opening and a quicker close.
-      const puff = phase < 0.6 ? (phase < 0.45 ? ease(phase / 0.45) : ease((0.6 - phase) / 0.15)) : 0;
-      // What leaves the lips is the change in that flow, plus some breath.
-      const voice = (puff - before) * 7 + 0.05 * puff * noise();
-      before = puff;
-      let y = 0.25 * voice;
-      for (let j = 0; j < 2; j++) {
-        const hz = last[j] + (next[j] - last[j]) * ease(u / 0.4);
-        const r = Math.exp((-Math.PI * (70 + 50 * j)) / sampleRate), a = 2 * r * Math.cos((tau * hz) / sampleRate);
-        const v = voice * (1 - r) * 2 + a * state[2 * j] - r * r * state[2 * j + 1];
-        state[2 * j + 1] = state[2 * j];
-        state[2 * j] = v;
-        y += v * [1, 0.75][j];
-      }
-      out[start + i] += y * ease(u / 0.2) * (0.25 + 0.75 * ease((1 - u) / 0.35)) * ease((syllables - s - u) / 0.6);
-    }
-    last = next;
-    t += span + (noise() > 0.55 ? 0.05 : 0);
-  }
-}
-const loudness = { snow: 0.42, grass: 0.5, lap: 0.6, gull: 0.7, ask: 0.6, reply: 0.6, air: 0.6, release: 0.6, drive: 0.5 };
+const loudness = { snow: 0.42, grass: 0.5, lap: 0.6, gull: 0.7, ask: 0.6, reply: 0.6, air: 0.6, release: 0.6, drive: 0.5, ...metroLoudness };
 
 export function synthesize(name) {
   const pcm = new Float32Array(sampleCount(name));
-  seed = 1 + pcm.length * 7;
-  if (name !== "cues") loops[name](pcm);
-  else for (const [kind, list] of Object.entries(cues)) list.forEach(({ at, seconds }, take) => {
+  sow(1 + pcm.length * 7);
+  const bank = cueBanks[name];
+  if (!bank) loops[name](pcm);
+  else for (const [kind, list] of Object.entries(bank)) list.forEach(({ at, seconds }, take) => {
     const start = Math.round(at * sampleRate);
     const part = pcm.subarray(start, start + Math.round(seconds * sampleRate));
-    seed = 1 + start * 13;
+    sow(1 + start * 13);
     short[kind](part, take);
     level(part, loudness[kind] ?? 0.8);
     // Whatever still rings is let down to true silence at the cut.
@@ -360,15 +261,9 @@ export function synthesize(name) {
   for (const s of pcm) sum += s * s;
   // Loops leave here equally loud, so the mix is written in one scale.
   if (name === "wait" || name === "walk") level(pcm, 0.6);
-  else if (name === "street" || name === "hall") for (let i = 0, k = Math.sqrt(2 / sum); i < pcm.length; i++) pcm[i] *= k;
-  else if (name !== "cues") level(pcm, 0.83, 0.115 / Math.sqrt(sum / pcm.length));
+  else if (echoes.has(name)) for (let i = 0, k = Math.sqrt(2 / sum); i < pcm.length; i++) pcm[i] *= k;
+  else if (!bank) level(pcm, 0.83, 0.115 / Math.sqrt(sum / pcm.length));
   return pcm;
-}
-function level(pcm, most, gain = Infinity) {
-  let peak = 1e-9;
-  for (const s of pcm) peak = Math.max(peak, Math.abs(s));
-  const k = Math.min(gain, most / peak);
-  for (let i = 0; i < pcm.length; i++) pcm[i] *= k;
 }
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
   for (const name of Object.keys(soundGroups[self.name])) {
