@@ -19,17 +19,19 @@ test("a release paints houses from the colours as from the photograph", async ()
     return { ...framed, ...roofFrames(framed, source, houses) };
   };
   const seen = made(image), told = made(readPaint(Uint8Array.from(paint).buffer)), blind = made();
-  for (const part of ["records", "roofs", "kit", "wall", "indices"]) assert.deepEqual(told[part], seen[part], part);
+  for (const part of ["records", "roofs", "kit", "wall", "indices"]) {
+    assert.equal(told[part].length, seen[part].length, part);
+    assert(told[part].every((value, i) => Math.abs(value - seen[part][i]) <= 1e-6 * Math.max(1, Math.abs(value))), part);
+  }
   assert.notDeepEqual(blind.roofs, seen.roofs, "the colours matter");
-  assert(paint.length < 20000, paint.length + " bytes");
+  assert(paint.length < 80000, paint.length + " bytes");
 });
 
 test("colours of another cut of the sheet are not used", () => {
-  const kept = {}, look = (i) => [0.1 * i, 0.5, 1.02];
+  const kept = {}, look = (i) => [0.25 * i, 0.5, 1.02];
   coloursOf({ keep: (part, found) => { kept[part] = found; } }, "walls", [4, 9], look);
-  const source = { paint: { walls: { mark: kept.walls.mark, bytes: Uint8Array.from(kept.walls.colours.flat().map((c) => Math.round(c * 255))) } } };
-  assert.deepEqual(coloursOf(source, "walls", [4, 9]), kept.walls.colours);
-  assert.deepEqual(kept.walls.colours[1][2], 1);
+  const source = { paint: { walls: { mark: kept.walls.mark, values: Float32Array.from(kept.walls.colours.flat()) } } };
+  assert.deepEqual(coloursOf(source, "walls", [4, 9]), [[0, 0.5, Math.fround(1.02)], [0.25, 0.5, Math.fround(1.02)]]);
   assert.deepEqual(coloursOf(source, "walls", [4, 10]), [undefined, undefined]);
   assert.deepEqual(coloursOf(source, "walls", [4, 9, 11]), [undefined, undefined, undefined]);
   assert.deepEqual(coloursOf(undefined, "walls", [4]), [undefined]);
