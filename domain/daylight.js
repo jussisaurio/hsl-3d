@@ -47,11 +47,11 @@ const day = illuminance(noon), full = metered(day);
 // Daylight film shows white paper on the ground at noon nearly white, a little warm.
 const paper = day.sun.map((v, i) => v * day.rise + day.sky[i]), film = paper.map((v) => (paper[1] / v) ** .65);
 // Full light on white is 1. A camera follows the light of the day, of dusk only a
-// part. Of the colour of the light it leaves a quarter, of the blue hour more than half.
+// part. Of the colour of the light it leaves a quarter, of the blue hour all.
 // Under a low sun whole streets lie in the shade. A photographer opens up for them, by
 // .8 of a stop at most, and takes two fifths of their blue out, which makes the sun more
 // orange. Chosen by eye.
-const white = 36, dim = 5, follows = .62, balance = [.4, .75], shaded = .75, warmed = .4;
+const white = 36, dim = 5, follows = .6, balance = [0, .75], shaded = .75, warmed = .4;
 export function exposed(h, cloud = 0) {
   const light = illuminance(h, cloud), seen = [0, 1, 2].map((i) => metered(light, i));
   const up = Math.min(1, Math.max(0, h / 3)), low = (1 - cloud) * Math.min(up, Math.max(0, 1 - h / 25)), blue = light.sky.map((v) => v / light.sky[1]);
