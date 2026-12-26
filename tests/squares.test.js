@@ -6,6 +6,7 @@ import { packMasts, squareMasts } from "../bake-squares.js";
 import { tileProps, readTopic } from "../tile-props.js";
 import { stationTile, tileKey, localTile, tileSize } from "../domain/grid.js";
 import { mast, mastKinds, mastLanes, poolAt } from "../domain/squares.js";
+import { lamps as senate } from "../domain/senate-square.js";
 import { kauppatori } from "../domain/kauppatori.js";
 import { huts, spruce, statue } from "../domain/christmas-square.js";
 import { lampUniforms } from "../street-irradiance.js";
@@ -35,7 +36,7 @@ test("the great squares have lamps, clear of stalls, huts, the spruce and the st
   for (const { x, z } of lamps) {
     for (const s of kauppatori.stalls) assert(Math.hypot(s.x - x, s.z - z) > 3);
     for (const h of huts) assert(Math.hypot(h.x - x, h.z - z) > 3);
-    assert(Math.hypot(statue.x - x, statue.z - z) > statue.radius + 2);
+    assert(Math.hypot(statue.x - x, statue.z - z) > statue.radius + 2 || senate.pillars.some(([a, b]) => Math.hypot(a - x, b - z) < 0.1));
     assert(Math.hypot(spruce.x - x, spruce.z - z) > 3);
   }
 });
@@ -43,7 +44,7 @@ test("the great squares have lamps, clear of stalls, huts, the spruce and the st
 test("lamps keep their distance from each other", () => {
   const all = Object.keys(stored).flatMap(world);
   for (const [i, a] of all.entries())
-    for (const b of all.slice(i + 1))
+    for (const b of all.slice(i + 1)) if (!senate.covers(a.x, a.z)) // measured there
       assert(Math.hypot(a.x - b.x, a.z - b.z) > 0.7 * [34, 21, 27][Math.max(a.kind, b.kind) === mast.lantern ? 1 : 2] - 0.5 || a.kind !== b.kind, JSON.stringify([a, b]));
 });
 

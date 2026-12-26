@@ -1,4 +1,5 @@
 import * as T from "three";
+import { terrace } from "./domain/senate-square.js";
 import { rectangle } from "./monument-kit.js";
 import { robed, sculpt, ball, limb, slab, melt } from "./sculpture.js";
 
@@ -248,13 +249,63 @@ function square({ at, detail, box, lathe, add, sweep, prism, balustrade }, surfa
   monument({ at, detail, box, lathe, add, sweep }, surface(0, 97));
 }
 
+// The round terrace below the emperor, see domain/senate-square.js. The bed has the same
+// radius in the map. Heights are estimated from photographs. The lanterns on the four
+// pillars are those of masts.js, and the pillars hide their posts.
+const rise = 0.8, steps = 5;
+function platform({ detail, box, lathe, add, at }, y, granite) {
+  const { bed, wall, flights } = terrace, quarter = Math.PI / 2, top = y + rise, inner = 7, iron = [0x23292a], coping = [0xb9ab9b, 2], stone = [0xa08f80, 2];
+  lathe(0, 0, [[inner, top], [bed, top]], [0x9c8069], 40);
+  // Leaves within, a rim of white and lilac. The kinds of flowers change every year.
+  lathe(0, 0, [[bed, top], [bed - 0.06, top + 0.16], [bed - 0.7, top + 0.26]], [0x8f8a86], 40);
+  lathe(0, 0, [[bed - 0.7, top + 0.26], [4.2, top + 0.34], [2.5, top + 0.36]], [0x55603a], 40);
+  detail(() => {
+    const bloom = new T.TetrahedronGeometry(0.24), tones = [0xe4dfe2, 0xa68fb4, 0xd9d2cf, 0x7d6a92, 0x6d7a45];
+    for (let i = 0; i < 84; i++) {
+      const a = i * 2.39996, r = i < 60 ? bed - 0.12 - 0.6 * ((i * 0.618) % 1) : 3.9 + 1.2 * ((i * 0.618) % 1);
+      if (Math.max(Math.abs(r * Math.sin(a)), Math.abs(r * Math.cos(a))) < 3.7) continue;
+      add(bloom, r * Math.sin(a), top + 0.27, r * Math.cos(a), [tones[i < 60 ? i % 4 : 4]]);
+    }
+  });
+  flights.forEach(({ half, radius: outer, tread }, side) => {
+    const middle = side * quarter, { half: next } = flights[(side + 1) % 4], from = middle + half, arc = quarter - half - next;
+    for (let i = 0; i < steps; i++) {
+      const r = outer - i * tread, high = y + rise * (i + 1) / steps, last = i === steps - 1;
+      lathe(0, 0, [[r, i ? high - rise / steps : y - 0.3], [r, high], [last ? inner : r - tread, high]], coping, 10, { phase: middle - half, arc: 2 * half });
+      // The two ends of the step.
+      for (const s of [-1, 1]) at(0, 0, 0, middle + s * half, () => {
+        const deep = r - (last ? inner : r - tread), g = new T.PlaneGeometry(deep, high - y + 0.3).rotateY(s * quarter);
+        add(g, 0, (high + y - 0.3) / 2, r - deep / 2, stone);
+      });
+    }
+    // The wall between two flights, its pillar and the posts at its ends.
+    lathe(0, 0, [[wall, y - 0.3], [wall, top - 0.16], [wall + 0.06, top - 0.16], [wall + 0.06, top], [inner, top]], stone, 12, { phase: from, arc });
+    for (const a of [from + 0.035, from + arc - 0.035]) at(0, 0, 0, a, () => {
+      box(0, y + 0.6, wall - 0.25, 0.5, 1.8, 0.5, coping);
+      detail(() => box(0, y + 1.55, wall - 0.25, 0.6, 0.14, 0.6, coping));
+    });
+    detail(() => {
+      const count = Math.round(arc * wall / 0.6), h = top + 0.5;
+      lathe(0, 0, [[wall - 0.22, h], [wall - 0.22, h + 0.05], [wall - 0.28, h + 0.05], [wall - 0.28, h]], iron, 10, { phase: from, arc });
+      for (let i = 1; i < count; i++) at(0, 0, 0, from + arc * i / count, () => box(0, top + 0.25, wall - 0.25, 0.04, 0.5, 0.04, iron));
+    });
+  });
+  for (let i = 0; i < 4; i++) at(0, 0, 0, (i + 0.5) * quarter, () => {
+    const pillar = (w, from, to, mat = granite) => box(0, (from + to) / 2, wall - 0.3, w, to - from, w, mat);
+    pillar(0.95, y - 0.3, y + 1.35);
+    pillar(0.72, y + 1.35, y + 1.6);
+    pillar(0.5, y + 1.6, y + 6.1);
+    detail(() => pillar(0.6, y + 6.1, y + 6.25));
+  });
+}
+
 // The emperor in guards uniform above four allegorical groups.
 function monument({ at, detail, box, lathe, add, sweep }, y) {
   const granite = [0x8d5f50, 2], dark = [0x7a5247, 2], metal = [0x3c5a50, 1];
-  lathe(0, 97, [[5.3, y - 0.3], [5.3, y + 0.3], [4.95, y + 0.34], [4.95, y + 0.62], [4.55, y + 0.66], [4.55, y + 0.95], [0.1, y + 0.96]], step, 40);
   const plan = (r) => rectangle(-r, -r, r, r);
   at(0, 0, 97, 0, () => {
-    sweep(plan(2.5), [[0.2, y + 0.9], [0.2, y + 1.5], [0, y + 1.62], [0, y + 1.95], [-0.9, y + 2]], granite);
+    platform({ at, detail, box, lathe, add, sweep }, y, granite);
+    sweep(plan(2.5), [[1.05, y + rise], [1.05, y + 1.05], [0.75, y + 1.1], [0.75, y + 1.3], [0.2, y + 1.42], [0.2, y + 1.6], [0, y + 1.7], [0, y + 1.95], [-0.9, y + 2]], granite);
     sweep(plan(1.45), [[0.25, y + 1.95], [0.25, y + 2.25], [0.05, y + 2.45], [0, y + 2.6], [0, y + 5.35], [0.12, y + 5.45], [0.3, y + 5.65], [0.3, y + 5.85], [0.05, y + 5.95], [0.05, y + 6.15], [-1.4, y + 6.2]], dark);
     const figure = robed({ raise: 0.5, beard: 0, cell: 0.08 });
     const calm = robed({ raise: 0, turn: 0.3, beard: 0, cell: 0.08 });

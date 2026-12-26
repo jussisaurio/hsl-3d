@@ -30,7 +30,7 @@ vec3 senateTone(vec2 p,float foot){
  float grey=max(scoreLine(line.x,${(band / 2).toFixed(3)},foot),scoreLine(line.y,${(band / 2).toFixed(3)},foot));
  if(g.x<${columns[0] + 1}.||g.x>${columns[1] - 1}.||g.y<${rows[0] + 1}.||g.y>${rows[1] - 1}.)
    grey=max(grey,clamp((${(senate.square / 2).toFixed(3)}-max(middle.x,middle.y))/max(foot,.01)+.5,0.,1.));
- return mix(vec3(.965,.935,.928),vec3(1.04),grey);
+ return mix(vec3(.965,.905,.880),vec3(1.042,1.006,.987),grey);
 }
 // Where a stone lies in the straight rows of the map, three rows along each band and
 // rings in the fields. The columns of lie are the ways along a row and across it.

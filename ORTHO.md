@@ -35,3 +35,11 @@ This tracing estimates the angular alignment, dimensions and spacing of zebra ba
 The orthophoto does not resolve single stones. That they lie in rings around every second crossing, a quarter in each field, and that a band is three stones wide, was read from [Senaatintori Helsinki at night 2022-09-18 01](https://commons.wikimedia.org/wiki/File:Senaatintori_Helsinki_at_night_2022-09-18_01.jpg) (Wikimedia Commons, CC0). Four stone blocks at the southern edge appear there and in the orthophoto of 2022, which tells which crossings are the middles. Seen for the south-eastern part and continued over the whole square. The size of a single stone is that of our other setts, not measured.
 
 The browser downloads neither picture.
+
+## Terrace, benches and lamps of the Senate square
+
+`domain/senate-square.js` holds what else the orthophotos show on the square.
+
+- **Measured** in the layers of 2022 and 2025: the feet of 14 tall masts (four along the western edge, four along the eastern, six along the southern), and round the monument the bed of flowers (5.85 m, the same radius as in the map), the wall (8 m), the flight of steps on each axis, the four pillars between them and the four benches outside the wall. OpenStreetMap has five benches here, which the picture does not show at those places, so the picture decides.
+- **Estimated from photographs** on Wikimedia Commons, which are studied and not copied ([11-07-29-helsinki-by-RalfR-140.jpg](https://commons.wikimedia.org/wiki/File:11-07-29-helsinki-by-RalfR-140.jpg), [Denkmal für Alexander II Helsinki.jpg](https://commons.wikimedia.org/wiki/File:Denkmal_f%C3%BCr_Alexander_II_Helsinki.jpg)): that the terrace is raised, its height of 0.8 m, five steps in each flight, the railing, the pillars of granite with branched lanterns, and the wide foot of the pedestal.
+- **Illustrative**: the form of the tall masts, which is that of the other squares, and the flowers. Their colours change every year.
