@@ -200,6 +200,8 @@ function siilitie() {
         }),
       };
     },
+    // Photographs of 2013 to 2025: dark steel and glass on all sides under a ceiling of wood.
+    look: { frame: [0.085, 0.09, 0.10], skin: [0.27, 0.27, 0.28], ceiling: "wood", band: { w: [-1.2, 3.8], h: 1.62, high: 0.62, out: 7.42, letter: "A" } },
   };
 }
 // A hall on the street over the tracks, and a shaft between the tracks from there down to

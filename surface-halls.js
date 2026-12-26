@@ -105,7 +105,7 @@ export function frames(b, at, kind) {
 
 // The band over the doors on the street, and whether a station has one.
 export function band(b, { station: { look }, plan: { rooms: [{ box, floor }] } }, kind, one = look.band) {
-  const { w: [l, r], h, high, front = "a1" } = one, s = outward[front], wall = lineOf(box, front), v = wall + s * (deep + 0.03), e = v - s * 0.005, ends = front[0] === "a";
+  const { w: [l, r], h, high, front = "a1", out = 0 } = one, s = outward[front], wall = lineOf(box, front) + s * out, v = wall + s * (deep + 0.06), e = v - s * 0.03, ends = front[0] === "a";
   const [near, far] = [Math.min(wall, e), Math.max(wall, e)], y = floor + h, [p, q] = (s > 0) === ends ? [r, l] : [l, r];
   b.box(...ends ? [near, far, l, r] : [l, r, near, far], y, y + high, kind.frame);
   const at = (t, height) => ends ? [v, t, height] : [t, v, height];
@@ -117,11 +117,11 @@ export function drape(b, { station: { look }, world, plan: { rooms, screen } }, 
   if (look) for (const { box: [a0, a1, w0, w1], floor, glazed } of rooms) if (glazed || screen) {
     const n = Math.ceil((a1 - a0) / 3), m = Math.ceil((w1 - w0) / 3), at = (i, j) => {
       const a = a0 + 0.08 + (a1 - a0 - 0.16) * i / n, w = w0 + 0.08 + (w1 - w0 - 0.16) * j / m;
-      return [a, w, heightAt(...world(a, w)) + 0.06];
+      return [a, w, Math.max(floor + 0.01, heightAt(...world(a, w)) + 0.06)];
     };
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const four = [at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)];
-      if (four.some(([, , h]) => h > floor)) b.quad(...four, kind.paving + 20, four.flatMap(([a, w]) => [a, w]));
+      if (four.some(([a, w]) => heightAt(...world(a, w)) > floor - 0.15)) b.quad(...four, kind.paving + 20, four.flatMap(([a, w]) => [a, w]));
     }
   }
   return b.geometry();

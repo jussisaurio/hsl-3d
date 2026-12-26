@@ -229,7 +229,7 @@ export function furniture(at) {
 export function roomGeometry(at, { box, floor, top, holes, glazed }) {
   const b = builder(at), e = 0.06, [a0, a1, w0, w1] = [box[0] + e, box[1] - e, box[2] + e, box[3] - e];
   b.flat(a0, a1, w0, w1, floor, kind.paving + 20);
-  b.flat(a0, a1, w0, w1, top - 0.3, at.station.look?.ceiling === "glass" && glazed ? kind.skylight : kind.ceiling);
+  b.flat(a0, a1, w0, w1, top - 0.3, glazed ? { glass: kind.skylight, wood: kind.wood }[at.station.look?.ceiling] ?? kind.ceiling : kind.ceiling);
   walls(b, [a0, a1, w0, w1], openings({ holes, glazed }), floor, top - 0.3, kind.wall);
   return b.geometry();
 }
@@ -467,14 +467,17 @@ async function raise(station, { scene, link }) {
     stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], area);
   } else invalidateSun(false, area);
   const roomOf = (a, w, y) => rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && y > floor && y < top);
+  // The hall may lie far from the middle of the platform.
+  const beside = (a, w, far) => rooms.some(({ box, glazed }) => glazed && Math.hypot(Math.max(box[0] - a, 0, a - box[1]), Math.max(box[2] - w, 0, w - box[3])) < far);
   let folk;
   const crowd = (eye, time, level) => {
-    if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
+    const away = Math.hypot(eye.x - cx, eye.z - cz) > reach(eye);
+    if (away && !(look && beside(...at.local(eye.x, eye.z), seen))) return nobody;
     folk ??= platformFolk(at, Math.round(cx));
     const all = folk(eye, time, level);
     if (!look) return behindHall(at, eye) ? nobody : all;
     // Through the glass one sees who is in the hall, as far as its reflection lets one.
-    const outdoors = roomOf(...at.local(eye.x, eye.z), eye.y) < 0, hidden = behindHall(at, eye);
+    const outdoors = roomOf(...at.local(eye.x, eye.z), eye.y) < 0, hidden = away || behindHall(at, eye);
     return all.filter((p) => {
       const [a, w] = at.local(p.px, p.pz);
       p.behind = outdoors && rooms.some(({ box, glazed }) => glazed && a > box[0] && a < box[1] && w > box[2] && w < box[3]);
@@ -492,7 +495,7 @@ async function raise(station, { scene, link }) {
       const [a, w] = at.local(eye.x, eye.z);
       const own = roomOf(a, w, eye.y);
       // From close by one looks through the glass into the rooms, with the usual test.
-      const looks = own < 0 && look && close && rooms.some(({ box }) => Math.hypot(Math.max(box[0] - a, 0, a - box[1]), Math.max(box[2] - w, 0, w - box[3])) < through);
+      const looks = own < 0 && !!look && beside(a, w, through);
       doors.visible = own < 0 && !looks;
       fixed.visible = own >= 0 || looks;
       if (clear) clear.visible = fixed.visible;
