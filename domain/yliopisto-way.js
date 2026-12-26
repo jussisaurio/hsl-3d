@@ -34,7 +34,7 @@ const landing = lay("Helsingin yliopisto E landing", {
   rooms: [[stairs.clear, turn + half + 0.2, -half, half]], wells: [stairs], doors: [{ at: [turn, -half - 0.1], out: [0, -1], thick: 0.1 }], lifts: [], signs: [],
 });
 const second = frameAt(first.spot(turn, -half), [-1, 0], plan);
-export const exitE = lay("Helsingin yliopisto E", {
+const exitE = lay("Helsingin yliopisto E", {
   file: "yliopisto-e", steelSides: true, street: levels.street, platform: levels.landing, ...flight,
   rooms: [[stairs.clear, top + 2, -half, half], [5.2, top + 2, -4.95, -half]], wells: [stairs], doors: [{ at: [6.7, -5.4], out: [0, -1], thick: 0.45 }], lifts: [], signs: [],
 });
