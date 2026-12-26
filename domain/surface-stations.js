@@ -278,7 +278,7 @@ function rastila() {
     booths: [],
     // Entrance C: a house between the tracks, 19.3 m high at its ridge, and 35 mapped steps
     // from 139.6 to 156 for the measured 5.5 m. A and B in the west are not built.
-    build: (level) => overTracks(level, { end: 137, wall: 156, far: 164.4, street: 13.8, top: 19.1, hall: [-3.4, 3.4], shaft: [-3.4, 3.4], shaftTop: 19.1, lanes: [[-1, 1.2]], foot: 139.9, length: 15.4, base: 7, door: [-1.2, 1.4] }),
+    build: (level) => overTracks(level, { end: 137, wall: 156, far: 164.4, street: 13.8, top: 19.1, hall: [-3.4, 3.4], shaft: [-3.4, 3.4], shaftTop: 19.1, lanes: [[-1, 1.2]], foot: 139.9, length: 15.4, base: 5.4, door: [-1.2, 1.4] }),
   };
 }
 function vuosaari() {
@@ -297,7 +297,7 @@ function vuosaari() {
     // ends on the map, on the street in the east.
     build: (level) => ({
       ...overTracks(level, { end: 130.6, wall: 150, far: 180.5, street: 14.3, top: 21.1, hall: [-10, 3], shaft: [-4.8, 0.4], shaftTop: 20.5, lanes: [[-4.4, -3.4], [-2.6, -1.6], [-1.1, 0.1]], foot: 133.8, length: 13.3, gate: -2.2, door: [-2.4, 0.2] }),
-      solids: [[7, 45.6, -0.7, 5.5, 8.6, 13.4]],
+      solids: [[16.6, 45.7, -0.7, 5.5, 8.3, 14.4]],
     }),
   };
 }

@@ -150,9 +150,11 @@ test("everybody at a station stands on a floor, behind the edge line, and nobody
 });
 
 test("a street over a station carries its traffic, and leaves room for trains and people below", async () => {
-  addDecks(JSON.parse(await readFile("public/decks.json", "utf8")));
+  const raw = JSON.parse(await readFile("public/decks.json", "utf8"));
+  addDecks(raw);
   const over = decks.filter(({ station }) => station);
-  assert.equal(over.length, 4);
+  assert.equal(over.length, 5);
+  let doors = 0;
   for (const { station, name, nodes, count, first, last, depth } of over) {
     const at = surveys.find((one) => one.station.name === station), n = (i) => nodes.subarray(5 * i, 5 * i + 5);
     const [x0, z0] = n(0), [x1, z1] = n(count - 1), d = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / d, uz = (z1 - z0) / d;
@@ -164,9 +166,18 @@ test("a street over a station carries its traffic, and leaves room for trains an
       if (Math.abs(w) < 8) assert.ok(h - depth - (at.level(a) - rise) > 4, `${name}: ${(h - depth - at.level(a) + rise).toFixed(1)} m over the rails`);
       for (const [a0, a1, w0, w1, , top] of at.plan.solids ?? []) if (a > a0 - 11 && a < a1 + 11 && w > w0 && w < w1) assert.ok(a + 11 <= a0 + 0.2 || a - 11 >= a1 - 0.5 || top < h - depth, `${name}: a roof in the girder`);
     }
+    // No railing before the door of a hall that stands against the bridge.
+    const [{ box: [, far], floor, holes: [{ p, q }] }] = at.plan.rooms, w = (p + q) / 2;
+    for (let i = first; i < last; i++) {
+      const [x, z, h, lo, hi] = n(i), [a, w0] = at.local(x, z), w1 = at.local(...n(i + 1))[1];
+      if (Math.abs(floor - h) > 0.5 || w <= w0 || w > w1 || Math.abs(a - hi - far) > 2) continue;
+      doors++;
+      assert.ok(Math.abs(a - hi - far) < 0.3 && lo < 0 && raw.find((one) => one.name === name).open?.includes(2 * i + 1), `${name}: a railing before the door`);
+    }
     // Behind the abutments the land has the height of the street.
     for (const i of [0, count - 1]) { const [x, z, h] = n(i); assert.ok(Math.abs(h - heightAt(x, z)) < 0.6, `${name}: ${(h - heightAt(x, z)).toFixed(2)} m over the land at its end`); }
   }
+  assert.equal(doors, 2);
 });
 
 test("the platform is left out only for an eye that has the hall before it", () => {

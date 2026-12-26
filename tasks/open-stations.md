@@ -56,7 +56,7 @@ All three have the same plan at their eastern end: a hall on the street over the
 - **From the map:** platforms, the way up at the eastern ends: 35 steps at Rastila (entrance C), 26 steps and two escalators at Vuosaari. Their mapped lengths fit the measured heights, so nothing is stretched here.
 - **From the scan:** platforms (8.27 and 9.85 m), beds, the streets over the tracks (12.6 and 13.8 m, 14.1 m), the platform roof of Rastila at 13.9 m, its hall between the tracks (6.8 m wide, 19.3 m at the ridge), the hall of Vuosaari over the tracks (14.3 m, 30 m long).
 - **Vuosaari's halves lie apart:** the northern one from 0 to 130.6 m, the southern one from 45.8 to 176.6 (`starts` and `wing` in `domain/surface-stations.js`).
-- **Our estimate:** the glass roof of Vuosaari has a ridge at 18.2 m and edges at 13.6, drawn flat at 14.8. The door of its hall stands where the mapped corridor ends on the street in the east. Width of the stairs, walls, columns, lamps, materials, girders of the two decks at Rastila (0.8 m). In the east of Vuosaari the land is drawn solid up to the street: the tracks go on below it, but trains here do not.
+- **Our estimate:** the glass roof of Vuosaari has a ridge at 18.2 m and edges at 13.6, drawn flat at 14.8. The door of its hall stands where the mapped corridor ends on the street in the east. Width of the stairs, walls, columns, lamps, materials, girders of the three decks (0.8 m). In the east of Vuosaari the land is drawn solid up to the street: the tracks go on below it, but trains here do not.
 - **Not there:** entrances A and B of Rastila with their two halls, C of Vuosaari and the way out at the side of its hall (B), its square in the west at 14.2 m. The ways up to C are a closed house. No lifts, nothing moves.
 
 ## Lamps over the doors
@@ -103,6 +103,8 @@ In front of a door the hall hides the platform, so its people and benches are le
 
 ## What failed
 
+- A street on a bridge right in front of a hall: its railing stood across the door of Rastila, and a test walker went through it. `door` in `tools/station-decks.js` leaves it out, a test looks at every such door.
+- Waiting at Vuosaari where one got off: the train back stops 45 m further west, because the halves lie apart.
 - Raising the land for a street over the tracks with the entry for a hall: the tool then left the track bed out and the land swung down to 2 m. A street that crosses on a bridge raises only its ends.
 - A bank of earth in front of the hall that begins where the hall ends: the grid drew it down to the tracks, and the doors of Kontula and Mellunmäki hung in the air. It has to begin a grid step before the hall.
 - Track that the map calls covered was a tunnel for whoever rides, with walls outside the windows, also at Myllypuro and Kontula where the real roof now stands. Numbers did not show it, the picture from the seat did. Within 180 m of a built station covered track is now open.

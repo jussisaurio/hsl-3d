@@ -36,7 +36,7 @@ PLATFORMS = {"Siilitie": 13.47, "Myllypuro": 24.3, "Kontula": 31.48, "Mellunmäk
 # Streets over the tracks beside a hall, read off likewise: [along, along, across, across, height].
 # Where one does not reach over the tracks they run below a bridge, and only its ends are raised.
 STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]], "Kontula": [[154, 228, -14, 17, 35.75]], "Mellunmäki": [[155, 200, -16, 16, 24.55]],
-           "Rastila": [[-44, 16, 22, 48, 12.6], [-44, 16, -48, -18, 12.5], [156, 178, 24, 44, 13.95]], "Vuosaari": [[184, 208, -60, 60, 13.95]]}
+           "Rastila": [[-44, 16, 22, 48, 12.6], [-44, 16, -48, -18, 12.5], [156, 178, 24, 44, 13.95]], "Vuosaari": [[172, 208, -60, 60, 13.95]]}
 
 
 def frame(name):

@@ -13,6 +13,7 @@ import { stations } from "../domain/surface-stations.js";
 // `across`: metres from the axis of the platform, from the first reading on, every 4 m.
 // `span` ends a little before the mapped bridge does: a street that the map no longer calls
 // a bridge is not drawn on a deck far above the land.
+// `door`: no railing on the western side there, because a hall stands against it.
 // `at` and `half`: where the axis of the street lies along the platform and half its width.
 const bridges = [
   { name: "Kontula, Kontulantie", station: "Kontula", at: 48.9, half: 11, depth: 0.9, first: -40, span: [-20, 20], below: [-10, 10],
@@ -22,12 +23,15 @@ const bridges = [
   // The square with the entrances A and B, from 40 m west of the platform to 16 m along it.
   { name: "Rastila, square over the metro", station: "Rastila", at: -12, half: 28, depth: 0.8, first: -36, span: [-12, 16], below: [-10, 10],
     heights: [12.45, 12.45, 12.5, 12.5, 12.55, 12.6, 12.6, 12.65, 12.65, 12.65, 12.65, 12.65, 12.62, 12.6, 12.6, 12.55, 12.5, 12.5] },
-  { name: "Rastila, street over the metro", station: "Rastila", at: 169, half: 4, depth: 0.8, first: -36, span: [-20, 20], below: [-10, 10],
+  { name: "Rastila, street over the metro", station: "Rastila", at: 168.8, half: 4.3, depth: 0.8, first: -36, span: [-20, 20], below: [-10, 10], door: [-4, 4],
     heights: [13.6, 13.57, 13.5, 13.45, 13.5, 13.55, 13.6, 13.7, 13.75, 13.8, 13.8, 13.85, 13.9, 13.92, 14.0, 14.0, 14.0, 14.0] },
+  // The first metres of the street in front of the hall. Its other side lies on the land.
+  { name: "Vuosaari, street before the hall", station: "Vuosaari", at: 187.3, half: 6.7, depth: 0.8, first: -24, span: [-16, 12], below: [-10, 10], door: [-4, 4], flush: true,
+    heights: [14.0, 14.05, 14.1, 14.15, 14.2, 14.2, 14.2, 14.2, 14.2, 14.15, 14.1, 14.05] },
 ];
 const file = new URL("../public/decks.json", import.meta.url), names = new Set(bridges.map(({ name }) => name));
 const decks = JSON.parse(readFileSync(file, "utf8")).filter(({ name }) => !names.has(name));
-for (const { name, station, at, half, depth, first, span, below, heights } of bridges) {
+for (const { name, station, at, half, depth, first, span, below, door, flush, heights } of bridges) {
   const { origin, along } = stations.find((s) => s.name === station), d = Math.hypot(along[0] - origin[0], along[1] - origin[1]);
   const ux = (along[0] - origin[0]) / d, uz = (along[1] - origin[1]) / d, places = heights.map((_, i) => first + 4 * i);
   const start = places.indexOf(span[0]), end = places.indexOf(span[1]);
@@ -36,6 +40,8 @@ for (const { name, station, at, half, depth, first, span, below, heights } of br
     // Segments of the deck itself with the platform and the tracks below.
     under: places.slice(start, end).flatMap((w, i) => w + 4 > below[0] && w < below[1] ? [i] : []),
     turn: 0.8,
+    // The side towards the west is the second one of a segment.
+    ...door && { open: places.flatMap((w, i) => [...flush ? [2 * i] : [], ...w >= door[0] && w < door[1] ? [2 * i + 1] : []]) },
     line: places.flatMap((w, i) => [origin[0] + at * ux - w * uz, origin[1] + at * uz + w * ux, heights[i], -half, half].map((v) => Math.round(100 * v))),
     land: "road", station,
   });
