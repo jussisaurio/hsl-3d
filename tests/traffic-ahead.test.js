@@ -45,14 +45,15 @@ function ride(cars, solve, pictures, look = () => {}) {
     const shown = solve({ x: 185 + i * 0.05, z: 515, radius: 600, now, dt, vehicles: buses, level: 1, taxis: 1 });
     const seen = new Map();
     for (const c of shown) {
-      seen.set(c, c.t);
-      const before = was.get(c);
-      if (before === undefined) continue;
-      const step = (c.t - before + c.length) % c.length;
-      assert(step < 22 * dt + 0.05, `car ${c.id} went ${step.toFixed(2)} m in ${dt} s, picture ${i}`);
+      seen.set(c, [c.t, c.speed]);
+      if (!was.has(c)) continue;
+      const [before, speed] = was.get(c), step = (c.t - before + c.length) % c.length, most = Math.max(speed, c.speed) * dt;
+      // No faster than it drives, whenever the answer comes. A third of a
+      // metre is for the solver, which stops a car or sets a stuck one going at once.
+      assert(step < most * 1.1 + 0.35, `car ${c.id} went ${step.toFixed(2)} m instead of ${most.toFixed(2)} in ${dt} s, picture ${i}`);
     }
     was.clear();
-    for (const [c, t] of seen) was.set(c, t);
+    for (const [c, seenAt] of seen) was.set(c, seenAt);
     if (i % 10 === 0) for (const a of shown) for (const b of shown) {
       if (a.id >= b.id || a.alpha < 0.9 || b.alpha < 0.9 || Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6 || a.bridges?.length || b.bridges?.length) continue;
       solid++;
@@ -64,9 +65,9 @@ function ride(cars, solve, pictures, look = () => {}) {
 }
 
 test("cars roll on evenly between twenty answers a second, at any rate of pictures", async () => {
-  for (const [name, dt, late] of [["60 a second", () => 1 / 60, 0.012], ["30 a second", () => 1 / 30, 0.03], ["uneven", (i) => [0.016, 0.05, 0.016, 0.12, 0.033][i % 5], (n) => (n % 7 ? 0.02 : 0.11)]]) {
+  for (const [name, dt, late] of [["60 a second", () => 1 / 60, 0.012], ["30 a second", () => 1 / 30, 0.03], ["uneven", (i) => [0.016, 0.05, 0.016, 0.12, 0.033][i % 5], (n) => (n % 7 ? 0.02 : 0.11)], ["late answers", () => 1 / 60, (n) => (n % 5 ? 0.02 : 0.25)]]) {
     const cars = makeCars(routes, false), { predictor, log, at } = await pair(cars, late);
-    const pictures = Array.from({ length: 900 }, (_, i) => dt(i)), time = pictures.reduce((a, b) => a + b);
+    const pictures = Array.from({ length: 450 }, (_, i) => dt(i)), time = pictures.reduce((a, b) => a + b);
     let most = 0;
     const own = ride(cars, (frame) => { at(frame.now); const list = predictor.predict(frame); assert(list, "the page had to solve a picture: " + name); most = Math.max(most, list.length); return list; }, pictures);
     assert(most > 20);

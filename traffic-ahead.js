@@ -20,19 +20,22 @@ export function ahead(
 ) {
   const step = trafficStep(cars), channel = trafficChannel(worker, routes, step), obstacles = forecastObstacles();
   const visible = [], ways = new Map(), spare = [];
-  // `last` is the picture before, `until` the time of the last answer, `target` that of the next.
-  let running = false, pending = false, round = 0, last = 0, from = 0, until = 0, target = 0, atX = 0, atZ = 0, reach = 0;
+  // `last` is the picture before. The worker has solved up to `solved` and works on `target`.
+  // The cars roll from the time `from` to `until`.
+  let running = false, pending = false, round = 0, last = 0, from = 0, until = 0, solved = 0, target = 0, atX = 0, atZ = 0, reach = 0;
 
   // What is seen now goes to where the answer says.
   function learn(state) {
     round++;
+    // An answer that comes late is carried on, so that nobody has to hurry to its place.
+    const goal = Math.max(target, last + beat), over = goal - target;
     step.eachResult(state, (id, t, speed, alpha, waiting, braking) => {
       const car = cars[id];
       let way = ways.get(car);
       const seen = !!way;
       if (!seen) ways.set(car, way = spare.pop() ?? {});
-      const lead = target - last;
-      const start = seen ? car.t : t - Math.min(t, speed * lead), run = (t - start + car.length) % car.length;
+      const end = t + speed * over;
+      const start = seen ? car.t : end - Math.min(end, speed * (goal - last)), run = (end - start + car.length) % car.length;
       way.t = start;
       // A car that rolled a little too far waits instead of going back.
       way.run = run > car.length / 2 ? 0 : run;
@@ -48,10 +51,11 @@ export function ahead(
     // The worker no longer has these in sight.
     for (const [car, way] of ways) if (way.round !== round) {
       if (car.alpha <= 0.01) { drop(car, way); continue; }
-      Object.assign(way, { t: car.t, run: Math.min(car.speed * (target - last), car.length - car.t), speed: car.speed, pace: car.speed, alpha: car.alpha, fade: 0 });
+      Object.assign(way, { t: car.t, run: Math.min(car.speed * (goal - last), car.length - car.t), speed: car.speed, pace: car.speed, alpha: car.alpha, fade: 0 });
     }
     from = last;
-    until = target;
+    until = goal;
+    solved = target;
   }
   function drop(car, way) {
     ways.delete(car);
@@ -81,7 +85,7 @@ export function ahead(
     ways.clear();
   }
   function ask(frame, reset) {
-    const { x, z, radius, now, dt, level, taxis, vehicles, people } = frame, before = reset ? now : until;
+    const { x, z, radius, now, dt, level, taxis, vehicles, people } = frame, before = reset ? now : solved;
     const count = obstacles.collect(vehicles, x, z, radius);
     if (count > step.transitCapacity) return false;
     target = Math.max(before + beat, now + Math.max(beat, Math.min(dt, 0.1)));
@@ -102,14 +106,14 @@ export function ahead(
       advance(cars, frame, visible);
       for (const car of visible) ways.set(car, Object.assign(spare.pop() ?? {}, { t: car.t, run: 0, speed: car.speed, pace: car.speed, alpha: car.alpha, fade: car.alpha, round }));
       running = true;
-      from = until = now;
+      from = until = solved = now;
       if (!ask(frame, true)) return settle(), visible;
     } else {
       if (pending && state) { pending = false; learn(state); }
       place(now);
       obstacles.collect(vehicles, x, z, radius);
       obstacles.reconcile(visible);
-      if (!pending && until - now <= beat && !ask(frame, false)) return settle(), visible;
+      if (!pending && solved - now <= beat && !ask(frame, false)) return settle(), visible;
     }
     last = now;
     atX = x;
