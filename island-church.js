@@ -134,7 +134,9 @@ export function churchCrown() {
       uniforms: { lamp, daylight },
       depthWrite: false,
       transparent: true,
-      blending: T.AdditiveBlending,
+      blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
+      // Alpha says what stands still, see temporal.js. A car behind the light does not.
+      blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
       vertexShader: `varying vec2 v;
    void main(){
      v=uv-.5;

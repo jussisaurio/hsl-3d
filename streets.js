@@ -114,7 +114,9 @@ const glow = new T.Points(
  gl_FragColor=vec4(light*on,1.);
  }`,
     transparent: true,
-    blending: T.AdditiveBlending,
+    blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
+    // Alpha says what stands still, see temporal.js. A car behind the light does not.
+    blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     depthWrite: false,
   }),
 );

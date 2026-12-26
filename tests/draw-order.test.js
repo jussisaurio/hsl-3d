@@ -53,3 +53,11 @@ test("whatever is seen through takes its order from the table", () => {
   assert(found >= 25, `the search finds them, ${found}`);
   for (const name of Object.keys(drawOrder)) assert(owner.has(name), `${name} is used by nothing`);
 });
+
+test("light in the air leaves the mark of what moves alone", () => {
+  // AdditiveBlending of Three adds alpha too: a car behind a halo would count as standing
+  // still and leave a trail. On the ground it does no harm, for the shadows come after it.
+  const allowed = new Set(["wall-props.js", "stars.js", "temporal.js"]);
+  for (const [file, text] of sources) if (/blending\s*:\s*(T\.)?AdditiveBlending/.test(text)) assert(allowed.has(file), `${file} adds light with AdditiveBlending. Give it blendSrcAlpha ZeroFactor and blendDstAlpha OneFactor, as in streets.js.`);
+  assert(drawOrder.shopLight < drawOrder.vehicleShade);
+});
