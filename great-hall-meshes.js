@@ -198,22 +198,11 @@ export function hallMeshes() {
   for (const k of frontDoors.open) for (const side of [-1, 1])
     leaf(axis + k * frontDoors.pitch + side * 1.03, -side, 1.0, 1.55 + 0.257 * Math.max(0, Math.abs(k * frontDoors.pitch) - 3.25), floor + 0.05, 7.55, true, -1);
 
-  // The well of the escalators, with a wooden parapet, benches and three belts.
+  // The well, with a wooden parapet and benches. What goes down in it is hall-stairs-meshes.js.
   {
-    const { west: a, east: b, south: w1, north: w0, parapet } = well, deep = floor - 3.86, top = floor + parapet;
-    east(w0, w1, deep, floor, a, tile); west(w0, w1, deep, floor, b, tile); north(a, b, deep, floor, w1, tile);
+    const { west: a, east: b, south: w1, north: w0, parapet } = well, top = floor + parapet;
     box(a - 0.09, a, floor, top, w0, w1, wood); box(b, b + 0.09, floor, top, w0, w1, wood); box(a - 0.09, b + 0.09, floor, top, w1, w1 + 0.09, wood);
     for (const u of [a, b]) box(u - 0.07, u + 0.07, top, top + 0.06, w0, w1, brass);
-    // A closed grille where the belts begin.
-    box(a, b, top - 0.06, top, w0 - 0.04, w0 + 0.02, brass);
-    for (let u = a + 0.15; u < b; u += 0.15) box(u - 0.012, u + 0.012, floor, top, w0 - 0.02, w0, iron);
-    const run = w1 - w0, fall = floor - deep, lanes = 3, lane = (b - a) / lanes;
-    quad([a, floor, w0], [a, deep, w0 + Math.min(run, 7.6)], [b, deep, w0 + Math.min(run, 7.6)], [b, floor, w0], iron);
-    void fall;
-    for (let i = 0; i <= lanes; i++) {
-      const u = a + lane * i, h = 0.95;
-      quad([u - 0.09, floor + h, w0 + 0.1], [u - 0.09, deep + h, w1 - 0.02], [u + 0.09, deep + h, w1 - 0.02], [u + 0.09, floor + h, w0 + 0.1], brass);
-    }
     for (const [u0, u1, n, s] of seats) { box(u0, u1, floor + 0.4, floor + 0.47, n, s, wood); box(u0 + 0.12, u1 - 0.12, floor, floor + 0.4, n + 0.15, s - 0.15, iron); }
   }
 

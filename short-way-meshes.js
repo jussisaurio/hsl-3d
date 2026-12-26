@@ -9,8 +9,9 @@ const { floor, wall, ceiling, steel, stone, dark, edge, tread } = finish;
 const texel = { [finish.lamp]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.4, [ceiling]: 0.5, [wall]: 0.35 };
 const round = ([x, y, z]) => [-x, y, -z];
 
-export function shortWayMeshes(name) {
-  const way = shortWays[name], { rooms, wells, doors, lifts, street, platform, under } = way, top = street + height;
+export function shortWayMeshes(way) {
+  if (typeof way === "string") way = shortWays[way];
+  const { rooms, wells, doors, lifts, street, platform, under } = way, top = street + height;
   const solid = sheet(texel, 0.3), lamps = [], signs = [], treads = [], kit = stairKit(solid, treads, lamps);
   // Whatever goes up towards smaller u is laid turned half round, with its own steps.
   const back = { charts: solid.charts, quad: (a, b, c, d, id) => solid.quad(round(a), round(b), round(c), round(d), id), strip: (rows, id) => solid.strip(rows.map((row) => row.map(([p, n]) => [round(p), round(n)])), id) };

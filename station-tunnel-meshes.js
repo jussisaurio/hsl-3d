@@ -1,0 +1,113 @@
+import { arm, armCeiling, armFloor, armShops, belts, ceiling as top, exitA, passages, shops } from "./domain/station-tunnel.js";
+import { hall, levels } from "./domain/metro-way.js";
+import { light, pack, planes, sheet } from "./indoor-sheets.js";
+import { finish, stairKit } from "./metro-way-meshes.js";
+
+// The passages round the compass level with the fronts of the shops and the two short
+// escalators at the western end, as triangles, in the metres of domain/station-tunnel.js.
+const { floor, wall, ceiling, beam, steel, dark, glass, edge, tread } = finish;
+const texel = { [finish.lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.35, [ceiling]: 0.5, [wall]: 0.3 };
+const round = ([x, y, z]) => [-x, y, -z];
+
+export function tunnelMeshes() {
+  const solid = sheet(texel, 0.25), clear = sheet(texel), lamps = [], signs = [], treads = [], { quad } = solid;
+  const { up, down, north, south, east, west, box } = planes(quad), { wallOf, tube } = stairKit(solid, [], lamps);
+  const back = { charts: solid.charts, quad: (a, b, c, d, id) => quad(round(a), round(b), round(c), round(d), id), strip: (rows, id) => solid.strip(rows.map((row) => row.map(([p, n]) => [round(p), round(n)])), id) };
+  const y = levels.deck, lower = levels.compass, { north: N, corner, west: W, south: S } = passages, door = y + 2.4;
+
+  for (const [a, b, n, s] of Object.values(passages)) { up(a, b, n, s, y, floor); down(a, b, n, s, top, ceiling); }
+  const fronts = (look) => shops.filter((shop) => shop.look === look).map(({ u, half, height }) => [u - half, u + half, y + height]);
+  // Exit A opens in the northern wall.
+  const { open: [mid, half], foot } = exitA.wells[0], way = [mid - half, mid + half, door];
+  wallOf(south, N[0], N[1], y, top, N[2], wall, [way, ...fronts(1)]);
+  south(corner[0], corner[1], y, top, corner[2], wall); west(corner[2], corner[3], y, top, corner[1], wall);
+  wallOf(north, W[1], hall.east, y, top, N[3], wall);
+  east(N[2], S[3], y, top, N[0], wall);
+  wallOf(west, W[2], W[3], y, top, W[1], wall, belts.map((f) => [f.north, f.south, top]));
+  wallOf(north, S[0], S[1], y, top, S[3], wall, fronts(-1));
+  south(W[1], hall.east, y, top, S[2], wall);
+  { const [a, b, n, s] = passages.sill; east(n, s, y, top, a, wall); west(n, s, y, top, b, wall); }
+  south(passages.sill[1], S[1], y, top, S[2], wall);
+
+  // The eastern arm: its floor and ceiling fall, and its walls between them.
+  {
+    const { west: a, east: b, north: n, south: s, from, to } = arm, cuts = [n, from, to, s];
+    for (let i = 1; i < cuts.length; i++) {
+      const [p, q] = [cuts[i - 1], cuts[i]], [f0, f1, c0, c1] = [armFloor(p), armFloor(q), armCeiling(p), armCeiling(q)];
+      quad([a, f1, q], [b, f1, q], [b, f0, p], [a, f0, p], floor); quad([a, c0, p], [b, c0, p], [b, c1, q], [a, c1, q], ceiling);
+    }
+    // The end, where exit Q and the way to Citycenter will go on.
+    north(a, b, y, top, s, wall);
+    for (const [look, u] of [[1, a], [-1, b]]) {
+      const face = (p, q, low, high, id = wall) => { if (q > p) quad(...(look > 0 ? [[u, low(q), q], [u, low(p), p], [u, high(p), p], [u, high(q), q]] : [[u, low(p), p], [u, low(q), q], [u, high(q), q], [u, high(p), p]]), id); };
+      const mine = armShops.filter((shop) => shop.look === look).sort((p, q) => p.w - q.w), ends = [from, to], gaps = [...mine.map((shop) => [shop.w - shop.half, shop.w + shop.half, shop]), ...(look > 0 ? [[S[2], S[3]]] : [])].sort((p, q) => p[0] - q[0]);
+      // Straight pieces only, so a wall is cut where the slope begins and ends.
+      const run = (p, q) => { const all = [p, ...ends.filter((w) => w > p && w < q), q]; for (let i = 1; i < all.length; i++) face(all[i - 1], all[i], armFloor, armCeiling); };
+      let at = n;
+      for (const [p, q, shop] of gaps) {
+        run(at, p);
+        if (shop) for (const [p0, q0] of [p, ...ends.filter((w) => w > p && w < q), q].map((w, i, all) => [w, all[i + 1]]).slice(0, -1)) { face(p0, q0, armFloor, () => shop.sill, dark); face(p0, q0, () => shop.head, armCeiling); }
+        at = q;
+      }
+      run(at, s);
+    }
+    for (const { w, half: h, deep, u, look, sill, head } of armShops) {
+      const [p, q] = [w - h, w + h], rear = u - look * deep, [l, r] = [Math.min(u, rear), Math.max(u, rear)];
+      up(l, r, p, q, sill, floor); down(l, r, p, q, head, wall); south(l, r, sill, head, p, wall); north(l, r, sill, head, q, wall);
+      (look > 0 ? east : west)(p, q, sill, head, rear, wall);
+      tube((l + r) / 2 - 0.06, (l + r) / 2 + 0.06, p + 0.5, q - 0.5, head - 0.01, 1.5);
+      const pane = u - look * 0.08;
+      for (let i = 0; i <= 4; i++) { const m = p + (q - p) * i / 4; box(pane - 0.03, pane + 0.03, sill, head, Math.max(p, m - 0.035), Math.min(q, m + 0.035), dark); }
+      clear.quad([pane, sill, look > 0 ? q : p], [pane, sill, look > 0 ? p : q], [pane, head, look > 0 ? p : q], [pane, head, look > 0 ? q : p], glass);
+    }
+    for (let m = n + 0.7; m < s - 2.4; m += 3.6) for (const u of [a + 0.8, b - 0.8]) tube(u - 0.06, u + 0.06, m, m + 2.4, Math.min(armCeiling(m), armCeiling(m + 2.4)) - 0.03, 1.05);
+  }
+  { // The reveal between the passage and the stairs of exit A.
+    const w = -foot - 0.1, [a, b] = way;
+    up(a, b, w, N[2], y, floor); down(a, b, w, N[2], door, steel); east(w, N[2], y, door, a, steel); west(w, N[2], y, door, b, steel);
+  }
+
+  // A front: a lit window with its frame, and nothing told of what is behind it.
+  for (const { u, half: h, deep, height, look, w } of shops) {
+    const [a, b] = [u - h, u + h], rear = w - look * deep, [n, s] = [Math.min(w, rear), Math.max(w, rear)], high = y + height;
+    up(a, b, n, s, y + 0.02, floor); (look > 0 ? south : north)(a, b, y, y + 0.02, w, dark); down(a, b, n, s, high, wall); east(n, s, y, high, a, wall); west(n, s, y, high, b, wall);
+    (look > 0 ? south : north)(a, b, y, high, rear, wall);
+    tube(a + 0.5, b - 0.5, (n + s) / 2 - 0.06, (n + s) / 2 + 0.06, high - 0.01, 1.5);
+    const pane = w - look * 0.08, thick = [pane - 0.03, pane + 0.03];
+    for (let i = 0; i <= 4; i++) { const m = a + (b - a) * i / 4; box(Math.max(a, m - 0.035), Math.min(b, m + 0.035), y + 0.02, high, ...thick, dark); }
+    clear.quad([look > 0 ? a : b, y + 0.05, pane], [look > 0 ? b : a, y + 0.05, pane], [look > 0 ? b : a, high, pane], [look > 0 ? a : b, high, pane], glass);
+  }
+  // Lamps in two rows, and beams between them.
+  const row = (a, b, n, s) => {
+    const long = b - a > s - n, [p, q, c, d] = long ? [a, b, n, s] : [n, s, a, b];
+    for (let m = p + 0.7; m < q - 2.4; m += 3.6) for (const k of [c + 0.8, d - 0.8]) long ? tube(m, m + 2.4, k - 0.06, k + 0.06, top - 0.03, 1.05) : tube(k - 0.06, k + 0.06, m, m + 2.4, top - 0.03, 1.05);
+    for (let m = p + 3.4; m < q - 0.5; m += 3.6) long ? box(m - 0.08, m + 0.08, top - 0.16, top, n, s, beam) : box(a, b, top - 0.16, top, m - 0.08, m + 0.08, beam);
+  };
+  row(N[0], corner[1], N[2], corner[3]); row(...W); row(...S);
+
+  // The short escalators.
+  for (const f of belts) {
+    const { north: n, south: s } = f;
+    south(W[1], hall.west, lower, top, n, wall); north(W[1], hall.west, lower, top, s, wall); down(W[1], hall.west, n, s, top, ceiling);
+    up(W[1] - 0, -f.from, n, s, y, floor); up(-f.to, hall.west, n, s, lower, floor);
+    tube(-66.5, -61.5, (n + s) / 2 - 0.06, (n + s) / 2 + 0.06, top - 0.03, 1.2);
+  }
+  stairKit(back, treads, []).movingStairs(belts);
+
+  // Signs hang across the way. Row 0 "Metro", 1 exit A, 2 the exits to the hall and the
+  // square, then the names of the shops.
+  const hang = (at, way, row, wide = 4) => {
+    signs.push({ at, way, size: [wide, wide / 8], row });
+    const [u, h, w] = at, [a, b] = way, [p, q] = [u + b * 0.05, u + b * 0.006 + a * wide].sort((c, d) => c - d), [r, t] = [w - a * 0.05, w - a * 0.006 + b * wide].sort((c, d) => c - d);
+    box(p, q, h - 0.03, h + wide / 8 + 0.03, r, t, dark);
+  };
+  const high = top - 0.8;
+  hang([W[1] - 0.12, high, 22.8], [0, 1], 0); hang([W[1] - 0.12, high, 43.4], [0, 1], 0);
+  hang([N[0] + 1, high, N[2] + 0.5], [1, 0], 1, 3.4); hang([-52, high, N[2] + 0.4], [0, 1], 1, 3.4); hang([-60, high, S[3] - 2.45], [0, 1], 1, 2.2);
+  hang([-28, high, N[3] - 0.4], [0, -1], 2, 3.4); hang([-34, high, S[3] - 0.25], [0, -1], 2, 2.2);
+  hang([arm.east - 0.4, armCeiling(17) - 0.8, 17], [-1, 0], 0, 3.2); hang([arm.west + 0.4, armCeiling(48) - 0.8, 48], [1, 0], 2, 3.2);
+  armShops.forEach(({ u, w, half: h, look, head }, i) => signs.push({ at: [u + look * 0.05, head + 0.1, w + look * h * 0.8], way: [0, -look], size: [h * 1.6, h * 0.2], row: 3 + shops.length + i }));
+  shops.forEach(({ u, half: h, look, w }, i) => signs.push({ at: [u - look * h * 0.9, y + 2.55, w + look * 0.05], way: [look, 0], size: [h * 1.8, h * 1.8 / 8], row: 3 + i }));
+  const ramp = (three) => solid.ids[three[0]] === tread, sized = light(solid);
+  return { ...sized, solid: pack(solid, ramp), clear: pack(clear), lamps, signs, treads: treads.map((t) => ({ ...t, chart: solid.charts[t.chart] })) };
+}
