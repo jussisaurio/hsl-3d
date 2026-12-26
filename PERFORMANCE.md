@@ -31,6 +31,7 @@ Each line leads to its sections, new and old. The numbers are those of the day t
 | Does WebGPU build all shaders, by day, at dusk, at night and in snow? | `node tools/program-tour.js --compile` |
 | Which system costs what: draws, triangles, memory, script? | `node tools/scene-cost.js` |
 | What does each pass of the picture cost the graphics card? | `node tools/pass-times.js --views street-day,phone-street-night` |
+| Which owner in the city pass costs the graphics card what: pixels, painted over, texture reads, steps, corners, time? | `node tools/card-owners.js r8/christmas --view street --sky day --times 9`, the table so far is in `tasks/card-time.md` |
 | Which triangles reach no pixel, and what do they cost? | `node tools/hidden-work.js --views street,rooftop` |
 | Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
