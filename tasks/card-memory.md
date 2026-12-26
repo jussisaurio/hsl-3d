@@ -50,3 +50,25 @@ All of it together is about 45 MB, so it does not lead to 150.
 2. The painted ground of far blocks in blocks of 4x4, if one cannot see it.
 3. Insides of vehicles: let go while nobody is near, back before one gets within 63 m.
 4. Count Kallio and Punavuori, then propose which blocks at the square could be held at half the size.
+
+## Records of houses, 26 December, night
+
+**Built (r8/tight-records):** the sheets of a block lie one after the other in their tables, and the shops right behind the last wall. Before, each began on a row of its own. In eight blocks 12.51 to 11.96 MB, at the station square about 0.4. Checked in Node over those eight blocks: 57,178 walls, 635,648 numbers of roof edges and 3,928 shop bays that a corner names are the same bit for bit as before.
+
+**Not built: packing.** Of 24 numbers of a wall only 5 are always whole, and they do not free a texel of four. Of 16 of a piece of roof equipment 2 are. Places, widths and colours fit neither 16 bits nor steps of a millimetre, a 1,024th or a 255th. So every smaller layout moves something, if only by little. 15 % of the texels of roofs are there twice, finding them would need a list of places, not tried.
+
+## Proposal: what lies behind the eye or far away
+
+Only counted, nothing built. Painted ground and shapes of the blocks in MB, phone size, day, without records, trees shared between blocks and joined copies. A block is 1,216 m wide, the distance is to its nearest edge.
+
+| View | All | Beyond 300 m | Beyond 1,000 m | Wholly behind the eye |
+|---|---|---|---|---|
+| Station square | 48.4 in 6 | 22.5 in 4 | 8.8 in 2 | 0 |
+| Kallio | 82.0 in 11 | 66.6 in 9 | 41.7 in 5 | 22.6 in 2 |
+| Punavuori | 81.2 in 11 | 42.1 in 7 | 42.1 in 7 | 4.5 in 1 |
+
+1. **Behind the eye: no.** At the square no block is wholly behind. Elsewhere one turns round in less than a second, and what was let go would have to be decoded and sent in that second.
+2. **Beyond 300 m: no.** The ground frays when one rises, see above. For the houses 300 m are too near to say without pictures.
+3. **Beyond 1,000 m: worth a trial, for ordinary streets.** At half the size it is about 4 MB at the square and 21 in Kallio and Punavuori. A pixel is about 1 m wide there. One has to travel some hundred metres before such a block is near, so there is time to bring it back, except when one rises. So only the shapes, not the ground: 1.4 MB at the square, 13 in Kallio, 11 in Punavuori.
+   First question, by pictures: which parts of the shapes of a block beyond 1,000 m does any street view show, turned in eight directions? The block of the station alone holds 14.7 MB of shapes, and Kallio keeps it at 1,232 m.
+4. **150 MB at the square is not to be had this way.** With all that is built it holds about 242, where the browser offers memoryless targets. The block one stands in and the four within 500 m are needed whole. The other two streets would come to roughly 200 and 185, an estimate from the counts above and not a measurement.
