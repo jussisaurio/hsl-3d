@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { keyAt, project, tileSize, tileKey } from "./domain/grid.js";
 // Lay out closed tours of simulated cars over the lanes of the mapped streets.
 // The lanes, arrows and lights come from OpenStreetMap (street-lanes.json, see
