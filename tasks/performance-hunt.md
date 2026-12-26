@@ -525,7 +525,7 @@ Counted at each `createTexture` with the place that made it, and whether a draw 
 | Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
 | Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
 
-At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not.
+At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not. The picture is the same: four views at 390 x 560 as a phone by a low sun, at most 0.02 % of the pixels differ at all, by up to 15 of 255 (`tools/compare.js`). Not compared at night.
 
 **150 MB is out of reach with this alone.** All rows together are about 60 MB of 324 in the street. The largest rest is geometry.
 
