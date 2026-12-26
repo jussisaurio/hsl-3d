@@ -3,6 +3,7 @@ import { vehicleClearance, nearBody } from "./vehicle-footprint.js";
 import { central, atCentralPlatform } from "./rail-network.js";
 import { deepFloor } from "./indoors.js";
 import { isOn, platformOf } from "./platforms.js";
+import { locate, trackPoint } from "./metro-line.js";
 
 // Distances in metres from the body, platform pole and route stop respectively.
 const access = {
@@ -42,6 +43,13 @@ export function servedStop(v, stops, route) {
       central: true,
       station: "rail:" + central.code,
     };
+  // The poles of the metro lie up to 157 m from where its trains stop, so the stations on
+  // our rails answer. Without the rails, or off them, the route does.
+  if (mode === "metro") {
+    const { track, s } = locate(v) ?? {}, stop = track?.stations.find((one) => Math.abs(one.s - s) < routeRadius);
+    if (stop) return { label: stop.name, station: "metro:" + stop.name };
+    if (track) return;
+  }
   let best = routeRadius;
   let name;
   for (const [u, w, label] of route(v)?.stops ?? []) {
@@ -66,9 +74,10 @@ export function stationary(v, time) {
 // Nobody boards through the ground: under the street only from the platform that the
 // train stands at. `eye` is the height of a walker's eyes, `below` is set by metro.js.
 // Until that is here nobody knows that a train runs in the open.
-// Of two platforms with the rails between them only the one beside the train counts.
-function beside({ x, z, angle }, platform, u, w) {
-  const a = angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), out = 3.2 * Math.sign((u - x) * c + (w - z) * s);
+// Of two platforms with the rails between them only the one beside the train counts. In
+// the rock a report lies metres off its track, so our rails say where the train is.
+function beside(v, platform, u, w) {
+  const spot = locate(v), [x, z] = spot ? trackPoint(spot.track, spot.s, [0, 0]) : [v.x, v.z], a = v.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), out = 3.2 * Math.sign((u - x) * c + (w - z) * s);
   const along = Math.max(-36, Math.min(36, (w - z) * c - (u - x) * s));
   return platform.floor(x - s * along + c * out, z + c * along + s * out) > -Infinity;
 }

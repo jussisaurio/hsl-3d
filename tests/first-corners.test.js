@@ -27,16 +27,16 @@ test("a sheet with shared corners shows exactly the same faces in the same order
     const size = old.normals.length / old.wall.length, uv = (c) => [old.vertices[c * 5 + 3], old.vertices[c * 5 + 4]];
     for (let t = 0; t < old.indices.length; t += 3) {
       const a = [...old.indices.subarray(t, t + 3)], b = [...now.indices.subarray(t, t + 3)];
-      const place = (part, list, turn) => list.map((_, k) => part.vertices.subarray(list[(k + turn) % 3] * 5, list[(k + turn) % 3] * 5 + 3).join()).join(" ");
-      assert.ok([0, 1, 2].some((turn) => place(old, a, turn) === place(now, b, 0)), "face " + t / 3);
+      const place = (part, list, turn, step = 5) => list.map((_, k) => part.vertices.subarray(list[(k + turn) % 3] * step, list[(k + turn) % 3] * step + 3).join()).join(" ");
+      assert.ok([0, 1, 2].some((turn) => place(old, a, turn) === place(now, b, 0, 3)), "face " + t / 3);
       assert.deepEqual([...now.normals.subarray(b[0] * size, b[0] * size + 3)], [...old.normals.subarray(a[0] * size, a[0] * size + 3)]);
       assert.equal(now.wall[b[0]], old.wall[a[0]]);
       // Without a place in a photograph: marked so, or one single point of it.
       const none = uv(a[0])[0] < -.5 || a.every((c) => uv(c).join() === uv(a[0]).join());
-      assert.equal(now.vertices[b[0] * 5 + 3] < -.5, none);
+      assert.equal(now.normals[b[0] * size + 3] === 127, none);
       // A shopfront moves the corners of walls and no others.
       if (apart) for (const c of b) assert.equal(now.wall[c] >= 0, old.wall[a[0]] >= 0);
     }
-    assert.deepEqual(surveyBounds(now.vertices, 5, now.indices), surveyBounds(old.vertices, 5, old.indices));
+    assert.deepEqual(surveyBounds(now.vertices, 3, now.indices), surveyBounds(old.vertices, 5, old.indices));
   }
 });

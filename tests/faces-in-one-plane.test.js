@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Box3, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Box3, Vector3 } from "three";
 import { ready } from "../bake-solids.js";
 import { surveySheet } from "../building-survey.js";
 import { monuments } from "../domain/monuments.js";
@@ -35,17 +35,17 @@ test("no surveyed house stands on in the model that takes its place", async () =
       // Not every neighbour is surveyed.
       try { sheet = surveySheet(key, i); } catch { break; }
       if (!sheet) break;
-      const g = new BufferGeometry(), v = sheet.vertices;
+      const g = new BufferGeometry(), v = Float32Array.from({ length: sheet.vertices.length / 5 * 3 }, (_, n) => sheet.vertices[Math.floor(n / 3) * 5 + n % 3]);
       g.setIndex(new BufferAttribute(sheet.indices, 1));
-      g.setAttribute("position", new InterleavedBufferAttribute(new InterleavedBuffer(v, 5), 3, 0));
+      g.setAttribute("position", new BufferAttribute(v, 3));
       g.boundingBox = new Box3(new Vector3(...sheet.min), new Vector3(...sheet.max));
       claimSurvey(g);
       stand([site]);
       const list = g.index.array;
       for (let t = 0; t < list.length; t += 3) {
-        if (list[t] === list[t + 1] && list[t] === list[t + 2] || Math.hypot(v[list[t] * 5] - x, v[list[t] * 5 + 2] - z) > 160) continue;
+        if (list[t] === list[t + 1] && list[t] === list[t + 2] || Math.hypot(v[list[t] * 3] - x, v[list[t] * 3 + 2] - z) > 160) continue;
         for (let k = 0; k < 3; k++) {
-          const o = list[t + k] * 5, u = v[o] - x, w = v[o + 2] - z;
+          const o = list[t + k] * 3, u = v[o] - x, w = v[o + 2] - z;
           corners.push(points.length / 3);
           points.push(c * u - s * w, v[o + 1], s * u + c * w);
         }

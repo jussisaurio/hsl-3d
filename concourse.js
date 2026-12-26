@@ -50,8 +50,8 @@ function platformSigns({ columns, rows, cells }) {
 }
 function unpackSection({index,attributes,center,radius}) {
     const geometry = new T.BufferGeometry();
-    for (const [name, {array,itemSize}] of Object.entries(attributes))
-      geometry.setAttribute(name,new T.BufferAttribute(array,itemSize));
+    for (const [name, {array,itemSize,normalized}] of Object.entries(attributes))
+      geometry.setAttribute(name,new T.BufferAttribute(array,itemSize,normalized));
     if (index) geometry.setIndex(new T.BufferAttribute(index, 1));
     geometry.boundingSphere = new T.Sphere(new T.Vector3().fromArray(center),radius);
     cardOnly(geometry);

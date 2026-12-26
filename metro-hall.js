@@ -1,60 +1,72 @@
 import * as T from "three";
 import { assetFetch } from "./asset-url.js";
-import light from "./metro-hall-light.json" with { type: "json" };
+import centralLight from "./metro-hall-light.json" with { type: "json" };
+import lights from "./station-hall-lights.json" with { type: "json" };
 import { finish } from "./metro-way-meshes.js";
-import { crown, ends, name, platformRoom, survey } from "./domain/metro-hall.js";
+import { crown, name as central, platformRoom, survey } from "./domain/metro-hall.js";
+import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { addRoom } from "./domain/indoors.js";
 import { createTravellers } from "./simulation/metro-travellers.js";
-import { loadTracks, railHeight, trackPoint } from "./domain/metro-line.js";
+import { loadTracks, railHeight, trackPoint, way, wayAt } from "./domain/metro-line.js";
 import { metro as layout } from "./domain/metro.js";
-import { doors, escalators, house, levels, rockBetween } from "./domain/metro-way.js";
+import { doors, escalators, levels, rockBetween } from "./domain/metro-way.js";
 import { addPlatform } from "./domain/platforms.js";
 import { halls } from "./metro-ride.js";
 import { tube, tunnel } from "./metro-tunnel.js";
-import { lightMap, metroMeshes, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
+import { lightMap, metroMeshes, namePicture, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
-import { toLocal, toWorld } from "./domain/great-hall.js";
 import { waveTime } from "./look.js";
 import { uploadSlot } from "./uploads.js";
 import { touchScreen } from "./device.js";
 
-// The platform hall of Rautatientori. It comes when somebody goes down there on foot
-// or rides towards it, and stays from then on: nothing of it is drawn, and nothing
-// calculated, for anybody who is somewhere else.
+// The platform halls. One comes when somebody goes down there on foot or rides towards
+// it, and goes again behind him: nothing of it is drawn, and nothing calculated, for
+// anybody who is somewhere else.
 // The steel, the ribs, the tiles and the sprayed vault, as photographs show them.
 const paint = { [finish.beam]: [0.33, 0.315, 0.30], [finish.ribbed]: [0.135, 0.125, 0.12], [finish.brown]: [0.45, 0.30, 0.19], [finish.rock]: [0.66, 0.645, 0.61], [finish.stone]: [0.50, 0.49, 0.47] };
 const reach = 90, half = layout.length / 2;
-let coming;
-export const platformHall = (link) => coming ??= build(link).catch((error) => { coming = undefined; throw error; });
+const coming = new Map();
+export function platformHall(link, name = central, riders) {
+  if (!coming.has(name)) coming.set(name, build(link, name, riders).catch((error) => { coming.delete(name); throw error; }));
+  return coming.get(name);
+}
 
-async function build(link) {
-  const [tracks, baked, { solid, signs }] = await Promise.all([loadTracks(assetFetch), lightMap("/metro-hall-light.webp"), assetFetch("/metro.bin").then(async (response) => {
+async function build(link, name, riders) {
+  // `name` is the key of the plan. A station with a hall for each way has two.
+  const kit = stationHalls[name], light = kit ? lights[name] : centralLight;
+  const [tracks, baked, { solid, signs, shutters }] = await Promise.all([loadTracks(assetFetch), lightMap(kit ? `/hall-${kit.file}-light.webp` : "/metro-hall-light.webp"), assetFetch("/metro.bin").then(async (response) => {
     if (!response.ok) throw Error("Metro line " + response.status);
-    return metroMeshes(await response.arrayBuffer());
+    return metroMeshes(await response.arrayBuffer(), name);
   })]);
   await uploadSlot();
-  const plan = survey(tracks), group = stationGroup(), eyeAt = new T.Vector3();
+  const plan = kit ? stationPlan(name, tracks) : survey(tracks), { ends, level, house, toLocal, toWorld } = plan;
+  // All shapes are laid with the platform at the height of Rautatientori's.
+  const group = stationGroup(plan.site, level - levels.platform), eyeAt = new T.Vector3();
   const none = [new T.Vector4(0, 1, 1, 0), new T.Vector4(0, 1, 1, 0)];
-  const picture = signPicture();
-  group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none, paint))), signPlates(signs, picture));
+  const picture = kit ? namePicture(plan.name, kit.swedish) : signPicture();
+  group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none, { ...paint, ...Object.fromEntries(Object.entries(kit?.paint ?? {}).map(([part, colour]) => [finish[part], colour])) }))), signPlates(signs, picture, kit ? 1 : 3));
   group.name = "Platform hall of " + name;
   // The rock behind the four openings. A ride brings its own up to there.
   const stubs = [];
-  for (const { track, from, to } of plan.spans.slice(0, 2)) for (const [s, out] of [[from, -1], [to, 1]]) {
+  for (const { track, lane, from, to } of plan.spans.slice(0, kit?.lane === undefined ? 2 : 1)) for (const [s, out] of [[from, -1], [to, 1]]) {
     await uploadSlot();
     // A phone gets a ring of rock every three metres instead of every metre and a half.
-    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1)), end = s + out * reach;
+    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1));
+    // Not beyond the mouth, where a station lies close to it.
+    let long = 2;
+    while (long < reach && wayAt(track, s + out * (long + 2)) === way.tunnel) long += 2;
+    const end = s + out * long;
     stub.place(track, Math.max(s, end), reach, Math.min(s, end), Math.max(s, end));
     // It stays there, so it need not be drawn behind one's back.
-    const { mesh } = stub, middle = s + out * reach / 2, [x, z] = trackPoint(track, middle, [0, 0]);
+    const { mesh } = stub, middle = s + out * long / 2, [x, z] = trackPoint(track, middle, [0, 0]);
     mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(x - mesh.position.x, railHeight(track, middle) + 2, z - mesh.position.z), reach / 2 + 6);
     mesh.frustumCulled = true;
-    stubs.push({ ...stub, track, out });
+    stubs.push({ ...stub, track, lane, out });
   }
-  // Slats in the doors to the escalators, until those are here.
-  const shutter = slats();
+  // Slats in the doors that lead on, at Rautatientori until the escalators are here.
+  const shutter = slats(kit && shutters);
   group.add(shutter);
-  const middle = toWorld((ends.west + ends.east) / 2, (house.north + house.south) / 2);
+  const middle = toWorld((ends.west + ends.east) / 2, kit ? 0 : (house.north + house.south) / 2);
   const parts = [group, ...stubs.map(({ mesh }) => mesh)];
   await uploadSlot();
   await link(parts);
@@ -62,24 +74,24 @@ async function build(link) {
   const room = platformRoom(plan), other = {};
   // Who gets on and off. They go on as long as somebody is down here, also on the
   // compass level, or they would vanish behind the back of whoever goes up.
-  const travellers = createTravellers(plan, touchScreen ? 26 : 40), nobody = [];
+  const travellers = createTravellers(plan, plan.folk[touchScreen ? 0 : 1], riders), nobody = [];
   let trains = nobody, height = Infinity, told = -Infinity, passing = false;
   function people(eye, time, level) {
-    if (!(below.afoot || below.company) || height > 0.5 || performance.now() - told > 2000) return nobody;
+    if (!(below.afoot || below.company) || height > level + 22.5 || performance.now() - told > 2000) return nobody;
     // Somebody in a train may arrive before the way up is there. Its doors are shut then.
-    const { way } = doors, list = travellers(time, level, trains, !way && below.company);
-    if (below.afoot) return list.filter((p) => !rockBetween(height, p.y));
+    const way = kit ? undefined : doors.way, list = travellers(time, level, trains, !way && below.company);
+    if (kit) { if (below.afoot || passing) return list; }
+    else if (below.afoot) return list.filter((p) => !rockBetween(height, p.y));
     // Out in the tunnel only those in the same train can be seen.
     if (!passing) return list.filter((p) => p.doing === "aboard" && p.train.own);
     return [...list, ...(way?.people(time, level) ?? nobody)].filter((p) => !rockBetween(height, p.y));
   }
-  addRoom({ ...room, people });
-  addPlatform({ name, deep: true, floor: (x, z) => room.floor(x, z, levels.platform + 1.68) });
+  const leave = [addRoom({ ...room, people }), addPlatform({ name: plan.name, deep: true, floor: (x, z) => room.floor(x, z, level + 1.68) })];
   // The shutter at the foot of the escalators goes, and people come down.
-  doors.open = true;
+  if (!kit) doors.open = true;
   let heard;
   // What the platform sounds like until the way up is here, which says so itself.
-  const own = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators };
+  const own = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators: kit ? [] : escalators };
   const standsOn = (eye) => room.floor(eye.x, eye.z, eye.y) > -Infinity;
 
   // The train whose sound fills the hall: the one that stands or comes, else the last
@@ -121,7 +133,7 @@ async function build(link) {
         below.sheltered = on;
         below.walk(on);
       }
-      return on || below.afoot && eye.y < crown + 4 && toLocal(eye.x, eye.z)[0] < house.foot + 14;
+      return on || !kit && below.afoot && eye.y < crown + 4 && toLocal(eye.x, eye.z)[0] < house.foot + 14;
     },
     // `ride` is the place of the train that the visitor sits in, which brings the rock
     // on its own side of the hall.
@@ -132,13 +144,12 @@ async function build(link) {
         const at = plan.spans.find((one) => one.track === ride.track);
         passing = !!at && ride.at > at.from - 70 && ride.at < at.to + 70;
         for (const one of down) one.own = one.track === ride.track && Math.abs(one.s - ride.at) < half + 1;
-        doors.way?.update(eye, waveTime.value);
+        if (!kit) doors.way?.update(eye, waveTime.value);
       }
       eyeAt.copy(eye).applyMatrix4(back);
       const span = ride && plan.spans.find((one) => one.track === ride.track);
-      const same = span && plan.spans.indexOf(span) % 2, side = !span ? 0 : ride.at < span.from ? -1 : ride.at > span.to ? 1 : 0;
-      stubs.forEach(({ mesh, uniforms, track, out }, i) => {
-        const lane = i >> 1;
+      const same = span?.lane, side = !span ? 0 : ride.at < span.from ? -1 : ride.at > span.to ? 1 : 0;
+      stubs.forEach(({ mesh, uniforms, track, lane, out }) => {
         mesh.visible = !(span && side === out && same === lane);
         // The headlamps of whoever comes shine on the rock ahead of it.
         const near = nearest(trains, lane, eye);
@@ -146,7 +157,20 @@ async function build(link) {
         else uniforms.train.value.set(-1e5, half, 0, 0);
       });
       if (below.place) below.place.other = below.afoot ? listen(trains, eye) : undefined;
-      shutter.visible = ride ? !doors.way : !below.place || below.place === own;
+      shutter.visible = !!kit || (ride ? !doors.way : !below.place || below.place === own);
+    },
+    away: (eye) => Math.hypot(eye.x - middle[0], eye.z - middle[1]),
+    // Whether nobody needs it: the way down to Rautatientori keeps its hall.
+    idle: () => kit || !doors.way,
+    release() {
+      halls.splice(halls.indexOf(hall), 1);
+      coming.delete(name);
+      for (const undo of leave) undo();
+      if (below.place === own) { below.place = undefined; below.sheltered = false; below.walk(false); }
+      if (!kit) doors.open = false;
+      for (const stub of stubs) stub.dispose();
+      for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
+      baked.dispose(); picture.dispose();
     },
   };
   halls.push(hall);
@@ -154,9 +178,9 @@ async function build(link) {
   function nearest(trains, lane, eye) {
     let best, least = 420;
     for (const one of trains) {
-      const i = plan.spans.findIndex((span) => span.track === one.track);
-      if (i < 0 || i % 2 !== lane) continue;
-      const d = Math.abs(placeOf(plan.spans[i], eye) - one.s);
+      const span = plan.spans.find((span) => span.track === one.track);
+      if (span?.lane !== lane) continue;
+      const d = Math.abs(placeOf(span, eye) - one.s);
       if (d < least) { least = d; best = one; }
     }
     return best;
