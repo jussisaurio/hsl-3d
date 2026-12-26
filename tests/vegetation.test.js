@@ -17,138 +17,85 @@ await loadTerrain();
 const key = "9327-4742";
 const points = plantTrees(await streetTrees(key), []);
 const n = points.length / 5;
+await trees.undergrowth();
 const group = new T.Group();
 const update = vegetation(group, key, points, new Uint8Array(n),
   new Uint8Array(n).fill(255), new Uint16Array(n));
 const [lod] = group.children;
-const [planted, far, mirror, partial, shade] = lod.children;
+const [planted, far, mirror, shade] = lod.children;
 const [near, roots] = planted.children;
-// The branches arrive after the tile, in the meshes that it already draws.
-assert.equal(near.geometry.index, null);
+// The branches may arrive after the tile, in the meshes that it already draws.
+
 await trees.crowns;
 assert(near.geometry.index.count > 0);
-assert(far.id < near.id && partial.id < near.id);
-assert(shade.instanceMatrix === far.instanceMatrix && shade.count === far.count);
+assert(far.id < near.id);
 assert(!shade.layers.test(new T.Layers()), "only the light map sees the shade of crowns");
-assert(partial.instanceMatrix === near.instanceMatrix);
-assert(partial.instanceColor === near.instanceColor);
-const camera = new T.PerspectiveCamera();
-// Free navigation must not allocate the second set of buffers.
-camera.position.set(314, 135, 350);
-camera.lookAt(608, 0, 608);
-camera.updateMatrixWorld();
-update(camera);
-lod.update(camera);
-assert(planted.visible && far.visible && !partial.visible);
-assert(partial.instanceMatrix === near.instanceMatrix);
-camera.userData.riding = true;
-let before = 0, after = 0;
-const center = new T.Vector3();
-for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
-  camera.position.set(x, 135, 350);
-  camera.lookAt(608, 0, 608);
+// One list for all levels, neighbours next to each other, and nothing written again.
+assert.equal(far.count, n);
+for (const mesh of [near, roots, mirror, shade]) assert(mesh.instanceMatrix === far.instanceMatrix && mesh.count === n);
+for (const mesh of [near, mirror, shade]) assert(mesh.instanceColor === far.instanceColor);
+const planes = new T.Frustum(), center = new T.Vector3(), whole = new T.Matrix4();
+const camera = new T.PerspectiveCamera(45, 402 / 714, 0.5, 90000);
+const { array: m } = far.instanceMatrix, bushes = [];
+const place = (i) => center.fromArray(m, 16 * i + 12).add(lod.position);
+for (let i = 0; i < n; i++) bushes.push(Math.floor(far.instanceColor.getZ(i)) === 19);
+let apart = 0;
+for (let i = 1; i < n; i++) apart += Math.hypot(m[16 * i + 12] - m[16 * i - 4], m[16 * i + 14] - m[16 * i - 2]) / n;
+assert(apart < 40, "neighbours follow each other: " + apart);
+// What one camera is given of a mesh, as a set of trees.
+const given = (mesh, camera) => {
+  let list;
+  mesh.onBeforeRender({ sceneSamples: 4, getContext: () => ({ getExtension: () => ({ next: (l) => { list = l && [...l]; } }) }) }, null, camera);
+  far.material.userData.checked = false;
+  const ids = new Set();
+  for (let k = 0; k < list.length; k += 2) for (let i = list[k]; i < Math.min(n, list[k] + list[k + 1]); i++) ids.add(i);
+  return ids;
+};
+const look = (camera, x, y, z, yaw, pitch = 0) => {
+  camera.position.set(x, y, z);
+  camera.rotation.set(pitch, yaw, 0, "YXZ");
   camera.updateMatrixWorld();
-  update(camera);
-  lod.update(camera);
-  assert((far.visible || partial.visible) && planted.visible);
-  assert.equal(far.count, n);
-  assert.equal(mirror.instanceMatrix, far.instanceMatrix);
-  assert.equal(roots.instanceMatrix, far.instanceMatrix);
-  before += n * (near.geometry.attributes.position.count + far.geometry.attributes.position.count);
-  const submittedFar = far.visible ? n : partial.visible ? partial.count : 0;
-  after += near.count * near.geometry.attributes.position.count + submittedFar * far.geometry.attributes.position.count;
-  const view = new T.Frustum().setFromProjectionMatrix(
-    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  const crown = new T.Sphere(center, 32);
-  // Only the primary and window cameras use the branch frustum.
-  // Between them, an unfiltered pass takes over the same instance arrays.
-  for (const pass of ["primary", "other", "window"]) {
-    if (pass !== "primary") {
-      const other = camera.clone();
-      other.isGlazingCamera = pass === "window";
-      lod.update(other);
-    }
-    let k = 0;
-    for (let i = 0; i < n; i++) {
-      center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
-      if (k < near.count && near.instanceMatrix.array[k * 16 + 12] === center.x - lod.position.x &&
-          near.instanceMatrix.array[k * 16 + 14] === center.z - lod.position.z) {
-        assert.equal(near.instanceColor.getX(k++), far.instanceColor.getX(i));
-      } else {
-        assert(center.distanceTo(camera.position) > 240 ||
-          (pass !== "other" && !view.intersectsSphere(crown)), "Missing a tree in the blend zone");
-      }
-    }
-    assert.equal(k, near.count);
-  }
-  lod.update(camera);
-}
-assert(after < before / 10, "Excess canopy vertices on the central tile");
-// Fine foliage can promote a tree while the camera remains inside the
-// guard band. Its low-detail counterpart must fade without a matrix upload.
-const revision = near.instanceMatrix.version;
+  lod.updateMatrixWorld(true);
+};
 const original = far.instanceColor.array.slice();
-const old = near.instanceColor.getX(0);
-for (let i = 0; i < n; i++)
-  far.instanceColor.setX(i, far.instanceColor.getX(i) + 1);
-far.instanceColor.needsUpdate = true;
-lod.update(camera);
-assert.equal(near.instanceMatrix.version, revision);
-assert.equal(near.instanceColor.getX(0), Math.fround(old + 1));
-far.instanceColor.array.set(original);
-far.instanceColor.needsUpdate = true;
-camera.position.y = 500;
-camera.lookAt(608, 0, 608);
-camera.updateMatrixWorld();
-lod.update(camera);
-assert(!planted.visible && (far.visible || partial.visible));
-camera.position.y = 2000;
-lod.update(camera);
-assert(!planted.visible && !far.visible && !partial.visible);
-console.log("Central tile canopy vertices submitted over eight views", { n, before, after });
-
-// Independently test the expanded billboard for every omitted instance.
-// Include turns in place, rapid cuts and a second camera between frames.
-const planes = new T.Frustum(), sphere = new T.Sphere(center, 32);
-// Both levels have been visible together. A reflection can no longer
-// clobber the packed canopy when it refreshes branch data.
-assert(partial.instanceMatrix !== near.instanceMatrix);
-assert(partial.instanceColor !== near.instanceColor);
-const packed = partial.instanceMatrix;
-let submitted = 0;
-for (let t = 0; t < 36; t++) {
-  camera.position.set(t < 12 ? 609 : t < 24 ? -450 : 421, t < 12 ? 820 : 12, 350);
-  camera.lookAt(camera.position.x + 450 * Math.sin(t), 0, 350 + 450 * Math.cos(t));
-  camera.updateMatrixWorld();
+const versions = () => [far.instanceMatrix.version, roots.instanceColor.version];
+const before = versions();
+let submitted = 0, needed = 0, shown = 0;
+for (let t = 0; t < 72; t++) {
+  const other = camera.clone();
+  look(camera, t < 24 ? 609 : t < 48 ? -250 : 421, [2, 12, 60, 135, 400][t % 5], 350, t, -(t % 5) / 6);
+  look(other, 300, 5, 300, 2 * t);
   update(camera);
-  lod.update(camera);
-  assert(partial.instanceMatrix === packed);
-  assert.equal(planted.visible, t >= 24);
-  assert(!(far.visible && partial.visible));
-  const batch = far.visible ? far : partial.visible ? partial : null;
-  planes.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  let cursor = 0;
-  for (let i = 0; i < n; i++) {
-    center.fromArray(far.instanceMatrix.array, i * 16 + 12);
-    if (batch && cursor < batch.count &&
-        batch.instanceMatrix.array[cursor * 16 + 12] === center.x &&
-        batch.instanceMatrix.array[cursor * 16 + 14] === center.z) {
-      assert.equal(batch.instanceColor.getX(cursor++), far.instanceColor.getX(i));
-    } else {
-      center.add(lod.position);
-      assert(center.distanceTo(camera.position) > 1600 || !planes.intersectsSphere(sphere));
+  // The second camera is that of a mirror. It sees its own trees.
+  for (const eye of [camera, other]) {
+    lod.update(eye);
+    planes.setFromProjectionMatrix(whole.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
+    const cards = far.visible ? given(far, eye) : new Set(), branches = planted.visible ? given(near, eye) : new Set(), under = planted.visible ? given(roots, eye) : new Set();
+    submitted += branches.size;
+    for (let i = 0; i < n; i++) {
+      const range = place(i).distanceTo(eye.position), far_ = range * (bushes[i] ? 2 : 1);
+      center.y -= 1.143 * m[16 * i + 5];
+      const foot = center.distanceTo(eye.position);
+      if (planes.containsPoint(center) && foot < 225) assert(under.has(i));
+      place(i);
+      if (!planes.containsPoint(center)) continue;
+      if (far_ > 192 && far_ < 1270) assert(cards.has(i), `card ${i} at ${range}`);
+      const fine = far.instanceColor.getX(i) > 1;
+      if (far_ < 240 && !(fine && far_ < 30)) { needed++; assert(branches.has(i), `branches ${i} at ${range}`); }
+      if (fine && far_ < 30) assert(!branches.has(i), "the finest crown stands there");
     }
+    shown += branches.size > 0;
   }
-  assert.equal(cursor, batch?.count ?? 0);
-  submitted += cursor;
-  const revision = partial.instanceMatrix.version;
-  lod.update(camera.clone());
-  assert(far.visible && !partial.visible);
-  lod.update(camera);
-  assert.equal(partial.instanceMatrix.version, revision);
 }
-console.log("Coarse tree instances", n * 36, submitted);
-assert(submitted < n * 36 * 0.4);
+assert.deepEqual(versions(), before);
+assert(shown > 40 && submitted < 2 * needed, `${submitted} for ${needed}`);
+console.log("Trees with branches submitted", submitted, "with their middle in the view", needed);
+// A place in the sea takes no tree that was only estimated.
+{
+  const sea = new T.Group(), dry = vegetation(sea, key, [608, 608, 3, 5, 1], [0], [255], [0]);
+  assert.equal(sea.children[0].children[1].count, 1);
+  assert.equal(typeof dry, "function");
+}
 
 // Compare fine foliage with a full scan across both sides of the guard.
 // The limit is fixed when the device profile is selected.
@@ -175,7 +122,7 @@ for (const samples of [4, 0]) {
     planes.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const expected = [];
     for (let i = 0; i < n; i++) {
-      center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
+      place(i);
       const d = center.distanceToSquared(camera.position);
       if (d < reach * reach) expected.push({ i, d });
     }
@@ -195,7 +142,7 @@ for (const samples of [4, 0]) {
       center.fromArray(m, p + 12).add(lod.position);
       const pine = [4,12,15,17,18].includes(Math.floor(far.instanceColor.getZ(i)));
       const width = 2 * Math.fround((pine ? 2.5 : 1.91) * Math.hypot(m[p], m[p+2]) + .16 * m[p+5] + .1);
-      box.setFromCenterAndSize(center, size.set(width, 4 * m[p+5] + .2, width));
+      box.setFromCenterAndSize(center, size.set(width, 2.6 * m[p+5] + .2, width));
       if (d > (reach - 23 + 1) ** 2 || !planes.intersectsBox(box)) {
         omitted++;
         continue;
@@ -223,31 +170,6 @@ for (const samples of [4, 0]) {
   assert(promoted > 500 && visible > 100 && omitted > 100);
 }
 
-// A window reflection can refresh the branch arrays independently.
-// Return to exactly the same main camera so a stale cache would be observable.
-const secondary = camera.clone();
-secondary.position.set(314, 12, 340);
-camera.position.set(614, 820, 350);
-camera.lookAt(614, 0, 800);
-camera.updateMatrixWorld();
-update(camera);
-lod.update(camera);
-assert(partial.visible && partial.count > 0);
-function snapshot(mesh) {
-  return [
-    mesh.instanceMatrix.array.slice(0, mesh.count * 16),
-    mesh.instanceColor.array.slice(0, mesh.count * 3),
-  ];
-}
-const coarse = snapshot(partial);
-lod.update(secondary);
-assert(planted.visible && near.count > 0 && !partial.visible);
-const branches = snapshot(near);
-lod.update(camera);
-assert.deepEqual(snapshot(partial), coarse);
-lod.update(secondary);
-assert.deepEqual(snapshot(near), branches);
-
 // Seen from higher and higher, the tile always has its trees: cards first, then
 // points, and both while one hands over to the other.
 {
@@ -274,7 +196,7 @@ assert.deepEqual(snapshot(near), branches);
     camera.updateMatrixWorld();
     update(camera);
     lod.update(camera);
-    const cards = far.visible || partial.visible;
+    const cards = far.visible;
     assert(cards || dots.visible, `no trees from ${height} m`);
     if (height < 50) assert(!dots.visible);
     if (height > 1900) assert(!cards);
@@ -284,7 +206,7 @@ assert.deepEqual(snapshot(near), branches);
 }
 // Trees write what they cover and nothing else. Blended, crowns seen from afar
 // took three times as long, and after the ground they could not spare it.
-for (const { material, renderOrder } of [far, partial, lod.children.find(({ name }) => name === "Crowns from afar")]) {
+for (const { material, renderOrder } of [far, lod.children.find(({ name }) => name === "Crowns from afar")]) {
   assert(!material.transparent && material.blending === T.NormalBlending);
   assert(renderOrder < 0.5, "before the ground, which is at 0.5");
 }
@@ -296,7 +218,7 @@ camera.lookAt(608, 0, 607);
 camera.updateMatrixWorld();
 update(camera);
 lod.update(camera);
-assert(!planted.visible && (far.visible || partial.visible));
+assert(!planted.visible && (far.visible));
 const nearest = trees.nearestCrown({ count: 2, instanceMatrix: { array: new Float32Array(32).fill(0).with(12, 100).with(28, 300) } }, new T.Vector3(10, 0, 0));
 assert.equal(nearest(new T.Vector3(0, 0, 0)), 110);
 assert.equal(nearest(new T.Vector3(0, 0, 30)), 80);

@@ -68,6 +68,51 @@ test("a stationary camera sees a new batch replacing the same fleet number", () 
   assert.equal(next.draw[0].x, 2);
 });
 
+test("a batch of live reports looks only at those who reported", () => {
+  const near = bus("near"), far = bus("far", 9000), other = bus("other", 9100);
+  const fleet = new Map([near, far, other].map((v) => [v.id, v])), calls = [];
+  // Each stands where it last reported.
+  const sample = createFleetSampler((stream) => {
+    calls.push(stream.id);
+    return stream.gone ? undefined : Object.assign(stream.pose, stream.points.at(-1), { id: stream.id, mode: "bus" });
+  });
+  const read = (time, batch, ...reported) => {
+    calls.length = 0;
+    return sample(fleet, { online: true, connected: true, time, batch, reported: new Set(reported) }, view);
+  };
+  const report = (stream, x, time) => stream.points.push({ ...stream.points[0], x, time });
+  read(100, 1);
+  report(far, 9001, 100.02);
+  let next = read(100.02, 2, far);
+  assert.deepEqual(calls, ["far", "near"]);
+  assert.deepEqual(ids(next.actors), ["near"]);
+  assert.deepEqual(ids(next.vehicles), ["near", "far", "other"]);
+  // One that turns up somewhere else is there at once and stays in the short list.
+  report(other, 3, 100.03);
+  next = read(100.04, 3, other);
+  assert.deepEqual(ids(next.actors), ["near", "other"]);
+  next = read(100.05, 3);
+  assert.deepEqual(calls, ["near", "other"]);
+  assert.deepEqual(ids(next.draw), ["near", "other"]);
+  // One that is gone leaves the list of the city in the same picture.
+  far.gone = true;
+  assert.deepEqual(ids(read(100.055, 4, far).vehicles), ["near", "other"]);
+  read(100.057, 4);
+  // It is back, and a new stream stands under a known number: neither is in the list.
+  far.gone = false;
+  assert.deepEqual(ids(read(100.06, 5, far).vehicles), ["near", "far", "other"]);
+  const heir = bus("near", 2);
+  fleet.set("near", heir);
+  next = read(100.07, 6, heir);
+  assert.equal(calls.length, 3);
+  assert.equal(next.vehicles[0], heir.pose);
+  // The whole city is still looked at now and then.
+  read(100.3, 7, heir);
+  assert.equal(calls.length, 2);
+  read(100.58, 8, heir);
+  assert.equal(calls.length, 3);
+});
+
 test("turning away changes only draw membership and retains the suggested line", () => {
   // It rolls on a little while no new report comes.
   const near = bus("offer", hopRange.first.retain - 1);

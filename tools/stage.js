@@ -132,7 +132,7 @@ export const memories = {
   "simulation/cabin-sway.js": ["function rest() {", "  way = 0;"],
   "simulation/body-lean.js": ["s.pace = s.turn = s.pitch = s.low.speed = 0;", "  s.way = 0;"],
   "application/street-traffic.js": ["export function streetTraffic(cars, loadPrediction) {", "globalThis.LAB?.remember(cars);"],
-  "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
+  "simulation/cyclists.js": ["export function createCyclists(paths, around = neighbours) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
   "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],
 };
 export const hooks = (root) => ({
