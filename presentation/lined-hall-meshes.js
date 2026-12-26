@@ -12,7 +12,7 @@ const band = platform + 3, high = 0.62, piece = 4.1;
 const lean = [[0, 0], [0.16, 0.5], [0.42, 1], [0.8, 1.5], [1.3, 1.95]];
 
 export function linedFittings(plan, { over, sheetOf, steps, signs, lamps, faces: { box, down } }) {
-  const { ends, houses, lined } = plan, from = ends.west + 0.05, to = ends.east - 0.05;
+  const { ends, houses, lined } = plan, from = ends.west, to = ends.east;
   for (const k of [0, 1]) {
     const inward = k ? -1 : 1, edge = (u) => plan.edges(u)[k], us = steps(from, to, piece);
     for (let i = 1; i < us.length; i++) {
@@ -27,7 +27,9 @@ export function linedFittings(plan, { over, sheetOf, steps, signs, lamps, faces:
     const fine = steps(from, to, 2.05), top = lean.at(-1)[0];
     const row = ([d, h]) => fine.map((u) => { const w = edge(u) + inward * d; return [u, d === top ? over(u, w) + 0.12 : band + high + h, w]; });
     sheetOf(lean.map(row), [0, -0.5, inward * 0.87], finish[lined.of]);
-    sheetOf([0, 0.05].map((d) => fine.map((u) => [u, band + high, edge(u) + inward * d])), [0, 1, 0], dark);
+    // The case of the band, a little behind its picture.
+    sheetOf([band, band + high].map((y) => fine.map((u) => [u, y, edge(u) - inward * 0.03])), [0, 0, inward], dark);
+    sheetOf([-0.03, 0].map((d) => fine.map((u) => [u, band + high, edge(u) + inward * d])), [0, -1, 0], dark);
   }
   // Lamps on rods.
   const { pitch, low } = lined, free = (u, w) => !houses.some((one) => u > one.west - 0.8 && u < one.east + 0.8 && w > one.north - 0.8 && w < one.south + 0.8);

@@ -99,7 +99,7 @@ export function stairKit(solid, treads, lamps, glow = dark) {
   }
   // The shaft of long escalators: walls that go down with them and a vault. It begins and
   // ends at [u, how high the flat ceiling is that it meets there].
-  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low], { walls: skin = wall, over = vault, lines = true, before = 0.01 } = {}) {
+  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low], { walls: skin = wall, over = vault, lines = true, lids = false, before = 0.01 } = {}) {
     const { high: lower, low: platform } = long, half = (s - n) / 2, parts = 14;
     const path = [top, long.begin, long.end, foot].map((u) => [u, long.height(u)]);
     along(path, [n, 0], [n, spring], skin); along(path, [s, spring], [s, 0], skin);
@@ -124,6 +124,11 @@ export function stairKit(solid, treads, lamps, glow = dark) {
       const y = long.height(u) + spring + 0.42, z = long.height(u - 1.5) + spring + 0.42;
       quad([u - 1.5, z, w - 0.08], [u, y, w - 0.08], [u, y, w + 0.08], [u - 1.5, z, w + 0.08], lamp);
       quad([u - 1.5, z, w + 0.08], [u, y, w + 0.08], [u, y + 0.1, w + 0.08], [u - 1.5, z + 0.1, w + 0.08], steel); quad([u, y, w - 0.08], [u - 1.5, z, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], [u, y + 0.1, w - 0.08], steel);
+      if (lids) {
+        const end = (v, h) => [[v, h, w + 0.08], [v, h, w - 0.08], [v, h + 0.1, w - 0.08], [v, h + 0.1, w + 0.08]];
+        quad([u - 1.5, z + 0.1, w + 0.08], [u, y + 0.1, w + 0.08], [u, y + 0.1, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], steel);
+        quad(...end(u, y), steel); quad(...end(u - 1.5, z).reverse(), steel);
+      }
       for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55, 0, 1]);
     }
   }

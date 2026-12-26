@@ -31,7 +31,7 @@ export const koivusaari = layWay({
   platform: levels.platform, shafts: [shaft], doors,
   rooms: [
     { points: box(shaft.from, east, shaft.north, parting), floor: street, high: 4.2, open: [[2, shaft.from, east, 4.2], [3, shaft.north, shaft.south, headroom]] },
-    { points: box(83.1, east, parting, 9.77), floor: street, high: 4.2, doors: { 2: "A" }, open: [[0, shaft.from, east, 4.2]], columns: [[88.4, 8.6], [93.6, 8.6]] },
+    { points: box(83.1, east, parting, 9.77), floor: street, high: 4.2, doors: { 2: "A" }, open: [[0, shaft.from, east, 4.2]], columns: [[89.6, 9], [94, 9]] },
   ],
   signs: [{ at: [shaft.from + 7.42, -2.4, street], way: 1 }],
 });
