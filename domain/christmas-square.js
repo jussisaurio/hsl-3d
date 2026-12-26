@@ -1,4 +1,5 @@
 import { cathedral } from "./landmarks.js";
+import { emperor, terrace } from "./senate-square.js";
 
 // The market on Senate Square, in station tile metres. The huts line the two
 // diagonal paths and the southern one, so people walk between the counters
@@ -14,8 +15,8 @@ export const goods = Object.freeze([0, 1, 2, 3, 3, 3, 1, 3, 1, 3, 3, 0, 3, 2, 1,
 const { x, z, yaw } = cathedral.survey, c = Math.cos(yaw), s = Math.sin(yaw);
 // Metres along the cathedral's own axes, from the middle of its dome.
 const fromDome = (u, w) => ({ x: x + u * c + w * s, z: z - u * s + w * c });
-export const statue = { ...fromDome(0, 97), radius: 5.4 };
-export const spruce = { ...fromDome(0, 85.5), radius: 1.9, height: 17.5 };
+export const statue = { ...fromDome(...emperor), radius: terrace.wall + 0.4 };
+export const spruce = { ...fromDome(0, 84.2), radius: 1.9, height: 17.5 };
 export const carousel = { ...fromDome(-16.5, 104), radius: 4.1 };
 
 // Path, then where its rows begin and end, and which sides are lined.
@@ -32,7 +33,7 @@ export const huts = Object.freeze(aisles.flatMap(({ path: [a, b, u, v], from, to
     for (let i = 0; i < count; i++) {
       const t = from + (i + 0.5) * hut.pitch, nx = -dz * side, nz = dx * side;
       const p = { x: a + dx * t + nx * hut.offset, z: b + dz * t + nz * hut.offset };
-      if (!clear(p, statue, 8.2) || !clear(p, carousel, 6.6) || !clear(p, spruce, 5.4)) continue;
+      if (!clear(p, statue, terrace.radius + 3.6) || !clear(p, carousel, 6.6) || !clear(p, spruce, 5.4)) continue;
       // The counter, local +Z, faces the path.
       rows.push({ ...p, yaw: Math.atan2(nx, -nz), sign: (row * 5 + i * 3 + (side > 0 ? 7 : 0)) % signs.length });
     }

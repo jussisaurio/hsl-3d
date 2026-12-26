@@ -86,7 +86,8 @@ export async function metroLine({ scene, paint, link }) {
     // the one across the corridor when he has left that.
     const now = performance.now(), used = (hall) => {
       const { name } = hall, { lane } = stationHalls[name] ?? {};
-      if (wanted.includes(name) || waysUp[name]?.state.wanted) return true;
+      const up = Object.values(waysUp).find((way) => hallsOf(way).includes(name));
+      if (wanted.includes(name) || up?.state.wanted || up?.halls && up.state.way?.inside) return true;
       if (!own && !below.afoot || hall.away(eye) > 480) return false;
       const crossing = lane === undefined ? undefined : [...crossings.values()].find(({ keys }) => keys.includes(name));
       return own || !crossing || crossing.wanted || hall.holds(eye);
@@ -97,9 +98,10 @@ export async function metroLine({ scene, paint, link }) {
     }
   }
   // The way up at a station, for whoever walks up to its door in the street or comes by train.
-  const digging = new Set();
-  function tendWay(station, { state }, eye) {
-    const hall = halls.some(({ name }) => name === station), near = hall || asked.has(station) || state.wanted;
+  const digging = new Set(), hallsOf = ({ name, halls: both = [name] }) => both;
+  function tendWay(station, upward, eye) {
+    // A way that ends between two halls stands open once the corridor there is built.
+    const { state } = upward, keys = hallsOf(upward), own = halls.some(({ name }) => keys.includes(name)), hall = upward.halls ? crossings.has(station) : own, near = own || keys.some((key) => asked.has(key)) || state.wanted;
     if (near && !state.way && !digging.has(station)) {
       digging.add(station);
       import("./station-way.js").then(({ stationWay }) => stationWay({ link, station })).then(() => digging.delete(station), (error) => { console.warn("Way up unavailable", error); setTimeout(() => digging.delete(station), 20000); });
@@ -107,7 +109,7 @@ export async function metroLine({ scene, paint, link }) {
     const { way } = state;
     if (!way) return;
     way.update(eye, hall);
-    if (way.inside && !hall) askHall(station);
+    if (way.inside && !own) askHall(keys[0]);
     if (!near && !way.inside) way.release();
   }
   // Who stands in the visitor's own train. They are no part of any hall.

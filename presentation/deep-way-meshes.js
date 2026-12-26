@@ -1,4 +1,4 @@
-import { headroom, mouth, post as usual } from "../domain/deep-ways.js";
+import { headroom, mouth, post as usual, slanted } from "../domain/deep-ways.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { rails } from "../domain/metro-way.js";
 import { finish, reveal, stairKit } from "../metro-way-meshes.js";
@@ -26,7 +26,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (const [s, t, top] of [...holes].sort((x, y) => x[0] - y[0])) { piece(from, s, y0, y1); piece(s, t, top, y1); from = t; }
     piece(from, l, y0, y1);
   }
-  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor", power: bright } of rooms) {
+  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor", power: bright, skew } of rooms) {
     const side = black ? dark : plain ? column : wall;
     const top = y + high, flat = (h, id, list) => quad(...list.map(([u, w]) => [u, h, w]), id);
     if (!shut) flat(y, finish[ground], points.toReversed());
@@ -41,7 +41,13 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (let i = 0; i < 4; i++) {
       if (bare.includes(i)) continue;
       const p = points[i], q = points[(i + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), [a, b] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], along = (u, w) => (u - p[0]) * a + (w - p[1]) * b, holes = [];
-      for (const [side, n, s, h = high] of open) if (side === i) holes.push((side % 2 ? [along(p[0], n), along(p[0], s)] : [along(n, p[1]), along(s, p[1])]).sort((x, y) => x - y).concat(y + h));
+      for (const [side, n, s, h = high] of open) if (side === i) holes.push((slanted(points, i) ? [n, s].map((v) => (v - p[i % 2]) / [a, b][i % 2]) : side % 2 ? [along(p[0], n), along(p[0], s)] : [along(n, p[1]), along(s, p[1])]).sort((x, y) => x - y).concat(y + h));
+      // The reveal of an opening, up to the wall that the next part brings with it.
+      for (const [side, n, s, h, deep] of open) if (side === i && deep) {
+        const [t0, t1, h1] = holes.find((hole) => Math.abs(hole[2] - y - h) < 1e-9), at = (t, d, v) => [p[0] + a * t + b * d, v, p[1] + b * t - a * d];
+        quad(at(t0, 0, y), at(t1, 0, y), at(t1, deep, y), at(t0, deep, y), floor); quad(at(t0, deep, h1), at(t1, deep, h1), at(t1, 0, h1), at(t0, 0, h1), steel);
+        quad(at(t0, 0, y), at(t0, deep, y), at(t0, deep, h1), at(t0, 0, h1), steel); quad(at(t1, deep, y), at(t1, 0, y), at(t1, 0, h1), at(t1, deep, h1), steel);
+      }
       for (const door of doors.filter(({ name }) => [own[i]].flat().includes(name))) {
         const t = along(...door.at(0, door.thick)), { half, height, thick } = door, h = y + height, at = (s, deep, v) => { const [u, w] = door.at(s, deep); return [u, v, w]; };
         holes.push([t - half, t + half, h]);
@@ -69,7 +75,14 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     // Lamps in rows along the longer side.
     const us = points.map(([u]) => u), ws = points.map(([, w]) => w), [u0, u1, w0, w1] = [Math.max(us[0], us[3]), Math.min(us[1], us[2]), Math.max(ws[0], ws[1]), Math.min(ws[2], ws[3])];
     const rows = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n }, (_, i) => a + (b - a) * (i + 0.5) / n); }, power = bright ?? (high > 4 ? 1.7 : 1);
-    if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
+    // A slanted passage has one line of them along its middle, from the side `skew` to the opposite one.
+    if (skew !== undefined) {
+      const [p, q] = [skew, (skew + 2) % 4].map((i) => [0, 1].map((k) => (points[i][k] + points[(i + 1) % 4][k]) / 2)), l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], at = (t, o) => [p[0] + d[0] * t - d[1] * o, top - 0.02, p[1] + d[1] * t + d[0] * o];
+      for (const t of rows(0, l, 3)) {
+        quad(at(t - 1.2, -0.07), at(t + 1.2, -0.07), at(t + 1.2, 0.07), at(t - 1.2, 0.07), lamp);
+        for (const s of [-0.8, 0, 0.8]) { const [u, , w] = at(t + s, 0); lamps.push([u, top - 0.08, w, 1.6 * power, 0, -1]); }
+      }
+    } else if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
     else for (const u of rows(u0, u1, 3.4)) for (const w of rows(w0, w1, 3.6)) tube(u - 0.07, u + 0.07, w - 1.2, w + 1.2, top - 0.02, power);
   }
   // The gates to the buses: a door in a frame of concrete before a wall of dark glass.
@@ -111,8 +124,8 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     else (k > 0 ? east : west)(block[2], block[3], f.low, lid, k > 0 ? block[1] : block[0], steel);
     for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 2);
   }
-  for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel, arched, steel: bare } of shafts) {
-    const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front + reveal, [north, south] = f.walls;
+  for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel, arched, flush, steel: bare } of shafts) {
+    const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front + (flush ? 0 : reveal), [north, south] = f.walls;
     if (black) { darkShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }
     // Enamelled walls and a plain vault, as in the other stations.
     if (arched) { rockShaft(f, foot, { north, south, middle: k * middle, spring, rise }, side, k > 0 ? lamps : turnedLamps); continue; }

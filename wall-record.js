@@ -19,11 +19,18 @@ export const kitBits = Object.freeze({
   rough: [17, 2], plainBase: [18, 2], pipes: [19, 2], stagger: [20, 2], hoods: [21, 2],
   door: [22, 2], bands: [23, 2],
 });
+// A sheet brings whole rows of records. Without those at its end that hold no wall: a wall
+// has a width.
+export function usedRecords(records) {
+  let end = records.length;
+  while (end && !records[end - recordFloats + 6]) end -= recordFloats;
+  return records.subarray(0, end);
+}
 // Four floats a bay, after the last wall: kind, 16 * bay within the shop and
 // 256 * bays of the shop, then the place of its sign: left, row, width.
 export function withShops(records, cells) {
-  const width = 256 * recordFloats, rows = Math.ceil(cells.length / width);
-  const all = new Float32Array(records.length + rows * width);
+  const width = 256 * recordFloats;
+  const all = new Float32Array(Math.max(1, Math.ceil((records.length + cells.length) / width)) * width);
   all.set(records);
   all.set(cells, records.length);
   for (let o = 11; o < records.length; o += recordFloats) if (all[o] >= shopStep) all[o] += records.length / 4 * shopStep;

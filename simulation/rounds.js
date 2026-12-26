@@ -55,6 +55,7 @@ export function rounds({ count, seed, legs: legsOf, find, height, toWorld }) {
       if (leg.away) continue;
       let u, w, du = 0, dw = 1, y, walk = 0;
       p.feet = undefined;
+      p.still = !!leg.ride;
       if (leg.path) {
         const { length, along, step: tread, place: at } = leg.path, d = along(since);
         at(d, here); at(Math.min(length, d + 0.3), ahead);
