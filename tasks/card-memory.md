@@ -46,7 +46,8 @@ Street, day, 270 MB on 881703d3. Bound is what 120 pictures of the view at rest 
 All of it together is about 45 MB, so it does not lead to 150.
 
 **Next, in this order**
-1. r8/lean-targets: the numbers of the shaders and memoryless samples.
+1. Built (r8/lean-targets): the numbers of the shaders take 0.25 MB instead of 4. Targets of four samples that are neither stored nor read are memoryless where the browser offers it, 6.6 MB of colour. Chromium 158 does. Whether Safari on an iPhone does is not known. With the joined copies the street came to 242.8 MB.
+   What failed first: a memoryless target that was deleted before its pass was sent, as with every change of the picture's size, stopped the page. The pictures of the hall and the coast found it, the proof did not. It has a case for it now.
 2. The painted ground of far blocks in blocks of 4x4, if one cannot see it.
 3. Insides of vehicles: let go while nobody is near, back before one gets within 63 m.
 4. Count Kallio and Punavuori, then propose which blocks at the square could be held at half the size.

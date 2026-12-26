@@ -1,9 +1,10 @@
-// Offline pavement topology for the two surveyed metro stairwells and the well
-// of the escalators in the great hall.
+// Offline pavement topology for the two surveyed metro stairwells, the well of the
+// escalators in the great hall and the open stairs of exits O, Q and R.
 // Retain each original grid diagonal and split edges only at actual crossings.
 import earcut from "earcut";
 import { portals } from "./domain/station-entrances.js";
 import { toWorld, well } from "./domain/great-hall.js";
+import { holeAt, openStairs } from "./domain/open-stairs.js";
 import { localTerrain } from "./terrain-blocks.js";
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -88,8 +89,10 @@ const rims = portals.map(({ x, z, yaw, width }) => {
     [9.19, -h],
   ].map(([t, u]) => [x - t * s + u * c, z - t * c - u * s]) };
 });
-const { west, east, south, north } = well, [middleX, middleZ] = toWorld((west + east) / 2, (south + north) / 2);
-rims.push({ x: middleX, z: middleZ, rim: [[west, south], [east, south], [east, north], [west, north]].map((p) => toWorld(...p)) });
+for (const [west, east, north, south] of [[well.west, well.east, well.north, well.south], ...openStairs.map(holeAt)]) {
+  const [x, z] = toWorld((west + east) / 2, (south + north) / 2);
+  rims.push({ x, z, rim: [[west, south], [east, south], [east, north], [west, north]].map((p) => toWorld(...p)) });
+}
 const cut = new Set();
 for (const { x, z, rim } of rims) {
   for (let k = 0; k < index.length; k += 3) {
