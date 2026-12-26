@@ -1,4 +1,5 @@
 import { tileSize } from "./domain/grid.js";
+import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { clipCopies } from "./survey-view.js";
@@ -102,6 +103,7 @@ export function mountCatenary(entry, wires) {
     .expandByScalar(diameter / 2)
     .getBoundingSphere(new T.Sphere());
   const mesh = new T.Mesh(g, material);
+  mesh.renderOrder = drawOrder.wires;
   mesh.position.set(entry.x * tileSize, 0, entry.y * tileSize);
   clipCopies(mesh, run, (renderer) => renderer.getDrawingBufferSize(viewport).multiplyScalar(renderer.drawnShare || 1), 311)(runs(wires));
   mesh.visible = false;

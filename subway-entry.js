@@ -1,4 +1,5 @@
 import { pictureOnly } from "./presentation/card-only.js";
+import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { portals, belt } from "./domain/station-entrances.js";
 import { heightAt } from "./terrain.js";
@@ -239,7 +240,8 @@ export function mountEntries(entry, ground, meshes, unpack) {
       const mesh = new T.Mesh(geometry, material);
       mesh.rotation.y = p.yaw;
       mesh.position.set(p.x, ground(p.x, p.z) + 0.01, p.z);
-      if (!panes) mesh.layers.enable(1);
+      if (panes) mesh.renderOrder = drawOrder.entryGlass;
+      else mesh.layers.enable(1);
       if (role === "behind") (entry.sham ??= []).push(mesh);
       entry.group.add(mesh);
       entry.concourse.push(mesh);

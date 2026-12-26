@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import plan from "./christmas-plan.json" with { type: "json" };
 import { terrainLayer } from "./aerial-cache.js";
 import { isChristmas } from "./domain/christmas.js";
@@ -279,7 +280,7 @@ function lightLayer(scene, pools) {
       mesh.name = "christmas-ground";
       mesh.visible = false;
       // Before the bulbs and every other transparent thing.
-      mesh.renderOrder = k ? -1.1 : -1.2;
+      mesh.renderOrder = k ? drawOrder.christmasWarmth : drawOrder.christmasGround;
       clipSurvey(mesh, boxes, undefined, true);
       return mesh;
     });
@@ -371,6 +372,7 @@ function bulbCloud(name, scene, spread, own = (material) => material) {
   paint.uniforms = { ...glow.uniforms, gain };
   const points = new T.Points(cloud, paint);
   points.name = "christmas-lights-" + name;
+  points.renderOrder = drawOrder.bulbs;
   // Some of them are haze, up to 25 m wide.
   let widest = 2;
   for (let i = 7; i < glass.length; i += 8) widest = Math.max(widest, glass[i] / 20);

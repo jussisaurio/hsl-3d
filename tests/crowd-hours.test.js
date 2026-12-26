@@ -42,6 +42,8 @@ const scene = new Scene(),
   eye = new Vector3(110, 6, 400);
 installCrowd(scene)(person(true), person());
 const far = scene.getObjectByName("far"), afar = scene.getObjectByName("afar");
+// One sample has to bring everybody, however busy the machine is.
+globalThis.__HSL_CROWD_AT_ONCE__ = true;
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");
 const tile = { x: 0, y: 0, key: stationTile };

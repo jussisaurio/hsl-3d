@@ -1,4 +1,5 @@
 import { compactDevice } from "./device.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { hallPlace, towardsHall } from "./domain/hall-door.js";
 import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
@@ -443,9 +444,7 @@ export function concourse(entry, tracks, sections, extras) {
     });
     const mesh = new T.Mesh(geometry, mat);
     mesh.userData.shut = role === "shut";
-    // The glass roof lies over all that is transparent below it, such as the shadows of the
-    // trains. With the same order whichever had been loaded first would be drawn first.
-    if (translucent) mesh.renderOrder = 0.1;
+    if (translucent) mesh.renderOrder = drawOrder.stationRoof;
     if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
     let before = updateClock;

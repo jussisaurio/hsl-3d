@@ -1,4 +1,5 @@
 import { Line2 } from "three/addons/lines/Line2.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { surfaceAt } from "./terrain.js";
@@ -45,7 +46,7 @@ export function installRoute(scene) {
     );
     const line = new Line2(new LineGeometry(), material);
     line.visible = false;
-    line.renderOrder = 40 + i;
+    line.renderOrder = i ? drawOrder.routeLine : drawOrder.routeEdge;
     scene.add(line);
     return line;
   });

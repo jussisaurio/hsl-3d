@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { balconyColumns, recordFloats, shopBays } from "./wall-layout.js";
 import { rooms } from "./facade-engine.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -173,7 +174,7 @@ function shopLights(r, o, visit) {
   });
 }
 
-function layer(entry, geometry, material, name, order = 0) {
+function layer(entry, geometry, material, name, order) {
   let mesh, buffer;
   function grow(capacity) {
     const g = geometry(), next = new T.InstancedInterleavedBuffer(new Float32Array(capacity * 12), 12);
@@ -225,10 +226,9 @@ const rug = () => {
 // Pack only what is near. A twelve-metre guard admits a bay before it can
 // come into view. All directions stay, so turning needs no rebuild.
 export function wallProps(entry) {
-  const balconies = layer(entry, section, deckMaterial(entry.ground.material.uniforms.grain), "Balconies");
-  const lights = layer(entry, rug, poolMaterial(), "Shop light", 0.75);
+  const balconies = layer(entry, section, deckMaterial(entry.ground.material.uniforms.grain), "Balconies", drawOrder.balconies);
+  const lights = layer(entry, rug, poolMaterial(), "Shop light", drawOrder.shopLight);
   const sets = [];
-  // The ground blends in at 0.5, so its light has to follow.
   // Surveyed records hold scene coordinates, mapped ones their tile's.
   if (entry.tables) sets.push([entry.tables.walls.userData.walls, 0, 0]);
   if (entry.frames) sets.push([entry.frames.userData.walls, entry.x * tileSize, entry.y * tileSize]);

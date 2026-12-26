@@ -1,4 +1,5 @@
 import { coaches } from "../domain/coach.js";
+import { drawOrder } from "../domain/draw-order.js";
 import * as T from "three";
 import { vehicleProfiles } from "../domain/fleet-assets.js";
 import { detail } from "../domain/fleet-detail.js";
@@ -142,7 +143,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       // Seats and walls hide most of the street. Draw them before it.
       mesh.renderOrder = -4;
       glass.frustumCulled = false;
-      glass.renderOrder = 3;
+      glass.renderOrder = drawOrder.cabinGlass;
       glass.count = 0;
       mesh.glazing = glass;
       mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);

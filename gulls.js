@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { daylight } from "./lighting.js";
 
 // Simulated herring gulls. Local metres over the market, the harbour basins
@@ -181,6 +182,7 @@ function flock() {
   });
   const mesh = new T.InstancedMesh(geo, material, flockSize);
   mesh.name = "Harbour gulls";
+  mesh.renderOrder = drawOrder.gulls;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.frustumCulled = false;
   return mesh;

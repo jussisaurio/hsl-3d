@@ -1,6 +1,6 @@
 import { walkingProfile } from "./street.js";
 import { tileKey, tileSize } from "./grid.js";
-import { inFull, limited, timeLeft } from "./work-slice.js";
+import { inFull, limited, timeLeft, unhurried } from "./work-slice.js";
 
 // Solid things that stand on the ground: street furniture, parked cars and
 // bicycle racks. One frame format, the one shelters already use, and one set
@@ -95,7 +95,7 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
     const now = state(key);
     if (tile && tile.state === now) return tile;
     // What stood there before counts until the new pieces are sorted.
-    if (now !== undefined) return sort(key, now) ?? tile;
+    if (now !== undefined) return tile ? unhurried(() => sort(key, now)) ?? tile : sort(key, now);
     tiles.delete(key);
     begun.delete(key);
   }

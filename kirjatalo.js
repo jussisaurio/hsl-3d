@@ -1,4 +1,5 @@
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
+import { drawOrder } from "./domain/draw-order.js";
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -397,7 +398,7 @@ export function installBookshop(parent, grain, { ink, ready } = bookshopPrint())
       mesh.setColorAt(i, new T.Color(...color));
     });
     mesh.name = rows === glass ? "Bookstore glass" : "Kirjatalo";
-    if (rows === glass) mesh.renderOrder = -1;
+    if (rows === glass) mesh.renderOrder = drawOrder.bookshopGlass;
     else mesh.layers.enable(1);
     group.add(mesh);
   }
