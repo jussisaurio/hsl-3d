@@ -4,18 +4,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { slideEye } from "../domain/camera.js";
 import { addRoom, carried, deepFloor } from "../domain/indoors.js";
-import { doors, find, flights, front, levels, routes, shaft, site, wayRoom } from "../domain/kamppi-way.js";
+import { find as findOn, wayRoom as roomOn } from "../domain/deep-ways.js";
+import { kamppi, levels, routes } from "../domain/kamppi-way.js";
 import { platformRoom } from "../domain/metro-hall.js";
 import { layTracks } from "../domain/metro-line.js";
 import { nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
-import { kamppiMeshes } from "../presentation/kamppi-way-meshes.js";
+import { deepWayMeshes } from "../presentation/deep-way-meshes.js";
 import { tracer, tree } from "../light-rays.js";
 import { kamppiFolk, inSight } from "../simulation/kamppi-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 
 layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
-const plan = stationPlan("Kamppi"), eye = 1.68;
+const plan = stationPlan("Kamppi"), eye = 1.68, { doors, flights, site, shafts: [{ front: east, middle }, { front: west }] } = kamppi, front = { east, west };
+const find = (...at) => findOn(kamppi, ...at), wayRoom = (hall) => roomOn(kamppi, hall);
 const streets = { east: 10.26, eastUp: levels.platform, west: 16.51, westUp: levels.platform, south: 16.88 }, ends = { east: levels.platform, eastUp: 10.26, west: levels.platform, westUp: 16.62, south: levels.west };
 const inRooms = (run) => { const away = [addRoom(wayRoom(plan)), addRoom(platformRoom(plan))]; try { return run(); } finally { for (const leave of away) leave(); } };
 function walk(line, start) {
@@ -65,7 +67,7 @@ test("of three escalators one runs down and two run up, at thirty degrees", () =
     assert.deepEqual(ways, [-1, 1, 1]);
   }
 }));
-const { solid, lamps, treads } = kamppiMeshes(), trace = tracer(solid, tree(solid));
+const { solid, lamps, treads } = deepWayMeshes(kamppi), trace = tracer(solid, tree(solid));
 test("the drawn floor lies under every place, and nobody sees out", () => {
   const holes = [];
   let asked = 0;
@@ -85,7 +87,7 @@ test("the drawn floor lies under every place, and nobody sees out", () => {
       if (hit.tri >= 0) continue;
       // Out through the open ends to the platform and through the doors to the street.
       const t = ((u > 0 ? front.east : front.west) - u) / Math.cos(a);
-      if (y < levels.platform + 9 && t > 0 && Math.abs(w + t * Math.sin(a) - shaft.middle) < 4.15) continue;
+      if (y < levels.platform + 9 && t > 0 && Math.abs(w + t * Math.sin(a) - middle) < 4.15) continue;
       if (doors.some((door) => { const [deep, side] = door.from(u, w), [d1, s1] = door.from(u + Math.cos(a), w + Math.sin(a)), out = deep / (deep - d1); return y > 0 && out > 0 && Math.abs(side + (s1 - side) * out) < door.half + 0.05; })) continue;
       holes.push([u, w, y, a, rise].map((v) => v.toFixed(2)).join(" "));
     }

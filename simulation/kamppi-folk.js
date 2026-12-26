@@ -1,10 +1,10 @@
-import { doors, east, levels, west } from "../domain/kamppi-way.js";
+import { kamppi, levels } from "../domain/kamppi-way.js";
 import { rounds } from "./rounds.js";
 
 // People between the four doors in the street and the platform of Kamppi, an estimate like
 // everybody else down there: in at a door, down, a wait on the platform, and up again on
 // the same side. They stand on the right of the steps and keep to the right in the rooms.
-const { platform } = levels, [D, A, B, C] = doors;
+const { platform } = levels, { doors: [D, A, B, C], flights: [[east], [west]] } = kamppi;
 const lanes = (f, k) => ({ down: k * f.lanes.find(({ way }) => way > 0).w, up: f.lanes.filter(({ way }) => way < 0).map(({ w }) => k * w) });
 const eastern = lanes(east, 1), western = lanes(west, -1);
 
