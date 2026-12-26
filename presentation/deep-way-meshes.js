@@ -25,8 +25,8 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     for (const [s, t, top] of [...holes].sort((x, y) => x[0] - y[0])) { piece(from, s, y0, y1); piece(s, t, top, y1); from = t; }
     piece(from, l, y0, y1);
   }
-  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, dark: black } of rooms) {
-    const side = black ? dark : wall;
+  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black } of rooms) {
+    const side = black ? dark : plain ? column : wall;
     const top = y + high, flat = (h, id, list) => quad(...list.map(([u, w]) => [u, h, w]), id);
     if (!shut) flat(y, floor, points.toReversed());
     flat(top, ceiling, points);
@@ -91,6 +91,8 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
       });
     });
     strip(rows.toReversed(), brown);
+    // Light over it for the ceiling, which it would keep dark.
+    for (let i = 1; i < 6; i += 2) for (const k of [-1, 1]) lamps.push([us[i], y + 4.35 - sunk(us[i]) / 2, middle + 1.6 * k, 0.9, 0, 1]);
     // The floor beside it.
     for (let i = 1; i < rows.length; i++) for (const k of [0, parts]) {
       const [[a], [b]] = [rows[i][k], rows[i - 1][k]], out = middle + (k ? wide : -wide), c = [[a[0], y, out], [b[0], y, out], [b[0], y, b[2]], [a[0], y, a[2]]];

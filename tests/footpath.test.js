@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { angleCount } from "../domain/pedestrian-rig.js";
-import { toLocal, toWorld } from "../domain/great-hall.js";
+import { toLocal } from "../domain/great-hall.js";
 import { doors, flights, levels, stair } from "../domain/metro-way.js";
 import { readFile } from "node:fs/promises";
 import { loadTracks, tracks } from "../domain/metro-line.js";

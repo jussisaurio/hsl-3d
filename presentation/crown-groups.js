@@ -3,6 +3,14 @@
 // the colour that carries the kind (floor of blue) and the lamps (floor of green).
 const spread = (v) => { let r = 0; for (let i = 0; i < 12; i++) r |= ((v >> i) & 1) << (2 * i); return r; };
 
+// Numbers up to n, along a Z over the plane, so that neighbours follow each other.
+export function byPlace(n, x, z) {
+  const order = new Float64Array(n);
+  for (let i = 0; i < n; i++) order[i] = (spread((x(i) >> 2) + 2048) | (spread((z(i) >> 2) + 2048) << 1)) * 2 ** 20 + i;
+  order.sort();
+  return Uint32Array.from(order, (v) => v % 2 ** 20);
+}
+
 // What two circles cover together.
 function cover(r, s, d) {
   const both = Math.PI * (r * r + s * s);

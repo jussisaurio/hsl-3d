@@ -45,15 +45,15 @@ export const kamppi = layWay({
   paint: { ceiling: [0.62, 0.62, 0.60], brown: [0.50, 0.52, 0.13], floor: [0.60, 0.59, 0.57] },
   platform: levels.platform, shafts: [east, west], doors,
   // `shops` are bare fronts on the two long sides, `leaves` those of lifts in the south.
-  // The sides in `bare` have no wall. Nobody walks in what is `shut`.
+  // `plain` walls have no panels. The sides in `bare` have no wall. Nobody walks in what is `shut`.
   rooms: [
-    { points: box(103.5, 131.93, 11.4, 18.6), floor: narrow, high, doors: { 1: "D" }, open: [[3, 11.4, 18.6]], shops: true },
-    { points: box(88, 103.5, 8, 23.5), floor: narrow, high: 5.4, open: [[1, 11.4, 18.6, high], [3, 8, 14.5, high]], columns: [90.6, 100.9].flatMap((u) => [[u, 10.6], [u, 20.9]]) },
-    { points: box(east.from, 88, foyer.n, foyer.s), floor: narrow, high: foyer.high, open: [[1, 8, 14.5, high], [3, foyer.n, -tube], [3, tube, foyer.s], [3, shaft.north, shaft.south, 2.4]], bare: [3] },
-    { points: box(foyer.back, east.from, foyer.n, -tube), floor: narrow, high: foyer.high, open: [[1, foyer.n, -tube], [3, foyer.n, -tube]], bare: [1, 2, 3] },
-    { points: box(foyer.back, east.from, tube, foyer.s), floor: narrow, high: foyer.high, open: [[1, tube, foyer.s], [3, tube, foyer.s]], bare: [0, 1, 3] },
+    { points: box(103.5, 131.93, 11.4, 18.6), floor: narrow, high, doors: { 1: "D" }, open: [[3, 11.4, 18.6]], plain: true, shops: true },
+    { points: box(88, 103.5, 8, 23.5), floor: narrow, high: 5.4, open: [[1, 11.4, 18.6, high], [3, 8, 14.5, high]], columns: [90.6, 100.9].flatMap((u) => [[u, 10.6], [u, 20.9]]), plain: true },
+    { points: box(east.from, 88, foyer.n, foyer.s), floor: narrow, high: foyer.high, open: [[1, 8, 14.5, high], [3, foyer.n, -tube], [3, tube, foyer.s], [3, shaft.north, shaft.south, 2.4]], bare: [3], plain: true, shops: true },
+    { points: box(foyer.back, east.from, foyer.n, -tube), floor: narrow, high: foyer.high, open: [[1, foyer.n, -tube], [3, foyer.n, -tube]], bare: [1, 2, 3], plain: true, shops: true },
+    { points: box(foyer.back, east.from, tube, foyer.s), floor: narrow, high: foyer.high, open: [[1, tube, foyer.s], [3, tube, foyer.s]], bare: [0, 1, 3], plain: true, shops: true },
     { points: box(foyer.back, east.from, -tube, tube), floor: narrow, high: foyer.high, open: [], bare: [0, 1, 2, 3], shut: true },
-    { points: box(foyer.west, foyer.back, foyer.n, foyer.s), floor: narrow, high: foyer.high, open: [[1, foyer.n, -tube], [1, tube, foyer.s]], bare: [1] },
+    { points: box(foyer.west, foyer.back, foyer.n, foyer.s), floor: narrow, high: foyer.high, open: [[1, foyer.n, -tube], [1, tube, foyer.s]], bare: [1], plain: true, shops: true },
     { points: [[hall.a, behind(A, 0, hall.a)], [hall.b, behind(A, 0, hall.b)], [hall.b, behind(C, 0, hall.b)], [hall.a, behind(C, 0, hall.a)]], floor: wide, high, doors: { 0: "A", 2: "C" }, open: [[1, shaft.north, shaft.south], [1, lift.n, lift.s], [3, wing.n, wing.s]], columns: [[-122.6, -19], [-122.6, -13.2], [-122.6, 4.6]], dark: true },
     { points: [[behind(B, 1, wing.n), wing.n], [hall.a, wing.n], [hall.a, wing.s], [behind(B, 1, wing.s), wing.s]], floor: wide, high, doors: { 3: "B" }, open: [[1, wing.n, wing.s]], dark: true },
     { points: box(hall.b, west.from, shaft.north, shaft.south), floor: wide, high, open: [[1, shaft.north, shaft.south], [3, shaft.north, shaft.south]], dark: true },

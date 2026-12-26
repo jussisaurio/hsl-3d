@@ -383,7 +383,8 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = placed.drawn = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor && (plain || !pipeline));
+  const effects = placed.drawn = renderer.keepEffects ?? (usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor && (plain || !pipeline)));
+  renderer.hasEffects = effects; // ?report=parts keeps them as they are
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.

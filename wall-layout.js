@@ -1,5 +1,5 @@
 import { uses } from "./building-kind.js";
-import { bayPeriod, clearWall, kitBits, railPeriod, recordFloats, shopStep } from "./wall-record.js";
+import { bayPeriod, clearWall, kitBits, railPeriod, shopStep } from "./wall-record.js";
 import { closed, kindPlan, rooms } from "./wall-kinds.js";
 
 // Only workers and what loads beside a street need the plans. The first page
@@ -20,7 +20,7 @@ const pack = (kit) => {
 export const unpack = (kit, name) => Math.floor(kit / 2 ** kitBits[name][0]) % kitBits[name][1];
 
 export { rooms };
-const { plaster, rubble, brick, panel, boards, slats, metal, blank } = material;
+const { plaster, rubble, brick, panel, boards, slats, metal } = material;
 // unit, storey, street, crown, sill, half pane, pane height, then parts that every house of the style shares.
 const plans = {
   classic: [2.95, 3.75, 4.7, 1.35, .82, .60, 2.15, { material: plaster, surround: 2, cornice: 2, pipes: 1 }],

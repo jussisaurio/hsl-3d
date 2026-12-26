@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLine, cardLines, faultLines, firstSeconds, gapBook, holdings, pace, places, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
+import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, pace, places, programName, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
 
 test("The pace tells the title, the longest gaps and the usual picture apart", () => {
   const own = pace();
@@ -36,19 +36,22 @@ test("The same fault is counted and does not push the others out", () => {
 
 test("The first ninety seconds stand in tens, fit a phone and stay", () => {
   const first = firstSeconds();
-  first.add(3000, "late", 7);
+  for (let i = 0; i < 7; i++) first.gap(3000, 40);
+  for (let i = 0; i < 90; i++) first.gap(3000, 32);
   first.most(3000, "gap", 412.4);
   first.most(4000, "gap", 80);
   first.add(12000, "pipe", 41);
   first.add(12000, "MB", 18.33);
   first.lift(12500);
   first.lift(30000);
-  first.add(200000, "late");
+  first.gap(200000, 90);
   const [head, one, two, ...rest] = first.lines(12600);
   assert.equal(head, "from late   gap draw  gpu done pipe wgsl    MB tile");
   assert.equal(one, "  0s    7   412    0    0    0    0    0   0.0    0");
   assert.equal(two, " 10T    0     0    0    0    0   41    0  18.3    0");
   assert.equal(rest.length, 1);
+  // At 20 pictures a second a gap of 40 ms is none.
+  assert.match(first.lines(12600, 75)[1], /^  0s    0   412/);
   assert.equal(first.lines(500000).length, 11);
   // 402 points wide, 11 px of a font whose letters take 0.6 of that.
   for (const line of first.lines(500000).slice(0, 10)) assert(line.length * 6.6 < 402 - 36, line);
@@ -151,4 +154,18 @@ test("The height of the eye and the flat map, for each ten seconds", () => {
 
 test("Passes that overlap share the time, whatever order they came in", () => {
   assert.deepEqual(shares(["screen", "city", "glow", "glow"], [4000000n, 9000000n, 0n, 6000000n, 9000000n, 10000000n, 9500000n, 12000000n]), { city: 6, screen: 3, glow: 3 });
+});
+
+test("A gap names what was built for the card in it or shortly before", () => {
+  const text = { key: "4f2a99c10d", vertex: "in vec3 position;\nin highp vec2 uv;\nin uvec4 record;\nvoid main(){}", fragment: "#define SHADER_NAME roofs\nvoid main() {\n  // Tiles.\n  vec3 tile = tiled(uv);\n}" };
+  assert.equal(programName(text), "4f2a99c10d, roofs, with record, begins vec3 tile = tiled(uv); }");
+  assert.equal(programName({ key: "abc" }), "abc");
+  const news = [[29000, "not in the table: " + programName(text)], [20000, "long ago"]], built = [[29100, 80, true, "4f2a99c10d"], [30500, 9, false, "later"]];
+  assert.deepEqual(builtIn(29200, 29982, news, built), ["29 s not in the table: 4f2a99c10d, roofs, with record, begins vec3 tile = tiled(uv); }", "29.1 s pipeline of 4f2a99c10d, 80 ms, a picture waited for it"]);
+  const book = gapBook();
+  book.picture(29200, { lifted: true });
+  book.picture(29982, { lifted: true });
+  assert.match(book.lines("after", 5, 48, (from, to) => builtIn(from, to, news, built))[0], /782 ms: .*\n    29 s not in the table: 4f2a99c1/);
+  assert.deepEqual(book.lines("after", 5, 800), []);
+  assert.equal(builtIn(0, 1000, Array.from({ length: 9 }, (_, i) => [i, "x"])).at(-1), "and 3 more");
 });

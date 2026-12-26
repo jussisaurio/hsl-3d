@@ -56,7 +56,7 @@ export const height = 2.9, parapet = { high: 1, thick: 0.1 }, door = { half: 1.2
 const slab = 0.1, landing = 1.2, room = 0.36;
 
 export const shortWays = Object.fromEntries(Object.entries(plans).map(([name, plan]) => [name, lay(name, plan)]));
-function lay(name, { street, platform, steps, tread, wells, doors, ...rest }) {
+export function lay(name, { street, platform, steps, tread, wells, doors, ...rest }) {
   const all = wells.map((well) => {
     // A flight is laid with its top at the larger u. The others are turned half round.
     const k = well.top > well.foot ? 1 : -1, turned = ([a, b]) => (k > 0 ? [a, b] : [-b, -a]), { foot, top, clear, escalator, stair } = well;
@@ -106,6 +106,8 @@ function areasOf(way) {
   const free = (u, w) => !lifts.some(({ box: [a, b, n, s] }) => u > a - room && u < b + room && w > n - room && w < s + room) && !wells.some((well) => {
     const { k, top, clear, north, south } = well.own, x = k * u, z = k * w, side = parapet.thick + room;
     if (besideBelt(well.own, x, z)) return true;
+    // The low walls go on beside the first step as far as the handrail does.
+    if (well.own.flight && x < top + newel + 0.25 && x > clear - side && (Math.abs(z - north) < side || Math.abs(z - south) < side)) return true;
     return x < top && x > clear - side && z > north - side && z < south + side;
   });
   for (const [a, b, n, s] of rooms) {

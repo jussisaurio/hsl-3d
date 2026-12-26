@@ -70,8 +70,7 @@ const server = createServer((req, res) => {
 });
 try {
   const sites = revisions.map((ref, index) => checkout(ref, String(index)));
-  const previous = sites[0],
-    current = sites.at(-1);
+  const [previous] = sites;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url =

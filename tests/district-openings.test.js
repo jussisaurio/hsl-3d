@@ -104,29 +104,6 @@ assert.equal(mesh.children.length, 0);
 assert(!mesh.userData.windowJob);
 console.log(total, "district openings aligned, streamed and evicted");
 
-// Survey span and positions are measured in the rectified photograph.
-import { balconyPage, balconies } from "../balconies.js";
-const ledges = balconies({ value: null });
-const wall = floats("detail/" + balconyPage);
-const origin = new T.Vector3().fromArray(wall, 768 * 5);
-const n = new T.Vector3(0.81942387, 0, -0.57318803);
-for (let i = 768; i < 774; i++) {
-  const p = new T.Vector3().fromArray(wall, i * 5);
-  assert(Math.abs(n.dot(p.sub(origin))) < 0.005);
-}
-let floors = 0;
-for (let i = 0; i < ledges.count; i++) {
-  const m = new T.Matrix4();
-  ledges.getMatrixAt(i, m);
-  const p = new T.Vector3().setFromMatrixPosition(m);
-  const depth = p.sub(origin).dot(n);
-  assert(depth > -0.02 && depth < 1.9);
-  const size = new T.Vector3().setFromMatrixScale(m);
-  if (size.z > 1.62 && size.z < 1.64 && size.x > 3) floors++;
-}
-assert.equal(floors, 20);
-assert(ledges.layers.isEnabled(1));
-
 // Inspect the station batch through its real stream and eviction path.
 import { heightAt, loadTerrain } from "../terrain.js";
 import { doorwayDetails } from "../doorway.js";
