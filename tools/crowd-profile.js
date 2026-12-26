@@ -14,6 +14,8 @@ import { heightAt, loadTerrain } from "../terrain.js";
 import { installCrowd, forwardCrowd } from "../crowd.js";
 import { person } from "../pedestrian-model.js";
 
+// The first people come by the clock otherwise, a little different in every run.
+globalThis.__HSL_CROWD_AT_ONCE__ = true;
 const fetch = globalThis.fetch;
 try {
   globalThis.fetch = async () =>

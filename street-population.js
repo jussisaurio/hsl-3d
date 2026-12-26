@@ -23,8 +23,8 @@ const stations = new Map([
   ],
 ]);
 // Milliseconds a picture for people and pieces that are new, or a zoom to the street would
-// stop for them.
-const population = createFootTraffic(stations, () => 3);
+// stop for them. Tools that compare two runs ask for everybody at once.
+const population = createFootTraffic(stations, () => globalThis.__HSL_CROWD_AT_ONCE__ ? Infinity : 3);
 export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift);
 
