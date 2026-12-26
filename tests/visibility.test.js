@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Frustum, Matrix4, PerspectiveCamera, Sphere } from "three";
-import { shellReach, withinDetail, fleetTier } from "../domain/fleet-detail.js";
+import { withinDetail, fleetTier } from "../domain/fleet-detail.js";
 import { outsideView, streetFocus, tileDistance, retireSurplus } from "../visibility.js";
 
 let tier = fleetTier(32, 0, true, false);
@@ -18,13 +18,6 @@ for (const d of [287, 310, 299, 320, 350]) {
 assert.equal(fleetTier(450, tier, true, false), 0);
 assert.equal(fleetTier(340, 0, true, false), 0);
 assert.equal(fleetTier(90, 0, true, true), 2);
-// The same pixels a metre decide on every screen, and nowhere is it farther than before.
-assert.equal(shellReach(1800), 302);
-const phone = shellReach(628);
-assert(phone > 115 && phone < 140);
-assert.equal(fleetTier(200, 1, false, false, phone), 0);
-assert.equal(fleetTier(phone + 10, 1, false, false, phone), 1);
-assert.equal(fleetTier(phone + 10, 0, false, false, phone), 0);
 const tile = { x: -1, y: 0 };
 const eye = { x: 1, z: 1217 };
 assert.equal(tileDistance(eye, tile, 1216), Math.SQRT2);

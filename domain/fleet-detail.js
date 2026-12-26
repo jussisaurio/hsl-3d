@@ -9,14 +9,9 @@ export function withinDetail(distance, enter, active, margin) {
   return distance < enter + (active ? margin : 0);
 }
 
-// How far the whole shell of a vehicle is worth its triangles, 30 to 40 times those of the
-// distant one. Below six pixels a metre nobody can tell them apart: 126 m on a phone,
-// 302 m from 1,500 rows on. `rows` is the height of the picture.
-export const shellReach = (rows) => Math.min(302, (0.5 * rows) / Math.tan(Math.PI / 8) / 6);
-
 // Measure apparent size relative to the standard 45-degree lens. The
 // target may be a few metres away while the street extends for kilometres.
-export function fleetTier(range, previous, cabinAvailable, selected, reach = 302) {
+export function fleetTier(range, previous, cabinAvailable, selected) {
   if (
     cabinAvailable &&
     withinDetail(
@@ -27,7 +22,7 @@ export function fleetTier(range, previous, cabinAvailable, selected, reach = 302
     )
   )
     return detail.interior;
-  return withinDetail(range, reach, previous > detail.distant, reach / 5)
+  return withinDetail(range, 302, previous > detail.distant, 60)
     ? detail.exterior
     : detail.distant;
 }
@@ -42,7 +37,6 @@ export function vehicleTier({
   selected,
   mount,
   closeTrain,
-  reach,
 }) {
   if (selected && profile.deck && mount) return detail.exterior;
   if (linked && profile.cabin && ((selected && mount?.interior) || closeTrain))
@@ -52,7 +46,6 @@ export function vehicleTier({
     previous,
     linked && profile.family === "coach",
     selected,
-    selected ? undefined : reach,
   );
 }
 
