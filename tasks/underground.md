@@ -434,6 +434,21 @@ The owner asked for it: from the great hall down the stairs, through the tunnel 
 - **What went wrong in the rebuild:** a strip of 10 cm at the western end of both galleries had no wall, a test route found it. One ride was shared by several people, who then jumped by metres. The blue sign hung 2.02 m over the escalator.
 - **Steel and door frames.** The covers of the escalators under the central station, and the inner sides of the long ones and of those at the exits, are brushed steel instead of nearly black, the frames of the glass doors a pale bronze. Read from photographs of April 2022 and September 2024 (Wikimedia Commons), by eye and not measured. The shaft of the long escalators stays dark and the handrails black, as there. The doors share one shader, so those of the other stations have the pale frames too, without a photograph of each. The stairs of the great hall keep their brass.
 - **What the tests found before anybody saw it:** one could stand on the end of the low wall beside an escalator (at Herttoniemi and Itäkeskus too), and in the handrail where it reaches out into the compass level. A gap of 10 cm at the end of a sill. The city stopped being drawn while a strip of the hall was still to be seen up the stairs.
+- **State on 26 December 2026: both ways up (`r8/station-yliopisto`) carry the ways of Puotila too.** Walked at phone size in Chromium on a Mac on 86c7c0e2, both stations down and up, by day and at night, without getting stuck, below ground at most 41,734 triangles and 21 draws. 35 rooms of all stations were compared in pairs: rooms of different stations meet nowhere. *What failed:* since ways begin behind the frame of a hall's opening, these two had a gap at the foot of their escalators, for they begin in a corridor. Such a shaft is now `flush`. *And:* the hand-in of 86c7c0e2 failed at one limit, 7.79 passes in a picture from above at night where 7.76 were allowed. The trunk raised that limit to 8 on the same evening, for a reason that has nothing to do with the stations.
+
+## Next step: the whole line as a visitor
+
+Not done, dropped when the work was wrapped up on 26 December 2026. From the street at Koivusaari down, by train to the next station, up to the street, down again, and so on to Mellunmäki, at phone size, and write down what one stumbles over. The lines to walk are in the tests of the ways, in `tests/station-routes.js` and in the `ways` of `domain/surface-stations.js`.
+
+Tried once, at Koivusaari: the way down worked, and on the platform a train to Tapiola was offered. The run gave up waiting before the train to Vuosaari came, so no ride and no way up from a train was seen. A train may take minutes to come.
+
+Known already:
+
+- **Bus 71 on the pavement at Helsingin yliopisto.** In the replay it passes exit E 2.3 to 4.4 m from the front of the house. In one walk a driver's cab filled the picture right outside the door, most likely that bus driving through the walker.
+- **A parked car** stood in the way to exit E in one walk.
+- **Doors look like walls of glass.** Between the outer and the inner pane one sees only the inner pane for half a step, pale by day and dark at night.
+- **Bare walls and nobody there** in the corridors of Sörnäinen and Helsingin yliopisto.
+- **The other exits** of both stations stay shut, and so does the end of the western passage before Forum.
 
 ## To check by ear
 

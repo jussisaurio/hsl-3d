@@ -432,7 +432,7 @@ export function wallFrames(sheet, image, find) {
     for (const [i, w] of walls.entries()) if (w.members.some((m) => [0, 1, 2].some((k) => mesh.shifted.has(mesh.indices[m * 3 + k])))) turned.add(i);
     for (const [i, id] of split.wall.entries()) if (turned.has(id)) split.normals.set([Math.round(walls[id].tz * 127), 0, Math.round(-walls[id].tx * 127)], i * stride);
   }
-  return { ...split, records, recordRows: height, whole, spires,
+  return { ...split, records, whole, spires,
     kinds: houses.map((house) => house?.kind), eaves: Float32Array.from(walls, (w, i) => !houses[i]?.kind?.one ? 0 : w.lean ? -1 : eavesOf(w, mesh) - w.y0) };
 }
 

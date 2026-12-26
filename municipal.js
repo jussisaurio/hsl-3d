@@ -17,7 +17,7 @@ import { roofRow, roofTexels } from "./roof-kinds.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { claimSurvey } from "./landmarks.js";
 import { signSheet } from "./shop-signs.js";
-import { clearWall, recordFloats, recordTexels, withShops } from "./wall-record.js";
+import { clearWall, recordFloats, recordTexels, usedRecords, withShops } from "./wall-record.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -103,29 +103,30 @@ export async function stageMunicipal(parts, renderer, wanted, prepare, opening) 
   }
 }
 
-// One table each for the walls and roofs of a tile. Offset every sheet's
-// numbers to its own rows.
+// One table each for the walls and roofs of a tile, one sheet right after the other.
+// Offset every sheet's numbers to its own place.
 function mergeRecords({ parts, shops: cells }) {
-  const total = (name) => parts.reduce((sum, part) => sum + part[name], 0);
-  const wallRows = total("recordRows"), roofRows = total("roofRows");
-  const walls = new Float32Array(wallRows * 256 * recordFloats);
+  const records = parts.map((part) => usedRecords(part.records)), sizes = parts.map((part) => Math.ceil(part.roofUsed / roofTexels));
+  const sum = (list) => list.reduce((all, n) => all + n, 0);
+  const walls = new Float32Array(sum(records.map((r) => r.length)));
+  const roofRows = Math.max(1, Math.ceil(sum(sizes) * roofTexels / roofRow));
   const roofs = new Float32Array(roofRows * roofRow * 4);
-  let row = 0, at = 0;
-  for (const part of parts) {
-    walls.set(part.records, row * 256 * recordFloats);
+  let first = 0, planes = 0;
+  for (const [n, part] of parts.entries()) {
+    walls.set(records[n], first * recordFloats);
     // A roof number addresses its record directly, so sheets start on a
     // multiple of the record size.
-    const start = at * roofRow, planes = Math.ceil(start / roofTexels), shift = planes * roofTexels;
+    const shift = planes * roofTexels;
     for (let i = 0; i < part.planes; i++) part.roofs[(i * roofTexels + 2) * 4 + 3] += shift * 32;
-    roofs.set(part.roofs.subarray(0, (part.roofRows * roofRow - (shift - start)) * 4), shift * 4);
+    roofs.set(part.roofs.subarray(0, part.roofUsed * 4), shift * 4);
     const { wall } = part;
     for (let i = 0; i < wall.length; i++)
-      if (wall[i] >= 0) wall[i] += row * 256;
+      if (wall[i] >= 0) wall[i] += first;
       else if (wall[i] < -1) wall[i] -= planes;
-    row += part.recordRows;
-    at += part.roofRows;
+    first += records[n].length / recordFloats;
+    planes += sizes[n];
   }
-  const table = pictureOnly(new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType));
+  const table = pictureOnly(new T.DataTexture(roofs, roofRow, roofRows, T.RGBAFormat, T.FloatType));
   table.needsUpdate = true;
   // Modelled shopfronts bring their own architecture.
   for (let o = 0; o < walls.length; o += recordFloats) {
@@ -139,8 +140,8 @@ function mergeRecords({ parts, shops: cells }) {
   return { walls: wallTexture(walls, cells), roofs: table };
 }
 
-export function wallTexture(walls, cells) {
-  const records = withShops(walls, cells);
+export function wallTexture(sheet, cells) {
+  const walls = usedRecords(sheet), records = withShops(walls, cells);
   const map = new T.DataTexture(records, 256 * recordTexels, records.length / (256 * recordFloats), T.RGBAFormat, T.FloatType);
   map.needsUpdate = true;
   map.userData.walls = records.subarray(0, walls.length);

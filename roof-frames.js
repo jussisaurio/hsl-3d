@@ -394,7 +394,7 @@ function pack(planes) {
     texels.set(cells[i], at * 4);
     at += Math.ceil(cells[i].length / 4);
   }
-  return { roofs: texels, roofRows: rows, planes: planes.length };
+  return { roofs: texels, roofUsed: total, planes: planes.length };
 }
 
 // Vertices carry the number of their plane below -1, next to the wall
