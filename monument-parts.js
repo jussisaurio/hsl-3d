@@ -48,14 +48,25 @@ export function farCopies(position, normal, finish, uv, list) {
       Math.abs(finish[a + 1] - finish[b + 1]) <= evenLight && Math.abs(finish[a + 2] - finish[b + 2]) <= evenLight);
   };
   const apartIn = (a, b) => Math.abs(uv[a * 2] - uv[b * 2]) + Math.abs(uv[a * 2 + 1] - uv[b * 2 + 1]);
-  const seen = [];
-  for (let i = 0; i < list.length; i += 3) {
-    const [a, b, c] = [list[i] * 3, list[i + 1] * 3, list[i + 2] * 3], ux = position[b] - position[a], uy = position[b + 1] - position[a + 1], uz = position[b + 2] - position[a + 2];
+  // Within ten degrees and a tenth of the light. Curved roofs got dark wedges without it.
+  const shows = (c, corners, shares) => {
+    let x = 0, y = 0, z = 0, open = 0, glow = 0;
+    for (let k = 0; k < 3; k++) {
+      const o = corners[k] * 4, s = shares[k];
+      x += normal[o] * s; y += normal[o + 1] * s; z += normal[o + 2] * s;
+      open += finish[o + 1] * s; glow += finish[o + 2] * s;
+    }
+    c *= 4;
+    return x * normal[c] + y * normal[c + 1] + z * normal[c + 2] > 0.985 * 127 * Math.hypot(x, y, z) && Math.abs(open - finish[c + 1]) < 26 && Math.abs(glow - finish[c + 2]) < 26;
+  };
+  const up = (_, i, all) => {
+    i -= i % 3;
+    const [a, b, c] = [all[i] * 3, all[i + 1] * 3, all[i + 2] * 3], ux = position[b] - position[a], uy = position[b + 1] - position[a + 1], uz = position[b + 2] - position[a + 2];
     const vx = position[c] - position[a], vy = position[c + 1] - position[a + 1], vz = position[c + 2] - position[a + 2];
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    if (y > -0.9 * Math.hypot(x, y, z)) seen.push(list[i], list[i + 1], list[i + 2]);
-  }
-  return [...joinEdges(position, list, same, apartIn, farSteps.slice(0, 1)), ...joinEdges(position, seen, same, apartIn, farSteps.slice(1))];
+    return y > -0.9 * Math.hypot(x, y, z);
+  };
+  return joinEdges(position, list, same, apartIn, farSteps, shows).map((copy, i) => i ? copy.filter(up) : copy);
 }
 
 // Join models in the frame of the first. Each keeps its own sphere and

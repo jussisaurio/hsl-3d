@@ -3,12 +3,14 @@
 // many metres of where it was. A corner only takes the place of another if a corner with the
 // same finish, about the same direction and about the same baked light stands there.
 // So a flat wall that is cut up for its light becomes as few pieces as its light allows.
+// Whoever goes stays known to the triangle that it lies in: `shows(point, corners, shares)`
+// is asked with every further step whether the mix of the three corners still looks like it.
 //
 // `list` holds three corners for each triangle, `position` three numbers for each corner.
 // `same(a, b)` says whether corner b may stand for a, `same(a, b, true)` only whether
 // they have one finish, and `apartIn(a, b)` how far their pictures are from each other.
 // Returns one list for each of `levels`, metres that rise.
-export function joinEdges(position, list, same, apartIn, levels) {
+export function joinEdges(position, list, same, apartIn, levels, shows = () => true) {
   // Corners of one place.
   const names = new Map(), place = new Int32Array(position.length / 3).fill(-1), corners = [];
   for (const c of list) if (place[c] < 0) {
@@ -64,19 +66,50 @@ export function joinEdges(position, list, same, apartIn, levels) {
     return best;
   };
   const thin = .25 * levels[0];
-  // Whether p may move onto q: every triangle that stays finds its corner there and keeps its side.
+  // The corners that are gone, by the triangle in which they lie.
+  const held = Array.from({ length: m }, () => null), shares = [0, 0, 0];
+  let current = levels[0], moves = [];
+  // Shares of the three corners at the point of the triangle nearest to corner c, and how far that is.
+  function nearest(c, p, q, r) {
+    const ax = X[p * 3], ay = X[p * 3 + 1], az = X[p * 3 + 2], ux = X[q * 3] - ax, uy = X[q * 3 + 1] - ay, uz = X[q * 3 + 2] - az, vx = X[r * 3] - ax, vy = X[r * 3 + 1] - ay, vz = X[r * 3 + 2] - az;
+    const wx = position[c * 3] - ax, wy = position[c * 3 + 1] - ay, wz = position[c * 3 + 2] - az, uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz;
+    const wu = wx * ux + wy * uy + wz * uz, wv = wx * vx + wy * vy + wz * vz, d = uu * vv - uv * uv || 1e-12;
+    // Near enough beside an edge: cut to the triangle and made whole again.
+    const j = Math.max(0, (vv * wu - uv * wv) / d), k = Math.max(0, (uu * wv - uv * wu) / d), i = Math.max(0, 1 - (vv * wu - uv * wv + uu * wv - uv * wu) / d), sum = i + j + k;
+    shares[0] = i / sum; shares[1] = j / sum; shares[2] = k / sum;
+    return Math.hypot(ux * shares[1] + vx * shares[2] - wx, uy * shares[1] + vy * shares[2] - wy, uz * shares[1] + vz * shares[2] - wz);
+  }
+  // Whether p may move onto q: every triangle that stays finds its corner there and keeps
+  // its side, and all that was given up around still shows. `moves` then says where that lies.
   function fits(p, q) {
+    const next = [], points = corners[p].filter((c) => around[p].some((t) => alive[t] && (at[t * 3] === c || at[t * 3 + 1] === c || at[t * 3 + 2] === c)));
     for (const t of around[p]) {
       if (!alive[t]) continue;
+      if (held[t]) points.push(...held[t]);
       let k = -1, holds = false;
       const f = [0, 1, 2].map((i) => { const r = place[at[t * 3 + i]]; if (r === p) k = i; if (r === q) holds = true; return r; });
       if (holds) continue;
-      if (stands(at[t * 3 + k], q) < 0) return false;
+      const to = stands(at[t * 3 + k], q);
+      if (to < 0) return false;
       const l = cross(f[0], f[1], f[2], a);
       f[k] = q;
-      const s = cross(f[0], f[1], f[2], b);
-      if (s < thin * Math.max(apart(f[0], f[1]), apart(f[1], f[2]), apart(f[2], f[0]))) continue;
-      if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < .5 * l * s) return false;
+      const s = cross(f[0], f[1], f[2], b), long = Math.max(apart(f[0], f[1]), apart(f[1], f[2]), apart(f[2], f[0]));
+      if (s >= thin * long && a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < .5 * l * s) return false;
+      next.push({ t, f, long, corners: [0, 1, 2].map((i) => i === k ? to : at[t * 3 + i]) });
+    }
+    moves = [];
+    for (const c of points) {
+      let best = null, least = Infinity;
+      for (const one of next) {
+        if (!same(c, one.corners[0], true)) continue;
+        const d = nearest(c, ...one.f);
+        if (d < least) { least = d; best = one; }
+      }
+      if (!best) continue;
+      nearest(c, ...best.f);
+      // In a triangle of about a step nobody sees how it is shaded.
+      if (best.long > 2 * current && !shows(c, best.corners, shares)) return false;
+      moves.push([best.t, c]);
     }
     return true;
   }
@@ -88,7 +121,6 @@ export function joinEdges(position, list, same, apartIn, levels) {
     if (heap.length) for (let i = heap[0] = last, k = i = 0; (k = 2 * i + 1) < heap.length; i = k) { if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[k][0] >= heap[i][0]) break; swap(i, k); }
     return top;
   };
-  const limit = levels.at(-1) ** 2;
   const offer = (p) => {
     const tried = new Set([p]), found = [];
     for (const t of around[p]) if (alive[t]) for (let k = 0; k < 3; k++) {
@@ -96,10 +128,10 @@ export function joinEdges(position, list, same, apartIn, levels) {
       if (tried.has(q)) continue;
       tried.add(q);
       const c = cost(p, q) + 1e-7 * apart(p, q);
-      if (c < limit) found.push([c, q]);
+      if (c < current ** 2) found.push([c, q]);
     }
     found.sort((x, y) => x[0] - y[0]);
-    for (const [c, q] of found) if (fits(p, q)) return push([c, p, q, stamp[p]]);
+    for (const [c, q] of found) if (fits(p, q)) return push([c, p, q, stamp[p], moves]);
   };
   for (let p = 0; p < n; p++) offer(p);
   const out = [];
@@ -115,25 +147,33 @@ export function joinEdges(position, list, same, apartIn, levels) {
     }
     out.push(left);
   };
-  while (heap.length) {
-    const [c, p, q, s] = pop();
-    while (out.length < levels.length && c > levels[out.length] ** 2) keep(levels[out.length]);
-    if (s !== stamp[p]) continue;
-    const touched = new Set([q]);
-    for (const t of around[p]) {
-      if (!alive[t]) continue;
-      let k = -1;
-      for (let i = 0; i < 3; i++) { const r = place[at[t * 3 + i]]; if (r === p) k = i; else { touched.add(r); if (r === q) alive[t] = 0; } }
-      if (!alive[t]) continue;
-      at[t * 3 + k] = stands(at[t * 3 + k], q);
-      around[q].push(t);
-    }
-    around[p] = [];
-    stamp[p]++;
-    for (let k = 0; k < 10; k++) Q[q * 10 + k] += Q[p * 10 + k];
-    for (const r of touched) { around[r] = around[r].filter((t) => alive[t]); stamp[r]++; }
-    for (const r of touched) if (around[r].length) offer(r);
+  for (const level of levels) {
+    current = level;
+    if (level !== levels[0]) for (let p = 0; p < n; p++) { stamp[p]++; if (around[p].length) offer(p); }
+    join();
+    keep(level);
   }
-  while (out.length < levels.length) keep(levels[out.length]);
   return out;
+  function join() {
+    while (heap.length) {
+      const [, p, q, s, gone] = pop();
+      if (s !== stamp[p]) continue;
+      for (const t of around[p]) held[t] = null;
+      for (const [t, c] of gone) (held[t] ??= []).push(c);
+      const touched = new Set([q]);
+      for (const t of around[p]) {
+        if (!alive[t]) continue;
+        let k = -1;
+        for (let i = 0; i < 3; i++) { const r = place[at[t * 3 + i]]; if (r === p) k = i; else { touched.add(r); if (r === q) alive[t] = 0; } }
+        if (!alive[t]) continue;
+        at[t * 3 + k] = stands(at[t * 3 + k], q);
+        around[q].push(t);
+      }
+      around[p] = [];
+      stamp[p]++;
+      for (let k = 0; k < 10; k++) Q[q * 10 + k] += Q[p * 10 + k];
+      for (const r of touched) { around[r] = around[r].filter((t) => alive[t]); stamp[r]++; }
+      for (const r of touched) if (around[r].length) offer(r);
+    }
+  }
 }
