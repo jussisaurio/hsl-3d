@@ -1,7 +1,7 @@
 // Finished pictures that nobody writes to again, made smaller on the card one after the
 // other, a step in each picture of the screen. They look the same before and after, so
 // there is no hurry: a hand on the map comes first, also in the middle of one.
-export function createSmallerPictures(renderer, { blocks, next = requestAnimationFrame }) {
+export function createSmallerPictures(renderer, { blocks, busy = () => false, next = requestAnimationFrame }) {
   const waiting = new Set(), context = renderer.getContext();
   let now, going = false;
   const onCard = (texture) => {
@@ -10,7 +10,7 @@ export function createSmallerPictures(renderer, { blocks, next = requestAnimatio
   };
   function step() {
     going = false;
-    if (blocks.ready) {
+    if (blocks.ready && !busy()) {
       if (!now) {
         const [texture] = waiting, t = texture && onCard(texture);
         waiting.delete(texture);
@@ -43,12 +43,13 @@ export function makeSmaller(texture) {
   add(texture);
 }
 
-export async function startSmallerPictures(renderer) {
+// `busy` says that a hand or a flight moves the map.
+export async function startSmallerPictures(renderer, busy) {
   const [{ computeOn }, { makeBlocks }] = await Promise.all([import("../gpu/compute.js"), import("../gpu/blocks.js")]);
   const blocks = makeBlocks(renderer.getContext(), computeOn(renderer));
   // A card without either format keeps its pictures as they are.
   if (!blocks) return;
-  work = createSmallerPictures(renderer, { blocks });
+  work = createSmallerPictures(renderer, { blocks, busy });
   for (const texture of early) work.add(texture);
   early.clear();
 }

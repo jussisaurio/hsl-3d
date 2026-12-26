@@ -165,13 +165,12 @@ export function makeBlocks(gl, work) {
   if (!kind) return null;
   const [, format, code] = kind, kernel = work.kernel({ name: "smaller pictures", code: head + code });
   return {
-    // Never beside a hand on the map.
-    get ready() { return kernel.ready && gl.quiet(); },
+    get ready() { return kernel.ready; },
     // One step for every next(). The last one puts the small picture in the place of the large.
     *shrink(t) {
       const { gpu, w, h, levels } = t, { list, bytes } = levelsOf(w, h, levels), room = work.buffer(bytes);
       try {
-        for (const step of stepsOf(list, 48)) {
+        for (const step of stepsOf(list, 24)) {
           if (t.gpu !== gpu) return;
           t.used = gl.epoch;
           kernel.run(step.map(({ level, across, from, to, at, row }) => ({
