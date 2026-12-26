@@ -37,6 +37,18 @@ Widening would hardly bring them back. In 9330-4742 the streets measured are 1 m
 
 Of the parked cars at our kerbs (`public/parking.json`) 71 % in the centre and 59 % in the suburbs stand with their middle on a registered carriageway, 3 and 1 % on a parking area. Most others stand off the street, where a pavement or a lawn is. Of the driven lanes 97 and 92 % lie on a registered carriageway.
 
+## Step 1: registered parking areas (done)
+
+`area-register.js` fetches the register, `bake-plots.js --parking` lays its parking areas on the stored ground of the 19 suburb tiles as a kind of their own (`plot.parking`). Other hard ground beside a street is taken for its pavement. A registered parking area stays asphalt there, also where our typical pavement would lie, because the pavement is assumed and the parking is not. No street changes.
+
+Cars drawn: 2,023 instead of 1,907 of 2,842 finds, 116 more. None of the new ones stands on a mapped footpath.
+
+What did not work: I had expected up to 200. The first version changed only the ground behind the pavement and brought 81, because the painted pavement still covered the parking beside the street. The rest of the cars on registered parking are kept out by our carriageway (too wide or beside its place) or by a parked car of our own, which is for steps 2 and 3.
+
+## Step 2: widths and shifts, both directions
+
+One measured width and one shift for each stretch between junctions, only where the register answers clearly. Step 3 then bakes the cars at the kerbs again.
+
 Done when: measured again the same way, at least nine tenths of the measured length lie within 1 m of the register, kerbs, markings, lamps and stops stand on the new edges, a phone draws at most 1 % more triangles, and a tile takes at most 18 KB more.
 
-Notes: nothing is built yet. Open: whether streets are also made narrower where the register says so.
+Notes: streets are made wider and narrower, as the register says. Tracks stay where the map has them, and kerbs and stops give way to them.
