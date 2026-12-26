@@ -190,7 +190,9 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
   const wardrobeRange = walkerWardrobeRange(fineRange), coarseRange = walkerCoarseRange(fineRange);
   // Below the ground a phone draws 100,000 triangles in all. A figure in full has
   // 8,692 of them, one in the middle 2,579 and a far one 536. The nearest come first.
-  const few = touchScreen && (below.afoot || below.company), closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : closeLimit;
+  const few = touchScreen && (below.afoot || below.company), closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : touchScreen ? 2 : closeLimit;
+  // The middle form is 6 mm off, a third of a pixel at fineRange. A phone takes half a pixel.
+  const finest = touchScreen ? fineRange / 1.5 : fineRange;
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
@@ -240,7 +242,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     const close =
       near + middle < closeMost && withinDetail(distance, wardrobeRange, record.detailed, 7);
     record.detailed = close;
-    const range = fineRange * p.size;
+    const range = finest * p.size;
     record.fine = close && near < fineMost && withinDetail(distance, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
     // The figures differ by a seventh of a pixel there, so everybody changes alone.
