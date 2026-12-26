@@ -254,7 +254,7 @@ export function doorwayDetails(name, data, grain) {
       vec3 ray=reflect(-normalize(eye),N);
       vec2 uv=vec2(pos.x*.86-pos.z,pos.y);
       float sun=exposureAt(pos,N,1.)*max(0.,dot(N,sunVector));
-      vec3 light=daylight?vec3(.69,.75,.83)+sun*vec3(.49,.39,.27):vec3(.37,.4,.52);
+      vec3 light=daylight?skyTone+sun*sunTone:vec3(.37,.4,.52);
       float grit=texture2D(grain,uv*.29).r-.5;
       float streak=texture2D(grain,uv*vec2(.55,.018)).r-.5;
       vec3 c=tint*light*(1.+.14*grit+.09*streak);

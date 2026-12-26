@@ -13,6 +13,8 @@ const own = {
   lampMix: { value: 1 },
   skyLight: { value: new Float32Array(3) },
   sunLight: { value: new Float32Array(3) },
+  skyPower: { value: new Float32Array(3) },
+  sunPower: { value: new Float32Array(3) },
 };
 // Share of the light that still comes in from outside, for eyes that adapt.
 const outside = { value: 1 };
@@ -29,6 +31,8 @@ export function lightCabin(open, s, smear) {
   for (let i = 0; i < 3; i++) {
     own.skyLight.value[i] = sky.skyLight.value[i] * open;
     own.sunLight.value[i] = sky.sunLight.value[i] * open * open;
+    own.skyPower.value[i] = sky.skyPower.value[i] * open ** 2;
+    own.sunPower.value[i] = sky.sunPower.value[i] * open ** 4;
   }
   // The place needs no more than its rest within a few lamps.
   tunnelRun.value.set(s % (100 * bore.lamp.every), 1 - open, smear, 0);

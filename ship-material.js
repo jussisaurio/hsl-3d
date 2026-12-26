@@ -44,7 +44,7 @@ export function shipMaterial() {
       sunHit=sunUsed=sun;
       // Decks and the sea throw light back under the overhangs.
       vec3 fill=daylight?vec3(.54,.61,.69)+.15*n.y+vec3(.03,.06,.06)*max(0.,-n.y):vec3(.155,.215,.33)+.07*n.y;
-      vec3 light=fill+vec3(.62,.54,.42)*sun;
+      vec3 light=fill+sunTone*sun;
       vec3 c=paint;
       // Pick the wall's own axis in ship space, whatever the heading.
       vec3 wall=abs(cross(dFdx(local),dFdy(local)));
