@@ -4,7 +4,7 @@ import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { atmosphereGLSL } from "./look.js";
 import { onGround, passingLightGLSL } from "./road-light.js";
 import { lampGLSL } from "./street-irradiance.js";
-import { sunlightGLSL } from "./sunlight.js";
+import { sunlight, sunlightGLSL } from "./sunlight.js";
 import { portraits } from "./portrait.js";
 import { walkerVertex, walkerSurface, lensFade } from "./pedestrian-shader.js";
 
@@ -16,9 +16,19 @@ const crowdFade = `
    return crowdExtent.w*(1.-smoothstep(crowdExtent.z*.78,crowdExtent.z,length(pos-crowdExtent.xy)));
  }`;
 
+// Beyond this many metres nothing of a figure is dressed: cloth, hair and skin are one colour each.
+export const plainRange = 52;
+// All that the surface of somebody so far away needs.
+const plainSurface = `
+ varying vec3 pigment,wPos,N,cloth;
+ varying vec2 shading;
+ flat varying vec4 garment;flat varying float waiting,eyeCoverage;`;
+
 export function crowdPaint(uniforms, chill) {
-  const figure = new T.ShaderMaterial({
-  defines: { MOVES: 1 },
+  // A program of its own for those far away. What a branch leaves out still takes its
+  // place in the registers and is loaded with the rest.
+  const figureOf = (plain) => new T.ShaderMaterial({
+  defines: plain ? { MOVES: 1, PLAIN: 1 } : { MOVES: 1 },
   uniforms: { ...uniforms, ...portraits, chill },
   vertexShader: walkerVertex,
   // Edges of hair and a figure's brief fade resolve in the samples of a
@@ -26,8 +36,8 @@ export function crowdPaint(uniforms, chill) {
   alphaToCoverage: true,
   fragmentShader: `
  uniform bool daylight;
- ${walkerSurface}
- ${sunlightGLSL}
+ ${plain ? plainSurface : walkerSurface}
+ ${plain ? sunlightGLSL : sunlight(true)}
  ${lampGLSL}
 ${passingLightGLSL}
 ${bookshopFrame}
@@ -39,16 +49,27 @@ ${bookshopFrame}
   vec3 n=normalize(N);
   vec3 dye=pigment;
   vec3 eye=cameraPosition-wPos;
-  float range=length(eye),gloss=0.;
-  if(range<52.)gloss=dress(dye,n,eye/range,range);
+  float range=length(eye);
+  #ifdef PLAIN
+  bool flesh=garment.x==1.||garment.x==19.5;
+  const float open=1.,brim=0.,rooted=0.;
+  sunCoarse=true;
+  #else
+  float gloss=0.;
+  if(range<${plainRange}.)gloss=dress(dye,n,eye/range,range);
   coverage*=opacity;
   flesh=flesh||(garment.x==1.&&range>=34.)||garment.x==19.5;
+  // From some 25 m on the edge of a shadow is narrower than a pixel of the figure.
+  sunEase=1.-smoothstep(21.,28.,range);
+  sunCoarse=sunEase<=0.;
+  #endif
   if(flesh)dye*=mix(vec3(1.,.955,.89),vec3(1.),rooted);
   float slope=dot(n,sunVector),lit;
   vec3 sun;
   if(flesh){
     // Light bleeds a little past the terminator on skin, red the furthest.
     lit=exposureAt(wPos,normalize(n+.24*sunVector),1.);
+    #ifndef PLAIN
     if(garment.x==1.&&daylight&&lit>0.&&range<14.){
       vec3 ray=vec3(dot(sunVector,headRight),dot(sunVector,headUp),dot(sunVector,cross(headRight,headUp)));
       float own=faceShade(cloth,ray)*(1.-.8*brim*smoothstep(-.1,.4,ray.y));
@@ -60,37 +81,44 @@ ${bookshopFrame}
       lit*=mix(own,1.,smoothstep(9.,14.,range));
     }
     if(garment.x!=1.&&daylight&&lit>0.&&slope>-.22&&range<17.)lit*=mix(ownShade(sunVector),1.,smoothstep(11.,17.,range));
+    #endif
     vec3 bleed=vec3(.22,.1,.07);
     sun=lit*.86*pow(max(vec3(0.),(slope+bleed)/(1.+bleed)),vec3(1.2));
+    #ifndef PLAIN
     if(garment.x==1.&&garment.z>1.5&&daylight&&slope<.1&&range<9.){
       // The rim of an ear lets the sun through, unless the head is in the way.
       float side=dot(sunVector,headRight)*sign(cloth.x);
       if(side>-.25)sun+=exposureAt(wPos,sunVector,1.)*smoothstep(-.25,.1,side)*smoothstep(.1,-.3,slope)*
         smoothstep(.5,.95,shading.x)*vec3(.62,.15,.07)*(1.-smoothstep(6.,9.,range));
     }
+    #endif
     // Asking for the light also sets how sunny the colours are graded.
     sunHit=sunUsed=lit*max(0.,slope);
     sun=mix(sun,vec3(sunHit),rooted);
   }else{
     lit=exposureAt(wPos,n,1.);
+    #ifndef PLAIN
     if(daylight&&lit>0.&&slope>0.&&range<17.&&garment.x<35.&&garment.x!=2.&&garment.x!=15.&&garment.x!=16.){
       lit*=mix(ownShade(sunVector),1.,smoothstep(11.,17.,range));
       sunHit=sunUsed=lit*max(0.,slope);
     }
+    #endif
     sun=vec3(lit*max(slope,0.));
   }
   vec3 key=daylight?vec3(.56,.64,.745)*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*vec3(1.02,.87,.61)*(.6+.4*shading.x):
     (vec3(.44,.397,.38)+n.y*.18)*shading.x;
+  #ifndef PLAIN
   if(gloss>0.&&daylight){
     float spec=max(0.,dot(n,normalize(sunVector+eye/range)));
     dye+=gloss*lit*pow(spec,garment.x==17.?90.:22.)*vec3(1.,.93,.8);
   }
   // The sky gives hair a dull version of the same shine.
   dye+=shine*(daylight?.2+lit*smoothstep(-.1,.3,slope):.3);
-  if(range<52.){
+  if(range<${plainRange}.){
     float rim=1.-max(0.,dot(n,eye/range));
     key+=.16*rim*rim*max(.0,n.y+.3)*shading.x;
   }
+  #endif
   if(!daylight){
     // Lamps stand overhead. Lit paving and walls send their light back up,
     // so a figure is bright on the side of a lamp and never a silhouette.
@@ -133,6 +161,7 @@ ${bookshopFrame}
    coverage);
  }`,
 });
+  const figure = figureOf(false), plain = figureOf(true);
   const ground = new T.ShaderMaterial({
   defines: { MOVES: 1 },
   uniforms: { ...uniforms, chill },
@@ -267,5 +296,5 @@ ${bookshopFrame}
    gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
  }`,
 });
-  return { figure, ground };
+  return { figure, plain, ground };
 }

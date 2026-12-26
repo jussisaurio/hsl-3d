@@ -41,7 +41,9 @@ export const sunUniforms = {
   sunSoft: { value: new T.Vector2() },
   ...castUniforms,
 };
-export const sunlightGLSL = `
+// With `eases` the shader may set sunEase below 1: the soft edge shrinks with it, down to
+// the one comparison of sunCoarse, so that a crowd has no line where that begins.
+export const sunlight = (eases) => `
 uniform highp sampler2DShadow sunDepth;
 uniform mat4 sunMatrix;
 uniform vec2 sunScroll;
@@ -50,7 +52,7 @@ uniform vec2 sunSoft;
 float sunTap(vec3 q,vec2 at,float lift){return texture(sunDepth,q+vec3(at,-lift));}
 // Set where a pixel spans a shadow texel. One comparison is then enough.
 bool sunCoarse=false;
-// Cleared by ground that carries shadow cards of its trees, and by the trees.
+${eases ? "float sunEase=1.;\n" : ""}// Cleared by ground that carries shadow cards of its trees, and by the trees.
 float sunTrees=1.;
 float sunPastHouses(vec3 p,vec3 normal,float outside){
  // Precomputed shadows belong to one sun position.
@@ -65,7 +67,7 @@ float sunPastHouses(vec3 p,vec3 normal,float outside){
  q.z-=.00003;
  float cover=(1.-smoothstep(.35,.495,edge))*sunParams.z;
  if(sunCoarse)return mix(outside,texture(sunDepth,q),cover);
- vec2 d=vec2(.34,.17)*sunParams.x;
+ vec2 d=vec2(.34,.17)*sunParams.x${eases ? "*sunEase" : ""};
  float sun=.5*(sunTap(q,d,0.)+sunTap(q,-d,0.));
  // The umbra needs no more than those two. Elsewhere look for a penumbra:
  // a cone of taps in which each wider ring only counts casters that are
@@ -78,12 +80,12 @@ float sunPastHouses(vec3 p,vec3 normal,float outside){
   for(int i=0;i<12;i++){
    if(i==4&&far>3.99){far=12.;break;}
    float t=sqrt(1.-float(i)/12.);
-   far+=sunTap(q,at*t*sunSoft.x,t*sunSoft.y);
+   far+=sunTap(q,at*t*sunSoft.x${eases ? "*sunEase" : ""},t*sunSoft.y);
    at=mat2(-.73737,.67549,-.67549,-.73737)*at;
   }
   // Half of the cone is blocked at the silhouette itself. Reach full
   // shadow there, where the sharp taps take over.
-  sun=min(sun,smoothstep(0.,1.,far/6.-1.));
+  sun=min(sun,smoothstep(0.,1.,far/6.-1.)${eases ? "+1.-sunEase" : ""});
  }
  return mix(outside,sun,cover);
 }
@@ -108,6 +110,7 @@ void groundSun(float exposure){
  sunHit=sunUsed*pow(max(0.,sunRay.y)/.743,.5);
 }
 `;
+export const sunlightGLSL = sunlight(false);
 // Move a square window through an 8x8 ring of shadow cells. Each
 // newly exposed rectangle can straddle the physical texture seam.
 // Coordinates passed to draw are logical x/y, physical x/y and size.
