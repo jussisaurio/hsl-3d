@@ -102,7 +102,8 @@
 // wordsNow(vertex, fragment, variant) -> words
 // wordsFor(vertex, fragment, variant) -> Promise<words>
 // wordsAt(key, ints) -> Promise<words> of the table, for whoever has no GLSL yet
-// shippedRecipes() -> Promise of the list for context.prepare()
+// shippedRecipes() -> Promise of the list for context.prepare(), without dusk
+// lateRecipes() -> Promise of those of dusk, once a program of dusk has been asked for
 //   First the table made at build time (key: hash of the text and the variant), then
 //   a worker. How the table is filled is up to the owner: Three puts the programs
 //   together at run time, so I expect a run of the page that writes them down.
