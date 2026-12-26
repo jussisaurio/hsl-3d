@@ -1,3 +1,4 @@
+import "./idle-time.js";
 import { aerialRange, cachedRange, cityCache, createStreetSchedule, overviewRange, streetSampling } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
 import { regionalStart, mapLens, mapPitch, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
