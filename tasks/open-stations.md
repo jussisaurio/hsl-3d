@@ -83,7 +83,22 @@ The halls were closed grey boxes. Each has the parts and colours of its photogra
 - **The land** reaches up to 1.8 m into the halls of Kulosaari, Siilitie and Mellunmäki, because its grid has a point every 16 m. Whoever looks in from outside sees the floor laid over it (`drape`), so at Kulosaari the floor seems to rise behind the front. Inside everything is level.
 - **Riders:** a third of the people of a station take the escalators where two or more run, the others stay on the platform.
 
-COUNTS
+**Cost at the door, phone size, by day** (all triangles of the picture; the station's own: platform, room, steel, panes, lamps, escalators):
+
+| | Whole picture | Its own | Grey hall before |
+|---|---|---|---|
+| Kulosaari | 239,000 | 3,200 | not counted |
+| Siilitie | 259,000 | 4,300 | not counted |
+| Myllypuro | 93,000 | 4,000 | not counted |
+| Kontula | 103,000 | 2,900 | not counted |
+| Mellunmäki | 235,000 | 2,100 | not counted |
+| Rastila | 232,000 | 2,200 | 230,000 |
+| Vuosaari | 233,000 | 2,800 | 230,000 |
+
+- **Not met:** the limit was 230,000 at the door. Rastila and Vuosaari lie 1 % over it. The first version had 245,000: figures behind glass were drawn in full, and every bar had its hidden ends. The people in front of Siilitie and Kulosaari, now seen in the hall, are up to 20,000 triangles of the picture there.
+- **Not taken:** milliseconds, a real phone, Herttoniemi at phone size (on a computer 3,000 triangles more than the house before).
+- **What failed on the way:** the panes of Kulosaari and Siilitie stayed solid at the door, because "near" was measured from the middle of the platform. Half of Myllypuro's band flickered into its backing at 5 mm, it has 3 cm now. The invented wooden house stuck out of the first front of Herttoniemi, its outline is not square.
+- **Still wrong:** a few dark spots on the floor at Myllypuro, seen from outside, where the land comes through. The M cubes and posts before the entrances are not there.
 
 ## Lamps over the doors
 
