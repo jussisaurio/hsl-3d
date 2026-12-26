@@ -26,7 +26,7 @@ const station = Object.keys(stationHalls).find((one) => process.argv.includes(st
 const name = station ? "hall-" + stationHalls[station].file : process.argv.includes("hall") ? "metro-hall" : "metro-way";
 // The halls have colours of their own, see metro-hall.js.
 if (name !== "metro-way") Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46, [finish.wall]: 0.3 });
-if (station) for (const [part, [r, g, b]] of Object.entries(stationHalls[station].paint)) albedo[finish[part]] = 0.3 * r + 0.6 * g + 0.1 * b;
+if (station) for (const [part, [r, g, b]] of Object.entries(stationHalls[station].paint ?? {})) albedo[finish[part]] = 0.3 * r + 0.6 * g + 0.1 * b;
 let plan;
 function shape() {
   if (name === "metro-way") return wayMeshes();

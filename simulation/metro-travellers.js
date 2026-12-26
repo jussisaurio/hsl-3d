@@ -22,7 +22,9 @@ export function createTravellers(plan, count = 40, riders) {
   let people, last = -Infinity, shut = false;
   const list = [], moved = [], here = [0, 0], ahead = [0, 0], step = { u: 0, y: 0, settled: 0 }, seen = new Map(), p0 = [0, 0], p1 = [0, 0];
   // The edge on the side of a train and the way from it into the hall.
-  const edgeAt = (side, u) => plan.edges(u)[side], inward = (side) => (side ? -1 : 1);
+  const edgeAt = (side, u) => plan.boards[side].edge(u), inward = (side) => plan.boards[side].inward, facing = (side) => (inward(side) < 0 ? 0 : Math.PI);
+  // How deep they stand on the platform, less where houses leave little room.
+  const { deep: spread = 0.9 } = plan;
   const spotOn = (side, u, deep) => [u, edgeAt(side, u) + inward(side) * deep];
 
   // Along the platform, which bends with its rails.
@@ -44,7 +46,7 @@ export function createTravellers(plan, count = 40, riders) {
   function leave(p, from, now) {
     // With the way up shut they stay and take another train.
     if (shut) {
-      const [u] = from.at(-1), at = Math.max(ends.west + 12, Math.min(ends.east - 12, u + (p.look() < 0.5 ? -1 : 1) * (4 + 6 * p.look()))), spot = spotOn(p.side, at, 1.8 + 0.8 * p.look());
+      const [u] = from.at(-1), at = Math.max(ends.west + 12, Math.min(ends.east - 12, u + (p.look() < 0.5 ? -1 : 1) * (4 + 6 * p.look()))), spot = spotOn(p.side, at, Math.min(1.7 + spread, 1.8 + 0.8 * p.look()));
       return go(p, [...from, spot], () => ready(p, spot), now);
     }
     const [i, k] = p.look() < 0.5 ? [0, 0] : [4, 2], w = wayUp[k], out = gate(i), side = p.side;
@@ -66,7 +68,7 @@ export function createTravellers(plan, count = 40, riders) {
   // In a hall with one track there is one edge.
   const sideOf = (i) => plan.lane === undefined ? i % 2 : 1 - plan.lane;
   const place1 = (p) => middle - 34 + 68 * p.look();
-  const ready = (p, at) => { wait(p, at, p.side ? 0 : Math.PI, undefined, Infinity); p.ready = true; p.train = undefined; };
+  const ready = (p, at) => { wait(p, at, facing(p.side), undefined, Infinity); p.ready = true; p.train = undefined; };
 
   // Where a place in a train is, here in the hall.
   const spot = {}, handOf = ({ du, side }) => inward(side) * du;
@@ -146,7 +148,7 @@ export function createTravellers(plan, count = 40, riders) {
       const p = newTraveller(i, 2022), { look } = p;
       p.side = sideOf(i); p.floor = ground;
       if (i % 10 < 3) p.doing = "away";
-      else if (i % 10 < 7 || !plan.way) ready(p, spotOn(p.side, place1(p), 1.7 + 0.9 * look()));
+      else if (i % 10 < 7 || !plan.way) ready(p, spotOn(p.side, place1(p), 1.7 + spread * look()));
       else { const at = home(p); wait(p, at, 6 * look(), arrive, now + 90 * look()); p.floor = levels.compass; }
       return p;
     });
@@ -166,7 +168,7 @@ export function createTravellers(plan, count = 40, riders) {
       train.places.set(key(door, k), seat);
       p.ready = false; p.train = train; p.door = door; p.k = k;
       const beside = spotOn(p.side, u, 0.75);
-      go(p, [p.at, beside], () => { wait(p, beside, p.side ? 0 : Math.PI, undefined, Infinity); p.boards = true; }, p.now);
+      go(p, [p.at, beside], () => { wait(p, beside, facing(p.side), undefined, Infinity); p.boards = true; }, p.now);
       return;
     }
   }

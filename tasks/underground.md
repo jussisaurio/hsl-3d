@@ -349,6 +349,17 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **Cost:** light maps of 10 to 11 KB each. At phone size, one train, from the seat and on the platform: at most 78,442 triangles and 20 draws, on a computer 101,540 and 20 (Hakaniemi 103,873). In the opening script 284 bytes. No milliseconds taken, no real phone.
 - **What failed: the sun map of the city was drawn below the ground,** in one picture of about ten, up to 137,000 triangles on top. The way down to Rautatientori, once loaded, told everybody outside its passages that he was not below the ground, and the hall took it back within the same picture. It only clears what it has set itself now (`leaveIt()` in `metro-way.js`). Hakaniemi had this too when it was handed in, and its counts did not show it. Our first guess, the rehearsal of the hidden city, was wrong.
 
+**Herttoniemi and Itäkeskus**
+
+- **Mapped (OpenStreetMap):** both lie one floor under the street. Herttoniemi has one platform of 133 m between two tracks (ways 35744447 and 560115506). Itäkeskus has three tracks and two platforms of 137 m: one between the track to the west and a siding (ways 52203586 and 1260578295), one on the outer side of the track to the east (way 52203591). The stairs and escalators, which way they rise, the lifts, and a glass door in the southern wall of Itäkeskus. The Swedish names.
+- **Estimated:** a flat ceiling 3.65 m over the platform, plain houses round the stairs where the map cuts them out of the platform, light concrete, panels on the walls, lamps, benches, signs. Itäkeskus lies 3 m under the street, the metres are ours. Pillars are not mapped, so there are none, although a ceiling of 27 m without any is hardly true.
+- **Left out:** at Itäkeskus the southern platform is a metre and a half deeper for 13 m, and a small mapped room beside its stairs. The siding ends in the dark.
+- **Edges:** at Itäkeskus they fit the map. At Herttoniemi the mapped edges lie up to 1.7 m beside ours, which follow the rails. One mapped edge there runs right over the rail, so I believe the rails.
+- **Not there:** the way up. At Itäkeskus one cannot get from one platform to the other. Trains to the east open their doors on the right there, as the map has it.
+- **What failed:** the trains at Herttoniemi stood with their front 3.6 m in the tunnel. The recorded reports place them that far forward, and the rule kept only 34 m to the end of the platform, less than half a train. It keeps 40 m now, and they stand 6 m further back. Nothing else on the line moved.
+- **What failed:** on the platform to the west of Itäkeskus the train to the east was offered too, across two tracks. Its report lay some metres off its rails. Which platform a train stands at is asked of our rails now (`beside()` in `domain/boarding.js`).
+- **Cost:** light maps of 9 and 15 KB. Itäkeskus with two trains, from the seat and in 8 directions: at phone size at most 81,186 triangles and 20 draws, on a computer 128,848 and 22. Herttoniemi with one: 39,813 and 17, on a computer 70,154 and 19. In the opening script 115 bytes. No milliseconds taken, no real phone.
+
 ## To check by ear
 
 Nobody has listened yet. With headphones, sound on, at Rautatientori, in this order:
