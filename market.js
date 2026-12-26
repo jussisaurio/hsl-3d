@@ -9,11 +9,14 @@ import { daylight, sky, lampsLit } from "./lighting.js";
 import { waveTime, atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
-export function stand(close) {
+// `textiles`: what the seller has. The shader collapses what only the other kind shows,
+// so it is left out here.
+export function stand(close, textiles) {
   const positions = [],
     meta = [],
     indices = [];
   function quad(a, b, c, d, kind, u = 1, v = 1) {
+    if (textiles && (kind >= 5 && kind <= 11 || kind === 4 && [a, b, c, d].every(([, y]) => y > 1)) || textiles === false && kind >= 16) return;
     const n = positions.length / 3;
     positions.push(...a, ...b, ...c, ...d);
     meta.push(0, 0, kind, u, 0, kind, u, v, kind, 0, v, kind);
@@ -47,18 +50,11 @@ export function stand(close) {
     for (let i = 0; i < sides; i++) {
       const a = (2 * i) / sides - 1,
         b = (2 * (i + 1)) / sides - 1;
-      const count = close ? 3 : 1;
-      for (let k = 0; k < count; k++) {
-        const lo = k / count,
-          hi = (k + 1) / count;
-        quad(
-          canvas(a, lo, 0),
-          canvas(b, lo, 0),
-          canvas(b, hi, 0),
-          canvas(a, hi, 0),
-          0,
-        );
-      }
+      // Straight from the peak to the edge, so one triangle is exact.
+      const n = positions.length / 3;
+      positions.push(...canvas(a, 0, 0), ...canvas(b, 1, 0), ...canvas(a, 1, 0));
+      meta.push(0, 0, 0, 1, 1, 0, 0, 1, 0);
+      indices.push(n, n + 1, n + 2);
       quad(
         canvas(a, 1, 0),
         canvas(b, 1, 0),
@@ -337,14 +333,18 @@ export function market(scene) {
     { x, z, width, depth } = kauppatori.frame,
     centre = new T.Vector3(x + width / 2, 0, z + depth / 2);
   lod.position.copy(centre);
-  for (const close of [true, false]) {
-    const batch = new T.InstancedMesh(stand(close), mat, stalls.length);
+  // Close up each kind of seller has a shape of its own.
+  const near = new T.Group();
+  lod.addLevel(near, 0, 0.1);
+  for (const textiles of [false, true, undefined]) {
+    const close = textiles !== undefined, rows = close ? stalls.filter((s) => (s.canopy.goods === "textiles") === textiles) : stalls;
+    const batch = new T.InstancedMesh(stand(close, textiles), mat, rows.length);
     batch.geometry.setAttribute("textiles", new T.InstancedBufferAttribute(
-      Uint8Array.from(stalls, s => Number(s.canopy.goods === "textiles")), 1,
+      Uint8Array.from(rows, s => Number(s.canopy.goods === "textiles")), 1,
     ));
     batch.position.copy(centre).multiplyScalar(-1);
     const obj = new T.Object3D();
-    for (const [i, s] of stalls.entries()) {
+    for (const [i, s] of rows.entries()) {
       obj.position.set(s.x, heightAt(s.x, s.z), s.z);
       obj.rotation.y = s.heading;
       obj.updateMatrix();
@@ -362,7 +362,8 @@ export function market(scene) {
     })(boxCopies(batch, 1, 1));
     batch.layers.enable(1);
     batch.name = close ? "Kauppatori stalls" : "Kauppatori roofs";
-    lod.addLevel(batch, close ? 0 : 145, 0.1);
+    if (close) near.add(batch);
+    else lod.addLevel(batch, 145, 0.1);
   }
   lod.addLevel(new T.Group(), 1480, 0.08);
   // Pools of lamplight multiply the paving under every stall at night.
