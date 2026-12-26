@@ -1,7 +1,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { bundledKeys } from "./domain/map-source.js";
-import { localTile, tileKey, tileSize } from "./domain/grid.js";
-import { eachPool, mastLanes, mastKinds, poolAt } from "./domain/squares.js";
+import { localTile, tileSize } from "./domain/grid.js";
+import { eachPool, mastLanes, poolAt } from "./domain/squares.js";
 import { readTopic } from "./tile-props.js";
 
 // Only for the bakes. The pools under the lamps of squares (bake-squares.js) on

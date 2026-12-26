@@ -2,7 +2,6 @@
 import { trafficRoutes } from "../tools/traffic-files.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { ahead } from "../traffic-ahead.js";
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 const advanceTraffic = createTrafficSolver();

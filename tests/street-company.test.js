@@ -14,7 +14,7 @@ import { appendFootway } from "../domain/footway.js";
 import { createFootTraffic } from "../simulation/foot-traffic.js";
 import { pose } from "../simulation/walk-cycle.js";
 import { candidate } from "../simulation/bus-transfer.js";
-import { createCompany, crossings, followCrossing, mayWalk } from "../street-company.js";
+import { createCompany, crossings, mayWalk } from "../street-company.js";
 
 globalThis.fetch = async () => new Response(await readFile("public/terrain.bin"));
 await loadTerrain();

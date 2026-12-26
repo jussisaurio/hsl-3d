@@ -1,4 +1,3 @@
-import * as T from "three";
 import { computeOn, RGBA16F, RGBA8 } from "./gpu/compute.js";
 import { compactDevice } from "./device.js";
 import { sky } from "./lighting.js";
