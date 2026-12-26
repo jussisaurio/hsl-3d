@@ -112,3 +112,15 @@ test("no more than so many jobs at a time", { skip }, async () => {
   assert(seconds > 1.5, "started beside the other after " + seconds);
   assert.equal((await first.done).code, 0);
 });
+
+test("fewer at a time while a measurement waits for a long job", { skip }, async () => {
+  const waiting = spawn("sleep", ["4"]);
+  writeFileSync(join(root, "quiet.soon"), String(waiting.pid));
+  const first = start("work.sh", ["sleep", "2"]);
+  while (!readdirSync(join(root, "busy")).length) await pause(50);
+  const { code, seconds } = await run("work.sh", ["true"], { FEW: "1" });
+  assert.equal(code, 0);
+  assert(seconds > 1, "started beside the other after " + seconds);
+  assert.equal((await first.done).code, 0);
+  rmSync(join(root, "quiet.soon"));
+});

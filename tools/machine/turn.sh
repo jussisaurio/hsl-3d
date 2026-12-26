@@ -22,7 +22,10 @@ busy() { local f p; for f in "${S:?}"/busy/*; do [ -e "$f" ] || continue; p=$(ba
   if alive $p; then echo $f; else rm -f "${S:?}/busy/${p:?}"; fi; done; }
 # Eight jobs at a time, builds, tests and pictures together. On 26 December at 08:23 so many
 # started at once after a quiet turn that the load was 86 and what needs 24 s ran into its limit.
-crowded() { [ -z "$RELEASE" ] && [ $(busy | wc -l) -ge ${MOST:-8} ]; }
+# While a measurement waits for a long job only three, or the long one never ends: at 08:53
+# seventeen ran beside a table of shaders, and nobody could measure for a quarter of an hour.
+crowded() { local most=${MOST:-8}; alive "$(cat $S/quiet.soon 2>/dev/null)" && [ $most -gt 3 ] && most=${FEW:-3}
+  [ -z "$RELEASE" ] && [ $(busy | wc -l) -ge $most ]; }
 # Seconds a command may run. LIMIT=<seconds> gives another limit, half an hour at most.
 limit() { local n; case "$*" in *hand-in.js*|*make-words*|*program-tour*) n=1200;; *test:offline*|*run-tests.js*|*shards*|*bake*) n=900;; *) n=300;; esac
   n=${LIMIT:-$n}; [ "$n" -le 1800 ] || n=1800; echo $n; }
