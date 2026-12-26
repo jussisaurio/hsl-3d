@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { toWorld } from "../domain/great-hall.js";
+import { toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, deepFloor, indoorCeiling } from "../domain/indoors.js";
 import { levels, wayDown } from "../domain/metro-way.js";
 import { ring } from "../domain/station-tunnel.js";
@@ -11,6 +11,7 @@ import { tracer, tree } from "../light-rays.js";
 import { westMeshes } from "../presentation/west-passage-meshes.js";
 import { finish } from "../metro-way-meshes.js";
 import { shortWayMeshes } from "../short-way-meshes.js";
+import { westFolk } from "../simulation/west-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 import { routes } from "./station-routes.js";
 
@@ -106,3 +107,27 @@ test("the light was baked for these surfaces", () => {
     assert.equal(lights[key].height, lightHeight);
   }
 });
+
+test("eight people come by S and F, wait at the fork, and nobody uses the shut doors", () => inRooms(() => {
+  const folk = westFolk(), last = new Map(), doors = { S: 0, F: 0 }, waiting = new Set();
+  // Behind the doors in the street, where alone somebody may come or go.
+  const door = ([u, w]) => (Math.hypot(u + 157.3, w - 62) < 0.8 ? "S" : Math.hypot(u + 188.7, w - 71.5) < 0.8 ? "F" : assert.fail(`somebody comes or goes at ${u.toFixed(1)}, ${w.toFixed(1)}`));
+  let there = 0, pictures = 0;
+  for (let time = 4000; time < 6000; time += 0.5) {
+    const now = new Set(folk(time, 1));
+    assert(now.size <= 8);
+    pictures++;
+    for (const [p, [x, z]] of last) if (!now.has(p)) { doors[door(toLocal(x, z))]++; last.delete(p); }
+    for (const p of now) {
+      const [u, w] = toLocal(p.px, p.pz), high = p.y + eye, floor = deepFloor(p.px, p.pz, high), old = last.get(p);
+      assert(Math.abs(floor - p.y) < 0.2 && indoorCeiling(p.px, p.pz, high) >= high, `${p.y.toFixed(2)} over ${floor.toFixed(2)} at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+      for (const { at, d } of shutDoors) assert((u - at[0]) * d[0] + (w - at[1]) * d[1] < -5, "at a shut door");
+      if (old) assert(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.85, "a jump"); else if (time > 4000) door([u, w]);
+      if (u < -91) there++;
+      if (!p.walk && u < -144 && u > -148 && w < 44) waiting.add(p);
+      last.set(p, [p.px, p.pz]);
+    }
+  }
+  assert(there / pictures > 4, String(there / pictures));
+  assert(doors.S > 3 && doors.F > 3 && waiting.size === 4, `${JSON.stringify(doors)}, ${waiting.size} wait at the fork`);
+}));
