@@ -1,5 +1,5 @@
 # Itäkeskus looks like Itäkeskus, and people walk through it
-status: active
+status: review
 priority: medium
 area: station
 branch: r8/puotila
@@ -33,3 +33,12 @@ How many columns there are and where they stand, the colours, and who walks ther
 
 - **Entrance D.** Its three escalators (ways 52203589, 52203615, 52203616) lead from the southern platform into the shopping centre: the mapped door stands 2.8 m behind the front of that house. From there the map goes on only inside, by a corridor on level 1. Without the inside of the shopping centre they would end at a shut door. It needs a decision: that corridor, about 110 m to the south side, or nothing.
 - The coffers of the concrete ceiling, the glass walls of the houses in the street, the lifts.
+
+## Checked
+
+- On foot in by A, down to the northern platform, over to the southern one through the upper rooms, and out by B, wide screen and phone size, by day. Nobody saw it at night or on an iPhone.
+- At most 99,052 triangles and 24 draws below ground at phone size, with two trains in view. That is just within the limit of 100,000, so whatever is added here has to take something away. On the wide screen before the last change up to 156,413. No time per picture was measured.
+
+## What failed
+
+- With the people the phone came to 101,305 triangles: those on the other floor were drawn up to 22 m away, though the floor hides them. Now only who is at the same stairs shows, and a phone has 12 people here, not 16.

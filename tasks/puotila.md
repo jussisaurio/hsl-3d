@@ -1,5 +1,5 @@
 # Walk down to the metro at Puotila
-status: active
+status: review
 priority: medium
 area: station
 branch: r8/puotila
@@ -41,6 +41,13 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 ## Not built
 
 The lifts, the band of windows under the roofs of both houses, the slanted glass beside the northern track, the 27 pictures on the walls (a work of art, protected), kiosks and machines.
+
+## Checked
+
+- On foot in by A, through the station and out by B, and the other way round, wide screen and phone size, by day. At night only down from A to the platform.
+- Boarded towards Vuosaari and off at Rastila. In a train towards Kivenlahti to Puotila, off there and up to the street by B. The trains are made up for the test, the recording has none here.
+- At most 44,656 triangles and 24 draws below ground at phone size, 78,633 and 23 on the wide screen, counted in the context of the card. No time per picture was measured, and nobody has seen it on an iPhone.
+- The rails changed within half a kilometre of the station, nowhere steeper than before (4.1 %).
 
 ## What failed
 
