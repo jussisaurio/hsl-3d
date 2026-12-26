@@ -7,7 +7,7 @@ import { find as findDeep, wayRoom as deepRoom } from "../domain/deep-ways.js";
 import { addRoom, carried, deepFloor, indoorCeiling } from "../domain/indoors.js";
 import { layTracks } from "../domain/metro-line.js";
 import { nearEntrance } from "../domain/metro-stretch.js";
-import { find as findShort, wayRoom } from "../domain/short-ways.js";
+import { find as findShort, leaf, wayRoom } from "../domain/short-ways.js";
 import * as sornainen from "../domain/sornainen-way.js";
 import { waysUp } from "../domain/ways-up.js";
 import * as yliopisto from "../domain/yliopisto-way.js";
@@ -16,7 +16,9 @@ import { deepWayMeshes } from "../presentation/deep-way-meshes.js";
 import { shortWayMeshes } from "../short-way-meshes.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 import { faced } from "./faced.js";
-import { ready } from "../bake-solids.js";
+import { houseTriangles, ready } from "../bake-solids.js";
+import { localTile, tileSize } from "../domain/grid.js";
+import { bundledKeys } from "../domain/map-source.js";
 import { heightAt } from "../terrain.js";
 
 await ready();
@@ -69,6 +71,19 @@ test(`${station}: one walks from the street to the corridor between the platform
   assert(Math.abs(down.end - levels.platform) < 0.02 && down.steepest < 0.2, `${down.end}, a step of ${down.steepest}`);
   assert(Math.abs(up.end - levels.street) < 0.02 && up.steepest < 0.2, `${up.end}, a step of ${up.steepest}`);
 }));
+test(station + ": the door hangs in the drawn front of the house, not behind it", () => {
+  const [cx, cz] = plan.toWorld(...door.at(0, 0)), near = [];
+  for (const key of bundledKeys()) {
+    const [a, b] = localTile(key), t = Math.max(Math.abs((a + 0.5) * tileSize - cx), Math.abs((b + 0.5) * tileSize - cz)) < tileSize / 2 + 30 ? houseTriangles(key) : [];
+    for (let i = 0; i < t.length; i += 9) if (Math.hypot(t[i] - cx, t[i + 2] - cz) < 80) near.push(...t.subarray(i, i + 9));
+  }
+  const walls = { position: Float32Array.from(near), index: Uint32Array.from({ length: near.length / 3 }, (_, i) => i) }, house = tracer(walls, tree(walls));
+  for (const t of [-1.2, 0, 1.2]) for (const high of [1, 2.9]) {
+    const [x, z] = plan.toWorld(...door.at(t, -8)), [a, b] = plan.toWorld(...door.at(t, -7)), deep = house(x, levels.street + high, z, a - x, 0, b - z).t - 8;
+    const before = deep - ((door.slope ?? 0) * t - leaf);
+    assert(before > 0.02 && before < 0.3, `${t}, ${high}: the pane hangs ${before.toFixed(2)} m before the wall`);
+  }
+});
 test(station + ": it lies where the rails put it, and its door in the circle that brings it", () => {
   const [x, z] = crossing.toWorld(across, 0), [a, b] = plan.toWorld(10, 0), [along, side] = crossing.toLocal(a, b), [p, q] = plan.toWorld(...door.at(0, 0));
   assert(Math.hypot(site.x - x, site.z - z) < 0.01 && Math.abs(along - across) < 0.01 && Math.abs(side - 10 * crossing.side) < 0.01 && Math.abs(crossing.height(across) - levels.platform) < 0.02);

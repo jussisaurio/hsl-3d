@@ -12,10 +12,12 @@ import { frameAt, planAt } from "./turned-frame.js";
 //
 // Our estimate: every height, all widths, materials and lamps. The escalator is mapped with
 // 34.7 m, so at thirty degrees it rises by 17.8 m, up to 1.4 m under the sea. From there the
-// street is 7.7 m up: two flights of 24 steps, as many as are counted at exit A beside it. How many
-// escalators there are is not mapped. Ours are three, as published for Sörnäinen, and so the
-// corridor lies up to 2.3 m further to the west than mapped, beside their vault.
+// street is 7.7 m up: two flights of 24 steps, as many as are counted at exit A beside it. Published
+// are three long escalators, of which the map has one. Three need more room, so the corridor lies
+// up to 2.3 m further to the west than mapped, beside their vault.
 //
+// The drawn house stands 1.2 m further into the street than the map has the door, and its front at
+// nine degrees to ours (`slope`), so the door hangs in that front.
 // Not built: exits A, B, C, F and G. Slats hang where the way goes on to them, and the lift stays shut.
 export const levels = { platform: -19.18, hall: -1.4, landing: 2.45, street: 6.3 };
 const down = 1, up = -1, high = 2.9, side = 2.9;
@@ -36,7 +38,7 @@ const landing = lay("Helsingin yliopisto E landing", {
 const second = frameAt(first.spot(turn, -half), [-1, 0], plan);
 const exitE = lay("Helsingin yliopisto E", {
   file: "yliopisto-e", steelSides: true, street: levels.street, platform: levels.landing, ...flight,
-  rooms: [[stairs.clear, top + 2, -half, half], [5.2, top + 2, -4.95, -half]], wells: [stairs], doors: [{ at: [6.7, -5.4], out: [0, -1], thick: 0.45 }], lifts: [], signs: [],
+  rooms: [[stairs.clear, top + 2, -half, half], [5.2, top + 2, -6.15, -half]], wells: [stairs], doors: [{ at: [6.7, -6.6], out: [0, -1], thick: 0.45, slope: 0.156 }], lifts: [], signs: [],
 });
 export const parts = [[landing, first], [exitE, second]];
 
