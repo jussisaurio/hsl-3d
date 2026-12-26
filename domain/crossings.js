@@ -1,5 +1,6 @@
 import { stands } from "./indoors.js";
 import { across } from "./sornainen-way.js";
+import { across as university } from "./yliopisto-way.js";
 import { stationPlan } from "./station-halls.js";
 
 // The corridor between the two platforms of a station whose tracks lie far apart, at
@@ -17,8 +18,8 @@ import { stationPlan } from "./station-halls.js";
 // Our estimate at both: width, height, lamps, materials. At Helsingin yliopisto the way up is not
 // built: slats hang before the escalators. The lifts stay shut at both.
 export const crossings = {
-  "Helsingin yliopisto": { file: "yliopisto", side: -1, stairs: { a: 24.9, half: 1.05 }, lifts: [23.0] },
-  // The way up from here is sornainen-way.js. Three escalators need more room than the map
+  "Helsingin yliopisto": { file: "yliopisto", side: -1, stairs: { a: university, half: 2.9, head: 2.55, open: true }, lifts: [university - 3.75] },
+  // The ways up from here are yliopisto-way.js and sornainen-way.js. Three escalators need more room than the map
   // leaves between the lifts, so these stand up to 2.3 m further apart.
   "Sörnäinen": { file: "sornainen", side: 1, stairs: { a: across, half: 2.9, head: 2.55, open: true }, lifts: [across - 3.75, across + 3.75] },
 };

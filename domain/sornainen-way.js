@@ -1,6 +1,6 @@
 import { box, layWay } from "./deep-ways.js";
 import { lay } from "./short-ways.js";
-import { frameAt } from "./turned-frame.js";
+import { frameAt, planAt } from "./turned-frame.js";
 
 // The way between the street and the corridor that joins the two platforms of Sörnäinen
 // (crossings.js), by exit C. In metres of its own: u up the long escalators, w to the right
@@ -25,12 +25,7 @@ export const levels = { platform: -3, hall: 15, street: 19.88 };
 const down = 1, up = -1, high = 2.9, side = 2.9;
 // Where the middle of the corridor below lies in the city, as the rails give it.
 export const site = { x: 1145.3382, z: -1425.4945, yaw: 1.098657 };
-const c = Math.cos(site.yaw), s = Math.sin(site.yaw);
-export const plan = {
-  site,
-  toWorld: (u, w) => [site.x + c * u + s * w, site.z - s * u + c * w],
-  toLocal: (x, z) => [c * (x - site.x) - s * (z - site.z), s * (x - site.x) + c * (z - site.z)],
-};
+export const plan = planAt(site);
 // The middle of the shaft in the corridor below, along that.
 export const across = 20.65;
 const shaft = { from: 50.3, to: 15.8, high: levels.hall, front: 14, north: -side, south: side, lanes: [{ w: -1.75, way: down }, { w: 0, way: up }, { w: 1.75, way: up }] };

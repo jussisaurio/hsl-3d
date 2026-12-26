@@ -50,10 +50,10 @@ export async function stationWay({ link, station }) {
   if (shut) group.add(slats(shut));
   // Exits that stand at an angle to the way, each with metres of its own. They rise along x.
   const turnedExits = exits.map(([{ name, wells }, frame], i) => {
-    const { flight } = wells[0].own, own = new T.Vector3(), uniforms = paint([flight], own, maps[i], lights[name + " way"]), shell = new T.Mesh(partGeometry(parts[i].solid), wayMaterial(uniforms));
-    const stairs = new T.Mesh(stepGeometry(parts[i].treads), wayMaterial(uniforms, { TREADS: true }));
-    stairs.geometry.boundingSphere = shell.geometry.boundingSphere;
-    for (const mesh of [shell, stairs]) { mesh.position.set(frame.at[0], 0, frame.at[1]); mesh.rotation.y = frame.turn; group.add(mesh); }
+    const { flight } = wells[0].own, own = new T.Vector3(), uniforms = paint(flight ? [flight] : [], own, maps[i], lights[name + " way"]), shell = new T.Mesh(partGeometry(parts[i].solid), wayMaterial(uniforms));
+    const stairs = flight && new T.Mesh(stepGeometry(parts[i].treads), wayMaterial(uniforms, { TREADS: true }));
+    if (stairs) stairs.geometry.boundingSphere = shell.geometry.boundingSphere;
+    for (const mesh of [shell, stairs].filter(Boolean)) { mesh.position.set(frame.at[0], 0, frame.at[1]); mesh.rotation.y = frame.turn; group.add(mesh); }
     return { frame, eye: own };
   });
   group.name = "Way up from " + station;
