@@ -13,6 +13,8 @@ import { walkers } from "./street-population.js";
 import { addStreetLamps } from "./streets.js";
 import { snowCover } from "./snow.js";
 import { uploadSlot } from "./uploads.js";
+import { surveyBounds } from "./survey-bounds.js";
+import { clipSurvey } from "./survey-view.js";
 import { alsoHidden } from "./presentation/behind-houses.js";
 import { bulbsDrawn, joinBulbs, plots, spreadBulbs } from "./presentation/bulb-share.js";
 import { compactDevice, touchScreen } from "./device.js";
@@ -262,19 +264,34 @@ function poolGeometry(pools, twice) {
   geometry.setAttribute("position", new T.BufferAttribute(position, 3));
   geometry.setAttribute("light", new T.BufferAttribute(light, 1));
   geometry.setIndex(new T.BufferAttribute(index, 1));
-  geometry.addGroup(0, index.length, 0);
-  geometry.addGroup(0, index.length, 1);
-  return geometry;
+  // The shader lifts the light, the more the farther off.
+  const boxes = surveyBounds(position, 3, index);
+  for (let i = 4; i < boxes.length; i += 6) boxes[i] += 2;
+  return { geometry, boxes };
 }
 function lightLayer(scene, pools) {
-  const geometry = poolGeometry(pools, false);
-  const mesh = new T.Mesh(geometry, [spill(false), spill(true)]);
-  mesh.name = "christmas-ground";
-  // Before the bulbs and every other transparent thing.
-  mesh.renderOrder = -1;
-  scene.add(mesh);
-  if (touchScreen) mesh.userData.levels = [geometry, poolGeometry(pools, true)];
-  return mesh;
+  const passes = [spill(false), spill(true)];
+  // A mesh for each pass, as only one with a single material is cut to the view in one draw.
+  const levels = (touchScreen ? [false, true] : [false]).map((twice) => {
+    const { geometry, boxes } = poolGeometry(pools, twice);
+    return passes.map((material, k) => {
+      const mesh = new T.Mesh(geometry, material);
+      mesh.name = "christmas-ground";
+      mesh.visible = false;
+      // Before the bulbs and every other transparent thing.
+      mesh.renderOrder = k ? -1.1 : -1.2;
+      clipSurvey(mesh, boxes, undefined, true);
+      return mesh;
+    });
+  }), meshes = levels.flat();
+  scene.add(...meshes);
+  return {
+    meshes,
+    show(on, high) {
+      const level = high ? levels.length - 1 : 0;
+      levels.forEach((pair, i) => { for (const mesh of pair) mesh.visible = on && i === level; });
+    },
+  };
 }
 
 function paintSigns() {
@@ -489,11 +506,9 @@ export async function christmas(scene, wanted) {
     const eye = camera.position, joined = eye.y > 300;
     for (const row of sites) row.show(eye, on, joined && pieces.has(row));
     together.show(Math.max(0, eye.distanceTo(together.sphere.center) - together.sphere.radius), on && joined);
-    ground.visible = on && lampsLit();
-    const { levels } = ground.userData;
-    if (levels) ground.geometry = levels[camera.position.y > 420 ? 1 : 0];
+    ground.show(on && lampsLit(), eye.y > 420);
     // Light on the ground belongs under the bare trees in a cached view, and
     // over the foot of the spruce, as in any other.
-    if (ground.parent !== terrainLayer) terrainLayer.add(ground, ...sites.flatMap((row) => row.fixed));
+    if (ground.meshes[0].parent !== terrainLayer) terrainLayer.add(...ground.meshes, ...sites.flatMap((row) => row.fixed));
   };
 }

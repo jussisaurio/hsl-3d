@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, Vector3 } from "three";
+import { Box3, DoubleSide, Frustum, Matrix4, Vector3 } from "three";
 
 import { surveyBounds, surveyClusterIndices as vertices } from "./survey-bounds.js";
 export { surveyClusterIndices, surveyBounds } from "./survey-bounds.js";
@@ -208,7 +208,9 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       starts = new Int32Array(size);
       counts = new Int32Array(size);
     }
-    multi = batch && g.index && !group && !material?.wireframe && !material?.transparent &&
+    // Three draws a transparent material with two sides twice before it calls back.
+    const twice = material?.transparent && material.side === DoubleSide && !material.forceSinglePass;
+    multi = batch && g.index && !group && !material?.wireframe && !twice &&
       renderer.extensions.get("WEBGL_multi_draw");
     // At aerial heights the broad footprint makes the extra probes
     // expensive. Ride cameras also benefit from fewer ranges.
