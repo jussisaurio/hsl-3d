@@ -1,0 +1,82 @@
+# Suburban plots that look like the real ones: a trial in Lauttasaari
+status: review
+priority: high
+area: suburbs
+branch: r8/photos
+
+Between the houses of the suburbs the ground was read in cells of 5.4 m from photographs whose roads are masked. Driveways, courtyards and car parks behind the houses do not exist, no car stands on a plot, trees within 2 m of a road are missing, and every hedge is invented (`tasks/yards-at-night.md` in git, step 2). The owner allowed map files on 25 December 2026.
+
+The trial is one tile, 9324-4743: of 31 outer tiles with houses it has the most car parks (330 points in the map), the most road (33 km), and the mask hides 34 % of its open land.
+
+Done when: pictures before and after from the air and from the street, the bytes for a visitor before and after, and the time of a picture before and after are on the forum, and the lead has decided whether the other tiles follow.
+
+Sources, fetched on 25 December 2026 by `plot-sources.js`, 64 MB for the tile, kept outside the repository:
+
+| What | Publisher | Licence |
+| --- | --- | --- |
+| Orthophotos 2025, 5 cm, unmasked | City of Helsinki, City Survey Services | CC BY 4.0 |
+| Land cover 2024, ten classes | HSY and the municipalities | CC BY 4.0 |
+| Outlines of car parks, lines of hedges | OpenStreetMap contributors | ODbL 1.0 |
+
+How it is made: `plot-sources.js` fetches, `read-plots.js` reads trees and hedges into `plots/<tile>.json`, `find-cars.js` proposes cars that somebody looks at before they go into the same file, `bake-plots.js` writes `public/plots/<tile>.bin` (ground and cars), `bake-yards.js` plants the trees and hedges. A new tile is added to `plotTiles` in `domain/plots.js`.
+
+Notes:
+
+- The land cover was worth as much as the photograph: it has sharp outlines in the shade and under crowns, where a photograph shows nothing. The photograph tells gravel from asphalt, single crowns in a closed canopy, and cars.
+- Cars: of 364 finds that had not been judged before, 328 were cars in the right place (90 %). Wrong were boats on land, containers, roofs and shadows. Only the 571 that were looked at are used, and 505 of them stand clear of streets, lanes, bays and the walls of the map. 140 of those stood, with at least three of five points, on ground that is drawn as lawn or rock (55) or as pavement (85), although the photograph shows them there: the streets of the map are narrower than some real ones. They are left out, so 365 remain, none with a trunk in it. Cars in deep shade or under crowns are missed. How many is not measured.
+- Only places are taken from the photograph. Which car stands there is illustrative.
+- `find-cars.js` is the tidy form of the scripts that found these cars. Run once from start to end it proposed 557 places, 428 of them among the 571, so it finds a quarter fewer than the scripts did. Dropping weak candidates later (limit -6 instead of -2.5) was stopped twice, after 8 and 6 minutes of computing, without a result. `--sure` and the mark for car parks were added after the full run and have not been run.
+- Trees: 1,572 in the yards, instead of about 620 estimated ones. Thinning them out was tried on paper and dropped. Mapped woods are left to the layer of woods anyway, and the trees between the houses stand so far apart that even a strict rule (at most two larger ones within 8 m) would take away only 136 of the 1,745 trees of the yards.
+- What a yard tree costs from above on a phone lies in how trees are drawn everywhere: crowns with 232 triangles reach 240 m, on phones too (`branchRange` in `vegetation.js`), and the card, the shade and the distant point of a tree are drawn as well. Not changed here, reported to those who work on it.
+- The survey gives the middle of a crown, not the trunk. 173 trees with hard ground for 2 m all round looked wrong in a drive and are left out.
+- `bake.js` was not run. The lamps at doors in `public/ground/9324-4743.webp` still belong to the 1,525 porches of before, now there are 1,622.
+- A first rule for conifers, dark and not green, took shaded broad trees for conifers. The older score decides now.
+
+## What it costs
+
+Bytes, packed: 17.0 KB for the tile when it is entered, 4.1 KB more in `yards.bin` for everybody who reaches the suburbs, nothing in the opening.
+
+A phone (390 x 844 at 3), state 8501e0a7. Triangles are what the page asks for in one picture, in all passes. The middle column has only the repair of the trees, without the new tile:
+
+| View | Before | Trees repaired | With the tile | MB on the card before | after |
+| --- | --- | --- | --- | --- | --- |
+| From above, 330 m | 166,812 | 116,077 | 119,649 (+3.1 % of the middle) | 140.8 | 141.0 |
+| Street, beside a hedge and cars | 303,378 | 303,378 | 317,179 (+4.5 %) | 194.4 | 192.5 to 195.3 |
+
+The first count from above showed 13,859 triangles more for the tile. Most of them were never seen: crowns with branches (232 triangles each) and the shade at their roots were drawn for the whole tile as soon as its box was within 240 m of the eye, while from 268 m up no tree was. It also kept trees outside the picture from being left out. `nearestCrown()` in `vegetation.js` asks for the nearest tree instead. Four views at phone size with and without it: at most 0.01 % of the pixels clearly differ. What is left are the cards of more trees, their shade in the light of the city, and 17 cars, most of 14 triangles each.
+
+The time of the card is not settled. Measured on the older state 5f09d5e5 with 505 cars, on a loaded Mac: the same version gave 1.6 to 8.2 ms for a whole picture. In the main pass alone the median from above is 0.94 ms before and 0.93 after (five runs each). At the street it was higher in each of four pairs, by about 0.2 ms. This version always ran second. Nothing was measured on a phone.
+
+## The next tiles, if this one succeeds
+
+What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.
+
+Order, by what people see. Numbers for each tile: doors of homes that the yards know, bus and tram stops, kilometres of tram, metro and light rail above ground, car parks in the map.
+
+| Step | Tiles | Doors, stops, rail km, car parks |
+| --- | --- | --- |
+| 1. The rest of Lauttasaari | 9324-4744 | 998, 5, 0, 121 |
+| | 9323-4743 | 677, 14, 0, 166 |
+| | 9323-4742 | 317, 4, 0, 82 |
+| | 9324-4742 | 97, 0, 0, 106 |
+| 2. Along the trams in the north | 9325-4739 | 1409, 17, 8.1, 140 |
+| | 9326-4739 | 1565, 25, 6.5, 133 |
+| | 9327-4739 | 1168, 24, 7.5, 186 |
+| | 9328-4739 | 1259, 29, 6.1, 150 |
+| | 9324-4739 | 1609, 40, 2.7, 148 |
+| | 9324-4740 | 622, 21, 1.8, 69 |
+| 3. Along the metro and the light rail in the east | 9330-4740 | 792, 11, 3.0, 88 |
+| | 9330-4742 | 694, 12, 4.5, 40 |
+| | 9329-4740 | 274, 3, 2.6, 59 |
+| | 9329-4741 | 332, 1, 2.4, 40 |
+| | 9330-4741 | 452, 2, 0, 43 |
+| 4. The west | 9323-4739, 9323-4741, 9323-4740 | 897, 25, 0.5, 127 together |
+
+The other 12 outer tiles have fewer than 130 doors each, mostly islands and shore, and can stay as they are.
+
+- **The next ten** are steps 1 and 2. Open land that the mask of the old photograph hides, in hectares: 9326-4739 54, 9328-4739 45, 9324-4739 41, 9327-4739 38, 9323-4743 33, 9325-4739 32, 9324-4740 24, 9324-4744 19, 9323-4742 17, 9324-4742 10 (the trial tile: 47). By that and by car parks the largest gains are 9327-4739, 9326-4739, 9328-4739, 9324-4739 and, in Lauttasaari, 9323-4743. 9324-4742 is 85 % water and gains least.
+- **Size.** 64 MB a tile, measured on one. The next ten are about 0.65 GB, the 18 tiles above about 1.2 GB, all 31 about 2 GB. More than 1 GB is announced on the forum first. A district is fetched, read and deleted before the next, so never more than about 400 MB lie on the disk.
+- **Time**, worked out from one tile: 2 min 40 s to fetch the photographs, 3 min 15 s of computing for the search for cars, about a minute for the ground, and one bake of all yards for a district, a minute of computing. Ten tiles one after the other are about 1¼ hours on a free Mac. On a busy one the search alone took 13 minutes, so 3 hours or more. Looking at the samples comes on top.
+- **Cars without looking at each.** `find-cars.js --sure` keeps only finds inside a car park that OpenStreetMap maps, with a score over 2. In Lauttasaari that is right in 178 of 184 cases (97 %), counted on finds that had not been judged before. Finds elsewhere are right in 85 to 95 % and are left out. That gives about half as many cars. Of each district 50 are looked at. Fewer than 47 right means that its cars stay out until the finder has learned from it. The weights come from one tile, taken on one flight, so the first new tile is the real test.
+- **Second witness.** The land cover must call the ground sealed, or OpenStreetMap a car park. Streets, lanes, bays, walls and water rule a car out in `carsOf()`.
+- **Private things.** Kept are only places, sizes and kinds. No piece of a photograph, no colour of a car and no plate goes into the repository or to a visitor. The folder with the raw files is deleted after each district.
