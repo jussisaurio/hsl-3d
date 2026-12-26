@@ -205,22 +205,31 @@ export async function metroWay(renderer, camera, scene) {
   const folk = createMetroFolk(), nobody = [], seen = (p) => !rockBetween(eyeAt.y, p.y);
   // For the sound. The street is muted below it and the halls ring more than the passages.
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators };
-  let leave, inside = false, inHall = false, hall, tunnel;
-  // The passages round the compass level come when somebody walks up to them, and go when he is far.
+  let leave, inside = false, inHall = false, hall;
+  // The passages round the compass level, and the one from there to Sokos and Forum, come when somebody
+  // walks up to them, and go when he is far.
   const link = { upload: (map) => renderer.initTexture(map), ready: (meshes) => linkReady(renderer, meshes, camera, 1, scene) };
-  function tendTunnel(eye) {
-    const away = Math.hypot(eyeAt.x + 45, eyeAt.z - 30);
-    if (!tunnel && away < 80 && eye.y < 14) {
-      tunnel = {};
-      import("./presentation/station-tunnel.js").then(({ stationTunnel }) => stationTunnel(link)).then((made) => {
-        if (!leave) return made.release();
-        tunnel = made;
-        group.add(made.group);
-        made.group.updateMatrixWorld(true);
-        made.open();
-      }).catch((error) => { console.warn("Station tunnel unavailable", error); setTimeout(() => { tunnel = undefined; }, 20000); });
-    } else if (tunnel?.release && (away > 150 || eye.y > 60)) { tunnel.release(); tunnel = undefined; }
-  }
+  const tended = (u, w, load) => {
+    let part;
+    return {
+      get here() { return part?.update && part; },
+      tend(eye) {
+        const away = Math.hypot(eyeAt.x - u, eyeAt.z - w);
+        if (!part && away < 80 && eye.y < 14) {
+          part = {};
+          load().then((made) => {
+            if (!leave) return made.release();
+            part = made;
+            group.add(made.group);
+            made.group.updateMatrixWorld(true);
+            made.open();
+          }).catch((error) => { console.warn("Station passages unavailable", error); setTimeout(() => { part = undefined; }, 20000); });
+        } else if (part?.release && (away > 150 || eye.y > 60)) { part.release(); part = undefined; }
+      },
+    };
+  };
+  const tunnel = tended(-45, 30, () => import("./presentation/station-tunnel.js").then(({ stationTunnel }) => stationTunnel(link)));
+  const west = tended(-160, 58, () => import("./presentation/west-passage.js").then(({ westPassage }) => westPassage(link)));
   function bringHall() {
     hall = import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => {
       const meshes = [];
@@ -256,8 +265,8 @@ export async function metroWay(renderer, camera, scene) {
       for (const { geometry } of behind) geometry.boundingSphere = outside ? doorway : whole;
       shutter.visible = !doors.open;
       // From the street nobody down here can be seen.
-      tendTunnel(eye);
-      const atA = !!tunnel?.inside?.(eye);
+      tunnel.tend(eye); west.tend(eye);
+      const atA = !!(tunnel.here?.inside(eye) || west.here?.inside(eye));
       inside = atA || (eye.y < 3.6 && deepFloor(eye.x, eye.z, eye.y) > -Infinity && !onOpenStairs(eye.x, eye.z, eye.y));
       if (inside && !hall) bringHall();
       inHall = !inside && y < nave.spring && Math.abs(u) < 19 && w < 6 && w > -37;
@@ -270,13 +279,13 @@ export async function metroWay(renderer, camera, scene) {
       place.tunnel = deep ? 1 : 0.6;
       place.hall = eyeAt.x < deck.east + 0.1 && eyeAt.z > deck.north ? 1 : 0.6;
       below.place = inside ? place : undefined;
-      tunnel?.update?.(eyeAt, inside, seconds);
+      tunnel.here?.update(eyeAt, inside, seconds, !!west.here); west.here?.update(eyeAt, inside, !!tunnel.here);
       rise.w = seconds / lift.seconds % 1;
       flights.forEach((f, i) => { belts[i].w = seconds / f.seconds % 1; });
     },
     away: leaveIt,
     release() {
-      tunnel?.release?.();
+      tunnel.here?.release(); west.here?.release();
       leave?.();
       leave = undefined;
       doors.way = undefined;

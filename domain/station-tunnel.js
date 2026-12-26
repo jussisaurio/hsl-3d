@@ -26,8 +26,8 @@ import { climb, covered, doorHeight, openStairs } from "./open-stairs.js";
 // their doors: R opens into the link to the cross passage, Q into the eastern arm, and O is
 // reached by the passage to the west (23653322, 193448522, 193448523) and a covered flight.
 //
-// Not built: the lifts, one of which is exit C, the shops themselves, of which one sees the front only, and the
-// passages that lead on to Forum and Sokos.
+// Not built: the lifts, one of which is exit C, and the shops themselves, of which one sees
+// the front only. The passage goes on to the west in domain/west-passage.js.
 const floor = levels.deck, lower = levels.compass;
 export const ceiling = deck.ceiling;
 // Passages: west, east, north, south, with one floor and one ceiling.
@@ -110,7 +110,7 @@ for (const [a, b, n, s] of [passages.north, passages.west, passages.south, passa
 add([arm.west + room, arm.east - room, arm.north - 1, arm.south + 1], (u, w) => armFloor(w), (w) => armCeiling(w));
 add([passages.toB[0] + room, passages.toB[1] - room, passages.south[3] - 1, passages.toB[2] + 1], floor, ceiling);
 for (const [i, [a, b, n, s]] of behindDoors.entries()) add([a - (i ? 1 : 0), b + (i ? 0 : 1), n + room, s - room], floor, floor + doorHeight + 0.1);
-add([outer - 1, outer + 1, passages.far[2] + room, passages.far[3] - room], floor, ceiling);
+for (const u of [outer, passages.far[0]]) add([u - 1, u + 1, passages.far[2] + room, passages.far[3] - room], floor, ceiling);
 add([passages.toO[0] + room, passages.toO[1] - room, passages.toO[2] - 1, passages.toO[2] + 1], floor, ceiling);
 add([covered.foot - 1, covered.door, covered.north + room, covered.south - room], (u) => climb(covered, u), (w, u) => coveredCeiling(u));
 { // Where they open into each other.

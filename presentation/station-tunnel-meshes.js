@@ -132,7 +132,7 @@ export function tunnelMeshes() {
   }
   {
     const { far: F, toO: G } = passages, { foot, top: head, door: front, north: n, south: s, low, high, steps } = covered, rise = (high - low) / steps, deep = (head - foot) / (steps - 1), lid = coveredCeiling(head);
-    south(F[0], F[1], y, top, F[2], wall); north(G[1], F[1], y, top, F[3], wall); east(F[2], G[3], y, top, F[0], wall);
+    south(F[0], F[1], y, top, F[2], wall); north(G[1], F[1], y, top, F[3], wall); wallOf(east, F[2], G[3], y, top, F[0], wall, [[F[2], F[3], top]]);
     wallOf(west, G[2], G[3], y, top, G[1], wall, [[n, s, top]]); north(G[0], G[1], y, top, G[3], wall);
     for (let i = 0; i < steps; i++) {
       const u = foot + i * deep, h = low + (i + 1) * rise;

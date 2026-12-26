@@ -76,8 +76,8 @@ export function lay(name, { street, platform, steps, tread, wells, doors, ...res
   });
   return {
     name, ...rest, street, platform, wells: all, under: street - slab, state: { way: undefined, wanted: false },
-    doors: doors.map(({ at, out, thick }) => ({
-      ...door, thick, y: street, front: [-out[1], out[0]],
+    doors: doors.map(({ at, out, thick, half = door.half }) => ({
+      ...door, half, thick, y: street, front: [-out[1], out[0]],
       at: (t, deep) => [at[0] - out[1] * t - out[0] * deep, at[1] + out[0] * t - out[1] * deep],
       // How far somebody is behind the front, and along it from the middle of the door.
       from: (u, w) => [(at[0] - u) * out[0] + (at[1] - w) * out[1], (at[0] - u) * out[1] + (w - at[1]) * out[0]],
