@@ -44,9 +44,9 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 
 ## Tried in the app, 26 December 2026
 
-- On foot in by B, down and along the platform by day, wide screen and phone size, and up again at phone size.
+- On foot in by B, down and along the platform by day and up again, wide screen and phone size.
 - Boarded towards Kivenlahti and off at Koivusaari. In a train from Ruoholahti to Lauttasaari, off there and up to the street. The trains are made up for the test, the recording has none here.
-- At most 59,212 triangles and 23 draws below ground at phone size, 83,027 on the wide screen on the way down, counted in the context of the card, before the last change to the opening. No time per picture was measured, and nobody has seen it on an iPhone or looked at it by night.
+- At most 59,212 triangles and 23 draws below ground at phone size, before the shaft moved, and 82,488 and 23 on the wide screen after it, counted in the context of the card. No time per picture was measured, and nobody has seen it on an iPhone or looked at it by night.
 
 ## What failed
 
