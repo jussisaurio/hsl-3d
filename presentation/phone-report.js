@@ -229,6 +229,11 @@ export const browserLine = (agent) => [/(?:iPhone OS|CPU OS|Android|Mac OS X|Win
 
 const limits = { maxInterStageShaderVariables: "values", maxSampledTexturesPerShaderStage: "textures", maxVertexBuffers: "vertex buffers", maxTextureDimension2D: "size", maxColorAttachmentBytesPerSample: "bytes a sample" };
 const extras = ["timestamp-query", "float32-filterable", "rg11b10ufloat-renderable", "shader-f16"];
+// Pictures near the street that drew everything, because nobody knew yet what houses hide.
+export function houseLine({ hidden, late, unready }) {
+  const all = hidden + late + unready;
+  return `behind houses: ${late} of ${all} pictures near the street too early for the answer (${round(100 * late / (all || 1))} %), ${unready} while shaders were missing`;
+}
 export function cardLines(card, device) {
   if (!card) return ["no card"];
   const { vendor, architecture, device: model, description } = card.info ?? {};
@@ -688,6 +693,7 @@ export function showReport(build = "?") {
       sharp.line(),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
       ...(context && "missing" in context ? [`left out ${context.missing}, being built ${context.waiting}, shaders not in the table ${missing}`, ...strays.slice(0, 8).map((text) => "  " + programName(text))] : []),
+      ...(globalThis.hslStart?.houses ? [houseLine(hslStart.houses)] : []),
       ...(ahead ? [`workers ahead: ${ahead.built} built, ${ahead.waiting} waiting${ahead.over ? ", ended" : ""}`] : []),
       "",
       ...held.lines(),
