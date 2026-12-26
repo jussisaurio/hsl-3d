@@ -339,7 +339,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     parts.push(mesh);
   }
   const cloud = bulbs.length ? bulbCloud(name, scene, spreadBulbs(bulbs, glass), own) : null;
-  scene.add(...parts);
+  if (count) scene.add(...parts);
   const { center, radius } = cloud?.sphere ?? parts[0].geometry.boundingSphere, mesh = count ? parts[0] : null;
   return {
     // The lists go once they are joined with those of the other streets.

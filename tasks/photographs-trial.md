@@ -64,6 +64,27 @@ Triangles of one picture on a phone (390 x 844 at 3), without and with the four 
 
 At most one draw and 2.3 MB on the card more. Weak: a car may stand with its nose on the lawn, since two of its five points may.
 
+## Six tiles in the north, 26 December 2026
+
+9327-4739, 9326-4739, 9328-4739, 9324-4739, 9325-4739 and 9324-4740. Of 50 finds looked at for each tile 50, 49, 48, 50, 50 and 47 were cars, 294 of 300. 1,035 of 1,517 finds are drawn. Packed the tiles take 13.4, 13.9, 16.8, 19.8, 14.9 and 11.1 KB, and `yards.bin` grew from 220.7 to 242.9 KB.
+
+Triangles of one picture on a phone, before and after:
+
+| View | Before | After |
+| --- | --- | --- |
+| 330 m over 9327-4739 | 47,036 | 48,005 (+2.1 %) |
+| 330 m over 9326-4739 | 53,502 | 55,829 (+4.3 %) |
+| 330 m over 9328-4739 | 57,445 | 57,880 (+0.8 %) |
+| 1,400 m over the north | 127,183 | 128,781 (+1.3 %) |
+| A yard, now with cars | 252,822 | 279,566 (+10.6 %) |
+
+The yard in Lauttasaari that had 361,072 has 265,506 after the work of others. Trees are 46 % of it: 66,800 near ones with branches, about 42,900 as cards, 12,800 from afar. Cars are 20,800.
+
+What went wrong:
+
+- The first row and column of the land cover came out empty and became a green strip of 3 m along the west and north edge of all eleven tiles. Repaired in `plot-sources.js`. The photographs were deleted by then, so the first two rows and columns of the stored tiles were taken from the third. On 9326-4739 a new bake with the repair gives the same share of green there. A new bake may differ by a pixel along these edges.
+- Long hedges were stored with one coarse direction and drifted into a wall. A row is at most 16 m now.
+
 ## The next tiles
 
 What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.

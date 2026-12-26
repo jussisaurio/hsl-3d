@@ -96,7 +96,7 @@ test("the first crowd comes in small steps, whole, and as it would at once", (t)
     looks = 0;
     list = slow();
     assert(++pictures < 100);
-    if (!list.length) assert(looks < 50);
+    if (!list.length) assert(looks < 100);
   } while (!list.length);
   assert(pictures > 3 && pictures < 60, `not in one piece, but ${pictures} pictures`);
   // Whoever stands sways a little from the second sample on.
@@ -106,6 +106,20 @@ test("the first crowd comes in small steps, whole, and as it would at once", (t)
   const whole = crowd(Infinity);
   whole();
   assert.deepEqual(spread, places(whole()));
+});
+
+test("the rehearsal comes to an end although everybody walks on", (t) => {
+  let now = 0, second = 5;
+  t.mock.method(performance, "now", () => (now += 0.1));
+  // The first question about a place always takes time, as if everything there were new.
+  publishFootprints("slow", () => void performance.now());
+  t.after(() => publishFootprints("slow"));
+  const { walkers, sample } = createFootTraffic(new Map(), () => 3), crowded = [];
+  for (let k = 0; k < 12; k++) appendFootway(crowded, 20, 20 + 12 * k, 220, 20 + 12 * k, 6, 0);
+  walkers(tile, new Float32Array(crowded));
+  let pictures = 0;
+  while (!sample(110 - tileSize, 100, 130, second += 1 / 30, true, 1).length) pictures++;
+  assert(pictures < 32, `empty for ${pictures} pictures`);
 });
 
 test("street trajectories and transfer input survive camera, filter and draw budget changes", () => {

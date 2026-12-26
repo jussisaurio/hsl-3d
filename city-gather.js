@@ -3,7 +3,6 @@ import { fieldColumns, fieldLevels, fieldRise } from "./light-field.js";
 // Sky and bounced light for each cell of one level of the city field: sixteen
 // ways to look, eleven steps each, over the height map of the houses. A compute
 // pass of city-light.js, a level at a time, into one map of 4 x 3 levels.
-export const grid = 65;
 // In the order of `Light` below.
 export function gatherNumbers({ level, cells, frame, ray, power, air }) {
   const values = new Float32Array(16);
@@ -11,7 +10,8 @@ export function gatherNumbers({ level, cells, frame, ray, power, air }) {
   values.set([(level % fieldColumns) * cells, Math.floor(level / fieldColumns) * cells, cells], 12);
   return values;
 }
-export const gatherWGSL = `
+// `grid`: heights of the ground along each side.
+export const gatherWGSL = (grid) => `
 struct Light{ray:vec3f,level:f32,power:vec3f,base:f32,air:vec3f,metre:f32,corner:vec2f,cells:f32}
 @group(0)@binding(0)var glow:texture_storage_2d<rgba8unorm,write>;
 @group(0)@binding(1)var city:texture_2d<f32>;
