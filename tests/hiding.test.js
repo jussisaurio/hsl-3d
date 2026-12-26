@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Points } from "three";
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Points, Vector3 } from "three";
 import { bundledKeys } from "../domain/map-source.js";
 
 // The worker itself, called at the next turn like a real one.
@@ -103,4 +103,42 @@ test("points are left out only with a box that has room for them", async () => {
   withoutHidden(renderer, camera, () => assert.deepEqual([plain.visible, roomy.visible], [true, false]));
   assert(roomy.visible);
   alsoHidden.clear();
+});
+
+test("the answers for a view that turns are there before the eye, and are kept", async () => {
+  const aim = { x: 267, z: 421 }, turn = (angle, x = 0) => { camera.position.set(aim.x + x + 22 * Math.sin(angle), 12, aim.z + 22 * Math.cos(angle)); camera.updateMatrixWorld(); };
+  const step = async (angle, x = 0) => {
+    turn(angle, x);
+    lookAhead(camera.position, scenery, 1, bundledKeys(), performance.now(), { x: aim.x + x, z: aim.z });
+    const { late } = hidingPictures;
+    seen();
+    await new Promise((done) => setTimeout(done, 16));
+    return hidingPictures.late - late;
+  };
+  let first = 0, late = 0, back = 0, angle = 0;
+  for (let i = 0; i < 20; i++) await step(0);
+  // As fast as an arrow key turns it, two metres in three pictures.
+  // The first ones also teach how long an answer takes, on the clock of this test.
+  for (let i = 0; i < 40; i++) first += await step(angle += 0.034);
+  for (let i = 0; i < 40; i++) late += await step(angle += 0.034);
+  assert(late <= 4, `${late} of 40 were late in a steady turn, ${first} of 40 before`);
+  for (let i = 0; i < 20; i++) back += await step(angle -= 0.034);
+  assert.equal(back, 0, "the same way back");
+});
+
+test("an old answer never hides what has moved since, also when it is kept for long", async () => {
+  const spot = (x) => { place(x, 12, 421); return look(); };
+  const wanders = box(440, 985);
+  await spot(267);
+  seen();
+  const drawn = () => { let shown; withoutHidden(renderer, camera, () => { shown = wanders.visible; }); return shown; };
+  assert.equal(drawn(), false);
+  // It comes to stand in front of the eye, and is asked about from another place only.
+  wanders.position.set(285, 5, 480);
+  wanders.updateMatrixWorld();
+  await spot(290);
+  assert(hidingNow(new Vector3(267, 12, 421)).ready, "the answer from before is still there");
+  place(267, 12, 421);
+  drawn();
+  assert.equal(drawn(), true);
 });

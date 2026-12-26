@@ -1,7 +1,7 @@
 // Leaves out of the main picture what houses hide from the eye. A worker
 // finds out what that is for a point a little ahead of the eye. The answer
-// holds for two metres around the point, and outside of that, or before there is
-// one, everything is drawn. Shadows, mirrors and the light of the lamps have
+// holds for two metres around the point. The last sixteen are kept, for a view that
+// is dragged or turned comes back. Where none of them holds, everything is drawn. Shadows, mirrors and the light of the lamps have
 // other eyes and never look at it.
 import { Box3, Frustum, Matrix4, Vector3 } from "three";
 import { hides, reach } from "../domain/behind-houses.js";
@@ -32,8 +32,30 @@ function throughHatch(eye) {
 const unsent = new Set(), view = new Frustum(), clip = new Matrix4();
 let worker, solidKeys, epoch = 0, room = 0, wasted = 0, turn = 0, busy = false, scanned = -1, scannedAt = -Infinity;
 let standing = "", fresh = [], tables = [], wanted = true, whole = false, back;
-const last = new Vector3(), speed = new Vector3();
-let lastAt = 0, took = 60, sentAt = 0;
+let lastAt = 0, took = 60, sentAt = 0, uses = 0;
+// The eye goes around the point that is looked at: that point, the angle, how far away the
+// eye is and its height, and how fast each of them changes.
+const kept = 16, way = [0, 0, 0, 0, 0], speeds = [0, 0, 0, 0, 0];
+const later = (ms, out) => {
+  const [x, z, angle, away, y] = way, [vx, vz, turning, leaving, rising] = speeds, a = angle + turning * ms, r = Math.max(0, away + leaving * ms);
+  return out.set(x + vx * ms + Math.sin(a) * r, y + Math.max(0, rising * ms), z + vz * ms + Math.cos(a) * r);
+};
+const jump = 4; // Metres in one picture that are no movement.
+function follow(eye, aim, now) {
+  const dt = now - lastAt;
+  if (!dt) return;
+  const x = eye.x - aim.x, z = eye.z - aim.z, away = Math.hypot(x, z);
+  // Whoever walks looks from the point itself.
+  const next = away > 0.5 ? [aim.x, aim.z, Math.atan2(x, z), away, eye.y] : [eye.x, eye.z, way[2], 0, eye.y];
+  const steady = dt > 0 && dt < 200 && later(0, corner).distanceTo(eye) < jump && Math.hypot(aim.x - way[0], aim.z - way[1]) < 2 * jump;
+  for (let i = 0; i < 5; i++) {
+    let step = next[i] - way[i];
+    if (i === 2) step -= 2 * Math.PI * Math.round(step / (2 * Math.PI));
+    speeds[i] = steady ? speeds[i] + (step / dt - speeds[i]) * 0.5 : 0;
+    way[i] = next[i];
+  }
+  lastAt = now;
+}
 
 export async function startHiding() {
   const response = await assetFetch("/solids.bin");
@@ -46,13 +68,18 @@ export async function startHiding() {
   worker.postMessage({ solids, tiles }, [solids]);
   worker.onmessage = ({ data }) => {
     busy = false;
-    took += (performance.now() - sentAt - took) * 0.3;
+    took += (Math.min(500, Math.max(0, performance.now() - sentAt)) - took) * 0.3;
     if (data.epoch !== epoch || data.turn < turn) return void (back = data.slopes);
     data.meshes = [];
+    data.used = ++uses;
     // Whoever is not drawn takes the children along, so parents stay.
     for (const [mesh, thing] of things) if (thing.first < data.hidden.length && data.hidden[thing.first] && !mesh.children.length) data.meshes.push(mesh);
     tables = [data, ...tables];
-    if (tables.length > 2) back = tables.pop().slopes;
+    if (tables.length > kept) {
+      const oldest = tables.reduce((a, b) => a.used < b.used ? a : b);
+      tables.splice(tables.indexOf(oldest), 1);
+      back = oldest.slopes;
+    }
   };
   worker.onerror = () => { worker = undefined; tables = []; };
 }
@@ -138,18 +165,31 @@ function restart() {
   tables = [];
 }
 
-// Once a frame. `version` changes when scenery comes or goes, `keys` are the
-// tiles whose houses are in the picture.
-export function lookAhead(eye, scenery, version, keys, now) {
-  if (!worker) return;
-  const dt = now - lastAt;
-  if (dt > 0) {
-    // A jump is no speed.
-    if (dt < 200 && last.distanceTo(eye) < 4) speed.lerp(corner.copy(eye).sub(last).divideScalar(dt), 0.3);
-    else speed.set(0, 0, 0);
-    last.copy(eye);
-    lastAt = now;
+// The first place on the way ahead that no answer holds for, from when the next one can be
+// here. The answer should also hold as long as possible after that. `corner` is that place.
+const ahead = new Vector3(), beyond = new Vector3();
+// An answer from before something came does not say what hides that.
+const known = ({ x, z, top, hidden }, at, within) => hidden.length >= room && Math.hypot(at.x - x, at.z - z) <= within && top >= at.y && top < at.y + 3 * above;
+function unknownAhead(eye) {
+  const covered = (at, within = 0.9 * reach) => tables.some((t) => known(t, at, within));
+  for (let ms = took; ms <= took + 400; ms += 8) {
+    if (covered(later(ms, ahead))) continue;
+    corner.copy(ahead);
+    for (let more = ms + 4; more < ms + 400; more += 4) {
+      later(more, beyond);
+      if (Math.hypot(beyond.x - ahead.x, beyond.z - ahead.z) > 0.8 * reach) break;
+      corner.set(beyond.x, Math.max(corner.y, beyond.y), beyond.z);
+    }
+    return true;
   }
+  corner.copy(eye);
+  return !covered(eye, 0.35 * reach);
+}
+// Once a frame. `version` changes when scenery comes or goes, `keys` are the
+// tiles whose houses are in the picture, `aim` is the point that is looked at.
+export function lookAhead(eye, scenery, version, keys, now, aim = eye) {
+  if (!worker) return;
+  follow(eye, aim, now);
   const list = [...keys].filter((key) => solidKeys.has(key)), names = list.join();
   const changed = names !== standing;
   // A house that goes no longer hides what stood behind it.
@@ -162,11 +202,8 @@ export function lookAhead(eye, scenery, version, keys, now) {
     }
   }
   registerSome();
-  // Ahead by as long as the answer takes, but so that it still holds here.
-  const ahead = corner.copy(speed).multiplyScalar(took + 40), far = Math.hypot(ahead.x, ahead.z);
-  if (far > 6) ahead.multiplyScalar(6 / far);
-  const x = eye.x + ahead.x, z = eye.z + ahead.z, top = eye.y + Math.max(0, ahead.y) + above, newest = tables[0];
-  if (!changed && !fresh.length && newest && Math.hypot(newest.x - x, newest.z - z) < 0.35 * reach && newest.top >= eye.y + Math.max(0, ahead.y) && newest.top < eye.y + 3 * above) return;
+  if (!unknownAhead(eye) && !changed && !fresh.length) return;
+  const { x, z } = corner, top = corner.y + above;
   busy = true;
   sentAt = now;
   worker.postMessage({ epoch, turn, x, top, z, things: fresh, standing: changed ? list : undefined, back }, [...fresh.map(({ boxes }) => boxes.buffer), ...back ? [back.buffer] : []]);
@@ -183,6 +220,16 @@ function sendOff(camera) {
   for (const mesh of unsent) if (mesh.visible && (mesh.intersectsFrustum?.(view) ?? view.intersectsObject(mesh))) sending.push(mesh);
 }
 const fits = ({ x, top, z }, eye) => Math.hypot(eye.x - x, eye.z - z) <= reach && eye.y <= top;
+// The newest that knows everything, or else the newest.
+function answerFor(eye) {
+  let found;
+  for (const table of tables) if (fits(table, eye)) {
+    found ??= table;
+    if (table.hidden.length >= room) { found = table; break; }
+  }
+  if (found) found.used = ++uses;
+  return found;
+}
 // For what is no mesh of its own, such as one lamp or one person of many: a question
 // that says whether houses hide a thing around x, z between two heights. Nothing
 // is hidden without an answer that holds here. Only for lists that nothing but the main picture draws.
@@ -199,7 +246,7 @@ export function hiddenFrom(eye) {
     hidden.table = seen;
     return hidden;
   }
-  const table = worker && wanted && whole && tables.find((t) => fits(t, eye));
+  const table = worker && wanted && whole && answerFor(eye);
   if (!table || eye.y < heightAt(eye.x, eye.z)) return;
   const hidden = (x, z, low, high, radius, deep = radius) => {
     post[0] = x - radius; post[1] = low; post[2] = z - deep;
@@ -215,7 +262,7 @@ export function hiddenFrom(eye) {
 // seen is drawn as well, once, or it would stop the picture on the next corner.
 export function withoutHidden(renderer, camera, draw) {
   whole = !renderer.absent?.();
-  const eye = corner.setFromMatrixPosition(camera.matrixWorld), seen = worker && throughHatch(eye), table = !seen && worker && wanted && whole && tables.find((t) => fits(t, eye));
+  const eye = corner.setFromMatrixPosition(camera.matrixWorld), seen = worker && throughHatch(eye), table = !seen && worker && wanted && whole && answerFor(eye);
   // Houses are solid down to the ground. From a tunnel one looks below them.
   const deep = eye.y < heightAt(eye.x, eye.z);
   if (!seen && worker && !deep && eye.y <= highest) hidingPictures[table ? "hidden" : whole ? "late" : "unready"]++;
@@ -223,6 +270,8 @@ export function withoutHidden(renderer, camera, draw) {
   for (const mesh of seen ? things.keys() : table.meshes) {
     const thing = things.get(mesh);
     if (seen && (mesh.children.length || !outside(seen.planes, thing.box) || hatch.below((thing.box[0] + thing.box[3]) / 2, (thing.box[2] + thing.box[5]) / 2, thing.box[1]))) continue;
+    // What has moved since, or has got children, is another thing than the answer knew.
+    if (!seen && (!thing || table.hidden[thing.first] !== 1 || mesh.children.length)) continue;
     if (!mesh.visible || !thing || unsent.has(mesh) || !same(thing, mesh) || renderer.knows?.(mesh) === false) continue;
     mesh.visible = false;
     removed.push(mesh);
