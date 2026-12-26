@@ -1,5 +1,5 @@
 # Lose less time to waiting, failed releases and repeated mistakes
-status: review
+status: active
 priority: high
 area: tools
 branch: r8/ways
@@ -62,5 +62,16 @@ How the crew lost time up to 07:45 on 26 December, with numbers, and the smalles
 **Past the queue.** On the morning of 26 December seven of about 22 wrote that they had started tests or scripts directly, although the rule stood in their briefs. Since then `tools/in-turn.js` sends all browser tools, 33 bake scripts, the page build, the architecture check and the eleven slowest tests through `work.sh` by themselves. What it cannot send, such as a script of one's own in Node, `quiet.sh` sees during a measurement, names it, and the times do not count (exit code 76).
 
 **Not decided:** release checks before the quiet turn (`HSL_CHECKED`), one release every two hours, releases through work.sh. All three are the lead's.
+
+## State at the pause, 26 December 09:16
+
+In use since 09:08: the wrappers with the look during a measurement, eight jobs at a time, ten minutes of measuring in a row. Not in use yet: the last change to `turn.sh` (cb3609fa), only three jobs beside a long one that a measurement waits for. Without it a table of shaders beside many short jobs holds up everybody who wants to measure, as from 08:53 to 09:11.
+
+Missing before this branch can be merged:
+- The test of that last change has not run, and neither has `tests/machine-queue.test.js` as a whole since. It waited in the queue when the pause came.
+- `node tools/hand-in.js` has not gone through on this branch. Its first run reached 83 of 160 test files without a failure and was ended by a limit of 240 s, which is 600 s now. The release checks after that have not run at all from this command, so that part is untested in earnest.
+- `r8/christmas` has to be merged once more.
+- 60 % idle before a measurement, 50 % of one core for a stranger and half of the places in use are guesses. `runs.tsv` shows whether they hold.
+- `tools/crew-day.js --post` is not run by anything on its own yet.
 
 Done when: a day's posts of `machine` show less than one hour in which somebody queued and nobody measured, and fewer than one in five release runs fails because of a check.
