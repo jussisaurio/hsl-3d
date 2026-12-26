@@ -2,15 +2,16 @@
 // share of cloud, and how far a camera opens for it.
 //
 // Illuminance in thousand lux: IES Lighting Handbook, daylight availability
-// (Gillette and Pierpoint). The colour of the sun: what three bands of the air let
+// (Gillette and Pierpoint). The colour of the sun: what the air lets
 // through, after Leckner (molecules, ozone) and Angstrom (haze, clean northern air).
 // Air mass: Kasten and Young 1989. Sky light: about 11,000 K when clear, 6,500 K
 // under cloud. A camera set to noon light has its white where sun and sky meet.
 const radians = Math.PI / 180;
 const airMass = (h) => 1 / (Math.sin(h * radians) + .50572 * (h + 6.07995) ** -1.6364);
-// Red 610 nm, green 550 nm, blue 465 nm.
-const depth = [.188, .222, .322];
-const clearSky = [.80, 1, 1.42], dusk = [.62, 1, 2.2], cloudSky = [1, 1, 1.03];
+// Thickness of the air for red, green and blue of a screen, from the whole spectrum of
+// the sun seen through it. The wide colours of a screen part more than single waves do.
+const depth = [.178, .222, .375];
+const clearSky = [.80, 1, 1.42], dusk = [.62, 1, 2.2], cloudSky = [.95, 1, 1.10];
 const mix = (a, b, t) => a + (b - a) * t;
 
 // Direct sun on a surface that faces it, and the sky on open level ground.
@@ -28,10 +29,10 @@ export function illuminance(h, cloud = 0) {
 
 // What a light meter in the street sees: paving, a wall in the sun, two in the
 // shade, and the sky above them. In thousand lux on something white. Houses keep a
-// low sun out: half of the places are streets as wide as high, the others squares.
+// low sun out: seven of ten places are streets as wide as high, the others squares.
 const paving = .2, wall = .4;
 function metered({ rise, sun, sky }, i = 1) {
-  const across = Math.sqrt(1 - rise * rise), direct = sun[i] * (.5 + .5 * Math.min(1, rise / across));
+  const across = Math.sqrt(1 - rise * rise), direct = sun[i] * (.3 + .7 * Math.min(1, rise / across));
   const level = direct * rise + sky[i], shade = .5 * sky[i] + .5 * paving * level;
   return paving * level + wall * (direct * across + 2 * shade) + sky[i];
 }

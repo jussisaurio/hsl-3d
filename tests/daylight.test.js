@@ -15,12 +15,12 @@ test("sun and sky give the light that is measured", () => {
   near(ground(illuminance(-6)), .002, .02, "the end of civil dusk");
 });
 
-test("a low sun is warm, the sky is blue and cloud is neutral", () => {
+test("a low sun is warm, the sky is blue and cloud is nearly neutral", () => {
   const low = illuminance(6).sun, high = illuminance(53).sun;
   assert(low[0] / low[2] > 2.5 && high[0] / high[2] < 1.3);
   assert(illuminance(30).sky[2] > 1.3 * illuminance(30).sky[0]);
   const [r, , b] = illuminance(30, 1).sky;
-  assert(Math.abs(r / b - 1) < .05);
+  assert(r / b > .8 && r / b < 1);
 });
 
 test("in the picture shade is deeper in June than at Christmas", () => {

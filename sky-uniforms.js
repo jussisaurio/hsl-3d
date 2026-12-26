@@ -49,7 +49,7 @@ float hazeShare(vec3 eye,float height,bool day,float sunset,vec3 sun,float mist)
    if(sunset>0.){
    float forward=pow(max(0.,dot(ray,sun)),6.);
    float low=(1.-smoothstep(60.,420.,height))*(1.-smoothstep(.2,.8,abs(ray.y)));
-   haze=1.-(1.-haze)*exp2(-rangeXZ*sunset*low*(.0001+.0007*forward));
+   haze=1.-(1.-haze)*exp2(-rangeXZ*sunset*low*(.0001+.0010*forward));
    }
  }
  return 1.-(1.-haze)*exp2(-rangeXZ*mist*(1.-aerial));
