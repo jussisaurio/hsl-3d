@@ -1,6 +1,6 @@
-import { bottom, ceilings, edge, lift, side, split, stairAt, steps, street, top, tunnel } from "./domain/hall-stairs.js";
-import { light, pack, planes, sheet } from "./indoor-sheets.js";
-import { finish, stairKit } from "./metro-way-meshes.js";
+import { bottom, ceilings, edge, lift, side, split, stairAt, steps, street, top, tunnel } from "../domain/hall-stairs.js";
+import { light, pack, planes, sheet } from "../indoor-sheets.js";
+import { finish, stairKit } from "../metro-way-meshes.js";
 
 // The stairs from the great hall down to the passage as triangles, in the frame and the
 // heights of domain/hall-stairs.js: x north, z east.

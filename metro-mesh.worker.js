@@ -7,11 +7,11 @@ import { stationPlan } from "./domain/station-halls.js";
 import { exitA } from "./domain/station-tunnel.js";
 import { hallParts } from "./great-hall-meshes.js";
 import { hakaniemiMeshes } from "./hakaniemi-way-meshes.js";
-import { hallStairsMeshes } from "./hall-stairs-meshes.js";
+import { hallStairsMeshes } from "./presentation/hall-stairs-meshes.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { wayMeshes } from "./metro-way-meshes.js";
 import { shortWayMeshes } from "./short-way-meshes.js";
-import { tunnelMeshes } from "./station-tunnel-meshes.js";
+import { tunnelMeshes } from "./presentation/station-tunnel-meshes.js";
 
 // The surfaces of the way down, or of the hall of a station if the rails come along, or
 // of the great hall above. Each would make the picture stand still for a while.

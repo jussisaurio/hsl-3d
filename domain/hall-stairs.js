@@ -57,6 +57,3 @@ export const stairRoom = {
     if (at?.carry && at.x < lift.from && at.x > lift.to) return [(nx - ox) * lift.speed, (nz - oz) * lift.speed];
   },
 };
-// The middle of the way down by the stairs and up by the escalator, in metres of the hall.
-export const down = [[-4.6, -12], [2.9, -11.4], [2.9, -8], [2.9, 0], [1.5, 5], [1.5, 9.3], [-14, 9.3]];
-export const up = [[-14, 9.3], [lane.w, 9.3], [lane.w, 3], [lane.w, -9.3], [lane.w, -11.2], [-4.6, -12]];

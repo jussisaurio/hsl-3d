@@ -1,20 +1,20 @@
 import * as T from "three";
-import lights from "./station-hall-lights.json" with { type: "json" };
-import { addRoom } from "./domain/indoors.js";
-import { levels } from "./domain/metro-way.js";
-import { armShops, atExit, belts, exitA, exitRoom, ring, shops } from "./domain/station-tunnel.js";
-import { drawOrder } from "./domain/draw-order.js";
-import { workerJob } from "./infrastructure/worker-job.js";
-import { daylight } from "./lighting.js";
-import { lightMap, partGeometry, signPlates, stepGeometry, wayMaterial, wayUniforms } from "./metro-way.js";
-import { pictureOnly } from "./presentation/card-only.js";
-import { armFolk, tunnelFolk } from "./simulation/tunnel-folk.js";
-import { frontDoor, nameBoards } from "./station-front.js";
-import { uploadSlot } from "./uploads.js";
+import lights from "../station-hall-lights.json" with { type: "json" };
+import { addRoom } from "../domain/indoors.js";
+import { levels } from "../domain/metro-way.js";
+import { armShops, atExit, belts, exitA, exitRoom, ring, shops } from "../domain/station-tunnel.js";
+import { drawOrder } from "../domain/draw-order.js";
+import { workerJob } from "../infrastructure/worker-job.js";
+import { daylight } from "../lighting.js";
+import { lightMap, partGeometry, signPlates, stepGeometry, wayMaterial, wayUniforms } from "../metro-way.js";
+import { pictureOnly } from "./card-only.js";
+import { armFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
+import { frontDoor, nameBoards } from "../station-front.js";
+import { uploadSlot } from "../uploads.js";
 
 // The passages round the compass level with exit A (domain/station-tunnel.js), a part of
 // the way down to the metro. They come when somebody walks up to them, see metro-way.js.
-const shape = (what) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), what);
+const shape = (what) => workerJob(() => new Worker(new URL("../metro-mesh.worker.js", import.meta.url), { type: "module" }), what);
 // Only what is mapped: the metro, the letters of the exits, the names of the shops.
 function pictures() {
   const canvas = document.createElement("canvas"), g = canvas.getContext("2d"), names = [...shops, ...armShops], rows = 3 + names.length;

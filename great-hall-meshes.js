@@ -198,7 +198,7 @@ export function hallMeshes() {
   for (const k of frontDoors.open) for (const side of [-1, 1])
     leaf(axis + k * frontDoors.pitch + side * 1.03, -side, 1.0, 1.55 + 0.257 * Math.max(0, Math.abs(k * frontDoors.pitch) - 3.25), floor + 0.05, 7.55, true, -1);
 
-  // The well, with a wooden parapet and benches. What goes down in it is hall-stairs-meshes.js.
+  // The well, with a wooden parapet and benches. What goes down in it is presentation/hall-stairs-meshes.js.
   {
     const { west: a, east: b, south: w1, north: w0, parapet } = well, top = floor + parapet;
     box(a - 0.09, a, floor, top, w0, w1, wood); box(b, b + 0.09, floor, top, w0, w1, wood); box(a - 0.09, b + 0.09, floor, top, w1, w1 + 0.09, wood);

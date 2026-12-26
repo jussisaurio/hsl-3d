@@ -4,7 +4,7 @@ import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
-import stairLight from "./hall-stairs-light.json" with { type: "json" };
+import lights from "./station-hall-lights.json" with { type: "json" };
 import { cityEnds, deck, doors, escalators, house, levels, flights, rockBetween, shaft, wayDown } from "./domain/metro-way.js";
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { nave, site } from "./domain/great-hall.js";
@@ -180,7 +180,7 @@ export async function metroWay(renderer, camera, scene) {
   group.add(steps, plates, shutter);
   // The stairs from the great hall run north, so they lie a quarter turn round.
   const eyeTurned = new T.Vector3(), rise = new T.Vector4(lift.flat, lift.run, lift.depth, 0), ends = new T.Vector4(lift.from, lift.to, lift.high, lift.low);
-  const own = wayUniforms(stairsBaked, stairLight, eyeTurned, [rise, rise], [ends, ends]);
+  const own = wayUniforms(stairsBaked, lights["Rautatientori J way"], eyeTurned, [rise, rise], [ends, ends]);
   const fromHall = [new T.Mesh(partGeometry(stairs.solid), wayMaterial(own)), new T.Mesh(stepGeometry(stairs.treads), wayMaterial(own, { TREADS: true })), signPlates(stairs.signs, picture)];
   for (const mesh of fromHall) { mesh.rotation.y = Math.PI / 2; mesh.userData.goesBelow = true; }
   // The steps are placed by the shader, so three cannot know where they are.
@@ -205,7 +205,7 @@ export async function metroWay(renderer, camera, scene) {
     const away = Math.hypot(eyeAt.x + 45, eyeAt.z - 30);
     if (!tunnel && away < 80 && eye.y < 14) {
       tunnel = {};
-      import("./station-tunnel.js").then(({ stationTunnel }) => stationTunnel(link)).then((made) => {
+      import("./presentation/station-tunnel.js").then(({ stationTunnel }) => stationTunnel(link)).then((made) => {
         if (!leave) return made.release();
         tunnel = made;
         group.add(made.group);

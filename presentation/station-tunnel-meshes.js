@@ -1,7 +1,7 @@
-import { arm, armCeiling, armFloor, armShops, belts, ceiling as top, exitA, passages, shops } from "./domain/station-tunnel.js";
-import { hall, levels } from "./domain/metro-way.js";
-import { light, pack, planes, sheet } from "./indoor-sheets.js";
-import { finish, stairKit } from "./metro-way-meshes.js";
+import { arm, armCeiling, armFloor, armShops, belts, ceiling as top, exitA, passages, shops } from "../domain/station-tunnel.js";
+import { hall, levels } from "../domain/metro-way.js";
+import { light, pack, planes, sheet } from "../indoor-sheets.js";
+import { finish, stairKit } from "../metro-way-meshes.js";
 
 // The passages round the compass level with the fronts of the shops and the two short
 // escalators at the western end, as triangles, in the metres of domain/station-tunnel.js.

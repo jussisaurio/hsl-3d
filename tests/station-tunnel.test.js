@@ -5,13 +5,14 @@ import test from "node:test";
 import { inside as greatHall, toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, carried, deepFloor, indoorCeiling } from "../domain/indoors.js";
 import { hall, levels, long, shaft, wayDown } from "../domain/metro-way.js";
-import { arm, armFloor, armShops, belts, exitA, exitRoom, passages, quarter, ring, routes, shops } from "../domain/station-tunnel.js";
+import { arm, armFloor, armShops, belts, exitA, exitRoom, passages, quarter, ring, shops } from "../domain/station-tunnel.js";
 import { tracer, tree } from "../light-rays.js";
 import { finish, wayMeshes } from "../metro-way-meshes.js";
 import { shortWayMeshes } from "../short-way-meshes.js";
-import { tunnelMeshes } from "../station-tunnel-meshes.js";
+import { tunnelMeshes } from "../presentation/station-tunnel-meshes.js";
 import { armFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
+import { routes } from "./station-routes.js";
 
 const eye = 1.7, street = exitA.street, deck = levels.deck;
 const own = tunnelMeshes(), exit = shortWayMeshes(exitA), whole = wayMeshes();
