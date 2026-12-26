@@ -14,10 +14,14 @@ import { find as findShort, lay, wayRoom } from "./short-ways.js";
 // behind the stairs of exit Q, which are not built.
 //
 // Our estimate: how wide the passages are, how wide a front is, all heights and materials.
+// Exit B (23648432, 1368645978, 1368645979): the escalator up into the block south of
+// Kaivokatu, and the way from its head to the front. On the map that way is open to the air
+// and goes on to the yard of the block: ours has a door in the front and ends at a wall.
+//
 // The map does not say which way the short escalators run. The stairs and the escalator
 // of exit A lie less than a metre apart on the map: ours are moved apart by a metre.
 //
-// Not built: the lifts, the shops themselves, of which one sees the front only, and the
+// Not built: the lifts, one of which is exit C, the shops themselves, of which one sees the front only, and the
 // passages that lead on to Citycenter, Forum and Sokos.
 const floor = levels.deck, lower = levels.compass;
 export const ceiling = deck.ceiling;
@@ -29,6 +33,7 @@ export const passages = {
   west: [outer, inner, ringDoors.west[1], 49.8],
   south: [outer, ringDoors.arm[0], 49.8, 52.5],
   sill: [...ringDoors.south, deck.south, 49.8],
+  toB: [-66.1, -63.6, 52.5, 55.6],
 };
 // The eastern arm (ways 1267516711 and 1267516712) from the passage under the great hall to
 // the southern one. No steps are mapped on it, so it slopes, by 1.65 m on 32.
@@ -48,6 +53,14 @@ export const exitA = lay("Rautatientori A", {
   lifts: [{ box: [-13.8, -12, -67, -65.5], face: 1, w: -66.25 }],
   signs: [{ at: [-13.72, -67.9], way: [0, -1], wide: 4.6 }],
 });
+export const exitB = lay("Rautatientori B", {
+  file: "rautatientori-b", street: 4.2, platform: floor, steps: 32, tread: 0.3,
+  rooms: [[-72, -59.8, -63.4, -60.6], [-72, -62.6, -66, -63.4]],
+  wells: [{ foot: -55.6, open: [-64.85, 0.95], top: -67.6, clear: -62.6, north: -66, south: -63.7, escalator: { w: -64.8, way: -1 } }],
+  doors: [{ at: [-59.5, -62], out: [1, 0], thick: 0.3 }],
+  lifts: [], signs: [{ at: [-71.92, -60.8], way: [0, -1], wide: 2.4 }],
+});
+export const exits = [exitA, exitB];
 // Names as mapped, at the place of the point. `look` is the way the front faces, 1 south.
 export const shops = [
   { name: "K-Market", u: -47.3, look: 1 }, { name: "Hesburger", u: (lowShop.west + lowShop.east) / 2, look: 1, floor: lower, w: hall.north, half: (lowShop.east - lowShop.west) / 2, deep: 2.2, height: lowShop.height, goods: "counter" },
@@ -63,8 +76,9 @@ export const armShops = [
 
 const room = 0.36, areas = [];
 const add = (area, y, top, carry) => areas.push({ area, floor: typeof y === "number" ? () => y : y, ceiling: top, carry });
-for (const [a, b, n, s] of [passages.north, passages.west, passages.south]) add([a + room, b - room, n + room, s - room], floor, ceiling);
+for (const [a, b, n, s] of [passages.north, passages.west, passages.south, passages.toB]) add([a + room, b - room, n + room, s - room], floor, ceiling);
 add([arm.west + room, arm.east - room, arm.north - 1, arm.south - room], (u, w) => armFloor(w), (w) => armCeiling(w));
+add([passages.toB[0] + room, passages.toB[1] - room, passages.south[3] - 1, passages.toB[2] + 1], floor, ceiling);
 add([arm.west - 1, arm.west + 1, passages.south[2] + room, passages.south[3] - room], floor, ceiling);
 const { corner } = passages;
 add([corner[0] - 1, corner[1] - room, corner[2] + room, corner[3] + 1], floor, ceiling);
@@ -92,7 +106,7 @@ function find(x, z, eye) {
   return best && { u, floor: high, ceiling: typeof best.ceiling === "number" ? best.ceiling : best.ceiling(w), carry: best.carry };
 }
 const [ox, oz] = toWorld(0, 0), [ax, az] = toWorld(1, 0);
-const ends = [[outer, 16], [outer, 53], [arm.east, 10], [arm.east, 57]].map((p) => toWorld(...p)), span = (i) => [Math.min(...ends.map((p) => p[i])), Math.max(...ends.map((p) => p[i]))];
+const ends = [[outer, 16], [outer, 57], [arm.east, 10], [arm.east, 57]].map((p) => toWorld(...p)), span = (i) => [Math.min(...ends.map((p) => p[i])), Math.max(...ends.map((p) => p[i]))];
 export const ring = {
   box: [...span(0), ...span(1)], deep: true,
   floor: (x, z, eye) => find(x, z, eye)?.floor ?? -Infinity,
@@ -102,5 +116,5 @@ export const ring = {
     if (belt && (at.u - belt.from) * (at.u - belt.to) < 0) return [(ax - ox) * belt.speed, (az - oz) * belt.speed];
   },
 };
-export const exitRoom = wayRoom(exitA, quarter);
-export const atExit = (x, z, eye) => findShort(exitA, quarter, x, z, eye);
+export const exitRooms = exits.map((exit) => wayRoom(exit, quarter));
+export const atExit = (x, z, eye) => { for (const exit of exits) { const at = findShort(exit, quarter, x, z, eye); if (at) return at; } };

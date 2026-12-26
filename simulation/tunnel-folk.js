@@ -1,12 +1,14 @@
 import { toWorld } from "../domain/great-hall.js";
 import { levels, passage, stair as steps } from "../domain/metro-way.js";
-import { arm, armFloor, armShops, exitA, shops } from "../domain/station-tunnel.js";
+import { arm, armFloor, armShops, exitA, exitB, shops } from "../domain/station-tunnel.js";
 import { rounds } from "./rounds.js";
 
 // People in the passages round the compass level, an estimate like everybody else: in by
-// exit A, round to the deck over the compass level, a wait before a shop, and out again.
+// exit A, round to the deck over the compass level, a wait before a shop, and out again,
+// one in three by the escalator of exit B.
 // Behind the doors to the street they are not to be seen.
 const { stair } = exitA.wells[0].own, count = 18, right = -69.5, left = -68;
+const { flight: upB } = exitB.wells[0].own, rideB = { ride: upB, w: upB.lanes[0].w, way: -1, lies: (a, b) => [-b, a] }, middleB = -upB.lanes[0].w;
 const waits = [...shops.filter((shop) => shop.floor === levels.deck).map(({ u, look, w }) => [u, w + look * 1.1, look]), [-71.6, 33, 1], [-14.5, 28.2, 1]];
 function round(i, look) {
   const near = 0.7 * (look() - 0.5), door = i % 2 ? -66.9 : -69.8, [u, w, facing] = waits[i % waits.length], spot = [u + 2 * look() - 1, w], turn = facing > 0 ? Math.PI : 0;
@@ -22,14 +24,18 @@ function round(i, look) {
     { wait: 8 + 40 * look(), at: spot, turn },
     { walk: on },
     { wait: 5 + 20 * look(), at: deck, turn: 6 * look() },
-    { walk: [deck, [-20, 21.5], [-24, 19.8], [-66, north], ...outside] },
+    ...i % 3 === 1 ? [
+      { walk: [deck, [-14.2, 31], [-14.2, 44], [-19.5, 47.5], [-22, south], [-62, south], [middleB, 52.6], [middleB, upB.to - 0.1]] },
+      { ...rideB },
+      { walk: [[middleB, upB.from + 0.1], [middleB, 69], [-63.6, 70.2], [-62, 69], [-62, 61], [-62, 59]] },
+    ] : [{ walk: [deck, [-20, 21.5], [-24, 19.8], [-66, north], ...outside] }],
   ];
 }
 const flight = { p: stair.from - stair.steps * stair.tread, q: stair.from, low: levels.deck, high: exitA.street, count: stair.steps, first: 0 };
 export const tunnelFolk = () => rounds({
   count, seed: 1967, legs: round, toWorld,
   find: ([u, w]) => (u < -67 && w < 16.5 ? { flight, a: -w } : undefined),
-  height: ([u, w]) => (u < -65 && w < 10 ? exitA.street : levels.deck),
+  height: ([u, w]) => (u < -65 && w < 10 ? exitA.street : w > 58 ? exitB.street : levels.deck),
 });
 
 // Others go round by the eastern arm: from the passage under the great hall to a shop, on

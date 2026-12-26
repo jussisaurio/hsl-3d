@@ -1,4 +1,4 @@
-import { arm, armCeiling, armFloor, armShops, belts, ceiling as top, exitA, passages, shops } from "../domain/station-tunnel.js";
+import { arm, armCeiling, armFloor, armShops, belts, ceiling as top, exitA, exitB, passages, shops } from "../domain/station-tunnel.js";
 import { hall, levels } from "../domain/metro-way.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { finish, stairKit } from "../metro-way-meshes.js";
@@ -25,7 +25,10 @@ export function tunnelMeshes() {
   north(W[1], hall.west, y, top, N[3], wall);
   east(N[2], S[3], y, top, N[0], wall);
   wallOf(west, W[2], W[3], y, top, W[1], wall, belts.map((f) => [f.north, f.south, top]));
-  wallOf(north, S[0], S[1], y, top, S[3], wall, fronts(-1));
+  // Exit B goes on in the southern one, and its well begins behind an opening of its own.
+  const B = passages.toB, { open: [midB, halfB] } = exitB.wells[0];
+  wallOf(north, S[0], S[1], y, top, S[3], wall, [...fronts(-1), [B[0], B[1], top]]);
+  east(B[2], B[3], y, top, B[0], wall); west(B[2], B[3], y, top, B[1], wall); wallOf(north, B[0], B[1], y, top, B[3], wall, [[midB - halfB, midB + halfB, door]]);
   south(W[1], hall.west, y, top, S[2], wall);
   { const [a, b, n, s] = passages.sill; east(n, s, y, top, a, wall); west(n, s, y, top, b, wall); }
   south(passages.sill[1], S[1], y, top, S[2], wall);
@@ -79,6 +82,11 @@ export function tunnelMeshes() {
       clear.quad([pane, sill, look > 0 ? q : p], [pane, sill, look > 0 ? p : q], [pane, head, look > 0 ? p : q], [pane, head, look > 0 ? q : p], glass);
     }
     for (let m = n + 0.7; m < s - 2.4; m += 3.6) for (const u of [a + 0.8, b - 0.8]) tube(u - 0.06, u + 0.06, m, m + 2.4, Math.min(armCeiling(m), armCeiling(m + 2.4)) - 0.03, 1.05);
+  }
+  { // The same behind the way to exit B, and its lamp.
+    const [a, b, w] = [midB - halfB, midB + halfB, B[3]], end = w + 0.1;
+    up(a, b, w, end, y, floor); down(a, b, w, end, door, steel); east(w, end, y, door, a, steel); west(w, end, y, door, b, steel);
+    tube((B[0] + B[1]) / 2 - 0.07, (B[0] + B[1]) / 2 + 0.07, B[2] + 0.4, w - 0.4, top - 0.03, 1.05);
   }
   { // The reveal between the passage and the stairs of exit A.
     const w = -foot - 0.1, [a, b] = way;

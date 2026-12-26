@@ -5,7 +5,7 @@ import test from "node:test";
 import { inside as greatHall, toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, carried, deepFloor, indoorCeiling } from "../domain/indoors.js";
 import { hall, levels, long, shaft, wayDown } from "../domain/metro-way.js";
-import { arm, armFloor, armShops, belts, exitA, exitRoom, passages, quarter, ring, shops } from "../domain/station-tunnel.js";
+import { arm, armFloor, armShops, belts, exitA, exitB, exitRooms, exits, passages, quarter, ring, shops } from "../domain/station-tunnel.js";
 import { tracer, tree } from "../light-rays.js";
 import { finish, wayMeshes } from "../metro-way-meshes.js";
 import { shortWayMeshes } from "../short-way-meshes.js";
@@ -15,8 +15,8 @@ import { sharedSurfaces } from "../tools/shared-surfaces.js";
 import { routes } from "./station-routes.js";
 
 const eye = 1.7, street = exitA.street, deck = levels.deck;
-const own = tunnelMeshes(), exit = shortWayMeshes(exitA), whole = wayMeshes();
-const inRooms = (run) => { const away = [greatHall, wayDown, ring, exitRoom].map(addRoom); try { run(); } finally { for (const leave of away) leave(); } };
+const own = tunnelMeshes(), [exit, second] = exits.map((one) => shortWayMeshes(one)), whole = wayMeshes();
+const inRooms = (run) => { const away = [greatHall, wayDown, ring, ...exitRooms].map(addRoom); try { run(); } finally { for (const leave of away) leave(); } };
 const ground = (x, z, y) => { const deep = deepFloor(x, z, y); return deep > -Infinity ? deep : street; };
 function walk(line, from) {
   let y = from + eye, steepest = 0;
@@ -33,14 +33,14 @@ function walk(line, from) {
 }
 // All of it in the metres of the great hall.
 const faces = ({ index, ids, position, inner = index.length }, name, place = (p) => p) => Array.from({ length: inner / 3 }, (_, i) => { const three = [...index.subarray(3 * i, 3 * i + 3)]; return { id: name + ids[three[0]], p: three.map((k) => place([...position.subarray(3 * k, 3 * k + 3)])) }; });
-const all = [...faces(own.solid, "ring "), ...faces(exit.solid, "exit ", ([x, y, z]) => [z, y, -x]), ...faces(whole.solid, "way ")];
+const all = [...faces(own.solid, "ring "), ...faces(exit.solid, "exit ", ([x, y, z]) => [z, y, -x]), ...faces(second.solid, "B ", ([x, y, z]) => [z, y, -x]), ...faces(whole.solid, "way ")];
 // The ramps under the steps are part of it here, in the drawn index they are not.
-const ramps = [...faces({ ...own.solid, inner: undefined }, "ring "), ...faces({ ...exit.solid, inner: undefined }, "exit ", ([x, y, z]) => [z, y, -x]), ...faces({ ...whole.solid, inner: undefined }, "way ")];
+const ramps = [...faces({ ...own.solid, inner: undefined }, "ring "), ...faces({ ...exit.solid, inner: undefined }, "exit ", ([x, y, z]) => [z, y, -x]), ...faces({ ...second.solid, inner: undefined }, "B ", ([x, y, z]) => [z, y, -x]), ...faces({ ...whole.solid, inner: undefined }, "way ")];
 const world = { position: new Float32Array(ramps.flatMap(({ p }) => p.flat())), index: new Uint32Array(ramps.length * 3).map((_, i) => i) };
 const trace = tracer(world, tree(world));
 
 test("one walks from Kaivokatu round the compass level and out again, and down to it by the western escalators", () => inRooms(() => {
-  for (const [name, from, to] of [["arm", levels.tunnel, levels.tunnel], ["fromA", street, deck], ["toA", deck, street], ["down", deck, levels.compass], ["up", levels.compass, deck]]) {
+  for (const [name, from, to] of [["arm", levels.tunnel, levels.tunnel], ["fromA", street, deck], ["toA", deck, street], ["outB", deck, street], ["down", deck, levels.compass], ["up", levels.compass, deck]]) {
     const [y, step] = walk(routes[name], from);
     assert(Math.abs(y - to) < 0.02 && step < 0.13, `${name}: ${y.toFixed(2)} with a step of ${step.toFixed(2)}`);
     const [back] = walk([...routes[name]].reverse(), to);
@@ -65,7 +65,7 @@ test("the passages lie on the mapped lines, and the shops at their points", () =
 
 test("the drawn floor lies under every place one can stand on, with room overhead", () => inRooms(() => {
   let asked = 0;
-  for (let u = -74; u < 14; u += 0.31) for (let w = 3.4; w < 57; w += 0.29) for (const y of [levels.compass, deck, street, deck + 0.8, deck + 1.7, deck + 3.4, levels.compass + 1.7]) {
+  for (let u = -74; u < 14; u += 0.31) for (let w = 3.4; w < 73; w += 0.29) for (const y of [levels.compass, deck, street, deck + 0.8, deck + 1.7, deck + 3.4, levels.compass + 1.7]) {
     const [x, z] = toWorld(u, w), floor = deepFloor(x, z, y + eye);
     if (floor === -Infinity || (u > hall.east && w > 12 && w < 17 && u < 9) || (u > -27 && w < 7)) continue;
     const under = trace(u, floor + eye, w, 0, -1, 0).t - eye, over = trace(u, floor + eye, w, 0, 1, 0).t + eye;
@@ -77,7 +77,7 @@ test("the drawn floor lies under every place one can stand on, with room overhea
 }));
 
 test("nothing stands in the way, and nowhere does one look out of the model", () => inRooms(() => {
-  for (const [name, from] of [["arm", levels.tunnel], ["fromA", street], ["toA", deck], ["down", deck], ["up", levels.compass]]) {
+  for (const [name, from] of [["arm", levels.tunnel], ["fromA", street], ["toA", deck], ["outB", deck], ["down", deck], ["up", levels.compass]]) {
     const line = routes[name];
     let y = from + eye;
     for (let i = 1; i < line.length; i++) {
@@ -86,14 +86,16 @@ test("nothing stands in the way, and nowhere does one look out of the model", ()
         const u = a[0] + (b[0] - a[0]) * k / n, w = a[1] + (b[1] - a[1]) * k / n;
         y = ground(...toWorld(u, w), y) + eye;
         // Before the doors one stands in the street.
-        if (w < 4) continue;
+        if (w < 4 || (w > 56 && w < 60 && y > street + 1)) continue;
         for (const h of [-0.6, 0]) assert(trace(u, y + h, w, ...d, l / n).tri < 0, `${name}: something at ${u.toFixed(2)}, ${w.toFixed(2)}, ${h}`);
         for (let q = 0; q < 160; q++) {
           const v = 1 - 2 * (q + 0.5) / 160, t = q * 2.39996, r = Math.sqrt(1 - v * v), hit = trace(u, y, w, r * Math.cos(t), v, r * Math.sin(t));
           if (hit.tri >= 0) continue;
           // A pane of its own closes the doors to the street, see station-front.js.
-          const far = (3.2 - w) / (r * Math.sin(t)), at = [u + far * r * Math.cos(t), y + far * v];
-          if (far > 0 && exitA.doors.some((one) => Math.abs(at[0] - one.at(0, 0)[1]) < one.half + 0.1) && at[1] > street && at[1] < street + 2.5) continue;
+          if ([[exitA, 3.2], [exitB, 59.6]].some(([{ doors }, front]) => {
+            const far = (front - w) / (r * Math.sin(t)), at = [u + far * r * Math.cos(t), y + far * v];
+            return far > 0 && doors.some((one) => Math.abs(at[0] - one.at(0, 0)[1]) < one.half + 0.1) && at[1] > street - 0.1 && at[1] < street + 2.5;
+          })) continue;
           // The entrances K and L are another model.
           assert(w < 21 && u > -27 || y > street, `${name}: out of the model from ${u.toFixed(1)}, ${w.toFixed(1)} towards ${[r * Math.cos(t), v, r * Math.sin(t)].map((c) => c.toFixed(2))}`);
         }
@@ -108,7 +110,7 @@ test("the western passage runs over the vault of the long escalators", () => {
 });
 
 test("no two surfaces lie in one place, or they flicker", () => {
-  const steps = [[own.treads, belts, (x, y, z) => [-x, y, -z]], [exit.treads, [exitA.wells[0].own.flight], (x, y, z) => [z, y, -x]]];
+  const steps = [[own.treads, belts, (x, y, z) => [-x, y, -z]], [exit.treads, [exitA.wells[0].own.flight], (x, y, z) => [z, y, -x]], [second.treads, [exitB.wells[0].own.flight], (x, y, z) => [-z, y, x]]];
   for (const phase of [0, 0.45]) {
     const moving = steps.flatMap(([treads, flights, place]) => treads.flatMap(({ flight, way, w, half, steps: n }) => Array.from({ length: n + 2 }, (_, j) => {
       const f = flights[flight], at = (d) => f.from - Math.max(0, Math.min(f.from - f.to, (j - 1 + way * phase + d) * f.depth)), y = f.height(at(0.5)), q = [[at(0), w - half], [at(0), w + half], [at(1), w + half], [at(1), w - half]].map(([x, z]) => place(x, y, z));
@@ -121,7 +123,7 @@ test("no two surfaces lie in one place, or they flicker", () => {
 
 test("the light is baked from these shapes", () => {
   const lights = JSON.parse(readFileSync("station-hall-lights.json"));
-  for (const [key, { solid, lightHeight }, name] of [["Rautatientori ring", own, "ring"], ["Rautatientori A way", exit, "exit-a"]]) {
+  for (const [key, { solid, lightHeight }, name] of [["Rautatientori ring", own, "ring"], ["Rautatientori A way", exit, "exit-a"], ["Rautatientori B way", second, "exit-b"]]) {
     assert.equal(createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), lights[key]?.shape, "run node bake-metro-way.js " + name);
     assert.equal(lights[key].height, lightHeight);
   }
