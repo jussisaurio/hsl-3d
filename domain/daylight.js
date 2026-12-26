@@ -29,10 +29,10 @@ export function illuminance(h, cloud = 0) {
 
 // What a light meter in the street sees: paving, a wall in the sun, two in the
 // shade, and the sky above them. In thousand lux on something white. Houses keep a
-// low sun out: seven of ten places are streets as wide as high, the others squares.
+// low sun out: most places are streets as wide as high, one in seven is a square.
 const paving = .2, wall = .4;
 function metered({ rise, sun, sky }, i = 1) {
-  const across = Math.sqrt(1 - rise * rise), direct = sun[i] * (.3 + .7 * Math.min(1, rise / across));
+  const across = Math.sqrt(1 - rise * rise), direct = sun[i] * (.15 + .85 * Math.min(1, rise / across));
   const level = direct * rise + sky[i], shade = .5 * sky[i] + .5 * paving * level;
   return paving * level + wall * (direct * across + 2 * shade) + sky[i];
 }
@@ -41,7 +41,7 @@ export const noon = 34.053;
 const full = [0, 1, 2].map((i) => metered(illuminance(noon), i));
 // Full light on white is 1. A camera follows the light of the day. Of dusk it leaves
 // a part, and of the colour of the light more than half.
-const white = 42, dim = 8, follows = .56, balance = .55;
+const white = 36, dim = 8, follows = .56, balance = .55;
 export function exposed(h, cloud = 0) {
   const light = illuminance(h, cloud), seen = [0, 1, 2].map((i) => metered(light, i));
   const open = full[1] / Math.max(seen[1], dim) * (dim / Math.min(seen[1], dim)) ** follows / white;
