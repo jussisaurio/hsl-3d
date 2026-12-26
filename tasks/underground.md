@@ -355,7 +355,7 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **Estimated:** a flat ceiling 3.65 m over the platform, plain houses round the stairs where the map cuts them out of the platform, light concrete, panels on the walls, lamps, benches, signs. Itäkeskus lies 3 m under the street, the metres are ours. Pillars are not mapped, so there are none, although a ceiling of 27 m without any is hardly true.
 - **Left out:** at Itäkeskus the southern platform is a metre and a half deeper for 13 m, and a small mapped room beside its stairs. The siding ends in the dark.
 - **Edges:** at Itäkeskus they fit the map. At Herttoniemi the mapped edges lie up to 1.7 m beside ours, which follow the rails. One mapped edge there runs right over the rail, so I believe the rails.
-- **Not there:** the way up. At Itäkeskus one cannot get from one platform to the other. Trains to the east open their doors on the right there, as the map has it.
+- **The way up** and from one platform of Itäkeskus to the other: see "The ways up at Herttoniemi and Itäkeskus". Trains to the east open their doors on the right there, as the map has it.
 - **What failed:** the trains at Herttoniemi stood with their front 3.6 m in the tunnel. The recorded reports place them that far forward, and the rule kept only 34 m to the end of the platform, less than half a train. It keeps 40 m now, and they stand 6 m further back. Nothing else on the line moved.
 - **What failed:** on the platform to the west of Itäkeskus the train to the east was offered too, across two tracks. Its report lay some metres off its rails. Which platform a train stands at is asked of our rails now (`beside()` in `domain/boarding.js`).
 - **Cost:** light maps of 9 and 15 KB. Itäkeskus with two trains, from the seat and in 8 directions: at phone size at most 81,186 triangles and 20 draws, on a computer 128,848 and 22. Herttoniemi with one: 39,813 and 17, on a computer 70,154 and 19. In the opening script 115 bytes. No milliseconds taken, no real phone.
@@ -388,6 +388,16 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **So the station was not what janks in that street.** The load was small and is out of the way now. What is hidden goes to the card only when it is first drawn, so the megabytes come on the way down. Those were not measured, nor was an iPhone.
 - **People at Hakaniemi** (`simulation/hakaniemi-folk.js`): 16 on a phone, 24 on a computer. They come in at the door, ride down, wait on the platform and go up again, an estimate like everybody else. They share their steps with those of Rautatientori (`simulation/rounds.js`), who move exactly as before. At phone size at most 82,261 triangles and 21 draws.
 - **What failed:** a name that was never declared in `vehicles.js` stopped the page near Hakaniemi. No test saw it, only the app did.
+
+**The ways up at Herttoniemi and Itäkeskus**
+
+- **What one can do:** walk in from the street, down to the trains and up again. Herttoniemi has the entrances A, B and C, Itäkeskus A, B and C. At Itäkeskus one gets from one platform to the other through the hall over both.
+- **Mapped (OpenStreetMap):** the houses in the street, the doors in their fronts, where stairs, escalators and lifts are, which way each escalator runs. Doors and houses fit together in our picture without moving anything.
+- **Estimated:** all heights, how far the rooms reach within the houses, materials, lamps, low walls round the stairs. The fronts in the street are those that the app invents for every streamed house.
+- **What does not fit:** our platforms lie 3.75 m and 3.2 m under the street. Escalators there need 6.5 m and 5.5 m in plan, and 5 to 13 m are mapped. So the real floors at Itäkeskus lie further apart. Ours begin at the mapped foot and end sooner, and the floor above reaches further. The ceiling over the platforms of Itäkeskus came down from 3.65 to 3.1 m, or it would stand up through the floor of the street.
+- **Not there:** entrance D of Itäkeskus into the shopping centre with its three escalators, and the lifts, whose doors stay shut. Nobody walks about in the upper rooms.
+- **Cost:** light maps of 8 and 11 KB. Nothing of it in the opening script but two circles on the map. At phone size, on foot through all of it: Herttoniemi at most 44,054 triangles and 18 draws, Itäkeskus 83,065 and 24. No milliseconds taken, no phone.
+- **What failed:** my tool said that no houses stand there, because outside the bundled centre they are streamed. With the published tiles (OpenFreeMap, OpenStreetMap contributors, ODbL) they stood where the map has the doors. And I had moved an escalator aside at Herttoniemi until only 15 cm were left to reach it. The test that walks every way found that.
 
 ## To check by ear
 
