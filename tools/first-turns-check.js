@@ -2,7 +2,7 @@
 // quality, light, weather, the flat view, a walk, a ride, the dark below. A draw whose
 // pipeline is not there yet is left out. For a thing in the city that is a gap for a
 // moment. For the last pass it is a black picture, once for two seconds when a phone gave up its effects.
-//   node tools/first-turns-check.js [version] [--only=night,rain] [--alone] [--slow=4] [--keep=folder] [--pictures=folder] [--json=file]
+//   node tools/first-turns-check.js [version] [--only=night,rain] [--alone] [--light=day] [--slow=4] [--keep=folder] [--pictures=folder] [--json=file]
 // Goes through all turns in one visit at the size of a phone, or with --alone each in a
 // visit of its own. Watches what the browser really shows. Fails when a picture is black or flashes up between two others,
 // or when the pass that draws on the screen was left out. Lists what else was missing and
@@ -52,14 +52,19 @@ const turns = [
   { name: "ride a metro", do: () => LAB.turn.ride("metro"), until: () => LAB.turn.state.aboard === "metro" },
   { name: "metro under ground", do: () => LAB.turn.ride("metro", true), until: () => LAB.turn.state.deep },
   { name: "leave", flight: true, do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: above },
+  // A train in the rock, from a street and from another one there. No way leads through between.
+  // The one nearest to this street is always in the rock.
+  { name: "down again", flight: true, do: (at) => LAB.turn.to(...at), given: street, until: () => LAB.turn.state.distance < 60 },
+  { name: "metro from the street", do: () => LAB.turn.ride("metro", null), until: () => LAB.turn.state.deep },
+  { name: "next metro in the rock", do: () => { LAB.last = LAB.turn.state.id; return LAB.turn.ride("metro", true); }, until: () => LAB.turn.state.deep && LAB.turn.state.id !== LAB.last },
   { name: "film", do: () => document.querySelector("#flyover").click(), long: 15000 },
 ];
 
 // For an automated browser the page does not hold back a new light or snow until their
 // shaders are built (holdVariants in main.js). A visitor has that, so this one has too.
-function visitor() {
+function visitor(light) {
   Object.defineProperty(navigator, "webdriver", { value: false });
-  localStorage.setItem("hsl3d-light", "night");
+  localStorage.setItem("hsl3d-light", light);
 }
 
 // Writes down every draw that is left out, by whom and whether it was for the screen.
@@ -81,7 +86,7 @@ function listen() {
 
 async function visit(browser, url, list) {
   if (pictures) for (const { name } of list) rmSync(folderOf(name), { recursive: true, force: true });
-  const { page, faults, close } = await openPage(browser, url, { size: [402, 714], density: 2, phone: true, query: "motion", before: visitor });
+  const { page, faults, close } = await openPage(browser, url, { size: [402, 714], density: 2, phone: true, query: "motion", before: visitor, given: value("light", "night") });
   const cdp = await page.context().newCDPSession(page), shown = [], rows = [];
   try {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: +value("slow", "4") });

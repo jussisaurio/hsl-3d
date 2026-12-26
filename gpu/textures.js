@@ -148,5 +148,12 @@ export function makeTextures(gl) {
     t.changed = t.target === 0x8c1a && !t.drawn ? new Set() : null;
     for (let layer = 0; layer < t.d; layer++) if (!changed || changed.has(layer)) for (let level = 1; level < t.levels; level++) gl.small.copy({ from: part(t, level - 1, layer), to: part(t, level, layer), format: t.format, linear: true });
   }
-  return { create, allocate, all, part, sampler, write, draw, mipmap, touch, most };
+  // Another format in the place of a finished picture. It is only read from then on.
+  function swapFor(t, format) {
+    const gpu = device.createTexture({ size: [t.w, t.h, t.d], mipLevelCount: t.levels, format, usage: TEXTURE_BINDING | COPY_DST });
+    gl.later(t.gpu);
+    Object.assign(t, { gpu, format, id: ++ids, all: null, parts: new Map(), changed: null, renderable: false });
+    return gpu;
+  }
+  return { create, swapFor, allocate, all, part, sampler, write, draw, mipmap, touch, most };
 }

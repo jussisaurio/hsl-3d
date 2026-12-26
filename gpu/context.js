@@ -28,7 +28,7 @@ const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$
 const oneLane = globalThis.HSL_ONE_LANE ?? (/AppleWebKit/.test(globalThis.navigator?.userAgent) && !/Chrom/.test(navigator.userAgent));
 const lanes = globalThis.HSL_AHEAD ?? (oneLane ? 2 : 0); // workers that build ahead, see ahead.js
 const atOnce = globalThis.HSL_AT_ONCE ?? (oneLane ? 1 : 3); // pipelines that are built at the same time
-const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query"], chunk = 1 << 22;
+const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query", "texture-compression-astc", "texture-compression-bc"], chunk = 1 << 22;
 
 export async function openContext(canvas, { alpha = false } = {}) {
   const card = await openCard({ wish }), surface = canvas.getContext("webgpu");
@@ -67,7 +67,9 @@ function build(gl, surface, { adapter, device }, alpha) {
     unready: Error("This program has no words yet"),
     built: [], // for the report, each pipeline: when it was begun, how many ms, whether a picture missed it
     fault(text) { if (faults.length < 200) faults.push(text); if (faults.length < 20) console.error("WebGPU: " + text); },
-    later: (o) => { garbage.push(o); },
+    // Goes at the end of this task, also when nothing is drawn: under the flat map, in a
+    // hidden tab. It used to stay on the card until the next picture.
+    later: (o) => { garbage.push(o); schedule(); },
     whole: () => waiting ? new Promise((done) => whole.push(done)) : Promise.resolve(),
     lost: device.lost.then((why) => { lost = true; return why; }),
   });
@@ -239,6 +241,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     Object.assign(t.params, { 0x2801: 0x2601, 0x2802: 0x812f, 0x2803: 0x812f, 0x8072: 0x812f });
     return textures.allocate(t, target, internal, w, h, d, 1, true);
   };
+  gl.swapFor = (t, format) => { end(); return textures.swapFor(t, format); };
   gl.viewOf = (t) => { t.used = gl.epoch; return textures.all(t); };
   gl.numbers = (values) => {
     const { c, at } = room(values.byteLength);
