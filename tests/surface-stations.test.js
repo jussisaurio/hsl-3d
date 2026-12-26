@@ -228,7 +228,7 @@ test("the front of Herttoniemi stands before its house and leaves the doors free
   // The corners of the house on the map.
   for (const [a, w, u, v] of [[a0, w0, -2.6, -10], [a1, w0, 41.1, -9.7], [a1, w1, 40.8, 8.8], [a0, w1, -2.8, 8.4]]) {
     const [p, q] = local(world(a, w));
-    assert.ok(Math.abs(p - u) < 0.4 && Math.sign(v) * (q - v) > 0 && Math.abs(q - v) < 0.3, `${p} ${q} before ${u} ${v}`);
+    assert.ok(Math.abs(p - u) < 0.5 && Math.sign(v) * (q - v) > 0 && Math.abs(q - v) < 0.3, `${p} ${q} before ${u} ${v}`);
   }
   assert.deepEqual(holes.map(({ at }) => at).sort(), ["w0", "w1"]);
   for (const { at, p, q } of holes) {

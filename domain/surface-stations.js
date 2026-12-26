@@ -357,7 +357,7 @@ function vuosaari() {
 // walls here stand 0.1 m before it. Photographs of 2022 to 2025: pale green steel on all
 // sides, clear panes above and beside the doors, dark mesh before the rest, a flat roof.
 export function herttoniemi({ site, street, doors }) {
-  const ux = Math.cos(site.yaw), uz = -Math.sin(site.yaw), box = [-2.8, 41.1, -9.95, 8.7], top = 15.95, [a0, a1, w0, w1] = box;
+  const ux = Math.cos(site.yaw), uz = -Math.sin(site.yaw), box = [-3.05, 41.3, -9.95, 8.7], top = 15.95, [a0, a1, w0, w1] = box;
   // Both long walls draw together by 0.35 m towards the east.
   const lean = (a, w) => w + (w > (w0 + w1) / 2 ? 0.4 : 0.3) * ((a - a0) / (a1 - a0) - 0.5);
   const holes = doors.slice(0, 2).map(({ at }) => { const [u, w] = at(0, 0); return { at: w > 0 ? "w1" : "w0", p: u - 1.25, q: u + 1.25, low: street, high: street + doorHigh }; });
@@ -366,11 +366,11 @@ export function herttoniemi({ site, street, doors }) {
     ...["w0", "w1"].flatMap((at) => [wall(at, a0, 11.9, 5, "skin"), wall(at, 11.9, 26.3, 5), wall(at, 26.3, a1, 5, "skin"), { at, p: a0, q: a1, low: sill, high: top, bays: 15 }]),
     ...["a0", "a1"].flatMap((at) => [wall(at, w0, w1, 6, "skin"), { at, p: w0, q: w1, low: sill, high: top, bays: 6 }]),
   ];
-  const bands = holes.map(({ at, p, q }) => ({ front: at, w: [p - 0.9, q + 0.9], h: 2.55, high: 0.6 }));
+  const bands = holes.map(({ at, p, q }) => ({ front: at, w: [p - 0.9, q + 0.9], h: 2.6, high: 0.7 }));
   return {
     station: {
       name: "Herttoniemi", swedish: "Hertonäs", origin: [site.x, site.z], from: 0, to: 1, roof: { from: 1e5, to: -1e5, over: 4 },
-      look: { frame: [0.33, 0.44, 0.34], skin: [0.13, 0.145, 0.15], bands, band: bands[0] },
+      look: { frame: [0.33, 0.44, 0.34], skin: [0.20, 0.215, 0.22], bands, band: bands[0] },
     },
     ux, uz, island: true, level: () => street,
     world: (a, w) => { const v = lean(a, w); return [site.x + a * ux - v * uz, site.z + a * uz + v * ux]; },

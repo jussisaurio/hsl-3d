@@ -2,7 +2,7 @@
 status: review
 priority: high
 area: rides
-branch: r8/open-rastila
+branch: r8/open-halls
 
 Goal of the owner: the whole metro joined to the city on foot. `underground.md` and `underground` on the forum have the stations in the rock, this file has the ones in the open: Kalasatama, Kulosaari, Siilitie, Myllypuro, Kontula, Mellunmäki, Rastila and Vuosaari. Puotila lies in the rock.
 
@@ -12,7 +12,7 @@ How it is built: one entry for each station in `domain/surface-stations.js`, dra
 
 ## State on 26 December
 
-Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are merged. Rastila and Vuosaari are handed in on `r8/open-rastila`, with the shoulder of the tracks in stone: it was olive and looked like a strip of grass.
+Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are merged. Rastila and Vuosaari are merged, with the shoulder of the tracks in stone: it was olive and looked like a strip of grass. The halls of glass at all eight, Herttoniemi among them, are handed in on `r8/open-halls`.
 
 ## Known, and where from
 
@@ -36,7 +36,7 @@ Platforms lie 1.22 to 1.27 m over the bed in the scan. With rails 0.18 m over th
 - **From the map:** the island platform (ways 560085513 and 35696431), the corridor behind it (201823445, 1255031414), three escalators (201823786, 1255031415, 1255031416), hall A with its outline and door, the foot paths under the bridge at 147 and 164 m.
 - **From the scan:** platform 13.47 m, street 5.5 m, the roof over platform and tracks 19.6 m, hall A 10.2 m, its porch 8.1 m, and the roof over the escalators, which falls from 12.1 to 10.2 m between 168 and 172 m.
 - **Our estimate:** where the escalators begin and end. On the map they are 11.9 m long, at 30 degrees that is a rise of 6.9 m, and the scan has 7.9 m. With that rise and the measured roof over them they reach from 161 to 175 m, five metres further west than mapped. Also the thickness of the roofs, whether the platform roof has walls (none are drawn), the walls of the corridor without windows, the columns, all materials, lamps and benches.
-- **Not there:** the lift and with it entrance B, the closed stairs at the western end, moving steps. One walks on the escalators.
+- **Not there:** the lift and with it entrance B, the closed stairs at the western end.
 - **The land:** its grid has a point every 16 m, and the cutting on the north side is steeper. So the land lay over the rails, and they had been raised over it. `terrain-cuts.json` lowers the points beside the rails, the banks are flatter than the real ones for that.
 
 ## Myllypuro, Kontula, Mellunmäki
@@ -47,7 +47,7 @@ All three have the same plan at their eastern end: a hall on the street over the
 - **From the scan:** track beds, the height of the streets (27.95, 35.75 and 24.55 m), all roofs with their outlines (28.95, 42.8 and 29.0 m), and the two street bridges at 30.1 to 30.5 and 35.2 to 36.3 m.
 - **The platform is not in the scan** at these three, a roof hides it. It is the bed plus 1.24 m, the mean of the others.
 - **Our estimate:** stairs and escalators at 30 degrees, shorter than mapped, where the map draws the level parts with them; the shafts, the walls, columns, lamps and materials; lamps hung lower than the high roofs of Kontula and Mellunmäki; the girders of the two bridges (0.9 and 0.8 m).
-- **Not there:** entrance B of Myllypuro (a building site on the map), at Kontula entrances A, C and D with their stairs and escalator, at Mellunmäki entrance A and its way under the tracks. All lifts. Moving steps.
+- **Not there:** entrance B of Myllypuro (a building site on the map), at Kontula entrances A, C and D with their stairs and escalator, at Mellunmäki entrance A and its way under the tracks. All lifts.
 - **Streets over the cutting:** with the land lowered to the tracks, the main road at Kontula ran down onto the platform. `tools/station-decks.js` puts both streets into `public/decks.json`. Streamed tiles did not ask for bridges at all until now (`tile.worker.js`).
 - **Weak at Mellunmäki:** the land climbs over the last 7 m of track beside the platform, where no train stops. Otherwise the hall would stand over a pit: the grid has a point every 16 m.
 
@@ -57,7 +57,33 @@ All three have the same plan at their eastern end: a hall on the street over the
 - **From the scan:** platforms (8.27 and 9.85 m), beds, the streets over the tracks (12.6 and 13.8 m, 14.1 m), the platform roof of Rastila at 13.9 m, its hall between the tracks (6.8 m wide, 19.3 m at the ridge), the hall of Vuosaari over the tracks (14.3 m, 30 m long).
 - **Vuosaari's halves lie apart:** the northern one from 0 to 130.6 m, the southern one from 45.8 to 176.6 (`starts` and `wing` in `domain/surface-stations.js`).
 - **Our estimate:** the glass roof of Vuosaari has a ridge at 18.2 m and edges at 13.6, drawn flat at 14.8. The door of its hall stands where the mapped corridor ends on the street in the east. Width of the stairs, walls, columns, lamps, materials, girders of the three decks (0.8 m). In the east of Vuosaari the land is drawn solid up to the street: the tracks go on below it, but trains here do not.
-- **Not there:** entrances A and B of Rastila with their two halls, C of Vuosaari and the way out at the side of its hall (B), its square in the west at 14.2 m. The ways up to C are a closed house. No lifts, nothing moves.
+- **Not there:** entrances A and B of Rastila with their two halls, C of Vuosaari and the way out at the side of its hall (B), its square in the west at 14.2 m. The ways up to C are a closed house. No lifts.
+
+## The halls: glass, steel, running escalators
+
+The halls were closed grey boxes. Each has the parts and colours of its photographs now: `look`, `glazed` and `belts` in `domain/surface-stations.js`, drawn by the kit in `surface-halls.js` (panes with frames, doors, roof, canopy, name band, lamps, escalators).
+
+- **Photographs, only to look at, not in the repository:** Wikimedia Commons, fetched on 26 December 2026, 98 pictures. By Lasse Keskinen (CC BY-SA 4.0, those of 2026 CC BY 4.0), JIP (CC BY-SA 4.0), Otto Karikoski, Esa Piironen, OtsoTA, jampe, junafani, Vihermarja, Safa Hovinen, Josutus, EliasRa, Pullaharakka, Powerresethdd (CC BY or CC BY-SA), Mika Lappalainen, Sakari Kiuru and Jan Alanco (CC BY 4.0, some from Helsinki City Museum), Skorpion87 (public domain), Gálaniitoluodda (CC0), Sadenäyttely and Fravii.
+
+| Station | From the photographs | Our estimate or left out |
+|---|---|---|
+| Kulosaari | dark steel, high front of glass with band and letter A, long panes over a base of grey concrete, two escalators side by side | which one runs up, height of the panes, a front as wide as the mapped hall |
+| Herttoniemi | pale green steel, clear panes above and beside the doors, dark mesh before the rest, flat roof | where the mesh ends. No letters, no roofs of the bus stops |
+| Siilitie | dark steel and glass on all sides, ceiling of wood, band with letter A, three escalators | two run up and one down. No M over the porch, no gabions, no slats at the platform |
+| Myllypuro | high rim of pale concrete over dark panes, band with letter A, three escalators between panes | the rim is straight, the real one is round. No green light at the escalators |
+| Kontula | pale concrete roof on columns, doors of glass behind them, a pair of escalators | the front lies 3 m behind the edge of the roof. Places of the columns |
+| Mellunmäki | concrete frame round dark blue panels with pale lines, glass doors between them | the real lines run in an irregular pattern, ours are a grid. The one escalator runs up |
+| Rastila | blue steel, arched roof with a grey edge, panes on all sides, band over the whole front with letter C | rise of the arch, number of panes |
+| Vuosaari | white steel, glass gable and roof, lattice canopy, band | the canopy hangs, the real one stands on columns. Which escalator runs up |
+
+- **Letters** of the entrances stand on the band only where a photograph shows them and the map does not say otherwise. At Vuosaari and Kontula they contradict each other, so there is none.
+- **No advertisements, shops or kiosks,** although the photographs are full of them.
+- **How it is drawn:** within 80 m of a hall its panes are one transparent mesh, at most two large panes for each wall, and one sees lamps, people and escalators behind them. Further away the panes are solid with a lit room drawn on them. People are seen through a pane up to 30 m away, drawn as from three times as far, because the glass takes detail away.
+- **Herttoniemi** is a house of the map with the rooms of `domain/short-ways.js` in it. Its glass is a skin 0.1 m before the walls (`herttoniemi()`), and one cannot look in. The small western house of entrance C stays plain.
+- **The land** reaches up to 1.8 m into the halls of Kulosaari, Siilitie and Mellunmäki, because its grid has a point every 16 m. Whoever looks in from outside sees the floor laid over it (`drape`), so at Kulosaari the floor seems to rise behind the front. Inside everything is level.
+- **Riders:** a third of the people of a station take the escalators where two or more run, the others stay on the platform.
+
+COUNTS
 
 ## Lamps over the doors
 
