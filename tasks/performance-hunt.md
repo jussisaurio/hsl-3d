@@ -568,7 +568,7 @@ At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of tha
 
 ### What is not there the first time
 
-`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+`node tools/first-turns-check.js` goes through 35 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
 
 | Turn | Shown | State |
 | --- | --- | --- |
@@ -578,7 +578,7 @@ At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of tha
 | Walk, station hall, way to the metro | Whole. One landmark up to 0.5 s late | |
 | **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms (processor slowed four times) | Repaired, 6d95dda5 and c849a037: none in ten turns with rides. Between two rides the old picture stays for one picture more, a ferry is boarded once its near body can be drawn, at the latest after 5 s as before |
 | Trams, buses and trains coming near | Their near body missing, 0.6 to 1 s after a tap on a ride | Repaired, 6d95dda5: the light body for afar stands in. 2 ms or less in the same turns. On the way down to the street something with the same attributes is still left out for 0.7 to 1.5 s: open, not looked into |
-| **Ride a metro that is under ground, from the street** | The eye flew through the rock: 0.8 s of pictures that are 70 to 97 % black, the tunnel as a tube in it, then the open roof of the train | Changed, be50abb6: the eye arrives close to the seat. Tested by numbers only, not yet seen in a browser |
+| **Ride a metro that is under ground, from the street** | The eye flew through the rock: 0.8 s of pictures that are 70 to 97 % black, the tunnel as a tube in it, then the open roof of the train | Changed, be50abb6: the eye arrives close to the seat. Seen on 27004e61 by day and at night, one run each: at most 14 % dark points. By day the first 83 ms in the car are too dark, open |
 | Tunnel walls on a ride that starts in the rock | 37 ms late, black behind the windows | Open, hardly to be seen |
 
 **The black on boarding a metro** was one picture too: `camera-blend.js` lets the old camera go on for one picture, to learn the speed of the new one, while the new train is already the seat. By day from the map it was black, from another metro the bare shell. The black itself was seen in one run and not again. Its cause may as well have been the way through the rock, see the table: not proved for either.
