@@ -29,7 +29,7 @@ import { coniferScore, crownFeatures, crownScore, outline, registered } from "./
 
 Object.assign(globalThis, { OffscreenCanvas: function (w, h) { return createCanvas(w, h); }, ImageData, Path2D });
 const { paintCover } = await import("./ground-cover.js");
-const { abs, atan2, cos, floor, hypot, max, min, round, sin, sqrt, PI } = Math;
+const { abs, atan2, cos, floor, hypot, max, min, round, sin, PI } = Math;
 
 const json = (path) => JSON.parse(read("public/" + path));
 const manifest = json("city/index.json"), canopies = json("canopies.json"), parking = json("parking.json"), stops = json("stops.json");

@@ -8,7 +8,6 @@ import {
   existsSync,
   mkdirSync,
   renameSync,
-  writeFileSync as save,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
