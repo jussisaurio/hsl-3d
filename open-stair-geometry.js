@@ -6,7 +6,7 @@ import { climb, doorHeight, openStairs } from "./domain/open-stairs.js";
 // for the material of subway-entry.js. Its lamps under a canopy lie behind local z = 0, so
 // all of this stands before it. Heights count from the pavement, about.
 export const origin = { x: 40, y: 4.1, z: 430 };
-const metal = [0.24, 0.255, 0.262], stone = [0.417, 0.383, 0.37, 2], step = [0.36, 0.345, 0.335, 2], nose = [0.62, 0.6, 0.56], rubber = [0.076, 0.086, 0.091], pane = [0.5, 0.45, 0.35, 1], frame = [0.25, 0.235, 0.2], red = [1, 1, 1, 7];
+const metal = [0.24, 0.255, 0.262], stone = [0.417, 0.383, 0.37, 2], step = [0.36, 0.345, 0.335, 2], nose = [0.62, 0.6, 0.56], rubber = [0.076, 0.086, 0.091], pane = [0.44, 0.4, 0.32, 1], frame = [0.29, 0.272, 0.232, 1], red = [1, 1, 1, 7];
 const kerb = { high: 0.16, thick: 0.2 }, rail = 1.05;
 
 // `ground` is the height of the pavement in world metres.

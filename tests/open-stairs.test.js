@@ -3,7 +3,7 @@ import test from "node:test";
 import { toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, deepFloor, indoorCeiling } from "../domain/indoors.js";
 import { levels, wayDown } from "../domain/metro-way.js";
-import { climb, covered, holeAt, onOpenStairs, openRoom, openStairs } from "../domain/open-stairs.js";
+import { climb, covered, holeAt, onOpenStairs, openRoom, openStairs, railings, streetGaps } from "../domain/open-stairs.js";
 import { openAt } from "../domain/station-entrances.js";
 import { ring } from "../domain/station-tunnel.js";
 import { tracer, tree } from "../light-rays.js";
@@ -86,5 +86,28 @@ test("whoever is on an open stair is not below the street yet", () => {
     const w = (stair.north + stair.south) / 2, k = Math.sign(stair.foot - stair.door);
     assert(onOpenStairs(...toWorld(stair.door + 0.1 * k, w), stair.low + eye));
     assert(!onOpenStairs(...toWorld(stair.door - 0.1 * k, w), stair.low + eye));
+  }
+});
+
+test("the railings stand on three sides and leave the head of the steps open", () => {
+  const solid = (x, z, room) => railings(() => 4).some((frame) => {
+    const a = (x - frame.x) * frame.c - (z - frame.z) * frame.s, b = (x - frame.x) * frame.s + (z - frame.z) * frame.c;
+    return frame.boxes.some((box) => Math.abs(a - box.x) < box.halfLength + room && Math.abs(b - box.z) < box.halfDepth + room);
+  });
+  for (const stair of openStairs) {
+    const [a, b, north, south] = holeAt(stair), middle = (north + south) / 2, k = Math.sign(stair.top - stair.door);
+    for (let d = -1; d < 1; d += 0.1) assert(!solid(...toWorld(stair.top + k * d, middle), 0.3), `${stair.code} shut at its head`);
+    for (let u = a; u <= b; u += 0.2) for (const w of [north - 0.1, south + 0.1]) assert(solid(...toWorld(u, w), 0), `${stair.code} open at ${u.toFixed(1)}, ${w}`);
+    for (let w = north; w <= south; w += 0.2) assert(solid(...toWorld(stair.door - 0.1 * k, w), 0));
+  }
+});
+
+test("the strips of the street end at the kerb of each hole", () => {
+  for (const [i, { x, z, u, v, d, half }] of streetGaps.entries()) {
+    const [a, b, north, south] = holeAt(openStairs[i]);
+    for (const [p, q, on] of [[a, north, 1], [b, south, 1], [a - 0.3, north, 0], [b + 0.3, south, 0], [a, north - 0.3, 0], [b, south + 0.3, 0]]) {
+      const [s, t] = toWorld(p, q), along = (s - x) * u + (t - z) * v, across = Math.abs((t - z) * u - (s - x) * v);
+      assert.equal(along > 0 && along < d && across < half, !!on);
+    }
   }
 });

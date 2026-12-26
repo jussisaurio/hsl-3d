@@ -31,6 +31,19 @@ export const footDoors = openStairs.map(({ door, foot, north, south, low }) => {
   const out = Math.sign(foot - door), middle = (north + south) / 2;
   return { half: 0.95, height: doorHeight, thick: 0.02, y: low, front: [0, out], at: (t, deep) => [door - out * deep, middle + out * t] };
 });
+// Where they cut the strips of the street, as the gaps of surface.js: from a point some way
+// along a direction, so wide to both sides. With the kerbs, which lie in the same place.
+export const streetGaps = openStairs.map((stair) => {
+  const [west, east, north, south] = holeAt(stair), middle = (north + south) / 2, [x, z] = toWorld(west - 0.15, middle), [a, b] = toWorld(east + 0.15, middle), d = Math.hypot(a - x, b - z);
+  return { x, z, u: (a - x) / d, v: (b - z) / d, d, half: (south - north) / 2 + 0.15 };
+});
+// The railings as frames for domain/footprints.js: two sides and the lower end. Where the
+// steps begin it is open. `ground` is the height of the pavement.
+export const railings = (ground) => openStairs.map((stair) => {
+  const [west, east, north, south] = holeAt(stair), [x, z] = toWorld((west + east) / 2, (north + south) / 2), [ox, oz] = toWorld(0, 0), [ax, az] = toWorld(1, 0);
+  const long = (east - west) / 2 + 0.1, wide = (south - north) / 2 + 0.1, closed = Math.sign(stair.door - stair.top);
+  return { x, z, y: ground(x, z), c: ax - ox, s: oz - az, boxes: [...[-wide, wide].map((at) => ({ x: 0, z: at, halfLength: long, halfDepth: 0.1 })), { x: closed * long, z: 0, halfLength: 0.1, halfDepth: wide }] };
+});
 
 const room = 0.36;
 function floorAt(x, z, eye) {

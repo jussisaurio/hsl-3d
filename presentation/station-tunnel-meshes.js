@@ -149,6 +149,8 @@ export function tunnelMeshes() {
       const rail = w + face * 0.07; bar([foot, climb(covered, foot) + 0.92, rail], [head, climb(covered, head) + 0.92, rail], 0.022, steel);
     }
     tube(head + 0.1, front - 0.1, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, lid - 0.03, 1.2);
+    // Level under the sloping ceiling, one after the other.
+    for (const u of [foot + 0.3, foot + 1.6, foot + 2.9]) tube(u, u + 1.1, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, coveredCeiling(u) - 0.03, 1.2);
     row(...F); row(...G);
   }
 

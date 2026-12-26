@@ -16,6 +16,7 @@ import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
 import entrances from "./entrance-patch.json";
+import { streetGaps } from "./domain/open-stairs.js";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
 import { meshSphere, ownCorners, roadMesh } from "./tile-bounds.js";
@@ -435,7 +436,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     marked.set(streets.subarray(raw.length), raw.length + beds.length);
     const {road, index: roadIndex, bounds: roadBounds, parts: roadParts, lines} = roadMesh(marked, grid,
       (x, z, dx, dz, ax, az, part) => stripHeight(x + column * size, z + row * size, localHeight(grid, x, z), dx, dz, ax + column * size, az + row * size, part),
-      { size, marks: [rims, raw.length + beds.length], gaps: spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })) });
+      { size, marks: [rims, raw.length + beds.length], gaps: [...spans.filter((s) => keyAt(s.x, s.z) === key).map((s) => ({ ...s, x: s.x - column * size, z: s.z - row * size, half: spanHalf })), ...key === stationTile ? streetGaps : []] });
     const roadLines = ownCorners(road, lines, vertexStride);
     const kerbs = snowy ? packKerbs(kerbRows(road, roadIndex), column * size, row * size) : null;
     if (kerbs) transfer.push(kerbs.rows.buffer);

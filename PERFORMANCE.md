@@ -1128,8 +1128,9 @@ from 2.79 to 4.91 levels versus ordinary two-sample shading in daylight.
 
 `node compile-entrances.js --write` intersects the two Rautatientori
 stairwells with the original 16 m terrain grid. Run without the flag to
-check the committed topology. The patch replaces eight triangles, adds
-16 vertices and appends 18 triangles in a separately bounded cluster.
+check the committed topology. The patch replaced eight triangles, added
+16 vertices and appended 18 triangles in a separately bounded cluster. With
+the well of the great hall and exits O, Q and R it is 18, 44 and 54.
 The station can now use multisample coverage at the openings and skips
 the per-fragment discard tests over the whole tile. Adjacent-frame GPU
 comparisons averaged 5.259 → 5.135 ms at night and 2.895 → 2.889 by

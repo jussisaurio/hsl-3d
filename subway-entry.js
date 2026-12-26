@@ -4,9 +4,8 @@ import * as T from "three";
 import { portals, belt } from "./domain/station-entrances.js";
 import { heightAt } from "./terrain.js";
 import { addFootprints } from "./domain/footprints.js";
-import { toWorld } from "./domain/great-hall.js";
 import { addRoom } from "./domain/indoors.js";
-import { holeAt, openRoom, openStairs } from "./domain/open-stairs.js";
+import { openRoom, railings } from "./domain/open-stairs.js";
 import { origin } from "./open-stair-geometry.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -105,12 +104,8 @@ function openTheStairs(entry) {
   entry.releaseConcourse = () => { leave(); release(); };
   if (railed) return;
   railed = true;
-  // People in the street walk round the railings, which stand on three sides.
-  const [c, s] = [Math.cos(0.054), Math.sin(0.054)];
-  addFootprints(openStairs.map((stair) => {
-    const [west, east, north, south] = holeAt(stair), [x, z] = toWorld((west + east) / 2, (north + south) / 2);
-    return { x, z, y: heightAt(x, z), c, s, boxes: [{ x: 0, z: 0, halfLength: (east - west) / 2 + 0.2, halfDepth: (south - north) / 2 + 0.2 }] };
-  }));
+  // People in the street walk round the railings.
+  addFootprints(railings(heightAt));
 }
 export function mountEntries(entry, ground, meshes, unpack, uncoveredMesh) {
   for (const p of [...portals, uncovered]) {
