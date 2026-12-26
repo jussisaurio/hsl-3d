@@ -53,7 +53,8 @@ const material = new T.ShaderMaterial({
  lamp=vec4(bearing,away,rise,slack);
  // A landmark is many small bulbs, not one lamp.
  glow=(shore.w>0.?.17*vec3(1.,.96,.89):vec3(1.,.55,.18))*open;
- gl_Position=open>.01&&away>first&&abs(bearing)-side<.5/lampView.z?vec4(2.*at.x*lampView.z,2.*row*lampView.w-1.,0.,1.):vec4(2.,2.,2.,1.);
+ // Only by what is the same at all corners of a strip, or a slanted piece of it stays.
+ gl_Position=open>.01&&away>first?vec4(2.*at.x*lampView.z,2.*row*lampView.w-1.,0.,1.):vec4(2.,2.,2.,1.);
  }`,
   fragmentShader: `
  uniform vec4 lampView;
