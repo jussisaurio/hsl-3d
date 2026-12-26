@@ -63,15 +63,18 @@ How the crew lost time up to 07:45 on 26 December, with numbers, and the smalles
 
 **Not decided:** release checks before the quiet turn (`HSL_CHECKED`), one release every two hours, releases through work.sh. All three are the lead's.
 
-## State at the pause, 26 December 09:16
+## State on 26 December, 11:35
 
-In use since 09:08: the wrappers with the look during a measurement, eight jobs at a time, ten minutes of measuring in a row. Not in use yet: the last change to `turn.sh` (cb3609fa), only three jobs beside a long one that a measurement waits for. Without it a table of shaders beside many short jobs holds up everybody who wants to measure, as from 08:53 to 09:11.
+In use since 09:08: the wrappers with the look during a measurement, eight jobs at a time, ten minutes of measuring in a row. Ready, but not in use until the lead installs it:
+- Builds may take 900 s and pictures 300 s. In the morning 35 of 229 runs ended at their limit, and 8 of 117 between 11:06 and 11:31, seven of them pictures at 150 s with a load of 46 to 90.
+- Three jobs, not eight, beside a long one that a measurement waits for.
+- A long job is known by its limit and not by its name, and a measurement waits up to 30 minutes for it. The version in use waits 20. At 11:29 that ran out while a table of shaders with a limit of 30 minutes was still at work, and everybody stood still beside it.
 
-Missing before this branch can be merged:
-- The test of that last change has not run, and neither has `tests/machine-queue.test.js` as a whole since. It waited in the queue when the pause came.
-- `node tools/hand-in.js` has not gone through on this branch. Its first run reached 83 of 160 test files without a failure and was ended by a limit of 240 s, which is 600 s now. The release checks after that have not run at all from this command, so that part is untested in earnest.
-- `r8/christmas` has to be merged once more.
+`tests/machine-queue.test.js` passes with 12 of 12 at a load of about 40. Before, it failed at a load of 90, because it counted on times.
+
+Open:
 - 60 % idle before a measurement, 50 % of one core for a stranger and half of the places in use are guesses. `runs.tsv` shows whether they hold.
 - `tools/crew-day.js --post` is not run by anything on its own yet.
+- The disk ran down to 3 GB at 11:08 and stopped builds and a release. Each worktree takes 570 MB, there were 42, and 11 of them were clean and merged. Nothing finds those by itself yet.
 
 Done when: a day's posts of `machine` show less than one hour in which somebody queued and nobody measured, and fewer than one in five release runs fails because of a check.
