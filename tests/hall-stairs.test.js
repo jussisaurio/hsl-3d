@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { floorAt, inside as hall, toLocal, toWorld, well } from "../domain/great-hall.js";
-import { bottom, find, lift, side, split, stairRoom, steps, street, toHall, toOwn, top, tunnel } from "../domain/hall-stairs.js";
+import { bottom, far, find, lifts, side, split, stairRoom, steps, street, toHall, toOwn, top, tunnel } from "../domain/hall-stairs.js";
 import { addRoom, carried, deepFloor, indoorCeiling, indoorFloor } from "../domain/indoors.js";
 import { cityEnds, underHall, wayDown } from "../domain/metro-way.js";
 import { hallMeshes } from "../great-hall-meshes.js";
@@ -14,7 +14,7 @@ import { hallStairsFolk } from "../simulation/hall-stairs-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 import { routes } from "./station-routes.js";
 
-const { stairs: down, escalator: up } = routes;
+const { stairs: down, escalator: up, sinks } = routes, [lift] = lifts;
 const eye = 1.7, { solid, treads, lamps, lightHeight } = hallStairsMeshes(), trace = tracer(solid, tree(solid));
 const inRooms = (run) => { const away = [addRoom(hall), addRoom(wayDown), addRoom(stairRoom)]; try { run(); } finally { for (const leave of away) leave(); } };
 const ground = (x, z, y) => { const deep = deepFloor(x, z, y); return deep > -Infinity ? deep : indoorFloor(x, z, y); };
@@ -34,14 +34,14 @@ function walk(line, from) {
 }
 
 test("one walks from the great hall to the passage and back, by the stairs and by the escalator", () => inRooms(() => {
-  for (const line of [down, [...up].reverse()]) {
+  for (const line of [down, sinks, [...up].reverse()]) {
     const [y, step] = walk(line, street);
     assert(Math.abs(y - tunnel) < 0.01 && step < 0.13, `${y}, ${step}`);
     const [back, most] = walk([...line].reverse(), tunnel);
     assert(Math.abs(back - street) < 0.01 && most < 0.13, `${back}, ${most}`);
   }
-  const [x, z] = toWorld(...toHall((lift.from + lift.to) / 2, lift.lanes[0].w)), way = carried(x, z, lift.height((lift.from + lift.to) / 2) + eye);
-  assert(way[1] < -0.5, "the escalator carries north and up");
+  const carries = lifts.map(({ lanes: [{ w }] }) => carried(...toWorld(...toHall((lift.from + lift.to) / 2, w)), lift.height((lift.from + lift.to) / 2) + eye)[1]);
+  assert(carries[0] > 0.5 && carries[1] < -0.5, "the western one carries south and down, the eastern one north and up");
 }));
 
 test("nobody walks under the floor of the hall, or into the well from its sides", () => inRooms(() => {
@@ -93,7 +93,7 @@ test("the stairs meet the passage, and their light is baked from this shape", ()
   const light = JSON.parse(readFileSync("station-hall-lights.json"))["Rautatientori J way"];
   assert.equal(createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), light.shape, "run node bake-metro-way.js stairs");
   assert.equal(light.height, lightHeight);
-  assert(lamps.length && treads.length === 1 && solid.inner / 3 < 2000);
+  assert(lamps.length && treads.length === 2 && solid.inner / 3 < 2000);
 });
 
 test("people walk on the floor, down by the stairs and up by the escalator", () => inRooms(() => {
@@ -106,9 +106,9 @@ test("people walk on the floor, down by the stairs and up by the escalator", () 
       const floor = ground(px, pz, y + eye), [u, w] = toLocal(px, pz), [x, z] = toOwn(u, w);
       assert(Math.abs(floor - y) < 0.2, `${y.toFixed(2)} over ${floor.toFixed(2)} at ${u.toFixed(1)}, ${w.toFixed(1)}`);
       if (before) assert(Math.hypot(px - before[i][0], pz - before[i][2]) < 0.85, "a jump");
-      if (before && x > steps.to && x < steps.from && Math.abs(y - before[i][1]) > 0.05) ways.add(z < split ? Math.sign(y - before[i][1]) : 2 * Math.sign(y - before[i][1]));
+      if (before && x > steps.to && x < steps.from && Math.abs(y - before[i][1]) > 0.05) ways.add((z < split ? 1 : z > far ? 3 : 2) * Math.sign(y - before[i][1]));
     }
     before = now;
   }
-  assert.deepEqual([...ways].sort(), [-2, 1]);
+  assert.deepEqual([...ways].sort((p, q) => p - q), [-2, -1, 3]);
 }));

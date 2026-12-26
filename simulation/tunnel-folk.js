@@ -7,7 +7,7 @@ import { rounds } from "./rounds.js";
 // exit A, round to the deck over the compass level, a wait before a shop, and out again.
 // Behind the doors to the street they are not to be seen.
 const { stair } = exitA.wells[0].own, count = 18, right = -69.5, left = -68;
-const waits = [...shops.map(({ u, look, w }) => [u, w + look * 1.1, look]), [-71.6, 33, 1], [-14.5, 28.2, 1]];
+const waits = [...shops.filter((shop) => shop.floor === levels.deck).map(({ u, look, w }) => [u, w + look * 1.1, look]), [-71.6, 33, 1], [-14.5, 28.2, 1]];
 function round(i, look) {
   const near = 0.7 * (look() - 0.5), door = i % 2 ? -66.9 : -69.8, [u, w, facing] = waits[i % waits.length], spot = [u + 2 * look() - 1, w], turn = facing > 0 ? Math.PI : 0;
   const north = 19.4 + near, west = -70.4 + near, south = 51.1 + 0.6 * near, deck = [-19 + near, 27 + 3 * look()];

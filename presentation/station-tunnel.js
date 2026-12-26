@@ -6,6 +6,7 @@ import { armShops, atExit, belts, exitA, exitRoom, ring, shops } from "../domain
 import { drawOrder } from "../domain/draw-order.js";
 import { workerJob } from "../infrastructure/worker-job.js";
 import { daylight } from "../lighting.js";
+import { stationPaint } from "./station-paint.js";
 import { lightMap, partGeometry, signPlates, stepGeometry, wayMaterial, wayUniforms } from "../metro-way.js";
 import { pictureOnly } from "./card-only.js";
 import { armFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
@@ -31,8 +32,9 @@ function pictures() {
   board(0, "Metro", "Rautatientori  Järnvägstorget", [], "↓"); board(1, "Ulos", "Ut   Exit", ["A"], "↑"); board(2, "Ulos", "Ut   Exit", ["J", "K", "L"], "↑");
   for (const [i, { name }] of names.entries()) {
     const y = (3 + i) * 64;
-    g.fillStyle = "#23262a"; g.fillRect(0, y, 512, 64);
-    g.fillStyle = "#f2f2ee"; g.font = "36px Arial"; g.textAlign = "center"; g.fillText(name, 256, y + 33); g.textAlign = "left";
+    g.fillStyle = "#f3f0e8"; g.fillRect(0, y, 512, 64);
+    // Red letters on white at Hesburger, as on the photographs. The others are plain.
+    g.fillStyle = name === "Hesburger" ? "#c4122b" : "#23262a"; g.font = "36px Arial"; g.textAlign = "center"; g.fillText(name, 256, y + 33); g.textAlign = "left";
   }
   const map = pictureOnly(new T.CanvasTexture(canvas));
   map.anisotropy = 4;
@@ -44,7 +46,7 @@ export async function stationTunnel(link) {
   const paint = (map, key, eye, flights) => {
     const two = [flights[0], flights[1] ?? flights[0]], turn = two.map((f) => new T.Vector4(f.flat, f.run, f.depth, 0));
     two.forEach((f, i) => moving.push([turn[i], f.seconds]));
-    return wayUniforms(map, lights[key], eye, turn, two.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
+    return wayUniforms(map, lights[key], eye, turn, two.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)), stationPaint);
   };
   const uniforms = paint(baked, "Rautatientori ring", eyeAt, belts), back = paint(baked, "Rautatientori ring", eyeBack, belts), out = paint(exitBaked, "Rautatientori A way", eyeQuarter, [exitA.wells[0].own.flight]);
   const [picture, rows] = pictures(), glass = new T.Mesh(partGeometry(own.clear), wayMaterial(uniforms, { CLEAR: true }, true));

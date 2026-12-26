@@ -60,7 +60,7 @@ test("the passages lie on the mapped lines, and the shops at their points", () =
   assert((armFloor(14) - armFloor(47)) / 32 < 0.055);
   for (const { u, look } of armShops) assert.equal(u, look > 0 ? arm.west : arm.east);
   for (const f of belts) assert(Math.abs((f.north + f.south) / 2 - (f.lanes[0].way > 0 ? 24.75 : 45.25)) < 0.3);
-  for (const { name, w } of shops) assert(Math.abs(w - (w < 30 ? 13.4 : 52.8)) < 4.1, name);
+  for (const { name, w, floor } of shops) assert(Math.abs(w - (w < 30 ? 13.4 : 52.8)) < (floor === levels.compass ? 9.7 : 4.1), name);
 });
 
 test("the drawn floor lies under every place one can stand on, with room overhead", () => inRooms(() => {

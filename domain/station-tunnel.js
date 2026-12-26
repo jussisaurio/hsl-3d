@@ -1,6 +1,6 @@
 import { toLocal, toWorld } from "./great-hall.js";
 import { stands } from "./indoors.js";
-import { deck, flight, hall, levels, passage, ringDoors } from "./metro-way.js";
+import { deck, flight, hall, levels, lowShop, passage, ringDoors } from "./metro-way.js";
 import { find as findShort, lay, wayRoom } from "./short-ways.js";
 
 // The passages round the compass level of Rautatientori, one floor over it, in the metres
@@ -24,9 +24,9 @@ export const ceiling = deck.ceiling;
 // Passages: west, east, north, south, with one floor and one ceiling.
 const outer = -72.4, inner = -68.4;
 export const passages = {
-  north: [outer, hall.east, 17.4, 21.6],
+  north: [outer, hall.east, 17.4, ringDoors.west[1]],
   corner: [...ringDoors.north, 17.4, deck.north],
-  west: [outer, inner, 21.6, 49.8],
+  west: [outer, inner, ringDoors.west[1], 49.8],
   south: [outer, ringDoors.arm[0], 49.8, 52.5],
   sill: [...ringDoors.south, deck.south, 49.8],
 };
@@ -50,15 +50,15 @@ export const exitA = lay("Rautatientori A", {
 });
 // Names as mapped, at the place of the point. `look` is the way the front faces, 1 south.
 export const shops = [
-  { name: "K-Market", u: -47.3, look: 1 }, { name: "Hesburger", u: -52.4, look: 1 },
-  { name: "My Salad Bar", u: -41.4, look: -1 }, { name: "Espresso House", u: -29, look: -1 }, { name: "CandyTown", u: -19.5, look: -1 },
-].map((shop) => ({ ...shop, half: 2.2, deep: 1.5, height: 2.45, w: shop.look > 0 ? passages.north[2] : passages.south[3] }));
+  { name: "K-Market", u: -47.3, look: 1 }, { name: "Hesburger", u: (lowShop.west + lowShop.east) / 2, look: 1, floor: lower, w: hall.north, half: (lowShop.east - lowShop.west) / 2, deep: 2.2, height: lowShop.height, goods: "counter" },
+  { name: "My Salad Bar", u: -41.4, look: -1, goods: "counter" }, { name: "Espresso House", u: -29, look: -1, goods: "counter" }, { name: "CandyTown", u: -19.5, look: -1 },
+].map((shop) => ({ half: 2.2, deep: 1.5, height: 2.45, floor, w: shop.look > 0 ? passages.north[2] : passages.south[3], ...shop }));
 
 // In the arm, on its western side (`look` 1, to the east) and on its eastern one. The
 // window begins over a plinth, for the floor falls along it.
 export const armShops = [
   { name: "Shop Tetuan", w: 25.6, look: 1 }, { name: "Helsingin Pantti", w: 34, look: 1 }, { name: "Lush", w: 42.4, look: 1 },
-  { name: "Intian Bazaari", w: 24.2, look: -1 }, { name: "King Kebab", w: 44.1, look: -1 }, { name: "The Store", w: 51.2, look: -1 },
+  { name: "Intian Bazaari", w: 24.2, look: -1 }, { name: "King Kebab", w: 44.1, look: -1, goods: "counter" }, { name: "The Store", w: 51.2, look: -1 },
 ].map((shop) => ({ ...shop, half: 2.2, deep: 1.5, u: shop.look > 0 ? arm.west : arm.east, sill: armFloor(shop.w) + 0.25, head: armFloor(shop.w) + 2.45 }));
 
 const room = 0.36, areas = [];
