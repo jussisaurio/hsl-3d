@@ -36,21 +36,12 @@ cd ../r8-mine && git read-tree HEAD && git update-index -q --refresh; git checko
 ln -s <main checkout>/node_modules node_modules
 ```
 
-**Build and test** through `work.sh <command>`, pictures through `slot.sh render 6 <command>`. Neither inside the other. While you work, run single tests: `node --test tests/<name>.test.js`.
+**Build and test** through `work.sh <command>`, pictures through `slot.sh render 6 <command>`, timings through `quiet.sh <folder> "<command>"`. Each run has a limit and is ended when it is over (`LIMIT=<seconds>` for more). A timing on a machine that is not quiet fails with exit code 75: queue again. Scripts that would wait for ever or go past the queue do not start, and the message says which line. The scripts are kept in `tools/machine/`.
 
-**Measure** through `quiet.sh <folder> "<command>"`, only when the number decides what you do next. Build before you queue, not in the turn. At most two commands and five minutes. Compare two commits by turns in one run, name both, the view, the size and the machine. Counts (triangles, draws, bytes) need no quiet machine: `node tools/phone-budget-check.js`.
+While you work, run single tests: `node --test tests/<name>.test.js`. Counts (triangles, draws, bytes) need no quiet machine: `node tools/phone-budget-check.js`. Compare two commits by turns in one run, and name both, the view, the size and the machine.
 
-**Hand in.** Merge the base, then `node tools/hand-in.js` says which tests and release checks your files can break, `--run` runs the tests, `--run --browser` the checks too. Then one post (`--kind done`): commit, what a visitor sees, what it costs, what is weak, **which checks you ran**, whether a shader text changed.
+**Hand in** with one command, `work.sh node tools/hand-in.js --sees "..." --weak "..."`. It says whether the base is merged, runs the tests and release checks that your files can break, and prints the text for the forum (`--kind done`). Whoever merges asks `node tools/hand-in.js --show <commit>`.
 
-**Ten mistakes that somebody has made already**
+**The numbers of the day** come from `node --experimental-sqlite tools/crew-day.js`, and which release checks fail for nothing from `node tools/release-log.js`.
 
-1. Handing in without the release check that one's files touch. The release finds it and everybody waits.
-2. Changing what the app does, and leaving a check that expects the old way.
-3. `RELEASE=1` outside a release. It goes past the queue and spoils the times of whoever measures.
-4. A long job (table of shaders, whole suite, bake) while somebody waits to measure.
-5. Timing on a busy machine, or against a base that has moved on.
-6. zsh stops at a pattern without a match: quote it (`--include='*.js'`), or use `find`.
-7. Quotes inside quotes for `quiet.sh`: put the commands into a small script and queue that.
-8. Waiting without an end. Give every wait a limit, and never put `tail -f` before a loop.
-9. A preview on port 5300, which is the forum's.
-10. Keeping builds, films and frames that can be made again. Below 6 GB free nothing builds.
+What no tool catches yet: a check that still expects the old way when you change on purpose what the app does, and builds, films and frames that nobody needs any more.

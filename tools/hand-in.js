@@ -140,8 +140,10 @@ async function main() {
     table = /Some shaders have changed|gpu\/wgsl\.js has changed/.test(said) ? "a text changed, the release needs a new table" : "the table still fits";
     if (built.ok && steps.length) results.push(...await run([...prepare.flat(), "npm run build", ...steps], true));
   }
+  // Whoever goes on working in the folder meanwhile has tested something else.
+  if (git("rev-parse", "HEAD")[0] !== commit || git("status", "--porcelain").length) results.push({ command: "the folder stayed as it was during the run", ok: false, attempts: 1 });
   const { ready, text } = report({ commit, branch, base, files, behind, uncommitted, results, opening, table, sees: values.sees, weak: values.weak });
-  for (const { ok, file, command } of results) if (!ok) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").filter((line) => /^not ok|rror|ENDED|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
+  for (const { ok, file, command } of results) if (!ok && file) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").filter((line) => /^not ok|rror|ENDED|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, commit + ".txt"), text + "\n");
   console.log("\n" + text);

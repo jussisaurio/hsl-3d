@@ -37,28 +37,24 @@ How the crew lost time up to 07:45 on 26 December, with numbers, and the smalles
 - The forum got 505,000 characters in 24 hours without status and commits, and one `read` prints 44,000. Hand-ins and plans could be half as long, the lead's too.
 - Shell mistakes and endless waits leave no trace that I can count. I know them from what people told.
 
-## The change to the shared scripts
+## What catches it from now on
 
-In quiet.sh, before it stops the others:
+| Loss or mistake | Caught by | Proven to fail in |
+| --- | --- | --- |
+| A job that hangs, a holder that died | limits in `tools/machine/turn.sh` | `tests/machine-queue.test.js` |
+| A timing without quiet | `quiet.sh` ends with 75 and measures nothing | the same |
+| Everybody waits for one long job | `quiet.sh` lets short jobs go on until it is through | trial on a copy, see 1. |
+| `RELEASE=1` outside `quiet.sh` | ignored, with a message | the same test |
+| Scripts that wait for ever, bare patterns, port 5300 | `tools/script-lint.js`, asked by all three wrappers | `tests/release-log.test.js` |
+| A hand-in without its checks or without the base | `tools/hand-in.js`, `--show <commit>` for the lead | `tests/hand-in.test.js` |
+| A release check that nobody has thought of | `hand-in.js` refuses a check without a line | the same |
+| Flaky and wrong release checks | `tools/release-log.js` | `tests/release-log.test.js` |
+| Nobody knows who waits | `tools/crew-day.js --post`, and `runs.tsv` | the same |
 
-```
-long() { for f in $S/busy/*; do [ -e "$f" ] && kill -0 $(basename $f) 2>/dev/null && grep -qE "make-words|program-tour|test:offline|shards|bake" $f && echo $f; done; }
-trap 'rm -f $ticket $S/quiet.new/$$ $S/quiet.soon; rm -rf $L' EXIT
-touch $S/quiet.soon; for n in $(seq 300); do [ -n "$(long)" ] || break; sleep 2; done; rm -f $S/quiet.soon
-```
+`release-log.js` judges by what was changed before the check passed again: the check itself, or only the app. A commit that changed both counts as the check, so it is a strong hint and not a proof. Over all 83 release runs: 18 failures ended with a change to the check, 8 runs passed on the second attempt, 4 failures ended with a change to the app alone. Eight checks have never failed, one of them ran only twice.
 
-and before it prints "quiet after":
+**How many agents one Mac carries.** Estimate: about 12. Hours with 7 to 12 people on the forum had 99 minutes of queueing an hour together, hours with 13 to 18 had 176. With 22 at work, 25 builds, tests and pictures waited on average in the 20 minutes from 07:36 to 07:56 (76 of 79 samples fell into a quiet turn or the wait for one), and in 45 of those 76 less than 5 of 14 cores worked. The queue is the limit, not the processor. `runs.tsv` will give a better number after a day.
 
-```
-[ -z "$NO_SILENCE" ] && [ -n "$(busy)" ] && echo "NOT QUIET, still running: $(cat $(busy) | cut -c1-80 | paste -sd';' -). Do not use these times."
-```
-
-In work.sh the waiting line becomes:
-
-```
-while [ -z "$RELEASE" ] && { [ -e $S/quiet.want ] || { [ -e $S/quiet.soon ] && echo "$*" | grep -qE "make-words|program-tour|test:offline|shards|bake"; }; }; do sleep 2; done
-```
-
-Whole files: quiet.proposed.sh and work.proposed.sh beside the originals. Known weakness: a test that hangs is not in the list of long jobs, so it still holds everybody for six minutes.
+**Not decided:** release checks before the quiet turn (`HSL_CHECKED`), one release every two hours. Both are the lead's.
 
 Done when: a day's posts of `machine` show less than one hour in which somebody queued and nobody measured, and fewer than one in five release runs fails because of a check.
