@@ -1,5 +1,6 @@
 // One of the quick checks: npm run test:contracts
 import test from "node:test";
+import { bodies } from "./bodies.js";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";
 import { prepareWalkers } from "../simulation/foot-traffic.js";
@@ -41,7 +42,7 @@ for (const transition of [
 const scene = new Scene(),
   eye = new Vector3(110, 6, 400);
 installCrowd(scene)(person(true), person());
-const far = scene.getObjectByName("far"), afar = scene.getObjectByName("afar");
+const far = scene.getObjectByName("far"), plain = scene.getObjectByName("plain"), afar = scene.getObjectByName("afar");
 // One sample has to bring everybody, however busy the machine is.
 globalThis.__HSL_CROWD_AT_ONCE__ = true;
 const near = scene.getObjectByName("near");
@@ -55,7 +56,7 @@ let group=walkers(tile, lanes, prepared);
 assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
-  assert.equal(near.count + far.count + afar.count + (scene.getObjectByName("middle")?.count ?? 0), shadows.count);
+  assert.equal(bodies(scene), shadows.count);
   for(const mesh of scene.children) assert.equal(mesh.visible,mesh.count>0);
   return {
     people: shadows.count,
@@ -104,19 +105,27 @@ for (const name of ["position","normal","joint"])
 {
   assert.equal(afar.geometry.index.count, coarseWalker.length);
   assert(coarseWalker.length < far.geometry.index.count * 0.42);
-  for (const name of ["position", "normal", "joint"]) assert.equal(afar.geometry.attributes[name], far.geometry.attributes[name]);
+  for (const name of ["position", "normal", "joint"]) for (const other of [plain, afar]) assert.equal(other.geometry.attributes[name], far.geometry.attributes[name]);
+  assert.equal(plain.geometry.index, far.geometry.index);
   const parts = ({ geometry }) => new Set(Array.from(geometry.index.array, (i) => geometry.attributes.joint.getX(i)));
   assert.deepEqual(parts(afar), parts(far), "every part of a figure is still there");
   // The shader makes dogs, prams and cases of backpack, hood and drums.
   const whole = ({ geometry }) => { const { joint } = geometry.attributes;
     return Array.from(geometry.index.array).filter((i) => [3, 26, 35].includes(joint.getX(i))).sort((a, b) => a - b); };
   assert.deepEqual(whole(afar), whole(far), "what turns into a dog is not simplified");
-  const from = (y) => { updateCrowd(141, 405, y, 12.25, new Vector3(141, y, 405), rush); return [far.count, afar.count]; };
+  const from = (y) => { updateCrowd(141, 405, y, 12.25, new Vector3(141, y, 405), rush); return [far.count + plain.count, afar.count]; };
   const above = from(400), street = from(60);
   assert(above[0] === 0 && above[1] > 0);
   assert(street[0] > 0);
   const both = from(150);
   assert(both[0] > 0 && both[1] > 0, String(both));
+  // Whoever is so far away that nothing of them is dressed gets the small program, and nobody nearer.
+  from(60);
+  assert(plain.count > 0 && far.count === 0 && near.count + middle.count === 0);
+  updateCrowd(141, 405, 30, 12.25, eye, rush);
+  const away = (mesh) => Array.from({ length: mesh.count }, (_, i) => new Vector3().fromBufferAttribute(mesh.geometry.attributes.origin, i).distanceTo(eye));
+  assert(away(plain).every((metres) => metres > 54), "somebody near is plain");
+  assert([near, middle, far].every((mesh) => away(mesh).every((metres) => metres < 62)), "somebody far is dressed");
 }
 // A shop window still sees the entire crowd when every pedestrian is behind the lens.
 const outside = { intersectsSphere: () => false };
@@ -147,7 +156,7 @@ assert.equal(posed(),full.people);
 assert.equal(shadows.count, full.people);
 forwardCrowd();
 assert(scene.children.every(mesh => !mesh.visible));
-assert.equal(near.count + middle.count + far.count + afar.count + shadows.count, 0);
+assert.equal(bodies(scene) + shadows.count, 0);
 assert.equal(actors.length, full.people);
 // A mirror facing away from the entire main crowd should draw nothing.
 // Restoring the main counts must not force another upload.
@@ -157,7 +166,7 @@ for (const reflected of [outside, partial, mirror]) {
   const versions = scene.children.map(mesh => mesh.stream.version);
   if (reflected === outside) assert(counts.every(count => count === 0));
   forwardCrowd();
-  assert.equal(near.count + middle.count + far.count + afar.count, full.people);
+  assert.equal(bodies(scene), full.people);
   assert.equal(shadows.count, full.people);
   for (const [j, mesh] of scene.children.entries()) {
     assert.equal(mesh.stream.version, versions[j]);
