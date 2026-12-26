@@ -115,8 +115,10 @@ function yardsBehind(hard) {
     stack.push(i);
     while (stack.length) {
       const k = stack.pop(), x = k % n;
-      for (const j of [x ? k - 1 : k, x < n - 1 ? k + 1 : k, k - n, k + n])
+      for (let e = 0; e < 4; e++) {
+        const j = e === 0 ? (x ? k - 1 : k) : e === 1 ? (x < n - 1 ? k + 1 : k) : e === 2 ? k - n : k + n;
         if (j >= 0 && j < yard.length && !yard[j] && hard(j)) { yard[j] = 1; stack.push(j); part.push(j); }
+      }
     }
     if (part.length < smallYard * metre ** 2) for (const k of part) yard[k] = 2;
   }
@@ -163,13 +165,15 @@ function fillGaps(plan, shown, plots) {
       const k = stack[--top], x = k % n;
       region[size++] = k;
       if (!x || x === n - 1 || k < n || k >= n * (n - 1)) { open = true; continue; }
-      for (const j of [k - 1, k + 1, k - n, k + n])
+      for (let e = 0; e < 4; e++) {
+        const j = e === 0 ? k - 1 : e === 1 ? k + 1 : e === 2 ? k - n : k + n;
         if (!seen[j]) seen[j] = 2, stack[top++] = j;
         else if (seen[j] === 1) {
           edge++;
           if (plan[j] & built) walls++;
           else if (kinds[j] === cover.rows) setts++;
         }
+      }
     }
     const metres2 = size / metre ** 2;
     // Asphalt laid through old paving, such as a lane on a quay, stays asphalt.
@@ -291,6 +295,7 @@ function sweep(kinds, lanes) {
   // A connected area, unless it has more pixels than the limit. It is looked
   // for from its first pixel, so most of a large area costs nothing.
   const part = [];
+  // `same` has a bit for each kind that belongs to the area.
   const small = (i, limit, same, fixed) => {
     votes.fill(0);
     part.length = 0;
@@ -300,17 +305,16 @@ function sweep(kinds, lanes) {
       if (!x || x === n - 1 || k < n || k >= n * (n - 1) || lanes[k] & fixed) return false;
       for (let e = 0; e < 4; e++) {
         const j = k + around[e];
-        if (!same(kinds[j])) votes[kinds[j]]++;
+        if (!(same >> kinds[j] & 1)) votes[kinds[j]]++;
         else if (!part.includes(j) && part.push(j) > limit) return false;
       }
     }
     return true;
   };
-  const isYard = (k) => k === cover.yard;
+  const yards = 1 << cover.yard;
   for (let i = n + 1; i < kinds.length - n - 1; i++) {
-    const low = isYard(kinds[i]);
-    if (low ? isYard(kinds[i - 1]) || isYard(kinds[i - n]) : paving(kinds[i - 1]) || paving(kinds[i - n])) continue;
-    if (!low && !paving(kinds[i]) || !small(i, 10, low ? isYard : paving, low ? lane : plaza)) continue;
+    const bit = 1 << kinds[i], low = bit === yards, same = low ? yards : laid;
+    if (!(bit & same) || (1 << kinds[i - 1] | 1 << kinds[i - n]) & same || !small(i, 10, same, low ? lane : plaza)) continue;
     const edge = votes.reduce((a, b) => a + b), other = low ? votes[cover.slabs] + votes[cover.rows] + votes[cover.fan] : votes[cover.yard];
     if (other < 0.7 * edge) continue;
     const kind = low ? most() : cover.yard;
@@ -323,7 +327,7 @@ function sweep(kinds, lanes) {
   for (let pass = 0; pass < 2; pass++)
     for (let i = n + 1; i < kinds.length - n - 1; i++) {
       const own = kinds[i];
-      if (kinds[i - 1] === own || kinds[i - n] === own || !small(i, 24, (k) => k === own, paving(own) ? lane | plaza | bed : lane | bed)) continue;
+      if (kinds[i - 1] === own || kinds[i - n] === own || !small(i, 24, 1 << own, paving(own) ? lane | plaza | bed : lane | bed)) continue;
       const best = votes.indexOf(Math.max(...votes));
       const whole = part.some((k) => kinds[k - 1] === own && kinds[k + 1] === own && kinds[k - n] === own && kinds[k + n] === own);
       if (part.length > 4 && (whole || paving(own) || !paving(best))) continue;
