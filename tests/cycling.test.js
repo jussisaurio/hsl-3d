@@ -175,6 +175,50 @@ test("cyclists and cars share the real streets without touching", async () => {
   assert(still / all < 0.05);
 });
 
+test("riders look at what is near and ride as if they had looked at everybody", async () => {
+  const { paths } = await read("cycling.json");
+  let seed = 11, riders = 0, slowed = 0;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, either = (reach) => (random() * 2 - 1) * reach;
+  // Everybody, and from the last to the first, so that no order can hide a difference.
+  const everybody = () => {
+    const all = [];
+    return { lay() { all.length = 0; }, add: (i) => { all.unshift(i); }, near: () => all };
+  };
+  const state = ({ t, speed, shift, lean, alpha, stuck, live }) => [t, speed, shift, lean, alpha, stuck, live];
+  for (let round = 0; round < 24; round++) {
+    const x = either(2500), z = either(2500), few = round % 2;
+    const quick = makeCyclists(paths), whole = makeCyclists(paths), step = createCyclists(quick), slow = createCyclists(whole, everybody);
+    // Cars and people on the ways themselves, for most places of a square are empty.
+    const near = quick.filter((path) => path.minX < x + 260 && path.maxX > x - 260 && path.minZ < z + 260 && path.maxZ > z - 260);
+    if (!near.length) continue;
+    const spot = (off) => {
+      const path = near[Math.floor(random() * near.length)], at = onPath(path, random() * path.length, {});
+      return [at.x + either(off), at.z + either(off)];
+    };
+    const vehicles = Array.from({ length: few ? 12 : 500 }, (_, i) => {
+      const [a, b] = i % 3 ? [either(12000), either(12000)] : spot(12);
+      return { x: a, z: b, mode: ["bus", "tram", "metro", "ferry", "train"][i % 5], angle: random() * 360, speed: random() * 14 };
+    });
+    const cars = Array.from({ length: few ? 8 : 300 }, () => {
+      const [a, b] = spot(8), turn = random() * 7;
+      return { x: a, z: b, dx: Math.sin(turn), dz: Math.cos(turn), speed: random() * 12, half: 2 + 4 * random(), alpha: random() * 1.5 };
+    });
+    const people = Array.from({ length: few ? 6 : 400 }, () => {
+      const [px, pz] = spot(2);
+      return { px, pz, raise: random() < 0.1 ? 1 : 0 };
+    });
+    for (let i = 0; i < 90; i++) {
+      const frame = { x: x + i / 3, z, radius: 250, dt: 1 / 30, now: 900 + i / 30, cars, vehicles, people, snow: false };
+      const a = step(frame), b = slow(frame);
+      assert.deepEqual(a.map(state), b.map(state), `${round} ${i}`);
+      riders += a.length;
+      slowed += a.filter((r) => r.speed < r.pace - 0.5).length;
+      for (const c of cars) { c.x += c.dx * c.speed / 30; c.z += c.dz * c.speed / 30; }
+    }
+  }
+  assert(riders > 5000 && slowed > 1000, `${riders} ${slowed}`);
+});
+
 test("a corner of a path is rounded and riders go the same way along it", () => {
   const [path] = makeCyclists([[0, 0, 200, 0, 0, 200]]);
   for (let t = 2; t < path.length - 2; t += 0.5) {
