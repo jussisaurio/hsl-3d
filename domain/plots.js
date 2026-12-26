@@ -10,6 +10,9 @@ export const plotTiles = new Set([
   "9330-4740", "9330-4742", "9329-4740", "9329-4741", "9330-4741", // the east
   "9323-4739", "9323-4741", "9323-4740", // the west
 ]);
+// Tiles of the streamed map, which are not bundled: only their ground is surveyed. Without
+// it the page could but guess what lies where the map is silent.
+export const groundTiles = new Set(["9331-4739", "9333-4737", "9333-4736"]); // Siilitie, Myllypuro, Kontula
 // Parking is an area the city registers as such: asphalt up to the street, where
 // other hard ground beside a street is its pavement.
 export const plot = Object.freeze({ green: 0, hard: 1, gravel: 2, rock: 3, parking: 4 });

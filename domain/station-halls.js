@@ -51,6 +51,28 @@ export const stationHalls = {
     openings: [{ at: "house west", w: 0.05, half: 1.5, height: 2.6, way: true }, { at: "house east", w: 0.05, half: 1.3, height: 2.6, way: true }, { at: "west", w: -0.17, half: 1.6, height: 2.6 }, { at: "east", w: 0.28, half: 0.5, height: 2.15, lift: true }, { at: "east", w: -1.62, half: 0.5, height: 2.15, lift: true }],
     folk: [14, 20], paint: { wall: [0.17, 0.33, 0.52] },
   },
+  // Ways 28931419 and 300319780 are the two edges, 130 m long. The feet of the escalators at
+  // both ends are explained in kamppi-way.js. Our edges follow the rails and lie up to 1.6 m
+  // outside the mapped ones (`off`). The cave is estimated from pictures, see tasks/kamppi.md.
+  Kamppi: {
+    file: "kamppi", swedish: "Kampen", level: -15, off: 1.65, ends: { west: -64.8, east: 65.1 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3 },
+    cave: { low: 2.95, reach: 3, panels: { height: 3.75, wide: 4.4, pitch: 8.4 }, spots: [-7, 0, 7] }, paint: { rock: [0.62, 0.60, 0.565], ribbed: [0.27, 0.215, 0.155], ceiling: [0.50, 0.49, 0.47] },
+    houses: [{ west: -64.8, east: -49.4, north: -4.2, south: 4.2 }, { west: 31.6, east: 49, north: -4.2, south: 4.2 }],
+    wayUp: "kamppi",
+    openings: [{ at: "house east", w: 0, half: 4.1, height: 2.9, way: true }, { at: "house west", of: 1, w: 0, half: 4.1, height: 2.9, way: true }],
+    benches: [...[-28, -10, 8].map((u) => [u, 0]), ...[-58, 40].flatMap((u) => [[u, -4.55], [u, 4.55]])].map(([u, w]) => ({ u, w, long: 2.4, deep: 0.55 })), folk: [20, 32],
+  },
+  // Ways 132880861 and 559501548 are the outlines of the platform, which leave a house free
+  // round the foot of the escalators, see ruoholahti-way.js. They lie 17.9 m from edge to edge,
+  // but the tracks 31.2 m from each other. Ours follow the rails, 5 m outside the mapped ones.
+  // The cave is estimated from pictures, see tasks/ruoholahti.md.
+  Ruoholahti: {
+    file: "ruoholahti", swedish: "Gräsviken", level: -21.9, within: 5.4, ends: { west: -67.6, east: 67.4 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3.4 },
+    cave: { low: 2.95, reach: 3, panels: { height: 3.75, wide: 2.6, pitch: 8.4 }, spots: [-8, 0, 8] }, paint: { rock: [0.30, 0.34, 0.42], ribbed: [0.62, 0.66, 0.62], ceiling: [0.58, 0.60, 0.58], floor: [0.74, 0.73, 0.70] },
+    houses: [{ west: -67.6, east: -6.4, north: -5.4, south: 4.7 }], wayUp: "ruoholahti",
+    openings: [{ at: "house east", w: -0.5, half: 4.1, height: 2.9, way: true }],
+    benches: [8, 24, 40, 56].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [16, 24],
+  },
   // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
   // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.
   Herttoniemi: {

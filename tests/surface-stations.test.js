@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
-import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
+import { behindHall, edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
+import { addDecks, decks, deckHeight } from "../deck-height.js";
+import { heightAt, loadTerrain } from "../terrain.js";
+import { bridgePart } from "../domain/monuments.js";
 import { addRoom, cutFloor } from "../domain/indoors.js";
 import { platformFolk } from "../simulation/platform-folk.js";
 
@@ -11,6 +14,7 @@ const oldFetch = globalThis.fetch;
 globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
 try {
   await loadTracks(fetch);
+  await loadTerrain();
 } finally {
   globalThis.fetch = oldFetch;
 }
@@ -18,7 +22,7 @@ const surveys = stations.map((station) => survey(station, tracks));
 
 const stand = (at, track) => track.stations.find(({ name }) => name === at.station.name);
 test("a train stands against the platform along its whole length", () => {
-  for (const at of surveys) for (const track of tracks.slice(0, 2)) {
+  for (const at of surveys) for (const track of tracks.filter((one) => stand(at, one)).slice(0, 2)) {
     const stop = stand(at, track);
     for (let d = -38; d <= 38; d += 2) {
       const [x, z] = trackPoint(track, stop.s + d, [0, 0]), [a, w] = at.local(x, z);
@@ -79,6 +83,19 @@ test("the roofs of the survey let a walker up to every door on the street", () =
   }
 });
 
+test("the houses that the map has for a station give way to it, those beside it stay", () => {
+  // Outlines of the streamed map at Siilitie, in metres along and across the platform.
+  const partOf = (name) => (outline) => bridgePart(0, 0, outline.map((p) => { const [x, y] = surveys.find(({ station }) => station.name === name).world(...p); return { x, y }; }));
+  const part = partOf("Siilitie"), other = partOf("Myllypuro");
+  assert.ok(part([[37.7, -7.7], [137.5, -7.8], [167.9, -7.3], [167.5, 10.5], [138.1, 10], [37.7, 11.2]]));
+  assert.ok(part([[185.2, 1.2], [185, 7.6], [167.4, 7.4], [167.7, -5.4], [185.3, -5.3]]));
+  assert.ok(!part([[37.7, -34.1], [25.7, -44.7], [37.2, -47.7]]));
+  assert.ok(other([[0, 2.6], [0, -8.3], [133, -8.5], [133, 8.5], [0, 8.7]]));
+  assert.ok(other([[132.7, 2.9], [132.9, -2.1], [149.9, -8.3], [166.8, -8.1], [167.7, 5.4], [163.8, 9.3], [149.4, 9.2]]));
+  assert.ok(!other([[159.4, 10.7], [159.4, 12.9], [151.1, 13], [151, 10.8]]));
+  assert.ok(!other([[0, 2.6], [-33.1, 2.8], [-33.2, -1.7], [-0.1, -1.9]]));
+});
+
 test("a hill does not lift a walker off the floor of a hall", () => {
   for (const at of surveys) {
     const walk = walkway(at), away = addRoom(walk);
@@ -88,8 +105,9 @@ test("a hill does not lift a walker off the floor of a hall", () => {
       assert.ok(Math.abs(cutFloor(...at.world(a, w), y + 1.65) - y) < 0.3, `${at.station.name}: lifted at ${a.toFixed(1)}, ${w.toFixed(1)}`);
     }
     assert.ok(seen > 200);
-    const door = at.plan.rooms[0].box[0] - 2;
-    assert.equal(cutFloor(...at.world(door, 0), at.plan.rooms[0].floor + 1.65), -Infinity);
+    // Two metres in front of a door on the street the land is as it was.
+    const { box, holes: [{ at: side, p, q }] } = at.plan.rooms[0], outside = side === "a0" ? box[0] - 2 : box[1] + 2;
+    assert.equal(cutFloor(...at.world(outside, (p + q) / 2), at.plan.rooms[0].floor + 1.65), -Infinity);
     away();
   }
 });
@@ -126,4 +144,39 @@ test("everybody at a station stands on a floor, behind the edge line, and nobody
       before.set(i, [p.px, p.pz, p.y]);
     }
   }
+});
+
+test("a street over a station carries its traffic, and leaves room for trains and people below", async () => {
+  addDecks(JSON.parse(await readFile("public/decks.json", "utf8")));
+  const over = decks.filter(({ station }) => station);
+  assert.equal(over.length, 2);
+  for (const { station, name, nodes, count, first, last, depth } of over) {
+    const at = surveys.find((one) => one.station.name === station), n = (i) => nodes.subarray(5 * i, 5 * i + 5);
+    const [x0, z0] = n(0), [x1, z1] = n(count - 1), d = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / d, uz = (z1 - z0) / d;
+    for (let i = first; i <= last; i++) {
+      const [x, z, h] = n(i), [a, w] = at.local(x, z);
+      assert.ok(Math.abs(deckHeight(x, z, heightAt(x, z), ux, uz) - h) < 0.02, `${name}: no street at ${w.toFixed()}`);
+      // Whoever walks along the platform stays on it.
+      if (Math.abs(w) < 8) assert.equal(deckHeight(x, z, heightAt(x, z), -uz, ux), heightAt(x, z));
+      if (Math.abs(w) < 8) assert.ok(h - depth - (at.level(a) - rise) > 4, `${name}: ${(h - depth - at.level(a) + rise).toFixed(1)} m over the rails`);
+      for (const [a0, a1, w0, w1, , top] of at.plan.solids ?? []) if (a > a0 - 11 && a < a1 + 11 && w > w0 && w < w1) assert.ok(a + 11 <= a0 + 0.2 || a - 11 >= a1 - 0.5 || top < h - depth, `${name}: a roof in the girder`);
+    }
+    // Behind the abutments the land has the height of the street.
+    for (const i of [0, count - 1]) { const [x, z, h] = n(i); assert.ok(Math.abs(h - heightAt(x, z)) < 0.6, `${name}: ${(h - heightAt(x, z)).toFixed(2)} m over the land at its end`); }
+  }
+});
+
+test("the platform is left out only for an eye that has the hall before it", () => {
+  let halls = 0;
+  for (const station of stations) {
+    const at = survey(station, tracks), eye = (a, w, y) => { const [x, z] = at.world(a, w); return { x, y, z }; };
+    if (!at.plan.screen) continue;
+    halls++;
+    const [far, left, right, top] = at.plan.screen, w = (left + right) / 2;
+    assert(behindHall(at, eye(far + 10, w, top - 2)), station.name);
+    // In the hall, on the platform, above the roof, and past the corner of the hall one sees it.
+    for (const [a, side, y] of [[far - 1, w, top - 2], [station.to - 20, 0, top - 5], [far + 10, w, top + 1], [far + 10, right + 3, top - 2], [far + 10, left - 3, top - 2]])
+      assert(!behindHall(at, eye(a, side, y)), `${station.name} at ${a}, ${side}`);
+  }
+  assert.equal(halls, 3);
 });

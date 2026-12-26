@@ -109,7 +109,9 @@ test("one gets on and off at every platform by the same rule", () => {
     enter.push({ name: station.name, floor: platform });
   }
   const clear = () => assert.fail("the street has no say on a platform");
-  for (const track of tracks.slice(0, 2)) for (const platform of enter) {
+  for (const track of tracks) for (const platform of enter) {
+    // Behind Itäkeskus each branch has its own stations.
+    if (!track.stations.some(({ name }) => name === platform.name)) continue;
     const stop = track.stations.find((s) => s.name === platform.name), v = standing(track, stop), route = () => ({ stops: [[v.x, v.z, stop.name]] });
     assert.equal(locate(v).track.name, track.name);
     const off = () => landing({ v, time: 80, vehicles: [v], rows: [], cars: [] }, { route, clear });

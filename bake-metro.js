@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { followRails, layHeights } from "./bake-rails.js";
 import { project } from "./domain/grid.js";
 import { packTracks, sampleStep, way } from "./domain/metro-line.js";
+import { stations as openStations } from "./domain/surface-stations.js";
 import { heightAt, loadTerrain } from "./terrain.js";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -179,7 +180,7 @@ const depths = {
   "Finnoo": { under: 34.5, known: "rise of the escalators" },
   "Urheilupuisto": { under: 27, known: "depth, without a source there" },
   "Koivusaari": { under: 33.5, known: "rise of the escalators" },
-  "Ruoholahti": { under: 26, known: "depth" },
+  "Ruoholahti": { level: -21.9, known: "26 m under the street" },
   "Kamppi": { level: -15, known: "under the sea" },
   "Rautatientori": { level: -22, known: "under the sea" },
   "Hakaniemi": { level: -21, known: "under the sea, without a source there" },
@@ -202,7 +203,19 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 // through the covered stations.
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
 // At the ends of the line the station house lies under the rails, its roof this far over our ground.
-const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.6 };
+const roofs = { "Vuosaari": 1.6 };
+// Measured at some stations in the open air, see tools/bake-station-ground.py: rails in metres
+// over the sea at a place on the map, from the bed of the scan or from the platform.
+const overBed = 0.18;
+const surveys = Object.values(read("./domain/station-ground.json").stations).map(({ origin: [x0, z0], along: [ux, uz], platform, bed }) => ({ x, z, on }) => {
+  const a = (x - x0) * ux + (z - z0) * uz, w = (z - z0) * ux - (x - x0) * uz, i = bed.findIndex(([at]) => at > a);
+  if (Math.abs(w) > 30) return;
+  if (on && a > -20 && a < 190) return platform - edge;
+  if (i < 1) return;
+  const [[p, h], [q, k]] = [bed[i - 1], bed[i]];
+  return h + (k - h) * (a - p) / (q - p) + overBed;
+});
+const measured = (x, z, on) => surveys.map((ask) => ask({ x, z, on })).find((h) => h !== undefined);
 // Height of the rails where they run above ground, by map x: out of the rock,
 // through the Kalasatama canopy at platform level, over the strait, then with
 // the terrain. An estimate as well.
@@ -235,6 +248,7 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
 }));
 
 const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);
+const built = new Set(openStations.map(({ name }) => name)), aroundStation = 180;
 const laid = [];
 const tracks = rails.map((rail, k) => {
   const n = Math.floor(rail.length / sampleStep) + 1, spots = Array.from({ length: n }, (_, i) => along(rail, i * sampleStep));
@@ -250,6 +264,8 @@ const tracks = rails.map((rail, k) => {
     i = end;
   }
   for (const house of houses) if (house.track === k) spots.forEach(([u, w], i) => { if (Math.hypot(u - house.x, w - house.z) < house.r) kind[i] = way.cover; });
+  // Where the station itself is built one sees its own roof, not the walls of a tunnel.
+  for (const stop of stops[k]) if (built.has(stop.name)) for (let i = 0; i < n; i++) if (kind[i] === way.cover && Math.abs(i * sampleStep - stop.s) < aroundStation) kind[i] = way.ground;
   // The portal is a box of 64 m where no hill covers it. It would stand on the street
   // under which the rails go down at Itäkeskus, so it begins that much earlier.
   const flat = [];
@@ -295,7 +311,8 @@ const tracks = rails.map((rail, k) => {
     for (let j = i; j <= end; j++) {
       // The higher ground of the two directions counts.
       const pair = nearest(rails[k ^ 1], x[j], z[j]), ground = Math.max(heightAt(x[j], z[j]), pair.d < 20 ? heightAt(...along(rails[k ^ 1], pair.s)) : -Infinity);
-      least.push(high(j) ? Math.max(overSea, ground + overStreet) : ground + bed);
+      const beside = stops[k].some(({ from, to }) => j * sampleStep > from - sampleStep && j * sampleStep < to + sampleStep);
+      least.push(measured(x[j], z[j], beside) ?? (high(j) ? Math.max(overSea, ground + overStreet) : ground + bed));
     }
     for (const { name, from, to } of stops[k]) if (roofs[name])
       for (let j = Math.max(i, Math.floor(from / sampleStep) - 1); j <= Math.min(end, Math.ceil(to / sampleStep) + 1); j++) least[j - i] += roofs[name] - bed + 0.1;

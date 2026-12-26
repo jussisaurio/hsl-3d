@@ -741,8 +741,8 @@ const paintShader = new T.ShaderMaterial({
    vec4 city=cityLight(at,n);
    wallSun=smoothstep(.09,.30,dot(city.rgb,vec3(.333)));
    graded=streetLight(at,city);
-   vec3 fill=mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y);
-   light=(fill*pow(ao,.6)+vec3(.70,.60,.52)*key*mix(1.,ao,.4))*graded;
+   vec3 fill=skyTone*(.8+.2*n.y);
+   light=(fill*pow(ao,.6)+sunTone*key*mix(1.,ao,.4))*graded;
    // Full sun would wash a deep livery out. Roll the light off, not the paint.
    float peak=max(light.r,max(light.g,light.b));
    light=pow(light*(peak>1.?(.55+.45*peak)/peak:1.),vec3(2.2));

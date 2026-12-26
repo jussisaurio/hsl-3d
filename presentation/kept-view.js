@@ -29,7 +29,7 @@ export function keepGround() {
 
 // Lit windows fall on the road up to 5.4 m beside a vehicle, by day only under
 // a dark sky: litWithin() in road-light.js.
-export const windowsShine = () => !daylight.value || sky.skyLight.value[1] < 0.86;
+export const windowsShine = () => !daylight.value || sky.sunRay.value[1] - 0.07 * sky.weatherAir.value[0] < 0.1;
 const matrix = new Matrix4(), corners = Array.from({ length: 32 }, () => new Vector4());
 // Where in the picture, from 0 to 1, one vehicle can change the ground. Null if
 // nowhere. The limits are those of roadResponse() and of castCoach().

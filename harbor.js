@@ -75,13 +75,13 @@ const surface = new T.ShaderMaterial({
         broad=broad*.6+mid*.4;
       }
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
-      vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
+      vec3 light=daylight?skyTone+sunTone*sun:
         vec3(.165,.21,.285)*(.8+.35*n.y);
       // The lamps that light the ground beside a quay light its stone.
       // Ballast takes the light as the ground beside it does.
       if(daylight&&kind>197.5&&kind<198.5){
         float open=sunHit>0.?sunHit/max(.02,dot(n,sunVector)):0.;
-        light=mix(vec3(.64,.73,.855),vec3(1.),open);
+        light=mix(groundShade,vec3(1.),open);
         groundSun(open);
       }
       if(!daylight&&!wild)light+=1.3*localLamp(p,n.y<0.?-n:n,normalize(cameraPosition-p),.1);

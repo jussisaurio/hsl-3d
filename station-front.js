@@ -31,7 +31,7 @@ export function frontDoor(doors, inside) {
       float frame=1.-smoothstep(.03,.03+f.x+f.y,side);
       float bar=smoothstep(.02+f.x,.02,abs(q.x-.16))*step(.8,q.y)*step(q.y,1.5);
       vec3 glass=${inside ? "mix(vec3(.05,.06,.09),vec3(.62,.68,.74),day)*(.72+.28*smoothstep(.2,2.2,q.y))" : "mix(vec3(.80,.72,.56),vec3(.30,.31,.30),day)*(.7+.3*smoothstep(.2,2.2,q.y))"};
-      gl_FragColor=vec4(mix(glass,vec3(.13,.135,.14),max(frame,bar*.8)),1.);}`,
+      gl_FragColor=vec4(mix(glass,vec3(.40,.375,.32),max(frame,bar*.8)),1.);}`,
   });
   return new T.Mesh(geometry, material);
 }
@@ -47,7 +47,7 @@ export function means(eye, was, door) {
 }
 // Over each door the name of the station, as the map has it. It is read from outside.
 export function nameBoards({ name, swedish, doors }) {
-  const wide = 2.36, boards = doors.map(({ at, y }) => {
+  const wide = 2.36, boards = doors.filter(({ quiet }) => !quiet).map(({ at, y }) => {
     const [a, b] = [-wide / 2, wide / 2].map((t) => at(t, -0.15)), [m, n] = at(0, -1), turned = (b[0] - a[0]) * (n - a[1]) - (b[1] - a[1]) * (m - a[0]) > 0, [p, q] = turned ? [a, b] : [b, a];
     return { at: [p[0], y + 2.95, p[1]], way: [(q[0] - p[0]) / wide, (q[1] - p[1]) / wide], size: [wide, 0.3], row: 0 };
   });

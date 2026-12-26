@@ -1,6 +1,7 @@
 import { clipSurvey, surveyBounds } from "./survey-view.js";
 import { drawOrder } from "./domain/draw-order.js";
 import { pictureOnly } from "./presentation/card-only.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
@@ -8,10 +9,12 @@ import lights from "./station-hall-lights.json" with { type: "json" };
 import { cityEnds, deck, doors, escalators, house, levels, flights, rockBetween, shaft, wayDown } from "./domain/metro-way.js";
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { nave, site } from "./domain/great-hall.js";
-import { lift, stairRoom } from "./domain/hall-stairs.js";
+import { isBelow, lifts, stairRoom, underFloor, wellEdge } from "./domain/hall-stairs.js";
 import { minerals } from "./landmarks.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { wayFragment, wayVertex } from "./metro-way-shader.js";
+import { stairPaint, stationPaint } from "./presentation/station-paint.js";
+import { hatch } from "./presentation/behind-houses.js";
 import { below } from "./presentation/underground.js";
 import { linkReady } from "./optics.js";
 import { createMetroFolk } from "./simulation/metro-folk.js";
@@ -68,13 +71,14 @@ export function namePicture(finnish, swedish) {
   let x = (1024 - wide[0] - 32 - wide[1]) / 2;
   for (const [i, words] of [finnish, swedish].entries()) { g.font = fonts[i]; g.fillText(words, x, 39); x += wide[i] + 32; }
   const map = pictureOnly(new T.CanvasTexture(canvas));
+  makeSmaller(map);
   map.anisotropy = 4;
   return map;
 }
 // Names and letters that are mapped: the station and its entrances.
 export function signPicture() {
   const canvas = document.createElement("canvas"), g = canvas.getContext("2d");
-  canvas.width = 1024; canvas.height = 512;
+  canvas.width = 1024; canvas.height = 640;
   const text = (words, x, y, font, colour, wide) => { g.font = font; g.fillStyle = colour; g.fillText(words, x, y, wide); };
   g.textBaseline = "middle";
   for (const row of [0, 1, 2, 3]) {
@@ -92,11 +96,16 @@ export function signPicture() {
   text("Rautatieasema", 100, 423, "bold 44px Arial", "#fff"); text("Järnvägsstation", 436, 423, "44px Arial", "#fff");
   g.fillStyle = "#17305a"; g.fillRect(100, 464, 58, 44); text("J", 119, 488, "bold 36px Arial", "#fff");
   text("↑", 26, 487, "bold 44px Arial", "#17305a");
+  // Over the stairs in the great hall hangs a blue one, as photographs show.
+  g.fillStyle = "#1243b8"; g.fillRect(0, 512, 1024, 128); g.fillStyle = "#d2182a"; g.fillRect(452, 526, 100, 100); g.fillStyle = "#fff"; g.fillRect(440, 520, 4, 112);
+  text("↓", 380, 578, "bold 84px Arial", "#fff"); text("M", 466, 580, "bold 82px Arial", "#fff");
+  text("Asematunneli", 580, 552, "bold 44px Arial", "#fff"); text("Stationstunneln", 580, 602, "44px Arial", "#fff");
   const map = pictureOnly(new T.CanvasTexture(canvas));
+  makeSmaller(map);
   map.anisotropy = 4;
   return map;
 }
-const wayRows = 4;
+const wayRows = 5;
 function signGeometry(signs, rows) {
   const position = [], uv = [], index = [];
   // `part` is the piece of the row that is shown, from left to right.
@@ -161,7 +170,7 @@ export async function metroWay(renderer, camera, scene) {
   const [{ solid, clear, treads, signs }, baked, stairs, stairsBaked] = await Promise.all([metroMeshes(), lightMap("/metro-way-light.webp"), stairMeshes(), lightMap("/hall-stairs-light.webp")]);
   const group = stationGroup(), eyeAt = new T.Vector3();
   const belts = flights.map((f) => new T.Vector4(f.flat, f.run, f.depth, 0));
-  const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
+  const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)), stationPaint);
   // The ramps under the steps were only for the light, they end the index.
   const glass = new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true));
   glass.renderOrder = drawOrder.metroGlass;
@@ -179,8 +188,8 @@ export async function metroWay(renderer, camera, scene) {
   const shutter = slats();
   group.add(steps, plates, shutter);
   // The stairs from the great hall run north, so they lie a quarter turn round.
-  const eyeTurned = new T.Vector3(), rise = new T.Vector4(lift.flat, lift.run, lift.depth, 0), ends = new T.Vector4(lift.from, lift.to, lift.high, lift.low);
-  const own = wayUniforms(stairsBaked, lights["Rautatientori J way"], eyeTurned, [rise, rise], [ends, ends]);
+  const eyeTurned = new T.Vector3(), [lift] = lifts, rise = new T.Vector4(lift.flat, lift.run, lift.depth, 0), ends = new T.Vector4(lift.from, lift.to, lift.high, lift.low);
+  const own = wayUniforms(stairsBaked, lights["Rautatientori J way"], eyeTurned, [rise, rise], [ends, ends], stairPaint);
   const fromHall = [new T.Mesh(partGeometry(stairs.solid), wayMaterial(own)), new T.Mesh(stepGeometry(stairs.treads), wayMaterial(own, { TREADS: true })), signPlates(stairs.signs, picture)];
   for (const mesh of fromHall) { mesh.rotation.y = Math.PI / 2; mesh.userData.goesBelow = true; }
   // The steps are placed by the shader, so three cannot know where they are.
@@ -238,7 +247,9 @@ export async function metroWay(renderer, camera, scene) {
         addRoom({ ...wayDown, people: (eye, time, level) => (inside ? folk(time, level).filter(seen) : nobody) }),
         addRoom({ ...stairRoom, people: (eye, time, level) => ((inside && eyeAt.y > levels.deck) || inHall ? hallStairsFolk(time, level, inHall) : nobody) }),
       ];
-      leave = () => { for (const out of rooms) out(); };
+      hatch.edge = (eye) => underFloor(eye.x, eye.z, eye.y) ? wellEdge : null;
+      hatch.below = isBelow;
+      leave = () => { for (const out of rooms) out(); hatch.edge = null; };
     },
     // `seconds` moves the steps, at the speed that carries a walker.
     update(eye, seconds) {

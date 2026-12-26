@@ -65,7 +65,7 @@ test("a crossing meets both fixed rigs without a jump", () => {
   const dusk = sunCrossing(false), ray = [...sky.sunRay.value];
   dusk(0);
   sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-6));
-  assert.deepEqual([...sky.sunLight.value], [1, 1, 1]);
+  for (const v of [...sky.sunLight.value, ...sky.skyLight.value]) assert(Math.abs(v - 1) < 1e-3);
   assert.equal(sky.dayMix.value, 1);
   dusk(0.87);
   assert.equal(inTwilight(), true);

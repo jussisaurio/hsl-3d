@@ -55,7 +55,7 @@ export function makeTextures(gl) {
     levels = Math.floor(levels); // Three.js asks for 10.58
     const f = formatOf(internal), volume = target === 0x806f, usable = !unrenderable.test(f.format) && (f.format !== "rg11b10ufloat" || device.features.has("rg11b10ufloat-renderable"));
     if (t.gpu) gl.later(t.gpu);
-    Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), changed: null, renderable: usable && !volume });
+    Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), changed: target === 0x8c1a && !t.drawn ? new Set() : null, renderable: usable && !volume });
     // A canvas that has no size yet. WebGL makes nothing of it either.
     if (!(w && h && t.d)) { t.gpu = null; return t; }
     t.gpu = device.createTexture({ size: [w, h, t.d], dimension: volume ? "3d" : "2d", mipLevelCount: levels, format: f.format, usage: TEXTURE_BINDING | COPY_DST | COPY_SRC | (usable ? RENDER_ATTACHMENT : 0) | (written ? STORAGE_BINDING : 0) });
@@ -130,7 +130,8 @@ export function makeTextures(gl) {
     device.queue.copyExternalImageToTexture({ source, origin: [unpack.pixels, unpack.rows], flipY: unpack.flip && !bitmap }, { texture: t.gpu, mipLevel: level, origin: [x, y, z], premultipliedAlpha: unpack.premultiply && !bitmap }, [w, h]);
   }
   // ----- smaller levels
-  // `changed`: the layers of an array written since its smaller levels were made, null for all.
+  // `changed`: the layers of an array written since its smaller levels were made, null for all. A new array
+  // is empty, and so are its smaller levels.
   const touch = (t, layer, count = 1) => { if (t.changed) for (let i = 0; i < count; i++) t.changed.add(layer + i); };
   function mipmap(t) {
     const wanted = most(t.w, t.h);
@@ -138,6 +139,7 @@ export function makeTextures(gl) {
       const old = t.gpu, { w, h, d } = t;
       t.gpu = null;
       allocate(t, t.target, t.internal, w, h, d, wanted);
+      t.changed = null; // what is copied over was written before
       gl.encoder().copyTextureToTexture({ texture: old }, { texture: t.gpu }, [w, h, t.d]);
       gl.later(old);
     }
@@ -148,5 +150,12 @@ export function makeTextures(gl) {
     t.changed = t.target === 0x8c1a && !t.drawn ? new Set() : null;
     for (let layer = 0; layer < t.d; layer++) if (!changed || changed.has(layer)) for (let level = 1; level < t.levels; level++) gl.small.copy({ from: part(t, level - 1, layer), to: part(t, level, layer), format: t.format, linear: true });
   }
-  return { create, allocate, all, part, sampler, write, draw, mipmap, touch, most };
+  // Another format in the place of a finished picture. It is only read from then on.
+  function swapFor(t, format) {
+    const gpu = device.createTexture({ size: [t.w, t.h, t.d], mipLevelCount: t.levels, format, usage: TEXTURE_BINDING | COPY_DST });
+    gl.later(t.gpu);
+    Object.assign(t, { gpu, format, id: ++ids, all: null, parts: new Map(), changed: null, renderable: false });
+    return gpu;
+  }
+  return { create, swapFor, allocate, all, part, sampler, write, draw, mipmap, touch, most };
 }

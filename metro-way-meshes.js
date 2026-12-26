@@ -1,16 +1,17 @@
-import { columns, cut, deck, doorways, flights, hall, house, levels, lobbies, long, mouths, necks, passage, rails, shaft, ringDoors, shaftEnd, short, stair, underHall } from "./domain/metro-way.js";
+import { columns, cut, deck, doorways, flights, gallery, hall, house, levels, lobbies, long, lowShop, mouths, necks, passage, rails, shaft, ringDoors, shaftEnd, short, stair, underHall } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
 
 // The way down to the metro as triangles, in the local metres of
 // domain/metro-way.js, with the lamps that light it. No two surfaces lie in one
 // place, or they flicker: tests/metro-way.test.js looks for that.
 export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 5, rubber: 6, stone: 7, glass: 8, column: 9, brown: 10, ribbed: 11, vault: 12, dark: 13, edge: 14, tread: 15, rock: 16, guard: 17 };
-const { floor, wall, ceiling, beam, lamp, steel, rubber, stone, glass, column, brown, ribbed, vault, dark, edge, tread } = finish;
+const { guard: guardFinish, floor, wall, ceiling, beam, lamp, steel, rubber, stone, glass, column, brown, ribbed, vault, dark, edge, tread } = finish;
 const texel = { [lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [rubber]: 0.6, [ribbed]: 0.35, [brown]: 0.3 };
 
 // Walls, lamps and rails, escalators with all that belongs to them, for any flight() of domain/metro-way.js, and
 // the shaft of long ones. `f.walls` are the walls beside a flight, else it stands free.
-export function stairKit(solid, treads, lamps) {
+// `glow` is the finish between the handrails.
+export function stairKit(solid, treads, lamps, glow = dark) {
   const { quad, strip } = solid, { up, east, west, box } = planes(quad);
   // A wall in either direction, `faces` along the axis it looks at. Holes go
   // [from, to, top] and start at the floor.
@@ -64,7 +65,7 @@ export function stairKit(solid, treads, lamps) {
         const at = (d) => w + s * (f.half + d), face = (p, q, id) => (s > 0 ? along(path, q, p, id) : along(path, p, q, id));
         if (way) {
           // Down past the corners of the steps, or one sees under them.
-          face([at(0), -0.2], [at(0), 0.22], steel); face([at(0), 0.22], [at(0.05), 0.26], steel); face([at(0.05), 0.26], [at(0.07), 0.9], dark);
+          face([at(0), -0.2], [at(0), 0.22], steel); face([at(0), 0.22], [at(0.05), 0.26], steel); face([at(0.05), 0.26], [at(0.07), 0.9], f.glow ?? glow);
           face([at(0.07), 0.9], [at(0.19), 0.9], steel);
           for (const [p, q] of [[[at(0.085), 0.9], [at(0.085), 0.99]], [[at(0.085), 0.99], [at(0.165), 0.99]], [[at(0.165), 0.99], [at(0.165), 0.9]]]) face(p, q, rubber);
           for (const [u, y] of [path[0], last]) {
@@ -98,18 +99,19 @@ export function stairKit(solid, treads, lamps) {
   }
   // The shaft of long escalators: walls that go down with them and a vault. It begins and
   // ends at [u, how high the flat ceiling is that it meets there].
-  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low]) {
+  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low], { walls: skin = wall, over = vault, lines = true, before = 0.01 } = {}) {
     const { high: lower, low: platform } = long, half = (s - n) / 2, parts = 14;
     const path = [top, long.begin, long.end, foot].map((u) => [u, long.height(u)]);
-    along(path, [n, 0], [n, spring], wall); along(path, [s, spring], [s, 0], wall);
+    along(path, [n, 0], [n, spring], skin); along(path, [s, spring], [s, 0], skin);
     const curve = Array.from({ length: parts + 1 }, (_, i) => { const q = Math.PI * i / parts, c = Math.cos(q), d = Math.sin(q), l = Math.hypot(c / half, d / rise); return [middle - half * c, spring + rise * d, [c / half / l, -d / rise / l]]; });
     for (let i = 1; i < path.length; i++) {
       const [[u, y], [v, z]] = [path[i - 1], path[i]], lean = Math.atan2(z - y, u - v), pieces = Math.max(1, Math.round((u - v) / 5));
-      strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), vault);
+      strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), over);
     }
     up(long.from, top, n, s, lower, floor);
     // Where the vault meets the flat ceiling of the hall's door and of the house.
-    for (const [u, y, flat, turn] of [[top - 0.01, lower, head, -1], [foot, platform, low, 1]]) {
+    for (const [u, y, flat, turn] of [[top - before, lower, head, -1], [foot, platform, low, 1]]) {
+      if (flat === undefined) continue;
       // Above and below the flat line the two sides look in opposite directions.
       for (const above of [false, true]) {
         const some = curve.map(([w, o]) => [w, above ? Math.max(o, flat) : Math.min(o, flat)]), faces = above ? turn : -turn;
@@ -118,7 +120,7 @@ export function stairKit(solid, treads, lamps) {
       }
     }
     // Lines of light on both sides of the vault.
-    for (let u = top - 1; u > foot + 1.6; u -= 1.9) for (const w of [n + 0.5, s - 0.5]) {
+    if (lines) for (let u = top - 1; u > foot + 1.6; u -= 1.9) for (const w of [n + 0.5, s - 0.5]) {
       const y = long.height(u) + spring + 0.42, z = long.height(u - 1.5) + spring + 0.42;
       quad([u - 1.5, z, w - 0.08], [u, y, w - 0.08], [u, y, w + 0.08], [u - 1.5, z, w + 0.08], lamp);
       quad([u - 1.5, z, w + 0.08], [u, y, w + 0.08], [u, y + 0.1, w + 0.08], [u - 1.5, z + 0.1, w + 0.08], steel); quad([u, y, w - 0.08], [u - 1.5, z, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], [u, y + 0.1, w - 0.08], steel);
@@ -164,7 +166,6 @@ export function wayMeshes() {
     // The mapped passages that lead on are closed off here.
     east(n, s, tunnel, top, a, ribbed); west(n, s, tunnel, top, b, ribbed);
     for (const w of [n + 1.5, s - 1.5]) for (let u = a + 0.6; u < b - 2; u += 3.1) tube(u, u + 2.5, w - 0.07, w + 0.07, top - 0.03, 1.15);
-    for (let u = a + 3.4; u < b - 1; u += 3.1) box(u - 0.09, u + 0.09, top - 0.2, top, n, s, beam);
   }
   {
     const { west: a, east: b, north: n, south: s, from, steps, tread: deep, drop, ceiling: top } = stair, rise = (tunnel - upper) / steps, end = from + steps * deep;
@@ -203,34 +204,42 @@ export function wayMeshes() {
     guard([a, hall.north], [a, cut.north], upper); guard([a, cut.south], [a, hall.south], upper);
     guard([a, cut.north], [cut.east, cut.north], upper, 1); guard([a, cut.south], [cut.east, cut.south], upper, 1);
     for (let w = n + 1.8; w < s - 1; w += 4.2) for (let u = a + 1.2; u < b - 2.4; u += 3.6) tube(u, u + 2.6, w - 0.08, w + 0.08, top - 0.03, 1);
-    for (let u = a + 0.4; u < b; u += 3.6) box(u - 0.12, u + 0.12, top - 0.32, top, n, s, beam);
   }
   {
     const { west: a, east: b, north: n, south: s, ceiling: top } = hall;
-    up(a, b, n, s, lower, floor); down(a, b, n, s, top, ceiling);
-    south(a, b, lower, top, n, wall); north(a, b, lower, top, s, wall);
+    up(a, b, n, s, lower, floor); down(a, b, n, s, top, dark);
+    // The galleries on both sides: a brown front, a pane with a rail, and the band with the name.
+    const { apron, kerb, band } = gallery, edge0 = upper - apron;
+    wallOf(south, a, b, lower, edge0, n, wall, [[lowShop.west, lowShop.east, lower + lowShop.height]]); north(a, b, lower, edge0, s, wall);
+    for (const [w0, w1] of [[n - 0.1, n], [s, s + 0.1]]) { box(a + 0.015, b - 0.015, edge0, upper + kerb, w0, w1, guardFinish); box(a + 0.015, b - 0.015, top - band, top, w0, w1, dark); east(w0, w1, edge0, top, a, wall); guard([a + 0.05, (w0 + w1) / 2], [b - 0.05, (w0 + w1) / 2], upper + kerb); }
     wallOf(east, n, s, lower, top, a, wall, [[shaft.north, shaft.south, lower + shaft.door], ...ringDoors.hall.map((q) => [...q, top])]);
     // Under the edge of the deck.
     wallOf(west, n, s, lower, upper - 0.5, b, ribbed, [[cut.north, cut.south, upper - 0.5]]);
-    for (const [p, q] of [[n, cut.north], [cut.south, s]]) { box(b - 0.06, b, upper - 0.5, upper + 0.02, p, q, steel); }
+    for (const [p, q] of [[n, cut.north], [cut.south, s]]) { box(b - 0.06, b, upper - 0.5, upper + 0.02, p, q, guardFinish); }
     // Where the escalators come down.
     // The floor ends at the lowest steps and goes on beside them.
     up(b, short.to, cut.north, cut.south, lower, floor);
     { const [first, final] = sides(short); up(short.to, cut.east, cut.north, first, lower, floor); up(short.to, cut.east, final, cut.south, lower, floor); }
     up(short.from, cut.east, cut.north, cut.south, upper, floor);
     south(b, cut.east, lower, upper, cut.north, wall); north(b, cut.east, lower, upper, cut.south, wall); west(cut.north, cut.south, lower, upper, cut.east, dark);
-    for (const [u, w] of columns.places) { post(u, w, lower, top, columns.radius, column, 28); ring(u, w, lower + 0.92, columns.radius + 0.12); post(u, w, lower, lower + 0.12, columns.radius + 0.03, steel, 28); }
-    for (let u = a + 2.1; u < b; u += 4.2) box(u - 0.17, u + 0.17, top - 0.55, top, n, s, beam);
-    for (let w = n + 3.3; w < s; w += 6.7) box(a, b, top - 0.42, top, w - 0.14, w + 0.14, beam);
+    for (const [u, w] of columns.places) { post(u, w, lower, top, columns.radius, column, 28); ring(u, w, top - 0.95, columns.radius + 0.2); bench(u, w); }
+    // Ribs of concrete both ways, one of them a hair deeper, and the lamps between them.
+    for (let u = a + 1.35; u < b; u += 1.4) box(u - 0.09, u + 0.09, top - 0.42, top, n, s, beam);
+    for (let w = n + 0.9 + 0.8375; w < s; w += 1.675) box(a, b, top - 0.40, top, w - 0.09, w + 0.09, beam);
     for (let u = a + 2.75; u < b - 2.5; u += 4.2) for (let w = n + 0.9; w < s - 0.5; w += 1.675) tube(u, u + 2.9, w - 0.1, w + 0.1, top - 0.12, 1.25);
+  }
+  // A round seat at the foot of a column.
+  function bench(u, w) {
+    const n = 18, r = columns.radius + 0.4, at = (r, y, normal) => Array.from({ length: n + 1 }, (_, i) => { const q = -Math.PI * 2 * i / n, [c, d] = [Math.cos(q), Math.sin(q)]; return [[u + r * c, y, w + r * d], normal ?? [c, 0, d]]; });
+    strip([at(r, lower + 0.45), at(r, lower)], stone); strip([at(columns.radius, lower + 0.45, [0, 1, 0]), at(r, lower + 0.45, [0, 1, 0])], stone);
   }
   function ring(u, w, y, r) {
     const n = 24, at = (i) => { const q = Math.PI * 2 * i / n; return [u + r * Math.cos(q), y, w + r * Math.sin(q)]; };
     for (let i = 0; i < n; i++) bar(at(i), at(i + 1), 0.022, steel);
   }
 
-  movingStairs(flights);
-  vaultOver(long, shaft, [hall.west, shaft.door], [house.foot, house.ceiling - platform]);
+  movingStairs([{ ...flights[0], glow: glass }, { ...flights[1], glow: steel }]);
+  vaultOver(long, shaft, [hall.west, shaft.door], [house.foot, house.ceiling - platform], dark);
   // The house on the platform.
   {
     const { west: a, foot, north: n, south: s, ceiling: top, front, panes: [p, q] } = house, head = platform + 2.6, high = platform + front, inner = a + 0.3;
@@ -254,6 +263,14 @@ export function wayMeshes() {
     for (let u = a - 7; u < a; u += 3) for (const w of [n + 0.5, n + 3.5, shaft.middle, s - 3.5, s - 0.5]) lamps.push([u, high + 0.6, w, 2.6, 0, -1]);
     for (const w of [shaft.north + 1.6, shaft.middle, shaft.south - 1.6]) tube(a + 0.8, foot - 0.4, w - 0.07, w + 0.07, top - 0.03, 1);
   }
+  // The name of the station over both galleries, a piece with words and a plain one in turn.
+  {
+    const { west: a, east: b, band } = gallery, wide = 8 * band, y = hall.ceiling - band, n = Math.floor((b - a) / (2 * wide));
+    for (const [w, turn] of [[hall.north + 0.01, 1], [hall.south - 0.01, -1]]) for (let i = 0; i < n; i++) {
+      const long = (b - a) / n, u = turn > 0 ? a + i * long : b - i * long;
+      signs.push({ at: [u, y, w], way: [turn, 0], size: [wide, band], row: 0, bare: true }, { at: [u + turn * wide, y, w], way: [turn, 0], size: [long - wide, band], row: 0, part: [0.01, 0.15], bare: true });
+    }
+  }
   // Signs: a corner, the way along the text, width and height, and the row of the picture.
   // They hang clear of the beams, which would hide their upper edge.
   signs.push(
@@ -263,7 +280,8 @@ export function wayMeshes() {
     { at: [stair.west + 0.4, passage.ceiling - 0.8, passage.south + 0.5], way: [1, 0], size: [4.4, 0.55], row: 2 },
     { at: [stair.west + 0.4, deck.ceiling - 0.92, stair.south + 0.12], way: [1, 0], size: [4.4, 0.55], row: 2 },
   );
-  for (const { at: [u, y, w], way: [a, b], size: [wide, high] } of signs) {
+  for (const { at: [u, y, w], way: [a, b], size: [wide, high], bare } of signs) {
+    if (bare) continue;
     // Its case, behind the lit side.
     const [p, q] = [u - (-b) * 0.05, u - (-b) * 0.006 + a * wide].sort((c, d) => c - d), [r, t] = [w - a * 0.05, w - a * 0.006 + b * wide].sort((c, d) => c - d);
     box(p, q, y - 0.03, y + high + 0.03, r, t, dark);
