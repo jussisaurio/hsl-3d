@@ -12,6 +12,12 @@ const direction = new T.Vector3();
 const inverse = new T.Quaternion();
 const rays = new T.Matrix4();
 light.layers.set(1);
+// Casters too thin for any but the nearest map, 160 m wide. Whoever has some writes them
+// down in `fill` just before that map is drawn, and never asks for a map of its own.
+export const thinLayer = 4;
+light.layers.enable(thinLayer);
+let fillThin;
+export const drawThin = (fill) => { fillThin = fill; };
 let aimed;
 function aim() {
   if (aimed === skyEpoch()) return;
@@ -296,6 +302,8 @@ function redraw(renderer, scene, a, b, width, range, part = false) {
   try {
     scene.background = null;
     scene.overrideMaterial = depth;
+    if (width === 160) fillThin?.({ a, b, width, texel: width / cache.width, rays });
+    else light.layers.disable(thinLayer);
     if (part) strips(touched.x,touched.y,touched.w,touched.h,ox,oy,draw);
     else if (reuse) scrollSun(dx,dy,ox,oy,draw);
     else draw(0,0,0,0,8,8);
@@ -316,6 +324,7 @@ function redraw(renderer, scene, a, b, width, range, part = false) {
     dirty = true;
     throw error;
   } finally {
+    light.layers.enable(thinLayer);
     renderer.setRenderTarget(prev);
     scene.overrideMaterial = material;
     scene.background = background;

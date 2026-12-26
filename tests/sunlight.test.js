@@ -6,6 +6,7 @@ import {
   sunUniforms,
   updateSun,
   invalidateSun,
+  thinLayer,
 } from "../sunlight.js";
 
 // Every logical cell must still point to the same world location after
@@ -54,7 +55,8 @@ const renderer = {
   },
   render(object, camera) {
     assert.equal(object, scene);
-    assert.equal(camera.layers.mask, 2);
+    // With or without what is too thin for any but the nearest map.
+    assert.equal(camera.layers.mask & ~(1 << thinLayer), 2);
     const { viewport, scissor, scissorTest } = target;
     assert(viewport.equals(scissor));
     assert.equal(scissorTest, viewport.z * viewport.w < size ** 2);
