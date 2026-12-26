@@ -25,7 +25,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (const [s, t, top] of [...holes].sort((x, y) => x[0] - y[0])) { piece(from, s, y0, y1); piece(s, t, top, y1); from = t; }
     piece(from, l, y0, y1);
   }
-  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor" } of rooms) {
+  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor", power: bright } of rooms) {
     const side = black ? dark : plain ? column : wall;
     const top = y + high, flat = (h, id, list) => quad(...list.map(([u, w]) => [u, h, w]), id);
     if (!shut) flat(y, finish[ground], points.toReversed());
@@ -68,7 +68,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     }
     // Lamps in rows along the longer side.
     const us = points.map(([u]) => u), ws = points.map(([, w]) => w), [u0, u1, w0, w1] = [Math.max(us[0], us[3]), Math.min(us[1], us[2]), Math.max(ws[0], ws[1]), Math.min(ws[2], ws[3])];
-    const rows = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n }, (_, i) => a + (b - a) * (i + 0.5) / n); }, power = high > 4 ? 1.7 : 1;
+    const rows = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n }, (_, i) => a + (b - a) * (i + 0.5) / n); }, power = bright ?? (high > 4 ? 1.7 : 1);
     if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
     else for (const u of rows(u0, u1, 3.4)) for (const w of rows(w0, w1, 3.6)) tube(u - 0.07, u + 0.07, w - 1.2, w + 1.2, top - 0.02, power);
   }
@@ -96,7 +96,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
   }
   for (const { floor: y, high, columns = [], dark: black } of rooms) for (const [u, w, post = usual] of columns) {
     const ring = (h, r) => Array.from({ length: 17 }, (_, i) => { const a = Math.PI * i / 8, n = [Math.cos(a), 0, Math.sin(a)]; return [[u + r * n[0], h, w + r * n[2]], n]; });
-    solid.strip([ring(y + (black ? 0.9 : 0), post - 0.03), ring(y + high, post - 0.03)], column);
+    solid.strip([ring(y + (black ? 0.9 : 0), post - 0.03), ring(y + high, post - 0.03)], post > usual ? stone : column);
     if (black) solid.strip([ring(y, post), ring(y + 0.92, post)], steel);
   }
   for (const [k, one] of [[1, kit], [-1, backKit]]) one.movingStairs([...shafts, ...stairs].filter((s) => s.k === k).map((s) => s.flight));
@@ -109,7 +109,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     // Behind the wall of the room below, the escalator goes on in a trough.
     if (past !== undefined) { up(past, b, n, s, lid - 1.2, dark); south(past, b, lid - 1.2, lid, n, column); north(past, b, lid - 1.2, lid, s, column); }
     else (k > 0 ? east : west)(block[2], block[3], f.low, lid, k > 0 ? block[1] : block[0], steel);
-    for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 1);
+    for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 2);
   }
   for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel } of shafts) {
     const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front, [north, south] = f.walls;

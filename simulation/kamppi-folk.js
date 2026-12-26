@@ -47,8 +47,8 @@ function westernRound(i, look) {
 // the metro's upper floor and back, or out again the way they came.
 const [busDown, busUp] = [1, -1].map((k) => outward.lanes.find(({ way }) => way === k).w), [cityDown, cityUp] = [1, -1].map((k) => -inward.lanes.find(({ way }) => way === k).w);
 function busRound(i, look) {
-  const side = 0.5 * look(), y = outward.low, north = i % 2 === 0, gate = north ? 103.2 + 6 * Math.floor(4 * look()) + 2.2 : 102.1 + 6 * Math.floor(5 * look()) + 1, at = [gate, north ? -17.2 : -6.4], lane = north ? -16.2 : -7.4;
-  const wait = { y, wait: 30 + 90 * look(), at, turn: Math.PI / 2 + 0.6 * look() };
+  const side = 0.5 * look(), y = outward.low, north = i % 2 === 0, gate = (north ? 105.4 : 103.1) + 6 * Math.floor(4 * look()) + 1.2 * look(), at = [gate, north ? -17.2 : -6.4], lane = north ? -16.2 : -7.4;
+  const wait = { y, wait: 60 + 160 * look(), at, turn: Math.PI / 2 + 0.6 * look() };
   if (i % 3 === 2) return [
     { away: 6 + 50 * look() },
     { y: levels.east, walk: [D.at(-0.5, -0.9), D.at(-0.5, 0.9), [120, 13.9 - side], [104.5, 13.8 - side], [96, 13 - side], [89.6, 12.2 - side / 4], [86.2 - side, 10], [84.6, 2], [85.4, -8 - side], [86.4, cityDown], [-inward.from - 0.1, cityDown]] },
@@ -70,8 +70,9 @@ function busRound(i, look) {
     { y: outward.high, walk: [[outward.from + 0.1, busUp], [152.4, busUp], bus.at(-0.5, 0.9), bus.at(-0.5, -0.9)] },
   ];
 }
-export const round = (i, look) => (i % 3 === 2 ? busRound((i - 2) / 3, look) : i % 3 ? westernRound(Math.floor(i / 3), look) : easternRound(Math.floor(i / 3), look));
-export const kamppiFolk = (plan, count) => rounds({ count, seed: 1983, legs: round, find: () => undefined, height: () => platform, toWorld: plan.toWorld });
+export const round = (i, look) => (i % 2 ? busRound(i >> 1, look) : i % 4 ? westernRound(i >> 2, look) : easternRound(i >> 2, look));
+// Half of them are at the buses, too far from the platform to be seen from there.
+export const kamppiFolk = (plan, count) => rounds({ count: 2 * count, seed: 1983, legs: round, find: () => undefined, height: () => platform, toWorld: plan.toWorld });
 
 // Whether somebody there can be in sight: not from the one end to the other but on the
 // platform, and between that and the rooms above only down the shaft.

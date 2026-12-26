@@ -78,7 +78,7 @@ export const kamppi = layWay({
     { points: box(terminal.west, terminal.east, terminal.n, terminal.mid[0]), floor: terminal.floor, high: terminal.low, open: [[2, terminal.wide, terminal.east]], gates: { 0: gates.north }, dark: true, roof: "dark" },
     { points: box(terminal.wide, terminal.east, ...terminal.mid), floor: terminal.floor, high: terminal.high, open: [[0, terminal.wide, terminal.east, terminal.low], [2, terminal.wide, terminal.east, terminal.low], [1, ...beside(outward)]], columns: [51, 69, 111, 126].map((u) => [u, -11.8, 0.95]), plain: true, roof: "vault", ground: "stone" },
     { points: box(terminal.wide, terminal.east, terminal.mid[1], terminal.s), floor: terminal.floor, high: terminal.low, open: [[0, terminal.wide, terminal.east]], gates: { 2: gates.south }, dark: true, roof: "dark" },
-    { points: box(lobby.west, 155.41, lobby.n, lobby.s), floor: lobby.floor, high: lobby.high, doors: { 1: "bus" }, open: [[3, ...beside(outward), 3]], plain: true },
+    { points: box(lobby.west, 155.41, lobby.n, lobby.s), floor: lobby.floor, high: lobby.high, power: 1.8, doors: { 1: "bus" }, open: [[3, ...beside(outward), 3]], plain: true },
   ],
   // The name of the station before whoever comes up: a corner and which way it is read.
   signs: [{ at: [87.92, -2.4, narrow], way: 1 }, { at: [-123.92, -5.4, wide], way: -1 }],
