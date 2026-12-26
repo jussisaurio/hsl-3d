@@ -1,185 +1,149 @@
 // One of the quick checks: npm run test:contracts
-import { trafficRoutes } from "../tools/traffic-files.js";
-import { makeCars } from "../simulation/traffic-routes.js";
+import test from "node:test";
 import assert from "node:assert/strict";
+import { trafficRoutes } from "../tools/traffic-files.js";
+import { makeCars, placeOn, samplePose } from "../simulation/traffic-routes.js";
 import { ahead } from "../traffic-ahead.js";
-import { createTrafficSolver } from "../simulation/traffic-motion.js";
-const advanceTraffic = createTrafficSolver();
-import { snapshot, checkpointSize } from "../infrastructure/traffic-step.js";
+import { bodyGap, createTrafficSolver } from "../simulation/traffic-motion.js";
 
 const routes = trafficRoutes();
-const reference = makeCars(routes, false);
-const cars = makeCars(routes, false);
-const checkpoint = (c) => {
-  const out = new Float64Array(checkpointSize(c.length));
-  snapshot(c, out);
-  return out;
-};
-// Exercise the actual worker with real transfer semantics and deterministic
-// scheduling. Delay a result to model a blocked browser thread.
-let request, response;
-const channel = Object.assign(new EventTarget(), {
-  postMessage(data, transfer) {
-    assert(!request, "At most one prediction in flight");
-    request = structuredClone(data, { transfer });
-  },
-  terminate() {},
-});
-globalThis.self = {
-  postMessage(data, transfer) {
-    response = structuredClone(data, { transfer });
-  },
-};
-await import("../traffic-ahead.worker.js");
-function deliver(receive = channel.onmessage) {
-  self.onmessage({ data: request });
-  request = null;
-  receive({ data: response });
-}
-const {predict} = ahead([routes], cars, { worker: channel });
-deliver();
-const describe = (c) => [
-  c.paint,
-  c.t,
-  c.speed,
-  c.alpha,
-  c.x,
-  c.z,
-  c.dx,
-  c.dz,
-  c.braking,
-];
-const dt = 1 / 12;
-let hits = 0;
-for (let i = 1; i <= 360; i++) {
-  const now = i * dt;
-  const x = i < 100 ? 185 : -200,
-    z = 515;
-  const period = i % 59 === 0 ? 0 : dt;
-  const vehicles = [
-    { mode: "bus", x: 130, z: 443, speed: 0, angle: 88 },
-    { mode: "tram", x: 295, z: 420, speed: 0, angle: 180 },
-  ];
-  const expected = advanceTraffic(reference, {
-    x,
-    z,
-    radius: 930,
-    dt,
-    vehicles,
-    now,
+const buses = [{ mode: "bus", x: 130, z: 443, speed: 0, angle: 88 }, { mode: "tram", x: 295, z: 420, speed: 0, angle: 180 }];
+
+// The real worker with real transfers. An answer arrives `late` seconds after it was asked for.
+async function pair(cars, late) {
+  let reply;
+  globalThis.self = { postMessage: (data, transfer) => { reply = structuredClone(data, { transfer }); } };
+  await import(`../traffic-ahead.worker.js?${Math.random()}`);
+  const serve = globalThis.self.onmessage, post = [], log = [];
+  let clock = 0;
+  delete globalThis.self;
+  const worker = Object.assign(new EventTarget(), {
+    postMessage(data, transfer) {
+      const got = structuredClone(data, { transfer });
+      if (got.state) log.push(got);
+      globalThis.self = { postMessage: (data, transfer) => { reply = structuredClone(data, { transfer }); } };
+      serve({ data: got });
+      delete globalThis.self;
+      post.push([clock + (typeof late === "function" ? late(log.length) : late), reply]);
+    },
+    terminate() {},
   });
-  const list = predict({ x, z, radius: 930, now, period, vehicles, dt });
-  const actual =
-    list ?? advanceTraffic(cars, { x, z, radius: 930, dt, vehicles, now });
-  if (request && !request.reset) hits++;
-  assert.deepEqual(actual.map(describe), expected.map(describe), "frame " + i);
-  if (request && i % 43 !== 0) deliver();
+  const predictor = ahead([routes], cars, { worker });
+  worker.onmessage({ data: post.shift()[1] });
+  return {
+    predictor, log, worker,
+    at(now) { clock = now; while (post.length && post[0][0] <= now) worker.onmessage?.({ data: post.shift()[1] }); },
+  };
 }
-predict();
-assert.deepEqual(checkpoint(cars), checkpoint(reference));
-assert(hits > 320);
-console.log(
-  "Prediction hits",
-  hits,
-  "of 360 frames including resync and late replies",
-);
-// Match the synchronous solver through two steady diagonals, an
-// abrupt reversal, a cut, an interrupted gesture and a late reply.
-const step = 1 / 60;
-let panHits = 0;
-for (let i = 1; i <= 240; i++) {
-  const x = i <= 80 ? i * 4 : i <= 160 ? 640 - i * 4 : i * 3 - 1100;
-  const z = i < 160 ? 515 - i : 280;
-  const now = 30 + i * step;
-  const period = i === 115 ? 0 : step;
-  const vehicles = [{ mode: "bus", x: 130, z: 443, speed: 0, angle: 88 }];
-  const expected = advanceTraffic(reference, {
-    x,
-    z,
-    radius: 930,
-    dt: step,
-    vehicles,
-    now,
-  });
-  const actual =
-    predict({ x, z, radius: 930, now, period, vehicles, dt: step }) ??
-    advanceTraffic(cars, { x, z, radius: 930, dt: step, vehicles, now });
-  if (request && !request.reset) panHits++;
-  if (i === 81 || i === 161) assert(request.reset);
-  assert.deepEqual(
-    actual.map(describe),
-    expected.map(describe),
-    "pan frame " + i,
-  );
-  if (request && i !== 45) deliver();
+
+function ride(cars, solve, pictures, look = () => {}) {
+  let now = 0, solid = 0, inside = 0;
+  const was = new Map();
+  for (let i = 0; i < pictures.length; i++) {
+    const dt = pictures[i];
+    now += dt;
+    const shown = solve({ x: 185 + i * 0.05, z: 515, radius: 600, now, dt, vehicles: buses, level: 1, taxis: 1 });
+    const seen = new Map();
+    for (const c of shown) {
+      seen.set(c, [c.t, c.speed]);
+      if (!was.has(c)) continue;
+      const [before, speed] = was.get(c), step = (c.t - before + c.length) % c.length, most = Math.max(speed, c.speed) * dt;
+      // No faster than it drives, whenever the answer comes. A third of a
+      // metre is for the solver, which stops a car or sets a stuck one going at once.
+      assert(step < most * 1.1 + 0.35, `car ${c.id} went ${step.toFixed(2)} m instead of ${most.toFixed(2)} in ${dt} s, picture ${i}`);
+    }
+    was.clear();
+    for (const [c, seenAt] of seen) was.set(c, seenAt);
+    if (i % 10 === 0) for (const a of shown) for (const b of shown) {
+      if (a.id >= b.id || a.alpha < 0.9 || b.alpha < 0.9 || Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6 || a.bridges?.length || b.bridges?.length) continue;
+      solid++;
+      if (bodyGap(a, b, b.x - a.x, b.z - a.z) < -0.15) inside++;
+    }
+    look({ i, now, shown });
+  }
+  return { solid, inside };
 }
-predict();
-assert.deepEqual(checkpoint(cars), checkpoint(reference));
-assert(panHits > 225);
-console.log("Steady and interrupted pan hits", panHits, "of 240");
-// A fresh HSL fix can arrive on top of a predicted car.
-const v = predict({
-  x: -200,
-  z: 515,
-  radius: 930,
-  now: 31,
-  period: dt,
-  vehicles: [],
-  dt,
+
+test("cars roll on evenly between twenty answers a second, at any rate of pictures", async () => {
+  for (const [name, dt, late] of [["60 a second", () => 1 / 60, 0.012], ["30 a second", () => 1 / 30, 0.03], ["uneven", (i) => [0.016, 0.05, 0.016, 0.12, 0.033][i % 5], (n) => (n % 7 ? 0.02 : 0.11)], ["late answers", () => 1 / 60, (n) => (n % 5 ? 0.02 : 0.25)]]) {
+    const cars = makeCars(routes, false), { predictor, log, at } = await pair(cars, late);
+    const pictures = Array.from({ length: 450 }, (_, i) => dt(i)), time = pictures.reduce((a, b) => a + b);
+    let most = 0;
+    const own = ride(cars, (frame) => { at(frame.now); const list = predictor.predict(frame); assert(list, "the page had to solve a picture: " + name); most = Math.max(most, list.length); return list; }, pictures);
+    assert(most > 20);
+    assert.equal(log.filter((r) => r.reset).length, 1, name);
+    assert(log.length <= time * 20 + 2, `${log.length} steps in ${time.toFixed(1)} s`);
+    const reference = makeCars(routes, false), advance = createTrafficSolver(), shown = [];
+    const page = ride(reference, (frame) => advance(reference, frame, shown), pictures);
+    assert(own.inside <= page.inside + own.solid * 0.01, `${name}: ${own.inside} of ${own.solid} pairs inside each other, solved by the page ${page.inside} of ${page.solid}`);
+  }
 });
-deliver();
-const car = v.find((c) => c.alpha > 0.8);
-assert(car);
-const jump = [{ mode: "tram", x: car.x, z: car.z, angle: 0, speed: 0 }];
-const moved = predict({
-  x: -200,
-  z: 515,
-  radius: 930,
-  now: 31 + dt,
-  period: dt,
-  vehicles: jump,
-  dt,
+
+test("a car stops for somebody who stands in its lane", async () => {
+  const cars = makeCars(routes, false), { predictor, at } = await pair(cars, 0.03);
+  const frame = { x: 185, z: 515, radius: 600, dt: 1 / 60, vehicles: [], level: 1, taxis: 1 };
+  let now = 1, target, person;
+  const next = (people) => { now += 1 / 60; at(now); return predictor.predict({ ...frame, now, people }); };
+  for (let i = 0; i < 120; i++) next();
+  target = next().find((c) => c.speed > 6 && c.alpha === 1 && c.t + 40 < c.length && !c.bridges?.length);
+  assert(target);
+  const spot = {};
+  placeOn(target, 28, spot);
+  person = { px: spot.x, pz: spot.z, vx: 0, vz: 0 };
+  let closest = Infinity;
+  for (let i = 0; i < 400; i++) {
+    next([person]);
+    if (target.shown) closest = Math.min(closest, Math.hypot(target.x - person.px, target.z - person.pz));
+  }
+  assert(target.shown && target.speed < 0.5, "it does not stand");
+  assert(closest > target.half && closest < 8, `it came as near as ${closest.toFixed(2)} m`);
 });
-assert(!moved.includes(car));
-assert(request.reset, "the next worker step must see the live correction");
-assert(!car.shown);
-const acceptedAlpha = car.alpha;
-const queued = channel.onmessage;
-channel.onerror();
-assert.equal(
-  predict({
-    x: -200,
-    z: 515,
-    radius: 930,
-    now: 31 + 2 * dt,
-    period: dt,
-    vehicles: jump,
-    dt,
-  }),
-  undefined,
-);
-assert.equal(
-  car.alpha,
-  acceptedAlpha,
-  "worker failure rolled back the live overlap correction",
-);
-assert.equal(car.alpha, 0, "an overlapping car must be hidden");
-// A late reply cannot resurrect a failed channel or touch the accepted cars.
-const stopped = checkpoint(cars);
-assert.equal(channel.onmessage, null);
-deliver(queued);
-assert.equal(
-  predict({
-    x: -200,
-    z: 515,
-    radius: 930,
-    now: 31 + 3 * dt,
-    period: dt,
-    vehicles: jump,
-    dt,
-  }),
-  undefined,
-);
-assert.deepEqual(checkpoint(cars), stopped);
-assert.equal(request, null);
-delete globalThis.self;
+
+test("a bus that is suddenly there hides the car in the same picture", async () => {
+  const cars = makeCars(routes, false), { predictor, at } = await pair(cars, 0.03);
+  const frame = { x: 185, z: 515, radius: 600, dt: 1 / 60, vehicles: [], level: 1, taxis: 1 };
+  let now = 1, shown;
+  for (let i = 0; i < 120; i++) { now += 1 / 60; at(now); shown = predictor.predict({ ...frame, now }); }
+  const car = shown.find((c) => c.alpha > 0.8);
+  now += 1 / 60;
+  const moved = predictor.predict({ ...frame, now, vehicles: [{ mode: "tram", x: car.x, z: car.z, angle: 0, speed: 0 }] });
+  assert(!moved.includes(car));
+  assert(!car.shown);
+});
+
+test("the page takes over where the cars are seen, and gives them back", async () => {
+  const cars = makeCars(routes, false), { predictor, log, at } = await pair(cars, 0.03), advance = createTrafficSolver();
+  const frame = { x: 185, z: 515, radius: 600, dt: 1 / 60, vehicles: [], level: 0.6, taxis: 0.6 };
+  let now = 1, shown;
+  const next = (more) => { now += 1 / 60; at(now); return predictor.predict({ ...frame, now, ...more }); };
+  for (let i = 0; i < 200; i++) shown = next();
+  for (const more of [{ alone: true }, { cut: true }]) {
+    const seen = new Map(shown.map((c) => [c, c.t])), resets = log.filter((r) => r.reset).length;
+    assert.equal(next(more), undefined);
+    const loose = cars.filter((c) => !seen.has(c) && !c.away && samplePose(c, frame.x, frame.z, 600 ** 2));
+    assert.deepEqual(loose.map((c) => c.id), [], "cars that nobody saw would appear in the middle of a street");
+    const own = advance(cars, { ...frame, now }, []);
+    if (more.alone) {
+      for (const c of own) if (seen.has(c)) assert((c.t - seen.get(c) + c.length) % c.length < 0.5);
+    }
+    for (let i = 0; i < 60; i++) shown = next() ?? advance(cars, { ...frame, now }, []);
+    assert.equal(log.filter((r) => r.reset).length, resets + 1, "the worker starts again from the page");
+  }
+  // A pause, for example a hidden tab: nothing is made up for it.
+  now += 20;
+  assert.equal(next(), undefined);
+  assert(next());
+});
+
+test("a dead worker leaves the cars where they are", async () => {
+  const cars = makeCars(routes, false), { predictor, worker, at } = await pair(cars, 0.03);
+  const frame = { x: 185, z: 515, radius: 600, dt: 1 / 60, vehicles: [], level: 1, taxis: 1 };
+  let now = 1, shown;
+  for (let i = 0; i < 60; i++) { now += 1 / 60; at(now); shown = [...predictor.predict({ ...frame, now })]; }
+  const before = shown.map((c) => [c.id, c.t, c.alpha]);
+  worker.onerror();
+  assert(predictor.failed);
+  assert.equal(worker.onmessage, null);
+  assert.equal(predictor.predict({ ...frame, now: now + 1 / 60 }), undefined);
+  assert.deepEqual(shown.map((c) => [c.id, c.t, c.alpha]), before);
+});

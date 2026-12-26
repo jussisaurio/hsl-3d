@@ -9,7 +9,7 @@ import { daylight } from "../lighting.js";
 import { stationPaint } from "./station-paint.js";
 import { lightMap, partGeometry, signPlates, stepGeometry, wayMaterial, wayUniforms } from "../metro-way.js";
 import { pictureOnly } from "./card-only.js";
-import { armFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
+import { armFolk, cityFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
 import { frontDoor, nameBoards } from "../station-front.js";
 import { uploadSlot } from "../uploads.js";
 
@@ -75,11 +75,11 @@ export async function stationTunnel(link) {
   for (const mesh of below) mesh.visible = false;
   for (const map of [baked, ...maps, picture]) { await uploadSlot(); link.upload(map); }
   await link.ready(group.children);
-  const rooms = [], folk = tunnelFolk(), others = armFolk(), nobody = [];
+  const rooms = [], folk = tunnelFolk(), others = armFolk(), shoppers = cityFolk(), nobody = [];
   let down = false;
   return {
     group,
-    open() { rooms.push(addRoom({ ...ring, people: (eye, time, level) => (down ? [...folk(time, level), ...others(time, level)] : nobody) }), ...exitRooms.map(addRoom)); },
+    open() { rooms.push(addRoom({ ...ring, people: (eye, time, level) => (down ? [...folk(time, level), ...others(time, level), ...shoppers(time, level)] : nobody) }), ...exitRooms.map(addRoom)); },
     // Whether somebody is behind the doors of an exit or on its stairs.
     inside: (eye) => !!atExit(eye.x, eye.z, eye.y)?.inside,
     // `eye` in the metres of the hall, `inside` whether it is anywhere below the street.
