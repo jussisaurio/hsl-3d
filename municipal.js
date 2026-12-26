@@ -71,7 +71,7 @@ void main(){
  if(wallId>=0.){placeWall(wallId,world);c=facade(world,n,view,facing/max(.02,facing)*exposure,ambient);}
  else if(wallId<-1.5)c=roofing(-2.-wallId,world,n,view,exposure,ambient);
  // Soffits and the undersides of bridges between houses.
- else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
+ else c=vec3(.36,.355,.35)*(daylight?skyTone*ambient+sunTone*facing*exposure:vec3(.15,.20,.335));
  float sun=facing*exposure;
  c=westOffices(c,world,n,view);
  bool placeholder=faceNormal.w>.5;

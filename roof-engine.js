@@ -166,7 +166,7 @@ ${nextEdge.repeat(roofNear)} vec3 albedo=c.rgb,m=vec3(0.,0.,1.);
    vec3 sky=mix(horizonColor(ray),daylight?vec3(.36,.53,.75)*skyLight:vec3(.05,.075,.14),clamp(ray.y,0.,1.));
    vec3 pane=mix(room,sky,daylight?.35+.65*fresnel:fresnel*.7);
    if(daylight)pane+=vec3(1.,.86,.62)*sunLight*exposure*pow(max(0.,dot(ray,sunVector)),260.)*2.;
-   vec3 frame=vec3(.62,.64,.65)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*s.z*exposure:vec3(.17,.23,.37));
+   vec3 frame=vec3(.62,.64,.65)*(daylight?skyTone*ambient+sunTone*s.z*exposure:vec3(.17,.23,.37));
    return mix(pane,frame,bar);
  }else{
    // Bitumen felt in rolls a metre wide, with repairs. Water stands
@@ -245,7 +245,7 @@ ${nextEdge.repeat(roofNear)} vec3 albedo=c.rgb,m=vec3(0.,0.,1.);
    vec3 night=(albedo+.04)*vec3(.255,.245,.290)*(.80+.24*n.y)*ambient*occlusion;
    return night+gloss*.10*vec3(.35,.46,.66)*pow(1.-clamp(eye.z,0.,1.),3.);
  }
- vec3 col=albedo*(vec3(.60,.685,.81)*(.90+.14*n.y)*ambient*occlusion+vec3(.70,.585,.42)*facing*exposure*shade);
+ vec3 col=albedo*(skyTone*(.90+.14*n.y)*ambient*occlusion+sunTone*facing*exposure*shade);
  vec3 halfway=normalize(s+eye);
  float glint=pow(max(0.,dot(m,halfway)),power);
  col+=gloss*(vec3(1.,.88,.68)*glint*exposure*shade*(.8+.6*tails));

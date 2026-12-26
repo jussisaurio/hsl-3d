@@ -71,9 +71,8 @@ float snowGlint(vec3 p,vec3 eye){
 // Colour of clean snow at full or no direct sun. 'below' is the lit
 // surface underneath, which carries distant lamps and shop light at night.
 vec3 snowTone(vec3 below,float sun){
- // Snow is already blue in shade. Take back half the tint that the low sky
- // is about to add, or dusk turns it electric.
- if(daylight)return mix(vec3(.69,.785,.93),vec3(1.02,1.05,1.12),sun)*mix(vec3(1.),dot(skyLight,vec3(.3333))/skyLight,.55);
+ // Clean snow returns nine tenths of the light, whatever its colour.
+ if(daylight)return .95*(skyTone+groundUsed*sun*sunTone);
  // White ground under a lit city sky. Whatever warm light the paving shows,
  // snow returns several times over, but never so much that its form is lost.
  float glow=max(0.,dot(below,vec3(.55,.40,.05))-.075);
@@ -107,8 +106,8 @@ vec3 snowOn(vec3 c,vec3 n,vec3 eye){
  if(lie<=0.)return c;
  float sun=clamp(sunHit/max(.05,sunVector.y),0.,1.);
  // A grazing sun still lights a rough surface. Matches groundSun.
- float used=sun*.743;
- sunHit=mix(sunHit,used*sqrt(max(0.,sunRay.y)/.743),lie);
+ float used=sun*groundUsed;
+ sunHit=mix(sunHit,sun*max(0.,sunRay.y),lie);
  sunUsed=mix(sunUsed,used,lie);
  vec3 s=snowLit(c,p,eye,sun,1.);
  s*=1.+near*.16*dot(lump.yz,sunVector.xz);
