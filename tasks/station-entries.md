@@ -17,6 +17,7 @@ Done when: a station is one file in `domain/metro-stations/`, `node tools/statio
    - `shafts`: `from` is the upper end, `to` the lower one, `front` 1.4 m further on. `turned` if it goes down towards larger u. `low` if it ends in a room and not on the platform. The upper room begins exactly at `from`, the lower one exactly at `front`, each with an `open` there.
    - `front` at the end of the hall gives an opening in its wall, anywhere else a house on the platform.
    - Shafts keep 6 m off the middle of a track unless they are 6 m over the platform.
+   - `past` in the hall says how far the mapped platform reaches beyond ours, `west` at its end and `side` at its edges. Without it half a metre at the end is all that the test allows.
    - Leave 20 cm between the end of the hall and the wall of a room over the track.
 5. `node tools/station.js <name> --rails --dark` until the test passes, about two minutes a turn. If `site` is wrong it prints the right one. Then without `--dark`, for the light.
 6. Walk it in the app, once at phone size, and take the train once each way. The tests did not notice a passage without lamps, nor a door that stayed shut.
@@ -40,6 +41,7 @@ By what the map has, seen on 26 December 2026. Nothing of this is begun.
 
 ## What failed
 
+- `tools/station.js` did not run `tests/station-halls.test.js`, so both new halls came as far as the hand-in with a platform that differed from the map. Now it does.
 - People who keep to one side of their line walked through a corner of a wall. Only corners with room on all sides, up to both neighbours, may shift.
 - `rounds()` rounds every corner by a quarter of the stretch before it, which is metres in a passage of 38 m. The generic crowd gives each corner short stretches of its own.
 - The first search took 61 seconds at Puotila, because it tried every far corner of the platform before a near one. Now 11.

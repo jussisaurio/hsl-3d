@@ -19,7 +19,7 @@ export const matinkyla = {
     left: "the eastern end: entrances A, B and C lead through the shopping centre, whose rooms we do not have. Its opening in the hall is a wall here. Lifts",
   },
   hall: {
-    within: 1.7, ends: { west: -42.7, east: 42.7 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3.6, of: "folded" },
+    within: 1.7, past: { side: 0.25 }, ends: { west: -42.7, east: 42.7 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3.6, of: "folded" },
     lined: { of: "ribbed", pitch: 5.6, low: 4.8, each: 5, glow: 2.6 },
     paint: { rock: [0.05, 0.05, 0.055], wall: [0.07, 0.07, 0.075], folded: [0.74, 0.74, 0.72], ribbed: [0.66, 0.66, 0.65], stone: [0.50, 0.50, 0.48], floor: [0.68, 0.67, 0.64] },
     benches: [-30, -16, -2, 12, 26].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [14, 20],

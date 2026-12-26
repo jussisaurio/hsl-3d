@@ -29,8 +29,9 @@ for (const [name, { sources, level }] of Object.entries(entries)) {
   checkWay({ name, way, routes, starts, ends, ...wayFolk(name), steps: way.flights.flat().reduce((sum, { lanes }) => sum + lanes.filter((lane) => lane.way).length, 0) });
 }
 // The older stations of the same kit have routes of their own for their people. Here too
-// somebody finds the way alone, by every door.
-for (const [name, { deep: way }] of Object.entries(waysUp)) if (way && !entries[name]) test(`${name}: every door leads to the platform and back`, () => {
+// somebody finds the way alone, by every door. Those with a `plan` of their own lead from
+// one hall to another and have tests/ways-between-halls.test.js.
+for (const [name, { deep: way, plan: own }] of Object.entries(waysUp)) if (way && !own && !entries[name]) test(`${name}: every door leads to the platform and back`, () => {
   const plan = stationPlan(name), { down, up } = routesOf(way, plan, platformRoom(plan), true);
   for (const { name: door } of way.doors) for (const [sense, list] of [["down", down], ["up", up]]) assert(list.some((one) => one.door === door), `${sense} by ${door}`);
 });

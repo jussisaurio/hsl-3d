@@ -34,4 +34,4 @@ console.log(routes.spots.length, "places to wait");
 writeFileSync("station-routes.json", JSON.stringify(Object.fromEntries(Object.keys(entries).flatMap((one) => (one === name ? [[one, routes]] : all[one] ? [[one, all[one]]] : [])))) + "\n");
 
 if (!has("dark")) for (const part of [file, file + "-way"]) node("bake-metro-way.js", part);
-node("--test", "--test-name-pattern", name, "tests/metro-stations.test.js");
+node("--test", "--test-name-pattern", name, "tests/metro-stations.test.js", "tests/station-halls.test.js");
