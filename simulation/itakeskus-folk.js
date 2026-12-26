@@ -34,10 +34,15 @@ function round(i, look) {
     { walk: [near, [43, edge], [44.6, -1.8], [47.4, -1.8], [56.4, -1.7], [66.5, -1.6 - side], C.at(-0.4, 0.9), C.at(-0.4, -0.9)] },
   ];
 }
+// On a phone, where two platforms with trains are in view already.
+export const few = 12;
 export const folk = (plan, count) => rounds({ count, seed: 1982, legs: round, find, height, toWorld: plan.toWorld });
 
-// Whether somebody there can be in sight: on the same floor, or near the same end.
+// Whether somebody there can be in sight: on the same floor, or at the same stairs. The floor
+// between them hides everybody else.
+const reach = 3, wells = [first, north, up, south, east].map(({ foot, top, north: n, south: s }) => [Math.min(foot, top) - reach, Math.max(foot, top) + reach, n - reach, s + reach]);
 export function inSight(plan, eye, p) {
-  const near = Math.hypot(eye.x - p.px, eye.z - p.pz) < 22;
-  return Math.abs(eye.y - 1.7 - p.y) < 1.4 || near;
+  if (Math.abs(eye.y - 1.7 - p.y) < 1) return true;
+  const [u, w] = plan.toLocal(eye.x, eye.z), [a, b] = plan.toLocal(p.px, p.pz);
+  return wells.some(([l, r, n, s]) => a > l && a < r && b > n && b < s && u > l - 8 && u < r + 8 && w > n - 2 && w < s + 2);
 }
