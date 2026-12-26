@@ -62,6 +62,12 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     const mesh = active.get(key(mode, tier));
     return !!mesh && !warmup.holds(mesh.material);
   }
+  // Whether the near body, which a deck belongs to, is there. Asks for it as well.
+  function deckReady(mode) {
+    const id = key(mode, detail.exterior);
+    batch(mode, detail.exterior);
+    return active.has(id) && !unseen.has(id);
+  }
   function offerShell({ kind, mode, parts }) {
     const tier = kind === "opening" ? detail.distant : detail.exterior;
     const id = key(mode, tier);
@@ -176,5 +182,5 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       pending.delete(id);
     }
   }
-  return { batch, has, offerShell, install, values: () => active.values() };
+  return { batch, has, deckReady, offerShell, install, values: () => active.values() };
 }

@@ -1463,6 +1463,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     draw,
     mirror: view => mirrorFleet(batches, view),
     cabinLinked,
+    deckReady: batches.deckReady,
     lean: (camera, now) => interior?.lean(camera, now),
     // Link signed exteriors alongside the skyline.
     prepareOpening() {

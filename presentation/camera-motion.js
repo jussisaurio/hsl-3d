@@ -28,5 +28,6 @@ export function cameraMotion(options) {
   return Object.defineProperties({ carry, film }, {
     ...Object.getOwnPropertyDescriptors(motion),
     moving: { get: () => motion.moving || blend.active },
+    waiting: { get: () => blend.waiting },
   });
 }

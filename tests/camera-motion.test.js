@@ -236,6 +236,7 @@ test("a change of view carries position, direction, lens and speed over", () => 
     camera.fov = seat ? 74 : 45;
     camera.lookAt(camera.position.x + 10, seat ? 3 : 5, seat ? 10 : 0);
     moving = blend.apply(i === 20, dt, seat);
+    assert.equal(blend.waiting, i === 20, "the old camera goes on for one picture only");
     camera.getWorldDirection(gaze);
     if (i > 1) {
       const now = camera.position.clone().sub(last).divideScalar(dt);

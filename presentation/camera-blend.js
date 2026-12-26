@@ -61,6 +61,10 @@ export function createCameraBlend(camera, roof) {
     get active() {
       return phase > 0;
     },
+    // The one picture in which the old camera still goes on.
+    get waiting() {
+      return phase === 1;
+    },
     cut() {
       frames = phase = 0;
     },

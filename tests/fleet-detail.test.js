@@ -276,8 +276,10 @@ test("a distant body stands in while the fallback models load", async () => {
   assert.equal(batches.batch("bus", detail.exterior), far);
   assert.equal(linked.length, 1);
   assert.equal(batches.batch("bus", detail.exterior), far);
+  assert.equal(batches.deckReady("bus"), false);
   linked[0].resolve();
   await new Promise(setImmediate);
+  assert.equal(batches.deckReady("bus"), true);
   const near = batches.batch("bus", detail.exterior);
   assert.equal(linked.length, 1);
   assert.notEqual(near, far);
