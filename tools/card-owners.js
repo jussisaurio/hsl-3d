@@ -26,14 +26,14 @@ import { alone, buildVersion, nameOf, openPage, pin, serve, settle, skies, versi
 const views = { street: "245,420,22,.225,1.53", square: "-58,440,24,.1,.55", high: "1300,900,900,.35,.4" };
 
 // Whose is a draw? By the name of its object and what its corners hold.
-export function ownerOf(tag) {
+function ownerOf(tag) {
   const own = [[/^Street bed/, "depth of streets"], [/^(Street|City lines)/, "streets"], [/^Cars? |coat lineCode|normal uv coat|^Cycles/, "vehicles"], [/ joint origin|origin axisScale/, "people"],
     [/Crowns|Tree cards|Shade of trees|slot$/i, "trees"], [/face wall|wall normal/, "walls"], [/surfaceId/, "station"], [/^(uv position normal|position uv normal)$/, "ground and sea"],
     [/^position uv$/, "land far off"], [/^position normal uv$/, "sky"], [/uv finish/, "landmarks and waterfront"], [/startPoint/, "wires"]].find(([word]) => word.test(tag));
   return own ? own[1] : "other";
 }
 // The operators and calls of a piece of WGSL without blocks in it.
-export function steps(text) {
+function steps(text) {
   const reads = (text.match(/\btexture(Sample|Load|Gather)\w*\(/g) ?? []).length;
   const plain = text.replace(/->/g, "").replace(/(^|[=(,])\s*-/g, "$1").replace(/\b(array|atomic|ptr|vec\d|mat\dx\d)\s*<[^<>]*(<[^<>]*>)?>/g, "$1");
   const signs = plain.match(/[+*/%]|(?<![\de])-|<=?|>=?|[!=]=|&&|\|\|/g) ?? [];
@@ -42,7 +42,7 @@ export function steps(text) {
 }
 // The fragment program, but it returns what it did: one colouring, shared among the samples
 // it covers, its reads, its steps and whether it was thrown away.
-export function counting(code, inside) {
+function counting(code, inside) {
   const start = code.search(/\bfn /), head = code.slice(0, start);
   let out = "", i = start;
   // With `inside` only what stands in that function itself, not in those it calls.
@@ -168,12 +168,7 @@ async function countAll({ programs, inside }) {
 // ones run the same shader without its holes, `unmixed` ones cover without mixing. `split` owners go by kind. 40 pictures in one go, so that the
 // clock of the card stays up.
 async function timeOnce({ flat = [], gone = [], again = [], cut = [], closed = [], unmixed = [], split = [], times }) {
-  const { device, main, raw, recipes, texts, beginRenderPass, createBuffer, createTexture } = replayBook, plain = replayBook.plain ??= new Map();
-  const own = replayBook.ownTime ??= (() => {
-    const target = (format) => createTexture.call(device, { size: [main.width, main.height], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView();
-    return { colour: target(main.colour), depth: target(main.depth), set: device.createQuerySet({ type: "timestamp", count: 2 }),
-      sum: createBuffer.call(device, { size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: createBuffer.call(device, { size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) };
-  })();
+  const { device, main, raw, recipes, texts, beginRenderPass } = replayBook, own = replayBook.clock(), plain = replayBook.plain ??= new Map();
   const has = (list, kind) => list === "all" || list.includes(kind), stencil = /stencil/.test(main.depth) ? { stencilLoadOp: "clear", stencilStoreOp: "discard" } : {};
   const flatOf = (old) => {
     if (plain.has(old)) return plain.get(old);

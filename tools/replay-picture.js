@@ -36,6 +36,12 @@ export function listen() {
   GPUDevice.prototype.createShaderModule = function (how) { const module = createShaderModule.call(this, how); texts.set(module, how.code); return module; };
   GPUDevice.prototype.createRenderPipeline = function (how) { const made = createRenderPipeline.call(this, how); recipes.set(made, how); return made; };
   GPUDevice.prototype.createRenderPipelineAsync = async function (how) { const made = await createRenderPipelineAsync.call(this, how); recipes.set(made, how); return made; };
+  // What a picture is drawn into again, and the clock for it.
+  book.clock = () => book.own ??= (() => {
+    const { device, main } = book, target = (format) => createTexture.call(device, { size: [main.width, main.height], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView();
+    return { colour: target(main.colour), depth: target(main.depth), set: device.createQuerySet({ type: "timestamp", count: 2 }),
+      sum: createBuffer.call(device, { size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: createBuffer.call(device, { size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) };
+  })();
   const passes = new WeakMap();
   for (const name of ["setPipeline", "setBindGroup", "setVertexBuffer", "setIndexBuffer", "setViewport", "setScissorRect", "setBlendConstant", "draw", "drawIndexed"]) {
     const old = book.raw[name] = GPURenderPassEncoder.prototype[name];
@@ -132,13 +138,8 @@ export async function count() {
 }
 
 // Milliseconds of one picture with this kind alone, with all of them or with none.
-export async function time([kind, times]) {
-  const { device, main, raw, beginRenderPass, createBuffer, createTexture } = replayBook;
-  const own = replayBook.own ??= (() => {
-    const target = (format) => createTexture.call(device, { size: [main.width, main.height], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView();
-    return { colour: target(main.colour), depth: target(main.depth), set: device.createQuerySet({ type: "timestamp", count: 2 }),
-      sum: createBuffer.call(device, { size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), read: createBuffer.call(device, { size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) };
-  })(), e = device.createCommandEncoder(), stencil = /stencil/.test(main.depth) ? { stencilLoadOp: "clear", stencilStoreOp: "discard" } : {};
+async function time([kind, times]) {
+  const { device, main, raw, beginRenderPass } = replayBook, own = replayBook.clock(), e = device.createCommandEncoder(), stencil = /stencil/.test(main.depth) ? { stencilLoadOp: "clear", stencilStoreOp: "discard" } : {};
   device.pushErrorScope("validation");
   for (let i = 0; i < times; i++) {
     const stamps = { ...i ? {} : { beginningOfPassWriteIndex: 0 }, ...i < times - 1 ? {} : { endOfPassWriteIndex: 1 } };
