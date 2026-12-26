@@ -468,7 +468,7 @@ const streetMaterial = (key, uniforms, common, holes) => {
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,grit),pos.xz,grit);
  #endif
- if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
+ if(daylight){c*=mix(groundShade,vec3(1.),exposure);groundSun(exposure);}
  Wet wet=Wet(0.,0.,vec2(0.));
  bool rained=roadFilm>0.&&!railway;
  if(rained){

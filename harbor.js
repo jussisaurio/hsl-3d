@@ -81,7 +81,7 @@ const surface = new T.ShaderMaterial({
       // Ballast takes the light as the ground beside it does.
       if(daylight&&kind>197.5&&kind<198.5){
         float open=sunHit>0.?sunHit/max(.02,dot(n,sunVector)):0.;
-        light=mix(vec3(.64,.73,.855),vec3(1.),open);
+        light=mix(groundShade,vec3(1.),open);
         groundSun(open);
       }
       if(!daylight&&!wild)light+=1.3*localLamp(p,n.y<0.?-n:n,normalize(cameraPosition-p),.1);

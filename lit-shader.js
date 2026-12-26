@@ -95,6 +95,7 @@ float sunHit=.3,sunUsed=.3;
 #define sunTone vec3(.68,.57,.41)
 // The ground is painted as in full sun, which makes the sum of both 1.
 #define groundUsed .56
+#define groundShade vec3(.62,.69,.78)
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})
