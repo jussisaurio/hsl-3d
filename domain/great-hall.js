@@ -69,8 +69,8 @@ export const beadPlace = (i) => { const a = beads.from + (Math.PI - 2 * beads.fr
 // baked: degrees from the axis of the hall, and above the horizon.
 export const sunTurns = [-64, -32, 0, 32, 64], sunHeights = [6, 18, 33, 50];
 
-// The escalators down to the tunnel, OSM way 18379252. Not open yet: a
-// parapet runs round the well.
+// The stairs and the escalator down to the tunnel, see domain/hall-stairs.js. A
+// parapet runs round the well on three sides, one goes down from the north.
 export const well = { west: -2.1, east: 4.1, south: -3.5, north: -9.2, parapet: 1.05 };
 const benches = [
   [well.west - 0.62, well.west, well.north + 1.2, well.south - 0.2],
@@ -121,8 +121,10 @@ const solids = [
 const holds = ([west, east, north, south], u, w) => u >= west && u <= east && w >= north && w <= south;
 
 // The highest eye that is free at a place, or nothing where a wall stands.
-function ceiling(x, z) {
+function ceiling(x, z, eye = Infinity) {
   const [u, w] = toLocal(x, z);
+  // Not for somebody on the stairs or in the passage below.
+  if (eye < floorAt(w) + 0.6) return -Infinity;
   let height = -Infinity;
   for (const { area, ceiling } of rooms) if (holds(area, u, w)) height = Math.max(height, ceiling(u) - 0.35);
   if (height > -Infinity && solids.some((solid) => holds(solid, u, w))) return -Infinity;

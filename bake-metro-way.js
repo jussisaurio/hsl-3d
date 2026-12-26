@@ -3,8 +3,10 @@
 // for each is enough.
 //   node bake-metro-way.js            writes public/metro-way-light.webp
 //   node bake-metro-way.js hall       writes public/metro-hall-light.webp
+//   node bake-metro-way.js stairs     writes public/hall-stairs-light.webp, from the great hall down
+//   node bake-metro-way.js ring       the passages round the compass level, and exit-a from there to Kaivokatu
 //   node bake-metro-way.js hakaniemi  writes public/hall-hakaniemi-light.webp, and so on
-//   node bake-metro-way.js hakaniemi-way  the way up from there
+//   node bake-metro-way.js hakaniemi-way  the way up from there, or herttoniemi-way, itakeskus-way
 //   node bake-metro-way.js crossing-yliopisto  from platform to platform there, or crossing-sornainen
 //   node bake-metro-way.js --rays=36  a quick look
 import "./tools/in-turn.js";
@@ -19,26 +21,34 @@ import { survey } from "./domain/metro-hall.js";
 import { layTracks } from "./domain/metro-line.js";
 import { bore } from "./domain/metro.js";
 import { levels } from "./domain/metro-way.js";
+import { shortWays } from "./domain/short-ways.js";
 import { stationHalls, stationPlan } from "./domain/station-halls.js";
+import { exitA } from "./domain/station-tunnel.js";
 import { crossingMeshes } from "./crossing-meshes.js";
 import { crossingPlan, crossings } from "./domain/crossings.js";
 import { hakaniemiMeshes } from "./hakaniemi-way-meshes.js";
+import { hallStairsMeshes } from "./presentation/hall-stairs-meshes.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { finish, wayMeshes } from "./metro-way-meshes.js";
+import { shortWayMeshes } from "./short-way-meshes.js";
+import { tunnelMeshes } from "./presentation/station-tunnel-meshes.js";
 
 const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
 const albedo = { [finish.floor]: 0.55, [finish.wall]: 0.6, [finish.ceiling]: 0.16, [finish.beam]: 0.12, [finish.lamp]: 0.7, [finish.steel]: 0.4, [finish.rubber]: 0.04, [finish.stone]: 0.4, [finish.column]: 0.62, [finish.brown]: 0.18, [finish.ribbed]: 0.12, [finish.vault]: 0.6, [finish.dark]: 0.08, [finish.edge]: 0.4, [finish.tread]: 0.12, [finish.rock]: 0.42, [finish.guard]: 0.3 };
 const station = Object.keys(stationHalls).find((one) => process.argv.includes(stationHalls[one].file));
-const wayUp = process.argv.includes("hakaniemi-way");
+const wayUp = ["Hakaniemi", ...Object.keys(shortWays)].find((one) => process.argv.includes(stationHalls[one].file + "-way"));
 const crossing = Object.keys(crossings).find((one) => process.argv.includes("crossing-" + crossings[one].file));
-const name = crossing ? "crossing-" + crossings[crossing].file : wayUp ? "hall-hakaniemi-way" : station ? "hall-" + stationHalls[station].file : process.argv.includes("hall") ? "metro-hall" : "metro-way";
+const name = crossing ? "crossing-" + crossings[crossing].file : wayUp ? `hall-${stationHalls[wayUp].file}-way` : station ? "hall-" + stationHalls[station].file : process.argv.includes("hall") ? "metro-hall" : process.argv.includes("stairs") ? "hall-stairs" : process.argv.includes("ring") ? "hall-rautatientori-ring" : process.argv.includes("exit-a") ? "hall-rautatientori-a-way" : "metro-way";
+const tunnel = { "hall-stairs": "Rautatientori J way", "hall-rautatientori-ring": "Rautatientori ring", "hall-rautatientori-a-way": "Rautatientori A way" }[name];
 // The halls have colours of their own, see metro-hall.js.
-if (name !== "metro-way" && !wayUp && !crossing) Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46, [finish.wall]: 0.3 });
+if (name !== "metro-way" && !tunnel && !wayUp && !crossing) Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46, [finish.wall]: 0.3 });
 if (station) for (const [part, [r, g, b]] of Object.entries(stationHalls[station].paint ?? {})) albedo[finish[part]] = 0.3 * r + 0.6 * g + 0.1 * b;
 let plan;
 function shape() {
   if (name === "metro-way") return wayMeshes();
-  if (wayUp) return hakaniemiMeshes();
+  if (name === "hall-stairs") return hallStairsMeshes();
+  if (tunnel) return tunnel.endsWith("way") ? shortWayMeshes(exitA) : tunnelMeshes();
+  if (wayUp) return shortWays[wayUp] ? shortWayMeshes(wayUp) : hakaniemiMeshes();
   layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
   if (crossing) return crossingMeshes(crossingPlan(crossing));
   plan = station ? stationPlan(station) : survey();
@@ -104,7 +114,7 @@ if (!isMainThread) {
   writeFileSync(`public/${name}-light.webp`, file);
   const told = { shape: createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), width: lightWidth, height: lightHeight, peak: Number(peak.toPrecision(5)) };
   // Those of the kit share one file.
-  const key = crossing ? crossing + " crossing" : wayUp ? "Hakaniemi way" : station, list = key ? "station-hall-lights.json" : `${name}-light.json`, others = key && existsSync(list) ? JSON.parse(readFileSync(list)) : {};
+  const key = tunnel ?? (crossing ? crossing + " crossing" : wayUp ? wayUp + " way" : station), list = key ? "station-hall-lights.json" : `${name}-light.json`, others = key && existsSync(list) ? JSON.parse(readFileSync(list)) : {};
   writeFileSync(list, JSON.stringify(key ? { ...others, [key]: told } : told) + "\n");
   console.log("peak", peak.toFixed(4), "middle", all[all.length >> 1].toFixed(4), "spoiled", spoiled.reduce((a, b) => a + b, 0), "bytes", file.length);
 }
