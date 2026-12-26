@@ -530,7 +530,7 @@ At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of tha
 
 ### What is not there the first time
 
-`node tools/first-turns-check.js` goes through 33 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
 
 | Turn | Shown | State |
 | --- | --- | --- |
