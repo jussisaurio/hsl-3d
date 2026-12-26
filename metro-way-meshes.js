@@ -229,7 +229,7 @@ export function wayMeshes() {
   }
   // A round seat at the foot of a column.
   function bench(u, w) {
-    const n = 24, r = columns.radius + 0.4, at = (r, y, normal) => Array.from({ length: n + 1 }, (_, i) => { const q = -Math.PI * 2 * i / n, [c, d] = [Math.cos(q), Math.sin(q)]; return [[u + r * c, y, w + r * d], normal ?? [c, 0, d]]; });
+    const n = 18, r = columns.radius + 0.4, at = (r, y, normal) => Array.from({ length: n + 1 }, (_, i) => { const q = -Math.PI * 2 * i / n, [c, d] = [Math.cos(q), Math.sin(q)]; return [[u + r * c, y, w + r * d], normal ?? [c, 0, d]]; });
     strip([at(r, lower + 0.45), at(r, lower)], stone); strip([at(columns.radius, lower + 0.45, [0, 1, 0]), at(r, lower + 0.45, [0, 1, 0])], stone);
   }
   function ring(u, w, y, r) {

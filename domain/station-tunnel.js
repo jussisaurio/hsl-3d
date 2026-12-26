@@ -48,7 +48,7 @@ export const armCeiling = (w) => arm.top + (arm.end - arm.top) * share(w);
 // They run down to the east, so they are laid turned half round: -u, -w.
 export const belts = ringDoors.hall.map(([n, s], i) => Object.assign(flight(68, 59.9, floor, lower, 0.65, [{ w: -(n + s) / 2, way: i ? -1 : 1 }]), { walls: [-s, -n], north: n, south: s }));
 // Exit A lies along w, so it has a frame of its own: x north, z east, a quarter turn.
-export const straight = { toWorld, toLocal, turn: 0 };
+const straight = { toWorld, toLocal, turn: 0 };
 export const quarter = { turn: Math.PI / 2, toWorld: (x, z) => toWorld(z, -x), toLocal: (a, b) => { const [u, w] = toLocal(a, b); return [-w, u]; } };
 export const exitA = lay("Rautatientori A", {
   file: "rautatientori-a", street: 4.24, platform: floor, steps: 32, tread: 0.3,

@@ -8,7 +8,7 @@ import { finish, stairKit } from "../metro-way-meshes.js";
 const { floor, wall, ceiling, steel, dark, glass, edge, tread, stone, brown, guard, column } = finish;
 const texel = { [finish.lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.35, [ceiling]: 0.5, [wall]: 0.3 };
 // Rows of the picture with the signs, before those with the names of the shops.
-export const cityRow = 3, signRows = 4;
+const cityRow = 3, signRows = 4;
 const round = ([x, y, z]) => [-x, y, -z];
 
 export function tunnelMeshes() {
