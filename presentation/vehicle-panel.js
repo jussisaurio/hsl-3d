@@ -1,4 +1,5 @@
 import { reportSeconds } from "../domain/report-window.js";
+import { speedOf } from "../domain/vehicle-instruments.js";
 import { labels, colors } from "./transit-modes.js";
 import {
   recorderRequest,
@@ -91,8 +92,7 @@ export function installVehiclePanel(
         line.dataset.mode = v.mode;
       }
       if (heading.textContent !== v.to) heading.textContent = v.to;
-      const speed =
-        (v.speed == null ? "—" : Math.round(v.speed * 3.6)) + " km/h";
+      const pace = speedOf(v), speed = (pace == null ? "—" : Math.round(pace * 3.6)) + " km/h";
       if (touchScreen && line.dataset.speed !== speed)
         line.dataset.speed = speed;
       const caption = session.request?.caption;

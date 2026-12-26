@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { preview } from "vite";
 import { chromium } from "./browser.js";
-import { alone } from "./stage.js";
+import { alone, requestsOf } from "./stage.js";
 
 const value = (name) => process.argv.find((word) => word.startsWith(`--${name}=`))?.split("=")[1];
 const groups = {
@@ -34,8 +34,7 @@ async function check(group, q) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: "block" });
   page.setDefaultTimeout(60000);
   const errors = [];
-  let open = 0;
-  for (const [event, by] of [["request", 1], ["requestfinished", -1], ["requestfailed", -1]]) page.on(event, () => { open += by; });
+  const requests = requestsOf(page);
   page.on("pageerror", (e) => errors.push(e.message));
   // Live feeds are not there for tests.
   page.on("console", (m) => { if (m.type() === "error" && !/ERR_NAME_NOT_RESOLVED|WebSocket/.test(m.text())) errors.push(m.text().slice(0, 200)); });
@@ -55,7 +54,7 @@ async function check(group, q) {
     for (let last, since = Date.now(), began = since; Date.now() - since < 2000; await page.waitForTimeout(200)) {
       if (Date.now() - began > 90000) throw Error("The city did not come to rest");
       const now = await page.evaluate(() => { const gl = globalThis.HSL_GL; return gl?.waiting || gl?.missing || !gl?.counts.draws ? Math.random() : gl.counts.pipelines; });
-      if (now !== last || open > 0) since = Date.now();
+      if (now !== last || requests.open()) since = Date.now();
       last = now;
     }
     const result = await page.evaluate(async ({ station, landmarks, signals, harbor, wrong }) => {
@@ -167,15 +166,13 @@ async function check(group, q) {
             }
             const parts = [];
             s.traverse(mesh => {
-              if (mesh.visible && matches(mesh)) {
-                const target = mesh;
-                if (!target.visible) return;
-                parts.push(target);
-                target.visible = false;
-              }
+              if (!mesh.visible || !matches(mesh)) return;
+              // The waterfront sets its own visible anew in each picture.
+              parts.push([mesh, mesh.layers.mask]);
+              mesh.layers.mask = 0;
             });
             const without = await snapshot(space);
-            for (const mesh of parts) mesh.visible = true;
+            for (const [mesh, mask] of parts) mesh.layers.mask = mask;
             for (let i = 0; i < a.length; i++) if (without[i] !== a[i]) visible++;
             // Expand the exact original attributes and bypass palette lookup
             // for the reference draw. The page is discarded after readback.

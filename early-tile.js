@@ -7,7 +7,7 @@ import { assetFetch } from "./asset-url.js";
 const early = new Map();
 export function fetchEarly(key, table = files) {
   const sheets = [];
-  for (let i = 0; table?.[`/city/${key}-${i}.bin`]; i++) sheets.push(`/city/${key}-${i}.bin`, `/city/compact/${key}-${i}.webp`);
+  for (let i = 0; table?.[`/city/${key}-${i}.bin`]; i++) sheets.push(`/city/${key}-${i}.bin`, `/city/paint/${key}-${i}.bin`);
   for (const path of [`/tiles/${key}.pbf`, "/decks.json", `/city/${key}.mask`, ...sheets, `/low/${key}.webp`]) {
     if (!table?.[path]) continue;
     ask(path, "low");

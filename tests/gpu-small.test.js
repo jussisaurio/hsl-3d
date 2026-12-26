@@ -19,3 +19,12 @@ test("The copies of every visit are asked for at the start, before a picture nee
   small.copy({ from: {}, to: {}, format: "r16float" });
   assert.equal(asked.length, start + 1);
 });
+
+test("16-bit colours become the same four bytes as before, for every value", async () => {
+  const { spread16 } = await import("../gpu/textures.js"), all = new Uint16Array(65536).map((_, i) => i), bytes = new Uint8Array(all.buffer);
+  const even = spread16(bytes, true), five = spread16(bytes, false);
+  for (let v = 0; v < 65536; v++) {
+    const four = [12, 8, 4, 0].map((k) => (v >> k & 15) * 17), other = [11, 6, 1].map((k) => Math.trunc((v >> k & 31) * 255 / 31)).concat((v & 1) * 255);
+    for (let c = 0; c < 4; c++) if (even[4 * v + c] !== four[c] || five[4 * v + c] !== other[c]) assert.fail("value " + v);
+  }
+});

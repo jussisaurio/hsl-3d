@@ -18,9 +18,11 @@ import {localHour} from "./helsinki-time.js";
 import {openingRegions,openingPhotos} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
 import { compileSheet } from "./compile-sheet.js";
+import { housesOf, photo, sheetPaint } from "./bake-survey-paint.js";
 import {splitReplay} from "./replay-columns.js";
-import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-assets.js";
+import {centreTerrain, cityStart,openingPhoto} from "./mobile-assets.js";
 import { build } from "vite";
+import { threeChunk, threeClasses, threeParts } from "./infrastructure/three-parts.js";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -48,13 +50,9 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   let bytes = await readFile(name);
   input += bytes.length;
   if (path === "/replay.json" || path === "/stop-ids.json") continue;
-  // The survey photographs only choose paint and coverings. Every client
-  // reads the small copy, so the full sheets stay out of the release.
-  const sheet = path.match(/^\/city\/(base\/)?\d+-\d+-\d+\.webp$/);
-  if (sheet) {
-    if (sheet[1]) add(path.replace("/base/","/compact/"),await compactPhoto(bytes));
-    continue;
-  }
+  // The survey photographs only choose paint and coverings. The colours go
+  // along with each sheet below, so no photograph is in the release.
+  if (/^\/city\/(base\/)?\d+-\d+-\d+\.webp$/.test(path)) continue;
   // Nothing draws the close survey photographs or the facade photographs any
   // more. They remain a source for measuring walls and openings.
   if (/^\/city\/(detail|walls)\//.test(path)) continue;
@@ -83,7 +81,11 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   else if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
   const survey = path.match(/^\/city\/(\d+-\d+)-\d+\.bin$/);
   if (survey) {
-    bytes = gzipSync(compileSheet(bytes, survey[1], path.slice(6,-4)), {level:9});
+    const sheet = compileSheet(bytes, survey[1], path.slice(6,-4));
+    const houses = housesOf(packTile(survey[1], await readFile("public/tiles/" + survey[1] + ".pbf")), survey[1]);
+    add(path.replace("/city/", "/city/paint/"), gzipSync(sheetPaint(sheet,
+      await photo(await readFile(name.replace("/city/", "/city/base/").replace(".bin", ".webp"))), houses), {level:9}), ".pack");
+    bytes = gzipSync(sheet, {level:9});
     ext = ".pack";
   }
   if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&
@@ -166,7 +168,7 @@ const sharedCabin = {
     // Import geometry directly. Routing it through the renderer's barrel
     // would pull the page-only WebGL context into the worker for side effects.
     if (source === "three" && !/\/(renderer|vehicle-reflections|LineMaterial)\.js$/.test(importer))
-      return fileURLToPath(new URL("./three.core.js", import.meta.resolve("three")));
+      return threeClasses;
   },
   load(id) {
     if (!id.endsWith("/cabin-loader.js")) return;
@@ -183,12 +185,13 @@ const sharedCabin = {
 };
 const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
-  plugins:[lookup(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
+  plugins:[lookup(),threeParts(),shaderBuild(), rendererShaders(), cardFirst({ first: ["three"] }), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
     // With Vite's few lines for import(): the report needs them before the renderer may load.
-    if (id.endsWith("/three.core.js") || id.includes("vite/preload-helper")) return "core";
+    if (id.includes("vite/preload-helper")) return "core";
     if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
+    return threeChunk(id);
   }}}},
 });
 await mkdir(out + "/data", {recursive:true});

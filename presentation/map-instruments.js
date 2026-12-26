@@ -11,22 +11,25 @@ function scaleDivision(unit) {
 }
 
 export function mapInstruments(compass, tilt, scale) {
+  // Nobody else writes these. Asking the page for them in every picture cost more
+  // than all the rest here.
+  let turned, seenFrom, wide, called;
   return function update(bearing, overhead, range, height, fov) {
-    const rotation = "rotate(" + bearing + "rad)";
-    if (compass.style.transform !== rotation)
-      compass.style.transform = rotation;
-    const toggle = overhead ? "3D" : "2D";
-    if (tilt.textContent !== toggle) tilt.textContent = toggle;
+    if (turned !== bearing)
+      compass.style.transform = "rotate(" + (turned = bearing) + "rad)";
+    if (seenFrom !== !!overhead)
+      tilt.textContent = (seenFrom = !!overhead) ? "3D" : "2D";
     const unit = metresPerPixel(range, height, fov);
     if (!(unit > 0 && Number.isFinite(unit))) return;
     const metres = scaleDivision(unit);
     // Quantize subpixel changes so the footer needn't reflow every frame.
-    const width = Math.round(metres / unit) + "px";
-    if (scale.style.width !== width) scale.style.width = width;
-    const label =
+    const width = Math.round(metres / unit);
+    if (wide !== width) scale.style.width = (wide = width) + "px";
+    if (called === metres) return;
+    called = metres;
+    scale.textContent =
       metres < 1000
         ? Number(metres.toPrecision(2)) + " m"
         : metres / 1000 + " km";
-    if (scale.textContent !== label) scale.textContent = label;
   };
 }

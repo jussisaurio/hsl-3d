@@ -11,7 +11,7 @@ import {
   side,
 } from "./centre-grid.js";
 import files from "./asset-index.js";
-import { floorAt, floorNear } from "./floor-grid.js";
+import { floorAt, floorNear, floorsLaid } from "./floor-grid.js";
 import { step, subdivisions } from "./surface.js";
 
 import { elevation, columns, rows, unpack, coarse } from "./terrain-grid.js";
@@ -47,6 +47,7 @@ async function readHeights(path = "/terrain.bin") {
 let partial = false,
   coreOnly = false,
   finishing,
+  arrivals = 0,
   expanding,
   retryAfter = 0;
 async function decode(path) {
@@ -66,11 +67,13 @@ async function decode(path) {
   height = partial ? side : rows;
   west = partial ? half : -bounds.west * subdivisions;
   north = partial ? half : -bounds.north * subdivisions;
+  arrivals++;
 }
 async function finishCentre() {
   const bytes = await readHeights("/surround.bin");
   decodeCentre(bytes, surround, grid);
   regions = undefined;
+  arrivals++;
   coreOnly = false;
   performance.mark("hsl-surround");
 }
@@ -169,7 +172,9 @@ export function heightAt(x, z) {
 // streets. Where there are two levels nobody gets one by default: say which way
 // it heads or the `level` it stands on, or ask topAt() or standingAt().
 let decked;
-export const useDecks = (lookup) => { decked = lookup; };
+export const useDecks = (lookup) => { if (decked !== lookup) arrivals++; decked = lookup; };
+// Another number whenever terrain, floors or bridges arrived, for whoever keeps a height.
+export const groundVersion = () => arrivals + floorsLaid();
 // Whatever turns onto a bridge still heads across it. With the `level` it
 // stands on, it gets the one of the two levels that is closer.
 export function surfaceAt(x, z, dx, dz, reach, level) {

@@ -156,6 +156,23 @@ for (const direct of [true, false]) {
   }
 }
 
+test("the rest of the recording is fetched at once, but stays packed until it is wanted", async t => {
+  const rows = Array.from({ length: 60 }, (_, i) =>
+    [100 + i, "bus", "vehicle", "A", "Town", 60.17, 24.94, 0, 0, 0]);
+  const [{columns, ...metadata}, rest] = splitReplay(rows), asked = [];
+  const packs = { "/replay-start.pack": packReplay(columns, {...metadata, hours: []}), "/replay.pack": packReplay(rest) };
+  t.mock.method(globalThis, "fetch", async path => { asked.push(path); return new Response(packs[path]); });
+  const streams = new Map(), replay = createReplay(streams), wanted = Promise.withResolvers();
+  const task = loadPackedReplay(streams, replay, false, undefined, wanted.promise);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(asked.sort(), Object.keys(packs));
+  assert.equal(streams.get("vehicle").points.length, 14);
+  wanted.resolve();
+  await task;
+  assert.equal(streams.get("vehicle").points.length, 60);
+  assert.equal(replay.window().until, 158);
+});
+
 test("arrival skip moves the whole crossing and cannot run while suspended", () => {
   const replay = createReplay(new Map());
   const span = replaySpan(100, 300);
