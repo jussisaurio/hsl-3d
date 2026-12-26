@@ -75,8 +75,9 @@ test("RELEASE=1 outside quiet.sh waits like everybody, and a holder that died fr
 test("measures, and refuses more than two commands", { skip }, async () => {
   assert.equal((await run("quiet.sh", [root, "true", "true", "true"])).code, 64);
   rmSync(join(root, "quiet.done"), { force: true });
-  const { code, said } = await run("quiet.sh", [root, "echo $RELEASE$QUIET_RUN; " + join(root, "work.sh") + " echo inside"]);
+  const { code, said } = await run("quiet.sh", [root, "echo $RELEASE$QUIET_RUN; " + join(root, "work.sh") + " echo inside; sleep 2", "true"]);
   assert.equal(code, 0, said);
+  assert(+lines().at(-1)[3] <= 1, "the second command waited for nobody");
   assert.match(said, /quiet after/);
   assert.match(said, /^11$/m);
   assert.match(said, /inside/);

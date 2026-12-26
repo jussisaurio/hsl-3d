@@ -30,6 +30,7 @@ limited() { local tool=$1 most=$2 t=$(date +%s) code; shift 2
   trap 'kill -TERM $child 2>/dev/null; wait $child; exit 143' TERM INT HUP
   wait $child; code=$?; trap - TERM INT HUP
   note $tool $((t-began)) $(( $(date +%s)-t )) $code "$*"
+  began=$(date +%s) # a second command in the same turn has not waited
   if [ $code = 124 ] || [ $code = 137 ]; then echo "ENDED after $most s, the limit for: $(echo "$*" | cut -c1-120). If it hangs, repair that. If it needs longer: LIMIT=<seconds>, at most 1800." >&2; fi
   return $code; }
 # Scripts that go past the queue or wait for ever do not start (tools/script-lint.js, copied
