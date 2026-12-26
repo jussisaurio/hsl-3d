@@ -55,7 +55,7 @@ export function makeTextures(gl) {
     levels = Math.floor(levels); // Three.js asks for 10.58
     const f = formatOf(internal), volume = target === 0x806f, usable = !unrenderable.test(f.format) && (f.format !== "rg11b10ufloat" || device.features.has("rg11b10ufloat-renderable"));
     if (t.gpu) gl.later(t.gpu);
-    Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), renderable: usable && !volume });
+    Object.assign(t, f, { target, internal, w, h, d: target === 0x8513 ? 6 : d, levels, id: ++ids, all: null, parts: new Map(), changed: null, renderable: usable && !volume });
     // A canvas that has no size yet. WebGL makes nothing of it either.
     if (!(w && h && t.d)) { t.gpu = null; return t; }
     t.gpu = device.createTexture({ size: [w, h, t.d], dimension: volume ? "3d" : "2d", mipLevelCount: levels, format: f.format, usage: TEXTURE_BINDING | COPY_DST | COPY_SRC | (usable ? RENDER_ATTACHMENT : 0) });
@@ -130,6 +130,8 @@ export function makeTextures(gl) {
     device.queue.copyExternalImageToTexture({ source, origin: [unpack.pixels, unpack.rows], flipY: unpack.flip && !bitmap }, { texture: t.gpu, mipLevel: level, origin: [x, y, z], premultipliedAlpha: unpack.premultiply && !bitmap }, [w, h]);
   }
   // ----- smaller levels
+  // `changed`: the layers of an array written since its smaller levels were made, null for all.
+  const touch = (t, layer, count = 1) => { if (t.changed) for (let i = 0; i < count; i++) t.changed.add(layer + i); };
   function mipmap(t) {
     const wanted = most(t.w, t.h);
     if (t.levels === 1 && wanted > 1) {
@@ -141,7 +143,10 @@ export function makeTextures(gl) {
     }
     if (t.target === 0x806f) return shrink(t);
     if (!t.renderable) return void gl.fault("No smaller levels for " + t.format);
-    for (let layer = 0; layer < t.d; layer++) for (let level = 1; level < t.levels; level++) gl.small.copy({ from: part(t, level - 1, layer), to: part(t, level, layer), format: t.format, linear: true });
+    // One new label among 64 took 448 passes. What was drawn into may have changed anywhere.
+    const { changed } = t;
+    t.changed = t.target === 0x8c1a && !t.drawn ? new Set() : null;
+    for (let layer = 0; layer < t.d; layer++) if (!changed || changed.has(layer)) for (let level = 1; level < t.levels; level++) gl.small.copy({ from: part(t, level - 1, layer), to: part(t, level, layer), format: t.format, linear: true });
   }
-  return { create, allocate, all, part, sampler, write, draw, mipmap, most };
+  return { create, allocate, all, part, sampler, write, draw, mipmap, touch, most };
 }

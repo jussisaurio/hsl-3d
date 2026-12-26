@@ -5,7 +5,7 @@ import { readFileSync, statSync } from "node:fs";
 import { arms, axis, concourse, crown, floorAt, inside as hall, nave, porches, recess, sunHeights, sunTurns, toLocal, toWorld, well } from "../domain/great-hall.js";
 import { indoorCeiling as hallCeiling, indoorFloor as hallFloor, peopleIndoors as hallPeople } from "../domain/indoors.js";
 import { doorstep, farLight, hallPlace, onceOpen, openHall, towardsHall } from "../domain/hall-door.js";
-import { hallMeshes } from "../great-hall-meshes.js";
+import { hallMeshes, hallParts } from "../great-hall-meshes.js";
 import { boardRows } from "../great-hall-board.js";
 import { createHallFolk, ways } from "../simulation/hall-folk.js";
 import { placeLink } from "../application/place-link.js";
@@ -181,4 +181,22 @@ test("a phone lets go of the light of the hall far away, and has it back on the 
   arrive();
   await new Promise(setImmediate);
   assert.deepEqual(done, ["drop", "bring", "drop", "bring", "drop"], "what arrives after the end goes as well");
+});
+
+test("the pieces that are drawn hold every triangle of the hall once, in its order, within their box", () => {
+  const whole = hallMeshes(), pieces = hallParts();
+  assert.deepEqual(pieces.map(({ draws }) => draws.map(({ kind }) => kind)), [[0, 1, 2, 3], [1]].map((kinds, i) => i && whole.clear.inner < whole.clear.index.length ? [0, ...kinds] : kinds));
+  for (const [i, { position, ids, draws }] of pieces.entries()) {
+    const { index, inner } = i ? whole.clear : whole.solid, kindOf = (v) => i ? 1 : [0, 1, 10].includes(ids[v]) ? 1 : ids[v] === 2 ? 2 : 3;
+    for (const { kind, index: drawn, box } of draws) {
+      const expected = [];
+      for (let k = kind ? 0 : inner; k < (kind ? inner : index.length); k += 3) if (!kind || kindOf(index[k]) === kind) expected.push(index[k], index[k + 1], index[k + 2]);
+      assert.deepEqual([...drawn], expected);
+      for (let c = 0; c < 3; c++) {
+        const values = expected.map((v) => position[3 * v + c]);
+        assert.equal(values.reduce((a, b) => Math.min(a, b)), box[c]);
+        assert.equal(values.reduce((a, b) => Math.max(a, b)), box[3 + c]);
+      }
+    }
+  }
 });

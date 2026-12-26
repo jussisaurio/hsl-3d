@@ -13,41 +13,67 @@ function cover(r, s, d) {
 }
 
 // Pairs of one kind that stand no farther apart than that many metres become one that covers as much.
+// Runs for each tile that arrives, over thousands of trees: no object for a tree.
 export function pairCrowns({ position: p, build, tint }, apart = 14) {
-  const n = p.length / 3, out = { position: [], build: [], tint: [] };
+  const n = p.length / 3, order = new Float64Array(n), ids = new Uint32Array(n), radius = new Float64Array(n), kind = new Float64Array(n);
   // Kind, place along a Z over the plane and number in one: sorts without a function.
-  const order = Float64Array.from({ length: n }, (_, i) =>
-    (Math.floor(tint[3 * i + 2]) * 2 ** 24 + (spread((p[3 * i] >> 2) + 2048) | (spread((p[3 * i + 2] >> 2) + 2048) << 1))) * 2 ** 20 + i).sort();
-  const radius = (i) => Math.hypot(build[3 * i], build[3 * i + 1]);
-  const put = (at, turned, from) => { out.position.push(...at); out.build.push(...turned); out.tint.push(tint[3 * from], tint[3 * from + 1], tint[3 * from + 2]); };
-  const taken = new Uint8Array(n), ids = Uint32Array.from(order, (v) => v % 2 ** 20), kind = (i) => Math.floor(tint[3 * i + 2]);
+  for (let i = 0; i < n; i++) {
+    kind[i] = Math.floor(tint[3 * i + 2]);
+    radius[i] = Math.hypot(build[3 * i], build[3 * i + 1]);
+    order[i] = (kind[i] * 2 ** 24 + (spread((p[3 * i] >> 2) + 2048) | (spread((p[3 * i + 2] >> 2) + 2048) << 1))) * 2 ** 20 + i;
+  }
+  order.sort();
+  for (let k = 0; k < n; k++) ids[k] = order[k] % 2 ** 20;
+  const taken = new Uint8Array(n), out = { position: new Float64Array(3 * n), build: new Float64Array(3 * n), tint: new Float64Array(3 * n) };
+  let to = 0;
   for (let k = 0; k < n; k++) {
-    const i = ids[k];
+    const i = ids[k], a = 3 * i;
     if (taken[i]) continue;
-    const r = radius(i), at = [p[3 * i], p[3 * i + 1], p[3 * i + 2]], own = [build[3 * i], build[3 * i + 1], build[3 * i + 2]];
     // The nearest of the next few.
     let j = -1, d = apart;
-    for (let q = k + 1; q < Math.min(n, k + 9); q++) {
-      const o = ids[q], away = Math.hypot(at[0] - p[3 * o], at[2] - p[3 * o + 2]);
-      if (!taken[o] && kind(o) === kind(i) && away <= d) { j = o; d = away; }
+    for (let q = k + 1, last = Math.min(n, k + 9); q < last; q++) {
+      const o = ids[q];
+      if (taken[o] || kind[o] !== kind[i]) continue;
+      const away = Math.hypot(p[a] - p[3 * o], p[a + 2] - p[3 * o + 2]);
+      if (away <= d) { j = o; d = away; }
     }
-    if (j < 0) { put(at, own, i); continue; }
-    taken[j] = 1;
-    // It grows in height as well: seen at a slant two crowns also stand behind each other.
-    const s = radius(j), share = s * s / (r * r + s * s), grown = Math.sqrt(cover(r, s, d) / Math.PI) / r, tall = Math.sqrt(cover(r, s, d) / Math.PI / Math.max(r, s) ** 2);
-    put(at.map((v, a) => v + (p[3 * j + a] - v) * share), [own[0] * grown, own[1] * grown, (own[2] + (build[3 * j + 2] - own[2]) * share) * tall], share > .5 ? j : i);
+    let share = 0, grown = 1, tall = 1;
+    const b = j < 0 ? a : 3 * j;
+    if (j >= 0) {
+      taken[j] = 1;
+      // It grows in height as well: seen at a slant two crowns also stand behind each other.
+      const r = radius[i], s = radius[j], area = cover(r, s, d) / Math.PI;
+      share = s * s / (r * r + s * s);
+      grown = Math.sqrt(area) / r;
+      tall = Math.sqrt(area / Math.max(r, s) ** 2);
+    }
+    const from = share > .5 ? b : a;
+    for (let c = 0; c < 3; c++) {
+      out.position[to + c] = p[a + c] + (p[b + c] - p[a + c]) * share;
+      out.tint[to + c] = tint[from + c];
+    }
+    out.build[to] = build[a] * grown;
+    out.build[to + 1] = build[a + 1] * grown;
+    out.build[to + 2] = (build[a + 2] + (build[b + 2] - build[a + 2]) * share) * tall;
+    to += 3;
   }
+  for (const name in out) out[name] = out[name].subarray(0, to);
   return out;
 }
 
 // All trees, then pairs, fours and eights behind them in one list.
 export function crownLevels(list) {
-  const levels = [], all = { position: [], build: [], tint: [] };
-  for (let k = 0, one = list; k < 4; k++, one = k < 4 ? pairCrowns(one, [0, 14, 24, 40][k]) : one) {
-    levels.push({ start: all.position.length / 3, count: one.position.length / 3 });
-    for (const name of Object.keys(all)) for (const v of one[name]) all[name].push(v);
+  const steps = [list];
+  for (const apart of [14, 24, 40]) steps.push(pairCrowns(steps.at(-1), apart));
+  const levels = [], total = steps.reduce((n, one) => n + one.position.length, 0);
+  const all = { position: new Float32Array(total), build: new Float32Array(total), tint: new Float32Array(total), levels };
+  let at = 0;
+  for (const one of steps) {
+    for (const name in one) all[name].set(one[name], at);
+    levels.push({ start: at / 3, count: one.position.length / 3 });
+    at += one.position.length;
   }
-  return { ...all, levels };
+  return all;
 }
 
 // Which list to draw where a crown of the usual size is that many pixels in radius.

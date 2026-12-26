@@ -204,7 +204,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.texStorage3D = (target, levels, format, w, h, d) => { textures.allocate(here(target), target, format, w, h, d, levels); };
   function fill(t, level, x, y, z, w, h, d, format, type, data, from) {
     if (!data || !t.gpu) return;
-    before(t);
+    before(t); textures.touch(t, z, d);
     if (ArrayBuffer.isView(data)) textures.write(t, level, x, y, z, w, h, d, format, type, from ? data.subarray(from) : data, unpack); else textures.draw(t, level, x, y, z, w, h, data, unpack);
   }
   gl.texImage2D = (target, level, internal, ...a) => {
@@ -225,7 +225,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.generateMipmap = (target) => { const t = here(target); if (!t.gpu) return; end(); textures.mipmap(t); t.used = gl.epoch; };
   function copyTo(target, level, x, y, z, sx, sy, w, h) {
     const t = here(target), from = imageOf(state.read, 0x8ce0);
-    end(); t.used = from.object.used = gl.epoch;
+    end(); t.used = from.object.used = gl.epoch; textures.touch(t, z);
     command().copyTextureToTexture({ texture: from.texture, mipLevel: from.level, origin: [sx, sy, from.layer] }, { texture: t.gpu, mipLevel: level, origin: [x, y, z] }, [w, h]);
   }
   gl.copyTexSubImage2D = (target, level, x, y, sx, sy, w, h) => copyTo(target, level, x, y, faceOf(target), sx, sy, w, h);
@@ -261,7 +261,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.createFramebuffer = () => ({ parts: new Map(), version: 0, draws: [0x8ce0], reading: 0x8ce0 });
   gl.deleteFramebuffer = () => {};
   gl.bindFramebuffer = (target, f) => { if (target !== 0x8ca8) state.draw = f; if (target !== 0x8ca9) state.read = f; };
-  const attach = (target, place, part) => { const f = target === 0x8ca8 ? state.read : state.draw; if (part) f.parts.set(place, part); else f.parts.delete(place); f.version++; };
+  const attach = (target, place, part) => { const f = target === 0x8ca8 ? state.read : state.draw; if (part?.t && f === state.draw) { part.t.drawn = true; part.t.changed = null; } if (part) f.parts.set(place, part); else f.parts.delete(place); f.version++; };
   gl.framebufferTexture2D = (target, place, face, t, level) => attach(target, place, t && { t, level, layer: faceOf(face) });
   gl.framebufferTextureLayer = (target, place, t, level, layer) => attach(target, place, t && { t, level, layer });
   gl.framebufferRenderbuffer = (target, place, _, r) => attach(target, place, r && { r });
