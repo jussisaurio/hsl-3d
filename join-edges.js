@@ -107,8 +107,8 @@ export function joinEdges(position, list, same, apartIn, levels, shows = () => t
       }
       if (!best) continue;
       nearest(c, ...best.f);
-      // In a triangle of about a step nobody sees how it is shaded.
-      if (best.long > 2 * current && !shows(c, best.corners, shares)) return false;
+      // In a triangle of a few steps nobody sees how it is shaded.
+      if (best.long > 4 * current && !shows(c, best.corners, shares)) return false;
       moves.push([best.t, c]);
     }
     return true;

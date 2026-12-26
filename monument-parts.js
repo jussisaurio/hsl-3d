@@ -48,7 +48,7 @@ export function farCopies(position, normal, finish, uv, list) {
       Math.abs(finish[a + 1] - finish[b + 1]) <= evenLight && Math.abs(finish[a + 2] - finish[b + 2]) <= evenLight);
   };
   const apartIn = (a, b) => Math.abs(uv[a * 2] - uv[b * 2]) + Math.abs(uv[a * 2 + 1] - uv[b * 2 + 1]);
-  // Within ten degrees and a tenth of the light. Curved roofs got dark wedges without it.
+  // Within ten degrees and a quarter of the light. Curved roofs got dark wedges without it.
   const shows = (c, corners, shares) => {
     let x = 0, y = 0, z = 0, open = 0, glow = 0;
     for (let k = 0; k < 3; k++) {
@@ -57,7 +57,7 @@ export function farCopies(position, normal, finish, uv, list) {
       open += finish[o + 1] * s; glow += finish[o + 2] * s;
     }
     c *= 4;
-    return x * normal[c] + y * normal[c + 1] + z * normal[c + 2] > 0.985 * 127 * Math.hypot(x, y, z) && Math.abs(open - finish[c + 1]) < 26 && Math.abs(glow - finish[c + 2]) < 26;
+    return x * normal[c] + y * normal[c + 1] + z * normal[c + 2] > 0.985 * 127 * Math.hypot(x, y, z) && Math.abs(open - finish[c + 1]) < 60 && Math.abs(glow - finish[c + 2]) < 60;
   };
   const up = (_, i, all) => {
     i -= i % 3;

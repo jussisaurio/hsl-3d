@@ -7,8 +7,8 @@ import { cardOnly } from "./presentation/card-only.js";
 export { monumentMaterial } from "./monument-material.js";
 
 // Beyond fullRange a light copy stands in, and farther on one with fewer triangles, as long
-// as its surface is at most half a pixel off, or a whole one on a phone.
-export function farRange({ far, stages = [] }, pixel, share = touchScreen ? 1 : .5) {
+// as its surface is at most 0.7 pixels off, or 1.4 of the finer ones of a phone.
+export function farRange({ far, stages = [] }, pixel, share = touchScreen ? 1.4 : .7) {
   let range = far;
   for (const stage of stages) if (stage.off <= share * pixel) ({ range } = stage);
   return range;
