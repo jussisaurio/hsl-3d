@@ -30,6 +30,7 @@ export const reasons = {
   "replay-pages-check.js": /replay|recor|ride|feed|asset-|^build-pages/,
   "grove-transition.js": /(?<!s)tree|vegetation|grove|crown|canopy|branch|trunk|leaf/,
   "tile-grid-check.js": /tile|municipal|survey|facade|textures|packed|early|bitmap/,
+  "tile-store-check.js": /tile|municipal|survey|packet|asset-index/,
   "terrain-stream-check.js": /terrain|ground|surface|region|survey|tile|municipal|plots|opening|loading|title|index\.html|main\.js|world\.js/,
   "overview-ride-check.js": /overview|ride|camera|navigation|region|metro|vehicles/,
   "color-check.js": /colou?r|paint|shader|^gpu\/|palette|station|signal|landmark|monument|harbor|concourse|optics|light/,
@@ -75,8 +76,23 @@ export function changedFiles(base) {
   return [...new Set([...git("diff", "--name-only", fork), ...git("ls-files", "--others", "--exclude-standard")])].sort();
 }
 
+// What tools/phone-budget-check.js counted: the triangles of a street beside their limit, and the
+// limits that leave so much room that the next change could fill it unseen.
+export function budgetLines(said) {
+  // After a second attempt both are in the text, the last one counts.
+  said = said.split("--- second attempt ---").at(-1);
+  const street = [], loose = said.split(/^Limits more than .*$/m)[1]?.match(/^  \S.*$/gm) ?? [];
+  let scene = "";
+  for (const line of said.split("\n")) {
+    const row = line.match(/^  triangles +([\d,]+) +limit (none|[\d,]*\d)/);
+    if (row && scene.startsWith("street")) street.push(`${scene} ${row[1]} of ${row[2]}`);
+    else if (/^\S/.test(line)) scene = line.trim();
+  }
+  return [...street.length ? ["Triangles on a phone: " + street.join("; ")] : [], ...loose.length ? ["Limits with too much room: " + loose.map((line) => line.trim()).join("; ")] : []];
+}
+
 // What is written into the post, from the results alone. Lines with ... are for a person.
-export function report({ commit, branch, base, files, behind, uncommitted, results, opening, table, sees, weak }) {
+export function report({ commit, branch, base, files, behind, uncommitted, results, opening, budget = [], table, sees, weak }) {
   const failed = results.filter(({ ok }) => !ok), flaky = results.filter(({ ok, attempts }) => ok && attempts > 1);
   const wrong = [
     ...uncommitted ? [`${uncommitted} files are not committed`] : [],
@@ -90,6 +106,7 @@ export function report({ commit, branch, base, files, behind, uncommitted, resul
     "What is weak or not seen: " + (weak ?? "..."),
     `Run: ${results.map(({ command, ok, attempts }) => command + (ok ? attempts > 1 ? " (second attempt)" : "" : " FAILED")).join(", ")}.`,
     ...opening ? [opening] : [],
+    ...budget,
     `Shaders: ${table}`,
   ];
   if (flaky.length) text.push("Flaky here: " + flaky.map(({ command }) => command).join(", "));
@@ -160,9 +177,10 @@ async function main() {
     table = /Some shaders have changed|gpu\/wgsl\.js has changed/.test(said) ? "a text changed, the release needs a new table" : "the table still fits";
     if (built.ok && steps.length) results.push(...await run([...prepare.flat(), "npm run build", ...steps], true));
   }
+  const counted = results.find(({ command, file }) => file && command.includes("phone-budget-check")), budget = counted ? budgetLines(readFileSync(counted.file, "utf8")) : [];
   // Whoever goes on working in the folder meanwhile has tested something else.
   if (git("rev-parse", "HEAD")[0] !== commit || git("status", "--porcelain").length) results.push({ command: "the folder stayed as it was during the run", ok: false, attempts: 1 });
-  const { ready, text } = report({ commit, branch, base, files, behind: clash ? behind : 0, uncommitted, results, opening, table, sees: values.sees, weak: values.weak });
+  const { ready, text } = report({ commit, branch, base, files, behind: clash ? behind : 0, uncommitted, results, opening, budget, table, sees: values.sees, weak: values.weak });
   for (const { ok, file, command } of results) if (!ok && file) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").slice(1).filter((line) => /^not ok|rror|ENDED|Timed out|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, commit + ".txt"), text + "\n");

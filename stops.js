@@ -116,7 +116,7 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
       if(daylight && sun>0.)sun*=exposureAt(world,N,1.);
       vec3 halfVector=normalize(view+sunVector);
       float glint=pow(max(0.,dot(N,halfVector)),29.);
-      vec3 light=daylight ? vec3(.638,.705,.79)+vec3(.69,.57,.45)*sun : vec3(.38,.44,.54)+max(0.,-N.y)*vec3(.30,.20,.11)+max(0.,N.y)*vec3(.44,.35,.22);
+      vec3 light=daylight ? skyTone+sunTone*sun : vec3(.38,.44,.54)+max(0.,-N.y)*vec3(.30,.20,.11)+max(0.,N.y)*vec3(.44,.35,.22);
       vec3 base=tint*light+.16*glint;
       float alpha=1.;
       if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.75);

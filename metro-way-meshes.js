@@ -99,18 +99,19 @@ export function stairKit(solid, treads, lamps, glow = dark) {
   }
   // The shaft of long escalators: walls that go down with them and a vault. It begins and
   // ends at [u, how high the flat ceiling is that it meets there].
-  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low], skin = wall) {
+  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low], { walls: skin = wall, over = vault, lines = true, before = 0.01 } = {}) {
     const { high: lower, low: platform } = long, half = (s - n) / 2, parts = 14;
     const path = [top, long.begin, long.end, foot].map((u) => [u, long.height(u)]);
     along(path, [n, 0], [n, spring], skin); along(path, [s, spring], [s, 0], skin);
     const curve = Array.from({ length: parts + 1 }, (_, i) => { const q = Math.PI * i / parts, c = Math.cos(q), d = Math.sin(q), l = Math.hypot(c / half, d / rise); return [middle - half * c, spring + rise * d, [c / half / l, -d / rise / l]]; });
     for (let i = 1; i < path.length; i++) {
       const [[u, y], [v, z]] = [path[i - 1], path[i]], lean = Math.atan2(z - y, u - v), pieces = Math.max(1, Math.round((u - v) / 5));
-      strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), vault);
+      strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), over);
     }
     up(long.from, top, n, s, lower, floor);
     // Where the vault meets the flat ceiling of the hall's door and of the house.
-    for (const [u, y, flat, turn] of [[top - 0.01, lower, head, -1], [foot, platform, low, 1]]) {
+    for (const [u, y, flat, turn] of [[top - before, lower, head, -1], [foot, platform, low, 1]]) {
+      if (flat === undefined) continue;
       // Above and below the flat line the two sides look in opposite directions.
       for (const above of [false, true]) {
         const some = curve.map(([w, o]) => [w, above ? Math.max(o, flat) : Math.min(o, flat)]), faces = above ? turn : -turn;
@@ -119,7 +120,7 @@ export function stairKit(solid, treads, lamps, glow = dark) {
       }
     }
     // Lines of light on both sides of the vault.
-    for (let u = top - 1; u > foot + 1.6; u -= 1.9) for (const w of [n + 0.5, s - 0.5]) {
+    if (lines) for (let u = top - 1; u > foot + 1.6; u -= 1.9) for (const w of [n + 0.5, s - 0.5]) {
       const y = long.height(u) + spring + 0.42, z = long.height(u - 1.5) + spring + 0.42;
       quad([u - 1.5, z, w - 0.08], [u, y, w - 0.08], [u, y, w + 0.08], [u - 1.5, z, w + 0.08], lamp);
       quad([u - 1.5, z, w + 0.08], [u, y, w + 0.08], [u, y + 0.1, w + 0.08], [u - 1.5, z + 0.1, w + 0.08], steel); quad([u, y, w - 0.08], [u - 1.5, z, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], [u, y + 0.1, w - 0.08], steel);
@@ -237,7 +238,7 @@ export function wayMeshes() {
     for (let i = 0; i < n; i++) bar(at(i), at(i + 1), 0.022, steel);
   }
 
-  movingStairs([{ ...flights[0], glow: glass }, flights[1]]);
+  movingStairs([{ ...flights[0], glow: glass }, { ...flights[1], glow: steel }]);
   vaultOver(long, shaft, [hall.west, shaft.door], [house.foot, house.ceiling - platform], dark);
   // The house on the platform.
   {

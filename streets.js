@@ -1,4 +1,6 @@
 import { classic, lampBatch, lampView, lanes, polesShow, show } from "./presentation/lamp-view.js";
+import { lampShade } from "./presentation/lamp-shade.js";
+import { drawThin } from "./sunlight.js";
 import { drawOrder } from "./domain/draw-order.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
@@ -167,8 +169,13 @@ export function streetLights(scene, link, over = scene) {
   layer = scene;
   linkKit = link;
   scene.add(near.mesh, far.mesh);
+  const shade = lampShade();
+  scene.add(shade.mesh);
+  drawThin((map) => shade.fill(standing, poles, squares, middle.x, middle.z, map));
   over.add(glow);
 }
+// Where the picture looks, for the shadows of the lamps around.
+const middle = { x: 0, z: 0 };
 // Lamps of squares, with the lanes of the others and the kind for the last one.
 function mastPlaces(a, b, masts) {
   const batch = new Float64Array((masts?.length ?? 0) / mastLanes * lanes);
@@ -288,6 +295,7 @@ export function primeStreetField(deadline) {
 
 // `view` holds the eye, the frustum and the pixels in a radian.
 export function updateStreet(x, z, dist, quality, height, eye, view) {
+  Object.assign(middle, { x, z });
   const fresh = choose(x, z, dist, quality, height, eye);
   if (view) {
     posts?.seen(view.eye.y, view.focal);

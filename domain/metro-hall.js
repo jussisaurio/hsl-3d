@@ -59,6 +59,7 @@ export function hallPlan(hall, all = tracks) {
   const walls = (u) => [north ? north(u) - beyond : south(u) - edge - wide, siding !== undefined ? south(u) + edge + wide : south ? south(u) + beyond : north(u) + edge + wide];
   const edges = (u) => [north ? north(u) + edge : walls(u)[0], siding !== undefined ? siding - edge : south ? south(u) - edge : walls(u)[1]];
   const second = (u) => [south(u) + edge, walls(u)[1]];
+  const toHouse = (u, w) => Math.min(...hall.houses.map((one) => Math.hypot(Math.max(one.west - u, 0, u - one.east), Math.max(one.north - w, 0, w - one.south))));
   return {
     ...hall, north, south, spans, walls,
     edges,
@@ -69,9 +70,13 @@ export function hallPlan(hall, all = tracks) {
     // way the platform lies from it.
     boards: [{ edge: (u) => edges(u)[0], inward: 1 }, siding === undefined ? { edge: (u) => edges(u)[1], inward: -1 } : { edge: (u) => second(u)[0], inward: 1 }],
     over(u, w) {
-      const [a, b] = walls(u), t = (2 * w - a - b) / (b - a);
-      return platform + vault.spring + vault.rise * Math.sqrt(Math.max(0, 1 - t * t));
+      const [a, b] = walls(u), t = (2 * w - a - b) / (b - a), high = vault.spring + vault.rise * Math.sqrt(Math.max(0, 1 - t * t));
+      if (!hall.cave) return platform + high;
+      // In a cave the rock comes down to the houses, like a pillar that widens upwards.
+      const { low, reach } = hall.cave, near = 1 - Math.min(1, toHouse(u, w) / reach);
+      return platform + low + (high - low) * Math.sqrt(1 - near * near);
     },
+    toHouse,
   };
 }
 // The opening of a tunnel in the end walls, a little within its rock: half its width
