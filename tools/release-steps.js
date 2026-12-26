@@ -27,9 +27,9 @@ export const checks = [
   // Port 4196
   [browser("grove-transition.js"), browser("tile-grid-check.js")],
   // Port 4197
-  // color-check.js and overview-ride-check.js are out until they can judge a
-  // picture of WebGPU, see tasks/checks-on-webgpu.md.
-  [browser("terrain-stream-check.js")],
+  [browser("terrain-stream-check.js"), browser("overview-ride-check.js")],
+  // Any free port. In two parts, because together they load eight cities at once
+  [browser("color-check.js --station"), browser("color-check.js --landmarks --signals --harbor"), browser("phone-budget-check.js")],
   [browser("pages-check.js")],
   // Without WebGPU, and when the graphics card goes away. Any free port
   [browser("refusal-check.js"), browser("lost-card-check.js")],

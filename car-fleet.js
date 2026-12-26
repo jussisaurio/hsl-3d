@@ -9,6 +9,7 @@ import { withinDetail } from "./domain/fleet-detail.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { outsideView } from "./visibility.js";
 import { roadAlong } from "./terrain.js";
+import { laneHeights } from "./lane-heights.js";
 
 // New registrations in Finland are mostly grey, black and white, followed by
 // blue and red. Display-referred colour, metallic flake, share of the fleet.
@@ -85,7 +86,6 @@ export function carFleet(group, models, compact) {
     }
     group.add(mesh);
   }
-  const leans = compact ? 250 : 700;
   const position = new T.Vector3(), bounds = new T.Sphere(position, 6);
   const longitudinal = roadCar.supportLength / 2, lateral = roadCar.supportWidth / 2;
   const matrix = new Float32Array(16), style = new Float32Array(4), motion = new Float32Array(4);
@@ -103,10 +103,16 @@ export function carFleet(group, models, compact) {
     position.set(x, (front + rear) / 2 + 0.018, z);
     return rear - front;
   }
+  // The same along its lane, from heights that are known already.
+  function follow(car, lane) {
+    const front = lane.front(car.t), rear = lane.rear(car.t);
+    position.set(car.x, (front + rear) / 2 + 0.018, car.z);
+    return rear - front;
+  }
+  const lean = (rise) => 2 * lateral * Math.tan(acrossRoad(Math.atan2(rise, 2 * lateral), tilts.car.across));
   const bank = (car, x, z) => {
     const level = roadAlong(car.dx, car.dz);
-    const rise = level(x + lateral * car.dz, z - lateral * car.dx) - level(x - lateral * car.dz, z + lateral * car.dx);
-    return 2 * lateral * Math.tan(acrossRoad(Math.atan2(rise, 2 * lateral), tilts.car.across));
+    return lean(level(x + lateral * car.dz, z - lateral * car.dx) - level(x - lateral * car.dz, z + lateral * car.dx));
   };
   function write(mesh, n, rgb) {
     const { style: s, motion: m } = mesh.geometry.attributes, at = n * 16, k = n * 4;
@@ -152,10 +158,11 @@ export function carFleet(group, models, compact) {
         const away = Math.hypot(x - eye.x, z - eye.z);
         const near = car.samples && away < 140;
         const body = near ? rolling(car, design.rear, Math.min(1, (140 - away) / 30), pose) : car;
-        const rise = settle(body, body.x, body.z);
+        // Near the eye a car leaves the middle of its lane in a bend.
+        const lane = !near && car.samples && laneHeights(car.samples, longitudinal, lateral);
+        const rise = lane ? follow(car, lane) : settle(body, body.x, body.z);
         if (unseen()) continue;
-        // Farther away the fall across the road moves the roof of a car by half a pixel at most.
-        carMatrix(matrix, 0, position, body, rise, away > leans ? 0 : bank(body, body.x, body.z));
+        carMatrix(matrix, 0, position, body, rise, lane ? lean(lane.bank(car.t)) : bank(body, body.x, body.z));
         const distance = position.distanceTo(eye);
         const fresh = now - was.seen > 0.5;
         was.seen = now;

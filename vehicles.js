@@ -1281,7 +1281,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     const corner = nearCorner(eye ?? { x, z });
-    const far = !!lens && bodiesAreFar(eye.y, 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5]);
+    // Pixels of one metre, one metre away.
+    const pixels = lens ? 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5] : Infinity;
+    const far = !!lens && bodiesAreFar(eye.y, pixels);
     for (const mesh of batches.values()) {
       mesh.count = 0;
       if (mesh.userData.distant) farBody(mesh, far);
@@ -1333,8 +1335,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (rail) {
-        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw));
-        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades);
+        const rough = pixels < 3 * d;
+        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw), rough);
+        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades, rough);
       } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
       } else if (d < 1050) {
