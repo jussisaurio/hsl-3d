@@ -157,7 +157,7 @@ export function lampPaths(batches, width) {
 // the wind have changed, and only while there is water in the picture.
 let target;
 const lens = new T.Camera(), water = { share: 0, reach: 0 };
-let ready = false, painted = null, shot = null, rested = true, looked = -Infinity, lookedAt = "";
+let ready = false, painted = null, shot = null, shotAt = 0, moving = "", looked = -Infinity, lookedAt = "";
 export function paintLampPaths(renderer, camera, lit, now) {
   const view = wakeUniforms.lampView.value;
   if (!lit || !geometry.instanceCount) { view.w = 0; painted = null; return; }
@@ -172,8 +172,10 @@ export function paintLampPaths(renderer, camera, lit, now) {
   const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, w = seaWind.value;
   const lensed = [...e, p[0], p[5]], place = [...lensed, p[8], p[9], w.x, w.y, w.z, floods()].join();
   if (place === painted) return;
-  // While the camera moves on smoothly, every second picture is enough.
-  if (painted && !rested && stillGood(shot, lensed)) { rested = true; return; }
+  // While the camera moves on smoothly, a picture lasts a while. Once it rests, one more.
+  const on = place !== moving;
+  moving = place;
+  if (painted && on && Math.abs(now - shotAt) < 120 && stillGood(shot, lensed)) return;
   if (place !== lookedAt && Math.abs(now - looked) > 150) {
     lookForWater(camera, 6000, water);
     looked = now;
@@ -182,7 +184,8 @@ export function paintLampPaths(renderer, camera, lit, now) {
   if (!water.share) { view.w = 0; painted = null; return; }
   painted = place;
   shot = lensed;
-  rested = false;
+  shotAt = now;
+  wakeUniforms.lampEye.value.set(camera.position.x, camera.position.z);
   eye.value.copy(camera.position);
   view.set(...bearingsOf(e, p));
   const before = renderer.getRenderTarget(), clear = renderer.autoClear;

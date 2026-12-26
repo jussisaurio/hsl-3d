@@ -151,14 +151,15 @@ uniform float speeds[${wakeCapacity}],bends[${wakeCapacity}];
 uniform float shoreStrength;
 uniform sampler2D shoreImage,lampPaths;
 uniform vec4 lampView;
+uniform vec2 lampEye;
 uniform mat4 shoreProject;
 ${seaGLSL}
 #ifdef SNOW
 float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-vec2(x,z))/r);}
 #endif
-// The paths of the lamps ashore, which lamp-paths.js paints around the eye.
+// The paths of the lamps ashore, which lamp-paths.js painted around an eye a moment ago.
 vec3 lampsOnSea(Sea s,vec3 eye){
- vec2 way=-eye.xz;
+ vec2 way=cameraPosition.xz-lampEye-eye.xz;
  float range=max(1.,length(way));
  vec2 at=vec2(atan(dot(way,vec2(-lampView.y,lampView.x)),dot(way,lampView.xy)),1.-lampView.w*log2(${farthest.toFixed(1)}/range));
  // A wave that leans aside shows the path beside its place, by less the nearer the lamp is. One

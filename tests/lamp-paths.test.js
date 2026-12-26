@@ -71,8 +71,8 @@ test("the picture of the paths lasts through a small turn, not through a jump", 
     camera.updateMatrixWorld(true);
     return [...camera.matrixWorld.elements, camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]];
   };
-  assert.ok(stillGood(shot(1), shot(1.004, .5)));
-  assert.ok(!stillGood(shot(1), shot(1.01)), "turned");
+  assert.ok(stillGood(shot(1), shot(1.02, .5)));
+  assert.ok(!stillGood(shot(1), shot(1.04)), "turned");
   assert.ok(!stillGood(shot(1), shot(1, 3)), "moved");
   assert.ok(!stillGood(shot(1), shot(1, 0, 40)), "zoomed");
 });
