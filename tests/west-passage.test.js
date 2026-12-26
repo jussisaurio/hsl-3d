@@ -76,6 +76,16 @@ test("nothing is open but the mouth to the station and the feet of the stairs", 
   assert.equal(walls.reduce((sum, { holes }) => sum + holes.length, 0), 2);
 });
 
+test("every face knows which way it looks", () => {
+  const { index, normal, position } = own.solid;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((j) => position[3 * index[i + k] + j])), p = b.map((v, j) => v - a[j]), q = c.map((v, j) => v - a[j]);
+    const n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], l = Math.hypot(...n), given = [0, 1, 2].map((j) => normal[3 * index[i] + j]), long = Math.hypot(...given);
+    // Half of a face that stands for a triangle may be empty.
+    assert(long > 0 && (l < 1e-4 || n.reduce((sum, v, j) => sum + v * given[j], 0) / l / long > 0.99), `face ${i / 3} at ${a.map((v) => v.toFixed(1))}`);
+  }
+});
+
 test("no two surfaces lie in one place, and it costs little", () => {
   const faces = ({ index, ids, position }, name, place) => Array.from({ length: index.length / 3 }, (_, i) => { const three = [...index.subarray(3 * i, 3 * i + 3)]; return { id: name + ids[three[0]], p: three.map((k) => place([...position.subarray(3 * k, 3 * k + 3)])) }; });
   const all = [...faces(own.solid, "west ", (p) => p), ...westExits.flatMap(([{ name }, frame], i) => faces(stairs[i].solid, name + " ", ([x, y, z]) => { const [u, w] = frame.spot(x, z); return [u, y, w]; }))];

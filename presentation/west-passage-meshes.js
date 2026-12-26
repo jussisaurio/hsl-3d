@@ -16,7 +16,8 @@ export function westMeshes() {
       const four = [points[0], points[i], points[i + 1], points[i + 2] ?? points[i + 1]];
       if (four[2] === four[3]) { const [a, b, c] = four, half = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; four.splice(0, 4, a, b, c, half); }
       quad(...four.map((p) => at(p, high(...p))), ceiling);
-      quad(...four.toReversed().map((p) => at(p, low(...p))), floor);
+      // The other way round from the same corner: a face takes its direction from the sides there.
+      quad(...[0, 3, 2, 1].map((k) => at(four[k], low(...four[k]))), floor);
     }
   }
   // A face between two corners that shows to the right of the way from p to q.
@@ -48,8 +49,9 @@ export function westMeshes() {
   const plate = (middle, d, back, half, y0, y1, id) => { const right = [-d[1], d[0]], p = (s) => [middle[0] - d[0] * back + right[0] * s, middle[1] - d[1] * back + right[1] * s]; quad(at(p(-half), y0), at(p(half), y0), at(p(half), y1), at(p(-half), y1), id); };
   for (const { at: middle, d, floor: y } of shutDoors) {
     const right = [-d[1], d[0]], part = (s) => [middle[0] + right[0] * s, middle[1] + right[1] * s];
-    for (const s of [-0.62, 0.62]) plate(part(s), d, 0.02, 0.57, y + 0.05, y + 2.3, dark);
-    for (const s of [-1.24, 0, 1.24]) plate(part(s), d, 0.035, 0.05, y, y + 2.3, steel);
+    for (const s of [-0.62, 0.62]) plate(part(s), d, 0.035, 0.605, y + 0.02, y + 2.28, steel);
+    // The joints between leaves of steel.
+    plate(middle, d, 0.02, 1.25, y, y + 2.3, dark);
     plate(middle, d, 0.035, 1.29, y + 2.3, y + 2.4, steel);
   }
   // Boards that hang across the way, with a dark back.
