@@ -13,6 +13,7 @@ import { createStreetPlatform } from "../application/street-platform.js";
 import { decodeStop } from "../street-stop-codec.js";
 import { createCrowdDrawList } from "../crowd-draw.js";
 import { tileKey, tileSize } from "../domain/grid.js";
+import { footprintTiles, publishFootprints } from "../domain/footprints.js";
 
 const tile = Object.freeze({ x: -1, y: 0, key: tileKey(-1, 0) });
 const packed = [];
@@ -57,7 +58,7 @@ test("a tile has people only near the camera, and the same ones when it comes ba
   const places = () => at(near).map((p) => [p.ax, p.az, p.size, p.coat]);
   at(near);
   assert.equal(group.people, undefined, "not its turn");
-  turns = 1;
+  turns = Infinity;
   at(near, 0);
   assert.equal(group.people, undefined, "nobody is seen from high above");
   const before = places(), { corridor } = group;
@@ -70,6 +71,41 @@ test("a tile has people only near the camera, and the same ones when it comes ba
   assert.deepEqual(places(), before);
   for (let i = 0; i < 1000; i++) at(near, 0);
   assert.equal(group.people, undefined, "a long look from above");
+});
+
+test("the first crowd comes in small steps, whole, and as it would at once", (t) => {
+  // A clock that goes on by 0.4 ms whenever somebody looks.
+  let now = 0, looks = 0;
+  t.mock.method(performance, "now", () => (looks++, (now += 0.4)));
+  const stalls = footprintTiles({
+    pieces: () => Array.from({ length: 900 }, (_, i) => ({ x: 4 * (i % 40), z: 6 * Math.floor(i / 40) })),
+    frame: (piece, x, z) => ({ x, z, c: 1, s: 0, boxes: [{ x: 0, z: 0, halfLength: 0.4, halfDepth: 0.4 }] }),
+  });
+  const places = (list) => list.map((p) => [p.ax, p.az, p.size]);
+  const crowd = (pace) => {
+    // The other crowd must not know the pieces already.
+    publishFootprints("stalls", (x, z) => stalls.near(x, z));
+    const { walkers, sample } = createFootTraffic(new Map(), () => pace);
+    walkers(tile, lanes);
+    return () => sample(110 - tileSize, 100, 130, 5, true, 1);
+  };
+  t.after(() => publishFootprints("stalls"));
+  const slow = crowd(3);
+  let pictures = 0, list;
+  do {
+    looks = 0;
+    list = slow();
+    assert(++pictures < 100);
+    if (!list.length) assert(looks < 50);
+  } while (!list.length);
+  assert(pictures > 3 && pictures < 60, `not in one piece, but ${pictures} pictures`);
+  // Whoever stands sways a little from the second sample on.
+  const spread = places(slow());
+  assert(spread.length > 0);
+  stalls.forget(tile.key);
+  const whole = crowd(Infinity);
+  whole();
+  assert.deepEqual(spread, places(whole()));
 });
 
 test("street trajectories and transfer input survive camera, filter and draw budget changes", () => {
