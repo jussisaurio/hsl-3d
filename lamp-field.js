@@ -84,9 +84,9 @@ export function relight(x, z, points, count, pools = [], from = count, to = coun
     addLamp(u, v, h);
   }
   for (let i = 0; i < pools.length; i += poolLanes) {
-    const u = pools[i] - left, v = pools[i + 2] - top;
-    if (u > -reach && v > -reach && u < 2 * size + reach && v < 2 * size + reach)
-      addLamp(u, v, pools[i + 1], pools[i + 3], pools[i + 4], pools[i + 5]);
+    const u = pools[i] - left, v = pools[i + 2] - top, wide = pools[i + 3];
+    if (u > -wide && v > -wide && u < 2 * size + wide && v < 2 * size + wide)
+      addLamp(u, v, pools[i + 1], wide, pools[i + 4], pools[i + 5]);
   }
   shops.stale = false;
   for (const walls of shops.walls.values()) {
@@ -128,9 +128,11 @@ function addLamp(u, v, h, radius = reach, spread = 55, power = 1) {
       if (d2 >= radius * radius) continue;
       const fade = 1 - d2 / (radius * radius),
         w = (power * fade * fade) / (1 + d2 / spread);
+      // The way to the light has room for 18 metres. From further off only its direction counts.
+      const way = d2 > reach * reach ? w * reach / Math.sqrt(d2) : w;
       const k = 4 * (b * size + a);
-      sums[k] += dx * w;
-      sums[k + 1] += dz * w;
+      sums[k] += dx * way;
+      sums[k + 1] += dz * way;
       sums[k + 2] += h * w;
       sums[k + 3] += w;
     }

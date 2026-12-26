@@ -7,7 +7,7 @@ import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
 import { floorsLaid } from "./floor-grid.js";
 import { daylight, lampsLit } from "./lighting.js";
-import { eachPool, mastKinds, mastLanes, nearShare } from "./domain/squares.js";
+import { mastKinds, mastLanes, nearShare } from "./domain/squares.js";
 import * as T from "three";
 const props = new Map();
 const palettes = [
@@ -198,8 +198,9 @@ function lightSquares(x, z, radius, m, night) {
       const [a, foot, b, cos, sin, kind] = masts.subarray(i, i + lanes);
       if (away < 480) squares.push(a, foot, b, cos, sin, kind);
       if (!night) continue;
-      bulbs.setXYZ(m++, a, foot + mastKinds[kind].head, b);
-      if (away < 420) eachPool(a, b, Math.atan2(sin, cos), kind, (u, v, height, radius, spread, power) => pools.push(u, foot + height, v, radius, spread, nearShare * power));
+      const { head, light, radius: wide, spread, power } = mastKinds[kind];
+      bulbs.setXYZ(m++, a, foot + head, b);
+      if (away < 430) pools.push(a, foot + light, b, wide, spread, nearShare * power);
     }
   if (posts) posts.show(squares, squares.length / lanes, lanes);
   else if (squares.length) postsAsked ??= import("./masts.js").then((m) => m.mastMeshes(layer, linkKit))
