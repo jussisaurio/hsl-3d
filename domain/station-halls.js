@@ -104,7 +104,7 @@ export const stationHalls = {
   // 316314224, 52203599 with 52203602, and 52203589 with 52203615 and 52203616.
   "Itäkeskus": {
     ...low, file: "itakeskus", swedish: "Östra centrum", wayUp: true, vault: { spring: 3.1, rise: 0 }, level: 2, ends: { west: -68.7, east: 68.7 }, siding: 3.75, wide: 6.2,
-    paint: { wall: [0.50, 0.27, 0.19], stone: [0.50, 0.49, 0.47], floor: [0.64, 0.62, 0.57], column: [0.50, 0.49, 0.47], steel: [0.66, 0.65, 0.63] },
+    paint: { wall: [0.50, 0.27, 0.19], stone: [0.50, 0.49, 0.47], floor: [0.64, 0.62, 0.57], column: [0.50, 0.49, 0.47], steel: [0.42, 0.42, 0.43] },
     columns: [-3, 5, 13, 21, 29, 37].flatMap((u) => [[u, -2.2], [u, 12.6]]),
     houses: [
       { west: -68.6, east: -52.9, north: -4.2, south: 0.4 }, { west: -50.1, east: -38.3, north: -4, south: -0.4, way: true }, { west: -29.8, east: -18, north: -4, south: -0.5, way: true }, { west: 46.9, east: 68.6, north: -4.3, south: -0.1, way: true },
@@ -122,7 +122,7 @@ export const stationHalls = {
   // platform, and at both ends one goes straight on to the stairs, see puotila-way.js.
   Puotila: {
     ...low, file: "puotila", swedish: "Botby gård", wayUp: "puotila", level: 1.9, ends: { west: -73.4, east: 73.2 }, vault: { spring: 3.35, rise: 0 }, hung: 3,
-    paint: { wall: [0.70, 0.69, 0.66], stone: [0.74, 0.73, 0.69], floor: [0.68, 0.56, 0.45], ribbed: [0.12, 0.115, 0.11], column: [0.62, 0.60, 0.56], steel: [0.66, 0.65, 0.63] },
+    paint: { wall: [0.70, 0.69, 0.66], stone: [0.74, 0.73, 0.69], floor: [0.68, 0.56, 0.45], ribbed: [0.12, 0.115, 0.11], column: [0.62, 0.60, 0.56], steel: [0.42, 0.42, 0.43] },
     openings: [{ at: "east", w: -0.7, half: 2.6, height: 2.9, way: true }, { at: "west", w: 0.7, half: 2.6, height: 2.9, way: true }],
     columns: Array.from({ length: 15 }, (_, i) => [9 * i - 63, 0]),
     benches: [-49.5, -31.5, -13.5, 4.5, 22.5, 40.5].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [14, 20],

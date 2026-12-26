@@ -163,6 +163,13 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
       }
     }
   });
+  test("nothing of the hall hangs in the openings to the way", () => {
+    const { solid: hall } = hallMeshes(plan), look = tracer(hall, tree(hall)), y = levels.platform + eye;
+    for (const { k, front, middle, half } of way.mouths) for (const side of [-0.8, -0.4, 0, 0.4, 0.8]) {
+      const { t } = look(front - k * 0.6, y, middle + side * half, k, 0, 0);
+      assert(t > 0.6 + reveal + 0.02, `something ${t.toFixed(2)} m ahead at ${front}, ${(middle + side * half).toFixed(2)}`);
+    }
+  });
   // The two are drawn from both sides, so it does not matter which way a surface looks.
   test("the hall and the way do not lie on each other where they meet", () => {
     const parts = [["hall", hallMeshes(plan).solid, way.platform - levels.platform], ["way", solid, 0]];

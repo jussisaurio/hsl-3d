@@ -68,7 +68,7 @@ export function lowShell(plan, kit) {
       const low = hole ? (w) => Math.min(high - 0.04, rails + mouthTop(w - hole[2])) : () => (onFloor ? platform + (door?.height ?? 0) : bed);
       const across = steps(p, q, hole ? 0.3 : 1.2), sheet = (y0, y1, id) => sheetOf([y0, y1].map((y) => across.map((w) => [u, y(w), w])), [side, 0, 0], id);
       sheet(low, () => high, stone);
-      if (hole?.[2] === siding) sheet(() => bed, low, dark);
+      if (hole && hole[2] === siding) sheet(() => bed, low, dark);
       // The tunnels are wider than the tracks: there the platform shows its end.
       if (hole && onFloor && hole[2] !== siding) sheetOf([bed, platform].map((y) => [[u, y, p], [u, y, q]]), [-side, 0, 0], stone);
     }

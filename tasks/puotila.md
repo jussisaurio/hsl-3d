@@ -41,3 +41,7 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 ## Not built
 
 The lifts, the band of windows under the roofs of both houses, the slanted glass beside the northern track, the 27 pictures on the walls (a work of art, protected), kiosks and machines.
+
+## What failed
+
+- **A black sheet hung in both openings between the platform and the stairs.** One could walk through it, so the tests of the way passed. The low hall took "no siding" and "no tunnel" for the same thing. A test now looks through every opening of every deep station.
