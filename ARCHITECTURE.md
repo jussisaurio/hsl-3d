@@ -102,7 +102,7 @@ Each of them has cost somebody hours.
 
 ### Before you hand in
 
-`node --test tests/<name>.test.js` for your own files, `npm run test:contracts` for the quick checks (a test file is one of them when its first line says so), `npm run test:offline` for everything that needs no browser.
+`node --test tests/<name>.test.js` for your own files, `npm run test:contracts` for the quick checks (a test file is one of them when its first line says so), `npm run test:offline` for everything that needs no browser. `node tools/clean-check.js` is one of the quick checks. It takes 2 seconds and fails on new clutter: code nobody uses, commands and documents that point to nothing, the same function in two files, a new file in the root folder. It says what to do about each.
 
 ## Decision
 

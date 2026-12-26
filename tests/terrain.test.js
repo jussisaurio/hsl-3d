@@ -364,14 +364,14 @@ import { clipGround } from "../relief-view.js";
 
 // Compare the shared pedestrian footprint against independent scalar probes.
 {
-  const { walkingHeight, walkingSurface, spans } = await import("../island-spans.js");
+  const { walkingSurface, spans } = await import("../island-spans.js"), { standingAt } = await import("../terrain.js");
   const out = new Float64Array(3);
   function check(x, z) {
     walkingSurface(x, z, out);
     const expected = [
-      walkingHeight(x, z),
-      walkingHeight(x + 0.5, z) - walkingHeight(x - 0.5, z),
-      walkingHeight(x, z + 0.5) - walkingHeight(x, z - 0.5),
+      standingAt(x, z),
+      standingAt(x + 0.5, z) - standingAt(x - 0.5, z),
+      standingAt(x, z + 0.5) - standingAt(x, z - 0.5),
     ];
     for (let k = 0; k < 3; k++)
       assert(Math.abs(out[k] - expected[k]) < 1e-10, "Footing at " + [x,z,k]);

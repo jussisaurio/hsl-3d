@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 // The main checkout holds .crew/queue, a file with the path of work.sh.
-export function queueOf(folder) {
+function queueOf(folder) {
   for (let at = resolve(folder); ; at = dirname(at)) {
     const git = join(at, ".git");
     if (existsSync(git)) {

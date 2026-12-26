@@ -20,7 +20,7 @@ const columns = [
   [2, 5, 8, 9, 10, 13],
   [2, 8, 10],
 ];
-const { min, max, abs, sqrt, hypot } = Math;
+const { min, max, abs, sqrt } = Math;
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (v) => max(0, min(1, v));
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
