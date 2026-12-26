@@ -28,14 +28,14 @@ export function crossingMeshes(plan) {
     for (const [[u, w], v, s] of [[p, inner[0], 1], [q, inner[1], -1]]) facing([[u, level, w], [at, y, v], [at, roof, v], [u, roof, w]], [0, 0, s], steel);
   }
   // The side with the way up, and the bare one with the name of the station.
-  const foot = height(stairs.a), openings = [{ at: stairs.a, half: stairs.half, head: stair }, ...lifts.map((at) => ({ at, half: lift.half, head: lift.height, lift: true }))].sort((p, q) => p.at - q.at);
+  const foot = height(stairs.a), openings = [{ at: stairs.a, half: stairs.half, head: stairs.head ?? stair, open: stairs.open }, ...lifts.map((at) => ({ at, half: lift.half, head: lift.height, lift: true }))].sort((p, q) => p.at - q.at);
   const [open, bare] = side > 0 ? [north, south] : [south, north], out = side * wide;
   wallOf(open, a, b, low, top, out, wall, openings.map(({ at, half, head }) => [at - half, at + half, foot + head]));
   bare(a, b, low, top, -out, wall);
   for (const one of openings) {
     const [p, q] = [one.at - one.half, one.at + one.half], head = foot + one.head, back = out + side * 0.18, [n, s] = [Math.min(out, back), Math.max(out, back)];
     if (one.lift) { open(p, one.at - 0.01, low, head, back, steel); open(one.at + 0.01, q, low, head, back, steel); open(one.at - 0.01, one.at + 0.01, low, head, back, dark); }
-    else {
+    else if (!one.open) {
       open(p, q, low, head, back, dark);
       for (let y = foot + 0.06; y < head - 0.08; y += 0.16) box(p, q, y, y + 0.1, Math.min(out + side * 0.08, out + side * 0.11), Math.max(out + side * 0.08, out + side * 0.11), steel);
     }

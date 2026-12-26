@@ -53,10 +53,10 @@ export function nameBoards({ name, swedish, doors }) {
   });
   return signPlates(boards, namePicture(name, swedish), 1);
 }
-async function build({ scene, link }, { name, doors, site }) {
+async function build({ scene, link }, { name, swedish, doors, site }) {
   const group = stationGroup(site);
   const panes = frontDoor(doors, false), places = doors.map(({ at, y }) => { const [u, w] = at(0, 0); return new T.Vector3(u, y, w).applyMatrix4(group.matrixWorld); });
-  group.add(panes, nameBoards({ name, swedish: stationHalls[name].swedish, doors }));
+  group.add(panes, nameBoards({ name, swedish: swedish ?? stationHalls[name].swedish, doors }));
   group.name = "Entrance of " + name;
   await uploadSlot();
   const staging = new T.Group();

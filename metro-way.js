@@ -123,6 +123,7 @@ function signGeometry(signs, rows) {
 export const metroMeshes = (rails = null, station) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), rails && { rails, station }, rails ? [rails] : []);
 const stairMeshes = () => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), "stairs");
 export const crossingParts = (rails, crossing) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { rails, crossing }, [rails]);
+export const wayExitMeshes = (of, exit) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { of, exit }, []);
 export const wayUpMeshes = (wayUp) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { wayUp }, []);
 // What the way and the hall of the platform share: their surfaces and signs.
 export function partGeometry(part, count = part.inner) {
@@ -148,7 +149,7 @@ export const signPlates = (signs, picture, rows = wayRows) => new T.Mesh(signGeo
 }));
 export function slats(all = [{ u: house.west + 0.12, w: (house.panes[0] + house.panes[1]) / 2, half: (house.panes[1] - house.panes[0]) / 2, height: 2.6 }]) {
   const geometry = new T.BufferGeometry(), y0 = levels.platform;
-  geometry.setAttribute("position", new T.Float32BufferAttribute(all.flatMap(({ u, w, half, height, y = y0 }) => [u, y, w - half, u, y, w + half, u, y + height, w + half, u, y + height, w - half]), 3));
+  geometry.setAttribute("position", new T.Float32BufferAttribute(all.flatMap(({ u, w, half, height, y = y0, turned }) => [[-half, y], [half, y], [half, y + height], [-half, y + height]].flatMap(([s, h]) => (turned ? [u + s, h, w] : [u, h, w + s]))), 3));
   geometry.setIndex(all.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)));
   return new T.Mesh(geometry, new T.ShaderMaterial({
     vertexShader: "varying float y;void main(){y=position.y;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",

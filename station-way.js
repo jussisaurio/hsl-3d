@@ -2,12 +2,13 @@ import * as T from "three";
 import lights from "./station-hall-lights.json" with { type: "json" };
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { loadTracks } from "./domain/metro-line.js";
+import { find as findShort, wayRoom } from "./domain/short-ways.js";
 import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { waysUp } from "./domain/ways-up.js";
 import { assetFetch } from "./asset-url.js";
 import { daylight } from "./lighting.js";
 import { waveTime } from "./look.js";
-import { lightMap, namePicture, partGeometry, signPlates, slats, stationGroup, stepGeometry, wayMaterial, wayUniforms, wayUpMeshes } from "./metro-way.js";
+import { lightMap, namePicture, partGeometry, signPlates, slats, stationGroup, stepGeometry, wayMaterial, wayExitMeshes, wayUniforms, wayUpMeshes } from "./metro-way.js";
 import { finish } from "./metro-way-meshes.js";
 import { frontDoor } from "./station-front.js";
 import { below } from "./presentation/underground.js";
@@ -20,17 +21,20 @@ import { uploadSlot } from "./uploads.js";
 // walks up to an entrance in the street (station-front.js), or rides towards its hall, and
 // goes when he has left. Past the door nothing of the city is drawn, only this.
 export async function stationWay({ link, station }) {
-  const { file, site, state, doors, slats: closed, flights, find, room, atFoot, onPlatform, seen, near: close } = waysUp[station];
+  const { file, site, state, doors, slats: closed, shut, flights, find, room, atFoot, onPlatform, seen, near: close, swedish = stationHalls[station]?.swedish, exits = [] } = waysUp[station];
   const light = lights[station + " way"];
-  const [tracks, baked, { solid, treads, signs }] = await Promise.all([loadTracks(assetFetch), lightMap(`/hall-${file}-way-light.webp`), wayUpMeshes(station)]);
-  const plan = stationPlan(station, tracks), group = stationGroup(site), eyeAt = new T.Vector3(), eyeTurned = new T.Vector3();
-  const picture = namePicture(station, stationHalls[station].swedish), belts = [];
+  const [tracks, baked, { solid, treads, signs }, parts, maps] = await Promise.all([
+    loadTracks(assetFetch), lightMap(`/hall-${file}-way-light.webp`), wayUpMeshes(station),
+    Promise.all(exits.map((_, i) => wayExitMeshes(station, i))), Promise.all(exits.map(([exit]) => lightMap(`/hall-${exit.file}-way-light.webp`))),
+  ]);
+  const plan = waysUp[station].plan ?? stationPlan(station, tracks), group = stationGroup(site), eyeAt = new T.Vector3(), eyeTurned = new T.Vector3();
+  const picture = namePicture(station, swedish), belts = [];
   // The steps of some flights are laid turned half round. The shader knows two flights.
   const coat = Object.fromEntries(Object.entries(waysUp[station].deep?.paint ?? {}).map(([part, colour]) => [finish[part], colour]));
-  const paint = (list, eye) => {
+  const paint = (list, eye, map = baked, lit = light) => {
     const two = [0, 1].map((i) => list[i] ?? list[0]), own = two.map((f) => new T.Vector4(f?.flat ?? 0, f?.run ?? 1, f?.depth ?? 1, 0));
     list.forEach((f, i) => belts.push([own[i], f]));
-    return wayUniforms(baked, light, eye, own, two.map((f) => new T.Vector4(f?.from ?? 0, f?.to ?? 1, f?.high ?? 1, f?.low ?? 0)), coat);
+    return wayUniforms(map, lit, eye, own, two.map((f) => new T.Vector4(f?.from ?? 0, f?.to ?? 1, f?.high ?? 1, f?.low ?? 0)), coat);
   };
   const uniforms = paint(flights[0], eyeAt), walls = new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), steps = [];
   for (const turned of [false, true]) {
@@ -43,6 +47,15 @@ export async function stationWay({ link, station }) {
   // Slats before the platform until its hall is here.
   const shutter = slats(closed);
   group.add(walls, ...steps, signPlates(signs, picture, 1), shutter, frontDoor(doors, true));
+  if (shut) group.add(slats(shut));
+  // Exits that stand at an angle to the way, each with metres of its own. They rise along x.
+  const turnedExits = exits.map(([{ name, wells }, frame], i) => {
+    const { flight } = wells[0].own, own = new T.Vector3(), uniforms = paint([flight], own, maps[i], lights[name + " way"]), shell = new T.Mesh(partGeometry(parts[i].solid), wayMaterial(uniforms));
+    const stairs = new T.Mesh(stepGeometry(parts[i].treads), wayMaterial(uniforms, { TREADS: true }));
+    stairs.geometry.boundingSphere = shell.geometry.boundingSphere;
+    for (const mesh of [shell, stairs]) { mesh.position.set(frame.at[0], 0, frame.at[1]); mesh.rotation.y = frame.turn; group.add(mesh); }
+    return { frame, eye: own };
+  });
   group.name = "Way up from " + station;
   await uploadSlot();
   const staging = new T.Group();
@@ -59,7 +72,7 @@ export async function stationWay({ link, station }) {
   const folk = company?.folk(plan, touchScreen ? 16 : 24), nobody = [];
   // The crowd asks without the height of the eye, so the way remembers it.
   const sight = { x: 0, y: 0, z: 0 }, people = (_, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(sight) || near) ? folk(time, level).filter((p) => company.inSight(plan, sight, p)) : nobody);
-  const leave = addRoom({ ...room(plan), people });
+  const rooms = [{ ...room(plan), people }, ...exits.map(([exit, frame]) => wayRoom(exit, frame))].map(addRoom);
   // The steps are placed by the shader, so three cannot know where they are.
   const all = walls.geometry.boundingSphere, some = seen ? new T.Sphere(new T.Vector3(...seen.at), seen.radius) : all;
   const around = (sphere) => { walls.geometry.boundingSphere = sphere; for (const { geometry, rotation } of steps) geometry.boundingSphere = rotation.y ? turnedSphere(sphere) : sphere; };
@@ -70,6 +83,7 @@ export async function stationWay({ link, station }) {
     below.sheltered = false;
     below.place = undefined;
   }
+  const placeOf = ({ x, y, z }) => { let door = find(plan, x, z, y); for (const [exit, frame] of exits) door = findShort(exit, frame, x, z, y) ?? door; return door; };
   let inside = false, near = false, shown;
   state.way = {
     get inside() { return inside; },
@@ -80,8 +94,9 @@ export async function stationWay({ link, station }) {
       eyeAt.copy(eye).applyMatrix4(back);
       sight.x = eye.x; sight.y = eye.y; sight.z = eye.z;
       eyeTurned.set(-eyeAt.x, eyeAt.y, -eyeAt.z);
+      for (const { frame, eye: own } of turnedExits) { const [x, z] = frame.inside([eyeAt.x, eyeAt.z]); own.set(x, eyeAt.y, z); }
       // The way ends at its door, but on the platform it stays what one came by.
-      const at = find(plan, eye.x, eye.z, eye.y);
+      const at = placeOf(eye);
       inside = at ? at.inside : below.place === place && deepFloor(eye.x, eye.z, eye.y) > -Infinity;
       if (inside) {
         below.place = place;
@@ -97,11 +112,11 @@ export async function stationWay({ link, station }) {
       for (const [belt, { seconds }] of belts) belt.w = waveTime.value / seconds % 1;
     },
     release() {
-      leave();
+      for (const leave of rooms) leave();
       state.way = undefined;
       leaveIt();
       below.remove(group);
-      baked.dispose(); picture.dispose();
+      for (const map of [baked, ...maps, picture]) map.dispose();
       for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
     },
   };

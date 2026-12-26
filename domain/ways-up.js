@@ -2,6 +2,7 @@ import * as hakaniemi from "./hakaniemi-way.js";
 import * as deep from "./deep-ways.js";
 import { kamppi } from "./kamppi-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
+import { exitC, frame, levels as below, onward, plan, sornainen } from "./sornainen-way.js";
 
 // The ways from the street down to the platforms, by the name of the station. `state` says
 // whether somebody in the street means to go in (`wanted`, see station-front.js), and holds
@@ -29,6 +30,8 @@ const long = (name, way) => ({
   onPlatform: () => false,
   near: (u) => Math.abs(u) < 150,
 });
+// A door of an exit that has its own metres, in those of the whole way.
+const seenFrom = ({ spot }, door) => ({ ...door, at: (t, deep) => spot(...door.at(t, deep)) });
 export const waysUp = {
   Hakaniemi: {
     name: "Hakaniemi", file: "hakaniemi", street: levels.street, platform: levels.platform, site, state,
@@ -44,5 +47,13 @@ export const waysUp = {
     near: (u, w) => Math.hypot(u - 24, w) < 130,
   },
   Kamppi: long("Kamppi", kamppi),
+  // It ends in the corridor between two halls, so it has a plan of its own, and an exit
+  // that stands at an angle to it.
+  "Sörnäinen": {
+    ...long("Sörnäinen", sornainen), file: "sornainen", swedish: "Sörnäs", plan, halls: ["Sörnäinen east", "Sörnäinen west"], exits: [[exitC, frame]],
+    doors: exitC.doors.map((door) => seenFrom(frame, door)),
+    slats: [{ u: 2.62, w: 0, half: 2.95, height: 2.6, y: below.platform }], shut: [onward],
+    atFoot: () => false,
+  },
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
 };

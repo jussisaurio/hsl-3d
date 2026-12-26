@@ -1,4 +1,5 @@
 import { stands } from "./indoors.js";
+import { across } from "./sornainen-way.js";
 import { stationPlan } from "./station-halls.js";
 
 // The corridor between the two platforms of a station whose tracks lie far apart, at
@@ -13,11 +14,13 @@ import { stationPlan } from "./station-halls.js";
 // platforms is not mapped; a private corridor (1497332000) runs across from the one to
 // beside the other, so that they join there is our estimate.
 //
-// Our estimate at both: width, height, lamps, materials. The way up is not built: slats
-// hang before the escalators and the lifts stay shut.
+// Our estimate at both: width, height, lamps, materials. At Helsingin yliopisto the way up is not
+// built: slats hang before the escalators. The lifts stay shut at both.
 export const crossings = {
   "Helsingin yliopisto": { file: "yliopisto", side: -1, stairs: { a: 24.9, half: 1.05 }, lifts: [23.0] },
-  "Sörnäinen": { file: "sornainen", side: 1, stairs: { a: 20.4, half: 0.95 }, lifts: [18.75, 22.05] },
+  // The way up from here is sornainen-way.js. Three escalators need more room than the map
+  // leaves between the lifts, so these stand up to 2.3 m further apart.
+  "Sörnäinen": { file: "sornainen", side: 1, stairs: { a: across, half: 2.9, head: 2.55, open: true }, lifts: [across - 3.75, across + 3.75] },
 };
 export const wide = 2.4, neck = 0.7, tall = 2.85, stair = 2.4, lift = { half: 0.45, height: 2.15 };
 const recess = 0.2, room = 0.36;
@@ -39,8 +42,9 @@ export function crossingPlan(station, all) {
 // The floor under somebody in the corridor, or nothing. It reaches a metre into both halls.
 export function find(plan, x, z, eye) {
   const [a, b] = plan.toLocal(x, z), { long, ends, height } = plan, side = Math.abs(b);
+  const { stairs, side: hand } = plan, up = stairs.open && Math.abs(a - stairs.a) < stairs.half - room && b * hand > 1 && b * hand < wide + 1.2;
   const inside = a > neck + room && a < long - neck - room && side < wide - room, door = a > -1 && a < neck + 1 ? ends[0] : a > long - neck - 1 && a < long + 1 ? ends[1] : undefined;
-  if (!inside && !(door && side < door.half - 0.3)) return;
+  if (!inside && !up && !(door && side < door.half - 0.3)) return;
   const floor = height(a);
   return stands(floor, eye) ? { a, b, floor } : undefined;
 }

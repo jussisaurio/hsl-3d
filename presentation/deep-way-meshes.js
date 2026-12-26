@@ -1,4 +1,4 @@
-import { headroom, mouth, post as usual } from "../domain/deep-ways.js";
+import { headroom, mouth, post as usual, slanted } from "../domain/deep-ways.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { finish, stairKit } from "../metro-way-meshes.js";
 
@@ -40,7 +40,13 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (let i = 0; i < 4; i++) {
       if (bare.includes(i)) continue;
       const p = points[i], q = points[(i + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), [a, b] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], along = (u, w) => (u - p[0]) * a + (w - p[1]) * b, holes = [];
-      for (const [side, n, s, h = high] of open) if (side === i) holes.push((side % 2 ? [along(p[0], n), along(p[0], s)] : [along(n, p[1]), along(s, p[1])]).sort((x, y) => x - y).concat(y + h));
+      for (const [side, n, s, h = high] of open) if (side === i) holes.push((slanted(points, i) ? [n, s].map((v) => (v - p[i % 2]) / [a, b][i % 2]) : side % 2 ? [along(p[0], n), along(p[0], s)] : [along(n, p[1]), along(s, p[1])]).sort((x, y) => x - y).concat(y + h));
+      // The reveal of an opening, up to the wall that the next part brings with it.
+      for (const [side, n, s, h, deep] of open) if (side === i && deep) {
+        const [t0, t1, h1] = holes.find((hole) => Math.abs(hole[2] - y - h) < 1e-9), at = (t, d, v) => [p[0] + a * t + b * d, v, p[1] + b * t - a * d];
+        quad(at(t0, 0, y), at(t1, 0, y), at(t1, deep, y), at(t0, deep, y), floor); quad(at(t0, deep, h1), at(t1, deep, h1), at(t1, 0, h1), at(t0, 0, h1), steel);
+        quad(at(t0, 0, y), at(t0, deep, y), at(t0, deep, h1), at(t0, 0, h1), steel); quad(at(t1, deep, y), at(t1, 0, y), at(t1, 0, h1), at(t1, deep, h1), steel);
+      }
       const door = own[i] && doors.find((one) => one.name === own[i]);
       if (door) {
         const t = along(...door.at(0, door.thick)), { half, height, thick } = door, h = y + height, at = (s, deep, v) => { const [u, w] = door.at(s, deep); return [u, v, w]; };

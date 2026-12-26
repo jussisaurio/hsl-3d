@@ -41,6 +41,12 @@ export function behind({ at, out }, k, v) {
   return p[1 - k] + d[1 - k] * (v - p[k]) / d[k];
 }
 
+// A side that runs along neither axis: its first corner and its direction.
+export function slanted(points, side) {
+  const p = points[side], q = points[(side + 1) % 4], x = q[0] - p[0], y = q[1] - p[1];
+  return Math.abs(side % 2 ? x : y) < 1e-6 ? undefined : [p, unit(x, y)];
+}
+
 // How far the covers of escalators reach past their ends, and to both sides.
 const over = rails - 0.445, cover = 0.69;
 function stairOf({ turned, from, to, high, low, lanes, roof, lid, past, speed = 0.5 }) {
@@ -79,8 +85,10 @@ function areasOf({ platform, shafts, stairs, doors, rooms }) {
     add((u, w) => sides.every((deep) => deep(u, w) > room) && columns.every(([a, b, r = post]) => Math.hypot(u - a, w - b) > r + 0.3) &&
       stairs.every(({ flight: f, block: [a, b, n, s] }) => f.low !== floor || u < a - 0.3 || u > b + 0.3 || w < n - 0.3 || w > s + 0.3), floor, floor + high);
     for (const [side, a, b, top = high] of open) {
-      const at = points[side][side % 2 ? 0 : 1];
-      add(side % 2 ? inside(at - 0.5, at + 0.5, a + room, b - room) : inside(a + room, b - room, at - 0.5, at + 0.5), floor, floor + top);
+      const at = points[side][side % 2 ? 0 : 1], slant = slanted(points, side);
+      // Through a slanted side: so far from it, and so far along it.
+      if (slant) { const [p, d] = slant, [from, to] = [a, b].map((v) => (v - p[side % 2]) / d[side % 2]).sort((x, y) => x - y); add((u, w) => { const [x, z] = [u - p[0], w - p[1]], t = x * d[0] + z * d[1]; return Math.abs(d[0] * z - d[1] * x) < 0.5 && t > from + room && t < to - room; }, floor, floor + top); }
+      else add(side % 2 ? inside(at - 0.5, at + 0.5, a + room, b - room) : inside(a + room, b - room, at - 0.5, at + 0.5), floor, floor + top);
     }
   }
   const beside = 0.8, onLanes = (k, f) => {
