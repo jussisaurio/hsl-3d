@@ -76,6 +76,9 @@ export const wakeUniforms = {
   waveField: { value: null },
   // The sky as the water mirrors it, see sea-sky.js.
   skyMirror: { value: null },
+  // The paths of the lamps on the water, see lamp-paths.js.
+  lampPaths: { value: null },
+  lampView: { value: new T.Vector4() },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
   bends: { value:new Float32Array(wakeCapacity) },
   speeds: { value: new Float32Array(wakeCapacity) },

@@ -47,7 +47,7 @@ function hidden(eye, dx, dy, dz, reach) {
 }
 // Share of the picture, 0 to 1, and how far the water in it reaches.
 export const waterSeen = { share: 0, reach: 0 };
-export function lookForWater(camera, range) {
+export function lookForWater(camera, range, seen = waterSeen) {
   const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, eye = camera.position;
   let hits = 0, far = 0;
   for (let j = 0; j < rows; j++)
@@ -63,7 +63,7 @@ export function lookForWater(camera, range) {
         far = Math.max(far, reach);
       }
     }
-  waterSeen.share = hits / (columns * rows);
-  waterSeen.reach = far;
-  return waterSeen;
+  seen.share = hits / (columns * rows);
+  seen.reach = far;
+  return seen;
 }

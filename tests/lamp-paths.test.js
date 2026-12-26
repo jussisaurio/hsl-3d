@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openWater } from "../lamp-paths.js";
+import { bearingsOf, farthest, nearest } from "../domain/lamp-view.js";
+import { PerspectiveCamera } from "three";
 import { floods, floodTile, wetSide } from "../water-view.js";
 import { roofArea, roofCell } from "../domain/roof-grid.js";
 import { tileSize } from "../domain/grid.js";
@@ -27,4 +29,35 @@ test("a lamp behind houses or far inland lights no water", () => {
 
 test("a light above the roofs reaches over them", () => {
   assert.ok(openWater(540, 45, 900));
+});
+
+test("a lamp beside a pool lays no path", () => {
+  const pool = new Uint8Array(wetSide * wetSide / 8), at = 64;
+  for (let j = at; j < at + 3; j++) for (let i = at; i < at + 3; i++) pool[(j * wetSide + i) >> 3] |= 1 << ((j * wetSide + i) & 7);
+  floodTile(3, 0, pool, new Float32Array(roofArea));
+  const cell = tileSize / wetSide;
+  assert.equal(openWater(3 * tileSize + at * cell - 6, 7, (at + 1.5) * cell), null);
+});
+
+// Every point of the ground in the picture has its place among the bearings and the octaves.
+test("the picture of the paths holds all water that the camera sees", () => {
+  const camera = new PerspectiveCamera(48, 9 / 16, 1, 9000);
+  for (const [height, down] of [[3, 0.02], [80, 0.24], [310, 0.35], [600, 0.9], [1600, 1.2], [900, Math.PI / 2 - 1e-4]])
+    for (const turn of [0, 1.1, 2.9, -2]) {
+      camera.position.set(400, height, -700);
+      camera.rotation.set(-down, turn, 0, "YXZ");
+      camera.updateMatrixWorld(true);
+      const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+      const [x, z, across, octaves] = bearingsOf(e, p), first = Math.max(nearest, 0.25 * height);
+      assert(Math.abs(Math.hypot(x, z) - 1) < 1e-6);
+      for (let j = 0; j <= 10; j++) for (let i = 0; i <= 10; i++) {
+        const s = (i / 5 - 1) / p[0], t = (j / 5 - 1) / p[5];
+        const [dx, dy, dz] = [0, 1, 2].map((k) => e[k] * s + e[4 + k] * t - e[8 + k]);
+        const range = Math.hypot(dx, dz) * height / -dy;
+        if (dy >= 0 || range > farthest) continue;
+        const bearing = Math.atan2(dz * x - dx * z, dx * x + dz * z);
+        assert(Math.abs(bearing) * across <= 0.5 + 1e-6, `${height} m, ${down} down, turned ${turn}`);
+        assert(Math.log2(Math.max(first, range) / first) * octaves <= 1 + 1e-6);
+      }
+    }
 });
