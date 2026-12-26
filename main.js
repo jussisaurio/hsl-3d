@@ -1428,6 +1428,7 @@ function frame(now, elapsed, targetRate, rate) {
     activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const seated = !!mount?.interior, aboard = seated || seatedBefore;
   seatedBefore = seated;
+  camera.userData.cabin = seated && mount.sheltered;
   document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
     const landing = walkLanding(x, z, walkRoof, freeCameraGround, camera.position.y);
