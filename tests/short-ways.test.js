@@ -116,6 +116,8 @@ for (const [name, way] of Object.entries(shortWays)) {
     const holes = [];
     for (const from of [street, platform]) for (let u = -96; u < 82; u += 0.7) for (let w = -11; w < 17; w += 0.45) {
       const at = find(way, plan, ...plan.toWorld(u, w), from + eye);
+      // Between the leaf of a door and its sill the pavement goes on.
+      if (way.doors.some((one) => { const [deep, side] = one.from(u, w); return deep < 0 && deep > -0.2 && Math.abs(side) < 2; })) continue;
       if (!at?.inside || at.floor < platform + 0.5 && way.wells.some(({ own: { k, foot } }) => k * u < foot + 0.15 && k * u > foot - 1.5)) continue;
       asked++;
       const y = at.floor + eye, under = trace(u, y, w, 0, -1, 0).t - eye, over = trace(u, y, w, 0, 1, 0).t;

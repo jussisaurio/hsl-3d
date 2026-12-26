@@ -17,7 +17,7 @@ export const drawOrder = Object.freeze({
   // Glass that shows what is behind it.
   stopGlass: 0.13, entryGlass: 0.14, hallGlass: 0.15, metroGlass: 0.16, tunnelGlass: 0.165, stationRoof: 0.17,
   // Light in the air.
-  lampPaths: 0.18, lampGlow: 0.19, bulbs: 0.2, beacon: 0.21,
+  lampGlow: 0.19, bulbs: 0.2, beacon: 0.21,
   // The panes of a vehicle one sits in.
   cabinGlass: 3,
   // Lines on the map.
