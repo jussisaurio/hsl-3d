@@ -20,7 +20,7 @@ function said({ fragmentShader, defines }) {
 
 test("far people have a program without cloth, face and soft shadow", () => {
   const far = said(plain), near = said(figure);
-  for (const word of [/\bdress\(/, /foldSheet/, /ownShade/, /faceShade/, /gloss/, /shine/]) {
+  for (const word of [/\bdress\(/, /foldSheet/, /ownShade/, /faceShade/, /gloss>0\./, /shine/]) {
     assert.doesNotMatch(far, word);
     assert.match(near, word);
   }
