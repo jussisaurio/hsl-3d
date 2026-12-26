@@ -731,3 +731,45 @@ A worker finds out what houses hide from the eye (`presentation/behind-houses.js
 - **Failed**: the guess that answers are thrown away when tiles go. That happened in none of the scenes.
 
 The street had not grown by 43,000 triangles between e89bf68e and 04651727, as first said: the check counted late answers. Repaired in r8/steady-count (0adebab4, handed in). With that check 209,677 and 211,412 by day, means of three visits. One visit in a few still draws up to 8 % more, probably a tile more that stands, not proven.
+
+## Two branches that wait, 26 December
+
+Neither is in a release. Both need a merge of the newest state first.
+
+### Ranges that hold: r8/held-ranges
+
+It only serves kept draws in a drag (r8/retained), which are not built. Alone it brings nothing and draws more triangles.
+
+- **Why**: a list of kept draws is lost when the ranges of a mesh change. Street by day at phone size, about 50 meshes with ranges, 900 pictures a way, counted on a01936bf:
+
+  | | Meshes changed a picture | Share of pictures with a change |
+  | --- | ---: | ---: |
+  | At rest | 0.02 | 0.2 % |
+  | Pan, cut by view and by what houses hide | 1.4 | 56 % |
+  | Turn, the same | 13 | 96 % |
+  | Pan, cut only by what houses hide | 1.8 | 14 % |
+  | Turn, the same | 3.8 | 23 % |
+
+- **The cut by the view cannot go**: 111,000 triangles in a pan with both cuts, 245,000 without the view.
+- **Worked out, not drawn**: ranges cut for a wider view that stay until something is missing in them. First number: times as wide and high.
+
+  | Wider by | Pan: meshes changed, triangles | Turn | Both |
+  | --- | --- | --- | --- |
+  | 1.15 and 4 m | 0.12, 183,000 | 3.1, 160,000 | 3.4, 146,000 |
+  | 1.3 and 8 m | 0.12, 201,000 | 2.7, 179,000 | 3.0, 157,000 |
+  | 1.6 and 12 m | 0.12, 224,000 | 2.6, 220,000 | 3.1, 180,000 |
+
+- **Built**: `holding` in `survey-view.js`, at 1.05 and 1 m, which is a guess. `mesh.clusters.held` goes up when the ranges change. `tests/held-ranges.test.js` draws 600 random pictures with changing answers, everything needed is always there, and it fails with a mistake put in on purpose. Not looked at in a browser.
+- **Plan**: `stillHeld(mesh, camera)` for r8/retained, without side effects and callable before the draw. Smaller margins (1 to 1.08, 0 to 2 m), and tight ranges for the finest forms near the eye with wide ones only for the cheap far ones. Then the card in quiet, tight against wide, and `tools/hidden-check.js`. It goes if the card pays more than 0.1 ms at phone size on the Mac, or if the kept list saves less than that is worth.
+
+### Trees in 16 bytes: r8/tree-records
+
+Its notes are in this file on the branch. Worked out from the code, a tree takes about 46 instead of 173 bytes on a phone and 24 instead of 124 on a computer. By day it differs from before only by rounding, and the time on the card is the same. 963d7cfd has r8/christmas 4e9ff410 merged in, 97 tests of the trees pass.
+
+**Missing**: pictures by night, in low sun and in snow, the old version against itself, the megabytes counted in a page, the whole suite, `tools/hand-in.js`, and a new table of shaders, since five tree shaders and `sunCoarse` changed.
+
+### Also open
+
+- A dark window seen in the park by night, up to 15 pixels, cause unknown.
+- Low sun was not filmed on the final commit of the trees and roofs cut to the view (e89bf68e).
+- Counts above scatter by whole runs of `tools/phone-budget-check.js`: calls 176 to 181 by day, 177 to 184 by night, for the same commit up to 5 apart. Cause unknown, draws and triangles rise along.
