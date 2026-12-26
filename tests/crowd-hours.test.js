@@ -1,6 +1,7 @@
 // One of the quick checks: npm run test:contracts
 import test from "node:test";
-import { bodies, updateCrowd } from "../tools/crowd-fixture.js";
+import { bodies } from "./bodies.js";
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";
 import { prepareWalkers } from "../simulation/foot-traffic.js";
 import { walkers, sampleCrowd } from "../street-population.js";
