@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { followRails, layHeights } from "./bake-rails.js";
 import { project } from "./domain/grid.js";
 import { packTracks, sampleStep, way } from "./domain/metro-line.js";
+import { entries } from "./domain/metro-stations.js";
 import { stations as openStations } from "./domain/surface-stations.js";
 import { heightAt, loadTerrain } from "./terrain.js";
 
@@ -190,6 +191,7 @@ const depths = {
   // mapped length of its escalator, see domain/puotila-way.js.
   "Itäkeskus": { level: 2 },
   "Puotila": { level: 1.9 },
+  ...Object.fromEntries(Object.values(entries).map(({ name, level }) => [name, { level }])),
 };
 export const usual = 25;
 // Rails lie this far under the edge of a platform.

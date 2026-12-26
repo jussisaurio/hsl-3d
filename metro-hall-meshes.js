@@ -11,7 +11,7 @@ import { linedFittings } from "./presentation/lined-hall-meshes.js";
 // parts, and only Rautatientori has the tiled house round its escalators. A painted
 // wall is of panels, whose joints the shader draws. Dirt at its foot comes with the light.
 const { floor, beam, lamp, steel, stone, wall: panel, brown, ribbed, dark, rock, guard } = finish;
-const texel = { [lamp]: 1e9, [rock]: 0.55, [floor]: 0.3, [stone]: 0.4, [panel]: 0.3, [steel]: 0.8, [beam]: 0.7, [guard]: 0.8, [dark]: 0.5, [ribbed]: 0.4, [brown]: 0.3 };
+const texel = { [lamp]: 1e9, [rock]: 0.55, [floor]: 0.3, [stone]: 0.4, [panel]: 0.3, [steel]: 0.8, [beam]: 0.7, [guard]: 0.8, [dark]: 0.5, [ribbed]: 0.4, [brown]: 0.3, [finish.folded]: 0.55 };
 const { platform } = levels, rails = platform - 1.05, bed = rails + bore.bed;
 
 // Lumps of the sprayed rock, as large as a table.
@@ -37,7 +37,8 @@ function workshop(plan) {
   }
   const lumps = (u, w) => 0.34 * lump(u / 3.1, w / 2.7) + 0.16 * lump(u / 1.3 + 9, w / 1.2);
   // Where the rock meets a house it is even.
-  const over = plan.cave ? (u, w) => plan.over(u, w) + lumps(u, w) * Math.min(1, plan.toHouse(u, w) / 1.5) : (u, w) => plan.over(u, w) + 0.34 * lump(u / 3.1, w / 2.7) + 0.16 * lump(u / 1.3 + 9, w / 1.2);
+  // Sheets hang even, sprayed rock does not.
+  const over = plan.vault.of ? plan.over : plan.cave ? (u, w) => plan.over(u, w) + lumps(u, w) * Math.min(1, plan.toHouse(u, w) / 1.5) : (u, w) => plan.over(u, w) + 0.34 * lump(u / 3.1, w / 2.7) + 0.16 * lump(u / 1.3 + 9, w / 1.2);
   // The rails of a track, its guard rail and the edge of the platform beside it. `out` is
   // the side on which the platform is not.
   function layTrack(us, rail, out, between = false) {
@@ -60,7 +61,7 @@ function workshop(plan) {
 }
 // The vault with its walls, the beds of the tracks, the platform and both ends.
 function vaultShell(plan, { over, sheetOf, layTrack, lower, doors }) {
-  const { bridge, edge, ends, houses, lane, openings } = plan, [house] = houses;
+  const { bridge, edge, ends, houses, lane, openings } = plan, [house] = houses, sky = finish[plan.vault.of ?? "rock"];
   function down3(u, w) {
     const d = 0.4, a = (over(u + d, w) - over(u - d, w)) / 2 / d, b = (over(u, w + d) - over(u, w - d)) / 2 / d, c = Math.max(-3, Math.min(3, b)), l = Math.hypot(a, 1, c);
     return [a / l, -1 / l, c / l];
@@ -87,8 +88,8 @@ function vaultShell(plan, { over, sheetOf, layTrack, lower, doors }) {
         // Near the house the points keep their distance from it, the others share the rest.
         const side = from(0) === hs, long = (u) => (side ? to(u) - hs : hn - from(u)), l = long(us[0]), last = bends.at(-1), offs = [0, ...bends, ...steps(last, l, 1.2 * size).slice(1)];
         const at = (u) => { const own = offs.map((o) => (o <= last ? o : last + (o - last) * (long(u) - last) / (l - last))).map((o) => (side ? hs + o : hn - o)); return side ? own : own.reverse(); };
-        sheetOf(us.map((u) => at(u).map((w) => [u, over(u, w), w])), ([u, , w]) => down3(u, w), rock);
-      } else sheetOf(us.map((u) => Array.from({ length: n + 1 }, (_, k) => { const w = from(u) + (to(u) - from(u)) * k / n; return [u, over(u, w), w]; })), ([u, , w]) => down3(u, w), rock);
+        sheetOf(us.map((u) => at(u).map((w) => [u, over(u, w), w])), ([u, , w]) => down3(u, w), sky);
+      } else sheetOf(us.map((u) => Array.from({ length: n + 1 }, (_, k) => { const w = from(u) + (to(u) - from(u)) * k / n; return [u, over(u, w), w]; })), ([u, , w]) => down3(u, w), sky);
     }
     // The walls beyond the tracks: concrete below, rock above.
     for (const k of [0, 1]) {

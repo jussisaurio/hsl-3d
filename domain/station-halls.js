@@ -1,3 +1,4 @@
+import { entryHalls } from "./metro-stations.js";
 import { hallPlan } from "./metro-hall.js";
 import { railHeight, trackPoint, tracks } from "./metro-line.js";
 
@@ -127,6 +128,8 @@ export const stationHalls = {
     columns: Array.from({ length: 15 }, (_, i) => [9 * i - 63, 0]),
     benches: [-49.5, -31.5, -13.5, 4.5, 22.5, 40.5].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [14, 20],
   },
+  // Those that are one entry each.
+  ...entryHalls,
 };
 // The plan of a station, laid on our rails there. Needs the tracks.
 export function stationPlan(key, all = tracks) {
