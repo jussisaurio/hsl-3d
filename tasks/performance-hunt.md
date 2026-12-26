@@ -309,7 +309,10 @@ The longest task is shorter in all three runs. The number and the sum overlap be
 - Done: trees grouped in typed arrays, the great hall built in a worker (it was a task of 130 ms in one run), labels of stops painted a few per picture, the flat map started between gestures, smaller levels only for written layers (one new label took 448 passes), the edge beside a tree without garbage (191 to 67 ms for 100,000 places in Node).
 - Left: the first street picture, 142 to 158 ms. The largest part is the first crowd (83 of 209 ms in an earlier run). The start of the flat map still makes tasks of 62 to 85 ms at 20 s.
 - Garbage: 24.9 MB/s on the page and 65 MB/s in the workers, but collecting it took the page only 411 ms of 60 s. Fewer objects alone bring little there.
-- Most called in 60 s: `paving` in `ground-cover.js` 36.9 million in the workers, `wrap` in `traffic-motion.js` 9.8 million on the page. Both open.
+- Most called in 60 s: `paving` in `ground-cover.js` 36.9 million in the workers, `wrap` in `traffic-motion.js` 9.8 million on the page. **Many calls are not much time:** the engine puts such small functions into the loop by itself.
+  - Paving: bit masks instead of functions make the sweep 22.6 to 17 ms a tile in Node (made-up tiles, same bytes). It runs in a worker, so no picture gets shorter by it.
+  - Car step: 0.05 ms for 117 shown cars and 0.17 for 461 in Node. Working out the grid cell once a row brought nothing (0.050 and 0.174 to 0.176 ms, same cars). Taken back.
+- The flat map on phones is loaded only when somebody zooms out to 3,900 m, where it is shown. It was loaded from 1,800 m. The 2D button does not need it: it tilts the city. The first time out there the city stands until the map is ready. How long that takes on a phone is not measured.
 - **Brought nothing:** `hides` in `domain/behind-houses.js` without logarithm and hypot. Same answers, 44 instead of 45 ms for 400,000 boxes. Taken back.
 
 ## What the card holds
