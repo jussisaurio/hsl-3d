@@ -114,6 +114,7 @@ const [outlineSites, material] = [outlined.map(({ id }) => id).join(), () => ({ 
 async function onStage(play, answers = (path) => new Response(readFileSync("public" + path))) {
   const { gatherMonuments } = await import("../monuments.js");
   const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  let idle = false;
   const fetched = [], waiting = [], scene = new Scene(), rest = () => new Promise((done) => setTimeout(done, 1));
   globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
   globalThis.fetch = async (path) => { fetched.push(path); return answers(path); };
@@ -121,14 +122,17 @@ async function onStage(play, answers = (path) => new Response(readFileSync("publ
     postMessage({ bytes, finishes }) { waiting.push(() => this.onmessage({ data: readForm(gunzipSync(Buffer.from(bytes)), finishes) })); }
     addEventListener() {}
     removeEventListener() {}
-    terminate() {}
+    // The queue is empty.
+    terminate() { idle = true; }
   };
   const names = () => scene.children.map(({ name }) => name).filter((name) => name !== outlineSites);
   // Lets the worker answer once, and waits until that model stands or was dropped.
   const answer = async () => {
     while (!waiting.length) await rest();
+    idle = false;
     waiting.shift()();
-    for (let i = 0; i < 40; i++) await rest();
+    // Then the next one comes, or the worker goes.
+    while (!idle && !waiting.length) await rest();
   };
   try {
     const gather = gatherMonuments(scene, material());
