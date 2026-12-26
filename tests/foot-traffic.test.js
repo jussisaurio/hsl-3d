@@ -74,9 +74,9 @@ test("a tile has people only near the camera, and the same ones when it comes ba
 });
 
 test("the first crowd comes in small steps, whole, and as it would at once", (t) => {
-  // A clock that goes on by 1 ms whenever somebody looks.
+  // A clock that goes on by 0.4 ms whenever somebody looks.
   let now = 0, looks = 0;
-  t.mock.method(performance, "now", () => (looks++, now++));
+  t.mock.method(performance, "now", () => (looks++, (now += 0.4)));
   const stalls = footprintTiles({
     pieces: () => Array.from({ length: 900 }, (_, i) => ({ x: 4 * (i % 40), z: 6 * Math.floor(i / 40) })),
     frame: (piece, x, z) => ({ x, z, c: 1, s: 0, boxes: [{ x: 0, z: 0, halfLength: 0.4, halfDepth: 0.4 }] }),
@@ -96,9 +96,9 @@ test("the first crowd comes in small steps, whole, and as it would at once", (t)
     looks = 0;
     list = slow();
     assert(++pictures < 100);
-    if (!list.length) assert(looks < 200);
+    if (!list.length) assert(looks < 50);
   } while (!list.length);
-  assert(pictures > 3, `not in one piece, but ${pictures} pictures`);
+  assert(pictures > 3 && pictures < 60, `not in one piece, but ${pictures} pictures`);
   // Whoever stands sways a little from the second sample on.
   const spread = places(slow());
   assert(spread.length > 0);
