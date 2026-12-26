@@ -346,3 +346,96 @@ test("companions walk, turn and stop beside each other with everyone's usual cle
   assert(closest > 0.5, "Minimum separation " + closest);
   assert(slip / planted < 0.08, "Mean slip of a planted foot " + slip / planted);
 });
+
+// Two crowds with the same people: one is worked out in full, the other by what is seen.
+function twoCrowds(view, step = 1 / 30) {
+  const list = [];
+  for (let k = 0; k < 24; k++) {
+    appendFootway(list, 40, 30 + 6 * k, 240, 30 + 6 * k, 3, 0);
+    appendFootway(list, 45 + 8 * k, 25, 45 + 8 * k, 180, 2, 0);
+  }
+  const lanes = new Float32Array(list), crowds = [undefined, view].map((view) => {
+    const traffic = createFootTraffic(), group = traffic.walkers(tile, lanes);
+    return { group, sample: (time) => traffic.sample(140 - tileSize, 100, 200, time, true, 1, view && { view }) };
+  });
+  let time = 100;
+  return { crowds, next() { time += step; return crowds.map(({ sample }) => [...sample(time)]); } };
+}
+const nearest = (list) => {
+  let least = Infinity;
+  for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
+    const a = list[i], b = list[j];
+    if (a.party && a.party === b.party || Math.abs(a.raise - b.raise) > 0.38 || a.locked && b.locked) continue;
+    least = Math.min(least, Math.hypot(a.px - b.px, a.pz - b.pz) / (0.337 * (Math.max(0.872, a.size) + Math.max(0.872, b.size))));
+  }
+  return least;
+};
+
+test("unseen people take turns, evenly, and stay where they would have been", () => {
+  const { next } = twoCrowds({ eye: { x: 0, z: 0 }, sees: () => false });
+  let most = 0, off = 0, sum = 0, looked = 0;
+  const waits = new Map();
+  for (let k = 0; k < 600; k++) {
+    const [full, some] = next();
+    assert.equal(some.length, full.length);
+    if (k < 10) continue;
+    const worked = some.filter((p) => !p.coasts);
+    most = Math.max(most, worked.length / some.length);
+    for (const p of some) { waits.set(p, p.coasts ? (waits.get(p) ?? 0) + 1 : 0); assert(waits.get(p) < 8); }
+    for (const [i, p] of some.entries()) {
+      const d = Math.hypot(p.px - full[i].px, p.pz - full[i].pz);
+      off = Math.max(off, d); sum += d; looked++;
+    }
+  }
+  assert(most < 0.2, `${most} of them in one picture`);
+  assert(sum / looked < 0.05, `${sum / looked} m off in the mean`);
+  // They may give way to somebody on the other side.
+  assert(off < 1.5, `${off} m off at most`);
+});
+
+test("nobody jumps when they come into view, and all keep their distance there, also from stalls", (t) => {
+  // Stalls beside the middle of the lanes and posts on them.
+  const pieces = [];
+  for (let k = 0; k < 40; k++) pieces.push({ x: 50 + 22 * (k % 9) - tileSize, z: 31 + 6 * (k % 23), c: 1, s: 0,
+    boxes: [k % 2 ? { x: 0, z: 0, halfLength: 0.1, halfDepth: 0.1 } : { x: 0, z: 0.4, halfLength: 1.2, halfDepth: 0.6 }] });
+  publishFootprints("pieces", () => pieces);
+  t.after(() => publishFootprints("pieces"));
+  const inside = (p) => pieces.some(({ x, z, boxes: [b] }) => Math.abs(p.px - x - b.x) < b.halfLength + 0.1 && Math.abs(p.pz - z - b.z) < b.halfDepth + 0.1);
+  let within = 0, leaps = 0, leapsFull = 0;
+  // The view swings over the lanes, as when somebody looks about.
+  let edge = 0;
+  const { next } = twoCrowds({ eye: { x: 140 - tileSize, z: 100 }, sees: (x) => Math.abs(x + tileSize - edge) < 46 });
+  const last = new Map();
+  let jump = 0, usual = 0, close = Infinity, closeFull = Infinity, came = 0;
+  for (let k = 0; k < 900; k++) {
+    edge = 140 + 100 * Math.sin(k / 25);
+    const [full, some] = next(), seen = [];
+    for (const [list, all] of [["full", full], ["some", some]]) for (const p of all) {
+      const before = last.get(p), step = before && Math.hypot(p.px - before.x, p.pz - before.z);
+      const inView = Math.abs(p.px + tileSize - edge) < 45;
+      if (k > 10 && list === "full") {
+        usual = Math.max(usual, step);
+        if (inView && step > 0.3) leapsFull++;
+      }
+      if (k > 10 && list === "some" && inView) {
+        assert(!p.coasts, "whoever is seen is worked out");
+        jump = Math.max(jump, step);
+        if (step > 0.3) leaps++;
+        if (!before.inView) came++;
+        seen.push(p);
+        if (inside(p)) within++;
+      }
+      last.set(p, { x: p.px, z: p.pz, inView });
+    }
+    if (k > 10 && k % 5 === 0) {
+      close = Math.min(close, nearest(seen));
+      closeFull = Math.min(closeFull, nearest(full));
+    }
+  }
+  assert(came > 100);
+  assert(jump < usual + 0.05, `a step of ${jump} m, ${usual} is usual`);
+  // Among so many pieces some are pushed round a corner at once, also in the full crowd.
+  assert(leaps <= leapsFull * 1.1 + 5, `${leaps} steps over 0.3 m, ${leapsFull} are usual`);
+  assert.equal(within, 0, "nobody in a stall");
+  assert(close > closeFull - 0.05, `${close} of their room, ${closeFull} is usual`);
+});

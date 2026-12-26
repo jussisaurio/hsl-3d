@@ -1,11 +1,11 @@
 {
   "aim": {
     "above, day, moving": {
-      "triangles": 150000,
+      "triangles": 260000,
       "draws": 100
     },
     "above, night, moving": {
-      "triangles": 150000,
+      "triangles": 260000,
       "draws": 100
     },
     "street, day, moving": {

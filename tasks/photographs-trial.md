@@ -101,6 +101,24 @@ Triangles of one picture on a phone, before and after:
 
 The built page under /hsl-3d/ was opened in the east, the north and Lauttasaari: no file missing, the cars stand there. Until aa54b020 the live site never found a yard, because `tree-register.js` asked for a bare path. The dev server does not show that, so the built page belongs to every hand-in.
 
+## Three tiles in the west, 26 December 2026
+
+9323-4739, 9323-4741 and 9323-4740. All 110 finds looked at (50 of 56, 37 of 37, 23 of 23) were cars, 87 of 116 finds are drawn. Packed the tiles take 11.8, 6.9 and 6.5 KB, and `yards.bin` grew from 256.5 to 261.8 KB.
+
+Triangles of one picture on a phone, before and after:
+
+| View | Before | After |
+| --- | --- | --- |
+| 330 m over 9323-4739 | 41,312 | 42,029 (+1.7 %) |
+| 330 m over 9323-4741 | 26,879 | 28,325 (+5.4 %) |
+| 330 m over 9323-4740 | 36,995 | 38,889 (+5.1 %) |
+| 1,400 m over the west | 36,402 | 37,171 (+2.1 %) |
+| Beside a car park at the shore | 225,306 | 257,325 (+14.2 %) |
+
+The last one is above the aim of 250,000. The built page under /hsl-3d/ was opened in the west and the east, no file missing.
+
+With this 19 tiles are done and the plan below is finished.
+
 ## The next tiles
 
 What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.

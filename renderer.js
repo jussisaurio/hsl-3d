@@ -1,6 +1,7 @@
 import { WebGLRenderer, LinearSRGBColorSpace } from "three";
 import { compactDevice, checkGraphics, smoothTouch } from "./device.js";
 import "./lit-shader.js";
+import { closedFirst } from "./closed-first.js";
 
 // Pages evaluates this module as soon as Three loads, in parallel with
 // downloading the larger application module. ES modules run only once.
@@ -20,6 +21,7 @@ export const renderer = new WebGLRenderer({
   powerPreference: "default",
 });
 if (globalThis.hslFaults) hslFaults.renderer = renderer;
+renderer.setOpaqueSort(closedFirst);
 renderer.sceneSamples = smooth ? Math.min(4, renderer.capabilities.maxSamples) : 0;
 checkGraphics(own?.context.card);
 
