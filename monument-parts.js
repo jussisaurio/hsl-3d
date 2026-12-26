@@ -1,7 +1,7 @@
 import * as T from "three";
 import { joinEdges } from "./join-edges.js";
 
-// Runs in the worker: a light copy of each model for the distance, and one
+// Runs in bake-monuments.js: a light copy of each model for the distance, and one
 // draw for all monuments of a tile.
 
 // Collapse vertices that share a cell and a facing onto one of them. Every

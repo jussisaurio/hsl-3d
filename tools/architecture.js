@@ -94,7 +94,7 @@ for (const component of components)
 // The page can construct fallback shells. Only the cabin worker builds
 // interiors, and only the exterior worker builds the other street actors.
 for (const [root, forbidden] of [
-  [page, ["cabin-model.js", "monument-kit.js"]],
+  [page, ["cabin-model.js"]],
   ["exterior.worker.js", ["cabin-model.js", "carriage-atlas.js"]],
   ["cabin.worker.js", ["landmark-meshes.js", "car-model.js", "pedestrian-model.js"]],
 ]) {
@@ -102,6 +102,8 @@ for (const [root, forbidden] of [
     if (closures.get(root)?.has(file))
       violations.push(root + " eagerly imports " + file);
 }
+// Landmarks are modelled by bake-monuments.js and shipped ready made.
+if (graph.has("monument-kit.js")) violations.push("monument-kit.js reaches the browser");
 for (const root of ["feed.js", "path.js", api, ...workers]) {
   const deps = reachable(root, ["static", "lazy"]);
   for (const scene of [page, "world.js", "vehicles.js"]) {

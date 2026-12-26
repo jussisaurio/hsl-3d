@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { Scene } from "three";
-import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
+import { monuments, monumentsIn, modelled, outlined, plainWall, replaced } from "../domain/monuments.js";
 import { monumentForms, monumentTile } from "../monument-meshes.js";
+import { readForm } from "../monument-files.js";
 import { farRange } from "../monument-draw.js";
 import { stationTile } from "../domain/grid.js";
 import { stationSites } from "../domain/landmarks.js";
@@ -107,61 +109,65 @@ test("map parts give way only where a model includes them", () => {
   assert(!replaced(1158.5, 643.9));
 });
 
-test("a tile arriving while a model is placed posts no job twice, and one that leaves is dropped", async () => {
+// The page with the shipped files, and a worker that answers when the test says so.
+const [outlineSites, material] = [outlined.map(({ id }) => id).join(), () => ({ uniforms: { landmarkFinishes: { value: { image: { data: new Float32Array(1024) } } } } })];
+async function onStage(play, answers = (path) => new Response(readFileSync("public" + path))) {
   const { gatherMonuments } = await import("../monuments.js");
-  const tiles = [...new Set(monuments.map(({ tile }) => tile))].filter((tile) => tile !== stationTile).slice(0, 2), posted = [], scene = new Scene();
   const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
-  let worker;
+  const fetched = [], waiting = [], scene = new Scene(), rest = () => new Promise((done) => setTimeout(done, 1));
   globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
-  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
+  globalThis.fetch = async (path) => { fetched.push(path); return answers(path); };
   globalThis.Worker = class {
-    constructor() { worker = this; }
-    postMessage(job) { posted.push(job); }
+    postMessage({ bytes, finishes }) { waiting.push(() => this.onmessage({ data: readForm(gunzipSync(Buffer.from(bytes)), finishes) })); }
+    addEventListener() {}
+    removeEventListener() {}
     terminate() {}
   };
-  const answer = () => {
-    const { key, sites, near, light } = posted.at(-1);
-    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
+  const names = () => scene.children.map(({ name }) => name).filter((name) => name !== outlineSites);
+  // Lets the worker answer once, and waits until that model stands or was dropped.
+  const answer = async () => {
+    while (!waiting.length) await rest();
+    waiting.shift()();
+    for (let i = 0; i < 40; i++) await rest();
   };
-  const on = (...keys) => new Map(keys.map((key) => [key, 1]));
-  const material = { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } };
   try {
-    const gather = gatherMonuments(scene, material);
-    gather(on(tiles[0]));
-    // Outlines come first and stay.
-    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
-    const [outline] = scene.children;
-    assert.equal(scene.children.length, 1);
-    // The light of the city waits for the last of them.
-    assert(gather.coming());
-    const first = answer();
-    gather(on(...tiles));
-    await first;
-    assert(gather.coming());
-    await answer();
-    assert(!gather.coming());
-    assert.deepEqual(posted.map(({ key }) => key), tiles);
-    assert.equal(scene.children.length, 3);
-    const [, , stays] = scene.children;
-    gather(on(tiles[1]));
-    assert.deepEqual(scene.children, [outline, stays]);
-    // The cathedral comes on its own. It also returns if its tile left and came
-    // back while the rest was still being built.
-    posted.length = 0;
-    gather(on(stationTile));
-    await answer();
-    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski"]);
-    gather(on());
-    gather(on(stationTile));
-    await answer();
-    await answer();
-    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski", "market-hall", "helsinki-cathedral"]);
-    await answer();
-    assert.equal(scene.children.length, 4);
+    const gather = gatherMonuments(scene, material());
+    while (!scene.children.length) await rest();
+    await play({ gather, scene, fetched, waiting, names, answer, rest });
   } finally {
     Object.assign(globalThis, real);
   }
-});
+}
+const on = (...keys) => new Map(keys.map((key) => [key, 1])), join = (...ids) => ids.join();
+const rest = join("uspenski", "skywheel", "national-theatre", "ateneum"), dressing = join("market-hall", "palace", "city-hall"), early = join(...stationSites.map(({ id }) => id));
+
+test("a tile arriving while a model is placed fetches no file twice, and one that leaves is dropped", () => onStage(async ({ gather, fetched, waiting, names, answer }) => {
+  const tiles = ["9326-4742", "9326-4741"], ids = (tile) => join(...monumentsIn(tile).map(({ id }) => id));
+  gather(on(tiles[0]));
+  // The light of the city waits for the last of them.
+  assert(gather.coming());
+  const first = answer();
+  gather(on(...tiles));
+  await first;
+  assert(gather.coming());
+  await answer();
+  assert(!gather.coming());
+  assert.equal(new Set(fetched).size, fetched.length);
+  assert.deepEqual(names(), tiles.map(ids));
+  gather(on(tiles[1]));
+  assert.deepEqual(names(), [ids(tiles[1])]);
+  // The cathedral comes on its own. It also returns if its tile left and came
+  // back while the rest was still on its way.
+  gather(on(stationTile));
+  await answer();
+  assert.deepEqual(names(), [early]);
+  gather(on());
+  assert.deepEqual(names(), []);
+  gather(on(stationTile));
+  for (let n = 0; n < 3; n++) await answer();
+  assert.deepEqual(names().sort(), [early, rest, dressing].sort());
+  assert(!waiting.length && !gather.coming());
+}));
 
 test("the cathedral and the clock tower go up in one piece of bearable size", () => {
   const { mesh } = monumentTile(stationSites, grid);
@@ -188,78 +194,62 @@ test("the light copies and the full forms together say the same as the whole mod
   assert.equal(monumentForms([sites[0]], grid, undefined, [sites[0].id], false).light, null);
 });
 
-test("a full form comes when the eye is near, once, and goes when it has been away for a while", async () => {
-  const { gatherMonuments } = await import("../monuments.js");
-  const site = monuments.find(({ id }) => id === "uspenski"), posted = [], scene = new Scene(), { x, z } = site.survey;
-  const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
-  let worker;
-  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
-  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
-  globalThis.Worker = class { constructor() { worker = this; } postMessage(job) { posted.push(job); } terminate() {} };
-  const answer = () => {
-    const { key, sites, near, light } = posted.at(-1);
-    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
-  };
-  try {
-    const gather = gatherMonuments(scene, { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } });
-    gather.approach({ x, y: 2300, z }, 0);
-    gather(new Map([[site.tile, 1]]));
-    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
-    await answer();
-    while (posted.at(-1).sites[0] !== site) await answer();
-    while (posted.at(-1).light && gather.coming()) await answer();
-    // From above nothing but light copies.
-    const above = scene.children.length, asked = posted.length;
-    assert(posted.every(({ near }) => !near.length));
-    gather.approach({ x, y: 1500, z }, 1000);
-    assert.equal(posted.length, asked);
-    gather.approach({ x: x + 5, y: 600, z }, 2000);
-    gather.approach({ x: x + 5, y: 590, z }, 2016);
-    for (let n = 0; n < 30 && posted.length > n + asked; n++) await answer();
-    const names = () => scene.children.map(({ name }) => name);
-    assert.equal(names().filter((name) => name === "uspenski").length, 1);
-    assert.equal(posted.filter(({ light, near }) => !light && near[0] === "uspenski").length, 1);
-    const now = performance.now();
-    gather.approach({ x, y: 2300, z }, now + 5000);
-    assert(names().includes("uspenski"), "it stays for a moment");
-    gather.approach({ x, y: 2300, z }, now + 60000);
-    assert.equal(scene.children.length, above);
-  } finally {
-    Object.assign(globalThis, real);
-  }
-});
+test("a full form comes when the eye is near, once, and goes when it has been away for a while", () => onStage(async ({ gather, fetched, names, answer }) => {
+  const site = monuments.find(({ id }) => id === "uspenski"), { x, z } = site.survey, asked = () => fetched.filter((path) => path === "/monuments/uspenski.bin").length;
+  gather.approach({ x, y: 2300, z }, 0);
+  gather(on(site.tile));
+  for (let n = 0; n < 3; n++) await answer();
+  // From above nothing but light copies.
+  const above = names();
+  assert.deepEqual([...above].sort(), [early, rest, dressing].sort());
+  gather.approach({ x, y: 1500, z }, 1000);
+  assert(!asked());
+  gather.approach({ x: x + 5, y: 600, z }, 2000);
+  gather.approach({ x: x + 5, y: 590, z }, 2016);
+  while (names().length < above.length + 1) await answer();
+  assert.equal(names().filter((name) => name === "uspenski").length, 1);
+  assert.equal(asked(), 1);
+  const now = performance.now();
+  gather.approach({ x, y: 2300, z }, now + 5000);
+  assert(names().includes("uspenski"), "it stays for a moment");
+  gather.approach({ x, y: 2300, z }, now + 60000);
+  assert.deepEqual(names(), above);
+}));
 
-test("a block without its surveyed houses has its landmarks, but not what dresses those houses", async () => {
-  const { gatherMonuments } = await import("../monuments.js");
-  const posted = [], scene = new Scene();
-  const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
-  let worker;
-  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
-  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
-  globalThis.Worker = class { constructor() { worker = this; } postMessage(job) { posted.push(job); } terminate() {} };
-  const answer = () => {
-    const { key, sites, near, light } = posted.at(-1);
-    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
-  };
-  const asked = () => posted.flatMap(({ sites }) => sites.map(({ id }) => id));
-  try {
-    const gather = gatherMonuments(scene, { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } });
-    gather(new Map([[stationTile, 0]]));
-    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
-    await answer();
-    await answer();
-    assert(asked().includes("helsinki-cathedral") && asked().includes("uspenski"));
-    assert(!asked().includes("palace"));
-    const before = scene.children.length;
-    // The houses come.
-    gather(new Map([[stationTile, 2]]));
-    assert.deepEqual(posted.at(-1).sites.map(({ id }) => id), ["market-hall", "palace", "city-hall"]);
-    await answer();
-    assert.equal(scene.children.length, before + 1);
-    // And go, while the block stands.
-    gather(new Map([[stationTile, 0]]));
-    assert.equal(scene.children.length, before);
-  } finally {
-    Object.assign(globalThis, real);
-  }
+test("a block without its surveyed houses has its landmarks, but not what dresses those houses", () => onStage(async ({ gather, names, answer }) => {
+  gather(new Map([[stationTile, 0]]));
+  await answer();
+  await answer();
+  assert.deepEqual(names(), [early, rest]);
+  // The houses come.
+  gather(new Map([[stationTile, 2]]));
+  await answer();
+  assert.deepEqual(names(), [early, rest, dressing]);
+  // And go, while the block stands.
+  gather(new Map([[stationTile, 0]]));
+  assert.deepEqual(names(), [early, rest]);
+}));
+
+test("a landmark whose file did not arrive is asked for again, and holds up nothing", () => {
+  let broken = true;
+  return onStage(async ({ gather, fetched, names, answer, rest: pause }) => {
+    const warn = console.warn, file = "/monuments/9326-4742-1.bin", tries = () => fetched.filter((path) => path === file).length;
+    console.warn = () => {};
+    try {
+      gather(on("9326-4742", "9326-4740"));
+      await answer();
+      while (gather.coming()) await pause();
+      assert.deepEqual(names(), ["stadium-tower"]);
+      const away = { x: 0, y: 5000, z: 0 };
+      gather.approach(away);
+      assert.equal(tries(), 1);
+      broken = false;
+      gather.approach(away, performance.now() + 60000);
+      await answer();
+      assert.equal(tries(), 2);
+      assert.equal(names().length, 2);
+    } finally {
+      console.warn = warn;
+    }
+  }, (path) => broken && path === "/monuments/9326-4742-1.bin" ? new Response("", { status: 503 }) : new Response(readFileSync("public" + path)));
 });
