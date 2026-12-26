@@ -48,3 +48,13 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 - Gates, ticket machines, clocks, screens, and the round bench with its column on the platform.
 - The lift on the platform.
 - The windows of the ticket hall are dark panes. One cannot look out into the street.
+
+## State, 26 December 2026, paused
+
+- Built: hall, shaft, ticket hall, people, light of both shapes, one height for both tracks in `metro.bin`. `r8/christmas` was merged in b04b81e2. After that 105 tests of the stations passed. `tools/hand-in.js` has not run.
+- Walked in the app before the last change to the rock: in by A, down, along the platform, up and out by B, on a wide screen by day and at phone size at night. At most 57,036 triangles and 21 draws below ground at phone size, counted in the context of the card, and 100,314 on the wide screen.
+- Not looked at: the shaft with its softer rock (finish `stone`, arches in `beam`), the ride, and the people on the way up at Hakaniemi, which the lead asked for after the repair in `station-way.js`.
+
+What failed on the way: the finish `rock` is too coarse from nearby, `brown` draws joints of tiles on the blue steel, the covers of the escalators were open at the side where the hall is wider than the shaft, and the tracks lay 15 cm apart in height, because `bake-metro.js` only knew the depth under the street.
+
+Next: look at the shaft and at Hakaniemi again, ride in and out, write down what was tried, run `tools/hand-in.js`, hand in. Then Lauttasaari and Koivusaari. Their tracks also lie at two heights (0.35 and 1.5 m apart) and need a `level` in `bake-metro.js`.
