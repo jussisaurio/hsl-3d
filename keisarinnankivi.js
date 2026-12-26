@@ -1,6 +1,8 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addFootprints } from "./domain/footprints.js";
+import { broadFirst, shownFrom } from "./broad-first.js";
+import { sceneSize } from "./optics.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -94,8 +96,9 @@ export function memorial() {
       );
     }
   }
+  const stone = mergeGeometries(pieces), ends = broadFirst(stone.attributes.position.array, stone.index.array);
   const mesh = new T.Mesh(
-    mergeGeometries(pieces),
+    stone,
     new T.ShaderMaterial({
       uniforms: { daylight, ...sunUniforms },
       vertexShader: `
@@ -138,6 +141,9 @@ export function memorial() {
     }),
   );
   mesh.name = "Keisarinnankivi";
+  // The feathers of the eagle are gone long before the obelisk is. The sun keeps all.
+  mesh.onBeforeRender = (renderer, _, camera) => stone.setDrawRange(0, camera.isOrthographicCamera ? Infinity
+    : shownFrom(ends, camera.position.distanceTo(mesh.position), .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5]));
   mesh.position.set(856.37, heightAt(856.37, 739.4), 739.4);
   mesh.rotation.y = 0.046;
   mesh.layers.enable(1);
