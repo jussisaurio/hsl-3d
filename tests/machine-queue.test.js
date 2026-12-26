@@ -1,0 +1,82 @@
+// The queue for builds, pictures and measurements on one Mac (tools/machine), in a folder of its own.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const skip = process.platform !== "darwin" || spawnSync("timeout", ["--version"]).status !== 0;
+const settings = { ...process.env, CREW_NAME: "tester", GRACE: "0", IDLE: "0", DRAIN: "3" };
+for (const name of ["RELEASE", "QUIET_RUN", "CREW_ROOT", "LIMIT"]) delete settings[name];
+let root;
+const start = (tool, args, env = {}) => {
+  const child = spawn(join(root, tool), args, { env: { ...settings, ...env } }), started = Date.now();
+  let said = "";
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => { said += part; });
+  return { child, done: new Promise((end) => child.on("close", (code) => end({ code, said, seconds: (Date.now() - started) / 1000 }))) };
+};
+const run = (...all) => start(...all).done;
+const lines = () => readFileSync(join(root, "runs.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t"));
+const pause = (ms) => new Promise((end) => setTimeout(end, ms));
+
+before(() => {
+  if (skip) return;
+  root = mkdtempSync(join(tmpdir(), "hsl-queue-"));
+  mkdirSync(join(root, "swarm/bin"), { recursive: true });
+  for (const [from, to] of [["turn.sh", "turn.sh"], ["work.sh", "work.sh"], ["quiet.sh", "quiet.sh"], ["slot.sh", "swarm/bin/slot.sh"]]) {
+    copyFileSync(new URL("../tools/machine/" + from, import.meta.url), join(root, to));
+    chmodSync(join(root, to), 0o755);
+  }
+});
+after(() => { if (root) rmSync(root, { recursive: true, force: true }); });
+
+test("ends a command at its limit, says what to do, frees the place and notes the run", { skip }, async () => {
+  const { code, said, seconds } = await run("work.sh", ["sleep", "20"], { LIMIT: "1" });
+  assert.equal(code, 124);
+  assert(seconds < 8, "took " + seconds);
+  assert.match(said, /ENDED after 1 s.*LIMIT=/s);
+  assert.deepEqual(readdirSync(join(root, "busy")), []);
+  const [, tool, who, , ran, exit, , command] = lines().at(-1);
+  assert.deepEqual([tool, who, exit, command], ["work", "tester", "124", "sleep 20"]);
+  assert(+ran >= 1);
+});
+
+test("hands on the exit code of what it ran", { skip }, async () => {
+  assert.equal((await run("work.sh", ["sh", "-c", "exit 3"])).code, 3);
+  assert.equal((await run("swarm/bin/slot.sh", ["render", "4", "sh", "-c", "exit 4"])).code, 4);
+});
+
+test("a measurement that gets no quiet machine fails and does not run", { skip }, async () => {
+  const other = start("work.sh", ["sleep", "8"]);
+  while (!readdirSync(join(root, "busy")).length) await pause(50);
+  const { code, said } = await run("quiet.sh", [root, "touch measured"]);
+  assert.equal(code, 75);
+  assert.match(said, /NOT QUIET, nothing was measured. In the way: sleep 8/);
+  assert(!existsSync(join(root, "measured")));
+  assert(!existsSync(join(root, "quiet.want")), "others may go on");
+  assert.equal((await other.done).code, 0);
+});
+
+test("RELEASE=1 outside quiet.sh waits like everybody, and a holder that died frees its place", { skip }, async () => {
+  const holder = spawn("sleep", ["3"]);
+  mkdirSync(join(root, "quiet.lock"));
+  writeFileSync(join(root, "quiet.lock/pid"), String(holder.pid));
+  writeFileSync(join(root, "quiet.want"), "");
+  const { code, said, seconds } = await run("work.sh", ["true"], { RELEASE: "1" });
+  assert.equal(code, 0);
+  assert.match(said, /RELEASE=1 counts only inside quiet.sh/);
+  assert(seconds > 2, "waited only " + seconds);
+  assert(!existsSync(join(root, "quiet.want")));
+  rmSync(join(root, "quiet.lock"), { recursive: true });
+});
+
+test("measures, and refuses more than two commands", { skip }, async () => {
+  assert.equal((await run("quiet.sh", [root, "true", "true", "true"])).code, 64);
+  rmSync(join(root, "quiet.done"), { force: true });
+  const { code, said } = await run("quiet.sh", [root, "echo $RELEASE$QUIET_RUN; " + join(root, "work.sh") + " echo inside"]);
+  assert.equal(code, 0, said);
+  assert.match(said, /quiet after/);
+  assert.match(said, /^11$/m);
+  assert.match(said, /inside/);
+});
