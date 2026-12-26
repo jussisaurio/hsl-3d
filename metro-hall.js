@@ -141,7 +141,7 @@ async function build(link, name, riders) {
       const crossing = kit?.lane === undefined ? undefined : crossingOf(name);
       if (crossing) {
         const seen = on || crossing.atFoot(eye, name);
-        // Nobody walks about in the other hall, which one sees only in the distance.
+        // Nobody walks about in the other hall, unless one can look into it.
         if (!seen) told = -Infinity;
         return seen;
       }
@@ -149,8 +149,10 @@ async function build(link, name, riders) {
     },
     // `ride` is the place of the train that the visitor sits in, which brings the rock
     // on its own side of the hall.
-    update(eye, down, ride) {
+    // `far` is the hall at the other end of a corridor, which is seen but not heard.
+    update(eye, down, ride, far) {
       trains = down;
+      if (far) { height = eye.y; told = performance.now(); }
       if (ride) {
         height = eye.y; told = performance.now();
         const at = plan.spans.find((one) => one.track === ride.track);
@@ -168,12 +170,11 @@ async function build(link, name, riders) {
         if (near) uniforms.train.value.set(near.s + shift(near.track, track), half, 1, 1);
         else uniforms.train.value.set(-1e5, half, 0, 0);
       });
-      if (below.place) below.place.other = below.afoot ? listen(trains, eye) : undefined;
+      if (below.place && !far) below.place.other = below.afoot ? listen(trains, eye) : undefined;
       if (gate) gate.visible = !wayUp.way;
       shutter.visible = !!kit || (ride ? !doors.way : !below.place || below.place === own);
     },
-    // Only its walls, as one sees them from the other platform.
-    still(eye) { eyeAt.copy(eye).applyMatrix4(back); return group; },
+    holds: standsOn,
     away: (eye) => Math.hypot(eye.x - middle[0], eye.z - middle[1]),
     // Whether nobody needs it: the way down to Rautatientori keeps its hall.
     idle: () => kit || !doors.way,
