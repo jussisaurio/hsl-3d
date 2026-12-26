@@ -34,7 +34,7 @@ export function createStreetPlatform({ history, height, ground = height, closed,
   const crossings = [];
   const player = { player: true, px: 0, pz: 0, vx: 0, vz: 0, dx: 0, dz: 1, avoidX: 0, avoidZ: 0,
     // People keep a little more than an arm's length from whoever looks at them.
-    size: 1.75, raise: 0, locked: true };
+    size: 1.75, raise: 0, y: 0, locked: true };
   let lastWalk = -Infinity;
   function resetWalk() {
     crossings.length = 0;
@@ -56,6 +56,7 @@ export function createStreetPlatform({ history, height, ground = height, closed,
       player.vx = player.vz = 0;
     player.px = eye.x;
     player.pz = eye.z;
+    player.y = eye.y - walkingProfile.eyeHeight;
     lastWalk = platform.clock;
     crossings.length = crowd.length + 1;
     for (let i = 0; i < crowd.length; i++) crossings[i] = crowd[i];

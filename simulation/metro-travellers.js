@@ -222,6 +222,7 @@ export function createTravellers(plan, count = 40, riders) {
       else if (p.doing === "walk" && now - p.since >= p.path.lasts) p.then(now, p);
       let u, w, y, du = 0, dw = 1, walk = 0;
       p.feet = undefined;
+      p.still = p.doing === "ride" || p.doing === "aboard";
       if (p.doing === "walk") {
         const { length, along, step: tread, place: at, lasts } = p.path, since = now - p.since, d = along(since), from = Math.max(0, Math.min(d, length - 0.3));
         at(d, here); [u, w] = here; at(from, here); at(from + 0.3, ahead);
