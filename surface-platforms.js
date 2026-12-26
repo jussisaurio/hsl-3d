@@ -384,11 +384,12 @@ async function raise(station, { scene, link }) {
   await Promise.resolve(link(staging)).catch(() => {});
   for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
   scene.add(...all);
+  const area = castersOf(body);
   // The houses in its way go once, for good. A station that comes back only throws its shadow.
   if (station.clearing && !cleared.has(station)) {
     cleared.add(station);
-    stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], castersOf(body));
-  } else invalidateSun(false, castersOf(body));
+    stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], area);
+  } else invalidateSun(false, area);
   let folk;
   const crowd = (eye, time, level) => {
     if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
@@ -422,7 +423,7 @@ async function raise(station, { scene, link }) {
       scene.remove(...all);
       for (const { geometry } of all) geometry.dispose();
       for (const one of [names, outside, inner, within]) one.dispose();
-      invalidateCity();
+      invalidateCity(area);
     },
   };
 }
