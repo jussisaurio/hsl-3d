@@ -1,6 +1,7 @@
 // Lay out kerbside parking on streets with room for it. The rows are
 // illustrative, like the traffic: positions follow from the mapped street
 // and never enter a lane, a track, a crossing, a stop or a junction.
+import "./tools/in-turn.js";
 import { trafficRoutes } from "./tools/traffic-files.js";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";

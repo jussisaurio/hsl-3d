@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { rackSlots } from "./domain/carriage-materials.js";
 import { train } from "./domain/train.js";
 import { closeModel } from "./cabin-model.js";
