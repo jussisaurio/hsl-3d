@@ -1,5 +1,5 @@
 # Walk from Narinkka and Fredrikinkatu to the metro at Kamppi
-status: active
+status: review
 priority: high
 area: station
 branch: r8/kamppi
@@ -64,3 +64,20 @@ The one called "Interior of the eastern entrance" shows the old western ticket h
 - The works of art: two in the west and the ones of dark shapes on the rock of the platform hall. They are protected.
 - The glass in the sides of the houses on the platform, and the windows over it that look into the shafts.
 - Advertisements and the signs with ways out, of which only the name of the station is drawn.
+
+## Tried in the app, 26 December 2026
+
+Day, phone size, and once at night and once on a wide screen. The map's trains stand in the recording only at other stations, so the test browser gets a made-up train.
+
+- By door A down and out by B, by D down and up again, by C to the shut lifts and out again, round the barrel on the upper floor. Nobody came through a wall, and the feet stood on the drawn floor.
+- Most triangles and draws below ground: 42,936 and 18 (phone), 67,334 and 23 (wide). The hall has 16,324 triangles, the way under 16,000.
+- `tests/kamppi-way.test.js` sends rays from everywhere one can stand. It refuses holes and faces seen from behind, and rooms that do not lie under one of our houses.
+
+- In by D, down, board towards Vuosaari, get off at Rautatientori. From a train towards Kivenlahti off at Kamppi and up to Narinkka.
+- Not walked: out by A, in by B, and from C all the way to the platform. The three doors share one hall.
+
+What failed on the way:
+
+- The barrel, its columns and the door frames were wound the wrong way. They looked right from some sides, but the baked light was wrong and the ceiling over the barrel stayed dark.
+- The corridor to the lifts reached 3 m out under the open street. There one walked through the ground into it.
+- The ring at the open end of the barrel followed the true curve of the vault, whose surface runs in chords. That left a crack of up to 2.6 cm.
