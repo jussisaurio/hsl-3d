@@ -70,6 +70,13 @@ Doors (`domain/metro-doors.js`, `domain/metro-leaves.js`, tests in `tests/metro-
 - The sound wants to know when the leaves start to move, not how far they are. With a number between 0 and 1 it would sound anew in every picture, so it reads `v.doorsReleased`.
 - What failed: a made-up train without reports while it stood was placed 64 m behind the platform. The real feed repeats the last place every second, and the plan reads a stop from that.
 
+Pauses on a ride from Rautatientori to Itäkeskus, measured at 27203581 (made-up train that stops 18 s at each station, nine sections of 110 s, headless Chrome on a busy Mac, times between pictures of the page and not of the graphics card):
+
+- Desktop: no gap over 50 ms in any section, loading included.
+- Phone size with the processor slowed 4 times, three of the nine sections: 83 ms after Sörnäinen, otherwise nothing over 50 ms once the first 5 s are over. Loading has gaps up to 200 ms. An earlier version, ridden in all nine, had several of 50 to 133 ms per ride in the open. This is not an iPhone, and none was tried.
+- **What failed:** 700 m before the mouth of the tunnel the city is drawn once unseen, and that picture handed every waiting texture to the card: 117 to 152 ms on the desktop, 400 to 433 ms slowed. The textures now go ahead, 4 ms of them in a picture (`missingSheets` in `presentation/underground.js`).
+- A probe that reports no pause at all proves nothing. The first one did not say whether anybody sat in the train. It now blocks the page for 120 ms on purpose and has to see that, and reads the next station from the panel.
+
 Measured on a quiet Mac, 1440 x 900 at density 2, seat view, frame by frame:
 
 - In the rock 3.5 ms at 425 m before the mouth, where the city is rehearsed now and then, 3.0 ms after that. In the open near Kalasatama 3.2 ms. The rock itself takes 0.15 ms, script about 1.5, the cabin most of the rest. Calculated noise in place of the tile of rock cost 1.7 ms.
