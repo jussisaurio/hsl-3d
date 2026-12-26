@@ -1,0 +1,39 @@
+// node tools/station-decks.js writes the street bridges over the open metro stations into
+// public/decks.json. Their tiles are not bundled, so bake-decks.py cannot read them: it
+// keeps what this file has written.
+//
+// Outline: man_made=bridge or the carriageway in OpenStreetMap (ODbL 1.0). Heights: the
+// City of Helsinki's laser scan of 2021, CC BY 4.0, the lower third of the points without
+// vegetation in squares of 3 m along the axis. Estimated: the depth of the girder. The
+// deck runs on behind the abutments, at the measured height of the street there, because
+// the 16 m grid of the terrain blurs the banks of the cutting.
+import { readFileSync, writeFileSync } from "node:fs";
+import { stations } from "../domain/surface-stations.js";
+
+// `across`: metres from the axis of the platform, from the first reading on, every 4 m.
+// `span` ends a little before the mapped bridge does: a street that the map no longer calls
+// a bridge is not drawn on a deck far above the land.
+// `at` and `half`: where the axis of the street lies along the platform and half its width.
+const bridges = [
+  { name: "Kontula, Kontulantie", station: "Kontula", at: 48.9, half: 11, depth: 0.9, first: -40, span: [-20, 20], below: [-10, 10],
+    heights: [36.28, 36.17, 36.04, 35.95, 35.89, 35.87, 35.80, 35.74, 35.68, 35.63, 35.57, 35.52, 35.44, 35.38, 35.33, 35.30, 35.26, 35.25, 35.21, 35.25] },
+  { name: "Myllypuro, street over the metro", station: "Myllypuro", at: 6, half: 3.6, depth: 0.8, first: -60, span: [-16, 20], below: [-10, 10],
+    heights: [29.35, 29.56, 29.77, 29.95, 30.07, 30.12, 30.15, 30.18, 30.20, 30.23, 30.27, 30.32, 30.37, 30.40, 30.41, 30.44, 30.46, 30.45, 30.44, 30.41, 30.39, 30.33, 30.29, 30.33] },
+];
+const file = new URL("../public/decks.json", import.meta.url), names = new Set(bridges.map(({ name }) => name));
+const decks = JSON.parse(readFileSync(file, "utf8")).filter(({ name }) => !names.has(name));
+for (const { name, station, at, half, depth, first, span, below, heights } of bridges) {
+  const { origin, along } = stations.find((s) => s.name === station), d = Math.hypot(along[0] - origin[0], along[1] - origin[1]);
+  const ux = (along[0] - origin[0]) / d, uz = (along[1] - origin[1]) / d, places = heights.map((_, i) => first + 4 * i);
+  const start = places.indexOf(span[0]), end = places.indexOf(span[1]);
+  decks.push({
+    name, finish: "concrete", structure: "beam", depth, piers: [], fill: [start, places.length - 1 - end],
+    // Segments of the deck itself with the platform and the tracks below.
+    under: places.slice(start, end).flatMap((w, i) => w + 4 > below[0] && w < below[1] ? [i] : []),
+    turn: 0.8,
+    line: places.flatMap((w, i) => [origin[0] + at * ux - w * uz, origin[1] + at * uz + w * ux, heights[i], -half, half].map((v) => Math.round(100 * v))),
+    land: "road", station,
+  });
+}
+writeFileSync(file, JSON.stringify(decks) + "\n");
+console.log(decks.length, "decks");
