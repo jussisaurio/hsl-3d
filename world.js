@@ -15,6 +15,7 @@ import { landmarksComing, landmarksFrom, landmarksOf } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
+import { cardBytes, farthestBeyond } from "./domain/kept-tiles.js";
 import { lateSignals } from "./application/late-signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementRange } from "./domain/street-coverage.js";
@@ -45,6 +46,7 @@ import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
 import { byPlace } from "./presentation/crown-groups.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { snowNear } from "./season.js";
@@ -77,6 +79,7 @@ import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, sceneSize, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { castersOf } from "./presentation/mesh-bounds.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
@@ -678,7 +681,7 @@ function fitRoofs(renderer, camera) {
 }
 // How large a point of the picture is, one metre away.
 const pointSize = (camera, renderer) => 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
-const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
+const nightGround = createNightGround({ decode: decodePixels, uploadSlot, shown: makeSmaller });
 const opening=new Map();
 const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
@@ -987,6 +990,7 @@ async function stageTile(entry, data, renderer, camera) {
       await new Promise(requestAnimationFrame);
       if (!stillWanted()) return;
     }
+    entry.weight = cardBytes(data);
     assembleTile(entry, data, tex);
     await linkTile(entry, renderer, camera);
     if (!stillWanted()) return;
@@ -994,8 +998,10 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     entry.lacking = data.lacking?.length ? data.lacking : undefined;
-    takeOver(active.get(entry.key), entry, renderer, camera);
+    const old = active.get(entry.key), changed = castersOf(entry.group, castersOf(old?.group));
+    takeOver(old, entry, renderer, camera);
     publish(entry, data);
+    makeSmaller(tex);
     landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
@@ -1003,7 +1009,7 @@ async function stageTile(entry, data, renderer, camera) {
     fit(entry);
     floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
     if (entry.range < 1600) {
-      invalidateSun();
+      invalidateSun(false, changed);
       invalidateReflection();
     }
     retireOpening(entry.key);
@@ -1021,7 +1027,7 @@ async function stageTile(entry, data, renderer, camera) {
 
 function drop(entry, range = 0) {
   // Tiles leave far outside both light maps.
-  if (range < 1600) invalidateSun();
+  if (range < 1600) invalidateSun(false, castersOf(entry.group));
   evict(entry);
   landmarksOf(entry.key, false);
 }
@@ -1172,18 +1178,22 @@ export function atCentralStation() {
 }
 let overviewSince, around = false;
 const streetGraceMs = () => compactDevice() ? 4000 : 8000;
-export function suspendStreet(renderer, now) {
+// What the blocks round the camera may take on the card while the flat map is there.
+const keptRoom = () => (compactDevice() ? 60e6 : 200e6);
+export function suspendStreet(renderer, now, x, z) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
   // Stop queueing new work immediately. Keep resident blocks for the return
-  // gesture, then retire one per update to bound disposal stalls.
+  // gesture, then retire one per update to bound disposal stalls. The nearest
+  // ones stay for good: each takes a slow phone a second or more to build.
   const graceMs = streetGraceMs();
   openingStream.release();
   if (overviewSince == null) {
     overviewSince = now;
     tiles.plan([], graceMs);
   }
-  if (now - overviewSince > graceMs && active.size)
-    drop(active.values().next().value);
+  if (now - overviewSince <= graceMs) return;
+  const leaving = farthestBeyond(active.values(), { x, z }, keptRoom(), size, ({ weight = 0 }) => weight);
+  if (leaving) drop(leaving);
 }
 
 // `ahead` is where a film goes next. Its streets come while the present ones stay.

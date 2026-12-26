@@ -1,4 +1,5 @@
 import { partsOnly, pictureOnly } from "./card-only.js";
+import { makeSmaller } from "./smaller-pictures.js";
 import { Mesh, Texture, Sphere, Vector3 } from "three";
 import { tileSize } from "../domain/grid.js";
 import { groundPixel } from "../domain/ground-pixel.js";
@@ -149,6 +150,7 @@ export function regionalBackdrop({
       ? { geo: reachOut(flatRegion(regionSpan), sheet) }
       : relief(sheet);
     const map = pictureOnly(new Texture());
+    makeSmaller(map);
     let ground, shader;
     try {
       shader = material(map);

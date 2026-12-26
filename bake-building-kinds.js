@@ -2,6 +2,7 @@
 // Writes what each building is for into props/kinds.json: from the extract
 // of the city register, or a newer response of it, and where that is silent from the places on the map. Only the use,
 // the material, the half of the century and a paint go into the app.
+import "./tools/in-turn.js";
 import { packKind, stuffs, uses } from "./building-kind.js";
 import { isOld, stuffOf } from "./building-uses.js";
 import { buildingLooks, knownUses } from "./building-survey.js";

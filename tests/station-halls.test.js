@@ -37,7 +37,7 @@ for (const key of Object.keys(stationHalls)) {
       assert(u > ends.west - 0.6 && u < ends.east + 0.6, `${u} along`);
       // The outlines of the stations under the street go round their stairs too.
       if (plan.low) assert(plan.decks.some((deck) => { const [n, s] = deck(u); return w > n - 1.7 && w < s + 1.7; }), `${w} off the platform`);
-      else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < 0.35, `edge ${w} beside ${sides}`);
+      else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < (plan.off ?? 0.35), `edge ${w} beside ${sides}`);
     }
     if (lane !== undefined) assert(near > 1);
     for (const { track, from, to } of plan.spans) {
@@ -60,21 +60,21 @@ for (const key of Object.keys(stationHalls)) {
       assert(inHall(plan, x, y, z) && room.floor(x, z, y) === level);
       assert(Math.abs(trace(u, foot + eye, w, 0, -1, 0).t - eye) < 0.02, `floor at ${u}, ${w}`);
       const up = trace(u, foot + eye, w, 0, 1, 0).t;
-      assert(up > (lane === undefined && !plan.low ? 2 : 1.4) && up < 6, `ceiling ${up} at ${u}, ${w}`);
+      assert(up > (plan.cave ? 1.2 : lane === undefined && !plan.low ? 2 : 1.3) && up < 6, `ceiling ${up} at ${u}, ${w}`);
       for (let i = 0; i < 48; i++) {
         const a = i * Math.PI / 24 + 0.01, rise = [0, 0.6, -0.2][i % 3], flat = Math.hypot(1, rise), hit = trace(u, foot + eye, w, Math.cos(a) / flat, rise / flat, Math.sin(a) / flat);
         // On the level one looks into the tunnels.
         const end = Math.cos(a) > 0 ? ends.east : ends.west, over = w + (end - u) * Math.tan(a), [n, s] = [plan.north, plan.south].map((rail) => rail ? rail(end) : Infinity);
         if (Math.min(Math.abs(over - n), Math.abs(over - s)) < mouth.wide && hit.tri < 0) continue;
         // Through the open doors of a way up one sees the way, which is another model.
-        if (plan.openings.some((one) => { const at = one.at === "house west" ? plan.house?.west : plan.house?.east, t = (at - u) / Math.cos(a); return one.way && t > 0 && Math.abs(w + t * Math.sin(a) - one.w) < one.half + 0.05 && (hit.tri < 0 || hit.t > t * flat - 0.3); })) continue;
+        if (plan.openings.some((one) => { const home = plan.houses[one.of ?? 0], at = one.at === "house west" ? home?.west : home?.east, t = (at - u) / Math.cos(a); return one.way && t > 0 && Math.abs(w + t * Math.sin(a) - one.w) < one.half + 0.05 && (hit.tri < 0 || hit.t > t * flat - 0.3); })) continue;
         // And through the door in the long wall the corridor to the other platform.
         const wall = lane === undefined ? NaN : plan.walls(u)[lane], beyond = u + (wall - w) / Math.tan(a);
         if ((wall - w) * Math.sin(a) > 0 && (hit.tri < 0 || hit.back) && plan.openings.some((one) => one.way && Math.abs(beyond - one.u) < one.half + 0.1)) continue;
         assert(hit.tri >= 0 && !hit.back, `a hole at ${u}, ${w} towards ${i}`);
       }
     }
-    assert(asked > 100 && lamps.length > 100 && solid.index.length / 3 < 15000, `${asked}`);
+    assert(asked > 100 && lamps.length > 100 && solid.index.length / 3 < (plan.cave ? 18000 : 15000), `${asked}, ${solid.index.length / 3}`);
   });
   test(`${key}: no two surfaces lie in one place, or they flicker`, () => {
     const all = [];

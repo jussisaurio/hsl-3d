@@ -15,7 +15,8 @@ export const approach = 4.6;
 // Rooms are boxes [a0, a1, w0, w1] from `floor` to `top`, so that every line of
 // sight meets one inner face, see surface-platforms.js. An opening lies in the
 // wall `at` one of the four sides, from p to q along it and from `low` to `high`.
-// One that leads into the open is `out`, with panes in it.
+// One that leads into the open is `out`, with panes in it. Its walls outside reach
+// down into the ground, or to the `foot` of a room that hangs over it.
 const doorHigh = 2.4;
 function kulosaari() {
   const street = 10.2;
@@ -128,7 +129,68 @@ function kalasatama() {
     },
   };
 }
-export const stations = [kalasatama(), kulosaari()];
+// Heights at the stations from Siilitie on are read from the city's laser scan of 2021
+// (tasks/open-stations.md): platform, roofs and streets.
+function siilitie() {
+  const street = 5.6, hall = 10.2, foot = 175, slope = Math.tan(Math.PI / 6), wide = [-0.75, 2.85];
+  return {
+    name: "Siilitie", swedish: "Igelkottsvägen",
+    // One island (ways 560085513, 35696431) and a roof over it and both tracks from 37.7
+    // on, whose top lies at 19.6 m. The first 37 m of the platform are open.
+    origin: [5772.6, -3380.98], along: [5825.69, -3465.72], from: 0, to: 137.8,
+    roof: { from: 37.7, to: 167.8, left: -7.7, right: 10.4, over: 6.8, thick: 0.36 },
+    booths: [],
+    // The platform goes on as a corridor between the tracks, over a street path. Three
+    // escalators lead down to hall A, which lies under the tracks: its roof is at 10.2 m.
+    // The map has them from 167.5 to 179.4, which is too short for their height. The roof
+    // over them falls from 12.1 m at 168 to 10.2 at 172, so with the usual 30 degrees
+    // they reach from 161.3 to 175. They stand still here.
+    build(level) {
+      const up = level(137.8), head = foot - (up - street) / slope, [l, r] = wide, inner = [l + 0.06, r - 0.06];
+      const lanes = [-0.6, 0.55, 1.7].map((w) => [w, w + 1]), landing = head - 2.2;
+      return {
+        // From one into the next, see show() in surface-platforms.js.
+        row: true,
+        rooms: [
+          { box: [172, 185.2, -5.3, 7.5], floor: street, top: hall, holes: [
+            { at: "a1", p: 0, q: 2.6, low: street, high: street + doorHigh, out: true },
+            { at: "a0", p: inner[0], q: inner[1], low: street, high: hall - 0.3 },
+          ] },
+          { box: [landing, 172, l, r], floor: street, top: up + 2.75, shell: [landing, 167.8, l, r], foot: 9.2, holes: [
+            { at: "a1", p: inner[0], q: inner[1], low: street, high: hall - 0.3, outer: 12.1 },
+            { at: "a0", p: inner[0], q: inner[1], low: up, high: up + doorHigh },
+          ] },
+          { box: [137.8, landing, -2.1, 3.9], floor: up, top: up + 2.75, foot: up - 1.2, holes: [
+            { at: "a1", p: inner[0], q: inner[1], low: up, high: up + doorHigh },
+            { at: "a0", p: -0.6, q: 2.4, low: up, high: up + doorHigh, out: true },
+          ] },
+        ],
+        flights: lanes.map((w) => ({ along: [foot, head], w, low: street, high: up })),
+        floors: [[landing, head, ...inner, up]], rails: [], lifts: [],
+        // The hall beside the escalators, the wall under them and the porch at 8.1 m.
+        solids: [[167.5, 172, -5.3, l, 5, hall], [167.5, 172, r, 7.5, 5, hall], [167.5, 167.7, l, r, 5, 9.4], [185.2, 192.6, -0.8, 5.8, 7.9, 8.1]],
+        slopes: [[167.8, 172, l, r, 12.1, hall, 9.2]],
+        areas: [
+          [foot - 0.2, 184.84, -4.94, 7.14, street], [172.3, foot, -4.94, l - 0.1, street], [172.3, foot, r + 0.1, 7.14, street],
+          [184.6, 185.2 + approach, 0.3, 2.3, { along: [185.2, 185.2 + approach], low: street, high: street - 0.1 }],
+          ...lanes.map(([p, q]) => [head - 0.2, foot + 0.2, p + 0.2, q - 0.2, { along: [foot, head], low: street, high: up }]),
+          [landing - 0.4, head + 0.1, l + 0.36, r - 0.36, up], [138.16, landing - 0.3, -1.74, 3.54, up], [136.9, 138.6, -0.3, 2.1, up],
+        ],
+        // On the right one is taken up, on the left down.
+        ways: [-1, 1].map((s) => {
+          const [p, q] = lanes[s < 0 ? 0 : 1], w = (p + q) / 2;
+          return [[184.5, 1.3 + 0.4 * s, street], [178, w, street], [foot, w, street], [head, w, up], [landing, w, up], [150, 1 + 0.5 * s, up], [139, 0.9 + 0.5 * s, up], [136.4, 0.9 + 0.5 * s, up], [133.5, 1.5 * s, up]];
+        }),
+      };
+    },
+  };
+}
+export const stations = [kalasatama(), kulosaari(), siilitie()];
+// The middle of its platform on the map.
+export function middleOf({ origin, along, from, to }) {
+  const dx = along[0] - origin[0], dz = along[1] - origin[1], t = (from + to) / 2 / Math.hypot(dx, dz);
+  return { x: origin[0] + dx * t, z: origin[1] + dz * t };
+}
 
 const between = (rows, a, k) => {
   let i = 1;

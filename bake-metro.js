@@ -6,6 +6,7 @@
 // map between Kalasatama and Herttoniemi, and the rails of OpenStreetMap east of
 // that. Platforms: OpenStreetMap.
 // How deep they lie is an estimate, see `depths`.
+import "./tools/in-turn.js";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { followRails, layHeights } from "./bake-rails.js";
@@ -202,6 +203,17 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
 // At the ends of the line the station house lies under the rails, its roof this far over our ground.
 const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.6 };
+// Measured at some stations in the open air, see tools/bake-station-ground.py: rails in metres
+// over the sea at a place on the map, from the bed of the scan or from the platform.
+const overBed = 0.18;
+const surveys = Object.values(read("./domain/station-ground.json").stations).map(({ origin: [x0, z0], along: [ux, uz], platform, bed }) => ({ x, z, on }) => {
+  const a = (x - x0) * ux + (z - z0) * uz, w = (z - z0) * ux - (x - x0) * uz, i = bed.findIndex(([at]) => at > a);
+  if (Math.abs(w) > 12 || i < 1) return;
+  if (on) return platform - edge;
+  const [[p, h], [q, k]] = [bed[i - 1], bed[i]];
+  return h + (k - h) * (a - p) / (q - p) + overBed;
+});
+const measured = (x, z, on) => surveys.map((ask) => ask({ x, z, on })).find((h) => h !== undefined);
 // Height of the rails where they run above ground, by map x: out of the rock,
 // through the Kalasatama canopy at platform level, over the strait, then with
 // the terrain. An estimate as well.
@@ -294,7 +306,8 @@ const tracks = rails.map((rail, k) => {
     for (let j = i; j <= end; j++) {
       // The higher ground of the two directions counts.
       const pair = nearest(rails[k ^ 1], x[j], z[j]), ground = Math.max(heightAt(x[j], z[j]), pair.d < 20 ? heightAt(...along(rails[k ^ 1], pair.s)) : -Infinity);
-      least.push(high(j) ? Math.max(overSea, ground + overStreet) : ground + bed);
+      const beside = stops[k].some(({ from, to }) => j * sampleStep > from - sampleStep && j * sampleStep < to + sampleStep);
+      least.push(measured(x[j], z[j], beside) ?? (high(j) ? Math.max(overSea, ground + overStreet) : ground + bed));
     }
     for (const { name, from, to } of stops[k]) if (roofs[name])
       for (let j = Math.max(i, Math.floor(from / sampleStep) - 1); j <= Math.min(end, Math.ceil(to / sampleStep) + 1); j++) least[j - i] += roofs[name] - bed + 0.1;

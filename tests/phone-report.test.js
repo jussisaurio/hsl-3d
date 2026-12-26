@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, pace, places, programName, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
+import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, pace, places, programName, shares, sharpness, textureBytes, working, sameLine } from "../presentation/phone-report.js";
 
 test("The pace tells the title, the longest gaps and the usual picture apart", () => {
   const own = pace();
@@ -157,15 +157,21 @@ test("Passes that overlap share the time, whatever order they came in", () => {
 });
 
 test("A gap names what was built for the card in it or shortly before", () => {
-  const text = { key: "4f2a99c10d", vertex: "in vec3 position;\nin highp vec2 uv;\nin uvec4 record;\nvoid main(){}", fragment: "#define SHADER_NAME roofs\n" };
-  assert.equal(programName(text), "4f2a99c1, roofs, points with position uv record");
+  const text = { key: "4f2a99c10d", vertex: "in vec3 position;\nin highp vec2 uv;\nin uvec4 record;\nvoid main(){}", fragment: "#define SHADER_NAME roofs\nvoid main() {\n  // Tiles.\n  vec3 tile = tiled(uv);\n}" };
+  assert.equal(programName(text), "4f2a99c10d, roofs, with record, begins vec3 tile = tiled(uv); }");
   assert.equal(programName({ key: "abc" }), "abc");
   const news = [[29000, "not in the table: " + programName(text)], [20000, "long ago"]], built = [[29100, 80, true, "4f2a99c10d"], [30500, 9, false, "later"]];
-  assert.deepEqual(builtIn(29200, 29982, news, built), ["29 s not in the table: 4f2a99c1, roofs, points with position uv record", "29.1 s pipeline of 4f2a99c1, 80 ms, a picture waited for it"]);
+  assert.deepEqual(builtIn(29200, 29982, news, built), ["29 s not in the table: 4f2a99c10d, roofs, with record, begins vec3 tile = tiled(uv); }", "29.1 s pipeline of 4f2a99c10d, 80 ms, a picture waited for it"]);
   const book = gapBook();
   book.picture(29200, { lifted: true });
   book.picture(29982, { lifted: true });
   assert.match(book.lines("after", 5, 48, (from, to) => builtIn(from, to, news, built))[0], /782 ms: .*\n    29 s not in the table: 4f2a99c1/);
   assert.deepEqual(book.lines("after", 5, 800), []);
   assert.equal(builtIn(0, 1000, Array.from({ length: 9 }, (_, i) => [i, "x"])).at(-1), "and 3 more");
+});
+
+test("Stamps that claim more than the picture took are counted", () => {
+  assert.deepEqual(sameLine([]), []);
+  assert.deepEqual(sameLine([[9, 4], [8, 12], [10, 5]]), ["the same 3 pictures: passes 9 ms, handed over to done 5 ms, in 2 the passes claim more than that"]);
+  assert.deepEqual(sameLine([[3, 4]]), ["the same 1 pictures: passes 3 ms, handed over to done 4 ms"]);
 });

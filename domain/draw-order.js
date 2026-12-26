@@ -15,7 +15,7 @@ export const drawOrder = Object.freeze({
   // These write depth, so what lies behind them cannot come later.
   wires: 0.1, gulls: 0.11, balconies: 0.12,
   // Glass that shows what is behind it.
-  stopGlass: 0.13, entryGlass: 0.14, hallGlass: 0.15, metroGlass: 0.16, stationRoof: 0.17,
+  stopGlass: 0.13, entryGlass: 0.14, hallGlass: 0.15, metroGlass: 0.16, tunnelGlass: 0.165, stationRoof: 0.17,
   // Light in the air.
   lampPaths: 0.18, lampGlow: 0.19, bulbs: 0.2, beacon: 0.21,
   // The panes of a vehicle one sits in.

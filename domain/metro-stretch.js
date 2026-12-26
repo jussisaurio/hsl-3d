@@ -8,8 +8,9 @@ export const ridable = (v) => v.surfaced ?? true;
 export const seats = (v) => supportsRide(v.mode) || v.mode === "metro" && ridable(v);
 // Whether the map looks at rails in the open, by map metres. These circles cover them.
 const places = [[3200, -1600], [6500, -3800], [10100, -3700], [8100, -6200]];
-// Entrance B of Hakaniemi (OpenStreetMap node 10719145719), from where one walks down to
-// the trains, see station-front.js.
-export const entranceB = { x: 602, y: 6, z: -779 };
-export const nearEntrance = (x, z, y = entranceB.y) => Math.hypot(x - entranceB.x, z - entranceB.z, y - entranceB.y) < 180;
+// The entrances from where one walks down to the trains, each with a circle round it, see
+// station-front.js: entrance B of Hakaniemi (OpenStreetMap node 10719145719), and the houses
+// over Herttoniemi and Itäkeskus, and both ends of Kamppi.
+export const entrances = [[602, 6, -779, 180], [5054, 12, -2255, 240], [7703, 5, -4001, 260], [-287, 10, 526, 200], [-487, 17, 655, 200]];
+export const nearEntrance = (x, z, y) => entrances.some(([u, h, w, far]) => Math.hypot(x - u, z - w, (y ?? h) - h) < far);
 export const nearRails = (x, z) => places.some(([u, w]) => (x - u) ** 2 + (z - w) ** 2 < 2700 ** 2);

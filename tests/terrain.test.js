@@ -1,3 +1,4 @@
+import "../tools/in-turn.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { heightAt, loadTerrain, regionGrid, regionSteps } from "../terrain.js";

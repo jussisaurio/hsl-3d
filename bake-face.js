@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { ahead } from "./domain/face-shape.js";
