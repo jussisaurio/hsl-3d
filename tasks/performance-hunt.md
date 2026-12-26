@@ -151,6 +151,34 @@ All of it is the city pass. The sun map and reflections draw nothing in most pic
 - **Still large**: the station in full view 34,100, three people close by 26,100, roof fittings 20,800, at night the light under the Christmas lamps 17,200 (two passes on purpose) and bulbs 17,900.
 - **Not checked**: whether anything pops while one walks or turns, and the whole test suite. The count from above with the budget tool did not come to rest in 420 s, in neither version, so above is counted with `tools/replay-picture.js`.
 
+### Five places at night, 26 December
+
+Built page at phone size (402 x 716, density 3), camera moving, on a Mac, one run each. Before is d6bd570c, after is 2b955320. Two runs of one build differ by up to 3.5 %.
+
+| Night | Triangles | Draws |
+| --- | --- | --- |
+| Kaivokatu | 248,514 to 230,210 | 119 to 124 |
+| Kauppatori, walking | 229,670 to 205,995 | 106 to 110 |
+| Kauppatori, 22 m | no count (browser did not start) to 204,552 | 110 after |
+| The market itself, 22 m | 242,505 to 206,884 | 106 to 111 |
+| The market itself, walking | 187,723 to 175,071 | 103 to 108 |
+| Aleksanterinkatu, 22 m | 227,582 to 200,551 | 110 to 115 |
+| Aleksanterinkatu, walking | 183,949 to 128,785 | 93 to 97 |
+| Kamppi, 22 m | 155,138 to 151,908 | 83 to 82 |
+| Kamppi, walking | 160,239 to 154,421 | 81 to 81 |
+| Hakaniemi, 22 m | 182,512 to 186,334 | 82 to 84 |
+| Hakaniemi, walking | 162,369 to 163,177 | 83 to 83 |
+
+Kamppi and Hakaniemi did not change beyond the noise. At 48f72c8d, before copies were cut to the view, Kauppatori had 298,847 from 22 m and 334,992 walking.
+
+- **Market stalls**, 94 with 1,254 triangles each: every stall carried the goods of both kinds of seller, and a flat canvas in three rows. 117,876 to 67,276 for all of them.
+- **Light under the Christmas lamps**, 17,220 in every view: now cut to the view, one mesh for each of its two passes.
+- **People in full**, 8,692 each: a phone shows at most two, from 9 instead of 13.6 m. The middle form is 6 mm off, half a pixel there.
+- **Christmas bulbs**, 17,900 in Kaivokatu: pieces of 80 instead of 160 m, about 6,000 left. Costs up to five draws.
+- Left: the station in full view, 34,140 in one piece. Two buses with their insides in Kamppi, 52,900. The city hall, 19,700.
+
+Pictures at night: no more than 0.01 % of the pixels clearly differ at street level, beyond what a build differs from itself (0.56 % in the water of Kauppatori). From 330 m 0.26 %: the same garlands light other bulbs of theirs. Not checked: an iPhone, a walk past the people and the Christmas lights, and the moment at 300 m of height when one list of bulbs takes over.
+
 ## Small ones
 
 | What | Where | Costs | Sure |
