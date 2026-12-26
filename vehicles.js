@@ -1473,10 +1473,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         for (const tier of [detail.distant, detail.exterior]) batch(mode, tier);
       return this.warmCabins();
     },
+    // The inside of the vehicle that somebody may board next. A phone has no other.
+    expectRide(mode) { prepareCabins(vehicleProfiles[mode]?.cabin, mode); },
     // Resolves when all are there, or not to be had soon.
     async warmCabins() {
       const groups = Object.keys(cabinGroups).filter(group => group !== "metro");
-      groups.forEach(prepareCabins);
+      groups.forEach(group => prepareCabins(group));
       const end = performance.now() + 6000, modes = groups.flatMap(group => cabinGroups[group]);
       while (performance.now() < end && !modes.every(cabinLinked)) await new Promise(resolve => setTimeout(resolve, 50));
     },

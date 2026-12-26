@@ -160,6 +160,33 @@ Old and new pictures at the owner's size, opening and 300 m by day and night and
 
 What is left by night, largest first: walls 105,500 in 31 draws, landmarks 62,000 in 5, crowns of trees from afar 40,300 in 7, one mesh of a tile with `surfaceId` 34,400 in 3, one of a group with only places and `uv` 32,100 in 4, waterfront 21,600 in 16. The two without a name have not been looked up. The budget of 150,000 is still far away.
 
+### The same picture, two rounds later
+
+All counts from here on: `gl.counts.triangles`, phone size, camera moving, Chrome for Testing on a Mac. No iPhone has measured what they save in time.
+
+| | Before | f2d5afc3 | 423aa12b (merged) | This round |
+| --- | --- | --- | --- | --- |
+| By night | 422,986 | | 348,101 in 177 draws | 270,709 in 157 draws |
+| By day | 405,062 | 322,879 (at 0db5e600) | 329,851 in 168 draws | 252,459 in 148 draws |
+
+The first of the two rounds: station and waterfront have their wide surfaces first in the index (`broad-first.js`), the backdrop is triangulated to within 1 m (`relief-index.js`), far trees are pairs, fours and eights of a phone (`crown-groups.js`), landmarks have copies with larger cells (`monument-draw.js`).
+
+The second, by night:
+
+| Kind | 423aa12b | Now | How |
+| --- | --- | --- | --- |
+| Surveyed walls | 105,505 | 72,965 | `from-above.js`: a second index over the same corners, for the eye of a phone 600 m above the roofs or more |
+| Street lamps, the plain poles | 19,584 | 0 | not drawn from 600 m up, the light stays |
+| Ground of the tiles | 32,124 | 23,996 | `flat-ground.js`: sea, quays and level squares are fans, streets keep the triangles they lie on |
+| Landmarks | 40,748 | 34,145 | cells of four pixels of a phone instead of three |
+| Stone on Kauppatori | 5,064 | 104 | thin parts last in the index |
+| Trees from afar | 33,646 | 33,646 | joining them sooner won 3,200 and made the forests of the suburbs coarser, taken back |
+| Station and waterfront | 27,937 | 22,360 | surfaces below .6 pixels go instead of .4 |
+
+**How the walls are chosen.** `bake-from-above.js` draws the houses of each tile from 32 directions at 20, 35, 60 and 80 degrees, with the pixels of a phone at 600 m. A face stays if it fills nine pixels of one picture, or if a hole of two by two pixels would open without it, in a roof even of one. 354,479 of 481,127 faces stay. The 80 degrees brought back 3,531 of them, the closed roofs 12,724: before, lit walls shone through dark roofs as single dots by night. It costs 60 KB of download, on phones only, and an index of about 0.7 of the first one on the card. Filmed in 20 single pictures at phone size, all walls against the short list: pixels that blink (there and back by more than 16 of 255) are 0.252 against 0.244 % in a slow drag by night and 0.109 against 0.108 % in a slow drag and turn at 74 degrees, 760 m away, by day.
+
+**Tried and not taken for the walls.** Only the faces that look at the eye: 79,000 triangles in 418 ranges with cells of 150 m, too many draws. A list for each quarter of the horizon: a sheet spans up to 90 degrees seen from the opening, so little is won for four more indices. Snapping corners to 1 m: 98,301 to 73,800, but 60,000 more corners. Collapsing edges to 0.7 m: 98,301 to 64,700 on its own. It is the best that is left, together with the list perhaps 50,000, and needs a file of its own of about 1 MB (a guess).
+
 Still open: the depth of the city pass is stored with all 4 samples only to be resolved in a pass of its own. No time saved on phones has been measured on a phone.
 
 ## What can go or be merged on WebGPU

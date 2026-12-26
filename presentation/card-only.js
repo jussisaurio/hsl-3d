@@ -5,13 +5,15 @@
 //
 // Only for a geometry that nobody reads, changes, or draws again after dispose().
 // Counts, bounds and the type of the numbers stay. `watch.read` is for tools: it
-// hears of whoever still looks at an array that is gone.
+// hears of whoever still looks at an array that is gone. A tool that has to read the
+// arrays itself sets __HSL_KEEP_ARRAYS__ before the page starts.
 export const watch = { read: null };
 
 const holds = new WeakMap(), sent = new WeakMap();
 const parts = ({ index, attributes }) => new Set([index, ...Object.values(attributes)].filter(Boolean).map((a) => a.isInterleavedBufferAttribute ? a.data : a));
 
 function letGo(part) {
+  if (globalThis.__HSL_KEEP_ARRAYS__) return;
   const { array } = part;
   // Enough zeros for one triangle. Who draws a disposed geometry once more to
   // link a program would get an error from an empty buffer.

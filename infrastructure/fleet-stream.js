@@ -75,21 +75,23 @@ export function cabinStream({
     console.warn("Cabin detail unavailable", mode, error),
 }) {
   const groups = new Map();
-  return function prepare(group) {
+  // All of a group, or only one mode of it.
+  return function prepare(group, only) {
     const modes = cabinGroups[group];
     if (!modes) return;
     let state = groups.get(group);
     if (!state) {
-      state = { due: new Map(modes.map((mode) => [mode, 0])), busy: false };
+      state = { due: new Map(modes.map((mode) => [mode, 0])) };
       groups.set(group, state);
     }
-    if (state.busy || !state.due.size) return;
+    if (!state.due.size) return;
     const time = now();
     const waiting = new Set();
-    for (const [mode, after] of state.due) if (time >= after) waiting.add(mode);
+    // What is under way is not due, so a second worker never makes it again.
+    for (const [mode, after] of state.due)
+      if (time >= after && (!only || mode === only)) waiting.add(mode);
     if (!waiting.size) return;
     for (const mode of waiting) state.due.delete(mode);
-    state.busy = true;
     let worker,
       timer,
       stopped = false;
@@ -102,7 +104,6 @@ export function cabinStream({
       clearTimeout(timer);
       worker?.terminate();
       for (const mode of waiting) retry(mode);
-      state.busy = false;
     }
     function failed(mode, error) {
       retry(mode);

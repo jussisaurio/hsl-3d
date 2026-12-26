@@ -333,3 +333,29 @@ export function hallMeshes() {
   const far = ({ ids, position }) => (three) => three.some((v) => ids[v] === outside || position[3 * v + 2] < concourse.north - 0.1);
   return { ...light(solid), solid: pack(solid, far(solid)), clear: pack(clear, far(clear)) };
 }
+
+// The driver takes a tenth of a second to prepare all of the shader at the first draw.
+// So each kind of surface has a program of its own: 0 what stands in the open, 1
+// plaster and reliefs, 2 the floor, 3 all the rest.
+const partOf = (id) => id === plaster || id === vault || id === relief ? 1 : id === floorTile ? 2 : 3;
+// The surfaces in the pieces that are drawn, with the box round each.
+export function hallParts() {
+  const { solid, clear } = hallMeshes();
+  return [[solid, [0, 1, 2, 3]], [clear, [0, 1]]].map(([part, kinds]) => {
+    const { position, normal, lit, ids, index, inner } = part, kindOf = Uint8Array.from({ length: 256 }, (_, id) => part === clear ? 1 : partOf(id));
+    const draws = [];
+    for (const kind of kinds) {
+      const chosen = new index.constructor(index.length), from = kind ? 0 : inner, to = kind ? inner : index.length, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      let n = 0;
+      for (let i = from; i < to; i += 3) {
+        if (kind && kindOf[ids[index[i]]] !== kind) continue;
+        for (let k = 0; k < 3; k++) {
+          const v = chosen[n++] = index[i + k];
+          for (let c = 0; c < 3; c++) { const at = position[3 * v + c]; if (at < box[c]) box[c] = at; if (at > box[3 + c]) box[3 + c] = at; }
+        }
+      }
+      if (n) draws.push({ kind, index: chosen.slice(0, n), box });
+    }
+    return { position, normal, lit, ids, draws };
+  });
+}

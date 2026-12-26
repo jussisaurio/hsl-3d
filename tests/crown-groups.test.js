@@ -10,7 +10,7 @@ test("two neighbours of a kind become one of the size of both", () => {
   assert.equal(one.position.length, 3);
   assert.ok(Math.abs(one.position[0] - 4) < 1e-9);
   assert.ok(Math.abs(area(one) - 18 * Math.PI) < 1e-9);
-  assert.deepEqual(one.tint, [.1, 65.2, 2.3]);
+  assert.deepEqual([...one.tint], [.1, 65.2, 2.3]);
 });
 test("crowns that overlap do not grow by what they share", () => {
   const same = pairCrowns(trees([[0, 0, 3, 2], [0, 0, 3, 2]]));
@@ -43,7 +43,7 @@ test("plots keep every tree of every list, each inside the box of its group", ()
   assert.equal(position.length, 3 * 16 * groups.length);
   levels.forEach(({ start, count }, k) => {
     assert.equal(start % 16, 0);
-    const names = (p, from) => Array.from({ length: count }, (_, i) => p.slice(3 * (from + i), 3 * (from + i) + 3).join()).sort();
+    const names = (p, from) => Array.from({ length: count }, (_, i) => [...p.slice(3 * (from + i), 3 * (from + i) + 3)].join()).sort();
     assert.deepEqual(names(position, start), names(park.position, park.levels[k].start));
     for (let i = start; i < start + count; i++) {
       const g = i >> 4;
