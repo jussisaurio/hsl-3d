@@ -1,6 +1,7 @@
 // Rebuild the street materials with `node bake-paving.js`. Every surface is
 // synthesised from a height field here, so there is nothing to download.
 // PAVING.md documents the layers, their scale and the texel encoding.
+import "./tools/in-turn.js";
 import { createCanvas } from "@napi-rs/canvas";
 import { writeFile, mkdir } from "node:fs/promises";
 import { layers, layerSize } from "./domain/paving-layers.js";

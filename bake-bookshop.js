@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { createCanvas } from "@napi-rs/canvas";
 import fs from "node:fs";
 // Original dust jackets, spine runs and fascia. Atlas rectangles in pixels.

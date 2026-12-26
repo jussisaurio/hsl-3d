@@ -1,3 +1,4 @@
+import "./in-turn.js";
 import { spawnSync } from "node:child_process";
 import { inventory, quickChecks } from "./test-plan.js";
 

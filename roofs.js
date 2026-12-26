@@ -253,7 +253,8 @@ export function mountRoofs(entry) {
   skipInWater(casters);
   entry.fittings = { mesh, casters, bounds };
   entry.group.add(mesh, casters);
-  invalidateSun(false, bounds);
+  // With what stands on the roofs.
+  invalidateSun(false, geometry.boundingBox);
 }
 
 export function trimRoofs(entry, camera) {
@@ -275,5 +276,5 @@ export function disposeRoofs(entry) {
   mesh.material.dispose();
   casters.dispose();
   entry.fittings = null;
-  invalidateSun(false, kit.bounds);
+  invalidateSun(false, mesh.geometry.boundingBox);
 }

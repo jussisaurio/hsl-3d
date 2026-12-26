@@ -4,6 +4,7 @@
 // the one baked into the tiles, or with --register that of the city register (the
 // extract in the repository, or a saved response) and the places of the map. --without leaves the kinds out
 // of the drawing, which is how the city looked before they were baked.
+import "./in-turn.js";
 import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";

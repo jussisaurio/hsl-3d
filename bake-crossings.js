@@ -1,6 +1,7 @@
 // Where the baked tours have to stay clear: other lanes that cross them and
 // the yellow box. bake-traffic.js does the same for new tours. This alone keeps
 // the tours, their cars and lights, and takes seconds instead of minutes.
+import "./tools/in-turn.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { laneCrossings } from "./domain/lane-crossings.js";
 import { areaPath, packTour, unpackTour } from "./domain/traffic-area.js";

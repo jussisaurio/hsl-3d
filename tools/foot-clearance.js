@@ -1,3 +1,4 @@
+import "./in-turn.js";
 import { approaches } from "./foot-probes.js";
 import { decodeStops } from "../street-stop-codec.js";
 import { tileProps } from "../tile-props.js";

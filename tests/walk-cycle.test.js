@@ -1,5 +1,6 @@
 import { angleCount, ball, heel, stanceShare } from "../domain/pedestrian-rig.js";
 import { shoe } from "./tread.js";
+import { bodies } from "./bodies.js";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import { entryAt } from "../domain/station-entrances.js";
@@ -76,7 +77,7 @@ let graded = 0;
 const scene = new T.Scene(),
   eye = new T.Vector3(111, 2, 408);
 installCrowd(scene)(person(true), person());
-const [far, near, shadows, afar] = scene.children;
+const near = scene.getObjectByName("near"), shadows = scene.getObjectByName("shadow");
 const tile = { x: 0, y: 0 };
 walkers(tile, footways(null, "9327-4742"));
 const people = Array.from({ length: 64 }, () => new T.Vector3());
@@ -84,7 +85,7 @@ let min = Infinity,
   peak = 0;
 for (let frame = 0; frame < 900; frame++) {
   updateCrowd(141, 405, 30, frame / 60, eye, 1);
-  assert.equal(near.count + far.count + afar.count, shadows.count);
+  assert.equal(bodies(scene), shadows.count);
   peak = Math.max(peak, near.count);
   for (let i = 0; i < near.count; i++) {
     const p = people[i].fromBufferAttribute(near.geometry.attributes.origin, i);

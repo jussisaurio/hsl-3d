@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import fs from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";

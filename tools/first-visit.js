@@ -19,6 +19,7 @@ import { gzipSync } from "node:zlib";
 // --cpu, its workers are not. --list prints the requests of the last visit, --timeline its
 // programs, workers and uploads (this costs a little time of its own).
 // --again measures a second visit. It has no title, so look at `station`.
+// Landmarks stand first as light copies, one batch each, then in full where the eye is near.
 // --trace=file writes a recording for the performance panel of Chrome.
 const flags = process.argv.slice(2);
 const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
@@ -233,7 +234,7 @@ try {
         await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length, null, { timeout: 60000 });
         await page.waitForTimeout(wait * 1000);
       }
-      const seen = await page.evaluate(() => ({ ...window.visit, origin: performance.timeOrigin,
+      const seen = await page.evaluate(() => ({ ...window.visit, origin: performance.timeOrigin, stood: performance.getEntriesByName("hsl-monuments").map((m) => Math.round(m.startTime)),
         paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
       if (value("trace")) {
@@ -251,6 +252,7 @@ try {
         whole: seen.marks.whole, links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
         "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       console.log(JSON.stringify(row));
+      if (seen.stood.length) console.log("   landmarks stood at", seen.stood.join(", "));
       rows[b].push({ ...row, seen, log, errors });
       if (errors.length) console.log("  ", [...new Set(errors)].slice(0, 6).join("\n   "));
     } finally { await context.close(); }

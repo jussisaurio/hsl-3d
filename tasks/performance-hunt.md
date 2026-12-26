@@ -307,6 +307,25 @@ Counted at phone size (390 x 844 at 3) by day, camera still, first 60 s and 6 s 
 | Whole buffers sent for a few ships | `ais-ships.js` | With each change of a ship (read) | Open, small |
 | Market, harbour, obelisk and Christmas come for everybody, wherever the view opens | `main.js` `startMap` | One time each. The harbour is the largest | Open. `horizon` has reduced the harbour |
 
+**The sun map by cells, 26 December.** A tile that comes or goes, a roof and a landmark give `invalidateSun` their box, and only the cells of the map under it are drawn. The map looks along the rays, so a shadow of any length lies in the same cells as its house. Benches, stops and the full forms of landmarks wait until the scale has rested for 100 ms.
+
+Each tile with casters that stood was taken out and brought back, quiet Mac, `done` is until the card is through. Mean of a tile that arrives, with those that touch no cell and now cost nothing:
+
+| View | Sun | Tiles that touch the map | Draws | Triangles | Page, ms | Done, ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Street, 160 m | high | 2 of 12 | 54 to 9 | 234,000 to 37,000 | 0.30 to 0.06 | 0.70 to 0.13 |
+| Street, 160 m | 17 degrees | 3 of 12 | 55 to 12 | 303,000 to 63,000 | 0.30 to 0.07 | 0.90 to 0.20 |
+| 800 m up, 2,048 m | high | 7 of 12 | 72 to 31 | 488,000 to 120,000 | 0.30 to 0.13 | 0.97 to 0.39 |
+| 800 m up, 2,048 m | 17 degrees | 9 of 12 | 73 to 41 | 595,000 to 196,000 | 0.34 to 0.22 | 0.94 to 0.52 |
+| Phone size, 448 m | high | 2 of 8 | 59 to 15 | 360,000 to 83,000 | 0.35 to 0.10 | 1.05 to 0.25 |
+| Phone size, 448 m | 17 degrees | 4 of 8 | 69 to 32 | 396,000 to 145,000 | 0.42 to 0.18 | 1.15 to 0.49 |
+
+- One pinch from the opening view to the station square, two runs each: 18 and 20 maps before, 9 and 7 after. In the seconds until the first pinch nothing is gained: 23 and 22 before, 23 and 22 after.
+- Near the street the tile under the eye still costs a whole map, 0.7 to 1.2 ms. Differences of 0.1 to 0.2 ms are noise here.
+- Texels against a whole map from the same place: at most 639 of 4.2 million differ, at most 10 of them by more than 50 of 65,535. From 800 m, high sun, the picture differs from the whole map in 1,265 pixels, two loads of the same in 1,233, and without the tile in 162,703. In low sun 537,286, 536,745 and 807,322.
+- One comparison of eleven, during a flight over the city, had 2,206 texels off by more. Not seen again. A guess: the street furniture goes out of sight from high up without saying so, as before.
+- Not measured on an iPhone.
+
 **Draws at rest:** 34.8 a picture on 76ef507a, 4.7 on 803ebf54. The second includes the work of the others that was merged by then. The card held 298 and 240 MB after the first minute, with the same remark.
 
 **Nothing to repair:** `rooms.js`, `wall-props.js`, `meadow.js` and `masts.js` pack only what is near and send only that part. Weather, side trips, radio, finder, postcards, history and the travel map start nothing before somebody asks. `setInterval` runs only in the departure board, the event panel and the radio, while they are open.
@@ -458,6 +477,7 @@ Read file by file at 76ef507a. **Nothing here explains a slow phone.** From abov
 | Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
 | 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
 | **People out of view worked out in every picture** | `simulation/foot-traffic.js`, `mayCoast`; `simulation/walk-cycle.js`, `coast` | Phone size, processor slowed five times, flight down to the street with new tiles, five runs in the queue each: `sampleCrowd` 3.1 to 3.5 ms in the median, 10.4 to 13.6 in the dearest picture, 5 to 11 of about 675 over 8 ms | f90daa5f: every eighth picture out of view, every fourth beyond 150 m, the rest walk straight on. 2.4 to 2.5 in the median, 8.8 to 12.5 in the dearest, 1 to 4 of about 715 over 8 ms. **The aim of 4 ms in the dearest picture is not reached**: what is left there is sorting the outlines of a new tile (2 to 7 ms) and making its people (2 to 5) |
+| **Far people coloured with the whole program**, cloth, faces, own shade and up to 14 comparisons in the sun map, most of it off behind a branch | `crowd-paint.js`, `crowd.js` | People drawn alone in a recorded main pass, M4 Pro, quiet queue, best of 10 rounds, crowd before the station. Batch of the far ones by day 0.092 ms at 353x628, 0.119 at 1802x1140 | 6c6f275d: beyond 55 m a program of their own, with one comparison. 0.051 and 0.072. The whole pass 0.511 to 0.493 and 1.284 to 1.275, at night 0.342 to 0.335. The program of its own does it: with only the single comparison the whole pass stayed the same. Whoever is nearer costs what they did. Not measured on an iPhone |
 | Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture, all of `draw` 0.03 to 0.13 ms at rest with the processor slowed 4 times. About 100 cars at rest, under 500 with the pan, some 200 bytes each (read) | Left. It could only be saved while the camera stands still, and needs batches of their own |
 | From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
 | New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |
@@ -516,6 +536,7 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | What | Where | Costs | State |
 | --- | --- | --- | --- |
 | **Landmarks went to the card whole** although above 420 m only the light copies are drawn | `monuments.js`, `monument-parts.js` | 19.4 MB for all models, 4.2 of them light copies (counted in Node) | Repaired, c0f1fc94. The full form is built when the eye is within 700 m and goes 15 s after it is beyond 1,000 m. After a jump the light copy shows until the worker is done |
+| **Landmarks modelled in the browser** on every visit, the same for everybody | `monuments.js`, `tools/bake-monuments.js`, `presentation/landmark-files.js` | First visit at phone size, 9 Mbit, page 5 times slower, workers not, two visits each: all light copies stood 3.6 and 3.5 s after the title lifted, now 1.3 and 1.3. | Repaired on r8/landmarks. Shipped ready made: 711 KB of light copies in six files, 1.54 MB of full forms in 18, each fetched when the eye is within 700 m. Before, the worker's code was 76 KB. The full forms do not come much sooner on such a line |
 | **Street strips on the card from the start**, though they show from 520 m only | `world.js`, `detail`; `presentation/street-surface.js` | 9.2 MB of corners and 1.8 of index | Repaired, e28f74e2 and 31c8acce: sent from 650 m, one tile in a picture. The city lines have corners of their own, 1 MB |
 | **Bollards and ladders shared meshes with walls that show from far** | `shore-batch.js` | 17.3 MB of the waterfront on the card, 10.5 after | Repaired, 5663a9e9 |
 | **Edges of roofs tried against every other edge** | `roof-frames.js`, `nearEdges` | 1,057 ms of a worker for the 39 sheets of the centre, 124 after. All roofs 3,281 to 2,315 (Node, one run, busy machine) | Repaired, ee3156a2, same output for 567,232 cells |
@@ -618,4 +639,4 @@ At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of tha
 - **Looking up a car's sideways lean only every 3 m** from 140 m on. One look takes 0.15 µs, so it brings less than 0.1 ms. In one of a hundred places the lean would have been off by 1.75 degrees or more, up to 10.
 - `getImageData` in `ground-cover.js` looks expensive (0.7 s in a drag), but its canvas already draws on the processor. The time is the drawing itself.
 - **Faster loops for the ground cover.** Same bytes on all 56 tiles, but 143 instead of 147 ms a tile. A third of it is the drawing on the canvas.
-- **Faster rays for the light of the monuments** (`monument-kit.js`, `bake`), 1.7 s of one worker in the first 30 s. With the bounds checks gone the result was the same byte for byte, and no faster: 630,945 corners take 2.3 to 2.6 s in Node either way. It is spread over rays (1.3 s), voxels (0.35 s) and the modelling. Shipping the light instead would mean three bytes a corner.
+- **Faster rays for the light of the monuments** (`monument-kit.js`, `bake`), 1.7 s of one worker in the first 30 s. With the bounds checks gone the result was the same byte for byte, and no faster: 630,945 corners take 2.3 to 2.6 s in Node either way. It is spread over rays (1.3 s), voxels (0.35 s) and the modelling. Shipping the light instead would mean three bytes a corner. That was the wrong sum: the light copies as a whole, light included, are 711 KB, and the work is gone. See area C, "Landmarks modelled in the browser".
