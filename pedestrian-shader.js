@@ -2,7 +2,7 @@ import { auricle } from "./presentation/ear-relief.js";
 import { curtainColumns, curtainLean, curtainRows, curtainShape, headParts as parts } from "./domain/head-parts.js";
 import { hipHeight, kneeHeight, ankleHeight, ball, stanceShare, runningShare, shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
 import { steepest } from "./domain/fold-sheet.js";
-import { reliefMap } from "./domain/face-shape.js";
+import { reliefMap } from "./domain/face-relief.js";
 import { bike, seats } from "./domain/cycle-rig.js";
 import { beards, hairColours } from "./domain/commuters.js";
 import { castCount, portraitProfile, portraitVertex, portraitFragment } from "./portrait.js";

@@ -189,7 +189,8 @@ async function tour() {
           return done().map(({ name }) => name.slice(12));
         });
         console.log(`  ${name}: prepared ${steps.join(", ") || "nothing"}`);
-        if (!steps.length) faults.push(`${name}: the page has prepared nothing`);
+        // A phone builds nothing that nobody has asked for, see workAhead in main.js.
+        if (!steps.length === !phone) faults.push(`${name}: the page has prepared ${steps.join(", ") || "nothing"}`);
         await note(sky);
       }
       await go(sky);

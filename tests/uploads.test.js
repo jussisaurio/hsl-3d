@@ -101,7 +101,7 @@ const { Group } = await import("three");
     roofs[2 * 4 + 3] = roofTexels * 32 + 1;
     roofs[roofTexels * 4] = 200 + n;
     return {
-      vertices: new Float32Array(15),
+      vertices: new Float32Array(9),
       indices: new Uint16Array([0, 1, 2]),
       normals: new Int8Array(12),
       wall: new Float32Array([-1, 0, -2]),
@@ -111,7 +111,7 @@ const { Group } = await import("three");
       min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
     };
   });
-  for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);
+  for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices, 3);
   mountMunicipal(entry, { parts: sheets, shops: new Float32Array() }, null);
   assert.equal(entry.city.length, 8);
   const { walls, roofs } = entry.tables;
