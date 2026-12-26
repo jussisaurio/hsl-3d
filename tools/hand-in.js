@@ -137,14 +137,16 @@ async function main() {
   }
   // The rest needs the machine. .crew/queue names the script that hands out turns.
   const queue = join(dirname(common), ".crew/queue");
-  if (!process.env.HSL_QUEUED && existsSync(queue)) {
+  if (!process.env.HSL_QUEUED && !process.env.HSL_TURN && existsSync(queue)) {
     console.log("\nNow in the queue for builds and tests.");
     process.exitCode = spawnSync(readFileSync(queue, "utf8").trim(), ["node", "tools/hand-in.js", ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, HSL_QUEUED: "1" } }).status ?? 1;
     return;
   }
   // Tests and checks one step at a time: others work on this machine too.
   // On a busy machine all quick checks together need more than the four minutes of a release step.
-  const run = async (lane, retry = false) => (await runSteps([lane], { limit: 1, retry, run: (command, env) => execute(command, env, 600000), log: (line) => line.startsWith("\nFAILED") || console.log(line.slice(0, 120)) })).results, results = [];
+  // One check alone needs a minute at most. Two browsers that hung on 26 December held up the crew for ten.
+  const patience = (command) => /^node tools\//.test(command) ? 180000 : 600000;
+  const run = async (lane, retry = false) => (await runSteps([lane], { limit: 1, retry, run: (command, env) => execute(command, env, patience(command)), log: (line) => line.startsWith("\nFAILED") || console.log(line.slice(0, 120)) })).results, results = [];
   const quick = ["npm run --silent architecture", ...["tools/clean-check.js"].filter((file) => existsSync(file)).map((file) => "node " + file),
     ...scripts.length ? ["node tools/script-lint.js " + scripts.join(" ")] : []];
   results.push(...await run(quick));
