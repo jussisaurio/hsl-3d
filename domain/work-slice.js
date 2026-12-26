@@ -4,4 +4,11 @@
 let end = Infinity;
 export function openSlice(ms) { end = ms === Infinity ? Infinity : performance.now() + ms; }
 export function closeSlice() { end = Infinity; }
+export const limited = () => end !== Infinity;
+// The whole answer, whatever time is left.
+export function inFull(work) {
+  const before = end;
+  end = Infinity;
+  try { return work(); } finally { end = before; }
+}
 export const timeLeft = () => end === Infinity || performance.now() < end;

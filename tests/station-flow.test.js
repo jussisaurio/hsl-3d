@@ -165,7 +165,8 @@ for (let frame = 0; frame < 10000; frame++) {
   assert.equal(near.count + far.count + scene.getObjectByName("afar").count, shadows.count);
   assert.equal(
     reflections.K.occupants.value + reflections.L.occupants.value,
-    group.riders.filter((p) => p.riding && p.time === frame / 60).length,
+    // The first people come over several pictures. Until then nobody rides.
+    (group.riders ?? []).filter((p) => p.riding && p.time === frame / 60).length,
   );
   peak = Math.max(peak, near.count);
   for (let i = 0; i < near.count; i++) {

@@ -1,4 +1,4 @@
-import { Color, Scene, WebGLRenderTarget } from "three";
+import { Color, Frustum, Matrix4, Scene, WebGLRenderTarget } from "three";
 import { daylight, sky } from "../lighting.js";
 
 // What is drawn while the eye is below the ground, in place of the city. Its
@@ -68,13 +68,45 @@ export function inTheDark(draw) {
 // and what the driver has not drawn yet stays out of the picture at first. So
 // it is drawn on a stamp beforehand, now and then, until nothing is missing.
 // Again shortly before the way out, when other things have come into view.
-const early = 450, late = 140;
-let stamp, rehearsed = 0, turn = 0;
+// The first such picture would hand over every map and sheet that came during the
+// ride, 150 ms on a Mac. They go ahead of it, a few in each picture of the ride.
+const early = 450, late = 140, share = 4;
+let stamp, rehearsed = 0, turn = 0, sheets, sheetsOf = 0;
+const seen = new Frustum(), through = new Matrix4();
+
+// What the city in front of this camera is painted with and the card has not got.
+export function missingSheets(renderer, roots, camera) {
+  const missing = new Set();
+  const look = (value) => {
+    if (Array.isArray(value)) value.forEach(look);
+    else if (value?.isTexture && !value.isRenderTargetTexture && !value.isDepthTexture && value.version > 0 && value.image && value.image.complete !== false
+      && renderer.properties.get(value).__version !== value.version) missing.add(value);
+  };
+  camera.updateMatrixWorld();
+  seen.setFromProjectionMatrix(through.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const root of roots) root.traverseVisible((object) => {
+    if (!object.material || !object.layers.test(camera.layers) || object.frustumCulled && object.geometry && !seen.intersectsObject(object)) return;
+    for (const material of [object.material].flat()) {
+      for (const key in material) if (material[key]?.isTexture) look(material[key]);
+      for (const key in material.uniforms) look(material.uniforms[key]?.value);
+    }
+  });
+  return [...missing];
+}
 export function rehearseCity(renderer, roots, camera) {
   const part = below.portal > early ? 0 : below.portal > late ? 1 : 2;
   if (part <= rehearsed) {
     rehearsed = part;
+    sheetsOf = 0;
     return;
+  }
+  if (sheetsOf !== part) {
+    sheetsOf = part;
+    sheets = missingSheets(renderer, roots, camera);
+  }
+  for (const until = performance.now() + share; sheets.length;) {
+    renderer.initTexture(sheets.pop());
+    if (performance.now() > until) return;
   }
   if (turn++ % 4) return;
   stamp ??= new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 0 });

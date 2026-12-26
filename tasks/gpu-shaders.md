@@ -16,7 +16,8 @@ Done when: a table made at build time holds the WGSL of every program of the cit
 - [x] the table again for r8/christmas 245055aa, with r8/gpu, r8/hunt and r8/no-webgl
 - [x] uniforms: one block for each program stays, measured below
 - [x] the table in the build (`gpu/shipped-words.js`), and the check for programs that are missing in it (`--against`)
-- [ ] the release makes the tour by itself when the shaders have changed (`tools/release-steps.js`), once WebGPU is what visitors get
+- [x] one command makes the table when the shaders have changed (`tools/make-words.js`)
+- [x] fewer bytes for each corner of the walls, the ground and the halls
 - [x] day and dusk share their text in the table
 - [ ] fewer programs: merge those that differ only a little
 
@@ -69,3 +70,19 @@ Notes:
 - The same pictures before and after, phone size: at most 0.1 % of the pixels differ by more than 8 of 255 at blue hour, at night, in the street and at the fortress.
 - `flat` values come from the first corner of a triangle (`@interpolate(flat)`), so a mesh needs its data only there. Tried on an Apple card in three orders.
 - Found on the way: the roof and a wall of the Music Centre have two surfaces in one place, which fight for the pixels. Not repaired.
+- `node tools/make-words.js` makes the table: it builds the pages, visits all stops of the tour, builds again and visits the release until nothing is missing. If the shaders are those of the table it ends after the first build. 882 s with three lanes for cef48d0a: 362 programs, 450 pipelines, 354 KB with gzip, no fault. Made twice from nothing for 1e32885f, all 363 texts were the same, and 448 of 450 pipelines.
+- The mark of the table changes also when a shader only moves to another file, as metro's rails did in 854c2b01. Such a table still fits.
+- What a corner holds on the card, in bytes: surveyed walls 28 to 20, ground 32 to 20, halls 27 to 23. Normals have 16 bits a number (`packed-normals.js`). The walls have no place in a photograph any more, only a sign after the normal for faces without one. The ground works its place in the picture out from its position. The tiles of the distant ground share one list.
+- Measured on ceab125a against 17797102, phone size, geometry on the card: opening 46.8 to 43.6 MB, street 79.9 to 77.4 MB. City pass in ms, two builds in turns, difference by round with its quartiles:
+
+| View, phone, day | Pixels | Before | After | Difference |
+| --- | --- | --- | --- | --- |
+| Opening | 566 x 1005 | 1.053 | 1.039 | -0.007 (-0.014, +0.009) |
+| Street | 566 x 1005 | 0.860 | 0.845 | -0.015 (-0.031, +0.002) |
+| From high above | 566 x 1005 | 1.260 | 1.275 | +0.018 (-0.003, +0.047) |
+| Opening | 34 x 60 | 0.423 | 0.421 | -0.003 (-0.004, 0.000) |
+
+- So the time does not change on a Mac. The gain is memory. Not measured on a phone.
+- 13 pairs of pictures: at most 0.07 % of the pixels differ by more than 8 of 255 in the eight at full size. In five high views at low resolution at most 0.28 %, at blue hour from above, none of them by more than 32.
+- What failed: the first version left the boxes of the walls from above (`from-above.js`) at five numbers a corner. The pictures were right, but a phone drew 216,000 triangles of these walls instead of 25,000. Only the count of triangles in the timing showed it. Repaired in 17797102, with a test.
+- Seen on the way, before and after alike: two flat places beside Kiasma have ragged patches of light at blue hour. Not looked into.

@@ -1,4 +1,5 @@
 import { broadFirst } from "./broad-first.js";
+import { buriedFaces } from "./buried-faces.js";
 import { signs } from "./central-layout.js";
 import { surfacePalette } from "./surface-palette.js";
 import { surveyBounds } from "./survey-view.js";
@@ -147,6 +148,11 @@ export function stationMeshes(tracks, grid, transfer) {
     wing(x, 4.37, 0.59, 3.32, 0.31, 0.89, red);
     wing(x, 14.34, 0.51, 3.22, 0.16, 0.68, red);
   }
+  // The front is only there from near, so it hides nothing of the hall. Two boxes that
+  // hide each other's side lie flat together, and neither side shows.
+  const boxesOf = (parts) => parts.filter((part) => !part.isBufferGeometry), hall = boxesOf(solid), front = boxesOf(entrance);
+  for (const [boxes, hiding] of [[hall, hall], [front, [...hall, ...front]]])
+    buriedFaces(boxes, hiding).forEach((bits, i) => { boxes[i].buried = bits; });
   const sections = [
     { role: "structure", parts: solid },
     { role: "glazing", parts: panes, translucent: true },
@@ -190,6 +196,7 @@ function assemble(parts) {
     if (g.isBufferGeometry && !g.index) indexVehicle(g);
     count += g.isBufferGeometry ? g.attributes.position.count : 24;
     length += g.isBufferGeometry ? g.index.count : 36;
+    for (let bits = g.buried; bits; bits &= bits - 1) length -= 6;
   }
   const index = count <= 65535 ? new Uint16Array(length) : new Uint32Array(length);
   const position = new Float32Array(count * 3);
@@ -233,7 +240,7 @@ function assemble(parts) {
     normal.set(attr.normal.array, offset * 3);
     uv.set(attr.uv.array, offset * 2);
     const src = g.index.array;
-    for (let i = 0; i < src.length; i++) index[cursor++] = offset + src[i];
+    for (let i = 0; i < src.length; i++) if (!(part.buried >> i / 6 & 1)) index[cursor++] = offset + src[i];
     const tint = g === box ? part.tint : g.userData.tint;
     if (tint) ids.fill(lookup(...tint), offset, end);
     else {

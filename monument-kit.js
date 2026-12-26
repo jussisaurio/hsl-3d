@@ -1,5 +1,5 @@
 import * as T from "three";
-import { farIndex, farStages } from "./monument-parts.js";
+import { farCopies, farIndex, farSteps } from "./monument-parts.js";
 
 // Building blocks for the modelled monuments. Everything runs in a worker:
 // parts are written straight into shared vertex lists, then occlusion and
@@ -390,18 +390,15 @@ export function monumentKit(lookup, plain = false) {
     for (let i = 0; i < finish.length; i++)
       for (let k = 0; k < 3; k++) normals[i * 4 + k] = Math.round(normal[i * 3 + k] * 127);
     const Index = finish.length > 65535 ? Uint32Array : Uint16Array;
-    const light = farIndex(position, normal, finish, coarse);
+    const cells = farIndex(position, normal, finish, coarse);
     // The baked outlines have only one shape.
-    // Slender ones, such as the tower of the stadium, would lose half their width for
-    // a few hundred triangles. They stay as they are.
-    const slender = light.length < 3 * 2000;
-    const steps = plain ? [] : farStages.map((cell) => ({ cell, list: slender ? light : farIndex(position, normal, finish, coarse, cell) }));
+    const [light, ...copies] = plain ? [cells] : farCopies(points, normals, packed, uv, cells);
     const stages = [];
     let from = light.length;
-    for (const { cell, list } of steps) { stages.push({ cell, range: [from, list.length] }); from += list.length; }
+    for (const [i, { length }] of copies.entries()) { stages.push({ off: farSteps[i + 1], range: [from, length] }); from += length; }
     const list = new Index(from + coarse.length + fine.length);
     list.set(light);
-    steps.forEach((step, i) => list.set(step.list, stages[i].range[0]));
+    copies.forEach((copy, i) => list.set(copy, stages[i].range[0]));
     list.set(coarse, from);
     list.set(fine, from + coarse.length);
     const centre = sphere.center.toArray();

@@ -4,6 +4,7 @@ import { shrub } from "./domain/foliage-atlas.js";
 import { plotGround, plotTiles } from "./domain/plots.js";
 import { openYards, yardTree } from "./domain/yards.js";
 import files from "./asset-index.js";
+import { assetFetch } from "./asset-url.js";
 import { tileFetch } from "./early-tile.js";
 let index;
 export async function streetTrees(key, lacks) {
@@ -45,7 +46,7 @@ export async function yardOf(key, register, lacks) {
 export async function plotsOf(key) {
   if (!plotTiles.has(key)) return;
   try {
-    const r = await fetch("/plots/" + key + ".bin", { signal: AbortSignal.timeout(8000) });
+    const r = await assetFetch("/plots/" + key + ".bin", { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw Error("Missing plots");
     return plotGround(await r.arrayBuffer());
   } catch (e) {
