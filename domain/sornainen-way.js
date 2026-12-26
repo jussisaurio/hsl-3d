@@ -48,12 +48,12 @@ export const sornainen = layWay({
     { points: box(2.58, shaft.front, -side, side), floor: levels.platform, high: 3.1, open: [[3, -side, side, 2.55], [1, -side, side, 2.9]] },
     // Their head, and the passage from there, which turns twice.
     { points: box(shaft.from, 56, -side, 3.4), floor: levels.hall, high: 3.4, open: [[3, -side, side], [1, -1.75, 3.05, high]] },
-    { points: [[56, -1.75], [93, 6.03], [93, 10.83], [56, 3.05]], floor: levels.hall, high, open: [[1, 6.03, 10.83], [3, -1.75, 3.05]] },
+    { skew: 3, points: [[56, -1.75], [93, 6.03], [93, 10.83], [56, 3.05]], floor: levels.hall, high, open: [[1, 6.03, 10.83], [3, -1.75, 3.05]] },
     { points: box(93, 102.2, 5.6, 12.8), floor: levels.hall, high, open: [[3, 6.03, 10.83], [2, 96.26, 101.88]] },
-    { points: [[96.26, 12.8], [101.88, 12.8], [109.6, 25.5], [104, 25.5]], floor: levels.hall, high, open: [[0, 96.26, 101.88], [2, 104, 109.6]] },
+    { skew: 0, points: [[96.26, 12.8], [101.88, 12.8], [109.6, 25.5], [104, 25.5]], floor: levels.hall, high, open: [[0, 96.26, 101.88], [2, 104, 109.6]] },
     // Before the two lifts of exit B.
     { points: box(101.2, 113.9, 25.5, 33.9), floor: levels.hall, high, open: [[0, 104, 109.6], [2, 108.6, 113.7]], leaves: [102.4, 104.6] },
-    { points: [[108.6, 33.9], [113.7, 33.9], [111.4, 40.5], [106.4, 40.5]], floor: levels.hall, high, open: [[0, 108.6, 113.7], [2, 106.4, 111.4]] },
+    { skew: 0, points: [[108.6, 33.9], [113.7, 33.9], [111.4, 40.5], [106.4, 40.5]], floor: levels.hall, high, open: [[0, 108.6, 113.7], [2, 106.4, 111.4]] },
     // Where the ways to C and to D and E part.
     { points: box(103, 117.2, 40.5, 50), floor: levels.hall, high, open: [[0, 106.4, 111.4], [2, 111, 116.7]] },
     { points: [[111, 50], [116.7, 50], foot(-3), foot(0.8)], floor: levels.hall, high, open: [[0, 111, 116.7], [2, gate[1][0], gate[0][0], 2.4, 0.1]] },

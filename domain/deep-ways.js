@@ -78,7 +78,7 @@ export function layWay({ platform, shafts, stairs = [], doors, rooms, ...plan })
 function areasOf({ platform, shafts, stairs, doors, rooms }) {
   const areas = [], add = (holds, floor, ceiling, carry) => areas.push({ holds, floor: typeof floor === "number" ? () => floor : floor, ceiling, carry });
   const inside = (a, b, n, s) => (u, w) => u >= a && u <= b && w >= n && w <= s;
-  // Rooms: four corners, floor and height. `open` are [side, from, to, top], side 0 the
+  // Rooms: four corners, floor and height, and `skew` is the side from which a slanted one is lit. `open` are [side, from, to, top], side 0 the
   // north one, in u for the sides 0 and 2 and in w for the others.
   for (const { points, floor, high, open, columns = [], shut } of rooms) {
     if (shut) continue;

@@ -47,7 +47,7 @@ export const yliopisto = layWay({
     // The head of the escalators, and the corridor that leads back beside and over them.
     { points: box(shaft.from, 43, -6.5, 3.2), floor: levels.hall, high: 3.4, open: [[3, -side, side], [3, -6.5, -3.1, high]] },
     { points: box(29, shaft.from, -6.5, -3.1), floor: levels.hall, high, open: [[1, -6.5, -3.1], [3, -6.5, -3.1]] },
-    { points: [[8.6, -4.6], [29, -6.5], [29, -3.1], [8.6, -1.2]], floor: levels.hall, high, open: [[1, -6.5, -3.1], [3, -4.6, -1.2]] },
+    { skew: 3, points: [[8.6, -4.6], [29, -6.5], [29, -3.1], [8.6, -1.2]], floor: levels.hall, high, open: [[1, -6.5, -3.1], [3, -4.6, -1.2]] },
     { points: box(3.4, 8.6, -4.6, -1), floor: levels.hall, high, open: [[1, -4.6, -1.2], [0, 5.6 - 1.2, 5.6 + 1.2, 2.4, 0.1]] },
   ],
   signs: [{ at: [42.92, -2.4, levels.hall], way: 1 }],

@@ -25,7 +25,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (const [s, t, top] of [...holes].sort((x, y) => x[0] - y[0])) { piece(from, s, y0, y1); piece(s, t, top, y1); from = t; }
     piece(from, l, y0, y1);
   }
-  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor", power: bright } of rooms) {
+  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor", power: bright, skew } of rooms) {
     const side = black ? dark : plain ? column : wall;
     const top = y + high, flat = (h, id, list) => quad(...list.map(([u, w]) => [u, h, w]), id);
     if (!shut) flat(y, finish[ground], points.toReversed());
@@ -75,7 +75,14 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     // Lamps in rows along the longer side.
     const us = points.map(([u]) => u), ws = points.map(([, w]) => w), [u0, u1, w0, w1] = [Math.max(us[0], us[3]), Math.min(us[1], us[2]), Math.max(ws[0], ws[1]), Math.min(ws[2], ws[3])];
     const rows = (a, b, step) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n }, (_, i) => a + (b - a) * (i + 0.5) / n); }, power = bright ?? (high > 4 ? 1.7 : 1);
-    if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
+    // A slanted passage has one line of them along its middle, from the side `skew` to the opposite one.
+    if (skew !== undefined) {
+      const [p, q] = [skew, (skew + 2) % 4].map((i) => [0, 1].map((k) => (points[i][k] + points[(i + 1) % 4][k]) / 2)), l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], at = (t, o) => [p[0] + d[0] * t - d[1] * o, top - 0.02, p[1] + d[1] * t + d[0] * o];
+      for (const t of rows(0, l, 3)) {
+        quad(at(t - 1.2, -0.07), at(t + 1.2, -0.07), at(t + 1.2, 0.07), at(t - 1.2, 0.07), lamp);
+        for (const s of [-0.8, 0, 0.8]) { const [u, , w] = at(t + s, 0); lamps.push([u, top - 0.08, w, 1.6 * power, 0, -1]); }
+      }
+    } else if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
     else for (const u of rows(u0, u1, 3.4)) for (const w of rows(w0, w1, 3.6)) tube(u - 0.07, u + 0.07, w - 1.2, w + 1.2, top - 0.02, power);
   }
   // The gates to the buses: a door in a frame of concrete before a wall of dark glass.
