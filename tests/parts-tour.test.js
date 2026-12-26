@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assign, kindOf, middle, row, table, turnOver } from "../presentation/parts-tour.js";
-import { cityLine, countCity } from "../gpu/city-counts.js";
+import { cityLine, countCity, trials } from "../gpu/city-counts.js";
+import { cityTwice } from "../presentation/city-twice.js";
 
 test("One stop of the system does not decide", () => {
   assert.equal(middle([10, 10, 10, 10, 10, 10, 10, 10, 10, 900]), 10);
@@ -70,4 +71,31 @@ test("The report counts the triangles of the city alone", () => {
   context.passed(shape({ w: 1728, h: 384, draws: [{ ranges: [0, 6], instances: 1 }] }));
   assert.deepEqual([context.counts.cityDraws, context.counts.cityTriangles], [2, 234]);
   assert.equal(cityLine(220, 1234567.4), "the city pass: 220 draws, 1,234,567 triangles");
+});
+
+test("A trial changes the pass that draws the city, after it was counted", () => {
+  const context = { counts: {} }, city = () => ({ w: 353, h: 628, samples: 4, formats: ["rgba8unorm"], depthFormat: "depth32float", draws: [{ ranges: [6, 300], instances: 1, cut: null }] });
+  countCity(context);
+  const tried = (name, pass = city()) => { context.trial = trials[name]; context.passed(pass); return pass; };
+  assert.deepEqual(tried("quarter").draws[0].ranges, [6, 75]);
+  assert.deepEqual(tried("pixel").draws[0].cut, [176, 314, 1, 1]);
+  assert.equal(tried("twice").again, 2);
+  assert.equal(context.counts.cityTriangles, 300);
+  assert.equal(tried("twice", { ...city(), w: 1728, h: 384 }).again, undefined, "the clouds are no city");
+});
+
+test("The city is drawn twice by turns, and the report says how much longer that takes", () => {
+  const sent = [];
+  let clock = false, sum = 0;
+  const context = { clock: (on) => clock = on, cardTimes: () => sent.splice(0) }, own = cityTwice(context);
+  for (let now = 0; now < 40000; now += 20) {
+    own.picture(now, true);
+    const pass = { again: 1 };
+    context.trial?.(pass);
+    if (clock) { sum += pass.again - 1; sent.push({ passes: { "city, 353x628": { own: 10 * pass.again, times: pass.again }, "clouds, 1728x384": { own: 1, times: 1 } } }); }
+  }
+  assert.equal(clock, false);
+  assert.equal(context.trial, undefined);
+  assert.ok(sum >= 16 && sum % 8 === 0, "whole rounds only");
+  assert.match(own.line(), /once takes the card 10\.0 ms, twice in one picture 20\.0, 2\.00 times as long .* asked for 50 a second/);
 });

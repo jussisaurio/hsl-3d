@@ -332,6 +332,8 @@ function build(gl, surface, { adapter, device }, alpha) {
     // a card with tiles would write all of it out. Only the pass that reads it needs it.
     if (p.closed && p.samples > 1 && p.depth && !p.depth.resolve) p.depth.discard = true;
     const load = (c) => c.clear !== null || c.image.object.live === false ? "clear" : "load";
+    // ?report draws the city twice to see whether the card then takes twice as long.
+    for (let times = p.again ?? 1; times > 0; times--) {
     const e = command().beginRenderPass({
       ...clock.times(p),
       colorAttachments: p.colours.map((c) => c && { view: c.image.view, loadOp: load(c), clearValue: c.clear ?? [0, 0, 0, 0], storeOp: c.discard || c.resolve ? "discard" : "store", ...(c.resolve ? { resolveTarget: c.resolve.view } : {}) }),
@@ -354,6 +356,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
+    }
     // Nobody needs the four samples again after they were joined.
     for (const c of all) c.image.object.live = !c.discard && !c.resolve;
     if (p.depth?.resolve) small.depth({ from: p.depth.image.view, to: p.depth.resolve.view, format: p.depth.resolve.format, samples: p.samples });
@@ -422,10 +425,14 @@ function build(gl, surface, { adapter, device }, alpha) {
     if (!lists.has(name)) lists.set(name, Object.assign(list, { id: lists.size + 1 }));
     state[key] = lists.get(name); state.id = -1;
   }
+  // ?report=parts leaves out the backs of everything solid.
+  let solid = false;
+  const culled = (s) => s.cull || solid && s.testing && !s.blending && !s.coverage;
+  gl.leaveBacks = (on) => { solid = on; state.id = -1; };
   function stateNow() {
     const s = state;
     if (s.id >= 0) return s.id;
-    const how = (((s.cull ? s.face - 0x0403 : 0) * 2 + (s.front & 1)) * 9 + (s.testing ? s.func - 0x01ff : 0)) * 4 + (s.testing && s.write ? 2 : 0) + (s.coverage ? 1 : 0);
+    const how = (((culled(s) ? s.face - 0x0403 : 0) * 2 + (s.front & 1)) * 9 + (s.testing ? s.func - 0x01ff : 0)) * 4 + (s.testing && s.write ? 2 : 0) + (s.coverage ? 1 : 0);
     const all = ((s.blending ? s.factors.id * 64 + s.equations.id : 0) * 1024 + (s.offsetting ? s.offset.id : 0)) * 8192 + how * 16 + s.mask;
     if (!stateIds.has(all)) stateIds.set(all, stateIds.size);
     return s.id = stateIds.get(all);
@@ -690,7 +697,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       vertex: { buffers: plan.layout },
       fragment: { targets: target.formats.map((format, i) => format ? { format, ...(blend && !/32float|int$/.test(format) ? { blend } : {}), writeMask: v.words.outputs.includes(i) ? s.mask : 0 } : null) },
       // The picture stands on its head, so the front turns with it.
-      primitive: { topology: topology[mode], ...(strip && wide ? { stripIndexFormat: wide } : {}), frontFace: s.front === 0x0901 ? "cw" : "ccw", cullMode: !s.cull || mode === 1 || mode === 3 ? "none" : s.face === 0x0404 ? "front" : "back" },
+      primitive: { topology: topology[mode], ...(strip && wide ? { stripIndexFormat: wide } : {}), frontFace: s.front === 0x0901 ? "cw" : "ccw", cullMode: !culled(s) || mode === 1 || mode === 3 ? "none" : s.face === 0x0404 ? "front" : "back" },
       ...(target.depthFormat ? { depthStencil: { format: target.depthFormat, depthCompare: s.testing ? compare[s.func] : "always", depthWriteEnabled: s.testing && s.write, ...(offset ? { depthBias: Math.round(s.offset[1]), depthBiasSlopeScale: s.offset[0] } : {}) } } : {}),
       multisample: { count: target.samples, alphaToCoverageEnabled: s.coverage && target.samples > 1 },
     };

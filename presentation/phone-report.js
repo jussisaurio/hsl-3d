@@ -4,6 +4,7 @@
 import { passName } from "../gpu/pass-name.js";
 import { slowCalls, timeCalls } from "../gpu/call-times.js";
 import { cityLine, countCity } from "../gpu/city-counts.js";
+import { cityTwice } from "./city-twice.js";
 
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const high = (list, share) => [...list].sort((a, b) => a - b)[Math.floor(list.length * share)];
@@ -474,7 +475,7 @@ export function showReport(build = "?") {
   listen(first, book, held, fate);
   const { ask, until, hold } = follow(book), webgl = watchWebGL();
   const parts = /[?&]report=parts\b/.test(location.search) && import("./parts-tour.js");
-  let test, result, status, calm = 0, seen = [0, 0], fullest = [0, 0];
+  let twice, test, result, status, calm = 0, seen = [0, 0], fullest = [0, 0];
   const city = [];
   const clock = cardClock((ms, names, times) => {
     works.push([ms, names.length]);
@@ -527,6 +528,7 @@ export function showReport(build = "?") {
     context.device?.addEventListener("uncapturederror", ({ error }) => hslFaults.push([Math.round(performance.now()), error.message]));
     clock.meet(context.device);
     countCity(context);
+    if (!parts) twice = cityTwice(context);
     context.device?.lost.then(({ reason, message }) => { fate.lost ??= [performance.now(), `${reason ?? "no reason"}${message ? ", " + message : ""}`]; fate.keep(); });
     if (parts) parts.then(({ cityParts, mountTour }) => {
       // No film, and nothing built beside the page, from now on.
@@ -576,6 +578,7 @@ export function showReport(build = "?") {
     last = visible ? now : undefined;
     if (renderer) sharp.see(now, renderer.domElement.width / innerWidth);
     clock.picture(now);
+    twice?.picture(now, open && visible && alive);
     if (context) {
       // Pictures that keep the city from before have no such pass.
       const { cityDraws, cityTriangles } = context.counts;
@@ -628,6 +631,7 @@ export function showReport(build = "?") {
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
       `the page draws ${round(median(draws))} ms${waits.length ? `, the card is done ${round(median(waits))} ms later` : ""}, ${works.length ? `works ${round(median(works.map(([ms]) => ms)))} ms itself in ${median(works.map(([, passes]) => passes))} passes` : "its own time is not known"}`,
       ...(city.length ? [`${cityLine(median(city.map(([draws]) => draws)), median(city.map(([, triangles]) => triangles)))}, the largest so far ${fullest.map((n) => Math.round(n).toLocaleString("en-US")).join(" and ")}`] : []),
+      ...(twice ? [twice.line()] : []),
       `screen ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, drawn ${width} x ${height}, samples ${renderer?.sceneSamples ?? "?"}`,
       sharp.line(),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
