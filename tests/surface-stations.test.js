@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
 import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
+import { bridgePart } from "../domain/monuments.js";
 import { addRoom, cutFloor } from "../domain/indoors.js";
 import { platformFolk } from "../simulation/platform-folk.js";
 
@@ -77,6 +78,14 @@ test("the roofs of the survey let a walker up to every door on the street", () =
       }
     }
   }
+});
+
+test("the houses that the map has for a station give way to it, those beside it stay", () => {
+  // Outlines of the streamed map at Siilitie, in metres along and across the platform.
+  const at = surveys.find(({ station }) => station.name === "Siilitie"), part = (outline) => bridgePart(0, 0, outline.map((p) => { const [x, y] = at.world(...p); return { x, y }; }));
+  assert.ok(part([[37.7, -7.7], [137.5, -7.8], [167.9, -7.3], [167.5, 10.5], [138.1, 10], [37.7, 11.2]]));
+  assert.ok(part([[185.2, 1.2], [185, 7.6], [167.4, 7.4], [167.7, -5.4], [185.3, -5.3]]));
+  assert.ok(!part([[37.7, -34.1], [25.7, -44.7], [37.2, -47.7]]));
 });
 
 test("a hill does not lift a walker off the floor of a hall", () => {
