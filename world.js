@@ -45,6 +45,7 @@ import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
 import { byPlace } from "./presentation/crown-groups.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
+import { createSmallerPictures } from "./presentation/smaller-pictures.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { snowNear } from "./season.js";
@@ -678,7 +679,8 @@ function fitRoofs(renderer, camera) {
 }
 // How large a point of the picture is, one metre away.
 const pointSize = (camera, renderer) => 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
-const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
+let makeSmaller;
+const nightGround = createNightGround({ decode: decodePixels, uploadSlot, shown: (texture, renderer) => (makeSmaller ??= createSmallerPictures(renderer))(texture) });
 const opening=new Map();
 const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
@@ -996,6 +998,9 @@ async function stageTile(entry, data, renderer, camera) {
     entry.lacking = data.lacking?.length ? data.lacking : undefined;
     takeOver(active.get(entry.key), entry, renderer, camera);
     publish(entry, data);
+    makeSmaller ??= createSmallerPictures(renderer);
+    makeSmaller(tex);
+    makeSmaller(entry.sun);
     landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,

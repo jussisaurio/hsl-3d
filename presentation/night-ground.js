@@ -40,6 +40,7 @@ export function sideFor(pixel, held) {
 export function createNightGround({
   decode,
   uploadSlot,
+  shown = () => {},
   now = () => performance.now(),
 }) {
   const tiles = new WeakMap();
@@ -72,6 +73,7 @@ export function createNightGround({
       if (!before || base.value === before) base.value = texture;
       state.texture = texture;
       state.side = side;
+      shown(texture, renderer);
       before?.dispose();
       before?.image.close?.();
     } catch (error) {
