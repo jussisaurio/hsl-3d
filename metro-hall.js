@@ -7,7 +7,7 @@ import { crown, name as central, platformRoom, survey } from "./domain/metro-hal
 import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { addRoom } from "./domain/indoors.js";
 import { createTravellers } from "./simulation/metro-travellers.js";
-import { loadTracks, railHeight, trackPoint } from "./domain/metro-line.js";
+import { loadTracks, railHeight, trackPoint, way, wayAt } from "./domain/metro-line.js";
 import { metro as layout } from "./domain/metro.js";
 import { doors, escalators, levels, rockBetween } from "./domain/metro-way.js";
 import { addPlatform } from "./domain/platforms.js";
@@ -51,10 +51,14 @@ async function build(link, name, riders) {
   for (const { track, lane, from, to } of plan.spans.slice(0, kit?.lane === undefined ? 2 : 1)) for (const [s, out] of [[from, -1], [to, 1]]) {
     await uploadSlot();
     // A phone gets a ring of rock every three metres instead of every metre and a half.
-    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1)), end = s + out * reach;
+    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1));
+    // Not beyond the mouth, where a station lies close to it.
+    let long = 2;
+    while (long < reach && wayAt(track, s + out * (long + 2)) === way.tunnel) long += 2;
+    const end = s + out * long;
     stub.place(track, Math.max(s, end), reach, Math.min(s, end), Math.max(s, end));
     // It stays there, so it need not be drawn behind one's back.
-    const { mesh } = stub, middle = s + out * reach / 2, [x, z] = trackPoint(track, middle, [0, 0]);
+    const { mesh } = stub, middle = s + out * long / 2, [x, z] = trackPoint(track, middle, [0, 0]);
     mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(x - mesh.position.x, railHeight(track, middle) + 2, z - mesh.position.z), reach / 2 + 6);
     mesh.frustumCulled = true;
     stubs.push({ ...stub, track, lane, out });
