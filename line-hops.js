@@ -184,5 +184,8 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     get suggested() {
       return offer?.service?.id;
     },
+    get suggestedMode() {
+      return offer?.service?.mode;
+    },
   };
 }

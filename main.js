@@ -476,7 +476,7 @@ const boarding = createBoarding({
   ready: v => readyToBoard(v),
   reachable: walkAccess.reachable,
   prepare(v) {
-    models.warmCabins();
+    models.expectRide(v.mode);
     search.hide();
     const name = names[v.mode] + " " + v.line;
     say(name + " is on its way");
@@ -528,6 +528,7 @@ const warmup = navigationWarmup({
   template: windowTemplate, field: primeStreetField, stops: (...view) => stops?.primeStops(...view),
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
+  offered: () => covered() || opening.playing ? undefined : hops.suggestedMode, expect: mode => models.expectRide(mode),
   allowed: () => shaders.complete && !document.hidden && !regional && !navigating() &&
     !mapFocus.playing && !session.follow && !boarding.pending,
   view: () => ({ x, z, distance: dist, now: performance.now(), quality: mapView.quality }),
