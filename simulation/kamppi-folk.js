@@ -6,6 +6,8 @@ import { rounds } from "./rounds.js";
 // the same side. They stand on the right of the steps and keep to the right in the rooms.
 const { platform } = levels, { doors: [D, A, B, C], flights: [[east], [west]] } = kamppi;
 const lanes = (f, k) => ({ down: k * f.lanes.find(({ way }) => way > 0).w, up: f.lanes.filter(({ way }) => way < 0).map(({ w }) => k * w) });
+// The western flight is laid half round.
+const halfRound = (u, w) => [-u, -w];
 const eastern = lanes(east, 1), western = lanes(west, -1);
 
 // A place on the platform, away from the benches in its middle.
@@ -33,11 +35,11 @@ function westernRound(i, look) {
   return [
     { away: 6 + 50 * look() },
     { y: levels.west, walk: [...way.in(side), [-118, western.down - 0.3], [-115, western.down], [-west.from - 0.1, western.down]] },
-    { ride: west, w: western.down, way: 1, turned: true },
+    { ride: west, w: -western.down, way: 1, lies: halfRound },
     { y: platform, walk: [[-west.to + 0.1, western.down], [-48.8, western.down], at] },
     { y: platform, wait: 15 + 80 * look(), at, turn: look() < 0.5 ? 0 : Math.PI },
     { y: platform, walk: [at, [-48, climb], [-west.to + 0.1, climb]] },
-    { ride: west, w: climb, way: -1, turned: true },
+    { ride: west, w: -climb, way: -1, lies: halfRound },
     { y: levels.west, walk: [[-west.from - 0.1, climb], [-118.4, climb], ...way.out(side)] },
   ];
 }

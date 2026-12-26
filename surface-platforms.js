@@ -6,6 +6,7 @@ import { addPlatform } from "./domain/platforms.js";
 import { stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
+import { castersOf } from "./presentation/mesh-bounds.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -362,7 +363,7 @@ export async function surfacePlatforms({ scene, link }) {
     await Promise.resolve(link(staging)).catch(() => {});
     for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
     scene.add(...all);
-    if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }]);
+    if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], castersOf(body));
     let folk;
     const crowd = (eye, time, level) => {
       if (Math.hypot(eye.x - cx, eye.z - cz) > near) return nobody;

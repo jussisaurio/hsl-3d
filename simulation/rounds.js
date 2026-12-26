@@ -10,7 +10,8 @@ import { strideOf } from "./walk-cycle.js";
 // they are follows from the clock alone, so nobody appears or vanishes.
 // `legs(i, look)` is the round of one of them, a list of
 //   { walk: points, y }        on foot; `y` is the floor, else height(point) is asked
-//   { ride: flight, w, way }   on an escalator, `way` 1 down and -1 up, `turned` if it is laid half round
+//   { ride: flight, w, way }   on an escalator, `way` 1 down and -1 up; `lies(a, b)` turns its
+//                              metres into those of the others where they differ
 //   { wait: seconds, at, turn, y }
 //   { away: seconds }          behind a door, not to be seen
 // `find(point)` tells the stair at a point, see footpath.js.
@@ -64,8 +65,8 @@ export function rounds({ count, seed, legs: legsOf, find, height, toWorld }) {
         p.phase = p.feet.phase;
       } else if (leg.ride) {
         rideStep(leg.ride, leg.way, since, time - since, step);
-        const k = leg.turned ? -1 : 1;
-        u = k * step.u; y = step.y; w = leg.w + 0.12 * k * step.settled; du = -k * leg.way; dw = 0;
+        u = step.u; y = step.y; w = leg.w + 0.12 * step.settled; du = -leg.way; dw = 0;
+        if (leg.lies) { [u, w] = leg.lies(u, w); [du, dw] = leg.lies(du, dw); }
       } else {
         [u, w] = leg.at; y = leg.y ?? height(leg.at);
         const a = leg.turn + 0.35 * Math.sin(time * 0.05 + shift);
