@@ -74,7 +74,7 @@ if (window.LAB) Object.assign(window.LAB, {
       return !!one && board(one, "direct") !== false;
     },
     nearest(mode, below) {
-      return transit.current.vehicles.filter((v) => v.mode === mode && (mode !== "metro" || v.surfaced && !!v.below === below))
+      return transit.current.vehicles.filter((v) => v.mode === mode && (mode !== "metro" || (v.surfaced ?? !below) && !!v.below === below))
         .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     },
     leave: () => { document.querySelector("#ride-leave").click(); wake(); },
