@@ -98,6 +98,7 @@ function signs() {
   return sheet;
 }
 // The stairs without a roof, exits O, Q and R, are drawn with entrance K, see presentation/open-stair-geometry.js.
+const seen = 400;
 let railed = false;
 function openTheStairs(entry) {
   const leave = addRoom(openRoom), release = entry.releaseConcourse;
@@ -262,6 +263,12 @@ export function mountEntries(entry, ground, meshes, unpack) {
       if (role === "behind") (entry.sham ??= []).push(mesh);
       entry.group.add(mesh);
       entry.concourse.push(mesh);
+      // Near by the stairs, from afar the slabs in their holes, which come first. The sun always sees the stairs.
+      const { own } = meshes[p.code];
+      if (own && role === "solid") mesh.onBeforeRender = (renderer, _, camera) => {
+        const near = camera.isOrthographicCamera || camera.position.distanceTo(mesh.position) < seen;
+        geometry.setDrawRange(near ? own.from : 0, near ? Infinity : own.to);
+      };
     }
   }
   openTheStairs(entry);

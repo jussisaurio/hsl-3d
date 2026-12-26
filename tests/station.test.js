@@ -319,12 +319,13 @@ for(const p of entrancePortals.toReversed()){
   for(const [role,g] of Object.entries(entryGeometry(p))){
     const section = extras.entries[p.code][role];
     assert(section.radius>0);
-    // The open stairs of exits O, Q and R come after the entrance K itself.
-    const stairs = p.code==="K"&&role==="solid", corners = g.attributes.position.count;
+    // In the mesh of K the slabs for afar come first, then K itself, then the open stairs of O, Q and R.
+    const stairs = p.code==="K"&&role==="solid", corners = g.attributes.position.count, from = stairs ? extras.entries.K.own.from : 0;
+    if (stairs) assert.deepEqual(extras.entries.K.own, { from: 18, to: 18 + corners });
     assert.equal(section.attributes.paint.array.length/4>corners,stairs);
     for(const [key,attr] of Object.entries(g.attributes)){
       const want=key==="normal"?packNormals(attr.array):attr.array;
-      const got=section.attributes[key].array.subarray(0,want.length);
+      const each=want.length/corners, got=section.attributes[key].array.subarray(from*each,from*each+want.length);
       assert(want.every((v,i)=>v===got[i]),`${p.code} ${role} ${key}`);
       assert(stairs||section.attributes[key].array.length===want.length);
     }

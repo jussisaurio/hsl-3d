@@ -268,8 +268,9 @@ export function stationExtras(tracks, grid, transfer) {
     entries: Object.fromEntries(portals.map(p => {
       const { solid, glass, behind } = entryGeometry(p);
       // The stairs without a roof ride along with K.
-      const all = p.code === "K" ? mergeGeometries([solid, openStairGeometry(ground, { ...p, y: ground(p.x, p.z) + 0.01 })]) : solid;
-      return [p.code, { solid: pack(all, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
+      const place = { ...p, y: ground(p.x, p.z) + 0.01 }, slabs = p.code === "K" && openStairGeometry(ground, place, true), all = slabs ? mergeGeometries([slabs, solid, openStairGeometry(ground, place)]) : solid;
+      const own = slabs && { from: slabs.attributes.position.count, to: slabs.attributes.position.count + solid.attributes.position.count };
+      return [p.code, { own, solid: pack(all, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
     })),
   };
 }
