@@ -23,6 +23,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import { packRecipes, packWords, readWords } from "../gpu/word-table.js";
+import { duskOnce } from "../gpu/dusk-once.js";
 import { translate } from "../gpu/wgsl.js";
 import { keepWords, markOf } from "../gpu/shipped-words.js";
 import { chromium } from "./browser.js";
@@ -58,7 +59,7 @@ const { programs, pipelines } = known();
 if (say.table || say.against || say.compile || say.ship) {
   const words = new Map();
   for (const [key, { vertex, fragment, points, name }] of programs)
-    try { words.set(key, translate(vertex, fragment, { points })); } catch (error) { faults.push(`${name} (${key}) cannot be translated: ${error.message}`); }
+    try { words.set(key, translate(vertex, fragment, { points, once: duskOnce })); } catch (error) { faults.push(`${name} (${key}) cannot be translated: ${error.message}`); }
   const table = { ...packWords(words), pipelines: packRecipes(pipelines.filter(({ key }) => words.has(key))) };
   if (say.table || say.ship) {
     const file = JSON.stringify(table), size = (bytes) => (bytes / 1024).toFixed(0) + " KB";

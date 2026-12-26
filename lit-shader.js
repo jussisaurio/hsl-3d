@@ -218,7 +218,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
 void main(){
  ${sums}
  // Straight on, without a loop or a way round either half: what both rigs work
- // out alike (patterns, textures, normals) the driver then does only once.
+ // out alike (patterns, textures, normals) gpu/dusk-once.js then writes only once.
  daylight=true;
  ${reset}
  litMain();
