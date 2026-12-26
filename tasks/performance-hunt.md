@@ -572,10 +572,12 @@ At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of tha
 | --- | --- | --- | --- |
 | Night, above | 139.0 MB | 107.9 MB | 46 |
 | Night, street | 198.0 MB | 170.8 MB | 81 |
-| Day, above | 136.5 MB | DAYABOVE | 46 |
-| Day, street | 191.8 MB | DAYSTREET | 89 |
+| Day, above | 136.5 MB | 120.5 MB | 46 |
+| Day, street | 191.8 MB | 173.6 MB | 89, then 95 |
 
-Old beside new as on a phone, 390 x 844 at density 3, share of the pixels that clearly differ: night 0.02 to 0.22 %, snow at night 0.01 to 0.22 %, SEA. The 0.22 is a pool beside the station from above: its gold patch, which `sea-shader.js` means to leave out of pools, is nearly gone, because the colour there lies on the threshold. A step takes 0.2 to 1 ms on an M4 Pro, waiting included; **not measured on a phone**.
+One run each. By day the run after was on 80f79215, which has other work merged and held other tiles: the pictures in blocks explain about 16 MB of the 16 above, but only about 10 of the 18 in the street.
+
+Old beside new as on a phone, 390 x 844 at density 3, share of the pixels that clearly differ: night 0.02 to 0.22 %, snow at night 0.01 to 0.22 %, a low sun by day 0.01 to 0.02 %. **The sea at night differs more: open coast 0.00 %, harbour 2.37 %, 900 m above the shore 2.72 %, by up to 173 of 255.** Its gold has the same pattern, but is 4 to 8 % darker in the worst field and ends a little nearer to the shore: `sea-shader.js` compares the smallest levels with narrow thresholds. The 0.22 is a pool beside the station from above: its gold patch, which `sea-shader.js` means to leave out of pools, is nearly gone, because the colour there lies on the threshold. A step takes 0.2 to 1 ms on an M4 Pro, waiting included; **not measured on a phone**, nor on a slowed processor. BC1 was only checked by its error, never looked at in the city.
 
 What failed: ETC2, an eighth. Half a block has one hue, and from above lit streets got teeth where orange meets blue (7 % of the pixels), though the mean error was only 2 to 9 of 255. **The mean error hides this, look at the city.** The day picture as ASTC: its alpha holds the shadows of the houses, colour and shadow then share one line of steps, and kerbs frayed by a low sun. It stays rgba8, 27 MB in the street, and could go if colour and shadow were two textures. The class map (`paving.js`) cannot become one channel: its three are blended, and between class 1 and 3 the card would read 2.
 
