@@ -25,7 +25,7 @@ export const checks = [
   // Port 4198
   [browser("route-pages-check.js"), browser("replay-pages-check.js")],
   // Port 4196
-  [browser("grove-transition.js"), browser("tile-grid-check.js")],
+  [browser("grove-transition.js"), browser("tile-grid-check.js"), browser("tile-store-check.js")],
   // Port 4197
   [browser("terrain-stream-check.js"), browser("overview-ride-check.js")],
   // Any free port. In two parts, because together they load eight cities at once

@@ -1465,7 +1465,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (work.rideCut) rideUploadCut(now);
   // @ride scheduled
   if (work.tiles) {
-    if (!city) suspendStreet(renderer, now);
+    if (!city) suspendStreet(renderer, now, x, z);
     else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead ??
       (opening.playing && x === homeView.x ? landing(camera, homeView, streetRadius(quality, gpu.less)) : undefined));
   }
@@ -1723,6 +1723,7 @@ function startMap(restore) {
         });
       }).catch(console.warn);
     prepareAssets();
+    import("./presentation/smaller-pictures.js").then(({ startSmallerPictures }) => startSmallerPictures(renderer, () => gestures.active || motion?.moving)).catch((error) => console.warn("Pictures stay large", error));
     startHiding().catch((error) => console.warn("Everything is drawn, also behind houses", error));
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it
