@@ -47,7 +47,24 @@ The first count from above showed 13,859 triangles more for the tile. Most of th
 
 The time of the card is not settled. Measured on the older state 5f09d5e5 with 505 cars, on a loaded Mac: the same version gave 1.6 to 8.2 ms for a whole picture. In the main pass alone the median from above is 0.94 ms before and 0.93 after (five runs each). At the street it was higher in each of four pairs, by about 0.2 ms. This version always ran second. Nothing was measured on a phone.
 
-## The next tiles, if this one succeeds
+## The rest of Lauttasaari, 26 December 2026
+
+Four more tiles: 9324-4744, 9323-4743, 9323-4742, 9324-4742. Their cars come from `find-cars.js --sure`, trees and hedges as before. Of each tile up to 50 finds were looked at: 50 of 50, 47 of 50, 40 of 40 and 13 of 13 were cars. 201 of 306 finds are drawn, the others would stand on lawn, pavement or too near a street. The search finds fewer cars than an eye does, about two in five on the trial tile.
+
+Bytes, packed: 8.5, 11.6, 5.6 and 2.5 KB with the tiles, 6.9 KB more in `yards.bin`.
+
+Triangles of one picture on a phone (390 x 844 at 3), without and with the four tiles:
+
+| View | Before | After |
+| --- | --- | --- |
+| 330 m over the south | 110,055 | 112,239 (+2.0 %) |
+| 330 m over the west | 78,937 | 82,474 (+4.5 %) |
+| 1,400 m over all of it | 158,998 | 162,483 (+2.2 %) |
+| A yard that was empty, now with cars | 332,161 | 361,072 (+8.7 %) |
+
+At most one draw and 2.3 MB on the card more. Weak: a car may stand with its nose on the lawn, since two of its five points may.
+
+## The next tiles
 
 What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.
 
