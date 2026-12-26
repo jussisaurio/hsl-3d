@@ -13,6 +13,8 @@ import { sceneSize } from "./optics.js";
 import { joinParts, nextLevel, record } from "./shore-batch.js";
 import { layFloor, packFloor } from "./floor-grid.js";
 import { cardOnly } from "./presentation/card-only.js";
+import { surveyBounds, surveyClusterIndices as each } from "./survey-bounds.js";
+import { openClusters } from "./survey-view.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
@@ -186,7 +188,9 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   mesh.name = "waterfront";
   // Low rock along the water throws no shadow worth its triangles.
   if (!light) mesh.layers.enable(1);
-  const level = new Uint8Array(parts), starts = new Int32Array(parts), counts = new Int32Array(parts);
+  const level = new Uint8Array(parts), boxes = surveyBounds(xyz, 3, index);
+  const most = parts + (boxes.length / 6 >> 2), starts = new Int32Array(most), counts = new Int32Array(most);
+  mesh.clusters = { boxes, refits: 0 };
   let runs = 0;
   // Nothing goes to the card before one of its parts can be seen.
   mesh.visible = false;
@@ -208,6 +212,7 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
     runs = 0;
     // The sun also takes what is too thin to be seen: its map stays when the eye comes nearer.
     const focal = camera.isOrthographicCamera ? Infinity : .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5], e = camera.matrixWorld.elements;
+    const needed = openClusters(mesh, camera);
     for (let i = 0, k = 0; i < parts; i++, k += record) {
       ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
       ball.radius = ranges[k + 3];
@@ -217,8 +222,17 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
       const away = Math.hypot(Math.max(0, Math.hypot(e[12] - ranges[k], e[14] - ranges[k + 2]) - ball.radius), e[13] - ranges[k + 1]);
       const count = shownFrom(ranges, away, focal, k + 10 + level[i] * (widths.length + 1));
       if (!count) continue;
-      if (runs && starts[runs - 1] + counts[runs - 1] === from) counts[runs - 1] += count;
-      else { starts[runs] = from; counts[runs++] = count; }
+      // A part lies along a whole shore. Of its clusters only those in the view, with gaps
+      // of up to three, as in clipSurvey. What lies between two parts is another level.
+      for (let at = from, last = from + count; at < last;) {
+        const c = Math.floor(at / each), end = Math.min(last, (c + 1) * each);
+        if (needed(c)) {
+          const gap = runs ? at - starts[runs - 1] - counts[runs - 1] : -1;
+          if (gap === 0 || gap > 0 && gap <= 3 * each && starts[runs - 1] >= from) counts[runs - 1] = end - starts[runs - 1];
+          else { starts[runs] = at; counts[runs++] = end - at; }
+        }
+        at = end;
+      }
     }
     g.setDrawRange(runs ? starts[0] : 0, runs ? counts[0] : 0);
   };

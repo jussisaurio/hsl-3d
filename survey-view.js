@@ -90,6 +90,16 @@ function backward(boxes, groups, i, start) {
   return i;
 }
 
+// For meshes that choose their ranges themselves: whether this camera needs a cluster of
+// `mesh.clusters`. Holds until the next mesh is asked about.
+export function openClusters(mesh, camera) {
+  const { boxes } = mesh.clusters;
+  prepareView(camera, mesh.matrixWorld);
+  activePlanes = 6;
+  for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
+  coverOf(mesh, boxes);
+  return (i) => open(boxes, 6 * i);
+}
 // For meshes that choose their pieces themselves, as many as `mesh.clusters` has.
 export const veiled = (mesh, i) => !!veil.table && mesh.veilAt >= 0 && veil.table[mesh.veilAt + i] === 1;
 function coverOf(mesh, boxes) {

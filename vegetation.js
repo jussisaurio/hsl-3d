@@ -351,6 +351,7 @@ function closeGrove(parent, source, x, z) {
   // Allocate before compileAsync so Three declares instanceColor even
   // while this batch is hidden and has no populated instances.
   details.setColorAt(0, new T.Color());
+  details.name = "Trees close by";
   details.frustumCulled = false;
   details.count = 0;
   details.visible = false;
@@ -708,10 +709,13 @@ export function vegetation(
   // Three breaks equal-depth ties by creation order. Keep the cards
   // ahead of the branches throughout the alpha-to-coverage fade.
   const near = new T.InstancedMesh(midTree, treeMaterial, 0);
+  far.name = "Tree cards";
+  near.name = "Trees";
   near.count = far.count;
   near.instanceMatrix = far.instanceMatrix;
   near.instanceColor = far.instanceColor;
   const under = new T.InstancedMesh(...(roots ?? [new T.BufferGeometry(), undefined]), 0);
+  under.name = "Shade of trees";
   under.count = far.count;
   under.instanceMatrix = far.instanceMatrix;
   // Approximate the terrain tangent under the projected canopy to keep

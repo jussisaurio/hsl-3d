@@ -614,6 +614,7 @@ function prepareBuildings(entry, data, map) {
       details.setMatrixAt(k, obj.matrix);
     });
     clipCopies(details, 8)(boxCopies(details, 8));
+    details.name = "Roof vents";
     details.position.copy(mesh.position);
     group.add(details);
     entry.roofs = details;
