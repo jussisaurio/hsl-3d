@@ -45,6 +45,7 @@ import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
 import { shareCorners } from "./first-corners.js";
+import { facesOf, indexAbove, loadFaces } from "./from-above.js";
 import { dropFloors } from "./survey-floors.js";
 import { addDecks, deckHeight, stripHeight } from "./deck-height.js";
 import { bridgePart } from "./domain/monuments.js";
@@ -362,7 +363,10 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         facing && ((x, z, ...rest) => facing(x - column * size, z - row * size, ...rest)));
       // The plans hold all that the page needs.
       for (const part of parts) delete part.kinds, delete part.eaves, delete part.whole, delete part.spires;
+      const faces = compact && await loadFaces();
+      if (faces) parts.forEach((part, i) => { part.above = facesOf(faces, key + "-" + i, part.indices.length / 3); });
       for (const [i, part] of parts.entries()) parts[i] = shareCorners(dropFloors(openGate(part, key), groundAt), key === stationTile);
+      for (const part of parts) if (part.above) part.above = indexAbove(part);
     }
     const tables = parts.map((part) => [part.records, -column * size, -row * size]);
     if (geometry.frames) tables.push([geometry.frames, 0, 0]);
@@ -466,7 +470,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     if (yard) transfer.push(yard.pieces.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
-        part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
+        part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer, ...part.above ? [part.above.index.buffer, part.above.boxes.buffer] : []);
     // Transfer the lamp coordinates without cloning JS arrays. Camera
     // clearance only needs the footprints of upright posts.
     const lampPoints = new Float64Array(curb);

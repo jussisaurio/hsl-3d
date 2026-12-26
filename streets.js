@@ -1,4 +1,4 @@
-import { classic, lampBatch, lampView, lanes, show } from "./presentation/lamp-view.js";
+import { classic, lampBatch, lampView, lanes, polesShow, show } from "./presentation/lamp-view.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
@@ -283,7 +283,11 @@ export function primeStreetField(deadline) {
 // `view` holds the eye, the frustum and the pixels in a radian.
 export function updateStreet(x, z, dist, quality, height, eye, view) {
   const fresh = choose(x, z, dist, quality, height, eye);
-  if (view) posts?.seen(view.eye.y, view.focal);
+  if (view) {
+    posts?.seen(view.eye.y, view.focal);
+    const on = polesShow(view.eye.y, view.focal);
+    for (const { mesh } of [near, far, ...kit?.lamps ?? []]) on ? mesh.layers.enable(0) : mesh.layers.disable(0);
+  }
   if (kit && view) inView(standing, poles, kit.lamps, view, fresh);
 }
 let floors = 0;
