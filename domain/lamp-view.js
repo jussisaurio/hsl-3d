@@ -9,7 +9,8 @@ export const nearest = 2, farthest = 5000;
 // a phone. High above the city the paths are short and faint, and the camera flies fast. Both are the numbers of a matrix, then two of the lens.
 export function stillGood(a, b) {
   const turned = 1 - (a[8] * b[8] + a[9] * b[9] + a[10] * b[10]), moved = Math.hypot(b[12] - a[12], b[13] - a[13], b[14] - a[14]);
-  return turned < 3e-4 && moved < Math.max(.6, .03 * b[13], .14 * (b[13] - 300)) && a[16] === b[16] && a[17] === b[17];
+  // 0.025 radians, high up 0.075: two pictures of the fastest turn that a key makes.
+  return turned < (b[13] > 600 ? 2.8e-3 : 3e-4) && moved < Math.max(.6, .03 * b[13], .22 * (b[13] - 300)) && a[16] === b[16] && a[17] === b[17];
 }
 
 // `e` is the matrix of the camera, `p` that of its lens. Returns the middle bearing as x and z,

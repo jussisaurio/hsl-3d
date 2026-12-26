@@ -74,6 +74,7 @@ test("the picture of the paths lasts through a small turn, not through a jump", 
   assert.ok(stillGood(shot(1), shot(1.02, .5)));
   assert.ok(!stillGood(shot(1), shot(1.04)), "turned");
   assert.ok(!stillGood(shot(1), shot(1, 3)), "moved");
-  assert.ok(stillGood(shot(1, 0, 48, 1300), shot(1, 100, 48, 1300)), "flown high up");
+  assert.ok(stillGood(shot(1, 0, 48, 1300), shot(1.07, 100, 48, 1300)), "flown high up");
+  assert.ok(!stillGood(shot(1, 0, 48, 1300), shot(1.1, 0, 48, 1300)), "turned far high up");
   assert.ok(!stillGood(shot(1), shot(1, 0, 40)), "zoomed");
 });
