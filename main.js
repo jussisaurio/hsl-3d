@@ -41,7 +41,7 @@ import { streetRadius } from "./domain/street-coverage.js";
 import { createOpening } from "./application/opening-shot.js";
 import { createSelfStart } from "./application/self-start.js";
 import { warmup as shaders } from "./presentation/warmup-state.js";
-import { arrival, landing } from "./presentation/arrival.js";
+import { arrival, eyeOf, landing } from "./presentation/arrival.js";
 import { workedOff } from "./presentation/worked-off.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
@@ -124,7 +124,7 @@ import {
   Map as MapIcon,
 } from "lucide";
 import { primeStreetField, streetLights, updateStreet } from "./streets.js";
-import { landmarks } from "./landmarks.js";
+import { landmarks, landmarksAt } from "./landmarks.js";
 import { route } from "./path.js";
 import {
   build,
@@ -837,8 +837,13 @@ $("#home").onclick = () => {
   resetSelection();
   travelTo(homeView);
 };
+function fly(view) {
+  if (!motion?.voyage(view)) return false;
+  landmarksAt(eyeOf(view));
+  return true;
+}
 function travelTo(view) {
-  if (motion?.voyage(view)) return;
+  if (fly(view)) return;
   cutCamera();
   stand(view);
 }
@@ -1338,7 +1343,7 @@ function frame(now, elapsed, targetRate, rate) {
   else if (mapFocus.playing) {
     const shot = mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h);
     // Fly to the first picture. The tour waits until the camera is there.
-    if (shot && !(mapFocus.fresh && motion?.voyage(shot))) stand(shot);
+    if (shot && !(mapFocus.fresh && fly(shot))) stand(shot);
   } else if (motion) motion.step(elapsed);
   else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();

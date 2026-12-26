@@ -19,6 +19,13 @@ export function sortedFootways(buffer) {
     return !q || q.x !== p.x || q.z !== p.z || q.u !== p.u || q.v !== p.v || q.raise !== p.raise;
   });
 }
+// The same as a buffer. The worker of a tile hands its lanes over like this, because to sort
+// what is in order already takes the page a fraction of the time.
+export function packFootways(buffer) {
+  const packed = [];
+  for (const { x, z, u, v, density, raise, level } of sortedFootways(buffer)) appendFootway(packed, x, z, u, v, density, raise, level);
+  return new Float32Array(packed);
+}
 // Half the width that people spread over.
 export const footwayRoom = (density) => (density > 2 ? 1.27 : 0.425);
 export function wholeFootways(buffer) {

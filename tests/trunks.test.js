@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { slideEye } from "../domain/camera.js";
 import { shrub } from "../domain/foliage-atlas.js";
-import { footprintBlocked } from "../domain/footprints.js";
+import { footprintBlocked, sortBlocks } from "../domain/footprints.js";
 import { tileSize } from "../domain/grid.js";
 import { north, pasilaPiers, pasilaTile, supports, west } from "../pasila.js";
 import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 import { pedestrian } from "../simulation/pedestrian-state.js";
 import { locate } from "../simulation/walk-cycle.js";
 import { useDecks } from "../terrain.js";
-import { publishTrunks } from "../trunks.js";
+import { publishTrunks, standing } from "../trunks.js";
 import { createWalkSweep } from "../walk-clearance.js";
 import { tileKey } from "../domain/grid.js";
 
@@ -87,4 +87,26 @@ test("a post beyond the seam of a tile stops whoever walks beside it", () => {
   assert(footprintBlocked(500, tileSize - 0.1) && footprintBlocked(500, tileSize + 0.2) && !footprintBlocked(500, tileSize - 1));
   tiles.delete(next);
   assert(!footprintBlocked(500, tileSize - 0.1));
+});
+
+test("trees that come sorted from the worker stand where unsorted ones do", (t) => {
+  // Everywhere in the tile, at its seams and a little beyond them, with a few bushes.
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, grove = new Float32Array(5 * 3000);
+  for (let i = 0; i < grove.length; i += 5) grove.set([random() * (tileSize + 8) - 4, random() * (tileSize + 8) - 4, 3 + 5 * random(), 6, random() < 0.1 ? shrub : birch], i);
+  const posts = Float32Array.of(140, 100, 31.9, 64.1), plain = new Map(), sorted = new Map();
+  for (const [x, y] of [[0, 0], [1, 0], [0, 1]]) {
+    plain.set(tileKey(x, y), { x, y, grove, posts });
+    sorted.set(tileKey(x, y), { x, y, grove, posts, groveBlocks: sortBlocks(grove, 5) });
+  }
+  assert.equal(standing(home, sorted.get(home), tileSize).filter(({ tree }) => tree).length, 0, "nothing is left to sort");
+  assert(standing(home, plain.get(home), tileSize).filter(({ tree }) => tree).length > 2500);
+  t.after(() => publishTrunks(tiles, tileSize));
+  const places = Array.from({ length: 120000 }, (_, k) => k % 4 ? [random() * tileSize * 1.5, random() * tileSize * 1.5] : [tileSize + 8 * random() - 4, random() * tileSize]);
+  const found = [plain, sorted].map((map) => {
+    publishTrunks(map, tileSize);
+    return places.map(([x, z]) => footprintBlocked(x, z));
+  });
+  assert(found[0].filter(Boolean).length > 300);
+  assert.deepEqual(found[1], found[0]);
 });

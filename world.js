@@ -547,6 +547,7 @@ function assembleTile(entry, data, tex) {
   entry.wireRuns = data.wires;
   overhead?.mountCatenary(entry, data.wires);
   entry.grove = grove;
+  entry.groveBlocks = data.groveBlocks;
   entry.posts = data.posts;
   if (grove.length && !entry.updateGrove) plant(entry,data);
   if (!entry.ground) groundMesh(entry,data,tex);
