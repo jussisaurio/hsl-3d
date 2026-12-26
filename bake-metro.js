@@ -179,7 +179,8 @@ const rails = lines.map(polyline);
 const depths = {
   "Finnoo": { under: 34.5, known: "rise of the escalators" },
   "Urheilupuisto": { under: 27, known: "depth, without a source there" },
-  "Koivusaari": { under: 33.5, known: "rise of the escalators" },
+  "Koivusaari": { level: -32.5, known: "rise of the escalators" },
+  "Lauttasaari": { level: -25, known: "from the mapped length of its escalators" },
   "Ruoholahti": { level: -21.9, known: "26 m under the street" },
   "Kamppi": { level: -15, known: "under the sea" },
   "Rautatientori": { level: -22, known: "under the sea" },

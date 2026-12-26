@@ -228,11 +228,13 @@ const saloon = `
    return (a.x+a.y)*smoothstep(.01,.25,reach);
  }
  // What a polished surface mirrors: bright panes, lamps or a dim cabin.
- vec3 cabinMirror(vec3 p,vec3 r,float sharp){
+ // The last number blurs the edges of the panes, in metres.
+ vec3 cabinGleam(vec3 p,vec3 r,float sharp,float soft){
    vec3 out_=daylight?vec3(.82,.93,1.08)*skyLight*smoothstep(-.35,.3,r.y):vec3(.05,.06,.1);
    vec3 room=daylight?vec3(.2,.22,.24)*skyLight:vec3(.17,.14,.105);
-   return mix(room,out_,opening(p,r,.05))+vec3(1.,.87,.66)*stripShine(p,r,sharp)*(daylight?.5:1.25);
+   return mix(room,out_,opening(p,r,soft))+vec3(1.,.87,.66)*stripShine(p,r,sharp)*(daylight?.5:1.25);
  }
+ vec3 cabinMirror(vec3 p,vec3 r,float sharp){return cabinGleam(p,r,sharp,.05);}
  #ifdef ARTICULATED
  const vec3 threadA=vec3(.24,.42,.09),threadB=vec3(.5,.46,.32),cardInk=vec3(.0,.24,.13);
  #else
@@ -378,7 +380,9 @@ const cabinFinish = `
        float slush=frost*well*smoothstep(.75,.95,blot+.5*chip.z);
        c=mix(c,fill*vec3(.5,.52,.55),.6*slush);
      }
-     c+=gloss*cabinMirror(local,normalize(rl+vec3(0.,0.,.02*(chip.x-.5))),20.);
+     // Worn vinyl is no mirror: with sharp edges the window posts drew black
+     // saw-toothed lines down the floor.
+     c+=gloss*cabinGleam(local,rl,20.,.4);
    }else if(${is("poster")}){
      // Illustrative line map. Coloured routes, interchange dots, a header.
      vec2 q=mapUV*vec2(1.5,1.);

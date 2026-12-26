@@ -1,6 +1,8 @@
 import * as hakaniemi from "./hakaniemi-way.js";
 import * as deep from "./deep-ways.js";
 import { kamppi } from "./kamppi-way.js";
+import { koivusaari } from "./koivusaari-way.js";
+import { lauttasaari } from "./lauttasaari-way.js";
 import { ruoholahti } from "./ruoholahti-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
 import * as sornainen from "./sornainen-way.js";
@@ -59,6 +61,8 @@ export const waysUp = {
   },
   Kamppi: long("Kamppi", kamppi),
   Ruoholahti: long("Ruoholahti", ruoholahti),
+  Lauttasaari: long("Lauttasaari", lauttasaari),
+  Koivusaari: long("Koivusaari", koivusaari),
   "Sörnäinen": between("Sörnäinen", "sornainen", "Sörnäs", sornainen.sornainen, sornainen.plan, [[sornainen.exitC, sornainen.frame]], sornainen.onward),
   "Helsingin yliopisto": between("Helsingin yliopisto", "yliopisto", "Helsingfors universitet", yliopisto.yliopisto, yliopisto.plan, yliopisto.parts, yliopisto.onward),
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),

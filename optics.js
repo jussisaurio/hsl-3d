@@ -50,7 +50,7 @@ uniform vec3 rayOrigin,sunAt;
 uniform mat4 eyeToWorld;
 uniform vec4 dusk;
 uniform vec2 damp;
-uniform float dayShare,turn;
+uniform float dayShare,turn,cabin;
 ${hazeGLSL}
 // The inverse perspective matrix is sparse, even with a shifted
 // principal point. Share its centre ray across all nine depth reads.
@@ -66,7 +66,10 @@ float contact(){
  float d=depthAt(uv);
  if(d>=1.)return 0.;
  vec3 p=positionAt(d,ray);
- if(p.z< -2300.)return 0.;
+ // The fittings of a cabin wear their shade in the baked light. Here every
+ // lamp strip and handrail would get a fuzzy dark rim of its own.
+ float room=1.-cabin*(1.-smoothstep(5.,9.,-p.z));
+ if(p.z< -2300.||room<=0.)return 0.;
  // At arm's length a metre-wide kernel projects hundreds of pixels,
  // leaving sharp, displaced silhouettes behind hands and headrests.
  float radius=min(14.,max(.085,-p.z*mix(.075,.036,smoothstep(8.,65.,-p.z))));
@@ -96,7 +99,7 @@ float contact(){
  }
  // The air in front hides shade as it hides the wall that wears it.
  float haze=hazeShare(-mat3(eyeToWorld)*p,eyeToWorld[3].y,dayShare>.5,dusk.y,sunAt,damp.y);
- return min(.7,ao*.36)*(1.-haze)*smoothstep(-2300.,-1700.,p.z);
+ return room*min(.7,ao*.36)*(1.-haze)*smoothstep(-2300.,-1700.,p.z);
 }
 void main(){
  vec4 fog=vec4(0.,0.,0.,1.);
@@ -169,6 +172,7 @@ function createPipeline(samples, portrait = false) {
     eyeToWorld: { value: new T.Matrix4() }, // linkPasses draws before there is a view
     sunAt: sky.sunRay, dusk: sky.skyParams, damp: sky.weatherAir,
     turn: { value: 0 },
+    cabin: { value: 0 },
     glow: { value: null },
     wide: { value: null },
     ...shaftUniforms,
@@ -251,6 +255,7 @@ function createPipeline(samples, portrait = false) {
     uniforms.rayOrigin.value.set(m[12], m[13], m[14]);
     uniforms.depthScale.value.set(m[11], m[15]);
     uniforms.eyeToWorld.value = view.matrixWorld;
+    uniforms.cabin.value = view.userData.cabin ? 1 : 0;
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
     if (aim) aim(view);

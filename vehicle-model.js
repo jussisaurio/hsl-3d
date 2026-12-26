@@ -197,7 +197,9 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         coach(0.65, w, 0.84, d, paint);
         coach(1.165, w, 0.19, d, accent);
         coach(2.07, w, 1.62, d, glass, 0, vehicleFinish.window);
-        coach(3.045, w, 0.33, d, accent);
+        // Open above and below: the roof is grey, as on the near model.
+        coach(3.045, w, 0.33, d, accent, 0, 0, "Yy");
+        coach(3.2, w, 0.02, d, "#acb6be", 0, 0, "XxyZz");
         for (const sign of [-1, 1])
           box(0, 3.32, z + sign * d * 0.21, 1.53, 0.32, 2.4, "#8997a7");
         continue;

@@ -230,7 +230,7 @@ function fittings(car, level, add) {
       add(f.trim, a, d, c, a, c, b, a, low(a), low(d), a, low(d), d, b, c, low(c), b, low(c), low(b));
     }
   }
-  block(add, f.sign, 0, top[3][1] + 0.075, 0.02, 0.5, 0.13, 0.17, level ? 0 : 0.06);
+  block(add, f.sign, 0, top[3][1] + 0.045, 0.02, 0.5, 0.13, 0.17, level ? 0 : 0.06);
   if (level < 2) block(add, f.trim, 0, roofline(top, top[2][0] + 0.2) + 0.01, top[2][0] + 0.2, 0.012, 0.07, 0.11, 0.08);
 }
 
@@ -261,7 +261,7 @@ export function carShape(car, level) {
     fittings(car, level, add);
   } else {
     // A taxi stays yellow on top.
-    const y = car.top[3][1] + 0.13;
+    const y = car.top[3][1] + 0.1;
     add(f.sign, [-0.25, y, -0.07], [-0.25, y, 0.11], [0.25, y, 0.11], [-0.25, y, -0.07], [0.25, y, 0.11], [0.25, y, -0.07]);
   }
   let g = new T.BufferGeometry();

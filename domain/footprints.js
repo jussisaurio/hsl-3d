@@ -58,16 +58,33 @@ export function addFootprints(frames) {
 // on the first question about it: the whole of the station's tile at once would stop
 // the picture just when the crowd appears.
 //   pieces(key) lists { x, z, ... } in metres of the tile, frame(piece, x, z) makes a
-//   frame from one or nothing, state(key) is another object once the pieces are others.
+//   frame from one or nothing, state(key) is another object once the pieces are others,
+//   sorted(key, id) lists what else a block has, for pieces that came sorted.
 // No piece matters further away than the margin. Each tile has a ring of blocks around
 // it, for whoever walks beside the seam and has to mind what stands beyond.
 const block = 32, blocks = Math.ceil(tileSize / block) + 2, margin = 6, across = block / cell;
+const blockAt = (v) => Math.floor(v / block) + 1;
+// Visits each block in which somebody may have to mind what stands at x, z of the tile.
+function eachBlock(x, z, visit) {
+  for (let j = blockAt(z - margin); j <= blockAt(z + margin); j++)
+    for (let i = blockAt(x - margin); i <= blockAt(x + margin); i++) visit(i + blocks * j);
+}
+// A tile's worker sorts its trees, up to 9,000, before they come: which of them each block
+// has, one block after the other, and where each block begins.
+export function sortBlocks(places, stride) {
+  const from = new Uint32Array(blocks * blocks + 1), many = places.length / stride;
+  const known = (id) => id >= 0 && id < blocks * blocks;
+  for (let k = 0; k < many; k++) eachBlock(places[k * stride], places[k * stride + 1], (id) => { if (known(id)) from[id + 1]++; });
+  for (let id = 0; id < blocks * blocks; id++) from[id + 1] += from[id];
+  const which = new Uint16Array(from[blocks * blocks]), next = from.slice();
+  for (let k = 0; k < many; k++) eachBlock(places[k * stride], places[k * stride + 1], (id) => { if (known(id)) which[next[id]++] = k; });
+  return { from, which };
+}
 // In a slice of time a tile is sorted over several pictures.
 let unsorted = false;
-export function footprintTiles({ pieces, frame, state = () => pieces }) {
+export function footprintTiles({ pieces, frame, state = () => pieces, sorted }) {
   const tiles = new Map(), begun = new Map();
   let lastCol, lastRow, lastKey, last;
-  const blockAt = (v) => Math.floor(v / block) + 1;
   function sort(key, now) {
     let work = begun.get(key);
     if (work?.state !== now) {
@@ -78,12 +95,11 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
     while (work.next < rest.length) {
       if (work.next % 200 === 0 && !timeLeft()) return void (unsorted = true);
       const piece = rest[work.next++];
-      for (let j = blockAt(piece.z - margin); j <= blockAt(piece.z + margin); j++)
-        for (let i = blockAt(piece.x - margin); i <= blockAt(piece.x + margin); i++) {
-          const list = lists.get(i + blocks * j);
-          if (list) list.push(piece);
-          else lists.set(i + blocks * j, [piece]);
-        }
+      eachBlock(piece.x, piece.z, (id) => {
+        const list = lists.get(id);
+        if (list) list.push(piece);
+        else lists.set(id, [piece]);
+      });
     }
     begun.delete(key);
     const tile = { lists, near: [], state: now };
@@ -100,8 +116,8 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
     begun.delete(key);
   }
   function index(tile, id, col, row) {
-    const list = tile.lists.get(id), cells = [];
-    if (list) {
+    const own = tile.lists.get(id), more = sorted?.(tileKey(col, row), id), list = own && more ? own.concat(more) : own ?? more, cells = [];
+    if (list?.length) {
       const grid = footprintGrid(), ox = col * tileSize, oz = row * tileSize;
       for (const piece of list) {
         const solid = frame(piece, piece.x + ox, piece.z + oz);

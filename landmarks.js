@@ -112,6 +112,8 @@ export function landmarksOf(key, here) {
 let gather;
 // In every picture: whose full form is worth its memory.
 export const landmarksFrom = (eye) => gather?.approach(eye);
+// A flight begins that ends with the eye there.
+export const landmarksAt = (eye) => gather?.heads(eye);
 export const landmarksComing = () => !!gather?.coming();
 // `area` is the box of the models. Houses that give way to them add theirs.
 export function stand(sites, area) {
