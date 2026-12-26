@@ -10,7 +10,7 @@ test("what the app loads by its path goes through asset-url.js", () => {
     .filter((f) => f && !/^(tools|tests|public)\/|^bake|-lab\.js$/.test(f));
   const bare = files.filter((f) => {
     const text = readFileSync(f, "utf8");
-    return /(^|[^\w.])fetch\(\s*["'`]\//m.test(text) && !/assetFetch as fetch|asset-index\.js/.test(text);
+    return /(^|[^\w.])fetch\(\s*["'`]\//m.test(text) && !/(asset|tile)Fetch as fetch/.test(text);
   });
   assert.deepEqual(bare, []);
 });

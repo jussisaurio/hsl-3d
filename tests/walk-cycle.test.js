@@ -76,7 +76,7 @@ let graded = 0;
 const scene = new T.Scene(),
   eye = new T.Vector3(111, 2, 408);
 installCrowd(scene)(person(true), person());
-const [far, near, shadows] = scene.children;
+const [far, near, shadows, afar] = scene.children;
 const tile = { x: 0, y: 0 };
 walkers(tile, footways(null, "9327-4742"));
 const people = Array.from({ length: 64 }, () => new T.Vector3());
@@ -84,7 +84,7 @@ let min = Infinity,
   peak = 0;
 for (let frame = 0; frame < 900; frame++) {
   updateCrowd(141, 405, 30, frame / 60, eye, 1);
-  assert.equal(near.count + far.count, shadows.count);
+  assert.equal(near.count + far.count + afar.count, shadows.count);
   peak = Math.max(peak, near.count);
   for (let i = 0; i < near.count; i++) {
     const p = people[i].fromBufferAttribute(near.geometry.attributes.origin, i);
