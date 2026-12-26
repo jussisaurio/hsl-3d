@@ -821,8 +821,38 @@ function build(gl, surface, { adapter, device }, alpha) {
     counts.draws++;
     if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
     if (type && mode === 4 && gl.lasting && !some) ranges = lasting(ranges);
-    target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, some, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
+    const made = { pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, some, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null };
+    target.draws.push(made);
+    if (gl.tape) note(gl.tape, made, p, size, plan, vao, type);
   }
+  // A pass whose draws are the same again need not be asked for one by one. While `gl.tape`
+  // is a list, every draw is noted there with its numbers, for presentation/kept-draws.js.
+  gl.tape = null;
+  function note(tape, d, p, size, plan, vao, type) {
+    if (!tape.held) Object.assign(tape, { held: new Map(), chunk: p.c, bytes: 0, target: state.draw });
+    if (tape.chunk !== p.c || tape.target !== state.draw) tape.mixed = true;
+    const hold = (o) => tape.held.set(o, o.gpu);
+    for (let i = 0; i < plan.v.words.slots.length; i++) hold(textureFor(p, plan.v, i));
+    for (const { source } of plan.bind) hold(source);
+    if (type) hold(vao.index);
+    tape.bytes += Math.ceil(size / 256) * 256;
+    tape.push({ d, p, raw: p.raw.slice(0, size) });
+  }
+  // Puts them into the pass that is open now. False, and nothing is drawn, if one of their
+  // pictures or buffers is not there any more.
+  gl.replay = (tape) => {
+    for (const [o, gpu] of tape.held) if (o.gpu !== gpu) return false;
+    const target = open(), c = chunks[ring];
+    if (!target || c !== tape.chunk || c.at + tape.bytes > chunk) return false;
+    for (const o of tape.held.keys()) o.used = gl.epoch;
+    for (const { d, raw } of tape) {
+      d.offset = room(raw.length).at;
+      c.bytes.set(raw, d.offset);
+      target.draws.push(d);
+    }
+    counts.draws += tape.length;
+    return true;
+  };
   gl.drawArrays = (mode, first, count) => draw(mode, [first, count], 1);
   gl.drawArraysInstanced = (mode, first, count, instances) => draw(mode, [first, count], instances);
   gl.drawElements = (mode, count, type, offset) => draw(mode, [offset, count], 1, type);

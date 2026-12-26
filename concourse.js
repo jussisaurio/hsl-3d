@@ -449,6 +449,7 @@ export function concourse(entry, tracks, sections, extras) {
     if (translucent) mesh.renderOrder = drawOrder.stationRoof;
     if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
+    mesh.userData.tick = updateClock;
     let before = updateClock;
     if (detail) {
       const item = { mesh, detail };

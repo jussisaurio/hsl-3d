@@ -1,6 +1,7 @@
 import * as T from "three";
 import { hullGeometry } from "./ais-hull.js";
 import { shipMaterial, paintFor } from "./ship-material.js";
+import { waveTime } from "./sky-uniforms.js";
 import { ferryAccess } from "./domain/landings.js";
 
 // Small craft at the mapped piers. The piers are real, the boats are not:
@@ -118,7 +119,7 @@ export function mountBoats(scene, data, heightAt, ms = Date.now()) {
       lod.addLevel(new T.Group(), reach + 1300, 0.08);
       // The whole pier rises and falls a few centimetres on the swell.
       for (const mesh of meshes)
-        mesh.onBeforeRender = () => { mesh.matrixWorld.elements[13] = 0.035 * Math.sin(performance.now() * 0.0011 + lod.position.x); };
+        mesh.userData.tick = mesh.onBeforeRender = () => { mesh.matrixWorld.elements[13] = 0.035 * Math.sin(waveTime.value * 1.1 + lod.position.x); };
       scene.add(lod);
     }
 }

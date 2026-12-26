@@ -157,7 +157,7 @@ export function churchCrown() {
   glow.renderOrder = drawOrder.beacon;
   glow.layers.enable(2);
   group.add(glow);
-  mesh.onBeforeRender = () => {
+  mesh.userData.tick = mesh.onBeforeRender = () => {
     lamp.value = flash(waveTime.value) ? 1 : 0;
   };
   group.release = () => {
