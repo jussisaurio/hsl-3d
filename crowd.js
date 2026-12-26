@@ -255,11 +255,13 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       footing[2] = p.dz;
     }
     const distance = eye.distanceTo(position);
+    // Glass takes detail away: who stands behind a pane is drawn as from three times as far.
+    const seen = p.behind ? 3 * distance : distance;
     const close =
-      near + middle < closeMost && withinDetail(distance, wardrobeRange, record.detailed, 7);
+      near + middle < closeMost && withinDetail(seen, wardrobeRange, record.detailed, 7);
     record.detailed = close;
     const range = finest * p.size;
-    record.fine = close && near < fineMost && withinDetail(distance, range, record.fine, range * 0.2);
+    record.fine = close && near < fineMost && !p.behind && withinDetail(seen, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
     // The figures differ by a seventh of a pixel there, so everybody changes alone.
     record.coarse = !close && distance >= undressed && !withinDetail(distance / p.size, coarseRange, record.coarse === false, 7);

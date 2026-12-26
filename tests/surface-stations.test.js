@@ -206,10 +206,10 @@ test("an escalator takes a walker along the way that its steps go", () => {
       const [a1] = at.local(x + dx, z + dz), before = floor(x, z, eye), after = floor(x + dx, z + dz, eye);
       assert.ok(Math.abs(a1 - a) > 0.3 && Math.abs(a1 - a) < 0.7);
       assert.equal(Math.sign(after - before), -belt, `${at.station.name}: 1 leads down`);
-      assert.equal(carry(...at.world(a, l - 0.4), eye), undefined);
+      assert.equal(carry(...at.world(a, l - 0.2), eye), undefined);
     }
   }
-  assert.ok(belts >= 2);
+  assert.equal(belts, 13);
 });
 
 test("the panes of a hall leave its doors free and stay inside of its walls", () => {

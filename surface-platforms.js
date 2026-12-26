@@ -12,7 +12,7 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
-import { band, farPanes, frames, glass, glassMesh, hallLamps, movingStairs, openings, paintBand } from "./surface-halls.js";
+import { band, drape, farPanes, frames, glass, glassMesh, hallLamps, movingStairs, openings, paintBand } from "./surface-halls.js";
 import { uploadSlot } from "./uploads.js";
 
 // Platforms of the metro stations above ground, see domain/surface-stations.js.
@@ -128,11 +128,11 @@ export function shell(at) {
     b.flat(a0, a1, w0, w1, head, kind.metal);
     if (foot !== undefined) b.flat(a0, a1, w0, w1, foot, kind.concrete);
   }
-  for (const solid of plan.solids ?? []) b.box(...solid, kind.wall, kind.metal);
+  for (const solid of plan.solids ?? []) b.box(...solid, at.station.look ? kind.skin : kind.wall, kind.metal);
   // A roof that falls from one end to the other, with its two side walls.
   for (const [a0, a1, w0, w1, h0, h1, foot] of plan.slopes ?? []) {
     b.quad([a0, w0, h0], [a0, w1, h0], [a1, w0, h1], [a1, w1, h1], kind.metal);
-    for (const w of [w0, w1]) b.quad([a0, w, foot], [a1, w, foot], [a0, w, h0], [a1, w, h1], kind.wall, [a0, foot, a1, foot, a0, h0, a1, h1]);
+    for (const w of [w0, w1]) b.quad([a0, w, foot], [a1, w, foot], [a0, w, h0], [a1, w, h1], at.station.look ? kind.skin : kind.wall, [a0, foot, a1, foot, a0, h0, a1, h1]);
   }
   // The name over the doors on the street, and a lamp above it.
   for (const { s, a: wall, w, high, lamp: y } of streetDoors(at)) {
@@ -142,7 +142,6 @@ export function shell(at) {
     b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
     b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
   }
-  frames(b, at, kind);
   if (at.station.look) band(b, at, kind);
   return b.geometry();
 }
@@ -229,7 +228,7 @@ export function furniture(at) {
 export function roomGeometry(at, { box, floor, top, holes, glazed }) {
   const b = builder(at), e = 0.06, [a0, a1, w0, w1] = [box[0] + e, box[1] - e, box[2] + e, box[3] - e];
   b.flat(a0, a1, w0, w1, floor, kind.paving + 20);
-  b.flat(a0, a1, w0, w1, top - 0.3, at.station.look?.ceiling && glazed ? kind.skylight : kind.ceiling);
+  b.flat(a0, a1, w0, w1, top - 0.3, at.station.look?.ceiling === "glass" && glazed ? kind.skylight : kind.ceiling);
   walls(b, [a0, a1, w0, w1], openings({ holes, glazed }), floor, top - 0.3, kind.wall);
   return b.geometry();
 }
@@ -299,13 +298,14 @@ export function paint(at, options = {}) {
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
       glazed: { value: at.station.look ? 1 : 0 }, steel: { value: new T.Vector3(...at.station.look?.frame ?? [0.6, 0.6, 0.6]) }, skin: { value: new T.Vector3(...at.station.look?.skin ?? [0.6, 0.6, 0.6]) },
+      seam: { value: new T.Vector4(...at.station.look?.seam ?? [0, 0, 0], at.station.look?.seam ? 1 : 0) },
     },
     vertexShader: `
     attribute float kind;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     void main(){p=position;N=normal;k=kind;at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `
-    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform vec3 gates[${mostDoors}];uniform sampler2D names;uniform vec3 steel,skin;uniform float glazed;
+    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform vec3 gates[${mostDoors}];uniform sampler2D names;uniform vec3 steel,skin;uniform vec4 seam;uniform float glazed;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     ${atmosphereGLSL}
     ${sunlightGLSL}
@@ -346,7 +346,7 @@ export function paint(at, options = {}) {
       if(kk==${kind.paving}.){
         vec2 slab=abs(fract(at/.4)-.5)*.4;
         c=vec3(.50,.495,.48)*(.95+.1*mix(.5,grain(floor(at/.4)),fine));
-        c*=1.-.3*fine*(1.-smoothstep(.004,.004+max(aa.x,aa.y),min(.2-slab.x,.2-slab.y)));
+        c*=1.-(inside>.5&&glazed>.5?.13:.3)*fine*(1.-smoothstep(.004,.004+max(aa.x,aa.y),min(.2-slab.x,.2-slab.y)));
         if(k<19.){
           // Edge stone, white line, then the strip that a cane can feel.
           float line=smoothstep(.10-aa.y,.10+aa.y,at.y)*(1.-smoothstep(.20-aa.y,.20+aa.y,at.y));
@@ -368,7 +368,12 @@ export function paint(at, options = {}) {
       else if(kk==${kind.board}.)c=texture2D(names,vec2(at.x,(1.+2.*at.y)/3.)).rgb;
       else if(kk==${kind.band}.)c=texture2D(names,vec2(at.x,at.y/3.)).rgb;
       else if(kk==${kind.frame}.)c=steel;
-      else if(kk==${kind.skin}.)c=skin*(1.-.16*fine*(1.-smoothstep(.006,.006+aa.x,abs(fract(at.x/1.5)-.5)*1.5)));
+      else if(kk==${kind.skin}.){
+        // Joints between the plates, or pale lines on panels.
+        vec2 off=abs(fract(at/vec2(1.5,1.1))-.5)*vec2(1.5,1.1);
+        float wide=mix(.006,.03,seam.w),d=mix(off.x,min(off.x,off.y),seam.w),line=1.-smoothstep(wide,wide+max(aa.x,aa.y),d);
+        c=mix(skin,mix(skin*.84,seam.rgb,seam.w),line*mix(fine,1.,seam.w));
+      }
       else if(kk==${kind.dark}.)c=vec3(.13,.135,.14);
       else if(kk==${kind.glass}.||kk==${kind.door}.||kk==${kind.window}.||kk==${kind.skylight}.)c=vec3(.20,.24,.26);
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
@@ -417,7 +422,7 @@ export function paint(at, options = {}) {
 // edge hides most of them, so there they come later.
 const near = 260, nearBelow = 100;
 // So near a hall its panes are clear, further away they are drawn solid.
-const through = 80;
+const through = 80, framed = 700, running = 36, seen = 30;
 // A station comes for whoever is within `soon` metres and goes beyond `gone`. From there
 // its roof is a line of a few pixels.
 const soon = 2600, gone = 3400;
@@ -444,13 +449,15 @@ async function raise(station, { scene, link }) {
   for (const [i, room] of rooms.entries()) halls.push(await add(() => roomGeometry(at, room), inner, `room ${i}`));
   const fixed = await add(() => fittings(at), within, "fittings");
   fixed.renderOrder = -1;
+  const steel = await add(() => frames(builder(at), at, kind), outside, "frames");
+  const lid = station.look && await add(() => drape(builder(at), at, heightAt, kind), within, "floor");
   const { look } = station, clear = look && glassMesh(glass(builder(at), at)), belt = await movingStairs(at);
   if (clear) { clear.name = station.name + " glass"; clear.matrixAutoUpdate = false; all.push(clear); }
   if (belt) { belt.group.name = station.name + " escalators"; all.push(belt.group); }
   const staging = new T.Group();
   staging.add(...all);
   await Promise.resolve(link(staging)).catch(() => {});
-  for (const mesh of [...parts, ...halls, fixed, ...clear ? [clear] : [], ...belt ? [belt.group] : []]) mesh.visible = false;
+  for (const mesh of [...parts, ...halls, fixed, steel, ...lid ? [lid] : [], ...clear ? [clear] : [], ...belt ? [belt.group] : []]) mesh.visible = false;
   scene.add(...all);
   const area = castersOf(body);
   // The houses in its way go once, for good. A station that comes back only throws its shadow.
@@ -458,13 +465,20 @@ async function raise(station, { scene, link }) {
     cleared.add(station);
     stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], area);
   } else invalidateSun(false, area);
+  const roomOf = (a, w, y) => rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && y > floor && y < top);
   let folk;
   const crowd = (eye, time, level) => {
     if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
     folk ??= platformFolk(at, Math.round(cx));
-    // Through the glass one sees who is in the hall, not who is on the platform.
-    if (behindHall(at, eye)) return look ? folk(eye, time, level).filter((p) => at.local(p.px, p.pz)[0] > station.to) : nobody;
-    return folk(eye, time, level);
+    const all = folk(eye, time, level);
+    if (!look) return behindHall(at, eye) ? nobody : all;
+    // Through the glass one sees who is in the hall, as far as its reflection lets one.
+    const outdoors = roomOf(...at.local(eye.x, eye.z), eye.y) < 0, hidden = behindHall(at, eye);
+    return all.filter((p) => {
+      const [a, w] = at.local(p.px, p.pz);
+      p.behind = outdoors && rooms.some(({ box, glazed }) => glazed && a > box[0] && a < box[1] && w > box[2] && w < box[3]);
+      return p.behind ? Math.hypot(eye.x - p.px, eye.z - p.pz) < seen : !hidden;
+    });
   };
   const { platform, ...room } = walkway(at);
   const leave = [addRoom({ ...room, people: crowd }), addPlatform({ name: station.name, floor: platform })];
@@ -475,20 +489,24 @@ async function raise(station, { scene, link }) {
       const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - floor) < reach(eye);
       for (const mesh of parts) mesh.visible = close && !behindHall(at, eye);
       const [a, w] = at.local(eye.x, eye.z);
-      const own = rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top);
+      const own = roomOf(a, w, eye.y);
       // From close by one looks through the glass into the rooms, with the usual test.
       const looks = own < 0 && look && close && rooms.some(({ box }) => Math.hypot(Math.max(box[0] - a, 0, a - box[1]), Math.max(box[2] - w, 0, w - box[3])) < through);
       doors.visible = own < 0 && !looks;
       fixed.visible = own >= 0 || looks;
       if (clear) clear.visible = fixed.visible;
-      if (belt && (belt.group.visible = fixed.visible)) belt.update(eye, waveTime.value);
+      if (lid) lid.visible = looks;
+      // Thin as they are, the frames and the panes between them are one from far away.
+      steel.visible = look && Math.hypot(eye.x - cx, eye.z - cz) < framed;
+      // From the street in front one sees nothing of the escalators but their rails.
+      if (belt && (belt.group.visible = own >= 0 || looks && Math.hypot(...belt.middle.map((v, i) => v - [a, w][i])) < running)) belt.update(eye, waveTime.value);
       halls.forEach((mesh, i) => {
         // The hall is the first room, the others open into it. What lies behind
         // is drawn before what lies in front. Higher up only the own room is seen,
         // and another one would show through the tracks.
         // Rooms in a row lie behind each other in their order.
         mesh.material = looks ? within : inner;
-        mesh.visible = looks || own >= 0 && (i === own || row || eye.y < rooms[0].top + 3);
+        mesh.visible = looks ? !!(rooms[i].glazed || at.plan.screen) : own >= 0 && (i === own || row || eye.y < rooms[0].top + 3);
         mesh.renderOrder = looks ? 0 : i === own ? -2 : row ? -2 - 0.2 * Math.abs(i - own) : i ? -2.8 : -2.4;
       });
       return own >= 0;

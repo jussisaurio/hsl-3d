@@ -33,10 +33,17 @@ function lights({ at, p, q, low, high, bays, bars = [] }, holes, piece) {
 // Steel round every pane, the standing leaves of the doors, roof, canopy and name band.
 export function frames(b, at, kind) {
   const { look } = at.station, { rooms } = at.plan;
-  if (!look) return;
+  if (!look) return b.geometry();
+  // The ends of a bar meet the next one or the wall, so they are left out.
+  const bar = (a0, a1, w0, w1, h0, h1, k) => {
+    const long = [a1 - a0, w1 - w0, h1 - h0], most = long.indexOf(Math.max(...long));
+    if (most !== 0) for (const a of [a0, a1]) b.across(a, w0, w1, h0, h1, k);
+    if (most !== 1) for (const w of [w0, w1]) b.along(a0, a1, w, h0, h1, k);
+    if (most !== 2) for (const h of [h0, h1]) b.flat(a0, a1, w0, w1, h, k);
+  };
   const post = (box, side, p, q, h0, h1) => {
     const line = lineOf(box, side), l = line - deep, r = line + deep;
-    if (side[0] === "a") b.box(l, r, p, q, h0, h1, kind.frame); else b.box(p, q, l, r, h0, h1, kind.frame);
+    if (side[0] === "a") bar(l, r, p, q, h0, h1, kind.frame); else bar(p, q, l, r, h0, h1, kind.frame);
   };
   for (const { box, holes, glazed = [] } of rooms) {
     for (const wall of glazed) {
@@ -68,33 +75,55 @@ export function frames(b, at, kind) {
         b.quad([e, u, top - 0.02], [e, v, top - 0.02], [e, u, y], [e, v, z], kind.window, [u, -1.2, v, -1.2, u, y - top - 1.2, v, z - top - 1.2]);
       }
     }
-    for (const w of [l, r]) b.box(from, to, w - 0.05, w + 0.05, top - 0.12, top + 0.16, kind.frame);
+    for (const w of [l, r]) bar(from, to, w - 0.05, w + 0.05, top - 0.12, top + 0.16, kind.frame);
     const bays = roof.arch ? 3 : 4;
     for (let i = 1; i < bays; i++) {
       const w = w0 + (w1 - w0) * i / bays, t = (w - l) / (r - l), h = top + roof.rise * (roof.arch ? 1 - (2 * t - 1) ** 2 : 1 - Math.abs(2 * t - 1));
-      b.box(far - 0.03, far + 0.05, w - 0.045, w + 0.045, top, h, kind.frame);
+      bar(far - 0.03, far + 0.05, w - 0.045, w + 0.045, top, h, kind.frame);
     }
+  }
+  if (look.rim) {
+    // The concrete frame of the front: a beam over the panels and a post at each end.
+    b.box(far, far + 0.25, w0 - 0.1, w1 + 0.1, top - look.rim, top + 0.1, kind.concrete);
+    for (const w of [w0 - 0.1, w1 - 0.3]) b.box(far, far + 0.25, w, w + 0.4, rooms[0].floor - 0.4, top - look.rim, kind.concrete);
   }
   if (canopy) {
     // Hung from the front, so that nothing stands on the street.
-    const { out, w: [l, r], h, rise = 0.7 } = canopy, end = far + out, bar = 0.05, n = Math.max(2, Math.round((r - l) / 1.6));
+    const { out, w: [l, r], h, rise = 0.7 } = canopy, end = far + out, r0 = 0.05, n = Math.max(2, Math.round((r - l) / 1.6));
     b.flat(far, end, l, r, h + rise + 0.03, kind.skylight);
-    for (const a of [far + 0.12, (far + end) / 2, end]) {
-      for (const y of [h, h + rise]) b.box(a - bar, a + bar, l, r, y - bar, y + bar, kind.frame);
+    for (const a of [far + 0.12, end]) {
+      for (const y of [h, h + rise]) bar(a - r0, a + r0, l, r, y - r0, y + r0, kind.frame);
       for (let i = 0; i < n; i++) {
         const u = l + (r - l) * i / n, v = l + (r - l) * (i + 1) / n, [y, z] = i % 2 ? [h + rise, h] : [h, h + rise];
-        b.quad([a, u, y - bar], [a, v, z - bar], [a, u, y + bar], [a, v, z + bar], kind.frame);
+        b.quad([a, u, y - r0], [a, v, z - r0], [a, u, y + r0], [a, v, z + r0], kind.frame);
       }
     }
-    for (const w of [l, r]) for (const y of [h, h + rise]) b.box(far, end, w - bar, w + bar, y - bar, y + bar, kind.frame);
+    for (const w of [l, r]) for (const y of [h, h + rise]) bar(far, end, w - r0, w + r0, y - r0, y + r0, kind.frame);
   }
+  return b.geometry();
 }
 
 // The band over the doors on the street, and whether a station has one.
 export function band(b, { station: { look }, plan: { rooms: [{ box, floor }] } }, kind) {
-  const { w: [l, r], h, high } = look.band, a = box[1] + deep + 0.03;
-  b.box(box[1], a - 0.005, l, r, floor + h, floor + h + high, kind.frame);
-  b.quad([a, r, floor + h], [a, l, floor + h], [a, r, floor + h + high], [a, l, floor + h + high], kind.band);
+  const { w: [l, r], h, high, front = "a1" } = look.band, s = outward[front], wall = lineOf(box, front), a = wall + s * (deep + 0.03), e = a - s * 0.005;
+  b.box(Math.min(wall, e), Math.max(wall, e), l, r, floor + h, floor + h + high, kind.frame);
+  const [p, q] = s > 0 ? [r, l] : [l, r];
+  b.quad([a, p, floor + h], [a, q, floor + h], [a, p, floor + h + high], [a, q, floor + h + high], kind.band);
+}
+
+// The land reaches into some halls. Whoever looks in from outside sees the floor over it.
+export function drape(b, { station: { look }, world, plan: { rooms, screen } }, heightAt, kind) {
+  if (look) for (const { box: [a0, a1, w0, w1], floor, glazed } of rooms) if (glazed || screen) {
+    const n = Math.ceil((a1 - a0) / 3), m = Math.ceil((w1 - w0) / 3), at = (i, j) => {
+      const a = a0 + 0.08 + (a1 - a0 - 0.16) * i / n, w = w0 + 0.08 + (w1 - w0 - 0.16) * j / m;
+      return [a, w, heightAt(...world(a, w)) + 0.06];
+    };
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const four = [at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1)];
+      if (four.some(([, , h]) => h > floor)) b.quad(...four, kind.paving + 20, four.flatMap(([a, w]) => [a, w]));
+    }
+  }
+  return b.geometry();
 }
 
 // From afar the panes are drawn solid, with a lit room behind them.
@@ -145,8 +174,8 @@ export function hallLamps(b, { station: { look }, plan: { rooms } }, kind) {
     const n = Math.max(1, Math.round((a1 - a0) / 4)), rows = w1 - w0 > 9 ? [0.28, 0.72] : [0.5], y = Math.min(top - 0.75, floor + 9);
     for (let i = 0; i < n; i++) for (const t of rows) {
       const a = a0 + (a1 - a0) * (i + 0.5) / n, w = w0 + (w1 - w0) * t;
-      b.box(a - 0.02, a + 0.02, w - 0.02, w + 0.02, y + 0.2, top - 0.3, kind.dark);
-      b.box(a - 0.2, a + 0.2, w - 0.2, w + 0.2, y, y + 0.2, kind.metal);
+      b.along(a - 0.02, a + 0.02, w, y + 0.2, top - 0.3, kind.dark);
+      for (const e of [-0.2, 0.2]) { b.across(a + e, w - 0.2, w + 0.2, y, y + 0.2, kind.metal); b.along(a - 0.2, a + 0.2, w + e, y, y + 0.2, kind.metal); }
       b.flat(a - 0.17, a + 0.17, w - 0.17, w + 0.17, y - 0.01, kind.lamp);
     }
   }
@@ -191,7 +220,7 @@ export async function movingStairs(at) {
   group.updateMatrixWorld(true);
   for (const mesh of group.children) mesh.renderOrder = -1;
   return {
-    group,
+    group, middle: [k * (flight.from + flight.to) / 2, k * flight.lanes[0].w],
     update(from, seconds) { eye.copy(from).applyMatrix4(back); run.w = seconds / flight.seconds % 1; },
     release() { map.dispose(); for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); } },
   };

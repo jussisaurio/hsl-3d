@@ -57,25 +57,26 @@ export function platformFolk(at, seed) {
     for (const { p, q, low, high } of flights) for (const [end, floor] of [[p, low], [q, high]]) if (Math.abs(a - end) < 2 && Math.abs(floor - y) < 0.7) return floor;
     return y;
   };
-  // Down on one escalator, a wait on the platform and up on the other one.
+  // From the street on one escalator, a wait on the platform and back on another one.
   function ride(i, look) {
-    const { belt: { flight, k }, corner: [ca, cw], rooms: [{ floor: street }] } = plan, half = halves[i % 2], way = plan.ways[i % 2], foot = way.at(-1), end = spot(half, look);
-    const lane = (d) => flight.lanes.filter((one) => one.way === d).at(-1).w * k, turn = (a, w) => [k * a, k * w], [down, up] = [lane(1), lane(-1)];
-    const stood = [ca - 0.8 * look(), cw + (i % 4 < 2 ? 1 : -1) * (1.7 + 0.5 * look())], hall = (w) => [[k * flight.from + 1.6 * k, w], [k * flight.from + 0.1 * k, w]];
-    const joined = [Math.max(from + 1.5, foot[0] + 2.5 * Math.sign(end[0] - foot[0])), half.edge(foot[0]) + half.sign * 1.45], away = [...way.slice(6).map(([a, w]) => [a, w]), ...between(half, joined, end).map(([a, w]) => [a, w])];
-    const step = (w) => [[k * flight.to - 0.1 * k, w], [k * flight.to - 0.9 * k, w]], lies = k < 0 ? turn : undefined;
+    const { belt, belt: { flight, k }, corner: [ca, cw], rooms: [{ floor: street }] } = plan, half = halves[i % 2], way = plan.ways[i % 2], foot = way.at(-1), end = spot(half, look);
+    const s = Math.abs(flight.high - street) < 1 ? 1 : -1, near = s > 0 ? flight.from : flight.to, far = s > 0 ? flight.to : flight.from;
+    const lane = (d) => flight.lanes.filter((one) => one.way === d).at(-1).w * k, turn = (a, w) => [k * a, k * w], [out, home] = [lane(s), lane(-s)];
+    const stood = [ca - 0.8 * look(), cw + (i % 4 < 2 ? 1 : -1) * (1.7 + 0.5 * look())], hall = (w) => [1.6, 0.1].map((d) => [k * (near + d * s), w]);
+    const joined = [Math.max(from + 1.5, foot[0] + 2.5 * Math.sign(end[0] - foot[0])), half.edge(foot[0]) + half.sign * 1.45], away = [...way.slice(belt.after).map(([a, w]) => [a, w]), ...between(half, joined, end).map(([a, w]) => [a, w])];
+    const step = (w) => [0.1, 0.9].map((d) => [k * (far - d * s), w]), lies = k < 0 ? turn : undefined;
     return [
       { y: street, wait: 5 + 25 * look(), at: stood, turn: Math.PI / 2 },
-      { y: street, walk: [stood, ...hall(down)] },
-      { ride: flight, w: k * down, way: 1, lies },
-      { walk: [...step(down), ...away] },
+      { y: street, walk: [stood, ...hall(out)] },
+      { ride: flight, w: k * out, way: s, lies },
+      { walk: [...step(out), ...away] },
       { wait: 30 + 90 * look(), at: away.at(-1), turn: half.sign > 0 ? Math.PI : 0 },
-      { walk: [...away.toReversed(), ...step(up).toReversed()] },
-      { ride: flight, w: k * up, way: -1, lies },
-      { y: street, walk: [...hall(up).toReversed(), stood] },
+      { walk: [...away.toReversed(), ...step(home).toReversed()] },
+      { ride: flight, w: k * home, way: -s, lies },
+      { y: street, walk: [...hall(home).toReversed(), stood] },
     ];
   }
-  const riders = plan.belt && rounds({ count: Math.ceil(count / 3), seed, legs: ride, find: () => undefined, height: ([a]) => level(Math.max(from, Math.min(to, a))), toWorld: (a, w) => at.world(a, w) });
+  const riders = plan.belt?.flight.lanes.length > 1 && rounds({ count: Math.ceil(count / 3), seed, legs: ride, find: () => undefined, height: ([a]) => level(Math.max(from, Math.min(to, a))), toWorld: (a, w) => at.world(a, w) });
   const people = Array.from({ length: count }, (_, i) => i).filter((i) => !riders || i % 3).map((i) => {
     const look = stream(laneSeed([i, seed]));
     look();
