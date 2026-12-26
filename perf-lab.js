@@ -49,7 +49,7 @@ const plugin = {
   enforce: "pre",
   transform(src, id) {
     if (sunPair && id.endsWith("/sunlight.js"))
-      return src.replace("const reuse = !dirty", "const reuse = window.cut!=='singleDraws' && !dirty")
+      return src.replace("const reuse = part || !dirty", "const reuse = part || window.cut!=='singleDraws' && !dirty")
         .replace("if (reuse) scrollSun", "if (reuse) window.uses++; if (reuse) scrollSun");
     if (sunPair && id.endsWith("/main.js")) {
       src = 'import * as reference from "./sunlight.js?reference"; import {sunUniforms} from "./sunlight.js";\n' + src;

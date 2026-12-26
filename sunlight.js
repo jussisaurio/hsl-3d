@@ -10,6 +10,7 @@ import { daylight, sky, skyEpoch, sunIsBaked } from "./lighting.js";
 const light = new T.OrthographicCamera(-1, 1, 1, -1, 0.5, 2400);
 const direction = new T.Vector3();
 const inverse = new T.Quaternion();
+const rays = new T.Matrix4();
 light.layers.set(1);
 let aimed;
 function aim() {
@@ -21,6 +22,7 @@ function aim() {
   light.position.copy(direction);
   light.lookAt(0, 0, 0);
   inverse.copy(light.quaternion).invert();
+  rays.makeRotationFromQuaternion(inverse);
   dirty = true;
 }
 const depth = new T.MeshBasicMaterial({
@@ -150,20 +152,44 @@ function sunTarget() {
 // What light-change.js has to build before the sun can rise at once.
 export const sunPrograms = () => ({ material: depth, camera: light, target: cache ?? sunTarget() });
 let cache,
+  // All of the map is out of date, or only `spots` of it, or it lacks something `thin`.
   dirty = true,
+  thinner = false,
   lastX,
   lastY,
   lastWidth,
   drawnAt = -Infinity;
 const center = new T.Vector3();
+const spots = [], touched = { x: 0, y: 0, w: 0, h: 0 };
 // The light field smooths away what is narrower than three metres. `thin`
 // things such as stops and benches do not solve it again, nor does a change
 // whose `area` lies outside the field.
 // Something was left out of one of the two maps from above. The other is whole.
-export const missedLight = (material) => material === depth ? invalidateSun(true) : invalidateCity();
+export const missedLight = (material) => { if (material === depth) dirty = true; else invalidateCity(); };
+// The map looks along the rays of the sun: a house and all of its shadow, however
+// long, are the same spot of it. So an `area` from the ground to the top of what
+// came or went names everything that has to be drawn again.
 export function invalidateSun(thin = false, area) {
   if (!thin) invalidateCity(area);
-  dirty = true;
+  if (thin) thinner = true;
+  else if (!area) dirty = true;
+  // The rays are not known before the first map, which draws everything anyway.
+  else if (!dirty && !area.isEmpty()) spots.push(area.clone().applyMatrix4(rays));
+}
+// The cells, of the 8x8 of a map from (left, bottom), that all spots in it lie in.
+function touches(left, bottom, snap) {
+  let west = 8, south = 8, east = 0, north = 0;
+  for (const { min, max } of spots) {
+    // A little more, for whatever is rounded.
+    const x = Math.max(0, Math.floor((min.x - left) / snap - 0.01)), u = Math.min(8, Math.ceil((max.x - left) / snap + 0.01));
+    const y = Math.max(0, Math.floor((min.y - bottom) / snap - 0.01)), v = Math.min(8, Math.ceil((max.y - bottom) / snap + 0.01));
+    if (x >= u || y >= v) continue;
+    west = Math.min(west, x); east = Math.max(east, u);
+    south = Math.min(south, y); north = Math.max(north, v);
+  }
+  if (west >= east) return false;
+  Object.assign(touched, { x: west, y: south, w: east - west, h: north - south });
+  return true;
 }
 // While houses arrive one after the other, `gap` is the least time between two
 // maps that differ by nothing else, in milliseconds.
@@ -178,7 +204,13 @@ export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0)
   // A snapped world-space depth map remains valid through a zoom. The
   // shader fades to baked shadows outside its coverage.
   const leaving = hasStrips && range < scrollRange;
-  if (moving && cache && lastWidth && !leaving && !dirty) return;
+  // The shadow of a bench can wait until the fingers rest.
+  if (thinner && !moving) dirty = true;
+  if (moving && cache && lastWidth && !leaving && !dirty) {
+    // Only what has changed, where the map lies now.
+    if (performance.now() - drawnAt >= Math.max(gap, 150)) patch(renderer, scene);
+    return;
+  }
   if (!cache) {
     cache = sunTarget();
     if (cache.width === 1024) scrollRange = 1300;
@@ -198,20 +230,30 @@ export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0)
   // Once closer detail is visible, retire any strips retained at altitude.
   // At least a moment, or a map that lacks something is drawn again with every picture.
   const waits = !dirty || performance.now() - drawnAt < Math.max(gap, 150);
-  if (waits && !leaving && lastX === a && lastY === b && lastWidth === width) return;
+  if (waits && !leaving && lastX === a && lastY === b && lastWidth === width) {
+    if (performance.now() - drawnAt >= Math.max(gap, 150)) patch(renderer, scene);
+    return;
+  }
   redraw(renderer, scene, a, b, width, range);
 }
+function patch(renderer, scene) {
+  if (!spots.length) return;
+  if (touches(lastX - lastWidth / 2, lastY - lastWidth / 2, lastWidth / 8)) redraw(renderer, scene, lastX, lastY, lastWidth, Infinity, true);
+  // What lies beside the map is drawn when the map gets there.
+  spots.length = 0;
+}
 
-function redraw(renderer, scene, a, b, width, range) {
+// `part`: the map stays where it is, and only the touched cells are drawn.
+function redraw(renderer, scene, a, b, width, range, part = false) {
   const params = sunUniforms.sunParams.value;
   const snap = width / 8;
   const dx = (a-lastX)/snap, dy = (b-lastY)/snap;
   // Only reuse a static wide view. Keep the same depth origin for all
   // its cells, with ample headroom for steep rays and high roofs.
-  const reuse = !dirty && width === lastWidth && width >= 1024 &&
+  const reuse = part || !dirty && width === lastWidth && width >= 1024 &&
     Math.abs(a-anchorX) <= width && Math.abs(b-anchorY) <= width &&
     range >= scrollRange && Math.abs(center.z-anchorZ) < 400 &&
-    Math.abs(dx) + Math.abs(dy) === 1;
+    Math.abs(dx) + Math.abs(dy) === 1 && !touches(a-width/2, b-width/2, snap);
   if (!reuse) {
     anchorX = a;
     anchorY = b;
@@ -235,11 +277,13 @@ function redraw(renderer, scene, a, b, width, range) {
     projection(x,y,w,h);
     cache.viewport.set(u*cell,v*cell,w*cell,h*cell);
     cache.scissor.copy(cache.viewport);
-    cache.scissorTest = reuse;
+    cache.scissorTest = w * h < 64;
     renderer.setRenderTarget(cache);
     renderer.render(scene, light);
   }
   dirty = false;
+  if (!part && !reuse) thinner = false;
+  spots.length = 0;
   drawnAt = performance.now();
   const prev = renderer.getRenderTarget(),
     material = scene.overrideMaterial,
@@ -247,7 +291,8 @@ function redraw(renderer, scene, a, b, width, range) {
   try {
     scene.background = null;
     scene.overrideMaterial = depth;
-    if (reuse) scrollSun(dx,dy,ox,oy,draw);
+    if (part) strips(touched.x,touched.y,touched.w,touched.h,ox,oy,draw);
+    else if (reuse) scrollSun(dx,dy,ox,oy,draw);
     else draw(0,0,0,0,8,8);
     projection(0,0,8,8);
     sunUniforms.sunScroll.value.set(ox/8,oy/8);
@@ -257,7 +302,7 @@ function redraw(renderer, scene, a, b, width, range) {
     if (width > 448 || cut("soft")) sunUniforms.sunSoft.value.set(0, 0);
     else sunUniforms.sunSoft.value.set(0.42 / width, 16 / (light.far - light.near));
     sunUniforms.sunMatrix.value.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
-    hasStrips = reuse;
+    hasStrips = part ? hasStrips : reuse;
     lastX = a;
     lastY = b;
     lastWidth = width;

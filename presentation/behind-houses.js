@@ -11,8 +11,9 @@ import { bundledKeys } from "../domain/map-source.js";
 import { solidStep } from "../domain/solid-grid.js";
 import { veil } from "../survey-view.js";
 import { heightAt } from "../terrain.js";
+import { meshBounds } from "./mesh-bounds.js";
 
-const above = 0.6, highest = 60, box = new Box3(), part = new Box3(), corner = new Vector3();
+const above = 0.6, highest = 60, part = new Box3(), corner = new Vector3();
 const things = new Map(), waiting = new Set(), removed = [];
 // What stands still outside of the scenery, such as strings of lights.
 export const alsoHidden = new Set();
@@ -51,28 +52,9 @@ export const hidingNow = (eye) => ({ things: things.size, boxes: room, took, who
 
 const same = (thing, mesh) => thing.geometry === mesh.geometry && thing.count === mesh.count && thing.version === mesh.instanceMatrix?.version &&
   thing.refits === mesh.clusters?.refits && thing.pose.equals(mesh.matrixWorld);
-// Three leaves an object out when its sphere is out of view, so the sphere is
-// known to hold all of it. Positions alone may not: shaders move them.
-function bounds(mesh) {
-  if (mesh.isInstancedMesh) {
-    if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-    return mesh.boundingSphere.getBoundingBox(box);
-  }
-  const { geometry } = mesh;
-  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-  geometry.boundingSphere.getBoundingBox(box);
-  // A large one without a box is not worth a pause of the picture.
-  const { position } = geometry.attributes;
-  if (!geometry.isInstancedBufferGeometry && position && (geometry.boundingBox || position.count < 4000)) {
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    part.copy(geometry.boundingBox).expandByScalar(1);
-    if (!part.isEmpty()) box.intersect(part);
-  }
-  return box;
-}
 function register(mesh) {
   const { clusters, matrixWorld } = mesh, n = clusters ? clusters.boxes.length / 6 : 0, boxes = new Float32Array((n + 1) * 6);
-  bounds(mesh).applyMatrix4(matrixWorld);
+  const box = meshBounds(mesh).applyMatrix4(matrixWorld);
   box.min.toArray(boxes, 0);
   box.max.toArray(boxes, 3);
   if (!boxes.every(Number.isFinite)) return 0;

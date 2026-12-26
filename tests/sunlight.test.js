@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { RepeatWrapping, Scene, Vector3 } from "three";
+import { Box3, RepeatWrapping, Scene, Vector3 } from "three";
 import { daylight } from "../lighting.js";
 import {
   scrollSun,
@@ -160,4 +160,63 @@ move(4, 0, 1);
   invalidateSun();
   move(0, 0, 1, 700);
   assert.equal(soft.x, 0);
+}
+
+// A change with a place draws the cells of the map that it lies in and leaves the rest.
+{
+  size = 2048;
+  drawSun = updateSun;
+  daylight.value = true;
+  let clock = performance.now();
+  performance.now = () => (clock += 1000);
+  const at = (x, z, half, low = 0, high = 20) => new Box3(new Vector3(185 + x - half, low, 515 + z - half), new Vector3(185 + x + half, high, 515 + z + half));
+  // The corners of the box on the map, as its cells hold them.
+  const cells = (box) => {
+    const u = [], v = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const q = new Vector3(x, y, z).applyMatrix4(sunUniforms.sunMatrix.value).multiplyScalar(0.5).addScalar(0.5);
+      u.push(q.x * 8);
+      v.push(q.y * 8);
+    }
+    const span = (l) => [Math.max(0, Math.floor(Math.min(...l) - 0.01)), Math.min(8, Math.ceil(Math.max(...l) + 0.01))];
+    const [a, b] = span(u), [c, d] = span(v);
+    return Math.max(0, b - a) * Math.max(0, d - c) / 64;
+  };
+  invalidateSun();
+  move(0, 0, 1);
+  const matrix = sunUniforms.sunMatrix.value.clone();
+  let some = 0;
+  for (const [x, z, half] of [[0, 0, 20], [200, -100, 60], [-300, 250, 90], [0, 0, 2000], [5000, 5000, 100]]) {
+    const box = at(x, z, half), share = cells(box);
+    invalidateSun(false, box);
+    move(0, 0, share);
+    if (share > 0 && share < 1) some++;
+    // Once is enough, and the map lies where it was.
+    move(0, 0, 0);
+    assert(matrix.equals(sunUniforms.sunMatrix.value));
+  }
+  assert(some >= 3);
+  // A tower reaches farther along the map than a hut on the same ground.
+  assert(cells(at(0, 0, 10, 0, 400)) > cells(at(0, 0, 10, 0, 5)));
+  // Beside the map nothing is drawn, and the next strip is still enough.
+  invalidateSun(false, at(5000, 5000, 100));
+  move(1, 0, 1 / 8);
+  // In a map that has moved around its ring as well, and in the middle of a pinch.
+  const box = at(0, 0, 20);
+  invalidateSun(false, box);
+  move(1, 0, cells(box), 1370, true);
+  // Something thin waits for the fingers.
+  const pinch = (expected, moving) => {
+    pixels = 0;
+    updateSun(renderer, scene, 185 + 128 * 0.6, 515 - 128 * 0.8, 1370, moving);
+    assert.equal(pixels / size ** 2, expected);
+  };
+  invalidateSun(true);
+  pinch(0, true);
+  pinch(0, true);
+  pinch(1, false);
+  pinch(0, false);
+  // An empty place is no change.
+  invalidateSun(false, new Box3());
+  pinch(0, false);
 }
