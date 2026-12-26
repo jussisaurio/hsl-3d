@@ -116,6 +116,7 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
   const { levels: grown = [{ start: 0, count: position.length / 3 }], ...all } = touchScreen ? crownLevels(rows) : rows;
   const { levels, boxes, groups, ...lists } = crownPlots(all, grown, together, shrub);
   Object.assign(list.userData, { levels, boxes, groups });
+  list.setDrawRange(0, levels[0].count);
   for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
   // A crown is wider than its place. With the box houses can hide all of them.
