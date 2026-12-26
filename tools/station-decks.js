@@ -26,7 +26,7 @@ const bridges = [
   { name: "Rastila, street over the metro", station: "Rastila", at: 168.8, half: 4.3, depth: 0.8, first: -36, span: [-20, 20], below: [-10, 10], door: [-4, 4],
     heights: [13.6, 13.57, 13.5, 13.45, 13.5, 13.55, 13.6, 13.7, 13.75, 13.8, 13.8, 13.85, 13.9, 13.92, 14.0, 14.0, 14.0, 14.0] },
   // The first metres of the street in front of the hall. Its other side lies on the land.
-  { name: "Vuosaari, street before the hall", station: "Vuosaari", at: 187.3, half: 6.7, depth: 0.8, first: -24, span: [-16, 12], below: [-10, 10], door: [-4, 4], flush: true,
+  { name: "Vuosaari, street before the hall", station: "Vuosaari", at: 187.3, half: 6.7, depth: 0.8, first: -24, span: [-16, 12], below: [-10, 10], door: [-10, 4], flush: true,
     heights: [14.0, 14.05, 14.1, 14.15, 14.2, 14.2, 14.2, 14.2, 14.2, 14.15, 14.1, 14.05] },
 ];
 const file = new URL("../public/decks.json", import.meta.url), names = new Set(bridges.map(({ name }) => name));

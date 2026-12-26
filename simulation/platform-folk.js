@@ -4,6 +4,7 @@ import { coats, smooth } from "./hall-folk.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { laneSeed, stream } from "./street-random.js";
 import { footpath, newFeet, slopeHeight, stepsUp } from "./footpath.js";
+import { rounds } from "./rounds.js";
 import { strideOf } from "./walk-cycle.js";
 
 // People at a metro station above ground, an estimate like everybody else in the
@@ -44,7 +45,7 @@ export function platformFolk(at, seed) {
     });
   };
   // The flights as they are drawn: their lowest step lies one riser over the floor.
-  const flights = plan.flights.map(({ along: [p, q], w, low, high }) => ({ p, q, w, low, high, count: Math.round((high - low) / 0.165), first: 1 }));
+  const flights = plan.flights.filter(({ belt }) => !belt).map(({ along: [p, q], w, low, high }) => ({ p, q, w, low, high, count: Math.round((high - low) / 0.165), first: 1 }));
   const find = ([a, w, y]) => {
     for (const flight of flights) {
       const x = stepsUp(flight, a);
@@ -56,7 +57,26 @@ export function platformFolk(at, seed) {
     for (const { p, q, low, high } of flights) for (const [end, floor] of [[p, low], [q, high]]) if (Math.abs(a - end) < 2 && Math.abs(floor - y) < 0.7) return floor;
     return y;
   };
-  const people = Array.from({ length: count }, (_, i) => {
+  // Down on one escalator, a wait on the platform and up on the other one.
+  function ride(i, look) {
+    const { belt: { flight, k }, corner: [ca, cw], rooms: [{ floor: street }] } = plan, half = halves[i % 2], way = plan.ways[i % 2], foot = way.at(-1), end = spot(half, look);
+    const lane = (d) => flight.lanes.filter((one) => one.way === d).at(-1).w * k, turn = (a, w) => [k * a, k * w], [down, up] = [lane(1), lane(-1)];
+    const stood = [ca - 0.8 * look(), cw + (i % 4 < 2 ? 1 : -1) * (1.7 + 0.5 * look())], hall = (w) => [[k * flight.from + 1.6 * k, w], [k * flight.from + 0.1 * k, w]];
+    const joined = [Math.max(from + 1.5, foot[0] + 2.5 * Math.sign(end[0] - foot[0])), half.edge(foot[0]) + half.sign * 1.45], away = [...way.slice(6).map(([a, w]) => [a, w]), ...between(half, joined, end).map(([a, w]) => [a, w])];
+    const step = (w) => [[k * flight.to - 0.1 * k, w], [k * flight.to - 0.9 * k, w]], lies = k < 0 ? turn : undefined;
+    return [
+      { y: street, wait: 5 + 25 * look(), at: stood, turn: Math.PI / 2 },
+      { y: street, walk: [stood, ...hall(down)] },
+      { ride: flight, w: k * down, way: 1, lies },
+      { walk: [...step(down), ...away] },
+      { wait: 30 + 90 * look(), at: away.at(-1), turn: half.sign > 0 ? Math.PI : 0 },
+      { walk: [...away.toReversed(), ...step(up).toReversed()] },
+      { ride: flight, w: k * up, way: -1, lies },
+      { y: street, walk: [...hall(up).toReversed(), stood] },
+    ];
+  }
+  const riders = plan.belt && rounds({ count: Math.ceil(count / 3), seed, legs: ride, find: () => undefined, height: ([a]) => level(Math.max(from, Math.min(to, a))), toWorld: (a, w) => at.world(a, w) });
+  const people = Array.from({ length: count }, (_, i) => i).filter((i) => !riders || i % 3).map((i) => {
     const look = stream(laneSeed([i, seed]));
     look();
     const p = pedestrian({
@@ -103,6 +123,7 @@ export function platformFolk(at, seed) {
       p.wanted = p.attendance < crowd;
       list.push(p);
     }
+    if (riders) list.push(...riders(time, crowd));
     return list;
   };
 }

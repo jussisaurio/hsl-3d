@@ -194,3 +194,29 @@ test("the platform is left out only for an eye that has the hall before it", () 
   }
   assert.equal(halls, 5);
 });
+
+test("an escalator takes a walker along the way that its steps go", () => {
+  let belts = 0;
+  for (const at of surveys) {
+    const { carry, floor } = walkway(at);
+    assert.equal(!!carry, !!at.plan.belt, at.station.name);
+    for (const { along: [p, q], w: [l, r], low, high, belt } of at.plan.flights) if (belt) {
+      belts++;
+      const a = (p + q) / 2, [x, z] = at.world(a, (l + r) / 2), eye = (low + high) / 2 + 1.65, [dx, dz] = carry(x, z, eye);
+      const [a1] = at.local(x + dx, z + dz), before = floor(x, z, eye), after = floor(x + dx, z + dz, eye);
+      assert.ok(Math.abs(a1 - a) > 0.3 && Math.abs(a1 - a) < 0.7);
+      assert.equal(Math.sign(after - before), -belt, `${at.station.name}: 1 leads down`);
+      assert.equal(carry(...at.world(a, l - 0.4), eye), undefined);
+    }
+  }
+  assert.ok(belts >= 2);
+});
+
+test("the panes of a hall leave its doors free and stay inside of its walls", () => {
+  for (const { station, plan } of surveys) for (const { box, floor, top, glazed = [], holes } of station.look ? plan.rooms : []) for (const { at: side, p, q, low, high, bars = [] } of glazed) {
+    const [from, to] = side[0] === "a" ? box.slice(2) : box;
+    assert.ok(p >= from && q <= to && low >= floor - 0.01 && high <= top, `${station.name}: ${side} ${p} ${q}`);
+    assert.ok(bars.every((h) => h > low && h < high));
+    for (const door of holes) if (door.out && door.at === side && door.p < q && door.q > p) assert.ok(p <= door.p && q >= door.q, `${station.name}: a pane ends in a door`);
+  }
+});

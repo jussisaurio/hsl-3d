@@ -8,15 +8,16 @@ import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
 import { castersOf } from "./presentation/mesh-bounds.js";
 import { daylight, sky } from "./lighting.js";
-import { atmosphereGLSL } from "./look.js";
+import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
+import { band, farPanes, frames, glass, glassMesh, hallLamps, movingStairs, openings, paintBand } from "./surface-halls.js";
 import { uploadSlot } from "./uploads.js";
 
 // Platforms of the metro stations above ground, see domain/surface-stations.js.
 // The shell can be seen from afar, the furniture only from near by.
-const kind = { paving: 0, concrete: 1, metal: 2, lamp: 3, wood: 4, wall: 5, glass: 6, step: 7, ceiling: 8, board: 9, dark: 10, door: 11 };
+const kind = { paving: 0, concrete: 1, metal: 2, lamp: 3, wood: 4, wall: 5, glass: 6, step: 7, ceiling: 8, board: 9, dark: 10, door: 11, frame: 12, skin: 13, skylight: 14, window: 15, band: 16 };
 const lampStep = 6;
 // The two rows of lamps, metres from the middle of the platform or of the tracks.
 const lampSide = ({ island }) => island ? 1.5 : 6;
@@ -120,10 +121,10 @@ export function shell(at) {
   for (const a of [roof.from, roof.to]) b.across(a, roof.left, roof.right, y, y + roof.thick, kind.metal);
   for (const a of columns(at)) for (const w of island ? [middle(a)] : halves.map(({ back, sign }) => back(a) - sign * 0.3)) b.box(a - 0.17, a + 0.17, w - 0.17, w + 0.17, level(a), y, kind.metal);
   // The rooms from outside. Their walls go down into the hill.
-  for (const { box, shell: outer = [...box, undefined], floor, top, holes, foot } of plan.rooms) {
+  for (const { box, shell: outer = [...box, undefined], floor, top, holes, glazed, foot } of plan.rooms) {
     const [a0, a1, w0, w1, head = top] = outer;
     const low = foot ?? Math.min(floor, ...[[a0, w0], [a0, w1], [a1, w0], [a1, w1]].map((p) => heightAt(...at.world(...p)))) - 0.5;
-    walls(b, [a0, a1, w0, w1], holes.map((hole) => ({ ...hole, high: hole.outer ?? hole.high })), low, head, kind.wall);
+    walls(b, [a0, a1, w0, w1], openings({ holes, glazed }).map((hole) => ({ ...hole, high: hole.outer ?? hole.high })), low, head, at.station.look ? kind.skin : kind.wall);
     b.flat(a0, a1, w0, w1, head, kind.metal);
     if (foot !== undefined) b.flat(a0, a1, w0, w1, foot, kind.concrete);
   }
@@ -136,10 +137,13 @@ export function shell(at) {
   // The name over the doors on the street, and a lamp above it.
   for (const { s, a: wall, w, high, lamp: y } of streetDoors(at)) {
     const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((u, v) => u - v);
-    b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
+    if (!at.station.look) b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
+    if (at.station.look) continue;
     b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
     b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
   }
+  frames(b, at, kind);
+  if (at.station.look) band(b, at, kind);
   return b.geometry();
 }
 
@@ -153,6 +157,7 @@ export function panes(at) {
     if (side[0] === "a") { const a = outer[side === "a0" ? 0 : 1]; b.quad([a, p, low - 0.3], [a, q, low - 0.3], [a, p, high], [a, q, high], kind.door, u); }
     else { const w = outer[side === "w0" ? 2 : 3]; b.quad([p, w, low], [q, w, low], [p, w, high], [q, w, high], kind.door, u); }
   }
+  farPanes(b, at, kind);
   return b.geometry();
 }
 
@@ -221,16 +226,18 @@ export function furniture(at) {
 // terrain has a point only every 16 m. A room is convex, so every line of sight
 // meets one inner face: drawn over the hill whatever its depth, they replace
 // it. The rest of the fittings follow with the usual test.
-export function roomGeometry(at, { box, floor, top, holes }) {
+export function roomGeometry(at, { box, floor, top, holes, glazed }) {
   const b = builder(at), e = 0.06, [a0, a1, w0, w1] = [box[0] + e, box[1] - e, box[2] + e, box[3] - e];
   b.flat(a0, a1, w0, w1, floor, kind.paving + 20);
-  b.flat(a0, a1, w0, w1, top - 0.3, kind.ceiling);
-  walls(b, [a0, a1, w0, w1], holes, floor, top - 0.3, kind.wall);
+  b.flat(a0, a1, w0, w1, top - 0.3, at.station.look?.ceiling && glazed ? kind.skylight : kind.ceiling);
+  walls(b, [a0, a1, w0, w1], openings({ holes, glazed }), floor, top - 0.3, kind.wall);
   return b.geometry();
 }
 export function fittings(at) {
   const { flights, floors, rails, lifts } = at.plan, b = builder(at);
+  hallLamps(b, at, kind);
   for (const flight of flights) {
+    if (flight.belt) continue;
     const { along: [p, q], w: [w0, w1], low, high } = flight, n = Math.round((high - low) / 0.165), run = (q - p) / n, up = (high - low) / n;
     for (let i = 0; i < n; i++) {
       const a = p + i * run, y = low + (i + 1) * up;
@@ -257,7 +264,7 @@ export function fittings(at) {
 function nameSheet(station) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 256;
+  canvas.height = 384;
   const c = canvas.getContext("2d");
   c.fillStyle = "#f4f4f1";
   c.fillRect(0, 0, 1024, 256);
@@ -268,6 +275,8 @@ function nameSheet(station) {
   c.fillText(station.name, 512, 88, 960);
   c.font = "400 84px Helvetica, Arial, sans-serif";
   c.fillText(station.swedish, 512, 194, 960);
+  // The band of the hall lies below the board of the platform.
+  if (station.look) paintBand(c, station, 256, 1024, 128);
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.NoColorSpace;
   texture.anisotropy = 4;
@@ -289,13 +298,14 @@ export function paint(at, options = {}) {
       gates: { value: Array.from({ length: mostDoors }, (_, i) => { const d = streetDoors(at)[i]; return d ? new T.Vector3(d.a + d.s * 0.6, d.lamp - 0.1, d.w) : new T.Vector3(1e5, 0, 0); }) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
+      glazed: { value: at.station.look ? 1 : 0 }, steel: { value: new T.Vector3(...at.station.look?.frame ?? [0.6, 0.6, 0.6]) }, skin: { value: new T.Vector3(...at.station.look?.skin ?? [0.6, 0.6, 0.6]) },
     },
     vertexShader: `
     attribute float kind;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     void main(){p=position;N=normal;k=kind;at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `
-    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform vec3 gates[${mostDoors}];uniform sampler2D names;
+    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform vec3 gates[${mostDoors}];uniform sampler2D names;uniform vec3 steel,skin;uniform float glazed;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     ${atmosphereGLSL}
     ${sunlightGLSL}
@@ -355,9 +365,12 @@ export function paint(at, options = {}) {
         c*=1.-.22*fine*(1.-smoothstep(.006,.006+max(aa.x,aa.y),min(.75-seam.x,1.5-seam.y)));
       }else if(kk==${kind.step}.)c=vec3(.40,.40,.41)*(.8+.3*step(.5,fract(at.y*24.))*fine);
       else if(kk==${kind.ceiling}.)c=vec3(.74,.73,.70)*(1.-.12*fine*step(.93,fract(at.y/.3)));
-      else if(kk==${kind.board}.)c=texture2D(names,at).rgb;
+      else if(kk==${kind.board}.)c=texture2D(names,vec2(at.x,(1.+2.*at.y)/3.)).rgb;
+      else if(kk==${kind.band}.)c=texture2D(names,vec2(at.x,at.y/3.)).rgb;
+      else if(kk==${kind.frame}.)c=steel;
+      else if(kk==${kind.skin}.)c=skin*(1.-.16*fine*(1.-smoothstep(.006,.006+aa.x,abs(fract(at.x/1.5)-.5)*1.5)));
       else if(kk==${kind.dark}.)c=vec3(.13,.135,.14);
-      else if(kk==${kind.glass}.||kk==${kind.door}.)c=vec3(.20,.24,.26);
+      else if(kk==${kind.glass}.||kk==${kind.door}.||kk==${kind.window}.||kk==${kind.skylight}.)c=vec3(.20,.24,.26);
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
       // Less of the sky reaches what lies under the roof.
       float covered=step(q.x,reach.y)*step(max(-3.,reach.w),q.x)*step(h,overhead+.05)*step(-1.4,h);
@@ -365,10 +378,28 @@ export function paint(at, options = {}) {
       vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.22*covered:lampMix);
       if(inside<.5&&!daylight)lit+=doorLamps(q,p.y,n)*lampMix;
       if(inside>.5)open=vec3(daylight?.12:.0);
+      if(inside>.5&&glazed>.5){
+        // Behind glass the day comes in from all sides, and the lamps are whiter.
+        lit=vec3(.86,.85,.82)*(.84+.2*n.y);open=daylight?skyTone*.42:vec3(.10);
+        if(kk==${kind.paving}.)c*=1.42;
+        else if(kk==${kind.wall}.)c=mix(c,skin*1.1,.75);
+      }
       c*=open+lit;
       if(kk==${kind.lamp}.)c=vec3(1.,.96,.87)*mix(.82,1.,lampMix);
-      if(kk==${kind.board}.&&!daylight)c=max(c,texture2D(names,at).rgb*.62*lampMix);
+      if(kk==${kind.board}.&&!daylight)c=max(c,texture2D(names,vec2(at.x,(1.+2.*at.y)/3.)).rgb*.62*lampMix);
+      if(kk==${kind.band}.&&!daylight)c=max(c,texture2D(names,vec2(at.x,at.y/3.)).rgb*.8*lampMix);
+      if(kk==${kind.skylight}.){
+        // Panes over the hall: the sky from below, its reflection and the lit room from above.
+        vec2 bar=abs(fract(at/vec2(3.,1.3))-.5)*vec2(3.,1.3);
+        float line=smoothstep(.05+max(aa.x,aa.y),.05,min(1.5-bar.x,.65-bar.y))*fine;
+        c=inside>.5?(daylight?skyTone*.95:vec3(.03,.035,.05)):mix(c,horizonColor(reflect(-v,n)),.45)+vec3(.30,.27,.21)*(daylight?.2:lampMix);
+        c=mix(c,steel*(inside>.5?.75:(daylight?.8:.25)),line);
+      }
       if(kk==${kind.glass}.&&inside<.5)c=mix(c,horizonColor(reflect(-v,n)),.35);
+      if(kk==${kind.window}.){
+        vec3 room=vec3(.78,.70,.56)*(.42+.4*smoothstep(-3.4,-.2,at.y));
+        c=mix(mix(c,horizonColor(reflect(-v,n)),daylight?.6:.35),room,daylight?.12:.8*lampMix);
+      }
       if(kk==${kind.door}.){
         // The lit room behind the panes, brighter towards its ceiling, and frames.
         vec3 room=vec3(.78,.70,.56)*(.42+.4*smoothstep(-2.4,-.2,at.y)+.10*step(-.62,at.y));
@@ -385,6 +416,8 @@ export function paint(at, options = {}) {
 // People and furniture come within `near` metres of the middle. From the street below the
 // edge hides most of them, so there they come later.
 const near = 260, nearBelow = 100;
+// So near a hall its panes are clear, further away they are drawn solid.
+const through = 80;
 // A station comes for whoever is within `soon` metres and goes beyond `gone`. From there
 // its roof is a line of a few pixels.
 const soon = 2600, gone = 3400;
@@ -411,10 +444,13 @@ async function raise(station, { scene, link }) {
   for (const [i, room] of rooms.entries()) halls.push(await add(() => roomGeometry(at, room), inner, `room ${i}`));
   const fixed = await add(() => fittings(at), within, "fittings");
   fixed.renderOrder = -1;
+  const { look } = station, clear = look && glassMesh(glass(builder(at), at)), belt = await movingStairs(at);
+  if (clear) { clear.name = station.name + " glass"; clear.matrixAutoUpdate = false; all.push(clear); }
+  if (belt) { belt.group.name = station.name + " escalators"; all.push(belt.group); }
   const staging = new T.Group();
   staging.add(...all);
   await Promise.resolve(link(staging)).catch(() => {});
-  for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
+  for (const mesh of [...parts, ...halls, fixed, ...clear ? [clear] : [], ...belt ? [belt.group] : []]) mesh.visible = false;
   scene.add(...all);
   const area = castersOf(body);
   // The houses in its way go once, for good. A station that comes back only throws its shadow.
@@ -426,7 +462,8 @@ async function raise(station, { scene, link }) {
   const crowd = (eye, time, level) => {
     if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
     folk ??= platformFolk(at, Math.round(cx));
-    if (behindHall(at, eye)) return nobody;
+    // Through the glass one sees who is in the hall, not who is on the platform.
+    if (behindHall(at, eye)) return look ? folk(eye, time, level).filter((p) => at.local(p.px, p.pz)[0] > station.to) : nobody;
     return folk(eye, time, level);
   };
   const { platform, ...room } = walkway(at);
@@ -439,22 +476,29 @@ async function raise(station, { scene, link }) {
       for (const mesh of parts) mesh.visible = close && !behindHall(at, eye);
       const [a, w] = at.local(eye.x, eye.z);
       const own = rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top);
-      doors.visible = own < 0;
-      fixed.visible = own >= 0;
+      // From close by one looks through the glass into the rooms, with the usual test.
+      const looks = own < 0 && look && close && rooms.some(({ box }) => Math.hypot(Math.max(box[0] - a, 0, a - box[1]), Math.max(box[2] - w, 0, w - box[3])) < through);
+      doors.visible = own < 0 && !looks;
+      fixed.visible = own >= 0 || looks;
+      if (clear) clear.visible = fixed.visible;
+      if (belt && (belt.group.visible = fixed.visible)) belt.update(eye, waveTime.value);
       halls.forEach((mesh, i) => {
         // The hall is the first room, the others open into it. What lies behind
         // is drawn before what lies in front. Higher up only the own room is seen,
         // and another one would show through the tracks.
         // Rooms in a row lie behind each other in their order.
-        mesh.visible = own >= 0 && (i === own || row || eye.y < rooms[0].top + 3);
-        mesh.renderOrder = i === own ? -2 : row ? -2 - 0.2 * Math.abs(i - own) : i ? -2.8 : -2.4;
+        mesh.material = looks ? within : inner;
+        mesh.visible = looks || own >= 0 && (i === own || row || eye.y < rooms[0].top + 3);
+        mesh.renderOrder = looks ? 0 : i === own ? -2 : row ? -2 - 0.2 * Math.abs(i - own) : i ? -2.8 : -2.4;
       });
       return own >= 0;
     },
     release() {
       for (const undo of leave) undo();
       scene.remove(...all);
-      for (const { geometry } of all) geometry.dispose();
+      belt?.release();
+      clear?.material.dispose();
+      for (const { geometry } of all) geometry?.dispose();
       for (const one of [names, outside, inner, within]) one.dispose();
       invalidateCity(area);
     },

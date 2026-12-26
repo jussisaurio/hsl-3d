@@ -1,3 +1,4 @@
+import { flight } from "./metro-way.js";
 import { railHeight, trackPoint } from "./metro-line.js";
 
 // The metro stations that are not halls in the rock. Outlines, stairs, lifts and
@@ -188,33 +189,39 @@ function siilitie() {
 // A hall on the street over the tracks, and a shaft between the tracks from there down to
 // the end of the platform, both to the east of it. `lanes` are stairs and escalators as
 // [w0, w1], which lie in the shaft from `foot` upwards, `length` metres long or at 30
-// degrees. `base` is where the walls begin if the hall stands between the tracks.
-function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], shaftTop, lanes, foot, length, base, gate = 0.2, door: [p, q] }) {
+// degrees. `base` is where the walls begin if the hall stands between the tracks. `belts` are
+// running escalators as [middle, way], 1 for down, and `glazed` the panes of hall and shaft.
+function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], shaftTop, lanes, belts, glazed = [], foot, length, base, gate = 0.2, door: [p, q] }) {
   const up = level(end), run = length ?? (street - up) / Math.tan(Math.PI / 6), head = foot + run, inner = [l + 0.06, r - 0.06], doorway = (p + q) / 2;
+  const belt = belts && { k: 1, flight: flight(head, foot, street, up, 0.5, belts.map(([w, way]) => ({ w, way }))) };
+  const flights = [...lanes.map((w) => ({ along: [foot, head], w, low: up, high: street })), ...(belts ?? []).map(([w, way]) => ({ along: [belt.flight.end, belt.flight.begin], w: [w - 0.5, w + 0.5], low: up, high: street, belt: way }))];
   return {
     row: true,
+    belt,
+    // Where people of the hall wait, clear of its door.
+    corner: [far - 1.6, doorway],
     screen: [far, ...hall, top],
     rooms: [
-      { box: [wall, far, ...hall], floor: street, top, foot: base ?? street - 0.5, holes: [
+      { box: [wall, far, ...hall], floor: street, top, foot: base ?? street - 0.5, glazed: glazed[0], holes: [
         { at: "a1", p, q, low: street, high: street + doorHigh, out: true },
         { at: "a0", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
       ] },
-      { box: [end, wall, l, r], floor: up, top: shaftTop, foot: base, holes: [
+      { box: [end, wall, l, r], floor: up, top: shaftTop, foot: base, glazed: glazed[1], holes: [
         { at: "a1", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
         { at: "a0", p: gate - 1.4, q: gate + 1.4, low: up, high: up + doorHigh, out: true },
       ] },
     ],
-    flights: lanes.map((w) => ({ along: [foot, head], w, low: up, high: street })),
+    flights,
     floors: [[head, wall, ...inner, street]], rails: [], lifts: [],
     areas: [
       [wall + 0.3, far - 0.36, hall[0] + 0.36, hall[1] - 0.36, street],
       [far - 0.6, far + approach, p + 0.3, q - 0.3, { along: [far, far + approach], low: street, high: street - 0.1 }],
       [head - 0.1, wall + 0.5, l + 0.36, r - 0.36, street],
-      ...lanes.map(([u, v]) => [foot - 0.2, head + 0.2, u + 0.2, v - 0.2, { along: [foot, head], low: up, high: street }]),
+      ...flights.map(({ along, w: [u, v] }) => [foot - 0.2, head + 0.2, u + 0.2, v - 0.2, { along, low: up, high: street }]),
       [end + 0.3, foot + 0.1, l + 0.36, r - 0.36, up], [end - 0.9, end + 0.7, gate - 1.1, gate + 1.1, up],
     ],
     ways: [-1, 1].map((s) => {
-      const [u, v] = s < 0 ? lanes[0] : lanes.at(-1), w = (u + v) / 2, step = Math.min(0.5, (foot - end) / 3);
+      const [u, v] = (s < 0 ? flights[0] : flights.at(-1)).w, w = (u + v) / 2, step = Math.min(0.5, (foot - end) / 3);
       return [[far - 0.7, doorway + 0.4 * s, street], [Math.min(wall + 3, far - 1), (w + doorway) / 2, street], [head + Math.min(0.6, (wall - head) / 2), w, street], [head, w, street], [foot, w, up], [foot - step, w, up], [end + step, gate + 0.5 * s, up], [end - 1.4, gate + 0.5 * s, up], [end - 4.4, 1.5 * s, up]];
     }),
   };
@@ -278,7 +285,14 @@ function rastila() {
     booths: [],
     // Entrance C: a house between the tracks, 19.3 m high at its ridge, and 35 mapped steps
     // from 139.6 to 156 for the measured 5.5 m. A and B in the west are not built.
-    build: (level) => overTracks(level, { end: 137, wall: 156, far: 164.4, street: 13.8, top: 19.1, hall: [-3.4, 3.4], shaft: [-3.4, 3.4], shaftTop: 19.1, lanes: [[-1, 1.2]], foot: 139.9, length: 15.4, base: 5.4, door: [-1.2, 1.4] }),
+    build: (level) => overTracks(level, { end: 137, wall: 156, far: 164.4, street: 13.8, top: 17.9, hall: [-3.4, 3.4], shaft: [-3.4, 3.4], shaftTop: 17.9, lanes: [[-1, 1.2]], foot: 139.9, length: 15.4, base: 5.4, door: [-1.2, 1.4], glazed: [
+      [{ at: "a1", p: -3.3, q: 3.3, low: 13.85, high: 16.4, bays: 4 }, { at: "a1", p: -3.3, q: 3.3, low: 17.05, high: 17.85, bays: 3 },
+        ...["w0", "w1"].map((at) => ({ at, p: 156.2, q: 164.3, low: 14.05, high: 17.5, bays: 4, bars: [16.4] }))],
+      ["w0", "w1"].map((at) => ({ at, p: 146, q: 155.8, low: 14.05, high: 17.5, bays: 4, bars: [16.4] })),
+    ] }),
+    // Photographs of 2023 (tasks/open-stations.md): blue steel, an arched roof with a grey edge
+    // over panes on all sides, the band across the whole front.
+    look: { frame: [0.10, 0.23, 0.40], skin: [0.36, 0.40, 0.45], roof: { arch: true, rise: 1.4, from: 137 }, band: { w: [-3.35, 3.35], h: 2.62, high: 0.62, letter: "C" } },
   };
 }
 function vuosaari() {
@@ -293,12 +307,19 @@ function vuosaari() {
     roof: { from: 10, to: 130, left: -10, right: 10, over: 5.6, thick: 0.4 },
     booths: [[0, 45.8, -0.7, 5.7]],
     // The hall of entrance B lies over the tracks, on the street. 26 mapped steps from 133.8
-    // to 147.1 and two escalators, which stand still. Its door here is where the corridor
+    // to 147.1 and two escalators; which one runs up is our estimate. Its door here is where the corridor
     // ends on the map, on the street in the east.
     build: (level) => ({
-      ...overTracks(level, { end: 130.6, wall: 150, far: 180.5, street: 14.3, top: 21.1, hall: [-10, 3], shaft: [-4.8, 0.4], shaftTop: 20.5, lanes: [[-4.4, -3.4], [-2.6, -1.6], [-1.1, 0.1]], foot: 133.8, length: 13.3, gate: -2.2, door: [-2.4, 0.2] }),
+      ...overTracks(level, { end: 130.6, wall: 150, far: 180.5, street: 14.3, top: 18.6, hall: [-10, 3], shaft: [-4.8, 0.4], shaftTop: 18.6, lanes: [[-1.1, 0.1]], belts: [[-3.9, 1], [-2.1, -1]], foot: 133.8, length: 13.3, gate: -2.2, door: [-2.4, 0.2], glazed: [
+        [{ at: "a1", p: -9.9, q: 2.9, low: 14.4, high: 18.5, bays: 6, bars: [17.0] }, ...["w0", "w1"].map((at) => ({ at, p: 150.2, q: 180.3, low: 14.8, high: 18.3, bays: 10, bars: [17.0] })),
+          { at: "a0", p: -9.9, q: -4.9, low: 14.8, high: 18.3, bays: 2, bars: [17.0] }, { at: "a0", p: 0.5, q: 2.9, low: 14.8, high: 18.3, bays: 1, bars: [17.0] }],
+        ["w0", "w1"].map((at) => ({ at, p: 134, q: 149.8, low: 14.8, high: 18.3, bays: 5, bars: [17.0] })),
+      ] }),
       solids: [[16.6, 45.7, -0.7, 5.5, 8.3, 14.4]],
     }),
+    // Photographs of 2022 to 2024: white steel and glass on all sides and above, under a
+    // gable, and a lattice canopy before the doors. There it stands on columns.
+    look: { frame: [0.80, 0.82, 0.82], skin: [0.72, 0.74, 0.74], ceiling: "glass", roof: { glass: true, rise: 2.5, from: 150 }, canopy: { out: 2.8, w: [-5.4, 3.2], h: 18.0 }, band: { w: [-4.4, 2.2], h: 2.5, high: 0.62 } },
   };
 }
 export const stations = [kalasatama(), kulosaari(), siilitie(), myllypuro(), kontula(), mellunmaki(), rastila(), vuosaari()];
@@ -393,5 +414,15 @@ export function walkway(at) {
     const [a, w] = at.local(x, z);
     return free(a, w) ? level(a) : -Infinity;
   }
-  return { box, areas, floor, cut, platform, ceiling: (x, z, eye) => floor(x, z, eye) + 2.2 };
+  // Along the slope of an escalator one is taken along.
+  const belts = plan.flights.filter((one) => one.belt), pace = belts.length && plan.belt.flight.speed;
+  function carry(x, z, eye) {
+    const [a, w] = at.local(x, z);
+    for (const { along: [p, q], w: [l, r], low, high, belt } of belts) {
+      if ((a - p) * (a - q) > 0 || w < l || w > r) continue;
+      const over = eye - flightHeight({ along: [p, q], low, high }, a), way = -belt * Math.sign(q - p) * pace;
+      if (over > 0.9 && over < 2.6) return [at.ux * way, at.uz * way];
+    }
+  }
+  return { box, areas, floor, cut, platform, ceiling: (x, z, eye) => floor(x, z, eye) + 2.2, ...belts.length && { carry } };
 }
