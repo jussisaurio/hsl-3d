@@ -203,7 +203,7 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 // through the covered stations.
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
 // At the ends of the line the station house lies under the rails, its roof this far over our ground.
-const roofs = { "Vuosaari": 1.6 };
+const roofs = {};
 // Measured at some stations in the open air, see tools/bake-station-ground.py: rails in metres
 // over the sea at a place on the map, from the bed of the scan or from the platform.
 const overBed = 0.18;

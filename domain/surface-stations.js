@@ -187,20 +187,21 @@ function siilitie() {
 }
 // A hall on the street over the tracks, and a shaft between the tracks from there down to
 // the end of the platform, both to the east of it. `lanes` are stairs and escalators as
-// [w0, w1], which lie in the shaft from `foot` upwards at 30 degrees.
-function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], shaftTop, lanes, foot, door: [p, q] }) {
-  const up = level(end), run = (street - up) / Math.tan(Math.PI / 6), head = foot + run, inner = [l + 0.06, r - 0.06], doorway = (p + q) / 2;
+// [w0, w1], which lie in the shaft from `foot` upwards, `length` metres long or at 30
+// degrees. `base` is where the walls begin if the hall stands between the tracks.
+function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], shaftTop, lanes, foot, length, base, gate = 0.2, door: [p, q] }) {
+  const up = level(end), run = length ?? (street - up) / Math.tan(Math.PI / 6), head = foot + run, inner = [l + 0.06, r - 0.06], doorway = (p + q) / 2;
   return {
     row: true,
     screen: [far, ...hall, top],
     rooms: [
-      { box: [wall, far, ...hall], floor: street, top, foot: street - 0.5, holes: [
+      { box: [wall, far, ...hall], floor: street, top, foot: base ?? street - 0.5, holes: [
         { at: "a1", p, q, low: street, high: street + doorHigh, out: true },
         { at: "a0", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
       ] },
-      { box: [end, wall, l, r], floor: up, top: shaftTop, holes: [
+      { box: [end, wall, l, r], floor: up, top: shaftTop, foot: base, holes: [
         { at: "a1", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
-        { at: "a0", p: -1.2, q: 1.6, low: up, high: up + doorHigh, out: true },
+        { at: "a0", p: gate - 1.4, q: gate + 1.4, low: up, high: up + doorHigh, out: true },
       ] },
     ],
     flights: lanes.map((w) => ({ along: [foot, head], w, low: up, high: street })),
@@ -210,11 +211,11 @@ function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], s
       [far - 0.6, far + approach, p + 0.3, q - 0.3, { along: [far, far + approach], low: street, high: street - 0.1 }],
       [head - 0.1, wall + 0.5, l + 0.36, r - 0.36, street],
       ...lanes.map(([u, v]) => [foot - 0.2, head + 0.2, u + 0.2, v - 0.2, { along: [foot, head], low: up, high: street }]),
-      [end + 0.3, foot + 0.1, l + 0.36, r - 0.36, up], [end - 0.9, end + 0.7, -0.9, 1.3, up],
+      [end + 0.3, foot + 0.1, l + 0.36, r - 0.36, up], [end - 0.9, end + 0.7, gate - 1.1, gate + 1.1, up],
     ],
     ways: [-1, 1].map((s) => {
       const [u, v] = s < 0 ? lanes[0] : lanes.at(-1), w = (u + v) / 2, step = Math.min(0.5, (foot - end) / 3);
-      return [[far - 0.7, doorway + 0.4 * s, street], [Math.min(wall + 3, far - 1), (w + doorway) / 2, street], [head + Math.min(0.6, (wall - head) / 2), w, street], [head, w, street], [foot, w, up], [foot - step, w, up], [end + step, 0.2 + 0.5 * s, up], [end - 1.4, 0.2 + 0.5 * s, up], [end - 4.4, 1.5 * s, up]];
+      return [[far - 0.7, doorway + 0.4 * s, street], [Math.min(wall + 3, far - 1), (w + doorway) / 2, street], [head + Math.min(0.6, (wall - head) / 2), w, street], [head, w, street], [foot, w, up], [foot - step, w, up], [end + step, gate + 0.5 * s, up], [end - 1.4, gate + 0.5 * s, up], [end - 4.4, 1.5 * s, up]];
     }),
   };
 }
@@ -267,7 +268,40 @@ function mellunmaki() {
     }),
   };
 }
-export const stations = [kalasatama(), kulosaari(), siilitie(), myllypuro(), kontula(), mellunmaki()];
+function rastila() {
+  return {
+    name: "Rastila", swedish: "Rastböle",
+    // One island (ways 35739031, 560502898). Its first 16 m lie below the square in front of
+    // the entrances A and B, the rest below a roof of 13.9 m over both tracks.
+    origin: [10039.67, -3480.39], along: [10133.88, -3446.86], from: 0, to: 137,
+    roof: { from: 16, to: 136, left: -9.5, right: 10.5, over: 6.3, thick: 0.4 },
+    booths: [],
+    // Entrance C: a house between the tracks, 19.3 m high at its ridge, and 35 mapped steps
+    // from 139.6 to 156 for the measured 5.5 m. A and B in the west are not built.
+    build: (level) => overTracks(level, { end: 137, wall: 156, far: 164.4, street: 13.8, top: 19.1, hall: [-3.4, 3.4], shaft: [-3.4, 3.4], shaftTop: 19.1, lanes: [[-1, 1.2]], foot: 139.9, length: 15.4, base: 7, door: [-1.2, 1.4] }),
+  };
+}
+function vuosaari() {
+  return {
+    name: "Vuosaari", swedish: "Nordsjö",
+    // One island whose halves lie apart (ways 45860664, 560499043): the northern one from 0
+    // to 130.6, the southern one from 45.8 to 176.6. Before that lie the ways up to entrance
+    // C, as a closed house here. The glass roof has its ridge at 18.2 m and its edges at
+    // 13.6, drawn as a flat one at 14.8.
+    origin: [11171.08, -3647.91], along: [11270.15, -3661.49], from: 0, to: 130.6,
+    starts: [0, 45.8], wing: { to: 176.6, w: 0.5 },
+    roof: { from: 10, to: 130, left: -10, right: 10, over: 5.6, thick: 0.4 },
+    booths: [[0, 45.8, -0.7, 5.7]],
+    // The hall of entrance B lies over the tracks, on the street. 26 mapped steps from 133.8
+    // to 147.1 and two escalators, which stand still. Its door here is where the corridor
+    // ends on the map, on the street in the east.
+    build: (level) => ({
+      ...overTracks(level, { end: 130.6, wall: 150, far: 180.5, street: 14.3, top: 21.1, hall: [-10, 3], shaft: [-4.8, 0.4], shaftTop: 20.5, lanes: [[-4.4, -3.4], [-2.6, -1.6], [-1.1, 0.1]], foot: 133.8, length: 13.3, gate: -2.2, door: [-2.4, 0.2] }),
+      solids: [[7, 45.6, -0.7, 5.5, 8.6, 13.4]],
+    }),
+  };
+}
+export const stations = [kalasatama(), kulosaari(), siilitie(), myllypuro(), kontula(), mellunmaki(), rastila(), vuosaari()];
 // The middle of its platform on the map.
 export function middleOf({ origin, along, from, to }) {
   const dx = along[0] - origin[0], dz = along[1] - origin[1], t = (from + to) / 2 / Math.hypot(dx, dz);
@@ -328,13 +362,15 @@ export function behindHall({ local, plan: { screen }, station: { from, to } }, e
 // that it is as high above as a walker's.
 const shoulder = 0.36;
 export function walkway(at) {
-  const { station: { from, to, booths }, level, halves, island, plan } = at, areas = [];
+  const { station: { from, to, booths, wing }, level, halves, island, plan } = at, areas = [];
   const start = plan.slab ?? from;
-  const free = (a, w) => a > start + shoulder && a < to - shoulder && !booths.some(([p, q, l, r]) => a > p - shoulder && a < q + shoulder && w > l - shoulder && w < r + shoulder)
+  // The half that goes on further east, beside the way up.
+  const beyond = (a, w) => wing && a > to - 2 && a < wing.to - shoulder && w > wing.w + shoulder && w < halves[1].edge(a) - shoulder;
+  const free = (a, w) => beyond(a, w) || a > start + shoulder && a < to - shoulder && !booths.some(([p, q, l, r]) => a > p - shoulder && a < q + shoulder && w > l - shoulder && w < r + shoulder)
     && (island ? w > halves[0].edge(a) + shoulder && w < halves[1].edge(a) - shoulder
       : halves.some((h) => h.sign * (w - h.edge(a)) > shoulder && [-shoulder, 0, shoulder].every((d) => h.sign * (h.back(a + d) - w) > shoulder)));
   for (const [a, b, left, right, floor] of plan.areas) areas.push({ a, b, left, right, floor: typeof floor === "number" ? () => floor : (x) => flightHeight(floor, x) });
-  areas.push({ a: start, b: to, left: -12, right: 12, floor: level, free });
+  areas.push({ a: start, b: wing?.to ?? to, left: -12, right: 12, floor: level, free });
   const ends = plan.areas.flatMap((area) => area.slice(0, 2)), lo = Math.min(from, ...ends) - 2, hi = Math.max(to, ...ends) + 2;
   const spots = [[lo, -13], [lo, 13], [hi, -13], [hi, 13]].map(([a, w]) => at.world(a, w));
   const box = [0, 1].flatMap((k) => [Math.min(...spots.map((p) => p[k])), Math.max(...spots.map((p) => p[k]))]);

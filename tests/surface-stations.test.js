@@ -20,13 +20,16 @@ try {
 }
 const surveys = stations.map((station) => survey(station, tracks));
 
+// Where a half of the platform begins and ends, the northern one first.
+const reachOf = ({ station: { from, to, starts, wing } }, side) => [starts?.[side] ?? from, side && wing ? wing.to : to];
 const stand = (at, track) => track.stations.find(({ name }) => name === at.station.name);
 test("a train stands against the platform along its whole length", () => {
   for (const at of surveys) for (const track of tracks.filter((one) => stand(at, one)).slice(0, 2)) {
     const stop = stand(at, track);
     for (let d = -38; d <= 38; d += 2) {
       const [x, z] = trackPoint(track, stop.s + d, [0, 0]), [a, w] = at.local(x, z);
-      assert.ok(a > at.station.from && a < at.station.to, `${at.station.name}: carriage beyond the platform at ${a.toFixed(1)}`);
+      const [from, to] = reachOf(at, w > 0 ? 1 : 0);
+      assert.ok(a > from && a < to, `${at.station.name}: carriage beyond the platform at ${a.toFixed(1)}`);
       const gap = Math.min(...at.halves.map((half) => Math.abs(half.sign * (half.edge(a) - w) - edge)));
       assert.ok(gap < 0.03, `${at.station.name}: gap at ${a.toFixed(1)}`);
       assert.ok(Math.abs(at.level(a) - railHeight(track, stop.s + d) - rise) < 0.12, `${at.station.name}: step at ${a.toFixed(1)}`);
@@ -59,8 +62,8 @@ function reach(at) {
 
 test("one walks from the street to both ends of every platform", () => {
   for (const at of surveys) {
-    const places = reach(at), { from, to } = at.station;
-    for (const half of at.halves) for (const a of [Math.max(from, at.plan.slab ?? from) + 1, to - 1]) {
+    const places = reach(at);
+    for (const [side, half] of at.halves.entries()) for (const [from, to] of [reachOf(at, side)]) for (const a of [Math.max(from, at.plan.slab ?? from) + 1, to - 1]) {
       const w = half.edge(a) + half.sign * 0.8;
       assert.ok(places.some(([p, q, y]) => Math.hypot(p - a, q - w) < 0.3 && Math.abs(y - at.level(a)) < 0.05), `${at.station.name}: no way to ${a.toFixed(1)}, ${w.toFixed(1)}`);
     }
@@ -149,7 +152,7 @@ test("everybody at a station stands on a floor, behind the edge line, and nobody
 test("a street over a station carries its traffic, and leaves room for trains and people below", async () => {
   addDecks(JSON.parse(await readFile("public/decks.json", "utf8")));
   const over = decks.filter(({ station }) => station);
-  assert.equal(over.length, 2);
+  assert.equal(over.length, 4);
   for (const { station, name, nodes, count, first, last, depth } of over) {
     const at = surveys.find((one) => one.station.name === station), n = (i) => nodes.subarray(5 * i, 5 * i + 5);
     const [x0, z0] = n(0), [x1, z1] = n(count - 1), d = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / d, uz = (z1 - z0) / d;
@@ -178,5 +181,5 @@ test("the platform is left out only for an eye that has the hall before it", () 
     for (const [a, side, y] of [[far - 1, w, top - 2], [station.to - 20, 0, top - 5], [far + 10, w, top + 1], [far + 10, right + 3, top - 2], [far + 10, left - 3, top - 2]])
       assert(!behindHall(at, eye(a, side, y)), `${station.name} at ${a}, ${side}`);
   }
-  assert.equal(halls, 3);
+  assert.equal(halls, 5);
 });

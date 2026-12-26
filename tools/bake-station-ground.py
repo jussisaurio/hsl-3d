@@ -34,7 +34,9 @@ FARTHER = {"Myllypuro": 400, "Kontula": 420}
 # Myllypuro on a roof hides it: 1.24 m over the bed, as at the others.
 PLATFORMS = {"Siilitie": 13.47, "Myllypuro": 24.3, "Kontula": 31.48, "Mellunmäki": 20.57, "Rastila": 8.27, "Vuosaari": 9.85}
 # Streets over the tracks beside a hall, read off likewise: [along, along, across, across, height].
-STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]], "Kontula": [[154, 228, -14, 17, 35.75]], "Mellunmäki": [[155, 200, -16, 16, 24.55]]}
+# Where one does not reach over the tracks they run below a bridge, and only its ends are raised.
+STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]], "Kontula": [[154, 228, -14, 17, 35.75]], "Mellunmäki": [[155, 200, -16, 16, 24.55]],
+           "Rastila": [[-44, 16, 22, 48, 12.6], [-44, 16, -48, -18, 12.5], [156, 178, 24, 44, 13.95]], "Vuosaari": [[184, 208, -60, 60, 13.95]]}
 
 
 def frame(name):
@@ -142,7 +144,7 @@ def ground(names):
         spots = []
         for a in np.arange(at[0], at[-1] + 0.1, 2):
             w = crossings(lines, a, land=True)
-            if not w or any(p - 8 < a < q for p, q, *_ in STREETS.get(name, [])):
+            if not w or any(p - 8 < a < q and left < 0 < right for p, q, left, right, _ in STREETS.get(name, [])):
                 continue
             # Between the tracks too, where the platform stands, and a little under the bed.
             for across in np.arange(min(w) - BAND, max(w) + BAND + 0.1, 1.3):

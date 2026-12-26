@@ -19,6 +19,11 @@ const bridges = [
     heights: [36.28, 36.17, 36.04, 35.95, 35.89, 35.87, 35.80, 35.74, 35.68, 35.63, 35.57, 35.52, 35.44, 35.38, 35.33, 35.30, 35.26, 35.25, 35.21, 35.25] },
   { name: "Myllypuro, street over the metro", station: "Myllypuro", at: 6, half: 3.6, depth: 0.8, first: -60, span: [-16, 20], below: [-10, 10],
     heights: [29.35, 29.56, 29.77, 29.95, 30.07, 30.12, 30.15, 30.18, 30.20, 30.23, 30.27, 30.32, 30.37, 30.40, 30.41, 30.44, 30.46, 30.45, 30.44, 30.41, 30.39, 30.33, 30.29, 30.33] },
+  // The square with the entrances A and B, from 40 m west of the platform to 16 m along it.
+  { name: "Rastila, square over the metro", station: "Rastila", at: -12, half: 28, depth: 0.8, first: -36, span: [-12, 16], below: [-10, 10],
+    heights: [12.45, 12.45, 12.5, 12.5, 12.55, 12.6, 12.6, 12.65, 12.65, 12.65, 12.65, 12.65, 12.62, 12.6, 12.6, 12.55, 12.5, 12.5] },
+  { name: "Rastila, street over the metro", station: "Rastila", at: 169, half: 4, depth: 0.8, first: -36, span: [-20, 20], below: [-10, 10],
+    heights: [13.6, 13.57, 13.5, 13.45, 13.5, 13.55, 13.6, 13.7, 13.75, 13.8, 13.8, 13.85, 13.9, 13.92, 14.0, 14.0, 14.0, 14.0] },
 ];
 const file = new URL("../public/decks.json", import.meta.url), names = new Set(bridges.map(({ name }) => name));
 const decks = JSON.parse(readFileSync(file, "utf8")).filter(({ name }) => !names.has(name));

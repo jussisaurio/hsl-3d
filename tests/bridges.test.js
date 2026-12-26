@@ -170,7 +170,7 @@ test("bridge meshes are finite, bounded and stand clear of the strips", () => {
     assert(index.length % 3 === 0 && Math.max(...index) < finish.length);
     triangles += index.length / 3;
   }
-  assert(triangles < 102000, `${triangles} triangles`);
+  assert(triangles < 102500, `${triangles} triangles`);
   const top = parts.reduce((top, { xyz }) => xyz.reduce((t, v, i) => i % 3 === 1 ? Math.max(t, v) : t, top), 0);
   assert.equal(Math.round(top), named("Kruunuvuorensilta").pylon.top);
 });
