@@ -134,7 +134,7 @@ const now = [];
 const gone = ({ held }) => { for (const [o, gpu] of held ?? []) if (o.gpu !== gpu) return "card"; };
 // Writes the numbers that changed into the kept draws. Says what it is that they cannot
 // show, or nothing if they can be drawn.
-export function refresh(tape, gl, camera) {
+function refresh(tape, gl, camera) {
   if (tape.table !== veil.table || tape.planes !== veil.planes) return "hidden";
   for (const [object, state] of tape.nodes) {
     // A mirror or a shadow left it as its own camera needs it. Three asks again as well.
@@ -162,7 +162,7 @@ export function refresh(tape, gl, camera) {
 
 const numberAt = ({ program }, k) => program?.getUniforms().seq.find(({ addr }) => { if (!addr || addr.sampler) return false; const [from, to] = spanOf(addr); return k >= from && k < to; })?.id;
 // For the tests and for tools/kept-check.js: what differs between two lists.
-export function unlike(a, b) {
+function unlike(a, b) {
   if (a.length !== b.length) return [`${a.length} draws, now ${b.length}`];
   const found = new Set();
   a.forEach(({ d, raw }, i) => {
