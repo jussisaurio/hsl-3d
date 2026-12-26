@@ -281,7 +281,12 @@ function build(gl, surface, { adapter, device }, alpha) {
   // What has to outlast its pass, or is read, gets memory after all and keeps it. A pass is
   // sent as a whole when it ends, so nothing has been drawn into it yet.
   function settled(image) {
-    if (image.object.passing) { gl.later(image.object.gpu); furnish(image.object, false); }
+    const r = image.object, { gpu } = r;
+    if (!r.passing) return image;
+    gl.later(gpu);
+    furnish(r, false);
+    // Deleted before its last pass was sent, as with every change of the picture's size.
+    if (!gpu) { gl.later(r.gpu); r.gpu = null; }
     return image;
   }
   gl.renderbufferStorageMultisample = (_, samples, internal, w, h) => {
