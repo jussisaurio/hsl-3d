@@ -40,6 +40,8 @@ async function check(group, q) {
   page.on("console", (m) => { if (m.type() === "error" && !/ERR_NAME_NOT_RESOLVED|WebSocket/.test(m.text())) errors.push(m.text().slice(0, 200)); });
   await page.addInitScript(() => {
     window.__HSL_REPLAY__ = true;
+    // The second picture is made from the arrays, which leave the page otherwise.
+    window.__HSL_KEEP_ARRAYS__ = true;
     // A phone with little memory draws the city straight onto the screen, where
     // its bytes can be read before the glow and the edges change them.
     Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => 2 });

@@ -1,6 +1,7 @@
 import { tileSize } from "./domain/grid.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { clipCopies } from "./survey-view.js";
 
 // Expand each segment in screen space. A wire thinner than one pixel keeps
 // its integrated coverage as it crosses pixel centres, including at oblique angles.
@@ -60,6 +61,23 @@ const material = new T.ShaderMaterial({
   gl_FragColor=vec4(colour,cover*visibility);
  }`,
 });
+// Neighbours in the list hang near each other. A wire is at least a pixel wide, also
+// where that is more than the wire itself, so the boxes are larger by a metre.
+const run = 8;
+function runs(wires) {
+  const boxes = new Float32Array(Math.ceil(wires.length / 8 / run) * 6);
+  for (let i = 0; i < boxes.length; i += 6) for (let k = 0; k < 3; k++) {
+    let low = Infinity, high = -Infinity;
+    const from = i / 6 * run * 8;
+    for (let o = from; o < Math.min(wires.length, from + run * 8); o += 8) {
+      low = Math.min(low, wires[o + k], wires[o + 3 + k]);
+      high = Math.max(high, wires[o + k], wires[o + 3 + k]);
+    }
+    boxes[i + k] = low - 1;
+    boxes[i + 3 + k] = high + 1;
+  }
+  return boxes;
+}
 export function mountCatenary(entry, wires) {
   if (!wires?.length) return;
   const g = new T.InstancedBufferGeometry();
@@ -85,7 +103,7 @@ export function mountCatenary(entry, wires) {
     .getBoundingSphere(new T.Sphere());
   const mesh = new T.Mesh(g, material);
   mesh.position.set(entry.x * tileSize, 0, entry.y * tileSize);
-  mesh.onBeforeRender = (renderer) => renderer.getDrawingBufferSize(viewport).multiplyScalar(renderer.drawnShare || 1);
+  clipCopies(mesh, run, (renderer) => renderer.getDrawingBufferSize(viewport).multiplyScalar(renderer.drawnShare || 1), 311)(runs(wires));
   mesh.visible = false;
   entry.group.add(mesh);
   entry.wires = mesh;

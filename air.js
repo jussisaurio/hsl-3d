@@ -2,7 +2,7 @@ import { Matrix3, Vector3, Vector4 } from "three";
 import { sky } from "./lighting.js";
 import { fieldSize, lightField } from "./light-field.js";
 import { lampUniforms } from "./street-irradiance.js";
-import { airUniforms } from "./finish.js";
+import { airUniforms, lampAir } from "./finish.js";
 import { snowCover } from "./snow.js";
 
 // Light in the air itself. March from the eye to the scene and add what the
@@ -89,7 +89,8 @@ export function aimAir(view) {
   const low = Math.max(0, 1 - y / 260);
   own.thick.value.set(
     sunny * (0.0008 + 0.0014 * veil + 1.2 * fog) * (0.35 + 0.65 * Math.max(0, 1 - y / 900)),
-    lamps * low * (0.018 + 12 * fog + 0.008 * snowCover.value), 150, 0);
+    // While something falls, lamp-air.js knows each lamp.
+    lamps * low * (1 - lampAir.airSpan.value.z) * (0.018 + 12 * fog + 0.008 * snowCover.value), 150, 0);
   own.toWorld.value.setFromMatrix4(view.matrixWorld);
   own.eyeAt.value.setFromMatrixPosition(view.matrixWorld);
   const [r, g, b] = sky.sunLight.value;

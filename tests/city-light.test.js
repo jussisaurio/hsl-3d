@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Color, Scene } from "three";
+import { standInCard } from "./stand-in-card.js";
 
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 const { dayRig, setFixedLight, setSkyTime } = await import("../lighting.js");
-const { invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
+const { cityHouses, invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
 const { lightField, lightFieldGLSL, fieldLevels, fieldSize, fieldSizes } = await import("../light-field.js");
 const { crownLayer } = await import("../crown-shade.js");
 
@@ -16,12 +17,12 @@ let target = null, clock = 0;
 const drawn = [], scene = new Scene();
 performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
-const canvas = new EventTarget();
+const canvas = new EventTarget(), card = standInCard();
 const renderer = {
-  domElement: canvas, getContext: () => ({ whole: async () => {} }),
+  domElement: canvas, getContext: () => Object.assign(card, { whole: async () => {} }), initTexture() {},
   getScissorTest: () => false, setScissorTest() {}, getScissor: (area) => area, setScissor() {},
   autoClear: true, info: { programs: { includes: () => true } },
-  properties: { get: () => ({ currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
+  properties: { get: () => ({ __webglTexture: { gpu: {} }, currentProgram: { isReady: () => true, getUniforms: () => ({}) } }) },
   compile() {}, getClearColor: (c) => c.copy(new Color()), getClearAlpha: () => 1, setClearColor() {},
   getRenderTarget: () => target, setRenderTarget(value) { target = value; },
   render(object, camera) { drawn.push({ object, camera, target }); },
@@ -29,11 +30,11 @@ const renderer = {
 const steps = (x, z, busy = false, range = 500) => {
   let used = 0;
   for (let i = 0; i < 60; i++) {
-    const before = drawn.length;
+    const before = drawn.length + card.passes.length;
     clock += 16;
     updateCityLight(renderer, scene, x, z, range, busy);
     assert.equal(target, null, "the caller's target comes back");
-    if (drawn.length > before) used++;
+    if (drawn.length + card.passes.length > before) used++;
   }
   return used;
 };
@@ -43,10 +44,13 @@ test("a map at night solves nothing", () => {
   assert.equal(steps(0, 0), 0);
 });
 
+// Programs and the kernel are built beside the picture, and need the clock.
+const built = async () => { for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); } };
+
 test("the field appears only once every level is solved, a slice a frame", async () => {
   setFixedLight(true);
   updateCityLight(renderer, scene, 0, 0, 500, false);
-  for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); }
+  await built();
   drawn.length = 0;
   assert.equal(lightField.cityFrame.value.w, 0);
   assert.equal(steps(0, 0), houses + summer + fieldLevels);
@@ -108,6 +112,18 @@ test("houses that arrive together are solved once, and nobody waits for the last
   assert.equal(visit(14, () => 6000), 2, "one every six seconds while more keep coming");
   clock += 1000;
   steps(0, 0);
+});
+
+test("the houses are known while the light is solved, but not while they are drawn", () => {
+  const known = [];
+  invalidateCity();
+  for (let i = 0; i < 80; i++) {
+    clock += 16;
+    updateCityLight(renderer, scene, 0, 0, 500, false);
+    known.push(!!cityHouses());
+  }
+  assert.equal(known.filter((k) => !k).length, houses - 1);
+  assert(known.at(-1));
 });
 
 test("the field follows the view in steps", () => {

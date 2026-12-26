@@ -7,8 +7,9 @@ import { pedestrian } from "./pedestrian-state.js";
 import { locate, steer } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
-import { packStrolls, unpackStrolls } from "./stroll.js";
-import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
+import { packStrolls, strollsOf } from "./stroll.js";
+import { clearFootprints, skirtFootprints, unknownPlaces } from "../domain/footprints.js";
+import { closeSlice, openSlice, timeLeft } from "../domain/work-slice.js";
 
 const maxOffset = 1.27;
 // Shoulder to shoulder with room for both, in metres.
@@ -36,7 +37,15 @@ const coat = [
 
 // The packed lane format is produced by footways in tile-local metres.
 // Preparing a replacement must not affect the lifetime of a mounted group.
-export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
+export function prepareWalkers(entry, lanes, strolls) {
+  const work = preparingWalkers(entry, lanes, strolls);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+// The same in steps of one lane, for a picture that has little time.
+function* preparingWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   const corridor = { retired: false };
   const people = [];
   const sidewalks = [];
@@ -171,15 +180,17 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
     people.length = kept;
   }
   // Everybody gets a longer way, and a party goes the same one.
-  function sendOut() {
-    let routes = unpackStrolls(strolls, entry.x * tileSize, entry.y * tileSize);
-    if (entry.key === kauppatori.tile)
-      routes = routes.map((list) => list.filter(({ legs }) => !legs.some((leg) => kauppatori.crossesStalls({ ...leg, offset: 0 }))));
-    homes.forEach(({ length, seed, first, last, stays }, i) => {
+  function* sendOut() {
+    const unpacked = strollsOf(strolls, entry.x * tileSize, entry.y * tileSize);
+    for (const { length, seed, first, last, stays } of homes) {
+      yield;
+      let routes = unpacked.next().value;
+      if (entry.key === kauppatori.tile)
+        routes = routes.filter(({ legs }) => !legs.some((leg) => kauppatori.crossesStalls({ ...leg, offset: 0 })));
       const chance = stream(seed ^ 0x6c1f93a5);
       for (let j = first; j < last; ) {
         const leader = people[j], start = leader.start, pick = chance(), pause = chance();
-        const tour = stays ? undefined : routes[i][Math.floor(pick * routes[i].length)];
+        const tour = stays ? undefined : routes[Math.floor(pick * routes.length)];
         const dwell = leader.speed * (5 + 25 * pause * pause);
         const longest = tour?.legs.reduce((a, b) => (a.length > b.length ? a : b));
         do {
@@ -195,7 +206,7 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
           j++;
         } while (j < last && people[j].party && people[j].party === leader.party);
       }
-    });
+    }
   }
   function hold(a, b) {
     a.mate = b;
@@ -205,8 +216,11 @@ export function prepareWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   }
   // Steering resolves overlapping neighbours in actor order, so the lanes come
   // sorted. This happens once at preparation, away from the frame loop.
-  sortedFootways(lanes).forEach(({ x, z, u, v, density, raise, level }) => populate(x, z, u, v, density, raise, false, level));
-  sendOut();
+  for (const { x, z, u, v, density, raise, level } of sortedFootways(lanes)) {
+    yield;
+    populate(x, z, u, v, density, raise, false, level);
+  }
+  yield* sendOut();
   if (entry.key === kauppatori.tile) {
     for (const p of people) p.crosses = kauppatori.crossesStalls(p);
     for (const lane of kauppatori.lanes) populate(...lane, true);
@@ -292,13 +306,18 @@ const ahead = 90, away = 600;
 // So many samples from high above, where nobody is seen, and all of them go.
 const patience = 900;
 
+// After a jump over this many metres the crowd begins anew. It is shown once everybody
+// there has a way and knows what stands in it, or after so many samples in any case.
+const jump = 300, longestWait = 120, ready = 0.5;
+const nobody = Object.freeze([]);
+
 // The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
 // Where everybody is follows from the clock, and they are the same when they come back.
-// `turn` says whether this sample may make those of one more tile.
+// `pace` says how many milliseconds a sample may spend on people and pieces that are new.
 //
 // A frame borrows the actor array until the next sample. Frustum, camera,
 // vehicle filters and instance limits are exclusively presentation inputs.
-export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
+export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   const paths = new Map();
   let ordered;
   const actors = [];
@@ -325,13 +344,21 @@ export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
       (a, b) => a.entry.x - b.entry.x || a.entry.y - b.entry.y,
     );
   }
+  // Goes on with the people of a tile while there is time.
   function people(group) {
-    const { people, sidewalks, corridor } = prepareWalkers(group.entry, group.lanes, group.strolls);
-    Object.assign(group, { people, sidewalks, corridor });
+    group.work ??= preparingWalkers(group.entry, group.lanes, group.strolls);
+    while (timeLeft()) {
+      const { done, value } = group.work.next();
+      if (!done) continue;
+      const { people, sidewalks, corridor } = value;
+      Object.assign(group, { people, sidewalks, corridor, work: undefined });
+      return true;
+    }
+    return false;
   }
   function release(group) {
     group.corridor.retired = true;
-    Object.assign(group, { people: undefined, riders: undefined, sidewalks: [], corridor: { retired: false } });
+    Object.assign(group, { people: undefined, riders: undefined, work: undefined, sidewalks: [], corridor: { retired: false } });
   }
   // How far a tile is from a point, along the farther axis.
   const range = ({ entry }, x, z) => Math.max(Math.abs((entry.x + 0.5) * tileSize - x), Math.abs((entry.y + 0.5) * tileSize - z)) - tileSize / 2;
@@ -344,10 +371,11 @@ export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
       const far = range(group, x, z);
       if (group.people) { if (far > radius + away || idle > patience) release(group); }
       else if (radius > 0 && far <= radius + ahead) missing.push([far, group]);
+      else group.work = undefined;
     }
-    if (!missing.length) return;
     missing.sort((a, b) => a[0] - b[0]);
-    for (const [, group] of missing.slice(0, turn())) people(group);
+    for (const [far, group] of missing) if (!people(group)) return far > radius;
+    return true;
   }
   function* nearbySidewalks(x, z, reach) {
     const extent = reach + tileSize / 2;
@@ -357,16 +385,57 @@ export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
       yield* sidewalks;
     }
   }
+  // Finds the place of everybody once, and with it the pieces on their ways. Nobody is
+  // drawn yet. True once no question is left.
+  let nextGroup = 0, nextPerson = 0;
+  function rehearse(x, z, radius, time, trading, level, platform) {
+    const all = groups();
+    for (; nextGroup < all.length; nextGroup++, nextPerson = 0) {
+      const people = all[nextGroup].people ?? nobody;
+      for (; nextPerson < people.length; nextPerson += 32) {
+        if (!timeLeft()) return false;
+        collectWalkers(actors, people.slice(nextPerson, nextPerson + 32), x, z, radius, time, trading, level, undefined, platform?.shelters);
+        actors.length = 0;
+      }
+    }
+    nextGroup = nextPerson = 0;
+    return !unknownPlaces();
+  }
+  // What the first pictures after a jump do, one after the other: 0 prepare the walkers,
+  // 1 the walkers alone, 2 the seats with them, 3 everybody.
+  let stage = 0, waited = 0, lastX = NaN, lastZ = NaN;
   function sample(x, z, radius, time, trading, level, platform) {
     actors.length = 0;
-    settle(x, z, radius);
-    if (!(radius > 0)) return actors;
+    const ms = pace();
+    openSlice(ms);
+    try {
+      return collect(x, z, radius, time, trading, level, platform, ms === Infinity);
+    } finally {
+      closeSlice();
+    }
+  }
+  function collect(x, z, radius, time, trading, level, platform, atOnce) {
+    const settled = settle(x, z, radius);
+    if (!(radius > 0)) {
+      if (idle > 60) stage = 0;
+      return actors;
+    }
+    if (!(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump)) stage = waited = 0;
+    lastX = x;
+    lastZ = z;
+    if (atOnce) stage = 3;
+    else if (stage) stage = Math.min(3, Math.floor(stage) + 1);
+    else {
+      if (settled && rehearse(x, z, radius, time, trading, level, platform) || ++waited > longestWait) stage = ready;
+      return actors;
+    }
     const transfers = platform?.transfers;
     for (const group of groups()) {
       const tile = group.entry;
       if (group.station?.near(x, z, radius)) {
-        group.riders ??= group.station.create(coat);
-        for (const p of group.riders) {
+        // They may come a picture after the walkers.
+        if (!group.riders && timeLeft()) group.riders = group.station.create(coat);
+        for (const p of group.riders ?? nobody) {
           if (p.attendance >= level || !group.station.sample(p, time)) continue;
           if ((p.ax - x) ** 2 + (p.az - z) ** 2 <= radius * radius)
             actors.push(p);
@@ -405,7 +474,7 @@ export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
         transfers.used,
         platform.shelters,
       );
-    platform?.shelters?.collectSeats(
+    if (stage > 1) platform?.shelters?.collectSeats(
       actors,
       coat,
       x,
@@ -415,7 +484,7 @@ export function createFootTraffic(stations = new Map(), turn = () => Infinity) {
       platform,
       time,
     );
-    platform?.company?.collect(actors, coat, x, z, radius, time, level, platform, nearbySidewalks);
+    if (stage > 2) platform?.company?.collect(actors, coat, x, z, radius, time, level, platform, nearbySidewalks);
     steer(actors, platform?.visitor);
     clearFootprints(actors);
     return actors;

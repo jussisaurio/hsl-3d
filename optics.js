@@ -8,7 +8,8 @@ import { sizedTargets } from "./presentation/sized-targets.js";
 import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { hazeGLSL } from "./sky-uniforms.js";
 import { wetStreet } from "./wet-street.js";
-import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir, veilGLSL, veilUniforms } from "./finish.js";
+import { afterCity } from "./light-field.js";
+import { finishGLSL, glowGLSL, shaftUniforms, airUniforms, clearAir, lampAir, veilGLSL, veilUniforms } from "./finish.js";
 import { foggy, placed, showery } from "./weather-air.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -133,7 +134,7 @@ void main(){
  vec3 ray=rayOrigin+vec3(rayScale*(st*2.-1.),0.);
  ray/=depthScale.x*(min(textureLod(depths,at,0.).r,.99999994)*2.-1.)+depthScale.y;
  float away=length(ray);
- gl_FragColor=vec4(finish(through(texture2D(frame,at).rgb,veilAt(st,ray)),nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)),1.);
+ gl_FragColor=vec4(finish(through(texture2D(frame,at).rgb,veilAt(st,ray)),nearby(glow,st,pixel),farGlow(wide,st,away),airAt(st,away)+lampsInAir(st,away)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -172,6 +173,7 @@ function createPipeline(samples, portrait = false) {
     wide: { value: null },
     ...shaftUniforms,
     ...airUniforms,
+    ...lampAir,
     ...veilUniforms,
   };
   const camera = new T.Camera();
@@ -208,6 +210,8 @@ function createPipeline(samples, portrait = false) {
     ]);
     target.dispose();
   };
+  // The last pass of a phone that has no time for effects.
+  draw.linkPlain = (renderer) => linkPasses(renderer, [resolve], camera, null);
   return draw;
   function draw(renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) {
     // Keep storage stable across gestures. Direct draws occupy the
@@ -228,6 +232,7 @@ function createPipeline(samples, portrait = false) {
     else withoutHidden(renderer, view, () => renderer.render(scene, view));
     setDetail(1);
     if (!portrait) wetStreet.mirror?.(renderer, view, source, w, h);
+    if (effects && source.depthTexture) afterCity.bounce?.(renderer, view, source, w, h);
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {
@@ -300,7 +305,7 @@ export function sceneSize(renderer) {
   const { width, height } = renderer.domElement, share = renderer.sceneShare || 1;
   return { width: Math.round(width * share), height: Math.round(height * share) };
 }
-let pipeline, portraitPipeline, temporal, drawMarked, linking = false;
+let pipeline, portraitPipeline, temporal, drawMarked, linking = false, plain = false;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
 const nativePan = cut("pan");
@@ -378,7 +383,7 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = placed.drawn = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor);
+  const effects = placed.drawn = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor && (plain || !pipeline));
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.
@@ -405,7 +410,10 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   if (!pipeline) {
     pipeline = createPipeline(renderer.sceneSamples || 4);
     linking = true;
-    pipeline.link(renderer, effects).finally(() => { linking = false; });
+    // The other last pass comes behind it. Until it is there the effects stay on: without
+    // it the picture was black for a second when a phone first gave them up.
+    pipeline.link(renderer, effects).finally(() => { linking = false; })
+      .then(() => effects && smoothTouch && pipeline.linkPlain(renderer)).finally(() => { plain = true; });
   }
   // Nothing is on screen yet, so a frame without its last pass can wait.
   if (linking) return;

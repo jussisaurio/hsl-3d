@@ -87,7 +87,7 @@ import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { missedLight, updateSun } from "./sunlight.js";
+import { missedLight, sunDrawnSince, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -476,7 +476,7 @@ const boarding = createBoarding({
   ready: v => readyToBoard(v),
   reachable: walkAccess.reachable,
   prepare(v) {
-    models.warmCabins();
+    models.expectRide(v.mode);
     search.hide();
     const name = names[v.mode] + " " + v.line;
     say(name + " is on its way");
@@ -498,6 +498,7 @@ const atlas = createRegionalMap({
   clock: () => performance.now(),
   idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
     dist > 1000 && !navigating() && clockRate.rests(performance.now()),
+  calm: () => !navigating(),
   load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
   report: error => console.warn("Regional map unavailable", error),
 });
@@ -528,6 +529,7 @@ const warmup = navigationWarmup({
   template: windowTemplate, field: primeStreetField, stops: (...view) => stops?.primeStops(...view),
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
+  offered: () => covered() || opening.playing ? undefined : hops.suggestedMode, expect: mode => models.expectRide(mode),
   allowed: () => shaders.complete && !document.hidden && !regional && !navigating() &&
     !mapFocus.playing && !session.follow && !boarding.pending,
   view: () => ({ x, z, distance: dist, now: performance.now(), quality: mapView.quality }),
@@ -1455,7 +1457,7 @@ function frame(now, elapsed, targetRate, rate) {
     regional ? mapLens.fov : camera.fov);
   if (!regional) monitor?.gpu();
   // @ride passes
-  let cars, pedestrians;
+  let cars, pedestrians, panes = false;
   if (city) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
@@ -1472,9 +1474,12 @@ function frame(now, elapsed, targetRate, rate) {
     trafficSignals.update(street.x, street.z, street.range, platform.clock);
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // Before people and lamps ask what is hidden: a house that goes hides nothing from this picture on.
+    lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
     // @ride glazing
     // No pane is seen from below the street, and none is drawn there.
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
+    panes = !!mirrorView;
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
@@ -1499,13 +1504,13 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame lights
   if (city) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
-  if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
   // Houses that arrive together bring their light together, under the title at its end.
   const coming = city && housesComing(), parts = city && partsComing();
   // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
   if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : parts ? 2000 : 0);
-  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
+  // Both draw the city from elsewhere, so not in the same picture.
+  if (city && !below.afoot && !sunDrawnSince(now)) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
   // The flat map covers the sky and the sea. Under it the wind goes on.
   updateClouds(now, camera.position, !regional && !below.deep);
   if (!regional) paintSeaSky(now);
@@ -1525,6 +1530,7 @@ function frame(now, elapsed, targetRate, rate) {
   );
   // @frame fleet
   models.draw({
+    panes,
     path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,

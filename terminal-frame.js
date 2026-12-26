@@ -1,5 +1,6 @@
 import { terminal } from "./domain/west-terminal.js";
 import * as T from "three";
+import { boxCopies, clipCopies } from "./survey-view.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -212,5 +213,6 @@ export function terminalFrame(sign = wayfinding()) {
   mesh.computeBoundingSphere();
   mesh.layers.enable(1);
   mesh.layers.enable(2);
+  clipCopies(mesh, 8)(boxCopies(mesh, 8));
   return mesh;
 }

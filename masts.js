@@ -1,4 +1,5 @@
 import * as T from "three";
+import { clipCopies } from "./survey-view.js";
 import { sketch, surface } from "./presentation/street-kit-models.js";
 import { mast, mastKinds } from "./domain/squares.js";
 import { skipInMirrors } from "./mirror-cull.js";
@@ -11,10 +12,12 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 // says which of them stand in reach, draws their halos and lights the ground.
 const most = 400;
 export const mastRange = 480;
+// How far a round part of six sides may lie from the same with ten, in metres, and in pixels.
+const off = 0.039, unseen = 1 / 3;
 // Hundreds of them stand in reach, 90,000 triangles in all. From above a phone draws
 // plain ones, once a stem of 20 cm is thinner than a pixel and a half, and none below a
 // quarter of a pixel. `focal` is the pixels of a metre at a distance of one metre.
-export const full = 0, plain = 1, none = 2;
+export const full = 0, plain = 1, none = 2, less = 3;
 export function mastDetail(above, focal, touch = touchScreen) {
   const stem = .2 * focal / Math.max(above, 1);
   return !touch || stem > 1.5 ? full : stem > .25 ? plain : none;
@@ -51,6 +54,34 @@ models[mast.branched] = (m, { head }) => {
   };
   around(4, (x, z) => {
     m.use(iron, surface.metal).bar([[0, head - 0.3], [0.25, head - 0.34], [0.55, head - 0.1], [0.72, head + 0.16], [0.86, head + 0.2], [0.92, head + 0.1]].map(([r, y]) => [r * x, y, r * z]), 0.026, 4);
+    globe(0.92 * x, head - 0.12, 0.92 * z);
+  });
+  globe(0, head + 0.5, 0);
+};
+
+// The same with fewer sides, for the street. Close to the full one within `off`.
+const lesser = [];
+lesser[mast.tall] = (m, { head }) => {
+  m.use(zinc, surface.metal).turn(0, 0, [[0, 0.13, 0.75], [1.3, 0.1], [head + 0.16, 0.06]], 5);
+  around(4, (x, z) => {
+    m.use(zinc, surface.metal).bar([[0.05 * x, head - 0.1, 0.05 * z], [0.62 * x, head + 0.07, 0.62 * z]], 0.032, 3);
+    m.use([0.19, 0.205, 0.21], surface.metal).turn(0.78 * x, 0.78 * z, [[head - 0.01, 0.28], [head + 0.05, 0.29], [head + 0.13, 0.1]], 6);
+    m.use(glass, surface.light).turn(0.78 * x, 0.78 * z, [[head - 0.01, 0.255], [head - 0.035, 0]], 6);
+  });
+};
+lesser[mast.lantern] = (m, { head }) => {
+  m.use([0.16, 0.175, 0.18], surface.metal).turn(0, 0, [[0, 0.13, 0.7], [0.05, 0.075], [head - 0.28, 0.05], [head - 0.25, 0.12]], 5);
+  m.use(glass, surface.light).turn(0, 0, [[head - 0.25, 0.13], [head + 0.2, 0.17]], 6);
+  m.use([0.16, 0.175, 0.18], surface.metal).turn(0, 0, [[head + 0.2, 0.25], [head + 0.32, 0]], 6);
+};
+lesser[mast.branched] = (m, { head }) => {
+  m.use(iron, surface.metal).turn(0, 0, [[0, 0.34, 0.6], [0.16, 0.34], [0.2, 0.25], [0.92, 0.22], [1, 0.14], [1.9, 0.09], [head + 0.32, 0.05]], 6);
+  const globe = (x, y, z) => {
+    m.use(glass, surface.light).turn(x, z, [[y - 0.2, 0.03], [y - 0.02, 0.2], [y + 0.14, 0.15]], 6);
+    m.use(iron, surface.metal).turn(x, z, [[y + 0.14, 0.16], [y + 0.28, 0]], 6);
+  };
+  around(4, (x, z) => {
+    m.use(iron, surface.metal).bar([[0, head - 0.32], [0.55, head - 0.1], [0.72, head + 0.16], [0.92, head + 0.12]].map(([r, y]) => [r * x, y, r * z]), 0.026, 3);
     globe(0.92 * x, head - 0.12, 0.92 * z);
   });
   globe(0, head + 0.5, 0);
@@ -120,7 +151,7 @@ const material = new T.ShaderMaterial({
 
 export function mastGeometry(kind, detail = full) {
   const m = sketch();
-  (detail === plain ? simple : models)[kind](m, mastKinds[kind]);
+  (detail === plain ? simple : detail === less ? lesser : models)[kind](m, mastKinds[kind]);
   const { points, corners, count } = m.done(), geometry = new T.InstancedBufferGeometry();
   const rows = new T.InterleavedBuffer(points, 12);
   geometry.setIndex(new T.BufferAttribute(corners, 1));
@@ -130,56 +161,72 @@ export function mastGeometry(kind, detail = full) {
   return geometry;
 }
 
+// Which form a lamp takes for an eye.
+export const mastForm = (x, foot, z, kind, eye, focal) =>
+  Math.hypot(x - eye.x, foot + mastKinds[kind].head - eye.y, z - eye.z) * unseen > off * focal ? less : full;
+
 // Resolves once they can draw without waiting. `show` takes the lamps in reach:
-// x, foot, z, cosine and sine of the yaw, and the kind of each.
+// x, foot, z, cosine and sine of the yaw, and the kind of each. Both forms have the
+// same list, and each picture takes every lamp in its view from one of them.
 export async function mastMeshes(scene, link) {
-  const meshes = mastKinds.map((_, kind) => {
-    const levels = [full, plain].map((detail) => mastGeometry(kind, detail)), [geometry] = levels;
-    const lanes = new T.InstancedInterleavedBuffer(new Float32Array(most * 5), 5).setUsage(T.DynamicDrawUsage);
+  let detail = full, pixels = Infinity;
+  const kinds = mastKinds.length, meshes = [];
+  const rows = mastKinds.map(() => new T.InstancedInterleavedBuffer(new Float32Array(most * 5), 5).setUsage(T.DynamicDrawUsage));
+  for (const form of [full, less]) for (const [kind, lanes] of rows.entries()) {
+    const levels = (form === full ? [full, plain] : [less]).map((one) => mastGeometry(kind, one));
     for (const level of levels) {
       level.setAttribute("anchor", new T.InterleavedBufferAttribute(lanes, 3, 0));
       level.setAttribute("turn", new T.InterleavedBufferAttribute(lanes, 2, 3));
       level.instanceCount = 0;
     }
-    const mesh = new T.Mesh(geometry, material);
+    const mesh = new T.Mesh(levels[0], material), { array } = lanes;
     mesh.name = "masts";
     mesh.userData.levels = levels;
     mesh.frustumCulled = false;
     mesh.visible = false;
+    mesh.userData.fit = clipCopies(mesh, 1, null, (i, eye) => detail === plain || mastForm(array[5 * i], array[5 * i + 1], array[5 * i + 2], kind, eye, pixels) === form, true);
     skipInMirrors(mesh);
-    return mesh;
-  });
+    meshes.push(mesh);
+  }
   await link?.(meshes);
   scene.add(...meshes);
-  let detail = full;
   function turnOn() {
-    for (const mesh of meshes) {
+    for (const [i, mesh] of meshes.entries()) {
       const { instanceCount } = mesh.geometry;
-      if (detail !== none) mesh.geometry = mesh.userData.levels[detail];
+      if (detail !== none && i < kinds) mesh.geometry = mesh.userData.levels[detail];
       mesh.geometry.instanceCount = instanceCount;
-      mesh.visible = detail !== none && instanceCount > 0;
+      mesh.visible = instanceCount > 0 && (i < kinds ? detail !== none : detail === full);
     }
   }
   return {
     meshes,
     seen(above, focal) {
       growth.value = mastGrowth(above, focal);
+      pixels = focal;
       if (detail !== (detail = mastDetail(above, focal))) turnOn();
     },
     show(lamps, count, width) {
-      for (const { geometry } of meshes) geometry.instanceCount = 0;
+      const counts = rows.map(() => 0);
       for (let i = 0; i < count * width; i += width) {
-        const { geometry } = meshes[lamps[i + 5]];
-        if (geometry.instanceCount === most) continue;
-        const { array } = geometry.attributes.anchor.data;
-        for (let k = 0; k < 5; k++) array[5 * geometry.instanceCount + k] = lamps[i + k];
-        geometry.instanceCount++;
+        const kind = lamps[i + 5];
+        if (counts[kind] === most) continue;
+        for (let k = 0; k < 5; k++) rows[kind].array[5 * counts[kind] + k] = lamps[i + k];
+        counts[kind]++;
       }
-      for (const { geometry } of meshes) if (geometry.instanceCount) {
-        const { data } = geometry.attributes.anchor;
-        data.clearUpdateRanges();
-        data.addUpdateRange(0, 5 * geometry.instanceCount);
-        data.needsUpdate = true;
+      for (const [kind, lanes] of rows.entries()) {
+        const boxes = new Float32Array(counts[kind] * 6);
+        for (let i = 0; i < counts[kind]; i++) {
+          const [x, foot, z] = lanes.array.subarray(5 * i, 5 * i + 3);
+          boxes.set([x - 1.1, foot, z - 1.1, x + 1.1, foot + mastKinds[kind].head + 0.8, z + 1.1], 6 * i);
+        }
+        for (const mesh of [meshes[kind], meshes[kind + kinds]]) {
+          mesh.geometry.instanceCount = counts[kind];
+          mesh.userData.fit(boxes);
+        }
+        if (!counts[kind]) continue;
+        lanes.clearUpdateRanges();
+        lanes.addUpdateRange(0, 5 * counts[kind]);
+        lanes.needsUpdate = true;
       }
       turnOn();
     },
