@@ -107,7 +107,7 @@ test("failed hidden paint removes its context before another mount", async () =>
   assert.equal(disposed, 1);
 });
 
-test("a phone has no flat map until somebody zooms out", async () => {
+test("a phone has no flat map until somebody zooms out to where it is shown", async () => {
   let loads = 0, mounts = 0;
   const view = fixture(async () => {
     loads++;
@@ -121,14 +121,18 @@ test("a phone has no flat map until somebody zooms out", async () => {
   await view.warm();
   assert.equal(loads, 0);
   // Loaded on the way out, but the visitor is back home before it is there.
-  view.target = view.range = 2000;
+  view.target = view.range = regionalStart - 1;
+  view.update();
+  await view.warm();
+  assert.equal(loads, 0, "high above the city is still the city");
+  view.target = regionalStart;
   view.update();
   await view.warm();
   view.target = view.range = 1370;
   view.update();
   assert.deepEqual([loads, mounts], [1, 0]);
-  view.target = view.range = 2000;
-  view.update();
+  view.target = view.range = regionalStart * 2;
+  assert.equal(view.update(), true, "shown in the picture that builds it");
   assert.deepEqual([loads, mounts], [1, 1]);
 });
 

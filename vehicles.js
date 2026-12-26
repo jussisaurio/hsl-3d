@@ -1,4 +1,5 @@
 import { pictureOnly } from "./presentation/card-only.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
 import { nearEntrance, nearRails } from "./domain/metro-stretch.js";
@@ -1111,6 +1112,7 @@ function roadLight(scene) {
   }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
+  mesh.renderOrder = drawOrder.vehicleShade;
   lightInstances(mesh);
   warmBatch(mesh);
   scene.add(mesh);

@@ -19,9 +19,6 @@ function payload(key) {
 }
 const index = payload(startup[routeIndex]);
 const deferred = JSON.parse(gunzipSync(index));
-const direct = new Set(["metroM1.json", "metroM2.json"]);
-for (const [, mode, , line] of JSON.parse(read("public/replay.json")))
-  direct.add(mode + line + ".json");
 const xy = (x, y) => [x, y];
 let count = 0,
   lines = 0,
@@ -30,11 +27,11 @@ let count = 0,
   after = 0;
 for (const name of readdirSync("public/routes")) {
   const path = "/routes/" + name;
-  assert.equal(!!startup[path], direct.has(name), name);
-  assert.equal(!!deferred[path], !direct.has(name), name);
+  // The opening's own table stays small: every route is found through the index.
+  assert(!startup[path] && deferred[path], name);
   const bytes = read("public" + path);
   const original = JSON.parse(bytes);
-  const packed = payload(startup[path] ?? deferred[path]);
+  const packed = payload(deferred[path]);
   const raw = gunzipSync(packed);
   assert.deepEqual(unpackRoute(raw, xy), original, name);
   assert.deepEqual(packRoute(original), raw, name);

@@ -1,4 +1,5 @@
 import { skipInMirrors } from "./mirror-cull.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { shelterPoster } from "./domain/shelter-poster.js";
 import { finish } from "./presentation/stop-surfaces.js";
@@ -54,7 +55,8 @@ const palette = new Map();
 
 
 // All nearby stops share five draw calls.
-function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, count, transparent) {
+function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, count, order) {
+  const transparent = order !== undefined;
   const kind = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
   geometry.setAttribute("kind", kind);
   const mat = new T.ShaderMaterial({
@@ -227,7 +229,8 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
   mesh.setColorAt(0, new T.Color());
   mesh.count = 0;
   mesh.visible = false;
-  if (!transparent) mesh.layers.enable(1);
+  if (transparent) mesh.renderOrder = order;
+  else mesh.layers.enable(1);
   skipInMirrors(mesh);
   mesh.frustumCulled = false;
   mesh.userData.fit = clipCopies(mesh, together);
@@ -259,14 +262,14 @@ export async function installStops(scene) {
   });
   if (!models) return;
   hardware = models.compileStopFurniture();
-  const allocate = (name, geometry, transparent = false) =>
-    batch(models, "stop-" + name, geometry, maximum * hardware.capacity[name], transparent);
+  const allocate = (name, geometry, order) =>
+    batch(models, "stop-" + name, geometry, maximum * hardware.capacity[name], order);
   batches = {
     frame: allocate("frame", new T.BoxGeometry()),
     poles: allocate("poles", new T.CylinderGeometry(0.5, 0.5, 1, 10)),
-    glass: allocate("glass", new T.PlaneGeometry(), true),
+    glass: allocate("glass", new T.PlaneGeometry(), drawOrder.stopGlass),
     signs: allocate("signs", new T.PlaneGeometry()),
-    contacts: allocate("contacts", new T.PlaneGeometry().rotateX(-Math.PI / 2), true),
+    contacts: allocate("contacts", new T.PlaneGeometry().rotateX(-Math.PI / 2), drawOrder.stopShade),
   };
   Promise.all([fetch("/islands.json").then((res) => res.json()), loadCentre()])
     .then(async ([polygons]) => {
