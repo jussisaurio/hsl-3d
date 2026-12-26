@@ -6,7 +6,8 @@ import { assetFetch } from "./asset-url.js";
 import { lightCabin, slidingDoors, underSea } from "./metro-cabin.js";
 import { moveDoors, platformSide } from "./domain/metro-doors.js";
 import { doorByte } from "./domain/metro-leaves.js";
-import { halls, metroRide } from "./metro-ride.js";
+import { nearEntrance } from "./domain/metro-stretch.js";
+import { crossings, halls, metroRide } from "./metro-ride.js";
 import { blastRock } from "./metro-tunnel.js";
 import { metroTracks } from "./metro-tracks.js";
 import { name as central } from "./domain/metro-hall.js";
@@ -81,6 +82,19 @@ export async function metroLine({ scene, paint, link }) {
     for (const name of wanted) if (!halls.some((hall) => hall.name === name)) askHall(name);
     for (const hall of [...halls]) if (!wanted.includes(hall.name) && hall.idle() && hall.away(eye) > 480) hall.release();
   }
+  // The way up at Hakaniemi, for whoever is near its door in the street or comes by train.
+  let wayUp, digging = false;
+  function tendWay(eye) {
+    const hall = halls.some(({ name }) => name === "Hakaniemi"), near = hall || asked.has("Hakaniemi") || nearEntrance(eye.x, eye.z, eye.y);
+    if (near && !wayUp && !digging) {
+      digging = true;
+      import("./station-way.js").then(({ stationWay }) => stationWay({ link, street: scene })).then((way) => { wayUp = way; digging = false; }, (error) => { console.warn("Way up unavailable", error); setTimeout(() => { digging = false; }, 20000); });
+    }
+    if (!wayUp) return;
+    wayUp.update(eye, hall);
+    if (wayUp.inside && !hall) askHall("Hakaniemi");
+    if (!near && wayUp.away(eye) > 480) { wayUp.release(); wayUp = undefined; }
+  }
   // Who stands in the visitor's own train. They are no part of any hall.
   const riders = createRiders(touchScreen ? 3 : 5);
   addRoom({ box: [0, -1, 0, -1], people: (eye, time, level) => riders.people(eye, time, level) });
@@ -139,6 +153,7 @@ export async function metroLine({ scene, paint, link }) {
     coupleMetros(spots, seat);
     const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
     tendHalls(own, eye);
+    tendWay(eye);
     riders.follow(seat?.mode === "metro" ? seat : undefined, trainAt, own && own.track.stations.find((stop) => Math.abs(stop.s - own.s) < 45)?.name);
     let hall;
     // Two stations may lie so close that both are near.
@@ -191,9 +206,16 @@ export async function metroLine({ scene, paint, link }) {
       if (mesh.count) uploadVehicle(mesh);
     }
     hall?.update(eye, down, deep ? ride.place : undefined);
+    // The corridor to the other platform, and what one sees of that.
+    const others = [];
+    for (const crossing of crossings.values()) {
+      for (const one of crossing.update(eye, halls, hall)) others.push(one.still(eye));
+      if (crossing.wanted) for (const key of crossing.keys) if (!halls.some(({ name }) => name === key)) askHall(key);
+      if (!crossing.keys.some((key) => asked.has(key) || halls.some(({ name }) => name === key))) crossing.release();
+    }
     below.company = !!(deep && (hall || riders.list.length));
     if (!hall && below.place?.other) below.place.other = undefined;
-    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
+    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...others, ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);
     showing = !!(deep || hall);
     return close;

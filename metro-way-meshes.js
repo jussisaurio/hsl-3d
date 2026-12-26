@@ -8,10 +8,10 @@ export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 
 const { floor, wall, ceiling, beam, lamp, steel, rubber, stone, glass, column, brown, ribbed, vault, dark, edge, tread } = finish;
 const texel = { [lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [rubber]: 0.6, [ribbed]: 0.35, [brown]: 0.3 };
 
-export function wayMeshes() {
-  const solid = sheet(texel, 0.2), clear = sheet(texel), lamps = [], signs = [], treads = [];
-  const { quad, strip } = solid, { north, south, east, west, up, down, box } = planes(quad);
-  const { tunnel, deck: upper, compass: lower, platform } = levels;
+// Walls, lamps and rails, escalators with all that belongs to them, for any flight() of domain/metro-way.js, and
+// the shaft of long ones. `f.walls` are the walls beside a flight, else it stands free.
+export function stairKit(solid, treads, lamps) {
+  const { quad, strip } = solid, { up, east, west, box } = planes(quad);
   // A wall in either direction, `faces` along the axis it looks at. Holes go
   // [from, to, top] and start at the floor.
   function wallOf(kind, a, b, y0, y1, at, id, holes = []) {
@@ -29,6 +29,110 @@ export function wayMeshes() {
     const alongU = u1 - u0 > w1 - w0, length = Math.max(u1 - u0, w1 - w0), n = Math.max(1, Math.round(length / 0.7));
     for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; lamps.push([alongU ? u0 + (u1 - u0) * t : (u0 + u1) / 2, y - 0.1, alongU ? (w0 + w1) / 2 : w0 + (w1 - w0) * t, power * length / n, 0, -1]); }
   }
+  // A thin bar from one point to another.
+  function bar(a, b, r, id) {
+    const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d), t = d.map((v) => v / l), side = Math.abs(t[1]) > 0.9 ? [1, 0, 0] : [t[2], 0, -t[0]], k = Math.hypot(...side), s = side.map((v) => v / k), h = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]];
+    const ring = (p) => Array.from({ length: 7 }, (_, i) => { const q = -Math.PI * i / 3, n = s.map((v, j) => v * Math.cos(q) + h[j] * Math.sin(q)); return [p.map((v, j) => v + n[j] * r), n]; });
+    strip([ring(a), ring(b)], id);
+  }
+  // Where the covers of each lane end, and the outer ones of a flight.
+  function covers(f) { return f.lanes.map(({ w, way }) => [w - f.half - (way ? 0.19 : 0), w + f.half + (way ? 0.19 : 0)]); }
+  function sides(f) { const all = covers(f); return [all[0][0], all.at(-1)[1]]; }
+  // Handrails turn down round a half circle at both ends.
+  const bend = 0.445;
+  // Escalators. What runs along with the steps follows this line.
+  const line = (f, over = rails - bend) => [f.from + over, f.begin, f.end, f.to - over].map((u) => [u, f.height(u)]);
+  // One face along the flight between two edges [w, over the steps].
+  const along = (path, [w0, y0], [w1, y1], id) => { for (let i = 1; i < path.length; i++) { const [[u, y], [v, z]] = [path[i - 1], path[i]]; quad([v, z + y0, w0], [u, y + y0, w0], [u, y + y1, w1], [v, z + y1, w1], id); } };
+  function movingStairs(flights) {
+  for (const f of flights) {
+    const path = line(f), n = 60, last = path.at(-1);
+    for (const lane of f.lanes) {
+      const { w, way } = lane;
+      if (way) {
+        // The light on the steps is baked on a ramp, which is not drawn itself.
+        const chart = solid.charts.length;
+        strip(Array.from({ length: n + 1 }, (_, i) => { const u = f.from + (f.to - f.from) * i / n; return [[[u, f.height(u), w - f.half], [0.5, 0.866, 0].map((v, k) => (k ? v : -v))], [[u, f.height(u), w + f.half], [-0.5, 0.866, 0]]]; }), tread);
+        treads.push({ flight: flights.indexOf(f), way, w, half: f.half, steps: Math.ceil((f.from - f.to) / f.depth), chart });
+        for (const u of [f.from, f.to]) { const sign = u === f.from ? 1 : -1; up(Math.min(u + sign * 0.03, u + sign * 0.6), Math.max(u + sign * 0.03, u + sign * 0.6), w - f.half, w + f.half, f.height(u) + 0.012, steel); up(u - 0.03, u + 0.03, w - f.half, w + f.half, f.height(u) + 0.012, edge); }
+      } else for (let i = 0; i < 24; i++) {
+        const run = f.run / 24, u = f.begin - i * run, y = f.high - (i + 1) * (f.high - f.low) / 24;
+        up(u - run, u, w - f.half, w + f.half, y, stone); west(w - f.half, w + f.half, y, y + (f.high - f.low) / 24, u, stone);
+        if (!i) { up(u, f.from, w - f.half, w + f.half, f.high, stone); up(f.to, f.end, w - f.half, w + f.half, f.low, stone); }
+      }
+      for (const s of [-1, 1]) {
+        const at = (d) => w + s * (f.half + d), face = (p, q, id) => (s > 0 ? along(path, q, p, id) : along(path, p, q, id));
+        if (way) {
+          // Down past the corners of the steps, or one sees under them.
+          face([at(0), -0.2], [at(0), 0.22], steel); face([at(0), 0.22], [at(0.05), 0.26], steel); face([at(0.05), 0.26], [at(0.07), 0.9], dark);
+          face([at(0.07), 0.9], [at(0.19), 0.9], steel);
+          for (const [p, q] of [[[at(0.085), 0.9], [at(0.085), 0.99]], [[at(0.085), 0.99], [at(0.165), 0.99]], [[at(0.165), 0.99], [at(0.165), 0.9]]]) face(p, q, rubber);
+          for (const [u, y] of [path[0], last]) {
+            const e = u === path[0][0] ? 1 : -1, arc = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return [Math.sin(a) * e, Math.cos(a)]; });
+            const curve = (r, d, n) => arc.map(([p, q]) => [[u + p * r, y + 0.99 - bend + q * r, at(d)], n ?? [p, q, 0]]), inside = [0, 0, -s], outside = [0, 0, s];
+            const facing = (rows, turned) => strip(turned ? rows.reverse() : rows, rubber), turned = e * s > 0;
+            facing([curve(bend, 0.085), curve(bend, 0.165)], !turned);
+            for (const [d, n, flip] of [[0.07, inside, turned], [0.19, outside, !turned]]) { const rows = [curve(0.001, d, n), curve(bend - 0.04, d, n)]; strip(flip ? rows : rows.reverse(), steel); }
+            const rim = [curve(bend - 0.04, 0.07), curve(bend - 0.04, 0.19)]; strip(turned ? rim : rim.reverse(), steel);
+            for (const [d, n, flip] of [[0.085, inside, turned], [0.165, outside, !turned]]) { const rows = [curve(bend - 0.05, d, n), curve(bend, d, n)]; strip(flip ? rows : rows.reverse(), rubber); }
+          }
+        }
+      }
+    }
+    // The covers between two lanes, and from the outer ones to the wall or down to the floor.
+    const edges = covers(f);
+    for (let i = 1; i < edges.length; i++) {
+      const [p, q] = [edges[i - 1][1], edges[i][0]];
+      along(path, [q, 0.9], [p, 0.9], steel);
+      east(p, q, f.high, f.high + 0.9, path[0][0], steel); west(p, q, f.low, f.low + 0.9, last[0], steel);
+    }
+    const [first, final] = sides(f);
+    if (f.walls) { const [north, south] = f.walls; along(path, [first, 0.9], [north, 0.9], steel); along(path, [south, 0.9], [final, 0.9], steel); for (const [p, q] of [[north, first], [final, south]]) { east(p, q, f.high, f.high + 0.9, path[0][0], steel); west(p, q, f.low, f.low + 0.9, last[0], steel); } }
+    else for (let i = 1; i < path.length; i++) {
+      const [[u, y], [v, z]] = [path[i - 1], path[i]];
+      quad([u, f.low, first], [v, f.low, first], [v, z + 0.9, first], [u, y + 0.9, first], steel); quad([v, f.low, final], [u, f.low, final], [u, y + 0.9, final], [v, z + 0.9, final], steel);
+    }
+    // The stair in the middle has the sides of its neighbours.
+    for (const { w, way } of f.lanes) if (!way) for (const s of [-1, 1]) { const a = w + s * f.half; if (s > 0) along(path, [a, 0.9], [a, -0.25], steel); else along(path, [a, -0.25], [a, 0.9], steel); }
+  }
+  }
+  // The shaft of long escalators: walls that go down with them and a vault. It begins and
+  // ends at [u, how high the flat ceiling is that it meets there].
+  function vaultOver(long, { north: n, south: s, middle, spring, rise }, [top, head], [foot, low]) {
+    const { high: lower, low: platform } = long, half = (s - n) / 2, parts = 14;
+    const path = [top, long.begin, long.end, foot].map((u) => [u, long.height(u)]);
+    along(path, [n, 0], [n, spring], wall); along(path, [s, spring], [s, 0], wall);
+    const curve = Array.from({ length: parts + 1 }, (_, i) => { const q = Math.PI * i / parts, c = Math.cos(q), d = Math.sin(q), l = Math.hypot(c / half, d / rise); return [middle - half * c, spring + rise * d, [c / half / l, -d / rise / l]]; });
+    for (let i = 1; i < path.length; i++) {
+      const [[u, y], [v, z]] = [path[i - 1], path[i]], lean = Math.atan2(z - y, u - v), pieces = Math.max(1, Math.round((u - v) / 5));
+      strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), vault);
+    }
+    up(long.from, top, n, s, lower, floor);
+    // Where the vault meets the flat ceiling of the hall's door and of the house.
+    for (const [u, y, flat, turn] of [[top - 0.01, lower, head, -1], [foot, platform, low, 1]]) {
+      // Above and below the flat line the two sides look in opposite directions.
+      for (const above of [false, true]) {
+        const some = curve.map(([w, o]) => [w, above ? Math.max(o, flat) : Math.min(o, flat)]), faces = above ? turn : -turn;
+        const rows = [some.map(([w, o]) => [[u, y + o, w], [faces, 0, 0]]), some.map(([w]) => [[u, y + flat, w], [faces, 0, 0]])];
+        strip((faces > 0) === above ? rows.reverse() : rows, wall);
+      }
+    }
+    // Lines of light on both sides of the vault.
+    for (let u = top - 1; u > foot + 1.6; u -= 1.9) for (const w of [n + 0.5, s - 0.5]) {
+      const y = long.height(u) + spring + 0.42, z = long.height(u - 1.5) + spring + 0.42;
+      quad([u - 1.5, z, w - 0.08], [u, y, w - 0.08], [u, y, w + 0.08], [u - 1.5, z, w + 0.08], lamp);
+      quad([u - 1.5, z, w + 0.08], [u, y, w + 0.08], [u, y + 0.1, w + 0.08], [u - 1.5, z + 0.1, w + 0.08], steel); quad([u, y, w - 0.08], [u - 1.5, z, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], [u, y + 0.1, w - 0.08], steel);
+      for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55, 0, 1]);
+    }
+  }
+  return { wallOf, tube, bar, sides, movingStairs, vaultOver };
+}
+
+export function wayMeshes() {
+  const solid = sheet(texel, 0.2), clear = sheet(texel), lamps = [], signs = [], treads = [];
+  const { quad, strip } = solid, { north, south, east, west, up, down, box } = planes(quad);
+  const { wallOf, tube, bar, sides, movingStairs, vaultOver } = stairKit(solid, treads, lamps);
+  const { tunnel, deck: upper, compass: lower, platform } = levels;
 
   // The passages behind the entrances.
   for (const [i, m] of mouths.entries()) {
@@ -79,12 +183,6 @@ export function wayMeshes() {
     }
     for (const u of [a + 1.2, b - 1.2]) { tube(u - 0.07, u + 0.07, n + 0.6, drop - 0.5, passage.ceiling - 0.03, 1); tube(u - 0.07, u + 0.07, drop + 0.4, s - 0.3, top - 0.03, 1); }
   }
-  // A thin bar from one point to another.
-  function bar(a, b, r, id) {
-    const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d), t = d.map((v) => v / l), side = Math.abs(t[1]) > 0.9 ? [1, 0, 0] : [t[2], 0, -t[0]], k = Math.hypot(...side), s = side.map((v) => v / k), h = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]];
-    const ring = (p) => Array.from({ length: 7 }, (_, i) => { const q = -Math.PI * i / 3, n = s.map((v, j) => v * Math.cos(q) + h[j] * Math.sin(q)); return [p.map((v, j) => v + n[j] * r), n]; });
-    strip([ring(a), ring(b)], id);
-  }
   const post = (u, w, y0, y1, r, id, n = 20) => strip([y1, y0].map((y) => Array.from({ length: n + 1 }, (_, i) => { const q = -Math.PI * 2 * i / n; return [[u + r * Math.cos(q), y, w + r * Math.sin(q)], [Math.cos(q), 0, Math.sin(q)]]; })), id);
   // Glass with a steel rail, along a line on the floor.
   // Where two of them meet, only one has a post: `first` is 1 to leave it out.
@@ -131,94 +229,8 @@ export function wayMeshes() {
     for (let i = 0; i < n; i++) bar(at(i), at(i + 1), 0.022, steel);
   }
 
-  // Where the covers of each lane end, and the outer ones of a flight.
-  function covers(f) { return f.lanes.map(({ w, way }) => [w - f.half - (way ? 0.19 : 0), w + f.half + (way ? 0.19 : 0)]); }
-  function sides(f) { const all = covers(f); return [all[0][0], all.at(-1)[1]]; }
-  // Handrails turn down round a half circle at both ends.
-  const bend = 0.445;
-  // Escalators. What runs along with the steps follows this line.
-  const line = (f, over = rails - bend) => [f.from + over, f.begin, f.end, f.to - over].map((u) => [u, f.height(u)]);
-  // One face along the flight between two edges [w, over the steps].
-  const along = (path, [w0, y0], [w1, y1], id) => { for (let i = 1; i < path.length; i++) { const [[u, y], [v, z]] = [path[i - 1], path[i]]; quad([v, z + y0, w0], [u, y + y0, w0], [u, y + y1, w1], [v, z + y1, w1], id); } };
-  for (const f of flights) {
-    const path = line(f), n = 60, last = path.at(-1);
-    for (const lane of f.lanes) {
-      const { w, way } = lane;
-      if (way) {
-        // The light on the steps is baked on a ramp, which is not drawn itself.
-        const chart = solid.charts.length;
-        strip(Array.from({ length: n + 1 }, (_, i) => { const u = f.from + (f.to - f.from) * i / n; return [[[u, f.height(u), w - f.half], [0.5, 0.866, 0].map((v, k) => (k ? v : -v))], [[u, f.height(u), w + f.half], [-0.5, 0.866, 0]]]; }), tread);
-        treads.push({ flight: flights.indexOf(f), way, w, half: f.half, steps: Math.ceil((f.from - f.to) / f.depth), chart });
-        for (const u of [f.from, f.to]) { const sign = u === f.from ? 1 : -1; up(Math.min(u + sign * 0.03, u + sign * 0.6), Math.max(u + sign * 0.03, u + sign * 0.6), w - f.half, w + f.half, f.height(u) + 0.012, steel); up(u - 0.03, u + 0.03, w - f.half, w + f.half, f.height(u) + 0.012, edge); }
-      } else for (let i = 0; i < 24; i++) {
-        const run = f.run / 24, u = f.begin - i * run, y = f.high - (i + 1) * (f.high - f.low) / 24;
-        up(u - run, u, w - f.half, w + f.half, y, stone); west(w - f.half, w + f.half, y, y + (f.high - f.low) / 24, u, stone);
-        if (!i) { up(u, f.from, w - f.half, w + f.half, f.high, stone); up(f.to, f.end, w - f.half, w + f.half, f.low, stone); }
-      }
-      for (const s of [-1, 1]) {
-        const at = (d) => w + s * (f.half + d), face = (p, q, id) => (s > 0 ? along(path, q, p, id) : along(path, p, q, id));
-        if (way) {
-          // Down past the corners of the steps, or one sees under them.
-          face([at(0), -0.2], [at(0), 0.22], steel); face([at(0), 0.22], [at(0.05), 0.26], steel); face([at(0.05), 0.26], [at(0.07), 0.9], dark);
-          face([at(0.07), 0.9], [at(0.19), 0.9], steel);
-          for (const [p, q] of [[[at(0.085), 0.9], [at(0.085), 0.99]], [[at(0.085), 0.99], [at(0.165), 0.99]], [[at(0.165), 0.99], [at(0.165), 0.9]]]) face(p, q, rubber);
-          for (const [u, y] of [path[0], last]) {
-            const e = u === path[0][0] ? 1 : -1, arc = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return [Math.sin(a) * e, Math.cos(a)]; });
-            const curve = (r, d, n) => arc.map(([p, q]) => [[u + p * r, y + 0.99 - bend + q * r, at(d)], n ?? [p, q, 0]]), inside = [0, 0, -s], outside = [0, 0, s];
-            const facing = (rows, turned) => strip(turned ? rows.reverse() : rows, rubber), turned = e * s > 0;
-            facing([curve(bend, 0.085), curve(bend, 0.165)], !turned);
-            for (const [d, n, flip] of [[0.07, inside, turned], [0.19, outside, !turned]]) { const rows = [curve(0.001, d, n), curve(bend - 0.04, d, n)]; strip(flip ? rows : rows.reverse(), steel); }
-            const rim = [curve(bend - 0.04, 0.07), curve(bend - 0.04, 0.19)]; strip(turned ? rim : rim.reverse(), steel);
-            for (const [d, n, flip] of [[0.085, inside, turned], [0.165, outside, !turned]]) { const rows = [curve(bend - 0.05, d, n), curve(bend, d, n)]; strip(flip ? rows : rows.reverse(), rubber); }
-          }
-        }
-      }
-    }
-    // The covers between two lanes, and from the outer ones to the wall or down to the floor.
-    const edges = covers(f);
-    for (let i = 1; i < edges.length; i++) {
-      const [p, q] = [edges[i - 1][1], edges[i][0]];
-      along(path, [q, 0.9], [p, 0.9], steel);
-      east(p, q, f.high, f.high + 0.9, path[0][0], steel); west(p, q, f.low, f.low + 0.9, last[0], steel);
-    }
-    const [first, final] = sides(f);
-    if (f === long) { along(path, [first, 0.9], [shaft.north, 0.9], steel); along(path, [shaft.south, 0.9], [final, 0.9], steel); for (const [p, q] of [[shaft.north, first], [final, shaft.south]]) { east(p, q, f.high, f.high + 0.9, path[0][0], steel); west(p, q, f.low, f.low + 0.9, last[0], steel); } }
-    else for (let i = 1; i < path.length; i++) {
-      const [[u, y], [v, z]] = [path[i - 1], path[i]];
-      quad([u, f.low, first], [v, f.low, first], [v, z + 0.9, first], [u, y + 0.9, first], steel); quad([v, f.low, final], [u, f.low, final], [u, y + 0.9, final], [v, z + 0.9, final], steel);
-    }
-    // The stair in the middle has the sides of its neighbours.
-    for (const { w, way } of f.lanes) if (!way) for (const s of [-1, 1]) { const a = w + s * f.half; if (s > 0) along(path, [a, 0.9], [a, -0.25], steel); else along(path, [a, -0.25], [a, 0.9], steel); }
-  }
-
-  // The shaft of the long escalators: walls that go down with them and a vault.
-  {
-    const { north: n, south: s, middle, spring, rise } = shaft, half = (s - n) / 2, parts = 14;
-    const path = [hall.west, long.begin, long.end, house.foot].map((u) => [u, long.height(u)]);
-    along(path, [n, 0], [n, spring], wall); along(path, [s, spring], [s, 0], wall);
-    const curve = Array.from({ length: parts + 1 }, (_, i) => { const q = Math.PI * i / parts, c = Math.cos(q), d = Math.sin(q), l = Math.hypot(c / half, d / rise); return [middle - half * c, spring + rise * d, [c / half / l, -d / rise / l]]; });
-    for (let i = 1; i < path.length; i++) {
-      const [[u, y], [v, z]] = [path[i - 1], path[i]], lean = Math.atan2(z - y, u - v), pieces = Math.max(1, Math.round((u - v) / 5));
-      strip(Array.from({ length: pieces + 1 }, (_, k) => { k = pieces - k; const t = k / pieces, x = u + (v - u) * t, h = y + (z - y) * t; return curve.map(([w, o, [nw, ny]]) => [[x, h + o, w], [ny * Math.sin(lean), ny * Math.cos(lean), nw]]); }), vault);
-    }
-    up(long.from, hall.west, n, s, lower, floor);
-    // Where the vault meets the flat ceiling of the hall's door and of the house.
-    for (const [u, y, flat, turn] of [[hall.west - 0.01, lower, shaft.door, -1], [house.foot, platform, house.ceiling - platform, 1]]) {
-      // Above and below the flat line the two sides look in opposite directions.
-      for (const above of [false, true]) {
-        const some = curve.map(([w, o]) => [w, above ? Math.max(o, flat) : Math.min(o, flat)]), faces = above ? turn : -turn;
-        const rows = [some.map(([w, o]) => [[u, y + o, w], [faces, 0, 0]]), some.map(([w]) => [[u, y + flat, w], [faces, 0, 0]])];
-        strip((faces > 0) === above ? rows.reverse() : rows, wall);
-      }
-    }
-    // Lines of light on both sides of the vault.
-    for (let u = hall.west - 1; u > house.foot + 1.6; u -= 1.9) for (const w of [n + 0.5, s - 0.5]) {
-      const y = long.height(u) + spring + 0.42, z = long.height(u - 1.5) + spring + 0.42;
-      quad([u - 1.5, z, w - 0.08], [u, y, w - 0.08], [u, y, w + 0.08], [u - 1.5, z, w + 0.08], lamp);
-      quad([u - 1.5, z, w + 0.08], [u, y, w + 0.08], [u, y + 0.1, w + 0.08], [u - 1.5, z + 0.1, w + 0.08], steel); quad([u, y, w - 0.08], [u - 1.5, z, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], [u, y + 0.1, w - 0.08], steel);
-      for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55, 0, 1]);
-    }
-  }
+  movingStairs(flights);
+  vaultOver(long, shaft, [hall.west, shaft.door], [house.foot, house.ceiling - platform]);
   // The house on the platform.
   {
     const { west: a, foot, north: n, south: s, ceiling: top, front, panes: [p, q] } = house, head = platform + 2.6, high = platform + front, inner = a + 0.3;

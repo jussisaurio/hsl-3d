@@ -7,11 +7,13 @@ import { crown, name as central, platformRoom, survey } from "./domain/metro-hal
 import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { addRoom } from "./domain/indoors.js";
 import { createTravellers } from "./simulation/metro-travellers.js";
-import { loadTracks, railHeight, trackPoint } from "./domain/metro-line.js";
+import { loadTracks, railHeight, trackPoint, way, wayAt } from "./domain/metro-line.js";
 import { metro as layout } from "./domain/metro.js";
 import { doors, escalators, levels, rockBetween } from "./domain/metro-way.js";
+import { doors as wayUp } from "./domain/hakaniemi-way.js";
 import { addPlatform } from "./domain/platforms.js";
 import { halls } from "./metro-ride.js";
+import { crossingOf, platformCrossing } from "./platform-crossing.js";
 import { tube, tunnel } from "./metro-tunnel.js";
 import { lightMap, metroMeshes, namePicture, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
@@ -51,21 +53,28 @@ async function build(link, name, riders) {
   for (const { track, lane, from, to } of plan.spans.slice(0, kit?.lane === undefined ? 2 : 1)) for (const [s, out] of [[from, -1], [to, 1]]) {
     await uploadSlot();
     // A phone gets a ring of rock every three metres instead of every metre and a half.
-    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1)), end = s + out * reach;
+    const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1));
+    // Not beyond the mouth, where a station lies close to it.
+    let long = 2;
+    while (long < reach && wayAt(track, s + out * (long + 2)) === way.tunnel) long += 2;
+    const end = s + out * long;
     stub.place(track, Math.max(s, end), reach, Math.min(s, end), Math.max(s, end));
     // It stays there, so it need not be drawn behind one's back.
-    const { mesh } = stub, middle = s + out * reach / 2, [x, z] = trackPoint(track, middle, [0, 0]);
+    const { mesh } = stub, middle = s + out * long / 2, [x, z] = trackPoint(track, middle, [0, 0]);
     mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(x - mesh.position.x, railHeight(track, middle) + 2, z - mesh.position.z), reach / 2 + 6);
     mesh.frustumCulled = true;
     stubs.push({ ...stub, track, lane, out });
   }
   // Slats in the doors that lead on, at Rautatientori until the escalators are here.
-  const shutter = slats(kit && shutters);
+  const shutter = slats(kit && shutters.filter(({ way }) => !kit.wayUp || !way)), gate = kit?.wayUp && slats(shutters.filter(({ way }) => way));
   group.add(shutter);
+  if (gate) group.add(gate);
   const middle = toWorld((ends.west + ends.east) / 2, kit ? 0 : (house.north + house.south) / 2);
   const parts = [group, ...stubs.map(({ mesh }) => mesh)];
   await uploadSlot();
   await link(parts);
+  // Its inner door opens into the corridor to the other platform.
+  await Promise.resolve(platformCrossing(link, name)).catch((error) => console.warn("Crossing unavailable", error));
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   const room = platformRoom(plan), other = {};
   // Who gets on and off. They go on as long as somebody is down here, also on the
@@ -73,7 +82,7 @@ async function build(link, name, riders) {
   const travellers = createTravellers(plan, plan.folk[touchScreen ? 0 : 1], riders), nobody = [];
   let trains = nobody, height = Infinity, told = -Infinity, passing = false;
   function people(eye, time, level) {
-    if (!(below.afoot || below.company) || height > level + 22.5 || performance.now() - told > 2000) return nobody;
+    if (!(below.afoot || below.company) || height > level + (kit?.wayUp ? 7 : 22.5) || performance.now() - told > 2000) return nobody;
     // Somebody in a train may arrive before the way up is there. Its doors are shut then.
     const way = kit ? undefined : doors.way, list = travellers(time, level, trains, !way && below.company);
     if (kit) { if (below.afoot || passing) return list; }
@@ -129,7 +138,14 @@ async function build(link, name, riders) {
         below.sheltered = on;
         below.walk(on);
       }
-      return on || !kit && below.afoot && eye.y < crown + 4 && toLocal(eye.x, eye.z)[0] < house.foot + 14;
+      const crossing = kit?.lane === undefined ? undefined : crossingOf(name);
+      if (crossing) {
+        const seen = on || crossing.atFoot(eye, name);
+        // Nobody walks about in the other hall, which one sees only in the distance.
+        if (!seen) told = -Infinity;
+        return seen;
+      }
+      return on || !kit && below.afoot && eye.y < crown + 4 && toLocal(eye.x, eye.z)[0] < house.foot + 14 || !!gate && below.afoot && !!wayUp.way?.atFoot(eye);
     },
     // `ride` is the place of the train that the visitor sits in, which brings the rock
     // on its own side of the hall.
@@ -153,8 +169,11 @@ async function build(link, name, riders) {
         else uniforms.train.value.set(-1e5, half, 0, 0);
       });
       if (below.place) below.place.other = below.afoot ? listen(trains, eye) : undefined;
+      if (gate) gate.visible = !wayUp.way;
       shutter.visible = !!kit || (ride ? !doors.way : !below.place || below.place === own);
     },
+    // Only its walls, as one sees them from the other platform.
+    still(eye) { eyeAt.copy(eye).applyMatrix4(back); return group; },
     away: (eye) => Math.hypot(eye.x - middle[0], eye.z - middle[1]),
     // Whether nobody needs it: the way down to Rautatientori keeps its hall.
     idle: () => kit || !doors.way,

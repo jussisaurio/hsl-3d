@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { season } from "./lighting.js";
 import { shrub } from "./domain/foliage-atlas.js";
 
@@ -56,12 +57,14 @@ void main(){
 // One tree like all others, to have the program built before a tile needs it.
 export function crownSample() {
   const mesh = new T.InstancedMesh(card, material, 1);
+  mesh.renderOrder = drawOrder.crownShade;
   mesh.setColorAt(0, new T.Color());
   mesh.frustumCulled = false;
   return mesh;
 }
 export function crownShade(far) {
   const mesh = new T.InstancedMesh(card, material, 0);
+  mesh.renderOrder = drawOrder.crownShade;
   mesh.count = far.count;
   mesh.instanceMatrix = far.instanceMatrix;
   mesh.instanceColor = far.instanceColor;

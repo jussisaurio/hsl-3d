@@ -1,10 +1,11 @@
 import files from "./asset-index.js";
-import { assetFetch } from "./asset-url.js";
+import { assetFetch, detailsKnown } from "./asset-url.js";
+import { isDetail } from "./detail-index.js";
 import { decodeStops, searchRow } from "./street-stop-codec.js";
 
 // Pages ships independent street tiles and a search-only pack. Local
 // builds share the original geometry and attach pole IDs when available.
-export function createStopSource(manifest, fetch) {
+export function createStopSource(manifest, fetch, known) {
   async function json(path) {
     const response = await fetch(path, { signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw Error(path + " " + response.status);
@@ -13,6 +14,7 @@ export function createStopSource(manifest, fetch) {
   if (manifest) {
     return {
       async page(path) {
+        if (!manifest[path] && isDetail(path)) await known?.();
         if (!manifest[path]) return [];
         const rows = await json(path);
         if (!Array.isArray(rows) || !rows.length)
@@ -72,4 +74,4 @@ export function createStopSource(manifest, fetch) {
   };
 }
 
-export const stopSource = createStopSource(files, assetFetch);
+export const stopSource = createStopSource(files, assetFetch, detailsKnown);

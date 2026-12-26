@@ -1,4 +1,5 @@
 import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { atlas, shrub, sprayGLSL } from "./domain/foliage-atlas.js";
 import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
@@ -717,6 +718,7 @@ export function vegetation(
   const under = new T.InstancedMesh(...(roots ?? [new T.BufferGeometry(), undefined]), 0);
   under.name = "Shade of trees";
   under.count = far.count;
+  under.renderOrder = drawOrder.treeShade;
   under.instanceMatrix = far.instanceMatrix;
   // Approximate the terrain tangent under the projected canopy to keep
   // its soft footprint attached even on Helsinki's sloping streets.
