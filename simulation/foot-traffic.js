@@ -8,7 +8,7 @@ import { locate, steer } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
 import { packStrolls, strollsOf } from "./stroll.js";
-import { clearFootprints, skirtFootprints, unknownPlaces } from "../domain/footprints.js";
+import { clearFootprints, rehearsePieces, skirtFootprints } from "../domain/footprints.js";
 import { closeSlice, openSlice, timeLeft } from "../domain/work-slice.js";
 
 const maxOffset = 1.27;
@@ -395,10 +395,12 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       const people = all[nextGroup].people ?? nobody;
       for (; nextPerson < people.length; nextPerson += 32) {
         if (!timeLeft()) return false;
-        unknownPlaces();
-        collectWalkers(actors, people.slice(nextPerson, nextPerson + 32), x, z, radius, time, trading, level, undefined, platform?.shelters);
+        const some = people.slice(nextPerson, nextPerson + 32);
+        const known = rehearsePieces(() => collectWalkers(actors, some, x, z, radius, time, trading, level, undefined, platform?.shelters), actors);
+        // They begin when they are shown. With a time from here they would start behind their way.
+        for (const p of some) p.time = undefined;
         actors.length = 0;
-        if (unknownPlaces()) return false;
+        if (!known) return false;
       }
     }
     nextGroup = nextPerson = 0;
