@@ -64,7 +64,8 @@ try {
         second = start();
         read = await ask(second, key);
       }
-      const { kept, ...rest } = read.data, wanted = await sum(built.data), got = await sum(rest);
+      // How the block came and how many still wait in its worker are not part of it.
+      const { kept, unwritten, ...rest } = read.data, { unwritten: _, ...made } = built.data, wanted = await sum(made), got = await sum(rest);
       const paths = [...new Set([...Object.keys(wanted), ...Object.keys(got)])].filter(Boolean);
       const again = await ask(second, key);
       out.push({ key, kept: !!kept, fields: paths.length, different: paths.filter((path) => wanted[path] !== got[path]), built: Math.round(built.ms), read: Math.round(again.ms), decksOnce: !!read.data.decks && !again.data.decks });
@@ -93,6 +94,11 @@ async function refused(heights) {
   for (const how of ["full", "refused"]) {
     const page = await browser.newPage();
     await page.goto(server.resolvedUrls.local[0] + "credits.html");
+    // The same worker behind a few lines that take the folder away.
+    await browser.route("**/refusing.js", (route) => route.fulfill({ contentType: "text/javascript", body:
+      `navigator.storage.getDirectory = async () => { throw new DOMException("no", "SecurityError"); };
+      const early = []; self.onmessage = (event) => early.push(event);
+      await import("./${script}"); for (const event of early) self.onmessage(event);` }));
     if (how === "full") {
       await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry("hsl3d-tiles", { recursive: true }).catch(() => {}));
       const cdp = await browser.newCDPSession(page);
@@ -100,9 +106,7 @@ async function refused(heights) {
     }
     const got = await page.evaluate(async ({ script, how, length }) => {
       const address = new URL("assets/" + script, location.href).href;
-      const source = how === "full" ? address : URL.createObjectURL(new Blob([
-        `navigator.storage.getDirectory = async () => { throw new DOMException("no", "SecurityError"); }; const early = []; self.onmessage = (event) => early.push(event); await import(${JSON.stringify(address)}); early.forEach((event) => self.onmessage(event));`,
-      ], { type: "text/javascript" }));
+      const source = how === "full" ? address : address.replace(script, "refusing.js");
       const worker = new Worker(source, { type: "module" }), rows = [];
       for (let i = 0; i < 2; i++) {
         const grid = new Float32Array(length).fill(3);
