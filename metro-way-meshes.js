@@ -1,4 +1,4 @@
-import { columns, cut, deck, doorways, flights, hall, house, levels, lobbies, long, mouths, necks, passage, rails, shaft, shaftEnd, short, stair } from "./domain/metro-way.js";
+import { columns, cut, deck, doorways, flights, hall, house, levels, lobbies, long, mouths, necks, passage, rails, shaft, ringDoors, shaftEnd, short, stair, underHall } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
 
 // The way down to the metro as triangles, in the local metres of
@@ -159,8 +159,8 @@ export function wayMeshes() {
   {
     const { west: a, east: b, north: n, south: s, ceiling: top } = passage;
     up(a, b, n, s, tunnel, floor); down(a, b, n, s, top, ceiling);
-    wallOf(south, a, b, tunnel, top, n, wall, necks.map((k) => [k.west, k.east, top]));
-    wallOf(north, a, b, tunnel, top, s, wall, [[stair.west, stair.east, top]]);
+    wallOf(south, a, b, tunnel, top, n, wall, [...necks, underHall].map((k) => [k.west, k.east, top]));
+    wallOf(north, a, b, tunnel, top, s, wall, [[stair.west, stair.east, top], [...ringDoors.arm, top]]);
     // The mapped passages that lead on are closed off here.
     east(n, s, tunnel, top, a, ribbed); west(n, s, tunnel, top, b, ribbed);
     for (const w of [n + 1.5, s - 1.5]) for (let u = a + 0.6; u < b - 2; u += 3.1) tube(u, u + 2.5, w - 0.07, w + 0.07, top - 0.03, 1.15);
@@ -196,10 +196,10 @@ export function wayMeshes() {
     const { west: a, east: b, north: n, south: s, ceiling: top } = deck;
     up(cut.east, b, n, s, upper, floor); up(a, cut.east, n, cut.north, upper, floor); up(a, cut.east, cut.south, s, upper, floor);
     down(a, b, n, s, top, ceiling);
-    wallOf(south, a, b, upper, top, n, wall, [[stair.west, stair.east, top]]);
-    north(a, b, upper, top, s, wall); west(n, s, upper, top, b, wall);
+    wallOf(south, a, b, upper, top, n, wall, [[...ringDoors.north, top], [stair.west, stair.east, top]]);
+    west(n, s, upper, top, b, wall);
     // Over the part of the deck north of the hall there is a wall to the west.
-    east(n, hall.north, upper, top, a, wall);
+    east(ringDoors.west[1], hall.north, upper, top, a, wall);
     guard([a, hall.north], [a, cut.north], upper); guard([a, cut.south], [a, hall.south], upper);
     guard([a, cut.north], [cut.east, cut.north], upper, 1); guard([a, cut.south], [cut.east, cut.south], upper, 1);
     for (let w = n + 1.8; w < s - 1; w += 4.2) for (let u = a + 1.2; u < b - 2.4; u += 3.6) tube(u, u + 2.6, w - 0.08, w + 0.08, top - 0.03, 1);
@@ -209,7 +209,7 @@ export function wayMeshes() {
     const { west: a, east: b, north: n, south: s, ceiling: top } = hall;
     up(a, b, n, s, lower, floor); down(a, b, n, s, top, ceiling);
     south(a, b, lower, top, n, wall); north(a, b, lower, top, s, wall);
-    wallOf(east, n, s, lower, top, a, wall, [[shaft.north, shaft.south, lower + shaft.door]]);
+    wallOf(east, n, s, lower, top, a, wall, [[shaft.north, shaft.south, lower + shaft.door], ...ringDoors.hall.map((q) => [...q, top])]);
     // Under the edge of the deck.
     wallOf(west, n, s, lower, upper - 0.5, b, ribbed, [[cut.north, cut.south, upper - 0.5]]);
     for (const [p, q] of [[n, cut.north], [cut.south, s]]) { box(b - 0.06, b, upper - 0.5, upper + 0.02, p, q, steel); }

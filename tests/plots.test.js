@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
-import { carsOf, onPaving } from "../bake-plots.js";
+import { carsOf, layParking, onPaving } from "../bake-plots.js";
 import { tileLayers } from "../building-survey.js";
 import { tileSize } from "../domain/grid.js";
 import { cover, coverScale, coverSide } from "../domain/paving-layers.js";
@@ -15,7 +15,7 @@ const { paintCover } = await import("../ground-cover.js");
 const stored = (key) => new Uint8Array(readFileSync(`public/plots/${key}.bin`)).buffer;
 
 test("ground and cars survive the packing", () => {
-  const ground = Uint8Array.from({ length: coverSide ** 2 }, (_, i) => (i % coverSide > 300 && i > 90000 ? plot.hard : i % 97 === 0 ? plot.rock : plot.green));
+  const ground = Uint8Array.from({ length: coverSide ** 2 }, (_, i) => (i % coverSide > 300 && i > 90000 ? plot.hard : i % 97 === 0 ? plot.rock : i % 89 === 0 ? plot.parking : plot.green));
   const { buffer } = packPlots({ ground, cars: [{ x: 1200, z: 3.5, yaw: 1 }, { x: 0.4, z: 1215, yaw: 3 }] });
   assert.deepEqual(plotGround(buffer), ground);
   const cars = plotCars(buffer);
@@ -30,6 +30,26 @@ test("a surveyed yard is asphalt and the ground around it lawn", () => {
   const { kindAt } = paintCover({}, undefined, ground).ground;
   assert.equal(kindAt(615, 520), cover.yard);
   assert.equal(kindAt(560, 520), cover.grass);
+});
+
+test("a registered parking area is asphalt up to the pavement of a street, other hard ground there is pavement", () => {
+  const at = (x, z) => Math.round(z * coverScale) * coverSide + Math.round(x * coverScale), k = 4096 / tileSize;
+  const street = { type: 2, extent: 4096, properties: { class: "minor" }, loadGeometry: () => [[{ x: 100 * k, y: 500 * k }, { x: 1100 * k, y: 500 * k }]] };
+  const kind = (what) => {
+    const ground = new Uint8Array(coverSide ** 2);
+    for (let z = 500; z < 511; z += 0.5) for (let x = 600; x < 630; x += 0.5) ground[at(x, z)] = what;
+    return paintCover({ transportation: { length: 1, feature: () => street } }, undefined, ground).ground.kindAt(615, 508);
+  };
+  assert.equal(kind(plot.parking), cover.yard);
+  assert.equal(kind(plot.hard), cover.slabs);
+});
+
+test("parking is laid on the ground and taken away again", () => {
+  const ground = new Uint8Array(coverSide ** 2).fill(plot.green), rings = [[[100, 100], [300, 100], [300, 200], [100, 200], [100, 100]]];
+  const laid = layParking(ground, [{ kind: "parking", rings }, { kind: "road", rings: [rings[0].map(([x, z]) => [x + 400, z])] }]);
+  const metres2 = laid.filter((v) => v === plot.parking).length / coverScale ** 2;
+  assert(Math.abs(metres2 / 20000 - 1) < 0.03, String(metres2));
+  assert.equal(layParking(laid, []).filter((v) => v === plot.hard).length, laid.filter((v) => v === plot.parking).length);
 });
 
 for (const key of plotTiles) test("the cars of " + key + " stand on open ground, clear of the street and of each other", () => {
