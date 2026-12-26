@@ -293,8 +293,6 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 - In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
 - The sound was not listened to. Its facts were read: the train that comes is named from 72 m before the stop, with its speed.
 - The hall was not timed on a quiet machine or on a phone.
-- The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
-- The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.
 
 ## Stage 3, second step: the look, the travellers, phones
 
@@ -324,6 +322,32 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 
 - Looked at in the app, by day and at night: the hall on foot with 50-123 standing, from its seat (0 km/h while it stands, 45 on the way out), and Vuosaari with 50-301 at the platform. Mellunmäki was not looked at.
 - **Vuosaari, open** (known in `metro-ride.md`): the recorded pictures were without houses, since those come from the net. With them a flat roof covers the eastbound rails along the platform and a red house stands across them, so a train goes in there through a wall.
+
+## Stage 4: the halls to the east
+
+Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkeskus.
+
+**Hakaniemi**
+
+- **Mapped (OpenStreetMap):** one platform of 148 x 10 m between two tracks 13.3 m apart (ways 18377424 and 560325308), escalators and stairs that rise from its middle, escalators at its southern end, two lifts behind its northern one. **Published:** 21 m under the sea, without a source there. **From photographs and descriptions:** one hall without pillars, blue walls.
+- **Estimated:** the shade of blue, the vault (5.9 m over the platform) and its sprayed rock, 1.3 m of space beside the trains, the plain house round the stairs in the middle, the steel with the lamps, floor, benches, the look and size of the name signs, how high the doors are. The Swedish name Hagnäs is mapped.
+- **Not there:** the way up. Slats hang before the stairs, and the lifts stay shut. In the real station the southern escalators are being rebuilt (OpenStreetMap way 18377407, checked on 23 October 2026).
+- **What failed:** our eastbound rails lay 8.4 m beside the mapped ones, up to 9.3 m between here and Helsingin yliopisto, westbound too. `bake-metro.js` took mapped rails only within 5 m of the published shape. It takes them within 10 m now if they run the same way. Then every mapped edge lies within 0.35 m of ours, which follows the rails.
+- **What failed: nobody got off.** Whoever should get off had taken a seat in any train that came nearer, also one 16 km away. Only trains within 600 m count now. In the app, counted: 4 off and 7 on at Hakaniemi from the seat, 2 off and 7 on at Rautatientori on foot while the train stood.
+- **Repaired since:** of those 4 three were not drawn, because people came into the visitor's own train only where he did not look. They belong to the train now (`simulation/metro-riders.js`). Counted again: 3 off, 3 drawn.
+- **The walls,** estimated: panels of 0.9 x 0.6 m with joints, each a little lighter or darker, grime over the lowest half metre. The panels are those that the shader already had, the rest is in the light map.
+- **No warning strip at the edge.** OpenStreetMap says `tactile_paving=no` for the westbound platform (way 560325308) and nothing for the other. Of all stations only Siilitie has a `yes`.
+- **Cost:** light map 13 KB. Measured in a browser on a computer, from the seat and in 8 directions on the platform with one train, by day: at phone size at most 60,393 triangles and 19 draws in two runs, at computer size 90,968 and 21. With two trains it was not counted. No milliseconds taken, and no real phone. The hall and its pictures are released once the train is 480 m away, seen in the app.
+
+**Helsingin yliopisto and Sörnäinen**
+
+- **Mapped (OpenStreetMap):** two tracks 43 to 50 m apart, at Sörnäinen 44 m, each with a platform on its inner side: H0021 and H0020, 175 and 173 m long, H0025 and H0024, 120 m. The passage that leaves both platforms of Helsingin yliopisto at their western end (way 465145488). At Sörnäinen the foot of the escalators and lifts between the eastern ends (way 35744430). **Published:** Sörnäinen lies 3 m under the sea. **In words and photographs:** yellow walls at Sörnäinen, blue rock at Helsingin yliopisto.
+- **Estimated:** the depth of the platforms, 6.2 m from the edge to the wall. They are mapped as a single line, which I read as their middle. The height of Helsingin yliopisto (19.4 and 19.1 m under the sea, from the profile in `metro.bin`). The vault, 5.6 m over the platform, the shades of yellow and blue, concrete walls at Helsingin yliopisto, panels at Sörnäinen, lamps, benches, signs, and at Sörnäinen the place of the way out.
+- **Not there:** the hall between the two platforms and the way up. Slats hang before the way out. So one cannot change direction at these stations.
+- **What failed:** the wall behind the platform and the wall behind the track were swapped, the test that looks for holes found it.
+- **Seen in the app:** Helsingin yliopisto eastbound with the recorded train 50-123. No recorded train stops at Sörnäinen, and none long enough westbound at Helsingin yliopisto, so those three halls were tried with made-up trains in a copy of the recording that is not in the repository.
+- **Cost:** light maps of 10 to 11 KB each. At phone size, one train, from the seat and on the platform: at most 78,442 triangles and 20 draws, on a computer 101,540 and 20 (Hakaniemi 103,873). In the opening script 284 bytes. No milliseconds taken, no real phone.
+- **What failed: the sun map of the city was drawn below the ground,** in one picture of about ten, up to 137,000 triangles on top. The way down to Rautatientori, once loaded, told everybody outside its passages that he was not below the ground, and the hall took it back within the same picture. It only clears what it has set itself now (`leaveIt()` in `metro-way.js`). Hakaniemi had this too when it was handed in, and its counts did not show it. Our first guess, the rehearsal of the hidden city, was wrong.
 
 ## To check by ear
 

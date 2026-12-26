@@ -261,7 +261,7 @@ assert(uniqueVertices < 0.7 * totalVertices);
   const expected = [];
   g.userData.hidden = [];
   for (let i = 0; i < clusters; i++) {
-    const x = i % 3 ? 100 : 0;
+    const x = i % 4 ? 100 : 0;
     boxes.set([x, 0, -10, x + 1, 1, -9], i * 6);
     if (!x) {
       const first = i * size;

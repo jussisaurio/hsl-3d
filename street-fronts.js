@@ -34,7 +34,7 @@ export function hasFront(x, z) {
 export function openFronts(key, { vertices, wall }) {
   if (key !== stationTile) return;
   for (let i = 0; i < wall.length; i++) {
-    const o = i * 5;
+    const o = i * 3;
     if (wall[i] < 0 || Math.abs(vertices[o + 1] - shop.foot) > 0.6) continue;
     const u = along(bookshop, vertices[o], vertices[o + 2]);
     if (Math.abs(off(bookshop, vertices[o], vertices[o + 2])) < 0.3 && u > -0.3 && u < shop.width + 0.3)

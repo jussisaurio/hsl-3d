@@ -61,7 +61,7 @@ function numbered(count, width, read) {
 
 // A surveyed sheet, as wall-frames.js and roof-frames.js leave it, with a third of its
 // corners. Where the survey gives no place in a photograph, the first corner says so
-// with -1: that is all the shader asks of it. `apart` keeps the corners of walls from
+// in the fourth part of its normal: that is all the shader asks of it. `apart` keeps the corners of walls from
 // being shared with roofs, for the tile whose shopfronts move only walls (street-fronts.js).
 export function shareCorners(part, apart = false) {
   const { vertices: v, normals, wall, indices } = part, size = normals.length / wall.length, bits = new Int32Array(v.buffer, v.byteOffset, v.length);
@@ -80,12 +80,12 @@ export function shareCorners(part, apart = false) {
     rows[at + 1] = wall[c];
   });
   const { indices: next, from, carries } = firstCorners(indices, places, looks);
-  const out = { vertices: new Float32Array(from.length * 5), normals: new normals.constructor(from.length * size), wall: new wall.constructor(from.length) };
+  const out = { vertices: new Float32Array(from.length * 3), normals: new normals.constructor(from.length * size), wall: new wall.constructor(from.length) };
   for (let i = 0; i < from.length; i++) {
     const t = carries[i], c = from[i], carrier = t < 0 ? c : indices[t * 3];
-    for (let k = 0; k < 3; k++) out.vertices[i * 5 + k] = v[c * 5 + k];
-    if (t >= 0 && bare(t)) out.vertices[i * 5 + 3] = -1;
+    for (let k = 0; k < 3; k++) out.vertices[i * 3 + k] = v[c * 5 + k];
     for (let k = 0; k < size; k++) out.normals[i * size + k] = normals[carrier * size + k];
+    out.normals[i * size + 3] = t >= 0 && bare(t) ? 127 : 0;
     out.wall[i] = wall[carrier];
   }
   return { ...part, ...out, indices: next };

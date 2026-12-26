@@ -1,6 +1,6 @@
 import { walkingProfile } from "./street.js";
 import { tileKey, tileSize } from "./grid.js";
-import { timeLeft } from "./work-slice.js";
+import { inFull, limited, timeLeft } from "./work-slice.js";
 
 // Solid things that stand on the ground: street furniture, parked cars and
 // bicycle racks. One frame format, the one shelters already use, and one set
@@ -150,18 +150,26 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
 // for about a second. Whoever needs to know at once takes anyFootprint().
 const around = new Map(), lasts = 40;
 let steps = 0, unknown = 0;
-// How many places the crowd could not ask about since the last question, for want of time.
-export function unknownPlaces() {
-  const n = unknown;
+// Asks for the pieces around people who are not shown yet, and says whether there was time
+// for all of them. Only then may an answer be missing.
+let rehearsing = false;
+export function rehearsePieces(work, people) {
   unknown = 0;
-  return n;
+  rehearsing = true;
+  try {
+    work();
+    for (const p of people) if (steers(p)) piecesNear(p.px, p.pz);
+  } finally { rehearsing = false; }
+  return !unknown;
 }
 function piecesNear(x, z) {
   const key = Math.floor(x / cell) + 65536 * Math.floor(z / cell);
   let known = around.get(key);
   if (known && known.until > steps) return known.frames;
+  // Whoever is shown must know what stands in a new place, or they would walk through it.
+  if (!known && !rehearsing && limited()) return inFull(() => piecesNear(x, z));
   if (!timeLeft()) {
-    // What was found before a new owner came does not count as known.
+    // What was found before a new owner came is not enough for a rehearsal.
     if (!(known?.until > -Infinity)) unknown++;
     return known?.frames;
   }

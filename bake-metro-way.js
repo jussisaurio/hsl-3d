@@ -3,9 +3,10 @@
 // for each is enough.
 //   node bake-metro-way.js            writes public/metro-way-light.webp
 //   node bake-metro-way.js hall       writes public/metro-hall-light.webp
+//   node bake-metro-way.js hakaniemi  writes public/hall-hakaniemi-light.webp, and so on
 //   node bake-metro-way.js --rays=36  a quick look
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
@@ -13,18 +14,25 @@ import { lightWidth } from "./indoor-sheets.js";
 import { gather, settle, surfels, tracer, tree } from "./light-rays.js";
 import { survey } from "./domain/metro-hall.js";
 import { layTracks } from "./domain/metro-line.js";
+import { bore } from "./domain/metro.js";
+import { levels } from "./domain/metro-way.js";
+import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { finish, wayMeshes } from "./metro-way-meshes.js";
 
 const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
 const albedo = { [finish.floor]: 0.55, [finish.wall]: 0.6, [finish.ceiling]: 0.16, [finish.beam]: 0.12, [finish.lamp]: 0.7, [finish.steel]: 0.4, [finish.rubber]: 0.04, [finish.stone]: 0.4, [finish.column]: 0.62, [finish.brown]: 0.18, [finish.ribbed]: 0.12, [finish.vault]: 0.6, [finish.dark]: 0.08, [finish.edge]: 0.4, [finish.tread]: 0.12, [finish.rock]: 0.42, [finish.guard]: 0.3 };
-const name = process.argv.includes("hall") ? "metro-hall" : "metro-way";
-// The hall has colours of its own, see metro-hall.js.
-if (name === "metro-hall") Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46 });
+const station = Object.keys(stationHalls).find((one) => process.argv.includes(stationHalls[one].file));
+const name = station ? "hall-" + stationHalls[station].file : process.argv.includes("hall") ? "metro-hall" : "metro-way";
+// The halls have colours of their own, see metro-hall.js.
+if (name !== "metro-way") Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46, [finish.wall]: 0.3 });
+if (station) for (const [part, [r, g, b]] of Object.entries(stationHalls[station].paint)) albedo[finish[part]] = 0.3 * r + 0.6 * g + 0.1 * b;
+let plan;
 function shape() {
   if (name === "metro-way") return wayMeshes();
   layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
-  return hallMeshes(survey());
+  plan = station ? stationPlan(station) : survey();
+  return hallMeshes(plan);
 }
 
 if (!isMainThread) {
@@ -70,6 +78,13 @@ if (!isMainThread) {
   })));
   const { id } = points, share = Float32Array.from({ length: 256 }, (_, i) => albedo[i] ?? 0), on = { charts, spoiled };
   const round = settle(gather(first, { hits, rays, id, spoiled, share, bounces: 8 }), 2, on), map = settle(first.map((v, i) => v + round[i]), 1, on);
+  // What a painted wall has gathered, an estimate: grime at its foot that thins out over
+  // half a metre, streaks, and panels that do not hang quite true.
+  if (station) for (let k = 0; k < texels; k++) if (id[k] === finish.wall) {
+    const u = points.at[3 * k], y = points.at[3 * k + 1], w = points.at[3 * k + 2], inner = plan.lane !== undefined && Math.abs(w - plan.walls(u)[plan.lane]) < 0.4, low = y - (inner ? levels.platform : levels.platform - 1.05 + bore.bed), wave = Math.sin(u * 1.7) * Math.sin(u * 0.63 + 1) + 0.5 * Math.sin(u * 4.1 + y);
+    const tile = Math.sin(Math.floor(u / 0.9) * 127.1 + Math.floor(y / 0.6) * 311.7) * 43758.5453, hang = tile - Math.floor(tile) - 0.5;
+    map[k] *= Math.max(0.3, 1 - (0.5 + 0.14 * wave) * Math.exp(-Math.max(0, low) / 0.5)) * (1 + 0.14 * hang + 0.05 * wave);
+  }
   const all = map.filter((v, k) => id[k] !== 255 && id[k] !== finish.lamp).sort(), peak = all[Math.floor(all.length * 0.998)];
   const picture = new ImageData(lightWidth, lightHeight);
   for (let k = 0; k < texels; k++) picture.data.set([0, 1, 2].map(() => Math.round(255 * Math.sqrt(Math.min(1, map[k] / peak)))), 4 * k), picture.data[4 * k + 3] = 255;
@@ -77,6 +92,9 @@ if (!isMainThread) {
   canvas.getContext("2d").putImageData(picture, 0, 0);
   const file = canvas.toBuffer("image/webp", 92);
   writeFileSync(`public/${name}-light.webp`, file);
-  writeFileSync(`${name}-light.json`, JSON.stringify({ shape: createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), width: lightWidth, height: lightHeight, peak: Number(peak.toPrecision(5)) }) + "\n");
+  const told = { shape: createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), width: lightWidth, height: lightHeight, peak: Number(peak.toPrecision(5)) };
+  // Those of the kit share one file.
+  const list = station ? "station-hall-lights.json" : `${name}-light.json`, others = station && existsSync(list) ? JSON.parse(readFileSync(list)) : {};
+  writeFileSync(list, JSON.stringify(station ? { ...others, [station]: told } : told) + "\n");
   console.log("peak", peak.toFixed(4), "middle", all[all.length >> 1].toFixed(4), "spoiled", spoiled.reduce((a, b) => a + b, 0), "bytes", file.length);
 }

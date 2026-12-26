@@ -126,12 +126,16 @@ function lay({ name, to: goal, shape, surface }) {
   // Round the stations the map knows the rails better than the shape does.
   const known = [], fine = [];
   for (let s = 0; s <= raw.length; s += 2) {
-    const p = along(raw, s);
-    let best = { d: 5 };
+    // Of the mapped rails those that run the same way: at Hakaniemi the shape lies
+    // up to 9 m beside them, and the other direction is not much further.
+    const p = along(raw, s), next = along(raw, s + 2);
+    let best = { d: 10 };
     if (p[0] < last && !surface.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 60))
       for (const [line, box] of ways) if (p[0] > box[0] && p[0] < box[1] && p[1] > box[2] && p[1] < box[3]) {
         const q = nearest(line, ...p);
-        if (q.d < best.d) best = { ...q, line };
+        if (q.d >= best.d) continue;
+        const [a, b] = [along(line, q.s - 1), along(line, q.s + 1)], same = (b[0] - a[0]) * (next[0] - p[0]) + (b[1] - a[1]) * (next[1] - p[1]);
+        if (back ? same < 0 : same > 0) best = { ...q, line };
       }
     known.push(best.line ? along(best.line, best.s) : p);
   }
@@ -196,8 +200,8 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 // direction, the middle in map metres and a radius. One rides through them as
 // through the covered stations.
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
-// At Mellunmäki the station house lies under the rails, its roof this far over our ground.
-const roofs = { "Mellunmäki": 1.4 };
+// At the ends of the line the station house lies under the rails, its roof this far over our ground.
+const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.6 };
 // Height of the rails where they run above ground, by map x: out of the rock,
 // through the Kalasatama canopy at platform level, over the strait, then with
 // the terrain. An estimate as well.

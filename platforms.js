@@ -4,6 +4,32 @@ import outlines from "./central-platforms.json" with { type: "json" };
 import { faces, gantry, signs } from "./central-layout.js";
 import { section, platformSpan } from "./platform-profile.js";
 
+// Takes out the rows that lie on the line between their neighbours, in all halves at
+// once. A row that one half does not have, or that is its end, stays in the others.
+const straight = 0.01, longest = 64;
+export function straighten(halves) {
+  const cuts = [...new Set(halves.flatMap((rows) => [...rows.keys()]))].sort((a, b) => a - b), ends = new Set();
+  for (const rows of halves) {
+    const own = [...rows.keys()];
+    own.forEach((z, i) => { if (!rows.get(z) || !rows.get(own[i - 1]) || !rows.get(own[i + 1])) ends.add(z); });
+  }
+  const fits = (from, to) => halves.every((rows) => {
+    const a = rows.get(cuts[from]), b = rows.get(cuts[to]);
+    for (let i = from + 1; i < to; i++) {
+      const row = rows.get(cuts[i]), k = (cuts[i] - cuts[from]) / (cuts[to] - cuts[from]);
+      if (!row) continue;
+      if (!a || !b || row.some((p, n) => Math.abs(a[n][0] + (b[n][0] - a[n][0]) * k - p[0]) > straight || Math.abs(a[n][1] + (b[n][1] - a[n][1]) * k - p[1]) > straight)) return false;
+    }
+    return true;
+  });
+  for (let from = 0; from < cuts.length - 1;) {
+    let to = from + 1;
+    while (to + 1 < cuts.length && !ends.has(cuts[to]) && cuts[to + 1] - cuts[from] <= longest && fits(from, to + 1)) to++;
+    for (let i = from + 1; i < to; i++) for (const rows of halves) rows.delete(cuts[i]);
+    from = to;
+  }
+}
+
 // Shared transverse cuts keep the adjoining halves of an island flush.
 // Pigment alpha 3 flags granite paving, 4 the ribbed safety strip.
 export function platforms(box, solid, tracks, part, heightAt) {
@@ -20,26 +46,37 @@ export function platforms(box, solid, tracks, part, heightAt) {
   const steel = [0.228, 0.255, 0.253],
     zinc = [0.45, 0.49, 0.5],
     lamp = [1, 0.845, 0.583, 1];
+  // A row every 4 m along each face, then only those where an edge bends by more than
+  // a centimetre. The halves of an island bend together, or a gap would open between them.
+  const rows = new Map(), islands = new Map();
+  for (const { ref, side, island } of faces.values()) {
+    const points = outlines[ref];
+    if (!points) continue;
+    const east = side === "east", along = points.map((p) => p[1]), low = Math.ceil(Math.min(...along)), high = Math.floor(Math.max(...along));
+    const cuts = [low];
+    for (let z = Math.ceil((low + 1) / 4) * 4; z < high; z += 4) cuts.push(z);
+    cuts.push(high);
+    rows.set(ref, new Map(cuts.map((z) => {
+      const span = platformSpan(points, z, rails.get(ref), east);
+      if (!span || span[1] - span[0] < 0.63) return [z, null];
+      const [l, r] = span;
+      return [z, (east ? [l, r - 0.56, r - 0.34, r] : [l, l + 0.34, l + 0.56, r]).map((x) => [x, heightAt(x, z) + 0.55, z])];
+    })));
+    if (!islands.has(island)) islands.set(island, []);
+    islands.get(island).push(rows.get(ref));
+  }
+  for (const halves of islands.values()) straighten(halves);
   for (const { ref, side, island } of faces.values()) {
     const points = outlines[ref];
     if (!points) continue;
     const east = side === "east";
-    const low = Math.ceil(Math.min(...points.map((p) => p[1]))),
-      high = Math.floor(Math.max(...points.map((p) => p[1])));
-    const cuts = [low];
-    for (let z = Math.ceil((low + 1) / 4) * 4; z < high; z += 4) cuts.push(z);
-    cuts.push(high);
+    const high = Math.floor(Math.max(...points.map((p) => p[1])));
     let last;
-    for (const z of cuts) {
-      const span = platformSpan(points, z, rails.get(ref), east);
-      if (!span || span[1] - span[0] < 0.63) {
+    for (const row of rows.get(ref).values()) {
+      if (!row) {
         last = null;
         continue;
       }
-      const [l, r] = span;
-      const row = (
-        east ? [l, r - 0.56, r - 0.34, r] : [l, l + 0.34, l + 0.56, r]
-      ).map((x) => [x, heightAt(x, z) + 0.55, z]);
       const down = ([x, y, z]) => [x, y - 0.83, z];
       if (last) {
         for (let i = 0; i < 3; i++) {

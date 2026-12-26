@@ -5,6 +5,7 @@ import { surveySheet, tileKeys } from "../building-survey.js";
 import { facesFromAbove } from "../bake-from-above.js";
 import { facesOf, indexAbove, packFaces } from "../from-above.js";
 import { dropFloors } from "../survey-floors.js";
+import { shareCorners } from "../first-corners.js";
 import { ready } from "../bake-solids.js";
 
 const read = () => { const b = readFileSync("public/from-above.bin"); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -37,4 +38,12 @@ test("the list follows a sheet whose floors go", () => {
   const file = packFaces([{ name: "1-2-0", on }, { name: "1-2-1", on: Uint8Array.of(0, 1) }]);
   assert.deepEqual([...facesOf(file.buffer, "1-2-0", 3)], [1, 0, 1]);
   assert.deepEqual([...facesOf(file.buffer, "1-2-1", 2)], [0, 1]);
+});
+
+test("shared corners give the same boxes from above", () => {
+  const vertices = Float32Array.from([3, 5, 9, .1, .2, 40, 5, 9, .3, .2, 3, 5, 60, .1, .4, 3, 7, 9, .1, .2, 40, 8, 9, .3, .2, 3, 5, 60, .1, .4]);
+  const part = { vertices, normals: new Int8Array(24).fill(5), wall: new Float32Array(6), indices: Uint16Array.of(0, 1, 2, 3, 4, 5), above: Uint8Array.of(0, 1) };
+  const { boxes } = indexAbove(part);
+  assert.deepEqual([...boxes].slice(0, 6).map(Math.round).sort((a, b) => a - b), [3, 5, 8, 9, 40, 60]);
+  assert.deepEqual([...indexAbove(shareCorners(part)).boxes], [...boxes]);
 });

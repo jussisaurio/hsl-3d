@@ -24,17 +24,16 @@ import { atmosphereGLSL } from "./look.js";
 
 // Walls and roofs are drawn from the records the tile worker measured.
 // Landmarks with their own finish still ask which faces lack survey
-// photography, which the first corner of a face says, see first-corners.js.
+// photography, which the first corner of a face says after its normal, see first-corners.js.
 const vertexShader = `
 attribute float wall;
+attribute vec4 face;
 ${wallVertex}
 flat varying float wallId;
 varying vec3 world;
-flat varying vec3 faceNormal;
-flat varying float unseen;
+flat varying vec4 faceNormal;
 void main(){
- world=position;faceNormal=normal;wallId=wall;placeWall(wall,position);
- unseen=uv.x;
+ world=position;faceNormal=face;wallId=wall;placeWall(wall,position);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
@@ -42,14 +41,13 @@ uniform sampler2D horizon,grain;
 uniform vec2 origin;
 uniform bool daylight;
 varying vec3 world;
-flat varying vec3 faceNormal;
+flat varying vec4 faceNormal;
 ${atmosphereGLSL}
 ${sunlightGLSL}
 ${lampGLSL}
 ${facadeEngine}
 ${roofEngine}
 flat varying float wallId;
-flat varying float unseen;
 // Few surfaces in the city need these. Each looks at the place first, so that
 // all tiles share one program instead of building a copy apiece.
 ${westTerminalGLSL}
@@ -58,7 +56,7 @@ ${jettyGLSL}
 ${westOfficesGLSL}
 void main(){
  vec3 eye=cameraPosition-world;
- vec3 n=normalize(faceNormal)*(gl_FrontFacing?1.:-1.);
+ vec3 n=normalize(faceNormal.xyz)*(gl_FrontFacing?1.:-1.);
  vec3 view=normalize(eye);
  vec2 coord=(world.xz-origin+1.6*n.xz)/${tileSize}.;
  vec2 field=textureLod(horizon,coord,0.).rg;
@@ -76,7 +74,7 @@ void main(){
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
  float sun=facing*exposure;
  c=westOffices(c,world,n,view);
- bool placeholder=unseen<-.5;
+ bool placeholder=faceNormal.w>.5;
  c=jettyWall(c,world,n,view,sun);
  vec2 parish=${churchRotation}*(world.xz-vec2(${churchCentre.join(",")}));
  if(placeholder&&dot(parish,parish)<24.*24.&&world.y>11.8)
@@ -192,13 +190,8 @@ export function mountMunicipal(entry, data, map) {
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
       geo.setDrawRange(0, indices.length);
-      const buffer = new T.InterleavedBuffer(vertices, 5);
-      geo.setAttribute(
-        "position",
-        new T.InterleavedBufferAttribute(buffer, 3, 0),
-      );
-      geo.setAttribute("uv", new T.InterleavedBufferAttribute(buffer, 2, 3));
-      geo.setAttribute("normal", new T.BufferAttribute(normals, 4, true));
+      geo.setAttribute("position", new T.BufferAttribute(vertices, 3));
+      geo.setAttribute("face", new T.BufferAttribute(normals, 4, true));
       geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
       geo.boundingBox = new T.Box3(
         new T.Vector3(...min),

@@ -116,7 +116,3 @@ export function ear(count = 15) {
     return [around(y, Math.PI / 2)[0] + 1 + lift * (0.35 + 0.65 * back) + 10 * back * size, y, z, open];
   }));
 }
-
-// The relief covers half a face, seen from the front: the normal across and
-// up, how open the place is, and how far ahead it lies.
-export const reliefMap = { width: 96, height: 160, across: 80, low: 1540, high: 1745, near: 60, far: 145 };
