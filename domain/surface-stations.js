@@ -296,7 +296,7 @@ function mellunmaki() {
     // Entrance B: 24 mapped steps and an escalator, from 157.7 to 161.7. For their height
     // they need 7 m at 30 degrees. The way under the tracks at the western end is not built.
     build: (level) => ({
-      ...overTracks(level, { end: 153.5, wall: 161.6, far: 164.3, street: 24.55, top: 28.5, hall: [-8.8, 7.8], shaft: [-2.1, 2.4], shaftTop: 28.5, lanes: [[-1.6, 0]], belts: [[1.05, -1]], foot: 154.1, length: 7.45, door: [-1.5, 1.1], glazed: [
+      ...overTracks(level, { end: 153.5, wall: 161.6, far: 164.3, street: 24.55, top: 28.5, hall: [-8.8, 7.8], shaft: [-2.1, 2.4], shaftTop: 28.5, lanes: [[-1.6, 0]], belts: [[1.05, -1]], foot: 154.4, length: 7.1, door: [-1.5, 1.1], glazed: [
         [{ at: "a1", p: -3.9, q: 3.5, low: 24.6, high: 27.7, bays: 4, bars: [26.95] }]] }),
       solids: [[22.5, 73, -7, 7, 24.65, 25.05], [-5, 21.5, -9, 9, 28.4, 29], [-27, -5, -2.7, 2.7, 18.9, 23.7], ...[6, 18, 30, 42, 54, 66].map((a) => [a - 0.15, a + 0.15, -0.15, 0.15, level(a), a < 22 ? 28.4 : 24.65])],
     }),

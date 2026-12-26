@@ -102,17 +102,22 @@ test("on the stair under the station square the body rises smoothly and each foo
   doors.open = false;
 });
 
-test("and on every stair of the stations above ground", () => {
+test("and on every stair and escalator of the stations above ground", () => {
   for (const station of stations) {
-    const place = survey(station, tracks), folk = platformFolk(place, 7), { flights } = place.plan;
+    const place = survey(station, tracks), folk = platformFolk(place, 7), { flights, belt } = place.plan;
+    // Where escalators run both ways nobody takes a stair. There nobody may rise faster than his step.
+    const riding = belt?.flight.lanes.length > 1;
+    let rides = 0;
     const on = ([a, w], y, more) => flights.find(({ along: [p, q], w: [l, r], low, high }) => a > Math.min(p, q) - more && a < Math.max(p, q) + more && w > l && w < r && y > low - 0.3 && y < high + 0.3);
-    judge(station.name, follow((time) => folk(null, time, 1), 900,
-      (p) => on(place.local(p.px, p.pz), p.y, 0.3),
+    const found = follow((time) => folk(null, time, 1), 900,
+      (p) => { const flight = on(place.local(p.px, p.pz), p.y, 0.3); if (flight?.belt) rides++; return flight; },
       (x, z, y) => {
         const here = place.local(x, z), flight = on(here, y, 0.6);
         if (!flight) return y;
         const { along: [p, q], low, high } = flight, count = Math.round((high - low) / 0.165), i = Math.floor((here[0] - p) / (q - p) * count);
         return low + (high - low) * Math.min(count, Math.max(0, i + 1)) / count;
-      }));
+      });
+    if (!riding) judge(station.name, found);
+    else assert(rides > 500 && found.rise < belt.flight.speed * Math.tan(Math.PI / 6) + 1e-6, `${station.name}: ${rides} rides, ${JSON.stringify(found)}`);
   }
 });
