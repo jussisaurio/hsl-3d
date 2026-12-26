@@ -2,7 +2,6 @@ import { coaches } from "../domain/coach.js";
 import * as T from "three";
 import { vehicleProfiles } from "../domain/fleet-assets.js";
 import { detail } from "../domain/fleet-detail.js";
-import { clipCarriage } from "../carriage-view.js";
 import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
 import { mirrorRadius } from "../fleet-envelope.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
@@ -144,7 +143,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       mesh.glazing = glass;
       mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);
       configure(mesh, mode, true, parts.body, parts.glass);
-      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes, coaches[mode]);
+      if (parts.body.boxes) (await import("../carriage-view.js")).clipCarriage(mesh, parts.body.boxes, coaches[mode]);
       staging.add(mesh, glass);
 
       await Promise.race([

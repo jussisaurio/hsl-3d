@@ -1,25 +1,33 @@
 import { crowdRange, walkingProfile } from "../domain/street.js";
-import { createShelterLife } from "../simulation/shelter-life.js";
+import { onDemand } from "./on-demand.js";
 import { createWheelMotion } from "../simulation/wheel-motion.js";
 import { createDoorMotion } from "../simulation/bus-door-motion.js";
 
 // The local street simulation has a bounded footprint. Door state and
 // existing riders continue across changes in detail and transport filters.
 export function createStreetPlatform({ history, height, ground = height, closed, shelterHeight = height, sampleCars },
-  loadTransfers = () => import("../simulation/bus-transfer.js")) {
-  const shelters = createShelterLife();
+  loadTransfers = () => import("../simulation/bus-transfer.js"),
+  loadShelters = () => import("../simulation/shelter-life.js")) {
   const wheels = createWheelMotion();
   const doors = createDoorMotion();
   const offscreen = [];
   let loading = false, retryAt = 0;
   const platform = {
     history, height, closed, shelterHeight,
-    wheels, doors, shelters, sample, resolve,
+    wheels, doors, sample, resolve,
+    prepare: () => waitAtStops.prepare(),
+    // Who sits and stands under the roofs of the stops. Nobody does before the first stops are near.
+    shelters: undefined,
     transfers: null,
     cars: undefined,
     // The first-person observer while on the pavement, as of the last frame.
     visitor: undefined,
   };
+
+  const waitAtStops = onDemand(async () => {
+    const shelters = platform.shelters = (await loadShelters()).createShelterLife();
+    return shelters.placeShelters;
+  }, { needed: Boolean });
 
   // The solver borrows this list for one step. Audio and rendering keep
   // the original crowd, which never contains the first-person observer.
@@ -72,7 +80,7 @@ export function createStreetPlatform({ history, height, ground = height, closed,
     platform.time = feed.time;
     platform.clock = clock;
     platform.vehicles = feed.actors;
-    shelters.placeShelters(stops, shelterHeight);
+    waitAtStops(stops, shelterHeight);
     platform.stops = stops;
     const local = Number.isFinite(range);
     wheels.sample(local ? feed.actors : offscreen, clock, feed.online);

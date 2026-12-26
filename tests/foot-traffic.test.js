@@ -237,11 +237,12 @@ test("steering at a tile seam survives reversed publication and remount", () => 
   assert.deepEqual(sample([west, east, west]), expected);
 });
 
-test("the simulation owns bench passengers even when no stop furniture is drawn", () => {
+test("the simulation owns bench passengers even when no stop furniture is drawn", async () => {
   const platform = createStreetPlatform({ height: () => 2 });
   const world = createFootTraffic();
   const row = decodeStop([0, 0, 0, 6, "H2044", "Rautatientori", "23", 0, 0]);
   const feed = { actors: [], online: false, time: 12 };
+  await platform.prepare();
   platform.sample(feed, 12, 30, [row]);
   const actors = world.sample(0, 0, 50, 12, true, 1, platform);
   const seat = actors.find((p) => p.bench?.row === row);
