@@ -39,6 +39,10 @@ export const stairs = [
 for (const one of stairs) one.to = one.from + one.steps * one.tread;
 export const [inner, outer] = stairs;
 
+// Where the hall lies in the city, as its rails give it (domain/station-halls.js). The
+// door in the street stands there before the rails are loaded.
+export const site = { x: 613.0803, z: -707.0977, yaw: 1.613256 };
+
 // Halls and corridors: west, east, north, south, floor and ceiling.
 const box = (west, east, north, south, floor, ceiling) => ({ west, east, north, south, floor, ceiling });
 export const neck = box(23.4, 27.6, shaft.south, house.north, middle, house.ceiling);
@@ -85,7 +89,7 @@ add(within(inner.to - 0.3, house.east - 0.2, house.north + room, house.south - r
 export const doorways = [{ u: house.west, w: 0.05, half: 1.4 }, { u: house.east, w: 0.05, half: 1.2 }];
 // Whoever builds the way says so here, see station-way.js. Until then slats hang before
 // the doors on the platform.
-export const doors = { places: doorways, way: undefined };
+export const doors = { places: doorways, way: undefined, wanted: false };
 for (const { u, w, half } of doorways) add(within(u - 1.3, u + 1.3, w - half + 0.3, w + half - 0.3), platform, platform + house.door);
 const inwardsOf = ([p, q], [a, b], u, w) => ((a - p) * (w - q) - (b - q) * (u - p)) / Math.hypot(a - p, b - q);
 add((u, w) => lobby.points.every((p, i) => inwardsOf(p, lobby.points[(i + 1) % 4], u, w) > room), street, lobby.ceiling);

@@ -1,6 +1,6 @@
 import * as T from "three";
 import lights from "./station-hall-lights.json" with { type: "json" };
-import { crossingPlan, crossingRoom, crossings as known, find } from "./domain/crossings.js";
+import { crossingPlan, crossingRoom, crossings as known, find, wide } from "./domain/crossings.js";
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { loadTracks } from "./domain/metro-line.js";
 import { stationHalls } from "./domain/station-halls.js";
@@ -11,8 +11,11 @@ import { crossings } from "./metro-ride.js";
 import { uploadSlot } from "./uploads.js";
 
 // The corridor between the two platforms of a station, for whoever wants to ride back.
-// It comes with the first of the two halls, and the other hall when somebody gets off.
+// It comes with the first of the two halls. The other hall comes when somebody walks into
+// the corridor, and slats close its door until it is there with its trains and people.
 const coming = new Map();
+// Seconds that the far hall stays after somebody has left the corridor.
+const keep = 6;
 export const crossingOf = (key) => crossings.get(stationHalls[key]?.name);
 export function platformCrossing(link, key) {
   const { name } = stationHalls[key] ?? {};
@@ -43,6 +46,9 @@ async function build(link, station) {
     below.sheltered = false;
     below.place = undefined;
   }
+  // How far the slats of each door are up, and when somebody last was in the corridor.
+  const open = [0, 0], opens = 1.2;
+  let used = -Infinity, before = 0;
   const crossing = {
     station, keys, wanted: false,
     // In the corridor the trains and people of the nearer hall show.
@@ -51,7 +57,7 @@ async function build(link, station) {
       return !!at && (at.a < long / 2 ? keys[0] : keys[1]) === key;
     },
     // After the halls, so that one passes from one to the next within a picture. Returns
-    // which halls to draw: both only for an eye in line with the two doors.
+    // the hall at the far end, if somebody is in the corridor or can see through it.
     update(eye, here, hall) {
       eyeAt.copy(eye).applyMatrix4(back);
       const on = !!find(plan, eye.x, eye.z, eye.y) || below.place === place && deepFloor(eye.x, eye.z, eye.y) > -Infinity;
@@ -62,12 +68,22 @@ async function build(link, station) {
         below.walk(true);
       }
       const there = keys.map((key) => here.find(({ name }) => name === key));
-      gates.forEach((gate, i) => { gate.visible = !there[i]; });
+      const now = performance.now() / 1000, passed = Math.min(0.1, now - before);
+      before = now;
+      // Whoever stands in a hall finds its own door open.
+      gates.forEach((gate, i) => {
+        open[i] = !there[i] ? 0 : there[i] === hall ? 1 : Math.min(1, open[i] + passed / opens);
+        gate.position.y = open[i] * ends[i].height;
+        gate.visible = open[i] < 1;
+      });
       group.visible = below.deep && Math.hypot(eye.x - middle[0], eye.z - middle[1]) < 140;
       const level = Math.abs(eye.y - ends[0].level) < 4;
-      crossing.wanted = below.afoot && level && Math.hypot(eye.x - middle[0], eye.z - middle[1]) < 260;
+      const inside = level && below.afoot && eyeAt.x > 0 && eyeAt.x < long && Math.abs(eyeAt.z) < wide;
       const inLine = level && below.afoot && Math.abs(eyeAt.z) < 3 && eyeAt.x > -10 && eyeAt.x < long + 10;
-      return inLine ? there.filter((one) => one && one !== hall) : [];
+      const far = there.find((one) => one && one !== hall);
+      if (inside) used = now;
+      crossing.wanted = now - used < keep || inLine && !!far;
+      return crossing.wanted ? far : undefined;
     },
     release() {
       leave();

@@ -3,14 +3,17 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { slideEye } from "../domain/camera.js";
-import { atDoor, doorways, entrance, find, flights, house, landing, levels, long, routes, short, stairs, wayRoom } from "../domain/hakaniemi-way.js";
+import { atDoor, doorways, entrance, find, flights, house, landing, levels, long, routes, short, site, stairs, wayRoom } from "../domain/hakaniemi-way.js";
 import { addRoom, carried, deepFloor } from "../domain/indoors.js";
 import { platformRoom } from "../domain/metro-hall.js";
 import { levels as kit } from "../domain/metro-way.js";
 import { layTracks, tracks } from "../domain/metro-line.js";
+import { entranceB, nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
+import { means } from "../station-front.js";
 import { hakaniemiMeshes } from "../hakaniemi-way-meshes.js";
 import { hallMeshes } from "../metro-hall-meshes.js";
+import { hakaniemiFolk, inSight } from "../simulation/hakaniemi-folk.js";
 import { tracer, tree } from "../light-rays.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 
@@ -45,6 +48,18 @@ test("one walks from the street to the platform of Hakaniemi and up again", () =
     assert(Math.abs(end - to) < 0.12 && steepest < 0.13, `${end} instead of ${to}, a step of ${steepest}`);
   }
 }));
+test("the door in the street stands where the rails put it", () => {
+  assert(Math.hypot(plan.site.x - site.x, plan.site.z - site.z) < 0.02 && Math.abs(plan.site.yaw - site.yaw) < 1e-4);
+  const [x, z] = plan.toWorld(...entrance.at(entrance.t, 0));
+  assert(nearEntrance(x, z) && Math.hypot(x - entranceB.x, z - entranceB.z) < 5);
+});
+test("only who walks up to the door gets what lies below", () => {
+  const door = { x: 0, y: 5.7, z: 0 }, eye = (x, z) => ({ x, y: 7.4, z });
+  assert(means(eye(10, 0), eye(10, 0), door), "beside it");
+  assert(means(eye(35, 0), eye(36, 0), door), "on the way to it");
+  assert(!means(eye(35, 0), eye(34, 0), door) && !means(eye(30, 20), eye(31, 20), door) && !means(eye(60, 0), eye(61, 0), door), "past it");
+  assert(!means({ x: 5, y: 40, z: 0 }, eye(5, 1), door), "over it");
+});
 test("the escalators run as the map says", () => inRooms(() => {
   for (const f of flights) assert(f.flat > 0.6 && Math.abs(f.rise / f.depth - Math.tan(Math.PI / 6)) < 0.01, `${f.flat}`);
   const way = (f) => f.lanes.map(({ w }) => { const u = (f.from + f.to) / 2, [x, z] = plan.toWorld(u, w), [a, b] = carried(x, z, f.height(u) + eye), [x1, z1] = [x + a, z + b]; return Math.sign(plan.toLocal(x1, z1)[0] - u); });
@@ -99,6 +114,33 @@ test("nothing of the hall stands up through the corridor over its track", () => 
   }
   // The sides of that box stand in the rock beside the corridor.
   assert.deepEqual([...new Set(up)].filter((p) => ![plan.bridge.west, plan.bridge.east].some((at) => p.startsWith(at.toFixed(2)))), []);
+});
+test("people walk on the floor, ride on the steps and go through nothing", () => {
+  const folk = hakaniemiFolk(plan, 16), before = new Map(), floors = new Set(), room = wayRoom(plan), hall = platformRoom(plan);
+  let steps = 0, away = 0;
+  for (let time = 5000; time < 6000; time += 0.25) {
+    const now = folk(time, 1);
+    away += 16 - now.length;
+    for (const p of now) {
+      const [u, w] = plan.toLocal(p.px, p.pz), was = before.get(p), behind = atDoor(u, w)[0] < 0.4;
+      const y = Math.max(room.floor(p.px, p.pz, p.y + eye), hall.floor(p.px, p.pz, p.y + eye));
+      if (!behind) assert(Math.abs(y - p.y) < 0.2, `${p.y.toFixed(2)} over ${y.toFixed(2)} at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+      floors.add(Math.round(p.y));
+      if (was && was.time > time - 0.3) {
+        const d = [u - was.u, 0, w - was.w], l = Math.hypot(...d);
+        assert(l < 0.5 && Math.abs(p.y - was.y) < 0.4, `a jump at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+        // At the height of the chest, clear of the rails and steps.
+        if (l > 0.02 && !behind && p.y > levels.platform + 0.1) { steps++; assert(trace(was.u, was.y + 1.35, was.w, d[0] / l, 0, d[2] / l, l).tri < 0, `through something at ${u.toFixed(1)}, ${w.toFixed(1)}, ${p.y.toFixed(1)}`); }
+      } else if (time > 5000) assert(behind, "comes out of nothing");
+      before.set(p, { u, w, y: p.y, time });
+    }
+  }
+  assert(steps > 20000 && away > 100 && floors.size > 20, `${steps} ${away} ${floors.size}`);
+});
+test("from the platform nobody shows on the floors over it", () => {
+  const at = (u, y, w) => { const [x, z] = plan.toWorld(u, w); return { x, y, z, px: x, pz: z }; }, platform = at(-20, levels.platform + eye, 1);
+  assert(!inSight(plan, platform, at(40, levels.bridge, -18)) && inSight(plan, platform, at(-10, levels.platform, 1)));
+  assert(inSight(plan, at(12.5, levels.platform + eye, 0), at(24, levels.bridge, 0)));
 });
 test("no two surfaces lie in one place, or they flicker", () => {
   const all = [];
