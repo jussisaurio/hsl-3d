@@ -313,8 +313,8 @@ function listen(first, book, held, fate, news) {
     return made;
   };
   P.createTexture = making(createTexture, (wish) => {
-    const { size, format, sampleCount: samples = 1 } = wish, [w, h = 1, deep = 1] = size.width === undefined ? size : [size.width, size.height, size.depthOrArrayLayers];
-    return [`${w}x${h}${deep > 1 ? "x" + deep : ""} ${format}${samples > 1 ? " x" + samples : ""}`, textureBytes(wish)];
+    const { size, format, usage, sampleCount: samples = 1 } = wish, passing = usage & GPUTextureUsage.TRANSIENT_ATTACHMENT, [w, h = 1, deep = 1] = size.width === undefined ? size : [size.width, size.height, size.depthOrArrayLayers];
+    return [`${w}x${h}${deep > 1 ? "x" + deep : ""} ${format}${samples > 1 ? " x" + samples : ""}${passing ? ", only while drawing" : ""}`, passing ? 0 : textureBytes(wish)];
   });
   P.createBuffer = making(createBuffer, ({ size, usage }) => [`buffers for ${usage & GPUBufferUsage.INDEX || usage & GPUBufferUsage.VERTEX ? "geometry" : usage & GPUBufferUsage.UNIFORM ? "uniforms" : "copies"}`, size]);
   for (const { prototype } of [GPUTexture, GPUBuffer]) {
