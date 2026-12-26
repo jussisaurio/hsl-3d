@@ -20,6 +20,7 @@ import { slowing } from "./domain/vehicle-instruments.js";
 import { shownFrom } from "./broad-first.js";
 import { bodiesAreFar, farBody } from "./presentation/far-bodies.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
+import { nearInsides } from "./domain/near-insides.js";
 import { cabinWorker, exteriorWorker, lateWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
@@ -1198,6 +1199,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       await batches.install(data);
     },
   });
+  const insidesNear = nearInsides(cabinGroups[vehicleFamilies.coach.cabin], {
+    fetch: (mode) => prepareCabins(vehicleFamilies.coach.cabin, mode),
+    release: (mode) => batches.store(mode) && prepareCabins.again(vehicleFamilies.coach.cabin, mode),
+  });
   const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
   // It draws on the map's own canvas, so only ever within a frame.
   let show;
@@ -1269,8 +1274,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
     // A phone waits longer: many visits never come that near.
-    const streetGroup = vehicleFamilies.coach.cabin;
-    if (dist < approach || selected || lens?.position.y < 130) prepareCabins(streetGroup);
+    const streetGroup = vehicleFamilies.coach.cabin, insides = compactDevice() ? insidesNear : undefined;
+    if (!insides && (dist < approach || selected || lens?.position.y < 130)) prepareCabins(streetGroup);
     const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
     if (selectedGroup && selectedGroup !== streetGroup && (selected.mode !== "metro" || selected.surfaced)) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;
@@ -1307,6 +1312,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const length = fleetBodies[v.mode].length;
       const dx = v.x - (eye?.x ?? x), dz = v.z - (eye?.z ?? z);
       const horizontal2 = dx * dx + dz * dz;
+      if (profile.cabin === streetGroup) insides?.met(v, horizontal2, eye?.y ?? dist);
       // Beyond the local streets only the inexpensive exterior is needed.
       // Keep ferries along long open water sightlines and leave room for
       // articulated ends, rail curves, lamps and projected shadows.
@@ -1442,6 +1448,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (count && geometry.userData.ends) geometry.userData.shown = lens ? shownFrom(geometry.userData.ends, nearest, pixels) : Infinity;
     if (!front && nearEntrance(x, z, eye?.y ?? dist))
       front = import("./station-front.js").then((m) => m.stationFront({ scene, link })).then((update) => { front = update; }, console.warn);
+    insides?.settle(selected?.mode);
     const wanted = front?.call && front(eye ?? { x, y: dist, z });
     if (!metro && (wanted || selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
@@ -1487,7 +1494,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       return this.warmCabins();
     },
     // The inside of the vehicle that somebody may board next. A phone has no other.
-    expectRide(mode) { prepareCabins(vehicleProfiles[mode]?.cabin, mode); },
+    expectRide(mode) { insidesNear.expect(mode); prepareCabins(vehicleProfiles[mode]?.cabin, mode); },
+    // Where the eye will stand when a flight that begins now is over.
+    heads: insidesNear.heads,
     // Resolves when all are there, or not to be had soon.
     async warmCabins() {
       const groups = Object.keys(cabinGroups).filter(group => group !== "metro");
