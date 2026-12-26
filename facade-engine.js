@@ -523,6 +523,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    }
  }else c=d.y>0.?vec3(.86,.84,.79):vec3(.37,.25,.16)*(.86+.2*step(.5,fract(r.x*4.)));
  float lit=litRoom(o,h);
+ if(!daylight)lampLit=lit;
  vec3 bulb=bulbOf(o,h2);
  // A hall has a row of lamps. The view picks one where it passes their row,
  // or a lamp would end where the wall behind it changes to the next.
@@ -600,7 +601,8 @@ vec3 distantRoom(Hole o){
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
  float glow=shop?1.3:.95;
- return paper*(litRoom(o,h)*bulbOf(o,h2)*glow+vec3(.010,.014,.022));
+ lampLit=litRoom(o,h);
+ return paper*(lampLit*bulbOf(o,h2)*glow+vec3(.010,.014,.022));
 }
 vec3 paneHeaven(vec3 ray){
  return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
@@ -629,6 +631,8 @@ vec3 acrossStreet(Wall w,float height,vec3 ray){
 }
 // What two panes of glass mirror when seen straight on, coated ones more.
 float dayMirror(bool polished){return polished?.28:.14;}
+// After sunset that share of a pane is light already: the sky stands in dark windows.
+float duskPane(float share){selfLit=share*min(1.,5.*lampMix);return share;}
 // height is above the ground, or below zero where one tone will do for the street.
 vec3 paneSky(Wall w,float height,vec3 world,vec3 n,vec3 toEye,vec3 id){
  // Old glass is never quite flat.
@@ -747,7 +751,7 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
        vec4 cloth=curtain(seen,wallHash(o.id),wallHash(o.id+17.),wallHash(o.id+31.),0.);
        glass=mix(glass,cloth.rgb*vec3(.36,.39,.43),cloth.a);
      }
-     if(o.shop!=-2)glass=mix(glass*.92,paneSky(w,street?height:-1.,world,n,toEye,o.id),min(1.,dayMirror(polished)+.75*fresnel));
+     if(o.shop!=-2)glass=mix(glass*.92,paneSky(w,street?height:-1.,world,n,toEye,o.id),duskPane(min(1.,dayMirror(polished)+.75*fresnel)));
    }else if(o.shop!=-2){
      vec3 ray=reflect(-toEye,n);
      // Dark panes hold the lit street below and the glow of the sky above it.
@@ -764,6 +768,7 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
      sashes=bars;
    }
    glass=mix(glass,joineryPaint(w,o.kind)*(daylight?light*.85:vec3(.16,.19,.27)),sashes);
+   selfLit*=open*(1.-sashes);lampLit*=open*(1.-sashes);
    c=mix(c,glass,open);
  }
  // Balcony fronts. Close up they are real geometry.
@@ -861,7 +866,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      vec3 ray=reflect(-toEye,n);
      if(!polished)glass=mix(vec3(.19,.19,.18),glass,.4*panes);
      vec3 mirror=mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z));
-     if(o.shop!=-2)glass=mix(glass*.92,mirror,min(1.,dayMirror(polished)+.75*fresnel));
+     if(o.shop!=-2)glass=mix(glass*.92,mirror,duskPane(min(1.,dayMirror(polished)+.75*fresnel)));
    }else{
     if(panes>0.&&o.shop==0)glass*=drawn(o.id,o.d,o.h);
     if(panes<1.){
@@ -870,12 +875,14 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      vec2 cell=vec2(max(w.bay,2.),w.floorH);
      cell*=exp2(max(vec2(0.),ceil(log2(1.4*px/cell))));
      vec3 id=vec3(floor(p/cell),w.seed*77.);
-     float bright=wallHash(id);
-     glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+(w.room>0?rooms.z:rooms.y))),glass,panes);
+     float bright=wallHash(id),few=pow(bright,7.);
+     lampLit=mix(few,lampLit,panes);
+     glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*few*(.4+(w.room>0?rooms.z:rooms.y))),glass,panes);
     }
    }
    // Frames and sashes cover about a quarter of an older window.
    glass=mix(glass,joineryPaint(w,1)*(daylight?light*.85:vec3(.16,.19,.27)),o.shop==-2?0.:polished?.06:.26);
+   selfLit*=open;lampLit*=open;
    c=mix(c,glass,open);
  }
  // Balcony fronts. Close up they are real geometry.
@@ -1149,11 +1156,13 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        float fresnel=glint(w);
        vec3 sky=paneSky(w,max(0.,q.y+w.lift),world,n,toEye,o.id);
        float mirrored=o.shop==-2?0.:daylight?dayMirror(polished)+.75*fresnel:fresnel*.9+.05;
-       glass=mix(room*vec3(.90,.95,.94),sky,min(1.,mirrored));
+       glass=mix(room*vec3(.90,.95,.94),sky,daylight?duskPane(min(1.,mirrored)):min(1.,mirrored));
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
      }else glass=joinery;
      glazed=mix(glass,joinery,frame);
+     selfLit*=1.-frame;lampLit*=1.-frame;
    }
+   selfLit*=shown*inside;lampLit*=shown*inside;
    c0=mix(c0,mix(jamb,glazed,shown),inside);
  }
  #ifdef SNOW
