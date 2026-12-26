@@ -20,7 +20,7 @@ import { alone, buildVersion, nameOf, openPage, pin, serve, settle, skies, versi
 
 // Runs in the page before the app: keeps what the main pass was told, and lets index
 // buffers be read again.
-function listen() {
+export function listen() {
   const { createBuffer, createTexture } = GPUDevice.prototype, { createView } = GPUTexture.prototype, { beginRenderPass } = GPUCommandEncoder.prototype;
   const book = globalThis.replayBook = { armed: false, passes: [], tags: [], tag: "", createBuffer, createTexture, beginRenderPass, raw: {} }, owner = new WeakMap();
   const { requestDevice } = GPUAdapter.prototype;
@@ -31,6 +31,11 @@ function listen() {
   };
   GPUDevice.prototype.createBuffer = function (how) { return createBuffer.call(this, how.usage & GPUBufferUsage.INDEX ? { ...how, usage: how.usage | GPUBufferUsage.COPY_SRC } : how); };
   GPUTexture.prototype.createView = function (how) { const view = createView.call(this, how); owner.set(view, this); return view; };
+  // For tools/card-owners.js, which draws the same things with counting programs.
+  const { createShaderModule, createRenderPipeline, createRenderPipelineAsync } = GPUDevice.prototype, recipes = book.recipes = new WeakMap(), texts = book.texts = new WeakMap();
+  GPUDevice.prototype.createShaderModule = function (how) { const module = createShaderModule.call(this, how); texts.set(module, how.code); return module; };
+  GPUDevice.prototype.createRenderPipeline = function (how) { const made = createRenderPipeline.call(this, how); recipes.set(made, how); return made; };
+  GPUDevice.prototype.createRenderPipelineAsync = async function (how) { const made = await createRenderPipelineAsync.call(this, how); recipes.set(made, how); return made; };
   const passes = new WeakMap();
   for (const name of ["setPipeline", "setBindGroup", "setVertexBuffer", "setIndexBuffer", "setViewport", "setScissorRect", "setBlendConstant", "draw", "drawIndexed"]) {
     const old = book.raw[name] = GPURenderPassEncoder.prototype[name];
@@ -53,7 +58,7 @@ function listen() {
 }
 
 // Draws one picture with each command known by what it belongs to.
-async function record() {
+export async function record() {
   const { renderer } = LAB, gl = renderer.getContext(), book = replayBook, wide = gl.getExtension("WEBGL_multi_draw");
   const note = (n) => { if (book.armed && renderer.getRenderTarget()?.samples === 4) for (let i = 0; i < n; i++) book.tags.push(book.tag); };
   const several = (list, from, n) => { let sum = 0; for (let i = 0; i < n; i++) if (list[from + i] > 0) sum++; return sum; };
@@ -100,7 +105,7 @@ async function record() {
   return { all };
 }
 
-async function count() {
+export async function count() {
   const { device, main, createBuffer } = replayBook, kinds = {}, indices = new Map();
   let n = 0, bound;
   for (const [name, a] of main.list) {
@@ -127,7 +132,7 @@ async function count() {
 }
 
 // Milliseconds of one picture with this kind alone, with all of them or with none.
-async function time([kind, times]) {
+export async function time([kind, times]) {
   const { device, main, raw, beginRenderPass, createBuffer, createTexture } = replayBook;
   const own = replayBook.own ??= (() => {
     const target = (format) => createTexture.call(device, { size: [main.width, main.height], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT }).createView();
