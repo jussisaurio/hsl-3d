@@ -1,6 +1,7 @@
 import { mouth, mouthTop } from "./domain/metro-hall.js";
 import { bore } from "./domain/metro.js";
 import { levels } from "./domain/metro-way.js";
+import { hungCeiling, inset, postsOf } from "./presentation/low-hall-fittings.js";
 import { finish } from "./metro-way-meshes.js";
 
 // The shell of a hall right under the street, with a flat ceiling of concrete in place of
@@ -8,7 +9,8 @@ import { finish } from "./metro-way-meshes.js";
 // houses round the stairs on them, and perhaps a siding.
 const { floor, lamp, stone, dark } = finish, { platform } = levels, rails = platform - 1.05, bed = rails + bore.bed;
 
-export function lowShell(plan, { sheetOf, layTrack, steps, lower, lamps, doors, faces: { box } }) {
+export function lowShell(plan, kit) {
+  const { sheetOf, layTrack, steps, lower, lamps, doors, faces: { box } } = kit;
   const { edge, ends, houses, openings, siding } = plan, high = platform + plan.vault.spring, join = platform + 2.6, wall = (k) => (u) => plan.walls(u)[k];
   const tracks = [[plan.north, -1], [plan.south, siding === undefined ? 1 : -1], ...(siding === undefined ? [] : [[() => siding, 1]])];
   // From north to south: a wall, then beds and platforms by turns, and the other wall.
@@ -35,7 +37,8 @@ export function lowShell(plan, { sheetOf, layTrack, steps, lower, lamps, doors, 
     const door = i % 2 === 1, bounds = [cuts[i], b, ...sides.filter((u) => u > cuts[i] && u < b)].sort((p, q) => p - q).flatMap((u, k, all) => (k ? steps(all[k - 1], u, 40).slice(1) : [u]));
     for (const [j, to] of bounds.slice(1).entries()) {
       const us = steps(bounds[j], to, 3), flat = (from, to, y, up, id) => sheetOf(us.map((u) => [[u, y, from(u)], [u, y, to(u)]]), [0, up, 0], id);
-      across(us[0], to, wall(0), wall(1), (a, b) => flat(a, b, high, -1, stone));
+      const over = plan.hung ? [[wall(0), (u) => plan.edges(u)[0] + inset], [(u) => plan.edges(u)[1] - inset, wall(1)]] : [[wall(0), wall(1)]];
+      for (const [n, s] of over) across(us[0], to, n, s, (a, b) => flat(a, b, high, -1, stone));
       for (const k of [0, 1]) {
         const w = wall(k), n = [0, 0, k ? -1 : 1], stands = k && siding !== undefined;
         if (!(k && door)) sheetOf(us.map((u) => [[u, stands ? platform : bed, w(u)], [u, join, w(u)]]), n, lower);
@@ -88,6 +91,8 @@ export function lowShell(plan, { sheetOf, layTrack, steps, lower, lamps, doors, 
     }
   }
 
+  if (plan.columns) postsOf(plan, kit);
+  if (plan.hung) return hungCeiling(plan, kit);
   // Tubes right under the ceiling, in rows along each platform.
   for (const deck of plan.decks) for (const t of plan.rows) for (let u = ends.west + 1.5; u + 3 < ends.east; u += 5) {
     const [n, s] = deck(u + 1.5), w = n + (s - n) * t;

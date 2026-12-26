@@ -12,9 +12,11 @@ import { finish } from "./metro-way-meshes.js";
 import { frontDoor } from "./station-front.js";
 import { below } from "./presentation/underground.js";
 import * as hakaniemi from "./simulation/hakaniemi-folk.js";
+import * as itakeskus from "./simulation/itakeskus-folk.js";
 import * as kamppi from "./simulation/kamppi-folk.js";
 import * as koivusaari from "./simulation/koivusaari-folk.js";
 import * as lauttasaari from "./simulation/lauttasaari-folk.js";
+import * as puotila from "./simulation/puotila-folk.js";
 import * as ruoholahti from "./simulation/ruoholahti-folk.js";
 import { touchScreen } from "./device.js";
 import { uploadSlot } from "./uploads.js";
@@ -29,7 +31,7 @@ export async function stationWay({ link, station }) {
   const plan = stationPlan(station, tracks), group = stationGroup(site), eyeAt = new T.Vector3(), eyeTurned = new T.Vector3();
   const picture = namePicture(station, stationHalls[station].swedish), belts = [];
   // The steps of some flights are laid turned half round. The shader knows two flights.
-  const coat = Object.fromEntries(Object.entries(waysUp[station].deep?.paint ?? {}).map(([part, colour]) => [finish[part], colour]));
+  const coat = Object.fromEntries(Object.entries(waysUp[station].paint ?? {}).map(([part, colour]) => [finish[part], colour]));
   const paint = (list, eye) => {
     const two = [0, 1].map((i) => list[i] ?? list[0]), own = two.map((f) => new T.Vector4(f?.flat ?? 0, f?.run ?? 1, f?.depth ?? 1, 0));
     list.forEach((f, i) => belts.push([own[i], f]));
@@ -58,7 +60,7 @@ export async function stationWay({ link, station }) {
   // For the sound: the street is muted, and the escalators hum where they are.
   const hum = flights.flatMap((list, i) => list.map((f) => { const k = i ? -1 : 1; return spot(k * (f.from + f.to) / 2, (f.high + f.low) / 2, k * (f.lanes[1] ?? f.lanes[0]).w); }));
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.2, escalators: hum };
-  const company = { Hakaniemi: hakaniemi, Kamppi: kamppi, Ruoholahti: ruoholahti, Lauttasaari: lauttasaari, Koivusaari: koivusaari }[station];
+  const company = { Hakaniemi: hakaniemi, Kamppi: kamppi, Ruoholahti: ruoholahti, Lauttasaari: lauttasaari, Koivusaari: koivusaari, Puotila: puotila, "Itäkeskus": itakeskus }[station];
   const folk = company?.folk(plan, touchScreen ? 16 : 24), nobody = [];
   // The crowd asks without the height of the eye, so the way remembers it.
   const sight = { x: 0, y: 0, z: 0 }, people = (_, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(sight) || near) ? folk(time, level).filter((p) => company.inSight(plan, sight, p)) : nobody);

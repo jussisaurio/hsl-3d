@@ -15,7 +15,10 @@ import { flight, rails } from "./metro-way.js";
 //   stairs   { from, to, high, low, lanes, turned, roof, lid }: short escalators that stand free
 //            in a room with its floor at `low` and its ceiling at `lid`. A well leads them
 //            through that up to another room, whose ceiling is `roof` over its floor `high`.
-//            `past` is where the room below ends, if the well goes on behind its wall
+//            `past` is where the room below ends, if the well goes on behind its wall.
+//            A lane without `way` is a flight of stone steps
+//   ends     { front, west, w, half }: openings at the ends of the hall that lead straight into a
+//            room, for ways without a shaft. `west` is the one at the smaller u
 //   doors    { A: { at, out, street, ground, quiet } }: `quiet` ones have no name over them, a point in the front of our house, the way
 //            out, the floor behind it and the street before it
 //   rooms    see roomsOf()
@@ -44,14 +47,15 @@ export function behind({ at, out }, k, v) {
 // How far the covers of escalators reach past their ends, and to both sides.
 const over = rails - 0.445, cover = 0.69;
 function stairOf({ turned, from, to, high, low, lanes, roof, lid, past, speed = 0.5 }) {
-  const k = turned ? -1 : 1, own = lanes.map(({ w, way }) => ({ w: k * w, way })).sort((a, b) => a.w - b.w), f = flight(k * from, k * to, high, low, speed, own), ws = lanes.map(({ w }) => w);
+  const k = turned ? -1 : 1, own = lanes.map(({ w, way = 0 }) => ({ w: k * w, way })).sort((a, b) => a.w - b.w), f = flight(k * from, k * to, high, low, speed, own), ws = lanes.map(({ w }) => w);
   const north = Math.min(...ws) - cover, south = Math.max(...ws) + cover, clear = f.begin - (high + 2.9 - lid) * f.run / (high - low);
+  if (own.some(({ way }) => !way)) f.stones = Math.round((high - low) / 0.168);
   // The well ends where one is far enough below the ceiling of the room.
   const ends = [from, k * clear].sort((a, b) => a - b), foot = [from + k * over, to - k * over].sort((a, b) => a - b);
   return { k, flight: f, north, south, roof, lid, past, well: [...ends, north - 0.05, south + 0.05], block: [...foot, north, south] };
 }
 
-export function layWay({ platform, shafts, stairs = [], doors, rooms, ...plan }) {
+export function layWay({ platform, shafts = [], ends = [], stairs = [], doors, rooms, ...plan }) {
   const short = stairs.map(stairOf);
   const all = shafts.map(({ turned, from, to, high, lanes, north, south, front, speed = 0.75, ...rest }) => {
     const k = turned ? -1 : 1, own = lanes.map(({ w, way }) => ({ w: k * w, way })).sort((a, b) => a.w - b.w), f = flight(k * from, k * to, high, platform, speed, own);
@@ -60,15 +64,17 @@ export function layWay({ platform, shafts, stairs = [], doors, rooms, ...plan })
   });
   const way = {
     ...plan, platform, rooms, shafts: all, stairs: short, doors: Object.entries(doors).map(([name, door]) => doorOf(name, door)), state: { way: undefined, wanted: false },
+    // Every opening to the platform, with the side to which the way lies.
+    mouths: [...all.map(({ k, front, middle, north, south }) => ({ k, front, middle, half: (south - north) / 2 })), ...ends.map(({ front, west, w, half }) => ({ k: west ? -1 : 1, front, middle: w, half }))],
     // Those laid as they are, and those turned half round.
     flights: [1, -1].map((k) => [...all, ...short].filter((one) => one.k === k).map((one) => one.flight)),
   };
-  way.areas = areasOf(way);
+  way.areas = areasOf(way, ends);
   return way;
 }
 
 // Where a walker's middle may be, with the floor there. They overlap at every opening.
-function areasOf({ platform, shafts, stairs, doors, rooms }) {
+function areasOf({ platform, shafts, stairs, doors, rooms }, ends) {
   const areas = [], add = (holds, floor, ceiling, carry) => areas.push({ holds, floor: typeof floor === "number" ? () => floor : floor, ceiling, carry });
   const inside = (a, b, n, s) => (u, w) => u >= a && u <= b && w >= n && w <= s;
   // Rooms: four corners, floor and height. `open` are [side, from, to, top], side 0 the
@@ -98,6 +104,7 @@ function areasOf({ platform, shafts, stairs, doors, rooms }) {
     // The foot of the shaft, and out of the open side of its house onto the platform.
     strip(k * front - 1.3, f.to - beside, platform, platform + mouth);
   }
+  for (const { front, west, w, half } of ends) { const k = west ? -1 : 1; add((u, v) => k * (u - front) > -1.3 && k * (u - front) < 1.2 && Math.abs(v - w) < half - room, platform, platform + mouth); }
   // The survey keeps a walker up to 3.5 m from a house, so the way begins before that.
   for (const door of doors) {
     const { street, ground, half, height } = door;
@@ -123,7 +130,7 @@ export function find(way, plan, x, z, eye) {
   return { u, w, floor, ceiling: best.ceiling, carry: best.carry, inside: !out };
 }
 export function wayRoom(way, plan) {
-  const corners = [...way.rooms.flatMap(({ points }) => points), ...way.shafts.flatMap(({ front, north, south }) => [[front, north], [front, south]]), ...way.doors.map((door) => door.at(0, 0))];
+  const corners = [...way.rooms.flatMap(({ points }) => points), ...way.mouths.flatMap(({ front, middle, half }) => [[front, middle - half], [front, middle + half]]), ...way.doors.map((door) => door.at(0, 0))];
   const [us, ws] = [0, 1].map((i) => corners.map((p) => p[i])), [ax, az] = plan.toWorld(1, 0), [ox, oz] = plan.toWorld(0, 0);
   const ends = [Math.min(...us) - 6, Math.max(...us) + 6].flatMap((u) => [Math.min(...ws) - 6, Math.max(...ws) + 6].map((w) => plan.toWorld(u, w))), xs = ends.map((p) => p[0]), zs = ends.map((p) => p[1]);
   return {

@@ -23,7 +23,7 @@ import { railHeight, trackPoint, tracks } from "./metro-line.js";
 // there: the platforms, their tracks, the outlines of the stairs and escalators that rise
 // from them, the lifts and a glass door. Our estimate: the ceiling (flat, 3.65 m over the
 // platform, at Itäkeskus 3.1 m, for the street lies 3.2 m over it), the houses round the stairs, all materials and lamps. Whether there are
-// pillars is not mapped, and none are drawn. At Itäkeskus the southern platform is a
+// pillars is not mapped. Those of Itäkeskus are ours, one row on each platform as in pictures. At Itäkeskus the southern platform is a
 // metre and a half deeper for 13 m, which is left out, and the siding has no way on. Herttoniemi's edges follow our rails, from
 // which the mapped ones lie up to 1.7 m off.
 const low = { low: true, edge: 1.65, beyond: 2.95, vault: { spring: 3.65, rise: 0 }, paint: { wall: [0.74, 0.72, 0.67], stone: [0.66, 0.65, 0.62] }, benches: [], deep: 0.25, rows: [0.2, 0.8] };
@@ -104,6 +104,8 @@ export const stationHalls = {
   // 316314224, 52203599 with 52203602, and 52203589 with 52203615 and 52203616.
   "Itäkeskus": {
     ...low, file: "itakeskus", swedish: "Östra centrum", wayUp: true, vault: { spring: 3.1, rise: 0 }, level: 2, ends: { west: -68.7, east: 68.7 }, siding: 3.75, wide: 6.2,
+    paint: { wall: [0.50, 0.27, 0.19], stone: [0.50, 0.49, 0.47], floor: [0.64, 0.62, 0.57], column: [0.50, 0.49, 0.47], steel: [0.66, 0.65, 0.63] },
+    columns: [-3, 5, 13, 21, 29, 37].flatMap((u) => [[u, -2.2], [u, 12.6]]),
     houses: [
       { west: -68.6, east: -52.9, north: -4.2, south: 0.4 }, { west: -50.1, east: -38.3, north: -4, south: -0.4, way: true }, { west: -29.8, east: -18, north: -4, south: -0.5, way: true }, { west: 46.9, east: 68.6, north: -4.3, south: -0.1, way: true },
       { west: -51.1, east: -37.8, north: 12.8, south: 16.2, way: true }, { west: -30.6, east: -18, north: 12.5, south: 16.2, way: true }, { west: 50.2, east: 68.6, north: 12.2, south: 16.2 },
@@ -115,11 +117,21 @@ export const stationHalls = {
     ],
     benches: [[-8, -2.2], [8, -2.2], [34, -2.2], [-8, 15.2], [6, 15.2], [33, 15.2]].map(([u, w]) => ({ u, w, long: 2.4, deep: 0.55 })), folk: [14, 20],
   },
+  // Ways 35738986 and 560507852, level -1. The columns are ours: pictures show one row in
+  // the middle, the map does not. Here `hung` is how high the dark ceiling hangs over the
+  // platform, and at both ends one goes straight on to the stairs, see puotila-way.js.
+  Puotila: {
+    ...low, file: "puotila", swedish: "Botby gård", wayUp: "puotila", level: 1.9, ends: { west: -73.4, east: 73.2 }, vault: { spring: 3.35, rise: 0 }, hung: 3,
+    paint: { wall: [0.70, 0.69, 0.66], stone: [0.74, 0.73, 0.69], floor: [0.68, 0.56, 0.45], ribbed: [0.12, 0.115, 0.11], column: [0.62, 0.60, 0.56], steel: [0.66, 0.65, 0.63] },
+    openings: [{ at: "east", w: -0.7, half: 2.6, height: 2.9, way: true }, { at: "west", w: 0.7, half: 2.6, height: 2.9, way: true }],
+    columns: Array.from({ length: 15 }, (_, i) => [9 * i - 63, 0]),
+    benches: [-49.5, -31.5, -13.5, 4.5, 22.5, 40.5].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [14, 20],
+  },
 };
 // The plan of a station, laid on our rails there. Needs the tracks.
 export function stationPlan(key, all = tracks) {
   if (stationHalls[key].lane !== undefined) return tubePlan(key, all);
-  const name = key, hall = stationHalls[key], [a, b] = all.map((track) => {
+  const name = key, hall = stationHalls[key], [a, b] = all.slice(0, 2).map((track) => {
     const { s } = track.stations.find((stop) => stop.name === name);
     return [trackPoint(track, s, [0, 0]), trackPoint(track, s + 1, [0, 0])];
   }), l = Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), c = (a[1][0] - a[0][0]) / l, s = (a[1][1] - a[0][1]) / l;
