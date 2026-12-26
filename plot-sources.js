@@ -10,8 +10,9 @@
 //               https://www.hsy.fi/maanpeiteaineisto/, CC BY 4.0
 // outlines/     car parks and hedges, (c) OpenStreetMap contributors, ODbL 1.0
 //
-// A tile takes 64 MB at most. Read on 25 December 2026: 9324-4743. On 26 December:
-// 9324-4744, 9323-4743, 9323-4742 and 9324-4742.
+// A tile takes up to 85 MB. Read on 25 December 2026: 9324-4743. On 26 December:
+// 9324-4744, 9323-4743, 9323-4742, 9324-4742, 9327-4739, 9326-4739, 9328-4739,
+// 9324-4739, 9325-4739 and 9324-4740.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
