@@ -18,9 +18,9 @@ test("the block below stays, however heavy it is", () => {
   assert.equal(next([{ x: 0, y: 0, bytes: 99 }], 25), undefined);
   assert.equal(next([], 25), undefined);
 });
-test("a packet weighs what goes to the card, with the smaller sizes of its pictures", () => {
+test("a packet weighs what goes to the card, twice, with the smaller sizes of its pictures", () => {
   const picture = { width: 3, height: 1, data: new Uint8ClampedArray(12) };
   assert.equal(cardBytes({ bitmap: picture, sun: picture, cover: new Uint8Array(999), road: new Float32Array(2),
-    parts: [{ kit: new Uint8Array(5), planes: 7 }] }), 16 + 16 + 8 + 5);
+    parts: [{ kit: new Uint8Array(5), planes: 7 }] }), 2 * (16 + 16 + 8 + 5));
   assert.equal(cardBytes({ lacking: [] }), 0);
 });

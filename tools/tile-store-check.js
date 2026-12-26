@@ -1,7 +1,9 @@
 // A block that comes back from the device must be the built one, byte for byte.
 // Runs the released tile worker: node tools/tile-store-check.js [block …]
 // It also prints how long building and reading take. `--webkit` uses Safari's engine.
-import { readdir } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { preview } from "vite";
 import { chromium, safari } from "./browser.js";
 import { sampleTile } from "../surface.js";
@@ -11,7 +13,9 @@ if (!keys.length) keys.push("9327-4742", "9326-4742", "9325-4739", "9328-4745");
 const script = (await readdir("dist-pages/assets")).find((name) => name.startsWith("tile.worker-"));
 if (!script) throw Error("Build Pages before checking the store");
 const server = await preview({ configFile: false, base: "/hsl-3d/", build: { outDir: "dist-pages" }, preview: { host: "127.0.0.1", port: 0 } });
-const browser = await (words.includes("--webkit") ? safari : chromium).launch();
+// A window without a profile is a private one, and there Safari keeps nothing.
+const profile = await mkdtemp(join(tmpdir(), "tile-store-"));
+const browser = await (words.includes("--webkit") ? safari : chromium).launchPersistentContext(profile);
 try {
   const page = await browser.newPage();
   await page.goto(server.resolvedUrls.local[0] + "credits.html");
@@ -49,7 +53,7 @@ try {
       if (built.data.error) throw Error(key + ": " + built.data.error);
       first.postMessage({ keep: true });
       let read, second;
-      for (let i = 0; i < 60 && !read?.data.kept; i++) {
+      for (let i = 0; i < 12 && !read?.data.kept; i++) {
         await new Promise((done) => setTimeout(done, 250));
         second?.terminate();
         second = start();
@@ -71,6 +75,7 @@ try {
   if (rows.out.some(({ kept, different, decksOnce }) => !kept || different.length || !decksOnce)) throw Error("A kept block is not the built one");
 } finally {
   await browser.close();
+  await rm(profile, { recursive: true, force: true });
   server.httpServer.close();
 }
 process.exit(0);

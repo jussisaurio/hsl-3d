@@ -14,7 +14,10 @@ export function farthestBeyond(entries, place, room, size, weight) {
 }
 
 // About what a packet of tile.worker.js takes on the card. Pictures come with their
-// smaller sizes, a third more. Names that are not here stay in the page.
+// smaller sizes, a third more. Names that are not here stay in the page. Trees, posts and
+// the like are made from the packet later and take as much again: five blocks of the centre
+// gave back 110 MB, and this sum said 57.
+const madeLater = 2;
 const shapes = ["horizon", "xyz", "wall", "normals", "buildingIndex", "frames", "road", "roadIndex", "wires", "grove"];
 export function cardBytes(data) {
   const picture = (image) => (image ? (4 / 3) * 4 * image.width * image.height : 0);
@@ -22,5 +25,5 @@ export function cardBytes(data) {
   for (const name of shapes) bytes += data[name]?.byteLength ?? 0;
   for (const part of data.parts ?? [])
     for (const value of Object.values(part)) if (ArrayBuffer.isView(value)) bytes += value.byteLength;
-  return bytes;
+  return bytes * madeLater;
 }
