@@ -110,6 +110,9 @@ export function shell(at) {
   }
   for (const a of island ? [to] : [start, to]) for (const { edge, back } of island ? [{ edge: halves[0].edge, back: halves[1].edge }] : halves)
     b.across(a, Math.min(edge(a), back(a)), Math.max(edge(a), back(a)), level(a) - (island ? 2.4 : 0.9), level(a), kind.concrete);
+  // A half that goes on further east is one straight piece, with the edge of the other half.
+  const { wing } = at.station;
+  if (wing) b.box(to, wing.to, wing.w, halves[1].edge(to), level(to) - 1.3, level(to), kind.concrete, kind.paving);
   const y = under(at);
   b.flat(roof.from, roof.to, roof.left, roof.right, y, kind.ceiling);
   b.flat(roof.from, roof.to, roof.left, roof.right, y + roof.thick, kind.metal);

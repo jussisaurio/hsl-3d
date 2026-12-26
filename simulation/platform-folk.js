@@ -29,10 +29,10 @@ function place({ points, at }, d, out) {
 }
 
 export function platformFolk(at, seed) {
-  const { station: { from, to, roof }, halves, level, plan } = at, list = [], here = [0, 0, 0], ahead = [0, 0, 0];
+  const { station: { from, to, roof, starts }, halves, level, plan } = at, list = [], here = [0, 0, 0], ahead = [0, 0, 0];
   // Behind the strip along the edge, clear of the benches, and under the roof.
   const spot = (half, look) => {
-    const a = from + 5 + (Math.min(roof.to, to) - from - 9) * look();
+    const west = starts?.[halves.indexOf(half)] ?? from, a = west + 5 + (Math.min(roof.to, to) - west - 9) * look();
     return [a, half.edge(a) + half.sign * (1.25 + 0.35 * look()), level(a)];
   };
   // Along the platform a way keeps to the bends of its edge.

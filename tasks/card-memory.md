@@ -13,7 +13,7 @@ Done when: every piece below is merged or dropped with its number.
 1. Photographs in blocks. Merged (99f350ca): 13.7 to 3.4 MB when all four of the square were seen.
 2. Full forms of landmarks are drawn up to 420 m and held up to 1,000 m. 14.6 of their 17.5 MB were not drawn. On r8/landmark-range they are held up to 550 m: 8.7 instead of 14.7 MB on the station square. One sees a light copy change from near: between 30 and 90 m 9 to 46 % of the pixels differ, windows lose their frames and columns bend. So a flight tells its goal when it starts, and the nearest is fetched first. Flight from above to the square, page four times slower: the clock tower and the Ateneum were 3.0 to 3.9 s late, down to 60 m; now they stand before the eye is within 420 m, in three of three flights. Without the order one flight in three was still 1.9 s late. A jump without a flight (less motion in the settings) still shows light copies for up to 1 s.
 3. The great hall's light has 22 layers, 2 to 6 are used. On r8/hall-light-room it has ten places: 16.8 to 7.6 MB. Its board and the way signs are for whoever is inside.
-4. Joined copies: the originals stay beside them. Read webgpu's notes on r8/retained first.
+4. Joined copies: the originals stayed beside them, 6.0 MB in the street that no draw ever bound. On r8/joined-sources they go after a while and come back out of the joined copy when somebody asks (6.3 to 0.5 MB). Another 1.1 MB is joined twice, for two programs of one mesh.
 5. The colour of the sun map, 1 MB, is never read.
 
 Notes:
@@ -31,9 +31,22 @@ Notes:
 
 **Signs and people's sheets in blocks, r8/packed-signs, finished.** 11.8 to 3.0 MB, counted on the station square against 7708a0b6: way signs 3.3 to 0.8, entrances 2.7 to 0.7, platform signs 1.7 to 0.4, faces and cloth 4.2 to 1.0 (phone sizes only, their 1254 pixels on a desktop do not fill blocks). The folds stay, they are directions. Entrances K and L from 4 m: 0.01 % of the pixels clearly differ, the text looks the same. The 3.4 % first seen at entrance L were the shadow of a lamp post, those of the compass level the steel of other branches: compare against the base you stand on.
 
+## The five big owners, 26 December, evening
+
+Street, day, 270 MB on 881703d3. Bound is what 120 pictures of the view at rest bound.
+
+| Owner | Held | Bound | What the picture does not need |
+|---|---|---|---|
+| Painted ground | 33.1 | 11.1 | A block has 768 texels of about 1.6 m, no level is below a pixel's need. Only the one or two blocks within 300 m need it unpacked: about 15 |
+| Houses | 34.0 | 15.8 | 16.6 are records of 32 bits. Some fields use 24 bits, others are metres of the city. A new layout may save 5 to 8 and changes shaders. The corners are small |
+| Targets and shadow | 31.4 | 29.0 | 4.0 for the numbers of the shaders, filled to 0.09. 6.6 for four samples of colour that nobody reads |
+| Vehicles | 16.3 | 9.1 | 3.9 insides of vehicles and 1.4 of their light with nobody near |
+| Light of the city | 21.6 | 15.3 | By day it is the daylight, all four channels of the shade are read. A third of one map is never written on a phone: 1.5 |
+
+All of it together is about 45 MB, so it does not lead to 150.
+
 **Next, in this order**
-1. r8/landmark-range: the budget check on it and its base, and whether one sees a light copy become the full form.
-2. Light of the great hall: 02c183e2 opens only 4 to 6 layers, but the texture still has all 22, 16.8 MB. Room for 6 would do.
-3. The hall's board, 3.3 MB. great-hall.js and great-hall-board.js are free, metro-way.js is underground's (r8/station-west). One sees into the hall from the square up to 420 m, and from the northern passage through the well of the stairs.
-4. Joined copies: webgpu's notes on r8/retained (tasks/webgpu-renderer.md there) say nothing about them. Ask before building. Largest: one of 2.1 MB that no draw used, from meshes with more than 8 buffers.
-5. Colour of the sun map, 1 MB.
+1. r8/lean-targets: the numbers of the shaders and memoryless samples.
+2. The painted ground of far blocks in blocks of 4x4, if one cannot see it.
+3. Insides of vehicles: let go while nobody is near, back before one gets within 63 m.
+4. Count Kallio and Punavuori, then propose which blocks at the square could be held at half the size.

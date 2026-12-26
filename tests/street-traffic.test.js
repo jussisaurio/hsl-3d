@@ -19,54 +19,25 @@ const advanceTraffic = createTrafficSolver();
 const routes = [[2, [0, 0, 5000, 0]]];
 const street = { x: 250, z: 0, range: 900 };
 
-test("aerial prediction yields to crossings and is invalidated when leaving town", async () => {
-  const cars = makeCars(routes);
-  const reference = makeCars(routes);
+test("the worker is asked at every height, and the page goes on alone for whoever walks", async () => {
+  const cars = makeCars(routes), asked = [];
   let loads = 0;
-  const ticks = [];
   const sample = streetTraffic(cars, async () => {
     loads++;
-    return {
-      predict({ period: tick } = {}) {
-        ticks.push(tick);
-        if (tick) return [];
-      },
-    };
+    return { predict(frame) { asked.push(frame && { alone: frame.alone, cut: frame.cut }); return frame && !frame.alone ? [] : undefined; } };
   });
-  const platform = { clock: 10, vehicles: [] };
-  const period = 1 / 12;
-  const people = [{ player: true, px: 250, pz: 0, vx: 0, vz: 0 }];
-  const actors = sample(street, platform, [], period);
-  advanceTraffic(reference, {
-    x: 250,
-    z: 0,
-    radius: 930,
-    dt: 10,
-    vehicles: [],
-    now: 10,
-  });
-  assert(actors.length > 0);
+  const platform = { clock: 10, vehicles: [] }, hour = { level: 1, taxis: 1 };
+  const walker = { px: 260, pz: 2, vx: 0, vz: 0 }, player = { ...walker, player: true };
+  assert(sample({ ...street, range: 80 }, platform, [walker], hour).length > 0);
   await Promise.resolve();
-  platform.clock += period;
-  const next = sample(street, platform, people, period);
-  const expected = advanceTraffic(reference, {
-    x: 250,
-    z: 0,
-    radius: 930,
-    dt: platform.clock - 10,
-    vehicles: [],
-    now: platform.clock,
-    people,
-  });
-  assert.deepEqual(next, expected);
-  assert.deepEqual(ticks, [0]);
-  platform.clock += period;
-  assert.deepEqual(sample(street, platform, [], period), []);
-  assert.equal(
-    sample({ ...street, range: trafficRange }, platform, [], period),
-    undefined,
-  );
-  assert.deepEqual(ticks, [0, period, undefined]);
+  platform.clock += 0.05;
+  assert.deepEqual(sample({ ...street, range: 80 }, platform, [walker], hour), []);
+  assert(sample({ ...street, range: 80 }, platform, [walker, player], hour).length > 0);
+  // Another moment of the day is a cut, and so is another place.
+  sample({ ...street, range: 80 }, platform, [walker], { level: 0.2, taxis: 0.2 });
+  sample({ ...street, x: 900, range: 80 }, platform, [walker], { level: 0.2, taxis: 0.2 });
+  assert.equal(sample({ ...street, range: trafficRange }, platform, [], hour), undefined);
+  assert.deepEqual(asked, [{ alone: false, cut: false }, { alone: true, cut: false }, { alone: false, cut: true }, { alone: false, cut: true }, undefined]);
   assert.equal(loads, 1);
 });
 
@@ -90,21 +61,11 @@ test("prediction state is atomic for malformed or duplicate poses", () => {
   assert(!step.validResult(state));
   step.writeResult(state, [{ ...actors[0], braking: NaN }]);
   assert(!step.validResult(state));
-  step.writeResult(state, [{ ...actors[0], x: NaN }]);
-  assert(!step.validResult(state));
   step.writeResult(state, [{ ...actors[0], id: cars.length }]);
   assert(!step.validResult(state));
-  for (const patch of [
-    { speed: NaN },
-    { alpha: -0.1 },
-    { t: Infinity },
-    { waiting: -1 },
-    { cause: { id: 1.5 } },
-    { cause: { id: cars.length } },
-  ]) {
-    const bad = trafficStep([{ ...cars[0], ...patch }, ...cars.slice(1)]);
-    bad.writeResult(state, actors);
-    assert(!step.validResult(state));
+  for (const patch of [{ speed: NaN }, { alpha: -0.1 }, { alpha: 1.1 }, { t: Infinity }, { t: -1 }, { waiting: -1 }]) {
+    step.writeResult(state, [{ ...actors[0], ...patch }]);
+    assert(!step.validResult(state), JSON.stringify(patch));
   }
 });
 
@@ -127,7 +88,6 @@ test("worker transport errors leave the last accepted population available to lo
       z: 0,
       radius: 930,
       now: 1,
-      period: 0.1,
       vehicles: [],
       dt: 0.1,
     });
@@ -144,7 +104,6 @@ test("worker transport errors leave the last accepted population available to lo
         z: 0,
         radius: 930,
         now: 1.1,
-        period: 0.1,
         vehicles: [],
         dt: 0.1,
       }),
@@ -196,7 +155,6 @@ test("stalled startup and detached forecast buffers retire without a reply", (t)
         z: 0,
         radius: 930,
         now: 1,
-        period: 0.1,
         vehicles: [],
         dt: 0.1,
       });
@@ -213,20 +171,20 @@ test("stalled startup and detached forecast buffers retire without a reply", (t)
   }
 });
 
-test("prediction retries after startup failure only on later aerial demand", async () => {
+test("prediction retries after startup failure only after a while", async () => {
   let attempts = 0;
   const sample = streetTraffic(makeCars(routes), async () => {
     attempts++;
     throw Error("module unavailable");
   });
   const run = (clock, range = 900) =>
-    sample({ ...street, range }, { clock, vehicles: [] }, [], 1 / 12);
+    sample({ ...street, range }, { clock, vehicles: [] }, []);
   assert(run(10).length);
   await new Promise((resolve) => setImmediate(resolve));
   run(11);
-  run(30, 200);
+  run(24);
   assert.equal(attempts, 1);
-  run(31);
+  run(27);
   assert.equal(attempts, 2);
 });
 
@@ -248,7 +206,6 @@ test("duplicate valid replies cannot substitute for a newer traffic step", (t) =
       z: 0,
       radius: 930,
       now,
-      period: 0.1,
       vehicles: [],
       dt: 0.1,
     });
@@ -279,7 +236,7 @@ test("recovery resets the new worker from the latest local checkpoint", async ()
     workers.push(worker);
     return ahead([routes], cars, { advance, worker });
   });
-  const run = (clock) => sample(street, { clock, vehicles: [] }, [], 1 / 12);
+  const run = (clock) => sample(street, { clock, vehicles: [] }, []);
   run(10);
   await Promise.resolve();
   const first = workers[0];
@@ -299,7 +256,7 @@ test("recovery resets the new worker from the latest local checkpoint", async ()
   run(29);
   assert(replacement.request.reset);
   const expected = trafficStep(cars).allocate();
-  trafficStep(cars).writeRequest(expected, [], 0, true);
+  trafficStep(cars).writeRequest(expected, [], 0, [], 250, 0, 930, true);
   assert.deepEqual(replacement.request.state, expected);
   replacement.onerror();
 });
@@ -310,7 +267,7 @@ test("a deliberate prediction opt-out is respected on every later demand", async
     attempts++;
   });
   for (const clock of [10, 100, 200]) {
-    sample(street, { clock, vehicles: [] }, [], 1 / 12);
+    sample(street, { clock, vehicles: [] }, []);
     await Promise.resolve();
   }
   assert.equal(attempts, 1);

@@ -704,7 +704,8 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
  }else if(stuff==3){
    albedo*=panels(w,p);
  }else if(stuff==5)albedo*=.80;
- albedo*=weathered(w,textureLod(grain,p*vec2(.045,.005),log2(foot*.045*float(textureSize(grain,0).x))).r-.5,blank);
+ // Only the mean of the streaks: from here they looked brushed on, on every house alike.
+ albedo*=weathered(w,0.,blank);
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
    albedo=mix(albedo,trim,s.trim*.94);
@@ -1014,7 +1015,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float below=-o.d.y-o.h.y;
      albedo*=1.-(.05+.22*max(0.,rain+.25))*exp(-below*1.5)*smoothstep(.45,.06,abs(abs(o.d.x)-o.h.x+.04));
    }
-   albedo*=weathered(w,rain,blank);
+   // Streaks a few pixels wide turn every wall into the same brushed card.
+   albedo*=weathered(w,rain*(1.-smoothstep(.02,.07,foot)),blank);
    albedo*=mix(.80,1.,smoothstep(0.,1.1,height));
    m=normalize(m);
    float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5))*s.sky;
