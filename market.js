@@ -1,4 +1,5 @@
 import {streetPhoto} from "./street-photo.js";
+import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { boxCopies, clipCopies } from "./survey-view.js";
 import { addFootprints } from "./domain/footprints.js";
@@ -378,6 +379,7 @@ export function market(scene) {
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   }), stalls.length);
   pools.name = "Kauppatori lamplight";
+  pools.renderOrder = drawOrder.marketLamps;
   pools.position.copy(centre).multiplyScalar(-1);
   for (const [i, s] of stalls.entries())
     pools.setMatrixAt(i, new T.Matrix4().makeTranslation(s.x, heightAt(s.x, s.z) + 0.03, s.z));

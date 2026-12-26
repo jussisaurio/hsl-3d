@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { daylight } from "./lighting.js";
 import { waveTime, wakeUniforms } from "./look.js";
 import { maxVessels } from "./ais-data.js";
@@ -71,6 +72,7 @@ export function shipWash() {
     }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, maxVessels);
+  mesh.renderOrder = drawOrder.shipWash;
   // Shader prewarming can compile the hidden mesh before the first
   // moving vessel. Three declares instanceColor only if it exists then.
   mesh.count = 0;
