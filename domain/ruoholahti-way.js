@@ -31,7 +31,7 @@ const doors = { A: { at: front(-3.15), out, street, ground: 3.74 }, B: { at: fro
 const hall = { n: shaft.north, s: 8 }, lift = { n: 4.4, s: 7.2 };
 export const ruoholahti = layWay({
   site: { x: -1288.5647, z: 1236.8028, yaw: 0.0736102 },
-  paint: { wall: [0.74, 0.74, 0.71], rock: [0.52, 0.47, 0.40], brown: [0.05, 0.10, 0.34], column: [0.46, 0.46, 0.46], floor: [0.40, 0.39, 0.38] },
+  paint: { wall: [0.74, 0.74, 0.71], stone: [0.52, 0.47, 0.40], beam: [0.05, 0.10, 0.34], column: [0.46, 0.46, 0.46], floor: [0.40, 0.39, 0.38] },
   platform: levels.platform, shafts: [shaft], doors,
   rooms: [
     { points: [[behind(doors.A, 1, hall.n), hall.n], [shaft.from, hall.n], [shaft.from, hall.s], [behind(doors.A, 1, hall.s), hall.s]], floor: street, high: 4, doors: { 3: ["A", "B"] }, open: [[1, shaft.north, shaft.south, headroom], [1, lift.n, lift.s, headroom]], columns: [[-79, 6.4], [-74.4, 6.4]], shops: [0], roof: "dark" },

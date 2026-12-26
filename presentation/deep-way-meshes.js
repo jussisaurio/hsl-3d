@@ -160,7 +160,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
   // Bare rock with arches of steel, between which rows of lamps hang across.
   function rockShaft(f, foot, form, { quad: four, kit }, lamps) {
     const { north: n, south: s, middle, spring, rise } = form, half = (s - n) / 2 - 0.12, h = (u) => f.height(u), faces = planes(four);
-    kit.vaultOver(f, form, [f.from, headroom], [foot, mouth], { walls: finish.rock, over: finish.rock, lines: false, before: 0 });
+    kit.vaultOver(f, form, [f.from, headroom], [foot, mouth], { walls: stone, over: stone, lines: false, before: 0 });
     faces.up(foot, f.to, n, s, platform, floor);
     // The covers stand out into the hall, where one can look at them from the side.
     const end = f.from + rails - 0.445, cover = f.high + 0.9;
@@ -168,11 +168,11 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     const parts = 10, arch = Array.from({ length: parts + 1 }, (_, i) => { const q = Math.PI * i / parts; return [middle - half * Math.cos(q), spring + (rise - 0.12) * Math.sin(q)]; });
     for (let u = f.from - 1.6; u > foot + 0.6; u -= 3.2) {
       const y = h(u), points = [[n + 0.12, 0.5], ...arch, [s - 0.12, 0.5]].map(([w, o]) => [u, y + o, w]);
-      for (let i = 1; i < points.length; i++) kit.bar(points[i - 1], points[i], 0.05, brown);
+      for (let i = 1; i < points.length; i++) kit.bar(points[i - 1], points[i], 0.05, finish.beam);
       const v = u - 1.6, over = h(v) + spring + 0.62;
       if (v < foot + 0.4) continue;
-      faces.down(v - 0.32, v + 0.32, n + 1.3, s - 1.3, over, brown); faces.up(v - 0.32, v + 0.32, n + 1.3, s - 1.3, over + 0.08, brown);
-      faces.east(n + 1.3, s - 1.3, over, over + 0.08, v + 0.32, brown); faces.west(n + 1.3, s - 1.3, over, over + 0.08, v - 0.32, brown);
+      faces.down(v - 0.32, v + 0.32, n + 1.3, s - 1.3, over, finish.beam); faces.up(v - 0.32, v + 0.32, n + 1.3, s - 1.3, over + 0.08, finish.beam);
+      faces.east(n + 1.3, s - 1.3, over, over + 0.08, v + 0.32, finish.beam); faces.west(n + 1.3, s - 1.3, over, over + 0.08, v - 0.32, finish.beam);
       for (const w of [-1.8, 0, 1.8]) {
         faces.down(v - 0.09, v + 0.09, middle + w - 0.75, middle + w + 0.75, over - 0.01, lamp);
         lamps.push([v, over - 0.08, middle + w, 1.9, 0, -1], [v, over + 0.2, middle + w, 0.7, 0, 1]);
