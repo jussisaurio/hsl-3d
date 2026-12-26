@@ -23,7 +23,7 @@ export function keyOf(vertex, fragment, points = false) {
 const pieces = (text) => text.split(/\n(?=fn |@|struct |const |var<)/);
 // The web server packs with gzip, which only remembers the last 32 KB. Functions of the
 // same name are variants of each other, so they stand together. That saves a quarter.
-const title = (part) => part.match(/^(?:fn|struct|const) (\w+)|^@group\S*?var(?:<\w+>)? ?(\w+)|^var<private> ?(\w+)/)?.slice(1).find(Boolean) ?? "~";
+const title = (part) => part.match(/^(?:fn|struct|const) (\w+)|^@group\S*?var(?:<\w+>)? ?(\w+)|^var<private> ?(\w+)/)?.slice(1).find(Boolean).replace(/_(dusk|day|night)_\w+$/, "_$1") ?? "~";
 // By day `daylight` is a uniform, at dusk a variable: the one word in which the two
 // programs of a material differ. It is written like the variable in both, and a sixth
 // list says which programs have to be changed back.

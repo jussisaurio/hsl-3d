@@ -15,6 +15,7 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false,
     missing.set(key, { key, points, vertex, fragment });
     onMissing(missing.get(key));
   }
+  // Without dusk-once.js: the same picture, dearer, for the few that cannot wait.
   function here(key, vertex, fragment, points) {
     if (!made.has(key)) made.set(key, translate(vertex, fragment, { points }));
     return made.get(key);
