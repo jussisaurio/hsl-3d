@@ -1,12 +1,13 @@
-import { benches, edge, ends, grid, lift, mouth, mouthTop } from "./domain/metro-hall.js";
+import { mouth, mouthTop } from "./domain/metro-hall.js";
 import { bore } from "./domain/metro.js";
-import { house, levels } from "./domain/metro-way.js";
+import { levels } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
 import { finish } from "./metro-way-meshes.js";
 
-// The platform hall of Rautatientori as triangles, with its lamps.
-const { floor, beam, lamp, steel, stone, brown, ribbed, dark, rock, guard } = finish;
-const texel = { [lamp]: 1e9, [rock]: 0.55, [floor]: 0.3, [stone]: 0.4, [steel]: 0.8, [beam]: 0.7, [guard]: 0.8, [dark]: 0.5, [ribbed]: 0.4, [brown]: 0.3 };
+// The platform hall of a station as triangles, with its lamps. All stations share these
+// parts, and only Rautatientori has the tiled house round its escalators.
+const { floor, beam, lamp, steel, stone, column, brown, ribbed, dark, rock, guard } = finish;
+const texel = { [lamp]: 1e9, [rock]: 0.55, [floor]: 0.3, [stone]: 0.4, [column]: 0.4, [steel]: 0.8, [beam]: 0.7, [guard]: 0.8, [dark]: 0.5, [ribbed]: 0.4, [brown]: 0.3 };
 const { platform } = levels, rails = platform - 1.05, bed = rails + bore.bed;
 
 // Lumps of the sprayed rock, as large as a table.
@@ -18,6 +19,7 @@ function lump(x, y) {
 const steps = (a, b, size) => { const n = Math.max(1, Math.round((b - a) / size)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); };
 
 export function hallMeshes(plan) {
+  const { benches, edge, ends, grid, house, lift, openings } = plan;
   const solid = sheet(texel, 0.4), lamps = [], signs = [];
   const { quad, strip } = solid, { north, south, east, west, up, down, box } = planes(quad);
   // Rows of points and the side that shows. The order of the corners follows from it.
@@ -34,7 +36,7 @@ export function hallMeshes(plan) {
     return [a / l, -1 / l, c / l];
   }
   // Along the hall in three pieces, so that the house stands in a gap of the vault.
-  const { west: hw, east: he, north: hn, south: hs, front, panes: [p, q] } = house, lengths = [[ends.west, hw], [hw, he], [he, ends.east]].map(([a, b]) => steps(a, b, 1.6));
+  const { west: hw, east: he, north: hn, south: hs } = house, lengths = [[ends.west, hw], [hw, he], [he, ends.east]].map(([a, b]) => steps(a, b, 1.6));
   for (const [i, us] of lengths.entries()) {
     const wall = (k) => (u) => plan.walls(u)[k], line = (w) => () => w;
     for (const [from, to, size] of i === 1 ? [[wall(0), line(hn), 1.3], [line(hs), wall(1), 1.3]] : [[wall(0), line(hn), 1.3], [line(hn), line(hs), 1.45], [line(hs), wall(1), 1.3]]) {
@@ -44,7 +46,7 @@ export function hallMeshes(plan) {
     // The walls beyond the tracks: concrete below, rock above.
     for (const k of [0, 1]) {
       const n = [0, 0, k ? -1 : 1], w = wall(k), join = platform + 2.6;
-      sheetOf(us.map((u) => [[u, bed, w(u)], [u, join, w(u)]]), n, stone);
+      sheetOf(us.map((u) => [[u, bed, w(u)], [u, join, w(u)]]), n, plan.colour ? column : stone);
       sheetOf(us.map((u) => [[u, join, w(u)], [u, over(u, w(u)), w(u)]]), n, rock);
     }
     // The bed of each track, its rails, and the edge of the platform.
@@ -76,13 +78,49 @@ export function hallMeshes(plan) {
     const piece = (w0, w1, low, parts) => sheetOf([0, 1].map((top) => steps(w0, w1, (w1 - w0) / parts).map((w) => [u, top ? over(u, w) + 0.4 : low(w), w])), [side, 0, 0], rock);
     piece(a, n - mouth.wide, () => bed, 1); piece(s + mouth.wide, b, () => bed, 1);
     for (const r of [n, s]) piece(r - mouth.wide, r + mouth.wide, (w) => rails + mouthTop(w - r), 16);
-    piece(n + mouth.wide, s - mouth.wide, () => platform, 18);
+    // Round the doors that lead on, which stand in a line.
+    let from = n + mouth.wide;
+    const own = openings.filter(({ at }) => at === (side > 0 ? "west" : "east")).sort((a, b) => a.w - b.w);
+    for (const { w, half, height } of own) {
+      if (w - half > from) piece(from, w - half, () => platform, Math.ceil((w - half - from) / 1.2));
+      piece(w - half, w + half, () => platform + height, 2);
+      from = w + half;
+    }
+    piece(from, s - mouth.wide, () => platform, own.length ? Math.ceil((s - mouth.wide - from) / 1.2) : 18);
     // The openings are wider than the tracks: there the platform shows its end.
     for (const [w0, w1] of [[e + 0.35, n + mouth.wide], [s - mouth.wide, f - 0.35]]) sheetOf([bed, platform].map((y) => [[u, y, w0], [u, y, w1]]), [-side, 0, 0], stone);
   }
 
-  // The house round the escalators, from outside: tiles below, ribs up to the rock.
-  {
+  // Doors that lead on: a frame of steel, and behind it the leaves of a lift, or the
+  // dark, before which slats hang.
+  const shutters = [];
+  for (const { at, w, half, height, lift } of openings) {
+    const side = at.endsWith("west") ? 1 : -1, home = at.startsWith("house"), u = home ? (side > 0 ? hw : he) : side > 0 ? ends.west : ends.east, out = home ? -side : side;
+    const face = out > 0 ? east : west, back = u - out * 0.16, top = platform + height, [a, b] = [Math.min(u, back), Math.max(u, back)];
+    if (lift) { face(w - half, w - 0.01, platform, top, back, steel); face(w + 0.01, w + half, platform, top, back, steel); face(w - 0.01, w + 0.01, platform, top, back, dark); }
+    else {
+      face(w - half, w + half, platform, top, back, dark);
+      shutters.push({ u: u - out * 0.1, w, half, height });
+    }
+    south(a, b, platform, top, w - half, steel); north(a, b, platform, top, w + half, steel);
+    down(a, b, w - half, w + half, top, steel); up(a, b, w - half, w + half, platform, stone);
+  }
+
+  // A plain house round stairs that rise from the middle of a platform.
+  if (!plan.way) {
+    const ribs = (points, n, low = () => platform) => sheetOf([0, 1].map((top) => points.map(([u, w]) => [u, top ? over(u, w) + 0.4 : low(w), w])), n, stone);
+    for (const [w, n] of [[hn, -1], [hs, 1]]) ribs(lengths[1].map((u) => [u, w]), [0, 0, n]);
+    for (const [u, n, name] of [[hw, -1, "house west"], [he, 1, "house east"]]) {
+      const door = openings.find(({ at }) => at === name), across = (a, b, low) => ribs(steps(a, b, 1.45).map((w) => [u, w]), [n, 0, 0], low);
+      if (!door) { across(hn, hs); continue; }
+      const [a, b] = [door.w - door.half, door.w + door.half];
+      across(hn, a); across(a, b, () => platform + door.height); across(b, hs);
+    }
+  }
+  // The house round the escalators of Rautatientori, from outside: tiles below, ribs up
+  // to the rock.
+  if (plan.way) {
+    const { front, panes: [p, q] } = house;
     const low = platform + 2.8;
     const ribs = (points, n, from = low) => sheetOf([0, 1].map((top) => points.map(([u, w]) => [u, top ? over(u, w) + 0.4 : from, w])), n, ribbed);
     // A plinth of stone under the tiles.
@@ -142,5 +180,5 @@ export function hallMeshes(plan) {
     signs.push({ at: [u + (k ? wide / 2 : -wide / 2), platform + 1.72, w], way: [k ? -1 : 1, 0], size: [wide, 0.8], row: 0 });
     box(u - wide / 2 - 0.04, u + wide / 2 + 0.04, platform + 1.68, platform + 2.56, ...(k ? [w + 0.006, w + 0.12] : [w - 0.12, w - 0.006]), dark);
   }
-  return { ...light(solid), solid: pack(solid), lamps, signs };
+  return { ...light(solid), solid: pack(solid), lamps, signs, shutters };
 }

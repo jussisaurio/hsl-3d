@@ -3,9 +3,10 @@
 // for each is enough.
 //   node bake-metro-way.js            writes public/metro-way-light.webp
 //   node bake-metro-way.js hall       writes public/metro-hall-light.webp
+//   node bake-metro-way.js hakaniemi  writes public/hall-hakaniemi-light.webp, and so on
 //   node bake-metro-way.js --rays=36  a quick look
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { createCanvas, ImageData } from "@napi-rs/canvas";
@@ -13,18 +14,20 @@ import { lightWidth } from "./indoor-sheets.js";
 import { gather, settle, surfels, tracer, tree } from "./light-rays.js";
 import { survey } from "./domain/metro-hall.js";
 import { layTracks } from "./domain/metro-line.js";
+import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { finish, wayMeshes } from "./metro-way-meshes.js";
 
 const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
 const albedo = { [finish.floor]: 0.55, [finish.wall]: 0.6, [finish.ceiling]: 0.16, [finish.beam]: 0.12, [finish.lamp]: 0.7, [finish.steel]: 0.4, [finish.rubber]: 0.04, [finish.stone]: 0.4, [finish.column]: 0.62, [finish.brown]: 0.18, [finish.ribbed]: 0.12, [finish.vault]: 0.6, [finish.dark]: 0.08, [finish.edge]: 0.4, [finish.tread]: 0.12, [finish.rock]: 0.42, [finish.guard]: 0.3 };
-const name = process.argv.includes("hall") ? "metro-hall" : "metro-way";
-// The hall has colours of its own, see metro-hall.js.
-if (name === "metro-hall") Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46 });
+const station = Object.keys(stationHalls).find((one) => process.argv.includes(stationHalls[one].file));
+const name = station ? "hall-" + stationHalls[station].file : process.argv.includes("hall") ? "metro-hall" : "metro-way";
+// The halls have colours of their own, see metro-hall.js.
+if (name !== "metro-way") Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46, [finish.column]: 0.3 });
 function shape() {
   if (name === "metro-way") return wayMeshes();
   layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
-  return hallMeshes(survey());
+  return hallMeshes(station ? stationPlan(station) : survey());
 }
 
 if (!isMainThread) {
@@ -77,6 +80,9 @@ if (!isMainThread) {
   canvas.getContext("2d").putImageData(picture, 0, 0);
   const file = canvas.toBuffer("image/webp", 92);
   writeFileSync(`public/${name}-light.webp`, file);
-  writeFileSync(`${name}-light.json`, JSON.stringify({ shape: createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), width: lightWidth, height: lightHeight, peak: Number(peak.toPrecision(5)) }) + "\n");
+  const told = { shape: createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), width: lightWidth, height: lightHeight, peak: Number(peak.toPrecision(5)) };
+  // Those of the kit share one file.
+  const list = station ? "station-hall-lights.json" : `${name}-light.json`, others = station && existsSync(list) ? JSON.parse(readFileSync(list)) : {};
+  writeFileSync(list, JSON.stringify(station ? { ...others, [station]: told } : told) + "\n");
   console.log("peak", peak.toFixed(4), "middle", all[all.length >> 1].toFixed(4), "spoiled", spoiled.reduce((a, b) => a + b, 0), "bytes", file.length);
 }

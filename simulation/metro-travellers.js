@@ -1,6 +1,4 @@
 import { attendance } from "../domain/attendance.js";
-import { toLocal, toWorld } from "../domain/great-hall.js";
-import { edge, ends } from "../domain/metro-hall.js";
 import { railHeight, trackPoint } from "../domain/metro-line.js";
 import { metro } from "../domain/metro.js";
 import { doorways, levels, long } from "../domain/metro-way.js";
@@ -11,16 +9,18 @@ import { laneSeed, stream } from "./street-random.js";
 import { footpath, newFeet, rideLasts, rideStep } from "./footpath.js";
 import { strideOf } from "./walk-cycle.js";
 
-// Who gets on and off at the platform of Rautatientori, an estimate like everybody
+// Who gets on and off at the platform of a station, an estimate like everybody
 // else down there. Always the same people: they step out of a train, go up to the
 // compass level, wait there, come down again and take a later train. In it they stay
 // until it is far off in the tunnel. So nobody appears or vanishes before one's eyes.
+// Where no way up is built they stay on the platform and take another train.
 // They move by what the trains do: v.pace, v.doorsOpen (0 to 1) and v.doorsClosing.
 const wayUp = long.lanes.filter(({ way }) => way < 0).map(({ w }) => w), wayDown = long.lanes.find(({ way }) => way > 0).w;
-const doorsAt = metro.cars.flatMap(({ doors }) => doors.map(({ z }) => z)), far = 230;
-const middle = (ends.west + ends.east) / 2, gate = (i) => (doorways[i][0] + doorways[i][1]) / 2;
+const doorsAt = metro.cars.flatMap(({ doors }) => doors.map(({ z }) => z)), far = 230, near = 600;
+const gate = (i) => (doorways[i][0] + doorways[i][1]) / 2;
 
 export function createTravellers(plan, count = 40) {
+  const { ends, level: ground, toLocal, toWorld } = plan, middle = (ends.west + ends.east) / 2;
   let people, last = -Infinity, shut = false;
   const list = [], here = [0, 0], ahead = [0, 0], step = { u: 0, y: 0, settled: 0 }, seen = new Map(), p0 = [0, 0], p1 = [0, 0];
   // The edge on the side of a train and the way from it into the hall.
@@ -33,7 +33,7 @@ export function createTravellers(plan, count = 40) {
     return Array.from({ length: n + 1 }, (_, i) => spotOn(side, from + (to - from) * i / n, deep));
   }
   // Every walk is level. Between the two floors they ride.
-  function go(p, points, then, now, y = levels.platform) {
+  function go(p, points, then, now, y = ground) {
     const line = trace(points);
     p.path = footpath({ length: line.length, place: (d, out) => place(line, d, out) }, { height: () => y, speed: p.speed, cycle: strideOf(p) });
     p.doing = "walk"; p.floor = y; p.then = then; p.since = now;
@@ -83,7 +83,9 @@ export function createTravellers(plan, count = 40) {
     for (const { v, track, s, own } of trains) {
       if (v.trails) continue;
       const i = plan.spans.findIndex((span) => span.track === track);
-      if (i < 0) continue;
+      // Trains of the whole line are in the list. Whoever sat in one at its other end
+      // would not be here for the train that comes.
+      if (i < 0 || Math.abs(s - (plan.spans[i].from + plan.spans[i].to) / 2) > near) continue;
       let one = seen.get(v.id);
       if (!one) seen.set(v.id, one = { id: v.id, side: i % 2 ? 0 : 1, places: new Map(), opened: Infinity, before: undefined, fresh: true });
       const span = plan.spans[i], stop = (span.from + span.to) / 2;
@@ -110,7 +112,8 @@ export function createTravellers(plan, count = 40) {
     p.train = train; p.door = door; p.k = k; p.off = off; p.doing = "aboard"; if (off && train.own) p.aboard = false; p.side = train.side; p.ready = false;
     train.places.set(key(door, k), p);
   }
-  // Those who are away get on far out in the tunnel, where nobody sees it.
+  // Those who are away get on far out in the tunnel, where nobody sees it. In the
+  // visitor's own train they are not shown before he looks elsewhere, so it may be later.
   function fill(train, now) {
     train.filled = true;
     let n = 3 + Math.floor(4 * hash(train.id, now));
@@ -130,9 +133,9 @@ export function createTravellers(plan, count = 40) {
       const look = stream(laneSeed([i, 2022]));
       look();
       const p = pedestrian({ attendance: attendance(i * 7 + 1), locked: true, ground: 0, phase: look(), size: 0.92 + 0.12 * look(), skin: Math.sqrt(look()), hair: look(), choice: look(), coat: coats[Math.floor(look() * coats.length)] });
-      p.look = look; p.idles = look() < 0.6 ? props.phone : props.waiting; p.speed = 1.2 + 0.3 * look(); p.stepping = newFeet(); p.shift = 100 * look(); p.side = i % 2; p.floor = levels.platform;
+      p.look = look; p.idles = look() < 0.6 ? props.phone : props.waiting; p.speed = 1.2 + 0.3 * look(); p.stepping = newFeet(); p.shift = 100 * look(); p.side = i % 2; p.floor = ground;
       if (i % 10 < 3) p.doing = "away";
-      else if (i % 10 < 7) ready(p, spotOn(p.side, place1(p), 1.7 + 0.9 * look()));
+      else if (i % 10 < 7 || !plan.way) ready(p, spotOn(p.side, place1(p), 1.7 + 0.9 * look()));
       else { const at = home(p); wait(p, at, 6 * look(), arrive, now + 90 * look()); p.floor = levels.compass; }
       return p;
     });
@@ -173,13 +176,13 @@ export function createTravellers(plan, count = 40) {
 
   return function folk(now, level, trains, noWay = false) {
     list.length = 0;
-    shut = noWay;
+    shut = noWay || !plan.way;
     // After a jump of the clock, or when one comes back, all is set up anew.
     if (!people || now < last || now > last + 4) { seen.clear(); invite(now); }
     last = now;
     watch(trains, now);
     for (const train of seen.values()) {
-      if (!train.filled && (train.fresh && train.stands || train.coming && train.away > far - 60)) fill(train, now);
+      if (!train.filled && (train.fresh && train.stands || train.coming && train.away > (train.own ? 40 : far - 60))) fill(train, now);
       train.fresh = false;
     }
     for (const p of people) {
