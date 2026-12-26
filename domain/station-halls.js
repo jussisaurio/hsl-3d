@@ -73,6 +73,23 @@ export const stationHalls = {
     openings: [{ at: "house east", w: -0.5, half: 4.1, height: 2.9, way: true }],
     benches: [8, 24, 40, 56].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [16, 24],
   },
+  // Ways 489587019 and 559529290, 121 m long. The rails bend, so our edges lie up to 1.9 m
+  // outside the mapped ones. The eastern escalators begin behind the wall at the end, see
+  // lauttasaari-way.js. The western ones stand shut.
+  Lauttasaari: {
+    file: "lauttasaari", swedish: "Drumsö", level: -25, off: 1.9, ends: { west: -60.7, east: 60.7 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3 },
+    lined: { of: "vault", pitch: 4.2, low: 4.3, each: 1.5, glow: 1.3 }, paint: { rock: [0.05, 0.05, 0.06], wall: [0.08, 0.08, 0.085], vault: [0.46, 0.47, 0.50], floor: [0.52, 0.51, 0.48] },
+    wayUp: "lauttasaari", openings: [{ at: "east", w: 3, half: 4.1, height: 2.9, way: true }, { at: "west", w: -3, half: 3, height: 2.9 }],
+    benches: [-48, -32, -16, 0, 16, 32].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [14, 20],
+  },
+  // Ways 489577759 and 559493965. The house on the platform is ours, see koivusaari-way.js.
+  Koivusaari: {
+    file: "koivusaari", swedish: "Björkholmen", level: -32.5, off: 1.7, ends: { west: -46.5, east: 46.5 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3 },
+    lined: { of: "ribbed", pitch: 5.6, low: 4.6, each: 2.6, glow: 2.4 }, paint: { rock: [0.05, 0.05, 0.06], wall: [0.08, 0.08, 0.085], ribbed: [0.05, 0.24, 0.78], floor: [0.70, 0.70, 0.68] },
+    houses: [{ west: 28.5, east: 46.5, north: -4.2, south: 4.2 }], wayUp: "koivusaari",
+    openings: [{ at: "house west", w: 0, half: 4.1, height: 2.9, way: true }],
+    benches: [-34, -18, -2, 14].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [12, 18],
+  },
   // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
   // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.
   Herttoniemi: {
