@@ -131,7 +131,7 @@ export function stairKit(solid, treads, lamps, glow = dark) {
         quad([u - 1.5, z + 0.1, w + 0.08], [u, y + 0.1, w + 0.08], [u, y + 0.1, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], steel);
         quad(...end(u, y), steel); quad(...end(u - 1.5, z).reverse(), steel);
       }
-      for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55, 0, 1]);
+      for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85 * lines, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55 * lines, 0, 1]);
     }
   }
   return { wallOf, tube, bar, sides, movingStairs, vaultOver };
