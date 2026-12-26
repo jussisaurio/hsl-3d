@@ -168,7 +168,7 @@ test("the title stays over what is still going up, and over late pictures, but n
   const roofs = opens(16, 0, (now) => now < 3000), late = opens(80, 3000), never = opens(80, Infinity, () => true);
   assert(roofs >= 3000 && roofs < 3050, "roofs " + roofs);
   assert(late > 3250 && late < 3450, "late pictures " + late);
-  assert(never > 7000 && never < 7200, "its limit " + never);
+  assert(never > 10000 && never < 10200, "its limit " + never);
 });
 
 test("the camera glides off after even pictures, but does not wait for them for ever", () => {

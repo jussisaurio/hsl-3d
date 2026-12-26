@@ -25,7 +25,7 @@ export function createOpening(page, { draw = () => {}, end = () => {}, busy = ()
   // Roofs, parked cars and landmarks go up once the first view is built. The title stays
   // over the pictures they delay, until `busy` says that they are up and none was late for
   // a moment. The camera glides off after some more even ones. Neither waits for ever.
-  const late = 50, even = 300, calm = 500, longest = 4000, hidden = 6000;
+  const late = 50, even = 300, calm = 500, longest = 4000, hidden = 9000;
   let last, rough, built, opened, left, warm, done, moved = 0,
     progress = 0,
     ended = false,

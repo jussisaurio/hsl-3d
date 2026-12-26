@@ -42,6 +42,7 @@ import { createOpening } from "./application/opening-shot.js";
 import { createSelfStart } from "./application/self-start.js";
 import { warmup as shaders } from "./presentation/warmup-state.js";
 import { arrival, landing } from "./presentation/arrival.js";
+import { workedOff } from "./presentation/worked-off.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -221,13 +222,12 @@ shaders.opened.then(() => {
 });
 shaders.opened.then(prepareDetailIndex);
 shaders.opened.then(warmRoutes);
-async function receiveCrowd({ near, far }) {
-  await shaders.opened;
+const receiveCrowd = ({ near, far }) => shaders.follow(async () => {
   const { installCrowd, paintCrowd } = await peopleReady();
   const batches = installCrowd(scene)(near, far);
   await paintCrowd();
   warmup.crowd(batches);
-}
+});
 const traffic = roadTraffic(scene, skyline, renderer, camera, () => mapView.quality);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
@@ -570,8 +570,10 @@ if (gpu.view) {
   document.body.classList.add("linked");
 }
 const say = text => { $("#loading").textContent = text; };
+const cardClear = workedOff({ queue: renderer.getContext().device.queue, counts: renderer.getContext().counts });
 const opening = createOpening(document.body.classList, {
-  busy: () => shaders.following,
+  // First all that follows is up, then the card is through with it.
+  busy: () => shaders.following || !cardClear(),
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
