@@ -87,13 +87,12 @@ if (window.LAB) Object.assign(window.LAB, {
   whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0 || renderer.getContext().large > 0),
   state: () => [streetPending(x, z) || renderer.absent?.() > 0 || !window.LAB.whole(), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
   compile: () => compileCity(renderer, scene, camera, mapView.quality),
+  // Counted by the context: Three.js takes a list of copies as drawn whole, while only
+  // the ranges in view are (HSL_copies in survey-view.js).
   work() {
-    const { info, domElement: { width, height } } = renderer;
-    info.autoReset = false;
-    info.reset();
+    const { counts } = renderer.getContext(), { draws, triangles } = counts, { width, height } = renderer.domElement;
     renderCity(renderer, scene, camera, mapView.quality, 0, 0, 0);
-    info.autoReset = true;
-    return info.render.calls + " draws, " + Math.round(info.render.triangles / 1000) + "k triangles, " + width + "x" + height;
+    return counts.draws - draws + " draws, " + Math.round((counts.triangles - triangles) / 1000) + "k triangles, " + width + "x" + height;
   },
   // Forty in a row, then one wait for the card: the only way to time it that
   // repeats. "draw" is the city image alone with nothing kept from the last one,
