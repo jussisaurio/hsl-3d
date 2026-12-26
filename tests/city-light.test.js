@@ -5,7 +5,7 @@ import { standInCard } from "./stand-in-card.js";
 
 Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
 const { dayRig, setFixedLight, setSkyTime } = await import("../lighting.js");
-const { cityHouses, invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
+const { cityHouses, cityPrograms, invalidateCity, solveAhead, updateCityLight } = await import("../city-light.js");
 const { lightField, lightFieldGLSL, fieldLevels, fieldSize, fieldSizes } = await import("../light-field.js");
 const { crownLayer } = await import("../crown-shade.js");
 
@@ -45,7 +45,12 @@ test("a map at night solves nothing", () => {
 });
 
 // Programs and the kernel are built beside the picture, and need the clock.
-const built = async () => { for (let i = 0; i < 40; i++) { clock += 10; await new Promise(setImmediate); } };
+// However busy the machine is.
+const built = async () => {
+  let done = false;
+  cityPrograms(renderer).linked.then(() => { done = true; });
+  while (!done) { clock += 10; await new Promise(setImmediate); }
+};
 
 test("the field appears only once every level is solved, a slice a frame", async () => {
   setFixedLight(true);
@@ -92,7 +97,29 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   invalidateCity(box(0, -2400));
   assert.equal(steps(0, 0), 0, "a tile outside the field changes nothing in it");
   invalidateCity(box(1000, 0));
-  assert.equal(steps(0, 0), houses + winter + fieldLevels, "one that reaches into it does");
+  assert.equal(steps(0, 0), 2 + winter + fieldLevels, "one that reaches into it draws the plots that it touches");
+  invalidateCity(box(0, 0));
+  invalidateCity(box(-1217, -1217));
+  assert.equal(steps(0, 0), 8 + winter + fieldLevels, "two tiles at once, four plots each");
+  clock += 6000;
+  steps(0, 0);
+  invalidateCity(box(1000, 0));
+  assert.equal(steps(0, 0), houses + winter + fieldLevels, "all of them once the height map was let go");
+});
+
+test("an area without numbers draws every plot and does not hang", () => {
+  invalidateCity({ min: { x: NaN, z: NaN }, max: { x: NaN, z: NaN } });
+  assert.equal(steps(0, 0), houses + winter + fieldLevels);
+});
+
+test("a height map left half drawn is drawn anew", () => {
+  invalidateCity();
+  clock += 1000;
+  for (let i = 0; i < 2; i++) { clock += 16; updateCityLight(renderer, scene, 0, 0, 500, false); }
+  updateCityLight(renderer, scene, 0, 0, 3000, false);
+  drawn.length = 0;
+  steps(0, 0);
+  assert.equal(drawn.filter(({ camera }) => camera.layers.mask === 2).length, houses);
 });
 
 test("houses that arrive together are solved once, and nobody waits for the last one for ever", () => {

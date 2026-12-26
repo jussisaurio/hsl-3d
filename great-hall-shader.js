@@ -169,7 +169,7 @@ vec3 outdoors(vec3 n,vec3 view){
   c*=1.+.10*grain+.09*wash-.13*edge(8.34-at.y,.8)*edge(at.y-7.4,.8);
   c*=.82+.18*smoothstep(3.9,6.,at.y);
  }else c*=1.+.2*grain;
- c*=daylight?vec3(.69,.78,.86)+sun*vec3(.66,.53,.40):vec3(.35,.47,.72)+vec3(.85,.56,.28)*(.25+.75*exp(-.35*abs(at.y-7.)));
+ c*=daylight?skyTone+sun*sunTone:vec3(.35,.47,.72)+vec3(.85,.56,.28)*(.25+.75*exp(-.35*abs(at.y-7.)));
  return c;
 }
 #ifdef CLEAR

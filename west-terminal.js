@@ -63,7 +63,7 @@ vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
  float metal=jointAt(u/1.48,.008,px/1.48);
  float seam=jointAt(h/.72,.014,py/.72);
  float relief=1.-.4*metal-.22*seam+.04*cos(floor(u/1.48)*.65);
- vec3 light=daylight?vec3(.69,.78,.9)*(.74+.26*sky)+sun*vec3(.56,.45,.32):vec3(.21,.3,.475);
+ vec3 light=daylight?skyTone*(.74+.26*sky)+sun*sunTone:vec3(.21,.3,.475);
  vec3 aluminium=vec3(.6,.64,.65)*relief*light;
  vec3 concrete=vec3(.43,.438,.433)*light*(.81+.19*smoothstep(2.,5.,h))*(1.-.29*jointAt(u/5.,.006,px/5.));
  bool upper=hall&&h>11.95;

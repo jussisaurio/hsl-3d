@@ -1,5 +1,6 @@
 import { ShaderMaterial, Vector2, Vector3, CustomBlending, NormalBlending, OneFactor, ZeroFactor } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
+import { curve } from "./domain/daylight.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
 import { cloudGround, cloudSunGLSL } from "./cloud-sky.js";
@@ -83,31 +84,31 @@ export function moving(shader, material) {
 const shared = { daylight, ...sky, ...celestial, ...lightField, ...cloudGround, snowCover, detailScale, detailBias };
 const declarations = `
 uniform float dayMix,lampMix;
-uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
+uniform vec3 sunRay,sunLight,skyLight,sunPower,skyPower,skyAway,skyGlow,skyZenith,moonRay;
 uniform vec4 skyParams;
 uniform vec2 sunSide,weatherAir;
 uniform mat3 starFrame;
 // Direct light that reached the surface, and the amount its material added.
 float sunHit=.3,sunUsed=.3;
+// Shade and sun as every material paints them by day. streetLight() takes them out
+// again and puts in the light of the hour, so no material may have its own.
+#define skyTone vec3(.62,.70,.82)
+#define sunTone vec3(.68,.57,.41)
+// The ground is painted as in full sun, which makes the sum of both 1.
+#define groundUsed .56
+#define groundShade vec3(.62,.69,.78)
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})
-// The one tone for everything outdoors, from streets to vehicles. By day it
-// rolls the brightest channel off and carries the others with it. Rolling
-// each off by itself turns every sunlit plaster to the same cream.
+// The one tone for everything outdoors, from streets to vehicles. By day the
+// brightest channel carries the others with it. Each by itself, every sunlit
+// plaster would turn to the same cream.
 vec3 shown(vec3 c){
  ${cut("tone") ? "return c;" : ""}
  if(daylight){
-  // Deepen the darks by their brightness. Taking a fixed amount from each
-  // channel would turn a grey shade navy.
-  c*=max(.90,1.07-.015*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
-  float peak=max(c.r,max(c.g,c.b));
-  // An eye, and a camera, opens up for a dark road without burning out the
-  // pale wall above it: the darker, the more it gains.
-  float open=1.334/(1.+.45*peak);
-  c*=open;peak*=open;
-  float over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
-  return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
+  // onScreen() of domain/daylight.js, one factor for all channels.
+  float peak=max(c.r,max(c.g,c.b)),steep=${curve.map((v) => v.toFixed(1)).join("+peak*(")}));
+  return c*(steep/(1.+peak*steep));
  }
  c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
  // Amber lamps over blue skylight sum to magenta in display colour.

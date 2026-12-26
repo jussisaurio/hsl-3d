@@ -176,11 +176,11 @@ vec3 grade(vec3 c,vec4 near,vec4 far,vec3 haze){
  vec3 spill=mix(.21,.03,dayShare)*bright(near).rgb+mix(.62,.10,dayShare)*far.rgb;
  c=lifted(c,spill+sunTint*far.a+haze);
  c=clamp(c,0.,1.);
- c=mix(c,c*c*(3.-2.*c),mix(.16,.17,dayShare));
+ // By day the curve in shown() is the only one.
+ c=mix(c,c*c*(3.-2.*c),.16-.16*dayShare);
  float light=dot(c,vec3(.3,.59,.11));
  float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
- float muted=(1.-smoothstep(.0,.55,chroma))*(1.-.8*dayShare*smoothstep(.5,.85,light));
- c=mix(vec3(light),c,1.+mix(.10,.28,dayShare)*muted);
+ c=mix(vec3(light),c,1.+(.10-.10*dayShare)*(1.-smoothstep(.0,.55,chroma)));
  float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  return c+(noise-.5)/255.;
 }

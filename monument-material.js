@@ -168,7 +168,7 @@ ${sunlightGLSL}
       vec3 flood=mix(vec3(1.62,1.2,.74),vec3(1.36,1.33,1.24),baked.z)*baked.y*1.5*graze;
       if(daylight){
         ambient=mix(vec3(.66,.62,.56),vec3(.6,.69,.84),.5+.5*N.y)*(.24+.76*open);
-        light=ambient+vec3(.66,.55,.39)*sun;
+        light=ambient+sunTone*sun;
       }else{
         ambient=vec3(.17,.215,.32)*(.75+.35*N.y)*(.3+.7*open);
         light=ambient+flood;

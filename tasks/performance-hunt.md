@@ -445,6 +445,33 @@ The longest task is shorter in all three runs. The number and the sum overlap be
 - The flat map on phones is loaded only when somebody zooms out to 3,900 m, where it is shown. It was loaded from 1,800 m. The 2D button does not need it: it tilts the city. The first time out there the city stands until the map is ready. In Chromium at phone size, 5 times slower and with a local server, it came 1,538 to 1,935 ms after the first pinch instead of 1,362 to 1,460 (three runs each). The file has 1.06 MB, so on a real network it takes longer. Not measured on a phone.
 - **Brought nothing:** `hides` in `domain/behind-houses.js` without logarithm and hypot. Same answers, 44 instead of 45 ms for 400,000 boxes. Taken back.
 
+### The owner's visit, replayed (area D, third round)
+
+Loading, the settling after the title, a pinch over Kluuvi down to the street, two drags. Phone size, Chromium, processor slowed five times, live data off. Nothing of it was measured on an iPhone.
+
+**What went in.** Counts of work. None of the three makes the replay visibly smoother.
+
+| Cause | Repair | Number |
+| --- | --- | --- |
+| Smaller levels were made for layers of a picture that hold nothing yet | Only for those that were written | The picture with all stop labels: 451 to 311 passes, still 61 to 74 ms |
+| All 22 layers of the station hall's light were sent | The four to six that count for the present sun | The hall looks the same, at most 10 of 255 apart |
+| A tile that came or went had all 16 plots of the light from above drawn again | Only those it touches | 2 to 4 of 16 |
+
+**What failed.** Pictures above 33 ms in the two drags, each line one quiet set by turns, one number a run:
+
+| Tried | Before | After | Why |
+| --- | --- | --- | --- |
+| Everything together, with a zoom that lasts until the fingers are up and no station hall during it | 1 0 1 0 | 3 5 3 4 | What waits for the end of the pinch comes in the drag |
+| The hall allowed during the zoom again | 0 1 1 | 10 2 2 | Stop labels |
+| The same, and pictures allowed after 0.7 s | 0 1 1 | 7 5 8 | Stop labels |
+| Stop labels all at once again, as before | 1 0 0 | 1 2 1 | The long zoom |
+| The long zoom out too | 1 0 0 | 1 0 0 | |
+
+- **Stop labels in shares** were not through before the first gesture. 100 to 340 passes then came in one picture of the pinch or the drags instead of six seconds earlier.
+- **Pictures of tiles in strips of 256 rows** made the title half a second later (7.0 7.2 7.0 to 7.5 7.7 7.7 s). Whether they help Safari is not known.
+- **Lanes worked out in the worker:** the picture of 80 to 90 ms in the first second stayed. Not named.
+- The last set shows no gain in the pinch (25 32 27 to 30 23 28) or the settling (3 3 7 to 5 4 11). All of this is on r8/sweep-e.
+
 ## What the card holds
 
 By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
