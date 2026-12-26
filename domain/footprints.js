@@ -247,7 +247,7 @@ export function clearFootprints(actors) {
   steps++;
   if (around.size > 4000 && steps % 100 === 0) for (const [key, { until }] of around) if (until < steps) around.delete(key);
   for (const p of actors) {
-    if (!steers(p)) continue;
+    if (p.coasts || !steers(p)) continue;
     const frames = piecesNear(p.px, p.pz);
     // Two rounds settle a walker between neighbouring pieces.
     if (frames) for (let round = 0; round < 2; round++) for (const frame of frames) clear(p, frame);
