@@ -13,7 +13,7 @@ import { stationPlan } from "../domain/station-halls.js";
 import { means } from "../station-front.js";
 import { hakaniemiMeshes } from "../hakaniemi-way-meshes.js";
 import { hallMeshes } from "../metro-hall-meshes.js";
-import { hakaniemiFolk, inSight } from "../simulation/hakaniemi-folk.js";
+import { folk as hakaniemiFolk, inSight } from "../simulation/hakaniemi-folk.js";
 import { tracer, tree } from "../light-rays.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 

@@ -1,7 +1,7 @@
 import { roofCell } from "./domain/roof-grid.js";
 import { tileSize } from "./domain/grid.js";
 import { shrub } from "./domain/foliage-atlas.js";
-import { plotGround, plotTiles } from "./domain/plots.js";
+import { groundTiles, plotGround, plotTiles } from "./domain/plots.js";
 import { openYards, yardTree } from "./domain/yards.js";
 import files from "./asset-index.js";
 import { assetFetch } from "./asset-url.js";
@@ -44,7 +44,7 @@ export async function yardOf(key, register, lacks) {
 // The surveyed ground of a tile (domain/plots.js). Without it the tile is drawn as
 // the others are.
 export async function plotsOf(key) {
-  if (!plotTiles.has(key)) return;
+  if (!plotTiles.has(key) && !groundTiles.has(key)) return;
   try {
     const r = await assetFetch("/plots/" + key + ".bin", { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw Error("Missing plots");

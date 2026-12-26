@@ -1,6 +1,7 @@
 import { clipSurvey, surveyBounds } from "./survey-view.js";
 import { drawOrder } from "./domain/draw-order.js";
 import { pictureOnly } from "./presentation/card-only.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
@@ -71,6 +72,7 @@ export function namePicture(finnish, swedish) {
   let x = (1024 - wide[0] - 32 - wide[1]) / 2;
   for (const [i, words] of [finnish, swedish].entries()) { g.font = fonts[i]; g.fillText(words, x, 39); x += wide[i] + 32; }
   const map = pictureOnly(new T.CanvasTexture(canvas));
+  makeSmaller(map);
   map.anisotropy = 4;
   return map;
 }
@@ -100,6 +102,7 @@ export function signPicture() {
   text("↓", 380, 578, "bold 84px Arial", "#fff"); text("M", 466, 580, "bold 82px Arial", "#fff");
   text("Asematunneli", 580, 552, "bold 44px Arial", "#fff"); text("Stationstunneln", 580, 602, "44px Arial", "#fff");
   const map = pictureOnly(new T.CanvasTexture(canvas));
+  makeSmaller(map);
   map.anisotropy = 4;
   return map;
 }
