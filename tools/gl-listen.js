@@ -42,7 +42,6 @@ export function listen() {
   const bound = (s, target) => s.units[s.unit]?.[TARGET[target] ?? target];
   const storage = (s) => [["flip y", s.store[0x9240]], ["premultiply", s.store[0x9241]], ["no color conversion", s.store[0x9243] === 0], ["alignment " + s.store[0xcf5], s.store[0xcf5] && s.store[0xcf5] !== 4],
     ["row length", s.store[0xcf2]], ["image height", s.store[0x806e]], ["skip", s.store[0xcf3] || s.store[0xcf4] || s.store[0x806d]]].filter(([, on]) => on).map(([name]) => name).join(", ");
-  const sizeOf = (thing) => { const i = thing && about.get(thing); return i ? [i.w, i.h] : [0, 0]; };
 
   // What a draw goes into, in words.
   function target(s, frame) {

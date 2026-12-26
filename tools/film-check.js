@@ -47,8 +47,8 @@ async function watch({ seconds, speed, width, height, seed }) {
   document.querySelector("#flyover").click();
   const shots = [], steps = 1000 / 30, start = LAB.real();
   while (!LAB.film()) { await frame(); LAB.tick(steps); if (LAB.real() - start > 20000) throw Error("The film did not begin"); }
-  const from = LAB.now, eye = { x: 0, y: 0, z: 0 };
-  let now, last, stood, clock = 0, wait = LAB.now, first;
+  const from = LAB.now;
+  let now, last, stood, clock = 0, first;
   const keep = () => {
     const small = document.createElement("canvas");
     small.width = width;

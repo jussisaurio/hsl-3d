@@ -249,17 +249,19 @@ export function faultLines(faults, early = 6, late = 2) {
   return [`${faults.length} errors and warnings`, ...lines];
 }
 
-// A program that tells it from the others: its number in the table, what it is called, and
-// what each of its points has.
+// What tells a program from the others: its number in the table, its name if it has one, what
+// its points have beside what Three.js always declares, and how its colouring begins.
+const usual = new Set("instanceMatrix instanceColor position normal uv uv1 uv2 uv3 tangent color skinIndex skinWeight morphTarget0 morphTarget1 morphTarget2 morphTarget3".split(" "));
 export function programName({ key, vertex = "", fragment = "" }) {
-  const name = /#define SHADER_NAME (.*)/.exec(fragment)?.[1], own = [...vertex.replace(/^\s*\/\/.*$/gm, "").matchAll(/\b(?:in|attribute)\s+(?:\w+p\s+)?\w+\s+(\w+)\s*[;,]/g)].map(([, name]) => name);
-  return [String(key).slice(0, 8), name, own.length ? "points with " + own.join(" ") : ""].filter(Boolean).join(", ");
+  const name = /#define SHADER_NAME (.*)/.exec(fragment)?.[1], main = fragment.slice(fragment.lastIndexOf("void main")).replace(/^[^{]*\{/, "").replace(/\/\/.*$/gm, "").replace(/\s+/g, " ").trim();
+  const own = [...vertex.replace(/^\s*\/\/.*$/gm, "").matchAll(/\b(?:in|attribute)\s+(?:\w+p\s+)?\w+\s+(\w+)\s*[;,]/g)].map(([, name]) => name).filter((name) => !usual.has(name));
+  return [key, name, own.length ? "with " + own.join(" ") : "", main && "begins " + main.slice(0, 50)].filter(Boolean).join(", ");
 }
 // What was built for the card between two moments, or shortly before: Safari does the work
 // when the picture is handed over. `news` is [at, text], `built` the list of the context.
 export function builtIn(from, to, news, built = [], before = 500, most = 6) {
   const all = [...news.filter(([at]) => at > from - before && at < to).map(([at, text]) => [at, text]),
-    ...built.filter(([start, took]) => start + took > from - before && start < to).map(([start, took, seen, key]) => [start, `pipeline of ${String(key).slice(0, 8)}, ${took} ms${seen ? ", a picture waited for it" : ""}`])].sort((a, b) => a[0] - b[0]);
+    ...built.filter(([start, took]) => start + took > from - before && start < to).map(([start, took, seen, key]) => [start, `pipeline of ${key}, ${took} ms${seen ? ", a picture waited for it" : ""}`])].sort((a, b) => a[0] - b[0]);
   return [...all.slice(0, most).map(([at, text]) => `${round(at / 1000, 2)} s ${text}`), ...(all.length > most ? [`and ${all.length - most} more`] : [])];
 }
 

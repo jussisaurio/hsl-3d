@@ -10,18 +10,20 @@ export const plotTiles = new Set([
   "9330-4740", "9330-4742", "9329-4740", "9329-4741", "9330-4741", // the east
   "9323-4739", "9323-4741", "9323-4740", // the west
 ]);
-export const plot = Object.freeze({ green: 0, hard: 1, gravel: 2, rock: 3 });
+// Parking is an area the city registers as such: asphalt up to the street, where
+// other hard ground beside a street is its pavement.
+export const plot = Object.freeze({ green: 0, hard: 1, gravel: 2, rock: 3, parking: 4 });
 const side = coverSide, unit = 65535 / tileSize, turn = 256;
 
 // Rows of the map differ little from the one before. Runs of the difference are
-// numbers of seven bits a byte, with the difference in the lowest two bits.
+// numbers of seven bits a byte, with the difference in the lowest three bits.
 export function packPlots({ ground, cars }) {
   const runs = [];
   for (let i = 0; i < ground.length;) {
     const change = (k) => ground[k] ^ (k < side ? 0 : ground[k - side]), first = change(i);
     let end = i + 1;
     while (end < ground.length && change(end) === first) end++;
-    let v = (end - i) * 4 + first;
+    let v = (end - i) * 8 + first;
     for (; v > 127; v = Math.floor(v / 128)) runs.push(v % 128 | 128);
     runs.push(v);
     i = end;
@@ -44,8 +46,8 @@ export function plotGround(buffer) {
   while (at < 4 + length) {
     let v = 0, scale = 1, byte;
     do { byte = bytes[at++]; v += (byte & 127) * scale; scale *= 128; } while (byte & 128);
-    const change = v & 3;
-    for (const end = i + Math.floor(v / 4); i < end; i++) ground[i] = change ^ (i < side ? 0 : ground[i - side]);
+    const change = v & 7;
+    for (const end = i + Math.floor(v / 8); i < end; i++) ground[i] = change ^ (i < side ? 0 : ground[i - side]);
   }
   if (i !== ground.length || (bytes.length - at) % 5) throw Error("Invalid plots");
   return ground;

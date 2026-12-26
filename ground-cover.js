@@ -124,7 +124,7 @@ function yardsBehind(hard) {
   }
   return yard;
 }
-const surveyed = { [plot.green]: cover.grass, [plot.hard]: cover.yard, [plot.gravel]: cover.gravel, [plot.rock]: cover.rock };
+const surveyed = { [plot.green]: cover.grass, [plot.hard]: cover.yard, [plot.gravel]: cover.gravel, [plot.rock]: cover.rock, [plot.parking]: cover.yard };
 function fillGaps(plan, shown, plots) {
   const kinds = new Uint8Array(n * n), seen = new Uint8Array(n * n);
   const toWall = distances(plan, built), toStreet = distances(plan, street);
@@ -139,7 +139,7 @@ function fillGaps(plan, shown, plots) {
   const toLawn = distances(lawn, 1);
   const green = (i) => lawn[i] || toCore(i) > sliver + 0.8 && toLawn(i) < 2 * sliver;
   const stack = new Int32Array(n * n), region = new Int32Array(n * n);
-  const yard = plots && yardsBehind((i) => free(i) && plots[i] === plot.hard && toStreet(i) >= sliver);
+  const yard = plots && yardsBehind((i) => free(i) && (plots[i] === plot.hard || plots[i] === plot.parking) && toStreet(i) >= sliver);
   for (let i = 0; i < kinds.length; i++)
     if (plan[i] & (mapped | street)) {
       seen[i] = 1;
@@ -553,7 +553,11 @@ export function paintCover(layers, soil, plots) {
   const painted = new Uint32Array(c.getImageData(0, 0, n, n).data.buffer), classes = new Uint8Array(n * n);
   for (let i = 0; i < classes.length; i++)
     classes[i] = (painted[i] >> 7 & 1) | (painted[i] >> 14 & 2) | (painted[i] >> 21 & 4);
-  const settled = sweep(settleStreets(tracks.size ? bedTracks(classes, plan, decks) : classes, plan, lanes), lanes);
+  const streets = settleStreets(tracks.size ? bedTracks(classes, plan, decks) : classes, plan, lanes);
+  // Typical pavements are assumed, registered parking is not.
+  if (plots) for (let i = 0; i < streets.length; i++)
+    if (plots[i] === plot.parking && streets[i] === cover.slabs && !(plan[i] & (mapped | built))) streets[i] = cover.yard;
+  const settled = sweep(streets, lanes);
   for (let i = 0; i < fills.length; i++) {
     const k = settled[i];
     fills[i] = k === classes[i] ? painted[i] : 0xff000000 | (k & 1 ? 0xff : 0) | (k & 2 ? 0xff00 : 0) | (k & 4 ? 0xff0000 : 0);

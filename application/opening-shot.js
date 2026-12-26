@@ -17,12 +17,16 @@ export const firstShots = {
 // Times count from its first paint. With nothing new to build it leaves after
 // a second. The first visit after a release takes longer, and leaving early
 // would only freeze the city.
-export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0, limit = 85000, stall = 20000 } = {}) {
+export function createOpening(page, { draw = () => {}, end = () => {}, busy = () => false, painted = 0, limit = 85000, stall = 20000 } = {}) {
   const crane = !page.contains("linked") && !page.contains("still");
   const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
   // Lift off once every shader is there, or a frame could stall on the way.
   const patience = 7000;
-  let opened, left, warm, done, moved = 0,
+  // Roofs, parked cars and landmarks go up once the first view is built. The title stays
+  // over the pictures they delay, until `busy` says that they are up and none was late for
+  // a moment. The camera glides off after some more even ones. Neither waits for ever.
+  const late = 50, even = 300, calm = 500, longest = 4000, hidden = 9000;
+  let last, rough, built, opened, left, warm, done, moved = 0,
     progress = 0,
     ended = false,
     playing = page.contains("first");
@@ -47,6 +51,8 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
     },
     sample(now, arrived) {
       const age = now - painted;
+      if (now - last > late) rough = now;
+      last = now;
       playing &&= page.contains("first");
       if (!playing) {
         if (arrived) finish();
@@ -62,7 +68,9 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
           moved = age;
         }
         const share = linked ? 1 : Math.min(1, warm.done / (warm.total || 1));
-        const open = (arrived && linked && age > 1200) || age > limit || age - moved > stall;
+        if (arrived && linked) built ??= now;
+        const up = now - built > hidden || now - built >= even && !(now - rough < even) && !busy();
+        const open = (up && age > 1200) || age > limit || age - moved > stall;
         const next = open ? 1 : Math.max(progress, 0.15 + (arrived ? 0.2 : 0) + 0.6 * share);
         if (next > progress) draw((progress = next));
         if (open) {
@@ -78,7 +86,7 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
       if (!crane) return;
       // Hold still while the drawn lines dissolve into their streets.
       if (opened !== undefined && left === undefined &&
-          (now - opened > patience || (now - opened >= 900 && (!warm || (warm.complete ?? warm.ready))))) left = now;
+          (now - opened > patience || (now - opened >= 900 && (!(now - rough < calm) || now - opened > longest) && (!warm || (warm.complete ?? warm.ready))))) left = now;
       const t = Math.min(1, (now - (left ?? now)) / 7000);
       const k = t * t * t * (t * (t * 6 - 15) + 10);
       if (t === 1) page.remove("first");

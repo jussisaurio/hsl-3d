@@ -350,7 +350,6 @@ export function markReady(variant, material) {
   if (!ready.has(name)) ready.set(name, new WeakSet());
   ready.get(name).add(material);
 }
-export const isReady = (variant, material) => !!ready.get(JSON.stringify(variant))?.has(material);
 // Submit the programs of another variant for `draw` without showing them.
 export const variantNow = () => ({ dusk, snow });
 export function asVariant(next, draw) {
