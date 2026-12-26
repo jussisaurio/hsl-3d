@@ -172,7 +172,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "7155c2d3";
+        const shaders = "577534f4";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -445,20 +445,20 @@
     <script>
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
-        const run=()=>{for(const src of ["/hsl-3d/assets/three-BjYzRBdT.js","/hsl-3d/assets/index-BJ8bYcaU.js"])add("script",{type:"module",async:false,src})};
-        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-C53bObRN.js").then(({showReport})=>showReport("4ff04133"));
+        const run=()=>{for(const src of ["/hsl-3d/assets/three-yaHE6_Ww.js","/hsl-3d/assets/index-DYjnco3q.js"])add("script",{type:"module",async:false,src})};
+        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-C53bObRN.js").then(({showReport})=>showReport("efc9fa17"));
         hslCard.then(card=>{
           if(!card)return;
-          for(const href of ["/hsl-3d/assets/core-sJdwnwAa.js","/hsl-3d/assets/card-only-B54GPs4d.js","/hsl-3d/assets/large-parts-BML6BtFK.js","/hsl-3d/assets/vehicle-datum-C00wjl4s.js","/hsl-3d/assets/three-BjYzRBdT.js","/hsl-3d/assets/kauppatori-CPiLmKjg.js","/hsl-3d/assets/portrait-sheet-Dd_AF4nK.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
-          return import("/hsl-3d/assets/start-BniMi9ix.js").then(({begin})=>begin()).then(run);
+          for(const href of ["/hsl-3d/assets/core-sJdwnwAa.js","/hsl-3d/assets/card-only-B54GPs4d.js","/hsl-3d/assets/broad-list-WBJQaGF2.js","/hsl-3d/assets/vehicle-datum-C00wjl4s.js","/hsl-3d/assets/three-yaHE6_Ww.js","/hsl-3d/assets/kauppatori-juChQ8wW.js","/hsl-3d/assets/portrait-sheet-D5909WJT.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
+          return import("/hsl-3d/assets/start-BQr5djxA.js").then(({begin})=>begin()).then(run);
         });
       }
     </script>
   <script>hslCard.then(card=>{
     if(!card)return;
-    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-5b39baa5d48a99e6242dfb1f.js"}));
+    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-2a1305bfc661ab40ac739ca7.js"}));
     const openingFiles=globalThis.openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
-    globalThis.__hslWords=fetch("/hsl-3d/assets/words-25ab19bb18d8ed9eed4d11f4.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
+    globalThis.__hslWords=fetch("/hsl-3d/assets/words-7b249052029e063c5dcb2cde.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
     if(hslPlace) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -474,7 +474,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-BSbsp9Sc.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-Bv6Tg7aw.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -483,8 +483,8 @@
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!hslPlace)try {
       // Browsers put the script of a worker behind every picture.
-      fetch("/hsl-3d/assets/tile.worker-BnK91jMS.js",{priority:"high"}).catch(()=>{});
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-BnK91jMS.js",{type:"module"});
+      fetch("/hsl-3d/assets/tile.worker-DeV5jiph.js",{priority:"high"}).catch(()=>{});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-DeV5jiph.js",{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:"9327-4742"});
