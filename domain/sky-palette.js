@@ -8,11 +8,11 @@ import { lightOf, noon } from "./daylight.js";
 // lost it. noon: how high the day is. veil: low-sun haze.
 const rows = [
   { at: -12, away: [.105, .16, .265], glow: [.18, .175, .25], zenith: [.018, .035, .092], fire: [.02, .02, .04], noon: 0, veil: 0 },
-  { at: -8.5, away: [.135, .205, .385], glow: [.52, .335, .33], zenith: [.036, .088, .255], fire: [.1, .055, .1], noon: 0, veil: 0 },
-  { at: -5.5, away: [.25, .325, .53], glow: [.92, .57, .345], zenith: [.085, .18, .41], fire: [.42, .17, .22], noon: 0, veil: .04 },
-  { at: -3, away: [.37, .395, .585], glow: [.97, .57, .33], zenith: [.125, .235, .475], fire: [.9, .33, .25], noon: 0, veil: .15 },
-  { at: -.8, away: [.49, .46, .61], glow: [.98, .55, .30], zenith: [.18, .27, .49], fire: [1.08, .47, .26], noon: 0, veil: .42 },
-  { at: 1.5, away: [.565, .60, .725], glow: [1, .68, .40], zenith: [.145, .285, .47], fire: [1.1, .64, .39], noon: 0, veil: .75 },
+  { at: -8.5, away: [.10, .20, .43], glow: [.52, .335, .33], zenith: [.032, .105, .31], fire: [.1, .055, .1], noon: 0, veil: 0 },
+  { at: -5.5, away: [.19, .39, .67], glow: [.92, .57, .345], zenith: [.085, .26, .55], fire: [.42, .17, .22], noon: 0, veil: .04 },
+  { at: -3, away: [.38, .57, .78], glow: [.97, .57, .33], zenith: [.17, .39, .68], fire: [.9, .33, .25], noon: 0, veil: .15 },
+  { at: -.8, away: [.50, .56, .72], glow: [.98, .55, .30], zenith: [.20, .38, .64], fire: [1.08, .47, .26], noon: 0, veil: .42 },
+  { at: 1.5, away: [.565, .62, .76], glow: [1, .68, .40], zenith: [.17, .34, .58], fire: [1.1, .64, .39], noon: 0, veil: .75 },
   // From here to the next is all that a day around Christmas has: golden walls
   // before a deep blue sky.
   { at: 3.5, away: [.55, .67, .80], glow: [1, .75, .50], zenith: [.13, .315, .52], fire: [1.09, .75, .52], noon: .16, veil: .52 },
@@ -42,9 +42,10 @@ export function skyPalette(elevation) {
   return Object.assign(result, lightOf(result.height));
 }
 
-// Lamps come on one by one after sunset, all of them while there is still blue
-// in the sky, and add to the remaining skylight. The night materials own the
-// scene once the blue has faded. In June the sun never gets that low.
+// Lamps come on one by one after sunset and add to the remaining skylight. They shine
+// long before they light the road: the sky gives as much as they do, some 20 lux, with
+// the sun 4 degrees down. Until then only what stands close to a lamp is warm.
+// The night materials own the scene once the blue has faded. In June the sun never gets that low.
 export const dayShare = (elevation) => step(-11, -5.5, elevation);
-export const lampShare = (elevation) => 1 - step(-3.4, -0.4, elevation);
+export const lampShare = (elevation) => 1 - step(-8.5, -0.4, elevation);
 export const starShare = (elevation) => 1 - step(-13, -5, elevation);

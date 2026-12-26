@@ -99,6 +99,8 @@ float sunHit=.3,sunUsed=.3;
 #define groundShade vec3(.62,.69,.78)
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
+// Share that is a lit window or lantern at night. At dusk these come on first.
+float lampLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})
 // The one tone for everything outdoors, from streets to vehicles. By day the
 // brightest channel carries the others with it. Each by itself, every sunlit
@@ -151,7 +153,7 @@ uniform float detailScale,detailBias;
 #define fwidth(x) (detailScale*fwidth(x))
 `,
 };
-const reset = "sunHit=sunUsed=.3;selfLit=0.;";
+const reset = "sunHit=sunUsed=.3;selfLit=lampLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;
 const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow|sunThrown)\b/;
 
@@ -193,24 +195,25 @@ export function litSource(source, stage, dusk = false, extra = "") {
   const fields = stage === "fragment"
     ? [{ type: "vec4", name: "gl_FragColor" }] : outputs(source);
   const sums = guarded(fields, ({ type }, i) => `${type} sum${i}=${type}(0.);`);
-  // Lanterns show against the dusk before the light they throw does.
+  // Lanterns and lit windows show against the dusk before the light they throw does.
   const day = stage === "fragment" ? "sum0=gl_FragColor;" : guarded(fields, ({ name }, i) => `sum${i}=dayMix*${name};`);
   const lamps = stage === "fragment"
     ? `{
    vec4 lamps=gl_FragColor;
    // Keep the lamp's own hue once it is brighter than the blue dusk.
-   float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
+   float power=max(mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g))),lampLit*min(1.,5.*lampMix));
    float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
-   vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
+   vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.06,.24,gain));
    // Where amber light meets the blue of the sky the sum is magenta, which
    // the night corrects in shown(). A pink sky has no lamp in it.
    float amber=max(0.,lamps.r-lamps.b);
    dusk.g+=.62*min(1.,5.*power*amber)*min(max(0.,.5*(dusk.r+dusk.b)-dusk.g),.096*(dusk.r+dusk.g+dusk.b));
    // On asphalt both are weak, and what was left of the sum was a wine red
-   // street. The eye sees little colour in the dim: grey things stay grey.
+   // street. The eye sees little colour in the dim: grey things stay grey, with
+   // a touch of violet from the sky.
    float grey=1.-smoothstep(.3,.5,1.-min(dusk.g,dusk.b)/max(.02,dusk.r));
    float dim=grey*min(1.,3.*power*amber/max(.02,lamps.r))*(1.-smoothstep(.22,.42,dusk.r));
-   dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.04,1.,.95),.8*dim);
+   dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.,.98,1.12),.8*dim*(1.-lampLit));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : guarded(fields, ({ name }, i) => `sum${i}+=(1.-dayMix)*${name};`);

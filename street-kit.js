@@ -238,7 +238,7 @@ const lampMaterial = new T.ShaderMaterial({
     if(dot(N,view)<0.)N=-N;
     vec3 c;
     // By day the opal glass is as white as the sky it scatters.
-    if(role==${surface.light}.)c=daylight?vec3(.76,.765,.75)*(.80+.16*N.y):tint*1.9;
+    if(role==${surface.light}.)lampLit=1.,c=daylight?vec3(.76,.765,.75)*(.80+.16*N.y):tint*1.9;
     else if(daylight){
       float sun=max(0.,dot(N,sunVector));
       if(sun>0.)sun*=exposureAt(world,N,1.);
