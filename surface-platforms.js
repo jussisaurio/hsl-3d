@@ -146,6 +146,12 @@ export function panes(at) {
   return b.geometry();
 }
 
+// Doors that lead to the street: `s` says to which side of the wall at `a`.
+const doorLamp = { out: 0.35, up: 1.0 }, mostDoors = 3;
+const streetDoors = ({ plan: { rooms } }) => rooms.flatMap(({ box, shell: [a0, a1] = box, holes }) => holes
+  .filter(({ at: end, low, out }) => out && low === rooms[0].floor && end[0] === "a")
+  .map(({ at: end, p, q, high }) => ({ s: end === "a0" ? -1 : 1, a: end === "a0" ? a0 : a1, w: (p + q) / 2, high })));
+
 export function furniture(at) {
   const { station: { from, to, roof, booths, backs }, level, halves, middle, island } = at, b = builder(at);
   const free = (a) => !booths.some(([p, q]) => a > p - 2.5 && a < q + 2.5), y = under(at), lamps = lampsAt(at), post = at.station.posts ?? 3.7;
@@ -180,7 +186,10 @@ export function furniture(at) {
     if (Math.round((a - from) / 12) % 2) b.box(a + 1.5, a + 1.86, m - 0.18, m + 0.18, h, h + 0.92, kind.dark);
   }
   // Name boards: Finnish over Swedish, readable from the trains.
-  for (const { line, faces } of lines) for (let a = from + 15; a < to; a += 24) {
+  const posts = island ? columns(at) : [];
+  for (const { line, faces } of lines) for (let place = from + 15; place < to; place += 24) {
+    // Beside a column, not through it.
+    const a = posts.some((c) => Math.abs(c - place) < 1.5) ? place + 3 : place;
     if (!still(a)) continue;
     const m = line(a), h = level(a) + 2.35, high = roofed(a);
     for (const s of faces) {
@@ -190,12 +199,12 @@ export function furniture(at) {
     b.box(a - 1.23, a + 1.23, m - 0.055, m + 0.055, h - 0.03, h + 0.63, kind.dark);
     for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? h + 0.63 : level(a), high ? y : h - 0.03, kind.metal);
   }
-  // The name over the doors on the street.
-  const [{ floor: street }] = at.plan.rooms;
-  for (const { box, shell: [a0, a1] = box, holes } of at.plan.rooms) for (const { at: end, p, q, low, high, out } of holes) {
-    if (!out || low !== street || end[0] !== "a") continue;
-    const s = end === "a0" ? -1 : 1, a = (s < 0 ? a0 : a1) + s * 0.05, w = (p + q) / 2, h = high + 0.25;
+  // The name over the doors on the street, and a lamp above it.
+  for (const { s, a: wall, w, high } of streetDoors(at)) {
+    const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((x, y) => x - y), y = high + doorLamp.up;
     b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
+    b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
+    b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
   }
   return b.geometry();
 }
@@ -269,6 +278,7 @@ export function paint(at, options = {}) {
       reach: { value: new T.Vector4(0, roof.to, to, roof.from) },
       overhead: { value: (roof.lamps ?? roof.over) - 1.15 },
       row: { value: lampSide(at) },
+      gates: { value: Array.from({ length: mostDoors }, (_, i) => { const d = streetDoors(at)[i]; return d ? new T.Vector3(d.a + d.s * 0.6, d.high + doorLamp.up - 0.1, d.w) : new T.Vector3(1e5, 0, 0); }) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
     },
@@ -277,7 +287,7 @@ export function paint(at, options = {}) {
     flat varying float k;varying vec3 p,N;varying vec2 at;
     void main(){p=position;N=normal;k=kind;at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `
-    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform sampler2D names;
+    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform vec3 gates[${mostDoors}];uniform sampler2D names;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     ${atmosphereGLSL}
     ${sunlightGLSL}
@@ -293,6 +303,16 @@ export function paint(at, options = {}) {
         float r=dot(d,d);
         vec3 m=vec3(d.x*frame.z-d.z*frame.w,d.y,d.x*frame.w+d.z*frame.z);
         sum+=(.35+max(0.,dot(n,m)/sqrt(r)))*step(-.1,d.y)/(1.2+r*.32);
+      }
+      return sum*vec3(1.,.93,.80);
+    }
+    // And of the lamps over the doors, for somebody on the street.
+    vec3 doorLamps(vec2 q,float y,vec3 n){
+      float sum=0.;
+      for(int i=0;i<${mostDoors};i++){
+        vec3 d=gates[i]-vec3(q.x,y,q.y);
+        float r=dot(d,d);
+        sum+=(.25+max(0.,dot(n,vec3(d.x*frame.z-d.z*frame.w,d.y,d.x*frame.w+d.z*frame.z))/sqrt(r)))/(.8+r*.35);
       }
       return sum*vec3(1.,.93,.80);
     }
@@ -335,6 +355,7 @@ export function paint(at, options = {}) {
       float covered=step(q.x,reach.y)*step(max(-3.,reach.w),q.x)*step(h,overhead+.05)*step(-1.4,h);
       vec3 open=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)*(1.-.24*covered)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
       vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.22*covered:lampMix);
+      if(inside<.5&&!daylight)lit+=doorLamps(q,p.y,n)*lampMix;
       if(inside>.5)open=vec3(daylight?.12:.0);
       c*=open+lit;
       if(kk==${kind.lamp}.)c=vec3(1.,.96,.87)*mix(.82,1.,lampMix);
