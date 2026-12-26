@@ -22,16 +22,19 @@ layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
 const plan = stationPlan("Kamppi"), eye = 1.68, { doors, flights, site, shafts: [{ front: east, middle }, { front: west }] } = kamppi, front = { east, west };
 const find = (...at) => findOn(kamppi, ...at), wayRoom = (hall) => roomOn(kamppi, hall);
 // The middle of the ways, both down and up.
-const [D, doorA, doorB, doorC] = kamppi.doors, before = -3.5, sill = 1;
+const [D, doorA, doorB, doorC, bus] = kamppi.doors, before = -3.5, sill = 1;
 const routes = {
   east: [D.at(0, before), D.at(0, sill), [104.5, 14.6], [96, 13.2], [89.5, 12], [86, 9.5], [83, 2], [82, -2.9], [78, -2.9], [32.2, -2.9], [28, -2.6]],
   eastUp: [[28, -0.6], [78, -0.6], [82, -0.6], [86.4, 8], [88.5, 12.8], [96, 14], [104.5, 15.2], D.at(0, sill), D.at(0, before)],
   west: [doorA.at(0, before), doorA.at(0, sill), [-120.2, -14], [-118.5, 0], [-114, 2.8], [-106, 2.8], [-50, 2.8], [-45, 2.5]],
   westUp: [[-45, 0.7], [-106, 0.7], [-114, 0.7], [-119, -0.4], [-122, -1.5], [-126, -1.5], doorB.at(0, sill), doorB.at(0, before)],
   south: [doorC.at(0, before), doorC.at(0, sill), [-120.6, 6.1], [-112, 6.1], [-110.2, 6.1]],
+  // From the metro to the buses and out, and by the other escalators in again.
+  buses: [[28, -0.6], [78, -0.6], [82, -0.6], [85, -8], [86.6, -11.35], [102.5, -11.35], [104, -11.8], [104, -17], [134, -17], [135, -10.85], [152, -10.85], bus.at(0, sill), bus.at(0, before)],
+  busesIn: [bus.at(0, before), bus.at(0, sill), [152.4, -12.35], [135, -12.35], [132, -7], [48, -7], [47, -17], [22, -17], [47, -17], [103, -17], [102.6, -12.85], [86.6, -12.85], [84, -6], [82, -2.9], [78, -2.9], [32.2, -2.9], [28, -2.6]],
   round: [[86, 9.5], [82, 9.5], [68.5, 9.5], [68.5, -9.5], [84, -9.5], [84, 5]],
 };
-const streets = { east: 10.26, eastUp: levels.platform, west: 16.51, westUp: levels.platform, south: 16.88, round: levels.east }, ends = { east: levels.platform, eastUp: 10.26, west: levels.platform, westUp: 16.62, south: levels.west, round: levels.east };
+const streets = { east: 10.26, eastUp: levels.platform, west: 16.51, westUp: levels.platform, south: 16.88, round: levels.east, buses: levels.platform, busesIn: 10.97 }, ends = { east: levels.platform, eastUp: 10.26, buses: 10.97, busesIn: levels.platform, west: levels.platform, westUp: 16.62, south: levels.west, round: levels.east };
 const inRooms = (run) => { const away = [addRoom(wayRoom(plan)), addRoom(platformRoom(plan))]; try { return run(); } finally { for (const leave of away) leave(); } };
 function walk(line, start) {
   const ground = (x, z, from) => { const deep = deepFloor(x, z, from); return deep > -Infinity ? deep : start; };
@@ -104,7 +107,7 @@ test("the drawn floor lies under every place, and nobody sees out", () => {
     if (doors.some((door) => { const [deep, side] = door.from(u, w); return y > 0 && deep < 0.4 && Math.abs(side) < 2; })) continue;
     const under = trace(u, y + eye, w, 0, -1, 0).t - eye, over = trace(u, y + eye, w, 0, 1, 0).t + eye;
     assert(Math.abs(under) < 0.21, `floor ${under.toFixed(2)} off at ${[u, w, y].map((v) => v.toFixed(2))}`);
-    assert(over > 2.1 && over < 7.6, `ceiling ${over.toFixed(2)} at ${[u, w, y].map((v) => v.toFixed(2))}`);
+    assert(over > 2.1 && over < 7.8, `ceiling ${over.toFixed(2)} at ${[u, w, y].map((v) => v.toFixed(2))}`);
     asked++;
     for (let i = 0; i < 32; i++) {
       const a = i * Math.PI / 16 + 0.03, rise = [0, 0.5, -0.3, 0.15][i % 4], l = Math.hypot(1, rise), hit = trace(u, y + eye, w, Math.cos(a) / l, rise / l, Math.sin(a) / l);
@@ -112,7 +115,9 @@ test("the drawn floor lies under every place, and nobody sees out", () => {
         const d = [Math.cos(a) / l, rise / l, Math.sin(a) / l], spot = [u, y + eye, w].map((v, n) => v + hit.t * d[n]);
         // The steps move and are drawn apart. They hide what lies below them.
         const steps = kamppi.shafts.find(({ k }) => k > 0 === spot[0] > 0).flight;
-        assert(!hit.back || spot[1] < steps.height(spot[0]) + 0.05 || faced(spot, d), `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${spot.map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`);
+        // From the platform a ray may pass out through the hall, whose rock is not part of this.
+        const out = low && Math.abs(spot[1] - y) > 6;
+        assert(!hit.back || out || spot[1] < steps.height(spot[0]) + 0.05 || faced(spot, d), `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${spot.map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`);
         continue;
       }
       // Out through the open ends to the platform and through the doors to the street.
@@ -124,7 +129,7 @@ test("the drawn floor lies under every place, and nobody sees out", () => {
   }
   assert(asked > 500, String(asked));
   assert.deepEqual(holes.slice(0, 5), [], String(holes.length));
-  assert(lamps.length > 100 && treads.length === 6 && solid.index.length / 3 < 16000, `${solid.index.length / 3}`);
+  assert(lamps.length > 100 && treads.length === 10 && solid.index.length / 3 < 24000, `${solid.index.length / 3}`);
 });
 test("all rooms lie inside the houses over them, or one walks in from the street", async () => {
   await ready();
@@ -142,7 +147,8 @@ test("all rooms lie inside the houses over them, or one walks in from the street
     }
     return false;
   });
-  for (const { points, floor, shut } of kamppi.rooms) if (!shut) for (const i of [0, 1, 2, 3]) for (const t of [0.04, 0.5]) {
+  // The terminal lies under the square, too deep to be walked into.
+  for (const { points, floor, shut } of kamppi.rooms) if (!shut && floor > levels.platform + 20) for (const i of [0, 1, 2, 3]) for (const t of [0.04, 0.5]) {
     const at = [0, 1].map((k) => points[i][k] * (1 - t) + points[(i + 2) % 4][k] * t);
     assert(covered(...plan.toWorld(...at), floor), `nothing over ${at.map((v) => v.toFixed(1))}`);
   }

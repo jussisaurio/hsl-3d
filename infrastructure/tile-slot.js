@@ -6,7 +6,7 @@ const silenceMs = 30000;
 // A slot owns one transferable height grid. A successful reply leases the
 // grid to the renderer until staging, publication and cleanup have finished.
 export function createTileSlot({ spawn, sample, opening, consume, failed, wake }) {
-  let worker, entry, grid, generation = 0, staging = false;
+  let worker, entry, grid, generation = 0, staging = false, unwritten = 0;
   let deadline, eviction;
 
   function watch(source) {
@@ -45,6 +45,7 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
       source.terminate();
     }
     worker = undefined;
+    unwritten = 0;
     // Once the message arrived, the main thread owns the entire packet.
     if (!entry || staging) return;
     const obsolete = eviction !== undefined;
@@ -71,6 +72,7 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
     staging = true;
     opening.release();
     entry.grid = data.grid;
+    unwritten = data.unwritten ?? 0;
     try {
       await consume(entry, data);
     } catch (error) {
@@ -103,7 +105,16 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
     }
   }
 
-  return { dispatch, reconcile, get entry() { return entry; } };
+  // A worker holds what it built until the page has nothing else to do.
+  // One block at a time.
+  const keep = () => {
+    if (entry || !unwritten) return false;
+    unwritten--;
+    worker?.postMessage({ keep: true });
+    return true;
+  };
+
+  return { dispatch, reconcile, keep, get entry() { return entry; } };
 }
 
 function closePacket(data) {

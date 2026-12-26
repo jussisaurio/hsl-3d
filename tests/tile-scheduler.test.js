@@ -8,7 +8,8 @@ function fixture({ limited = false, count = 1, consume } = {}) {
   const opening = openingStream();
   const active = new Map(),
     errors = [],
-    sent = [];
+    sent = [],
+    kept = [];
   let time = 0,
     moving = false;
   const scheduler = createTileScheduler({
@@ -26,8 +27,9 @@ function fixture({ limited = false, count = 1, consume } = {}) {
       return Object.assign(new EventTarget(), {
         terminate() {},
         postMessage(input, transfer) {
+          if (input.keep) return void kept.push(time);
           const data = structuredClone(input, { transfer });
-          sent.push({ ...data, finish: () => this.onmessage({ data }) });
+          sent.push({ ...data, finish() { return this.sender.onmessage({ data: { ...data, unwritten: this.unwritten } }); }, sender: this });
         },
       });
     },
@@ -42,6 +44,7 @@ function fixture({ limited = false, count = 1, consume } = {}) {
     active,
     errors,
     sent,
+    kept,
     scheduler,
     tick(ms) {
       time += ms;
@@ -143,4 +146,42 @@ test("zoom defers distant work and a reversal reuses in-flight demand", async ()
   assert(f.scheduler.ready());
   assert.equal(f.active.get("near").first, true);
   assert.equal(f.active.get("far").first, false);
+});
+
+test("the workers write what they built after three seconds of rest, one by one", async () => {
+  const x = fixture();
+  const look = (times, ...keys) => { for (let i = 0; i < times; i++) { x.plan(...keys); x.tick(100); } };
+  x.plan("a");
+  x.tick(9000);
+  look(50, "a");
+  assert.deepEqual(x.kept, []);
+  x.sent[0].unwritten = 2;
+  x.sent[0].finish();
+  await new Promise(setImmediate);
+  look(1, "a");
+  x.move(true);
+  look(40, "a");
+  assert.deepEqual(x.kept, [], "not while the map moves");
+  x.move(false);
+  look(100, "a");
+  assert.equal(x.kept.length, 2);
+  assert.ok(x.kept[1] - x.kept[0] >= 500);
+});
+test("a pinch stops the writing at once", async () => {
+  const x = fixture();
+  const look = (times) => { for (let i = 0; i < times; i++) { x.plan("a"); x.tick(100); } };
+  x.plan("a");
+  x.sent[0].unwritten = 3;
+  x.sent[0].finish();
+  await new Promise(setImmediate);
+  look(33);
+  assert.equal(x.kept.length, 1);
+  x.move(true);
+  look(20);
+  assert.equal(x.kept.length, 1);
+  x.move(false);
+  look(29);
+  assert.equal(x.kept.length, 1);
+  look(20);
+  assert.equal(x.kept.length, 3);
 });

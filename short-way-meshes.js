@@ -12,11 +12,11 @@ const round = ([x, y, z]) => [-x, y, -z];
 export function shortWayMeshes(way) {
   if (typeof way === "string") way = shortWays[way];
   const { rooms, wells, doors, lifts, street, platform, under } = way, top = street + height;
-  const solid = sheet(texel, 0.3), lamps = [], signs = [], treads = [], kit = stairKit(solid, treads, lamps);
+  const solid = sheet(texel, 0.3), lamps = [], signs = [], treads = [], sides = way.steelSides ? steel : dark, kit = stairKit(solid, treads, lamps, sides);
   // Whatever goes up towards smaller u is laid turned half round, with its own steps.
   const back = { charts: solid.charts, quad: (a, b, c, d, id) => solid.quad(round(a), round(b), round(c), round(d), id), strip: (rows, id) => solid.strip(rows.map((row) => row.map(([p, n]) => [round(p), round(n)])), id) };
   const faces = planes(solid.quad), turned = planes(back.quad), others = [], { north, south, east, west, up, down, box } = faces;
-  const backKit = stairKit(back, others, []);
+  const backKit = stairKit(back, others, [], sides);
 
   // The parts of [a, b] that none of `gaps` covers.
   function rest(a, b, gaps) {

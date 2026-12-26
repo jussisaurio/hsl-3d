@@ -51,7 +51,7 @@ export const belts = ringDoors.hall.map(([n, s], i) => Object.assign(flight(68, 
 const straight = { toWorld, toLocal, turn: 0 };
 export const quarter = { turn: Math.PI / 2, toWorld: (x, z) => toWorld(z, -x), toLocal: (a, b) => { const [u, w] = toLocal(a, b); return [-w, u]; } };
 export const exitA = lay("Rautatientori A", {
-  file: "rautatientori-a", street: 4.24, platform: floor, steps: 32, tread: 0.3,
+  file: "rautatientori-a", steelSides: true, street: 4.24, platform: floor, steps: 32, tread: 0.3,
   rooms: [[-13.8, -3.3, -73.6, -65.5]],
   wells: [{ foot: -17.4, open: [-69.5, 2], top: -5.1, clear: -10.4, north: -71.85, south: -67.2, escalator: { w: -70.9, way: -1 }, stair: [-70.15, -67.2] }],
   doors: [{ at: [-3, -69.8], out: [1, 0], thick: 0.3 }, { at: [-3, -66.9], out: [1, 0], thick: 0.3 }],
@@ -59,7 +59,7 @@ export const exitA = lay("Rautatientori A", {
   signs: [{ at: [-13.72, -67.9], way: [0, -1], wide: 4.6 }],
 });
 export const exitB = lay("Rautatientori B", {
-  file: "rautatientori-b", street: 4.2, platform: floor, steps: 32, tread: 0.3,
+  file: "rautatientori-b", steelSides: true, street: 4.2, platform: floor, steps: 32, tread: 0.3,
   rooms: [[-72, -59.8, -63.4, -60.6], [-72, -62.6, -66, -63.4]],
   wells: [{ foot: -55.6, open: [-64.85, 0.95], top: -67.6, clear: -62.6, north: -66, south: -63.7, escalator: { w: -64.8, way: -1 } }],
   doors: [{ at: [-59.5, -62], out: [1, 0], thick: 0.3 }],
@@ -68,7 +68,7 @@ export const exitB = lay("Rautatientori B", {
 // The escalator from the cross passage into the block of Citycenter (480375117). The map ends
 // at its head inside the block: the room there and the door to Kaivokatu are our estimate.
 export const exitCity = lay("Citycenter", {
-  file: "rautatientori-city", street: 3.08, platform: floor, steps: 32, tread: 0.3,
+  file: "rautatientori-city", steelSides: true, street: 3.08, platform: floor, steps: 32, tread: 0.3,
   rooms: [[42.4, 53.8, 60.7, 66.4]],
   wells: [{ foot: 38.4, open: [64.9, 0.95], top: 50.8, clear: 43.4, north: 63.6, south: 66.4, escalator: { w: 65, way: -1 } }],
   doors: [{ at: [52.2, 60.4], out: [0, -1], thick: 0.3 }],
