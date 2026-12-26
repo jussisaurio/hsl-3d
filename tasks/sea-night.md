@@ -8,13 +8,28 @@ At night the water before a lit shore was an even gold field cut into blotches, 
 
 Done when: harbour, 900 m, Töölönlahti, Hakaniemi and eye level at the quay show one path for each lamp, calm and windy, at dusk and with ice, no gold lies in pools, and a pixel of water takes no more texture lookups than before.
 
+## Where it stands (26 December, paused at the usage limit)
+
+Nothing is handed in. The last commit makes the paths thinner, longer and warmer and the wheel at Katajanokka dimmer, because 070734a7 drew them too wide and dull, and a white blob under the wheel in a wide window. Its five own tests of the paths pass and the phone pictures were taken without errors, but **nobody has looked at them yet**, and the wide window was not finished.
+
+Looked at, on e6c67187: the five views at night, calm (1.2 m/s) beside windy (13 m/s), dusk and ice (three or four views each), all as on a phone. The change after it needs these again.
+
+Next, in this order:
+
+1. Look at harbour, Hakaniemi and the quay, phone and 1440 x 900, against 3e98e666. In the wide window the old streaks from the mirror were long, thin and orange: the new ones must not be worse.
+2. Count again what the picture of the paths fills. The numbers below are for 256 texels across and wider paths.
+3. The other views again: 900 m, Töölönlahti (`-280,-1100,560,.1,0`), the pool beside the station from above, calm and windy, dusk, ice.
+4. Pictures old beside new on the forum, merge r8/christmas, then `node tools/hand-in.js`.
+
+Seen on the way and not touched: at 13 m/s the foam on the open harbour is a field of blue blotches at night.
+
 ## What it was
 
 The shader looked for gold in the ground picture of its own tile, up to 0.21 of a tile away, and multiplied it with the swell. The pools of light on the ground are 20 to 40 m wide and run together, so no lookup could find single lamps, and the search stopped at the edge of the tile.
 
 ## What was done
 
-`lamp-paths.js` already knew which lamps have open water before them, but drew their paths only into the small mirror that phones do not have. It now paints them into a picture of 512 x 64 around the eye (256 x 64 on a phone), for every device, and the sea reads that once.
+`lamp-paths.js` already knew which lamps have open water before them, but drew their paths only into the small mirror that phones do not have. It now paints them into a picture of 512 x 64 around the eye (384 x 64 on a phone), for every device, and the sea reads that once.
 
 Lookups a pixel of night water makes for the light of lamps, read from both shaders:
 

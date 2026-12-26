@@ -170,7 +170,7 @@ vec3 lampsOnSea(Sea s,vec3 eye){
  // Light falls with the square of the way, and an eye used to the dark sees it fall more slowly.
  // The colour stays: the brightest of the three says how much.
  float most=max(paths.r,1e-5);
- paths*=max(0.,pow(40.*(s.fresnel+.18)*most,.72)-.03)/most;
+ paths*=max(0.,pow(45.*(s.fresnel+.18)*most,.64)-.06)/most;
  paths*=clamp(.85+2.6*lean/sqrt(seaWind.z)+.9*(s.swell.z+s.chop.z),.2,2.);
  return paths/(1.+.6*paths.r);
 }

@@ -15,7 +15,7 @@ import { bearingsOf, farthest } from "./domain/lamp-view.js";
 // bearing, down it the distance on a scale of octaves. So each pixel of water needs one lookup,
 // however many lamps there are, and paths cross from tile to tile. The sea shader breaks them up.
 const most = 4000, lanes = 7, reach = 150, step = 10, compass = 12, beyond = 40;
-const high = 64, pieces = 4;
+const high = 64, pieces = 4, across = 0.65, along = 0.6;
 const data = new Float32Array(most * lanes);
 const buffer = new T.InstancedInterleavedBuffer(data, lanes);
 buffer.setUsage(T.DynamicDrawUsage);
@@ -38,7 +38,6 @@ const material = new T.ShaderMaterial({
  varying vec3 glow;
  varying vec2 at;
  varying vec4 lamp;
- varying float spread;
  void main(){
  vec2 to=head.xz-eye.xz;
  float away=length(to),height=max(1.,eye.y),rise=max(2.,head.y),slack=sqrt(.012*seaWind.z+.001);
@@ -49,24 +48,26 @@ const material = new T.ShaderMaterial({
  float first=${farthest.toFixed(1)}*exp2(-1./lampView.w),from=log2(max(first,away-700.)/first),last=log2(max(first,away)/first);
  float row=mix(from,last,position.y),range=first*exp2(row),gap=max(1.,away-range);
  float steep=height/length(vec2(height,range))+rise/length(vec2(rise,gap));
- // A path thinner than a texel is spread over one, with as much light, or it would flicker.
- float narrow=slack*steep*gap/max(1.,away);
- spread=max(1.,.8*texel/(lampView.z*narrow));
- float side=2.1*narrow*spread;
+ float side=2.1*max(${across}*slack*steep*gap/max(1.,away),.7*texel/lampView.z);
  at=vec2(bearing+position.x*side,log2(range));
  lamp=vec4(bearing,away,rise,slack);
- // White light is a little stronger. The bulbs hang in the colour of streetGlow.
- glow=(shore.w>0.?vec3(1.,.96,.89):vec3(1.,.69,.36))*open;
+ // A landmark is many small bulbs, not one lamp.
+ glow=(shore.w>0.?.3*vec3(1.,.96,.89):vec3(1.,.62,.27))*open;
  gl_Position=open>.01&&away>first&&abs(bearing)-side<.5/lampView.z?vec4(2.*at.x*lampView.z,2.*row*lampView.w-1.,0.,1.):vec4(2.,2.,2.,1.);
  }`,
   fragmentShader: `
+ uniform vec4 lampView;
  uniform vec3 eye;
+ uniform float texel;
  varying vec3 glow;
  varying vec2 at;
  varying vec4 lamp;
- varying float spread;
  void main(){
- float height=max(1.,eye.y),range=exp2(at.y),turn=(at.x-lamp.x)/spread;
+ float height=max(1.,eye.y),range=exp2(at.y),turn=at.x-lamp.x,rest=max(1.,lamp.y-range);
+ // A path thinner than a texel is spread over one, with as much light, or it would flicker.
+ float narrow=${across}*lamp.w*(height/length(vec2(height,range))+lamp.z/length(vec2(lamp.z,rest)))*rest/lamp.y;
+ float spread=max(1.,.7*texel/(lampView.z*narrow));
+ turn/=spread;
  // From this place on the water to the lamp, along the view and across it.
  vec2 gap=vec2(lamp.y*cos(turn)-range,-lamp.y*sin(turn));
  float far=dot(gap,gap)+lamp.z*lamp.z;
@@ -74,7 +75,8 @@ const material = new T.ShaderMaterial({
  // The facet that would show it, and how many lean that way.
  vec2 facet=(up.xy-down.xy)/(up.z+down.z);
  float lean=dot(facet,facet),square=lamp.w*lamp.w;
- float light=exp(-lean/square)*(1.+lean)*(1.+lean)/(square*max(down.z,.5*lamp.w)*far);
+ // Long exposures and eyes see the paths longer and thinner than one slope for all ways makes them.
+ float light=exp(-(facet.x*facet.x*${along}+facet.y*facet.y*${(across ** -2).toFixed(3)})/square)*(1.+lean)*(1.+lean)/(square*max(down.z,.5*lamp.w)*far);
  gl_FragColor=vec4(glow*light/spread,1.);
  }`,
   transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
@@ -158,7 +160,7 @@ export function paintLampPaths(renderer, camera, lit, now) {
   if (!lit || !geometry.instanceCount) { view.w = 0; painted = null; return; }
   if (!started) {
     started = true;
-    const wide = compactDevice() ? 256 : 512;
+    const wide = compactDevice() ? 384 : 512;
     material.uniforms.texel.value = 1 / wide;
     target = new T.WebGLRenderTarget(wide, high, { depthBuffer: false, type: T.HalfFloatType });
     linkPasses(renderer, [mesh], lens, target).then(() => { ready = true; });
