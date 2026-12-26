@@ -1,13 +1,11 @@
 import * as T from "three";
+import { joinEdges } from "./join-edges.js";
 
 // Runs in the worker: a light copy of each model for the distance, and one
 // draw for all monuments of a tile.
 
 // Collapse vertices that share a cell and a facing onto one of them. Every
 // cell keeps a common anchor, so neighbouring faces still meet at corners.
-// Farther stages of that copy, by the size of their cells in metres. The kit adds
-// them, and monument-draw.js takes the one whose cells are about two pixels wide.
-export const farStages = [2.4, 4.8];
 export function farIndex(position, normal, finish, near, size = 1.2) {
   const anchors = new Map(), kept = new Map(), swap = new Uint32Array(finish.length), side = (n) => Math.round(n * 1.4) + 1;
   const list = [], seen = new Set();
@@ -34,6 +32,30 @@ export function farIndex(position, normal, finish, near, size = 1.2) {
     if (!seen.has(key)) { seen.add(key); list.push(a, b, c); }
   }
   return list;
+}
+
+// That copy again with fewer and fewer triangles, by how many metres its surface may be
+// off. A flat wall is cut into cells for its light, and one stays whole where the light
+// is even. monument-draw.js takes the last whose error is small on the screen. All but the
+// first are only for far away, and nobody sees from there what looks straight down.
+export const farSteps = [0.3, 0.75, 1.5, 2.2, 3.2];
+const evenLight = 60, alike = 0.8 * 127 * 127;
+export function farCopies(position, normal, finish, uv, list) {
+  const same = (a, b, plain) => {
+    a *= 4;
+    b *= 4;
+    return finish[a] === finish[b] && (plain || normal[a] * normal[b] + normal[a + 1] * normal[b + 1] + normal[a + 2] * normal[b + 2] > alike &&
+      Math.abs(finish[a + 1] - finish[b + 1]) <= evenLight && Math.abs(finish[a + 2] - finish[b + 2]) <= evenLight);
+  };
+  const apartIn = (a, b) => Math.abs(uv[a * 2] - uv[b * 2]) + Math.abs(uv[a * 2 + 1] - uv[b * 2 + 1]);
+  const seen = [];
+  for (let i = 0; i < list.length; i += 3) {
+    const [a, b, c] = [list[i] * 3, list[i + 1] * 3, list[i + 2] * 3], ux = position[b] - position[a], uy = position[b + 1] - position[a + 1], uz = position[b + 2] - position[a + 2];
+    const vx = position[c] - position[a], vy = position[c + 1] - position[a + 1], vz = position[c + 2] - position[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    if (y > -0.9 * Math.hypot(x, y, z)) seen.push(list[i], list[i + 1], list[i + 2]);
+  }
+  return [...joinEdges(position, list, same, apartIn, farSteps.slice(0, 1)), ...joinEdges(position, seen, same, apartIn, farSteps.slice(1))];
 }
 
 // Join models in the frame of the first. Each keeps its own sphere and
@@ -63,7 +85,7 @@ export function joinSites(meshes) {
     }
     const put = ([start, size], at) => { for (let i = 0; i < size; i++) index[at + i] = mesh.index[start + i] + base; return [at, size]; };
     const lay = (range, k) => { const at = next[k]; next[k] += range[1]; return put(range, at); };
-    parts.push({ ...part, far: lay(part.far, 0), stages: (part.stages ?? []).map(({ cell, range }, k) => ({ cell, range: lay(range, k + 1) })), near: lay(part.near, stages + 1), centre: v.fromArray(part.centre).applyMatrix4(move).toArray() });
+    parts.push({ ...part, far: lay(part.far, 0), stages: (part.stages ?? []).map(({ off, range }, k) => ({ off, range: lay(range, k + 1) })), near: lay(part.near, stages + 1), centre: v.fromArray(part.centre).applyMatrix4(move).toArray() });
     base += n;
   }
   const whole = new T.Sphere().makeEmpty();
