@@ -5,7 +5,7 @@ import { compactDevice } from "./device.js";
 import { decodeMap } from "./decode-map.js";
 import { uploadSlot } from "./uploads.js";
 import * as T from "three";
-import { reliefMap } from "./domain/face-shape.js";
+import { reliefMap } from "./domain/face-relief.js";
 import { portraits } from "./portrait-uniforms.js";
 import { commuterSheet, compileCast, compilePortraits } from "./domain/portrait-sheet.js";
 

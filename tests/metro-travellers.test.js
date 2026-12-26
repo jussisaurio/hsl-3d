@@ -56,6 +56,16 @@ test("the same people get off and on, and nobody appears, vanishes or leaps", ()
   assert(off > 20 && on > 20 && doorways > 100, `${off} off, ${on} on`);
   console.log(`${off} got off and ${on} on in 25 minutes`);
 });
+test("somebody gets off the train that the visitor sits in, though its hall came late and others run far away", () => {
+  const folk = createTravellers(plan), was = new Map();
+  let off = 0;
+  // From 120 m before the stop.
+  for (let time = 60 + 24.5; time < 60 + 70; time += 1 / 15) for (const p of folk(time, 1, traffic(time).filter(({ v }) => v.id === "0-0").map((one) => ({ ...one, own: true })).concat(plan.spans.map(({ track, from }, i) => ({ track, s: from - 9000 + 15 * time, v: { id: `far ${i}`, pace: 15, doorsOpen: 0 } }))))) {
+    if (was.get(p) === "aboard" && p.doing === "walk") off++;
+    was.set(p, p.doing);
+  }
+  assert(off > 0);
+});
 test("while the doors stay shut nobody gets on or off", () => {
   const folk = createTravellers(plan);
   for (let time = 0; time < 400; time += 0.1) for (const p of folk(time, 1, traffic(time).map((one) => ({ ...one, v: { ...one.v, doorsOpen: undefined } })))) {
