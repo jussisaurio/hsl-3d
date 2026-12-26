@@ -5,11 +5,12 @@ import { finish } from "../metro-way-meshes.js";
 // edges of the platform a band with the name and a line of light under it, from there a
 // lining that leans in up to a black ceiling, and lamps that hang from that. `lined` says of
 // what the lining is, how far the lamps stand from each other, how low they hang and how
-// much light falls on the lining.
+// much light falls on the lining. `of` may name one for each side, and `upright` ones stand
+// straight up.
 const { lamp, steel, dark } = finish, { platform } = levels;
 const band = platform + 3, high = 0.62, piece = 4.1;
 // How far the lining has come in at each height over the band.
-const lean = [[0, 0], [0.16, 0.5], [0.42, 1], [0.8, 1.5], [1.3, 1.95]];
+const lean = [[0, 0], [0.16, 0.5], [0.42, 1], [0.8, 1.5], [1.3, 1.95]], straight = [[0.02, 0], [0.12, 1.8], [0.22, 3.6]];
 
 export function linedFittings(plan, { over, sheetOf, steps, signs, lamps, faces: { box, down } }) {
   const { ends, houses, lined } = plan, from = ends.west, to = ends.east;
@@ -24,9 +25,9 @@ export function linedFittings(plan, { over, sheetOf, steps, signs, lamps, faces:
       // Light from behind the band, up the lining.
       for (const t of [0.25, 0.75]) lamps.push([a + (b - a) * t, band + high + 0.25, w + inward * 0.75, lined.glow, 0, 1]);
     }
-    const fine = steps(from, to, 2.05), top = lean.at(-1)[0];
+    const fine = steps(from, to, 2.05), form = lined.upright ? straight : lean, top = form.at(-1)[0];
     const row = ([d, h]) => fine.map((u) => { const w = edge(u) + inward * d; return [u, d === top ? over(u, w) + 0.12 : band + high + h, w]; });
-    sheetOf(lean.map(row), [0, -0.5, inward * 0.87], finish[lined.of]);
+    sheetOf(form.map(row), [0, -0.5, inward * 0.87], finish[[lined.of].flat().at(k ? -1 : 0)]);
     // The case of the band, a little behind its picture.
     sheetOf([band, band + high].map((y) => fine.map((u) => [u, y, edge(u) - inward * 0.03])), [0, 0, inward], dark);
     sheetOf([-0.03, 0].map((d) => fine.map((u) => [u, band + high, edge(u) + inward * d])), [0, -1, 0], dark);

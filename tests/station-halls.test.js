@@ -35,18 +35,23 @@ for (const key of Object.keys(stationHalls)) {
         continue;
       }
       const [u, w] = plan.toLocal(...point), sides = plan.decks.flatMap((deck) => deck(u));
-      assert(u > ends.west - 0.6 && u < ends.east + 0.6, `${u} along`);
+      // How far the mapped platform reaches past ours, where an entry says so.
+      const { west: past = 0, side: aside = 0 } = plan.past ?? {};
+      assert(u > ends.west - 0.6 - past && u < ends.east + 0.6, `${u} along`);
       // The outlines of the stations under the street go round their stairs too.
       if (plan.low) assert(plan.decks.some((deck) => { const [n, s] = deck(u); return w > n - 1.7 && w < s + 1.7; }), `${w} off the platform`);
       // The map draws it narrower than its tracks allow, and round the house on it.
-      else if (plan.within) { assert(w > sides[0] && w < sides[1], `${w} off the platform`); sides.forEach((side, i) => { gaps[i] = Math.min(gaps[i], Math.abs(w - side)); }); }
+      else if (plan.within) { assert(w > sides[0] - aside && w < sides[1] + aside, `${w} off the platform`); sides.forEach((side, i) => { gaps[i] = Math.min(gaps[i], Math.abs(w - side)); }); }
       else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < (plan.off ?? 0.35), `edge ${w} beside ${sides}`);
     }
     if (plan.within) assert(gaps.every((gap) => gap < plan.within), `${gaps}`);
     if (lane !== undefined) assert(near > 1);
     for (const { track, from, to } of plan.spans) {
       const stop = track.stations.find((station) => station.name === name);
-      assert(Math.abs(to - from - ends.east + ends.west) < 1 && stop.s - from > 38 && to - stop.s > 38);
+      // The whole train stands in the hall. Where the mapped platform goes on under a room
+      // over the track, at least every door of it does.
+      const least = plan.past?.west ? Math.max(...metro.cars.flatMap(({ doors }) => doors.map(({ hi }) => hi))) : 38;
+      assert(Math.abs(to - from - ends.east + ends.west) < 1 && stop.s - from > least && to - stop.s > least, `${stop.s - from} and ${to - stop.s}, not ${least}`);
       for (const s of [from, stop.s, to]) assert(Math.abs(railHeight(track, s) + 1.05 - level) < 0.02);
       // So its doors open, on the side of the platform.
       assert.equal(platformSide(track, stop.s), 0);
@@ -64,7 +69,7 @@ for (const key of Object.keys(stationHalls)) {
       assert(inHall(plan, x, y, z) && room.floor(x, z, y) === level);
       assert(Math.abs(trace(u, foot + eye, w, 0, -1, 0).t - eye) < 0.02, `floor at ${u}, ${w}`);
       const up = trace(u, foot + eye, w, 0, 1, 0).t;
-      assert(up > (plan.cave ? 1.2 : lane === undefined && !plan.low ? 2 : 1.3) && up < 6, `ceiling ${up} at ${u}, ${w}`);
+      assert(up > (plan.cave ? 1.2 : lane === undefined && !plan.low ? 2 : 1.3) && up < Math.max(6, plan.vault.spring + plan.vault.rise - eye + 0.15), `ceiling ${up} at ${u}, ${w}`);
       for (let i = 0; i < 48; i++) {
         const a = i * Math.PI / 24 + 0.01, rise = [0, 0.6, -0.2][i % 3], flat = Math.hypot(1, rise), hit = trace(u, foot + eye, w, Math.cos(a) / flat, rise / flat, Math.sin(a) / flat);
         // On the level one looks into the tunnels.

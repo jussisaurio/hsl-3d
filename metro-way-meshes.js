@@ -4,7 +4,7 @@ import { light, pack, planes, sheet } from "./indoor-sheets.js";
 // The way down to the metro as triangles, in the local metres of
 // domain/metro-way.js, with the lamps that light it. No two surfaces lie in one
 // place, or they flicker: tests/metro-way.test.js looks for that.
-export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 5, rubber: 6, stone: 7, glass: 8, column: 9, brown: 10, ribbed: 11, vault: 12, dark: 13, edge: 14, tread: 15, rock: 16, guard: 17 };
+export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 5, rubber: 6, stone: 7, glass: 8, column: 9, brown: 10, ribbed: 11, vault: 12, dark: 13, edge: 14, tread: 15, rock: 16, guard: 17, tiled: 18, tiles: 19, folded: 20 };
 const { guard: guardFinish, floor, wall, ceiling, beam, lamp, steel, rubber, stone, glass, column, brown, ribbed, vault, dark, edge, tread } = finish;
 const texel = { [lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [rubber]: 0.6, [ribbed]: 0.35, [brown]: 0.3 };
 

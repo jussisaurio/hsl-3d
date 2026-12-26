@@ -7,7 +7,10 @@ import { finish } from "./metro-way-meshes.js";
 const steps = `
 // For each flight: where it begins and ends, its two heights, then the level part,
 // the length of the slope, the depth of a step and how far the steps have come.
-uniform vec4 ends[2],belts[2];
+#ifndef FLIGHTS
+#define FLIGHTS 2
+#endif
+uniform vec4 ends[FLIGHTS],belts[FLIGHTS];
 attribute vec4 lane,step,chart;
 float drop(int k,float u){return ends[k].z-(ends[k].z-ends[k].w)*clamp((ends[k].x-belts[k].x-u)/belts[k].y,0.,1.);}
 void tread(out vec3 place,out vec3 normal,out vec2 spot,out float along){
@@ -22,7 +25,7 @@ void tread(out vec3 place,out vec3 normal,out vec2 spot,out float along){
  spot=vec2(c.x+.5+(step.z*.5+.5)*(c.z-1.),c.y+.5+s/all*(c.w-1.));
 }`;
 export const wayVertex = `
-uniform vec2 lightSize;uniform vec3 colours[18];
+uniform vec2 lightSize;uniform vec3 colours[21];
 varying vec3 at,facing,tone;varying vec2 spot;varying float nose;flat varying float kind;
 #ifdef TREADS
 ${steps}
@@ -116,6 +119,17 @@ void main(){
  }else if(kind==${finish.ribbed}.){
   float rib=fract((w.x>w.z?at.z:at.x)/.16),aa=fwidth((w.x>w.z?at.z:at.x)/.16);
   c*=1.+.5*cos(rib*6.283)*(1.-smoothstep(.25,.8,aa));
+ }else if(kind==${finish.folded}.){
+  // Sheets folded open, with the dark between them: wide at the crown, shut at the sides.
+  vec2 fold=vec2(at.x/1.25,at.z/1.7);fold.x+=.5*mod(floor(fold.y),2.);
+  vec2 cell=abs(fract(fold)-.5);float open=.34*smoothstep(.55,1.,w.y),aa=max(.02,fwidth(fold.x)),gap=cell.x-open*(1.-2.*cell.y),fade=1.-smoothstep(.35,1.,aa);
+  c*=mix(1.-1.4*open,mix(.10,.82+.36*fract(fold.x),smoothstep(-aa,aa,gap)),fade);
+ }else if(kind>=${finish.tiled}.){
+  // Square panels, each in a shade of its own, some of them bright.
+  vec2 panel=flat2/.62,aa=max(vec2(.001),fwidth(panel)),cut=abs(fract(panel)-.5);float fade=1.-smoothstep(.3,.9,max(aa.x,aa.y));
+  vec2 cell=(floor(panel)+.5)/256.;float each=textureLod(minerals,cell,0.).r-.5,other=textureLod(minerals,cell+.37,0.).r-.5;
+  c*=1.+(1.1*each)*fade;c+=vec3(.30,.10,.015)*smoothstep(.06,.12,other)*fade;
+  vec2 line=smoothstep(.5-.012-aa,vec2(.5),cut);c*=1.-.45*max(line.x,line.y)*fade;mirror=.7;
  }else if(kind==${finish.rock}.){
   // Concrete sprayed on blasted rock.
   // It dried in crumbs as large as a thumb, with dark holes between them.

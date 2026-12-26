@@ -4,6 +4,7 @@ import { kamppi } from "./kamppi-way.js";
 import { koivusaari } from "./koivusaari-way.js";
 import { lauttasaari } from "./lauttasaari-way.js";
 import { puotila } from "./puotila-way.js";
+import { entries, entryWays } from "./metro-stations.js";
 import { ruoholahti } from "./ruoholahti-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
 import * as sornainen from "./sornainen-way.js";
@@ -25,8 +26,8 @@ const short = ({ name, file, street, platform, places, wells, ...way }) => ({
   onPlatform: (u, y) => y < platform + height,
   near: (u) => Math.abs(u) < 220,
 });
-const long = (name, way) => ({
-  name, file: name.toLowerCase(), platform: way.platform, site: way.site, state: way.state, doors: way.doors, flights: way.flights, paint: way.paint, deep: way,
+const long = (name, way, file = name.toLowerCase()) => ({
+  name, file, platform: way.platform, site: way.site, state: way.state, doors: way.doors, flights: way.flights, paint: way.paint, deep: way,
   slats: way.mouths.map(({ k, front, middle, half }) => ({ u: front + 0.1 * k, w: middle, half, height: deep.mouth, y: way.platform })),
   find: (plan, x, z, eye) => deep.find(way, plan, x, z, eye),
   room: (plan) => deep.wayRoom(way, plan),
@@ -65,6 +66,7 @@ export const waysUp = {
   Lauttasaari: long("Lauttasaari", lauttasaari),
   Koivusaari: long("Koivusaari", koivusaari),
   Puotila: long("Puotila", puotila),
+  ...Object.fromEntries(Object.entries(entryWays).map(([name, way]) => [name, long(name, way, entries[name].file)])),
   "Sörnäinen": between("Sörnäinen", "sornainen", "Sörnäs", sornainen.sornainen, sornainen.plan, [[sornainen.exitC, sornainen.frame]], sornainen.onward),
   "Helsingin yliopisto": between("Helsingin yliopisto", "yliopisto", "Helsingfors universitet", yliopisto.yliopisto, yliopisto.plan, yliopisto.parts, yliopisto.onward),
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
