@@ -27,3 +27,11 @@ The renderer draws the ground [from the map](PAVING.md) and requests no aerial p
 The Kaivokatu road markings in `station-paint.js` are a manual vector interpretation of the same licensed 2025 orthophoto. The [source frame](https://kartta.hel.fi/ws/geoserver/avoindata/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortoilmakuva_2025_5cm&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX=2776192.8673176016,8437328.378195167,2777222.755698707,8438036.426457178&WIDTH=5120&HEIGHT=3520) covers part of tile 9327-4742. Divide pixel column and row by 10, then add 304 to the row to obtain simulation coordinates. The browser does not download the reference frame.
 
 This tracing estimates the angular alignment, dimensions and spacing of zebra bars, stop lines, cycle markings, lane arrows, the yellow box, speed roundels and sections of the carriageway. Occluded and shadowed markings are partly inferred. The rendering is approximate and may differ from the current street arrangement.
+
+## Setts of the Senate square
+
+`presentation/senate-paving.js` holds the plan of the paving on the Senate square: 35 by 16 fields of red setts between bands of grey stone, and a light square in each of the outermost fields. Angle, spacing and position were fitted to the 2025 orthophoto (`Ortoilmakuva_2025_5cm`). The layers of 2021, 2022 and 2023 give the same within 15 cm. The bands are 0.34 m wide, the squares 1.04 m, and the tones of both come from the same picture, relative to each other.
+
+The orthophoto does not resolve single stones. That they lie in rings around every second crossing, a quarter in each field, and that a band is three stones wide, was read from [Senaatintori Helsinki at night 2022-09-18 01](https://commons.wikimedia.org/wiki/File:Senaatintori_Helsinki_at_night_2022-09-18_01.jpg) (Wikimedia Commons, CC0). Four stone blocks at the southern edge appear there and in the orthophoto of 2022, which tells which crossings are the middles. Seen for the south-eastern part and continued over the whole square. The size of a single stone is that of our other setts, not measured.
+
+The browser downloads neither picture.
