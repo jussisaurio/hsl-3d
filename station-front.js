@@ -47,7 +47,7 @@ export function means(eye, was, door) {
 }
 // Over each door the name of the station, as the map has it. It is read from outside.
 export function nameBoards({ name, swedish, doors }) {
-  const wide = 2.36, boards = doors.map(({ at, y }) => {
+  const wide = 2.36, boards = doors.filter(({ quiet }) => !quiet).map(({ at, y }) => {
     const [a, b] = [-wide / 2, wide / 2].map((t) => at(t, -0.15)), [m, n] = at(0, -1), turned = (b[0] - a[0]) * (n - a[1]) - (b[1] - a[1]) * (m - a[0]) > 0, [p, q] = turned ? [a, b] : [b, a];
     return { at: [p[0], y + 2.95, p[1]], way: [(q[0] - p[0]) / wide, (q[1] - p[1]) / wide], size: [wide, 0.3], row: 0 };
   });

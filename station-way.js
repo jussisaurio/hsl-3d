@@ -57,7 +57,8 @@ export async function stationWay({ link, station }) {
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.2, escalators: hum };
   const company = station === "Hakaniemi" ? { folk: hakaniemi.hakaniemiFolk, ...hakaniemi } : station === "Kamppi" ? { folk: kamppi.kamppiFolk, ...kamppi } : undefined;
   const folk = company?.folk(plan, touchScreen ? 16 : 24), nobody = [];
-  const people = (eye, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(eye) || near) ? folk(time, level).filter((p) => company.inSight(plan, eye, p)) : nobody);
+  // The crowd asks without the height of the eye, so the way remembers it.
+  const sight = { x: 0, y: 0, z: 0 }, people = (_, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(sight) || near) ? folk(time, level).filter((p) => company.inSight(plan, sight, p)) : nobody);
   const leave = addRoom({ ...room(plan), people });
   // The steps are placed by the shader, so three cannot know where they are.
   const all = walls.geometry.boundingSphere, some = seen ? new T.Sphere(new T.Vector3(...seen.at), seen.radius) : all;
@@ -77,6 +78,7 @@ export async function stationWay({ link, station }) {
     // `hall` says whether that of the platform is there.
     update(eye, hall) {
       eyeAt.copy(eye).applyMatrix4(back);
+      sight.x = eye.x; sight.y = eye.y; sight.z = eye.z;
       eyeTurned.set(-eyeAt.x, eyeAt.y, -eyeAt.z);
       // The way ends at its door, but on the platform it stays what one came by.
       const at = find(plan, eye.x, eye.z, eye.y);
