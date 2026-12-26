@@ -53,6 +53,8 @@ const plans = {
   },
 };
 export const height = 2.9, parapet = { high: 1, thick: 0.1 }, door = { half: 1.2, height: 2.4 }, newel = 0.355;
+// So far before the front the outer leaves of a door are drawn. Whoever is past them is inside.
+export const leaf = 0.12;
 const slab = 0.1, landing = 1.2, room = 0.36;
 
 export const shortWays = Object.fromEntries(Object.entries(plans).map(([name, plan]) => [name, lay(name, plan)]));
@@ -148,7 +150,7 @@ export function find(way, plan, x, z, eye) {
   }
   if (!best) return;
   const { ceiling } = best;
-  return { u, w, floor, ceiling: typeof ceiling === "number" ? ceiling : ceiling(u), carry: best.carry, inside: floor < way.street - 0.1 || !way.doors.some((one) => { const [deep, side] = one.from(u, w); return deep <= 0 && deep > -5 && Math.abs(side) < 2; }) };
+  return { u, w, floor, ceiling: typeof ceiling === "number" ? ceiling : ceiling(u), carry: best.carry, inside: floor < way.street - 0.1 || !way.doors.some((one) => { const [deep, side] = one.from(u, w); return deep <= -leaf && deep > -5 && Math.abs(side) < 2; }) };
 }
 export function wayRoom(way, plan) {
   const [ax, az] = plan.toWorld(1, 0), [ox, oz] = plan.toWorld(0, 0), { rooms, wells } = way, us = [...rooms.flatMap(([a, b]) => [a, b]), ...wells.map(({ foot }) => foot)], ws = rooms.flatMap(([, , n, s]) => [n, s]);

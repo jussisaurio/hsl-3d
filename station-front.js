@@ -1,4 +1,5 @@
 import * as T from "three";
+import { leaf } from "./domain/short-ways.js";
 import { stationHalls } from "./domain/station-halls.js";
 import { waysUp } from "./domain/ways-up.js";
 import { daylight } from "./lighting.js";
@@ -15,7 +16,7 @@ const above = 3.4;
 // two leaves of glass in a frame. Nobody sees through them, and one walks in.
 export function frontDoor(doors, inside) {
   const [{ half, height: inner }] = doors, height = inside ? inner : above, corners = [[-half, 0], [half, 0], [half, height], [-half, height]], geometry = new T.BufferGeometry();
-  const placed = ({ at, thick, y }) => corners.flatMap(([s, h]) => { const [u, w] = at(s, inside ? thick - 0.02 : -0.12); return [u, y + h, w]; });
+  const placed = ({ at, thick, y }) => corners.flatMap(([s, h]) => { const [u, w] = at(s, inside ? thick - 0.02 : -leaf); return [u, y + h, w]; });
   geometry.setAttribute("position", new T.Float32BufferAttribute(doors.flatMap(placed), 3));
   geometry.setAttribute("uv", new T.Float32BufferAttribute(doors.flatMap(() => corners.flat()), 2));
   geometry.setIndex(doors.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)));
