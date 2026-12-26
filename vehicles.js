@@ -1,7 +1,7 @@
 import { pictureOnly } from "./presentation/card-only.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
-import { nearRails } from "./domain/metro-stretch.js";
+import { nearEntrance, nearRails } from "./domain/metro-stretch.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
@@ -1431,7 +1431,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     // One list for all of a kind, so the nearest decides.
     for (const { count, geometry, userData: { nearest } } of batches.values())
       if (count && geometry.userData.ends) geometry.userData.shown = lens ? shownFrom(geometry.userData.ends, nearest, pixels) : Infinity;
-    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z) || nearEntrance(x, z, eye?.y ?? dist)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {

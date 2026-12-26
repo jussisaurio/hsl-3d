@@ -44,8 +44,11 @@ export const stationHalls = {
   Hakaniemi: {
     file: "hakaniemi", swedish: "Hagnäs", level: -21, ends: { west: -74.2, east: 74.2 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 2.7 },
     grid: { height: 4.35, lines: [-3.55, 0.05, 3.65], pitch: 5 }, benches: [-52, -30, 48, 62].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })),
-    house: { west: 15.2, east: 32.4, north: -1.75, south: 1.85 },
-    openings: [{ at: "house west", w: 0.05, half: 1.5, height: 2.6 }, { at: "house east", w: 0.05, half: 1.2, height: 2.6 }, { at: "west", w: -0.17, half: 1.6, height: 2.6 }, { at: "east", w: 0.28, half: 0.5, height: 2.15, lift: true }, { at: "east", w: -1.62, half: 0.5, height: 2.15, lift: true }],
+    house: { west: 14, east: 34.2, north: -1.75, south: 1.85 },
+    // The way up from there, see hakaniemi-way.js. Its corridor (way 182700326) crosses the
+    // track to the west, `low` metres over the platform.
+    wayUp: "hakaniemi", bridge: { west: 23.2, east: 27.8, north: -9.05, low: 4 },
+    openings: [{ at: "house west", w: 0.05, half: 1.5, height: 2.6, way: true }, { at: "house east", w: 0.05, half: 1.3, height: 2.6, way: true }, { at: "west", w: -0.17, half: 1.6, height: 2.6 }, { at: "east", w: 0.28, half: 0.5, height: 2.15, lift: true }, { at: "east", w: -1.62, half: 0.5, height: 2.15, lift: true }],
     folk: [14, 20], paint: { wall: [0.17, 0.33, 0.52] },
   },
   // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie

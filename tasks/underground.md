@@ -360,6 +360,17 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **What failed:** on the platform to the west of Itäkeskus the train to the east was offered too, across two tracks. Its report lay some metres off its rails. Which platform a train stands at is asked of our rails now (`beside()` in `domain/boarding.js`).
 - **Cost:** light maps of 9 and 15 KB. Itäkeskus with two trains, from the seat and in 8 directions: at phone size at most 81,186 triangles and 20 draws, on a computer 128,848 and 22. Herttoniemi with one: 39,813 and 17, on a computer 70,154 and 19. In the opening script 115 bytes. No milliseconds taken, no real phone.
 
+**The way up at Hakaniemi**
+
+- **What one can do:** walk in at entrance B, down the stairs, along the corridor, down the long escalators, over the track to the west and down to the platform, and all of it back up. No menu and no loading screen.
+- **Mapped (OpenStreetMap):** entrance B (node 10719145719), the stairs behind it (way 1238138491), the corridor under the street (18377579), the three long escalators and which way they run (18377621, 1580250910, 1580250911), the corridor over the track (182700326), from its end two escalators down to the west (18377770, 1580250912) and stairs down to the east (1580250905), the lifts. The platform at 21 m under the sea is published without a source.
+- **Estimated:** all other heights, all widths, ceilings, lamps, tiles, the look of the doors. The door stands 2 m beside the mapped point, or it would cut a window of our front in half. The stairs and escalators over the platform begin at one point of the map and are moved apart by one or two metres.
+- **What does not fit together:** 46.5 m are mapped for the long escalators. At 30 degrees they are 35 m long for our heights. For the mapped length the platform would have to lie about 6 m deeper, or the corridors otherwise. I kept the published depth and put the escalators in the middle of the mapped line.
+- **Not there:** entrance A and its escalator (slats hang before that corridor), the lifts (their doors stay shut), other people on the way. The southern ticket hall and its entrances are closed for the renewal of the escalators since October 2026, for seven months, and are not drawn.
+- **The doors** are drawn panes that one walks through. One does not see the room from the street, nor the street from inside.
+- **What failed:** the end of the corridor and the vault of the hall stood up through its floor as a black sill, seen only in the app. A test asks for that now. The steps of the escalators vanished from some places, because three guessed where they are. On the square one still counted as below ground after leaving, until one was 5 m from the door.
+- **Cost:** a light map of 16 KB. Nothing of it loads until somebody is within 180 m of the door or rides towards Hakaniemi; that person now also gets the rails and trains of the metro loaded. At phone size at most 81,278 triangles and 20 draws on the platform with a train, and 76,082 and 21 on the way. In the opening script 51 bytes. No milliseconds taken, no real phone, nobody has listened.
+
 ## To check by ear
 
 Nobody has listened yet. With headphones, sound on, at Rautatientori, in this order:

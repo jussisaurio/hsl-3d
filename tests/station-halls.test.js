@@ -66,6 +66,8 @@ for (const key of Object.keys(stationHalls)) {
         // On the level one looks into the tunnels.
         const end = Math.cos(a) > 0 ? ends.east : ends.west, over = w + (end - u) * Math.tan(a), [n, s] = [plan.north, plan.south].map((rail) => rail ? rail(end) : Infinity);
         if (Math.min(Math.abs(over - n), Math.abs(over - s)) < mouth.wide && hit.tri < 0) continue;
+        // Through the open doors of a way up one sees the way, which is another model.
+        if (plan.openings.some((one) => { const at = one.at === "house west" ? plan.house?.west : plan.house?.east, t = (at - u) / Math.cos(a); return one.way && t > 0 && Math.abs(w + t * Math.sin(a) - one.w) < one.half + 0.05 && (hit.tri < 0 || hit.t > t * flat - 0.3); })) continue;
         assert(hit.tri >= 0 && !hit.back, `a hole at ${u}, ${w} towards ${i}`);
       }
     }

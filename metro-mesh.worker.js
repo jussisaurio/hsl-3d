@@ -2,6 +2,7 @@ import { name, survey } from "./domain/metro-hall.js";
 import { layTracks } from "./domain/metro-line.js";
 import { stationPlan } from "./domain/station-halls.js";
 import { hallParts } from "./great-hall-meshes.js";
+import { hakaniemiMeshes } from "./hakaniemi-way-meshes.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { wayMeshes } from "./metro-way-meshes.js";
 
@@ -12,8 +13,8 @@ self.onmessage = ({ data: asked }) => {
     const parts = hallParts(), arrays = parts.flatMap(({ position, normal, lit, ids, draws }) => [position, normal, lit, ids, ...draws.map(({ index }) => index)]);
     return self.postMessage(parts, arrays.map(({ buffer }) => buffer));
   }
-  if (asked) layTracks(asked.rails);
-  const { solid, clear, treads, signs, shutters } = !asked ? wayMeshes() : hallMeshes(asked.station === name ? survey() : stationPlan(asked.station));
+  if (asked?.rails) layTracks(asked.rails);
+  const { solid, clear, treads, signs, shutters } = !asked ? wayMeshes() : asked.wayUp ? hakaniemiMeshes() : hallMeshes(asked.station === name ? survey() : stationPlan(asked.station));
   const buffers = [solid, clear].flatMap((part) => part ? [part.position, part.normal, part.lit, part.ids, part.index].map(({ buffer }) => buffer) : []);
   self.postMessage({ solid, clear, signs, shutters, treads: treads?.map(({ chart: { x, y, w, h }, ...tread }) => ({ ...tread, chart: { x, y, w, h } })) }, buffers);
 };

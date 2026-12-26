@@ -33,7 +33,7 @@ export async function lightMap(file) {
   map.needsUpdate = true;
   return map;
 }
-function stepGeometry(treads) {
+export function stepGeometry(treads) {
   const lane = [], step = [], chart = [], index = [];
   for (const t of treads) for (let j = -1; j <= t.steps; j++) {
     const { x, y, w, h } = t.chart;
@@ -106,6 +106,7 @@ function signGeometry(signs, rows) {
 
 // The surfaces of the way, or with the rails those of the platform hall of a station.
 export const metroMeshes = (rails = null, station) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), rails && { rails, station }, rails ? [rails] : []);
+export const wayUpMeshes = (wayUp) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { wayUp }, []);
 // What the way and the hall of the platform share: their surfaces and signs.
 export function partGeometry(part, count = part.inner) {
   const geometry = new T.BufferGeometry();
@@ -130,7 +131,7 @@ export const signPlates = (signs, picture, rows = 3) => new T.Mesh(signGeometry(
 }));
 export function slats(all = [{ u: house.west + 0.12, w: (house.panes[0] + house.panes[1]) / 2, half: (house.panes[1] - house.panes[0]) / 2, height: 2.6 }]) {
   const geometry = new T.BufferGeometry(), y0 = levels.platform;
-  geometry.setAttribute("position", new T.Float32BufferAttribute(all.flatMap(({ u, w, half, height }) => [u, y0, w - half, u, y0, w + half, u, y0 + height, w + half, u, y0 + height, w - half]), 3));
+  geometry.setAttribute("position", new T.Float32BufferAttribute(all.flatMap(({ u, w, half, height, y = y0 }) => [u, y, w - half, u, y, w + half, u, y + height, w + half, u, y + height, w - half]), 3));
   geometry.setIndex(all.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)));
   return new T.Mesh(geometry, new T.ShaderMaterial({
     vertexShader: "varying float y;void main(){y=position.y;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",
