@@ -3,7 +3,7 @@
 # end, tool, name, seconds waited, seconds run, exit code, load, command.
 : "${S:?}"; began=$(date +%s); lane=$S/quiet.lock
 # What takes minutes. A measurement lets it finish while short jobs go on.
-long='make-words|program-tour|test:offline|shards|bake'
+long='hand-in.js|make-words|program-tour|test:offline|shards|bake'
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 who() { [ -n "$CREW_NAME" ] && echo "$CREW_NAME" || basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; }
 # Is this process below the one named in the file?
@@ -20,7 +20,7 @@ wanted() { [ -e $S/quiet.want ] || return 1; alive "$(cat $lane/pid 2>/dev/null)
 busy() { local f p; for f in "${S:?}"/busy/*; do [ -e "$f" ] || continue; p=$(basename "$f")
   if alive $p; then echo $f; else rm -f "${S:?}/busy/${p:?}"; fi; done; }
 # Seconds a command may run. LIMIT=<seconds> gives another limit, half an hour at most.
-limit() { local n; case "$*" in *make-words*|*program-tour*) n=1200;; *test:offline*|*shards*|*bake*) n=900;; *) n=300;; esac
+limit() { local n; case "$*" in *hand-in.js*|*make-words*|*program-tour*) n=1200;; *test:offline*|*shards*|*bake*) n=900;; *) n=300;; esac
   n=${LIMIT:-$n}; [ "$n" -le 1800 ] || n=1800; echo $n; }
 note() { # tool, seconds waited, seconds run, exit code, command
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%FT%T)" "$1" "$(who)" "$2" "$3" "$4" "$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')" "$(echo "$5" | tr '\t\n' '  ' | cut -c1-200)" >> $S/runs.tsv; }
@@ -32,3 +32,8 @@ limited() { local tool=$1 most=$2 t=$(date +%s) code; shift 2
   note $tool $((t-began)) $(( $(date +%s)-t )) $code "$*"
   if [ $code = 124 ] || [ $code = 137 ]; then echo "ENDED after $most s, the limit for: $(echo "$*" | cut -c1-120). If it hangs, repair that. If it needs longer: LIMIT=<seconds>, at most 1800." >&2; fi
   return $code; }
+# Scripts that go past the queue or wait for ever do not start (tools/script-lint.js, copied
+# beside these files). "# lint: ok" at the end of a line lets it pass.
+sound() { local word list=; [ -f $S/script-lint.js ] || return 0
+  for word in $*; do case "$word" in *turn.sh|*work.sh|*slot.sh|*quiet.sh|*shards.sh) ;; *.sh) [ -f "$word" ] && list="$list $word";; esac; done
+  [ -z "$list" ] || node $S/script-lint.js $list >&2 || { echo "NOT STARTED. Repair the lines above, or end a line with: # lint: ok" >&2; exit 65; }; }

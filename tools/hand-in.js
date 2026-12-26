@@ -1,11 +1,12 @@
-// What has to be run for the files you changed, before you hand in.
-//   node tools/hand-in.js                 lists tests and release checks, runs nothing
-//   node tools/hand-in.js --run           runs the tests and the architecture check
-//   node tools/hand-in.js --run --browser also builds the pages and runs the release checks
-//   --base <commit>                       compare with this, r8/christmas or main otherwise
-// The changes are those since your branch left the base, and what is not committed yet.
+// The one command before a hand-in: is the base merged, which tests and release checks can
+// your files break, run them, and print the text for the hand-in.
+//   node tools/hand-in.js [--sees "what a visitor sees"] [--weak "what is weak"]
+//   node tools/hand-in.js --list           only says what it would run
+//   node tools/hand-in.js --show <commit>  for whoever merges: the result for that commit
+//   --base <commit>                        compare with this, r8/christmas or main otherwise
+// Exit code 0 means ready to merge.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -74,28 +75,76 @@ export function changedFiles(base) {
   return [...new Set([...git("diff", "--name-only", fork), ...git("ls-files", "--others", "--exclude-standard")])].sort();
 }
 
-async function main() {
-  const { values } = parseArgs({ options: { base: { type: "string" }, run: { type: "boolean" }, browser: { type: "boolean" } } });
-  const base = values.base ?? ["r8/christmas", "main"].find((name) => { try { return git("rev-parse", "--verify", "--quiet", name); } catch { return false; } });
-  const files = changedFiles(base), behind = git("rev-list", "HEAD.." + base).length;
-  console.log(`${files.length} files changed since ${base}${behind ? `, which has moved on by ${behind} commits: merge it before the last measurement` : ""}`);
-  if (!files.length) return;
-  const plan = inventory(), { direct, next } = nearTests(files, plan.offline);
-  const quick = quickChecks(plan), tests = [...new Set([...quick, ...direct, ...next])].sort(), steps = releaseChecks(files);
-  console.log(`\nTests: ${direct.length} name a changed file, ${next.length} a module that uses one, and the ${quick.length} quick checks. ${tests.length} files in all.`);
-  for (const test of direct) console.log("  " + test);
-  console.log(`\nRelease checks that these files can break: ${steps.length} of ${checks.flat().length}`);
-  for (const step of steps) console.log("  " + step);
-  if (files.some((file) => /\.m?js$/.test(file) && existsSync(file) && /void main\s*\(|@fragment|@compute|onBeforeCompile/.test(readFileSync(file, "utf8")) && !/^(tests|tools)\//.test(file)))
-    console.log("\nA file with shaders has changed. Say so when you hand in: if a text differs, the release needs a new table.");
-  if (!values.run) return console.log("\nNothing was run. Add --run, and --browser for the release checks.");
-  // Tests one step at a time: others work on this machine too.
-  const all = [["npm run --silent architecture"], [`node --experimental-sqlite --test --test-concurrency=2 ${tests.join(" ")}`]];
-  let { failed } = await runSteps(all, { limit: 1, retry: false });
-  if (values.browser && steps.length && !failed.length) {
-    ({ failed } = await runSteps([[...prepare.flat(), "npm run build:pages", "npm run build", ...steps]], { limit: 1 }));
-  }
-  console.log(failed.length ? `\n${failed.length} failed. Not ready to hand in.` : `\nAll passed. ${values.browser ? "" : "The release checks above were not run. "}Name them and the commit when you hand in.`);
-  process.exitCode = failed.length ? 1 : 0;
+// What is written into the post, from the results alone. Lines with ... are for a person.
+export function report({ commit, branch, base, files, behind, uncommitted, results, opening, table, sees, weak }) {
+  const failed = results.filter(({ ok }) => !ok), flaky = results.filter(({ ok, attempts }) => ok && attempts > 1);
+  const wrong = [
+    ...uncommitted ? [`${uncommitted} files are not committed`] : [],
+    ...behind ? [`${base} has moved on by ${behind} commits, merge it`] : [],
+    ...failed.map(({ command }) => "failed: " + command),
+  ];
+  const text = [
+    `${wrong.length ? "NOT READY" : "Ready to merge"}: ${branch} ${commit.slice(0, 8)}, on ${base}, ${files.length} files.`,
+    ...wrong.map((line) => "  " + line),
+    "What a visitor sees: " + (sees ?? "..."),
+    "What is weak or not seen: " + (weak ?? "..."),
+    `Run: ${results.map(({ command, ok, attempts }) => command + (ok ? attempts > 1 ? " (second attempt)" : "" : " FAILED")).join(", ")}.`,
+    ...opening ? [opening] : [],
+    `Shaders: ${table}`,
+  ];
+  if (flaky.length) text.push("Flaky here: " + flaky.map(({ command }) => command).join(", "));
+  return { ready: !wrong.length, text: text.join("\n") };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+
+async function main() {
+  const { values } = parseArgs({ options: { base: { type: "string" }, list: { type: "boolean" }, show: { type: "string" }, sees: { type: "string" }, weak: { type: "string" } } });
+  const common = git("rev-parse", "--path-format=absolute", "--git-common-dir")[0], folder = join(dirname(common), ".crew/hand-ins");
+  if (values.show) {
+    const file = join(folder, git("rev-parse", values.show)[0] + ".txt");
+    if (!existsSync(file)) { console.log("Nobody ran tools/hand-in.js on this commit"); process.exitCode = 1; return; }
+    const text = readFileSync(file, "utf8");
+    console.log(text);
+    process.exitCode = text.startsWith("Ready") ? 0 : 1;
+    return;
+  }
+  const base = values.base ?? ["r8/christmas", "main"].find((name) => { try { return git("rev-parse", "--verify", "--quiet", name); } catch { return false; } });
+  const commit = git("rev-parse", "HEAD")[0], branch = git("rev-parse", "--abbrev-ref", "HEAD")[0];
+  const files = changedFiles(base), behind = git("rev-list", "HEAD.." + base).length, uncommitted = git("status", "--porcelain").length;
+  if (!files.length) return console.log("Nothing has changed since " + base);
+  const plan = inventory(), { direct, next } = nearTests(files, plan.offline), scripts = files.filter((file) => file.endsWith(".sh") && existsSync(file));
+  const tests = [...new Set([...quickChecks(plan), ...direct, ...next])].sort(), steps = releaseChecks(files);
+  const app = steps.length > 0 || files.some((file) => drawn.test(file) || file === "index.html");
+  console.log(`${files.length} files since ${base}. ${tests.length} test files, ${direct.length} of them name a changed file:`);
+  for (const test of direct) console.log("  " + test);
+  console.log(`Release checks they can break, ${steps.length} of ${checks.flat().length}:`);
+  for (const step of steps) console.log("  " + step);
+  if (values.list) return;
+  // The cheap and certain first, so that one hears of them at once.
+  if (behind || uncommitted) {
+    console.log(`\nSTOP. ${uncommitted ? uncommitted + " files are not committed. " : ""}${behind ? base + " has moved on by " + behind + " commits: git merge " + base : ""}`);
+    process.exitCode = 1;
+    return;
+  }
+  // Tests and checks one step at a time: others work on this machine too.
+  const run = async (lane, retry = false) => (await runSteps([lane], { limit: 1, retry })).results, results = [];
+  const quick = ["npm run --silent architecture", ...["tools/clean-check.js"].filter((file) => existsSync(file)).map((file) => "node " + file),
+    ...scripts.length ? ["node tools/script-lint.js " + scripts.join(" ")] : []];
+  results.push(...await run(quick));
+  const command = `node --experimental-sqlite --test --test-concurrency=2 ${tests.join(" ")}`;
+  results.push(...(await run([command])).map((result) => ({ ...result, command: tests.length + " test files" })));
+  let opening, table = "no file of the app changed";
+  if (app && results.every(({ ok }) => ok)) {
+    const [built] = await run(["npm run build:pages"]), said = readFileSync(built.file, "utf8");
+    results.push(built);
+    opening = said.match(/^Opening JavaScript.*$/m)?.[0];
+    table = /Some shaders have changed|gpu\/wgsl\.js has changed/.test(said) ? "a text changed, the release needs a new table" : "the table still fits";
+    if (built.ok && steps.length) results.push(...await run([...prepare.flat(), "npm run build", ...steps], true));
+  }
+  const { ready, text } = report({ commit, branch, base, files, behind, uncommitted, results, opening, table, sees: values.sees, weak: values.weak });
+  for (const { ok, file, command } of results) if (!ok) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").filter((line) => /^not ok|rror|ENDED|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, commit + ".txt"), text + "\n");
+  console.log("\n" + text);
+  process.exitCode = ready ? 0 : 1;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();

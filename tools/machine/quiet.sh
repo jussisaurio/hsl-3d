@@ -8,6 +8,7 @@
 S=${CREW_ROOT:-$(cd "$(dirname "$0")" && pwd)}; unset RELEASE QUIET_RUN; . "${S:?}/turn.sh"; cd "$1" || exit 1
 export CREW_NAME=${CREW_NAME:-$(basename "$1")}; me=$CREW_NAME; shift
 [ $# -le 2 ] || [ -n "$DEPLOY" ] || { echo "At most two commands in one turn, you gave $#. Queue the rest again."; exit 64; }
+sound "$*"
 Q=$S/quiet.queue; L=$lane; mkdir -p $Q $S/busy $S/quiet.new
 n=${PLACE:-$(python3 -c 'import time;print(time.time_ns())')}; [ -n "$DEPLOY" ] && n=1 # a release goes first
 ticket=$Q/$n.$$; echo "$me" > $ticket
@@ -18,7 +19,7 @@ tell() { CREW_NAME=machine node $S/r5/tools/crew.js status "$1" >/dev/null 2>&1;
 others() { local f; for f in $(living); do [ "$f" != "$(basename $ticket)" ] && cat $Q/$f; done | paste -sd, - | sed 's/,/, /g'; }
 free_lock() { rm -f "${L:?}/pid"; rmdir "${L:?}" 2>/dev/null; }
 echo "in the queue behind: $(others)"
-while :; do
+while :; do # lint: ok
   [ -e $ticket ] || echo "$me" > $ticket
   first=$(living); if [ "${first%%$'\n'*}" = "$(basename $ticket)" ] && mkdir $L 2>/dev/null; then echo $$ > $L/pid
     age=$(( $(date +%s) - $(stat -f %m $S/quiet.done 2>/dev/null || echo 0) ))
@@ -40,7 +41,7 @@ if [ ! -e $S/quiet.want ]; then
   while [ -n "$(busy | xargs grep -lE "$long" /dev/null 2>/dev/null)" ] && [ $(( $(date +%s)-t )) -lt 1200 ]; do sleep 2; done
 fi
 rm -f "${S:?}/quiet.done"; for i in 1 2 3 4; do rm -f "${S:?}/held.$i"; done
-touch $S/quiet.want; rm -f "${S:?}/quiet.soon"; export RELEASE=1 QUIET_RUN=1
+touch $S/quiet.want; rm -f "${S:?}/quiet.soon"; export RELEASE=1 QUIET_RUN=1 # lint: ok
 for i in 1 2 3 4; do $S/swarm/bin/slot.sh render 4 bash -c "touch $S/held.$i; n=0; while kill -0 $$ 2>/dev/null && [ ! -f $S/quiet.done ] && [ \$n -lt 1800 ]; do sleep 1; n=\$((n+1)); done" & done
 # A short job ends within five minutes by its own limit, so this is enough for all of them.
 t=$(date +%s); calm=

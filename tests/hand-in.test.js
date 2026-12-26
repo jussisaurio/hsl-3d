@@ -1,7 +1,7 @@
 // One of the quick checks: npm run test:contracts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nearTests, reasons, releaseChecks } from "../tools/hand-in.js";
+import { nearTests, reasons, releaseChecks, report } from "../tools/hand-in.js";
 import { checks } from "../tools/release-steps.js";
 
 const has = (file, check) => releaseChecks([file]).some((step) => step.includes(check));
@@ -25,4 +25,16 @@ test("finds tests that name a file, and those that name a module which uses it",
   const look = (file) => new Set(links[file] ?? []);
   assert.deepEqual(nearTests(["a.js"], ["a.test.js", "b.test.js", "c.test.js"], look), { direct: ["a.test.js"], next: ["b.test.js"] });
   assert.deepEqual(nearTests(["c.test.js"], ["c.test.js"], look).direct, ["c.test.js"], "a changed test runs itself");
+});
+
+test("is ready only when everything passed on a committed state that holds the base", () => {
+  const good = { commit: "0123456789", branch: "r8/x", base: "r8/christmas", files: ["a.js"], behind: 0, uncommitted: 0, table: "the table still fits", results: [{ command: "12 test files", ok: true, attempts: 1 }] };
+  assert(report(good).ready);
+  assert.match(report(good).text, /^Ready to merge: r8\/x 01234567/);
+  for (const bad of [{ behind: 2 }, { uncommitted: 1 }, { results: [{ command: "node tools/pages-check.js", ok: false, attempts: 2 }] }]) {
+    const { ready, text } = report({ ...good, ...bad });
+    assert(!ready);
+    assert.match(text, /^NOT READY/);
+  }
+  assert.match(report({ ...good, results: [{ command: "x", ok: true, attempts: 2 }] }).text, /Flaky here: x/);
 });

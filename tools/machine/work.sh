@@ -4,6 +4,7 @@
 S=${CREW_ROOT:-$(cd "$(dirname "$0")" && pwd)}; . "${S:?}/turn.sh"; mkdir -p $S/busy
 free=$(df -g $S 2>/dev/null | awk 'NR==2{print $4}')
 [ "${free:-9}" -ge 6 ] || { echo "Only $free GB free on this computer. Remove builds and copies of yours that you no longer need, then try again."; exit 28; }
+sound "$*"
 # A render waits for its slot by itself. Counted here as well, it and a measurement
 # would wait for each other.
 case "$1" in *slot.sh) exec "$@";; esac
@@ -15,8 +16,8 @@ case "$*" in *test:offline*|*shards.sh*)
 esac
 mine=${S:?}/busy/$$
 held() { [ -z "$RELEASE" ] && { wanted || { alive "$(cat $S/quiet.soon 2>/dev/null)" && echo "$*" | grep -qE "$long"; }; }; }
-while :; do
-  while held "$@"; do sleep 2; done
+while :; do # lint: ok
+  while held "$@"; do sleep 2; done # lint: ok
   echo "$*" > $mine
   held "$@" || break
   rm -f "${mine:?}"

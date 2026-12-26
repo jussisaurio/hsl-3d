@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const skip = process.platform !== "darwin" || spawnSync("timeout", ["--version"]).status !== 0;
-const settings = { ...process.env, CREW_NAME: "tester", GRACE: "0", IDLE: "0", DRAIN: "3" };
-for (const name of ["RELEASE", "QUIET_RUN", "CREW_ROOT", "LIMIT"]) delete settings[name];
+const settings = { ...process.env, CREW_NAME: "tester", GRACE: "0", IDLE: "0", DRAIN: "3", LIMIT: "20" };
+for (const name of ["RELEASE", "QUIET_RUN", "CREW_ROOT"]) delete settings[name];
 let root;
 const start = (tool, args, env = {}) => {
   const child = spawn(join(root, tool), args, { env: { ...settings, ...env } }), started = Date.now();
@@ -28,6 +28,7 @@ before(() => {
     copyFileSync(new URL("../tools/machine/" + from, import.meta.url), join(root, to));
     chmodSync(join(root, to), 0o755);
   }
+  copyFileSync(new URL("../tools/script-lint.js", import.meta.url), join(root, "script-lint.js"));
 });
 after(() => { if (root) rmSync(root, { recursive: true, force: true }); });
 
@@ -79,4 +80,14 @@ test("measures, and refuses more than two commands", { skip }, async () => {
   assert.match(said, /quiet after/);
   assert.match(said, /^11$/m);
   assert.match(said, /inside/);
+});
+
+test("does not start a script that waits for ever", { skip }, async () => {
+  writeFileSync(join(root, "bad.sh"), "touch started\nwhile true; do sleep 1; done\n");
+  for (const [tool, args] of [["work.sh", ["bash", join(root, "bad.sh")]], ["quiet.sh", [root, "bash " + join(root, "bad.sh")]]]) {
+    const { code, said } = await run(tool, args);
+    assert.equal(code, 65);
+    assert.match(said, /bad\.sh:2 +endless.*NOT STARTED/s);
+  }
+  assert(!existsSync(join(root, "started")));
 });

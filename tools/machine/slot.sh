@@ -2,7 +2,7 @@
 # slot.sh <pool> <size> <command...>: wait for one of <size> slots, run, release. Pictures
 # (pool render) end after 150 s, others after the limit in turn.sh.
 S=${CREW_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}; . "${S:?}/turn.sh"; mkdir -p $S/busy
-pool=$1; size=$2; shift 2; base=$S/swarm/slots; mkdir -p $base; mine=${S:?}/busy/$$
+pool=$1; size=$2; shift 2; sound "$*"; base=$S/swarm/slots; mkdir -p $base; mine=${S:?}/busy/$$
 [ "$pool" = tests ] && size=2; [ "$pool" = render ] && [ -z "$RELEASE" ] && size=6
 # Pictures that belong to a quiet run must not wait for the slots which that run holds.
 hold=; case "$*" in *held.*) hold=1;; esac

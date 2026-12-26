@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,6 +35,8 @@ export function execute(command, env, limit = 240000) {
 export async function runSteps(lanes, { limit = 3, retry = true, env, log = console.log, run = execute } = {}) {
   const logs = mkdtempSync(join(tmpdir(), "hsl-steps-"));
   const results = [], queue = [...lanes];
+  let commit = "";
+  try { commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
   async function step(command) {
     let result = await run(command, env), attempts = 1;
     if (!result.ok && retry) {
@@ -45,6 +47,8 @@ export async function runSteps(lanes, { limit = 3, retry = true, env, log = cons
     }
     const file = join(logs, results.length + ".log");
     writeFileSync(file, "$ " + command + "\n" + result.output);
+    // tools/release-log.js counts from these which checks fail for nothing.
+    appendFileSync(join(logs, "steps.jsonl"), JSON.stringify({ at: Date.now(), commit, command, ok: result.ok, attempts, seconds: Math.round(result.seconds) }) + "\n");
     results.push({ command, attempts, ok: result.ok, file });
     log(`${result.ok ? (attempts > 1 ? "flaky" : "ok   ") : "FAIL "} ${result.seconds.toFixed(0).padStart(4)}s  ${command}`);
   }
