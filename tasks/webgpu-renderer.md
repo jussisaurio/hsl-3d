@@ -208,10 +208,61 @@ An earlier quiet run of the same code gave 32.5 and 28.0 ms for pinch and street
 **Next step**
 1. The opening, where the worker starts late and anew for each area of traffic.
 2. The walkers of the street may follow only if copying costs less than half a millisecond (people, #3704). Measure the way there too.
-3. Kept draws, see above.
+3. Kept draws, see the next chapter.
 
 **What misled**
 - The title and its movement do not play for an automated browser (`navigator.webdriver`). What I first called the opening was not one.
 - A dev server on the worktree serves half-written code to a measurement that waits in the queue. Measure exported copies.
 - Two of the new tests passed with the code broken on purpose. They are sharper now and fail then.
 
+## The street at rest from a kept list, 26 December 2026
+
+**Where the page's time goes.** Release build with names, phone size, page 5 times slower, quiet machine, profiler on, two runs that agree within 0.1 ms. Ms a picture.
+
+| Owner | At rest | In a drag |
+| --- | ---: | ---: |
+| Kept city, drawn anew | 4.5 | 0.2 |
+| Live scene through Three | 2.6 | 9.4 |
+| Handing the passes over | 1.1 | 1.2 |
+| People, solving and drawing | 2.7 | 2.7 |
+| Vehicles and trains, where they are | 1.75 | 1.6 |
+| Vehicles, drawing | 0.5 | |
+| Cars | 0.8 | 0.7 |
+| Cyclists | 0.35 | 0.4 |
+| Clouds, sea and the rest of the sky | 0.4 | 0.3 |
+| What houses hide | 0.3 | 0.5 |
+| Labels | 0.25 | |
+| Rest of the loop | 0.8 | |
+| Browser, no function of ours | 3.7 | 2.1 |
+| All | 20.4 | 21.4 |
+
+A field without a number was not listed on its own. What repeats: at rest 99.2 % of the 111 draws of the city are the same ones in the same order, and 2 % of the words of their numbers differ. In a drag it is 98 % of 122 draws and 3.6 % of the words.
+
+**Built.** `presentation/kept-draws.js` keeps the draws of the resting city, writes in the numbers that changed, and asks Three only when something else changed. ARCHITECTURE.md, "The kept list of draws", says what ends a list.
+
+**Checked.** `tools/kept-check.js` lets Three draw as well and compares every draw, binding and number in eleven views: day, low sun, dusk, night, rain, snow. The page never does this for a visitor. `tests/kept-draws.test.js` and `tests/kept-city.test.js` have a test for each reason that ends a list.
+
+On the merged state 918 of 918 lists were alike, and the list was in use in every view.
+
+**Page time a picture.** Release builds of f84fe894 and of the kept list on it, phone size, page 5 times slower, quiet machine, no profiler, three pairs in turns, ms, mean of the three.
+
+| | Median | Mean | 99 of 100 | Over 16.7 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Street at rest | 18.5 to 14.9 | 16.7 to 14.8 | 25.7 to 25.4 | 107 to 44 of 210 |
+| Drag at the street | 18.8 to 19.1 | 18.7 to 18.9 | 24.7 to 25.5 | 339 of 369 to 330 of 362 |
+
+- At rest every run with the list is faster than every run without. The guess was 4 ms on average and it is 1.9. Half of the pictures do not draw the city at all, and what the list itself costs (comparing about 600 objects, writing numbers) was not measured on its own.
+- The slowest pictures at rest stay as slow. The aim of 8 ms is far off.
+- A drag gains nothing. Its mean was higher by 0.04, 0.2 and 0.4 ms in the three pairs, which is less than the runs of one side differ among themselves.
+- A set before this one was disturbed by programs outside the queue. It is not used. No phone was measured.
+
+**Not built, begin here**
+1. *The drag.* 9.4 ms a picture for 3.6 % of news. Plan: a block's draws stay kept while the camera moves, the camera's numbers are written once a picture, and only new or changed blocks are recorded again. A GPURenderBundle for each block was not tried. A bundle fixes its uniform offsets, so the ring buffer of `gpu/context.js` would have to give way to a fixed place for each draw.
+2. The cut by the view inside a mesh has to stay: without it the street has 245,000 to 286,000 triangles instead of about 110,000 (unseen, #4311). It changes ranges in 56 % of the pictures while panning and in 96 % while turning. unseen proposed branch r8/held-ranges: slightly wider cuts, `mesh.clusters.held` and `stillHeld(mesh, camera)`. A mesh that is not held should cost one draw through Three, not the whole list.
+3. *Vehicles beside the view*, a guess of 1 ms at rest. `infrastructure/far-motion.js` places every vehicle within 900 m exactly in each picture, 118 of them at the street. Those outside the view could be placed every sixth picture like the far ones: hand `roadView.planes` over with `eye` in `main.js`, ask `outsideView` with 30 m to spare, stay exact within 90 m. A first try placed 18,785 instead of 22,068 in the recording of the test, less than the 20 % its test asked for. It was not measured in the page.
+4. Cars that vanished at 1,300 m: with answers held back 200 ms 5 and 12 in 50 s, of which 4 and 4 under a vehicle. Without that 1 and 5, all under a vehicle. The others left over the outer edge of the traffic circle, 30 m beyond its radius (`simulation/traffic-motion.js`). Whether they did so before the worker was not measured.
+
+**What misled**
+- A hook that sets something by the clock does not run for a kept draw. The piers stood still, the lamp of the island church and the clocks too would have. Such meshes have `userData.tick` now. The piers read their own clock before, they follow `waveTime` now.
+- Mirrors and shadows leave levels of detail and ranges behind as their own camera needed them. Compared naively, no list at the street ever lasted.
+- One view with everything alike says little: the piers showed in four views of eleven.
