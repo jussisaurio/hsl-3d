@@ -702,9 +702,12 @@ function build(gl, surface, { adapter, device }, alpha) {
     return bound?.gpu && (bound.depth || !type.endsWith("Shadow")) ? bound : blank(type);
   }
   function groupOf(p, v, list) {
-    const key = p.c.id + "|" + list.join();
-    let g = v.groups.get(key);
-    if (g) return g;
+    // Nearly every draw asks, so no text is put together: a number finds the few that may
+    // be the same, and their lists decide.
+    let key = p.c.id;
+    for (let i = 0; i < list.length; i++) key = Math.imul(key ^ (list[i].id ?? list[i]), 0x9e3779b1);
+    const alike = v.groups.get(key);
+    if (alike) for (const g of alike) if (g.chunk === p.c && list.every((x, i) => x === g.list[i])) return g;
     const { slots, size } = v.words, entries = [{ binding: 0, resource: { buffer: p.c.gpu, size } }];
     let kinds = "";
     slots.forEach((s, i) => {
@@ -715,7 +718,8 @@ function build(gl, surface, { adapter, device }, alpha) {
     const l = layoutFor(v.kit, kinds);
     if (v.groups.size > 400) v.groups.clear();
     counts.groups++;
-    v.groups.set(key, g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l });
+    const g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l, chunk: p.c, list: [...list] };
+    if (alike) alike.push(g); else v.groups.set(key, [g]);
     return g;
   }
   let chosen = null;
@@ -755,7 +759,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     // Uniforms.
     if (points && (p.f[v.port] !== vw || p.f[v.port + 1] !== vh)) { p.f[v.port] = vw; p.f[v.port + 1] = vh; p.dirty = true; }
     if (p.dirty || p.stamp !== gl.epoch || p.length < size) { const { c, at } = room(size); c.bytes.set(p.raw.subarray(0, size), at); p.c = c; p.at = at; p.length = size; p.dirty = false; p.stamp = gl.epoch; }
-    if (fresh || v.chunk !== p.c) { v.group = groupOf(p, v, list.map((x) => x.id ?? x)); v.chunk = p.c; }
+    if (fresh || v.chunk !== p.c) { v.group = groupOf(p, v, list); v.chunk = p.c; }
     const { group } = v, wide = type && (bytesOf(type) === 4 ? "uint32" : "uint16");
     // The pipeline, or nothing until it is there.
     const key = (((stateNow() * 8 + mode) * 4096 + plan.key) * 256 + target.target) * 16 + group.l.id;
