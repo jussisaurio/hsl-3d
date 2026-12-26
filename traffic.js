@@ -104,7 +104,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
     prepare(meshes) {
       deliver(Object.values(meshes));
     },
-    sample(street, platform, people, period) {
+    sample(street, platform, people) {
       place = street;
       visit?.(street.x, street.z);
       if (!sample) return;
@@ -118,7 +118,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       }
       hour.level = roadLevel();
       hour.taxis = taxiLevel();
-      return (actors = sample(street, platform, people, period, hour));
+      return (actors = sample(street, platform, people, hour));
     },
     riders: (eye) => cycles?.people(eye),
     draw(cars, street, eye, frustum, mirror) {
