@@ -5,7 +5,7 @@ import { heightAt } from "./terrain.js";
 import { compactDevice } from "./device.js";
 import { wakeUniforms } from "./look.js";
 import { linkPasses } from "./presentation/program-ready.js";
-import { bearingsOf, farthest } from "./domain/lamp-view.js";
+import { bearingsOf, farthest, stillGood } from "./domain/lamp-view.js";
 
 // The path of light that a lamp lays on the waves, for every device. Each facet of a wave is a
 // small mirror. The path is brightest where a level one shows the lamp to the eye, and as long and
@@ -69,7 +69,7 @@ const material = new T.ShaderMaterial({
  float spread=max(1.,.7*texel/(lampView.z*narrow));
  turn/=spread;
  // From this place on the water to the lamp, along the view and across it.
- vec2 gap=vec2(lamp.y*cos(turn)-range,-lamp.y*sin(turn));
+ vec2 gap=vec2(lamp.y*(1.-.5*turn*turn)-range,-lamp.y*turn);
  float far=dot(gap,gap)+lamp.z*lamp.z;
  vec3 down=normalize(vec3(range,0.,height)),up=vec3(gap,lamp.z)*inversesqrt(far);
  // The facet that would show it, and how many lean that way.
@@ -154,7 +154,7 @@ export function lampPaths(batches, width) {
 // the wind have changed, and only while there is water in the picture.
 let target;
 const lens = new T.Camera(), water = { share: 0, reach: 0 };
-let ready = false, painted = null, looked = -Infinity, lookedAt = "";
+let ready = false, painted = null, shot = null, rested = true, looked = -Infinity, lookedAt = "";
 export function paintLampPaths(renderer, camera, lit, now) {
   const view = wakeUniforms.lampView.value;
   if (!lit || !geometry.instanceCount) { view.w = 0; painted = null; return; }
@@ -167,8 +167,10 @@ export function paintLampPaths(renderer, camera, lit, now) {
   }
   if (!ready) return;
   const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, w = seaWind.value;
-  const place = [...e, p[0], p[5], p[8], p[9], w.x, w.y, w.z, floods()].join();
+  const lensed = [...e, p[0], p[5]], place = [...lensed, p[8], p[9], w.x, w.y, w.z, floods()].join();
   if (place === painted) return;
+  // While the camera moves on smoothly, every second picture is enough.
+  if (painted && !rested && stillGood(shot, lensed)) { rested = true; return; }
   if (place !== lookedAt && Math.abs(now - looked) > 150) {
     lookForWater(camera, 6000, water);
     looked = now;
@@ -176,6 +178,8 @@ export function paintLampPaths(renderer, camera, lit, now) {
   }
   if (!water.share) { view.w = 0; painted = null; return; }
   painted = place;
+  shot = lensed;
+  rested = false;
   eye.value.copy(camera.position);
   view.set(...bearingsOf(e, p));
   const before = renderer.getRenderTarget(), clear = renderer.autoClear;

@@ -3,6 +3,14 @@
 // water that the camera sees, so that nothing is painted for nobody.
 export const nearest = 2, farthest = 5000;
 
+// Is the picture that was painted for camera `a` still good for camera `b`? The bearings in it are
+// those of the city, so only its edges and the place of the eye count. It has 3 % to spare on
+// each side, at least 0.006 radians. Both are the numbers of a matrix, then two of the lens.
+export function stillGood(a, b) {
+  const turned = 1 - (a[8] * b[8] + a[9] * b[9] + a[10] * b[10]), moved = Math.hypot(b[12] - a[12], b[13] - a[13], b[14] - a[14]);
+  return turned < 1.8e-5 && moved < .01 * Math.max(20, b[13]) && a[16] === b[16] && a[17] === b[17];
+}
+
 // `e` is the matrix of the camera, `p` that of its lens. Returns the middle bearing as x and z,
 // then one over the width in radians and one over the octaves.
 export function bearingsOf(e, p) {

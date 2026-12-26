@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openWater } from "../lamp-paths.js";
-import { bearingsOf, farthest, nearest } from "../domain/lamp-view.js";
+import { bearingsOf, farthest, nearest, stillGood } from "../domain/lamp-view.js";
 import { PerspectiveCamera } from "three";
 import { floods, floodTile, wetSide } from "../water-view.js";
 import { roofArea, roofCell } from "../domain/roof-grid.js";
@@ -61,4 +61,18 @@ test("the picture of the paths holds all water that the camera sees", () => {
         assert(row(range) <= 1 + 1e-6 && row(Math.max(first, range)) >= -1e-6, `${range} m away`);
       }
     }
+});
+
+test("the picture of the paths lasts through a small turn, not through a jump", () => {
+  const shot = (yaw, x = 0, fov = 48) => {
+    const camera = new PerspectiveCamera(fov, .56, 1, 9000);
+    camera.position.set(x, 80, 0);
+    camera.rotation.y = yaw;
+    camera.updateMatrixWorld(true);
+    return [...camera.matrixWorld.elements, camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]];
+  };
+  assert.ok(stillGood(shot(1), shot(1.004, .5)));
+  assert.ok(!stillGood(shot(1), shot(1.01)), "turned");
+  assert.ok(!stillGood(shot(1), shot(1, 3)), "moved");
+  assert.ok(!stillGood(shot(1), shot(1, 0, 40)), "zoomed");
 });
