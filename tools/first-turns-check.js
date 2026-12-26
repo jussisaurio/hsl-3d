@@ -68,7 +68,8 @@ function listen() {
   renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
     const { skipped } = this.getContext();
     renderBufferDirect.call(this, camera, scene, geometry, material, object, group);
-    if (this.getContext().skipped === skipped) return;
+    // A draw ahead, off screen, is there to be left out.
+    if (this.getContext().skipped === skipped || this.ahead) return;
     let place = object;
     while (!place.name && place.parent) place = place.parent;
     const screen = !this.getRenderTarget(), now = LAB.real();
