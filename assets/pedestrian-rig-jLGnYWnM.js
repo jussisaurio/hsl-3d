@@ -1,0 +1,1 @@
+const c=.441,g=.411,l=.948,r=.507,k=.096,p=.105,f=.021,u=.122,b=.078,m=.6,w=.24,a=["hip","knee","ankle"],h=[0,1].map(s=>Object.fromEntries(a.map((t,e)=>[t,s*a.length+e]))),H=h.length*a.length;function S(s,t,e,i,o){const n=h[t];s[n.hip]=e,s[n.knee]=i,s[n.ankle]=o}export{S as a,g as b,u as c,k as d,p as e,H as f,l as h,b as i,r as k,h as l,w as r,m as s,c as t,f as w};
