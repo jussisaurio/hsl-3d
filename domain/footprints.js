@@ -161,7 +161,8 @@ function piecesNear(x, z) {
   let known = around.get(key);
   if (known && known.until > steps) return known.frames;
   if (!timeLeft()) {
-    if (!known) unknown++;
+    // What was found before a new owner came does not count as known.
+    if (!(known?.until > -Infinity)) unknown++;
     return known?.frames;
   }
   const fresh = !known;
