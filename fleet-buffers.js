@@ -63,7 +63,7 @@ export function indexVehicle(geometry) {
   return geometry;
 }
 
-export function unpackVehicle({ index, attributes, bounds, large }) {
+export function unpackVehicle({ index, attributes, bounds, large, ends }) {
   const geometry = new BufferGeometry();
   // Three sorts even empty instanced batches by sphere centre. Avoid a
   // main-thread position scan when an interior first finishes linking.
@@ -75,6 +75,7 @@ export function unpackVehicle({ index, attributes, bounds, large }) {
     geometry.setAttribute(name, new BufferAttribute(array, itemSize));
   // See presentation/far-bodies.js.
   if (large) geometry.userData.large = large;
+  if (ends) geometry.userData.ends = ends;
   cardOnly(geometry);
   return geometry;
 }
