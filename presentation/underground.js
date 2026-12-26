@@ -94,6 +94,8 @@ export function missingSheets(renderer, roots, camera) {
   return [...missing];
 }
 export function rehearseCity(renderer, roots, camera) {
+  // No way leads up from there but by train, which rehearses it on its way.
+  if (below.place?.sealed) return;
   const part = below.portal > early ? 0 : below.portal > late ? 1 : 2;
   if (part <= rehearsed) {
     rehearsed = part;

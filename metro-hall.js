@@ -26,12 +26,13 @@ import { touchScreen } from "./device.js";
 const paint = { [finish.beam]: [0.33, 0.315, 0.30], [finish.ribbed]: [0.135, 0.125, 0.12], [finish.brown]: [0.45, 0.30, 0.19], [finish.rock]: [0.66, 0.645, 0.61], [finish.stone]: [0.50, 0.49, 0.47] };
 const reach = 90, half = layout.length / 2;
 const coming = new Map();
-export function platformHall(link, name = central) {
-  if (!coming.has(name)) coming.set(name, build(link, name).catch((error) => { coming.delete(name); throw error; }));
+export function platformHall(link, name = central, riders) {
+  if (!coming.has(name)) coming.set(name, build(link, name, riders).catch((error) => { coming.delete(name); throw error; }));
   return coming.get(name);
 }
 
-async function build(link, name) {
+async function build(link, name, riders) {
+  // `name` is the key of the plan. A station with a hall for each way has two.
   const kit = stationHalls[name], light = kit ? lights[name] : centralLight;
   const [tracks, baked, { solid, signs, shutters }] = await Promise.all([loadTracks(assetFetch), lightMap(kit ? `/hall-${kit.file}-light.webp` : "/metro-hall-light.webp"), assetFetch("/metro.bin").then(async (response) => {
     if (!response.ok) throw Error("Metro line " + response.status);
@@ -42,12 +43,12 @@ async function build(link, name) {
   // All shapes are laid with the platform at the height of Rautatientori's.
   const group = stationGroup(plan.site, level - levels.platform), eyeAt = new T.Vector3();
   const none = [new T.Vector4(0, 1, 1, 0), new T.Vector4(0, 1, 1, 0)];
-  const picture = kit ? namePicture(name, kit.swedish) : signPicture();
-  group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none, kit?.colour ? { ...paint, [finish.column]: kit.colour } : paint))), signPlates(signs, picture, kit ? 1 : 3));
+  const picture = kit ? namePicture(plan.name, kit.swedish) : signPicture();
+  group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none, { ...paint, ...Object.fromEntries(Object.entries(kit?.paint ?? {}).map(([part, colour]) => [finish[part], colour])) }))), signPlates(signs, picture, kit ? 1 : 3));
   group.name = "Platform hall of " + name;
   // The rock behind the four openings. A ride brings its own up to there.
   const stubs = [];
-  for (const { track, from, to } of plan.spans.slice(0, 2)) for (const [s, out] of [[from, -1], [to, 1]]) {
+  for (const { track, lane, from, to } of plan.spans.slice(0, kit?.lane === undefined ? 2 : 1)) for (const [s, out] of [[from, -1], [to, 1]]) {
     await uploadSlot();
     // A phone gets a ring of rock every three metres instead of every metre and a half.
     const rings = Math.ceil(reach / 1.5) + 2, stub = tunnel(rings, tube(rings, touchScreen ? 2 : 1)), end = s + out * reach;
@@ -56,7 +57,7 @@ async function build(link, name) {
     const { mesh } = stub, middle = s + out * reach / 2, [x, z] = trackPoint(track, middle, [0, 0]);
     mesh.geometry.boundingSphere = new T.Sphere(new T.Vector3(x - mesh.position.x, railHeight(track, middle) + 2, z - mesh.position.z), reach / 2 + 6);
     mesh.frustumCulled = true;
-    stubs.push({ ...stub, track, out });
+    stubs.push({ ...stub, track, lane, out });
   }
   // Slats in the doors that lead on, at Rautatientori until the escalators are here.
   const shutter = slats(kit && shutters);
@@ -69,7 +70,7 @@ async function build(link, name) {
   const room = platformRoom(plan), other = {};
   // Who gets on and off. They go on as long as somebody is down here, also on the
   // compass level, or they would vanish behind the back of whoever goes up.
-  const travellers = createTravellers(plan, plan.folk[touchScreen ? 0 : 1]), nobody = [];
+  const travellers = createTravellers(plan, plan.folk[touchScreen ? 0 : 1], riders), nobody = [];
   let trains = nobody, height = Infinity, told = -Infinity, passing = false;
   function people(eye, time, level) {
     if (!(below.afoot || below.company) || height > level + 22.5 || performance.now() - told > 2000) return nobody;
@@ -81,12 +82,12 @@ async function build(link, name) {
     if (!passing) return list.filter((p) => p.doing === "aboard" && p.train.own);
     return [...list, ...(way?.people(time, level) ?? nobody)].filter((p) => !rockBetween(height, p.y));
   }
-  const leave = [addRoom({ ...room, people }), addPlatform({ name, deep: true, floor: (x, z) => room.floor(x, z, level + 1.68) })];
+  const leave = [addRoom({ ...room, people }), addPlatform({ name: plan.name, deep: true, floor: (x, z) => room.floor(x, z, level + 1.68) })];
   // The shutter at the foot of the escalators goes, and people come down.
   if (!kit) doors.open = true;
   let heard;
   // What the platform sounds like until the way up is here, which says so itself.
-  const own = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators: kit ? [] : escalators };
+  const own = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators: kit ? [] : escalators, sealed: !!kit };
   const standsOn = (eye) => room.floor(eye.x, eye.z, eye.y) > -Infinity;
 
   // The train whose sound fills the hall: the one that stands or comes, else the last
@@ -143,9 +144,8 @@ async function build(link, name) {
       }
       eyeAt.copy(eye).applyMatrix4(back);
       const span = ride && plan.spans.find((one) => one.track === ride.track);
-      const same = span && plan.spans.indexOf(span) % 2, side = !span ? 0 : ride.at < span.from ? -1 : ride.at > span.to ? 1 : 0;
-      stubs.forEach(({ mesh, uniforms, track, out }, i) => {
-        const lane = i >> 1;
+      const same = span?.lane, side = !span ? 0 : ride.at < span.from ? -1 : ride.at > span.to ? 1 : 0;
+      stubs.forEach(({ mesh, uniforms, track, lane, out }) => {
         mesh.visible = !(span && side === out && same === lane);
         // The headlamps of whoever comes shine on the rock ahead of it.
         const near = nearest(trains, lane, eye);
@@ -174,9 +174,9 @@ async function build(link, name) {
   function nearest(trains, lane, eye) {
     let best, least = 420;
     for (const one of trains) {
-      const i = plan.spans.findIndex((span) => span.track === one.track);
-      if (i < 0 || i % 2 !== lane) continue;
-      const d = Math.abs(placeOf(plan.spans[i], eye) - one.s);
+      const span = plan.spans.find((span) => span.track === one.track);
+      if (span?.lane !== lane) continue;
+      const d = Math.abs(placeOf(span, eye) - one.s);
       if (d < least) { least = d; best = one; }
     }
     return best;

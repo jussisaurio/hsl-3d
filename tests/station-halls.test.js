@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { landing } from "../alight.js";
-import { boardingOption } from "../domain/boarding.js";
+import { boardingOption, servedStop } from "../domain/boarding.js";
 import { addRoom } from "../domain/indoors.js";
 import { platformSide } from "../domain/metro-doors.js";
 import { inHall, mouth, platformRoom } from "../domain/metro-hall.js";
 import { layTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
 import { levels } from "../domain/metro-way.js";
 import { metro } from "../domain/metro.js";
-import { addPlatform } from "../domain/platforms.js";
+import { addPlatform, platformOf } from "../domain/platforms.js";
 import { stationHalls, stationPlan } from "../domain/station-halls.js";
 import { tracer, tree } from "../light-rays.js";
 import { hallMeshes } from "../metro-hall-meshes.js";
@@ -21,14 +21,23 @@ layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
 const mapped = JSON.parse(readFileSync("metro-stations.json")).platforms, lights = JSON.parse(readFileSync("station-hall-lights.json"));
 const foot = levels.platform, eye = 1.68;
 
-for (const name of Object.keys(stationHalls)) {
-  const plan = stationPlan(name), { ends, level } = plan, room = platformRoom(plan), y = level + eye, { solid, lightHeight, lamps } = hallMeshes(plan);
-  test(`${name}: the platform is the mapped one, beside our rails`, () => {
+for (const key of Object.keys(stationHalls)) {
+  const plan = stationPlan(key), { name, lane } = plan, { ends, level } = plan, room = platformRoom(plan), y = level + eye, { solid, lightHeight, lamps } = hallMeshes(plan);
+  test(`${key}: the platform is the mapped one, beside our rails`, () => {
+    let near = 0;
     for (const { points } of mapped[name]) for (const point of points) {
+      // Of two halls each has its own line, mapped along the middle of the platform.
+      if (lane !== undefined) {
+        const [u, w] = plan.toLocal(...point), [n, s] = plan.edges(u);
+        if (Math.abs(w) > 15) continue;
+        assert(++near && u > ends.west - 1 && u < ends.east + 1 && w > n && w < s, `${u}, ${w} between ${n} and ${s}`);
+        continue;
+      }
       const [u, w] = plan.toLocal(...point), [n, s] = plan.edges(u);
       assert(u > ends.west - 0.6 && u < ends.east + 0.6, `${u} along`);
       assert(Math.min(Math.abs(w - n), Math.abs(w - s)) < 0.35, `edge ${w} between ${n} and ${s}`);
     }
+    if (lane !== undefined) assert(near > 1);
     for (const { track, from, to } of plan.spans) {
       const stop = track.stations.find((station) => station.name === name);
       assert(Math.abs(to - from - ends.east + ends.west) < 1 && stop.s - from > 38 && to - stop.s > 38);
@@ -39,7 +48,7 @@ for (const name of Object.keys(stationHalls)) {
     }
     assert(plan.edge > metro.width / 2 && mouth.wide > metro.width / 2 + 0.6);
   });
-  test(`${name}: nobody sees out of the rock`, () => {
+  test(`${key}: nobody sees out of the rock`, () => {
     const trace = tracer(solid, tree(solid));
     let asked = 0;
     for (let u = ends.west + 0.7; u < ends.east; u += 2.3) for (let w = -9; w < 10; w += 1.3) {
@@ -49,18 +58,18 @@ for (const name of Object.keys(stationHalls)) {
       assert(inHall(plan, x, y, z) && room.floor(x, z, y) === level);
       assert(Math.abs(trace(u, foot + eye, w, 0, -1, 0).t - eye) < 0.02, `floor at ${u}, ${w}`);
       const up = trace(u, foot + eye, w, 0, 1, 0).t;
-      assert(up > 2 && up < 6, `ceiling ${up} at ${u}, ${w}`);
+      assert(up > (lane === undefined ? 2 : 1.4) && up < 6, `ceiling ${up} at ${u}, ${w}`);
       for (let i = 0; i < 48; i++) {
         const a = i * Math.PI / 24 + 0.01, rise = [0, 0.6, -0.2][i % 3], flat = Math.hypot(1, rise), hit = trace(u, foot + eye, w, Math.cos(a) / flat, rise / flat, Math.sin(a) / flat);
         // On the level one looks into the tunnels.
-        const end = Math.cos(a) > 0 ? ends.east : ends.west, over = w + (end - u) * Math.tan(a), [n, s] = [plan.north(end), plan.south(end)];
+        const end = Math.cos(a) > 0 ? ends.east : ends.west, over = w + (end - u) * Math.tan(a), [n, s] = [plan.north, plan.south].map((rail) => rail ? rail(end) : Infinity);
         if (Math.min(Math.abs(over - n), Math.abs(over - s)) < mouth.wide && hit.tri < 0) continue;
         assert(hit.tri >= 0 && !hit.back, `a hole at ${u}, ${w} towards ${i}`);
       }
     }
-    assert(asked > 200 && lamps.length > 100 && solid.index.length / 3 < 15000, `${asked}`);
+    assert(asked > 100 && lamps.length > 100 && solid.index.length / 3 < 15000, `${asked}`);
   });
-  test(`${name}: no two surfaces lie in one place, or they flicker`, () => {
+  test(`${key}: no two surfaces lie in one place, or they flicker`, () => {
     const all = [];
     for (let i = 0; i < solid.inner; i += 3) {
       const three = [...solid.index.subarray(i, i + 3)];
@@ -68,9 +77,9 @@ for (const name of Object.keys(stationHalls)) {
     }
     assert.deepEqual(sharedSurfaces(all).filter(({ alike }) => alike).map(({ ids, at }) => `${ids} at ${at.map((v) => v.toFixed(2))}`), []);
   });
-  test(`${name}: one gets off onto the platform and on again`, () => {
+  test(`${key}: one gets off onto the platform and on again`, () => {
     const away = [addRoom(room), addPlatform({ name, deep: true, floor: (x, z) => room.floor(x, z, y) })];
-    for (const track of tracks) {
+    for (const { track } of plan.spans) {
       const stop = track.stations.find((one) => one.name === name), p = trackPoint(track, stop.s, [0, 0]), a = trackPoint(track, stop.s + 1, [0, 0]);
       const v = { mode: "metro", line: "M1", id: "m", x: p[0], z: p[1], angle: Math.atan2(a[0] - p[0], p[1] - a[1]) * 180 / Math.PI, speed: 0, time: 80, to: track.to };
       const pole = trackPoint(track, stop.pole, [0, 0]), route = () => ({ stops: [[...pole, name]] });
@@ -81,12 +90,12 @@ for (const name of Object.keys(stationHalls)) {
     }
     for (const leave of away) leave();
   });
-  test(`${name}: people get off and on, and nobody walks into anything`, () => {
+  test(`${key}: people get off and on, and nobody walks into anything`, () => {
     const folk = createTravellers(plan, plan.folk[1]), before = new Map();
     let off = 0, on = 0;
     for (let time = 0; time < 900; time += 1 / 15) {
       const trains = [];
-      for (const [i, span] of plan.spans.slice(0, 2).entries()) {
+      for (const [i, span] of plan.spans.filter((span, i, all) => all.findIndex(({ lane }) => lane === span.lane) === i).entries()) {
         const t = (time + i * 80) % 170, stands = 24, s = t < 40 ? 500 - 25 * t + 0.3125 * t * t : t < 40 + stands ? 0 : -0.3125 * (t - 40 - stands) ** 2;
         if (t > 104) continue;
         trains.push({ track: span.track, s: (span.from + span.to) / 2 - s, v: { id: `${i}-${Math.floor((time + i * 80) / 170)}`, pace: t < 40 ? 25 - 0.625 * t : t < 40 + stands ? 0 : 5, doorsOpen: Math.max(0, Math.min(1, (t - 41) / 1.5, (62.8 - t) / 1.5)), doorsClosing: t > 58.9 } });
@@ -105,10 +114,32 @@ for (const name of Object.keys(stationHalls)) {
       }
     }
     assert(off > 5 && on > 5, `${off} off, ${on} on`);
-    console.log(`${name}: ${off} got off and ${on} on in 15 minutes`);
+    console.log(`${key}: ${off} got off and ${on} on in 15 minutes`);
   });
-  test(`${name}: the light map is baked from this shape`, () => {
-    assert.equal(createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), lights[name].shape, `run node bake-metro-way.js ${plan.file}`);
-    assert.equal(lights[name].height, lightHeight);
+  test(`${key}: the light map is baked from this shape`, () => {
+    assert.equal(createHash("sha256").update(solid.position).update(solid.lit).digest("hex").slice(0, 16), lights[key].shape, `run node bake-metro-way.js ${plan.file}`);
+    assert.equal(lights[key].height, lightHeight);
   });
 }
+
+test("a metro finds the station that it stands at on our rails, however far the pole is", () => {
+  // The published points lie up to 157 m off. Nothing of the route is asked.
+  const none = () => ({ stops: [] }), at = (track, s) => {
+    const p = trackPoint(track, s, [0, 0]), q = trackPoint(track, s + 1, [0, 0]);
+    return { mode: "metro", line: "M1", id: "m", x: p[0], z: p[1], angle: Math.atan2(q[0] - p[0], p[1] - q[1]) * 180 / Math.PI, to: track.to };
+  };
+  for (const track of tracks) for (const { name, s } of track.stations.slice(1, -1)) {
+    assert.equal(servedStop(at(track, s), [], none)?.label, name);
+    assert.equal(servedStop(at(track, s + 60), [], none), undefined);
+  }
+});
+test("a station with a hall for each way has both platforms under its name", () => {
+  const plans = ["Sörnäinen east", "Sörnäinen west"].map((key) => stationPlan(key));
+  const leave = plans.map((plan) => { const room = platformRoom(plan); return addPlatform({ name: plan.name, deep: true, floor: (x, z) => room.floor(x, z, plan.level + eye) }); });
+  for (const plan of plans) assert.equal(platformOf("Sörnäinen").floor(...plan.toWorld(5, 0)), plan.level);
+  leave[0]();
+  assert.equal(platformOf("Sörnäinen").floor(...plans[0].toWorld(5, 0)), -Infinity);
+  assert.equal(platformOf("Sörnäinen").floor(...plans[1].toWorld(5, 0)), plans[1].level);
+  leave[1]();
+  assert.equal(platformOf("Sörnäinen"), undefined);
+});

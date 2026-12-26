@@ -7,8 +7,11 @@
 // list one still boards from the street over it, since there is no way down.
 const platforms = new Map();
 export function addPlatform(platform) {
-  platforms.set(platform.name, platform);
-  return () => { if (platforms.get(platform.name) === platform) platforms.delete(platform.name); };
+  // A station with a hall for each way has two of them.
+  const all = platforms.get(platform.name)?.all ?? new Set();
+  all.add(platform);
+  platforms.set(platform.name, { name: platform.name, all, deep: !!platform.deep, floor: (x, z) => { let y = -Infinity; for (const one of all) y = Math.max(y, one.floor(x, z)); return y; } });
+  return () => { if (all.delete(platform) && !all.size) platforms.delete(platform.name); };
 }
 export const platformOf = (name) => platforms.get(name);
 // Whether feet at this height stand on it. `eye` is a walker's, 1.68 m over them.

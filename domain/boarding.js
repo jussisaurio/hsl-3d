@@ -3,6 +3,7 @@ import { vehicleClearance, nearBody } from "./vehicle-footprint.js";
 import { central, atCentralPlatform } from "./rail-network.js";
 import { deepFloor } from "./indoors.js";
 import { isOn, platformOf } from "./platforms.js";
+import { locate } from "./metro-line.js";
 
 // Distances in metres from the body, platform pole and route stop respectively.
 const access = {
@@ -42,6 +43,13 @@ export function servedStop(v, stops, route) {
       central: true,
       station: "rail:" + central.code,
     };
+  // The poles of the metro lie up to 157 m from where its trains stop, so the stations on
+  // our rails answer. Without the rails, or off them, the route does.
+  if (mode === "metro") {
+    const { track, s } = locate(v) ?? {}, stop = track?.stations.find((one) => Math.abs(one.s - s) < routeRadius);
+    if (stop) return { label: stop.name, station: "metro:" + stop.name };
+    if (track) return;
+  }
   let best = routeRadius;
   let name;
   for (const [u, w, label] of route(v)?.stops ?? []) {

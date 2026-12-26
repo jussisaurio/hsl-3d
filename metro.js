@@ -10,6 +10,9 @@ import { halls, metroRide } from "./metro-ride.js";
 import { blastRock } from "./metro-tunnel.js";
 import { metroTracks } from "./metro-tracks.js";
 import { name as central } from "./domain/metro-hall.js";
+import { createRiders } from "./simulation/metro-riders.js";
+import { addRoom } from "./domain/indoors.js";
+import { touchScreen } from "./device.js";
 import { stationHalls } from "./domain/station-halls.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
@@ -66,16 +69,21 @@ export async function metroLine({ scene, paint, link }) {
       const staging = new T.Group();
       staging.add(...parts);
       return link(staging);
-    }, name)).then(() => asked.delete(name), (error) => { console.warn("Platform hall unavailable", error); setTimeout(() => asked.delete(name), 20000); });
+    }, name, riders)).then(() => asked.delete(name), (error) => { console.warn("Platform hall unavailable", error); setTimeout(() => asked.delete(name), 20000); });
   }
   function tendHalls(own, eye) {
-    const wanted = !own ? [] : underground.filter((name) => {
+    const wanted = !own ? [] : underground.filter((key) => {
+      const { name = key, lane } = stationHalls[key] ?? {};
+      if (lane !== undefined && lane !== +(own.track.name === "west")) return false;
       const ahead = (own.track.stations.find((stop) => stop.name === name)?.s ?? Infinity) - own.s;
       return ahead > -90 && ahead < 600;
     });
     for (const name of wanted) if (!halls.some((hall) => hall.name === name)) askHall(name);
     for (const hall of [...halls]) if (!wanted.includes(hall.name) && hall.idle() && hall.away(eye) > 480) hall.release();
   }
+  // Who stands in the visitor's own train. They are no part of any hall.
+  const riders = createRiders(touchScreen ? 3 : 5);
+  addRoom({ box: [0, -1, 0, -1], people: (eye, time, level) => riders.people(eye, time, level) });
   let showing = false;
   const down = [];
   // Where each train was a moment ago.
@@ -131,6 +139,7 @@ export async function metroLine({ scene, paint, link }) {
     coupleMetros(spots, seat);
     const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
     tendHalls(own, eye);
+    riders.follow(seat?.mode === "metro" ? seat : undefined, trainAt, own && own.track.stations.find((stop) => Math.abs(stop.s - own.s) < 45)?.name);
     let hall;
     // Two stations may lie so close that both are near.
     for (const one of halls) if (deep ? one.near(eye) && !(hall?.away(eye) < one.away(eye)) : one.sees(eye)) hall = one;
@@ -182,7 +191,7 @@ export async function metroLine({ scene, paint, link }) {
       if (mesh.count) uploadVehicle(mesh);
     }
     hall?.update(eye, down, deep ? ride.place : undefined);
-    below.company = !!(deep && hall);
+    below.company = !!(deep && (hall || riders.list.length));
     if (!hall && below.place?.other) below.place.other = undefined;
     if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);

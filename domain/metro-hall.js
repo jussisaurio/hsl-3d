@@ -45,16 +45,19 @@ function rail({ name, toLocal }, track) {
 }
 // Needs the tracks to be laid. The spans tell the ride where the rock gives way.
 export const survey = (all = tracks) => hallPlan(central, all);
+// A hall has the tracks of both ways, or with `lane` only one: 0 for the trains to the
+// east, whose rails lie on the south side, 1 for those to the west. Then the platform
+// is `wide` metres deep and ends at a wall.
 export function hallPlan(hall, all = tracks) {
-  const { ends, vault, edge, beyond } = hall, south = rail(hall, all[0]), north = rail(hall, all[1]);
-  const spans = all.slice(0, 4).map((track) => {
+  const { ends, vault, edge, beyond, lane, wide } = hall, south = lane !== 1 && rail(hall, all[0]), north = lane !== 0 && rail(hall, all[1]);
+  const spans = all.slice(0, 4).map((track, i) => ({ track, lane: i % 2 })).filter((one) => lane === undefined || one.lane === lane).map(({ track, lane }) => {
     const at = rail(hall, track), [a, b] = [at(ends.west, 2), at(ends.east, 2)];
-    return { track, from: Math.min(a, b), to: Math.max(a, b) };
+    return { track, lane, from: Math.min(a, b), to: Math.max(a, b) };
   });
-  const walls = (u) => [north(u) - beyond, south(u) + beyond];
+  const walls = (u) => [north ? north(u) - beyond : south(u) - edge - wide, south ? south(u) + beyond : north(u) + edge + wide];
   return {
     ...hall, north, south, spans, walls,
-    edges: (u) => [north(u) + edge, south(u) - edge],
+    edges: (u) => [north ? north(u) + edge : walls(u)[0], south ? south(u) - edge : walls(u)[1]],
     over(u, w) {
       const [a, b] = walls(u), t = (2 * w - a - b) / (b - a);
       return platform + vault.spring + vault.rise * Math.sqrt(Math.max(0, 1 - t * t));
