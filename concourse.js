@@ -488,7 +488,7 @@ export function concourse(entry, tracks, sections, extras) {
       skipInWater(ends);
       entry.group.add(ends);
     }
-    mountEntries(entry, heightAt, extras.entries, unpackSection);
+    mountEntries(entry, heightAt, extras.entries, unpackSection, extras.openStairs);
     invalidateSun();
   })).catch((error) => {
     console.warn("Station entrances unavailable", error);

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { BufferAttribute, Mesh, Raycaster, Vector3, DoubleSide } from "three";
 import { portals } from "../domain/station-entrances.js";
 import { toLocal, toWorld, well } from "../domain/great-hall.js";
+import { holeAt, openStairs } from "../domain/open-stairs.js";
 import {
   localTerrain,
   prepareTerrain,
@@ -89,11 +90,12 @@ for (const edge of edges) {
     );
   } else rim += Math.hypot(p.getX(a) - p.getX(b), p.getZ(a) - p.getZ(b));
 }
-const wide = well.east - well.west, long = well.south - well.north;
-const expected = portals.reduce((a, v) => a + (v.width - 0.74) * 7.73, wide * long);
+const holes = [[well.west, well.east, well.north, well.south], ...openStairs.map(holeAt)].map(([a, b, n, s]) => [b - a, s - n]);
+const sum = (of) => holes.reduce((all, hole) => all + of(hole), 0);
+const expected = portals.reduce((a, v) => a + (v.width - 0.74) * 7.73, sum(([a, b]) => a * b));
 assert(Math.abs(span * span - area - expected) < 0.001);
 assert(
-  Math.abs(rim - portals.reduce((a, v) => a + 2 * (v.width - 0.74 + 7.73), 2 * (wide + long))) <
+  Math.abs(rim - portals.reduce((a, v) => a + 2 * (v.width - 0.74 + 7.73), sum(([a, b]) => 2 * (a + b)))) <
     0.001,
 );
 for (let i = old; i < p.count; i++) {

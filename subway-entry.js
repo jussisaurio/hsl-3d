@@ -3,6 +3,11 @@ import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { portals, belt } from "./domain/station-entrances.js";
 import { heightAt } from "./terrain.js";
+import { addFootprints } from "./domain/footprints.js";
+import { toWorld } from "./domain/great-hall.js";
+import { addRoom } from "./domain/indoors.js";
+import { holeAt, openRoom, openStairs } from "./domain/open-stairs.js";
+import { origin } from "./open-stair-geometry.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -92,10 +97,25 @@ function signs() {
   sheet.anisotropy = 4;
   return sheet;
 }
-export function mountEntries(entry, ground, meshes, unpack) {
-  for (const p of portals) {
-    for (const role of ["solid", "glass", "behind"]) {
-      const geometry = unpack(meshes[p.code][role]);
+// The stairs without a roof, exits O, Q and R, are one mesh in world directions.
+const uncovered = { code: "K", x: origin.x, z: origin.z, y: origin.y, yaw: 0, roles: ["solid"] };
+let railed = false;
+function openTheStairs(entry) {
+  const leave = addRoom(openRoom), release = entry.releaseConcourse;
+  entry.releaseConcourse = () => { leave(); release(); };
+  if (railed) return;
+  railed = true;
+  // People in the street walk round the railings, which stand on three sides.
+  const [c, s] = [Math.cos(0.054), Math.sin(0.054)];
+  addFootprints(openStairs.map((stair) => {
+    const [west, east, north, south] = holeAt(stair), [x, z] = toWorld((west + east) / 2, (north + south) / 2);
+    return { x, z, y: heightAt(x, z), c, s, boxes: [{ x: 0, z: 0, halfLength: (east - west) / 2 + 0.2, halfDepth: (south - north) / 2 + 0.2 }] };
+  }));
+}
+export function mountEntries(entry, ground, meshes, unpack, uncoveredMesh) {
+  for (const p of [...portals, uncovered]) {
+    for (const role of p.roles ?? ["solid", "glass", "behind"]) {
+      const geometry = unpack(p.roles ? uncoveredMesh : meshes[p.code][role]);
       const panes = role === "glass";
       const material = new T.ShaderMaterial({
         uniforms: {
@@ -239,7 +259,7 @@ export function mountEntries(entry, ground, meshes, unpack) {
       material.forceSinglePass = true;
       const mesh = new T.Mesh(geometry, material);
       mesh.rotation.y = p.yaw;
-      mesh.position.set(p.x, ground(p.x, p.z) + 0.01, p.z);
+      mesh.position.set(p.x, p.y ?? ground(p.x, p.z) + 0.01, p.z);
       if (panes) mesh.renderOrder = drawOrder.entryGlass;
       else mesh.layers.enable(1);
       if (role === "behind") (entry.sham ??= []).push(mesh);
@@ -247,6 +267,7 @@ export function mountEntries(entry, ground, meshes, unpack) {
       entry.concourse.push(mesh);
     }
   }
+  openTheStairs(entry);
 }
 
 export function reflectCommuter(r) {

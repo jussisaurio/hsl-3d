@@ -7,6 +7,7 @@ import light from "./metro-way-light.json" with { type: "json" };
 import lights from "./station-hall-lights.json" with { type: "json" };
 import { cityEnds, deck, doors, escalators, house, levels, flights, rockBetween, shaft, wayDown } from "./domain/metro-way.js";
 import { addRoom, deepFloor } from "./domain/indoors.js";
+import { onOpenStairs } from "./domain/open-stairs.js";
 import { nave, site } from "./domain/great-hall.js";
 import { isBelow, lifts, stairRoom, underFloor, wellEdge } from "./domain/hall-stairs.js";
 import { minerals } from "./landmarks.js";
@@ -257,7 +258,7 @@ export async function metroWay(renderer, camera, scene) {
       // From the street nobody down here can be seen.
       tendTunnel(eye);
       const atA = !!tunnel?.inside?.(eye);
-      inside = atA || (eye.y < 3.6 && deepFloor(eye.x, eye.z, eye.y) > -Infinity);
+      inside = atA || (eye.y < 3.6 && deepFloor(eye.x, eye.z, eye.y) > -Infinity && !onOpenStairs(eye.x, eye.z, eye.y));
       if (inside && !hall) bringHall();
       inHall = !inside && y < nave.spring && Math.abs(u) < 19 && w < 6 && w > -37;
       eyeTurned.set(-w, y, u);

@@ -75,6 +75,17 @@ export const entrances = {
 };
 export const portals = Object.values(entrances);
 
+// The holes of the open stairs (domain/open-stairs.js) with their walls: the middle, half
+// the length and half the width. They lie along the front of the station.
+const open = [[132.906, 451.391, 5.05, 1.2], [160.828, 450.583, 4.025, 1.2], [63.36, 442.232, 3.2, 1.2]], along = [0.998542, -0.053974];
+export function openAt(x, z) {
+  for (const [a, b, long, wide] of open) {
+    const u = x - a, v = z - b;
+    if (Math.abs(u) < 7 && Math.abs(v) < 7 && Math.abs(u * along[0] + v * along[1]) <= long && Math.abs(v * along[0] - u * along[1]) <= wide) return true;
+  }
+  return false;
+}
+
 export const forecourtRoutes = [
   {
     from: "K",

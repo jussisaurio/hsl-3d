@@ -7,6 +7,7 @@ import { indexVehicle } from "./fleet-buffers.js";
 import { packNormals } from "./packed-normals.js";
 import { portals } from "./domain/station-entrances.js";
 import { entryGeometry } from "./entry-geometry.js";
+import { openStairGeometry } from "./open-stair-geometry.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";
@@ -263,6 +264,7 @@ export function stationExtras(tracks, grid, transfer) {
   return {
     signs,
     ends: pack(ends, transfer),
+    openStairs: pack(openStairGeometry((x, z) => localHeight(grid, x, z)), transfer),
     entries: Object.fromEntries(portals.map(p => {
       const { solid, glass, behind } = entryGeometry(p);
       return [p.code, { solid: pack(solid, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];

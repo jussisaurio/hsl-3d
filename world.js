@@ -57,7 +57,7 @@ import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
 import { decodePixels } from "./decode-map.js";
-import { entryAt, entryLift } from "./domain/station-entrances.js";
+import { entryAt, entryLift, openAt } from "./domain/station-entrances.js";
 import {
   coverSlot,
   requestPaving,
@@ -1084,7 +1084,7 @@ const backdrop = regionalBackdrop({
 // ordinary sloped terrain as a wall.
 // `eye` is a walker's, who may go down where a room is.
 export function entranceFloor(x, z, eye) {
-  const lift = entryLift(x, z);
+  const lift = openAt(x, z) ? 1.2 : entryLift(x, z);
   if (lift && eye !== undefined && deepFloor(x, z, eye) > -Infinity) return -Infinity;
   return lift && active.get(stationTile)?.concourse
     ? heightAt(x, z) + lift + 1.4 : -Infinity;
