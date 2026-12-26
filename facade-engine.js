@@ -1015,7 +1015,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float below=-o.d.y-o.h.y;
      albedo*=1.-(.05+.22*max(0.,rain+.25))*exp(-below*1.5)*smoothstep(.45,.06,abs(abs(o.d.x)-o.h.x+.04));
    }
-   albedo*=weathered(w,rain,blank);
+   // Streaks a few pixels wide turn every wall into the same brushed card.
+   albedo*=weathered(w,rain*(1.-smoothstep(.02,.07,foot)),blank);
    albedo*=mix(.80,1.,smoothstep(0.,1.1,height));
    m=normalize(m);
    float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5))*s.sky;
