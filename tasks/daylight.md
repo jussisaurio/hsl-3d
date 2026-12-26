@@ -40,35 +40,32 @@ Street, rooftop and aerial: no slower than 0.02 ms.
 - Contrast from Hotel Torni was judged by eye, not measured. From 850 m above, the city looks a little flatter than before.
 - Bare trees in winter still have a few soft grey patches where several sprays of twigs overlap. Sharper sprays and dropping those seen edge-on made them fainter, not absent.
 
-## Second round, half done (branch r8/daylight)
-
-Paused on 26 December at the usage limit. Not ready to merge: the table of shaders is not made anew, nothing is timed on the card, and the last numbers are not seen in a picture.
+## Second round (branch r8/daylight)
 
 What is built:
-- `domain/daylight.js` works out sun and sky in lux from the height of the sun and the cloud, and one exposure. Sources: IES Lighting Handbook (illuminance), Kasten and Young 1989 (air mass), Leckner and Angstrom (what the air lets through, worked out over the whole spectrum for the colours of a screen), Lee and Hernandez-Andres 2003 (dusk), CIE overcast sky after Moon and Spencer 1942. The exposure itself (`white`, `dim`, `follows`, `balance`, the share of streets) is chosen by eye.
-- One curve in `shown()`. `relight()`, the six corrections in `streetLight()`, and the contrast and colour boost by day in `finish.js` are gone.
+- `domain/daylight.js` works out sun and sky in lux from the height of the sun and the cloud, and one exposure. Sources: IES Lighting Handbook (illuminance), Kasten and Young 1989 (air mass), Leckner and Angstrom (what the air lets through, worked out over the whole spectrum for the colours of a screen), Lee and Hernandez-Andres 2003 (dusk), CIE overcast sky after Moon and Spencer 1942. How far the camera opens (`white`, `dim`, `follows`, `balance`, `film`, the weights of its meter) is chosen by eye.
+- One curve by day in `shown()`. `relight()`, the six corrections in `streetLight()`, the contrast and colour boost by day in `finish.js`, the tint of snow and the warm light that every wall added for itself are gone.
 - About 25 open-air materials had their own colours for shade and sun. They share `skyTone` and `sunTone` now.
-- Half as much haze below 600 m, and a narrower glow around a low sun. A closed cloud deck is as bright overhead as its light says.
+- About a third less haze below 600 m, and a narrower glow around a low sun. A closed cloud deck is as bright overhead as its light says.
 
-Measured in pictures at computer size, green of 255, base efc774fc against ba9b603d, before the last widening of the exposure:
+Middle of three colours, 0 to 255, efc774fc against 65d13eca:
 
-| | efc774fc | ba9b603d |
+| | before | now |
 | --- | --- | --- |
-| Asphalt, June sun | 102 | 116 |
-| Asphalt, December shade | 103 | 74 |
-| Wall in June shade, Kaivokatu | 95 | 61 |
-| White van, December shade | 208 | 132 |
-| Sky overhead in rain | 184 | 198 |
-
-The shared light of a pixel went from 194 to 145 operations, counted in the WGSL. Whole wall and ground programs are not counted.
+| Paving in Kallio, June, sun and shade | 139 and 100 | 164 and 72 |
+| Carriageway there, sun and shade | 96 and 39 | 126 and 59 |
+| Snow on Senate square in March, sun and shade (7720cd96) | 223 and 153 | 247 and 112 |
+| The same on 25 December, sun 6 degrees high (7720cd96) | 224 and 222 | 223 and 215 |
+| Asphalt in the December shade | 102 | 85 |
+| Sky overhead in rain, against the brightest wall measured | 184, 164 | 202, 158 |
 
 What failed:
-- The first exposure was a stop too dark, and ba9b603d was still too dark in winter and evening shade. It is wider since then, not seen yet.
-- A sun colour from three single wavelengths gave lemon yellow walls. The whole spectrum is warmer, but at 6 degrees still more gold than orange.
-- Less haze into a low sun turned the far city olive. The narrower glow is meant to mend that, not seen yet.
+- The first exposure was a stop too dark, the second still too dark in winter and evening shade.
+- A sun colour from three single wavelengths gave lemon yellow walls. The whole spectrum is warmer, at 6 degrees more gold than orange.
+- Less haze into a low sun turned the far city olive. The glow is narrower and stronger now.
+- Contrast from Hotel Torni did not grow in numbers with the thinner haze: spread of brightness in the far city 31.5 before, 31.4 now in June, 24.0 and 24.3 in December. The first list measured in another way, so its 26 and 12 are not comparable.
 
 Open:
-- Every wall adds a warm light of its own in `facade-engine.js` (`vec3(.150,.122,.085)*exp(-height*.11)`), besides what `cityLight()` gathers. It probably makes shaded walls pinkish: in rain the light blue City Hall turns grey. Taking it out also saves an exp. Asked sharp in forum #3611, no answer yet.
-- Asphalt in the December shade is lighter than in June by the physics, where the first list wants the opposite.
-- `surface-platforms.js`, `metro-tracks.js`, `crowd-paint.js`, `rooms.js`, `gulls.js` and `palace.js` still have their own tones.
-- Then: ten views at both sizes, contrast from Hotel Torni, times on the card, `node tools/make-words.js --lanes 3`, before and after on the forum.
+- Asphalt in the December shade (85) stays lighter than in June (59 to 72 in Kallio). The light values say so, accepted.
+- Level snow under a sun 6 degrees high differs by colour more than by brightness, for the same reason.
+- Second step: `surface-platforms.js`, `metro-tracks.js`, `crowd-paint.js`, `rooms.js`, `gulls.js`, `palace.js` and people far away in `world.js` still have their own tones.
