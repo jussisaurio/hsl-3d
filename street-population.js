@@ -24,7 +24,7 @@ const stations = new Map([
 ]);
 // Milliseconds a picture for people and pieces that are new, or a zoom to the street would
 // stop for them.
-const population = createFootTraffic(stations, () => Infinity);
+const population = createFootTraffic(stations, () => 3);
 export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift);
 
