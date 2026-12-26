@@ -5,6 +5,7 @@
 // Run it after bake:finishes, and when the footprints or the paints change.
 // Then run bake-yards.js: a paint decides on the style of some houses, and so
 // on where their doors are.
+import "./tools/in-turn.js";
 import { alphabet, familyCount } from "./building-style.js";
 import { buildingRegister } from "./building-register.js";
 import { knownUses, photograph, surveySheet, tileLayers } from "./building-survey.js";

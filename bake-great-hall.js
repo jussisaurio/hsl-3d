@@ -5,6 +5,7 @@
 // texel of the light map. The rays are kept, so further lights cost little.
 //   node bake-great-hall.js            writes public/great-hall-light.bin
 //   node bake-great-hall.js --rays=24  a quick look
+import "./tools/in-turn.js";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";

@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { createCanvas } from "@napi-rs/canvas";
 import { writeFileSync } from "node:fs";
 const atlas = createCanvas(1024, 1024),

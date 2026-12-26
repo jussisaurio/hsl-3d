@@ -1,3 +1,4 @@
+import "../tools/in-turn.js";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
