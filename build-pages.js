@@ -333,6 +333,6 @@ console.log(Object.keys(files).length, "files,", paths.length-assets.length, "un
 // Finish the local artifact for functional checks even when the size gate
 // rejects it. A nonzero exit still stops the deployment script.
 // Hold this line, and load new features on demand instead of raising it.
-// The ten heaviest modules are printed above, OPENING_WEIGHT=<file> writes all of them.
+// The ten heaviest modules are printed above, OPENING_WEIGHT=<file> writes all of them. See tasks/opening-weight.md.
 const scriptLimit = 470000;
 if (scriptBytes > scriptLimit) throw Error("Opening JavaScript exceeded " + scriptLimit + " gzip bytes");
