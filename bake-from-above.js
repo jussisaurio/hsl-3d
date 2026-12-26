@@ -2,7 +2,7 @@
 // public/from-above.bin, which from-above.js reads. The houses of a tile are drawn from 32 directions at four heights each,
 // with the pixels of a phone 600 m up: 80 cm straight below, more at a slant. A face stays
 // if it fills `least` pixels of any of the pictures, or if without it a hole of two by
-// two pixels opened in one of them. Floors, thin edges and what other houses always
+// two pixels opened in one of them, in a roof even of one: at night lit walls shone through. Floors, thin edges and what other houses always
 // hide go. Run it again when the survey or its repairs change, tests/from-above.test.js
 // counts the faces: node bake-from-above.js [tile ...] (with tiles it only counts)
 import { writeFileSync } from "node:fs";
@@ -47,6 +47,13 @@ export function facesFromAbove(sheets) {
   for (let turn = 0; turn < turns; turn++) for (const height of heights) views.push({ wide, cell: pixel / Math.sin(height * Math.PI / 180), a: turn / turns * 2 * Math.PI, e: height * Math.PI / 180, x0: (west + east) / 2, z0: (north + south) / 2 });
   let count = 0;
   const parts = sheets.map(({ vertices: v, indices: index }) => { const first = count; count += index.length / 3; return { v, index, first }; });
+  // Whether it looks up, as a roof does.
+  const roof = new Uint8Array(count);
+  for (const { v, index, first } of parts) for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [5 * index[t], 5 * index[t + 1], 5 * index[t + 2]], ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+    const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
+    roof[first + t / 3] = y > .3 * Math.hypot(x, y, z) ? 1 : 0;
+  }
   const picture = () => [new Float32Array(wide * wide), new Int32Array(wide * wide)], [depth, face] = picture(), [behind, other] = picture();
   const take = (view, d, f, on) => { d.fill(-1e4); f.fill(-1); for (const part of parts) draw(part, view, d, f, on); };
   const on = new Uint8Array(count), won = new Uint32Array(count);
@@ -60,6 +67,7 @@ export function facesFromAbove(sheets) {
     take(view, depth, face);
     take(view, behind, other, on);
     const hole = (i) => depth[i] - behind[i] > deep;
+    for (let i = 0; i < face.length; i++) if (roof[face[i]] && hole(i)) on[face[i]] = 1;
     for (let i = 0; i < face.length - wide - 1; i++) if (hole(i) && hole(i + 1) && hole(i + wide) && hole(i + wide + 1)) on[face[i]] = on[face[i + 1]] = on[face[i + wide]] = on[face[i + wide + 1]] = 1;
   }
   return on;
