@@ -54,6 +54,8 @@ export function pedestrian(p) {
     seller: !!p.seller,
     locked: !!p.locked,
     riding: false,
+    // On an escalator or in a train, where nobody steps aside.
+    still: false,
     entrance: undefined,
     crosses: false,
     shelters: undefined,

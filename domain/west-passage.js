@@ -3,6 +3,7 @@ import { stands } from "./indoors.js";
 import { levels } from "./metro-way.js";
 import { find as findShort, lay, wayRoom } from "./short-ways.js";
 import { ceiling as ringCeiling, passages } from "./station-tunnel.js";
+import { frameAt as frameIn } from "./turned-frame.js";
 
 // The passage from Rautatientori west under the block of Sokos and on towards Forum, in the
 // metres of domain/great-hall.js: u east, w south, heights over the sea.
@@ -27,10 +28,7 @@ const cross = ([a, b], [c, d]) => a * d - b * c, dot = ([a, b], [c, d]) => a * c
 function meet(p, d, q, e) { const t = cross(minus(q, p), e) / cross(d, e); return along(p, d, t); }
 
 // The frame of stairs that rise along `d` from `at`: x up along them, z to the right.
-function frameAt(at, d) {
-  const inside = (q) => { const p = minus(q, at); return [dot(p, d), cross(d, p)]; };
-  return { at, turn: Math.atan2(-d[1], d[0]), spot: (x, z) => along(at, d, x, z), toWorld: (x, z) => toWorld(...along(at, d, x, z)), toLocal: (a, b) => inside(toLocal(a, b)), inside };
-}
+const frameAt = (at, d) => frameIn(at, d, { toWorld, toLocal });
 const start = [passages.far[0], (passages.far[2] + passages.far[3]) / 2];
 const bend = [-132.1, 35.2], fork = [-143.6, 44.2], stairsS = [-150.9, 54], turnR = [-159.9, 58], crossF = [-171.1, 89.8], forumDoor = [-180.9, 120.8], sokosEnd = [-154.8, -16.3], sokosBend = [-149.8, 38.5];
 // Along the front of Sokos, and along the little house over exit F.

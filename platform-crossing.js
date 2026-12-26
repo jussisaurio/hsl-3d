@@ -4,6 +4,7 @@ import { crossingPlan, crossingRoom, crossings as known, find, wide } from "./do
 import { addRoom, deepFloor } from "./domain/indoors.js";
 import { loadTracks } from "./domain/metro-line.js";
 import { stationHalls } from "./domain/station-halls.js";
+import { waysUp } from "./domain/ways-up.js";
 import { assetFetch } from "./asset-url.js";
 import { crossingParts, lightMap, namePicture, partGeometry, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
@@ -34,6 +35,9 @@ async function build(link, station) {
   const picture = namePicture(station, stationHalls[keys[0]].swedish);
   // Slats before a door whose hall is not here yet.
   const gates = ends.map(({ half, height, level }, i) => slats([{ u: i ? long - 0.1 : 0.1, w: 0, half: half + 0.1, height, y: level }]));
+  // And before the way up, where there is one (domain/ways-up.js).
+  const { state: upward } = waysUp[station] ?? {}, { stairs, side } = plan, closed = upward && slats([{ u: stairs.a, w: side * (wide + 0.1), half: stairs.half, height: stairs.head, y: plan.height(stairs.a), turned: true }]);
+  if (closed) group.add(closed);
   group.add(new T.Mesh(partGeometry(solid), wayMaterial(wayUniforms(baked, light, eyeAt, none, none))), signPlates(signs, picture, 1), ...gates);
   group.name = "Crossing at " + station;
   await link([group]);
@@ -67,6 +71,7 @@ async function build(link, station) {
         below.sheltered = true;
         below.walk(true);
       }
+      if (closed) closed.visible = !upward.way;
       const there = keys.map((key) => here.find(({ name }) => name === key));
       const now = performance.now() / 1000, passed = Math.min(0.1, now - before);
       before = now;
