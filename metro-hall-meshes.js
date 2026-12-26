@@ -4,6 +4,7 @@ import { levels } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
 import { finish } from "./metro-way-meshes.js";
 import { lowShell } from "./low-hall-meshes.js";
+import { caveFittings } from "./presentation/cave-hall-meshes.js";
 
 // The platform hall of a station as triangles, with its lamps. All stations share these
 // parts, and only Rautatientori has the tiled house round its escalators. A painted
@@ -33,7 +34,9 @@ function workshop(plan) {
     const f = given(a);
     strip(n[0] * f[0] + n[1] * f[1] + n[2] * f[2] < 0 ? all.reverse() : all, id);
   }
-  const over = (u, w) => plan.over(u, w) + 0.34 * lump(u / 3.1, w / 2.7) + 0.16 * lump(u / 1.3 + 9, w / 1.2);
+  const lumps = (u, w) => 0.34 * lump(u / 3.1, w / 2.7) + 0.16 * lump(u / 1.3 + 9, w / 1.2);
+  // Where the rock meets a house it is even.
+  const over = plan.cave ? (u, w) => plan.over(u, w) + lumps(u, w) * Math.min(1, plan.toHouse(u, w) / 1.5) : (u, w) => plan.over(u, w) + 0.34 * lump(u / 3.1, w / 2.7) + 0.16 * lump(u / 1.3 + 9, w / 1.2);
   // The rails of a track, its guard rail and the edge of the platform beside it. `out` is
   // the side on which the platform is not.
   function layTrack(us, rail, out, between = false) {
@@ -65,13 +68,26 @@ function vaultShell(plan, { over, sheetOf, layTrack, lower, doors }) {
   // a hall are equally wide, and one may stand against the wall at its end. A
   // corridor that crosses the northern track to the house makes one more gap.
   const { north: hn, south: hs } = house ?? {};
+  // In a cave the rock bends round its houses, which needs more points near them.
+  const bends = [0.15, 0.5, 1.1, 2, 3];
+  const close = (from, to, size, corners) => {
+    const plain = steps(from, to, size);
+    if (!plan.cave) return plain;
+    const own = corners.flatMap((c) => bends.flatMap((o) => [c - o, c + o])).filter((v) => v > from + 0.05 && v < to - 0.05);
+    return [...plain.filter((v, i) => !i || i === plain.length - 1 || own.every((o) => Math.abs(o - v) > 0.7) && corners.every((c) => Math.abs(c - v) > 3.2 || Math.abs(c - v) < 1e-6)), ...own].sort((a, b) => a - b);
+  };
   const cuts = house ? [...new Set([ends.west, ...houses.flatMap(({ west, east }) => [west, ...(bridge ? [bridge.west, bridge.east] : []), east]), ends.east])] : [ends.west, ...doors.flatMap(({ u, half }) => [u - half, u + half]), ends.east];
-  const lengths = cuts.slice(1).map((b, i) => steps(cuts[i], b, 1.6));
+  const alongHouses = houses.flatMap(({ west, east }) => [west, east]), lengths = cuts.slice(1).map((b, i) => (houses.some((one) => cuts[i] >= one.west && b <= one.east) ? steps(cuts[i], b, 1.6) : close(cuts[i], b, 1.6, alongHouses)));
   for (const [i, us] of lengths.entries()) {
     const wall = (k) => (u) => plan.walls(u)[k], line = (w) => () => w, atHouse = houses.some((one) => us[0] >= one.west && us.at(-1) <= one.east), below = atHouse && bridge && us[0] >= bridge.west && us.at(-1) <= bridge.east;
     for (const [from, to, size] of !house ? [[wall(0), wall(1), 1.3]] : atHouse ? [[wall(0), line(below ? bridge.north : hn), 1.3], [line(hs), wall(1), 1.3]] : [[wall(0), line(hn), 1.3], [line(hn), line(hs), 1.45], [line(hs), wall(1), 1.3]]) {
-      const n = Math.max(1, Math.round((to(us[0]) - from(us[0])) / size));
-      sheetOf(us.map((u) => Array.from({ length: n + 1 }, (_, k) => { const w = from(u) + (to(u) - from(u)) * k / n; return [u, over(u, w), w]; })), ([u, , w]) => down3(u, w), rock);
+      const n = Math.max(1, Math.round((to(us[0]) - from(us[0])) / size)), beside = plan.cave && (from(0) === hs || to(0) === hn);
+      if (beside) {
+        // Near the house the points keep their distance from it, the others share the rest.
+        const side = from(0) === hs, long = (u) => (side ? to(u) - hs : hn - from(u)), l = long(us[0]), last = bends.at(-1), offs = [0, ...bends, ...steps(last, l, 1.2 * size).slice(1)];
+        const at = (u) => { const own = offs.map((o) => (o <= last ? o : last + (o - last) * (long(u) - last) / (l - last))).map((o) => (side ? hs + o : hn - o)); return side ? own : own.reverse(); };
+        sheetOf(us.map((u) => at(u).map((w) => [u, over(u, w), w])), ([u, , w]) => down3(u, w), rock);
+      } else sheetOf(us.map((u) => Array.from({ length: n + 1 }, (_, k) => { const w = from(u) + (to(u) - from(u)) * k / n; return [u, over(u, w), w]; })), ([u, , w]) => down3(u, w), rock);
     }
     // The walls beyond the tracks: concrete below, rock above.
     for (const k of [0, 1]) {
@@ -103,7 +119,7 @@ function vaultShell(plan, { over, sheetOf, layTrack, lower, doors }) {
   // reach into the vault, so that no slit is left between its points and theirs.
   for (const [u, side] of [[ends.west, 1], [ends.east, -1]]) {
     const [a, b] = plan.walls(u), [n, s] = [plan.north && plan.north(u), plan.south && plan.south(u)], [e, f] = plan.edges(u);
-    const piece = (w0, w1, low, parts) => sheetOf([0, 1].map((top) => steps(w0, w1, (w1 - w0) / parts).map((w) => [u, top ? over(u, w) + 0.4 : low(w), w])), [side, 0, 0], rock);
+    const piece = (w0, w1, low, parts) => sheetOf([0, 1].map((top) => close(w0, w1, (w1 - w0) / parts, [hn, hs]).map((w) => [u, top ? over(u, w) + 0.4 : low(w), w])), [side, 0, 0], rock);
     if (plan.north) piece(a, n - mouth.wide, () => bed, 1);
     if (plan.south) piece(s + mouth.wide, b, () => bed, 1);
     for (const r of [plan.north && n, plan.south && s]) if (r !== false) piece(r - mouth.wide, r + mouth.wide, (w) => rails + mouthTop(w - r), 16);
@@ -162,7 +178,8 @@ export function hallMeshes(plan) {
   }
 
   // Plain houses round stairs that rise from the middle of a platform.
-  if (!plan.low && !plan.way) for (const [i, { west: hw, east: he }] of houses.entries()) {
+  if (plan.cave) caveFittings(plan, kit);
+  if (!plan.low && !plan.way && !plan.cave) for (const [i, { west: hw, east: he }] of houses.entries()) {
     const { bridge } = plan, lengths = bridge ? [[hw, bridge.west], [bridge.west, bridge.east], [bridge.east, he]].map(([a, b]) => steps(a, b, 1.6)) : [steps(hw, he, 1.6)];
     const ribs = (points, n, low = () => platform) => sheetOf([0, 1].map((top) => points.map(([u, w]) => [u, top ? over(u, w) + 0.4 : low(w), w])), n, stone);
     for (const [w, n] of [[hn, -1], [hs, 1]]) for (const [i, us] of lengths.entries()) {
@@ -211,7 +228,7 @@ export function hallMeshes(plan) {
   }
 
   // Steel under the vault with the lamps on it.
-  if (!plan.low) {
+  if (!plan.low && !plan.cave) {
     const y = platform + grid.height, high = 0.24, wide = 0.09, inHouse = (u) => houses.some((one) => u > one.west - 0.2 && u < one.east + 0.2), middle = (w) => houses.length && w > hn - 0.2 && w < hs + 0.2;
     const free = (w) => (middle(w) ? [ends.west, ...houses.flatMap((one) => [one.west, one.east]), ends.east].flatMap((a, i, all) => (i % 2 || all[i + 1] - a < 0.1 ? [] : [[a, all[i + 1]]])) : [[ends.west, ends.east]]);
     for (const w of grid.lines) for (const [a, b] of plan.bridge && w < hn ? [[ends.west, plan.bridge.west], [plan.bridge.east, ends.east]] : free(w)) box(a, b, y, y + high, w - wide, w + wide, beam);

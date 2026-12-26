@@ -53,14 +53,14 @@ export const stationHalls = {
   },
   // Ways 28931419 and 300319780 are the two edges, 130 m long. The feet of the escalators at
   // both ends are explained in kamppi-way.js. Our edges follow the rails and lie up to 1.6 m
-  // outside the mapped ones (`off`). That the hall between them is one room is our estimate.
+  // outside the mapped ones (`off`). The cave is estimated from pictures, see tasks/kamppi.md.
   Kamppi: {
     file: "kamppi", swedish: "Kampen", level: -15, off: 1.65, ends: { west: -64.8, east: 65.1 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3 },
-    grid: { height: 4.35, lines: [-15.1, -9.2, -3.4, 1.2, 5.8, 10.4, 15], pitch: 5 },
-    houses: [{ west: -64.8, east: -49.4, north: -13.4, south: -5 }, { west: 31.6, east: 49, north: -13.4, south: -5 }],
+    cave: { low: 2.95, reach: 3, panels: { height: 3.75, wide: 4.4, pitch: 8.4 }, spots: [-7, 0, 7] }, paint: { rock: [0.62, 0.60, 0.565], ribbed: [0.27, 0.215, 0.155], ceiling: [0.50, 0.49, 0.47] },
+    houses: [{ west: -64.8, east: -49.4, north: -4.2, south: 4.2 }, { west: 31.6, east: 49, north: -4.2, south: 4.2 }],
     wayUp: "kamppi",
-    openings: [{ at: "house east", w: -9.2, half: 4.1, height: 2.9, way: true }, { at: "house west", of: 1, w: -9.2, half: 4.1, height: 2.9, way: true }],
-    benches: [-36, -20, 4, 20].flatMap((u) => [-4, 9].map((w) => ({ u, w, long: 2.4, deep: 0.55 }))), folk: [20, 32],
+    openings: [{ at: "house east", w: 0, half: 4.1, height: 2.9, way: true }, { at: "house west", of: 1, w: 0, half: 4.1, height: 2.9, way: true }],
+    benches: [...[-28, -10, 8].map((u) => [u, 0]), ...[-58, 40].flatMap((u) => [[u, -4.55], [u, 4.55]])].map(([u, w]) => ({ u, w, long: 2.4, deep: 0.55 })), folk: [20, 32],
   },
   // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
   // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.

@@ -18,7 +18,7 @@ import { sharedSurfaces } from "../tools/shared-surfaces.js";
 layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
 const plan = stationPlan("Kamppi"), eye = 1.68, { doors, flights, site, shafts: [{ front: east, middle }, { front: west }] } = kamppi, front = { east, west };
 const find = (...at) => findOn(kamppi, ...at), wayRoom = (hall) => roomOn(kamppi, hall);
-const streets = { east: 10.26, eastUp: levels.platform, west: 16.51, westUp: levels.platform, south: 16.88 }, ends = { east: levels.platform, eastUp: 10.26, west: levels.platform, westUp: 16.62, south: levels.west };
+const streets = { east: 10.26, eastUp: levels.platform, west: 16.51, westUp: levels.platform, south: 16.88, round: levels.east }, ends = { east: levels.platform, eastUp: 10.26, west: levels.platform, westUp: 16.62, south: levels.west, round: levels.east };
 const inRooms = (run) => { const away = [addRoom(wayRoom(plan)), addRoom(platformRoom(plan))]; try { return run(); } finally { for (const leave of away) leave(); } };
 function walk(line, start) {
   const ground = (x, z, from) => { const deep = deepFloor(x, z, from); return deep > -Infinity ? deep : start; };

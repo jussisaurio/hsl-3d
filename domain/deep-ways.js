@@ -10,12 +10,14 @@ import { flight } from "./metro-way.js";
 //   shafts   { from, to, high, lanes, turned, front, north, south, rock }: long escalators
 //            from the floor `high` at u = from to the platform. `front` is the open end of
 //            their house there. With `turned` they rise towards smaller u, and are laid
-//            half round. All numbers are those of the hall. `rock` leaves its walls bare
+//            half round. All numbers are those of the hall. `dark` ones have black walls under
+//            a pale ceiling in waves, and over a `barrel` a tiled half tube stands in the room
 //   doors    { A: { at, out, street, ground } }: a point in the front of our house, the way
 //            out, the floor behind it and the street before it
 //   rooms    see roomsOf()
 //   routes   the middle of the ways, for tests
 const thick = 0.35, room = 0.36, approach = 4.6;
+export const post = 0.42;
 export const headroom = 3.4, mouth = 2.9;
 export const unit = (a, b) => { const l = Math.hypot(a, b); return [a / l, b / l]; };
 
@@ -57,9 +59,10 @@ function areasOf({ platform, shafts, doors, rooms }) {
   const inside = (a, b, n, s) => (u, w) => u >= a && u <= b && w >= n && w <= s;
   // Rooms: four corners, floor and height. `open` are [side, from, to, top], side 0 the
   // north one, in u for the sides 0 and 2 and in w for the others.
-  for (const { points, floor, high, open } of rooms) {
+  for (const { points, floor, high, open, columns = [], shut } of rooms) {
+    if (shut) continue;
     const sides = points.map((p, i) => { const q = points[(i + 1) % 4], [a, b] = unit(q[0] - p[0], q[1] - p[1]); return (u, w) => a * (w - p[1]) - b * (u - p[0]); });
-    add((u, w) => sides.every((deep) => deep(u, w) > room), floor, floor + high);
+    add((u, w) => sides.every((deep) => deep(u, w) > room) && columns.every(([a, b]) => Math.hypot(u - a, w - b) > post + 0.3), floor, floor + high);
     for (const [side, a, b, top = high] of open) {
       const at = points[side][side % 2 ? 0 : 1];
       add(side % 2 ? inside(at - 0.5, at + 0.5, a + room, b - room) : inside(a + room, b - room, at - 0.5, at + 0.5), floor, floor + top);

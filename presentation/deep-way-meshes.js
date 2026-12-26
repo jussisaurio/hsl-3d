@@ -1,12 +1,12 @@
-import { headroom, mouth } from "../domain/deep-ways.js";
+import { headroom, mouth, post } from "../domain/deep-ways.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { finish, stairKit } from "../metro-way-meshes.js";
 
 // The ways from the street to a deep platform as triangles, with the lamps that light them,
 // from a plan of domain/deep-ways.js. The houses on the platform are only their inside here,
 // the outside belongs to the hall (metro-hall-meshes.js).
-const { floor, wall, ceiling, steel, stone, dark, edge, lamp, rock, column, tread } = finish;
-const texel = { [lamp]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.4, [ceiling]: 0.5, [wall]: 0.4, [rock]: 0.45, [dark]: 0.6, [steel]: 0.5 };
+const { floor, wall, ceiling, steel, stone, dark, edge, lamp, brown, column, tread } = finish;
+const texel = { [lamp]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.4, [ceiling]: 0.5, [wall]: 0.4, [brown]: 0.3, [column]: 0.5, [dark]: 0.6, [steel]: 0.5 };
 const round = ([x, y, z]) => [-x, y, -z];
 
 export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) {
@@ -25,10 +25,13 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     for (const [s, t, top] of [...holes].sort((x, y) => x[0] - y[0])) { piece(from, s, y0, y1); piece(s, t, top, y1); from = t; }
     piece(from, l, y0, y1);
   }
-  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops } of rooms) {
+  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, dark: black } of rooms) {
+    const side = black ? dark : wall;
     const top = y + high, flat = (h, id, list) => quad(...list.map(([u, w]) => [u, h, w]), id);
-    flat(y, floor, points.toReversed()); flat(top, ceiling, points);
+    if (!shut) flat(y, floor, points.toReversed());
+    flat(top, ceiling, points);
     for (let i = 0; i < 4; i++) {
+      if (bare.includes(i)) continue;
       const p = points[i], q = points[(i + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), [a, b] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], along = (u, w) => (u - p[0]) * a + (w - p[1]) * b, holes = [];
       for (const [side, n, s, h = high] of open) if (side === i) holes.push((side % 2 ? [along(p[0], n), along(p[0], s)] : [along(n, p[1]), along(s, p[1])]).sort((x, y) => x - y).concat(y + h));
       const door = own[i] && doors.find((one) => one.name === own[i]);
@@ -48,7 +51,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
         planes(quad).north(n, u - 0.01, y, h, w + 0.12, steel); planes(quad).north(u + 0.01, m, y, h, w + 0.12, steel); planes(quad).north(u - 0.01, u + 0.01, y, h, w + 0.12, dark);
         planes(quad).east(w, w + 0.12, y, h, n, steel); planes(quad).west(w, w + 0.12, y, h, m, steel); planes(quad).down(n, m, w, w + 0.12, h, steel); up(n, m, w, w + 0.12, y, stone);
       }
-      wallFrom(p, q, y, top, wall, holes);
+      wallFrom(p, q, y, top, side, holes);
       // Shops that the map does not name have fronts that are shut and bare: panes in steel
       // frames, a hand's breadth before the wall.
       if (shops && !(i % 2)) for (let s = 1.6; s + 5 < l; s += 5.6) {
@@ -62,56 +65,76 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
     else for (const u of rows(u0, u1, 3.4)) for (const w of rows(w0, w1, 3.6)) tube(u - 0.07, u + 0.07, w - 1.2, w + 1.2, top - 0.02, power);
   }
-  for (const { floor: y, high, columns = [] } of rooms) for (const [u, w] of columns) {
-    const ring = (h) => Array.from({ length: 17 }, (_, i) => { const a = -Math.PI * i / 8, n = [Math.cos(a), 0, Math.sin(a)]; return [[u + 0.4 * n[0], h, w + 0.4 * n[2]], n]; });
-    solid.strip([ring(y), ring(y + high)], column);
+  for (const { floor: y, high, columns = [], dark: black } of rooms) for (const [u, w] of columns) {
+    const ring = (h, r) => Array.from({ length: 17 }, (_, i) => { const a = -Math.PI * i / 8, n = [Math.cos(a), 0, Math.sin(a)]; return [[u + r * n[0], h, w + r * n[2]], n]; });
+    solid.strip([ring(y + (black ? 0.9 : 0), post - 0.03), ring(y + high, post - 0.03)], column);
+    if (black) solid.strip([ring(y, post), ring(y + 0.92, post)], steel);
   }
   kit.movingStairs(shafts.filter(({ k }) => k > 0).map((one) => one.flight)); backKit.movingStairs(shafts.filter(({ k }) => k < 0).map((one) => one.flight));
-  for (const { k, flight: f, front, middle, spring, rise, rock: bare } of shafts) {
+  for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel } of shafts) {
     const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front, [north, south] = f.walls;
-    if (bare) { rockShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }
+    if (black) { darkShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }
     // Enamelled walls and a plain vault, as in the other stations.
-    side.kit.vaultOver(f, { north, south, middle: k * middle, spring, rise }, [f.from, headroom + 0.04], [foot, mouth]);
+    side.kit.vaultOver(f, { north, south, middle: k * middle, spring, rise }, [f.from, barrel ? undefined : headroom + 0.04], [foot, mouth]);
     planes(side.quad).up(foot, f.to, north, south, platform, floor);
+    if (barrel) barrelOver(f, { ...barrel, middle: k * middle, half: (south - north) / 2, spring, rise, wide: barrel.half }, side);
   }
-  // Bare rock beside the escalators, and over them a pale ceiling in waves that hangs free
-  // of it. It is lit from below by lines of lamps on both sides.
-  function rockShaft(f, foot, { strip, quad: four }, lamps) {
-    const [n, s] = f.walls, high = 3.05, faces = planes(four);
-    const path = [f.from, f.begin, f.end, foot], h = (u) => f.height(u), us = [];
-    for (let i = 1; i < path.length; i++) { const parts = Math.max(1, Math.round((path[i - 1] - path[i]) / 1.4)); for (let k = i > 1 ? 1 : 0; k <= parts; k++) us.push(path[i - 1] + (path[i] - path[i - 1]) * k / parts); }
-    const lump = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
-    // The rock keeps behind the plane of the wall, and its first half metre is a base.
-    for (const [w, k] of [[n, 1], [s, -1]]) {
-      const out = (i, j) => w - k * (j < 1 || i < 1 || i > us.length - 2 ? 0 : 0.05 + 0.32 * lump(i + (k > 0 ? 0 : 91), j)), ys = [0.5, 1.2, 1.9, 2.6, high + 0.25];
-      const rows = us.map((u, i) => ys.map((y, j) => [[u, h(u) + y, out(i, j)], undefined]));
-      rows.forEach((row, i) => row.forEach((one, j) => {
-        const [a, b, c, d] = [rows[Math.max(0, i - 1)][j][0], rows[Math.min(us.length - 1, i + 1)][j][0], row[Math.max(0, j - 1)][0], row[Math.min(4, j + 1)][0]];
-        const p = b.map((v, m) => v - a[m]), q = d.map((v, m) => v - c[m]), v = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], l = Math.hypot(...v) * (Math.sign(v[2]) === k ? 1 : -1);
-        one[1] = v.map((x) => x / l);
-      }));
-      // In pieces, so that each gets its own share of the light map.
-      for (let i = 0; i < rows.length - 1; i += 12) { const some = rows.slice(i, i + 13); strip(k > 0 ? some.toReversed() : some, rock); }
-      for (let i = 1; i < path.length; i++) { const [u, v] = [path[i - 1], path[i]], c = [[v, h(v) - 0.05, w], [u, h(u) - 0.05, w], [u, h(u) + 0.5, w], [v, h(v) + 0.5, w]]; four(...(k > 0 ? c : [c[1], c[0], c[3], c[2]]), stone); }
-      // The line of lamps, and the light that it throws up.
-      for (let u = f.from - 1; u > foot + 1.6; u -= 1.9) {
-        const at = w + k * 0.42, y = h(u) + high - 0.5, z = h(u - 1.5) + high - 0.5;
-        four([u - 1.5, z, at - 0.09], [u - 1.5, z, at + 0.09], [u, y, at + 0.09], [u, y, at - 0.09], lamp);
-        four([u - 1.5, z - 0.08, at - 0.09], [u, y - 0.08, at - 0.09], [u, y - 0.08, at + 0.09], [u - 1.5, z - 0.08, at + 0.09], steel);
-        const side = k > 0 ? at + 0.09 : at - 0.09, c = [[u - 1.5, z - 0.08, side], [u, y - 0.08, side], [u, y, side], [u - 1.5, z, side]];
-        four(...(k > 0 ? c : [c[1], c[0], c[3], c[2]]), steel);
-        for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t + 0.05, at, 1.5, 0, 1], [u - 1.5 * t, y + (z - y) * t - 0.12, at, 0.35, 0, -1]);
-      }
+  // The half tube with tiles that stands in the room over the top of the escalators. It goes
+  // down with them, so its back sinks into the floor.
+  function barrelOver(f, { middle, wide, high, half, spring, rise }, { strip, quad: four }) {
+    const y = f.high, sunk = (u) => y - f.height(u), end = f.begin - high / Math.tan(Math.PI / 6), us = [f.from, ...Array.from({ length: 9 }, (_, i) => f.begin + (end + 0.05 - f.begin) * i / 8)];
+    const parts = 20, rows = us.map((u) => {
+      const low = Math.asin(sunk(u) / high), lean = u < f.begin ? Math.tan(Math.PI / 6) : 0;
+      return Array.from({ length: parts + 1 }, (_, i) => {
+        const a = low + (Math.PI - 2 * low) * i / parts, up = high * Math.sin(a), v = -wide * Math.cos(a), n = [-lean * up / high ** 2, up / high ** 2, v / wide ** 2], l = Math.hypot(...n);
+        return [[u, y + Math.max(0, up - sunk(u)), middle + v], n.map((x) => x / l)];
+      });
+    });
+    strip(rows.toReversed(), brown);
+    // The floor beside it.
+    for (let i = 1; i < rows.length; i++) for (const k of [0, parts]) {
+      const [[a], [b]] = [rows[i][k], rows[i - 1][k]], out = middle + (k ? wide : -wide), c = [[a[0], y, out], [b[0], y, out], [b[0], y, b[2]], [a[0], y, a[2]]];
+      if (Math.abs(b[2] - out) + Math.abs(a[2] - out) > 1e-6) four(...(k ? c : [c[1], c[0], c[3], c[2]]), floor);
     }
-    // The waves run across, one every four metres. The ceiling ends within the rock.
-    const fine = [], wave = (u) => 0.16 * Math.sin((u - foot) * Math.PI / 2);
-    for (let u = f.from; u > foot + 0.01; u -= 0.6) fine.push(u);
+    const [first, last] = [rows.at(-1)[0][0], rows.at(-1)[parts][0]], back = rooms.find(({ shut }) => shut).points[0][0];
+    four([back, y, middle + wide], [first[0], y, middle + wide], [first[0], y, middle - wide], [back, y, middle - wide], floor);
+    four([first[0], y, last[2]], [first[0] + 0.05, y, last[2]], [first[0] + 0.05, y, first[2]], [first[0], y, first[2]], floor);
+    // The ring of concrete at its open end, between the vault inside and the tiles.
+    const inside = (v, o) => Math.abs(v) < half && (o < spring || (v / half) ** 2 + ((o - spring) / rise) ** 2 < 1);
+    const ring = rows[0].map(([[u, o, w]]) => {
+      const v = w - middle, h = o - y;
+      let [a, b] = [0, 1];
+      for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (inside(v * m, h * m)) a = m; else b = m; }
+      return [[[u, y + h * a, middle + v * a], [1, 0, 0]], [[u, o, w], [1, 0, 0]]];
+    });
+    strip(ring, stone);
+  }
+  // Black walls with a row of spots, and over them a pale ceiling in waves that hangs free
+  // and catches their light.
+  function darkShaft(f, foot, { strip, quad: four, kit }, lamps) {
+    const [n, s] = f.walls, high = 3.05, over = high + 0.75, faces = planes(four), h = (u) => f.height(u);
+    const path = [f.from, f.begin, f.end, foot];
+    for (let i = 1; i < path.length; i++) {
+      const [u, v] = [path[i - 1], path[i]];
+      for (const [w, k] of [[n, 1], [s, -1]]) { const c = [[v, h(v) - 0.05, w], [u, h(u) - 0.05, w], [u, h(u) + over, w], [v, h(v) + over, w]]; four(...(k > 0 ? c : [c[1], c[0], c[3], c[2]]), dark); }
+      four([v, h(v) + over, n], [u, h(u) + over, n], [u, h(u) + over, s], [v, h(v) + over, s], dark);
+    }
+    for (const [w, k] of [[n, 1], [s, -1]]) for (let u = f.from - 1.2; u > foot + 1; u -= 1.9) {
+      const at = w + k * 0.3, y = h(u) + 1.95, head = [u, y + 0.1, at + k * 0.08];
+      kit.bar([u, y - 0.12, w + k * 0.12], head, 0.055, steel);
+      const [a, b] = [at + k * 0.03, at + k * 0.13], [p, q] = [Math.min(a, b), Math.max(a, b)];
+      faces.up(u - 0.05, u + 0.05, p, q, y + 0.115, lamp);
+      (k > 0 ? faces.south : faces.north)(u - 0.05, u + 0.05, y + 0.02, y + 0.115, k > 0 ? q : p, lamp);
+      lamps.push([u, y + 0.2, at + k * 0.1, 2.1, 0, 1], [u - 0.95, h(u - 0.95) + 2.15, at + k * 0.1, 2.1, 0, 1], [u, y, at + k * 0.15, 0.8, 0, -1]);
+    }
+    const fine = [], wave = (u) => 0.22 * Math.sin((u - foot) * Math.PI / 5.5);
+    for (let u = f.from; u > foot + 0.01; u -= 0.9) fine.push(u);
     fine.push(foot);
-    const over = (u) => h(u) + high + wave(u), rows = fine.map((u) => { const slope = (over(u + 0.05) - over(u - 0.05)) / 0.1, l = Math.hypot(1, slope), m = [slope / l, -1 / l, 0]; return Array.from({ length: 5 }, (_, i) => [[u, over(u), n - 0.4 + (s - n + 0.8) * i / 4], m]); });
+    const line = (u) => h(u) + high + wave(u), rows = fine.map((u) => { const slope = (line(u + 0.05) - line(u - 0.05)) / 0.1, l = Math.hypot(1, slope), m = [slope / l, -1 / l, 0]; return Array.from({ length: 5 }, (_, i) => [[u, line(u), n + 0.8 + (s - n - 1.6) * i / 4], m]); });
     for (let i = 0; i < rows.length - 1; i += 24) strip(rows.slice(i, i + 25).toReversed(), finish.vault);
-    // Above the ceiling nobody sees: a face closes it towards the ticket hall and the platform.
-    faces.west(n, s, h(f.from) + high - 0.2, h(f.from) + headroom + 0.04, f.from - 0.01, wall);
-    faces.east(n, s, platform + mouth, platform + high + 0.3, foot + 0.01, wall);
+    // Over the openings to the ticket hall and to the platform.
+    faces.west(n, s, h(f.from) + headroom, h(f.from) + over, f.from - 0.01, dark);
+    faces.east(n, s, platform + mouth, platform + over, foot + 0.01, dark);
     faces.up(foot, f.to, n, s, platform, floor);
   }
   lamps.push(...turnedLamps.map(([u, y, w, ...rest]) => [-u, y, -w, ...rest]));

@@ -8,6 +8,7 @@ import { assetFetch } from "./asset-url.js";
 import { daylight } from "./lighting.js";
 import { waveTime } from "./look.js";
 import { lightMap, namePicture, partGeometry, signPlates, slats, stationGroup, stepGeometry, wayMaterial, wayUniforms, wayUpMeshes } from "./metro-way.js";
+import { finish } from "./metro-way-meshes.js";
 import { frontDoor } from "./station-front.js";
 import { below } from "./presentation/underground.js";
 import * as hakaniemi from "./simulation/hakaniemi-folk.js";
@@ -25,10 +26,11 @@ export async function stationWay({ link, station }) {
   const plan = stationPlan(station, tracks), group = stationGroup(site), eyeAt = new T.Vector3(), eyeTurned = new T.Vector3();
   const picture = namePicture(station, stationHalls[station].swedish), belts = [];
   // The steps of some flights are laid turned half round. The shader knows two flights.
+  const coat = Object.fromEntries(Object.entries(waysUp[station].deep?.paint ?? {}).map(([part, colour]) => [finish[part], colour]));
   const paint = (list, eye) => {
     const two = [0, 1].map((i) => list[i] ?? list[0]), own = two.map((f) => new T.Vector4(f?.flat ?? 0, f?.run ?? 1, f?.depth ?? 1, 0));
     list.forEach((f, i) => belts.push([own[i], f]));
-    return wayUniforms(baked, light, eye, own, two.map((f) => new T.Vector4(f?.from ?? 0, f?.to ?? 1, f?.high ?? 1, f?.low ?? 0)));
+    return wayUniforms(baked, light, eye, own, two.map((f) => new T.Vector4(f?.from ?? 0, f?.to ?? 1, f?.high ?? 1, f?.low ?? 0)), coat);
   };
   const uniforms = paint(flights[0], eyeAt), walls = new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), steps = [];
   for (const turned of [false, true]) {

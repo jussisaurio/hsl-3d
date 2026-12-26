@@ -60,7 +60,7 @@ for (const key of Object.keys(stationHalls)) {
       assert(inHall(plan, x, y, z) && room.floor(x, z, y) === level);
       assert(Math.abs(trace(u, foot + eye, w, 0, -1, 0).t - eye) < 0.02, `floor at ${u}, ${w}`);
       const up = trace(u, foot + eye, w, 0, 1, 0).t;
-      assert(up > (lane === undefined && !plan.low ? 2 : 1.3) && up < 6, `ceiling ${up} at ${u}, ${w}`);
+      assert(up > (plan.cave ? 1.2 : lane === undefined && !plan.low ? 2 : 1.3) && up < 6, `ceiling ${up} at ${u}, ${w}`);
       for (let i = 0; i < 48; i++) {
         const a = i * Math.PI / 24 + 0.01, rise = [0, 0.6, -0.2][i % 3], flat = Math.hypot(1, rise), hit = trace(u, foot + eye, w, Math.cos(a) / flat, rise / flat, Math.sin(a) / flat);
         // On the level one looks into the tunnels.
@@ -74,7 +74,7 @@ for (const key of Object.keys(stationHalls)) {
         assert(hit.tri >= 0 && !hit.back, `a hole at ${u}, ${w} towards ${i}`);
       }
     }
-    assert(asked > 100 && lamps.length > 100 && solid.index.length / 3 < 15000, `${asked}`);
+    assert(asked > 100 && lamps.length > 100 && solid.index.length / 3 < (plan.cave ? 18000 : 15000), `${asked}, ${solid.index.length / 3}`);
   });
   test(`${key}: no two surfaces lie in one place, or they flicker`, () => {
     const all = [];
