@@ -393,7 +393,15 @@ test("unseen people take turns, evenly, and stay where they would have been", ()
   assert(off < 1.5, `${off} m off at most`);
 });
 
-test("nobody jumps when they come into view, and all keep their distance there", () => {
+test("nobody jumps when they come into view, and all keep their distance there, also from stalls", (t) => {
+  // Stalls beside the middle of the lanes and posts on them.
+  const pieces = [];
+  for (let k = 0; k < 40; k++) pieces.push({ x: 50 + 22 * (k % 9) - tileSize, z: 31 + 6 * (k % 23), c: 1, s: 0,
+    boxes: [k % 2 ? { x: 0, z: 0, halfLength: 0.1, halfDepth: 0.1 } : { x: 0, z: 0.4, halfLength: 1.2, halfDepth: 0.6 }] });
+  publishFootprints("pieces", () => pieces);
+  t.after(() => publishFootprints("pieces"));
+  const inside = (p) => pieces.some(({ x, z, boxes: [b] }) => Math.abs(p.px - x - b.x) < b.halfLength + 0.1 && Math.abs(p.pz - z - b.z) < b.halfDepth + 0.1);
+  let within = 0, leaps = 0, leapsFull = 0;
   // The view swings over the lanes, as when somebody looks about.
   let edge = 0;
   const { next } = twoCrowds({ eye: { x: 140 - tileSize, z: 100 }, sees: (x) => Math.abs(x + tileSize - edge) < 46 });
@@ -404,13 +412,18 @@ test("nobody jumps when they come into view, and all keep their distance there",
     const [full, some] = next(), seen = [];
     for (const [list, all] of [["full", full], ["some", some]]) for (const p of all) {
       const before = last.get(p), step = before && Math.hypot(p.px - before.x, p.pz - before.z);
-      if (k > 10 && list === "full") usual = Math.max(usual, step);
       const inView = Math.abs(p.px + tileSize - edge) < 45;
+      if (k > 10 && list === "full") {
+        usual = Math.max(usual, step);
+        if (inView && step > 0.3) leapsFull++;
+      }
       if (k > 10 && list === "some" && inView) {
         assert(!p.coasts, "whoever is seen is worked out");
         jump = Math.max(jump, step);
+        if (step > 0.3) leaps++;
         if (!before.inView) came++;
         seen.push(p);
+        if (inside(p)) within++;
       }
       last.set(p, { x: p.px, z: p.pz, inView });
     }
@@ -421,5 +434,8 @@ test("nobody jumps when they come into view, and all keep their distance there",
   }
   assert(came > 100);
   assert(jump < usual + 0.05, `a step of ${jump} m, ${usual} is usual`);
+  // Among so many pieces some are pushed round a corner at once, also in the full crowd.
+  assert(leaps <= leapsFull * 1.1 + 5, `${leaps} steps over 0.3 m, ${leapsFull} are usual`);
+  assert.equal(within, 0, "nobody in a stall");
   assert(close > closeFull - 0.05, `${close} of their room, ${closeFull} is usual`);
 });
