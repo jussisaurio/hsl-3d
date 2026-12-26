@@ -285,3 +285,16 @@ for (const { material, renderOrder } of [far, partial, lod.children.find(({ name
   assert(!material.transparent && material.blending === T.NormalBlending);
   assert(renderOrder < 0.5, "before the ground, which is at 0.5");
 }
+
+// High above the trees neither their branches nor the shade at their roots show.
+camera.userData.riding = false;
+camera.position.set(608, 330, 608);
+camera.lookAt(608, 0, 607);
+camera.updateMatrixWorld();
+update(camera);
+lod.update(camera);
+assert(!planted.visible && (far.visible || partial.visible));
+const nearest = trees.nearestCrown({ count: 2, instanceMatrix: { array: new Float32Array(32).fill(0).with(12, 100).with(28, 300) } }, new T.Vector3(10, 0, 0));
+assert.equal(nearest(new T.Vector3(0, 0, 0)), 110);
+assert.equal(nearest(new T.Vector3(0, 0, 30)), 80);
+assert.equal(nearest(new T.Vector3(110, 50, 0)), 50);

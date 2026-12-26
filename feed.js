@@ -22,6 +22,10 @@ let liveBatch = 0,
   last = -Infinity,
   receivedAt = -Infinity;
 let prune = 0;
+// With live reports the recording stays packed until they are missing, or somebody
+// is to be offered a recorded ride.
+const patience = 8000;
+let unpack, unpackAfter = Infinity;
 function receiveReports(data) {
   const seconds = Date.now() / 1000;
   let fresh = false;
@@ -52,12 +56,17 @@ export async function connect(crossing = false, ride = null, chapter) {
     () => replay.pause(performance.now()),
     () => replay.resume(performance.now()),
   );
-  if (!crossing && !ride && !globalThis.__HSL_REPLAY__ &&
-      !new URLSearchParams(globalThis.location?.search).has("recording"))
-    subscription.connect();
+  const lively = !crossing && !ride && !globalThis.__HSL_REPLAY__ &&
+      !new URLSearchParams(globalThis.location?.search).has("recording");
+  if (lively) subscription.connect();
   const primeReplay = primeHours();
   if (!crossing && files?.["/replay-start.pack"]) {
-    await loadPackedReplay(recorded, replay, !!ride, primeReplay);
+    if (lively) {
+      const wanted = new Promise((resolve) => { unpack = resolve; });
+      unpackAfter = performance.now() + patience;
+      loadPackedReplay(recorded, replay, false, primeReplay, wanted)
+        .catch((error) => console.error("Recording unavailable", error));
+    } else await loadPackedReplay(recorded, replay, !!ride, primeReplay);
   } else {
     const data = await (await fetch(crossing ? "/crossing.json" : "/replay.json")).json();
     const rows = data.rows ?? data;
@@ -85,7 +94,10 @@ export async function connect(crossing = false, ride = null, chapter) {
 const sampleFleet = createFleetSampler(farMotion(observe));
 const wallTime = wallClock();
 export const replayWindow = replay.window;
-export const canReplayIntro = replay.canReplayIntro;
+export function canReplayIntro() {
+  unpack?.();
+  return replay.canReplayIntro();
+}
 export const replayIntro = replay.replayIntro;
 export function watchArrival(cue) {
   return replay.watchArrival(cue, performance.now());
@@ -98,6 +110,7 @@ export function read(now, view) {
   // Poses expire against wall time, so reports must be fresh in both clocks.
   const seconds = wallTime(now) / 1000;
   const connected = now - last < 12000 && live.size > 2 && Math.abs(seconds - receivedAt) < 12;
+  if (!connected && now > unpackAfter) unpack();
   const online = rideSource ?? connected;
   const time = online
     ? seconds - 3

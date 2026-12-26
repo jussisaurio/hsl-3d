@@ -30,6 +30,7 @@ import {
   streetTrees,
   plantTrees,
   yardOf,
+  plotsOf,
   crownLight,
   lampCells,
 } from "./tree-register.js";
@@ -326,7 +327,8 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     });
     // A third of the work on a tile. It needs the map alone, so it is done
     // while the sheets still travel.
-    const covering = map.then(({ layers, props }) => paintCover(layers, props?.soil));
+    const plots = local ? plotsOf(key) : undefined;
+    const covering = Promise.all([map, plots]).then(([{ layers, props }, survey]) => paintCover(layers, props?.soil, survey));
     covering.catch(() => {});
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
     const [{ layers, props, trees: packedTrees, houseAt },city,canopies,register,crossings,ground] = await Promise.all([

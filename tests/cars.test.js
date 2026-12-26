@@ -226,3 +226,23 @@ test("cars that stand side by side have plates of their own", () => {
   const twins = row.filter((look, i) => i && plate(look) === plate(row[i - 1])).length;
   assert(twins < 4000 / 100, String(twins));
 });
+
+test("a parked car is placed once, and again only when the ground has changed", async (t) => {
+  const { kerbside } = await import("../parked-cars.js"), { layFloor } = await import("../floor-grid.js"), real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async () => new Response(JSON.stringify([[0, 0, 0, 40]].concat(Array.from({ length: 30 }, (_, i) => [i * 100, 300, 0, 40]))));
+  let placed = 0, shown = 0;
+  const cycles = { begin() {}, rack: () => false, draw() {}, finish() {} };
+  const draw = await kerbside({ place: () => placed++, park: () => shown++, hidden: () => false, shade() {} }, cycles);
+  const look = (range) => draw({ x: 100, z: 0, range }, { x: 100, y: 50, z: 0 });
+  look(800);
+  const first = placed;
+  assert(first > 10, first + " cars");
+  for (const range of [700, 600, 500, 400, 500, 600, 700, 800]) look(range);
+  assert(shown > first);
+  assert.equal(placed, first);
+  layFloor("test", { keys: [], starts: [0] });
+  look(400);
+  assert(placed > first);
+  layFloor("test", null);
+});
