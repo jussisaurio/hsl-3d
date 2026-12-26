@@ -40,18 +40,16 @@ float hazeShare(vec3 eye,float height,bool day,float sunset,vec3 sun,float mist)
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
  // A shallow view traverses far more of the marine boundary layer than
  // an aerial view. Vertical zooming should never wash out the whole map.
- float haze=1.-exp2(-rangeXZ*(.00010+.00017*(1.-abs(ray.y))));
+ float haze=1.-exp2(-rangeXZ*(.00008+.00012*(1.-abs(ray.y))));
  float aerial=smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,height);
  haze=mix(haze, haze*.28,aerial);
  haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
  if(day) {
-   // From the street, set the far end of a block apart from its corner.
-   haze=1.-(1.-haze)*exp2(-rangeXZ*.00020*(1.-smoothstep(40.,320.,height)));
    // Looking into a low sun, the lit air hides the far end of the street.
    if(sunset>0.){
    float forward=pow(max(0.,dot(ray,sun)),6.);
    float low=(1.-smoothstep(60.,420.,height))*(1.-smoothstep(.2,.8,abs(ray.y)));
-   haze=1.-(1.-haze)*exp2(-rangeXZ*sunset*low*(.0002+.0015*forward));
+   haze=1.-(1.-haze)*exp2(-rangeXZ*sunset*low*(.0001+.0007*forward));
    }
  }
  return 1.-(1.-haze)*exp2(-rangeXZ*mist*(1.-aerial));

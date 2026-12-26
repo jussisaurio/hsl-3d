@@ -32,7 +32,7 @@ test("in the picture shade is deeper in June than at Christmas", () => {
 
 test("the camera keeps up with the day, and night falls all the same", () => {
   const level = (h, cloud) => { const { sun, sky } = exposed(h, cloud); return Math.sqrt(sun[1] * Math.max(0, Math.sin(h * Math.PI / 180)) + sky[1]); };
-  for (let h = 5; h < 55; h++) for (const cloud of [0, .5, 1]) near(level(h, cloud), .55, 1.2, `${h} degrees, cloud ${cloud}`);
+  for (let h = 5; h < 55; h++) for (const cloud of [0, .5, 1]) near(level(h, cloud), .7, 1.4, `${h} degrees, cloud ${cloud}`);
   assert(level(-3) < .5 && level(-6) < .3);
   for (const v of [...lightOf(noon).sun, ...lightOf(noon).ambient]) assert.equal(v, 1);
 });

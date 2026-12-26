@@ -99,7 +99,7 @@ vec3 shown(vec3 c){
  ${cut("tone") ? "return c;" : ""}
  if(daylight){
   // Film: steep in the dark, level towards white, one factor for all channels.
-  return c*(1.5/(1.+.66*max(c.r,max(c.g,c.b))));
+  return c*(1.62/(1.+.9*max(c.r,max(c.g,c.b))));
  }
  c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
  // Amber lamps over blue skylight sum to magenta in display colour.
