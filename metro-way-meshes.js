@@ -210,7 +210,7 @@ export function wayMeshes() {
     // The galleries on both sides: a brown front, a pane with a rail, and the band with the name.
     const { apron, kerb, band } = gallery, edge0 = upper - apron;
     wallOf(south, a, b, lower, edge0, n, wall, [[lowShop.west, lowShop.east, lower + lowShop.height]]); north(a, b, lower, edge0, s, wall);
-    for (const [w0, w1] of [[n - 0.1, n], [s, s + 0.1]]) { box(a, b, edge0, upper + kerb, w0, w1, guardFinish); box(a, b, top - band, top, w0, w1, dark); guard([a + 0.05, (w0 + w1) / 2], [b - 0.05, (w0 + w1) / 2], upper + kerb); }
+    for (const [w0, w1] of [[n - 0.1, n], [s, s + 0.1]]) { box(a + 0.015, b - 0.015, edge0, upper + kerb, w0, w1, guardFinish); box(a + 0.015, b - 0.015, top - band, top, w0, w1, dark); east(w0, w1, edge0, top, a, wall); guard([a + 0.05, (w0 + w1) / 2], [b - 0.05, (w0 + w1) / 2], upper + kerb); }
     wallOf(east, n, s, lower, top, a, wall, [[shaft.north, shaft.south, lower + shaft.door], ...ringDoors.hall.map((q) => [...q, top])]);
     // Under the edge of the deck.
     wallOf(west, n, s, lower, upper - 0.5, b, ribbed, [[cut.north, cut.south, upper - 0.5]]);

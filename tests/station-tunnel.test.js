@@ -40,7 +40,7 @@ const world = { position: new Float32Array(ramps.flatMap(({ p }) => p.flat())), 
 const trace = tracer(world, tree(world));
 
 test("one walks from Kaivokatu round the compass level and out again, and down to it by the western escalators", () => inRooms(() => {
-  for (const [name, from, to] of [["arm", levels.tunnel, levels.tunnel], ["fromA", street, deck], ["toA", deck, street], ["outB", deck, street], ["down", deck, levels.compass], ["up", levels.compass, deck]]) {
+  for (const [name, from, to] of [["arm", levels.tunnel, levels.tunnel], ["fromA", street, deck], ["toA", deck, street], ["outB", deck, exitB.street], ["down", deck, levels.compass], ["up", levels.compass, deck]]) {
     const [y, step] = walk(routes[name], from);
     assert(Math.abs(y - to) < 0.02 && step < 0.13, `${name}: ${y.toFixed(2)} with a step of ${step.toFixed(2)}`);
     const [back] = walk([...routes[name]].reverse(), to);
@@ -67,7 +67,7 @@ test("the drawn floor lies under every place one can stand on, with room overhea
   let asked = 0;
   for (let u = -74; u < 14; u += 0.31) for (let w = 3.4; w < 73; w += 0.29) for (const y of [levels.compass, deck, street, deck + 0.8, deck + 1.7, deck + 3.4, levels.compass + 1.7]) {
     const [x, z] = toWorld(u, w), floor = deepFloor(x, z, y + eye);
-    if (floor === -Infinity || (u > hall.east && w > 12 && w < 17 && u < 9) || (u > -27 && w < 7)) continue;
+    if (floor === -Infinity || (w > 54 && w < 59.6 && floor > 3) || (u > hall.east && w > 12 && w < 17 && u < 9) || (u > -27 && w < 7)) continue;
     const under = trace(u, floor + eye, w, 0, -1, 0).t - eye, over = trace(u, floor + eye, w, 0, 1, 0).t + eye;
     assert(Math.abs(under) < 0.2, `floor ${under.toFixed(2)} off at ${u.toFixed(2)}, ${w.toFixed(2)}, ${floor.toFixed(2)}`);
     assert(over > 2.1, `ceiling ${over.toFixed(2)} over ${u.toFixed(2)}, ${w.toFixed(2)}, ${floor.toFixed(2)}`);

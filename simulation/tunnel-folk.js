@@ -25,7 +25,7 @@ function round(i, look) {
     { walk: on },
     { wait: 5 + 20 * look(), at: deck, turn: 6 * look() },
     ...i % 3 === 1 ? [
-      { walk: [deck, [-14.2, 31], [-14.2, 44], [-19.5, 47.5], [-22, south], [-62, south], [middleB, 52.6], [middleB, upB.to - 0.1]] },
+      { walk: [deck, [-14.2, 31], [-14.2, 44], [-19.5, 47.5], [-22, south], [-64.4, south], [middleB, 51.8], [middleB, upB.to - 0.1]] },
       { ...rideB },
       { walk: [[middleB, upB.from + 0.1], [middleB, 69], [-63.6, 70.2], [-62, 69], [-62, 61], [-62, 59]] },
     ] : [{ walk: [deck, [-20, 21.5], [-24, 19.8], [-66, north], ...outside] }],
