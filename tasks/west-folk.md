@@ -1,5 +1,5 @@
 # Eight people in the passage to Sokos and Forum
-status: review
+status: done
 priority: medium
 area: people
 branch: r8/west-folk

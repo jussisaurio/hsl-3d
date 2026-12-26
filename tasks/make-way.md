@@ -1,5 +1,5 @@
 # People step aside for the visitor and for each other
-status: review
+status: done
 priority: high
 area: people
 branch: r8/make-way

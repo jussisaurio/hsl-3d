@@ -1,5 +1,5 @@
 # Clutter finds itself
-status: active
+status: ready
 priority: high
 area: structure
 branch: r8/clean

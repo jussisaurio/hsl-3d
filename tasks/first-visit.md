@@ -1,5 +1,5 @@
 # The city in four seconds
-status: active
+status: ready
 priority: high
 area: loading
 branch: r8/first

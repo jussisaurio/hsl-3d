@@ -1,5 +1,5 @@
 # The hunt for wasted time: what costs the page, the card and the memory
-status: active
+status: ready
 priority: critical
 area: performance
 branch: r8/hunt

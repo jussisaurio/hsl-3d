@@ -1,5 +1,5 @@
 # Do not draw what nobody can see
-status: active
+status: ready
 priority: critical
 area: performance
 branch: r8/unseen

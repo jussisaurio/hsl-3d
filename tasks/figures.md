@@ -1,5 +1,5 @@
 # People at two metres stop looking like mannequins
-status: active
+status: ready
 priority: high
 area: people
 branch: r8/figures

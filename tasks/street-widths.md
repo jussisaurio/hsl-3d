@@ -1,5 +1,5 @@
 # Streets as wide as they are
-status: active
+status: ready
 priority: high
 area: streets
 branch: r8/street-widths

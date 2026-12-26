@@ -1,5 +1,5 @@
 # Draw the city with WebGPU, so that nothing freezes when it is first seen
-status: active
+status: ready
 priority: critical
 area: performance
 branch: r8/gpu
@@ -261,6 +261,8 @@ On the merged state 918 of 918 lists were alike, and the list was in use in ever
 2. The cut by the view inside a mesh has to stay: without it the street has 245,000 to 286,000 triangles instead of about 110,000 (unseen, #4311). It changes ranges in 56 % of the pictures while panning and in 96 % while turning. unseen proposed branch r8/held-ranges: slightly wider cuts, `mesh.clusters.held` and `stillHeld(mesh, camera)`. A mesh that is not held should cost one draw through Three, not the whole list.
 3. *Vehicles beside the view*, a guess of 1 ms at rest. `infrastructure/far-motion.js` places every vehicle within 900 m exactly in each picture, 118 of them at the street. Those outside the view could be placed every sixth picture like the far ones: hand `roadView.planes` over with `eye` in `main.js`, ask `outsideView` with 30 m to spare, stay exact within 90 m. A first try placed 18,785 instead of 22,068 in the recording of the test, less than the 20 % its test asked for. It was not measured in the page.
 4. Cars that vanished at 1,300 m: with answers held back 200 ms 5 and 12 in 50 s, of which 4 and 4 under a vehicle. Without that 1 and 5, all under a vehicle. The others left over the outer edge of the traffic circle, 30 m beyond its radius (`simulation/traffic-motion.js`). Whether they did so before the worker was not measured.
+5. At the door of Myllypuro the kept list is never used at rest, without a reason given (`tools/kept-check.js`: compared 0), also before the glass halls (bridges, #4425). At the street in the same run it was used 58 times. So places exist where the gain is missing.
+6. Trees without mixing on the card, see `tasks/card-time.md`.
 
 **What misled**
 - A hook that sets something by the clock does not run for a kept draw. The piers stood still, the lamp of the island church and the clocks too would have. Such meshes have `userData.tick` now. The piers read their own clock before, they follow `waveTime` now.
