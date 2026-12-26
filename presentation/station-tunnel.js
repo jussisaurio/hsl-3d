@@ -48,7 +48,7 @@ export async function stationTunnel(link) {
   };
   const uniforms = paint(baked, "Rautatientori ring", eyeAt, belts), back = paint(baked, "Rautatientori ring", eyeBack, belts), out = paint(exitBaked, "Rautatientori A way", eyeQuarter, [exitA.wells[0].own.flight]);
   const [picture, rows] = pictures(), glass = new T.Mesh(partGeometry(own.clear), wayMaterial(uniforms, { CLEAR: true }, true));
-  glass.renderOrder = drawOrder.metroGlass;
+  glass.renderOrder = drawOrder.tunnelGlass;
   const walls = new T.Mesh(partGeometry(own.solid), wayMaterial(uniforms)), steps = new T.Mesh(stepGeometry(own.treads), wayMaterial(back, { TREADS: true }));
   const shell = new T.Mesh(partGeometry(exit.solid), wayMaterial(out)), stairs = new T.Mesh(stepGeometry(exit.treads), wayMaterial(out, { TREADS: true })), board = signPlates(exit.signs.map((sign) => ({ ...sign, row: 0 })), picture, rows);
   const [inner, outer] = [true, false].map((inside) => frontDoor(exitA.doors, inside)), names = nameBoards({ name: "Rautatientori", swedish: "Järnvägstorget", doors: exitA.doors });
