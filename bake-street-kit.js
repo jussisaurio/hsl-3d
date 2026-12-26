@@ -23,6 +23,7 @@ import { entryDistance, forecourtRoutes } from "./domain/station-entrances.js";
 import { kiosk } from "./domain/survey-landmarks.js";
 import { walkingProfile } from "./domain/street.js";
 import { kit, footprints, passage, packKit } from "./domain/street-kit.js";
+import { benches, onTerrace } from "./domain/senate-square.js";
 import { sampleTile } from "./surface.js";
 
 const json = (path) => JSON.parse(read("public/" + path));
@@ -343,7 +344,9 @@ export function furnish(key) {
     }
     return facing;
   };
+  if (key === stationTile) for (const [x, z, dx, dz] of benches) put(kit.bench, x, z, Math.atan2(-dx, dz));
   for (const [x, z, kind, look, compass] of mappedSeats[key] ?? []) {
+    if (key === stationTile && kind === kit.bench && onTerrace(x, z, 1)) continue;
     const a = (compass * Math.PI) / 180;
     near(x, z, kind, look, compass === undefined ? edge(x, z) || outlook(x, z) : [Math.sin(a), -Math.cos(a)]);
   }
