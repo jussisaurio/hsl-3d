@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closedFirst, hasHoles } from "../draw-order.js";
+import { closedFirst, hasHoles } from "../closed-first.js";
 
 let id = 0;
 const item = (name, renderOrder = 0, material = {}, z = 0) => ({ name, groupOrder: 0, renderOrder, material: { id: ++id, ...material }, materialVariant: 0, z, id });
