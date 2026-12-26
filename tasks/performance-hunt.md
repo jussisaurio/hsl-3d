@@ -31,12 +31,40 @@ Notes:
 | **A text put together for every draw** | `presentation/whole-picture.js`, `kindKey` | 0.13 ms dragging, 0.05 ms more for `knows` when walking | 170 to 9 µs for 220 draws in Node | Measured. Repaired |
 | **Every vehicle of the city planned in every picture** on a ride, with a vehicle selected, while searching and from 2 km up, because the distance of the eye arrived as 0 | `application/street-frame.js`, `infrastructure/far-motion.js` | 0.45 ms riding, 0.17 walking | 546 to 124 planned on a ride, 546 to 88 from above, about 0.2 ms (Node, the recording) | Repaired |
 | **First tile of a phone prepared for the canvas** instead of the target with four samples that the city is drawn into. From then on the canvas also had a depth buffer that every last pass cleared and stored | `presentation/tile-binding.js`, was `world.js` | Phone size, first 30 s: 17 pipelines of that kind, 4 drawn with. 1.07 last passes a picture with depth, 2 MB each at 480 x 1039 | 17 to 1 pipelines, last pass without depth in every picture | Repaired, counted |
-| **Three looks at every attribute of every object** although nearly none changes | Three, `WebGLGeometries.update` | 0.27 ms dragging, 0.34 riding, 0.14 at rest | Most of it | Measured. Needs a change in Three or fewer objects, open |
 | **Height of the ground under each car**, four looks a car in every picture | `car-fleet.js`, `settle` and `bank` | 0.17 ms dragging | Repaired, fd05546b, see area B | Done |
+| **Three looks at every attribute of every object** although nearly none changes | Three, `WebGLGeometries.update` | 0.27 ms dragging, 0.34 riding, 0.14 at rest | Most of it | Tried, no gain, see "What failed" |
 | **Materials marked as moving twice in every picture**, with a new object each | `temporal.js`, `markMoving` | about 0.03 ms walking, and garbage | Garbage | Measured, open |
 | **The last pass draws into an image that is then copied** to the canvas upside down | `gpu/context.js`, `finish` | 0.09 ms of the card, 20 MB (sharp, street) | Both | Measured. Open, belongs to the context |
 | **Tiles made again** when the view returns | `tile.worker.js` | 5.2 s of one worker in a drag of 20 s that goes to and fro | Not known | Measured, but not whether tiles repeat. Open |
 | **Ground cover painted on every visit**, although the map of the 56 tiles of the centre is the same for everybody | `ground-cover.js`, `paintCover` | A third of the work of the tile workers, 2.3 s in the first 30 s on this Mac, all beside the page | Most of it, for 21.5 KB more to download a tile (gzip, five bits a pixel). Softening and colouring would stay | Measured on 14 tiles. Open: loading may take its time, but on a phone the workers share their cores with the page |
+
+## Area A: main.js, application/, presentation/
+
+Counted at phone size, 402 x 714 at density 3 with touch, in Chromium on the busy Mac, dev server, without the feed of the ships. Bytes and calls are exact, times only compare. Nothing here was counted on an iPhone.
+
+| What | Where | How often, what it costs | State |
+| --- | --- | --- | --- |
+| **The flat map was built on phones although nobody had asked for it**: a second WebGL context, its own canvas and MapLibre with its tiles. The warm-up saw the distance of the opening, 2300 m, and took it for a visitor zooming out | `application/regional-map.js`, `warm` and `update` | Before the first touch, at the home view: canvas of 669 x 1137, 1,268 draws. This way needs `requestIdleCallback`, which Safari does not have. There one short zoom past 1800 m was enough, and the map was then built at the next rest anywhere above 1000 m | Repaired: a phone loads it from 1800 m on and builds it from 2700 m on, or at rest between 1800 and 2000 m. Zoomed out in five pinches from home to the flat map, before and after: context before the first touch, now at the third pinch; draws at 1000 to 2700 m 1,007, now 0; longest gap 17 ms in every pinch both times on this Mac. New risk: it is built during the pinch, and how long that takes on an iPhone is not measured |
+| **Three asks for every attribute of every object** in the picture whether it has changed | Three, `WebGLGeometries.update` | 0.66 of 9.2 ms, slowed four times, map dragged, four runs on a quiet Mac: 7 %. The 0.83 of 3.26 ms that stood here came from a busy Mac | Closed. A field in place of the WeakMap gained nothing, see "What failed" |
+| **Cars are written to the card whole in every picture**, each with a matrix of 16 numbers and 11 more | `car-fleet.js` (area B) | While dragging about 32 KB a picture, 103 of the 246 MB of corners and instances in 77 s. A place, a turn and a lean would be 7 numbers instead of 16 | Open, small: writing takes under 0.1 ms a picture |
+| **Values for the shaders** are put together anew for each draw | `gpu/context.js` (webgpu) | About 41 KB a picture while dragging, 56 KB in a run with the film | Open. The report on the phone does not count them |
+| **The film visits the station**: all 22 layers of light for its hall, 17 MB on the card, though at most six are used at a time and only two at night | `great-hall.js` (area D) | Once, when the eye comes within 320 m and low | Open. Bringing the layers around the present sun would save about 12 MB |
+
+**The question from the iPhone's report, who writes about 10 MB a second late in a visit:** no single thing does it again and again. In this count it is the arriving blocks (ground pictures of 9 MB and 2.25 MB each, houses, landmarks), then the cars. The share of each on the iPhone is not known.
+
+Small ones, read and not counted unless it says so:
+
+- `presentation/behind-houses.js`, `lookAhead`: joins the names of the blocks in every picture, also high up where its answer is not used.
+- `presentation/map-overlay.js`: clears and paints the whole canvas in every picture. Counted: 0.07 ms.
+- `presentation/navigation-warmup.js`, `scan`: joins whole shader texts and starts again after each interruption. It does nothing in Safari.
+- `presentation/lamp-view.js`: new lists for each plane whenever the camera moves.
+
+What was suspected and is not so:
+
+- **People written whole in every picture** (`presentation/crowd-instances.js`): 25 MB in 115 s with the film, none worth naming from above.
+- **The sheet of line signs sent whole for each new sign** (`presentation/vehicle-signs.js`): sent once in 77 s of dragging and pinching. A walk in a busy street was not counted.
+
+Read from top to bottom: `main.js`, all of `application/`, and all of `presentation/` but for these, which were read in part: `christmas-models.js`, `street-kit-models.js`, `yard-models.js` (shapes built once), `ground-surface.js` and `poster-art.js` (shader text).
 
 ## What the main pass is made of, kind by kind
 
@@ -242,7 +270,75 @@ Read in part: tram, metro-way-meshes, streets, street-sound, metro-synth, interi
 
 In the files read last, lines were cut off after 170 to 200 characters. **Not read:** `simulation/` film-shots; most other tables in `domain/`; the bakes and checks in `reach/`.
 
+## Houses of the survey and pieces that come late
+
+| What | Where | Costs | Sure |
+| --- | --- | --- | --- |
+| Floors of surveyed houses, which lie on the ground and look down | `survey-floors.js`, from `tile.worker.js` | 65,291 of 481,127 triangles in the 39 sheets, and 62,531 of 366,841 corners after sharing | Repaired. Counted in Node. 171 ms of a worker for all sheets, on a busy Mac |
+| Trees later than 6 s and surveyed houses later than 15 s were left out for good | `early-tile.js`, `municipal.worker.js`, `tree-register.js`, `infrastructure/tile-scheduler.js` | Blocks without their houses on a slow network | Repaired on r8/late-pieces, seen in the browser with a slow server. The block is built a second time, and what that costs a phone is not measured |
+
+- **Floors, the pictures.** 423aa12b against 133e9e66, by day, 2880 x 1800, all surveyed sheets there on both sides: 0.007 % of the pixels clearly differ from 1,800 m and 0.003 % from 260 m. The largest spot is a group of people at a stop. The time of the card was not measured.
+- **The order counts.** `dropFloors` runs before `shareCorners`, which keeps the order of the triangles.
+- **A trap for pictures.** Two pictures of the same place differed by 6.6 % because blocks stood without their surveyed houses on a busy machine. Count the sheets in both before comparing.
+- **Sorting walls by the way they face, not built.** At best 8 % fewer triangles from above, more near the ground, and twice the ranges to draw. That was sorting within the ranges of 96 indices; a second index for afar is another matter.
+- **City lines and cars with fewer triangles, withdrawn.** a52a7122 does both.
+- **The nine sheets with `uv,position,normal` are the ground**, one grid of 76 x 76 cells for each block. Found by reading the code and from the attributes, not in the running page. Counted in Node: joining cells of 16 m that lie in one plane leaves at least 8,940 of 11,552 triangles a block in the nine blocks around the station, so at most 23 % fewer, before the seams between large and small cells are closed. With 10 cm of error it is 28 %, and then the ground could come through the streets that lie on it. Not built. That most of its 0.34 ms is pixels and not corners is a guess: the ground is drawn after walls and roofs, so alone it also paints what they hide.
+- **A block that is replaced late has no street strips for 0.1 s.** b0fd823b with a slow server, eye near the ground at the cathedral, phone size, Chrome for Testing on the Mac, one run: surveyed houses at 61.37 s, strips again at 61.47 s. `stripsSent` in `world.js` starts empty and only `detail()` sets it, which does not run in every picture. Repaired in c77638b2 as proposed. With surveyed sheets 25 s late, at the cathedral: three blocks replaced, no picture without strips, one run.
+- **Landmarks waited for the surveyed houses of their block.** Repaired in c77638b2: in the same run the model of the cathedral stood at 28.8 s, the first surveyed sheets at 59.6 s. Market hall, palace and city hall still wait, their models only dress a surveyed house.
+- **Landmarks wait for the surveyed houses of their block.** In the same run the cathedral stood as its light copy for a minute, because `landmarks.js` asks for models only with the first sheet. Open. Not tried: a block with houses that is replaced for its late trees.
+- **Faces that no eye above sees** are in the bake of `r8/gpu-passes` (22428bca, `bake-from-above.js`), courtyards included. Checked in Node on three tiles, from seven directions between its own: at 6 to 16 degrees at most 7 holes of two by two pixels in all pictures of an angle, at 20 degrees 15, at 45 degrees 157, at 75 degrees 877 of 9.3 million pixels of houses. The bake looks from 20, 35 and 60 degrees, so a steeper one is missing.
+
+## Area C: tiles and everything a tile brings
+
+Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 and density 3 by day. Not an iPhone. "Above" is the opening view after 45 s, "street" 12 s after zooming down to the pavement.
+
+| State | Above | Street |
+| --- | --- | --- |
+| Before the sweep | 109.7 MB | 122.2 MB |
+| Waterfront split (5663a9e9) | 103.2 | 114.1 |
+| Landmarks and strips (c0f1fc94, e28f74e2) | 70.9 | 103.5 |
+| With r8/christmas 055ff3ae, whose walls share corners, and strips from 650 m (31c8acce) | **57.2** | **93.4** |
+| ae9a186f: with everything of r8/christmas to 923d172d, not only area C | **47.5** | **87.4** |
+
+| What | Where | Costs | State |
+| --- | --- | --- | --- |
+| **Landmarks went to the card whole** although above 420 m only the light copies are drawn | `monuments.js`, `monument-parts.js` | 19.4 MB for all models, 4.2 of them light copies (counted in Node) | Repaired, c0f1fc94. The full form is built when the eye is within 700 m and goes 15 s after it is beyond 1,000 m. After a jump the light copy shows until the worker is done |
+| **Street strips on the card from the start**, though they show from 520 m only | `world.js`, `detail`; `presentation/street-surface.js` | 9.2 MB of corners and 1.8 of index | Repaired, e28f74e2 and 31c8acce: sent from 650 m, one tile in a picture. The city lines have corners of their own, 1 MB |
+| **Bollards and ladders shared meshes with walls that show from far** | `shore-batch.js` | 17.3 MB of the waterfront on the card, 10.5 after | Repaired, 5663a9e9 |
+| **Edges of roofs tried against every other edge** | `roof-frames.js`, `nearEdges` | 1,057 ms of a worker for the 39 sheets of the centre, 124 after. All roofs 3,281 to 2,315 (Node, one run, busy machine) | Repaired, ee3156a2, same output for 567,232 cells |
+| **Walls and roofs of surveyed houses worked out on every visit**, the same for everybody | `municipal.worker.js`, `wall-frames.js`, `roof-frames.js` | 1.9 s of the workers for 22 tiles without the photographs (Node) | Stays: all of it baked is 12.3 MB more to download, on top of about 10 |
+| **Insides of vehicles loaded from above**, where none is drawn | `presentation/navigation-warmup.js` sent for them at rest, on phones too | Tram and bus 4.1 MB on the card, with the train probably 8. Read from the attributes in the count | Repaired: a phone sends for them within 220 m, below 130 m or when a vehicle is picked. Counted: none on the card from above, still there beside vehicles in the street. Boarding was not tried. Safari may never have done it, where it has no `requestIdleCallback` |
+| **Joined copies of attributes beside the originals** | `gpu/vertices.js`, `join` | 3.2 MB above, 7.4 street, 2.1 of them one coach with more than eight buffers | Open. The originals may not go: a shadow pass that comes later reads them. Better one interleaved buffer from the start |
+| **Positions of the waterfront in full precision** | `harbor-meshes.js` | 12 of 21 bytes a corner, 4.2 MB above | Open. Sixteen bits over a mesh of 3 km are steps of 5 cm, too coarse where parts lie on each other |
+| **Normals of the halls as three floats** | `station-meshes.js`, mesh with `surfaceId` | 1.9 MB, a third as bytes | Open, read from the count |
+| **Photographs of the survey fetched and decoded only to choose paint** | `municipal.worker.js` | 39 pictures, 1,928 KB for the centre. Looking up the colours was 1.7 of 3.7 s of the work on walls and roofs (Node, one profile) | Repaired: a release sends the colours, 484 KB. Against the code of 854c2b01 all walls are the same on the 39 sheets, roofs and fittings to 6 in 100 million. About 3.2 to 1.9 s in Node, measured with the first form. That form had a byte for each part of a colour (153 KB) and turned a copper roof beside the station grey |
+| **Night picture fetched by day** for every bundled tile | `tile.worker.js:294` | 24.8 KB a tile on average, 59 files | Open |
+| **Banks of snow made and sent again whole** every 21 m on a phone | `snow-banks.js:117` | About 0.5 MB each time, with a walk through the whole scene. Snow only | Open |
+| **One changed label makes the small copies of all 64 layers again** | `stops.js:234` | Not counted | Open, only read |
+| **Lawn mask read back twice**, heights of patches and lamps looked up on the page | `tile.worker.js`, `terrain-blocks.js`, `vegetation.js` | Not counted | Open, only read |
+
+**Joining the originals away** was the first plan for the joined copies. It fails where a second program with fewer attributes comes later.
+
+**Files read from top to bottom**: world.js, tile.worker.js, infrastructure/tile-scheduler.js, infrastructure/tile-residency.js, domain/street-coverage.js, municipal.js, municipal.worker.js, survey-view.js, survey-codec.js, survey-landmarks.js, survey-index.js, survey-feet.js, survey-sheet.js, survey-openings.js, survey-envelope.js, survey-bounds.js, survey-normals.js, aerial-cache.js, aerial-atlas.js, vegetation.js, crowns-afar.js, crown-shade.js, grove-view.js, branch-view.js, branchwork.js, root-shade.js, reflected-bank.js, turf.js, meadow.js, street-kit.js, street-kit.worker.js, streets.js, street-raster.js, street-photo.js, street-irradiance.js, street-lines.js, road-strips.js, ground-cover.js, paving.js, roofs.js, roof-kit.js, roof-frames.js, roof-kinds.js, roof-tones.js, roof-profile.js, roof-engine.js, pitched-roof.js, buildings.js, building-mesh.js, building-kind.js, building-footprints.js, building-survey.js, building-style.js, building-uses.js, wall-record.js, wall-frames.js, wall-layout.js, wall-props.js, wall-dress.js, wall-height.js, wall-style.js, wall-twins.js, wall-kinds.js, wall-clock.js, harbor.js, harbor.worker.js, harbor-meshes.js, shore-batch.js, moorings.js, jetty.js, islands.js, island-walls.js, masts.js, deck-meshes.js, floor-grid.js, domain/squares.js, snow-banks.js, landmarks.js, monuments.js, domain/monuments.js, monument-draw.js, monument-meshes.js, monument.worker.js, monument-outlines.js, monument-parts.js, monument-kit.js, monument-material.js, stops.js, stop-grid.js, stop-label.js, stop-label.worker.js, stop-led.js, stop-register.js, stop-search.js, stop-source.js, signals.js, terrain.js, terrain-grid.js, terrain-blocks.js, terrain-mesh.js, terrain-profile.js, terrain.worker.js, lane-levels.js, tile-package.js, tile-layers.js, tile-props.js, early-tile.js, opening-stream.js, skyline-lod.js, tree-register.js, footways.js, tram.js, shoal.js, garden.js, catenary.js, parked-cars.js, shop-places.js, street-notices.js, yard-crowns.js, survey-ride-lab.js, history/time-machine.mjs, time-machine-core.mjs, viewpoints.mjs, lost-time.mjs; in presentation/: tile-binding.js, stage-draw.js, tile-bounds.js, uploads.js, street-kit-models.js, night-ground.js, regional-backdrop.js, stop-card.js, stop-furniture.js, stop-guide.js, stop-label-cache.js, stop-pin.js, stop-surfaces.js, stop-watch.js.
+
+**Read only in part:** presentation/street-surface.js (its shader), building-register.js (without the first part), facade-engine.js (without the last 2 KB), shore-meshes.js (without the crane), catenary.worker.js (first 100 lines), balconies.js (the start). **Not read:** history/check.mjs, the styles, the data files and the models of the single landmarks.
+
 ## What failed
+
+**Less page time while the map is dragged, by changing Three and the car step.** Phone size, processor slowed four times, pointer really dragging, 12 s a run, before and after by turns on a quiet Mac, not an iPhone:
+
+| | Before, four runs | After, four runs |
+| --- | --- | --- |
+| Page time a picture | 9.71, 9.27, 8.13, 9.53 ms | 7.58, 10.65, 9.25, 10.08 ms |
+| Asking for attributes, mean | 0.66 | 0.66 |
+| Car step, mean | 0.98 | 0.95 |
+
+- *A field on the attribute, material and picture instead of three WeakMaps in Three*, put in by the build: no gain. What costs is reading some 360 objects that lie apart in memory, not the table.
+- *Skipping whole shapes whose arrays were let go*: not built. 56 of 107 shapes in sight, 192 of 363 attributes, so at best half of the 0.66 ms. A shape that changes after all would then stay old on the card.
+- *Far cars take several steps at once*: 692 instead of 1,742 cars looked at a picture, and still no gain in the page.
+- One run on a loaded Mac had shown the opposite each time (car step 2.9 to 0.5 ms, attributes 0.3 to 3.6 ms). Such profiles say nothing here about single functions.
+- All of Three's own code is about 3.2 of the 9.2 ms. To save a third of the page time, all of it would have to go. Fewer draws is what is left: 128 a picture, about 60 % of the page time with everything around them.
+- On a phone the worker for the cars is only fetched once the map has rested. Whoever drags from the start has the whole car step on the page (`period` in `application/street-traffic.js`). Not changed.
 
 - **Rows of kerbs sent from the worker as plain numbers.** 0.95 MB for the largest tile. They are packed to 10 bytes a row now, and only made when snow is near.
 - **Less in the workers.** A tile worker has 9 to 10 MB of objects, mostly its own code, and under 1 MB of arrays. Nothing cheap there.

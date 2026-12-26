@@ -10,6 +10,7 @@ import {
   postcardState,
 } from "../application/ride-view.js";
 import { cabinRange } from "../domain/fleet-detail.js";
+import { seats } from "../domain/metro-stretch.js";
 
 function ride(mode, view) {
   const s = new Session();
@@ -52,7 +53,7 @@ test("outside cab, train window and ferry deck differ in exit and radio eligibil
   assert(!ride("metro", "follow").canTrack("operator"));
 });
 
-import { vehicleProfiles, supportsRide } from "../domain/fleet-assets.js";
+import { vehicleProfiles } from "../domain/fleet-assets.js";
 import {
   rideCut,
   rideBearing,
@@ -162,7 +163,7 @@ test("every advertised toggle enters its view and returns to a following orbit",
   for (const mode of Object.keys(vehicleProfiles)) {
     const s = ride(mode, "follow");
     const options = rideActions(s);
-    assert.equal(supportsRide(mode), !!options.seat);
+    assert.equal(seats({ mode }), !!options.seat);
     assert.equal(rideAimHeight(s.request, s.observed, 9), 9);
     for (const [id, action] of Object.entries(options)) {
       if (!action) continue;

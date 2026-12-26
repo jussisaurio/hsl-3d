@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assign, kindOf, middle, row, table, turnOver } from "../presentation/parts-tour.js";
+import { cityLine, countCity } from "../gpu/city-counts.js";
 
 test("One stop of the system does not decide", () => {
   assert.equal(middle([10, 10, 10, 10, 10, 10, 10, 10, 10, 900]), 10);
@@ -28,11 +29,11 @@ test("A part is compared with the city around it, without the first picture afte
 test("The table shows the dearest first, marks chance and fits a phone", () => {
   const rows = [["nothing", 30], ["masts", 29], ["walls", 12], ["nothing again", 32]].map(([name, card]) => row(name, [picture(false, 30, 40), picture(true, card, 40)], false));
   const lines = table("DRAGGED", rows);
-  assert.match(lines[2], /^walls +18\.0 +\? +30\.0 .*[^~]$/);
-  assert.match(lines[3], /^masts .* ~$/);
+  assert.match(lines[2], /^walls +18\.0 +\? +30\.0 .*\d$/);
+  assert.match(lines[3], /^masts +~ .*\d$/);
   assert.match(lines[6], /seemed to bring, 2\.0 ms on the card/);
-  // 402 points, 11 px letters that take 0.6 of it.
-  for (const line of lines.slice(1, 6)) assert(line.length * 6.6 < 402 - 36, line.length + ": " + line);
+  // 402 points, 11 px letters that take 0.6 of it. The panel takes 94 % of them, less its edges.
+  for (const line of lines.slice(1, 6)) assert(line.length * 6.6 < 402 * 0.94 - 20, line.length + ": " + line);
 });
 
 test("Things without a name are known by their attributes", () => {
@@ -60,4 +61,13 @@ test("A turn lasts until it has enough pictures, but not for ever", () => {
   assert.equal(turnOver(170, 4, 170), true);
   assert.equal(turnOver(300, 2, 170), false);
   assert.equal(turnOver(500, 1, 170), true);
+});
+
+test("The report counts the triangles of the city alone", () => {
+  const context = { counts: {} }, shape = (more) => ({ w: 353, h: 628, samples: 4, formats: ["rgba8unorm"], depthFormat: "depth32float", ...more });
+  countCity(context);
+  context.passed(shape({ draws: [{ ranges: [0, 300, 900, 30], instances: 2 }, { ranges: [0, 7], instances: 1, points: true }] }));
+  context.passed(shape({ w: 1728, h: 384, draws: [{ ranges: [0, 6], instances: 1 }] }));
+  assert.deepEqual([context.counts.cityDraws, context.counts.cityTriangles], [2, 234]);
+  assert.equal(cityLine(220, 1234567.4), "the city pass: 220 draws, 1,234,567 triangles");
 });

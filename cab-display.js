@@ -1,7 +1,7 @@
 import { vehicleProfiles } from "./domain/fleet-assets.js";
 import { serviceIdentity, sameService } from "./domain/service.js";
 import { nearestStop } from "./domain/route-stops.js";
-import { slowing } from "./domain/vehicle-instruments.js";
+import { slowing, speedOf } from "./domain/vehicle-instruments.js";
 import * as T from "three";
 
 // A single shared display sheet for the vehicle being ridden. Redraw
@@ -84,8 +84,7 @@ export function cabDisplay() {
       texture.anisotropy = 4;
       sheet.value = texture;
     }
-    const speed =
-      v.speed == null ? "–" : Math.max(0, Math.round(v.speed * 3.6));
+    const going = speedOf(v), speed = going == null ? "–" : Math.max(0, Math.round(going * 3.6));
     const profile = vehicleProfiles[v.mode];
     const rail = !!profile.carriage;
     // A branch change can preserve both the destination and the index.

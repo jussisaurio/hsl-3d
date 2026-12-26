@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Scene } from "three";
 import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
-import { monumentTile } from "../monument-meshes.js";
+import { monumentForms, monumentTile } from "../monument-meshes.js";
 import { farRange } from "../monument-draw.js";
 import { stationTile } from "../domain/grid.js";
 import { stationSites } from "../domain/landmarks.js";
@@ -122,8 +122,8 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
     terminate() {}
   };
   const answer = () => {
-    const { key, sites } = posted.at(-1);
-    return worker.onmessage({ data: { key, ...monumentTile(sites, grid) } });
+    const { key, sites, near, light } = posted.at(-1);
+    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
   };
   const on = (...keys) => new Map(keys.map((key) => [key, 1]));
   const material = { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } };
@@ -157,8 +157,9 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
     gather(on(stationTile));
     await answer();
     await answer();
-    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski", "helsinki-cathedral"]);
-    assert.equal(scene.children.length, 3);
+    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski", "market-hall", "helsinki-cathedral"]);
+    await answer();
+    assert.equal(scene.children.length, 4);
   } finally {
     Object.assign(globalThis, real);
   }
@@ -169,4 +170,98 @@ test("the cathedral and the clock tower go up in one piece of bearable size", ()
   assert(mesh.clock, "the hands of the clock move");
   const bytes = Object.values(mesh.attributes).reduce((sum, { array }) => sum + array.byteLength, mesh.index.byteLength);
   assert(bytes < 5.8e6, bytes + " bytes");
+});
+
+test("the light copies and the full forms together say the same as the whole model", () => {
+  const sites = monuments.filter(({ tile }) => tile === monuments.find(({ id }) => id === "oodi").tile), { mesh } = monumentTile(sites, grid);
+  const { light, full } = monumentForms(sites, grid, undefined, ["oodi", "kiasma"]);
+  const size = (m) => Object.values(m.attributes).reduce((sum, { array }) => sum + array.byteLength, m.index.byteLength);
+  assert(size(light) < 0.45 * size(mesh), size(light) + " of " + size(mesh));
+  const corner = (m, i) => Object.values(m.attributes).flatMap(({ array, itemSize }) => [...array.slice(m.index[i] * itemSize, (m.index[i] + 1) * itemSize)]);
+  for (const [k, { far, stages }] of mesh.parts.entries()) for (const [start, count] of [far, ...stages.map(({ range }) => range)])
+    for (let i = 0; i < count; i += 331) assert.deepEqual(corner(light, start + i), corner(mesh, start + i), sites[k].id);
+  assert.deepEqual(full.map(({ parts }) => parts[0].site), ["oodi", "kiasma"]);
+  for (const one of full) {
+    const [{ site, near, coarse }] = one.parts, own = built.find((b) => b.site.id === site).mesh, [whole] = own.parts;
+    assert.deepEqual([near, coarse], [[0, whole.near[1]], whole.coarse]);
+    assert.equal(one.index.length, near[1]);
+    for (let i = 0; i < near[1]; i += 997) assert.deepEqual(corner(one, i).slice(0, 3), corner(own, whole.near[0] + i).slice(0, 3));
+  }
+  assert.equal(monumentForms([sites[0]], grid, undefined, [sites[0].id], false).light, null);
+});
+
+test("a full form comes when the eye is near, once, and goes when it has been away for a while", async () => {
+  const { gatherMonuments } = await import("../monuments.js");
+  const site = monuments.find(({ id }) => id === "uspenski"), posted = [], scene = new Scene(), { x, z } = site.survey;
+  const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  let worker;
+  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
+  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
+  globalThis.Worker = class { constructor() { worker = this; } postMessage(job) { posted.push(job); } terminate() {} };
+  const answer = () => {
+    const { key, sites, near, light } = posted.at(-1);
+    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
+  };
+  try {
+    const gather = gatherMonuments(scene, { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } });
+    gather.approach({ x, y: 2300, z }, 0);
+    gather(new Map([[site.tile, 1]]));
+    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
+    await answer();
+    while (posted.at(-1).sites[0] !== site) await answer();
+    while (posted.at(-1).light && gather.coming()) await answer();
+    // From above nothing but light copies.
+    const above = scene.children.length, asked = posted.length;
+    assert(posted.every(({ near }) => !near.length));
+    gather.approach({ x, y: 1500, z }, 1000);
+    assert.equal(posted.length, asked);
+    gather.approach({ x: x + 5, y: 600, z }, 2000);
+    gather.approach({ x: x + 5, y: 590, z }, 2016);
+    for (let n = 0; n < 30 && posted.length > n + asked; n++) await answer();
+    const names = () => scene.children.map(({ name }) => name);
+    assert.equal(names().filter((name) => name === "uspenski").length, 1);
+    assert.equal(posted.filter(({ light, near }) => !light && near[0] === "uspenski").length, 1);
+    const now = performance.now();
+    gather.approach({ x, y: 2300, z }, now + 5000);
+    assert(names().includes("uspenski"), "it stays for a moment");
+    gather.approach({ x, y: 2300, z }, now + 60000);
+    assert.equal(scene.children.length, above);
+  } finally {
+    Object.assign(globalThis, real);
+  }
+});
+
+test("a block without its surveyed houses has its landmarks, but not what dresses those houses", async () => {
+  const { gatherMonuments } = await import("../monuments.js");
+  const posted = [], scene = new Scene();
+  const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  let worker;
+  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
+  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
+  globalThis.Worker = class { constructor() { worker = this; } postMessage(job) { posted.push(job); } terminate() {} };
+  const answer = () => {
+    const { key, sites, near, light } = posted.at(-1);
+    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
+  };
+  const asked = () => posted.flatMap(({ sites }) => sites.map(({ id }) => id));
+  try {
+    const gather = gatherMonuments(scene, { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } });
+    gather(new Map([[stationTile, 0]]));
+    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
+    await answer();
+    await answer();
+    assert(asked().includes("helsinki-cathedral") && asked().includes("uspenski"));
+    assert(!asked().includes("palace"));
+    const before = scene.children.length;
+    // The houses come.
+    gather(new Map([[stationTile, 2]]));
+    assert.deepEqual(posted.at(-1).sites.map(({ id }) => id), ["market-hall", "palace", "city-hall"]);
+    await answer();
+    assert.equal(scene.children.length, before + 1);
+    // And go, while the block stands.
+    gather(new Map([[stationTile, 0]]));
+    assert.equal(scene.children.length, before);
+  } finally {
+    Object.assign(globalThis, real);
+  }
 });
