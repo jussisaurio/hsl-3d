@@ -346,7 +346,7 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **Not there:** the hall between the two platforms and the way up. Slats hang before the way out. So one cannot change direction at these stations.
 - **What failed:** the wall behind the platform and the wall behind the track were swapped, the test that looks for holes found it.
 - **Seen in the app:** Helsingin yliopisto eastbound with the recorded train 50-123. No recorded train stops at Sörnäinen, and none long enough westbound at Helsingin yliopisto, so those three halls were tried with made-up trains in a copy of the recording that is not in the repository.
-- **Cost:** light maps of 10 to 11 KB each. At phone size, one train, from the seat and in 8 directions: at most 70,033 triangles and 17 draws, on a computer 101,540 and 19 at Helsingin yliopisto. At Sörnäinen the rehearsal of the hidden city (`rehearseCity`) came on top, up to 172,269 triangles and 48 draws in single pictures at phone size. It is left out now for somebody on a platform without a way up, since the train rehearses on its way out. No milliseconds taken, no real phone.
+- **Cost:** light maps of 10 to 11 KB each. At phone size, one train, from the seat and in 8 directions: at most 78,442 triangles and 17 draws in the usual picture and 88,857 and 35 in single ones, on a computer 101,540 and 19 at Helsingin yliopisto and 103,873 and 19 at Hakaniemi. At Sörnäinen the rehearsal of the hidden city (`rehearseCity`) came on top, up to 172,269 triangles and 48 draws in single pictures at phone size. It is left out now for somebody on a platform without a way up, since the train rehearses on its way out. No milliseconds taken, no real phone.
 
 ## To check by ear
 
