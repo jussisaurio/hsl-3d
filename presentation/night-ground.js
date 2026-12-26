@@ -73,7 +73,7 @@ export function createNightGround({
       if (!before || base.value === before) base.value = texture;
       state.texture = texture;
       state.side = side;
-      shown(texture, renderer);
+      shown(texture);
       before?.dispose();
       before?.image.close?.();
     } catch (error) {

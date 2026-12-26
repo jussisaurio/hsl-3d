@@ -84,7 +84,7 @@ if (window.LAB) Object.assign(window.LAB, {
   },
   // A program that takes long to link changes no count, but its objects are missing.
   // WebGPU leaves out what has no pipeline yet, and counts it.
-  whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0),
+  whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0 || renderer.getContext().large > 0),
   state: () => [streetPending(x, z) || renderer.absent?.() > 0 || !window.LAB.whole(), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
   compile: () => compileCity(renderer, scene, camera, mapView.quality),
   work() {

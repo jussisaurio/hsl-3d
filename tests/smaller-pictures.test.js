@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { levelsOf, stepsOf } from "../gpu/etc2.js";
+import { levelsOf, stepsOf } from "../gpu/blocks.js";
 import { createSmallerPictures } from "../presentation/smaller-pictures.js";
 
 test("every level has its own place in the buffer, in rows the card can copy", () => {
@@ -18,36 +18,31 @@ test("every level has its own place in the buffer, in rows the card can copy", (
 });
 
 test("one picture at a time, once it is on the card, and none that has gone", () => {
-  const cards = new Map(), frames = [], log = [];
-  const picture = (name) => {
-    const texture = { name, addEventListener: (_, gone) => { texture.dispose = gone; } };
-    return texture;
-  };
-  const renderer = { properties: { get: (texture) => ({ __webglTexture: cards.get(texture) }) } };
-  const etc2 = { ready: false, *shrink(t) { log.push("begin " + t.name); yield; log.push("end " + t.name); } };
-  const smaller = createSmallerPictures(renderer, { etc2, next: (step) => frames.push(step) });
-  const [a, b, c] = ["a", "b", "c"].map(picture), frame = () => { assert(frames.length < 2); frames.shift()?.(); };
-  let letGo = 0;
-  b.onUpdate = () => { letGo++; };
-  cards.set(a, { name: "a", gpu: {}, levels: 10, format: "rgba8unorm" });
-  cards.set(c, { name: "c", gpu: {}, levels: 10, format: "rgba8unorm" });
-  for (const one of [a, b, c]) smaller(one);
+  const cards = new Map(), frames = [], log = [], context = {};
+  const [a, b, c] = ["a", "b", "c"].map((name) => ({ name }));
+  const card = (one, format = "rgba8unorm") => cards.set(one, { name: one.name, gpu: {}, levels: 10, format });
+  const renderer = { getContext: () => context, properties: { get: (texture) => ({ __webglTexture: cards.get(texture) }) } };
+  const blocks = { ready: false, *shrink(t) { log.push("begin " + t.name); yield; log.push("end " + t.name); t.format = "small"; } };
+  const work = createSmallerPictures(renderer, { blocks, next: (step) => frames.push(step) }), frame = () => { assert(frames.length < 2); frames.shift()?.(); };
+  work.add(b);
+  assert.equal(frames.length, 0, "one that is not on the card keeps nobody awake");
+  card(a); card(c); work.add(a); work.add(c);
+  assert.equal(context.large, 2);
   frame();
-  assert.deepEqual(log, [], "the kernel is not built yet");
-  etc2.ready = true;
-  c.dispose();
+  assert.deepEqual(log, [], "a hand is on the map, or the shader is not built yet");
+  blocks.ready = true;
+  work.leave(c);
   for (let i = 0; i < 4; i++) frame();
   assert.deepEqual(log, ["begin a", "end a"]);
+  assert.equal(context.large, 0);
+  work.add(a);
+  assert.equal(frames.length, 0, "it is small already");
+  card(b); work.add(b);
   frame();
-  assert.equal(frames.length, 0, "one that is not on the card keeps nobody awake");
-  cards.set(b, { name: "b", gpu: {}, levels: 10, format: "rgba8unorm" });
-  b.onUpdate(b);
-  assert.equal(letGo, 1);
-  for (let i = 0; i < 4; i++) frame();
+  blocks.ready = false;
+  for (let i = 0; i < 3; i++) frame();
+  assert.deepEqual(log.slice(2), ["begin b"], "a hand in the middle of one");
+  blocks.ready = true;
+  frame();
   assert.deepEqual(log.slice(2), ["begin b", "end b"]);
-  assert.equal(frames.length, 0);
-});
-
-test("a card that cannot read it keeps its pictures", () => {
-  createSmallerPictures({}, { etc2: null, next: () => assert.fail() })({ addEventListener: () => assert.fail() });
 });

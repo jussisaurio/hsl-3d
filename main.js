@@ -1723,6 +1723,7 @@ function startMap(restore) {
         });
       }).catch(console.warn);
     prepareAssets();
+    import("./presentation/smaller-pictures.js").then(({ startSmallerPictures }) => startSmallerPictures(renderer)).catch((error) => console.warn("Pictures stay large", error));
     startHiding().catch((error) => console.warn("Everything is drawn, also behind houses", error));
     drawRoute.prepare();
     // A second set of programs takes the driver several seconds. Only build it
