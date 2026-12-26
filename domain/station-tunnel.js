@@ -2,6 +2,7 @@ import { toLocal, toWorld } from "./great-hall.js";
 import { stands } from "./indoors.js";
 import { deck, flight, hall, levels, lowShop, passage, ringDoors } from "./metro-way.js";
 import { find as findShort, lay, wayRoom } from "./short-ways.js";
+import { climb, covered, doorHeight, openStairs } from "./open-stairs.js";
 
 // The passages round the compass level of Rautatientori, one floor over it, in the metres
 // of domain/great-hall.js: u east, w south.
@@ -11,7 +12,7 @@ import { find as findShort, lay, wayRoom } from "./short-ways.js";
 // (193449883, 193449885), exit A with its stairs, its escalator and its two doors
 // (18378880, 1266803793, nodes 189437356 and 2039713563) in the house that stands there on
 // Kaivokatu, and the shops, each as a point with a name. Lan Venus Kynsistudio is left out: it lies
-// behind the stairs of exit Q, which are not built.
+// behind the stairs of exit Q, where the map has no way to it.
 //
 // Our estimate: how wide the passages are, how wide a front is, all heights and materials.
 // Exit B (23648432, 1368645978, 1368645979): the escalator up into the block south of
@@ -21,8 +22,12 @@ import { find as findShort, lay, wayRoom } from "./short-ways.js";
 // The map does not say which way the short escalators run. The stairs and the escalator
 // of exit A lie less than a metre apart on the map: ours are moved apart by a metre.
 //
-// Not built: the lifts, one of which is exit C, the shops themselves, of which one sees the front only, and the
-// passages that lead on to Citycenter, Forum and Sokos.
+// Exits O, Q and R come up in the open, see domain/open-stairs.js. Here is what lies behind
+// their doors: R opens into the link to the cross passage, Q into the eastern arm, and O is
+// reached by the passage to the west (23653322, 193448522, 193448523) and a covered flight.
+//
+// Not built: the lifts, one of which is exit C, and the shops themselves, of which one sees
+// the front only. The passage goes on to the west in domain/west-passage.js.
 const floor = levels.deck, lower = levels.compass;
 export const ceiling = deck.ceiling;
 // Passages: west, east, north, south, with one floor and one ceiling.
@@ -38,6 +43,9 @@ export const passages = {
   link: [-4.5, -1.3, 52.5, 60],
   cross: [-4.5, 37, 60, 63.2],
   toCity: [33.8, 38.4, 63.2, 66.4],
+  // Over the shaft of the long escalators to exit O.
+  far: [-91, outer, 33.9, 36.9],
+  toO: [-91, covered.foot, 36.9, 43.5],
 };
 // The eastern arm (ways 1267516711 and 1267516712) from the passage under the great hall to
 // the southern one. No steps are mapped on it, so it slopes, by 1.65 m on 32.
@@ -91,11 +99,20 @@ export const armShops = [
   { name: "Alko", w: 61.6, look: 1, u: passages.cross[0], half: 1.3 },
 ].map((shop) => ({ half: 2.2, deep: 1.5, u: shop.look > 0 ? arm.west : arm.east, sill: armFloor(shop.w) + 0.25, head: armFloor(shop.w) + 2.45, ...shop }));
 
+const [R, Q, O] = openStairs;
+// Behind the doors of R and Q, up to the wall of the passage: west, east, north, south.
+export const behindDoors = [[R.door, passages.link[0], R.north, R.south], [arm.east, Q.door, Q.north, Q.south]];
+// The ceiling of the covered flight rises with it, up to the head of the door.
+export const coveredCeiling = (u) => ceiling + (O.low + doorHeight + 0.1 - ceiling) * Math.max(0, Math.min(1, (u - covered.foot) / (covered.top - covered.foot)));
 const room = 0.36, areas = [];
 const add = (area, y, top, carry) => areas.push({ area, floor: typeof y === "number" ? () => y : y, ceiling: top, carry });
-for (const [a, b, n, s] of [passages.north, passages.west, passages.south, passages.toB, passages.link, passages.cross, passages.toCity]) add([a + room, b - room, n + room, s - room], floor, ceiling);
+for (const [a, b, n, s] of [passages.north, passages.west, passages.south, passages.toB, passages.link, passages.cross, passages.toCity, passages.far, passages.toO]) add([a + room, b - room, n + room, s - room], floor, ceiling);
 add([arm.west + room, arm.east - room, arm.north - 1, arm.south + 1], (u, w) => armFloor(w), (w) => armCeiling(w));
 add([passages.toB[0] + room, passages.toB[1] - room, passages.south[3] - 1, passages.toB[2] + 1], floor, ceiling);
+for (const [i, [a, b, n, s]] of behindDoors.entries()) add([a - (i ? 1 : 0), b + (i ? 0 : 1), n + room, s - room], floor, floor + doorHeight + 0.1);
+for (const u of [outer, passages.far[0]]) add([u - 1, u + 1, passages.far[2] + room, passages.far[3] - room], floor, ceiling);
+add([passages.toO[0] + room, passages.toO[1] - room, passages.toO[2] - 1, passages.toO[2] + 1], floor, ceiling);
+add([covered.foot - 1, covered.door, covered.north + room, covered.south - room], (u) => climb(covered, u), (w, u) => coveredCeiling(u));
 { // Where they open into each other.
   const { link, cross, toCity } = passages;
   add([link[0] + room, link[1] - room, link[2] - 1, link[2] + 1], floor, ceiling);
@@ -126,10 +143,10 @@ function find(x, z, eye) {
     const y = one.floor(u, w);
     if (y > high && stands(y, eye)) { high = y; best = one; }
   }
-  return best && { u, floor: high, ceiling: typeof best.ceiling === "number" ? best.ceiling : best.ceiling(w), carry: best.carry };
+  return best && { u, floor: high, ceiling: typeof best.ceiling === "number" ? best.ceiling : best.ceiling(w, u), carry: best.carry };
 }
 const [ox, oz] = toWorld(0, 0), [ax, az] = toWorld(1, 0);
-const ends = [[outer, 16], [outer, 57], [passages.cross[1], 10], [passages.cross[1], 67]].map((p) => toWorld(...p)), span = (i) => [Math.min(...ends.map((p) => p[i])), Math.max(...ends.map((p) => p[i]))];
+const ends = [[passages.far[0], 16], [passages.far[0], 57], [passages.cross[1], 10], [passages.cross[1], 67]].map((p) => toWorld(...p)), span = (i) => [Math.min(...ends.map((p) => p[i])), Math.max(...ends.map((p) => p[i]))];
 export const ring = {
   box: [...span(0), ...span(1)], deep: true,
   floor: (x, z, eye) => find(x, z, eye)?.floor ?? -Infinity,

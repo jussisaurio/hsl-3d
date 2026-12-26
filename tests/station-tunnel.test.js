@@ -10,7 +10,7 @@ import { tracer, tree } from "../light-rays.js";
 import { finish, wayMeshes } from "../metro-way-meshes.js";
 import { shortWayMeshes } from "../short-way-meshes.js";
 import { tunnelMeshes } from "../presentation/station-tunnel-meshes.js";
-import { armFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
+import { armFolk, cityFolk, tunnelFolk } from "../simulation/tunnel-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 import { routes } from "./station-routes.js";
 
@@ -161,4 +161,22 @@ test("others go round by the eastern arm and nobody appears there", () => inRoom
     last.set(p, [p.px, p.pz]);
   }
   assert(inArm / 1200 > 3, String(inArm / 1200));
+}));
+
+test("a few go to Citycenter, both ways through the cross passage, and leave by its door", () => inRooms(() => {
+  const folk = cityFolk(), last = new Map(), [west, east, north, south] = passages.cross, ways = [0, 0];
+  let there = 0, left = 0;
+  for (let time = 4000; time < 5200; time += 0.5) {
+    const now = new Set(folk(time, 1));
+    for (const [p, [x, z]] of last) if (!now.has(p)) { const [u, w] = toLocal(x, z); assert(w < 60.4 && u > 50, `gone at ${u.toFixed(1)}, ${w.toFixed(1)}`); left++; last.delete(p); }
+    for (const p of now) {
+      const [u, w] = toLocal(p.px, p.pz), floor = ground(p.px, p.pz, p.y + eye), old = last.get(p);
+      if (w > 3.7 && !(u > 50 && w < 60.8)) assert(Math.abs(floor - p.y) < 0.2, `${p.y.toFixed(2)} over ${floor.toFixed(2)} at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+      if (old) assert(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.85, "a jump"); else if (time > 4000) assert(w < 4, `somebody appears at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+      if (u > west && u < east && w > north && w < south) { there++; if (old) { const du = u - toLocal(...old)[0]; if (Math.abs(du) > 0.3) ways[+(du > 0)]++; } }
+      last.set(p, [p.px, p.pz]);
+    }
+  }
+  assert(there / 2400 > 1.5, String(there / 2400));
+  assert(left > 3 && ways.every((n) => n > 20), `${left} left, ${ways}`);
 }));

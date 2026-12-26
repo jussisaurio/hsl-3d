@@ -4,6 +4,8 @@ import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { portals, belt } from "./domain/station-entrances.js";
 import { heightAt } from "./terrain.js";
+import { addFootprints } from "./domain/footprints.js";
+import { addRoom } from "./domain/indoors.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -94,6 +96,20 @@ function signs() {
   sheet.anisotropy = 4;
   return sheet;
 }
+// The stairs without a roof, exits O, Q and R, are drawn with entrance K, see presentation/open-stair-geometry.js.
+const seen = 400;
+let railed = false;
+// Their plan comes when somebody is near enough to see them, not for a look from above.
+async function openTheStairs(entry) {
+  const { openRoom, railings } = await import("./domain/open-stairs.js");
+  if (entry.retired) return;
+  const leave = addRoom(openRoom), release = entry.releaseConcourse;
+  entry.releaseConcourse = () => { leave(); release(); };
+  if (railed) return;
+  railed = true;
+  // People in the street walk round the railings.
+  addFootprints(railings(heightAt));
+}
 export function mountEntries(entry, ground, meshes, unpack) {
   for (const p of portals) {
     for (const role of ["solid", "glass", "behind"]) {
@@ -128,6 +144,8 @@ export function mountEntries(entry, ground, meshes, unpack) {
         local.y=position.y+stepIndex*${belt.rise}-.0025+${belt.landing}-j*(${belt.drop}/${belt.steps.toFixed(1)});
       }
       P=(modelMatrix*vec4(local,1.)).xyz;
+      // Far behind K lie the stairs without a roof. No lamp or tunnel there.
+      if(position.z<-15.)local.z=-local.z;
       toEye=(cameraPosition-P)*mat3(modelMatrix);
       N=mat3(modelMatrix)*normal;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
@@ -247,8 +265,20 @@ export function mountEntries(entry, ground, meshes, unpack) {
       if (role === "behind") (entry.sham ??= []).push(mesh);
       entry.group.add(mesh);
       entry.concourse.push(mesh);
+      // Near by the stairs, from afar the slabs in their holes, which come first. The sun always sees the stairs.
+      const { own } = meshes[p.code];
+      if (own && role === "solid") mesh.onBeforeRender = (renderer, _, camera) => {
+        const near = camera.isOrthographicCamera || camera.position.distanceTo(mesh.position) < seen;
+        geometry.setDrawRange(near ? own.from : 0, near ? Infinity : own.to);
+      };
     }
   }
+  // Asked in every picture, also below ground, from where one may come up.
+  const ask = () => {
+    entry.nearStairs = undefined;
+    openTheStairs(entry).catch(() => { setTimeout(() => { entry.nearStairs = ask; }, 20000); });
+  };
+  entry.nearStairs = ask;
 }
 
 export function reflectCommuter(r) {
