@@ -1461,7 +1461,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (work.rideCut) rideUploadCut(now);
   // @ride scheduled
   if (work.tiles) {
-    if (!city) suspendStreet(renderer, now);
+    if (!city) suspendStreet(renderer, now, x, z);
     else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead ??
       (opening.playing && x === homeView.x ? landing(camera, homeView, streetRadius(quality, gpu.less)) : undefined));
   }
