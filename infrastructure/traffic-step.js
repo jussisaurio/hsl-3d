@@ -1,8 +1,8 @@
 import { roadModes } from "../domain/coach-designs.js";
 
-// One transfer buffer travels in both directions. Its prefix holds the
-// complete solver checkpoint. The suffix alternates between transit reports
-// on the way out and an indexed list of active road poses on the way back.
+// One transfer buffer travels in both directions. On the way out it holds the
+// transit reports and the people near the road, and at a start before them the
+// state of all cars. On the way back it lists the cars that can be seen.
 function layout(...names) {
   return {
     ...Object.fromEntries(names.map((name, i) => [name, i])),
@@ -12,9 +12,10 @@ function layout(...names) {
 const car = layout("t", "speed", "alpha", "waiting", "away", "cause");
 // For whom a car waits: its number, or one of these.
 const nobody = -1, transit = -2, someTransit = Object.freeze({ hsl: true });
-const pose = layout("id", "x", "z", "dx", "dz", "braking");
+const seen = layout("id", "t", "speed", "alpha", "waiting", "braking");
 const report = layout("mode", "angle", "speed", "x", "z");
 export const transitStride = report.stride;
+const person = layout("x", "z", "vx", "vz");
 
 export function checkpointSize(count) {
   return count * car.stride;
@@ -63,112 +64,78 @@ export function readTransit(state, i, v, dt) {
   v.z = state[i + report.z] - distance * Math.cos(angle);
 }
 
+// Farther from the street focus than this nobody stands before a car in reach.
+const beyond = 60;
 export function trafficStep(cars) {
-  const base = checkpointSize(cars.length);
-  const size =
-    base + Math.max(512 * report.stride, 1 + pose.stride * cars.length);
-  const transitCapacity = Math.floor((size - base) / report.stride);
-  const pool = [],
-    vehicles = [];
-  function readRequest({ state, count, reset, dt }) {
+  const transitAt = checkpointSize(cars.length), transitCapacity = 512, peopleCapacity = 4096;
+  const peopleAt = transitAt + transitCapacity * report.stride;
+  const size = Math.max(peopleAt + peopleCapacity * person.stride, 1 + seen.stride * cars.length);
+  const pool = [], vehicles = [], crowd = [], people = [];
+  // How many people it wrote, or -1 if there is no room for them.
+  function writeRequest(state, obstacles, count, walkers, x, z, radius, reset) {
+    if (reset) snapshot(cars, state);
+    for (let i = 0; i < count; i++) writeTransit(state, transitAt + i * report.stride, obstacles[i]);
+    let n = 0;
+    if (walkers) for (const p of walkers) {
+      // The solver would not look at them either.
+      if (p.riding || p.ground === 0 || p.raise > 0.6 || Math.abs(p.px - x) > radius + beyond || Math.abs(p.pz - z) > radius + beyond) continue;
+      if (n === peopleCapacity) return -1;
+      const k = peopleAt + n++ * person.stride;
+      state[k + person.x] = p.px;
+      state[k + person.z] = p.pz;
+      state[k + person.vx] = p.vx || 0;
+      state[k + person.vz] = p.vz || 0;
+    }
+    return n;
+  }
+  // Everybody goes on for the `lead` between the picture and the time that is asked for.
+  function readRequest({ state, count, walkers, reset, lead }) {
     if (reset) restore(cars, state);
     vehicles.length = count;
-    for (let i = 0; i < count; i++) {
-      const v = (pool[i] ??= {});
-      readTransit(state, base + i * report.stride, v, dt);
-      vehicles[i] = v;
+    for (let i = 0; i < count; i++) readTransit(state, transitAt + i * report.stride, (vehicles[i] = pool[i] ??= {}), lead);
+    people.length = walkers;
+    for (let i = 0, k = peopleAt; i < walkers; i++, k += person.stride) {
+      const p = (people[i] = crowd[i] ??= {});
+      p.vx = state[k + person.vx];
+      p.vz = state[k + person.vz];
+      p.px = state[k + person.x] + p.vx * lead;
+      p.pz = state[k + person.z] + p.vz * lead;
     }
-    return vehicles;
-  }
-  function writeRequest(state, obstacles, count, reset) {
-    if (reset) snapshot(cars, state);
-    for (let i = 0; i < count; i++)
-      writeTransit(state, base + i * report.stride, obstacles[i]);
+    return { vehicles, people };
   }
   function writeResult(state, actors) {
-    snapshot(cars, state);
-    state[base] = actors.length;
-    let k = base + 1;
+    state[0] = actors.length;
+    let k = 1;
     for (const c of actors) {
-      state[k + pose.id] = c.id;
-      state[k + pose.x] = c.x;
-      state[k + pose.z] = c.z;
-      state[k + pose.dx] = c.dx;
-      state[k + pose.dz] = c.dz;
-      state[k + pose.braking] = +c.braking;
-      k += pose.stride;
+      state[k + seen.id] = c.id;
+      state[k + seen.t] = c.t;
+      state[k + seen.speed] = c.speed;
+      state[k + seen.alpha] = c.alpha;
+      state[k + seen.waiting] = c.waiting;
+      state[k + seen.braking] = +c.braking;
+      k += seen.stride;
     }
   }
-  // Reject malformed or duplicate indices before mutating the last accepted
-  // step. The solver publishes active cars in their original route order.
+  // Reject malformed or duplicate indices before anything moves. The solver
+  // lists the cars in their order.
   function validResult(state) {
     if (!(state instanceof Float64Array) || state.length !== size) return false;
-    const count = state[base];
-    if (!Number.isInteger(count) || count < 0 || count > cars.length)
-      return false;
-    for (let k = 0; k < base; k += car.stride) {
-      const t = state[k + car.t],
-        speed = state[k + car.speed],
-        alpha = state[k + car.alpha],
-        waiting = state[k + car.waiting],
-        away = state[k + car.away],
-        cause = state[k + car.cause];
-      if (!(
-        t >= 0 &&
-        t < cars[k / car.stride].length &&
-        speed >= 0 &&
-        alpha >= 0 &&
-        alpha <= 1 &&
-        waiting >= 0 &&
-        (away === 0 || away === 1) &&
-        Number.isInteger(cause) &&
-        cause >= transit &&
-        cause < cars.length &&
-        Number.isFinite(speed + waiting)
-      ))
-        return false;
-    }
+    const count = state[0];
+    if (!Number.isInteger(count) || count < 0 || count > cars.length) return false;
     let last = -1;
-    for (let i = 0, k = base + 1; i < count; i++, k += pose.stride) {
-      const id = state[k + pose.id];
-      const braking = state[k + pose.braking];
-      if (braking !== 0 && braking !== 1) return false;
-      if (!Number.isInteger(id) || id <= last || id >= cars.length)
-        return false;
-      if (
-        !Number.isFinite(
-          state[k + pose.x] +
-            state[k + pose.z] +
-            state[k + pose.dx] +
-            state[k + pose.dz],
-        )
-      )
-        return false;
+    for (let i = 0, k = 1; i < count; i++, k += seen.stride) {
+      const id = state[k + seen.id], t = state[k + seen.t], speed = state[k + seen.speed], alpha = state[k + seen.alpha],
+        waiting = state[k + seen.waiting], braking = state[k + seen.braking];
+      if (!Number.isInteger(id) || id <= last || id >= cars.length) return false;
+      if (!(t >= 0 && t < cars[id].length && speed >= 0 && alpha >= 0 && alpha <= 1 && waiting >= 0 &&
+        (braking === 0 || braking === 1) && Number.isFinite(speed + waiting))) return false;
       last = id;
     }
     return true;
   }
-  function accept(state, actors) {
-    restore(cars, state);
-    actors.length = state[base];
-    for (let i = 0, k = base + 1; i < actors.length; i++, k += pose.stride) {
-      const c = cars[state[k + pose.id]];
-      c.x = state[k + pose.x];
-      c.z = state[k + pose.z];
-      c.dx = state[k + pose.dx];
-      c.dz = state[k + pose.dz];
-      c.braking = !!state[k + pose.braking];
-      c.shown = true;
-      actors[i] = c;
-    }
+  function eachResult(state, tell) {
+    for (let i = 0, k = 1; i < state[0]; i++, k += seen.stride)
+      tell(state[k + seen.id], state[k + seen.t], state[k + seen.speed], state[k + seen.alpha], state[k + seen.waiting], !!state[k + seen.braking]);
   }
-  return {
-    allocate: () => new Float64Array(size),
-    transitCapacity,
-    readRequest,
-    writeRequest,
-    writeResult,
-    validResult,
-    accept,
-  };
+  return { allocate: () => new Float64Array(size), transitCapacity, writeRequest, readRequest, writeResult, validResult, eachResult };
 }

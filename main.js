@@ -1500,7 +1500,7 @@ function frame(now, elapsed, targetRate, rate) {
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
-    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? clockRate.spacing(targetRate) / 1000 : 0);
+    cars = platform.resolve(crowd, session.walking ? camera.position : null);
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {

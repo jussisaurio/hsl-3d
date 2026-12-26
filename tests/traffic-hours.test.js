@@ -83,23 +83,22 @@ test("a chosen moment sets the streets at once, the passing hour does not", () =
   const cars = makeCars(routes);
   const sample = streetTraffic(cars);
   const street = { x: 170, z: 430, range: 100 };
-  sample(street, { clock: 1, vehicles: [] }, null, 0, hour);
+  sample(street, { clock: 1, vehicles: [] }, null, hour);
   assert(cars.every((c) => !c.away));
   hour.level = 0.99;
-  sample(street, { clock: 1.02, vehicles: [] }, null, 0, hour);
+  sample(street, { clock: 1.02, vehicles: [] }, null, hour);
   const near = (c) => Math.hypot(c.x - 170, c.z - 430) < 500;
   assert(cars.filter(near).every((c) => !c.away));
   Object.assign(hour, night);
-  sample(street, { clock: 1.04, vehicles: [] }, null, 0, hour);
+  sample(street, { clock: 1.04, vehicles: [] }, null, hour);
   for (const c of cars) assert.equal(c.away, c.rank >= (c.taxi ? night.taxis : night.level));
 });
 
-test("the prediction carries who is at home", () => {
+test("the worker starts with who is at home", () => {
   const cars = makeCars(routes), step = trafficStep(cars), state = step.allocate();
-  const actors = run(cars, night, 1);
-  step.writeResult(state, actors);
-  assert(step.validResult(state));
+  run(cars, night, 1);
+  const walkers = step.writeRequest(state, [], 0, null, 170, 430, 600, true);
   const copy = makeCars(routes);
-  trafficStep(copy).accept(state, []);
+  trafficStep(copy).readRequest({ state, count: 0, walkers, reset: true, lead: 0 });
   assert.deepEqual(copy.map((c) => c.away), cars.map((c) => c.away));
 });
