@@ -47,7 +47,7 @@ const turns = [
   { name: "way to the metro", do: () => LAB.turn.sight("station", "metro") },
   { name: "up again", flight: true, do: (at) => LAB.turn.to(...at), given: street },
   { name: "fly", do: () => LAB.turn.steer("fly") },
-  ...["tram", "bus", "train", "ferry"].map((mode) => ({ name: "ride a " + mode, do: (mode) => { LAB.turn.steer("pan"); return LAB.turn.ride(mode); }, given: mode, until: () => LAB.turn.state.inside })),
+  ...["tram", "bus", "train", "ferry"].map((mode) => ({ name: "ride a " + mode, do: (mode) => { if (mode === "tram") LAB.turn.steer("pan"); return LAB.turn.ride(mode); }, given: mode, until: () => LAB.turn.state.inside })),
   { name: "to the metro", flight: true, do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: [3200, -1600, 900, 0, .8] },
   { name: "ride a metro", do: () => LAB.turn.ride("metro"), until: () => LAB.turn.state.inside },
   { name: "metro under ground", do: () => LAB.turn.ride("metro", true), until: () => LAB.turn.state.deep },
