@@ -7,7 +7,7 @@ import { laneSeed, stream } from "./simulation/street-random.js";
 import { carDesigns, isTaxi } from "./domain/road-car.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import { carLook } from "./car-fleet.js";
-import { groundLaid, surfaceAt } from "./terrain.js";
+import { groundVersion, surfaceAt } from "./terrain.js";
 
 const cell = 80, vacancy = 0.17, cycling = 0.045, unloading = 0.24;
 const taxiShapes = Array.from({ length: 400 }, (_, i) => (i + 0.5) / 400).filter(isTaxi);
@@ -113,16 +113,13 @@ export async function kerbside(fleet, cycles) {
     return list;
   }
   const near = [];
-  let atX = Infinity, atZ, reach = 0, ground = 0;
-  // Terrain keeps arriving under a camera that stands still.
-  const level = () => (near.length ? surfaceAt(near[0].x, near[0].z, 0, 0) + surfaceAt(near.at(-1).x, near.at(-1).z, 0, 0) : 0);
+  let atX = Infinity, atZ, reach = 0, ground;
   function gather(x, z, radius) {
     atX = x;
     atZ = z;
     reach = radius;
+    ground = groundVersion();
     near.length = 0;
-    // A zoom gathers again and again, and each place takes ten looks at the ground.
-    const laid = groundLaid();
     const r = radius + 120;
     for (const tile of waiting) {
       const [column, row] = localTile(tile);
@@ -134,15 +131,16 @@ export async function kerbside(fleet, cycles) {
       for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++)
         for (const car of resident(key(i, j)))
           if ((car.x - x) ** 2 + (car.z - z) ** 2 < r * r) {
-            if (car.laid !== laid) { fleet.place(car); car.laid = laid; }
+            // Its ground stays as it is until more of the city arrives.
+            if (car.ground !== ground) fleet.place(car);
+            car.ground = ground;
             near.push(car);
           }
-    ground = level();
   }
   return function draw(street, eye) {
     const { x, z } = street, radius = trafficRadius(street.range);
     cycles.begin(eye);
-    if (!((x - atX) ** 2 + (z - atZ) ** 2 < 60 ** 2) || Math.abs(radius - reach) > 40 || level() !== ground)
+    if (!((x - atX) ** 2 + (z - atZ) ** 2 < 60 ** 2) || Math.abs(radius - reach) > 40 || groundVersion() !== ground)
       gather(x, z, radius);
     for (let i = 0; i < near.length; i++) {
       const car = near[i], opacity = trafficOpacity(car, street, radius);
