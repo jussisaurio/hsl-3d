@@ -839,7 +839,9 @@ $("#home").onclick = () => {
 };
 function fly(view) {
   if (!motion?.voyage(view)) return false;
-  landmarksAt(eyeOf(view));
+  const eye = eyeOf(view);
+  landmarksAt(eye);
+  models.heads(eye);
   return true;
 }
 function travelTo(view) {
