@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
 import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
+import { addDecks, decks, deckHeight } from "../deck-height.js";
+import { heightAt, loadTerrain } from "../terrain.js";
 import { bridgePart } from "../domain/monuments.js";
 import { addRoom, cutFloor } from "../domain/indoors.js";
 import { platformFolk } from "../simulation/platform-folk.js";
@@ -12,6 +14,7 @@ const oldFetch = globalThis.fetch;
 globalThis.fetch = async (path) => new Response(await readFile("./public" + path));
 try {
   await loadTracks(fetch);
+  await loadTerrain();
 } finally {
   globalThis.fetch = oldFetch;
 }
@@ -140,5 +143,25 @@ test("everybody at a station stands on a floor, behind the edge line, and nobody
       if (old) assert.ok(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.8 && Math.abs(p.y - old[2]) < 0.6, `${at.station.name}: person ${i} jumps at ${time}`);
       before.set(i, [p.px, p.pz, p.y]);
     }
+  }
+});
+
+test("a street over a station carries its traffic, and leaves room for trains and people below", async () => {
+  addDecks(JSON.parse(await readFile("public/decks.json", "utf8")));
+  const over = decks.filter(({ station }) => station);
+  assert.equal(over.length, 2);
+  for (const { station, name, nodes, count, first, last, depth } of over) {
+    const at = surveys.find((one) => one.station.name === station), n = (i) => nodes.subarray(5 * i, 5 * i + 5);
+    const [x0, z0] = n(0), [x1, z1] = n(count - 1), d = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / d, uz = (z1 - z0) / d;
+    for (let i = first; i <= last; i++) {
+      const [x, z, h] = n(i), [a, w] = at.local(x, z);
+      assert.ok(Math.abs(deckHeight(x, z, heightAt(x, z), ux, uz) - h) < 0.02, `${name}: no street at ${w.toFixed()}`);
+      // Whoever walks along the platform stays on it.
+      if (Math.abs(w) < 8) assert.equal(deckHeight(x, z, heightAt(x, z), -uz, ux), heightAt(x, z));
+      if (Math.abs(w) < 8) assert.ok(h - depth - (at.level(a) - rise) > 4, `${name}: ${(h - depth - at.level(a) + rise).toFixed(1)} m over the rails`);
+      for (const [a0, a1, w0, w1, , top] of at.plan.solids ?? []) if (a > a0 - 11 && a < a1 + 11 && w > w0 && w < w1) assert.ok(a + 11 <= a0 + 0.2 || a - 11 >= a1 - 0.5 || top < h - depth, `${name}: a roof in the girder`);
+    }
+    // Behind the abutments the land has the height of the street.
+    for (const i of [0, count - 1]) { const [x, z, h] = n(i); assert.ok(Math.abs(h - heightAt(x, z)) < 0.6, `${name}: ${(h - heightAt(x, z)).toFixed(2)} m over the land at its end`); }
   }
 });

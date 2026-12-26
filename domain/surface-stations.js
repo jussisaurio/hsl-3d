@@ -231,12 +231,13 @@ function myllypuro() {
   };
 }
 function kontula() {
-  const canopy = [-4, 61.5, -2.2, 7, 34.45, 34.8];
+  // Nobody has seen from the air what lies under the street, so the low roof ends there.
+  const canopy = [-4, 37.5, -2.2, 7, 34.45, 34.8];
   return {
     name: "Kontula", swedish: "Gårdsbacka",
     // One island (ways 480020582, 560059843). The high roof of 42.8 m begins at 75; west of
     // it a low one over the platform and the southern track, a deck of the street across
-    // both and the house of entrances A and C. Of those four the scan has the outlines.
+    // both (tools/station-decks.js) and the house of entrances A and C, all as scanned.
     origin: [7912.87, -6811.62], along: [7999.44, -6861.69], from: 0, to: 140.7,
     roof: { from: 75, to: 144, left: -9, right: 10.2, over: 11.95, thick: 0.4, lamps: 5 },
     posts: 2.7, booths: [],
@@ -244,7 +245,7 @@ function kontula() {
     // street. The stairs of entrance D and the escalator to A and C are not built.
     build: (level) => ({
       ...overTracks(level, { end: 140.7, wall: 154.2, far: 171.3, street: 35.75, top: 39.65, hall: [-5.2, 9.9], shaft: [-2.4, 2.8], shaftTop: 39.6, lanes: [[-0.05, 0.95]], foot: 146.4, door: [-0.7, 1.9] }),
-      solids: [canopy, [36, 61.7, -9, 9.5, 35.2, 35.7], [62, 74.9, -8.5, 2.6, 35.3, 39.8], ...[6, 18, 30, 42, 54].map((a) => [a - 0.15, a + 0.15, -0.15, 0.15, level(a), canopy[4]])],
+      solids: [canopy, [60, 61.5, ...canopy.slice(2)], [62, 74.9, -8.5, 2.6, 35.3, 39.8], ...[6, 18, 30].map((a) => [a - 0.15, a + 0.15, -0.15, 0.15, level(a), canopy[4]])],
     }),
   };
 }

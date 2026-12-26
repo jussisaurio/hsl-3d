@@ -34,7 +34,7 @@ FARTHER = {"Myllypuro": 400, "Kontula": 420}
 # Myllypuro on a roof hides it: 1.24 m over the bed, as at the others.
 PLATFORMS = {"Siilitie": 13.47, "Myllypuro": 24.3, "Kontula": 31.48, "Mellunmäki": 20.57, "Rastila": 8.27, "Vuosaari": 9.85}
 # Streets over the tracks beside a hall, read off likewise: [along, along, across, across, height].
-STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]], "Kontula": [[160, 228, -14, 17, 35.75]], "Mellunmäki": [[164, 176, -16, 16, 24.55]]}
+STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]], "Kontula": [[154, 228, -14, 17, 35.75]], "Mellunmäki": [[161, 200, -16, 16, 24.55]]}
 
 
 def frame(name):
