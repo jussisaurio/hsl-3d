@@ -257,11 +257,12 @@ export function yardsOf(key) {
     const open = (x, z) => { const kind = kindAt(x, z); return kind !== undefined && kind !== -1 && free(x, z, 0.1); };
     for (const line of lines) for (let j = 1; j < line.length; j++) {
       const [ax, az] = line[j - 1], dx = line[j][0] - ax, dz = line[j][1] - az, d = hypot(dx, dz), yaw = atan2(dz, dx);
+      // A direction is stored in steps of 1.4 degrees, so a long row would drift away.
       let run = 0, first;
       const flush = () => { if (run) pieces.push({ x: first[0], z: first[1], yaw, kind: kit.hedge, variant: (run - 1) * 4 + floor(4 * hash(...line[0])) }); run = 0; };
       for (let t = 1; t < max(1.5, d - 0.6); t += hedgeStep) {
         const x = ax + dx / d * t, z = az + dz / d * t;
-        if (!fits(kit.hedge, x, z, yaw, { room: 0, on: open }) || run === 63) { flush(); if (!fits(kit.hedge, x, z, yaw, { room: 0, on: open })) continue; }
+        if (!fits(kit.hedge, x, z, yaw, { room: 0.2, on: open }) || run === 8) { flush(); if (!fits(kit.hedge, x, z, yaw, { room: 0.2, on: open })) continue; }
         if (!run) first = [x, z];
         run++;
       }
