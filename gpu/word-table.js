@@ -39,10 +39,23 @@ export function packWords(programs) {
   return { parts, table: Object.fromEntries(Object.entries(table).sort(([a], [b]) => order(a, b))
     .map(([key, [...lists]]) => [key, [...lists.slice(0, 5).map((list) => list.map((part) => at.get(part))), ...lists.slice(5)]])) };
 }
-export function readWords({ parts, table }) {
+// Two tables of one: what the day needs, and what only dusk does (dusk-once.js names its
+// functions so). The second goes on counting where the parts of the first end. `late` in the
+// first says whose words are in the second.
+export function splitWords({ parts, table, ...more }) {
+  const dusk = parts.map((part) => part.startsWith("fn litMain_dusk_")), late = new Set(Object.keys(table).filter((key) => table[key].slice(0, 2).flat().some((n) => dusk[n])));
+  const byDay = new Set(Object.keys(table).filter((key) => !late.has(key)).flatMap((key) => table[key].slice(0, 5).flat()));
+  const order = [parts.map((_, n) => n).filter((n) => byDay.has(n)), parts.map((_, n) => n).filter((n) => !byDay.has(n))], at = new Map(order.flat().map((n, i) => [n, i]));
+  const those = (wanted) => Object.fromEntries(Object.entries(table).filter(([key]) => late.has(key) === wanted).map(([key, row]) => [key, [...row.slice(0, 5).map((list) => list.map((n) => at.get(n))), ...row.slice(5)]]));
+  const [first, second] = order.map((list) => list.map((n) => parts[n]));
+  return [{ ...more, late: [...late], parts: first, table: those(false) }, { parts: second, table: those(true) }];
+}
+export function readWords({ parts, table, late = [] }) {
   const read = new Map(), same = new Map(), facts = (list) => list.map((n) => JSON.parse(parts[n]));
   return {
     keys: Object.keys(table),
+    late: new Set(late),
+    add(second) { parts = parts.concat(second.parts); table = { ...table, ...second.table }; },
     get(key) {
       if (read.has(key) || !Object.hasOwn(table, key)) return read.get(key);
       const [vertex, fragment, fields, slots, attributes, outputs, byDay] = table[key];
