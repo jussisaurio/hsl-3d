@@ -102,13 +102,18 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     four([back, y, middle + wide], [first[0], y, middle + wide], [first[0], y, middle - wide], [back, y, middle - wide], floor);
     four([first[0], y, last[2]], [first[0] + 0.05, y, last[2]], [first[0] + 0.05, y, first[2]], [first[0], y, first[2]], floor);
     // The ring of concrete at its open end, between the vault inside and the tiles.
-    const inside = (v, o) => Math.abs(v) < half && (o < spring || (v / half) ** 2 + ((o - spring) / rise) ** 2 < 1);
-    const ring = rows[0].map(([[u, o, w]]) => {
-      const v = w - middle, h = o - y;
-      let [a, b] = [0, 1];
-      for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (inside(v * m, h * m)) a = m; else b = m; }
-      return [[[u, y + h * a, middle + v * a], [1, 0, 0]], [[u, o, w], [1, 0, 0]]];
-    });
+    // It has the corners of both, or a crack stays open between their chords.
+    const tiles = rows[0].map(([[, o, w]]) => [w - middle, o - y]), vault = [[-half, 0], ...Array.from({ length: 15 }, (_, i) => { const q = Math.PI * i / 14; return [-half * Math.cos(q), spring + rise * Math.sin(q)]; }), [half, 0]];
+    // Where the line from the middle of the floor towards v, o crosses a row of corners.
+    const crossing = (line, [v, o]) => {
+      for (let i = 1; i < line.length; i++) {
+        const [[a, b], [c, d]] = [line[i - 1], line[i]], here = a * o - b * v, there = c * o - d * v;
+        if (here * there > 0 || here === there) continue;
+        const t = here / (here - there), at = [a + (c - a) * t, b + (d - b) * t];
+        if (at[0] * v + at[1] * o > 0) return [f.from, y + at[1], middle + at[0]];
+      }
+    };
+    const angle = ([v, o]) => Math.atan2(o, -v), ring = [...tiles, ...vault].sort((p, q) => angle(p) - angle(q)).filter((p, i, all) => !i || angle(p) - angle(all[i - 1]) > 1e-6).map((p) => [vault, tiles].map((line) => [crossing(line, p), [1, 0, 0]]));
     strip(ring.toReversed(), stone);
   }
   // Black walls with a row of spots, and over them a pale ceiling in waves that hangs free
