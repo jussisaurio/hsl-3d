@@ -6,7 +6,7 @@ import {
   createFootTraffic,
   prepareWalkers,
 } from "../simulation/foot-traffic.js";
-import { appendFootway } from "../domain/footway.js";
+import { appendFootway, packFootways } from "../domain/footway.js";
 import { pose } from "../simulation/walk-cycle.js";
 import { angleCount } from "../domain/pedestrian-rig.js";
 import { createStreetPlatform } from "../application/street-platform.js";
@@ -438,4 +438,16 @@ test("nobody jumps when they come into view, and all keep their distance there, 
   assert(leaps <= leapsFull * 1.1 + 5, `${leaps} steps over 0.3 m, ${leapsFull} are usual`);
   assert.equal(within, 0, "nobody in a stall");
   assert(close > closeFull - 0.05, `${close} of their room, ${closeFull} is usual`);
+});
+
+test("lanes that come sorted from the worker have the same people", () => {
+  const list = [];
+  for (let k = 0; k < 40; k++) appendFootway(list, 300 - 7 * (k % 17), 20 + 9 * k, 420, 30 + 9 * k, 1 + k % 3, k % 5 ? 0 : 0.2, k % 7 ? 0 : 1);
+  const loose = Float32Array.from([...list, ...list.slice(0, 21)]), sorted = packFootways(loose);
+  assert.equal(sorted.length, list.length, "doubles are out");
+  assert.notDeepEqual([...sorted], list, "they were in another order");
+  assert.deepEqual(packFootways(sorted), sorted);
+  const plain = (lanes) => prepareWalkers(tile, lanes).people.map((p) => [p.x, p.z, p.offset, p.start, p.speed, p.size, p.skin, p.level, p.party, p.tour?.total]);
+  assert(plain(loose).length > 100);
+  assert.deepEqual(plain(sorted), plain(loose));
 });

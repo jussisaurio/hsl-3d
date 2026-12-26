@@ -222,9 +222,16 @@ function* preparingWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   }
   yield* sendOut();
   if (entry.key === kauppatori.tile) {
-    for (const p of people) p.crosses = kauppatori.crossesStalls(p);
-    for (const lane of kauppatori.lanes) populate(...lane, true);
+    for (let i = 0; i < people.length; i++) {
+      if (i % 50 === 0) yield;
+      people[i].crosses = kauppatori.crossesStalls(people[i]);
+    }
+    for (const lane of kauppatori.lanes) {
+      yield;
+      populate(...lane, true);
+    }
     for (const s of kauppatori.stalls) {
+      yield;
       const seed = seedAt(s.x, s.z);
       const random = stream(seed);
       if (random() < 0.18) continue;

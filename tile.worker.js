@@ -35,6 +35,7 @@ import {
   lampCells,
 } from "./tree-register.js";
 import { footways } from "./footways.js";
+import { packFootways } from "./domain/footway.js";
 import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
@@ -410,7 +411,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       rails,
       railway,
     } = roads(layers.transportation, lamps, key, tracks, plan);
-    const walks = footways(layers.transportation, key, geometry.heights), strolls = packStrolls(walks, apartIn(key));
+    const walks = packFootways(footways(layers.transportation, key, geometry.heights)), strolls = packStrolls(walks, apartIn(key));
     const wires = approachWires(
       key,
       railway,
