@@ -308,7 +308,7 @@ const patience = 900;
 
 // After a jump over this many metres the crowd begins anew. It is shown once everybody
 // there has a way and knows what stands in it, or after so many samples in any case.
-const jump = 300, longestWait = 120, ready = 0.5;
+const jump = 300, longestWait = 60, ready = 0.5;
 const nobody = Object.freeze([]);
 
 // The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
@@ -386,7 +386,8 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     }
   }
   // Finds the place of everybody once, and with it the pieces on their ways. Nobody is
-  // drawn yet. True once no question is left.
+  // drawn yet. A few at a time, and the same ones again if there was no time for an answer:
+  // meanwhile the others walk on, so that a second round would never be the last.
   let nextGroup = 0, nextPerson = 0;
   function rehearse(x, z, radius, time, trading, level, platform) {
     const all = groups();
@@ -394,12 +395,14 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       const people = all[nextGroup].people ?? nobody;
       for (; nextPerson < people.length; nextPerson += 32) {
         if (!timeLeft()) return false;
+        unknownPlaces();
         collectWalkers(actors, people.slice(nextPerson, nextPerson + 32), x, z, radius, time, trading, level, undefined, platform?.shelters);
         actors.length = 0;
+        if (unknownPlaces()) return false;
       }
     }
     nextGroup = nextPerson = 0;
-    return !unknownPlaces();
+    return true;
   }
   // What the first pictures after a jump do, one after the other: 0 prepare the walkers,
   // 1 the walkers alone, 2 the seats with them, 3 everybody.
@@ -420,7 +423,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       if (idle > 60) stage = 0;
       return actors;
     }
-    if (!(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump)) stage = waited = 0;
+    if (!(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump)) stage = waited = nextGroup = nextPerson = 0;
     lastX = x;
     lastZ = z;
     if (atOnce) stage = 3;
