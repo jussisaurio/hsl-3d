@@ -161,3 +161,42 @@ In the city about 100 MB of "accelerator" memory are still without an explanatio
 Tried and dropped: letting worker and page take turns at the compiler after the title. Four pairs, no difference to be seen.
 
 Not known: why the iPhone lost its card after 32 s. Memory and the limit of 3 s both fit.
+
+## Less work on the page, 26 December 2026
+
+State: paused half done on r8/retained. **The cars' worker is not measured and the whole suite has not run on it. Please do not release it yet.**
+
+**What a picture costs the page.** 71aa4523, dev server, Chromium at phone size, page 5 times slower, quiet machine, one run, ms a picture. The profiler ran along.
+
+| | Opening | Pinch | Street |
+| --- | ---: | ---: | ---: |
+| Page busy | 21.6 | 26.4 | 18.3 |
+| Drawing, Three and our layer | 6.9 | 8.2 | 7.2 |
+| Own steps of the city | 11.0 | 14.9 | 10.2 |
+| of these cars, solving | 2.0 | 1.6 | 1.1 |
+| of these people, solving | 0.1 | 1.9 | 1.4 |
+| of these cyclists, before cf558316 | 0.1 | 1.3 | 0.9 |
+| of these motion of the fleet | 1.3 | 1.4 | 1.1 |
+
+An earlier quiet run of the same code gave 32.5 and 28.0 ms for pinch and street. Single runs do not show a gain of 2 ms, compare in turns.
+
+**Draws.** 97 to 110 a picture, 78 to 83 % of them the same as in the picture before (object, shape, range, place; the uniforms were not compared). A picture has 62 to 75 materials, so joining draws by material brings a factor of 1.5 at most. Keeping the repeated ones could save 5 ms at the very most in the first run, 3 to 4 is a guess. Second in line, not begun. 70 to 80 draws have an `onBeforeRender`, that is the hard part.
+
+**Done**
+- The bind group of a draw is found without a text (71aa4523). In Node on a fake card 150 draws take about 10 % less, two pairs. The whole suite passed on it.
+- The worker of the cars was asked 0, 9 and 0 times in an opening, a pinch and a drag at the street (464, 305 and 565 pictures at normal speed). People, a new radius or an uneven clock sent the page back to its own solver. It now keeps the state of all cars, takes 20 steps a second, and the page rolls each car along its lane between two answers. Counted afterwards: 79, 127 and 514 questions in 438, 377 and 1,497 pictures. While somebody walks through the city the page still solves the cars.
+
+**Checked for the worker:** 58 tests of traffic, cycling and boarding, the browser check in Chromium and WebKit, three pictures of a street on a desktop. Longer steps let the traffic flow a little slower, at two places 4.53 and 4.32 m/s with 17 ms, 4.29 and 4.16 with 50 ms, and 4.31 and 4.17 with 33 ms, what a phone at 30 pictures a second had before. Four more places did not finish.
+
+**Missing, in this order**
+1. `npm run test:offline` on this state.
+2. The comparison with 27004e61 in turns, four runs. Nobody knows yet what the page still spends on the cars.
+3. A look on a phone or in WebKit at the city itself.
+4. In the opening the worker is asked rarely, because it starts late and anew for each area of traffic that arrives.
+5. A new number for the cyclists. After that the next piece: people or motion of the fleet.
+
+**What misled**
+- The title and its movement do not play for an automated browser (`navigator.webdriver`). What I first called the opening was not one.
+- A dev server on the worktree serves half-written code to a measurement that waits in the queue. Measure exported copies.
+- Two of the new tests passed with the code broken on purpose. They are sharper now and fail then.
+
