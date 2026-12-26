@@ -1,4 +1,4 @@
-import { headroom, mouth, post } from "../domain/deep-ways.js";
+import { headroom, mouth, post as usual } from "../domain/deep-ways.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { finish, stairKit } from "../metro-way-meshes.js";
 
@@ -9,7 +9,7 @@ const { floor, wall, ceiling, steel, stone, dark, edge, lamp, brown, column, tre
 const texel = { [lamp]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.4, [ceiling]: 0.5, [wall]: 0.4, [brown]: 0.3, [column]: 0.5, [dark]: 0.6, [steel]: 0.5 };
 const round = ([x, y, z]) => [-x, y, -z];
 
-export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) {
+export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: names }) {
   const solid = sheet(texel, 0.35), lamps = [], signs = [], treads = [], others = [], turnedLamps = [], { quad } = solid;
   const kit = stairKit(solid, treads, lamps), { tube } = kit, { up, box } = planes(quad);
   // What rises towards smaller u is laid turned half round, with its own steps.
@@ -25,11 +25,18 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     for (const [s, t, top] of [...holes].sort((x, y) => x[0] - y[0])) { piece(from, s, y0, y1); piece(s, t, top, y1); from = t; }
     piece(from, l, y0, y1);
   }
-  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black } of rooms) {
+  for (const { points, floor: y, high, open, doors: own = {}, leaves, shops, bare = [], shut, plain, dark: black, roof = "ceiling", ground = "floor" } of rooms) {
     const side = black ? dark : plain ? column : wall;
     const top = y + high, flat = (h, id, list) => quad(...list.map(([u, w]) => [u, h, w]), id);
-    if (!shut) flat(y, floor, points.toReversed());
-    flat(top, ceiling, points);
+    if (!shut) flat(y, finish[ground], points.toReversed());
+    // Under a well the ceiling is open. Such a room is a box, and its wells lie in one row.
+    const lids = stairs.filter(({ lid, well: [a, b, n] }) => Math.abs(lid - top) < 0.01 && a < points[1][0] && b > points[0][0] && n > points[0][1] && n < points[3][1]).map(({ well }) => well), over = finish[roof];
+    if (lids.length) {
+      const [[a, n], , [b, s]] = points, { down } = planes(quad);
+      let from = a;
+      for (const [p, q, r, t] of lids) { down(from, p, n, s, top, over); down(p, Math.min(q, b), n, r, top, over); down(p, Math.min(q, b), t, s, top, over); from = Math.min(q, b); }
+      if (b > from) down(from, b, n, s, top, over);
+    } else flat(top, over, points);
     for (let i = 0; i < 4; i++) {
       if (bare.includes(i)) continue;
       const p = points[i], q = points[(i + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), [a, b] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], along = (u, w) => (u - p[0]) * a + (w - p[1]) * b, holes = [];
@@ -65,12 +72,45 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     if (u1 - u0 > w1 - w0) for (const w of rows(w0, w1, 3.4)) for (const u of rows(u0, u1, 3.6)) tube(u - 1.2, u + 1.2, w - 0.07, w + 0.07, top - 0.02, power);
     else for (const u of rows(u0, u1, 3.4)) for (const w of rows(w0, w1, 3.6)) tube(u - 0.07, u + 0.07, w - 1.2, w + 1.2, top - 0.02, power);
   }
-  for (const { floor: y, high, columns = [], dark: black } of rooms) for (const [u, w] of columns) {
+  // The gates to the buses: a door in a frame of concrete before a wall of dark glass.
+  for (const { points, floor: y, gates = {} } of rooms) for (const [side, us] of Object.entries(gates)) {
+    const k = +side ? -1 : 1, w = points[side][1], out = (d) => w + k * d, faces = planes(quad), front = k > 0 ? faces.south : faces.north;
+    const slab = (a, b, d) => [a, b, Math.min(w, out(d)), Math.max(w, out(d))];
+    for (const u of us) {
+      front(u - 1, u - 0.62, y, y + 2.7, out(0.6), stone); front(u + 0.62, u + 1, y, y + 2.7, out(0.6), stone); front(u - 0.62, u + 0.62, y + 2.2, y + 2.7, out(0.6), stone);
+      faces.west(...slab(0, 0, 0.6).slice(2), y, y + 2.7, u - 1, stone); faces.east(...slab(0, 0, 0.6).slice(2), y, y + 2.7, u + 1, stone);
+      faces.east(...slab(0, 0, 0.6).slice(2), y, y + 2.2, u - 0.62, stone); faces.west(...slab(0, 0, 0.6).slice(2), y, y + 2.2, u + 0.62, stone);
+      up(...slab(u - 1, u + 1, 0.6), y + 2.7, stone); faces.down(...slab(u - 0.62, u + 0.62, 0.6), y + 2.2, stone);
+      // The band over the door, and the posts of its two leaves.
+      front(u - 0.6, u + 0.6, y + 2.27, y + 2.6, out(0.61), dark);
+      for (const [a, b] of [[-0.62, -0.56], [-0.03, 0.03], [0.56, 0.62]]) front(u + a, u + b, y, y + 2.2, out(0.03), steel);
+    }
+    // Steel posts and a rail between them.
+    const [a, b] = [points[0][0], points[1][0]], edges = [a, ...us.flatMap((u) => [u - 1, u + 1]), b];
+    for (let i = 0; i < edges.length; i += 2) {
+      const [p, q] = [edges[i], edges[i + 1]];
+      if (q - p < 0.4) continue;
+      front(p + 0.05, q - 0.05, y + 0.92, y + 0.98, out(0.06), steel); front(p + 0.05, q - 0.05, y + 2.6, y + 2.7, out(0.05), steel);
+      for (let n = Math.max(1, Math.round((q - p) / 2)), j = 1; j < n; j++) { const u = p + (q - p) * j / n; front(u - 0.03, u + 0.03, y, y + 3.35, out(0.03), steel); }
+    }
+  }
+  for (const { floor: y, high, columns = [], dark: black } of rooms) for (const [u, w, post = usual] of columns) {
     const ring = (h, r) => Array.from({ length: 17 }, (_, i) => { const a = Math.PI * i / 8, n = [Math.cos(a), 0, Math.sin(a)]; return [[u + r * n[0], h, w + r * n[2]], n]; });
     solid.strip([ring(y + (black ? 0.9 : 0), post - 0.03), ring(y + high, post - 0.03)], column);
     if (black) solid.strip([ring(y, post), ring(y + 0.92, post)], steel);
   }
-  kit.movingStairs(shafts.filter(({ k }) => k > 0).map((one) => one.flight)); backKit.movingStairs(shafts.filter(({ k }) => k < 0).map((one) => one.flight));
+  for (const [k, one] of [[1, kit], [-1, backKit]]) one.movingStairs([...shafts, ...stairs].filter((s) => s.k === k).map((s) => s.flight));
+  for (const { k, flight: f, roof, lid, past, well: [a, b, n, s], block } of stairs) {
+    const top = f.high + roof, { north, south, east, west, down } = planes(quad), low = k < 0 ? a : b;
+    // The well: its walls stand on the ceiling below, the side to the upper room is open.
+    south(a, b, lid, top, n, column); north(a, b, lid, top, s, column); down(a, b, n, s, top, finish.vault);
+    (k > 0 ? east : west)(n, s, lid, top, k > 0 ? a : b, column);
+    if (f.high > lid) (k > 0 ? west : east)(n, s, lid, f.high, low, column);
+    // Behind the wall of the room below, the escalator goes on in a trough.
+    if (past !== undefined) { up(past, b, n, s, lid - 1.2, dark); south(past, b, lid - 1.2, lid, n, column); north(past, b, lid - 1.2, lid, s, column); }
+    else (k > 0 ? east : west)(block[2], block[3], f.low, lid, k > 0 ? block[1] : block[0], steel);
+    for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 1);
+  }
   for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel } of shafts) {
     const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front, [north, south] = f.walls;
     if (black) { darkShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }

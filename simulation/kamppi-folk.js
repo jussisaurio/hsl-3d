@@ -1,10 +1,10 @@
 import { kamppi, levels } from "../domain/kamppi-way.js";
 import { rounds } from "./rounds.js";
 
-// People between the four doors in the street and the platform of Kamppi, an estimate like
+// People between the doors in the street, the platform and the gates of the buses of Kamppi, an estimate like
 // everybody else down there: in at a door, down, a wait on the platform, and up again on
 // the same side. They stand on the right of the steps and keep to the right in the rooms.
-const { platform } = levels, { doors: [D, A, B, C], flights: [[east], [west]] } = kamppi;
+const { platform } = levels, { doors: [D, A, B, C, bus], flights: [[east, outward], [west, inward]] } = kamppi;
 const lanes = (f, k) => ({ down: k * f.lanes.find(({ way }) => way > 0).w, up: f.lanes.filter(({ way }) => way < 0).map(({ w }) => k * w) });
 // The western flight is laid half round.
 const halfRound = (u, w) => [-u, -w];
@@ -43,7 +43,34 @@ function westernRound(i, look) {
     { y: levels.west, walk: [[-west.from - 0.1, climb], [-118.4, climb], ...way.out(side)] },
   ];
 }
-export const round = (i, look) => (i % 2 ? westernRound(i >> 1, look) : easternRound(i >> 1, look));
+// Those with a bus to catch: in from the street, a wait before one of the gates, and on to
+// the metro's upper floor and back, or out again the way they came.
+const [busDown, busUp] = [1, -1].map((k) => outward.lanes.find(({ way }) => way === k).w), [cityDown, cityUp] = [1, -1].map((k) => -inward.lanes.find(({ way }) => way === k).w);
+function busRound(i, look) {
+  const side = 0.5 * look(), y = outward.low, north = i % 2 === 0, gate = north ? 103.2 + 6 * Math.floor(4 * look()) + 2.2 : 102.1 + 6 * Math.floor(5 * look()) + 1, at = [gate, north ? -17.2 : -6.4], lane = north ? -16.2 : -7.4;
+  const wait = { y, wait: 30 + 90 * look(), at, turn: Math.PI / 2 + 0.6 * look() };
+  if (i % 3 === 2) return [
+    { away: 6 + 50 * look() },
+    { y: levels.east, walk: [D.at(-0.5, -0.9), D.at(-0.5, 0.9), [120, 13.9 - side], [104.5, 13.8 - side], [96, 13 - side], [89.6, 12.2 - side / 4], [86.2 - side, 10], [84.6, 2], [85.4, -8 - side], [86.4, cityDown], [-inward.from - 0.1, cityDown]] },
+    { ride: inward, w: -cityDown, way: 1, lies: halfRound },
+    { y, walk: [[-inward.to + 0.1, cityDown], [102.6, cityDown + 0.2], [103.2, lane], at] },
+    wait,
+    { y, walk: [at, [gate - 1, lane - 0.4], [103.6, lane - 0.4], [102.8, cityUp], [-inward.to + 0.1, cityUp]] },
+    { ride: inward, w: -cityUp, way: -1, lies: halfRound },
+    { y: levels.east, walk: [[-inward.from - 0.1, cityUp], [86.2, cityUp], [84.2 + side, -6], [84.6 + side, 4], [86.6 + side, 8.6], [88.4, 13.4 + side], [96, 15 + side], [104.5, 15.6 + side], [120, 15.6 + side], D.at(0.5, 0.9), D.at(0.5, -0.9)] },
+  ];
+  return [
+    { away: 6 + 50 * look() },
+    { y: outward.high, walk: [bus.at(0.5, -0.9), bus.at(0.5, 0.9), [152.4, busDown], [outward.from + 0.1, busDown]] },
+    { ride: outward, w: busDown, way: 1 },
+    { y, walk: [[outward.to - 0.1, busDown], [135.2, busDown], [134.2, lane], at] },
+    wait,
+    { y, walk: [at, [gate + 1, lane + 0.4], [134.6, lane + 0.4], [135, busUp], [outward.to - 0.1, busUp]] },
+    { ride: outward, w: busUp, way: -1 },
+    { y: outward.high, walk: [[outward.from + 0.1, busUp], [152.4, busUp], bus.at(-0.5, 0.9), bus.at(-0.5, -0.9)] },
+  ];
+}
+export const round = (i, look) => (i % 3 === 2 ? busRound((i - 2) / 3, look) : i % 3 ? westernRound(Math.floor(i / 3), look) : easternRound(Math.floor(i / 3), look));
 export const kamppiFolk = (plan, count) => rounds({ count, seed: 1983, legs: round, find: () => undefined, height: () => platform, toWorld: plan.toWorld });
 
 // Whether somebody there can be in sight: not from the one end to the other but on the
