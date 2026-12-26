@@ -313,7 +313,7 @@ const fragmentShader = `
     vec3 pic=texture2D(ink,st).rgb;
     float sun=daylight?max(dot(n,sunVector),0.)*exposureAt(p,n,1.):0.;
     float skylight=(.78+.22*n.y)*(1.-.44*inside);
-    vec3 streetLight=daylight?vec3(.73,.80,.92)*skylight+sun*vec3(.48,.408,.34):vec3(.234,.31,.466)*skylight;
+    vec3 streetLight=daylight?skyTone*skylight+sun*sunTone:vec3(.234,.31,.466)*skylight;
     // The canopy shades the recessed windows. Keep street spill on
     // outward surfaces, fading through the first metres of the arcade.
     if(!daylight && z> -3.2 && y<12.)

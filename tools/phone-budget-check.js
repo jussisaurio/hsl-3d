@@ -2,8 +2,8 @@
 // the limits in tools/phone-budget.json. No times: the clock of the page only moves
 // with its pictures and chance repeats itself, so a busy machine changes nothing.
 //   node tools/phone-budget-check.js [built page, dist-pages]
-//   --lower    writes limits that have become smaller: counts three times and takes 6 %
-//              above the highest, because the traffic in the street is never quite the same
+//   --lower    writes limits that have become smaller: 6 % above the lowest of three visits,
+//              because the traffic in the street is never quite the same
 //   --raise    writes them all, also larger ones. Say in the commit what is worth it
 //   --json     prints the counts as JSON as well
 // In a scene:
@@ -59,14 +59,34 @@ function prepare({ view, light }) {
     add("draws", counts.draws - before.draws);
     if (counts.passes > before.passes || (budget.sums.passes ?? 0) > passes) budget.pictures++;
   };
+  // What houses hide from the eye, a worker finds out. Until it answers all is drawn, 90,000
+  // triangles more in the street. Here the pictures come faster than on a phone, so on a
+  // busy machine it was late for up to 58 of 240, and the same street cost a tenth more.
+  const RealWorker = Worker;
+  budget.asked = budget.answered = 0;
+  window.Worker = class extends RealWorker {
+    constructor(url, ...a) {
+      super(url, ...a);
+      this.hides = /behind-houses/.test(url);
+      if (this.hides) this.addEventListener("message", () => { budget.answered++; });
+    }
+    postMessage(data, ...a) {
+      if (this.hides && data.turn !== undefined) budget.asked++;
+      super.postMessage(data, ...a);
+    }
+  };
   // As fast as the machine can. A task between two ticks lets the context hand in
-  // what it has. The card always catches up, or the page would hold pictures back.
+  // what it has. The card and that worker always catch up.
   budget.run = async (ticks) => {
     running = false;
     for (let i = 1; i <= ticks; i++) {
       tick();
       await new Promise((done) => setTimeout(done));
       await HSL_GL.device.queue.onSubmittedWorkDone();
+      for (let n = 0; budget.asked > budget.answered; n++) {
+        if (n > 2000) throw Error("The worker for what houses hide does not answer");
+        await new Promise((done) => setTimeout(done, 1));
+      }
     }
   };
   // The mean of the pictures, without the tenth that cost most and the tenth that
@@ -169,6 +189,7 @@ async function visit(browser, url, { view, light, scenes }) {
       return sums;
     }, [moving, at += 200000]);
   }
+  if (view.distance < 100 && !await page.evaluate(() => budget.answered)) throw Error("Nobody asked what houses hide, so this counts too much");
   const whole = await page.evaluate(() => ({ pipelines: HSL_GL.counts.pipelines, MB: budget.held / 1048576, faults: [...HSL_GL.faults], drawn: [HSL_GL.canvas.width, HSL_GL.canvas.height], pose: hslStart.pose() }));
   await context.close();
   if (faults.length || whole.faults.length) throw Error("Faults in the page: " + [...faults, ...whole.faults].slice(0, 5).join("; "));
@@ -177,39 +198,53 @@ async function visit(browser, url, { view, light, scenes }) {
 
 const server = await preview({ configFile: false, base: "/hsl-3d/", build: { outDir: resolve(dir) }, preview: { host: "127.0.0.1", port: 0 } });
 const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] });
-const counted = {};
+const visits = {};
 try {
   const site = server.resolvedUrls.local[0], places = Object.entries(views).flatMap(([name, one]) => ["day", "night"].map((light) => [`${name}, ${light}`, { ...one, light }]));
-  for (let round = say.lower || say.raise ? 3 : 1; round; round--)
-  for (const [name, { found, whole, stood, seconds }] of await Promise.all(places.map(async ([name, one]) => [name, await visit(browser, site, one)]))) {
-    const note = (scene, sums) => { const row = counted[scene] ??= {}; for (const [key, value] of Object.entries(sums)) row[key] = Math.max(row[key] ?? 0, value); };
-    for (const [scene, sums] of Object.entries(found))
-      note(`${name}, ${scene}`, Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0])));
-    note(name + ", whole visit", { pipelines: whole.pipelines, MB: whole.MB });
-    console.log(`${name}: drawn ${whole.drawn.join(" x ")}, stood after ${stood.toFixed(0)} s, counted after ${seconds.toFixed(0)} s`);
-  }
+  const count = async (places) => {
+    for (const [name, { found, whole, stood, seconds }] of await Promise.all(places.map(async ([name, one]) => [name, await visit(browser, site, one)]))) {
+      const note = (scene, sums) => { const row = visits[scene] ??= {}; for (const [key, value] of Object.entries(sums)) (row[key] ??= []).push(value); };
+      for (const [scene, sums] of Object.entries(found))
+        note(`${name}, ${scene}`, Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0])));
+      note(name + ", whole visit", { pipelines: whole.pipelines, MB: whole.MB });
+      console.log(`${name}: drawn ${whole.drawn.join(" x ")}, stood after ${stood.toFixed(0)} s, counted after ${seconds.toFixed(0)} s`);
+    }
+  };
+  await count(places);
+  // Some visits draw up to 8 % more in the street than others of the same build, one of them
+  // held 28 MB more as well. Chance only ever adds, so the lowest of three counts: for new
+  // limits everywhere, otherwise only where the first visit is over its limit.
+  const again = say.lower || say.raise ? places : places.filter(([name]) => Object.entries(visits).some(([scene, row]) =>
+    scene.startsWith(name + ", ") && Object.entries(row).some(([key, [value]]) => !(value <= kept.limits[scene]?.[key]))));
+  if (again.length) for (let i = 0; i < 2; i++) await count(again);
 } finally {
   await browser.close();
   await server.close();
 }
 
+const counted = Object.fromEntries(Object.entries(visits).map(([scene, row]) => [scene, Object.fromEntries(Object.entries(row).map(([key, list]) => [key, Math.min(...list)]))]));
 const short = (value) => value >= 1000 ? Math.round(value).toLocaleString("en") : String(+value.toFixed(value < 10 ? 2 : 0));
-// 6 % more, since runs of one build differ by up to 3.5 %, but at least a small step for what is counted in ones.
+// 6 % more, since visits differ, but at least a small step for what is counted in ones.
 // Memory hangs a little on the order in which things arrive.
 const margin = (value, name) => +(value + Math.max(value * (name === "MB" ? 0.08 : name === "KB" ? 0.12 : 0.06), 0.05)).toFixed(value < 100 ? 2 : 0);
-const over = [];
+// A limit far above what is drawn lets the next change add that much unseen: in December the
+// street had 38 % of room.
+const loose = (value, limit, name) => ["draws", "triangles", "calls"].includes(name) && value > 20 && limit > 1.12 * value;
+const over = [], roomy = [];
 for (const [scene, row] of Object.entries(counted)) {
   const limits = kept.limits[scene] ??= {}, aim = kept.aim[scene] ?? {};
   console.log(scene);
   for (const [name, value] of Object.entries(row)) {
     const limit = limits[name], above = limit === undefined || value > limit;
     console.log(`  ${name.padEnd(10)}${short(value).padStart(9)}  limit ${limit === undefined ? "none" : short(limit)}${aim[name] ? `, aim ${short(aim[name])}` : ""}${above ? "  TOO MUCH" : ""}`);
+    if (!say.raise && !say.lower && loose(value, limit, name)) roomy.push(`${scene}: ${name} ${short(value)}, limit ${short(limit)}`);
     if (say.raise || say.lower && (limit === undefined || margin(value, name) < limit)) limits[name] = margin(value, name);
     else if (above) over.push(`${scene}: ${name} ${short(value)}, limit ${limit === undefined ? "none" : short(limit)}`);
   }
 }
 if (say.json) console.log(JSON.stringify(counted));
 if (say.lower || say.raise) writeFileSync(file, JSON.stringify(kept, null, 2) + "\n");
+if (roomy.length) console.log("Limits more than 12 % above what is drawn, --lower takes them down:\n  " + roomy.join("\n  "));
 if (over.length) {
   console.error("A picture on a phone costs more than it may:\n  " + over.join("\n  "));
   process.exitCode = 1;

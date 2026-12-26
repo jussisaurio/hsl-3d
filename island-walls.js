@@ -16,7 +16,7 @@ vec3 churchFinish(vec2 q,float y,vec3 n,vec3 view,float sun){
  vec2 N=${churchRotation}*n.xz;
  float px=max(.003,length(fwidth(q))*.68);
  float py=max(.003,fwidth(y));
- vec3 light=daylight?vec3(.69,.754,.84)+vec3(.45,.37,.28)*sun:vec3(.19,.254,.415);
+ vec3 light=daylight?skyTone+sunTone*sun:vec3(.19,.254,.415);
  if(y>44.32||n.y>.38){
    bool dome=y>44.32;
    float u=dome?atan(q.y,q.x)*10.1859:dot(q,normalize(vec2(-N.y,N.x)+.0001))*1.68;
@@ -94,7 +94,7 @@ vec3 jettyWall(vec3 base,vec3 p,vec3 n,vec3 view,float sun){
  float aa=max(.008,length(fwidth(p))*.58);
  float rough=textureLod(grain,vec2(x,y)*.117,clamp(log2(aa*29.),0.,6.)).r-.5;
  float trace=textureLod(grain,vec2(x*.08,y*.011),clamp(log2(aa*36.),0.,6.)).r-.5;
- vec3 light=daylight?vec3(.69,.754,.84)+vec3(.51,.42,.29)*sun:vec3(.23,.305,.46);
+ vec3 light=daylight?skyTone+sunTone*sun:vec3(.23,.305,.46);
  if(n.y>.25){
    float t=x/.62,w=max(.001,fwidth(t));
    float seam=churchLine(fract(t+.5)-.5,.035,w)*(1.-smoothstep(.2,.8,w));

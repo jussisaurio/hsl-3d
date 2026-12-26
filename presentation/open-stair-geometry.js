@@ -2,19 +2,19 @@ import * as T from "three";
 import { toWorld } from "../domain/great-hall.js";
 import { climb, doorHeight, openStairs } from "../domain/open-stairs.js";
 
-// The open stairs of exits O, Q and R as one mesh, in the paints of entry-geometry.js and
-// for the material of subway-entry.js. Its lamps under a canopy lie behind local z = 0, so
-// all of this stands before it. Heights count from the pavement, about.
-export const origin = { x: 40, y: 4.1, z: 430 };
+// The open stairs of exits O, Q and R in the paints of entry-geometry.js, for the material of
+// subway-entry.js. They are drawn with entrance K and lie in its frame, so they cost a picture
+// from above nothing of its own. What stands more than 15 m behind K is taken to be in the open there.
 const metal = [0.24, 0.255, 0.262], stone = [0.417, 0.383, 0.37, 2], step = [0.36, 0.345, 0.335, 2], nose = [0.62, 0.6, 0.56], rubber = [0.076, 0.086, 0.091], pane = [0.44, 0.4, 0.32, 1], frame = [0.29, 0.272, 0.232, 1], red = [1, 1, 1, 7];
 const kerb = { high: 0.16, thick: 0.2 }, rail = 1.05;
 
-// `ground` is the height of the pavement in world metres.
-export function openStairGeometry(ground) {
+// `ground` is the height of the pavement in world metres, `place` where the mesh stands: x, y, z and yaw.
+export function openStairGeometry(ground, place) {
+  const cos = Math.cos(place.yaw), sin = Math.sin(place.yaw);
   const position = [], normal = [], paint = [], uv = [];
   // Corners against the clock as seen from the front, [u, height over the sea, w].
   function quad(a, b, c, d, color, rect) {
-    const p = [a, b, c, d].map(([u, y, w]) => { const [x, z] = toWorld(u, w); return [x - origin.x, y - origin.y, z - origin.z]; });
+    const p = [a, b, c, d].map(([u, y, w]) => { const [x, z] = toWorld(u, w); return [(x - place.x) * cos - (z - place.z) * sin, y - place.y, (x - place.x) * sin + (z - place.z) * cos]; });
     const [e, f] = [1, 2].map((i) => p[i].map((v, k) => v - p[0][k])), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n);
     const corner = rect ? [[0, 1], [1, 1], [1, 0], [0, 0]].map(([s, t]) => [(rect[0] + s * rect[2]) / 1024, 1 - (rect[1] + t * rect[3]) / 512]) : [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (const i of [0, 1, 2, 0, 2, 3]) { position.push(...p[i]); normal.push(...n.map((v) => v / l)); paint.push(...color, ...(color.length < 4 ? [0] : [])); uv.push(...corner[i]); }

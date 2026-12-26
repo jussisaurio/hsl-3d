@@ -89,7 +89,7 @@ export function jettyArch() {
       float deep=min(1.,abs(local.z-13.)/6.);
       vec3 c=finish<.5?vec3(.698,.53,.42):vec3(.91,.835,.736)*(.85+.07*finish);
       if(local.y<6.)c*=.84+.16*smoothstep(.0,.033,abs(fract(local.y*1.74)-.5));
-      c*=daylight?vec3(.69,.754,.84)*(.37+.63*deep)+vec3(.51,.42,.29)*sun:vec3(.34,.23,.17)+vec3(.33,.16,.069)*(1.-deep);
+      c*=daylight?skyTone*(.37+.63*deep)+sunTone*sun:vec3(.34,.23,.17)+vec3(.33,.16,.069)*(1.-deep);
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,
     }),

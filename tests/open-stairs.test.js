@@ -4,10 +4,10 @@ import { toLocal, toWorld } from "../domain/great-hall.js";
 import { addRoom, deepFloor, indoorCeiling } from "../domain/indoors.js";
 import { levels, wayDown } from "../domain/metro-way.js";
 import { climb, covered, holeAt, onOpenStairs, openRoom, openStairs, railings, streetGaps } from "../domain/open-stairs.js";
-import { openAt } from "../domain/station-entrances.js";
+import { entrances, openAt } from "../domain/station-entrances.js";
 import { ring } from "../domain/station-tunnel.js";
 import { tracer, tree } from "../light-rays.js";
-import { openStairGeometry, origin } from "../presentation/open-stair-geometry.js";
+import { openStairGeometry } from "../presentation/open-stair-geometry.js";
 import { tunnelMeshes } from "../presentation/station-tunnel-meshes.js";
 import { westMeshes } from "../presentation/west-passage-meshes.js";
 import { routes } from "./station-routes.js";
@@ -55,13 +55,13 @@ test("one walks down from the pavement into the passages and up again", () => in
 }));
 
 // Both meshes in the metres of the hall.
-const { solid } = tunnelMeshes(), shell = openStairGeometry((x, z) => near(x, z).high).attributes.position.array, triangles = [];
+const { solid } = tunnelMeshes(), frame = entrances.K, shell = openStairGeometry((x, z) => near(x, z).high, { ...frame, y: 0 }).attributes.position.array, triangles = [];
 for (let i = 0; i < solid.index.length; i++) triangles.push(...solid.position.subarray(3 * solid.index[i], 3 * solid.index[i] + 3));
 const below = triangles.length / 9;
 // The passage goes on to the west from beside exit O.
 const { solid: west } = westMeshes();
 for (const i of west.index) triangles.push(...west.position.subarray(3 * i, 3 * i + 3));
-for (let i = 0; i < shell.length; i += 3) { const [u, w] = toLocal(shell[i] + origin.x, shell[i + 2] + origin.z); triangles.push(u, shell[i + 1] + origin.y, w); }
+for (let i = 0; i < shell.length; i += 3) { const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw), [a, y, b] = shell.subarray(i, i + 3), [u, w] = toLocal(a * c + b * s + frame.x, b * c - a * s + frame.z); triangles.push(u, y, w); }
 const world = { position: new Float32Array(triangles), index: Uint32Array.from({ length: triangles.length / 3 }, (_, i) => i) }, trace = tracer(world, tree(world));
 
 test("the drawn steps lie underfoot, and the way to them is closed all round", () => inRooms(() => {
@@ -84,6 +84,11 @@ test("the drawn steps lie underfoot, and the way to them is closed all round", (
   for (let u = covered.foot + 0.1; u < covered.door - 0.1; u += 0.3) look(u, 42.5, climb(covered, u));
   assert(asked > 60 && below > 1000, String(asked));
 }));
+
+test("the shader of entrance K tells the stairs in the open from what is under its roof", () => {
+  for (let i = 2; i < shell.length; i += 3) assert(shell[i] < -15 || shell[i] > 15, `${shell[i]}`);
+  assert(entrances.K.lower < 14);
+});
 
 test("whoever is on an open stair is not below the street yet", () => {
   for (const stair of openStairs) {

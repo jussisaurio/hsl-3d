@@ -8,6 +8,7 @@ import { packNormals } from "./packed-normals.js";
 import { portals } from "./domain/station-entrances.js";
 import { entryGeometry } from "./entry-geometry.js";
 import { openStairGeometry } from "./presentation/open-stair-geometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";
@@ -260,14 +261,15 @@ function assemble(parts) {
 }
 
 export function stationExtras(tracks, grid, transfer) {
-  const ends = trackEndGeometry(tracks, (x, z) => localHeight(grid, x, z));
+  const ground = (x, z) => localHeight(grid, x, z), ends = trackEndGeometry(tracks, ground);
   return {
     signs,
     ends: pack(ends, transfer),
-    openStairs: pack(openStairGeometry((x, z) => localHeight(grid, x, z)), transfer),
     entries: Object.fromEntries(portals.map(p => {
       const { solid, glass, behind } = entryGeometry(p);
-      return [p.code, { solid: pack(solid, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
+      // The stairs without a roof ride along with K.
+      const all = p.code === "K" ? mergeGeometries([solid, openStairGeometry(ground, { ...p, y: ground(p.x, p.z) + 0.01 })]) : solid;
+      return [p.code, { solid: pack(all, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
     })),
   };
 }

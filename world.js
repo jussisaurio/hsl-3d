@@ -487,7 +487,7 @@ function groundMaterial(key, market, tex, sun) {
  straw*=1.-snowPatch((cameraPosition-eyeVector).xz*.6);
  c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared,groundLamps(chart).r);
  #endif
- if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),mix(exposure,1.,water));groundSun(exposure);}
+ if(daylight){c*=mix(mix(groundShade,vec3(.87,.86,.83),straw),vec3(1.),mix(exposure,1.,water));groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
  Wet wet=Wet(0.,0.,vec2(0.));

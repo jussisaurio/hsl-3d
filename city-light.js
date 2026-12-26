@@ -90,9 +90,26 @@ const bounces = !cut("bounce") && (!compactDevice() || !!globalThis.location?.se
 let made, linking, linked, dirty = true, since = 0, asked, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 // `area` is where something changed, a box of the world. The field ends sharply:
 // what lies outside is not drawn into it, and a field that moves is drawn anew.
+// Of one that stays, only the plots that `area` touches are, a bit for each.
+const plots = 4, everyPlot = 2 ** (plots * plots) - 1;
+let stale = everyPlot, drawing = 0;
+function plotsOf(area) {
+  if (!area || !frame) return everyPlot;
+  const at = (v) => Math.max(0, Math.min(plots - 1, Math.floor(v / frame.size * plots)));
+  let touched = 0;
+  for (let row = at(area.min.z - frame.z); row <= at(area.max.z - frame.z); row++)
+    for (let column = at(area.min.x - frame.x); column <= at(area.max.x - frame.x); column++) touched |= 1 << row * plots + column;
+  return touched;
+}
+// Left before its end, the height map holds plots of two places.
+function abandon() {
+  if (stage === 1) { dirty = true; stale = everyPlot; }
+  stage = plot = 0;
+}
 export function invalidateCity(area) {
   if (area && frame && (area.max.x < frame.x || area.min.x > frame.x + frame.size ||
     area.max.z < frame.z || area.min.z > frame.z + frame.size)) return;
+  stale |= plotsOf(area);
   dirty = true;
   since = performance.now();
   asked ??= since;
@@ -106,6 +123,7 @@ function rest() {
   used = Infinity;
   const { city, shades, houses, shown, glow } = made;
   for (const target of [city, ...shades]) target.dispose();
+  stale = everyPlot;
   glow[1]?.dispose();
   glow[1] = null; // a map of a compute pass does not come back by itself
   // Light between the houses asks for them at night too.
@@ -159,7 +177,7 @@ export function solveAhead(rig, patience = 2500) {
 }
 // The light that was solved ahead has arrived.
 const foreseen = () => early && sky.dayMix.value === 1 && alike(early.ray, sky.sunRay.value) &&
-  alike(early.sun, sky.sunLight.value) && alike(early.air, sky.skyLight.value);
+  alike(early.sun, sky.sunPower.value) && alike(early.air, sky.skyPower.value);
 
 // What bounce-light.js needs, once it is all of one place.
 export const cityHouses = () => made?.frame && stage !== 1 && {
@@ -168,7 +186,6 @@ export const cityHouses = () => made?.frame && stage !== 1 && {
 // A few houses at a time. Most have never been drawn before, and the first
 // draw is what uploads their geometry. The camera looks down with north up,
 // so a row further south has a smaller y and the frustum stands on its head.
-const plots = 4;
 export function plotFrustum(plot, across = size) {
   const column = plot % plots, row = Math.floor(plot / plots), side = across / plots;
   const left = column * side - across / 2, bottom = across / 2 - row * side;
@@ -219,10 +236,10 @@ function openCity(renderer) {
 function aimLight() {
   solved = ahead ? -1 : skyEpoch();
   early = ahead;
-  const { ray, sun, air } = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
+  const { ray, sun, air } = ahead ?? { ray: sky.sunRay.value, sun: sky.sunPower.value, air: sky.skyPower.value };
   light.ray = [...ray];
-  light.power = sun.map((v) => v * (ray[1] > 0 ? .5 : 0));
-  light.air = air.map((v) => v * .34);
+  light.power = Array.from(sun, (v) => ray[1] > 0 ? .5 * v : 0);
+  light.air = Array.from(air, (v) => .34 * v);
 }
 // Two sweeps a frame, eleven at once would hold up a slow card. Returns
 // whether the last one is done.
@@ -295,9 +312,9 @@ export function updateCityLight(renderer, scene, x, z, range, busy, next, patien
   if (stage) used = performance.now();
   else if (performance.now() - used > restAfter) rest();
   if (next) ({ x, z, range } = next);
-  else if (held && Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > size / 8) stage = plot = 0;
+  else if (held && Math.max(Math.abs(x - centerX), Math.abs(z - centerZ)) > size / 8) abandon();
   held = !!next;
-  if (stage && fieldSizeFor(range) !== size) stage = plot = 0;
+  if (stage && fieldSizeFor(range) !== size) abandon();
   for (let i = 0; i < 3; i++) {
     advance(renderer, scene, x, z, range, busy, patience);
     if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
@@ -326,8 +343,10 @@ function advance(renderer, scene, x, z, range, busy, patience) {
     // while everything moves.
     if (busy && frame && across === size) return;
     if ((dirty && settled) || moved) {
-      if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; }
+      if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; stale = everyPlot; }
       dirty = false;
+      drawing = stale || everyPlot; // an area without numbers touches no plot
+      stale = 0;
       asked = undefined;
       stage = 1;
     } else if (dark) return;
@@ -338,8 +357,9 @@ function advance(renderer, scene, x, z, range, busy, patience) {
   }
   if (stage === 1) {
     if (!plot) { survey(centerX, centerZ); renderer.initTexture(ground); }
-    drawCity(renderer, scene, plot);
-    if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = dark ? 0 : 2; if (dark) { solved = -1; lightField.cityGlow.value ??= made.glow[0] ??= made.atlas(); } }
+    while (!(drawing >> plot & 1)) plot++;
+    drawCity(renderer, scene, plot++);
+    if (!(drawing >> plot)) { plot = 0; openCity(renderer); stage = dark ? 0 : 2; if (dark) { solved = -1; lightField.cityGlow.value ??= made.glow[0] ??= made.atlas(); } }
   }
   else if (stage === 2) {
     if (!plot) aimLight();

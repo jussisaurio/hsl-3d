@@ -156,7 +156,7 @@ const shader = {
     }else if(${is("shrub")})base*=.65+.7*hashed(p.xz*1.7+p.y*2.3);
     // Whatever faces up sees the whole sky, however thin the piece is.
     float occlusion=(top||${is("gable")}?1.:mix(.66,1.,smoothstep(0.,.55,p.y-foot.y)))*(.86+.14*N.y);
-    vec3 c=base*(daylight?vec3(.60,.685,.81)*occlusion+sun*vec3(.70,.585,.42):vec3(.46,.455,.520)*occlusion);
+    vec3 c=base*(daylight?skyTone*occlusion+sun*sunTone:vec3(.46,.455,.520)*occlusion);
     if(glass>0.){
       float fresnel=.06+.94*pow(1.-clamp(dot(view,N),0.,1.),5.);
       vec3 room=daylight?vec3(.055,.065,.075)*skyLight:vec3(.02,.026,.04);

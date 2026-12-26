@@ -83,7 +83,7 @@ void main(){
  if(!gl_FrontFacing)n=-n;
  float hit=exposureAt(world,n,1.),sun=hit*max(0.,dot(n,sunVector));
  float shine=pow(max(0.,dot(n,normalize(sunVector+view))),kind<1.5?50.:24.)*hit;
- vec3 light=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y)+vec3(.70,.60,.52)*sun
+ vec3 light=daylight?skyTone*(.8+.2*n.y)+sunTone*sun
    :mix(vec3(.31,.275,.27),vec3(.60,.60,.70),.5+.5*n.y)+1.7*localLamp(world,n,view,.4)+passingLight(world,n);
  vec3 c=pigment*light+(daylight?.5*shine:0.);
  #ifdef SNOW
