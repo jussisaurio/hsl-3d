@@ -1,5 +1,5 @@
 import { setWeatherAir, sky } from "./lighting.js";
-import { lightOf } from "./domain/daylight.js";
+import { cloudOverhead, lightOf } from "./domain/daylight.js";
 import { setClouds } from "./cloud-sky.js";
 import { thickness } from "./showers.mjs";
 import { fogAt, placed, showery } from "./weather-air.js";
@@ -12,7 +12,9 @@ export function overcast(c, gloom) {
   };
   c.away = grey(c.away, 0.97);
   c.glow = grey(c.glow, 0.88);
-  c.zenith = grey(c.zenith, 1.25);
+  // By night the glow of the city stays as it is.
+  const [r, g, b] = c.zenith, day = step(-4, 2, c.height), v = 0.3 * r + 0.6 * g + 0.1 * b;
+  c.zenith = grey(c.zenith, 1.25 + (cloudOverhead(c.height) / v - 1.25) * day);
   Object.assign(c, lightOf(c.height, gloom));
   c.veil *= 1 - gloom;
 }

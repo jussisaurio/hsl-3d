@@ -54,3 +54,10 @@ export function lightOf(h, cloud = 0) {
   const { sun, sky } = exposed(h, cloud);
   return { sun: sun.map((v, i) => Math.sqrt(v / noonSun[i])), ambient: sky.map((v, i) => Math.sqrt(v / noonSky[i])) };
 }
+// How bright a closed deck of cloud stands overhead, on the screen. It shines nine
+// sevenths as bright as white paper under it (Moon and Spencer 1942, CIE overcast
+// sky), and goes through the curve of shown() in lit-shader.js.
+export function cloudOverhead(h) {
+  const deck = Math.sqrt(9 / 7 * exposed(h, 1).sky[1]);
+  return deck * 1.62 / (1 + .9 * deck);
+}

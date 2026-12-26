@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exposed, illuminance, lightOf, noon } from "../domain/daylight.js";
+import { cloudOverhead, exposed, illuminance, lightOf, noon } from "../domain/daylight.js";
 
 const ground = ({ rise, sun, sky }) => sun[1] * rise + sky[1];
 const near = (value, low, high, what) => assert(value >= low && value <= high, `${what}: ${value}`);
@@ -35,4 +35,8 @@ test("the camera keeps up with the day, and night falls all the same", () => {
   for (let h = 5; h < 55; h++) for (const cloud of [0, .5, 1]) near(level(h, cloud), .7, 1.4, `${h} degrees, cloud ${cloud}`);
   assert(level(-3) < .5 && level(-6) < .3);
   for (const v of [...lightOf(noon).sun, ...lightOf(noon).ambient]) assert.equal(v, 1);
+});
+test("under cloud the sky is brighter than any wall", () => {
+  const curve = (v) => v * 1.62 / (1 + .9 * v);
+  for (const h of [6, 14, 34, 53]) assert(cloudOverhead(h) > curve(Math.sqrt(exposed(h, 1).sky[1])));
 });
