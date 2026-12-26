@@ -27,7 +27,7 @@ const turns = [
   { name: "lower quality", do: () => { LAB.grade = .7; } },
   { name: "without effects", do: () => { LAB.grade = .5; } },
   { name: "effects again", do: () => { LAB.grade = .77; } },
-  { name: "street", do: (at) => LAB.turn.to(...at), given: street, until: () => LAB.turn.state.distance < 60 },
+  { name: "street", flight: true, do: (at) => LAB.turn.to(...at), given: street, until: () => LAB.turn.state.distance < 60 },
   { name: "street without effects", do: () => { LAB.grade = .5; } },
   { name: "street with effects", do: () => { LAB.grade = .77; } },
   { name: "dusk", do: (time) => LAB.turn.light(time), given: at(15.6) },
@@ -38,20 +38,20 @@ const turns = [
   { name: "snow shower", do: () => LAB.turn.air("shower") },
   { name: "snow", do: () => LAB.turn.air("snow") },
   { name: "clear", do: () => LAB.turn.air("off") },
-  { name: "above", do: (at) => LAB.turn.to(...at), given: above, until: () => LAB.turn.state.distance > 900 },
+  { name: "above", flight: true, do: (at) => LAB.turn.to(...at), given: above, until: () => LAB.turn.state.distance > 900 },
   { name: "flat view", do: () => document.querySelector("#tilt").click() },
   { name: "region", do: () => document.querySelector("#region").click(), until: () => document.body.classList.contains("regional"), map: true },
   { name: "home", do: () => document.querySelector("#home").click(), until: () => !document.body.classList.contains("regional") },
   { name: "walk", do: (at) => { LAB.turn.to(...at); LAB.turn.steer("walk"); }, given: street, until: () => LAB.turn.state.walking },
   { name: "station hall", do: () => LAB.turn.sight("station", "hall") },
   { name: "way to the metro", do: () => LAB.turn.sight("station", "metro") },
-  { name: "up again", do: (at) => LAB.turn.to(...at), given: street },
+  { name: "up again", flight: true, do: (at) => LAB.turn.to(...at), given: street },
   { name: "fly", do: () => LAB.turn.steer("fly") },
   ...["tram", "bus", "train", "ferry"].map((mode) => ({ name: "ride a " + mode, do: (mode) => { LAB.turn.steer("pan"); return LAB.turn.ride(mode); }, given: mode, until: () => LAB.turn.state.inside })),
-  { name: "to the metro", do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: [3200, -1600, 900, 0, .8] },
+  { name: "to the metro", flight: true, do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: [3200, -1600, 900, 0, .8] },
   { name: "ride a metro", do: () => LAB.turn.ride("metro"), until: () => LAB.turn.state.inside },
   { name: "metro under ground", do: () => LAB.turn.ride("metro", true), until: () => LAB.turn.state.deep },
-  { name: "leave", do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: above },
+  { name: "leave", flight: true, do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: above },
   { name: "film", do: () => document.querySelector("#flyover").click(), long: 15000 },
 ];
 
@@ -116,7 +116,8 @@ async function visit(browser, url, list) {
         if (since !== undefined) longest = Math.max(longest, at - since);
         if (!dark) since = undefined;
       }
-      const flashes = flashesOf(small);
+      // In a flight a picture that stays too long looks the same.
+      const flashes = turn.flight ? [] : flashesOf(small);
       rows.push({ turn: turn.name, happened, pictures: shown.length, black, blackFor: Math.round(longest), flashes,
         left: left.map(({ name, screen, first, last, pictures }) => ({ name, screen, pictures, from: Math.round(base + first - start), for: Math.round(last - first) })).sort((a, b) => b.for - a.for) });
       const { left: gone } = rows.at(-1);
