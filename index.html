@@ -172,7 +172,7 @@
     <script>
       {
         const { classList } = document.body;
-        const shaders = "577534f4";
+        const shaders = "727d6c68";
         let seen;
         try {
           seen = localStorage["hsl3d-visited"];
@@ -445,20 +445,20 @@
     <script>
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
-        const run=()=>{for(const src of ["/hsl-3d/assets/three-B5Dx46Tl.js","/hsl-3d/assets/index-Baro1tNC.js"])add("script",{type:"module",async:false,src})};
-        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-C53bObRN.js").then(({showReport})=>showReport("9b5256d9"));
+        const run=()=>{for(const src of ["/hsl-3d/assets/three-D5RApjs3.js","/hsl-3d/assets/index-BAE2Gb9z.js"])add("script",{type:"module",async:false,src})};
+        if(globalThis.hslFaults)import("/hsl-3d/assets/phone-report-C53bObRN.js").then(({showReport})=>showReport("d129aad0"));
         hslCard.then(card=>{
           if(!card)return;
-          for(const href of ["/hsl-3d/assets/core-sJdwnwAa.js","/hsl-3d/assets/card-only-RD6dG7wJ.js","/hsl-3d/assets/broad-list-DLXZt6yF.js","/hsl-3d/assets/vehicle-datum-8pNTZlu3.js","/hsl-3d/assets/three-B5Dx46Tl.js","/hsl-3d/assets/kauppatori-D96NeXT8.js","/hsl-3d/assets/portrait-sheet-DWIKlaSv.js","/hsl-3d/assets/face-shape-hNAYFYEM.js"])add("link",{rel:"modulepreload",href});
+          for(const href of ["/hsl-3d/assets/core-sJdwnwAa.js","/hsl-3d/assets/card-only-RD6dG7wJ.js","/hsl-3d/assets/broad-list-DLXZt6yF.js","/hsl-3d/assets/vehicle-datum-8pNTZlu3.js","/hsl-3d/assets/three-D5RApjs3.js","/hsl-3d/assets/kauppatori-rXmb8GeW.js","/hsl-3d/assets/portrait-sheet-DWIKlaSv.js"])add("link",{rel:"modulepreload",href});
           return import("/hsl-3d/assets/start-BQr5djxA.js").then(({begin})=>begin()).then(run);
         });
       }
     </script>
   <script>hslCard.then(card=>{
     if(!card)return;
-    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-13a4531e731665d7e91cc685.js"}));
+    document.head.append(Object.assign(document.createElement("link"),{rel:"modulepreload",crossOrigin:"",href:"/hsl-3d/assets/data-da8b0124a202a80bea436bd2.js"}));
     const openingFiles=globalThis.openingFiles=["/hsl-3d/data/6ab246e30270988a9112c64a.bin","/hsl-3d/data/7d411d6b389c8afa210399d5.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/07544d4a2db1752212b7fa98.webp","/hsl-3d/data/7866c0d247295bab39e23454.webp","/hsl-3d/data/6995ca6cdd70db3d546710e9.webp","/hsl-3d/data/af50febac2886d46f08e05a7.webp"];
-    globalThis.__hslWords=fetch("/hsl-3d/assets/words-7b249052029e063c5dcb2cde.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
+    globalThis.__hslWords=fetch("/hsl-3d/assets/words-7e1b0ca36b41bfd126c550f0.json").then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
     if(hslPlace) openingFiles.push("/hsl-3d/data/3536898aa60862e540ba47b4.bin");
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -483,8 +483,8 @@
     } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     if(!hslPlace)try {
       // Browsers put the script of a worker behind every picture.
-      fetch("/hsl-3d/assets/tile.worker-BMb36ncg.js",{priority:"high"}).catch(()=>{});
-      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-BMb36ncg.js",{type:"module"});
+      fetch("/hsl-3d/assets/tile.worker-y16pXq24.js",{priority:"high"}).catch(()=>{});
+      const worker=globalThis.__hslTile=new Worker("/hsl-3d/assets/tile.worker-y16pXq24.js",{type:"module"});
       worker.onerror=()=>{worker.terminate();worker.dead=true};
       worker.here=new Promise(done=>{for(const type of ["message","error"])worker.addEventListener(type,done,{once:true})});
       worker.postMessage({early:"9327-4742"});
