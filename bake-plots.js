@@ -1,10 +1,14 @@
-// node bake-plots.js <folder> [tile ...] writes public/plots/<tile>.bin: the
+// node bake-plots.js <folder> [--parking] [tile ...] writes public/plots/<tile>.bin: the
 // ground behind the pavements and the cars on it, from surveys (domain/plots.js).
 // plot-sources.js fetches those into the folder and names their licences.
 //
 // Ground. HSY's land cover says where a surface is sealed, green, bare or rock,
 // also in the shade and under a crown, where a photograph shows nothing. The
 // photograph tells gravel from asphalt.
+//
+// Parking. The city's register of public areas says where it lies
+// (area-register.js, same folder). --parking lays it anew on the ground that is
+// stored already, and needs neither photograph nor land cover.
 //
 // Cars. plots/<tile>.json lists where cars stand in the photograph, as [x, z, direction] in metres of the tile. A search proposed the places
 // and each was then looked at (tasks/photographs-trial.md). Only the place is
@@ -15,12 +19,13 @@ import { fileURLToPath } from "node:url";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
 import { tileLayers } from "./building-survey.js";
 import { cover, coverScale, coverSide as n } from "./domain/paving-layers.js";
-import { packPlots, plot, plotTiles } from "./domain/plots.js";
+import { packPlots, plot, plotGround, plotTiles } from "./domain/plots.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { baysOf, clearances } from "./domain/parking.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { makeCars } from "./simulation/traffic-routes.js";
 import { landCover, photograph } from "./plot-sources.js";
+import { areaMap, streetAreas } from "./area-register.js";
 import { tileProps } from "./tile-props.js";
 import { trafficRoutes } from "./tools/traffic-files.js";
 import { outline } from "./yard-crowns.js";
@@ -78,6 +83,12 @@ export async function groundOf(folder, key) {
   const inner = around(named, named.map(() => 1), 2);
   for (let i = 0; i < kinds.length; i++) if (inner(i) > 0.999) kinds[i] = i < n ? 0 : kinds[i - n];
   return kinds;
+}
+
+// Where the map draws a street, square or house of its own, that is what one sees.
+export function layParking(ground, areas) {
+  const covered = areaMap(areas, "parking", n, coverScale, 0.5);
+  return ground.map((kind, i) => (covered[i] > 127 ? plot.parking : kind === plot.parking ? plot.hard : kind));
 }
 
 // The most common kind around a pixel, then nothing smaller than 14 square metres.
@@ -147,12 +158,13 @@ export function onPaving(key, ground) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [folder, ...only] = process.argv.slice(2);
+  const args = process.argv.slice(2), kept = args.includes("--parking"), [folder, ...only] = args.filter((a) => a !== "--parking");
   mkdirSync("public/plots", { recursive: true });
   for (const key of only.length ? only : plotTiles) {
-    const ground = await groundOf(folder, key), list = `plots/${key}.json`, paved = onPaving(key, ground);
+    const stored = kept ? plotGround(new Uint8Array(readFileSync(join("public/plots", key + ".bin"))).buffer) : await groundOf(folder, key);
+    const ground = layParking(stored, streetAreas(folder, key)), list = `plots/${key}.json`, paved = onPaving(key, ground);
     const seen = existsSync(list) ? JSON.parse(readFileSync(list)).cars : [], cars = carsOf(key, seen).filter(paved);
-    const bytes = packPlots({ ground, cars }), share = [0, 0, 0, 0];
+    const bytes = packPlots({ ground, cars }), share = Object.values(plot).map(() => 0);
     for (const k of ground) share[k]++;
     writeFileSync(join("public/plots", key + ".bin"), bytes);
     console.log(key, bytes.length, "bytes,", cars.length, "of", seen.length, "cars, hectares", Object.fromEntries(Object.entries(plot).map(([name, k]) => [name, +(share[k] * cell / 1e4).toFixed(1)])));
