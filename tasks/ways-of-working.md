@@ -1,5 +1,5 @@
 # Lose less time to waiting, failed releases and repeated mistakes
-status: active
+status: review
 priority: high
 area: tools
 branch: r8/ways
@@ -63,12 +63,14 @@ How the crew lost time up to 07:45 on 26 December, with numbers, and the smalles
 
 **Not decided:** release checks before the quiet turn (`HSL_CHECKED`), one release every two hours, releases through work.sh. All three are the lead's.
 
-## State on 26 December, 11:35
+## State on 26 December, 11:55
 
-In use since 09:08: the wrappers with the look during a measurement, eight jobs at a time, ten minutes of measuring in a row. Ready, but not in use until the lead installs it:
+In use since 09:08: the wrappers with the look during a measurement, eight jobs at a time, ten minutes of measuring in a row. In use since 11:42:
 - Builds may take 900 s and pictures 300 s. In the morning 35 of 229 runs ended at their limit, and 8 of 117 between 11:06 and 11:31, seven of them pictures at 150 s with a load of 46 to 90.
 - Three jobs, not eight, beside a long one that a measurement waits for.
-- A long job is known by its limit and not by its name, and a measurement waits up to 30 minutes for it. The version in use waits 20. At 11:29 that ran out while a table of shaders with a limit of 30 minutes was still at work, and everybody stood still beside it.
+- A long job is known by its limit and not by its name, and a measurement waits up to 30 minutes for it. Before, it waited 20. At 11:29 that ran out while a table of shaders with a limit of 30 minutes was still at work, and everybody stood still beside it.
+
+`node tools/hand-in.js` went to the end on r8/landmarks at 11:41: 152 test files, builds and seven release checks in about six minutes of work.
 
 `tests/machine-queue.test.js` passes with 12 of 12 at a load of about 40. Before, it failed at a load of 90, because it counted on times.
 
