@@ -839,7 +839,9 @@ $("#home").onclick = () => {
 };
 function fly(view) {
   if (!motion?.voyage(view)) return false;
-  landmarksAt(eyeOf(view));
+  const eye = eyeOf(view);
+  landmarksAt(eye);
+  models.heads(eye);
   return true;
 }
 function travelTo(view) {
@@ -1499,7 +1501,7 @@ function frame(now, elapsed, targetRate, rate) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // Before people and lamps ask what is hidden: a house that goes hides nothing from this picture on.
-    lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
+    lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now, { x, z });
     // @ride glazing
     // No pane is seen from below the street, and none is drawn there.
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);

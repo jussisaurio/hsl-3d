@@ -481,6 +481,44 @@ add("uniform", "an array of samplers", (k) => { const { gl } = k, t = k.target()
 // ------------------------------------------------------------------ targets
 const tilted = [-.93, -.71, 0, 1, .88, -.35, 0, 1, -.21, .94, 0, 1];
 for (const format of ["RGBA8", "RGBA16F", "SRGB8_ALPHA8", "R11F_G11F_B10F"]) add("target", `4 samples of ${format} into one`, (k) => { const { gl } = k, m = k.target(33, 25, { formats: [G[format]], samples: 4, depth: G.DEPTH_COMPONENT24 }), one = k.target(33, 25, { formats: [G[format]] }), t = k.target(), s = k.shape(tilted), p = k.paint(show); return { t, tolerance: 10, rough: .02, draw() { gl.enable(G.DEPTH_TEST); k.into(m, [0, .1, .2, 1], 1); s({ color: [1, .6, .2, 1] }); gl.disable(G.DEPTH_TEST); gl.bindFramebuffer(G.READ_FRAMEBUFFER, m.frame); gl.bindFramebuffer(G.DRAW_FRAMEBUFFER, one.frame); gl.blitFramebuffer(0, 0, 33, 25, 0, 0, 33, 25, G.COLOR_BUFFER_BIT, G.NEAREST); k.into(t); p({ t: { t: one.color } }); } }; });
+for (const twice of [false, true]) add("target", `4 samples, a pass in two halves${twice ? ", and again" : ""}`, (k) => {
+  const { gl } = k, m = k.target(33, 25, { samples: 4, depth: G.DEPTH_COMPONENT24 }), t = k.target();
+  const one = k.shape([-.9, -.8, .2, 1, .8, -.6, .2, 1, -.2, .9, .2, 1]), two = k.shape([-.7, .7, .6, 1, .9, .8, -.4, 1, .1, -.95, .1, 1]);
+  return { t, draw() {
+    for (let n = 0; n < (twice ? 2 : 1); n++) {
+      k.into(m, [0, 0, .3, 1], 1);
+      gl.enable(G.DEPTH_TEST);
+      one({ color: [1, .5, 0, 1] });
+      gl.flush(); // what is drawn so far has to stay, colours and depth
+      two({ color: [0, .8, .6, 1] });
+      gl.disable(G.DEPTH_TEST);
+      gl.bindFramebuffer(G.READ_FRAMEBUFFER, m.frame);
+      gl.bindFramebuffer(G.DRAW_FRAMEBUFFER, t.frame);
+      gl.blitFramebuffer(0, 0, 33, 25, 0, 0, 33, 25, G.COLOR_BUFFER_BIT, G.NEAREST);
+      gl.bindFramebuffer(G.FRAMEBUFFER, t.frame);
+    }
+  } };
+});
+add("target", "4 samples, deleted before their pass is sent", (k) => {
+  const { gl } = k, t = k.target(), one = k.shape([-.9, -.8, .2, 1, .8, -.6, .2, 1, -.2, .9, .2, 1]);
+  return { t, draw() {
+    const frame = gl.createFramebuffer(), parts = [[G.COLOR_ATTACHMENT0, G.RGBA8], [G.DEPTH_ATTACHMENT, G.DEPTH_COMPONENT24]].map(([place, format]) => {
+      const b = gl.createRenderbuffer();
+      gl.bindFramebuffer(G.FRAMEBUFFER, frame);
+      gl.bindRenderbuffer(G.RENDERBUFFER, b);
+      gl.renderbufferStorageMultisample(G.RENDERBUFFER, 4, format, 33, 25);
+      gl.framebufferRenderbuffer(G.FRAMEBUFFER, place, G.RENDERBUFFER, b);
+      return b;
+    });
+    gl.clear(G.COLOR_BUFFER_BIT | G.DEPTH_BUFFER_BIT);
+    one({ color: [1, .5, 0, 1] });
+    gl.bindFramebuffer(G.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(frame);
+    parts.forEach((b) => gl.deleteRenderbuffer(b));
+    k.into(t);
+    one({ color: [0, .8, .6, 1] });
+  } };
+});
 add("target", "4 samples of depth into one", (k) => { const { gl } = k, m = k.target(33, 25, { samples: 4, depth: G.DEPTH_COMPONENT24 }), one = k.target(33, 25, { depth: G.DEPTH_COMPONENT24, depthTexture: true }), t = k.target(), s = k.shape([-.93, -.71, -.5, 1, .88, -.35, .5, 1, -.21, .94, 0, 1]), p = k.paint("in vec2 at;uniform sampler2D t;out vec4 c;void main(){c=vec4(texture(t,at).r);}"); return { t, tolerance: 6, rough: .12, draw() { gl.enable(G.DEPTH_TEST); k.into(m, [0, 0, 0, 1], 1); s({ color: [1, 1, 1, 1] }); gl.disable(G.DEPTH_TEST); gl.bindFramebuffer(G.READ_FRAMEBUFFER, m.frame); gl.bindFramebuffer(G.DRAW_FRAMEBUFFER, one.frame); gl.blitFramebuffer(0, 0, 33, 25, 0, 0, 33, 25, G.COLOR_BUFFER_BIT | G.DEPTH_BUFFER_BIT, G.NEAREST); k.into(t); p({ t: { t: one.deep } }); } }; });
 add("target", "alpha to coverage, 4 samples", (k) => { const { gl } = k, m = k.target(33, 25, { samples: 4 }), t = k.target(), p = k.paint("in vec2 at;out vec4 c;void main(){c=vec4(1.,.5,0.,floor(at.x*5.)/4.);}"); return { t, tolerance: 70, rough: .1, draw() { k.into(m, [0, 0, 0, 1]); gl.enable(G.SAMPLE_ALPHA_TO_COVERAGE); p(); gl.disable(G.SAMPLE_ALPHA_TO_COVERAGE); gl.bindFramebuffer(G.READ_FRAMEBUFFER, m.frame); gl.bindFramebuffer(G.DRAW_FRAMEBUFFER, t.frame); gl.blitFramebuffer(0, 0, 33, 25, 0, 0, 33, 25, G.COLOR_BUFFER_BIT, G.NEAREST); } }; });
 add("target", "alpha to coverage with one sample does nothing", (k) => { const t = k.target(), p = k.paint("in vec2 at;out vec4 c;void main(){c=vec4(1.,.5,0.,at.x);}"); return { t, draw() { k.into(t, [0, 0, 0, 1]); k.gl.enable(G.SAMPLE_ALPHA_TO_COVERAGE); p(); } }; });

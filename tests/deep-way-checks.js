@@ -22,12 +22,14 @@ import { sharedSurfaces } from "../tools/shared-surfaces.js";
 
 // What must hold for every station with ways of domain/deep-ways.js. `routes` are lines in
 // the metres of its hall that somebody walks, from the floors `starts` to the floors `ends`.
-// Rooms lower than `levelled` need no house over them. `steps` counts the belts of steps.
+// Rooms lower than `levelled` need no house over them. `steps` counts the belts of steps,
+// and no ceiling is further over a floor than `tallest`.
 export const eye = 1.68;
 layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
-export function checkWay({ name, way, routes, starts, ends, folk, steps, levelled = way.platform + 20 }) {
+export function checkWay({ name, way, routes, starts, ends, folk, steps, levelled = way.platform + 20, tallest = 7.8 }) {
   const plan = stationPlan(name), { doors, site } = way, find = (...at) => findOn(way, ...at), wayRoom = (hall) => roomOn(way, hall);
-  const nearest = (u) => way.shafts.toSorted((a, b) => Math.abs(a.front - u) - Math.abs(b.front - u))[0];
+  // Where the steps are at u, or as high as anything if none are there.
+  const slope = (u) => Math.max(...[...way.shafts, ...way.stairs].filter(({ k, flight: f, front }) => k * u > (front === undefined ? f.to - 1 : k * front) && k * u < f.from + 1).map(({ k, flight: f }) => f.height(k * u)));
   const inRooms = (run) => { const away = [addRoom(wayRoom(plan)), addRoom(platformRoom(plan))]; try { return run(); } finally { for (const leave of away) leave(); } };
   function walk(line, start) {
     const ground = (x, z, from) => { const deep = deepFloor(x, z, from); return deep > -Infinity ? deep : start; };
@@ -94,26 +96,25 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
     for (const [k, [u, w, y]] of seen.entries()) {
       if (k % 4) continue;
       const here = find(plan, ...plan.toWorld(u, w), y + eye), low = y < way.platform + 1;
-      if (!here?.inside || low && way.shafts.every(({ k, front }) => k * (u - front) < 0.3)) continue;
+      if (!here?.inside || low && way.mouths.every(({ k, front }) => k * (u - front) < 0.3)) continue;
       // The sill of a door slopes a little.
       if (doors.some((door) => { const [deep, side] = door.from(u, w); return y > 0 && deep < 0.4 && Math.abs(side) < 2; })) continue;
       const under = trace(u, y + eye, w, 0, -1, 0).t - eye, over = trace(u, y + eye, w, 0, 1, 0).t + eye;
       assert(Math.abs(under) < 0.21, `floor ${under.toFixed(2)} off at ${[u, w, y].map((v) => v.toFixed(2))}`);
-      assert(over > 2.1 && over < 7.8, `ceiling ${over.toFixed(2)} at ${[u, w, y].map((v) => v.toFixed(2))}`);
+      assert(over > 2.1 && over < tallest, `ceiling ${over.toFixed(2)} at ${[u, w, y].map((v) => v.toFixed(2))}`);
       asked++;
       for (let i = 0; i < 32; i++) {
         const a = i * Math.PI / 16 + 0.03, rise = [0, 0.5, -0.3, 0.15][i % 4], l = Math.hypot(1, rise), hit = trace(u, y + eye, w, Math.cos(a) / l, rise / l, Math.sin(a) / l);
         if (hit.tri >= 0) {
           const d = [Math.cos(a) / l, rise / l, Math.sin(a) / l], spot = [u, y + eye, w].map((v, n) => v + hit.t * d[n]);
           // The steps move and are drawn apart. They hide what lies below them.
-          const shaft = nearest(spot[0]);
           // From the platform a ray may pass out through the hall, whose rock is not part of this.
           const out = low && Math.abs(spot[1] - y) > 6;
-          assert(!hit.back || out || spot[1] < shaft.flight.height(shaft.k * spot[0]) + 0.05 || faced(spot, d), `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${spot.map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`);
+          assert(!hit.back || out || spot[1] < slope(spot[0]) + 0.05 || faced(spot, d), `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${spot.map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`);
           continue;
         }
         // Out through the open ends to the platform and through the doors to the street.
-        if (y < way.platform + 9 && way.shafts.some(({ k, front, middle }) => { const t = (front + k * reveal - u) / Math.cos(a); return t > 0 && Math.abs(w + t * Math.sin(a) - middle) < 4.15; })) continue;
+        if (y < way.platform + 9 && way.mouths.some(({ k, front, middle, half }) => { const t = (front + k * reveal - u) / Math.cos(a); return t > 0 && Math.abs(w + t * Math.sin(a) - middle) < half + 0.05; })) continue;
         if (doors.some((door) => { const [deep, side] = door.from(u, w), [d1, s1] = door.from(u + Math.cos(a), w + Math.sin(a)), out = deep / (deep - d1); return y > 0 && out > 0 && Math.abs(side + (s1 - side) * out) < door.half + 0.05; })) continue;
         holes.push([u, w, y, a, rise].map((v) => v.toFixed(2)).join(" "));
       }
@@ -122,13 +123,15 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
     assert.deepEqual(holes.slice(0, 5), [], String(holes.length));
     assert(lamps.length > 100 && treads.length === steps && solid.index.length / 3 < 24000, `${solid.index.length / 3}`);
   });
-  test("all rooms lie inside the houses over them, or one walks in from the street", async () => {
+  test("all rooms lie inside the houses over them, or one walks in from the street", async (t) => {
     await ready();
     const near = [], [cx, cz] = plan.toWorld(0, 0), reach = tileSize / 2 + 160;
     for (const key of bundledKeys()) {
       const [a, b] = localTile(key);
       if (Math.abs((a + 0.5) * tileSize - cx) < reach && Math.abs((b + 0.5) * tileSize - cz) < reach) near.push(houseTriangles(key));
     }
+    // Further out the houses come with the map, which is not in the repository.
+    if (!near.length) return t.skip("no house of this place is in the repository");
     const covered = (x, z, y) => near.some((t) => {
       for (let i = 0; i < t.length; i += 9) {
         const [ax, ay, az, bx, by, bz, qx, qy, qz] = t.subarray(i, i + 9), d = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
@@ -158,6 +161,13 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
         const [n, r] = f.walls, away = Math.max(n - k * w, k * w - r);
         assert(away > bore.wall + 0.15, `${away.toFixed(2)} from the track at ${u.toFixed(1)}, ${w.toFixed(1)}`);
       }
+    }
+  });
+  test("nothing of the hall hangs in the openings to the way", () => {
+    const { solid: hall } = hallMeshes(plan), look = tracer(hall, tree(hall)), y = levels.platform + eye;
+    for (const { k, front, middle, half } of way.mouths) for (const side of [-0.8, -0.4, 0, 0.4, 0.8]) {
+      const { t } = look(front - k * 0.6, y, middle + side * half, k, 0, 0);
+      assert(t > 0.6 + reveal + 0.02, `something ${t.toFixed(2)} m ahead at ${front}, ${(middle + side * half).toFixed(2)}`);
     }
   });
   // The two are drawn from both sides, so it does not matter which way a surface looks.
