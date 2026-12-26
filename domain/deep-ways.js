@@ -13,6 +13,8 @@ import { leaf } from "./short-ways.js";
 //            their house there. With `turned` they rise towards smaller u, and are laid
 //            half round. All numbers are those of the hall. `dark` ones have black walls under
 //            a pale ceiling in waves, and over a `barrel` a tiled half tube stands in the room
+//            in front. One that is `flush` begins in a room of the way itself, the others behind
+//            the frame that the hall draws round its opening
 //   stairs   { from, to, high, low, lanes, turned, roof, lid }: short escalators that stand free
 //            in a room with its floor at `low` and its ceiling at `lid`. A well leads them
 //            through that up to another room, whose ceiling is `roof` over its floor `high`.

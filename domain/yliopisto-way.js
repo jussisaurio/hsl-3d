@@ -25,7 +25,7 @@ const down = 1, up = -1, high = 2.9, side = 2.9;
 export const across = 23.8;
 export const site = { x: 494.5885, z: 252.4491, yaw: -2.051341 };
 export const plan = planAt(site);
-const shaft = { from: 37.4, to: 5, high: levels.hall, front: 3.4, north: -side, south: side, lanes: [{ w: -1.75, way: down }, { w: 0, way: up }, { w: 1.75, way: up }] };
+const shaft = { flush: true, from: 37.4, to: 5, high: levels.hall, front: 3.4, north: -side, south: side, lanes: [{ w: -1.75, way: down }, { w: 0, way: up }, { w: 1.75, way: up }] };
 
 const flight = { steps: 24, tread: 0.28 }, top = 1 + flight.steps * flight.tread, half = 1.3;
 const stairs = { foot: 0, open: [0, 1.2], top, clear: top - 4.4, north: -half, south: half, stair: [-half, half] };

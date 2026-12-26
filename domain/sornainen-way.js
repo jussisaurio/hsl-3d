@@ -28,7 +28,7 @@ export const site = { x: 1145.3382, z: -1425.4945, yaw: 1.098657 };
 export const plan = planAt(site);
 // The middle of the shaft in the corridor below, along that.
 export const across = 20.65;
-const shaft = { from: 50.3, to: 15.8, high: levels.hall, front: 14, north: -side, south: side, lanes: [{ w: -1.75, way: down }, { w: 0, way: up }, { w: 1.75, way: up }] };
+const shaft = { flush: true, from: 50.3, to: 15.8, high: levels.hall, front: 14, north: -side, south: side, lanes: [{ w: -1.75, way: down }, { w: 0, way: up }, { w: 1.75, way: up }] };
 
 // The escalator of exit C, from its foot towards the house.
 export const frame = frameAt([114.2, 52.65], [6.8 / 12.259, 10.2 / 12.259], plan);
