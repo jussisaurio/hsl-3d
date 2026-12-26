@@ -177,7 +177,7 @@ const tile = { x: 0, y: 0, key: kauppatori.tile };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);
 showMoment(Date.parse("2026-06-24T09:00Z"));
-const [far, near, shadows] = crowdScene.children;
+const [far, near, shadows, afar] = crowdScene.children;
 const vendors = new Set(
   stalls.map((s) => [Math.fround(s.x), Math.fround(s.z)].join(",")),
 );
@@ -185,7 +185,7 @@ let sellers = 0,
   shoppers = 0;
 for (let frame = 0; frame < 900; frame++) {
   updateCrowd(825, 750, 95, frame / 60, eye, 1);
-  assert.equal(near.count + far.count, shadows.count);
+  assert.equal(near.count + far.count + afar.count, shadows.count);
   for (let i = 0; i < shadows.count; i++) {
     const { origin } = shadows.geometry.attributes;
     const x = origin.getX(i), z = origin.getZ(i);

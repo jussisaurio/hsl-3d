@@ -20,6 +20,7 @@ const profiles = {
   near: { capacity: closeLimit, layout: bodyLayout },
   middle: { capacity: closeLimit, layout: bodyLayout },
   far: { capacity: crowdLimit, layout: bodyLayout },
+  afar: { capacity: crowdLimit, layout: bodyLayout },
   shadow: { capacity: crowdLimit, layout: shadowLayout },
 };
 export class CrowdBatch extends T.Mesh {

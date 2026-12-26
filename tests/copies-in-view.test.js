@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { BoxGeometry, Box3, Frustum, InstancedBufferGeometry, InstancedMesh, Mesh, Matrix4, MeshBasicMaterial, PerspectiveCamera } from "three";
 import { boxCopies, clipCopies, veil } from "../survey-view.js";
 
-function grove(each) {
+function grove(each, shared = true) {
   let seed = 5, drawn;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const mesh = new InstancedMesh(new BoxGeometry(2, 5, 2), new MeshBasicMaterial(), 400);
@@ -11,7 +11,7 @@ function grove(each) {
   mesh.position.set(40, 0, -25);
   mesh.updateMatrixWorld();
   const context = { next: (list) => { drawn = list && [...list]; } }, renderer = { getContext: () => ({ getExtension: (name) => name === "HSL_copies" ? context : null }) };
-  clipCopies(mesh, each)(boxCopies(mesh, each));
+  clipCopies(mesh, each, null, Infinity, shared)(boxCopies(mesh, each));
   const look = (camera) => { mesh.onBeforeRender(renderer, null, camera); const list = drawn; mesh.onAfterRender(); assert.equal(drawn, null, "nothing is left for the next draw"); return list; };
   return { mesh, look, renderer };
 }
@@ -62,7 +62,7 @@ test("beyond their reach none is drawn", () => {
   let list;
   renderer.getContext = () => ({ getExtension: () => ({ next: (l) => { list = l && [...l]; } }) });
   const { boxes } = mesh.clusters;
-  clipCopies(mesh, 1, null, 120)(boxes);
+  clipCopies(mesh, 1, null, 120, true)(boxes);
   mesh.onBeforeRender(renderer, null, camera);
   assert.ok(list.length);
   for (let i = 0; i < 400; i++) if (holds(list, i)) {
@@ -74,13 +74,24 @@ test("beyond their reach none is drawn", () => {
 
 test("a plain mesh with copies of its own kind counts them, too", () => {
   const { mesh, renderer } = grove(1), geometry = new InstancedBufferGeometry(), wires = new Mesh(geometry, mesh.material);
+  geometry.setIndex(mesh.geometry.index);
   geometry.instanceCount = 400;
   wires.position.copy(mesh.position);
   wires.updateMatrixWorld();
   const lists = [];
   renderer.getContext = () => ({ getExtension: () => ({ next: (l) => { if (l) lists.push([...l]); } }) });
-  clipCopies(wires, 1)(mesh.clusters.boxes);
+  clipCopies(wires, 1, null, Infinity, true)(mesh.clusters.boxes);
   for (const one of [mesh, wires]) one.onBeforeRender(renderer, null, cameras[2]);
   assert.deepEqual(lists[1], lists[0]);
   assert.ok(lists[0].length > 2);
+});
+
+test("short gaps are drawn along, unless another mesh draws them", () => {
+  const alone = grove(1, true), joined = grove(1, false);
+  for (const camera of cameras) {
+    const a = alone.look(camera), b = joined.look(camera);
+    assert.ok(b.length <= a.length);
+    for (let k = 0; k < b.length; k += 2) if (k) assert.ok(b[k] - b[k - 2] - b[k - 1] > 8);
+    for (let i = 0; i < 400; i++) if (holds(a, i)) assert.ok(holds(b, i));
+  }
 });

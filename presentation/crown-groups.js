@@ -50,6 +50,34 @@ export function crownLevels(list) {
   return { ...all, levels };
 }
 
+// The same lists with neighbours in groups of `each`, and a box for each group. Every
+// list begins with a new group, so the last tree of one may stand there several times.
+// `groups` says of each whether it has bushes, trees or both (1, 2, 3).
+export function crownPlots({ position, build, tint }, levels, each, bush) {
+  const out = { position: [], build: [], tint: [] }, from = { position, build, tint }, starts = [], boxes = [], groups = [];
+  for (const { start, count } of levels) {
+    starts.push({ start: out.position.length / 3, count });
+    const isBush = (i) => Math.floor(tint[3 * i + 2]) === bush;
+    const order = Float64Array.from({ length: count }, (_, k) => {
+      const i = start + k;
+      return ((isBush(i) ? 2 ** 24 : 0) + (spread((position[3 * i] >> 2) + 2048) | (spread((position[3 * i + 2] >> 2) + 2048) << 1))) * 2 ** 20 + k;
+    }).sort();
+    for (let k = 0; k < Math.ceil(count / each) * each; k++) {
+      const i = start + order[Math.min(k, count - 1)] % 2 ** 20;
+      for (const name in out) for (let a = 0; a < 3; a++) out[name].push(from[name][3 * i + a]);
+      if (k % each === 0) { boxes.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity); groups.push(0); }
+      groups[groups.length - 1] |= isBush(i) ? 1 : 2;
+      // A ball around it, and three metres for the half pixel that a point is wider.
+      const o = boxes.length - 6, room = 1.5 * Math.max(Math.hypot(build[3 * i], build[3 * i + 1]), Math.abs(build[3 * i + 2])) + 3;
+      for (let a = 0; a < 3; a++) {
+        boxes[o + a] = Math.min(boxes[o + a], position[3 * i + a] - room);
+        boxes[o + 3 + a] = Math.max(boxes[o + 3 + a], position[3 * i + a] + room);
+      }
+    }
+  }
+  return { ...out, levels: starts, boxes: Float32Array.from(boxes), groups };
+}
+
 // Which list to draw where a crown of the usual size is that many pixels in radius.
 export const crownLevel = (pixels) => pixels < .7 ? 3 : pixels < 1.2 ? 2 : pixels < 2 ? 1 : 0;
 export const usualCrown = 3.5;

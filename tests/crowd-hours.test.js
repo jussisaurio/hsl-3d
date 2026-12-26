@@ -41,7 +41,7 @@ for (const transition of [
 const scene = new Scene(),
   eye = new Vector3(110, 6, 400);
 installCrowd(scene)(person(true), person());
-const far = scene.getObjectByName("far");
+const far = scene.getObjectByName("far"), afar = scene.getObjectByName("afar");
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");
 const tile = { x: 0, y: 0, key: stationTile };
@@ -53,7 +53,7 @@ let group=walkers(tile, lanes, prepared);
 assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
-  assert.equal(near.count + far.count + (scene.getObjectByName("middle")?.count ?? 0), shadows.count);
+  assert.equal(near.count + far.count + afar.count + (scene.getObjectByName("middle")?.count ?? 0), shadows.count);
   for(const mesh of scene.children) assert.equal(mesh.visible,mesh.count>0);
   return {
     people: shadows.count,
@@ -98,20 +98,23 @@ assert(near.count && middle.count && near.count + middle.count <= 64);
 assert.deepEqual(poses([near,middle]),expected);
 for (const name of ["position","normal","joint"])
   assert.equal(near.geometry.attributes[name],middle.geometry.attributes[name]);
-// From high above the same people are drawn with the few corners for figures
-// of some pixels, and near the street with all of them again.
+// Somebody of a few pixels is drawn with few corners, whoever else stands nearer.
 {
-  const { index } = far.geometry, full = index.count - coarseWalker.length;
-  assert(coarseWalker.length < full * 0.42);
-  const parts = (from, count) => new Set(Array.from(index.array.subarray(from, from + count), (i) => far.geometry.attributes.joint.getX(i)));
-  assert.deepEqual(parts(full, coarseWalker.length), parts(0, full), "every part of a figure is still there");
+  assert.equal(afar.geometry.index.count, coarseWalker.length);
+  assert(coarseWalker.length < far.geometry.index.count * 0.42);
+  for (const name of ["position", "normal", "joint"]) assert.equal(afar.geometry.attributes[name], far.geometry.attributes[name]);
+  const parts = ({ geometry }) => new Set(Array.from(geometry.index.array, (i) => geometry.attributes.joint.getX(i)));
+  assert.deepEqual(parts(afar), parts(far), "every part of a figure is still there");
   // The shader makes dogs, prams and cases of backpack, hood and drums.
-  const whole = (from, count) => { const { joint } = far.geometry.attributes, corners = index.array.subarray(from, from + count);
-    return Array.from(corners).filter((i) => [3, 26, 35].includes(joint.getX(i))).sort((a, b) => a - b); };
-  assert.deepEqual(whole(full, coarseWalker.length), whole(0, full), "what turns into a dog is not simplified");
-  const from = (y) => { updateCrowd(141, 405, y, 12.25, new Vector3(141, y, 405), rush); return [far.geometry.drawRange.start, far.geometry.drawRange.count, far.count > 0]; };
-  assert.deepEqual(from(400), [full, coarseWalker.length, true]);
-  assert.deepEqual(from(60), [0, full, true]);
+  const whole = ({ geometry }) => { const { joint } = geometry.attributes;
+    return Array.from(geometry.index.array).filter((i) => [3, 26, 35].includes(joint.getX(i))).sort((a, b) => a - b); };
+  assert.deepEqual(whole(afar), whole(far), "what turns into a dog is not simplified");
+  const from = (y) => { updateCrowd(141, 405, y, 12.25, new Vector3(141, y, 405), rush); return [far.count, afar.count]; };
+  const above = from(400), street = from(60);
+  assert(above[0] === 0 && above[1] > 0);
+  assert(street[0] > 0);
+  const both = from(150);
+  assert(both[0] > 0 && both[1] > 0, String(both));
 }
 // A shop window still sees the entire crowd when every pedestrian is behind the lens.
 const outside = { intersectsSphere: () => false };
@@ -142,7 +145,7 @@ assert.equal(posed(),full.people);
 assert.equal(shadows.count, full.people);
 forwardCrowd();
 assert(scene.children.every(mesh => !mesh.visible));
-assert.equal(near.count + middle.count + far.count + shadows.count, 0);
+assert.equal(near.count + middle.count + far.count + afar.count + shadows.count, 0);
 assert.equal(actors.length, full.people);
 // A mirror facing away from the entire main crowd should draw nothing.
 // Restoring the main counts must not force another upload.
@@ -152,7 +155,7 @@ for (const reflected of [outside, partial, mirror]) {
   const versions = scene.children.map(mesh => mesh.stream.version);
   if (reflected === outside) assert(counts.every(count => count === 0));
   forwardCrowd();
-  assert.equal(near.count + middle.count + far.count, full.people);
+  assert.equal(near.count + middle.count + far.count + afar.count, full.people);
   assert.equal(shadows.count, full.people);
   for (const [j, mesh] of scene.children.entries()) {
     assert.equal(mesh.stream.version, versions[j]);

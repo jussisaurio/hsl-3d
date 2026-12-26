@@ -33,3 +33,29 @@ export function bulbsDrawn({ haze, wide, count }, range, lens) {
   const drawn = Math.ceil(bulbs * share);
   return { count: haze + drawn, light: drawn ? bulbs / drawn : 1 };
 }
+
+// Rows that belong together on the plan, each with its number in the whole list.
+export function plots(rows, place, size) {
+  const cells = new Map();
+  rows.forEach((row, i) => {
+    const [x, z] = place(row), key = Math.floor(x / size) + "," + Math.floor(z / size);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push([row, i]);
+  });
+  return [...cells.values()];
+}
+// One list of several streets for a view from above, where many draws cost more than
+// many bulbs. A part of it holds the same part of every street, bulb for bulb.
+export function joinBulbs(streets) {
+  const order = [], count = streets.reduce((sum, { bulbs }) => sum + bulbs.length / 3, 0);
+  for (const [s, { bulbs, haze }] of streets.entries()) for (let i = 0, n = bulbs.length / 3; i < n; i++)
+    order.push([i < haze ? -1 : (i - haze) / (n - haze), s, i]);
+  order.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const bulbs = new Float32Array(3 * count), glass = new Uint8Array(8 * count);
+  for (const [to, [, s, i]] of order.entries()) {
+    bulbs.set(streets[s].bulbs.subarray(3 * i, 3 * i + 3), 3 * to);
+    glass.set(streets[s].glass.subarray(8 * i, 8 * i + 8), 8 * to);
+  }
+  const { wide } = streets.reduce((a, b) => (b.bulbs.length > a.bulbs.length ? b : a));
+  return { bulbs, glass, wide, haze: streets.reduce((sum, { haze }) => sum + haze, 0) };
+}

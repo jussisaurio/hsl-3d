@@ -60,14 +60,15 @@ async function record() {
   const wrap = (on, name, count) => { const old = on[name]; on[name] = function (...a) { note(count(a)); return old.apply(this, a); }; };
   if (!book.wrapped) {
     book.wrapped = true;
-    wrap(gl, "drawArrays", (a) => a[2] > 0);
     wrap(gl, "drawElements", (a) => a[1] > 0);
     wrap(gl, "drawArraysInstanced", (a) => a[2] > 0 && a[3] > 0);
     // Of the copies it may draw some ranges only, see clipCopies in survey-view.js.
     const some = gl.getExtension("HSL_copies");
     let chosen = null;
     if (some) { const { next } = some; some.next = (list) => { chosen = list && list.length / 2; next(list); }; }
-    wrap(gl, "drawElementsInstanced", (a) => { const n = chosen ?? 1; chosen = null; return a[1] > 0 && a[4] > 0 ? n : 0; });
+    const taken = (fine) => { const n = chosen ?? 1; chosen = null; return fine ? n : 0; };
+    wrap(gl, "drawElementsInstanced", (a) => taken(a[1] > 0 && a[4] > 0));
+    wrap(gl, "drawArrays", (a) => taken(a[2] > 0));
     wrap(wide, "multiDrawArraysWEBGL", (a) => several(a[3], a[4], a[5]));
     wrap(wide, "multiDrawElementsWEBGL", (a) => several(a[1], a[2], a[6]));
     const { renderBufferDirect } = renderer;
