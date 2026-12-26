@@ -49,6 +49,7 @@ test("the picture of the paths holds all water that the camera sees", () => {
       camera.updateMatrixWorld(true);
       const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
       const [x, z, across, octaves] = bearingsOf(e, p), first = Math.max(nearest, 0.25 * height);
+      const row = (range) => 1 - Math.log2(farthest / range) * octaves;
       assert(Math.abs(Math.hypot(x, z) - 1) < 1e-6);
       for (let j = 0; j <= 10; j++) for (let i = 0; i <= 10; i++) {
         const s = (i / 5 - 1) / p[0], t = (j / 5 - 1) / p[5];
@@ -57,7 +58,7 @@ test("the picture of the paths holds all water that the camera sees", () => {
         if (dy >= 0 || range > farthest) continue;
         const bearing = Math.atan2(dz * x - dx * z, dx * x + dz * z);
         assert(Math.abs(bearing) * across <= 0.5 + 1e-6, `${height} m, ${down} down, turned ${turn}`);
-        assert(Math.log2(Math.max(first, range) / first) * octaves <= 1 + 1e-6);
+        assert(row(range) <= 1 + 1e-6 && row(Math.max(first, range)) >= -1e-6, `${range} m away`);
       }
     }
 });

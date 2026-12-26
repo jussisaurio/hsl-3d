@@ -1,6 +1,6 @@
 // The picture of the lamp paths around the eye, see lamp-paths.js: which bearings it holds, and
-// how many octaves of distance. The first row is `nearest` metres away, or a quarter of the
-// height of the eye, the last `farthest`.
+// how many octaves of distance. The last row is `farthest` metres away, the first is the nearest
+// water that the camera sees, so that nothing is painted for nobody.
 export const nearest = 2, farthest = 5000;
 
 // `e` is the matrix of the camera, `p` that of its lens. Returns the middle bearing as x and z,
@@ -9,15 +9,22 @@ export function bearingsOf(e, p) {
   // Looking down, the top of the picture says what is ahead.
   const steep = Math.abs(e[9]) > .999, ahead = steep ? [e[4], e[6]] : [-e[8], -e[10]];
   const long = Math.hypot(...ahead) || 1, x = ahead[0] / long, z = ahead[1] / long;
-  const octaves = Math.log2(farthest / Math.max(nearest, .25 * e[13]));
-  let half = 0;
   // Is the point under the eye in the picture? Then all bearings are.
-  const deep = e[9], u = (-e[1] / deep - p[8]) / 1, v = (-e[5] / deep - p[9]) / 1;
-  if (deep > 0 && Math.abs(u * p[0]) < 1.1 && Math.abs(v * p[5]) < 1.1) half = Math.PI;
-  else for (const a of [-1, 1]) for (const b of [-1, 1]) {
-    const s = (a + p[8]) / p[0], t = (b + p[9]) / p[5];
-    const dx = e[0] * s + e[4] * t - e[8], dz = e[2] * s + e[6] * t - e[10];
-    half = Math.max(half, Math.abs(Math.atan2(dz * x - dx * z, dx * x + dz * z)));
+  const deep = e[9], inside = deep > 0 && Math.abs(-e[1] / deep * p[0] - p[8]) < 1.1 && Math.abs(-e[5] / deep * p[5] - p[9]) < 1.1;
+  let half = inside ? Math.PI : 0, near = inside ? 0 : farthest / 2;
+  if (!inside) {
+    const edge = [-1, 1].flatMap((a) => [-1, 1].map((b) => {
+      const s = (a + p[8]) / p[0], t = (b + p[9]) / p[5];
+      return [0, 1, 2].map((k) => e[k] * s + e[4 + k] * t - e[8 + k]);
+    }));
+    for (const [dx, , dz] of edge) half = Math.max(half, Math.abs(Math.atan2(dz * x - dx * z, dx * x + dz * z)));
+    // The nearest point of the ground lies on a side of the picture, not always in a corner.
+    for (const [a, b] of [[0, 1], [1, 3], [3, 2], [2, 0]]) for (let i = 0; i <= 8; i++) {
+      const [dx, dy, dz] = edge[a].map((v, k) => v + (edge[b][k] - v) * i / 8);
+      if (dy < 0) near = Math.min(near, .9 * Math.hypot(dx, dz) * Math.max(1, e[13]) / -dy);
+    }
   }
-  return [x, z, 1 / (2 * Math.min(Math.PI, 1.06 * half)), 1 / Math.max(1, octaves)];
+  // From above, the paths near the point under the eye are too short to matter.
+  const first = Math.max(nearest, .25 * e[13], near);
+  return [x, z, 1 / (2 * Math.min(Math.PI, 1.06 * half)), 1 / Math.max(1, Math.log2(farthest / Math.min(first, farthest / 2)))];
 }

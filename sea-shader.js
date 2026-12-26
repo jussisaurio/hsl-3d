@@ -1,5 +1,5 @@
 import { ferryLayout } from "./domain/ferry.js";
-import { nearest } from "./domain/lamp-view.js";
+import { farthest } from "./domain/lamp-view.js";
 import { wakeCapacity } from "./look.js";
 
 // Pixels of one half of the mirrored sky, and how far its horizon is from the
@@ -159,14 +159,14 @@ float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-v
 // The paths of the lamps ashore, which lamp-paths.js paints around the eye.
 vec3 lampsOnSea(Sea s,vec3 eye){
  vec2 way=-eye.xz;
- float range=length(way),first=max(${nearest.toFixed(1)},.25*eye.y);
- vec2 at=vec2(atan(dot(way,vec2(-lampView.y,lampView.x)),dot(way,lampView.xy)),log2(max(first,range)/first));
+ float range=max(1.,length(way));
+ vec2 at=vec2(atan(dot(way,vec2(-lampView.y,lampView.x)),dot(way,lampView.xy)),1.-lampView.w*log2(${farthest.toFixed(1)}/range));
  // A wave that leans aside shows the path beside its place, by less the nearer the lamp is. One
  // that leans to the eye shows more of it.
- way/=max(1.,range);
+ way/=range;
  float aside=dot(s.normal.xz,vec2(-way.y,way.x)),lean=dot(s.normal.xz,-way);
  at.x+=.3*aside*(.2+eye.y/length(eye));
- vec3 paths=textureLod(lampPaths,vec2(.5+at.x*lampView.z,at.y*lampView.w),0.).rgb;
+ vec3 paths=textureLod(lampPaths,vec2(.5+at.x*lampView.z,at.y),0.).rgb;
  // Light falls with the square of the way, and an eye used to the dark sees it fall more slowly.
  // The colour stays: the brightest of the three says how much.
  float most=max(paths.r,1e-5);

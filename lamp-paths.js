@@ -2,9 +2,10 @@ import * as T from "three";
 import { floods, lookForWater, roofOver, wetAt } from "./water-view.js";
 import { seaWind } from "./sea-wind.js";
 import { heightAt } from "./terrain.js";
+import { compactDevice } from "./device.js";
 import { wakeUniforms } from "./look.js";
 import { linkPasses } from "./presentation/program-ready.js";
-import { bearingsOf, nearest } from "./domain/lamp-view.js";
+import { bearingsOf, farthest } from "./domain/lamp-view.js";
 
 // The path of light that a lamp lays on the waves, for every device. Each facet of a wave is a
 // small mirror. The path is brightest where a level one shows the lamp to the eye, and as long and
@@ -13,8 +14,8 @@ import { bearingsOf, nearest } from "./domain/lamp-view.js";
 // Seen from above, the paths are painted into a small picture around the eye: across it the
 // bearing, down it the distance on a scale of octaves. So each pixel of water needs one lookup,
 // however many lamps there are, and paths cross from tile to tile. The sea shader breaks them up.
-const most = 1600, lanes = 7, reach = 150, step = 10, compass = 12, beyond = 40;
-const wide = 512, high = 128, pieces = 6;
+const most = 4000, lanes = 7, reach = 150, step = 10, compass = 12, beyond = 40;
+const high = 64, pieces = 4;
 const data = new Float32Array(most * lanes);
 const buffer = new T.InstancedInterleavedBuffer(data, lanes);
 buffer.setUsage(T.DynamicDrawUsage);
@@ -27,15 +28,17 @@ geometry.setAttribute("shore", new T.InterleavedBufferAttribute(buffer, 4, 3));
 geometry.instanceCount = 0;
 const eye = { value: new T.Vector3() };
 const material = new T.ShaderMaterial({
-  uniforms: { seaWind, eye, lampView: wakeUniforms.lampView },
+  uniforms: { seaWind, eye, texel: { value: 1 / 512 }, lampView: wakeUniforms.lampView },
   vertexShader: `
  uniform vec4 seaWind,lampView;
  uniform vec3 eye;
+ uniform float texel;
  attribute vec3 head;
  attribute vec4 shore;
  varying vec3 glow;
  varying vec2 at;
  varying vec4 lamp;
+ varying float spread;
  void main(){
  vec2 to=head.xz-eye.xz;
  float away=length(to),height=max(1.,eye.y),rise=max(2.,head.y),slack=sqrt(.012*seaWind.z+.001);
@@ -43,12 +46,14 @@ const material = new T.ShaderMaterial({
  // A lamp on a pier has water on both sides, one on a quay only before it.
  float open=smoothstep(.15,.65,dot(-to/max(1.,away),shore.xy)+1.-length(shore.xy))*abs(shore.z);
  // The path ends at the lamp and is looked for as far as 700 m from it.
- float first=max(${nearest.toFixed(1)},.25*height),from=log2(max(first,away-700.)/first),last=log2(max(first,away)/first);
+ float first=${farthest.toFixed(1)}*exp2(-1./lampView.w),from=log2(max(first,away-700.)/first),last=log2(max(first,away)/first);
  float row=mix(from,last,position.y),range=first*exp2(row),gap=max(1.,away-range);
  float steep=height/length(vec2(height,range))+rise/length(vec2(rise,gap));
- // Two texels at least, so that no path falls between them.
- float side=max(2.4*slack*steep*gap/max(1.,away),${(4 / wide).toFixed(5)}/lampView.z);
- at=vec2(bearing+position.x*side,row);
+ // A path thinner than a texel is spread over one, with as much light, or it would flicker.
+ float narrow=slack*steep*gap/max(1.,away);
+ spread=max(1.,.8*texel/(lampView.z*narrow));
+ float side=2.1*narrow*spread;
+ at=vec2(bearing+position.x*side,log2(range));
  lamp=vec4(bearing,away,rise,slack);
  // White light is a little stronger. The bulbs hang in the colour of streetGlow.
  glow=(shore.w>0.?vec3(1.,.96,.89):vec3(1.,.69,.36))*open;
@@ -59,8 +64,9 @@ const material = new T.ShaderMaterial({
  varying vec3 glow;
  varying vec2 at;
  varying vec4 lamp;
+ varying float spread;
  void main(){
- float height=max(1.,eye.y),range=max(${nearest.toFixed(1)},.25*height)*exp2(at.y),turn=at.x-lamp.x;
+ float height=max(1.,eye.y),range=exp2(at.y),turn=(at.x-lamp.x)/spread;
  // From this place on the water to the lamp, along the view and across it.
  vec2 gap=vec2(lamp.y*cos(turn)-range,-lamp.y*sin(turn));
  float far=dot(gap,gap)+lamp.z*lamp.z;
@@ -69,7 +75,7 @@ const material = new T.ShaderMaterial({
  vec2 facet=(up.xy-down.xy)/(up.z+down.z);
  float lean=dot(facet,facet),square=lamp.w*lamp.w;
  float light=exp(-lean/square)*(1.+lean)*(1.+lean)/(square*max(down.z,.5*lamp.w)*far);
- gl_FragColor=vec4(glow*light,1.);
+ gl_FragColor=vec4(glow*light/spread,1.);
  }`,
   transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
   blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor,
@@ -144,14 +150,17 @@ export function lampPaths(batches, width) {
 
 // Which part of the horizon the camera sees, and the paths in it. Only when the eye, the lamps or
 // the wind have changed, and only while there is water in the picture.
-const target = new T.WebGLRenderTarget(wide, high, { depthBuffer: false, type: T.HalfFloatType });
+let target;
 const lens = new T.Camera(), water = { share: 0, reach: 0 };
 let ready = false, painted = null, looked = -Infinity, lookedAt = "";
 export function paintLampPaths(renderer, camera, lit, now) {
   const view = wakeUniforms.lampView.value;
-  if (!lit || !geometry.instanceCount) { view.w = 0; return; }
+  if (!lit || !geometry.instanceCount) { view.w = 0; painted = null; return; }
   if (!started) {
     started = true;
+    const wide = compactDevice() ? 256 : 512;
+    material.uniforms.texel.value = 1 / wide;
+    target = new T.WebGLRenderTarget(wide, high, { depthBuffer: false, type: T.HalfFloatType });
     linkPasses(renderer, [mesh], lens, target).then(() => { ready = true; });
   }
   if (!ready) return;
@@ -163,7 +172,7 @@ export function paintLampPaths(renderer, camera, lit, now) {
     looked = now;
     lookedAt = place;
   }
-  if (!water.share) { view.w = 0; return; }
+  if (!water.share) { view.w = 0; painted = null; return; }
   painted = place;
   eye.value.copy(camera.position);
   view.set(...bearingsOf(e, p));
