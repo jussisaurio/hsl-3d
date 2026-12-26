@@ -122,7 +122,7 @@ export function read(now, view) {
     ? seconds - 3
     : replay.time(now);
   const fleet = sampleFleet(online ? live : recorded, {
-    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, reported, eye: view.eye ?? view,
+    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, reported: online ? reported : undefined, eye: view.eye ?? view,
   }, view);
   reported.clear();
   return fleet;
