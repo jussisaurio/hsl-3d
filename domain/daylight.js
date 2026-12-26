@@ -62,5 +62,5 @@ export function lightOf(h, cloud = 0) {
 // sky), and goes through the curve of shown() in lit-shader.js.
 export function cloudOverhead(h) {
   const deck = Math.sqrt(9 / 7 * exposed(h, 1).sky[1]);
-  return deck * 1.65 / (1 + deck);
+  return deck * 1.75 / (1 + deck);
 }

@@ -37,6 +37,6 @@ test("the camera keeps up with the day, and night falls all the same", () => {
   for (const v of [...lightOf(noon).sun, ...lightOf(noon).ambient]) assert.equal(v, 1);
 });
 test("under cloud the sky is brighter than any wall", () => {
-  const curve = (v) => v * 1.65 / (1 + v);
+  const curve = (v) => v * 1.75 / (1 + v);
   for (const h of [6, 14, 34, 53]) assert(cloudOverhead(h) > curve(Math.sqrt(exposed(h, 1).sky[1])));
 });
