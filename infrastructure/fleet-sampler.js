@@ -34,11 +34,19 @@ export function createFleetSampler(observe, register = streetRegister) {
     actors = [],
     visible = [];
   const expired = new Set();
+  // The streams behind `vehicles`, as of the last full sweep.
+  const indexed = new Set();
 
   return function sample(streams, frame, view) {
     const { x, z, distance = 0, moving, planes } = view;
     // No distance stands for the whole fleet, also while somebody rides.
     const stops = distance < near && Number.isFinite(x) ? polesNear(x, z) : nobody;
+    // Live reports come some sixteen times a second, each for a few vehicles. They
+    // alone are looked at then, for one may stand somewhere else than before. A
+    // vehicle that the index does not have asks for the whole city.
+    const { reported } = frame;
+    let told = !!reported;
+    if (told) for (const stream of reported) if (!indexed.has(stream)) { told = false; break; }
     const local = nearby.begin(
       streams,
       frame.time,
@@ -47,7 +55,15 @@ export function createFleetSampler(observe, register = streetRegister) {
       distance,
       moving,
       frame.batch,
+      told,
     );
+    if (local && told) for (const stream of reported) {
+      if (local.includes(stream)) continue;
+      const pose = observe(stream, frame);
+      if (pose) nearby.add(stream, pose);
+      else expired.add(stream.pose);
+    }
+    if (!local) indexed.clear();
     let active = 0,
       fresh = 0,
       drawn = 0;
@@ -63,6 +79,7 @@ export function createFleetSampler(observe, register = streetRegister) {
       }
       if (!local) {
         vehicles[active++] = pose;
+        indexed.add(stream);
         if (distance && !nearby.add(stream, pose)) continue;
       }
       if (currentReport(frame, pose)) actors[fresh++] = pose;
