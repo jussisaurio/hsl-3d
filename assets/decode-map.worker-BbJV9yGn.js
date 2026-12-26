@@ -1,1 +1,0 @@
-async function r({source:s,options:a}){return{image:await createImageBitmap(s,a)}}self.onmessage=async({data:s})=>{const{id:a}=s;let e;try{({image:e}=await r(s)),self.postMessage({id:a,image:e},[e])}catch(t){e==null||e.close(),self.postMessage({id:a,error:String(t)})}};
