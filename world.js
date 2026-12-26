@@ -14,7 +14,7 @@ import { landmarksComing, landmarksFrom, landmarksOf } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
-import { signals } from "./signals.js";
+import { lateSignals } from "./application/late-signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementRange } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
@@ -74,7 +74,6 @@ import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, sceneSize, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
-import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
@@ -542,7 +541,8 @@ function plant(entry,data,link) {
 function assembleTile(entry, data, tex) {
   const { tracks, grove } = data;
   const group = entry.group ??= new T.Group();
-  mountCatenary(entry, data.wires);
+  entry.wireRuns = data.wires;
+  overhead?.mountCatenary(entry, data.wires);
   entry.grove = grove;
   entry.posts = data.posts;
   if (grove.length && !entry.updateGrove) plant(entry,data);
@@ -632,7 +632,7 @@ for (let i = 0; i < 24; i++) {
 }
 ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const signalLayer = new T.Group();
-export const trafficSignals = signals(signalLayer);
+export const trafficSignals = lateSignals();
 const { active, publish, evict } = createTileResidency({
   layer: terrainLayer, setLamps, walkers, tramTile, dispose: disposeTile,
   signalTile: trafficSignals.register,
@@ -640,27 +640,34 @@ const { active, publish, evict } = createTileResidency({
 publishTrunks(active, size);
 let scene;
 // Equipment on the roofs starts to show on the way down from the opening
-// view. Its code follows the first tile, and the camera waits for it. Tiles
-// that already stand get theirs one by one.
-let fittings, fitting, fitted = true;
+// view, lights and wires over the streets further down. Their code follows the
+// first tile, and the camera waits for it. Tiles that already stand get theirs
+// one by one.
+let fittings, overhead, fitting, fitted = true;
 // Does nothing for a tile that has its equipment.
 function fit(entry) {
+  if (overhead && !entry.wires) overhead.mountCatenary(entry, entry.wireRuns);
   if (!fittings || !entry.city) return;
   mountLandmarks(entry);
   fittings.mountRoofs(entry);
 }
-function fitRoofs() {
-  fitting ??= import("./roofs.js").then((roofs) => warmup.follow(async () => {
+function fitRoofs(renderer, camera) {
+  fitting ??= Promise.all([import("./roofs.js"), import("./street-overhead.js")]).then(([roofs, street]) => warmup.follow(async () => {
     bringLattice(roofs.kaivokatu);
     fittings = roofs;
+    overhead = street;
+    trafficSignals.bring(street.signals(signalLayer));
     fitted = false;
     for (const entry of [...active.values()]) {
       await uploadSlot();
-      if (active.get(entry.key) === entry) fit(entry);
+      if (active.get(entry.key) !== entry) continue;
+      fit(entry);
+      // All wires share one program. It is built here, before a street comes near.
+      if (entry.wires) await linkTile(entry, renderer, camera);
     }
   })).finally(() => { fitted = true; }).catch((error) => {
     console.warn("Roof equipment unavailable", error);
-    setTimeout(() => { fitting = undefined; fitRoofs(); }, 20000);
+    setTimeout(() => { fitting = undefined; fitRoofs(renderer, camera); }, 20000);
   });
 }
 // How large a point of the picture is, one metre away.
@@ -994,7 +1001,7 @@ async function stageTile(entry, data, renderer, camera) {
       invalidateReflection();
     }
     retireOpening(entry.key);
-    fitRoofs();
+    fitRoofs(renderer, camera);
     if (entry.key === stationTile)
       performance.mark("hsl-station", { detail: data.parts.length });
   } finally {

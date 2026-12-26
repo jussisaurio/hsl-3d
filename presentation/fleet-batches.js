@@ -2,11 +2,14 @@ import { coaches } from "../domain/coach.js";
 import * as T from "three";
 import { vehicleProfiles } from "../domain/fleet-assets.js";
 import { detail } from "../domain/fleet-detail.js";
-import { clipCarriage } from "../carriage-view.js";
 import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
 import { mirrorRadius } from "../fleet-envelope.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
 import { warmup } from "./warmup-state.js";
+
+// Only a cabin is cut into carriages. Its code comes behind the title, not on the way down.
+const carriageView = () => import("../carriage-view.js");
+warmup.opened.then(carriageView).catch(() => {});
 
 // Keep empty batches available for one initial upload. Subsequent empty
 // draws hide the batch before Three sorts and binds materials.
@@ -144,7 +147,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       mesh.glazing = glass;
       mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);
       configure(mesh, mode, true, parts.body, parts.glass);
-      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes, coaches[mode]);
+      if (parts.body.boxes) (await carriageView()).clipCarriage(mesh, parts.body.boxes, coaches[mode]);
       staging.add(mesh, glass);
 
       await Promise.race([

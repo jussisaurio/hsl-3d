@@ -7,7 +7,7 @@ import { sceneSize } from "./optics.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
 import { warmup } from "./presentation/warmup-state.js";
-import { glazingUniforms, glazingGLSL } from "./glazing.js";
+import { glazingUniforms, glazingGLSL } from "./pane-image.js";
 import { stationHands, minerals, updateClock } from "./landmarks.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";

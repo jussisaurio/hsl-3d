@@ -7,7 +7,7 @@ import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
 import { routeData } from "./route-data.js";
 import { linkAhead } from "./overview-programs.js";
 import { scheduleOverview } from "./overview-schedule.js";
-import { assetURL } from "./asset-url.js";
+import { assetURL, detailsKnown } from "./asset-url.js";
 import { Map as VectorMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { layers } from "./regional-style.js";
@@ -31,6 +31,8 @@ function network(patterns, stops) {
   };
 }
 export async function loadOverview(container, needed, idle) {
+  // The map asks for the addresses of its pieces and cannot wait then.
+  await detailsKnown();
   const patterns = await Promise.all(
     overviewRoutes.map(async (key) => {
       const data = await routeData(key);

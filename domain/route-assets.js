@@ -20,16 +20,7 @@ export function routePath(key) {
   return "/routes/" + key + ".json";
 }
 
-// The overview displays the two trunk lines. Branch variants remain
-// available to riders through the deferred index.
+// The overview displays the two trunk lines.
 export const overviewRoutes = ["M1", "M2"].map((line) =>
   routeKey("metro", line),
 );
-export function directRoutePaths(replay) {
-  const paths = new Set(overviewRoutes.map(routePath));
-  for (const [, mode, , line] of replay) {
-    const key = routeKey(mode, line);
-    if (key) paths.add(routePath(key));
-  }
-  return paths;
-}

@@ -6,6 +6,9 @@ export function prepareDetailIndex() {
   loadDetails?.().catch(() => {}); // Retry on demand after a transient failure.
 }
 
+// For whoever needs the name of such a file and does not fetch it here.
+export const detailsKnown = () => loadDetails?.();
+
 export function assetURL(path) {
   if (!files || typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return path;
   return import.meta.env.BASE_URL + (files[path] ?? path.slice(1));

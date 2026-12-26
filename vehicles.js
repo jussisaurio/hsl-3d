@@ -28,7 +28,7 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
-import { loadPortraits, portraits } from "./portrait.js";
+import { portraits } from "./portrait-uniforms.js";
 import { onGround, selectCoaches, projectCoach, coachShare, litWithinGLSL } from "./road-light.js";
 import { castCoach, clearCasts } from "./coach-shade.js";
 import { createDeckLight } from "./deck-light.js";
@@ -166,6 +166,12 @@ function tail(mode, colour, height = 896, width = 768) {
   return slot;
 }
 const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
+// Riders show within about 100 m.
+const loadPortraits = onDemand(async () => {
+  const faces = await import("./portrait.js");
+  return (dist) => { if (dist < cabinRange) faces.loadPortraits(); };
+}, { needed: (dist) => dist < cabinRange });
+warmup.opened.then(loadPortraits.prepare);
 const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
@@ -1256,7 +1262,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const forward = new T.Vector3();
   function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority, next, panes }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
-    if (dist < cabinRange) loadPortraits();
+    loadPortraits(dist);
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
     // A phone waits longer: many visits never come that near.
