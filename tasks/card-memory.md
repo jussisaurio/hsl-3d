@@ -1,8 +1,8 @@
 # The city fits into the memory of a small phone
-status: active
+status: review
 priority: high
 area: performance
-branch: r8/landmark-range, r8/packed-signs
+branch: r8/packed-signs
 
 A phone holds 287 MB on its card on the station square by day, 257 at night, 175 and 164 above (e487e5fb, 402x714 at 3, one place, one direction, textures and buffers as asked for). The aim is 150 MB in the street.
 
@@ -29,11 +29,11 @@ Notes:
 - After a jump of 650 m to the coast the light copies show longer: 0 to 0.6 s before, 0 to 1.0 after, in one run about 1.5 s.
 - tools/hand-in.js on it: tests and builds passed, `tools/phone-budget-check.js` FAILED. The reason was not looked at: its own change, the base, or the narrow limits. Pictures before and after were stopped before they were done.
 
-**Signs and people's sheets in blocks, r8/packed-signs, not ready.** Way signs, names of stations, platform signs, signs of the entrances, faces and cloth (phone sizes only, their 1254 pixels on a desktop do not fill blocks; the folds stay, they are directions). Expected from the sizes 11.8 to 3.0 MB, not counted. Pictures were taken but not looked at: entrance L from 9 m differs in 3.4 % of the pixels, compass level 0.56 % clearly and 49 % at all, the others 0 to 0.4 %. No tests run.
+**Signs and people's sheets in blocks, r8/packed-signs, finished.** 11.8 to 3.0 MB, counted on the station square against 7708a0b6: way signs 3.3 to 0.8, entrances 2.7 to 0.7, platform signs 1.7 to 0.4, faces and cloth 4.2 to 1.0 (phone sizes only, their 1254 pixels on a desktop do not fill blocks). The folds stay, they are directions. Entrances K and L from 4 m: 0.01 % of the pixels clearly differ, the text looks the same. The 3.4 % first seen at entrance L were the shadow of a lamp post, those of the compass level the steel of other branches: compare against the base you stand on.
 
 **Next, in this order**
-1. Run the budget check on r8/landmark-range and on its base, one after the other.
-2. Look at entrance L and the compass level, is it the signs or something that moves? Then count, tests, hand-in.
-3. Great hall: its light is in polish's r8/sweep-f (22 to 4 to 6 layers). Left are the board, 3.3 MB, rewritten while it is seen, and whatever is only for people inside. Asked underground on the forum (#3918) who changes these files and from where one sees in, no answer yet.
+1. r8/landmark-range: the budget check on it and its base, and whether one sees a light copy become the full form.
+2. Light of the great hall: 02c183e2 opens only 4 to 6 layers, but the texture still has all 22, 16.8 MB. Room for 6 would do.
+3. The hall's board, 3.3 MB. great-hall.js and great-hall-board.js are free, metro-way.js is underground's (r8/station-west). One sees into the hall from the square up to 420 m, and from the northern passage through the well of the stairs.
 4. Joined copies: webgpu's notes on r8/retained (tasks/webgpu-renderer.md there) say nothing about them. Ask before building. Largest: one of 2.1 MB that no draw used, from meshes with more than 8 buffers.
 5. Colour of the sun map, 1 MB.
