@@ -128,7 +128,8 @@ const surface = new T.ShaderMaterial({
           }
           float stain=cloud(p.xz*.11)*.6+cloud(p.zx*.47)*.4-.5;
           c=vec3(${tones[cover.ballast]})*(1.+1.45*stone.x+(daylight?1.1*dot(stone.yz,sunVector.xz):0.)+.22*stain);
-        }else c=vec3(.206,.214,.222)*(1.+.3*grit+.08*wear);
+        // From the air the strips are gone and a darker deck lay across the street like a slab.
+        }else c=vec3(${tones[cover.yard]})*vec3(.91,.922,.932)*(1.+.3*grit+.08*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;

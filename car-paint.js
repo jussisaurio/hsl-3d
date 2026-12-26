@@ -258,7 +258,7 @@ void main(){
    // Lit roof sign with block letters.
    base=vec3(.95,.70,.08);
    coat=.2;flake=0.;
-   vec2 q=vec2(local.x*(z>.02?1.:-1.)/.44+.5,(y-cabin.w-.075)/.078+.5);
+   vec2 q=vec2(local.x*(z>.02?1.:-1.)/.44+.5,(y-cabin.w-.045)/.078+.5);
    if(abs(norm.y)<.6&&q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&abs(z-.02)>.07){
      float i=floor(q.x*4.);vec2 p=vec2(fract(q.x*4.)*1.25-.125,q.y);
      float w=.12,ink=0.;

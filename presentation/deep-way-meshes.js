@@ -1,7 +1,7 @@
 import { headroom, mouth, post as usual } from "../domain/deep-ways.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { rails } from "../domain/metro-way.js";
-import { finish, stairKit } from "../metro-way-meshes.js";
+import { finish, reveal, stairKit } from "../metro-way-meshes.js";
 
 // The ways from the street to a deep platform as triangles, with the lamps that light them,
 // from a plan of domain/deep-ways.js. The houses on the platform are only their inside here,
@@ -112,12 +112,13 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 2);
   }
   for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel, arched } of shafts) {
-    const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front, [north, south] = f.walls;
+    const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front + reveal, [north, south] = f.walls;
     if (black) { darkShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }
     // Enamelled walls and a plain vault, as in the other stations.
     if (arched) { rockShaft(f, foot, { north, south, middle: k * middle, spring, rise }, side, k > 0 ? lamps : turnedLamps); continue; }
-    side.kit.vaultOver(f, { north, south, middle: k * middle, spring, rise }, [f.from, barrel ? undefined : headroom + 0.04], [foot, mouth]);
+    side.kit.vaultOver(f, { north, south, middle: k * middle, spring, rise }, [f.from, barrel ? undefined : headroom], [foot, mouth], barrel ? {} : { lids: true, before: 0 });
     planes(side.quad).up(foot, f.to, north, south, platform, floor);
+    if (!barrel) coverEnds(f, side.quad);
     if (barrel) barrelOver(f, { ...barrel, middle: k * middle, half: (south - north) / 2, spring, rise, wide: barrel.half }, side);
   }
   // The half tube with tiles that stands in the room over the top of the escalators. It goes
@@ -157,14 +158,17 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     const angle = ([v, o]) => Math.atan2(o, -v), ring = [...tiles, ...vault].sort((p, q) => angle(p) - angle(q)).filter((p, i, all) => !i || angle(p) - angle(all[i - 1]) > 1e-6).map((p) => [vault, tiles].map((line) => [crossing(line, p), [1, 0, 0]]));
     strip(ring.toReversed(), stone);
   }
+  // The covers stand out into the hall, where one can look at them from the side.
+  function coverEnds(f, four) {
+    const [n, s] = f.walls, end = f.from + rails - 0.445, top = f.high + 0.9, { north, south } = planes(four);
+    north(f.from, end, f.high, top, n, steel); south(f.from, end, f.high, top, s, steel);
+  }
   // Bare rock with arches of steel, between which rows of lamps hang across.
   function rockShaft(f, foot, form, { quad: four, kit }, lamps) {
     const { north: n, south: s, middle, spring, rise } = form, half = (s - n) / 2 - 0.12, h = (u) => f.height(u), faces = planes(four);
     kit.vaultOver(f, form, [f.from, headroom], [foot, mouth], { walls: stone, over: stone, lines: false, before: 0 });
     faces.up(foot, f.to, n, s, platform, floor);
-    // The covers stand out into the hall, where one can look at them from the side.
-    const end = f.from + rails - 0.445, cover = f.high + 0.9;
-    faces.north(f.from, end, f.high, cover, n, steel); faces.south(f.from, end, f.high, cover, s, steel);
+    coverEnds(f, four);
     const parts = 10, arch = Array.from({ length: parts + 1 }, (_, i) => { const q = Math.PI * i / parts; return [middle - half * Math.cos(q), spring + (rise - 0.12) * Math.sin(q)]; });
     for (let u = f.from - 1.6; u > foot + 0.6; u -= 3.2) {
       const y = h(u), points = [[n + 0.12, 0.5], ...arch, [s - 0.12, 0.5]].map(([w, o]) => [u, y + o, w]);

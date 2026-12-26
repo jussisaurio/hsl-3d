@@ -146,7 +146,7 @@ void main(){
  vec2 axis=speed>0.001 ? flow/speed : vec2(0.0,-1.0);
  vec2 sideAxis=vec2(-axis.y,axis.x);
  float width=mix(0.0022+size*0.0018,0.0075+size*size*0.0165,snow)*pixels.y;
- float radius=clamp(width,mix(0.75,1.15,snow),mix(1.8,viewport.y*0.0125,snow));
+ float radius=clamp(width,mix(0.75,1.15,snow),mix(1.8,viewport.y*0.0055,snow));
  float halfLength=min(speed*mix(0.013,0.004,snow),mix(viewport.y*0.085,radius*0.25,snow));
  // A drop at arm's length is out of focus: wide, soft and faint.
  float close=(1.-snow)*(1.-smoothstep(1.2,4.5,-eye.z));
