@@ -269,9 +269,11 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
 // share a box in `mesh.clusters`, and only those in the view are drawn. Whoever writes
 // the list again also gives the boxes again, with boxCopies or `fit`. `reach`: how far
 // from the eye the shader still draws them, or a question (group, eye) that says which
-// groups to draw. `shared`: another mesh draws the rest of the same list. Lists that
-// follow the eye are not known to behind-houses.js (frustumCulled is false), so each of
-// their boxes is asked for.
+// groups to draw, or how many copies from the start of a group. `pick`: such a question
+// besides a distance. `each` may also list where
+// the groups begin, and the end of the last one. `shared`: another mesh draws the rest
+// of the same list. Lists that follow the eye are not known to behind-houses.js
+// (frustumCulled is false), so each of their boxes is asked for.
 const eye = new Vector3(), pose = new Matrix4();
 const behind = (boxes, i, { elements: m }) => veil.hides((boxes[i] + boxes[i + 3]) / 2 + m[12], (boxes[i + 2] + boxes[i + 5]) / 2 + m[14],
   boxes[i + 1] + m[13], boxes[i + 4] + m[13], (boxes[i + 3] - boxes[i]) / 2, (boxes[i + 5] - boxes[i + 2]) / 2);
@@ -279,9 +281,9 @@ const away = (boxes, i, reach) => {
   const x = Math.max(boxes[i] - eye.x, eye.x - boxes[i + 3], 0), y = Math.max(boxes[i + 1] - eye.y, eye.y - boxes[i + 4], 0), z = Math.max(boxes[i + 2] - eye.z, eye.z - boxes[i + 5], 0);
   return x * x + y * y + z * z > reach * reach;
 };
-export function clipCopies(mesh, each, before, reach = Infinity, shared = false) {
-  const list = [];
-  let copies;
+export function clipCopies(mesh, each, before, reach = Infinity, shared = false, pick = typeof reach === "function" ? reach : null) {
+  const list = [], starts = typeof each === "number" ? null : each;
+  let copies, groups;
   mesh.clusters = { boxes: new Float32Array(0), refits: 0 };
   mesh.onBeforeRender = function (renderer, scene, camera) {
     before?.(renderer, scene, camera);
@@ -291,27 +293,42 @@ export function clipCopies(mesh, each, before, reach = Infinity, shared = false)
     const start = this.isPoints ? g.drawRange.start : 0;
     const count = start + (this.isPoints ? Math.min(g.drawRange.count, g.attributes.position.count - start) : this.isInstancedMesh ? this.count : g.instanceCount);
     // Without a box for each of them all are drawn.
-    if (!copies || boxes.length / 6 * each < count) return;
+    if (!copies || !g.attributes.position || (starts ? starts[boxes.length / 6] : boxes.length / 6 * each) < count) return;
     prepareView(camera, this.matrixWorld);
     activePlanes = 6;
     for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
     coverOf(this, boxes);
     list.length = 0;
-    const choose = typeof reach === "function", near = !choose && reach < Infinity, ask = veil.hides && !this.frustumCulled;
-    if (choose || near) eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(pose.copy(this.matrixWorld).invert());
+    const near = reach < Infinity, ask = veil.hides && (!this.frustumCulled || this.userData.goesBelow);
+    if (pick || near) eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(pose.copy(this.matrixWorld).invert());
     // Short gaps are drawn along, for a draw more costs time as well.
     const spare = shared ? 0 : Math.floor(200 / (this.isPoints ? 2 : (g.index ?? g.attributes.position).count / 3));
-    for (let first = start, i = start / each * 6; first < count; first += each, i += 6) {
-      if (near && away(boxes, i, reach) || choose && !reach(i / 6, eye) || !open(boxes, i) || ask && behind(boxes, i, this.matrixWorld)) continue;
+    for (let i = starts ? 0 : start / each * 6; i < boxes.length; i += 6) {
+      const first = starts ? starts[i / 6] : i / 6 * each;
+      if (first >= count) break;
+      // Sixteen at once, where neighbours in the list stand together.
+      if (i % span === 0 && i + span <= boxes.length && (near && away(groups, i / groupSize, reach) || !inView(groups, i / groupSize))) {
+        i += span - 6;
+        continue;
+      }
+      let n = starts ? starts[i / 6 + 1] - first : each;
+      if (pick) {
+        const take = pick(i / 6, eye);
+        n = starts ? Math.min(n, take) : take ? n : 0;
+      }
+      if (!n || near && away(boxes, i, reach) || !open(boxes, i) || ask && behind(boxes, i, this.matrixWorld)) continue;
       const last = list.length - 2;
-      if (last >= 0 && first - list[last] - list[last + 1] <= spare) list[last + 1] = first + each - list[last];
-      else list.push(first, each);
+      if (last >= 0 && first - list[last] - list[last + 1] <= spare) list[last + 1] = first + n - list[last];
+      else list.push(first, n);
     }
     copies.next(list);
   };
   // A draw that waited for its program has left the list behind.
   mesh.onAfterRender = () => copies?.next(null);
-  return (boxes) => { mesh.clusters = { boxes, refits: mesh.clusters.refits + 1 }; };
+  return (boxes) => {
+    mesh.clusters = { boxes, refits: mesh.clusters.refits + 1 };
+    groups = groupBounds(boxes);
+  };
 }
 // Boxes for an InstancedMesh whose shader puts the copies where their matrices say.
 const whole = new Box3(), copy = new Box3(), group = new Box3(), at = new Matrix4();

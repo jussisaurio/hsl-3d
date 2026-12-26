@@ -1,13 +1,13 @@
 import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
 import { atlas, shrub, sprayGLSL } from "./domain/foliage-atlas.js";
-import { branchView } from "./branch-view.js";
-import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, smoothTouch } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
 import { crownsAfar, pointsFrom, pointsTo } from "./crowns-afar.js";
 import { crownShade } from "./crown-shade.js";
+import { byPlace } from "./presentation/crown-groups.js";
+import { clipCopies, veil } from "./survey-view.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -392,10 +392,10 @@ function closeGrove(parent, source, x, z) {
         (cz - camera.position.z) ** 2 > end * end;
       if (far) continue;
       const r = extent[k];
-      const h = 2 * matrices[p+5] + .1;
+      const h = 1.3 * matrices[p+5] + .1;
       bounds.min.set(cx-r, cy-h, cz-r);
       bounds.max.set(cx+r, cy+h, cz+r);
-      if (!view.intersectsBox(bounds)) continue;
+      if (!view.intersectsBox(bounds) || veil.hides?.(cx, cz, cy - h, cy + h, r)) continue;
       if (count >= details.count || drawn[count] !== i) {
         drawn[count] = i;
         details.instanceMatrix.copyAt(count, source.instanceMatrix, i);
@@ -608,51 +608,35 @@ let roots, asked;
 export const undergrowth = () => asked ??= import("./root-shade.js").then(({ rootGeometry, rootShade }) => {
   roots = [rootGeometry, rootShade(foliage)];
 }).catch((error) => console.warn("Shade under the trees unavailable", error));
-// Keep a 40 m guard band around the camera. Within it the GPU handles
-// the exact crossfade, without rescanning trees or uploading transforms.
-// Update the fine-tree membership bits independently of the transforms.
-function branchBatch(near, source, origin) {
-  const guard = 40;
-  const previous = new T.Vector3(Infinity, 0, 0);
-  const indices = new Uint32Array(source.count);
-  near.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  near.instanceColor = new T.InstancedBufferAttribute(
-    new Float32Array(source.count * 3), 3,
-  ).setUsage(T.DynamicDrawUsage);
-  let version = -1, revision = -1;
-  const view = branchView(branchRange + 1);
-  return (camera, filter) => {
-    const eye = camera.position;
-    if (view.refresh(camera, filter) || revision !== near.instanceMatrix.version || eye.distanceToSquared(previous) >= guard * guard) {
-      previous.copy(eye);
-      const m = source.instanceMatrix;
-      const x = eye.x - origin.x, z = eye.z - origin.z;
-      near.count = 0;
-      for (let i = 0; i < source.count; i++) {
-        const k = i * 16;
-        const d2 = (m.array[k + 12] - x) ** 2 +
-          (m.array[k + 13] - eye.y) ** 2 + (m.array[k + 14] - z) ** 2;
-        const end = source.instanceColor.getZ(i) < shrub ? branchRange : branchRange / 2;
-        if (d2 > (end + guard + 1) ** 2) continue;
-        if (view.outside(m.array[k + 12] + origin.x, m.array[k + 13], m.array[k + 14] + origin.z)) continue;
-        indices[near.count] = i;
-        near.instanceMatrix.copyAt(near.count++, m, i);
-      }
-      near.visible = near.count > 0;
-      near.instanceMatrix.clearUpdateRanges();
-      near.instanceMatrix.addUpdateRange(0, near.count * 16);
-      near.instanceMatrix.needsUpdate = true;
-      revision = near.instanceMatrix.version;
-      version = -1;
-    }
-    if (version === source.instanceColor.version || !near.count) return;
-    version = source.instanceColor.version;
-    for (let i = 0; i < near.count; i++)
-      near.instanceColor.copyAt(i, source.instanceColor, indices[i]);
-    near.instanceColor.clearUpdateRanges();
-    near.instanceColor.addUpdateRange(0, near.count * 3);
-    near.instanceColor.needsUpdate = true;
+// Each level draws from the one list of the trees, and of it only what is in the view
+// and what the shader would not throw away. See clipCopies.
+const cardGroup = 8, smooth = !compactDevice() || smoothTouch;
+const spread = 1.16 * .97 * atlas.wide, conifers = new Set([4, 12, 15, 17, 18]);
+function crownBoxes({ count, instanceMatrix: { array: m }, instanceColor: { array: c } }, { array: slope }) {
+  const branches = new Float32Array(6 * count), cards = new Float32Array(6 * Math.ceil(count / cardGroup));
+  const shade = new Float32Array(6 * count), kinds = new Uint8Array(cards.length / 6);
+  const put = (boxes, k, x, z, wide, low, high) => {
+    boxes[k] = Math.min(boxes[k], x - wide); boxes[k + 1] = Math.min(boxes[k + 1], low); boxes[k + 2] = Math.min(boxes[k + 2], z - wide);
+    boxes[k + 3] = Math.max(boxes[k + 3], x + wide); boxes[k + 4] = Math.max(boxes[k + 4], high); boxes[k + 5] = Math.max(boxes[k + 5], z + wide);
   };
+  for (const boxes of [branches, cards, shade]) for (let k = 0; k < boxes.length; k++) boxes[k] = k % 6 < 3 ? Infinity : -Infinity;
+  for (let i = 0; i < count; i++) {
+    const p = 16 * i, x = m[p + 12], y = m[p + 13], z = m[p + 14], r = Math.hypot(m[p], m[p + 2]), h = m[p + 5], genus = Math.floor(c[3 * i + 2]);
+    // Bounds of tests/branchwork.test.js, for the crown that has fewer branches.
+    put(branches, 6 * i, x, z, (conifers.has(genus) ? 2.5 : 2.2) * r + .16 * h + .1, y - 1.3 * h - .1, y + 1.3 * h + .1);
+    // A card turns with the eye, up to lying flat below it.
+    const flat = 1.2 * atlas.high * h + 1.2 * atlas.wide * r;
+    let wide = Math.hypot(spread * r, flat) + .1;
+    // The strip of a low sun, which the shader stops at four times the height.
+    if (genus === shrub || !smooth) wide = Math.max(wide, 9.4 * h + 1.8 * r + 4);
+    const k = Math.floor(i / cardGroup);
+    put(cards, 6 * k, x, z, wide, y - flat - .1, y + flat + 4);
+    kinds[k] |= genus === shrub ? 1 : 2;
+    // It lies on the slope of the ground.
+    const across = 8.2 * h + 2.4 * r, fall = (Math.abs(slope[3 * i]) + Math.abs(slope[3 * i + 1])) * across + 2, foot = y - 1.143 * h;
+    put(shade, 6 * i, x, z, across, foot - fall, foot + fall);
+  }
+  return { branches, cards, shade, kinds };
 }
 
 // How near a crown can be at most, in metres. Seen from above a tile lies within reach
@@ -686,9 +670,15 @@ export function vegetation(
     z = (tileY - originZ) * tileSize;
   const obj = new T.Object3D(),
     color = new T.Color();
-  const far = new T.InstancedMesh(card, farMaterial, points.length / 5);
+  // Neighbours follow each other in the list. What came from land cover, which
+  // overlaps the shore, does not grow in the sea.
+  const order = byPlace(points.length / 5, (i) => points[5 * i], (i) => points[5 * i + 1])
+    .filter((i) => points[5 * i + 4] || heightAt(x + points[5 * i], z + points[5 * i + 1]) >= 0.3);
+  if (!order.length) return () => {};
+  const far = new T.InstancedMesh(card, farMaterial, order.length);
   const centres = new T.Box3();
-  for (let i = 0; i < points.length; i += 5) {
+  for (let k = 0; k < order.length; k++) {
+    const i = 5 * order[k];
     const u = points[i],
       v = points[i + 1];
     const r = points[i + 2],
@@ -701,15 +691,13 @@ export function vegetation(
     const hue = 0.023 * Math.sin(u * 1.81 + v * 0.45);
     const ground = heightAt(x + u, z + v);
     obj.position.set(u - halfTile, ground + scale * (genus === shrub ? 0.45 : 1.143), v - halfTile);
-    // Estimated trees come from land cover, which overlaps the shore.
-    if (ground < 0.3 && !genus) obj.position.y = -90;
-    else centres.expandByPoint(obj.position);
+    centres.expandByPoint(obj.position);
     obj.scale.set(r, scale, r);
     obj.rotation.y = i;
     obj.updateMatrix();
-    far.setMatrixAt(i / 5, obj.matrix);
+    far.setMatrixAt(k, obj.matrix);
     far.setColorAt(
-      i / 5,
+      k,
       color.setRGB(
         (base[0] * (0.88 + 0.26 * t) + hue) * direct,
         lightCells[i / 5] + (base[1] * (0.94 + 0.12 * t) + hue * 0.55) * direct,
@@ -717,20 +705,22 @@ export function vegetation(
       ),
     );
   }
-  // Three breaks equal-depth ties by creation order. Keep either far
-  // batch ahead of the branches throughout the alpha-to-coverage fade.
-  const partial = new T.InstancedMesh(far.geometry, far.material, 0);
-  const near = new T.InstancedMesh(midTree, treeMaterial, far.count);
+  // Three breaks equal-depth ties by creation order. Keep the cards
+  // ahead of the branches throughout the alpha-to-coverage fade.
+  const near = new T.InstancedMesh(midTree, treeMaterial, 0);
+  near.count = far.count;
+  near.instanceMatrix = far.instanceMatrix;
+  near.instanceColor = far.instanceColor;
   const under = new T.InstancedMesh(...(roots ?? [new T.BufferGeometry(), undefined]), 0);
   under.count = far.count;
   under.instanceMatrix = far.instanceMatrix;
   // Approximate the terrain tangent under the projected canopy to keep
   // its soft footprint attached even on Helsinki's sloping streets.
-  for (let i = 0; i < points.length; i += 5) {
-    const u = x + points[i],
+  for (let k = 0; k < order.length; k++) {
+    const i = 5 * order[k], u = x + points[i],
       v = z + points[i + 1];
     under.setColorAt(
-      i / 5,
+      k,
       color.setRGB(
         (heightAt(u + 2, v) - heightAt(u - 2, v)) * 0.25,
         (heightAt(u, v + 2) - heightAt(u, v - 2)) * 0.25,
@@ -739,15 +729,29 @@ export function vegetation(
       ),
     );
   }
-  under.frustumCulled = false;
+  // They ask for themselves what houses hide, one tree at a time. See clipCopies.
+  near.userData.goesBelow = under.userData.goesBelow = true;
   const planted = new T.Group();
   planted.add(near, under);
   // Bound both passes by the original tile, including expanded crowns.
   // Computing from a moving subset would leave stale bounds after a pan.
   far.boundingSphere = centres.getBoundingSphere(new T.Sphere());
   far.boundingSphere.radius += 32;
-  near.boundingSphere = far.boundingSphere;
-  far.onBeforeRender = checkSamples;
+  near.boundingSphere = under.boundingSphere = far.boundingSphere;
+  const boxes = crownBoxes(far, under.instanceColor), at = far.instanceMatrix.array, tint = far.instanceColor.array;
+  const away2 = (i, eye) => (at[16 * i + 12] - eye.x) ** 2 + (at[16 * i + 13] - eye.y) ** 2 + (at[16 * i + 14] - eye.z) ** 2;
+  const isBush = (i) => tint[3 * i + 2] >= shrub && tint[3 * i + 2] < shrub + 1;
+  // Bushes end at half the distance of trees.
+  clipCopies(far, cardGroup, checkSamples, cardRange + 1, false, (k, eye) => {
+    let close = 0, wide = 0;
+    for (const [a, v] of [[0, eye.x], [1, eye.y], [2, eye.z]]) {
+      const low = boxes.cards[6 * k + a] - v, high = v - boxes.cards[6 * k + 3 + a];
+      close += Math.max(low, high, 0) ** 2;
+      wide += Math.max(Math.abs(low), Math.abs(high)) ** 2;
+    }
+    const share = boxes.kinds[k] & 1 ? .5 : 1, most = boxes.kinds[k] & 2 ? 1 : .5;
+    return wide > (share * (branchRange - 48)) ** 2 && close < (most * cardRange) ** 2;
+  })(boxes.cards);
   prime?.(far);
   // Vertex rejection still costs every branch vertex on every tree. Use
   // the exact bounds of their anchors to reject entire batches before draw.
@@ -758,32 +762,31 @@ export function vegetation(
   lod.position.set(x + halfTile, 0, z + halfTile);
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
-  const branches = branchBatch(near, far, lod.position);
-  const canopyView = groveView(far, lod.position, near, partial);
+  clipCopies(mirrored, cardGroup)(boxes.cards);
   const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms, centres);
-  lod.add(canopyView.partial, crownShade(far), dots);
+  lod.add(crownShade(far), dots);
   const middle = far.boundingSphere.center.clone().add(lod.position);
   const reach = nearestCrown(far, lod.position);
   let primary;
   const close=closeGrove(planted, far, x, z);
-  near.onBeforeRender = (renderer) => {
+  // Not where the finest crown stands for it, whose mark is in the first colour.
+  clipCopies(near, 1, (renderer) => {
     checkSamples(renderer);
     within(close.range);
-  };
+  }, branchRange + 40, false, (i, eye) => {
+    const d2 = away2(i, eye), bush = isBush(i);
+    return d2 < (bush ? branchRange / 2 : branchRange) ** 2 && !(tint[3 * i] > 1 && d2 < (.66 * close.range / (bush ? 2 : 1)) ** 2);
+  })(boxes.branches);
+  clipCopies(under, 1, null, 300, false, (i, eye) =>
+    (at[16 * i + 12] - eye.x) ** 2 + (at[16 * i + 13] - 1.143 * at[16 * i + 5] - eye.y) ** 2 + (at[16 * i + 14] - eye.z) ** 2 < 226 ** 2)(boxes.shade);
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
     // Branches end 240 m from the middle of a crown, the shade below it 225 m from the foot.
     planted.visible = distance < branchRange + 1 && (camera !== primary || reach(camera.position) < branchRange + 1);
     far.visible = distance < cardRange + 1;
     dots.visible = distance < pointsTo && camera.position.distanceTo(middle) + far.boundingSphere.radius > pointsFrom;
-    // Secondary passes retain the complete source in its original order.
-    canopyView.partial.visible = false;
-    // Only rides benefited from packing the two levels simultaneously.
-    if (far.visible && camera === primary && (!planted.visible || camera.userData.riding))
-      canopyView.update(camera, planted.visible);
     if (planted.visible) {
       close.draw(camera);
-      branches(camera, primary === camera || camera.isGlazingCamera === true);
       under.visible = roots && distance < 245;
     }
   };
