@@ -134,8 +134,13 @@ async function visit(browser, url, list) {
   return rows;
 }
 
-// All of it, corners too: a night over the sea has stars, lamps or a horizon.
-const isBlack = (points) => points.every((value) => value < 5);
+// Seven tenths of it: in the dark of the rock a piece of tunnel may be lit. A night over
+// the city has a sky, lamps or a horizon, there it is a hundredth.
+const isBlack = (points) => {
+  let dark = 0;
+  for (let i = 0; i < points.length; i += 3) if (Math.max(points[i], points[i + 1], points[i + 2]) < 14) dark++;
+  return dark > points.length / 3 * 0.7;
+};
 async function pointsOf(bytes) {
   const image = await loadImage(bytes), side = 24, canvas = createCanvas(side, side), g = canvas.getContext("2d");
   g.drawImage(image, 0, 0, side, side);

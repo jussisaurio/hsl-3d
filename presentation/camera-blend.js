@@ -9,7 +9,8 @@ const gone = (u) => (u >= 1 ? 0 : 1 - u * u * u * (u * (u * 6 - 15) + 10));
 // Same shape with a slope of one at the start: how far a speed still carries.
 const spent = (u) => (u >= 1 ? 0 : u * (1 + u * u * (-6 + u * (8 - 3 * u))));
 
-export function createCameraBlend(camera, roof) {
+export function createCameraBlend(camera, roof, land = () => -Infinity) {
+  const buried = ({ x, y, z }) => y < land(x, z) - 2;
   const shown = new Vector3(), last = new Vector3(), speed = new Vector3(), target = new Vector3();
   const gap = new Vector3(), drift = new Vector3(), at = new Vector3();
   const look = new Quaternion(), twist = new Quaternion(), rest = new Quaternion();
@@ -43,7 +44,9 @@ export function createCameraBlend(camera, roof) {
       if (over > 0) arch = Math.max(arch, over / (4 * k * (1 - k)));
     }
     const above = reach < 2.5 * Math.abs(gap.y);
-    if (reach > 420 ? !above : arch > 30 && reach > 120) {
+    // Between the street and a tunnel lies rock, and from outside a tunnel is a tube in the dark.
+    const deep = buried(camera.position), rock = deep !== buried(shown) || deep && reach > 60;
+    if (rock || (reach > 420 ? !above : arch > 30 && reach > 120)) {
       // Too far to follow. Arrive with a short descent instead.
       const inside = sheltered ? 0 : 1;
       gap.set(0, 5 * inside, 0).addScaledVector(at.set(0, 0, 1).applyQuaternion(camera.quaternion), 0.35 + 7 * inside);

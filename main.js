@@ -1713,7 +1713,7 @@ function startMap(restore) {
     if (!navigator.webdriver || query.has("motion"))
       import("./presentation/camera-motion.js").then(({ cameraMotion }) => {
         motion = cameraMotion({
-          camera, canvas, orbit, gestures, mapFocus, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround,
+          camera, canvas, orbit, gestures, mapFocus, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround, land: heightAt,
         });
       }).catch(console.warn);
     prepareAssets();

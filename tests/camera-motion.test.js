@@ -252,6 +252,22 @@ test("a change of view carries position, direction, lens and speed over", () => 
   near(camera.fov, 74);
 });
 
+test("a change of view between street and tunnel never shows the rock in between", () => {
+  const seat = new Vector3(60, -20, 0), street = new Vector3(0, 30, 40);
+  for (const [from, to] of [[street, seat], [seat, street], [seat, new Vector3(260, -20, 0)]]) {
+    const camera = new PerspectiveCamera(45, 1.5), blend = createCameraBlend(camera, () => 0, () => 0);
+    let moving;
+    for (let i = 0; i < 200; i++) {
+      camera.position.copy(i >= 20 ? to : from);
+      camera.quaternion.identity();
+      moving = blend.apply(i === 20, frame / 1000, to.y < 0);
+      if (i > 20) assert(camera.position.distanceTo(to) < 10, `in the rock at ${i}, ${camera.position.toArray()}`);
+    }
+    assert(!moving);
+    near(camera.position.distanceTo(to), 0);
+  }
+});
+
 test("a vehicle camera swings past a wall instead of snapping, and never stands inside it", () => {
   const ride = createRideMotion(() => -Infinity);
   let state = {}, height, rise = 0;
