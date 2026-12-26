@@ -571,6 +571,7 @@ if (gpu.view) {
 }
 const say = text => { $("#loading").textContent = text; };
 const opening = createOpening(document.body.classList, {
+  busy: () => shaders.following,
   draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
