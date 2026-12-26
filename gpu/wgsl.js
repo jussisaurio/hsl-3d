@@ -537,9 +537,9 @@ function turned(words, names) {
 // The picture stays the way WebGL stores it: upside down, depth from 0 to 1.
 // WebGPU knows points of one pixel only, so with `points` each is a strip of four vertices: attributes step
 // once for each instance, and U.viewport_ is the size of the viewport in pixels.
-export function translate(vertex, fragment, { ints, points = false } = {}) {
+export function translate(vertex, fragment, { ints, points = false, once = (tree) => tree } = {}) {
   const textures = new Map(), uniforms = new Map(), about = { textures, uniforms };
-  const v = write(parse(preprocess(vertex)), "vertex", about), f = write(parse(preprocess(fragment)), "fragment", about);
+  const v = write(once(parse(preprocess(vertex))), "vertex", about), f = write(once(parse(preprocess(fragment))), "fragment", about);
   if (points) {
     if (uniforms.has("viewport")) throw Error("A shader for points has a uniform named viewport, which is taken");
     uniforms.set("viewport", { type: "vec2", size: 0 });

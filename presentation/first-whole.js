@@ -6,7 +6,7 @@ import { asVariant, litMaterials, markReady } from "../lit-shader.js";
 import { drawAhead, drawnKinds, layoutOf } from "./pipelines.js";
 import { reportWarmup, warmup } from "./warmup-state.js";
 import { buildBeside, wholePicture } from "./whole-picture.js";
-import { shippedRecipes } from "../gpu/words.js";
+import { lateRecipes, shippedRecipes } from "../gpu/words.js";
 
 const frame = () => new Promise(requestAnimationFrame);
 
@@ -37,7 +37,8 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   const context = renderer.getContext(), { counts } = context;
   const whole = wholePicture(renderer, { arrived });
   let passed = false, later = 0;
-  shippedRecipes().then((list) => { later = list.filter(({ group }) => group).length; }).catch(() => {});
+  shippedRecipes().then((list) => { later += list.filter(({ group }) => group).length; }).catch(() => {});
+  lateRecipes().then((list) => { later += list.length; });
   // A picture without a gap is not enough: the next ones asked for more, and had holes
   // for seconds. `opening` holds once all of the first minute is built. The title has its
   // own limit, see opening-shot.js.

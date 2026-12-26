@@ -4,7 +4,7 @@
 import { build } from "vite";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, extname, join, relative, resolve } from "node:path";
@@ -165,6 +165,8 @@ export function versionOf(name) {
 // Only the code is built. The city itself, 500 MB, is served from public/ of the
 // checkout or straight from git.
 export async function buildVersion(version, folder) {
+  // macOS gives its temporary folder through a link, and Vite wants the real path.
+  mkdirSync(folder, { recursive: true }); folder = realpathSync(folder);
   // A new handle needs new builds.
   const out = join(folder, version.label + "-" + createHash("sha256").update(handle(true) + seek + JSON.stringify(memories)).digest("hex").slice(0, 4));
   if (existsSync(out)) return out;
