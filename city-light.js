@@ -9,7 +9,6 @@ import { crownLayer, crownRay, crownSample } from "./crown-shade.js";
 import { fieldColumns, fieldLevels, fieldSizes, afterCity, lightField } from "./light-field.js";
 import { computeOn, RGBA8 } from "./gpu/compute.js";
 import { cut } from "./lit-shader.js";
-import { gatherNumbers, gatherWGSL, grid } from "./city-gather.js";
 
 // Three steps, spread over frames: draw the city from above, sweep the
 // shadow of every roof along the sun, then gather sky and bounced light for
@@ -47,6 +46,8 @@ function pass(fragmentShader, uniforms) {
   mesh.frustumCulled = false;
   return mesh;
 }
+// As many heights along each side as the kernel in city-gather.js reads.
+const grid = 65;
 const ground = new T.DataTexture(new Uint16Array(grid * grid), grid, grid, T.RedFormat, T.HalfFloatType);
 ground.minFilter = ground.magFilter = T.LinearFilter;
 const u = {
@@ -114,13 +115,18 @@ function rest() {
 function create(renderer) {
   if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
   const atlas = () => work.texture(RGBA8, fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns * 1.5);
-  const work = computeOn(renderer), gather = work.kernel({ name: "city light", code: gatherWGSL });
+  const work = computeOn(renderer);
+  // Beside the opening script, which has no room for its text.
+  const kernel = import("./city-gather.js").then(({ gatherNumbers, gatherWGSL }) => {
+    Object.assign(made, { gatherNumbers, gather: work.kernel({ name: "city light", code: gatherWGSL(grid) }) });
+    return made.gather.built;
+  }).catch(console.warn);
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
-    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [null, null], atlas, work, gather };
+    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [null, null], atlas, work, gather: null };
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
-    .then(() => gather.built)
+    .then(() => kernel)
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
-    .then(() => { linked = gather.ready; used = performance.now(); });
+    .then(() => { linked = !!made.gather?.ready; used = performance.now(); });
   if (bounces) import("./bounce-light.js").then(({ bounce }) => {
     afterCity.bounce = (renderer, view, picture, w, h) =>
       bounce(renderer, view, picture, w, h, cityHouses(), heightAt(view.position.x, view.position.z));
@@ -340,7 +346,7 @@ function advance(renderer, scene, x, z, range, busy, patience) {
     if (!plot) aimLight();
     if (sweepShade(renderer)) stage = 3;
   } else {
-    const level = stage - 3, { work, gather } = made, target = made.glow[1] ??= made.atlas();
+    const level = stage - 3, { work, gather, gatherNumbers } = made, target = made.glow[1] ??= made.atlas();
     const numbers = work.numbers(gatherNumbers({ level, cells: fieldCells, frame, ...light }));
     gather.run([{ bind: [target, made.houses.texture, u.shade.value, ground, work.soft, numbers], groups: [fieldCells / 8, fieldCells / 8] }]);
     if (++stage === 3 + fieldLevels) {
