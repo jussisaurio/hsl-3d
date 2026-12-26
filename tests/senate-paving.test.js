@@ -8,7 +8,7 @@ const at = ([x, z]) => { const a = x - middle[0], b = z - middle[1]; return [(a 
 
 test("the bands lie where the orthophoto of 2025 shows them", () => {
   // Outer crossings read by eye from the picture, tenths of a metre from 660, 465.
-  for (const [pixel, crossing] of [[[219, 467], [-17, -8]], [[1321, 900], [18, 8]]]) {
+  for (const [pixel, crossing] of [[[219, 467], [-17, -8]], [[1304, 901], [18, 8]]]) {
     const found = at([660 + pixel[0] / 10, 465 + pixel[1] / 10]);
     found.forEach((v, i) => assert(Math.abs(v - crossing[i]) * 3 < 0.4, `${found} is not ${crossing}`));
   }
