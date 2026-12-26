@@ -23,11 +23,11 @@ import { box, headroom, layWay } from "./deep-ways.js";
 // floor itself, and the second door (node 5155425528), which leads there.
 const down = 1, up = -1, street = 1;
 export const levels = { street, platform: -32.5 };
-const shaft = { from: 90, to: 29.9, high: street, front: 28.5, north: -4.1, south: 4.1, lanes: [{ w: -2.3, way: down }, { w: 0, way: up }, { w: 2.3, way: up }] };
+const shaft = { from: 90, to: 29.9, high: street, front: 28.5, north: -4.1, south: 4.1, steel: 2.4, lanes: [{ w: -2.3, way: down }, { w: 0, way: up }, { w: 2.3, way: up }] };
 const doors = { A: { at: [84.5, 10.12], out: [0, 1], street, ground: 0.9 } }, east = 97.5, parting = 4.5;
 export const koivusaari = layWay({
   site: { x: -4712.65574, z: 1196.04865, yaw: -0.3309677 },
-  paint: { wall: [0.52, 0.52, 0.51], vault: [0.44, 0.44, 0.44], floor: [0.36, 0.35, 0.34], column: [0.52, 0.42, 0.30], ceiling: [0.40, 0.40, 0.40] },
+  paint: { steel: [0.72, 0.71, 0.68], tread: [0.34, 0.34, 0.33], wall: [0.52, 0.52, 0.51], vault: [0.44, 0.44, 0.44], floor: [0.36, 0.35, 0.34], column: [0.52, 0.42, 0.30], ceiling: [0.40, 0.40, 0.40] },
   platform: levels.platform, shafts: [shaft], doors,
   rooms: [
     { points: box(shaft.from, east, shaft.north, parting), floor: street, high: 4.2, open: [[2, shaft.from, east, 4.2], [3, shaft.north, shaft.south, headroom]] },

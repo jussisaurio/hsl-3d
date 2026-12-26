@@ -49,7 +49,7 @@ const tunnel = { "hall-stairs": "Rautatientori J way", "hall-rautatientori-ring"
 // The halls have colours of their own, see metro-hall.js.
 if (name !== "metro-way" && !tunnel && !wayUp && !crossing) Object.assign(albedo, { [finish.beam]: 0.3, [finish.brown]: 0.26, [finish.rock]: 0.6, [finish.stone]: 0.46, [finish.wall]: 0.3 });
 if (name === "metro-way" || tunnel) Object.assign(albedo, stationAlbedo);
-for (const [part, [r, g, b]] of Object.entries((station ? stationHalls[station].paint : waysUp[wayUp]?.deep?.paint) ?? {})) albedo[finish[part]] = 0.3 * r + 0.6 * g + 0.1 * b;
+for (const [part, [r, g, b]] of Object.entries((station ? stationHalls[station].paint : waysUp[wayUp]?.paint) ?? {})) albedo[finish[part]] = 0.3 * r + 0.6 * g + 0.1 * b;
 let plan;
 function shape() {
   if (name === "metro-way") return wayMeshes();

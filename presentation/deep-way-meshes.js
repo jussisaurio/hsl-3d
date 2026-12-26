@@ -111,12 +111,13 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     else (k > 0 ? east : west)(block[2], block[3], f.low, lid, k > 0 ? block[1] : block[0], steel);
     for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 2);
   }
-  for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel, arched } of shafts) {
+  for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel, arched, steel: bare } of shafts) {
     const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front + reveal, [north, south] = f.walls;
     if (black) { darkShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }
     // Enamelled walls and a plain vault, as in the other stations.
     if (arched) { rockShaft(f, foot, { north, south, middle: k * middle, spring, rise }, side, k > 0 ? lamps : turnedLamps); continue; }
-    side.kit.vaultOver(f, { north, south, middle: k * middle, spring, rise }, [f.from, barrel ? undefined : headroom], [foot, mouth], barrel ? {} : { lids: true, before: 0 });
+    side.kit.vaultOver(f, { north, south, middle: k * middle, spring, rise }, [f.from, barrel ? undefined : headroom], [foot, mouth], barrel ? {} : { lids: true, before: 0, lines: bare ?? 1 });
+    if (bare) f.glow = steel;
     planes(side.quad).up(foot, f.to, north, south, platform, floor);
     if (!barrel) coverEnds(f, side.quad);
     if (barrel) barrelOver(f, { ...barrel, middle: k * middle, half: (south - north) / 2, spring, rise, wide: barrel.half }, side);

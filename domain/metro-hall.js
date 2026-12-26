@@ -52,7 +52,7 @@ export const survey = (all = tracks) => hallPlan(central, all);
 // have one of their own on the south side, `wide` metres deep and with a wall behind it.
 export function hallPlan(hall, all = tracks) {
   const { ends, vault, edge, beyond, lane, wide, siding } = hall, south = lane !== 1 && rail(hall, all[0]), north = lane !== 0 && rail(hall, all[1]);
-  const spans = all.slice(0, 4).map((track, i) => ({ track, lane: i % 2 })).filter((one) => lane === undefined || one.lane === lane).map(({ track, lane }) => {
+  const spans = all.slice(0, 4).map((track, i) => ({ track, lane: i % 2 })).filter(({ track, lane: own }) => (lane === undefined || own === lane) && track.stations.some((stop) => stop.name === hall.name)).map(({ track, lane }) => {
     const at = rail(hall, track), [a, b] = [at(ends.west, 2), at(ends.east, 2)];
     return { track, lane, from: Math.min(a, b), to: Math.max(a, b) };
   });
@@ -85,14 +85,16 @@ export const mouth = { wide: 2.42, spring: bore.spring - 0.05, crown: bore.crown
 export const mouthTop = (o) => mouth.spring + (mouth.crown - mouth.spring) * Math.sqrt(Math.max(0, 1 - (o / mouth.wide) ** 2));
 
 // Where a walker's middle may be: not over the edge, not in the house or on a bench.
+export const post = 0.45;
 const clear = 0.36, leaves = 0.95, safe = 0.45;
 export function platformRoom(plan) {
-  const { ends, level, house, houses, benches, toLocal, toWorld } = plan;
+  const { ends, level, house, houses, benches, columns = [], toLocal, toWorld } = plan;
   function free(u, w) {
     if (u < ends.west + clear || u > ends.east - clear) return false;
     if (!plan.decks.some((deck) => { const [n, s] = deck(u); return w >= n + safe && w <= s - safe; })) return false;
     const front = plan.way && w > house.panes[0] - clear && w < house.panes[1] + clear ? leaves : clear;
     if (houses.some((one) => u > one.west - front && u < one.east + clear && w > one.north - clear && w < one.south + clear)) return false;
+    if (columns.some(([a, b]) => Math.hypot(u - a, w - b) < post + clear)) return false;
     return !benches.some((b) => Math.abs(u - b.u) < b.long / 2 + clear && Math.abs(w - b.w) < b.deep / 2 + clear);
   }
   const at = (x, z, eye) => stands(level, eye) && free(...toLocal(x, z));

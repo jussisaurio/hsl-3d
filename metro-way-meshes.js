@@ -58,10 +58,12 @@ export function stairKit(solid, treads, lamps, glow = dark) {
         strip(Array.from({ length: n + 1 }, (_, i) => { const u = f.from + (f.to - f.from) * i / n; return [[[u, f.height(u), w - f.half], [0.5, 0.866, 0].map((v, k) => (k ? v : -v))], [[u, f.height(u), w + f.half], [-0.5, 0.866, 0]]]; }), tread);
         treads.push({ flight: flights.indexOf(f), way, w, half: f.half, steps: Math.ceil((f.from - f.to) / f.depth), chart });
         for (const u of [f.from, f.to]) { const sign = u === f.from ? 1 : -1; up(Math.min(u + sign * 0.03, u + sign * 0.6), Math.max(u + sign * 0.03, u + sign * 0.6), w - f.half, w + f.half, f.height(u) + 0.012, steel); up(u - 0.03, u + 0.03, w - f.half, w + f.half, f.height(u) + 0.012, edge); }
-      } else for (let i = 0; i < 24; i++) {
-        const run = f.run / 24, u = f.begin - i * run, y = f.high - (i + 1) * (f.high - f.low) / 24;
-        up(u - run, u, w - f.half, w + f.half, y, stone); west(w - f.half, w + f.half, y, y + (f.high - f.low) / 24, u, stone);
-        if (!i) { up(u, f.from, w - f.half, w + f.half, f.high, stone); up(f.to, f.end, w - f.half, w + f.half, f.low, stone); }
+      } else for (let i = 0, { stones = 24 } = f; i < stones; i++) {
+        const run = f.run / stones, u = f.begin - i * run, y = f.high - (i + 1) * (f.high - f.low) / stones;
+        // On stairs that stand on a floor the lowest step is that floor.
+        if (!f.stones || i < stones - 1) up(u - run, u, w - f.half, w + f.half, y, stone);
+        west(w - f.half, w + f.half, y, y + (f.high - f.low) / stones, u, stone);
+        if (!i) { up(u, f.from, w - f.half, w + f.half, f.high, stone); if (!f.stones) up(f.to, f.end, w - f.half, w + f.half, f.low, stone); }
       }
       for (const s of [-1, 1]) {
         const at = (d) => w + s * (f.half + d), face = (p, q, id) => (s > 0 ? along(path, q, p, id) : along(path, p, q, id));
@@ -131,7 +133,7 @@ export function stairKit(solid, treads, lamps, glow = dark) {
         quad([u - 1.5, z + 0.1, w + 0.08], [u, y + 0.1, w + 0.08], [u, y + 0.1, w - 0.08], [u - 1.5, z + 0.1, w - 0.08], steel);
         quad(...end(u, y), steel); quad(...end(u - 1.5, z).reverse(), steel);
       }
-      for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55, 0, 1]);
+      for (const t of [0.25, 0.75]) lamps.push([u - 1.5 * t, y + (z - y) * t - 0.04, w, 0.85 * lines, 0, -1], [u - 1.5 * t, y + (z - y) * t + 0.14, w, 0.55 * lines, 0, 1]);
     }
   }
   return { wallOf, tube, bar, sides, movingStairs, vaultOver };
