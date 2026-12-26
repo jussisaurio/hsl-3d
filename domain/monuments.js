@@ -67,6 +67,8 @@ const ofStations = [
   { x: 7544.23, z: -5708.4, ux: 0.3802, uz: 0.9249, boxes: [[-1, 169, -9.5, 10.5]] },
   { x: 7912.87, z: -6811.62, ux: 0.8656, uz: -0.5007, boxes: [[61, 172, -10, 11.2]] },
   { x: 9460.81, z: -7185.49, ux: 0.8526, uz: -0.5226, boxes: [[-30, 165, -12.5, 9]] },
+  { x: 10039.67, z: -3480.39, ux: 0.9421, uz: 0.3353, boxes: [[15, 166, -12.2, 11.5]] },
+  { x: 11171.08, z: -3647.91, ux: 0.9907, uz: -0.1358, boxes: [[-40, 183, -14.3, 12.5]] },
 ];
 const ofStation = (points, west, north) => ofStations.some(({ x, z, ux, uz, boxes }) => boxes.some(([a0, a1, w0, w1]) => points.every((p) => {
   const dx = west + p.x - x, dz = north + p.y - z, a = dx * ux + dz * uz, w = dz * ux - dx * uz;

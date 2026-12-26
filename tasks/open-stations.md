@@ -1,8 +1,8 @@
 # Walk to the metro at every station in the open air
-status: active
+status: review
 priority: high
 area: rides
-branch: r8/open-myllypuro
+branch: r8/open-rastila
 
 Goal of the owner: the whole metro joined to the city on foot. `underground.md` and `underground` on the forum have the stations in the rock, this file has the ones in the open: Kalasatama, Kulosaari, Siilitie, Myllypuro, Kontula, Mellunmäki, Rastila and Vuosaari. Puotila lies in the rock.
 
@@ -12,7 +12,7 @@ How it is built: one entry for each station in `domain/surface-stations.js`, dra
 
 ## State on 26 December
 
-Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are handed in on `r8/open-myllypuro`. Rastila and Vuosaari are next: heights are in the table below, `roofs` for Vuosaari in `bake-metro.js` goes when it is built.
+Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are merged. Rastila and Vuosaari are handed in on `r8/open-rastila`, with the shoulder of the tracks in stone: it was olive and looked like a strip of grass.
 
 ## Known, and where from
 
@@ -28,8 +28,8 @@ Platforms lie 1.22 to 1.27 m over the bed in the scan. With rails 0.18 m over th
 | Myllypuro | 24.30 | 25.78 | 23.25 |
 | Kontula | 31.48 | 32.16 | 30.43 |
 | Mellunmäki | 20.57 | 26.07 | 19.52 |
-| Rastila | 8.27 | 10.00 | |
-| Vuosaari | 9.85 | 10.82 | |
+| Rastila | 8.27 | 10.00 | 7.22 |
+| Vuosaari | 9.85 | 10.82 | 8.80 |
 
 ## Siilitie
 
@@ -50,6 +50,14 @@ All three have the same plan at their eastern end: a hall on the street over the
 - **Not there:** entrance B of Myllypuro (a building site on the map), at Kontula entrances A, C and D with their stairs and escalator, at Mellunmäki entrance A and its way under the tracks. All lifts. Moving steps.
 - **Streets over the cutting:** with the land lowered to the tracks, the main road at Kontula ran down onto the platform. `tools/station-decks.js` puts both streets into `public/decks.json`. Streamed tiles did not ask for bridges at all until now (`tile.worker.js`).
 - **Weak at Mellunmäki:** the land climbs over the last 7 m of track beside the platform, where no train stops. Otherwise the hall would stand over a pit: the grid has a point every 16 m.
+
+## Rastila and Vuosaari
+
+- **From the map:** platforms, the way up at the eastern ends: 35 steps at Rastila (entrance C), 26 steps and two escalators at Vuosaari. Their mapped lengths fit the measured heights, so nothing is stretched here.
+- **From the scan:** platforms (8.27 and 9.85 m), beds, the streets over the tracks (12.6 and 13.8 m, 14.1 m), the platform roof of Rastila at 13.9 m, its hall between the tracks (6.8 m wide, 19.3 m at the ridge), the hall of Vuosaari over the tracks (14.3 m, 30 m long).
+- **Vuosaari's halves lie apart:** the northern one from 0 to 130.6 m, the southern one from 45.8 to 176.6 (`starts` and `wing` in `domain/surface-stations.js`).
+- **Our estimate:** the glass roof of Vuosaari has a ridge at 18.2 m and edges at 13.6, drawn flat at 14.8. The door of its hall stands where the mapped corridor ends on the street in the east. Width of the stairs, walls, columns, lamps, materials, girders of the three decks (0.8 m). In the east of Vuosaari the land is drawn solid up to the street: the tracks go on below it, but trains here do not.
+- **Not there:** entrances A and B of Rastila with their two halls, C of Vuosaari and the way out at the side of its hall (B), its square in the west at 14.2 m. The ways up to C are a closed house. No lifts, nothing moves.
 
 ## Lamps over the doors
 
@@ -80,7 +88,7 @@ On the platform itself, at 1200 x 750 and before that merge, a train with people
 
 For an eye lower than the platform, people and benches come within 100 m of its middle instead of 260. That was meant to save what one cannot see from the street. No saving is shown for it.
 
-Tried in the app with a made-up train, walked in, boarded, rode, got off at the height of the platform and walked out: Kalasatama to Kulosaari and back, Kulosaari to Siilitie and back, Kalasatama to Siilitie, and Kulosaari to Siilitie at night. Each once, 0 wrong floors inside.
+Tried in the app with a made-up train, walked in, boarded, rode, got off at the height of the platform and walked out: Kalasatama to Kulosaari and back, Kulosaari to Siilitie and back, Kalasatama to Siilitie, and Kulosaari to Siilitie at night. Each once, 0 wrong floors inside. Later the same way by day, 0 wrong floors: Myllypuro to Kontula, Kontula to Mellunmäki, Rastila to Vuosaari and Vuosaari to Rastila, each there and back.
 
 Myllypuro, Kontula and Mellunmäki, read from `HSL_GL.counts`, phone size, by day, one visit each, traffic included. The eye also stands higher than before, on the corrected land:
 
@@ -91,10 +99,20 @@ Myllypuro, Kontula and Mellunmäki, read from `HSL_GL.counts`, phone size, by da
 | Mellunmäki, door | 265k | 267k | 281k |
 | Kontula, on the bridge | 117k | 126k | 125k |
 
+Rastila and Vuosaari, the same way. Without the station there is no street over the tracks, so the eye stood 6 m lower there and the two columns show different pictures:
+
+| View | Without | With the station |
+| --- | --- | --- |
+| Rastila, door | 229k | 230k |
+| Vuosaari, door | 228k | 230k |
+
 In front of a door the hall hides the platform, so its people and benches are left out there (`behindHall` in `domain/surface-stations.js`). On the bridge at Kontula one sees them, and at the door there the eye stood 18 cm past the corner of the hall, where one looks along its wall to the platform. Over the 3 % agreed: Kontula, 20,000 of its 23,000 are people. Mellunmäki is over 231,000, the number asked for, but was so without the station: trees and houses.
 
 ## What failed
 
+- A street on a bridge right in front of a hall: its railing stood across the door of Rastila, and a test walker went through it. `door` in `tools/station-decks.js` leaves it out, a test looks at every such door.
+- Waiting at Vuosaari where one got off: the train back stops 45 m further west, because the halves lie apart.
+- Raising the land for a street over the tracks with the entry for a hall: the tool then left the track bed out and the land swung down to 2 m. A street that crosses on a bridge raises only its ends.
 - A bank of earth in front of the hall that begins where the hall ends: the grid drew it down to the tracks, and the doors of Kontula and Mellunmäki hung in the air. It has to begin a grid step before the hall.
 - Track that the map calls covered was a tunnel for whoever rides, with walls outside the windows, also at Myllypuro and Kontula where the real roof now stands. Numbers did not show it, the picture from the seat did. Within 180 m of a built station covered track is now open.
 - Explaining the bare slope at Siilitie by coarse cells of a photograph: there are none for streamed tiles.
