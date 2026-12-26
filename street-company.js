@@ -2,6 +2,7 @@ import { props } from "./domain/street-life.js";
 import { attendance } from "./domain/attendance.js";
 import { isCoach } from "./domain/fleet-assets.js";
 import { footprintBlocked } from "./domain/footprints.js";
+import { timeLeft } from "./domain/work-slice.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { signalPlan } from "./domain/signal-plan.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
@@ -218,11 +219,14 @@ function sitters(bench, coats) {
 }
 
 export function createCompany({ warmth = () => 1 } = {}) {
-  const stops = new Map(), benches = new Map(), last = new Map(), crossing = new Map(), pedestrians = [];
+  const known = new WeakSet(), stops = new Map(), benches = new Map(), last = new Map(), crossing = new Map(), pedestrians = [];
   let lanesAt = -Infinity, asked = 0, rows, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity, seatsUntil = -Infinity;
   // Furniture and roofs arrive after the street. Ask again now and then.
   function clear(p, platform, time) {
     if (!(time < p.checked && time > p.checked - 4)) {
+      // Whoever is new waits for a picture with time, the others keep what they know.
+      if (!timeLeft()) return known.has(p) && !p.blocked;
+      known.add(p);
       p.checked = time + 1.5 + p.phase;
       p.blocked = footprintBlocked(p.ax, p.az, 0.24) || platform.closed?.(p.ax, p.az);
       // A platform between the tracks stands above the terrain.
@@ -239,6 +243,11 @@ export function createCompany({ warmth = () => 1 } = {}) {
       listed = [];
       for (const row of rows ?? []) {
         current.add(row.code);
+        if (!stops.has(row.code) && !timeLeft()) {
+          // Look at the stops again in the next picture.
+          rows = undefined;
+          continue;
+        }
         if (!stops.has(row.code)) stops.set(row.code, waiters(row, (random, rest) => person(random, coats, rest)));
         for (const p of stops.get(row.code)) {
           p.watch.row = row;
@@ -254,7 +263,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
     }
     // The lights of Kaivokatu are the only ones with surveyed lamps.
     // They wait until the pavement on both sides is there to walk on.
-    if (crossing.size < crossings.length && !(time < lanesAt && time > lanesAt - 4)) {
+    if (crossing.size < crossings.length && timeLeft() && !(time < lanesAt && time > lanesAt - 4)) {
       // One crossing at a time: a search for free pavement takes a while.
       while (asked < crossings.length) {
         const c = crossings[asked++];
@@ -278,7 +287,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
       else p.time = undefined;
     }
     // Look again after a walk, or for furniture that has arrived since.
-    if ((x - seatX) ** 2 + (z - seatZ) ** 2 > 20 ** 2 || !(time < seatsUntil && time > seatsUntil - 6)) {
+    if (timeLeft() && ((x - seatX) ** 2 + (z - seatZ) ** 2 > 20 ** 2 || !(time < seatsUntil && time > seatsUntil - 6))) {
       seatsUntil = time + 5;
       seatX = x;
       seatZ = z;
@@ -293,7 +302,7 @@ export function createCompany({ warmth = () => 1 } = {}) {
     const outside = level * warmth();
     for (const p of seats) if (p.attendance < outside && near(p, x, z, radius)) actors.push(p);
     for (const p of actors) if (p.chase) releaseRunner(p, time);
-    if (time >= next || time < next - 1) {
+    if (timeLeft() && (time >= next || time < next - 1)) {
       next = time + 0.4;
       hurry(actors, platform, time, last);
     }
