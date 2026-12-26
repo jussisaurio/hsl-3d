@@ -44,12 +44,12 @@ forgetGround();
 assert.equal(groundStirs(camera, 0), null, "nothing of it is in the picture");
 // The part of the picture holds every place on the ground that a tram can
 // change, also when half of it stands behind the eye.
-const clear = sky.skyLight.value.slice();
+const high = sky.sunRay.value.slice(), low = [0.99, 0.1, 0.1];
 for (const light of ["clear", "dark cloud", "night"]) for (const [z, yaw] of [[0, 0], [60, 0.4], [78, 1.2], [-30, 2.5]]) {
   const dusk = light === "night", lit = light !== "clear";
   daylight.value = !dusk;
-  sky.skyLight.value.set(clear);
-  if (light === "dark cloud") sky.skyLight.value.fill(0.5);
+  sky.weatherAir.value[0] = light === "dark cloud" ? 1 : 0;
+  sky.sunRay.value.set(light === "dark cloud" ? low : high);
   const v = { x: 3, z, yaw };
   selectCoaches([], undefined, 0, 80, 40);
   keepGround();
@@ -66,7 +66,8 @@ for (const light of ["clear", "dark cloud", "night"]) for (const [z, yaw] of [[0
     assert(place && px >= place[0] && px <= place[2] && py >= place[1] && py <= place[3], `${[light, z, along, side, px, py, place]}`);
   }
 }
-sky.skyLight.value.set(clear);
+sky.weatherAir.value[0] = 0;
+sky.sunRay.value.set(high);
 // Where the shadow was, the image is still renewed for half a second.
 daylight.value = true;
 const ahead = (x) => { selectCoaches([], undefined, 0, 80, 40); projectCoach({ x, z: 40 }, 1.57, 0, 0, 0, coaches.tram); };

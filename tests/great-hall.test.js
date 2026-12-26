@@ -200,3 +200,24 @@ test("the pieces that are drawn hold every triangle of the hall once, in its ord
     }
   }
 });
+
+test("only the light that counts is opened, and nothing twice", async () => {
+  const { layersFor, layersOf, sunLight } = await import("../domain/hall-light.js");
+  const at = (turn, height) => { const t = turn * Math.PI / 180, h = height * Math.PI / 180; return sunLight({ x: Math.sin(t) * Math.cos(h), y: Math.sin(h), z: Math.cos(t) * Math.cos(h) }); };
+  assert.deepEqual(layersFor(at(0, -20)), [0, 1], "at night the sky and the lamps");
+  const noon = at(5, 6.4);
+  assert.deepEqual(layersFor(noon), [0, 1, 10, 11, 14, 15]);
+  assert(Math.abs(noon.shares.reduce((a, b) => a + b) - 1) < 1e-9);
+  for (let turn = -90; turn <= 90; turn += 7) for (let height = -5; height < 60; height += 6) assert(layersFor(at(turn, height)).every((n) => n < 22));
+  const opened = [], here = layersOf(22, async (layer) => { if (layer === 7) throw Error("broken"); opened.push(layer); });
+  assert.equal(here.all([0, 1]), false);
+  await here.bring([0, 1, 10]);
+  assert.equal(here.all([10, 1]), true);
+  assert.deepEqual(opened, [0, 1, 10]);
+  const { warn } = console; let told = 0; console.warn = () => told++;
+  for (let picture = 0; picture < 5; picture++) { assert.equal(here.all([7]), false); await new Promise(setImmediate); }
+  console.warn = warn;
+  assert.equal(told, 1, "a broken layer is told once");
+  await here.bring([3]);
+  assert.equal(here.all([3]), true, "and the others still come");
+});

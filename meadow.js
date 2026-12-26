@@ -138,7 +138,7 @@ export function lawn(entry, mask, height = heightAt) {
    if(daylight){
     sunTrees=0.;
     float exposure=exposureAt(root,vec3(0.,1.,0.),1.);
-    color*=mix(mix(vec3(.87,.86,.83),vec3(.64,.73,.855),season.x),vec3(1.),exposure);
+    color*=mix(mix(vec3(.87,.86,.83),groundShade,season.x),vec3(1.),exposure);
     groundSun(exposure);
    }
    color=airlight(cameraPosition-at,color);

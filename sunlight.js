@@ -111,11 +111,10 @@ float exposureAt(vec3 p,vec3 normal,float outside){
  sunHit=sunUsed=visible*facing;
  return visible;
 }
-// Ground colour already includes the midday sun at full exposure. Rough
-// paving returns more of a grazing sun than a smooth diffuse plane.
+// Ground colour already includes the midday sun at full exposure.
 void groundSun(float exposure){
- sunUsed=exposure*.743;
- sunHit=sunUsed*pow(max(0.,sunRay.y)/.743,.5);
+ sunUsed=exposure*groundUsed;
+ sunHit=exposure*max(0.,sunRay.y);
 }
 `;
 export const sunlightGLSL = sunlight(false);
