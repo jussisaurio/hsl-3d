@@ -54,6 +54,7 @@ function variant({ vertexShader, fragmentShader, uniforms, defines }, flag) {
 export function fleetBatches({ scene, paint, link, furnish, load = () => import("../vehicle-model.js") }) {
   const active = new Map(),
     pending = new Set(),
+    unseen = new Set(),
     shells = new Map();
   const key = (mode, tier) => mode + ":" + tier;
   // A cabin that a film has yet to rehearse leaves the vehicle its exterior.
@@ -74,13 +75,14 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       console.warn("Vehicle models unavailable", error);
       setTimeout(() => { loading = undefined; }, 15000);
     });
-    return active.get(key(mode, detail.distant)) ??
-      (shells.has(key(mode, detail.distant)) ? batch(mode, detail.distant) : undefined);
+    return farBody(mode);
   }
+  const farBody = (mode) => active.get(key(mode, detail.distant)) ??
+    (shells.has(key(mode, detail.distant)) ? batch(mode, detail.distant) : undefined);
   function batch(mode, tier) {
     const id = key(mode, tier);
     const resident = active.get(id);
-    if (resident) return resident;
+    if (resident) return unseen.has(id) ? farBody(mode) ?? resident : resident;
     if (tier === detail.interior)
       throw Error("Cabin still unavailable: " + mode);
     const near = tier === detail.exterior;
@@ -102,7 +104,13 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       scene.add(mesh);
       active.set(id, mesh);
       shells.delete(id);
-      return mesh;
+      // The body for afar stands in until this one can be drawn.
+      const far = near && farBody(mode);
+      if (!far) return mesh;
+      unseen.add(id);
+      const seen = () => { unseen.delete(id); };
+      Promise.resolve(link(mesh)).then(seen, seen);
+      return far;
     } catch (error) {
       mesh.removeFromParent();
       mesh.dispose();

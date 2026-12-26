@@ -4,7 +4,7 @@
 // moment. For the last pass it is a black picture, once for two seconds when a phone gave up its effects.
 //   node tools/first-turns-check.js [version] [--only=night,rain] [--alone] [--slow=4] [--keep=folder] [--pictures=folder] [--json=file]
 // Goes through all turns in one visit at the size of a phone, or with --alone each in a
-// visit of its own. Watches what the browser really shows. Fails when a picture is black,
+// visit of its own. Watches what the browser really shows. Fails when a picture is black or flashes up between two others,
 // or when the pass that draws on the screen was left out. Lists what else was missing and
 // for how long. A version is a folder with a checkout or anything git knows.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "
 const version = versionOf(flags.find((s) => !s.startsWith("--")) ?? ".");
 const folder = value("keep") ? resolve(value("keep")) : mkdtempSync(join(tmpdir(), "hsl-turns-"));
 const at = (hour, day = 14) => Date.UTC(2026, 11, day, hour - 2);
-const pictures = value("pictures");
+const pictures = value("pictures"), folderOf = (name) => join(resolve(pictures), name.replaceAll(" ", "-"));
 const street = [245, 420, 22, 1.53, .225], above = [300, 500, 1370, .43, .55];
 
 // In the order of one visit. `do` runs in the page, `until` says that it has happened.
@@ -79,6 +79,7 @@ function listen() {
 }
 
 async function visit(browser, url, list) {
+  if (pictures) for (const { name } of list) rmSync(folderOf(name), { recursive: true, force: true });
   const { page, faults, close } = await openPage(browser, url, { size: [402, 714], density: 2, phone: true, query: "motion", before: visitor });
   const cdp = await page.context().newCDPSession(page), shown = [], rows = [];
   try {
@@ -102,24 +103,28 @@ async function visit(browser, url, list) {
       await page.waitForFunction(() => LAB.whole(), null, { timeout: 20000 }).catch(() => {});
       const left = await page.evaluate(() => [...LAB.left.values()]), base = await page.evaluate(() => performance.timeOrigin);
       let black = 0, longest = 0, since;
+      const small = [];
       for (const { at, data } of shown.filter(({ at }) => at >= start)) {
         if (pictures) {
-          const to = join(resolve(pictures), turn.name.replaceAll(" ", "-"));
+          const to = folderOf(turn.name);
           mkdirSync(to, { recursive: true });
           writeFileSync(join(to, String(Math.round(at - start)).padStart(5, "0") + ".jpg"), Buffer.from(data, "base64"));
         }
-        const dark = await isBlack(Buffer.from(data, "base64"));
+        const points = await pointsOf(Buffer.from(data, "base64")), dark = isBlack(points);
+        small.push({ at: Math.round(at - start), points });
         if (dark) { black++; since ??= at; }
         if (since !== undefined) longest = Math.max(longest, at - since);
         if (!dark) since = undefined;
       }
-      rows.push({ turn: turn.name, happened, pictures: shown.length, black, blackFor: Math.round(longest),
+      const flashes = flashesOf(small);
+      rows.push({ turn: turn.name, happened, pictures: shown.length, black, blackFor: Math.round(longest), flashes,
         left: left.map(({ name, screen, first, last, pictures }) => ({ name, screen, pictures, from: Math.round(base + first - start), for: Math.round(last - first) })).sort((a, b) => b.for - a.for) });
       const { left: gone } = rows.at(-1);
-      console.log(`${turn.name.padEnd(24)}${happened ? "" : "DID NOT HAPPEN "}${black ? `BLACK in ${black} of ${shown.length} pictures, ${Math.round(longest)} ms` : `${shown.length} pictures`}${gone.length ? `, left out ${gone.length}: ` + gone.slice(0, 4).map((one) => `${one.name} ${one.for} ms`).join("; ") : ""}`);
+      console.log(`${turn.name.padEnd(24)}${happened ? "" : "DID NOT HAPPEN "}${black ? `BLACK in ${black} of ${shown.length} pictures, ${Math.round(longest)} ms` : `${shown.length} pictures`}${flashes.map(({ at, for: time }) => `, WRONG PICTURE at ${at} ms for ${time} ms`).join("")}${gone.length ? `, left out ${gone.length}: ` + gone.slice(0, 4).map((one) => `${one.name} ${one.for} ms`).join("; ") : ""}`);
     }
     // A page that stopped with an error shows its last picture for ever.
-    if (faults.size) throw Error("The page made errors, so nothing here counts");
+    // Streets that this copy does not have are no error of the page.
+    if ([...faults].some((fault) => !fault.startsWith("Tile unavailable"))) throw Error("The page made errors, so nothing here counts");
   } finally {
     for (const fault of faults) console.log("  the page says: " + fault.slice(0, 200));
     await close();
@@ -128,11 +133,25 @@ async function visit(browser, url, list) {
 }
 
 // All of it, corners too: a night over the sea has stars, lamps or a horizon.
-async function isBlack(bytes) {
+const isBlack = (points) => points.every((value) => value < 5);
+async function pointsOf(bytes) {
   const image = await loadImage(bytes), side = 24, canvas = createCanvas(side, side), g = canvas.getContext("2d");
   g.drawImage(image, 0, 0, side, side);
-  return g.getImageData(0, 0, side, side).data.every((value, i) => i % 4 === 3 || value < 5);
+  return g.getImageData(0, 0, side, side).data.filter((_, i) => i % 4 < 3);
 }
+// A cut goes from one still view to another. What jumps and soon jumps again, with rest
+// before and after, was something that nobody should have seen: a seat without its cabin.
+// A flight has no rest.
+function flashesOf(shown, jump = 24, rest = 9, longest = 400) {
+  const steps = shown.map(({ points }, i) => i ? apart(shown[i - 1].points, points) : 0);
+  const calm = (i) => !(steps[i] > rest);
+  const cuts = steps.flatMap((step, i) => step > jump && (calm(i - 1) || calm(i + 1)) ? [i] : []);
+  return cuts.flatMap((from, k) => {
+    const to = cuts[k + 1], time = to && shown[to].at - shown[from].at;
+    return time < longest && calm(from - 1) && calm(to + 1) ? [{ at: shown[from].at, for: time }] : [];
+  });
+}
+const apart = (a, b) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
 
 let server, browser;
 try {
@@ -142,7 +161,7 @@ try {
   const rows = [];
   for (const some of has("alone") ? list.map((turn) => [turn]) : [list]) rows.push(...await visit(browser, server.url, some));
   if (value("json")) writeFileSync(value("json"), JSON.stringify(rows, null, 1));
-  const wrong = rows.filter(({ happened, black, left }) => !happened || black || left.some(({ screen }) => screen));
+  const wrong = rows.filter(({ happened, black, flashes, left }) => !happened || black || flashes.length || left.some(({ screen }) => screen));
   console.log(wrong.length ? `\n${wrong.length} of ${rows.length} turns are wrong: ${wrong.map(({ turn }) => turn).join(", ")}` : `\nAll ${rows.length} turns show a picture throughout`);
   if (wrong.length) process.exitCode = 1;
 } finally {

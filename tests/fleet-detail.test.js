@@ -253,9 +253,11 @@ test("a distant body stands in while the fallback models load", async () => {
   const { model } = await import("../vehicle-model.js");
   const arrived = Promise.withResolvers();
   let loads = 0;
+  const linked = [];
   const scene = new Scene(), base = new ShaderMaterial();
   const batches = fleetBatches({
-    scene, paint: () => base, link() {},
+    scene, paint: () => base,
+    link() { const one = Promise.withResolvers(); linked.push(one); return one.promise; },
     load() { loads++; return arrived.promise; },
   });
   assert.equal(batches.batch("bus", detail.distant), undefined);
@@ -270,7 +272,14 @@ test("a distant body stands in while the fallback models load", async () => {
   assert.equal(loads, 1);
   arrived.resolve({ model });
   await arrived.promise;
+  // And while its pipeline is built.
+  assert.equal(batches.batch("bus", detail.exterior), far);
+  assert.equal(linked.length, 1);
+  assert.equal(batches.batch("bus", detail.exterior), far);
+  linked[0].resolve();
+  await new Promise(setImmediate);
   const near = batches.batch("bus", detail.exterior);
+  assert.equal(linked.length, 1);
   assert.notEqual(near, far);
   assert(near.geometry.index.count > 300);
   assert.equal(batches.has("bus", detail.exterior), true);
