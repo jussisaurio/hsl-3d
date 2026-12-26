@@ -45,6 +45,7 @@ import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
 import { byPlace } from "./presentation/crown-groups.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { snowNear } from "./season.js";
@@ -77,6 +78,7 @@ import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, sceneSize, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { castersOf } from "./presentation/mesh-bounds.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
@@ -678,7 +680,7 @@ function fitRoofs(renderer, camera) {
 }
 // How large a point of the picture is, one metre away.
 const pointSize = (camera, renderer) => 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
-const nightGround = createNightGround({ decode: decodePixels, uploadSlot });
+const nightGround = createNightGround({ decode: decodePixels, uploadSlot, shown: makeSmaller });
 const opening=new Map();
 const openingStream = createOpeningStream();
 const tiles = createTileScheduler({
@@ -994,8 +996,10 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     entry.lacking = data.lacking?.length ? data.lacking : undefined;
-    takeOver(active.get(entry.key), entry, renderer, camera);
+    const old = active.get(entry.key), changed = castersOf(entry.group, castersOf(old?.group));
+    takeOver(old, entry, renderer, camera);
     publish(entry, data);
+    makeSmaller(tex);
     landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
@@ -1003,7 +1007,7 @@ async function stageTile(entry, data, renderer, camera) {
     fit(entry);
     floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
     if (entry.range < 1600) {
-      invalidateSun();
+      invalidateSun(false, changed);
       invalidateReflection();
     }
     retireOpening(entry.key);
@@ -1021,7 +1025,7 @@ async function stageTile(entry, data, renderer, camera) {
 
 function drop(entry, range = 0) {
   // Tiles leave far outside both light maps.
-  if (range < 1600) invalidateSun();
+  if (range < 1600) invalidateSun(false, castersOf(entry.group));
   evict(entry);
   landmarksOf(entry.key, false);
 }

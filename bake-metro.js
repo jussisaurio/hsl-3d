@@ -6,6 +6,7 @@
 // map between Kalasatama and Herttoniemi, and the rails of OpenStreetMap east of
 // that. Platforms: OpenStreetMap.
 // How deep they lie is an estimate, see `depths`.
+import "./tools/in-turn.js";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { followRails, layHeights } from "./bake-rails.js";

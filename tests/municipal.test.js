@@ -1,3 +1,4 @@
+import "../tools/in-turn.js";
 import { keyAt, localTile, stationTile, tileSize } from "../domain/grid.js";
 import { roofArea, roofCell } from "../domain/roof-grid.js";
 import { gzipSync } from "node:zlib";

@@ -3,6 +3,7 @@
 // windows and profiles. Checks in the Chrome that somebody also browses with push
 // that person's shaders out, and the city is slow for them on the next visit.
 // HSL_BROWSER=chrome goes back to the installed Chrome.
+import "./in-turn.js";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as playwright from "playwright";

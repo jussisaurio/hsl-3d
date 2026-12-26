@@ -4,6 +4,7 @@ import { veiled } from "./survey-view.js";
 import { stand, leave, updateClock } from "./landmarks.js";
 import { invalidateSun } from "./sunlight.js";
 import { cardOnly } from "./presentation/card-only.js";
+import { castersOf } from "./presentation/mesh-bounds.js";
 export { monumentMaterial } from "./monument-material.js";
 
 // Beyond fullRange a light copy stands in, and farther on one with fewer triangles, as long
@@ -77,8 +78,9 @@ export function raise(scene, part, material, sites) {
   scene.add(mesh);
   for (const { id } of sites) (full ? fullSites : outline ? outlined : modelledSites).add(id);
   // Its shadow was that of the light copy. The light of the city is too coarse to tell.
-  if (full) { invalidateSun(true); return mesh; }
-  stand(sites);
+  const area = castersOf(mesh);
+  if (full) { invalidateSun(true, area); return mesh; }
+  stand(sites, area);
   return mesh;
 }
 export function razeFull(mesh, site) {

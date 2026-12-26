@@ -3,6 +3,7 @@
 // register-extract.json: record, use, year, material, frame, storeys and type. No address and
 // no name is in it. The bake of the kinds and its test read this file, so that
 // neither needs the service. Run it again when the footprints change.
+import "./tools/in-turn.js";
 import { writeFileSync as save } from "node:fs";
 import { buildingFootprints } from "./building-footprints.js";
 import { tileKeys, tileLayers } from "./building-survey.js";

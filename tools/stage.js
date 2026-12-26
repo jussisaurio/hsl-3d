@@ -4,7 +4,7 @@
 import { build } from "vite";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, extname, join, relative, resolve } from "node:path";
@@ -67,6 +67,7 @@ if (window.LAB) Object.assign(window.LAB, {
     light: (time) => { skyClock.set(time); wake(); },
     async air(kind) { const { weatherWithBadge } = await import("./weather-link.js"); weather(weatherWithBadge).select(kind); wake(); },
     // A vehicle of this kind that a map would offer, on rails in the open for the metro, or in the rock.
+    // Whether it is in the rock is only known once the rails are loaded. With null it may be either.
     // The recording runs in a loop, and not every kind is in all of it.
     async ride(mode, below = false) {
       let one;
@@ -74,16 +75,16 @@ if (window.LAB) Object.assign(window.LAB, {
       return !!one && board(one, "direct") !== false;
     },
     nearest(mode, below) {
-      return transit.current.vehicles.filter((v) => v.mode === mode && (mode !== "metro" || (v.surfaced ?? !below) && !!v.below === below))
+      return transit.current.vehicles.filter((v) => v.mode === mode && v.id !== session.selected && (mode !== "metro" || below === null || (v.surfaced ?? !below) && !!v.below === below))
         .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     },
     leave: () => { document.querySelector("#ride-leave").click(); wake(); },
     steer: (mode) => { steer(mode); wake(); },
-    get state() { return { deep: below.deep, aboard: session.inside ? session.mode : null, walking: !!session.walking, distance: dist, quality: mapView.quality }; },
+    get state() { return { deep: below.deep, aboard: session.inside ? session.mode : null, id: session.selected, walking: !!session.walking, distance: dist, quality: mapView.quality }; },
   },
   // A program that takes long to link changes no count, but its objects are missing.
   // WebGPU leaves out what has no pipeline yet, and counts it.
-  whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0),
+  whole: () => !(renderer.getContext().waiting > 0 || renderer.getContext().missing > 0 || renderer.getContext().large > 0),
   state: () => [streetPending(x, z) || renderer.absent?.() > 0 || !window.LAB.whole(), renderer.info.memory.geometries, renderer.info.memory.textures, renderer.info.programs.length, labField?.cityFrame.value.w],
   compile: () => compileCity(renderer, scene, camera, mapView.quality),
   work() {
@@ -164,6 +165,8 @@ export function versionOf(name) {
 // Only the code is built. The city itself, 500 MB, is served from public/ of the
 // checkout or straight from git.
 export async function buildVersion(version, folder) {
+  // macOS gives its temporary folder through a link, and Vite wants the real path.
+  mkdirSync(folder, { recursive: true }); folder = realpathSync(folder);
   // A new handle needs new builds.
   const out = join(folder, version.label + "-" + createHash("sha256").update(handle(true) + seek + JSON.stringify(memories)).digest("hex").slice(0, 4));
   if (existsSync(out)) return out;

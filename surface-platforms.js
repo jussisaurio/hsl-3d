@@ -6,9 +6,10 @@ import { addPlatform } from "./domain/platforms.js";
 import { middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
+import { castersOf } from "./presentation/mesh-bounds.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
-import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
 import { uploadSlot } from "./uploads.js";
@@ -358,7 +359,7 @@ const near = 260, nearBelow = 100;
 // A station comes for whoever is within `soon` metres and goes beyond `gone`. From there
 // its roof is a line of a few pixels.
 const soon = 2600, gone = 3400;
-const nobody = [];
+const nobody = [], cleared = new Set();
 // Builds one station, one part between two frames, and gives back how to show and
 // how to take it away.
 async function raise(station, { scene, link }) {
@@ -386,7 +387,12 @@ async function raise(station, { scene, link }) {
   await Promise.resolve(link(staging)).catch(() => {});
   for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
   scene.add(...all);
-  if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }]);
+  const area = castersOf(body);
+  // The houses in its way go once, for good. A station that comes back only throws its shadow.
+  if (station.clearing && !cleared.has(station)) {
+    cleared.add(station);
+    stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], area);
+  } else invalidateSun(false, area);
   let folk;
   const crowd = (eye, time, level) => {
     if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
@@ -420,7 +426,7 @@ async function raise(station, { scene, link }) {
       scene.remove(...all);
       for (const { geometry } of all) geometry.dispose();
       for (const one of [names, outside, inner, within]) one.dispose();
-      invalidateCity();
+      invalidateCity(area);
     },
   };
 }

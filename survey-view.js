@@ -1,5 +1,6 @@
 import { Box3, DoubleSide, Frustum, Matrix4, Vector3 } from "three";
 
+import { outside, planesIn } from "./domain/hatch.js";
 import { surveyBounds, surveyClusterIndices as vertices } from "./survey-bounds.js";
 export { surveyClusterIndices, surveyBounds } from "./survey-bounds.js";
 
@@ -9,8 +10,9 @@ const view = new Frustum(), planes = view.planes.slice(),
 let valid = false;
 // What houses hide from the eye, one number for each cluster, only while the
 // main picture is drawn. See presentation/behind-houses.js.
-export const veil = { table: null, camera: null };
-let covered = null, cover = 0;
+export const veil = { table: null, camera: null, planes: null };
+// `planes` then holds what one sees through a hole in the floor above, see domain/hatch.js.
+let covered = null, cover = 0, hatch = null;
 // How far from the eye each cluster still shows, for meshes with thin parts.
 let reaches = null;
 const eye = new Vector3(), pose = new Matrix4();
@@ -18,7 +20,7 @@ const away = (boxes, i, reach) => {
   const x = Math.max(boxes[i] - eye.x, eye.x - boxes[i + 3], 0), y = Math.max(boxes[i + 1] - eye.y, eye.y - boxes[i + 4], 0), z = Math.max(boxes[i + 2] - eye.z, eye.z - boxes[i + 5], 0);
   return x * x + y * y + z * z > reach * reach;
 };
-const open = (boxes, i) => !(covered && covered[cover + i / 6]) && inView(boxes, i) && !(reaches && away(boxes, i, reaches[i / 6]));
+const open = (boxes, i) => !(covered && covered[cover + i / 6]) && !(hatch && outside(hatch, boxes, i)) && inView(boxes, i) && !(reaches && away(boxes, i, reaches[i / 6]));
 // Consecutive municipal sheets share a world transform. Compare the
 // values, since reflections and successive frames reuse camera objects.
 function prepareView(camera, world) {
@@ -145,11 +147,15 @@ export function openRanges(mesh) {
   };
 }
 // For meshes that choose their pieces themselves, as many as `mesh.clusters` has.
-export const veiled = (mesh, i) => !!veil.table && mesh.veilAt >= 0 && veil.table[mesh.veilAt + i] === 1;
+export const veiled = (mesh, i) => {
+  if (!(mesh.veilAt >= 0)) return false;
+  return !!veil.table && veil.table[mesh.veilAt + i] === 1 || !!veil.planes && outside(planesIn(veil.planes, mesh.matrixWorld.elements), mesh.clusters.boxes, 6 * i);
+};
 function coverOf(mesh, boxes) {
   covered = veil.table && mesh.veilAt >= 0 && mesh.veilAt + boxes.length / 6 <= veil.table.length ? veil.table : null;
   cover = mesh.veilAt;
-  return covered;
+  hatch = veil.planes && mesh.veilAt >= 0 ? planesIn(veil.planes, mesh.matrixWorld.elements) : null;
+  return covered || hatch;
 }
 // Whether houses leave anything of it in view. Saves the draw of nothing.
 function anyLeft(mesh, boxes, groups) {
@@ -178,7 +184,7 @@ function fitSheet(mesh, boxes, groups) {
       pose.copy(this.matrixWorld);
       world.copy(local).applyMatrix4(pose);
     }
-    return frustum.intersectsBox(world) && (!veil.table || anyLeft(this, boxes, groups));
+    return frustum.intersectsBox(world) && (!(veil.table || veil.planes) || anyLeft(this, boxes, groups));
   };
   return local;
 }

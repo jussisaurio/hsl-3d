@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { parseRouteFile } from "./domain/route-assets.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
@@ -9,6 +10,7 @@ import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
 import { markOf, shippedWords } from "./gpu/shipped-words.js";
+import { splitWords } from "./gpu/word-table.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
@@ -266,8 +268,13 @@ console.log("The heaviest of them:", weights.slice(0, 10).map(({name, bytes}) =>
 // The WGSL and the pipelines of the whole city, see tools/program-tour.js.
 const mark = markOf(await readFile(out + "/index.html", "utf8")), { bytes: words, current, usable } = shippedWords(".", mark);
 if (!usable) throw Error("gpu/wgsl.js has changed since the table was made: node tools/make-words.js");
-const wordsFile = `assets/words-${hash(words)}.json`;
-await writeFile(out + "/" + wordsFile, words);
+// What only dusk needs is a file of its own, which a visit by day does not fetch.
+const [wordsFile, duskFile] = await Promise.all(splitWords(JSON.parse(words)).map(async (part, i) => {
+  const text = JSON.stringify(part), file = `assets/${i ? "dusk" : "words"}-${hash(text)}.json`;
+  await writeFile(out + "/" + file, text);
+  console.log(i ? "Shaders of dusk" : "Shaders", gzipSync(text, { level: 9 }).length, "gzip bytes");
+  return file;
+}));
 if (!current) console.log("Some shaders have changed since the table of WGSL was made. Visitors translate those themselves. node tools/make-words.js builds with a new table");
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack",...openingPhotos()];
 for (const page of ["index.html","credits.html"]) {
@@ -281,6 +288,7 @@ for (const page of ["index.html","credits.html"]) {
   const begin = `
     const openingFiles=globalThis.openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
     globalThis.__hslWords=fetch(${JSON.stringify(base+wordsFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));globalThis.__hslWords.catch(()=>{});
+    globalThis.__hslDusk=()=>fetch(${JSON.stringify(base+duskFile)}).then(answer=>answer.ok?answer.json():Promise.reject(Error("Status "+answer.status)));
     if(hslPlace) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -320,7 +328,7 @@ for (const page of ["index.html","credits.html"]) {
   await writeFile(out + "/" + page, prepared);
 }
 const assets = chunks.map(name => "assets/" + name);
-const paths = [...new Set([...assets, wordsFile, ...Object.values(files)])].sort();
+const paths = [...new Set([...assets, wordsFile, duskFile, ...Object.values(files)])].sort();
 const bootstrap = [
   ...scripts,
   wordsFile,
