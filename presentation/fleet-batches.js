@@ -59,7 +59,8 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
   const active = new Map(),
     pending = new Set(),
     unseen = new Set(),
-    shells = new Map();
+    shells = new Map(),
+    stored = new Map();
   const key = (mode, tier) => mode + ":" + tier;
   // A cabin that a film has yet to rehearse leaves the vehicle its exterior.
   function has(mode, tier) {
@@ -129,11 +130,25 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     }
   }
 
+  // The inside of a kind that nobody is near: its shape and its light leave the card. Its
+  // paint and programs stay, so that it is soon there again.
+  function store(mode) {
+    const id = key(mode, detail.interior), mesh = active.get(id);
+    if (!mesh) return false;
+    active.delete(id);
+    stored.set(id, mesh);
+    mesh.parent.removeFromParent();
+    mesh.dispose();
+    for (const { geometry } of [mesh, mesh.glazing]) geometry.dispose();
+    mesh.material.uniforms.cabLight?.value?.dispose();
+    return true;
+  }
+
   async function install({ mode, parts, layout }) {
     const id = key(mode, detail.interior);
     if (active.has(id) || pending.has(id)) return;
     pending.add(id);
-    const staging = new T.Group();
+    const staging = new T.Group(), before = stored.get(id);
     const resources = [];
     function own(resource) {
       resources.push(resource);
@@ -145,22 +160,25 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       const base = paint(mode, true);
       const body = own(unpackVehicle(parts.body));
       const pane = own(unpackVehicle(parts.glass));
-      const material = own(variant(base, rail ? "CARRIAGE" : "CABIN"));
-      const transparent = own(variant(base, "GLAZING"));
+      const material = before?.material ?? own(variant(base, rail ? "CARRIAGE" : "CABIN"));
+      const transparent = before?.glazing.material ?? own(variant(base, "GLAZING"));
       transparent.transparent = true;
       transparent.depthWrite = false;
       transparent.side = T.DoubleSide;
       transparent.forceSinglePass = true;
 
-      const mesh = own(new T.InstancedMesh(body, material, fleetCapacity));
-      const glass = own(new T.InstancedMesh(pane, transparent, 1));
+      const mesh = before ?? own(new T.InstancedMesh(body, material, fleetCapacity));
+      const glass = before?.glazing ?? own(new T.InstancedMesh(pane, transparent, 1));
+      mesh.geometry = body;
+      glass.geometry = pane;
+      mesh.userData.resident = false;
       // Seats and walls hide most of the street. Draw them before it.
       mesh.renderOrder = -4;
       glass.frustumCulled = false;
       glass.renderOrder = drawOrder.cabinGlass;
       glass.count = 0;
       mesh.glazing = glass;
-      mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);
+      if (!before) mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);
       configure(mesh, mode, true, parts.body, parts.glass);
       if (parts.body.boxes) (await carriageView()).clipCarriage(mesh, parts.body.boxes, coaches[mode]);
       staging.add(mesh, glass);
@@ -176,6 +194,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       ]);
       await warmup.rehearsed([mesh, glass]);
       scene.add(staging);
+      stored.delete(id);
       active.set(id, mesh);
     } catch (error) {
       staging.removeFromParent();
@@ -186,5 +205,5 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       pending.delete(id);
     }
   }
-  return { batch, has, deckReady, offerShell, install, values: () => active.values() };
+  return { batch, has, deckReady, offerShell, install, store, values: () => active.values() };
 }

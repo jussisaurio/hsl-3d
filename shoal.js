@@ -8,7 +8,7 @@ const n = 288, step = size / 256, margin = 16;
 // Vector tiles carry 64 of 4096 units beyond each edge. Everything outside
 // that is unknown rather than land.
 const known = (size * 64) / 4096 - 1;
-export const reach = 15;
+const reach = 15;
 
 // Two passes of a 3-4 chamfer. Coverage at the coast gives the first cell
 // its subpixel start, which keeps the painted slope free of stairs.

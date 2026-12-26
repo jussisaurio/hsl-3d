@@ -1,4 +1,5 @@
 import { ferryLayout } from "./domain/ferry.js";
+import { farthest } from "./domain/lamp-view.js";
 import { wakeCapacity } from "./look.js";
 
 // Pixels of one half of the mirrored sky, and how far its horizon is from the
@@ -148,12 +149,32 @@ uniform float seaIce;
 uniform vec4 ferries[${wakeCapacity}];
 uniform float speeds[${wakeCapacity}],bends[${wakeCapacity}];
 uniform float shoreStrength;
-uniform sampler2D shoreImage;
+uniform sampler2D shoreImage,lampPaths;
+uniform vec4 lampView;
+uniform vec2 lampEye;
 uniform mat4 shoreProject;
 ${seaGLSL}
 #ifdef SNOW
 float bay(vec2 p,float x,float z,float r){return 1.-smoothstep(.75,1.,length(p-vec2(x,z))/r);}
 #endif
+// The paths of the lamps ashore, which lamp-paths.js painted around an eye a moment ago.
+vec3 lampsOnSea(Sea s,vec3 eye){
+ vec2 way=cameraPosition.xz-lampEye-eye.xz;
+ float range=max(1.,length(way));
+ vec2 at=vec2(atan(dot(way,vec2(-lampView.y,lampView.x)),dot(way,lampView.xy)),1.-lampView.w*log2(${farthest.toFixed(1)}/range));
+ // A wave that leans aside shows the path beside its place, by less the nearer the lamp is. One
+ // that leans to the eye shows more of it.
+ way/=range;
+ float aside=dot(s.normal.xz,vec2(-way.y,way.x)),lean=dot(s.normal.xz,-way);
+ at.x+=.3*aside*(.2+eye.y/length(eye));
+ vec3 paths=textureLod(lampPaths,vec2(.5+at.x*lampView.z,at.y),0.).rgb;
+ // Light falls with the square of the way, and an eye used to the dark sees it fall more slowly.
+ // The colour stays: the brightest of the three says how much.
+ float most=max(paths.r,1e-5);
+ paths*=max(0.,pow(75.*(s.fresnel+.18)*most,.64)-.06)/most;
+ paths*=clamp(.85+2.6*lean/sqrt(seaWind.z)+.9*(s.swell.z+s.chop.z),.2,2.);
+ return paths/(1.+.6*paths.r);
+}
 // The day map stores distance from land in the green of its water. See
 // shoal.js, which paints it. A texel on the coast also holds some land.
 // The last value is the share of the sun that houses leave, clouds take theirs here.
@@ -220,65 +241,11 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
    // Black water at your feet mirrors far less than the sheet further out.
    float strength=shoreStrength*falloff*min(.92,(daylight?.30:mix(.16,.30,rough))+1.1*s.fresnel)*(1.-.24*rough)*clear;
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
-   if(!daylight){
-     // Facets that lean this way carry a lamp far down the water.
-     vec3 lamps=vec3(0.);
-${[0, 1, 2, 3].map((t) => `
-     lamps+=${(2 ** (-.55 * t)).toFixed(4)}*max(textureLod(shoreImage,lookup+offset*1.6-vec2(0.,${((.016 + .014 * t) * t).toFixed(4)}),lod+${(.3 + .3 * t).toFixed(1)}+1.3*rough).rgb-mix(.36,.15,rough),vec3(0.));`).join("")}
-     // Only lamps gain from this. Snowy roofs are bright too, but blue, and
-     // from the quay a floodlit wall must not pass for a lamp either.
-     vec3 glow=(max(reflected.rgb-mix(.45,.27,rough),vec3(0.))*.6+lamps*1.3)*min(1.,.25+1.2*s.fresnel+rough);
-     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*clear*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b)*max(vec3(0.),1.-sea);
-   }
  }
  #endif
- // Draw the lamps of the night map out into streaks that run from the shore
- // towards the camera. The reflection capture is too coarse for far lamps.
- float streaks=daylight?0.:(1.-.5*shoreStrength)*smoothstep(.08,.45,s.span);
- streaks*=clear;
- if(!daylight)sea+=clear*seaGlow(s,eye,chart);
- if(streaks>0.){
-   float level=max(1.,length(eye.xz));
-   vec2 look=vec2(-eye.x,eye.z)/level;
-   // They are broken by the swell of open water. The pools beside Kiasma got ragged gold
-   // patches from it. The coarse map only knows wide water, here or a little nearer.
-   vec3 wide=textureLod(base,st,5.).rgb,open=textureLod(base,st-look*.06,5.).rgb;
-   streaks*=smoothstep(.09,.14,max(wide.b-wide.r,open.b-open.r));
-   // The glow, or one coarse texel, tells the open sea from water off a lit street.
-   bool shore=streaks>0.&&chart.g>.13;
-   if(!shore&&streaks>0.){vec3 hint=textureLod(base,st+look*.045,5.).rgb;shore=hint.r-hint.b>-.176;}
-   if(shore){
-     // A low view meets more facets tilted towards a far lamp.
-     float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
-     vec2 across=vec2(-look.y,look.x);
-     // Seen from kilometres away the paths melt into a soft sheen that stays
-     // darker than the street beside it.
-     float afar=smoothstep(700.,2200.,length(eye));
-     float wander=.16*(s.swell.x+s.chop.x)*(1.-afar);
-     vec3 lamps=vec3(0.),lit;
-     vec2 at;
-     float d,warm=0.,high=smoothstep(.10,.35,s.span)*smoothstep(150.,420.,length(eye));
-     // From high up two of these do for four.
-${[0, 2, 1, 3, 4, 5].map((t) => `${t === 1 ? "     if(high<1.){" : ""}
-     d=${(.004 + .005 * t + .004 * t * t).toFixed(3)}*slant;
-     at=st+look*d+across*d*wander;
-     lit=textureGrad(base,at,look*(.003+d*${t === 0 || t === 2 ? "(.30+.25*high)" : ".30"}),across*.0032).rgb;
-     lamps+=${t === 0 || t === 2 ? "(1.+.82*high)*" : "(1.-high)*"}${Math.exp(-.2 * t).toFixed(4)}*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
-     }
-     // From high up the lamps of a quarter run together, and reach further.
-     // Only their warmth is left of them, the ground around them is blue.
-     // Round lookups take one sample each, long ones would take many.
-     if(high>0.){${[.065, .125, .21].map((d, t) => `
-       at=st+look*${d.toFixed(3)}+across*wander*.12;
-       lit=textureGrad(base,at,look*${(.020 + .006 * t).toFixed(3)}*(1.+1.5*afar),across*${(.020 + .006 * t).toFixed(3)}*(1.+1.5*afar)).rgb;
-       warm+=${(1.35 - .3 * t).toFixed(2)}*max(0.,lit.r-lit.b+.075)*step(max(abs(at.x-.5),abs(at.y-.5)),.5);`).join("")}
-       lamps+=high*warm*.95;
-     }
-     lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.05,.5-max(abs(st.x-.5),abs(st.y-.5)));
-     float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
-     lamps*=streaks*mix(broken*3.,.5,afar);
-     sea+=lamps/(1.+.75*lamps.r);
-   }
+ if(!daylight){
+   sea+=clear*seaGlow(s,eye,chart);
+   if(lampView.w>0.)sea+=clear*lampMix*lampsOnSea(s,eye)*max(vec3(0.),1.-sea);
  }
  sea+=pock*(daylight?vec3(.30,.33,.34)*skyLight:vec3(.10,.12,.16));
  if(sun>0.)sea+=sun*seaGlitter(s,eye);
@@ -300,7 +267,7 @@ ${[0, 2, 1, 3, 4, 5].map((t) => `${t === 1 ? "     if(high<1.){" : ""}
    }
    froth*=1.-smoothstep(3.,7.,s.span);
  }
- vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight*seaShade(sun):vec3(.20,.26,.34);
+ vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight*seaShade(sun):vec3(.085,.105,.135);
  sea=mix(sea,foamTone,min(.8,froth));
  #ifdef SNOW
  // Thin simulated ice once the snow has settled: first in the two bays

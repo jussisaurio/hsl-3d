@@ -415,6 +415,7 @@ export function concourse(entry, tracks, sections, extras) {
     if (ends) ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
     for (const { mesh, detail } of details)
       mesh.visible = distance(eye, detail) < detail.visibleWithin && !(hall && mesh.userData.shut);
+    if (entry.nearStairs && distance(eye, hallPlace) < 420) entry.nearStairs();
     if (!bringing && towardsHall(eye, 320, compactDevice())) { bringing = true; bringHall(renderer, camera, scene); }
     if (hall) {
       const range = distance(eye, hallPlace), lit = !compactDevice() || hall.lit(range, performance.now());

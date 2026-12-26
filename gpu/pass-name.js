@@ -5,6 +5,7 @@ const fixed = {
   "2048x2048 depth16unorm": "sun map", "1024x1024 depth16unorm": "sun map",
   "1024x1024 depth": "ship shadow", "512x512 depth": "ship shadow",
   "3456x768": "clouds", "1728x384": "clouds", "512x256 rgba16float": "sky for the sea",
+  "512x64 rgba16float": "lamps on the sea", "384x64 rgba16float": "lamps on the sea",
   "480x288": "water mirror", "224x160": "water mirror", "640x384": "window mirror", "320x192": "window mirror",
   "256x256": "vehicle mirror", "96x96": "vehicle mirror",
 };

@@ -67,9 +67,9 @@ export function createStreetPlatform({ history, height, ground = height, closed,
   // Cars yield to this frame's ground walkers. Door crossings are only
   // committed once we know where those cars actually ended up. Keep the
   // player out of the passenger pool and borrowed draw/audio lists.
-  function resolve(crowd, eye, period) {
+  function resolve(crowd, eye) {
     const crossings = trafficPeople(crowd.actors, eye);
-    platform.cars = sampleCars(crowd, platform, crossings, period);
+    platform.cars = sampleCars(crowd, platform, crossings);
     if (crowd.radius > 0)
       platform.transfers?.step(crowd.actors, platform, crowd.nearbySidewalks);
     return platform.cars;

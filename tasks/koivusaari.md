@@ -56,3 +56,4 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 
 - The vault of the shaft ended 1 cm behind the wall of the ticket hall. A test found the slit.
 - **The hall and the way lay on each other** in the frame of the opening on the platform, 16 cm deep, and flickered. No test saw it, because each model was only checked by itself. It was the same at Kamppi and Ruoholahti. Every way now begins behind that frame, and `tests/deep-way-checks.js` lays both on each other.
+- The escalators stood almost black against the platform. In the photographs their sides are pale steel. `steel` of a shaft now strengthens its lamps, and the plan's paint gives steel and steps their own colour. Shape, triangles and draws are the same as before.
