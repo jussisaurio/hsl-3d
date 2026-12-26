@@ -104,6 +104,8 @@ async function visit(browser, url, list) {
       const { left: gone } = rows.at(-1);
       console.log(`${turn.name.padEnd(24)}${happened ? "" : "DID NOT HAPPEN "}${black ? `BLACK in ${black} of ${shown.length} pictures, ${Math.round(longest)} ms` : `${shown.length} pictures`}${gone.length ? `, left out ${gone.length}: ` + gone.slice(0, 4).map((one) => `${one.name} ${one.for} ms`).join("; ") : ""}`);
     }
+    // A page that stopped with an error shows its last picture for ever.
+    if (faults.size) throw Error("The page made errors, so nothing here counts");
   } finally {
     for (const fault of faults) console.log("  the page says: " + fault.slice(0, 200));
     await close();
