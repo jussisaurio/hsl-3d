@@ -441,7 +441,7 @@ export async function christmas(scene, wanted) {
   // Streets come in pieces, so that one of them does not make all others near, and what
   // is out of view or behind houses is left out.
   const middle = ([x, z, u, v]) => [(x + u) / 2, (z + v) / 2], first = sites.length;
-  for (const rows of plots(plan.garlands, middle, 160)) await build("streets", 260, async (b) => {
+  for (const rows of plots(plan.garlands, middle, 80)) await build("streets", 260, async (b) => {
     b.small();
     for (const [row, i] of rows) {
       await breathe();
@@ -455,7 +455,7 @@ export async function christmas(scene, wanted) {
   const dense = compactDevice() ? 2 : 1;
   const spruceTop = [stationSpruce.x, stationSpruce.z];
   const things = [...plan.trees.map((row) => [tree, row]), [fir, spruceTop], ...plan.wreaths.map((row) => [wreath, row]), ...plan.lanterns.map((row) => [lantern, row])];
-  for (const rows of plots(things, ([, row]) => row, 160)) await build("centre", 200, async (b, detail) => {
+  for (const rows of plots(things, ([, row]) => row, 80)) await build("centre", 200, async (b, detail) => {
     for (const [[kind, row], i] of rows) {
       if (kind !== tree || i % dense) continue;
       await breathe();
