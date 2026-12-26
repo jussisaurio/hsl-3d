@@ -87,7 +87,7 @@ async function build(link, name, riders) {
   if (!kit) doors.open = true;
   let heard;
   // What the platform sounds like until the way up is here, which says so itself.
-  const own = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators: kit ? [] : escalators, sealed: !!kit };
+  const own = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.35, escalators: kit ? [] : escalators };
   const standsOn = (eye) => room.floor(eye.x, eye.z, eye.y) > -Infinity;
 
   // The train whose sound fills the hall: the one that stands or comes, else the last
