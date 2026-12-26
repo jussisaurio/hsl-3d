@@ -1,5 +1,5 @@
 # Walk from the metro at Kamppi to the long-distance buses
-status: active
+status: review
 priority: normal
 area: station
 branch: r8/kamppi-terminal
@@ -42,3 +42,11 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 - The bays and the buses behind the glass. The doors of the gates stay shut.
 - Numbers of the gates, screens and signs, which the map does not have.
 - Kiosks, lockers and seats, the lifts, and the terminal of the buses to Espoo on the floor above.
+
+## Tried in the app, 26 December 2026
+
+- From Narinkka by door D through the upper floor down to the gates and out by the eastern door: phone size, by day and at night. In by the eastern door, along both rows of gates and up to the metro: wide screen, by day.
+- At most 43,644 triangles and 15 draws below ground at phone size, counted in the context of the card.
+- `tests/kamppi-way.test.js` walks from the platform to the eastern door and back, and looks for holes and backs from everywhere one can stand.
+
+What failed on the way: nobody was to be seen at the gates. The crowd asks for the people indoors without the height of the eye, so `inSight()` left out everybody who was not in line with the shaft, at Kamppi and at Hakaniemi. `station-way.js` now remembers the eye of its last picture.
