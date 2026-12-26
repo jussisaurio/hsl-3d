@@ -222,9 +222,7 @@ void main(){
  }
  col*=n.y<.999?1.+.24*blot:levelRoof(world.xz,r,kin>2.5,blot);
  if(daylight){
- vec3 skyFill=vec3(.64,.72,.83);
- vec3 direct=vec3(1.04,.897,.746)*sunlight;
- col=col*(skyFill+direct)+vec3(.028,.038,.05);
+ col=1.2*col*(skyTone+sunTone*sunlight)+vec3(.028,.038,.05);
  vec3 halfway=normalize(normalize(eyeVector)+sunVector);
  float specular=max(0.,dot(n,halfway));
  col+=vec3(.365,.305,.237)*sunlight*pow(specular,17.+45.*r);
@@ -238,7 +236,7 @@ void main(){
  if(n.y<0.)col*=.32;
  }else{
  // Chimneys: rendered stacks with a dark metal cap.
- col=vec3(skin<-100.5?.12:.33+.021*sin(dot(pos,vec3(13.71,17.1,7.23))))*(daylight?vec3(.69,.75,.82)+.48*sunlight:vec3(.34,.41,.58));
+ col=vec3(skin<-100.5?.12:.33+.021*sin(dot(pos,vec3(13.71,17.1,7.23))))*(daylight?skyTone+sunTone*sunlight:vec3(.34,.41,.58));
  }
  gl_FragColor=atmosphere(col);
 }`,
@@ -549,6 +547,7 @@ function assembleTile(entry, data, tex) {
   entry.wireRuns = data.wires;
   overhead?.mountCatenary(entry, data.wires);
   entry.grove = grove;
+  entry.groveBlocks = data.groveBlocks;
   entry.posts = data.posts;
   if (grove.length && !entry.updateGrove) plant(entry,data);
   if (!entry.ground) groundMesh(entry,data,tex);

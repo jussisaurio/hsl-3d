@@ -1,6 +1,9 @@
 import * as hakaniemi from "./hakaniemi-way.js";
 import * as deep from "./deep-ways.js";
 import { kamppi } from "./kamppi-way.js";
+import { koivusaari } from "./koivusaari-way.js";
+import { lauttasaari } from "./lauttasaari-way.js";
+import { ruoholahti } from "./ruoholahti-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
 
 // The ways from the street down to the platforms, by the name of the station. `state` says
@@ -44,5 +47,8 @@ export const waysUp = {
     near: (u, w) => Math.hypot(u - 24, w) < 130,
   },
   Kamppi: long("Kamppi", kamppi),
+  Ruoholahti: long("Ruoholahti", ruoholahti),
+  Lauttasaari: long("Lauttasaari", lauttasaari),
+  Koivusaari: long("Koivusaari", koivusaari),
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
 };

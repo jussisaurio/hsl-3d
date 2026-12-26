@@ -2,9 +2,10 @@ import { mouth, mouthTop } from "./domain/metro-hall.js";
 import { bore } from "./domain/metro.js";
 import { levels } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
-import { finish } from "./metro-way-meshes.js";
+import { finish, reveal } from "./metro-way-meshes.js";
 import { lowShell } from "./low-hall-meshes.js";
 import { caveFittings } from "./presentation/cave-hall-meshes.js";
+import { linedFittings } from "./presentation/lined-hall-meshes.js";
 
 // The platform hall of a station as triangles, with its lamps. All stations share these
 // parts, and only Rautatientori has the tiled house round its escalators. A painted
@@ -79,7 +80,7 @@ function vaultShell(plan, { over, sheetOf, layTrack, lower, doors }) {
   const cuts = house ? [...new Set([ends.west, ...houses.flatMap(({ west, east }) => [west, ...(bridge ? [bridge.west, bridge.east] : []), east]), ends.east])] : [ends.west, ...doors.flatMap(({ u, half }) => [u - half, u + half]), ends.east];
   const alongHouses = houses.flatMap(({ west, east }) => [west, east]), lengths = cuts.slice(1).map((b, i) => (houses.some((one) => cuts[i] >= one.west && b <= one.east) ? steps(cuts[i], b, 1.6) : close(cuts[i], b, 1.6, alongHouses)));
   for (const [i, us] of lengths.entries()) {
-    const wall = (k) => (u) => plan.walls(u)[k], line = (w) => () => w, atHouse = houses.some((one) => us[0] >= one.west && us.at(-1) <= one.east), below = atHouse && bridge && us[0] >= bridge.west && us.at(-1) <= bridge.east;
+    const wall = (k) => (u) => plan.walls(u)[k], line = (w) => () => w, atHouse = houses.some((one) => us[0] >= one.west - 1e-6 && us.at(-1) <= one.east + 1e-6), below = atHouse && bridge && us[0] >= bridge.west && us.at(-1) <= bridge.east;
     for (const [from, to, size] of !house ? [[wall(0), wall(1), 1.3]] : atHouse ? [[wall(0), line(below ? bridge.north : hn), 1.3], [line(hs), wall(1), 1.3]] : [[wall(0), line(hn), 1.3], [line(hn), line(hs), 1.45], [line(hs), wall(1), 1.3]]) {
       const n = Math.max(1, Math.round((to(us[0]) - from(us[0])) / size)), beside = plan.cave && (from(0) === hs || to(0) === hn);
       if (beside) {
@@ -152,7 +153,7 @@ export function hallMeshes(plan) {
   for (const { at, w, half, height, lift, way, of = 0 } of openings) {
     if (at === "inner") continue;
     const side = at.endsWith("west") ? 1 : -1, home = at.startsWith("house"), u = home ? houses[of][side > 0 ? "west" : "east"] : side > 0 ? ends.west : ends.east, out = home ? -side : side;
-    const face = out > 0 ? east : west, back = u - out * 0.16, top = platform + height, [a, b] = [Math.min(u, back), Math.max(u, back)];
+    const face = out > 0 ? east : west, back = u - out * reveal, top = platform + height, [a, b] = [Math.min(u, back), Math.max(u, back)];
     if (lift) { face(w - half, w - 0.01, platform, top, back, steel); face(w + 0.01, w + half, platform, top, back, steel); face(w - 0.01, w + 0.01, platform, top, back, dark); }
     else {
       // One looks through where the way on is built.
@@ -179,6 +180,7 @@ export function hallMeshes(plan) {
 
   // Plain houses round stairs that rise from the middle of a platform.
   if (plan.cave) caveFittings(plan, kit);
+  if (plan.lined) linedFittings(plan, kit);
   if (!plan.low && !plan.way && !plan.cave) for (const [i, { west: hw, east: he }] of houses.entries()) {
     const { bridge } = plan, lengths = bridge ? [[hw, bridge.west], [bridge.west, bridge.east], [bridge.east, he]].map(([a, b]) => steps(a, b, 1.6)) : [steps(hw, he, 1.6)];
     const ribs = (points, n, low = () => platform) => sheetOf([0, 1].map((top) => points.map(([u, w]) => [u, top ? over(u, w) + 0.4 : low(w), w])), n, stone);
@@ -228,7 +230,7 @@ export function hallMeshes(plan) {
   }
 
   // Steel under the vault with the lamps on it.
-  if (!plan.low && !plan.cave) {
+  if (!plan.low && !plan.cave && !plan.lined) {
     const y = platform + grid.height, high = 0.24, wide = 0.09, inHouse = (u) => houses.some((one) => u > one.west - 0.2 && u < one.east + 0.2), middle = (w) => houses.length && w > hn - 0.2 && w < hs + 0.2;
     const free = (w) => (middle(w) ? [ends.west, ...houses.flatMap((one) => [one.west, one.east]), ends.east].flatMap((a, i, all) => (i % 2 || all[i + 1] - a < 0.1 ? [] : [[a, all[i + 1]]])) : [[ends.west, ends.east]]);
     for (const w of grid.lines) for (const [a, b] of plan.bridge && w < hn ? [[ends.west, plan.bridge.west], [plan.bridge.east, ends.east]] : free(w)) box(a, b, y, y + high, w - wide, w + wide, beam);

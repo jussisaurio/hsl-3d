@@ -1,6 +1,6 @@
 # Walk from the metro at Kamppi to the long-distance buses
 status: review
-priority: normal
+priority: medium
 area: station
 branch: r8/kamppi-terminal
 

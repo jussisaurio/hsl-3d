@@ -404,6 +404,23 @@ add("vertex", "the buffer changes between two draws", (k) => {
   const { gl } = k, t = k.target(), p = k.program("in vec2 place;void main(){gl_Position=vec4(place,0.,1.);}", "uniform vec4 color;out vec4 c;void main(){c=color;}"), b = k.buffer(new Float32Array(6), G.ARRAY_BUFFER, G.DYNAMIC_DRAW), a = k.vertices(p, { place: { buffer: b, size: 2 } });
   return { t, draw() { k.into(t); [[-.9, -.9, -.3, -.9, -.6, .5], [-.2, -.9, .3, -.7, 0, .9], [.4, -.5, .9, -.9, .7, .8]].forEach((points, i) => { gl.bindBuffer(G.ARRAY_BUFFER, b); gl.bufferSubData(G.ARRAY_BUFFER, 0, Float32Array.from(points)); k.set(p, { color: [i / 2, 1 - i / 3, .5, 1] }); gl.bindVertexArray(a); gl.drawArrays(G.TRIANGLES, 0, 3); }); } };
 });
+// Three bytes a corner are joined to four, and what they came from leaves the card after a while.
+for (const [what, then] of [["another program", () => {}], ["a part written", (gl, b) => { gl.bindBuffer(G.ARRAY_BUFFER, b); gl.bufferSubData(G.ARRAY_BUFFER, 4, Uint8Array.of(255, 0, 255, 9)); }], ["its mesh gone", (gl, b, array) => gl.deleteVertexArray(array)]])
+  add("vertex", "a joined source comes back: " + what, async (k) => {
+    const { gl } = k, t = k.target(), b = k.buffer(noise(48)), text = (more) => `in vec2 place;in vec3 give;out vec4 tint;void main(){tint=vec4(give${more},1.);gl_Position=vec4(place+vec2(float(gl_InstanceID%4)*.5-1.,float(gl_InstanceID/4)*.5-1.),0.,1.);}`, colour = "in vec4 tint;out vec4 c;void main(){c=tint;}";
+    const square = { data: Float32Array.of(0, 0, .5, 0, 0, .5, 0, .5, .5, 0, .5, .5), size: 2 }, fields = (f) => ({ place: square, give: { buffer: b, divisor: 1, ...f } });
+    const odd = k.program(text(""), colour), even = k.program(text(".zyx"), colour);
+    const first = k.vertices(odd, fields({ size: 3, type: G.UNSIGNED_BYTE, normal: true })), second = k.vertices(even, fields({ size: 3, type: G.UNSIGNED_BYTE, normal: true, stride: 4 }));
+    const some = (p, array, n) => { gl.useProgram(p); gl.bindVertexArray(array); gl.drawArraysInstanced(G.TRIANGLES, 0, 6, n); };
+    for (let n = 0; n < 200; n++) { if (n % 70 === 0) await new Promise((done) => setTimeout(done, 200)); k.into(t); some(odd, first, 16); gl.flush(); }
+    if (b.version && b.gpu) gl.fault("The source is still there");
+    return { t, draw() {
+      then(gl, b, first);
+      k.into(t);
+      some(even, second, 12);
+      if (what !== "its mesh gone") { gl.enable(G.SCISSOR_TEST); gl.scissor(0, 0, 14, 25); some(odd, first, 16); gl.disable(G.SCISSOR_TEST); }
+    } };
+  });
 add("vertex", "a part of a buffer, odd place and length", (k) => { const { gl } = k, b = k.buffer(noise(40)); gl.bufferSubData(G.ARRAY_BUFFER, 5, Uint8Array.of(255, 0, 255)); gl.bufferSubData(G.ARRAY_BUFFER, 12, noise(12, 5), 3, 5); return bars(k, "in vec3 give;", "vec4(give,1.)", { give: { buffer: b, size: 3, type: G.UNSIGNED_BYTE, normal: true, stride: 4, divisor: 1 } }); });
 
 const three = (k) => k.gl.getExtension("WEBGL_multi_draw");

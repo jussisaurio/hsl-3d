@@ -15,7 +15,7 @@ export function lawn(entry, mask) {
   };
 }
 
-// Lawns beyond the blades: mower bands while they are wider than a pixel,
+// Lawns beyond the blades: mower bands up close, as from the air they looked printed,
 // then drier and lusher patches that never repeat within a view.
 export const turfGLSL = `
 uniform vec2 season;
@@ -38,7 +38,7 @@ vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
    +cover*smoothstep(.005,.02,pixel)*(1.-smoothstep(.04,.12,pixel))*strands(q*.27);
  }
  float band=smoothstep(-.4,.4,sin(dot(p,way)*2.9))-.5;
- band*=(1.-smoothstep(.18,.6,pixel))*smoothstep(.2,.36,light)*season.x;
+ band*=(1.-smoothstep(.06,.2,pixel))*smoothstep(.2,.36,light)*season.x;
  c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.05*band,cover);
  // From above, soil and dry stalks between the blades take the green down. The
  // orthophotos (public/ortho) show lawns far greyer than these are close up.

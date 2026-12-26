@@ -3,7 +3,7 @@ import { terrainLayer } from "./aerial-cache.js";
 import { tracks } from "./domain/metro-line.js";
 import { addRoom } from "./domain/indoors.js";
 import { addPlatform } from "./domain/platforms.js";
-import { middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
+import { behindHall, middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
 import { castersOf } from "./presentation/mesh-bounds.js";
@@ -71,6 +71,8 @@ function walls(b, [a0, a1, w0, w1], holes, foot, top, k) {
 }
 
 const under = ({ station: { roof }, level }) => level((roof.from + roof.to) / 2) - 1.05 + roof.over;
+// Lamps hang from the roof, or lower where that is too high for them.
+const lampsAt = (at) => at.station.roof.lamps ? at.level((at.station.roof.from + at.station.roof.to) / 2) - 1.05 + at.station.roof.lamps : under(at);
 // Columns stand in the middle, or behind the platforms.
 const columns = ({ station: { roof, from, to } }) => {
   const first = Math.max(roof.from, from) + 3, last = Math.min(roof.to, to + 3) - 3;
@@ -108,6 +110,9 @@ export function shell(at) {
   }
   for (const a of island ? [to] : [start, to]) for (const { edge, back } of island ? [{ edge: halves[0].edge, back: halves[1].edge }] : halves)
     b.across(a, Math.min(edge(a), back(a)), Math.max(edge(a), back(a)), level(a) - (island ? 2.4 : 0.9), level(a), kind.concrete);
+  // A half that goes on further east is one straight piece, with the edge of the other half.
+  const { wing } = at.station;
+  if (wing) b.box(to, wing.to, wing.w, halves[1].edge(to), level(to) - 1.3, level(to), kind.concrete, kind.paving);
   const y = under(at);
   b.flat(roof.from, roof.to, roof.left, roof.right, y, kind.ceiling);
   b.flat(roof.from, roof.to, roof.left, roof.right, y + roof.thick, kind.metal);
@@ -128,6 +133,13 @@ export function shell(at) {
     b.quad([a0, w0, h0], [a0, w1, h0], [a1, w0, h1], [a1, w1, h1], kind.metal);
     for (const w of [w0, w1]) b.quad([a0, w, foot], [a1, w, foot], [a0, w, h0], [a1, w, h1], kind.wall, [a0, foot, a1, foot, a0, h0, a1, h1]);
   }
+  // The name over the doors on the street, and a lamp above it.
+  for (const { s, a: wall, w, high, lamp: y } of streetDoors(at)) {
+    const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((u, v) => u - v);
+    b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
+    b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
+    b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
+  }
   return b.geometry();
 }
 
@@ -144,19 +156,31 @@ export function panes(at) {
   return b.geometry();
 }
 
+// Doors that lead to the street: `s` says to which side of the wall at `a`.
+const doorLamp = { out: 0.35, up: 1.0 }, mostDoors = 3;
+const streetDoors = ({ plan: { rooms, solids = [] } }) => rooms.flatMap(({ box, shell: [a0, a1] = box, holes }) => holes
+  .filter(({ at: end, low, out }) => out && low === rooms[0].floor && end[0] === "a")
+  .map(({ at: end, p, q, high }) => {
+    const s = end === "a0" ? -1 : 1, a = end === "a0" ? a0 : a1, w = (p + q) / 2;
+    // Under a porch the lamp hangs from it.
+    const porch = solids.find(([u, v, l, r, low]) => a + 0.5 * s > u && a + 0.5 * s < v && w > l && w < r && low > high - 0.5);
+    return { s, a, w, high, lamp: porch ? porch[4] - 0.09 : high + doorLamp.up };
+  }));
+
 export function furniture(at) {
   const { station: { from, to, roof, booths, backs }, level, halves, middle, island } = at, b = builder(at);
-  const free = (a) => !booths.some(([p, q]) => a > p - 2.5 && a < q + 2.5), y = under(at);
+  const free = (a) => !booths.some(([p, q]) => a > p - 2.5 && a < q + 2.5), y = under(at), lamps = lampsAt(at), post = at.station.posts ?? 3.7;
   const roofed = (a) => a > roof.from && a < roof.to, side = lampSide(at);
   for (let a = lampStep / 2; a < to; a += lampStep) {
     const m = island ? middle(a) : 0;
     if (roofed(a)) for (const w of [-side, side]) {
-      b.box(a - 1.1, a + 1.1, m + w - 0.07, m + w + 0.07, y - 0.09, y - 0.005, kind.metal);
-      b.flat(a - 1.08, a + 1.08, m + w - 0.055, m + w + 0.055, y - 0.094, kind.lamp);
+      b.box(a - 1.1, a + 1.1, m + w - 0.07, m + w + 0.07, lamps - 0.09, lamps - 0.005, kind.metal);
+      b.flat(a - 1.08, a + 1.08, m + w - 0.055, m + w + 0.055, lamps - 0.094, kind.lamp);
+      if (lamps < y) for (const e of [-0.9, 0.9]) b.box(a + e - 0.012, a + e + 0.012, m + w - 0.012, m + w + 0.012, lamps, y, kind.metal);
     } else if (free(a) && Math.round(a / lampStep - 0.5) % 2 === 0) {
-      b.box(a - 0.05, a + 0.05, m - 0.05, m + 0.05, level(a), level(a) + 3.7, kind.metal);
-      b.box(a - 0.12, a + 0.12, m - 0.9, m + 0.9, level(a) + 3.7, level(a) + 3.78, kind.metal);
-      b.flat(a - 0.09, a + 0.09, m - 0.85, m + 0.85, level(a) + 3.694, kind.lamp);
+      b.box(a - 0.05, a + 0.05, m - 0.05, m + 0.05, level(a), level(a) + post, kind.metal);
+      b.box(a - 0.12, a + 0.12, m - 0.9, m + 0.9, level(a) + post, level(a) + post + 0.08, kind.metal);
+      b.flat(a - 0.09, a + 0.09, m - 0.85, m + 0.85, level(a) + post - 0.006, kind.lamp);
     }
   }
   // Benches stand back to back along the middle, or with their backs to the pane,
@@ -177,7 +201,10 @@ export function furniture(at) {
     if (Math.round((a - from) / 12) % 2) b.box(a + 1.5, a + 1.86, m - 0.18, m + 0.18, h, h + 0.92, kind.dark);
   }
   // Name boards: Finnish over Swedish, readable from the trains.
-  for (const { line, faces } of lines) for (let a = from + 15; a < to; a += 24) {
+  const posts = island ? columns(at) : [];
+  for (const { line, faces } of lines) for (let place = from + 15; place < to; place += 24) {
+    // Beside a column, not through it.
+    const a = posts.some((c) => Math.abs(c - place) < 1.5) ? place + 3 : place;
     if (!still(a)) continue;
     const m = line(a), h = level(a) + 2.35, high = roofed(a);
     for (const s of faces) {
@@ -186,13 +213,6 @@ export function furniture(at) {
     }
     b.box(a - 1.23, a + 1.23, m - 0.055, m + 0.055, h - 0.03, h + 0.63, kind.dark);
     for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? h + 0.63 : level(a), high ? y : h - 0.03, kind.metal);
-  }
-  // The name over the doors on the street.
-  const [{ floor: street }] = at.plan.rooms;
-  for (const { box, shell: [a0, a1] = box, holes } of at.plan.rooms) for (const { at: end, p, q, low, high, out } of holes) {
-    if (!out || low !== street || end[0] !== "a") continue;
-    const s = end === "a0" ? -1 : 1, a = (s < 0 ? a0 : a1) + s * 0.05, w = (p + q) / 2, h = high + 0.25;
-    b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
   }
   return b.geometry();
 }
@@ -264,8 +284,9 @@ export function paint(at, options = {}) {
       frame: { value: new T.Vector4(origin[0], origin[1], ux, uz) },
       floorLine: { value: new T.Vector2(at.level(0), (at.level(to) - at.level(0)) / to) },
       reach: { value: new T.Vector4(0, roof.to, to, roof.from) },
-      overhead: { value: roof.over - 1.15 },
+      overhead: { value: (roof.lamps ?? roof.over) - 1.15 },
       row: { value: lampSide(at) },
+      gates: { value: Array.from({ length: mostDoors }, (_, i) => { const d = streetDoors(at)[i]; return d ? new T.Vector3(d.a + d.s * 0.6, d.lamp - 0.1, d.w) : new T.Vector3(1e5, 0, 0); }) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
     },
@@ -274,7 +295,7 @@ export function paint(at, options = {}) {
     flat varying float k;varying vec3 p,N;varying vec2 at;
     void main(){p=position;N=normal;k=kind;at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `
-    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform sampler2D names;
+    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform vec3 gates[${mostDoors}];uniform sampler2D names;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     ${atmosphereGLSL}
     ${sunlightGLSL}
@@ -290,6 +311,16 @@ export function paint(at, options = {}) {
         float r=dot(d,d);
         vec3 m=vec3(d.x*frame.z-d.z*frame.w,d.y,d.x*frame.w+d.z*frame.z);
         sum+=(.35+max(0.,dot(n,m)/sqrt(r)))*step(-.1,d.y)/(1.2+r*.32);
+      }
+      return sum*vec3(1.,.93,.80);
+    }
+    // And of the lamps over the doors, for somebody on the street.
+    vec3 doorLamps(vec2 q,float y,vec3 n){
+      float sum=0.;
+      for(int i=0;i<${mostDoors};i++){
+        vec3 d=gates[i]-vec3(q.x,y,q.y);
+        float r=dot(d,d);
+        sum+=(.25+max(0.,dot(n,vec3(d.x*frame.z-d.z*frame.w,d.y,d.x*frame.w+d.z*frame.z))/sqrt(r)))/(.8+r*.35);
       }
       return sum*vec3(1.,.93,.80);
     }
@@ -330,8 +361,9 @@ export function paint(at, options = {}) {
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
       // Less of the sky reaches what lies under the roof.
       float covered=step(q.x,reach.y)*step(max(-3.,reach.w),q.x)*step(h,overhead+.05)*step(-1.4,h);
-      vec3 open=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)*(1.-.24*covered)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
+      vec3 open=daylight?skyTone*(.82+.18*n.y)*(1.-.24*covered)+sun*sunTone:vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
       vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.22*covered:lampMix);
+      if(inside<.5&&!daylight)lit+=doorLamps(q,p.y,n)*lampMix;
       if(inside>.5)open=vec3(daylight?.12:.0);
       c*=open+lit;
       if(kk==${kind.lamp}.)c=vec3(1.,.96,.87)*mix(.82,1.,lampMix);
@@ -394,6 +426,7 @@ async function raise(station, { scene, link }) {
   const crowd = (eye, time, level) => {
     if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
     folk ??= platformFolk(at, Math.round(cx));
+    if (behindHall(at, eye)) return nobody;
     return folk(eye, time, level);
   };
   const { platform, ...room } = walkway(at);
@@ -403,7 +436,7 @@ async function raise(station, { scene, link }) {
     // True for an eye in one of its rooms.
     show(eye) {
       const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - floor) < reach(eye);
-      for (const mesh of parts) mesh.visible = close;
+      for (const mesh of parts) mesh.visible = close && !behindHall(at, eye);
       const [a, w] = at.local(eye.x, eye.z);
       const own = rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top);
       doors.visible = own < 0;

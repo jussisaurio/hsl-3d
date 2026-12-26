@@ -6,8 +6,10 @@ import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
 const northStationTile = tileKey(0, -1);
 // The map has paths along the platforms of the metro, high over the street and
-// between the rails: Kalasatama and Kulosaari as [x, z, x, z] of their middle.
-const metro = [[2050, -1478, 2175, -1450], [3751, -1603, 3917, -1635]];
+// between the rails: Kalasatama, Kulosaari, Myllypuro, Kontula, Mellunmäki, Rastila and Vuosaari
+// as [x, z, x, z] of their middle.
+const metro = [[2050, -1478, 2175, -1450], [3751, -1603, 3917, -1635],
+  [7544, -5708, 7595, -5585], [7913, -6812, 8035, -6882], [9461, -7185, 9596, -7268], [10040, -3480, 10169, -3434], [11171, -3648, 11346, -3672]];
 const alongMetro = (x, z) => metro.some(([a, b, c, d]) => {
   const u = c - a, w = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * w) / (u * u + w * w)));
   return Math.hypot(x - a - t * u, z - b - t * w) < 9;

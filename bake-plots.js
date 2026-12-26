@@ -17,9 +17,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, ImageData, Path2D } from "@napi-rs/canvas";
-import { tileLayers } from "./building-survey.js";
+import { tileLayers as bundled } from "./building-survey.js";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
 import { cover, coverScale, coverSide as n } from "./domain/paving-layers.js";
-import { packPlots, plot, plotGround, plotTiles } from "./domain/plots.js";
+import { groundTiles, packPlots, plot, plotGround, plotTiles } from "./domain/plots.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { baysOf, clearances } from "./domain/parking.js";
 import { roadWidths } from "./domain/street-strips.js";
@@ -33,6 +35,10 @@ import { outline } from "./yard-crowns.js";
 Object.assign(globalThis, { OffscreenCanvas: function (w, h) { return createCanvas(w, h); }, ImageData, Path2D });
 const { paintCover } = await import("./ground-cover.js");
 const cell = 1 / coverScale ** 2;
+// The map of a tile that is not bundled is laid into the folder by hand, as map/<tile>.pbf:
+// the page gets it from tiles.openfreemap.org, (c) OpenStreetMap contributors, ODbL 1.0.
+let maps;
+const tileLayers = (key) => groundTiles.has(key) ? new VectorTile(new PbfReader(readFileSync(join(maps, key + ".pbf")))).layers : bundled(key);
 
 // The mean of the marked pixels up to r away, or undefined without any.
 function around(values, marked, r) {
@@ -73,6 +79,17 @@ export async function groundOf(folder, key) {
     // A crown over a car park stands on asphalt. Most crowns stand on a lawn.
     if ((crown[i] || bare[i]) && sealed(i) > 0.85) kinds[i] = plot.hard;
     else if (kinds[i] === plot.hard && colour(i) > warmth) kinds[i] = plot.gravel;
+  }
+  // Banks paved with rough stone and planted in stripes count as sealed there. Somebody
+  // has outlined them in the photograph, and its colour tells the stone from the plants.
+  const list = `plots/${key}.json`, { banks = [] } = existsSync(list) ? JSON.parse(readFileSync(list)) : {};
+  if (banks.length) {
+    const c = createCanvas(n, n).getContext("2d"), red = new Float32Array(n * n), all = new Uint8Array(n * n).fill(1);
+    for (const ring of banks) { c.beginPath(); for (const [x, z] of ring) c.lineTo(x * coverScale, z * coverScale); c.closePath(); c.fill(); }
+    const { data } = c.getImageData(0, 0, n, n);
+    for (let i = 0; i < red.length; i++) red[i] = photo[i * 4] - photo[i * 4 + 1];
+    const mean = around(red, all, 1);
+    for (let i = 0; i < kinds.length; i++) if (data[i * 4 + 3] > 127) kinds[i] = mean(i) > 4 ? plot.green : plot.gravel;
   }
   // What the map draws itself needs no copy here. Its edge stays, for the soft rim.
   const { known } = paintCover(tileLayers(key)).ground, named = new Uint8Array(n * n);
@@ -157,13 +174,15 @@ export function onPaving(key, ground) {
   };
 }
 
+const seenCars = (list) => existsSync(list) ? JSON.parse(readFileSync(list)).cars : [];
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), kept = args.includes("--parking"), [folder, ...only] = args.filter((a) => a !== "--parking");
+  maps = join(folder, "map");
   mkdirSync("public/plots", { recursive: true });
-  for (const key of only.length ? only : plotTiles) {
+  for (const key of only.length ? only : [...plotTiles, ...groundTiles]) {
     const stored = kept ? plotGround(new Uint8Array(readFileSync(join("public/plots", key + ".bin"))).buffer) : await groundOf(folder, key);
-    const ground = layParking(stored, streetAreas(folder, key)), list = `plots/${key}.json`, paved = onPaving(key, ground);
-    const seen = existsSync(list) ? JSON.parse(readFileSync(list)).cars : [], cars = carsOf(key, seen).filter(paved);
+    const ground = layParking(stored, streetAreas(folder, key)), list = `plots/${key}.json`, paved = seenCars(list).length && onPaving(key, ground);
+    const seen = seenCars(list), cars = seen.length ? carsOf(key, seen).filter(paved) : [];
     const bytes = packPlots({ ground, cars }), share = Object.values(plot).map(() => 0);
     for (const k of ground) share[k]++;
     writeFileSync(join("public/plots", key + ".bin"), bytes);
