@@ -124,10 +124,10 @@ export function palaceFacade() {
        if(!daylight)tint+=vec3(.82,.56,.27)*smoothstep(.88,.965,cos(st.x*2.7));
      }else if(kind>4.5){
        float edge=.52+.48*max(0.,dot(normal,n));
-       tint=edge*(daylight?vec3(.96,.72,.24)*(.72+.68*sun):vec3(1.,.693,.22));
+       tint=edge*(daylight?vec3(1.,.74,.21)*(skyTone+sun*sunTone):vec3(1.,.693,.22));
      }else if(kind>3.5){
        float side=.6+.4*max(0.,dot(normal,n));
-       tint=side*(daylight?vec3(.65,.66,.66)*(.66+.39*sun):vec3(.48,.415,.36)*(.53+.47*smoothstep(2.,6.,p.y)));
+       tint=side*(daylight?vec3(.69,.62,.53)*(skyTone+sun*sunTone):vec3(.48,.415,.36)*(.53+.47*smoothstep(2.,6.,p.y)));
      }else if(kind>2.5){
        vec2 slope=vec2(dot(normalize(vec3(.06035,0.,1.)),v),v.y)/max(.2,dot(n,v));
        vec2 back=st.xy-3.3*slope;
@@ -150,7 +150,7 @@ export function palaceFacade() {
        float grain=(grit-.5)*.11*(1.-smoothstep(.005,.032,aa));
        float stone=.79+grain+.038*hash(floor(bay*.5)+17.*floor(band));
        tint=vec3(1.,.992,.952)*stone*shade*(1.-.39*edge*(1.-smoothstep(.03,.37,aa)));
-       tint*=daylight?vec3(.69,.75,.81)+sun*vec3(.35,.29,.26):vec3(.24,.32,.49);
+       tint*=daylight?skyTone+sun*sunTone:vec3(.24,.32,.49);
        tint*=1.-top*.32;
        if(!daylight)tint+=vec3(.28,.155,.069)*(.35+.65*pool)*exp(-.12*(st.y-8.));
      }else if(kind>.5){

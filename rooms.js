@@ -140,14 +140,15 @@ const fragmentShader = `
    vec3 v=normalize(eye);
    vec3 ray=vec3(-dot(tangent,v),-v.y,max(.03,dot(v,n)));
    vec3 plaster=mix(vec3(.27,.235,.19),vec3(.69,.655,.566),variation.y);
-   vec3 paint=plaster*(daylight?vec3(.73,.77,.83)+beam*vec3(.45,.39,.29):vec3(.30,.34,.47));
+   sunHit=sunUsed=beam;
+   vec3 paint=plaster*(daylight?skyTone+beam*sunTone:vec3(.30,.34,.47));
    bool shop=variation.y>1.;
    bool signPane=variation.y>2.&&variation.y<3.;
    bool door=variation.y>3.&&variation.y<4.;
    if(daylight&&!shop){
      float finish=smoothstep(.03,.52,-variation.w*.78+variation.y*.22);
      vec3 enamel=mix(vec3(.32,.273,.225),vec3(.90,.874,.805),finish);
-     paint=enamel*(vec3(.75,.79,.82)+beam*vec3(.38,.31,.23));
+     paint=enamel*(skyTone+beam*sunTone);
    }
    if(shop)paint=vec3(.21,.236,.253)*(daylight?.93+beam*.65:.62);
    if(signPane)paint=daylight?vec3(.69,.66,.54):vec3(.33,.31,.215);

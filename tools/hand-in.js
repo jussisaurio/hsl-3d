@@ -165,6 +165,8 @@ async function main() {
   const patience = (command) => /^node tools\//.test(command) ? 180000 : 600000;
   const run = async (lane, retry = false) => (await runSteps([lane], { limit: 1, retry, run: (command, env) => execute(command, env, patience(command)), log: (line) => line.startsWith("\nFAILED") || console.log(line.slice(0, 120)) })).results, results = [];
   const quick = ["npm run --silent architecture", ...["tools/clean-check.js"].filter((file) => existsSync(file)).map((file) => "node " + file),
+    // Reads the whole backlog, which no import leads to.
+    "node --test tests/tasks.test.js",
     ...scripts.length ? ["node tools/script-lint.js " + scripts.join(" ")] : []];
   results.push(...await run(quick));
   const command = `node --experimental-sqlite --test --test-concurrency=2 ${tests.join(" ")}`;

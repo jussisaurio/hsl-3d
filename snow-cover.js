@@ -1,6 +1,7 @@
 import { lampUniforms } from "./street-irradiance.js";
 import { aurora } from "./aurora.js";
 import { sky } from "./lighting.js";
+import { sunGlow } from "./lit-shader.js";
 import { isStreet, snowBanks } from "./snow-banks.js";
 import { strip, tracks } from "./domain/street-strips.js";
 import { survey } from "./domain/kauppatori.js";
@@ -107,7 +108,7 @@ vec3 snowOn(vec3 c,vec3 n,vec3 eye){
  float sun=clamp(sunHit/max(.05,sunVector.y),0.,1.);
  // A grazing sun still lights a rough surface. Matches groundSun.
  float used=sun*groundUsed;
- sunHit=mix(sunHit,sun*max(0.,sunRay.y),lie);
+ sunHit=mix(sunHit,sun*max(0.,sunRay.y)*${sunGlow},lie);
  sunUsed=mix(sunUsed,used,lie);
  vec3 s=snowLit(c,p,eye,sun,1.);
  s*=1.+near*.16*dot(lump.yz,sunVector.xz);

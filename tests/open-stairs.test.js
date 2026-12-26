@@ -120,3 +120,9 @@ test("the strips of the street end at the kerb of each hole", () => {
     }
   }
 });
+
+test("from afar a slab closes each hole a little under the pavement", () => {
+  const { array } = openStairGeometry((x, z) => near(x, z).high, { x: 0, y: 0, z: 0, yaw: 0 }, true).attributes.position;
+  assert.equal(array.length, openStairs.length * 18);
+  for (let i = 0; i < array.length; i += 3) assert(Math.abs(array[i + 1] - (near(array[i], array[i + 2]).high - 0.4)) < 0.02);
+});

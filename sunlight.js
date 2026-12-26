@@ -1,5 +1,5 @@
 import { compactDevice } from "./device.js";
-import { cut } from "./lit-shader.js";
+import { cut, sunGlow } from "./lit-shader.js";
 import * as T from "three";
 import { invalidateCity } from "./city-light.js";
 import { castGLSL, castUniforms } from "./coach-shade.js";
@@ -115,6 +115,9 @@ float exposureAt(vec3 p,vec3 normal,float outside){
 void groundSun(float exposure){
  sunUsed=exposure*groundUsed;
  sunHit=exposure*max(0.,sunRay.y);
+ #ifdef SNOW
+ sunHit*=mix(1.,${sunGlow},snowCover);
+ #endif
 }
 `;
 export const sunlightGLSL = sunlight(false);

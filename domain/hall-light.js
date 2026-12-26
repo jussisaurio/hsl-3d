@@ -24,22 +24,44 @@ export function sunLight({ x, y, z }) {
 // Sky and lamps always, of the sun what counts.
 export const layersFor = ({ layers, shares }) => [0, 1, ...layers.filter((_, i) => shares[i] > 0)];
 
-// Opens layers one after another. `all` says whether every one of a list is there, and
-// sends for those that are not. `bring` waits for them. One that fails is not asked for again.
-export function layersOf(count, open) {
-  const there = new Set(), asked = new Set();
-  let line = Promise.resolve();
+// The light from before stays until the new one is there: two always, four of the sun each.
+export const lightRoom = 10;
+// Opens layers one after another, each into a place of its own out of `room`. One that is
+// neither shown nor wanted gives its place away. `all` says whether every one of a list is
+// there, shows them from then on, and else sends for those that are missing. `bring` waits
+// for them. One that fails is not asked for again.
+export function layersOf(count, room, open) {
+  const places = new Map(), asked = new Set();
+  let line = Promise.resolve(), shown = [], wanted = [];
+  const needless = (layer) => !shown.includes(layer) && !wanted.includes(layer);
+  function free() {
+    for (let place = 0, taken = [...places.values()]; place < room; place++) if (!taken.includes(place)) return place;
+    const [layer, place] = [...places].find(([layer]) => needless(layer));
+    places.delete(layer);
+    asked.delete(layer);
+    return place;
+  }
   const bring = (list) => {
+    wanted = list;
     for (const layer of list) if (layer < count && !asked.has(layer)) {
       asked.add(layer);
-      line = line.then(() => open(layer)).then(() => there.add(layer));
+      line = line.then(async () => {
+        // The sun has moved on meanwhile.
+        if (needless(layer)) return void asked.delete(layer);
+        const place = free();
+        await open(layer, place);
+        places.set(layer, place);
+      });
     }
     return line;
   };
   return {
     bring,
+    placeOf: (layer) => places.get(layer),
+    // Where the four of the sun stand. One that is not there counts nothing.
+    sun: ({ layers, shares }) => ({ places: layers.map((layer) => places.get(layer) ?? 0), shares: shares.map((share, i) => places.has(layers[i]) ? share : 0) }),
     all(list) {
-      if (list.every((layer) => there.has(layer))) return true;
+      if (list.every((layer) => places.has(layer))) { shown = wanted = list; return true; }
       bring(list).catch((error) => { line = Promise.resolve(); console.warn("Light of the station hall unavailable", error); });
       return false;
     },

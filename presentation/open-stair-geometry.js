@@ -3,13 +3,14 @@ import { toWorld } from "../domain/great-hall.js";
 import { climb, doorHeight, openStairs } from "../domain/open-stairs.js";
 
 // The open stairs of exits O, Q and R in the paints of entry-geometry.js, for the material of
-// subway-entry.js. They are drawn with entrance K and lie in its frame, so they cost a picture
-// from above nothing of its own. What stands more than 15 m behind K is taken to be in the open there.
-const metal = [0.24, 0.255, 0.262], stone = [0.417, 0.383, 0.37, 2], step = [0.36, 0.345, 0.335, 2], nose = [0.62, 0.6, 0.56], rubber = [0.076, 0.086, 0.091], pane = [0.44, 0.4, 0.32, 1], frame = [0.29, 0.272, 0.232, 1], red = [1, 1, 1, 7];
+// subway-entry.js. They are drawn with entrance K and lie in its frame, so they cost
+// no draw of their own, and beyond `seen` metres (subway-entry.js) only a slab in each hole is left of them. What stands more than 15 m behind K is taken to be in the open there.
+const metal = [0.24, 0.255, 0.262], stone = [0.417, 0.383, 0.37, 2], step = [0.36, 0.345, 0.335, 2], nose = [0.62, 0.6, 0.56], shade = [0.2, 0.185, 0.18, 2], rubber = [0.076, 0.086, 0.091], pane = [0.44, 0.4, 0.32, 1], frame = [0.29, 0.272, 0.232, 1], red = [1, 1, 1, 7];
 const kerb = { high: 0.16, thick: 0.2 }, rail = 1.05;
 
 // `ground` is the height of the pavement in world metres, `place` where the mesh stands: x, y, z and yaw.
-export function openStairGeometry(ground, place) {
+// `afar` gives only the slabs.
+export function openStairGeometry(ground, place, afar) {
   const cos = Math.cos(place.yaw), sin = Math.sin(place.yaw);
   const position = [], normal = [], paint = [], uv = [];
   // Corners against the clock as seen from the front, [u, height over the sea, w].
@@ -36,6 +37,7 @@ export function openStairGeometry(ground, place) {
   for (const stair of openStairs) {
     const { foot, top, door, north, south, low, high, steps } = stair, k = Math.sign(top - foot), rise = (high - low) / steps, tread = (top - foot) / (steps - 1), middle = (north + south) / 2;
     const land = (u) => { const [x, z] = toWorld(u, middle); return ground(x, z); }, lip = (u) => land(u) + kerb.high, floor = () => low;
+    if (afar) { lid(door, top, north, south, (u) => land(u) - 0.4, shade); continue; }
     // The walls of the shaft and the front at its lower end, with the door in it.
     side(Math.min(door, top), Math.max(door, top), floor, lip, north, 1, stone); side(Math.min(door, top), Math.max(door, top), floor, lip, south, -1, stone);
     const half = 0.95, head = low + doorHeight, inFront = door + k * 0.03;

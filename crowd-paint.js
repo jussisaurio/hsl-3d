@@ -105,7 +105,7 @@ ${bookshopFrame}
     #endif
     sun=vec3(lit*max(slope,0.));
   }
-  vec3 key=daylight?vec3(.56,.64,.745)*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*vec3(1.02,.87,.61)*(.6+.4*shading.x):
+  vec3 key=daylight?skyTone*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*sunTone*(.6+.4*shading.x):
     (vec3(.44,.397,.38)+n.y*.18)*shading.x;
   #ifndef PLAIN
   if(gloss>0.&&daylight){
