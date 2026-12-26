@@ -1,4 +1,4 @@
-import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
+import { parseRouteFile } from "./domain/route-assets.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
@@ -23,6 +23,7 @@ import {splitReplay} from "./replay-columns.js";
 import {centreTerrain, cityStart,openingPhoto} from "./mobile-assets.js";
 import { build } from "vite";
 import { threeChunk, threeClasses, threeParts } from "./infrastructure/three-parts.js";
+import { openingWeight } from "./infrastructure/opening-weight.js";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -127,8 +128,7 @@ for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.jso
   add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
 const replay=JSON.parse(await readFile("public/replay.json"));
-const directRoutes=directRoutePaths(replay);
-const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")&&!directRoutes.has(path)));
+const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")));
 add(routeIndex,gzipSync(JSON.stringify(deferredRoutes),{level:9}));
 const [{columns, ...opening},remaining] = splitReplay(replay);
 opening.hours = [opening.start,opening.end].map(t=>localHour(t*1000));
@@ -253,8 +253,16 @@ for (const path of scripts) {
       throw Error("Deferred interior in opening chunk " + path + ": " + id);
 }
 let scriptBytes = 0;
-for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
+const scriptSizes = new Map();
+for (const path of scripts) {
+  const { length } = gzipSync(await readFile(out + "/" + path), {level:9});
+  scriptSizes.set(path, length);
+  scriptBytes += length;
+}
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
+const weights = await openingWeight(scripts, scriptSizes, modules), short = id => id.replace(process.cwd() + "/", "").replace(/^.*\/node_modules\//, "");
+if (process.env.OPENING_WEIGHT) await writeFile(process.env.OPENING_WEIGHT, JSON.stringify(weights.map(row => ({...row, name: short(row.name)}))));
+console.log("The heaviest of them:", weights.slice(0, 10).map(({name, bytes}) => short(name) + " " + bytes).join(", "));
 // The WGSL and the pipelines of the whole city, see tools/program-tour.js.
 const mark = markOf(await readFile(out + "/index.html", "utf8")), { bytes: words, current, usable } = shippedWords(".", mark);
 if (!usable) throw Error("gpu/wgsl.js has changed since the table was made: node tools/make-words.js");
@@ -325,6 +333,6 @@ console.log(Object.keys(files).length, "files,", paths.length-assets.length, "un
 // Finish the local artifact for functional checks even when the size gate
 // rejects it. A nonzero exit still stops the deployment script.
 // Hold this line, and load new features on demand instead of raising it.
-// tasks/opening-weight.md says what was moved out.
+// The ten heaviest modules are printed above, OPENING_WEIGHT=<file> writes all of them. See tasks/opening-weight.md.
 const scriptLimit = 470000;
 if (scriptBytes > scriptLimit) throw Error("Opening JavaScript exceeded " + scriptLimit + " gzip bytes");

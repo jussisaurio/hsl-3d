@@ -18,6 +18,8 @@ const clearance = 1.1;
 // Halls that take the place of the rock: { spans: [{ track, from, to }], ... } in metres
 // of each track. Whoever builds one adds it when it can be drawn, see metro-hall.js.
 export const halls = [];
+// And the corridors between two of them, see platform-crossing.js.
+export const crossings = new Map();
 const spanAt = (track, s, near) => {
   for (const { spans } of halls) for (const span of spans) if (span.track === track && s > span.from - near && s < span.to + near) return span;
 };

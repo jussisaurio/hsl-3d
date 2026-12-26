@@ -172,7 +172,7 @@ for (let frame = 0; frame < 10000; frame++) {
   for (let i = 0; i < near.count; i++) {
     v.fromBufferAttribute(near.geometry.attributes.origin, i);
     if (Math.abs(near.geometry.attributes.grip.getX(i)) > 0.99) touch++;
-    for (const p of group.riders) {
+    for (const p of group.riders ?? []) {
       if (
         p.time !== frame / 60 ||
         p.y < 3 ||

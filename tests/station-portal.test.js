@@ -104,9 +104,9 @@ const { x: sx, z: sz } = cathedral.survey;
 // A surveyed sheet with one wall inside the clearing and one well outside.
 function sheet() {
   const points = [[0, 0], [2, 0], [0, 2], [60, 0], [62, 0], [60, 2]]
-    .flatMap(([x, y]) => [sx + x, 20 + y, sz, 0, 0]);
+    .flatMap(([x, y]) => [sx + x, 20 + y, sz]);
   const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Float32Array(points), 5), 3, 0));
+  g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   g.setIndex([0, 1, 2, 3, 4, 5]);
   g.boundingBox = new T.Box3(new T.Vector3(sx, 20, sz), new T.Vector3(sx + 62, 22, sz));
   return g;

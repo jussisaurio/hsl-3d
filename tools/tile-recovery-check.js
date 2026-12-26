@@ -24,6 +24,7 @@ const server = await createServer({
         if (data.station) data.station.push(data.station.shift());
       `).replace("    publish(entry, data);", `
         if (entry.key === stationTile && !window.failedTile) {
+          trafficSignals.bring((await import("./street-overhead.js")).signals(signalLayer));
           function fault({ child }) {
             if (child !== entry.group) return;
             terrainLayer.removeEventListener("childadded", fault);

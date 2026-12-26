@@ -1,4 +1,5 @@
 import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } from "./presentation/crowd-instances.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { crowdRange } from "./domain/street.js";
 import { bringsLoad, props } from "./domain/street-life.js";
 import { createCrowdDrawList } from "./crowd-draw.js";
@@ -102,6 +103,7 @@ function createCrowd(near, far) {
     paint?.ground ?? unpainted,
     "shadow",
   );
+  shadows.renderOrder = drawOrder.crowdShade;
   batches = [walker, closeWalker, shadows, afarWalker];
   crowdScene.add(...batches);
   below.people(...batches);

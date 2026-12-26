@@ -1,7 +1,8 @@
 import { pictureOnly } from "./presentation/card-only.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
-import { nearRails } from "./domain/metro-stretch.js";
+import { nearEntrance, nearRails } from "./domain/metro-stretch.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
@@ -28,7 +29,7 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
-import { loadPortraits, portraits } from "./portrait.js";
+import { portraits } from "./portrait-uniforms.js";
 import { onGround, selectCoaches, projectCoach, coachShare, litWithinGLSL } from "./road-light.js";
 import { castCoach, clearCasts } from "./coach-shade.js";
 import { createDeckLight } from "./deck-light.js";
@@ -167,6 +168,12 @@ function tail(mode, colour, height = 896, width = 768) {
   return slot;
 }
 const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
+// Riders show within about 100 m.
+const loadPortraits = onDemand(async () => {
+  const faces = await import("./portrait.js");
+  return (dist) => { if (dist < cabinRange) faces.loadPortraits(); };
+}, { needed: (dist) => dist < cabinRange });
+warmup.opened.then(loadPortraits.prepare);
 const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
@@ -1106,6 +1113,7 @@ function roadLight(scene) {
   }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
+  mesh.renderOrder = drawOrder.vehicleShade;
   lightInstances(mesh);
   warmBatch(mesh);
   scene.add(mesh);
@@ -1257,7 +1265,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const forward = new T.Vector3();
   function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority, next, panes }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
-    if (dist < cabinRange) loadPortraits();
+    loadPortraits(dist);
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
     // A phone waits longer: many visits never come that near.
@@ -1432,7 +1440,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     // One list for all of a kind, so the nearest decides.
     for (const { count, geometry, userData: { nearest } } of batches.values())
       if (count && geometry.userData.ends) geometry.userData.shown = lens ? shownFrom(geometry.userData.ends, nearest, pixels) : Infinity;
-    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z) || nearEntrance(x, z, eye?.y ?? dist)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {

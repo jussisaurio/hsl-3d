@@ -1,5 +1,6 @@
 import { partsOnly } from "./presentation/card-only.js";
 import { BufferGeometry, BufferAttribute, Sphere, Vector3 } from "three";
+import { packNormals } from "./packed-normals.js";
 import { subdivisions, step, span, terrainNormals } from "./surface.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { flatGround } from "./flat-ground.js";
@@ -150,7 +151,7 @@ export function prepareTerrain(grid, patch, transfer) {
   g.setAttribute("normal", new BufferAttribute(terrainNormals(grid), 3));
   const surface = patch ? openEntrances(g, patch) : g;
   const position = surface.attributes.position.array;
-  const normal = surface.attributes.normal.array;
+  const normal = packNormals(surface.attributes.normal.array);
   // A tile with much sea or level ground has an index of its own.
   const flat = patch ? undefined : flatGround(grid, subdivisions, blocks), own = flat?.length < .8 * surface.index.count;
   const boxes = own ? surveyBounds(position, 3, flat) : terrainBoxes(surface, grid);
@@ -173,7 +174,7 @@ export function terrainGeometry({ position, normal, low, high, index, uv }) {
     g.setAttribute("position", points);
     g.setAttribute("uv", new BufferAttribute(uv, 2));
   }
-  g.setAttribute("normal", new BufferAttribute(normal, 3));
+  g.setAttribute("normal", new BufferAttribute(normal, 4, true));
   partsOnly([points, g.attributes.normal]);
   g.boundingSphere = new Sphere(
     new Vector3(span / 2, (low + high) / 2, span / 2),

@@ -1,4 +1,5 @@
 import { clipSurvey, surveyBounds } from "./survey-view.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -33,7 +34,7 @@ export async function lightMap(file) {
   map.needsUpdate = true;
   return map;
 }
-function stepGeometry(treads) {
+export function stepGeometry(treads) {
   const lane = [], step = [], chart = [], index = [];
   for (const t of treads) for (let j = -1; j <= t.steps; j++) {
     const { x, y, w, h } = t.chart;
@@ -52,6 +53,20 @@ function stepGeometry(treads) {
   for (const [name, values] of Object.entries({ lane, step, chart })) geometry.setAttribute(name, new T.BufferAttribute(new Float32Array(values), 4));
   geometry.setIndex(index);
   return geometry;
+}
+// The name of a station on its walls, as mapped.
+export function namePicture(finnish, swedish) {
+  const canvas = document.createElement("canvas"), g = canvas.getContext("2d");
+  canvas.width = 1024; canvas.height = 128;
+  g.fillStyle = "#eef0ee"; g.fillRect(0, 0, 1024, 128);
+  g.fillStyle = "#d2182a"; g.fillRect(0, 0, 1024, 74);
+  g.fillStyle = "#fff"; g.textBaseline = "middle";
+  const fonts = ["bold 44px Arial", "44px Arial"], wide = [finnish, swedish].map((words, i) => { g.font = fonts[i]; return g.measureText(words).width; });
+  let x = (1024 - wide[0] - 32 - wide[1]) / 2;
+  for (const [i, words] of [finnish, swedish].entries()) { g.font = fonts[i]; g.fillText(words, x, 39); x += wide[i] + 32; }
+  const map = pictureOnly(new T.CanvasTexture(canvas));
+  map.anisotropy = 4;
+  return map;
 }
 // Names and letters that are mapped: the station and its two entrances.
 export function signPicture() {
@@ -75,12 +90,12 @@ export function signPicture() {
   map.anisotropy = 4;
   return map;
 }
-function signGeometry(signs) {
+function signGeometry(signs, rows) {
   const position = [], uv = [], index = [];
   // `part` is the piece of the row that is shown, from left to right.
   for (const { at, way: [u, w], size: [wide, high], row, part: [from, to] = [0, 1] } of signs) {
     const n = position.length / 3;
-    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { position.push(at[0] + u * wide * s, at[1] + high * t, at[2] + w * wide * s); uv.push(from + (to - from) * s, 1 - (row + 1 - t) / 3); }
+    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { position.push(at[0] + u * wide * s, at[1] + high * t, at[2] + w * wide * s); uv.push(from + (to - from) * s, 1 - (row + 1 - t) / rows); }
     index.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   const geometry = new T.BufferGeometry();
@@ -90,8 +105,10 @@ function signGeometry(signs) {
   return geometry;
 }
 
-// The surfaces of the way, or with the rails those of the platform hall.
-export const metroMeshes = (rails = null) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), rails, rails ? [rails] : []);
+// The surfaces of the way, or with the rails those of the platform hall of a station.
+export const metroMeshes = (rails = null, station) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), rails && { rails, station }, rails ? [rails] : []);
+export const crossingParts = (rails, crossing) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { rails, crossing }, [rails]);
+export const wayUpMeshes = (wayUp) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { wayUp }, []);
 // What the way and the hall of the platform share: their surfaces and signs.
 export function partGeometry(part, count = part.inner) {
   const geometry = new T.BufferGeometry();
@@ -109,23 +126,25 @@ export const wayUniforms = (baked, light, eyeAt, belts, ends, paint = {}) => ({
   colours: { value: colours.map((c, id) => paint[id] ? new T.Vector3(...paint[id]) : c) }, belts: { value: belts }, ends: { value: ends },
 });
 export const wayMaterial = (uniforms, defines = {}, transparent = false) => new T.ShaderMaterial({ vertexShader: wayVertex, fragmentShader: wayFragment, uniforms, defines, transparent, depthWrite: !transparent, side: T.DoubleSide });
-export const signPlates = (signs, picture) => new T.Mesh(signGeometry(signs), new T.ShaderMaterial({
+export const signPlates = (signs, picture, rows = 3) => new T.Mesh(signGeometry(signs, rows), new T.ShaderMaterial({
   uniforms: { picture: { value: picture } },
   vertexShader: "varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",
   fragmentShader: "uniform sampler2D picture;varying vec2 st;void main(){gl_FragColor=vec4(texture2D(picture,st).rgb*.96,1.);}",
 }));
-export function slats() {
-  const mesh = new T.Mesh(new T.PlaneGeometry(house.panes[1] - house.panes[0], 2.6).rotateY(Math.PI / 2), new T.ShaderMaterial({
+export function slats(all = [{ u: house.west + 0.12, w: (house.panes[0] + house.panes[1]) / 2, half: (house.panes[1] - house.panes[0]) / 2, height: 2.6 }]) {
+  const geometry = new T.BufferGeometry(), y0 = levels.platform;
+  geometry.setAttribute("position", new T.Float32BufferAttribute(all.flatMap(({ u, w, half, height, y = y0 }) => [u, y, w - half, u, y, w + half, u, y + height, w + half, u, y + height, w - half]), 3));
+  geometry.setIndex(all.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)));
+  return new T.Mesh(geometry, new T.ShaderMaterial({
     vertexShader: "varying float y;void main(){y=position.y;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}",
     fragmentShader: "varying float y;void main(){float d=fract(y/.09);gl_FragColor=vec4(vec3(.20,.205,.21)*(.55+.45*smoothstep(0.,.25,d))*(1.-.3*smoothstep(.7,1.,d)),1.);}",
+    side: T.DoubleSide,
   }));
-  mesh.position.set(house.west + 0.12, levels.platform + 1.3, (house.panes[0] + house.panes[1]) / 2);
-  return mesh;
 }
-export function stationGroup() {
+export function stationGroup({ x, z, yaw } = site, y = 0) {
   const group = new T.Group();
-  group.position.set(site.x, 0, site.z);
-  group.rotation.y = site.yaw;
+  group.position.set(x, y, z);
+  group.rotation.y = yaw;
   group.updateMatrixWorld(true);
   return group;
 }
@@ -136,7 +155,9 @@ export async function metroWay(renderer, camera, scene) {
   const belts = flights.map((f) => new T.Vector4(f.flat, f.run, f.depth, 0));
   const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
   // The ramps under the steps were only for the light, they end the index.
-  group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true)));
+  const glass = new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true));
+  glass.renderOrder = drawOrder.metroGlass;
+  group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), glass);
   const [passages] = group.children, { attributes, index } = passages.geometry;
   clipSurvey(passages, surveyBounds(attributes.position.array, 3, index.array), undefined, true);
   // One looks down the stairs and on below a house, which presentation/behind-houses.js does not know.
@@ -168,7 +189,13 @@ export async function metroWay(renderer, camera, scene) {
     }));
     hall.catch((error) => { console.warn("Platform hall unavailable", error); setTimeout(() => { hall = undefined; }, 20000); });
   }
-  function leaveIt() { below.walk(false); below.sheltered = false; below.place = undefined; }
+  // Somebody may stand in the hall of another station, which says so itself.
+  function leaveIt() {
+    if (below.place !== place) return;
+    below.walk(false);
+    below.sheltered = false;
+    below.place = undefined;
+  }
   return {
     group,
     open() {

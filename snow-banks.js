@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { drift, kerbX, kerbZ, unpackKerb } from "./domain/snow-kerbs.js";
 import { streetName } from "./domain/street-strips.js";
 import { compactDevice } from "./device.js";
@@ -105,6 +106,7 @@ export function snowBanks(scene) {
     uniforms: { daylight, ...sunUniforms, ...lampUniforms }, vertexShader, fragmentShader, side: T.DoubleSide, transparent: true,
   }));
   mesh.name = "Snow banks";
+  mesh.renderOrder = drawOrder.snowBanks;
   mesh.frustumCulled = false;
   mesh.visible = false;
   scene.add(mesh);

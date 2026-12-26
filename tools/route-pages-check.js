@@ -32,12 +32,12 @@ try {
   page.on("request", (r) => requests.push(r.url()));
   const count = (path) => requests.filter((r) => r === url + path).length;
   const replayReady = page.waitForResponse(
-    (r) => r.url() === url + files["/routes/bus67.json"] && r.ok(),
+    (r) => r.url() === url + deferred["/routes/bus67.json"] && r.ok(),
   );
   await page.goto(url + "?ride=bus&view=seat");
   await replayReady;
-  assert.equal(count(files["/routes/bus67.json"]), 1);
-  assert.equal(count(files[routeIndex]), 0);
+  assert.equal(count(deferred["/routes/bus67.json"]), 1);
+  assert.equal(count(files[routeIndex]), 1);
   // Only the MQTT worker is replaced. Exercise the packaged live-feed
   // switch, manifest warmup, search, route match and card.
   await page.route("**/hfp.worker-*.js", (r) =>
@@ -64,10 +64,10 @@ try {
   await page.waitForFunction(() =>
     [...document.querySelectorAll("p")].some((p) => p.textContent.includes("Estimated route")),
   );
-  assert.equal(count(files[routeIndex]), 1);
+  assert.equal(count(files[routeIndex]), 2); // once in each visit
   assert.equal(count(deferred[key]), 1);
   assert.deepEqual(errors, []);
-  console.log("Direct replay and deferred live route match passed");
+  console.log("Replay and live route match passed, one index a visit");
 } finally {
   await browser?.close();
   site.httpServer.close();

@@ -58,6 +58,7 @@ import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from ".
 import { keepPrograms } from "./presentation/keep-programs.js";
 import { layoutOf } from "./presentation/pipelines.js";
 import { prepareDetailIndex } from "./asset-url.js";
+import { warmRoutes } from "./route-data.js";
 import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { below, cityWaits, inTheDark, rehearseCity } from "./presentation/underground.js";
@@ -69,7 +70,6 @@ import { streetFocus, walkerDetailRange } from "./visibility.js";
 import { compactDevice, phoneFloor, plainTouch, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
-import { planGlazing, renderGlazing } from "./glazing.js";
 import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
@@ -156,7 +156,6 @@ import { createSkyClock } from "./application/sky-clock.js";
 import { skyNote } from "./presentation/sky-note.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
 import { recentRide } from "./domain/ride-candidates.js";
-import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 for (const [id, icon] of Object.entries({
@@ -208,8 +207,19 @@ const updateStops = onDemand(async () => {
   stops.installStops(terrainLayer);
   return stops.updateStops;
 }, { needed: (x, z, range) => range < 900, ready: () => wake() });
-shaders.opened.then(updateStops.prepare);
+// Panes show the street from 155 m on.
+let glazing;
+const planGlazing = onDemand(async () => {
+  glazing = await import("./glazing.js");
+  return glazing.planGlazing;
+}, { needed: (eye, range) => range <= 155, ready: () => wake() });
+// What only somebody near the street or with a vehicle needs comes behind the title.
+// Nothing of it is asked for in the middle of a drag then.
+shaders.opened.then(() => {
+  for (const late of [updateStops, planGlazing, updateVehiclePanel, platform]) late.prepare();
+});
 shaders.opened.then(prepareDetailIndex);
+shaders.opened.then(warmRoutes);
 async function receiveCrowd({ near, far }) {
   await shaders.opened;
   const { installCrowd, paintCrowd } = await peopleReady();
@@ -700,7 +710,7 @@ const rideExit = ridePanelResource({
 });
 function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
   // Hide the previous line and actions until the new selection is sampled.
-  if (selectionChanged) vehiclePanel.hide();
+  if (selectionChanged) vehiclePanel?.hide();
   rideLens.centre();
   if (enteredRide) {
     used("ride");
@@ -749,7 +759,12 @@ const notices = installMapNotices({
 });
 const popup = notices.message;
 const tellQuiet = quietFeed((text, label) => notices.suggest(text, label, recordedEvening));
-const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
+let vehiclePanel;
+const updateVehiclePanel = onDemand(async () => {
+  const { installVehiclePanel } = await import("./presentation/vehicle-panel.js");
+  vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
+  return vehiclePanel.update;
+}, { needed: () => session.selected, ready: () => wake() });
 const search = installSearchPanel({
   root: $("#finder"), trigger: $("#search"), navigation,
   onShow() {
@@ -799,7 +814,6 @@ function resetSelection() {
   selectVehicle(null);
 }
 rideControls.render();
-vehiclePanel.hide();
 recordingReady.then(service => {
   entry.loaded(service);
   if (ride && !ridePlan) popup("This ride is unavailable in the recording.");
@@ -1148,7 +1162,6 @@ shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
 const weather = create => weatherTool ??= create({
   skyNoise, scene, camera, renderer, heightAt: topAt, roofAt, daylight, compact, wake,
-  shelters: platform.shelters,
   live: () => transit.current.online,
   attach: tool => { activeWeather = tool; },
   snowfall, shown: shownMoment,
@@ -1394,7 +1407,7 @@ function frame(now, elapsed, targetRate, rate) {
     // Refresh immediately across a feed gap even inside a single tick.
     if (waitingChanged) rideControls.render();
     if (ride?.stops) rideExit.active?.refresh(waitingChanged ? undefined : tick);
-    vehiclePanel.update(tick, feedSecond, activePath, priority);
+    updateVehiclePanel(tick, feedSecond, activePath, priority);
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
   z = clamp(z, limits[2] + 100, limits[3] - 100);
@@ -1580,7 +1593,7 @@ function frame(now, elapsed, targetRate, rate) {
       session.chasing && vehicleProfiles[v?.mode]?.surface === "water",
     );
     // @ride glass
-    renderGlazing(renderer, scene, models.mirror);
+    glazing?.renderGlazing(renderer, scene, models.mirror);
     // @ride forward
     forwardCrowd();
     // @ride bind

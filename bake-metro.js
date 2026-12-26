@@ -126,12 +126,16 @@ function lay({ name, to: goal, shape, surface }) {
   // Round the stations the map knows the rails better than the shape does.
   const known = [], fine = [];
   for (let s = 0; s <= raw.length; s += 2) {
-    const p = along(raw, s);
-    let best = { d: 5 };
+    // Of the mapped rails those that run the same way: at Hakaniemi the shape lies
+    // up to 9 m beside them, and the other direction is not much further.
+    const p = along(raw, s), next = along(raw, s + 2);
+    let best = { d: 10 };
     if (p[0] < last && !surface.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 60))
       for (const [line, box] of ways) if (p[0] > box[0] && p[0] < box[1] && p[1] > box[2] && p[1] < box[3]) {
         const q = nearest(line, ...p);
-        if (q.d < best.d) best = { ...q, line };
+        if (q.d >= best.d) continue;
+        const [a, b] = [along(line, q.s - 1), along(line, q.s + 1)], same = (b[0] - a[0]) * (next[0] - p[0]) + (b[1] - a[1]) * (next[1] - p[1]);
+        if (back ? same < 0 : same > 0) best = { ...q, line };
       }
     known.push(best.line ? along(best.line, best.s) : p);
   }
@@ -224,9 +228,9 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
   }).sort((a, b) => Math.abs(a.mean) - Math.abs(b.mean))[0];
   // At the end of the line the shape stops at the pole, inside the platform.
   const middle = own ? (own.from + own.to) / 2 : near;
-  // A train stands in the middle, unless reports say otherwise.
-  const halt = mapped.halts[name], at = halt === undefined ? middle : passes(rail, halt, middle);
-  return { name, s: Math.min(rail.length - 45, Math.max(45, own && own.to - own.from > 60 ? Math.max(own.from + 34, Math.min(own.to - 34, at)) : near)), pole: near, side: own?.side ?? -1, from: own?.from ?? near - 40, to: own?.to ?? near + 40, near: own?.near, far: own?.far, platform: own?.ref };
+  // A train stands in the middle, unless reports say otherwise, but all of it beside the platform.
+  const halt = mapped.halts[name], at = halt === undefined ? middle : passes(rail, halt, middle), room = own && Math.min(40, (own.to - own.from) / 2);
+  return { name, s: Math.min(rail.length - 45, Math.max(45, own && own.to - own.from > 60 ? Math.max(own.from + room, Math.min(own.to - room, at)) : near)), pole: near, side: own?.side ?? -1, from: own?.from ?? near - 40, to: own?.to ?? near + 40, near: own?.near, far: own?.far, platform: own?.ref };
 }));
 
 const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);

@@ -28,10 +28,11 @@ export const loadFaces = () => file ??= tileFetch("/from-above.bin").then((r) =>
   .catch((error) => { file = undefined; console.warn("Every wall is drawn from above", error); });
 
 // A second index for a sheet whose `above` tells the faces, over the same corners.
-export function indexAbove({ indices, vertices, above }) {
+// They have five numbers each, or three once first-corners.js has shared them.
+export function indexAbove({ indices, vertices, wall, above }) {
   const out = new indices.constructor(indices.length);
   let n = 0;
   for (let t = 0; t < above.length; t++) if (above[t]) for (let k = 0; k < 3; k++) out[n++] = indices[t * 3 + k];
   const index = out.slice(0, n);
-  return { index, boxes: surveyBounds(vertices, 5, index) };
+  return { index, boxes: surveyBounds(vertices, vertices.length / wall.length, index) };
 }

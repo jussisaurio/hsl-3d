@@ -1,4 +1,5 @@
 import { compactDevice } from "./device.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { hallPlace, towardsHall } from "./domain/hall-door.js";
 import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
@@ -7,7 +8,7 @@ import { sceneSize } from "./optics.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
 import { warmup } from "./presentation/warmup-state.js";
-import { glazingUniforms, glazingGLSL } from "./glazing.js";
+import { glazingUniforms, glazingGLSL } from "./pane-image.js";
 import { stationHands, minerals, updateClock } from "./landmarks.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
@@ -49,8 +50,8 @@ function platformSigns({ columns, rows, cells }) {
 }
 function unpackSection({index,attributes,center,radius}) {
     const geometry = new T.BufferGeometry();
-    for (const [name, {array,itemSize}] of Object.entries(attributes))
-      geometry.setAttribute(name,new T.BufferAttribute(array,itemSize));
+    for (const [name, {array,itemSize,normalized}] of Object.entries(attributes))
+      geometry.setAttribute(name,new T.BufferAttribute(array,itemSize,normalized));
     if (index) geometry.setIndex(new T.BufferAttribute(index, 1));
     geometry.boundingSphere = new T.Sphere(new T.Vector3().fromArray(center),radius);
     cardOnly(geometry);
@@ -443,9 +444,7 @@ export function concourse(entry, tracks, sections, extras) {
     });
     const mesh = new T.Mesh(geometry, mat);
     mesh.userData.shut = role === "shut";
-    // The glass roof lies over all that is transparent below it, such as the shadows of the
-    // trains. With the same order whichever had been loaded first would be drawn first.
-    if (translucent) mesh.renderOrder = 0.1;
+    if (translucent) mesh.renderOrder = drawOrder.stationRoof;
     if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
     let before = updateClock;

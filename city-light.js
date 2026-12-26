@@ -7,7 +7,6 @@ import { invalidateAerial } from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import { crownLayer, crownRay, crownSample } from "./crown-shade.js";
 import { fieldColumns, fieldLevels, fieldSizes, afterCity, lightField } from "./light-field.js";
-import { computeOn, RGBA8 } from "./gpu/compute.js";
 import { cut } from "./lit-shader.js";
 
 // Three steps, spread over frames: draw the city from above, sweep the
@@ -114,15 +113,15 @@ function rest() {
 }
 function create(renderer) {
   if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
-  const atlas = () => work.texture(RGBA8, fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns * 1.5);
-  const work = computeOn(renderer);
-  // Beside the opening script, which has no room for its text.
-  const kernel = import("./city-gather.js").then(({ gatherNumbers, gatherWGSL }) => {
-    Object.assign(made, { gatherNumbers, gather: work.kernel({ name: "city light", code: gatherWGSL(grid) }) });
+  // Beside the opening script, which has no room for them.
+  const kernel = Promise.all([import("./gpu/compute.js"), import("./city-gather.js")]).then(([{ computeOn, RGBA8 }, { gatherNumbers, gatherWGSL }]) => {
+    const work = computeOn(renderer);
+    Object.assign(made, { work, gatherNumbers, gather: work.kernel({ name: "city light", code: gatherWGSL(grid) }),
+      atlas: () => work.texture(RGBA8, fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns * 1.5) });
     return made.gather.built;
   }).catch(console.warn);
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
-    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [null, null], atlas, work, gather: null };
+    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [null, null], gather: null };
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
     .then(() => kernel)
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))

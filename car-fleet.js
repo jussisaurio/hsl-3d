@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { carDesigns, carKind, isTaxi, roadCar } from "./domain/road-car.js";
 import { acrossRoad, tilts } from "./domain/road-tilt.js";
 import { lampsLit } from "./lighting.js";
@@ -76,6 +77,7 @@ export function carFleet(group, models, compact) {
   card.setIndex(index);
   const base = new T.InstancedMesh(card, ground, cards);
   base.name = "Car shadows and lamps";
+  base.renderOrder = drawOrder.carShade;
   for (const mesh of [...tiers.map(({ mesh }) => mesh), base]) {
     mesh.count = 0;
     mesh.visible = mesh.frustumCulled = false;

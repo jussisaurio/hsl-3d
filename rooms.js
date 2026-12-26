@@ -1,4 +1,5 @@
 import { tileSize } from "./domain/grid.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { printLayout, usePrints } from "./retail-print.js";
 import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -377,7 +378,7 @@ export function windows(data, uniforms, eye) {
   panes.name = "Recessed windows";
   // Glass is backed by opaque masonry. Draw it before blended wires
   // and foliage so those foreground layers stay continuous.
-  panes.renderOrder = -2;
+  panes.renderOrder = drawOrder.windows;
   panes.userData.layout = printLayout(data);
   fillWindows(panes, data, eye);
   return panes;

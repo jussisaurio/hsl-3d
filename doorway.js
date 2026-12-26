@@ -1,4 +1,5 @@
 import { frontageFor, awningColor, stationBays } from "./domain/survey-sites.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { openingType, openingTriangle, openingStride, door as doorType, display } from "./domain/openings.js";
 import * as T from "three";
 import { boxCopies, clipCopies } from "./survey-view.js";
@@ -311,8 +312,8 @@ export function doorwayDetails(name, data, grain) {
     mesh.setColorAt(i, tint.fromArray(c));
   });
   // Fade back into the survey before eviction. Keep depth within the
-  // batch and draw ahead of the adjoining transparent glazing (-2).
-  mesh.renderOrder = -3;
+  // batch and draw ahead of the adjoining transparent glazing.
+  mesh.renderOrder = drawOrder.doors;
   mesh.name = "Street doors";
   // Those beyond 106 m the shader throws away.
   clipCopies(mesh, 8, null, 107)(boxCopies(mesh, 8));

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { floods, roofOver, wetAt } from "./water-view.js";
 import { seaWind } from "./sea-wind.js";
 import { heightAt } from "./terrain.js";
@@ -60,6 +61,7 @@ const material = new T.ShaderMaterial({
 const mesh = new T.Mesh(geometry, material);
 mesh.frustumCulled = false;
 mesh.layers.set(2);
+mesh.renderOrder = drawOrder.lampPaths;
 
 // Where water lies open before a light, as a mean direction, and how near.
 export function openWater(x, y, z, far = reach) {

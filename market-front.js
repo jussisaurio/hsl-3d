@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
@@ -127,6 +128,6 @@ export function marketFront() {
   });
   mat.addEventListener("dispose", () => texture.dispose());
   const mesh = new T.Mesh(geo, mat);
-  mesh.renderOrder = -1;
+  mesh.renderOrder = drawOrder.marketSign;
   return mesh;
 }
