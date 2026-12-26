@@ -20,10 +20,10 @@
   "limits": {
     "above, day, moving": {
       "pictures": 247,
-      "draws": 118,
+      "draws": 116,
       "triangles": 268491,
-      "calls": 198,
-      "passes": 9.6,
+      "calls": 174,
+      "passes": 9.59,
       "uploads": 17.47,
       "KB": 141,
       "made": 0.05
@@ -31,25 +31,25 @@
     "above, day, at rest": {
       "pictures": 124,
       "draws": 13.39,
-      "triangles": 12467,
+      "triangles": 12434,
       "calls": 15.45,
       "passes": 9.27,
       "uploads": 15.45,
-      "KB": 43.5,
+      "KB": 43.24,
       "made": 0.05
     },
     "above, day, whole visit": {
       "pipelines": 152,
-      "MB": 252
+      "MB": 247
     },
     "above, night, moving": {
       "pictures": 247,
-      "draws": 121,
+      "draws": 119,
       "triangles": 289360,
-      "calls": 201,
+      "calls": 177,
       "passes": 7.55,
       "uploads": 20.48,
-      "KB": 157,
+      "KB": 150,
       "made": 0.05
     },
     "above, night, at rest": {
@@ -59,34 +59,34 @@
       "calls": 18.54,
       "passes": 7.21,
       "uploads": 18.54,
-      "KB": 43.61,
+      "KB": 43.6,
       "made": 0.05
     },
     "above, night, whole visit": {
       "pipelines": 157,
-      "MB": 267
+      "MB": 263
     },
     "street, day, moving": {
       "pictures": 247,
-      "draws": 132,
+      "draws": 131,
       "triangles": 270530,
-      "calls": 515,
+      "calls": 441,
       "passes": 9.27,
-      "uploads": 51.25,
+      "uploads": 50.17,
       "KB": 192,
       "made": 0.05
     },
     "street, day, whole visit": {
       "pipelines": 152,
-      "MB": 336
+      "MB": 335
     },
     "street, night, moving": {
       "pictures": 247,
       "draws": 139,
       "triangles": 272119,
-      "calls": 525,
+      "calls": 450,
       "passes": 9.27,
-      "uploads": 48.89,
+      "uploads": 48.67,
       "KB": 192,
       "made": 0.05
     },
