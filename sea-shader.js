@@ -170,7 +170,7 @@ vec3 lampsOnSea(Sea s,vec3 eye){
  // Light falls with the square of the way, and an eye used to the dark sees it fall more slowly.
  // The colour stays: the brightest of the three says how much.
  float most=max(paths.r,1e-5);
- paths*=max(0.,pow(45.*(s.fresnel+.18)*most,.64)-.06)/most;
+ paths*=max(0.,pow(75.*(s.fresnel+.18)*most,.64)-.06)/most;
  paths*=clamp(.85+2.6*lean/sqrt(seaWind.z)+.9*(s.swell.z+s.chop.z),.2,2.);
  return paths/(1.+.6*paths.r);
 }
@@ -266,7 +266,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
    }
    froth*=1.-smoothstep(3.,7.,s.span);
  }
- vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight*seaShade(sun):vec3(.20,.26,.34);
+ vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight*seaShade(sun):vec3(.085,.105,.135);
  sea=mix(sea,foamTone,min(.8,froth));
  #ifdef SNOW
  // Thin simulated ice once the snow has settled: first in the two bays
