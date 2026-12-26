@@ -1,6 +1,6 @@
-import { doors, east, front, levels, rooms, shaft, west } from "./domain/kamppi-way.js";
-import { light, pack, planes, sheet } from "./indoor-sheets.js";
-import { finish, stairKit } from "./metro-way-meshes.js";
+import { doors, east, front, levels, rooms, shaft, west } from "../domain/kamppi-way.js";
+import { light, pack, planes, sheet } from "../indoor-sheets.js";
+import { finish, stairKit } from "../metro-way-meshes.js";
 
 // The two ways from the street to the platform of Kamppi as triangles, in the metres of
 // domain/kamppi-way.js, with the lamps that light them. The houses on the platform are only

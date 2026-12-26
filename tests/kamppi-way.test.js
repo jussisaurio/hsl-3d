@@ -9,7 +9,7 @@ import { platformRoom } from "../domain/metro-hall.js";
 import { layTracks } from "../domain/metro-line.js";
 import { nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
-import { kamppiMeshes } from "../kamppi-way-meshes.js";
+import { kamppiMeshes } from "../presentation/kamppi-way-meshes.js";
 import { tracer, tree } from "../light-rays.js";
 import { kamppiFolk, inSight } from "../simulation/kamppi-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";

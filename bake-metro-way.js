@@ -23,7 +23,7 @@ import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { crossingMeshes } from "./crossing-meshes.js";
 import { crossingPlan, crossings } from "./domain/crossings.js";
 import { hakaniemiMeshes } from "./hakaniemi-way-meshes.js";
-import { kamppiMeshes } from "./kamppi-way-meshes.js";
+import { kamppiMeshes } from "./presentation/kamppi-way-meshes.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { finish, wayMeshes } from "./metro-way-meshes.js";
 import { shortWayMeshes } from "./short-way-meshes.js";
