@@ -19,7 +19,7 @@ const surveys = stations.map((station) => survey(station, tracks));
 
 const stand = (at, track) => track.stations.find(({ name }) => name === at.station.name);
 test("a train stands against the platform along its whole length", () => {
-  for (const at of surveys) for (const track of tracks.slice(0, 2)) {
+  for (const at of surveys) for (const track of tracks.filter((one) => stand(at, one)).slice(0, 2)) {
     const stop = stand(at, track);
     for (let d = -38; d <= 38; d += 2) {
       const [x, z] = trackPoint(track, stop.s + d, [0, 0]), [a, w] = at.local(x, z);
@@ -82,10 +82,15 @@ test("the roofs of the survey let a walker up to every door on the street", () =
 
 test("the houses that the map has for a station give way to it, those beside it stay", () => {
   // Outlines of the streamed map at Siilitie, in metres along and across the platform.
-  const at = surveys.find(({ station }) => station.name === "Siilitie"), part = (outline) => bridgePart(0, 0, outline.map((p) => { const [x, y] = at.world(...p); return { x, y }; }));
+  const partOf = (name) => (outline) => bridgePart(0, 0, outline.map((p) => { const [x, y] = surveys.find(({ station }) => station.name === name).world(...p); return { x, y }; }));
+  const part = partOf("Siilitie"), other = partOf("Myllypuro");
   assert.ok(part([[37.7, -7.7], [137.5, -7.8], [167.9, -7.3], [167.5, 10.5], [138.1, 10], [37.7, 11.2]]));
   assert.ok(part([[185.2, 1.2], [185, 7.6], [167.4, 7.4], [167.7, -5.4], [185.3, -5.3]]));
   assert.ok(!part([[37.7, -34.1], [25.7, -44.7], [37.2, -47.7]]));
+  assert.ok(other([[0, 2.6], [0, -8.3], [133, -8.5], [133, 8.5], [0, 8.7]]));
+  assert.ok(other([[132.7, 2.9], [132.9, -2.1], [149.9, -8.3], [166.8, -8.1], [167.7, 5.4], [163.8, 9.3], [149.4, 9.2]]));
+  assert.ok(!other([[159.4, 10.7], [159.4, 12.9], [151.1, 13], [151, 10.8]]));
+  assert.ok(!other([[0, 2.6], [-33.1, 2.8], [-33.2, -1.7], [-0.1, -1.9]]));
 });
 
 test("a hill does not lift a walker off the floor of a hall", () => {
@@ -97,8 +102,9 @@ test("a hill does not lift a walker off the floor of a hall", () => {
       assert.ok(Math.abs(cutFloor(...at.world(a, w), y + 1.65) - y) < 0.3, `${at.station.name}: lifted at ${a.toFixed(1)}, ${w.toFixed(1)}`);
     }
     assert.ok(seen > 200);
-    const door = at.plan.rooms[0].box[0] - 2;
-    assert.equal(cutFloor(...at.world(door, 0), at.plan.rooms[0].floor + 1.65), -Infinity);
+    // Two metres in front of a door on the street the land is as it was.
+    const { box, holes: [{ at: side, p, q }] } = at.plan.rooms[0], outside = side === "a0" ? box[0] - 2 : box[1] + 2;
+    assert.equal(cutFloor(...at.world(outside, (p + q) / 2), at.plan.rooms[0].floor + 1.65), -Infinity);
     away();
   }
 });

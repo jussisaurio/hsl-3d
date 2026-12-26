@@ -185,7 +185,50 @@ function siilitie() {
     },
   };
 }
-export const stations = [kalasatama(), kulosaari(), siilitie()];
+function myllypuro() {
+  const street = 27.95, top = 32.1, [l, r] = [-2.1, 2.9], inner = [l + 0.06, r - 0.06];
+  return {
+    name: "Myllypuro", swedish: "Kvarnbäcken",
+    // One island (ways 560067031, 35744550) under a roof that covers both tracks, 28.95 m high.
+    origin: [7544.23, -5708.4], along: [7582.25, -5615.91], from: 0, to: 132.9,
+    roof: { from: 0, to: 132.7, left: -8.4, right: 8.6, over: 5.25, thick: 0.45 },
+    booths: [],
+    // Three escalators in a shaft between the tracks lead up to hall A, which stands on
+    // the street over the tracks. The map has them from 137.6 to 151.1, twice as long as
+    // their height needs: the rest is taken as level, before and after them. They stand
+    // still here. Entrance B is mapped as a building site and is left out.
+    build(level) {
+      const up = level(132.9), run = (street - up) / Math.tan(Math.PI / 6), foot = 144.4 - run / 2, head = foot + run;
+      const lanes = [-1.65, -0.5, 0.75].map((w) => [w, w + 1]);
+      return {
+        row: true,
+        rooms: [
+          { box: [149.9, 167.5, -8.1, 7.3], floor: street, top, foot: street - 0.5, holes: [
+            { at: "a1", p: 4.2, q: 6.8, low: street, high: street + doorHigh, out: true },
+            { at: "a0", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
+          ] },
+          { box: [132.9, 149.9, l, r], floor: up, top: 31.4, holes: [
+            { at: "a1", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
+            { at: "a0", p: -1.2, q: 1.6, low: up, high: up + doorHigh, out: true },
+          ] },
+        ],
+        flights: lanes.map((w) => ({ along: [foot, head], w, low: up, high: street })),
+        floors: [[head, 149.9, ...inner, street]], rails: [], lifts: [],
+        areas: [
+          [150.2, 167.14, -7.74, 6.94, street], [166.9, 167.5 + approach, 4.5, 6.5, { along: [167.5, 167.5 + approach], low: street, high: street - 0.1 }],
+          [head - 0.1, 150.4, l + 0.36, r - 0.36, street],
+          ...lanes.map(([p, q]) => [foot - 0.2, head + 0.2, p + 0.2, q - 0.2, { along: [foot, head], low: up, high: street }]),
+          [133.2, foot + 0.1, l + 0.36, r - 0.36, up], [132, 133.6, -0.9, 1.3, up],
+        ],
+        ways: [-1, 1].map((s) => {
+          const [p, q] = lanes[s < 0 ? 0 : 2], w = (p + q) / 2;
+          return [[166.8, 5.5 + 0.4 * s, street], [153, 0.4 + 0.6 * s, street], [head + 0.6, w, street], [head, w, street], [foot, w, up], [foot - 1.5, w, up], [134.2, 0.2 + 0.5 * s, up], [131.5, 0.2 + 0.5 * s, up], [128.5, 1.5 * s, up]];
+        }),
+      };
+    },
+  };
+}
+export const stations = [kalasatama(), kulosaari(), siilitie(), myllypuro()];
 // The middle of its platform on the map.
 export function middleOf({ origin, along, from, to }) {
   const dx = along[0] - origin[0], dz = along[1] - origin[1], t = (from + to) / 2 / Math.hypot(dx, dz);
@@ -205,8 +248,10 @@ export function survey(station, tracks) {
   const local = (x, z) => [(x - x0) * ux + (z - z0) * uz, (z - z0) * ux - (x - x0) * uz];
   const world = (a, w) => [x0 + a * ux - w * uz, z0 + a * uz + w * ux];
   const point = [0, 0], reach = 90;
-  const rails = tracks.slice(0, 2).map((track) => {
-    const stop = track.stations.find(({ name }) => name === station.name), rows = [];
+  // Behind Itäkeskus the line has two branches, with two tracks each.
+  const stopOf = (track) => track.stations.find(({ name }) => name === station.name);
+  const rails = tracks.filter(stopOf).slice(0, 2).map((track) => {
+    const stop = stopOf(track), rows = [];
     for (let s = stop.from - reach; s <= stop.to + reach; s += 2) {
       trackPoint(track, s, point);
       rows.push([...local(...point), railHeight(track, s)]);

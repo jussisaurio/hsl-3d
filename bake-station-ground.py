@@ -27,8 +27,12 @@ ABOUT = ("Bed of the metro tracks at stations in the open air: metres along the 
          "City of Helsinki, laser scanning data 2021, classes ground and bridge deck, CC BY 4.0. Platform: what the scan shows of it.")
 # Metres along the platform that are read, and the width of a track.
 WEST, EAST, STEP, BAND = -220, 225, 10, 2.6
-# The platforms in the scan, read off by hand between their benches.
-PLATFORMS = {"Siilitie": 13.47, "Rastila": 8.27, "Vuosaari": 9.85}
+FARTHER = {"Myllypuro": 400}
+# The platforms in the scan, read off by hand between their benches. At Myllypuro a roof
+# hides it: 1.24 m over the bed, as at the others.
+PLATFORMS = {"Siilitie": 13.47, "Myllypuro": 24.3, "Rastila": 8.27, "Vuosaari": 9.85}
+# Streets over the tracks beside a hall, read off likewise: [along, along, across, across, height].
+STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]]}
 
 
 def frame(name):
@@ -59,7 +63,7 @@ def crossings(lines, a, land=False):
         for (a0, w0), (a1, w1) in zip(q[:-1], q[1:]):
             if min(a0, a1) <= a < max(a0, a1):
                 out.append(w0 + (w1 - w0) * (a - a0) / (a1 - a0))
-    return [w for w in out if abs(w) < 12]
+    return [w for w in out if abs(w) < 30]
 
 
 def survey(name, cache):
@@ -69,7 +73,7 @@ def survey(name, cache):
     west, north = geo.mercator_corner(0, 0)
     k = geo.tile_size / geo.mercator_span
     to, back = (Transformer.from_crs(*p, always_xy=True) for p in ((3857, 3879), (3879, 3857)))
-    a, w = (v.ravel() for v in np.meshgrid(np.arange(WEST - 5, EAST + 6, 20), (-15, 15)))
+    a, w = (v.ravel() for v in np.meshgrid(np.arange(WEST - 5, FARTHER.get(name, EAST) + 6, 20), (-30, 30)))
     x, z = origin[0] + a * u[0] - w * u[1], origin[1] + a * u[1] + w * u[0]
     names = set()
     for e, n in np.c_[to.transform(west + x / k, north - z / k)]:
@@ -84,7 +88,7 @@ def survey(name, cache):
         x, y = back.transform(np.asarray(cloud.x), np.asarray(cloud.y))
         q = np.c_[(x - west) * k, (north - y) * k] - origin
         q = np.c_[q @ u, q @ (-u[1], u[0]), cloud.z]
-        found.append(q[(abs(q[:, 1]) < 15) & (q[:, 0] > WEST - 5) & (q[:, 0] < EAST + 5) & np.isin(cloud.classification, (2, 17))])
+        found.append(q[(abs(q[:, 1]) < 30) & (q[:, 0] > WEST - 5) & (q[:, 0] < FARTHER.get(name, EAST) + 5) & np.isin(cloud.classification, (2, 17))])
         target.unlink()
     keep(name, origin, u, np.vstack(found))
 
@@ -92,7 +96,7 @@ def survey(name, cache):
 def keep(name, origin, u, cloud):
     lines, start = list(tracks(origin, u)), PLATFORMS[name] - 1.23
     levels = {}
-    for a in range(WEST // STEP * STEP + STEP, EAST + 1, STEP):
+    for a in range(WEST // STEP * STEP + STEP, FARTHER.get(name, EAST) + 1, STEP):
         near = cloud[abs(cloud[:, 0] - a) < 2]
         levels[a] = [np.sort(near[abs(near[:, 1] - w) < 0.8][:, 2]) for w in crossings(lines, a)]
     # From the middle of the platform outwards the level that goes on from the last one:
@@ -128,12 +132,17 @@ def ground():
         spots = []
         for a in np.arange(at[0], at[-1] + 0.1, 2):
             w = crossings(lines, a, land=True)
-            if not w:
+            if not w or any(p - 8 < a < q for p, q, *_ in STREETS.get(name, [])):
                 continue
             # Between the tracks too, where the platform stands, and a little under the bed.
             for across in np.arange(min(w) - BAND, max(w) + BAND + 0.1, 1.3):
                 p = origin + a * u + across * np.array([-u[1], u[0]])
                 spots.append([p[0] / geo.terrain_step + west, p[1] / geo.terrain_step + north, 10 * float(np.interp(a, at, bed)) - 2])
+        for a0, a1, w0, w1, high in STREETS.get(name, []):
+            for a in np.arange(a0, a1, 3):
+                for across in np.arange(w0, w1, 3):
+                    p = origin + a * u + across * np.array([-u[1], u[0]])
+                    spots.append([p[0] / geo.terrain_step + west, p[1] / geo.terrain_step + north, 10 * high])
         x, z, goal = np.array(spots).T
         c, r = x.astype(int), z.astype(int)
         s, t = x - c, z - r

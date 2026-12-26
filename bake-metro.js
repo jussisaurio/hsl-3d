@@ -207,7 +207,7 @@ const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.6 };
 const overBed = 0.18;
 const surveys = Object.values(read("./station-ground.json").stations).map(({ origin: [x0, z0], along: [ux, uz], platform, bed }) => ({ x, z, on }) => {
   const a = (x - x0) * ux + (z - z0) * uz, w = (z - z0) * ux - (x - x0) * uz, i = bed.findIndex(([at]) => at > a);
-  if (Math.abs(w) > 12 || i < 1) return;
+  if (Math.abs(w) > 30 || i < 1) return;
   if (on) return platform - edge;
   const [[p, h], [q, k]] = [bed[i - 1], bed[i]];
   return h + (k - h) * (a - p) / (q - p) + overBed;
