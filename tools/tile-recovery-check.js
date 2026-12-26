@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { chromium, webkit } from "./browser.js";
+import { chromium } from "./browser.js";
 import { createServer } from "vite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Throw from Three's actual child-added event, after the parent link and
 // spatial registrations are live. Only the test skips the retry cooldown.
 const server = await createServer({
-  server: { host: "127.0.0.1", port: 4193, hmr: false },
+  // Beside other checks of a release: any free port, and prepared packages of its own.
+  server: { host: "127.0.0.1", port: 0, hmr: false },
+  cacheDir: join(tmpdir(), "tile-recovery" + process.cwd().replaceAll("/", "-")),
   plugins: [{
     name: "station-fault",
     enforce: "pre",
@@ -28,7 +32,10 @@ const server = await createServer({
           function fault({ child }) {
             if (child !== entry.group) return;
             terrainLayer.removeEventListener("childadded", fault);
-            const images = [data.bitmap, data.sun].filter(Boolean);
+            // Their pixels are bytes, which nobody has to close. On the card they are textures.
+            const textures = [entry.tex, entry.sun, entry.shadow];
+            let texturesReleased = 0;
+            for (const texture of textures) texture.addEventListener("dispose", () => texturesReleased++);
             const models = [...entry.surveyModels.values()].map(item => item.mesh);
             const {minX, minZ} = data.poles.bounds;
             trafficSignals.update(minX, minZ, 1, 0);
@@ -38,11 +45,11 @@ const server = await createServer({
             let signsReleased = 0;
             const plates = entry.concourse[0].material.uniforms.signs.value;
             plates.addEventListener("dispose", () => signsReleased++);
-            entry.updateConcourse(new T.Vector3(5000, 0, 5000));
+            entry.updateConcourse(new T.Vector3(5000, 0, 5000), renderer, camera, scene);
             const sectionRoles = data.station.every((section, i) => {
               const mesh = entry.concourse[i];
               return mesh.material.transparent === (section.role === "glazing")
-                && mesh.visible === (section.role !== "entrance");
+                && mesh.visible === !["entrance", "shut"].includes(section.role);
             });
             window.failedTile = () => ({
               sectionRoles, signsReleased, lightsReleased, lightsDetached: !lights.parent,
@@ -51,8 +58,7 @@ const server = await createServer({
               detached: !entry.group.parent && !terrainLayer.children.includes(entry.group),
               removed: active.get(stationTile) !== entry,
               released: !entry.grid && !window.tileHeld(entry),
-              images: images.length,
-              closed: images.filter(image => image.width === 0).length,
+              texturesReleased, texturesHeld: textures.filter(texture => renderer.properties.has(texture)).length,
             });
             throw Error("Injected station publication failure");
           }
@@ -81,35 +87,32 @@ const server = await createServer({
 await server.listen();
 let browser;
 try {
-  for (const engine of [chromium, webkit]) {
-    browser = await engine.launch();
-    const page = await browser.newPage();
-    const errors = [];
-    page.on("console", message => {
-      if (/Shader Error|VALIDATE_STATUS|GL_INVALID/.test(message.text())) errors.push(message.text());
-    });
-    page.on("pageerror", error => errors.push(error.message));
-    await page.goto(server.resolvedUrls.local[0] + "?recording&station=day&view=junction");
-    await page.waitForFunction(() => window.stationError);
-    assert.equal(await page.evaluate(() => window.stationError), "Injected station publication failure");
-    const state = await page.evaluate(() => window.failedTile());
-    assert(state.sectionRoles && state.lightsDetached);
-    assert.equal(state.lightsReleased, 1);
-    assert.equal(state.signsReleased, 1);
-    assert(state.detached && state.removed && state.released);
-    assert(state.modelsReleased && state.models > 0);
-    assert(state.images > 0);
-    assert.equal(state.closed, state.images);
-    await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length);
-    await page.waitForFunction(() => window.lightsVisible());
-    assert(await page.evaluate(() => window.evictStation()));
-    await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length >= 2);
-    await page.waitForFunction(() => window.lightsVisible());
-    assert.deepEqual(errors, []);
-    console.log(engine.name(), "Central Station rolled back, loaded, evicted and loaded again", state);
-    await browser.close();
-    browser = null;
-  }
+  // Chromium only: the WebKit of Playwright has no WebGPU.
+  browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("console", message => {
+    if (/Shader Error|VALIDATE_STATUS|GL_INVALID/.test(message.text())) errors.push(message.text());
+  });
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(server.resolvedUrls.local[0] + "?recording&station=day&view=junction");
+  await page.waitForFunction(() => window.stationError);
+  assert.equal(await page.evaluate(() => window.stationError), "Injected station publication failure");
+  const state = await page.evaluate(() => window.failedTile());
+  assert(state.sectionRoles && state.lightsDetached);
+  assert.equal(state.lightsReleased, 1);
+  assert.equal(state.signsReleased, 1);
+  assert(state.detached && state.removed && state.released);
+  assert(state.modelsReleased && state.models > 0);
+  assert.equal(state.texturesReleased, 3);
+  assert.equal(state.texturesHeld, 0);
+  await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length);
+  await page.waitForFunction(() => window.lightsVisible());
+  assert(await page.evaluate(() => window.evictStation()));
+  await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length >= 2);
+  await page.waitForFunction(() => window.lightsVisible());
+  assert.deepEqual(errors, []);
+  console.log("Central Station rolled back, loaded, evicted and loaded again", state);
 } finally {
   await browser?.close();
   await server.close();

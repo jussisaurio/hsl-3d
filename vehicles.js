@@ -1242,7 +1242,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       });
   }
   // Rails, viaduct and trains of the metro's surface stretch in the east.
-  let metro;
+  let metro, front;
   function castMetro({ x, y, z, yaw, offsets, grades: rise }) {
     if (effects.count >= effects.instanceMatrix.count) return;
     rise.forEach((h, i) => { grades[i] = h; });
@@ -1440,7 +1440,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     // One list for all of a kind, so the nearest decides.
     for (const { count, geometry, userData: { nearest } } of batches.values())
       if (count && geometry.userData.ends) geometry.userData.shown = lens ? shownFrom(geometry.userData.ends, nearest, pixels) : Infinity;
-    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z) || nearEntrance(x, z, eye?.y ?? dist)))
+    if (!front && nearEntrance(x, z, eye?.y ?? dist))
+      front = import("./station-front.js").then((m) => m.stationFront({ scene, link })).then((update) => { front = update; }, console.warn);
+    const wanted = front?.call && front(eye ?? { x, y: dist, z });
+    if (!metro && (wanted || selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {

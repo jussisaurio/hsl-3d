@@ -384,10 +384,23 @@ Chromium on a busy Mac, phone size, processor 5 times slower, 60 s of drags, thr
 
 The longest task is shorter in all three runs. The number and the sum overlap between the builds, so no gain is proved there.
 
+**Again on a quiet Mac, five runs each by turns,** e3fc27b6 against 50103479 (paving, flat map; the earlier repairs are in both):
+
+| Tasks over 50 ms | Before | After |
+| --- | --- | --- |
+| Number | 4, 4, 2, 4, 3 | 3, 5, 2, 5, 3 |
+| Together, ms | 233, 226, 107, 219, 164 | 167, 291, 120, 277, 209 |
+| Longest, ms | 66, 62, 55, 62, 56 | 63, 67, 62, 63, 97 |
+
+**No gain.** These drags end each round beyond 3,900 m, so the flat map is needed there and is still built, at about 20 s. What a visitor saves who stays below that is not measured: they no longer load or build it at all. The tasks at 20 s are left.
+
 - Done: trees grouped in typed arrays, the great hall built in a worker (it was a task of 130 ms in one run), labels of stops painted a few per picture, the flat map started between gestures, smaller levels only for written layers (one new label took 448 passes), the edge beside a tree without garbage (191 to 67 ms for 100,000 places in Node).
 - Left: the first street picture, 142 to 158 ms. The largest part is the first crowd (83 of 209 ms in an earlier run). The start of the flat map still makes tasks of 62 to 85 ms at 20 s.
 - Garbage: 24.9 MB/s on the page and 65 MB/s in the workers, but collecting it took the page only 411 ms of 60 s. Fewer objects alone bring little there.
-- Most called in 60 s: `paving` in `ground-cover.js` 36.9 million in the workers, `wrap` in `traffic-motion.js` 9.8 million on the page. Both open.
+- Most called in 60 s: `paving` in `ground-cover.js` 36.9 million in the workers, `wrap` in `traffic-motion.js` 9.8 million on the page. **Many calls are not much time:** the engine puts such small functions into the loop by itself.
+  - Paving: bit masks instead of functions make the sweep 22.6 to 17 ms a tile in Node (made-up tiles, same bytes). It runs in a worker, so no picture gets shorter by it.
+  - Car step: 0.05 ms for 117 shown cars and 0.17 for 461 in Node. Working out the grid cell once a row brought nothing (0.050 and 0.174 to 0.176 ms, same cars). Taken back.
+- The flat map on phones is loaded only when somebody zooms out to 3,900 m, where it is shown. It was loaded from 1,800 m. The 2D button does not need it: it tilts the city. The first time out there the city stands until the map is ready. In Chromium at phone size, 5 times slower and with a local server, it came 1,538 to 1,935 ms after the first pinch instead of 1,362 to 1,460 (three runs each). The file has 1.06 MB, so on a real network it takes longer. Not measured on a phone.
 - **Brought nothing:** `hides` in `domain/behind-houses.js` without logarithm and hypot. Same answers, 44 instead of 45 ms for 400,000 boxes. Taken back.
 
 ## What the card holds
@@ -421,6 +434,7 @@ Read file by file at 76ef507a. **Nothing here explains a slow phone.** From abov
 | Buffers for street furniture sized for the busiest place | `street-kit.js:35` | Always. 3.2 MB on the card and again in memory, 0.07 to 0.45 MB used on a phone (yards not counted) | Open. Needs a count with yards |
 | Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
 | 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
+| **People out of view worked out in every picture** | `simulation/foot-traffic.js`, `mayCoast`; `simulation/walk-cycle.js`, `coast` | Phone size, processor slowed five times, flight down to the street with new tiles, five runs in the queue each: `sampleCrowd` 3.1 to 3.5 ms in the median, 10.4 to 13.6 in the dearest picture, 5 to 11 of about 675 over 8 ms | f90daa5f: every eighth picture out of view, every fourth beyond 150 m, the rest walk straight on. 2.4 to 2.5 in the median, 8.8 to 12.5 in the dearest, 1 to 4 of about 715 over 8 ms. **The aim of 4 ms in the dearest picture is not reached**: what is left there is sorting the outlines of a new tile (2 to 7 ms) and making its people (2 to 5) |
 | Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture, all of `draw` 0.03 to 0.13 ms at rest with the processor slowed 4 times. About 100 cars at rest, under 500 with the pan, some 200 bytes each (read) | Left. It could only be saved while the camera stands still, and needs batches of their own |
 | From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
 | New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |

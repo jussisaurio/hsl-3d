@@ -6,6 +6,11 @@ import { litCompile } from "./lit-shader.js";
 import { navigating } from "./uploads.js";
 import { layoutOf } from "./presentation/pipelines.js";
 
+// Safari has no idle callback. As long as this module asked for one, no iPhone ever drew
+// the walls with the program for far away, and paid for the whole one in every pixel.
+const whenIdle = (run) => globalThis.requestIdleCallback ? requestIdleCallback(run) : setTimeout(run, 200);
+const noLonger = (ticket) => (globalThis.cancelIdleCallback ?? clearTimeout)(ticket);
+
 // Keep the general material's source and defines intact. Close-up photo
 // pages inherit both. Three includes the compile hook in its program key.
 function aerial(shader) {
@@ -27,7 +32,7 @@ function hasDistantSheet(city, view) {
 }
 
 export function prepareAtlas(entry, renderer, camera, baseReady) {
-  if ((entry.compact && !baseReady) || entry.atlasPending || !entry.city.length || !globalThis.requestIdleCallback) return;
+  if ((entry.compact && !baseReady) || entry.atlasPending || !entry.city.length) return;
   if (camera.position.y < 627 && !hasDistantSheet(entry.city, camera)) return;
   entry.atlasPending = true;
   warmProgram(entry, renderer, camera, entry.city[0], false);
@@ -48,8 +53,7 @@ let spared = false;
 export const spareTerrainShader = () => { spared = true; };
 export function prepareTerrainShader(entry, renderer, camera) {
   const source = entry.ground;
-  if (spared || entry.compact || entry.groundPending || !source || !globalThis.requestIdleCallback ||
-      !highGround(camera, source)) return;
+  if (spared || entry.compact || entry.groundPending || !source || !highGround(camera, source)) return;
   entry.groundPending = true;
   warmProgram(entry, renderer, camera, source, true);
 }
@@ -79,12 +83,12 @@ function warmProgram(entry, renderer, camera, source, terrain) {
   function release() {
     disposed = true;
     owner.removeEventListener("dispose", release);
-    if (ticket !== undefined) globalThis.cancelIdleCallback?.(ticket);
+    if (ticket !== undefined) noLonger(ticket);
     warm?.dispose();
     warm = null;
   }
   owner.addEventListener("dispose", release);
-  ticket = requestIdleCallback(() => {
+  ticket = whenIdle(() => {
     ticket = undefined;
     if (disposed) return;
     // The view can change between tile staging and the browser's idle turn.

@@ -4,7 +4,7 @@ import { tileSize } from "../domain/grid.js";
 import { attendance } from "../domain/attendance.js";
 import { kauppatori } from "../domain/kauppatori.js";
 import { pedestrian } from "./pedestrian-state.js";
-import { locate, steer } from "./walk-cycle.js";
+import { locate, steer, coast } from "./walk-cycle.js";
 import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
 import { packStrolls, strollsOf } from "./stroll.js";
@@ -262,6 +262,23 @@ function* preparingWalkers(entry, lanes, strolls = packStrolls(lanes)) {
   return { entry, people, corridor, sidewalks };
 }
 
+// Whoever is out of view is worked out in every eighth picture, whoever is far away in
+// every fourth, and evenly many in each. All others in every one, and so is whoever comes
+// into view: the test is made each time.
+const farOff = 150, unseenTurns = 8, farTurns = 4;
+let turns = 0;
+function mayCoast(p, time, { eye, sees, picture }) {
+  const dt = time - p.time;
+  if (!(dt > 0 && dt < 0.2) || p.chase || p.haste || p.route) return false;
+  const seen = sees(p.px, p.pz, p.raise);
+  // Out of sight they catch up with what they missed at once. Before an eye they take steps
+  // of the usual size.
+  if (seen) p.waited = 0;
+  if (seen && (p.px - eye.x) ** 2 + (p.pz - eye.z) ** 2 < farOff * farOff) return false;
+  if (p.turn < 0) p.turn = turns++ % unseenTurns;
+  return (picture + p.turn) % (seen ? farTurns : unseenTurns) > 0;
+}
+
 function collectWalkers(
   actors,
   people,
@@ -273,6 +290,7 @@ function collectWalkers(
   level,
   used,
   shelters,
+  view,
 ) {
   for (const p of people) {
     if (p.attendance >= level || used?.has(p)) continue;
@@ -283,7 +301,8 @@ function collectWalkers(
     if (p.seller) {
       p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
       p.avoidX = p.avoidZ = 0;
-    } else {
+    } else if (view && mayCoast(p, time, view)) coast(p, time);
+    else {
       locate(p, time);
       if (!p.market) {
         skirtFootprints(p);
@@ -418,7 +437,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   }
   // After the walkers follow, in a picture each, 1 those of the station, 2 the seats and
   // 3 the company at stops.
-  let stage = 0, lastX = NaN, lastZ = NaN;
+  let stage = 0, lastX = NaN, lastZ = NaN, picture = 0;
   // `soon` is the radius in which people are prepared while none are seen yet.
   function sample(x, z, radius, time, trading, level, platform, soon = 0) {
     actors.length = 0;
@@ -449,7 +468,8 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     const whole = advance(x, z, radius, "shown", time, trading, level, platform);
     if (atOnce) stage = 3;
     else if (stage || whole) stage = Math.min(3, stage + 1);
-    const transfers = platform?.transfers;
+    picture++;
+    const transfers = platform?.transfers, view = platform?.view && { ...platform.view, picture };
     for (const group of groups()) {
       const tile = group.entry;
       if (stage && group.station?.near(x, z, radius)) {
@@ -479,6 +499,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         level,
         transfers?.used,
         platform?.shelters,
+        view,
       );
     }
     if (transfers?.released.length)
