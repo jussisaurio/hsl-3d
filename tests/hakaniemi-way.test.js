@@ -8,7 +8,7 @@ import { addRoom, carried, deepFloor } from "../domain/indoors.js";
 import { platformRoom } from "../domain/metro-hall.js";
 import { levels as kit } from "../domain/metro-way.js";
 import { layTracks, tracks } from "../domain/metro-line.js";
-import { entranceB, nearEntrance } from "../domain/metro-stretch.js";
+import { entrances, nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
 import { means } from "../station-front.js";
 import { hakaniemiMeshes } from "../hakaniemi-way-meshes.js";
@@ -51,7 +51,7 @@ test("one walks from the street to the platform of Hakaniemi and up again", () =
 test("the door in the street stands where the rails put it", () => {
   assert(Math.hypot(plan.site.x - site.x, plan.site.z - site.z) < 0.02 && Math.abs(plan.site.yaw - site.yaw) < 1e-4);
   const [x, z] = plan.toWorld(...entrance.at(entrance.t, 0));
-  assert(nearEntrance(x, z) && Math.hypot(x - entranceB.x, z - entranceB.z) < 5);
+  assert(nearEntrance(x, z) && Math.hypot(x - entrances[0][0], z - entrances[0][2]) < 5);
 });
 test("only who walks up to the door gets what lies below", () => {
   const door = { x: 0, y: 5.7, z: 0 }, eye = (x, z) => ({ x, y: 7.4, z });
