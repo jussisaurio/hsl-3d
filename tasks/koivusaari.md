@@ -1,6 +1,6 @@
 # Walk down to the metro at Koivusaari
-status: active
-priority: normal
+status: review
+priority: medium
 area: station
 branch: r8/koivusaari
 
@@ -45,6 +45,12 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 
 - The inclined lifts, the glass front of the building, its stairs and its upper floor with the second door.
 - The equipment boxes on the platform, gates, ticket machines and screens.
+
+## Tried in the app, 26 December 2026
+
+- On foot in by A, down, along the platform and up again, by day, wide screen and phone size.
+- Boarded towards Vuosaari and off at Lauttasaari. In a train towards Kivenlahti to Koivusaari, off there and up to the street. The trains are made up for the test, the recording has none here.
+- At most 54,530 triangles and 28 draws below ground at phone size, 84,822 and 26 on the wide screen, counted in the context of the card, before the last change to the opening. No time per picture was measured, and nobody has seen it on an iPhone or looked at it by night.
 
 ## What failed
 

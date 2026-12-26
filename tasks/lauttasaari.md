@@ -1,6 +1,6 @@
 # Walk down to the metro at Lauttasaari
-status: active
-priority: normal
+status: review
+priority: medium
 area: station
 branch: r8/koivusaari
 
@@ -41,6 +41,12 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 - **The western end with entrance A.** There two flights follow each other, and the upper one runs askew to the platform. The kit lays flights only along it. The opening on the platform is shut with slats.
 - The cloud of 700 lamps under the ceiling and the pictures in the shaft, which are works of art. Plain lamps hang in rows instead.
 - The lifts, the equipment boxes on the platform, gates, ticket machines, screens, and the floors of the shopping centre.
+
+## Tried in the app, 26 December 2026
+
+- On foot in by B, down and along the platform by day, wide screen and phone size, and up again at phone size.
+- Boarded towards Kivenlahti and off at Koivusaari. In a train from Ruoholahti to Lauttasaari, off there and up to the street. The trains are made up for the test, the recording has none here.
+- At most 59,212 triangles and 23 draws below ground at phone size, 83,027 on the wide screen on the way down, counted in the context of the card, before the last change to the opening. No time per picture was measured, and nobody has seen it on an iPhone or looked at it by night.
 
 ## What failed
 
