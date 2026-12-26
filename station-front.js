@@ -31,7 +31,7 @@ export function frontDoor(doors, inside) {
       float frame=1.-smoothstep(.03,.03+f.x+f.y,side);
       float bar=smoothstep(.02+f.x,.02,abs(q.x-.16))*step(.8,q.y)*step(q.y,1.5);
       vec3 glass=${inside ? "mix(vec3(.05,.06,.09),vec3(.62,.68,.74),day)*(.72+.28*smoothstep(.2,2.2,q.y))" : "mix(vec3(.80,.72,.56),vec3(.30,.31,.30),day)*(.7+.3*smoothstep(.2,2.2,q.y))"};
-      gl_FragColor=vec4(mix(glass,vec3(.13,.135,.14),max(frame,bar*.8)),1.);}`,
+      gl_FragColor=vec4(mix(glass,vec3(.40,.375,.32),max(frame,bar*.8)),1.);}`,
   });
   return new T.Mesh(geometry, material);
 }
