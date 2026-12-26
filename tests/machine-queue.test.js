@@ -88,7 +88,7 @@ test("does not start a script that waits for ever", { skip }, async () => {
   for (const [tool, args] of [["work.sh", ["bash", join(root, "bad.sh")]], ["quiet.sh", [root, "bash " + join(root, "bad.sh")]]]) {
     const { code, said } = await run(tool, args);
     assert.equal(code, 65);
-    assert.match(said, /bad\.sh:2 +endless.*NOT STARTED/s);
+    assert.match(said, /bad\.sh:3 +endless.*NOT STARTED/s);
   }
   assert(!existsSync(join(root, "started")));
 });
