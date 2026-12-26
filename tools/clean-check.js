@@ -247,6 +247,8 @@ export function findings(root = ".") {
   for (const file of code.keys()) if (!isTest(file) && (entries.includes(file) || commands.has(file) || inText.has(file) || named(file))) open(file);
   for (const file of code.keys()) if (!isTest(file) && !loaded.has(file)) report("module", file, "");
 
+  // A task that writes about a switch or a global does not use it.
+  const speaking = [...texts].filter(([file]) => !/^(tasks|audits|history)[/]/.test(file));
   for (const [file, facts] of code) {
     // Names nobody imports.
     const from = users.get(file) ?? [];
@@ -270,7 +272,7 @@ export function findings(root = ".") {
     // Switches in the address.
     if (!isTest(file) && !isTool(file) && loaded.has(file)) for (const [name, start] of facts.asked) {
       const link = RegExp(`[?&]${name}\\b|[({,]\\s*"?${name}"?\\s*[:,}]|(set|append|has|get)\\("${name}"`);
-      if (![...texts].some(([other, text]) => other !== file && link.test(text)) && !RegExp(`[?&]${name}\\b`).test(texts.get(file))) report("switch", file, name, start);
+      if (!speaking.some(([other, text]) => other !== file && link.test(text)) && !RegExp(`[?&]${name}\\b`).test(texts.get(file))) report("switch", file, name, start);
     }
   }
 
@@ -279,7 +281,7 @@ export function findings(root = ".") {
   for (const [file, facts] of code) for (const [side, map] of [["set", facts.set], ["got", facts.got]])
     for (const [name, start] of map) if (ours(name)) (globals.get(name) ?? globals.set(name, { set: [], got: [] }).get(name))[side].push([file, start]);
   for (const [name, { set, got }] of globals) {
-    const times = [...texts.values()].reduce((sum, text) => sum + text.split(name).length - 1, 0);
+    const times = speaking.reduce((sum, [, text]) => sum + text.split(name).length - 1, 0);
     if (times === 1) report("global", (set[0] ?? got[0])[0], name, (set[0] ?? got[0])[1]);
   }
 

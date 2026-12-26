@@ -51,6 +51,9 @@ for (const [kind, changes, wanted] of [
   ["unused", plus("main.js", 'import { join } from "node:path";\nconst rest = 1;'), ["unused main.js join", "unused main.js rest"]],
   ["switch", plus("main.js", 'if (params.get("secret")) crowd.catch(() => {});'), ["switch main.js secret"]],
   ["global", plus("main.js", "window.__left = 1;"), ["global main.js __left"]],
+  // A task that tells of a case does not make it go away.
+  ["global", { ...plus("main.js", "window.__left = 1;"), "tasks/clean-up.md": "Nobody reads `__left`." }, ["global main.js __left"]],
+  ["switch", { ...plus("main.js", 'if (params.get("secret")) crowd.catch(() => {});'), "tasks/clean-up.md": "Nobody names `?secret`." }, ["switch main.js secret"]],
   ["uniform", { "presentation/sky.js": clean["presentation/sky.js"].replace("uniform float hue;", "uniform float hue;\nuniform vec3 moon;") }, ["uniform presentation/sky.js moon"]],
   ["uniform", { "presentation/sky.js": clean["presentation/sky.js"].replace("uniforms: {", "uniforms: { moon: { value: 2 },") }, ["uniform presentation/sky.js moon"]],
   ["define", { "presentation/sky.js": clean["presentation/sky.js"].replace("#ifdef STARS", "#ifdef MOON\n#endif\n#ifdef STARS") }, ["define presentation/sky.js MOON"]],
