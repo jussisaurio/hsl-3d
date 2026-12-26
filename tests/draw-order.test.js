@@ -16,6 +16,8 @@ const seenThrough = /\btransparent\s*:\s*(?!false\b)|\.transparent\s*=(?!=)|(?<=
 const elsewhere = {
   "domain/carriage-materials.js": "presentation/fleet-batches.js",
   "presentation/pipelines.js": undefined, "entry-geometry.js": undefined, "optics-lab.js": undefined,
+  // Painted alone into a picture of its own, never in the scene of the city.
+  "lamp-paths.js": undefined,
   "car-paint.js": "car-fleet.js", "crowd-paint.js": "crowd.js", "root-shade.js": "vegetation.js",
 };
 // Made only so that the program is built in time, never in the scene.
