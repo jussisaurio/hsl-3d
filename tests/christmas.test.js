@@ -5,7 +5,7 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { isChristmas } from "../domain/christmas.js";
 import { tileProps } from "../tile-props.js";
-import { aisles, carousel, goods, hut, huts, signs, solidFrames, spruce, statue } from "../domain/christmas-square.js";
+import { aisles, carousel, goods, huts, signs, solidFrames, spruce, statue } from "../domain/christmas-square.js";
 import { decorate } from "../bake-christmas.js";
 import { roads } from "../road-strips.js";
 import { solids, unpackKit, kit } from "../domain/street-kit.js";

@@ -30,32 +30,3 @@ export function laneOffset(edge, usual, half, tramsNear) {
       if (besideTram(edge, offset, tramsNear) >= laneRoom.tram) return offset;
     }
 }
-
-// A junction where a driver turns off instead of carrying on.
-export function turnable(a, b) {
-  const dot = a.dx * b.dx + a.dz * b.dz;
-  if (dot > 0.77 || dot < -0.34 || Math.abs(a.grade - b.grade) > 2) return false;
-  const need = laneRoom.corner * Math.tan(Math.acos(dot) / 2) + Math.max(a.offset, b.offset);
-  return a.d > need && b.d > need;
-}
-
-// Round a corner with an arc that touches both lanes.
-export function filletCorner(before, corner, after, radius = laneRoom.corner) {
-  const leg = (p) => {
-    const x = p[0] - corner[0], z = p[1] - corner[1], d = Math.hypot(x, z);
-    return { x: x / d, z: z / d, d };
-  };
-  const a = leg(before), b = leg(after);
-  const half = Math.acos(Math.max(-1, Math.min(1, a.x * b.x + a.z * b.z))) / 2;
-  const reach = Math.min(radius / Math.tan(half), a.d * 0.95, b.d * 0.95), r = reach * Math.tan(half);
-  const n = Math.max(3, Math.ceil(((Math.PI - 2 * half) * r) / 1.5)), out = [];
-  const mx = a.x + b.x, mz = a.z + b.z, m = Math.hypot(mx, mz), away = r / Math.sin(half);
-  const cx = corner[0] + (mx / m) * away, cz = corner[1] + (mz / m) * away;
-  const from = [corner[0] + a.x * reach - cx, corner[1] + a.z * reach - cz];
-  const sweep = (Math.PI - 2 * half) * Math.sign(-(a.x * b.z - a.z * b.x));
-  for (let i = 0; i <= n; i++) {
-    const t = (sweep * i) / n, c = Math.cos(t), s = Math.sin(t);
-    out.push([cx + from[0] * c - from[1] * s, cz + from[0] * s + from[1] * c]);
-  }
-  return out;
-}

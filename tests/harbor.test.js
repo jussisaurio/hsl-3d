@@ -152,12 +152,6 @@ for (const pos of [
   camera.lookAt(pos[0], 0, pos[2] + 60);
   camera.updateMatrixWorld();
   scene.updateMatrixWorld();
-  const frustum = new T.Frustum().setFromProjectionMatrix(
-    new T.Matrix4().multiplyMatrices(
-      camera.projectionMatrix,
-      camera.matrixWorldInverse,
-    ),
-  );
   let triangles = 0;
   for (const lod of scene.children) {
     lod.update(camera);
@@ -193,7 +187,8 @@ for (const x of [2526, 2536, 2546]) {
   assert(levelAt(x, z) < 2.1, `${x} ${levelAt(x, z)}`);
 }
 assert(levelAt(2489, 2789) < levelAt(2495, 2789));
-import { spans, walkingHeight, spanUniforms } from "../island-spans.js";
+import { spans, spanUniforms } from "../island-spans.js";
+import { standingAt } from "../terrain.js";
 for (const { x, z, d, u, v, h } of spans) {
   const key = 9327 + Math.floor(x / 1216) + "-" + (4742 + Math.floor(z / 1216));
   const { spanLine, spanLength } = spanUniforms(key);
@@ -202,7 +197,7 @@ for (const { x, z, d, u, v, h } of spans) {
   for (const f of [0.15, 0.37, 0.5, 0.77]) {
     const a = x + d * f * u,
       b = z + d * f * v;
-    assert(Math.abs(levelAt(a, b) - walkingHeight(a, b)) < 0.002);
+    assert(Math.abs(levelAt(a, b) - standingAt(a, b)) < 0.002);
     assert(Math.abs(levelAt(a, b) - (h - 0.42 * Math.abs(2 * f - 1))) < 0.002);
   }
 }
