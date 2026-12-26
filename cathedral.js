@@ -1,5 +1,5 @@
 import * as T from "three";
-import { terrace } from "./domain/senate-square.js";
+import { emperor as standing, terrace } from "./domain/senate-square.js";
 import { rectangle } from "./monument-kit.js";
 import { robed, sculpt, ball, limb, slab, melt } from "./sculpture.js";
 
@@ -246,7 +246,7 @@ function square({ at, detail, box, lathe, add, sweep, prism, balustrade }, surfa
     add(new T.BoxGeometry(0.75, 0.55, Math.hypot(17, landing - foot), 1, 1, 8).rotateX(Math.atan2(landing - foot, 17)),
       sign * 31.6, (landing + foot) / 2 + 0.24, 48.5, ashlar);
   }
-  monument({ at, detail, box, lathe, add, sweep }, surface(0, 97));
+  monument({ at, detail, box, lathe, add, sweep }, surface(...standing));
 }
 
 // The round terrace below the emperor, see domain/senate-square.js. The bed has the same
@@ -257,16 +257,10 @@ function platform({ detail, box, lathe, add, at }, y, granite) {
   const { bed, wall, flights } = terrace, quarter = Math.PI / 2, top = y + rise, inner = 7, iron = [0x23292a], coping = [0xb9ab9b, 2], stone = [0xa08f80, 2];
   lathe(0, 0, [[inner, top], [bed, top]], [0x9c8069], 40);
   // Leaves within, a rim of white and lilac. The kinds of flowers change every year.
-  lathe(0, 0, [[bed, top], [bed - 0.06, top + 0.16], [bed - 0.7, top + 0.26]], [0x8f8a86], 40);
-  lathe(0, 0, [[bed - 0.7, top + 0.26], [4.2, top + 0.34], [2.5, top + 0.36]], [0x55603a], 40);
-  detail(() => {
-    const bloom = new T.TetrahedronGeometry(0.24), tones = [0xe4dfe2, 0xa68fb4, 0xd9d2cf, 0x7d6a92, 0x6d7a45];
-    for (let i = 0; i < 84; i++) {
-      const a = i * 2.39996, r = i < 60 ? bed - 0.12 - 0.6 * ((i * 0.618) % 1) : 3.9 + 1.2 * ((i * 0.618) % 1);
-      if (Math.max(Math.abs(r * Math.sin(a)), Math.abs(r * Math.cos(a))) < 3.7) continue;
-      add(bloom, r * Math.sin(a), top + 0.27, r * Math.cos(a), [tones[i < 60 ? i % 4 : 4]]);
-    }
-  });
+  const tones = [0xe4dfe2, 0xa68fb4, 0xd9d2cf, 0x8d7aa3], beds = 48;
+  for (let i = 0; i < beds; i++)
+    lathe(0, 0, [[bed, top], [bed - 0.08, top + 0.2], [bed - 0.75, top + 0.28]], [tones[i % 4]], 1, { phase: i * 2 * Math.PI / beds, arc: 2 * Math.PI / beds });
+  lathe(0, 0, [[bed - 0.75, top + 0.28], [4.2, top + 0.34], [2.5, top + 0.36]], [0x55603a], 32);
   flights.forEach(({ half, radius: outer, tread }, side) => {
     const middle = side * quarter, { half: next } = flights[(side + 1) % 4], from = middle + half, arc = quarter - half - next;
     for (let i = 0; i < steps; i++) {
@@ -303,7 +297,7 @@ function platform({ detail, box, lathe, add, at }, y, granite) {
 function monument({ at, detail, box, lathe, add, sweep }, y) {
   const granite = [0x8d5f50, 2], dark = [0x7a5247, 2], metal = [0x3c5a50, 1];
   const plan = (r) => rectangle(-r, -r, r, r);
-  at(0, 0, 97, 0, () => {
+  at(standing[0], 0, standing[1], 0, () => {
     platform({ at, detail, box, lathe, add, sweep }, y, granite);
     sweep(plan(2.5), [[1.05, y + rise], [1.05, y + 1.05], [0.75, y + 1.1], [0.75, y + 1.3], [0.2, y + 1.42], [0.2, y + 1.6], [0, y + 1.7], [0, y + 1.95], [-0.9, y + 2]], granite);
     sweep(plan(1.45), [[0.25, y + 1.95], [0.25, y + 2.25], [0.05, y + 2.45], [0, y + 2.6], [0, y + 5.35], [0.12, y + 5.45], [0.3, y + 5.65], [0.3, y + 5.85], [0.05, y + 5.95], [0.05, y + 6.15], [-1.4, y + 6.2]], dark);
@@ -352,8 +346,13 @@ export function lion() {
 
 // The cathedral stands in white light, unlike the warm towers around it.
 const lamp = (x, y, z, power, range) => [x, y, z, power, range, 1];
-export function cathedralLamps() {
+export function cathedralLamps(surface) {
   const lamps = [];
+  // The four lanterns around the emperor, as warm as the light on the paving.
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const far = (terrace.wall - 0.3) * Math.SQRT1_2;
+    lamps.push([standing[0] + x * far, surface(...standing) + 6.4, standing[1] + z * far, 1.6, 7, 0]);
+  }
   const turned = (side, x, y, z, power, range) => {
     const s = Math.sin(side * Math.PI / 2), c = Math.cos(side * Math.PI / 2);
     lamps.push(lamp(x * c + z * s, y, z * c - x * s, power, range));
