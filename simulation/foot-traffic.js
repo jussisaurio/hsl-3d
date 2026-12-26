@@ -308,7 +308,7 @@ const patience = 900;
 
 // After a jump over this many metres the crowd begins anew. It is shown once everybody
 // there has a way and knows what stands in it, or after so many samples in any case.
-const jump = 300, longestWait = 120;
+const jump = 300, longestWait = 120, ready = 0.5;
 const nobody = Object.freeze([]);
 
 // The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
@@ -385,8 +385,24 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       yield* sidewalks;
     }
   }
-  // What the first pictures after a jump do, one after the other: 0 the walkers and their
-  // pieces, 1 the walkers alone, 2 the seats with them, 3 everybody.
+  // Finds the place of everybody once, and with it the pieces on their ways. Nobody is
+  // drawn yet. True once no question is left.
+  let nextGroup = 0, nextPerson = 0;
+  function rehearse(x, z, radius, time, trading, level, platform) {
+    const all = groups();
+    for (; nextGroup < all.length; nextGroup++, nextPerson = 0) {
+      const people = all[nextGroup].people ?? nobody;
+      for (; nextPerson < people.length; nextPerson += 32) {
+        if (!timeLeft()) return false;
+        collectWalkers(actors, people.slice(nextPerson, nextPerson + 32), x, z, radius, time, trading, level, undefined, platform?.shelters);
+        actors.length = 0;
+      }
+    }
+    nextGroup = nextPerson = 0;
+    return !unknownPlaces();
+  }
+  // What the first pictures after a jump do, one after the other: 0 prepare the walkers,
+  // 1 the walkers alone, 2 the seats with them, 3 everybody.
   let stage = 0, waited = 0, lastX = NaN, lastZ = NaN;
   function sample(x, z, radius, time, trading, level, platform) {
     actors.length = 0;
@@ -407,10 +423,11 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     if (!(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump)) stage = waited = 0;
     lastX = x;
     lastZ = z;
-    if (atOnce || stage || waited > longestWait) stage = atOnce ? 3 : Math.min(3, stage + 1);
+    if (atOnce) stage = 3;
+    else if (stage) stage = Math.min(3, Math.floor(stage) + 1);
     else {
-      waited++;
-      if (!settled) return actors;
+      if (settled && rehearse(x, z, radius, time, trading, level, platform) || ++waited > longestWait) stage = ready;
+      return actors;
     }
     const transfers = platform?.transfers;
     for (const group of groups()) {
@@ -457,11 +474,6 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         transfers.used,
         platform.shelters,
       );
-    if (!stage) {
-      if (unknownPlaces()) actors.length = 0;
-      else stage = 1;
-      if (!stage) return actors;
-    }
     if (stage > 1) platform?.shelters?.collectSeats(
       actors,
       coat,

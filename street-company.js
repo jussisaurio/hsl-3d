@@ -99,7 +99,7 @@ export const mayWalk = (time, offset) => {
 // lies beyond it, and along that lane for as far as it is free.
 function pavement([x, z], outX, outZ, lanes, blocked, random) {
   let best, least = 7;
-  for (const lane of lanes(x, z, 12)) {
+  for (const lane of lanes) {
     if (lane.raise > 0.3 || lane.length < 9) continue;
     const t = Math.max(0, Math.min(lane.length, (x - lane.x) * lane.dx + (z - lane.z) * lane.dz));
     const u = lane.x + t * lane.dx - x, v = lane.z + t * lane.dz - z, d = Math.hypot(u, v);
@@ -121,6 +121,12 @@ function pavement([x, z], outX, outZ, lanes, blocked, random) {
 }
 function crossers(crossing, coats, lanes, blocked) {
   const { a, b, d, dx, dz } = crossing;
+  // All look for their pavement in the same few lanes, so go through the city once.
+  const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, close = [];
+  for (const lane of lanes(mx, mz, d / 2 + 12)) {
+    const t = Math.max(0, Math.min(lane.length, (mx - lane.x) * lane.dx + (mz - lane.z) * lane.dz));
+    if (Math.hypot(lane.x + t * lane.dx - mx, lane.z + t * lane.dz - mz) < d / 2 + 12) close.push(lane);
+  }
   const seed = laneSeed([a.x, a.z, b.x, b.z].map((n) => Math.round(n * 1000)));
   const random = stream(seed);
   const people = [];
@@ -130,7 +136,7 @@ function crossers(crossing, coats, lanes, blocked) {
     const late = 0.5 + 0.9 * random();
     const at = (t) => [a.x + dx * t + dz * side, a.z + dz * t - dx * side];
     const kerb = 0.7, near = at(-kerb), far = at(d + kerb);
-    const from = pavement(near, -dx, -dz, lanes, blocked, random), to = pavement(far, dx, dz, lanes, blocked, random);
+    const from = pavement(near, -dx, -dz, close, blocked, random), to = pavement(far, dx, dz, close, blocked, random);
     if (!from || !to) continue;
     const took = (p, q) => {
       const length = Math.hypot(q[0] - p[0], q[1] - p[1]);

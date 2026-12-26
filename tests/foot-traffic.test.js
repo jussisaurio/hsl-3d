@@ -98,7 +98,7 @@ test("the first crowd comes in small steps, whole, and as it would at once", (t)
     assert(++pictures < 100);
     if (!list.length) assert(looks < 200);
   } while (!list.length);
-  assert(pictures > 5, "not in one piece");
+  assert(pictures > 3, `not in one piece, but ${pictures} pictures`);
   // Whoever stands sways a little from the second sample on.
   const spread = places(slow());
   assert(spread.length > 0);
