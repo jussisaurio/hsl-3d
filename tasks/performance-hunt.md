@@ -124,6 +124,33 @@ Measured with `tools/replay-picture.js`: it records one picture, stops the page 
 - **One look at the sun map** for walls from afar, as the ground does it: nothing (quarter 0.589 and 0.590). Taken back.
 - **Stars and street lamps** at night: 0.01 and at most 0.03 ms.
 
+### The street, 26 December
+
+View 245,420,22,.225,1.53, Christmas season. Counted on the built page with a copy of `tools/phone-budget-check.js` (moving, 402 x 716 at density 3), 854c2b01 against 2a30a90f. The aim is 250,000 triangles and 150 draws.
+
+| | Triangles | Draws |
+| --- | --- | --- |
+| Day | 474,388 to 229,283 | 116 to 111 |
+| Night | 493,582 to 265,814, still over the aim | 122 to 118 |
+
+All of it is the city pass. The sun map and reflections draw nothing in most pictures here. Main pass alone by day on this Mac, one run on a busy machine: 0.614 to 0.516 ms best, 0.694 to 0.602 best quarter. From above nothing changed (211,185 triangles by day in both). Nothing is measured on an iPhone.
+
+| What was drawn | Triangles in this view | Now |
+| --- | --- | --- |
+| Every lamp of the squares, in full | 92,600 | 2,400, by size, view and houses |
+| Christmas lights of the whole centre as one thing, by day too | 68,000 | Pieces of 160 m, none in this view. One joined list from above |
+| All pieces of the 64 nearest stops | 28,300 | Those in the view come first in the list (`presentation/view-first.js`) |
+| The great hall of the station, as soon as its sphere was in view | 23,400 | 8,100, counted in Node |
+| Wires up to the edge of the tile, though the shader fades them at 310 m | 19,400 | Those near the camera and ahead |
+| Signals of a whole tile | 12,800 | Cut like the walls of the survey |
+| Far people in full because one stood nearer | 536 each | 210 each from where a person is 8 pixels tall |
+
+- **Trams and buses** end their list before edges thinner than 0.4 pixels, 14,482 to 7,495 triangles from about 95 m. The nearest decides for all.
+- **Flat transparent cards were drawn twice.** Three does that with every transparent material of two sides, and looks up its program anew twice in each picture. Five materials say `forceSinglePass` now, `tests/one-pass.test.js` finds the next one. Their shaders change by a define, so the table of shaders has to be made anew.
+- **Hiding people behind houses brings nothing in this view**: up to 166 m no open place is hidden, from 500 m 88 of 100 are.
+- **Still large**: the station in full view 34,100, three people close by 26,100, roof fittings 20,800, at night the light under the Christmas lamps 17,200 (two passes on purpose) and bulbs 17,900.
+- **Not checked**: whether anything pops while one walks or turns, and the whole test suite. The count from above with the budget tool did not come to rest in 420 s, in neither version, so above is counted with `tools/replay-picture.js`.
+
 ## Small ones
 
 | What | Where | Costs | Sure |

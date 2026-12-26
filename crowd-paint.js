@@ -139,7 +139,7 @@ ${bookshopFrame}
   transparent: true,
   depthWrite: false,
   ...onGround,
-  side: T.DoubleSide,
+  side: T.DoubleSide, forceSinglePass: true,
   vertexShader: `
  uniform float chill,breathClock;
  flat varying vec2 breath;
