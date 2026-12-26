@@ -17,7 +17,9 @@ const mix = (a, b, t) => a + (b - a) * t;
 // Direct sun on a surface that faces it, and the sky on open level ground.
 export function illuminance(h, cloud = 0) {
   const up = Math.max(0, h), rise = Math.sin(up * radians), m = airMass(up);
-  const sun = depth.map((d) => 127.5 * Math.exp(-d * m) * (1 - cloud) * Math.min(1, Math.max(0, h + .8)));
+  // The disc comes up over the haze of the horizon, as a square because light is one here.
+  const risen = Math.min(1, Math.max(0, h + .8) / 1.6) ** 2;
+  const sun = depth.map((d) => 127.5 * Math.exp(-d * m) * (1 - cloud) * risen);
   // Below the horizon the sky fades by the hour of dusk, half a degree above it is still .4.
   // The formula is steeper than any sunrise at the horizon itself, so round it off there.
   const clear = h > 0 ? .8 + 15.5 * (Math.sqrt(rise + .005) - .0707 * Math.exp(-rise / .05)) : .8 * 10 ** (h * .36);
@@ -28,20 +30,20 @@ export function illuminance(h, cloud = 0) {
 }
 
 // What a light meter in the street sees: paving, a wall in the sun, two in the
-// shade, and the sky above them. In thousand lux on something white. Houses keep a
+// shade, and part of the sky above them. In thousand lux on something white. Houses keep a
 // low sun out: most places are streets as wide as high, one in seven is a square.
 const paving = .2, wall = .4;
 function metered({ rise, sun, sky }, i = 1) {
   const across = Math.sqrt(1 - rise * rise), direct = sun[i] * (.15 + .85 * Math.min(1, rise / across));
   const level = direct * rise + sky[i], shade = .5 * sky[i] + .5 * paving * level;
-  return paving * level + wall * (direct * across + 2 * shade) + sky[i];
+  return paving * level + wall * (direct * across + 2 * shade) + .6 * sky[i];
 }
 // The sun of the fixed Day view, for which the materials are painted.
 export const noon = 34.053;
 const full = [0, 1, 2].map((i) => metered(illuminance(noon), i));
 // Full light on white is 1. A camera follows the light of the day. Of dusk it leaves
 // a part, and of the colour of the light more than half.
-const white = 36, dim = 8, follows = .56, balance = .55;
+const white = 36, dim = 5, follows = .56, balance = .55;
 export function exposed(h, cloud = 0) {
   const light = illuminance(h, cloud), seen = [0, 1, 2].map((i) => metered(light, i));
   const open = full[1] / Math.max(seen[1], dim) * (dim / Math.min(seen[1], dim)) ** follows / white;
@@ -60,5 +62,5 @@ export function lightOf(h, cloud = 0) {
 // sky), and goes through the curve of shown() in lit-shader.js.
 export function cloudOverhead(h) {
   const deck = Math.sqrt(9 / 7 * exposed(h, 1).sky[1]);
-  return deck * 1.62 / (1 + .9 * deck);
+  return deck * 1.65 / (1 + deck);
 }
