@@ -1,4 +1,4 @@
-import { monumentsIn } from "./domain/monuments.js";
+import { dresses, monumentsIn } from "./domain/monuments.js";
 import { stationSites } from "./domain/landmarks.js";
 import { localTile } from "./domain/grid.js";
 import { fullRange, raise, raze, razeFull } from "./monument-draw.js";
@@ -8,10 +8,10 @@ import { uploadSlot } from "./uploads.js";
 import { outlines } from "./monument-outlines.js";
 
 // The cathedral takes as much memory as half the other monuments of its tile,
-// so it goes to the graphics card on its own.
+// so it goes to the graphics card on its own. What dresses a surveyed house waits for it.
 const batches = (tile) => {
   const sites = monumentsIn(tile), early = (site) => stationSites.includes(site);
-  return [sites.filter(early), sites.filter((site) => !early(site))].filter((batch) => batch.length);
+  return [sites.filter(early), sites.filter((site) => !early(site) && !dresses(site)), sites.filter(dresses)];
 };
 
 // Outlines stand first and stay. From `opened` on, model the monuments of each
@@ -26,10 +26,11 @@ export function gatherMonuments(scene, material, opened) {
   const full = new Map(), eye = { x: Infinity, y: 0, z: 0 };
   let finishes, worker, keys = new Map(), ready = false;
   const range = ({ survey: { x, z } }) => Math.hypot(eye.x - x, eye.y, eye.z - z);
+  const here = ({ key, sites }) => keys.has(key) && (keys.get(key) > 0 || !dresses(sites[0]));
   const forget = (job) => { if (job.near) full.delete(job.id); else up.delete(job.id); };
   const done = () => { queue.shift(); next(); };
   function next() {
-    while (queue.length && (!keys.has(queue[0].key) || queue[0].near && range(queue[0].near) > behind)) forget(queue.shift());
+    while (queue.length && (!here(queue[0]) || queue[0].near && range(queue[0].near) > behind)) forget(queue.shift());
     if (!queue.length) { worker?.terminate(); worker = null; return; }
     if (!worker) {
       worker = new Worker(new URL("./monument.worker.js", import.meta.url), { type: "module" });
@@ -53,14 +54,14 @@ export function gatherMonuments(scene, material, opened) {
     if (light) {
       await uploadSlot();
       // The tile may have gone while its monuments were being built.
-      if (keys.has(job.key)) job.mesh = raise(scene, light, material, job.sites);
+      if (here(job)) job.mesh = raise(scene, light, material, job.sites);
       else up.delete(job.id);
     }
     for (const model of models) {
       await uploadSlot();
       const id = model.parts[0].site, one = full.get(id);
       if (!one) continue;
-      if (!keys.has(job.key)) { full.delete(id); continue; }
+      if (!here(job)) { full.delete(id); continue; }
       one.mesh = raise(scene, model, material, [one.near]);
       one.seen = performance.now();
     }
@@ -82,16 +83,16 @@ export function gatherMonuments(scene, material, opened) {
   }).catch((error) => console.warn("Monument outlines unavailable", error)).then(() => opened).then(() => { ready = true; update(keys); });
   function update(wanted) {
     keys = wanted;
-    for (const { id, key, sites, mesh } of up.values())
-      if (mesh && !keys.has(key)) { raze(mesh, sites); up.delete(id); }
+    for (const job of up.values())
+      if (job.mesh && !here(job)) { raze(job.mesh, job.sites); up.delete(job.id); }
     for (const [id, { key, near, mesh, failed }] of full)
-      if (!keys.has(key) && (mesh || failed)) { if (mesh) razeFull(mesh, near); full.delete(id); }
+      if (!here({ key, sites: [near] }) && (mesh || failed)) { if (mesh) razeFull(mesh, near); full.delete(id); }
     if (!ready) return;
     const idle = !queue.length;
     for (const key of keys.keys()) for (const [n, sites] of batches(key).entries()) {
       const id = key + ":" + n;
-      if (up.has(id)) continue;
       const job = { id, key, sites };
+      if (!sites.length || up.has(id) || !here(job)) continue;
       up.set(id, job);
       queue.push(job);
     }

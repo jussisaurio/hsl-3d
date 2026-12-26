@@ -157,8 +157,9 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
     gather(on(stationTile));
     await answer();
     await answer();
-    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski", "helsinki-cathedral"]);
-    assert.equal(scene.children.length, 3);
+    assert.deepEqual(posted.map(({ sites }) => sites[0].id), ["helsinki-cathedral", "uspenski", "market-hall", "helsinki-cathedral"]);
+    await answer();
+    assert.equal(scene.children.length, 4);
   } finally {
     Object.assign(globalThis, real);
   }
@@ -208,7 +209,7 @@ test("a full form comes when the eye is near, once, and goes when it has been aw
     while (!posted.length) await new Promise((done) => setTimeout(done, 1));
     await answer();
     while (posted.at(-1).sites[0] !== site) await answer();
-    if (posted.at(-1).light) await answer();
+    while (posted.at(-1).light && gather.coming()) await answer();
     // From above nothing but light copies.
     const above = scene.children.length, asked = posted.length;
     assert(posted.every(({ near }) => !near.length));
@@ -225,6 +226,41 @@ test("a full form comes when the eye is near, once, and goes when it has been aw
     assert(names().includes("uspenski"), "it stays for a moment");
     gather.approach({ x, y: 2300, z }, now + 60000);
     assert.equal(scene.children.length, above);
+  } finally {
+    Object.assign(globalThis, real);
+  }
+});
+
+test("a block without its surveyed houses has its landmarks, but not what dresses those houses", async () => {
+  const { gatherMonuments } = await import("../monuments.js");
+  const posted = [], scene = new Scene();
+  const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  let worker;
+  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
+  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
+  globalThis.Worker = class { constructor() { worker = this; } postMessage(job) { posted.push(job); } terminate() {} };
+  const answer = () => {
+    const { key, sites, near, light } = posted.at(-1);
+    return worker.onmessage({ data: { key, ...monumentForms(sites, grid, undefined, near, light) } });
+  };
+  const asked = () => posted.flatMap(({ sites }) => sites.map(({ id }) => id));
+  try {
+    const gather = gatherMonuments(scene, { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } });
+    gather(new Map([[stationTile, 0]]));
+    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
+    await answer();
+    await answer();
+    assert(asked().includes("helsinki-cathedral") && asked().includes("uspenski"));
+    assert(!asked().includes("palace"));
+    const before = scene.children.length;
+    // The houses come.
+    gather(new Map([[stationTile, 2]]));
+    assert.deepEqual(posted.at(-1).sites.map(({ id }) => id), ["market-hall", "palace", "city-hall"]);
+    await answer();
+    assert.equal(scene.children.length, before + 1);
+    // And go, while the block stands.
+    gather(new Map([[stationTile, 0]]));
+    assert.equal(scene.children.length, before);
   } finally {
     Object.assign(globalThis, real);
   }

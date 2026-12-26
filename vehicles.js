@@ -1285,8 +1285,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     const corner = nearCorner(eye ?? { x, z });
-    const focal = lens && 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5];
-    const far = !!lens && bodiesAreFar(eye.y, focal);
+    // Pixels of one metre, one metre away.
+    const pixels = lens ? 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5] : Infinity;
+    const far = !!lens && bodiesAreFar(eye.y, pixels);
     for (const mesh of batches.values()) {
       mesh.count = 0;
       mesh.userData.nearest = Infinity;
@@ -1342,8 +1343,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (rail) {
-        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw));
-        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades);
+        const rough = pixels < 3 * d;
+        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw), rough);
+        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades, rough);
       } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
       } else if (d < 1050) {
@@ -1428,7 +1430,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     });
     // One list for all of a kind, so the nearest decides.
     for (const { count, geometry, userData: { nearest } } of batches.values())
-      if (count && geometry.userData.ends) geometry.userData.shown = focal ? shownFrom(geometry.userData.ends, nearest, focal) : Infinity;
+      if (count && geometry.userData.ends) geometry.userData.shown = lens ? shownFrom(geometry.userData.ends, nearest, pixels) : Infinity;
     if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);

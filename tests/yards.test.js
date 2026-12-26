@@ -10,7 +10,7 @@ import { localTile, tileSize } from "../domain/grid.js";
 import { kitModels, lookOf, modelKey } from "../presentation/street-kit-models.js";
 import { spans } from "../street-kit.js";
 import { plantTrees } from "../tree-register.js";
-import { yardKeys, yardsOf } from "../bake-yards.js";
+import { surveyOf, yardKeys, yardsOf } from "../bake-yards.js";
 import { tileLayers } from "../building-survey.js";
 import { tileProps } from "../tile-props.js";
 import { extrude } from "../buildings.js";
@@ -58,9 +58,9 @@ test("only tiles without survey sheets have yards", () => {
 for (const key of ["9323-4739", "9324-4743"]) test("yards keep off ways, walls and water in " + key, () => {
   const layers = tileLayers(key), props = tileProps(key), canopies = JSON.parse(readFileSync("public/canopies.json"));
   const { heights } = extrude(layers.building, key, sampleTile(0, 0, () => 0), undefined, canopies[key], props.finishes, props.ridges, props.roofs, { x: 0, z: 0, kinds: props.kinds, levels: props.levels, tops: props.heights });
-  const { ground: { kindAt } } = paintCover(layers, props.soil), { occupied } = roads(layers.transportation, props.lamps, key);
+  const { ground: { kindAt } } = paintCover(layers, props.soil, surveyOf(key)?.ground), { occupied } = roads(layers.transportation, props.lamps, key);
   const water = outline(layers.water, () => true), yard = stored.tile(key), ways = new Set([cover.slabs, cover.yard, cover.rows, cover.fan]);
-  const mapped = new Set([kit.recycling, kit.table, kit.grill]), beside = new Set([kit.porch, kit.rack]);
+  const mapped = new Set([kit.recycling, kit.table, kit.grill, ...(surveyOf(key) ? [kit.hedge] : [])]), beside = new Set([kit.porch, kit.rack]);
   for (const { x, z, yaw, kind } of yardRows(yard.pieces)) {
     const [hx, hz] = footprints[kind], c = Math.cos(yaw), s = Math.sin(yaw), where = `${key} ${x} ${z} ${kind}`;
     if (kind === kit.porch) continue;

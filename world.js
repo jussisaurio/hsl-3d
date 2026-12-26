@@ -10,7 +10,7 @@ import { marketGround, marketDeclarations, marketPaving } from "./presentation/m
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
-import { landmarksComing, landmarksFrom } from "./landmarks.js";
+import { landmarksComing, landmarksFrom, landmarksOf } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
@@ -961,6 +961,13 @@ async function stageTile(entry, data, renderer, camera) {
     for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
       await new Promise(requestAnimationFrame);
     if (!stillWanted()) return;
+    // Its trees take as long as all the rest, so they get a picture of their own.
+    if (data.grove.length && !entry.updateGrove) {
+      entry.group ??= new T.Group();
+      plant(entry, data);
+      await new Promise(requestAnimationFrame);
+      if (!stillWanted()) return;
+    }
     assembleTile(entry, data, tex);
     await linkTile(entry, renderer, camera);
     if (!stillWanted()) return;
@@ -968,7 +975,9 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     entry.lacking = data.lacking?.length ? data.lacking : undefined;
+    takeOver(active.get(entry.key), entry, renderer, camera);
     publish(entry, data);
+    landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
     // between being put together and being one of the active ones.
@@ -995,6 +1004,16 @@ function drop(entry, range = 0) {
   // Tiles leave far outside both light maps.
   if (range < 1600) invalidateSun();
   evict(entry);
+  landmarksOf(entry.key, false);
+}
+// A block in the place of one that stood looks like it from the first picture on.
+// Else its streets and wires would be missing until detail() runs again.
+function takeOver(old, entry, renderer, camera) {
+  if (!old) return;
+  if (old.stripsSent && entry.street) entry.stripsSent = sendAhead(renderer, camera, [entry.street, ...entry.trims]);
+  if (entry.stripsSent) for (const mesh of [entry.street, ...entry.trims]) mesh.visible = old.street.visible;
+  if (entry.lines) showCityLines(entry.lines, camera.position.y);
+  if (entry.wires && old.wires) entry.wires.visible = old.wires.visible;
 }
 const backdrop = regionalBackdrop({
   layer: terrainLayer, imagery: openingStream.imagery, invalidate: invalidateAerial,
