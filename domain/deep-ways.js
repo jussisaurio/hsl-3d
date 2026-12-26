@@ -15,7 +15,6 @@ import { flight } from "./metro-way.js";
 //   doors    { A: { at, out, street, ground } }: a point in the front of our house, the way
 //            out, the floor behind it and the street before it
 //   rooms    see roomsOf()
-//   routes   the middle of the ways, for tests
 const thick = 0.35, room = 0.36, approach = 4.6;
 export const post = 0.42;
 export const headroom = 3.4, mouth = 2.9;

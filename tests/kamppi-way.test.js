@@ -5,12 +5,15 @@ import assert from "node:assert/strict";
 import { slideEye } from "../domain/camera.js";
 import { addRoom, carried, deepFloor } from "../domain/indoors.js";
 import { find as findOn, wayRoom as roomOn } from "../domain/deep-ways.js";
-import { kamppi, levels, routes } from "../domain/kamppi-way.js";
+import { kamppi, levels } from "../domain/kamppi-way.js";
 import { platformRoom } from "../domain/metro-hall.js";
 import { layTracks } from "../domain/metro-line.js";
 import { nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
 import { deepWayMeshes } from "../presentation/deep-way-meshes.js";
+import { bundledKeys } from "../domain/map-source.js";
+import { localTile, tileSize } from "../domain/grid.js";
+import { houseTriangles, ready } from "../bake-solids.js";
 import { tracer, tree } from "../light-rays.js";
 import { kamppiFolk, inSight } from "../simulation/kamppi-folk.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
@@ -18,6 +21,16 @@ import { sharedSurfaces } from "../tools/shared-surfaces.js";
 layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
 const plan = stationPlan("Kamppi"), eye = 1.68, { doors, flights, site, shafts: [{ front: east, middle }, { front: west }] } = kamppi, front = { east, west };
 const find = (...at) => findOn(kamppi, ...at), wayRoom = (hall) => roomOn(kamppi, hall);
+// The middle of the ways, both down and up.
+const [D, doorA, doorB, doorC] = kamppi.doors, before = -3.5, sill = 1;
+const routes = {
+  east: [D.at(0, before), D.at(0, sill), [104.5, 14.6], [96, 13.2], [89.5, 12], [86, 9.5], [83, 2], [82, -2.9], [78, -2.9], [32.2, -2.9], [28, -2.6]],
+  eastUp: [[28, -0.6], [78, -0.6], [82, -0.6], [86.4, 8], [88.5, 12.8], [96, 14], [104.5, 15.2], D.at(0, sill), D.at(0, before)],
+  west: [doorA.at(0, before), doorA.at(0, sill), [-120.2, -14], [-118.5, 0], [-114, 2.8], [-106, 2.8], [-50, 2.8], [-45, 2.5]],
+  westUp: [[-45, 0.7], [-106, 0.7], [-114, 0.7], [-119, -0.4], [-122, -1.5], [-126, -1.5], doorB.at(0, sill), doorB.at(0, before)],
+  south: [doorC.at(0, before), doorC.at(0, sill), [-120.6, 6.1], [-112, 6.1], [-110.2, 6.1]],
+  round: [[86, 9.5], [82, 9.5], [68.5, 9.5], [68.5, -9.5], [84, -9.5], [84, 5]],
+};
 const streets = { east: 10.26, eastUp: levels.platform, west: 16.51, westUp: levels.platform, south: 16.88, round: levels.east }, ends = { east: levels.platform, eastUp: 10.26, west: levels.platform, westUp: 16.62, south: levels.west, round: levels.east };
 const inRooms = (run) => { const away = [addRoom(wayRoom(plan)), addRoom(platformRoom(plan))]; try { return run(); } finally { for (const leave of away) leave(); } };
 function walk(line, start) {
@@ -84,7 +97,7 @@ test("the drawn floor lies under every place, and nobody sees out", () => {
     asked++;
     for (let i = 0; i < 32; i++) {
       const a = i * Math.PI / 16 + 0.03, rise = [0, 0.5, -0.3, 0.15][i % 4], l = Math.hypot(1, rise), hit = trace(u, y + eye, w, Math.cos(a) / l, rise / l, Math.sin(a) / l);
-      if (hit.tri >= 0) continue;
+      if (hit.tri >= 0) { assert(!hit.back, `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${[u + hit.t * Math.cos(a) / l, w + hit.t * Math.sin(a) / l, y + eye + hit.t * rise / l].map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`); continue; }
       // Out through the open ends to the platform and through the doors to the street.
       const t = ((u > 0 ? front.east : front.west) - u) / Math.cos(a);
       if (y < levels.platform + 9 && t > 0 && Math.abs(w + t * Math.sin(a) - middle) < 4.15) continue;
@@ -95,6 +108,27 @@ test("the drawn floor lies under every place, and nobody sees out", () => {
   assert(asked > 500, String(asked));
   assert.deepEqual(holes.slice(0, 5), [], String(holes.length));
   assert(lamps.length > 100 && treads.length === 6 && solid.index.length / 3 < 16000, `${solid.index.length / 3}`);
+});
+test("all rooms lie inside the houses over them, or one walks in from the street", async () => {
+  await ready();
+  const near = [], [cx, cz] = plan.toWorld(0, 0), reach = tileSize / 2 + 160;
+  for (const key of bundledKeys()) {
+    const [a, b] = localTile(key);
+    if (Math.abs((a + 0.5) * tileSize - cx) < reach && Math.abs((b + 0.5) * tileSize - cz) < reach) near.push(houseTriangles(key));
+  }
+  const covered = (x, z, y) => near.some((t) => {
+    for (let i = 0; i < t.length; i += 9) {
+      const [ax, ay, az, bx, by, bz, qx, qy, qz] = t.subarray(i, i + 9), d = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
+      if (Math.abs(d) < 1e-6) continue;
+      const p = ((bz - qz) * (x - qx) + (qx - bx) * (z - qz)) / d, q = ((qz - az) * (x - qx) + (ax - qx) * (z - qz)) / d;
+      if (p >= 0 && q >= 0 && p + q <= 1 && p * ay + q * by + (1 - p - q) * qy > y + 2) return true;
+    }
+    return false;
+  });
+  for (const { points, floor, shut } of kamppi.rooms) if (!shut) for (const i of [0, 1, 2, 3]) for (const t of [0.04, 0.5]) {
+    const at = [0, 1].map((k) => points[i][k] * (1 - t) + points[(i + 2) % 4][k] * t);
+    assert(covered(...plan.toWorld(...at), floor), `nothing over ${at.map((v) => v.toFixed(1))}`);
+  }
 });
 test("no two surfaces of the way lie in one place", () => {
   const all = [];

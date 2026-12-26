@@ -40,8 +40,8 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
         holes.push([t - half, t + half, h]);
         // The door goes through the wall of the house.
         const four = (corners, id) => { const n = along(...door.at(1, 0)) > along(...door.at(0, 0)) ? corners : corners.toReversed(); quad(...n, id); };
-        four([at(-half, thick, y), at(half, thick, y), at(half, 0, y), at(-half, 0, y)].toReversed(), stone);
-        four([at(-half, thick, h), at(half, thick, h), at(half, 0, h), at(-half, 0, h)], steel);
+        four([at(-half, thick, y), at(half, thick, y), at(half, 0, y), at(-half, 0, y)], stone);
+        four([at(-half, thick, h), at(half, thick, h), at(half, 0, h), at(-half, 0, h)].toReversed(), steel);
         four([at(-half, 0, y), at(-half, thick, y), at(-half, thick, h), at(-half, 0, h)].toReversed(), steel);
         four([at(half, 0, y), at(half, thick, y), at(half, thick, h), at(half, 0, h)], steel);
       }
@@ -66,7 +66,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
     else for (const u of rows(u0, u1, 3.4)) for (const w of rows(w0, w1, 3.6)) tube(u - 0.07, u + 0.07, w - 1.2, w + 1.2, top - 0.02, power);
   }
   for (const { floor: y, high, columns = [], dark: black } of rooms) for (const [u, w] of columns) {
-    const ring = (h, r) => Array.from({ length: 17 }, (_, i) => { const a = -Math.PI * i / 8, n = [Math.cos(a), 0, Math.sin(a)]; return [[u + r * n[0], h, w + r * n[2]], n]; });
+    const ring = (h, r) => Array.from({ length: 17 }, (_, i) => { const a = Math.PI * i / 8, n = [Math.cos(a), 0, Math.sin(a)]; return [[u + r * n[0], h, w + r * n[2]], n]; });
     solid.strip([ring(y + (black ? 0.9 : 0), post - 0.03), ring(y + high, post - 0.03)], column);
     if (black) solid.strip([ring(y, post), ring(y + 0.92, post)], steel);
   }
@@ -90,7 +90,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
         return [[u, y + Math.max(0, up - sunk(u)), middle + v], n.map((x) => x / l)];
       });
     });
-    strip(rows.toReversed(), brown);
+    strip(rows, brown);
     // Light over it for the ceiling, which it would keep dark.
     for (let i = 1; i < 6; i += 2) for (const k of [-1, 1]) lamps.push([us[i], y + 4.35 - sunk(us[i]) / 2, middle + 1.6 * k, 0.9, 0, 1]);
     // The floor beside it.
@@ -109,7 +109,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, signs: names }) 
       for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (inside(v * m, h * m)) a = m; else b = m; }
       return [[[u, y + h * a, middle + v * a], [1, 0, 0]], [[u, o, w], [1, 0, 0]]];
     });
-    strip(ring, stone);
+    strip(ring.toReversed(), stone);
   }
   // Black walls with a row of spots, and over them a pale ceiling in waves that hangs free
   // and catches their light.
