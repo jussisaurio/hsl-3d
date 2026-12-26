@@ -47,9 +47,9 @@ const turns = [
   { name: "way to the metro", do: () => LAB.turn.sight("station", "metro") },
   { name: "up again", flight: true, do: (at) => LAB.turn.to(...at), given: street },
   { name: "fly", do: () => LAB.turn.steer("fly") },
-  ...["tram", "bus", "train", "ferry"].map((mode) => ({ name: "ride a " + mode, do: (mode) => { if (mode === "tram") LAB.turn.steer("pan"); return LAB.turn.ride(mode); }, given: mode, until: () => LAB.turn.state.inside })),
+  ...["tram", "bus", "train", "ferry"].map((mode) => ({ name: "ride a " + mode, do: (mode) => { if (mode === "tram") LAB.turn.steer("pan"); return LAB.turn.ride(mode); }, given: mode, until: (mode) => LAB.turn.state.aboard === mode })),
   { name: "to the metro", flight: true, do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: [3200, -1600, 900, 0, .8] },
-  { name: "ride a metro", do: () => LAB.turn.ride("metro"), until: () => LAB.turn.state.inside },
+  { name: "ride a metro", do: () => LAB.turn.ride("metro"), until: () => LAB.turn.state.aboard === "metro" },
   { name: "metro under ground", do: () => LAB.turn.ride("metro", true), until: () => LAB.turn.state.deep },
   { name: "leave", flight: true, do: (at) => { LAB.turn.leave(); LAB.turn.to(...at); }, given: above },
   { name: "film", do: () => document.querySelector("#flyover").click(), long: 15000 },
@@ -97,7 +97,7 @@ async function visit(browser, url, list) {
       const start = await page.evaluate(() => { LAB.left.clear(); return performance.timeOrigin + LAB.real(); });
       const done = await page.evaluate(turn.do, turn.given);
       let happened = done !== false;
-      if (turn.until && happened) happened = await page.waitForFunction(turn.until, null, { timeout: 25000 }).then(() => true, () => false);
+      if (turn.until && happened) happened = await page.waitForFunction(turn.until, turn.given, { timeout: 25000 }).then(() => true, () => false);
       await page.waitForTimeout(turn.long ?? 5000);
       // Whatever still travels belongs to this turn, not to the next.
       await page.waitForFunction(() => LAB.whole(), null, { timeout: 20000 }).catch(() => {});
