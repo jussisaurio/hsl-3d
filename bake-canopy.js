@@ -3,6 +3,7 @@
 // from the same geometry, so a tree keeps its shape as the camera leaves.
 // RG hold a normal and A coverage. B is reflected light, with wood in
 // 0..0.35 and leaves in 0.4..1.
+import "./tools/in-turn.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";

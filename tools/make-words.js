@@ -6,6 +6,7 @@
 // that fail once more alone. The records stay in a folder for these shaders, so a second
 // start goes on where the first one stopped. It ends with dist-pages and a new
 // gpu/words-table.json, which belongs into the repository. A failure leaves the old table.
+import "./in-turn.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
