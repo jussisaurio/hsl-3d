@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { deepStrictEqual } from "node:assert";
 import { writeFileSync } from "node:fs";
 import {

@@ -1,3 +1,4 @@
+import "./in-turn.js";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import { stationTile } from "../domain/grid.js";
