@@ -52,7 +52,7 @@ const material = new T.ShaderMaterial({
  at=vec2(bearing+position.x*side,log2(range));
  lamp=vec4(bearing,away,rise,slack);
  // A landmark is many small bulbs, not one lamp.
- glow=(shore.w>0.?.3*vec3(1.,.96,.89):vec3(1.,.55,.18))*open;
+ glow=(shore.w>0.?.17*vec3(1.,.96,.89):vec3(1.,.55,.18))*open;
  gl_Position=open>.01&&away>first&&abs(bearing)-side<.5/lampView.z?vec4(2.*at.x*lampView.z,2.*row*lampView.w-1.,0.,1.):vec4(2.,2.,2.,1.);
  }`,
   fragmentShader: `
@@ -77,7 +77,9 @@ const material = new T.ShaderMaterial({
  float lean=dot(facet,facet),square=lamp.w*lamp.w;
  // Long exposures and eyes see the paths longer and thinner than one slope for all ways makes them.
  float light=exp(-(facet.x*facet.x*${along}+facet.y*facet.y*${(across ** -2).toFixed(3)})/square)*(1.+lean)*(1.+lean)/(square*max(down.z,.5*lamp.w)*far);
- gl_FragColor=vec4(glow*light/spread,1.);
+ // More yellow near a street lamp, where the light is strong.
+ vec3 tone=glow*(1.+step(glow.b,.5*glow.r)*exp(-rest/120.)*vec3(0.,.24,.6));
+ gl_FragColor=vec4(tone*light/spread,1.);
  }`,
   transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
   blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor,
