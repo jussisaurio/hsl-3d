@@ -124,6 +124,84 @@ Measured with `tools/replay-picture.js`: it records one picture, stops the page 
 - **One look at the sun map** for walls from afar, as the ground does it: nothing (quarter 0.589 and 0.590). Taken back.
 - **Stars and street lamps** at night: 0.01 and at most 0.03 ms.
 
+### The street, 26 December
+
+View 245,420,22,.225,1.53, Christmas season. Counted on the built page with a copy of `tools/phone-budget-check.js` (moving, 402 x 716 at density 3), 854c2b01 against 2a30a90f. The aim is 250,000 triangles and 150 draws.
+
+| | Triangles | Draws |
+| --- | --- | --- |
+| Day | 474,388 to 229,283 | 116 to 111 |
+| Night | 493,582 to 265,814, still over the aim | 122 to 118 |
+
+All of it is the city pass. The sun map and reflections draw nothing in most pictures here. Main pass alone by day on this Mac, one run on a busy machine: 0.614 to 0.516 ms best, 0.694 to 0.602 best quarter. From above nothing changed (211,185 triangles by day in both). Nothing is measured on an iPhone.
+
+| What was drawn | Triangles in this view | Now |
+| --- | --- | --- |
+| Every lamp of the squares, in full | 92,600 | 2,400, by size, view and houses |
+| Christmas lights of the whole centre as one thing, by day too | 68,000 | Pieces of 160 m, none in this view. One joined list from above |
+| All pieces of the 64 nearest stops | 28,300 | Ranges of one standing list, `clipCopies` |
+| The great hall of the station, as soon as its sphere was in view | 23,400 | 8,100, counted in Node |
+| Wires up to the edge of the tile, though the shader fades them at 310 m | 19,400 | Ranges of one standing list, within 311 m |
+| Signals of a whole tile | 12,800 | Cut like the walls of the survey |
+| Far people in full because one stood nearer | 536 each | 210 each from where a person is 8 pixels tall |
+
+- **Trams and buses** end their list before edges thinner than 0.4 pixels, 14,482 to 7,495 triangles from about 95 m. The nearest decides for all.
+- **Flat transparent cards were drawn twice.** Three does that with every transparent material of two sides, and looks up its program anew twice in each picture. Five materials say `forceSinglePass` now, `tests/one-pass.test.js` finds the next one. Their shaders change by a define, so the table of shaders has to be made anew.
+- **Hiding people behind houses brings nothing in this view**: up to 166 m no open place is hidden, from 500 m 88 of 100 are.
+- **Still large**: the station in full view 34,100, three people close by 26,100, roof fittings 20,800, at night the light under the Christmas lamps 17,200 (two passes on purpose) and bulbs 17,900.
+- The count from above with the budget tool did not come to rest in 420 s, in neither version, so above is counted with `tools/replay-picture.js`.
+
+### What reaches a sample in the street, 26 December
+
+Each picture was recorded in the page and drawn again in pieces of 32 triangles or single copies with a visibility query, main pass, 402 x 714 at density 1.23, by day, Chrome for Testing. 923d172d, 20 views beside trams and on foot:
+
+| Triangles a picture | Mean |
+| --- | --- |
+| Drawn | 389,838 |
+| With at least one sample in view | 29,349 |
+| Hidden by houses alone | 73,373 (19 %; 12 to 26 %) |
+| Hidden by other things, or between the samples | 6,553 |
+| Outside of the picture, facing away or thrown away by the shader | 280,563 (72 %) |
+
+- **Not built: sets of what can be seen, baked for each cell of the street.** The rule was a third hidden by houses, it is a fifth, with `presentation/behind-houses.js` already at work.
+- **Built instead: `clipCopies` in `survey-view.js`.** Meshes of many standing copies were drawn whole as soon as a corner was in view. Now groups of neighbours have boxes, each picture draws ranges of the same list (`HSL_copies` in `gpu/context.js`, firstInstance), and houses hide them too. No buffer is written when the view turns. It serves wires, stops, masts (both forms share one list), lawn, market stalls, doors, balconies, the station terminal and, as points in plots of 16 sorted by place, trees from afar.
+- **Brings**, a322eba8 with plain's cuts of the same night: 376,817 to 219,088 triangles over the same 23 views, what reaches a sample stays 33,000 to 34,000. The view of the budget 475,602 to 279,219.
+- **Costs** 14 microseconds of page time for 1,000 boxes on this Mac, and ranges: 408 a picture for all kinds, about 40 of them from this. 185 come from street strips and street parts, which `clipSurvey` cuts finely. In the count of the budget one draw with many ranges is one.
+- **Ranges against triangles**, built page, street by day and at night, all passes. Gaps of 64 triangles in the lists of `clipSurvey`: 259,929 and 267,800 triangles, 499 and 505 calls. 96: 270,012 and 269,382, 430 and 439 calls, taken. 192, on a state a little older: 294,720 and 322,374, 324 and 334 calls. What a call costs an iPhone against 100 triangles is not measured, so the limit of the budget decided.
+- **Nothing left out would have been seen**: 25 views, everything drawn and each piece asked; none of those left out had a sample.
+- **Nothing pops**: four ways in Kaivokatu, Rautatientori and Senaatintori, 7 to 69 m long, turning up to 3 degrees a picture, 78 moments each by day, at night and in low sun, 402902e4. Each moment was drawn with the selection, with everything (no ranges, no hiding, no frustum) and with the selection again, each time with a new sun map. 222,292 against 846,108 triangles by day, 241,044 against 930,284 at night. At most 9 pixels of 434,000 clearly different between selection and everything, 11 between two pictures with the selection. With one piece in 40 taken out on purpose the same test showed up to 626. Only every fifth or sixth picture of a way was compared.
+- *A mistake on the way*: `Mesh.count` is 1 in Three, so of the wires only the first eight were looked at. The query found it, no test had. *The first moving test was void*: three of the four ways stood still, now it stops when no triangle is drawn.
+- **Not checked**: Safari and an iPhone, time on the card, reflections in shop windows by themselves.
+- **Left outside of the view**: trees (20,000, most of them probably faded out by the shader), roof fittings (16,500), waterfront (8,000), street strips (5,400), cathedral (5,800), street kit (4,800).
+
+### Five places at night, 26 December
+
+Built page at phone size (402 x 716, density 3), camera moving, on a Mac, one run each. Before is d6bd570c, after is 2b955320. Two runs of one build differ by up to 3.5 %.
+
+| Night | Triangles | Draws |
+| --- | --- | --- |
+| Kaivokatu | 248,514 to 230,210 | 119 to 124 |
+| Kauppatori, walking | 229,670 to 205,995 | 106 to 110 |
+| Kauppatori, 22 m | no count (browser did not start) to 204,552 | 110 after |
+| The market itself, 22 m | 242,505 to 206,884 | 106 to 111 |
+| The market itself, walking | 187,723 to 175,071 | 103 to 108 |
+| Aleksanterinkatu, 22 m | 227,582 to 200,551 | 110 to 115 |
+| Aleksanterinkatu, walking | 183,949 to 128,785 | 93 to 97 |
+| Kamppi, 22 m | 155,138 to 151,908 | 83 to 82 |
+| Kamppi, walking | 160,239 to 154,421 | 81 to 81 |
+| Hakaniemi, 22 m | 182,512 to 186,334 | 82 to 84 |
+| Hakaniemi, walking | 162,369 to 163,177 | 83 to 83 |
+
+Kamppi and Hakaniemi did not change beyond the noise. At 48f72c8d, before copies were cut to the view, Kauppatori had 298,847 from 22 m and 334,992 walking.
+
+- **Market stalls**, 94 with 1,254 triangles each: every stall carried the goods of both kinds of seller, and a flat canvas in three rows. 117,876 to 67,276 for all of them.
+- **Light under the Christmas lamps**, 17,220 in every view: now cut to the view, one mesh for each of its two passes.
+- **People in full**, 8,692 each: a phone shows at most two, from 9 instead of 13.6 m. The middle form is 6 mm off, half a pixel there.
+- **Christmas bulbs**, 17,900 in Kaivokatu: pieces of 80 instead of 160 m, about 6,000 left. Costs up to five draws.
+- Left: the station in full view, 34,140 in one piece. Two buses with their insides in Kamppi, 52,900. The city hall, 19,700.
+
+Pictures at night: no more than 0.01 % of the pixels clearly differ at street level, beyond what a build differs from itself (0.56 % in the water of Kauppatori). From 330 m 0.26 %: the same garlands light other bulbs of theirs. Not checked: an iPhone, a walk past the people and the Christmas lights, and the moment at 300 m of height when one list of bulbs takes over.
+
 ## Small ones
 
 | What | Where | Costs | Sure |
@@ -339,6 +417,8 @@ Read file by file at 76ef507a. **Nothing here explains a slow phone.** From abov
 | People of 2.5 to 3.7 pixels drawn with 536 triangles | `crowd.js`, `writeCrowd` | Each picture. 40 to 195 people at 350 to 530 m: 22,000 to 105,000 triangles | 284580e4 and the commit after it: 214 triangles under 8 pixels, so 9,000 to 42,000. Counted |
 | Seats and cabs of buses and trams built from 500 m on, though drawn within 63 m only | `vehicles.js`, `draw` | Once a visit. About 4 MB, a worker, new shaders | 239a886e: phones wait until 220 m, an eye under 130 m or a ride. The size is counted, the gain is not |
 | **The ground under vehicles asked for again in every picture.** Four looks for each driving car, 25 for each train, and four for each parked car whenever the camera had gone 60 m | `lane-heights.js`, `car-fleet.js`, `parked-cars.js`, `domain/rail-profile.js` | Looks a picture at phone size, counted by the browser: 383 to 108 at rest, 1,122 to 205 dragging, 168 to 45 going down to the street. Time slowed 4 times, on a busy machine, so only roughly: 0.19 to 0.39 ms before and 0.10 to 0.16 after at rest, 0.45 to 0.53 and 0.22 to 0.40 dragging | Repaired, fd05546b. A lane is asked once every 2 m, until more of the city arrives. 767 cars compared: 99 % within 1.2 cm, at most 9. Nearer than 140 m a car asks as before. What is left are mostly labels of vehicles, 58 to 99 looks |
+| **The first crowd of a street in one call**: ways and people of all tiles, outlines of houses, seats, commuters | `simulation/foot-traffic.js`, `domain/footprints.js`, `street-company.js`, `domain/work-slice.js` | Zoom to the street, phone size, processor slowed 5 times. Before, two runs: 77 and 79 ms in `sampleCrowd`, 81 and 88 with drawing | Mostly repaired, d1e5a7c8 to 3bfd99e6. At most about 3 ms a picture for what is new, and nobody is shown before the pieces on the ways are known. Three runs after: 11, 13 and 14 ms in the first full picture, 16 to 21 with drawing. **The aim of 8 ms is missed.** 6, 7 and 41 of some 620 pictures over 8 ms, the 41 in one uneven run. The street stays empty for 1.5 to 2.1 s at that speed, part of it waiting for tiles. The outlines are sorted in slices on the page, not in the worker |
+| Shadows of trains dark over the glass roof of the station in one load, under it in the next | `concourse.js` | Both transparent with the same order, so whichever had loaded first was drawn first. About 0.4 % of the pixels | Repaired, e744355e: the roof has its own order. Six comparisons of the version with itself: at most 0.02 % clearly different |
 | Shells of vehicles to 302 m, whatever the pixels | `domain/fleet-detail.js`, `fleetTier` | Each picture | Tried and taken back, 1c4b1724. With 126 m on a phone (six pixels a metre) 14,000 of 392,000 and 15,000 of 444,000 triangles fewer at 353x628, nothing in two other views, no time that could be proven. The tram changed its look: pale roof with equipment near, yellow roof with six panels far. Worth another try once the far tram has the right roof |
 | Buffers for street furniture sized for the busiest place | `street-kit.js:35` | Always. 3.2 MB on the card and again in memory, 0.07 to 0.45 MB used on a phone (yards not counted) | Open. Needs a count with yards |
 | Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
@@ -381,6 +461,7 @@ In the files read last, lines were cut off after 170 to 200 characters. **Not re
 - **City lines and cars with fewer triangles, withdrawn.** a52a7122 does both.
 - **The nine sheets with `uv,position,normal` are the ground**, one grid of 76 x 76 cells for each block. Found by reading the code and from the attributes, not in the running page. Counted in Node: joining cells of 16 m that lie in one plane leaves at least 8,940 of 11,552 triangles a block in the nine blocks around the station, so at most 23 % fewer, before the seams between large and small cells are closed. With 10 cm of error it is 28 %, and then the ground could come through the streets that lie on it. Not built. That most of its 0.34 ms is pixels and not corners is a guess: the ground is drawn after walls and roofs, so alone it also paints what they hide.
 - **A block that is replaced late has no street strips for 0.1 s.** b0fd823b with a slow server, eye near the ground at the cathedral, phone size, Chrome for Testing on the Mac, one run: surveyed houses at 61.37 s, strips again at 61.47 s. `stripsSent` in `world.js` starts empty and only `detail()` sets it, which does not run in every picture. Repaired in c77638b2 as proposed. With surveyed sheets 25 s late, at the cathedral: three blocks replaced, no picture without strips, one run.
+- **The whole picture is black for 1.6 to 2 s when a phone first gives up its effects** (quality below `phoneFloor`, drawn 353 x 628), also in 854c2b01. Seen on boarding, where the quality falls. `renderCity` then changes to the last pass `resolve`, but `draw.link` in `optics.js` prepares only `compose`. Tried on a copy: prepare `resolve` as well and keep the effects until it is there. Black in 3 of 3 runs before, in none of 3 after. Open, belongs to the passes (webgpu).
 - **Landmarks waited for the surveyed houses of their block.** Repaired in c77638b2: in the same run the model of the cathedral stood at 28.8 s, the first surveyed sheets at 59.6 s. Market hall, palace and city hall still wait, their models only dress a surveyed house.
 - **Landmarks wait for the surveyed houses of their block.** In the same run the cathedral stood as its light copy for a minute, because `landmarks.js` asks for models only with the first sheet. Open. Not tried: a block with houses that is replaced for its late trees.
 - **Faces that no eye above sees** are in the bake of `r8/gpu-passes` (22428bca, `bake-from-above.js`), courtyards included. Checked in Node on three tiles, from seven directions between its own: at 6 to 16 degrees at most 7 holes of two by two pixels in all pictures of an angle, at 20 degrees 15, at 45 degrees 157, at 75 degrees 877 of 9.3 million pixels of houses. The bake looks from 20, 35 and 60 degrees, so a steeper one is missing.
@@ -404,7 +485,7 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | **Bollards and ladders shared meshes with walls that show from far** | `shore-batch.js` | 17.3 MB of the waterfront on the card, 10.5 after | Repaired, 5663a9e9 |
 | **Edges of roofs tried against every other edge** | `roof-frames.js`, `nearEdges` | 1,057 ms of a worker for the 39 sheets of the centre, 124 after. All roofs 3,281 to 2,315 (Node, one run, busy machine) | Repaired, ee3156a2, same output for 567,232 cells |
 | **Walls and roofs of surveyed houses worked out on every visit**, the same for everybody | `municipal.worker.js`, `wall-frames.js`, `roof-frames.js` | 1.9 s of the workers for 22 tiles without the photographs (Node) | Stays: all of it baked is 12.3 MB more to download, on top of about 10 |
-| **Insides of vehicles loaded from above**, where none is drawn | `presentation/navigation-warmup.js` sent for them at rest, on phones too | Tram and bus 4.1 MB on the card, with the train probably 8. Read from the attributes in the count | Repaired: a phone sends for them within 220 m, below 130 m or when a vehicle is picked. Counted: none on the card from above, still there beside vehicles in the street. Boarding was not tried. Safari may never have done it, where it has no `requestIdleCallback` |
+| **Insides of vehicles loaded from above**, where none is drawn | `presentation/navigation-warmup.js` sent for them at rest, on phones too | Tram and bus 4.1 MB on the card, with the train probably 8. Read from the attributes in the count | Repaired: a phone sends for them within 220 m, below 130 m or when a vehicle is picked. Counted: none on the card from above, still there beside vehicles in the street. Boarding then waited 2.1 s on the map (tram; bus 1.5, train 1.4; processor four times slower, 10 Mbit), so the one inside of the offer comes after a second of rest: one picture again. The metro waited 5 s before all this, now 0.4 s. It does not wait for `requestIdleCallback`, which Safari may not have |
 | **Joined copies of attributes beside the originals** | `gpu/vertices.js`, `join` | 3.2 MB above, 7.4 street, 2.1 of them one coach with more than eight buffers | Open. The originals may not go: a shadow pass that comes later reads them. Better one interleaved buffer from the start |
 | **Positions of the waterfront in full precision** | `harbor-meshes.js` | 12 of 21 bytes a corner, 4.2 MB above | Open. Sixteen bits over a mesh of 3 km are steps of 5 cm, too coarse where parts lie on each other |
 | **Normals of the halls as three floats** | `station-meshes.js`, mesh with `surfaceId` | 1.9 MB, a third as bytes | Open, read from the count |
@@ -421,6 +502,8 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 **Read only in part:** presentation/street-surface.js (its shader), building-register.js (without the first part), facade-engine.js (without the last 2 KB), shore-meshes.js (without the crane), catenary.worker.js (first 100 lines), balconies.js (the start). **Not read:** history/check.mjs, the styles, the data files and the models of the single landmarks.
 
 ## What failed
+
+**The first crowd in slices, first try.** The rehearsal that finds the pieces before anybody is shown also started everybody's clock. When they appeared they stood up to 31 cm behind their way for a while, some too near to the stalls of Kauppatori. `tests/market.test.js` caught it, only the whole suite runs that. People now begin when they are shown (13b128ca).
 
 **Less page time while the map is dragged, by changing Three and the car step.** Phone size, processor slowed four times, pointer really dragging, 12 s a run, before and after by turns on a quiet Mac, not an iPhone:
 

@@ -14,7 +14,7 @@ card.deleteAttribute("uv");
 card.deleteAttribute("normal");
 const material = new T.ShaderMaterial({
   uniforms: { season, crownRay },
-  depthTest: false, depthWrite: false, transparent: true, side: T.DoubleSide,
+  depthTest: false, depthWrite: false, transparent: true, side: T.DoubleSide, forceSinglePass: true,
   blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
   blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor,
   vertexShader: `

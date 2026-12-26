@@ -185,7 +185,28 @@ The second, by night:
 
 **How the walls are chosen.** `bake-from-above.js` draws the houses of each tile from 32 directions at 20, 35, 60 and 80 degrees, with the pixels of a phone at 600 m. A face stays if it fills nine pixels of one picture, or if a hole of two by two pixels would open without it, in a roof even of one. 354,479 of 481,127 faces stay. The 80 degrees brought back 3,531 of them, the closed roofs 12,724: before, lit walls shone through dark roofs as single dots by night. It costs 60 KB of download, on phones only, and an index of about 0.7 of the first one on the card. Filmed in 20 single pictures at phone size, all walls against the short list: pixels that blink (there and back by more than 16 of 255) are 0.252 against 0.244 % in a slow drag by night and 0.109 against 0.108 % in a slow drag and turn at 74 degrees, 760 m away, by day.
 
-**Tried and not taken for the walls.** Only the faces that look at the eye: 79,000 triangles in 418 ranges with cells of 150 m, too many draws. A list for each quarter of the horizon: a sheet spans up to 90 degrees seen from the opening, so little is won for four more indices. Snapping corners to 1 m: 98,301 to 73,800, but 60,000 more corners. Collapsing edges to 0.7 m: 98,301 to 64,700 on its own. It is the best that is left, together with the list perhaps 50,000, and needs a file of its own of about 1 MB (a guess).
+**Tried and not taken for the walls.** Only the faces that look at the eye: 79,000 triangles in 418 ranges with cells of 150 m, too many draws. A list for each quarter of the horizon: a sheet spans up to 90 degrees seen from the opening, so little is won for four more indices. Snapping corners to 1 m: 98,301 to 73,800, but 60,000 more corners. Collapsing edges on top of the list, three tiles tried: 110,787 to 90,025 faces at 0.7 m and 87,911 at 1 m, about a fifth. The opening would have about 59,000 instead of 73,000 (worked out, not counted) and needs a file of its own; two thirds of what is left are faces over 8 m², so the houses themselves are the number. 2.5 m gives 30 % and is plainer. A list sorted by where the faces look: 73,000 to 79,000 with more draws.
+
+### Station and landmarks
+
+Counted in Node at phone size, triangles and ranges:
+
+| Station seen from | Before | Now |
+| --- | --- | --- |
+| Kaivokatu | 57,041 in 64 | 32,977 in 38 |
+| End of a platform | 42,272 in 57 | 20,864 in 29 |
+| On a platform | 18,944 in 138 | 16,128 in 66 |
+| More than 100 m up | 66,373 | 45,563 |
+
+Platforms and wires are cut only where they bend (`straighten`), the sides of boxes that lie in others are left out (`buried-faces.js`), and each cluster knows from how far its widest triangle is still seen (`clusterReaches`), so that far ends go although the eye stands in the station. The part of the fewer ranges that comes from joining short gaps is not from here.
+
+The far copies of the landmarks are no longer made of cells of 2.4 and 4.8 m but by joining edges (`join-edges.js`), with the surface at most 0.3, 0.75, 1.5, 2.2 and 3.2 m off; the last that is less than 1.4 pixels of a phone or 0.7 of a computer is drawn. Every corner that goes stays known to its triangle: finish, direction and light there must still fit where the triangle is wide. Without that Oodi's roof had dark wedges by night. The opening in Node: 30,719 to 18,489 on a phone, 110,625 to 45,202 on a computer. The solar panels of the music centre are separate rows again. So are the windows of Ateneum, which the cells had torn into patches. Joining and the cells before it take about a third of the processor time of the landmarks' worker while the page loads, none in the picture.
+
+Filmed in 24 single pictures at phone size, pixels that blink, before and after: slow zoom across the change of a copy 4.15 and 4.09 % by day, 3.67 and 3.63 % by night; slow turn, 760 to 740 m away by night, 0.194 and 0.208 %.
+
+In the browser, against c5b35685, moving: the opening by night 276,837 to 254,789 (landmarks 34,145 to 18,467, station 12,440 to 6,070), by day 257,707 to 235,659. Kaivokatu at eye level by day, city pass: 419,632 triangles in 480 calls to 406,122 in 425. The base stood 6,100 higher than in the table above; joined short gaps, which save calls, are part of that.
+
+**Where it stops without a plainer picture:** about 255,000 by night, 240,000 with joined walls. Of that the walls are 73,000 and the far trees 33,600 triangles. 150,000 needs coarser houses or fewer trees.
 
 Still open: the depth of the city pass is stored with all 4 samples only to be resolved in a pass of its own. No time saved on phones has been measured on a phone.
 

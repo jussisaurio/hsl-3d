@@ -53,7 +53,7 @@ const material = new T.ShaderMaterial({
  void main(){
  gl_FragColor=vec4(glow*exp(-.5*at.y*at.y-3.*at.x*at.x)/(1.+.6*at.y),0.);
  }`,
-  transparent: true, depthWrite: false, side: T.DoubleSide,
+  transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
   // The brightest wins: a row of lamps seen from its end is no searchlight.
   blending: T.CustomBlending, blendEquation: T.MaxEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor,
 });

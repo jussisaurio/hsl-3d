@@ -136,7 +136,7 @@ export function metroRide({ clock = () => performance.now(), phone = compactDevi
     below.ride = Object.assign(facts, {
       id: v.id, inside: true, speed: Math.max(0, before.speed), effort: before.effort, bend: bendAt(track, at),
       tunnel: Math.min(1, Math.max(0, 0.5 + into / 12)), hall, walls: into > 0 ? clearance + 6 * hall : 0, portal: below.portal,
-      doors: v.doorsOpen ?? 0, closing: !!v.doorsClosing, next: nextStation(track, s)?.name, crowd: 0,
+      doors: +!!v.doorsReleased, closing: !!v.doorsClosing, next: nextStation(track, s)?.name, crowd: 0,
     });
     return below.deep;
   }

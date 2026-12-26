@@ -10,7 +10,9 @@
 //               https://www.hsy.fi/maanpeiteaineisto/, CC BY 4.0
 // outlines/     car parks and hedges, (c) OpenStreetMap contributors, ODbL 1.0
 //
-// A tile takes about 75 MB. The trial of 25 December 2026 read 9324-4743.
+// A tile takes up to 85 MB. Read on 25 December 2026: 9324-4743. On 26 December:
+// 9324-4744, 9323-4743, 9323-4742, 9324-4742, 9327-4739, 9326-4739, 9328-4739,
+// 9324-4739, 9325-4739 and 9324-4740.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
@@ -73,7 +75,9 @@ export async function landCover(folder, key, side, scale) {
     c.imageSmoothingQuality = "high";
     c.drawImage(await loadImage(join(folder, "landcover", key, name + ".png")), 0, 0, tileSize, tileSize);
     const { data } = c.getImageData(0, 0, side, side);
-    out[name] = Uint8Array.from({ length: side * side }, (_, i) => data[i * 4 + 3]);
+    // The first row and column lie half outside the picture and come out empty.
+    const inside = (i) => Math.max(1, Math.floor(i / side)) * side + Math.max(1, i % side);
+    out[name] = Uint8Array.from({ length: side * side }, (_, i) => data[inside(i) * 4 + 3]);
   }
   return out;
 }

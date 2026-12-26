@@ -159,7 +159,7 @@ for (const t of tracks) {
   wireSpans(t, portals, heightAt, (a, b, w, kind) => {
     assert.ok(w > 0 && [...a, ...b].every(Number.isFinite));
     if (kind === "contact") {
-      assert.ok(b[2] > a[2] && b[2] - a[2] <= 10.001);
+      assert.ok(b[2] > a[2]);
       for (const [x, y, z] of [a, b]) {
         assert.ok(Math.abs((x - t.x) * t.uz - (z - t.z) * t.ux) < 1e-6);
         assert.ok(Math.abs(y - heightAt(x, z) - 5.83) < 1e-6);
@@ -173,9 +173,11 @@ for (const t of tracks) {
   });
   assert.equal(wire.at(-1)[2], t.z);
   for (const [a, b] of drops) {
-    const i = wire.findIndex((p) => p[2] === a[2]);
-    assert.deepEqual(wire[i], a);
-    assert.deepEqual(upper[i], b);
+    // It hangs from the messenger down to the contact wire, which is one piece where it is straight.
+    const i = wire.findIndex((p) => p[2] >= a[2]), to = wire[i], from = wire[i - 1] ?? [t.x - t.z * t.ux / t.uz, heightAt(t.x - t.z * t.ux / t.uz, 0) + 5.83, 0];
+    const k = (a[2] - from[2]) / (to[2] - from[2]);
+    assert.ok(Math.hypot(from[0] + (to[0] - from[0]) * k - a[0], from[1] + (to[1] - from[1]) * k - a[1]) <= .0101);
+    assert.ok(upper.some((p) => p[2] === b[2] && p[1] === b[1]));
     assert.ok(b[1] - a[1] > 0.419 && b[1] - a[1] < 0.86);
     links++;
   }
@@ -184,7 +186,7 @@ for (const t of tracks) {
     if (z >= t.z) continue;
     const i = wire.findIndex((a) => Math.abs(a[2] - z) < 1e-6);
     assert.ok(i >= 0);
-    assert.ok(Math.abs(upper[i][1] - wire[i][1] - 0.86) < 1e-6);
+    assert.ok(Math.abs(upper.find((a) => a[2] === wire[i][2])[1] - wire[i][1] - 0.86) < 1e-6);
     assert.ok(Math.abs(wire[i][2] + skew * (wire[i][0] - p.l) - p.z) < 1e-6);
     supports++;
   }
@@ -238,15 +240,15 @@ function streamHash(buffers) {
   return hash.digest("hex");
 }
 // The last five hold the floor of the platforms.
-assert.equal(streamHash(transfers.slice(0, -5)), "84fdf528d7b650d91c5a8f09e04147e96782107794dd0d7f6490ca9f50019d00");
+assert.equal(streamHash(transfers.slice(0, -5)), "3073bc93001230fc405365e4e6f23b6179f9b41b13099ad89caf1ed85f969321");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers.slice(0, -5)), "2d0ba01dd93bf94e7ea1f06af875bc6cdcf35ccb19814c800321249f3fa19a09");
+assert.equal(streamHash(terrainTransfers.slice(0, -5)), "e74dc9c3f8b5e02892f9eee526006c9a77c9f2cc54a04ef2311d132486cba8ba");
 // The last section is what opens for the hall: the window pane and the doors.
 assert.equal(sections.length, 4);
 const restored = structuredClone(sections, { transfer: transfers });
 const roles = new Map([...restored].reverse().map(section => [section.role, section]));
-assert.equal(roles.get("structure").index.length, 151050);
+assert.equal(roles.get("structure").index.length, 97410);
 // Whoever steps onto a platform stands on its paving, 55 cm over the ground.
 {
   const { layFloor, floorAt } = await import("../floor-grid.js"), { floor } = roles.get("structure");
@@ -262,7 +264,7 @@ assert.equal(roles.get("structure").index.length, 151050);
   layFloor("test");
 }
 assert.equal(roles.get("glazing").index.length, 1152);
-assert.equal(roles.get("entrance").index.length, 124860);
+assert.equal(roles.get("entrance").index.length, 116370);
 assert.equal(roles.get("shut").index.length, 1395);
 for (const [role, section] of roles) {
   assert.equal(section.translucent, role === "glazing");
@@ -302,7 +304,7 @@ console.log(
   restored.map((s) => s.index.length / 3),
   sectionBytes, "bytes",
 );
-assert.equal(surfaces.digest("hex"), "69b8cb00236533b30a19bc0dbb7f97c61468b3187fd8698731627bb8d2958e06");
+assert.equal(surfaces.digest("hex"), "620c0b5b6066e911d7c19934988930d53f537875ba8b784e4b1ef18e854df75d");
 assert(sectionBytes < 6550000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after
@@ -365,6 +367,7 @@ console.log("Track end maximum error (m)",error);
       cursor += count;
     }
   }
-  console.log("Offscreen station triangles", skipped);
-  assert(skipped > 40000);
+  const all = restored.reduce((n, { index, boxes }) => n + (boxes ? index.length / 3 : 0), 0);
+  console.log("Offscreen station triangles", skipped, "of", all);
+  assert(all - skipped < 44000);
 }

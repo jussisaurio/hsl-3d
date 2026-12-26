@@ -441,7 +441,7 @@ export const ground = new T.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   ...onGround,
-  side: T.DoubleSide,
+  side: T.DoubleSide, forceSinglePass: true,
   blending: T.CustomBlending,
   blendSrc: T.OneFactor,
   blendDst: T.OneMinusSrcAlphaFactor,

@@ -476,7 +476,7 @@ const boarding = createBoarding({
   ready: v => readyToBoard(v),
   reachable: walkAccess.reachable,
   prepare(v) {
-    models.warmCabins();
+    models.expectRide(v.mode);
     search.hide();
     const name = names[v.mode] + " " + v.line;
     say(name + " is on its way");
@@ -529,6 +529,7 @@ const warmup = navigationWarmup({
   template: windowTemplate, field: primeStreetField, stops: (...view) => stops?.primeStops(...view),
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
+  offered: () => covered() || opening.playing ? undefined : hops.suggestedMode, expect: mode => models.expectRide(mode),
   allowed: () => shaders.complete && !document.hidden && !regional && !navigating() &&
     !mapFocus.playing && !session.follow && !boarding.pending,
   view: () => ({ x, z, distance: dist, now: performance.now(), quality: mapView.quality }),
@@ -1456,7 +1457,7 @@ function frame(now, elapsed, targetRate, rate) {
     regional ? mapLens.fov : camera.fov);
   if (!regional) monitor?.gpu();
   // @ride passes
-  let cars, pedestrians;
+  let cars, pedestrians, panes = false;
   if (city) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
@@ -1473,9 +1474,12 @@ function frame(now, elapsed, targetRate, rate) {
     trafficSignals.update(street.x, street.z, street.range, platform.clock);
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // Before people and lamps ask what is hidden: a house that goes hides nothing from this picture on.
+    lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
     // @ride glazing
     // No pane is seen from below the street, and none is drawn there.
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
+    panes = !!mirrorView;
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
@@ -1500,7 +1504,6 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame lights
   if (city) updateStreet(street.x, street.z, street.range, quality, sceneSize(renderer).height, camera.position,
     { eye: camera.position, frustum: roadView, focal: 0.5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5] });
-  if (city) lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
   // @frame sun
   // Houses that arrive together bring their light together, under the title at its end.
   const coming = city && housesComing(), parts = city && partsComing();
@@ -1527,6 +1530,7 @@ function frame(now, elapsed, targetRate, rate) {
   );
   // @frame fleet
   models.draw({
+    panes,
     path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
     vehicles: inRange, selected: rider, x, z, dist, mount, lens: camera, regional,
     hidePreview: !!carriage || session.chasing || rideControls.folded || h <= 650,

@@ -2,6 +2,7 @@ import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
+import { clipSurvey, surveyBounds } from "./survey-view.js";
 import { hallFragment, hallVertex } from "./great-hall-shader.js";
 import { farLight, openHall } from "./domain/hall-door.js";
 import { createHallFolk } from "./simulation/hall-folk.js";
@@ -87,6 +88,8 @@ export async function greatHall(renderer, camera, scene) {
         vertexShader: hallVertex, fragmentShader: hallFragment, uniforms, defines: { ...gains, ...defines }, transparent, depthWrite: !transparent, side: T.DoubleSide,
       }));
       if (kind) inside.push(mesh);
+      // From the square one sees a corner of the hall. The surfaces come in the order they stand.
+      if (kind && !transparent) clipSurvey(mesh, surveyBounds(position, 3, index), undefined, true);
       group.add(mesh);
     }
   }

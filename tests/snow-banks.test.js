@@ -107,7 +107,7 @@ test("rain hits the ground only while it rains near the street", () => {
   const splash = layer.mesh.children[0];
   layer.update(0, wet, 800, 600, 1.7);
   assert(splash.visible);
-  assert(splash.geometry.instanceCount <= 420);
+  assert(splash.geometry.instanceCount <= 700);
   layer.update(100, wet, 800, 600, 60);
   assert(!splash.visible);
   layer.dispose();

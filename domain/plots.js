@@ -4,7 +4,10 @@ import { tileSize } from "./grid.js";
 // What a survey shows on the ground behind the pavements, one file for each tile
 // that has been read (bake-plots.js): the kind of ground for every pixel of the
 // cover map, and the cars that stand on the plots.
-export const plotTiles = new Set(["9324-4743"]);
+export const plotTiles = new Set([
+  "9324-4743", "9324-4744", "9323-4743", "9323-4742", "9324-4742", // Lauttasaari
+  "9327-4739", "9326-4739", "9328-4739", "9324-4739", "9325-4739", "9324-4740", // from Meilahti to Kumpula
+]);
 export const plot = Object.freeze({ green: 0, hard: 1, gravel: 2, rock: 3 });
 const side = coverSide, unit = 65535 / tileSize, turn = 256;
 

@@ -1,6 +1,7 @@
 import { cover, tones } from "./domain/paving-layers.js";
 import { groundNightGLSL } from "./presentation/ground-tone.js";
 import * as T from "three";
+import { clipCopies } from "./survey-view.js";
 import { roadUniforms } from "./road-light.js";
 import { span, surfaceHeight } from "./surface.js";
 import { heightAt } from "./terrain.js";
@@ -164,12 +165,14 @@ export function lawn(entry, mask, height = heightAt) {
   mesh.position.copy(ground.position);
   mesh.frustumCulled = false;
   // Without MSAA every faint edge would turn solid. See vegetation.js.
-  mesh.onBeforeRender = (renderer) => {
+  const boxes = new Float32Array(side * side * 6);
+  // A copy is two metres of lawn with 968 triangles.
+  const fit = clipCopies(mesh, 1, (renderer) => {
     if (!material.alphaToCoverage || renderer.sceneSamples) return;
     material.alphaToCoverage = false;
     material.defines = { CUTOUT: 1 };
     material.needsUpdate = true;
-  };
+  });
   mesh.visible = false;
   mesh.count = 0;
   entry.group.add(mesh);
@@ -214,9 +217,12 @@ export function lawn(entry, mask, height = heightAt) {
           matrix.elements[4] = ((i * 71 + j * 937) % 1021) / 1021;
           matrix.elements[5] = ((i * 581 + j * 43) % 1031) / 1031;
           matrix.setPosition(u, 0, v);
+          const heights = matrix.elements.slice(0, 4);
+          boxes.set([u - .5, Math.min(...heights) - .5, v - .5, u + 2.5, Math.max(...heights) + .5, v + 2.5], n * 6);
           mesh.setMatrixAt(n++, matrix);
         }
       mesh.count = n;
+      fit(boxes);
       mesh.instanceMatrix.needsUpdate = true;
     }
     mesh.visible = mesh.count > 0;

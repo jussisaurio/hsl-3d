@@ -1,9 +1,10 @@
 import * as T from "three";
-import { atlas } from "./domain/foliage-atlas.js";
+import { atlas, shrub } from "./domain/foliage-atlas.js";
+import { clipCopies } from "./survey-view.js";
 import { coveredGLSL } from "./lit-shader.js";
 import { cardOnly } from "./presentation/card-only.js";
 import { touchScreen } from "./device.js";
-import { crownLevel, crownLevels, usualCrown } from "./presentation/crown-groups.js";
+import { crownLevel, crownLevels, crownPlots, usualCrown } from "./presentation/crown-groups.js";
 
 // Trees from high above, where a crown is ten pixels wide or less: one point
 // each, lit as a ball with a dark side. A point takes one vertex in WebGL and four
@@ -11,6 +12,8 @@ import { crownLevel, crownLevels, usualCrown } from "./presentation/crown-groups
 // trees of the cards, in a plain list: instances of one vertex took the graphics
 // card far longer than as many vertices. A phone draws one point for up to eight.
 export const pointsFrom = 950, pointsTo = 5200;
+// Neighbours that are drawn or left out together.
+const together = 16;
 const reach = `${pointsFrom}.,${pointsFrom + 130}.`;
 let material;
 const size = new T.Vector4();
@@ -111,30 +114,46 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
     tint[n] = c[i]; tint[n + 1] = c[i + 1]; tint[n + 2] = c[i + 2];
     n += 3;
   }
-  const there = { position: position.subarray(0, n), build: build.subarray(0, n), tint: tint.subarray(0, n) };
-  const list = new T.BufferGeometry(), { levels, ...lists } = touchScreen ? crownLevels(there) : there;
-  list.userData.levels = levels;
+  const list = new T.BufferGeometry(), rows = { position: position.subarray(0, n), build: build.subarray(0, n), tint: tint.subarray(0, n) };
+  const { levels: grown = [{ start: 0, count: n / 3 }], ...all } = touchScreen ? crownLevels(rows) : rows;
+  const { levels, boxes, groups, ...lists } = crownPlots(all, grown, together, shrub);
+  Object.assign(list.userData, { levels, boxes, groups });
+  list.setDrawRange(0, levels[0].count);
   for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
+  // A crown is wider than its place. With the box houses can hide all of them.
+  list.computeBoundingBox();
+  list.boundingBox.expandByScalar(15);
   cardOnly(list);
   return list;
 }
 export function crownsAfar(cards, species, uniforms, bounds) {
   material ??= crownMaterial(species, uniforms);
   const points = new T.Points(listOf(cards), material);
-  const { levels } = points.geometry.userData;
+  const { levels, boxes, groups } = points.geometry.userData;
   points.name = "Crowns from afar";
+  points.userData.roomy = true;
   points.visible = false;
   points.raycast = () => {};
-  points.onBeforeRender = (renderer, _, camera) => {
+  // How far the shader draws a group: bushes are gone at half the distance of trees.
+  const inReach = (i, eye) => {
+    let close = 0, wide = 0;
+    for (let a = 0; a < 3; a++) {
+      const low = boxes[6 * i + a] - eye.getComponent(a), high = eye.getComponent(a) - boxes[6 * i + 3 + a];
+      close += Math.max(low, high, 0) ** 2;
+      wide += Math.max(Math.abs(low), Math.abs(high)) ** 2;
+    }
+    const least = groups[i] & 1 ? pointsFrom / 2 : pointsFrom, most = groups[i] & 2 ? pointsTo : pointsTo / 2;
+    return wide > least * least && close < most * most;
+  };
+  clipCopies(points, together, (renderer, _, camera) => {
     const target = renderer.getRenderTarget();
     material.uniforms.single.value = !target?.samples;
     material.uniforms.pixels.value = .5 * renderer.getCurrentViewport(size).w * camera.projectionMatrix.elements[5];
     material.uniformsNeedUpdate = true;
-    if (!levels) return;
     // Decided for the nearest crown of the tile.
-    const { start, count } = levels[crownLevel(usualCrown * material.uniforms.pixels.value / bounds.distanceToPoint(camera.position))];
+    const { start, count } = levels[touchScreen ? crownLevel(usualCrown * material.uniforms.pixels.value / bounds.distanceToPoint(camera.position)) : 0];
     points.geometry.setDrawRange(start, count);
-  };
+  }, inReach)(boxes);
   return points;
 }

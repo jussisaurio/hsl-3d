@@ -257,11 +257,12 @@ export function yardsOf(key) {
     const open = (x, z) => { const kind = kindAt(x, z); return kind !== undefined && kind !== -1 && free(x, z, 0.1); };
     for (const line of lines) for (let j = 1; j < line.length; j++) {
       const [ax, az] = line[j - 1], dx = line[j][0] - ax, dz = line[j][1] - az, d = hypot(dx, dz), yaw = atan2(dz, dx);
+      // A direction is stored in steps of 1.4 degrees, so a long row would drift away.
       let run = 0, first;
       const flush = () => { if (run) pieces.push({ x: first[0], z: first[1], yaw, kind: kit.hedge, variant: (run - 1) * 4 + floor(4 * hash(...line[0])) }); run = 0; };
       for (let t = 1; t < max(1.5, d - 0.6); t += hedgeStep) {
         const x = ax + dx / d * t, z = az + dz / d * t;
-        if (!fits(kit.hedge, x, z, yaw, { room: 0, on: open }) || run === 63) { flush(); if (!fits(kit.hedge, x, z, yaw, { room: 0, on: open })) continue; }
+        if (!fits(kit.hedge, x, z, yaw, { room: 0.2, on: open }) || run === 8) { flush(); if (!fits(kit.hedge, x, z, yaw, { room: 0.2, on: open })) continue; }
         if (!run) first = [x, z];
         run++;
       }
@@ -362,6 +363,8 @@ export function yardsOf(key) {
       for (let j = 0, t = from; j < 3 + 3 * hash(bx, bz) && t < d - 1; j++, t += 1.5) {
         const out = 1.75 + 0.5 * hash(t, ax), x = ax + ux * t - uz * side * out, z = az + uz * t + ux * side * out;
         if (x < 1 || z < 1 || x > size - 1 || z > size - 1 || !lawn(x, z) || standing.near(x, z, 0.6)) continue;
+        // Stored to half a metre, it must not slip into the wall.
+        if (!free(Math.round(2 * x) / 2, Math.round(2 * z) / 2, 0)) continue;
         standing.add(x, z, 0.5);
         trees.push({ x, z, genus: shrub, size: floor(3 * hash(x, z, 4)) });
       }

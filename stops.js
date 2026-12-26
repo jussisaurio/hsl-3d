@@ -22,6 +22,7 @@ import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
 import { surfaceAt, loadCentre } from "./terrain.js";
 import * as T from "three";
+import { boxCopies, clipCopies } from "./survey-view.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -229,6 +230,7 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
   if (!transparent) mesh.layers.enable(1);
   skipInMirrors(mesh);
   mesh.frustumCulled = false;
+  mesh.userData.fit = clipCopies(mesh, together);
   group.add(mesh);
   return mesh;
 }
@@ -306,6 +308,8 @@ function label(i,row) {
 // Far stops drop their brackets and trims. The refresh distance keeps this
 // well outside the range where one would be missed.
 const fineRange = 165;
+// Pieces of a stop follow each other in the lists. Only those in the view are drawn.
+const together = 8;
 function furniture(row, slot, near) {
   const { angle, shelter } = row;
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -455,6 +459,7 @@ function furnish(x, z, dist) {
   for (const mesh of group.children) {
     mesh.visible = mesh.count > 0;
     if (!mesh.count) continue;
+    mesh.userData.fit(boxCopies(mesh, together));
     uploadInstances(mesh.instanceMatrix, mesh.count);
     uploadInstances(mesh.instanceColor, mesh.count);
     uploadInstances(mesh.geometry.attributes.kind, mesh.count);

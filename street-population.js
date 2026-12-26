@@ -22,9 +22,9 @@ const stations = new Map([
     { near: nearCommuters, create: commuters, sample: sampleCommuter },
   ],
 ]);
-// The people of one tile in every sixth picture, or a zoom to the street would stop for them.
-let pictures = 0;
-const population = createFootTraffic(stations, () => (pictures++ % 6 ? 0 : 1));
+// Milliseconds a picture for people and pieces that are new, or a zoom to the street would
+// stop for them. Tools that compare two runs ask for everybody at once.
+const population = createFootTraffic(stations, () => globalThis.__HSL_CROWD_AT_ONCE__ ? Infinity : 3);
 export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift);
 

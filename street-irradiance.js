@@ -11,7 +11,7 @@ export const lampUniforms = {
   lampCorner: { value: new T.Vector2(1e6, 1e6) },
 };
 // The lamps that the field was last solved for: x, height and z of each.
-export const lampHeads = { points: null, count: 0 };
+export const lampHeads = { points: null, count: 0, from: 0, to: 0, turn: 0 };
 // Wall records of each mounted tile, for its lit shop fronts, and those of the
 // suburbs with the corner of their tile, for the lamps beside their doors.
 export const shops = { walls: new Map(), doors: new Map(), stale: false };
@@ -19,7 +19,7 @@ export const shops = { walls: new Map(), doors: new Map(), stale: false };
 export const lampGLSL = `
 uniform sampler2D lampField;
 uniform vec2 lampCorner;
-vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
+vec3 lampAt(vec3 p,vec3 n,vec3 viewDir,float gloss){
  float away=length(p.xz-cameraPosition.xz);
  if(away>96.)return vec3(0.);
  vec2 uv=(p.xz-lampCorner)/384.;
@@ -38,5 +38,12 @@ vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
  float diffuse=max(0.,dot(n,l));
  float shine=max(0.,dot(reflect(-viewDir,n),l));
  return weight*vec3(1.,.726,.438)*(.13+1.15*diffuse+gloss*pow(shine,29.));
+}
+// And what comes back from the houses and the ground. Light adds up, the
+// display shows its root: what is bright already hardly gains.
+vec3 lightUp(vec3 c,vec3 more){return sqrt(c*c+more*more);}
+vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
+ vec4 back=bounced(p,n);
+ return lightUp(lampAt(p,n,viewDir,gloss),back.rgb*back.a);
 }
 `;

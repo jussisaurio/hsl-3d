@@ -171,8 +171,8 @@ export function packStrolls(buffer, apart = []) {
   return new Float32Array(packed);
 }
 // The routes in scene metres, by lane.
-export function unpackStrolls(packed, x, z) {
-  const lanes = [];
+export const unpackStrolls = (packed, x, z) => [...strollsOf(packed, x, z)];
+export function* strollsOf(packed, x, z) {
   for (let i = 0; i < packed.length; ) {
     const routes = [];
     for (let n = packed[i++]; n > 0; n--) {
@@ -180,7 +180,6 @@ export function unpackStrolls(packed, x, z) {
       for (let k = packed[i++]; k > 0; k--, i += 3) points.push([packed[i] + x, packed[i + 1] + z, packed[i + 2]]);
       routes.push(route(points, closed));
     }
-    lanes.push(routes);
+    yield routes;
   }
-  return lanes;
 }

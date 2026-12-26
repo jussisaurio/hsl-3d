@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { PerspectiveCamera } from "three";
+import { veil } from "../survey-view.js";
 import { packMasts, squareMasts } from "../bake-squares.js";
 import { tileProps, readTopic } from "../tile-props.js";
 import { stationTile, tileKey, localTile, tileSize } from "../domain/grid.js";
@@ -9,7 +11,7 @@ import { kauppatori } from "../domain/kauppatori.js";
 import { huts, spruce, statue } from "../domain/christmas-square.js";
 import { lampUniforms } from "../street-irradiance.js";
 import { relight } from "../lamp-field.js";
-import { full, mastDetail, mastGeometry, mastGrowth, mastMeshes, none, plain } from "../masts.js";
+import { full, less, mastDetail, mastForm, mastGeometry, mastGrowth, mastMeshes, none, plain } from "../masts.js";
 
 const stored = readTopic("masts");
 const world = (key) => {
@@ -89,8 +91,39 @@ test("a phone draws plain masts from above and none from high above, a computer 
 test("a change of detail keeps the masts that stand", async () => {
   const { meshes, show, seen } = await mastMeshes({ add() {} });
   show([1, 2, 3, 1, 0, 0, 4, 5, 6, 1, 0, 0], 2, 6);
-  const [mesh] = meshes;
+  const standing = () => meshes.filter(({ visible }) => visible).map(({ geometry }) => geometry.instanceCount);
+  assert.deepEqual(standing(), [2, 2]);
   seen(300, 757);
-  assert.equal(mesh.geometry.instanceCount, 2);
-  assert(mesh.visible && !meshes[1].visible);
+  assert.deepEqual(standing(), [2, 2]);
+  seen(5, 757);
+  assert.deepEqual(standing(), [2, 2]);
+});
+
+test("from the street a lamp far away has fewer sides, and none stands behind the eye or a house", async () => {
+  const eye = { x: 0, y: 5, z: 0 };
+  for (const kind of mastKinds.keys()) {
+    const [a, b] = [full, less].map((detail) => mastGeometry(kind, detail).index.count / 3);
+    assert(b < 0.42 * a, `${b} of ${a}`);
+    // The same outline from every side, within four centimetres.
+    const wide = (detail) => { const { position } = mastGeometry(kind, detail).attributes, rows = {};
+      for (let i = 0; i < position.count; i++) { const k = position.getY(i) > mastKinds[kind].head - 0.5 ? "head" : "stem"; rows[k] = Math.max(rows[k] ?? 0, Math.hypot(position.getX(i), position.getZ(i))); } return rows; };
+    const [p, q] = [full, less].map(wide);
+    for (const k of ["head", "stem"]) assert(Math.abs(p[k] - q[k]) < 0.045, `${kind} ${k} ${p[k]} ${q[k]}`);
+  }
+  assert.equal(mastForm(50, 0, 0, 0, eye, 757), full);
+  assert.equal(mastForm(100, 0, 0, 0, eye, 757), less);
+  const { meshes, show, seen } = await mastMeshes({ add() {} }), camera = new PerspectiveCamera(50, 0.6, 1, 2000);
+  camera.position.set(0, 5, 0);
+  camera.lookAt(100, 5, 0);
+  camera.updateMatrixWorld();
+  show([50, 0, 0, 1, 0, 0, 300, 0, 0, 1, 0, 0, 0, 0, 80, 1, 0, 1], 3, 6);
+  seen(5, 757);
+  let list;
+  const renderer = { getContext: () => ({ getExtension: () => ({ next: (l) => { list = l && [...l]; } }) }) };
+  const drawn = () => meshes.map((mesh) => { list = null; if (mesh.visible) mesh.onBeforeRender(renderer, null, camera); return list; });
+  assert.deepEqual(drawn(), [[0, 1], [], null, [1, 1], [], null]);
+  const { version } = meshes[0].geometry.attributes.anchor.data;
+  veil.hides = (x) => Math.abs(x - 50) < 1;
+  try { assert.deepEqual(drawn(), [[], [], null, [1, 1], [], null]); } finally { veil.hides = null; }
+  assert.equal(meshes[0].geometry.attributes.anchor.data.version, version, "nothing is sent again");
 });

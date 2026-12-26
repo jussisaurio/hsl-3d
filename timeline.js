@@ -130,6 +130,9 @@ export function interpolate(v, time, online) {
   pose.angle = shown.angle;
   pose.clock = time;
   pose.pace = shown.pace;
+  // Only the metro knows these, see metro-plan.js.
+  pose.stood = shown.stood;
+  pose.goes = shown.goes;
   pose.brakes = brakes(shown);
   // Placed anew, so pass-by.js has not moved it yet.
   pose.aside = false;

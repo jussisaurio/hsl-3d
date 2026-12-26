@@ -13,6 +13,7 @@ import { clearFootprints, footprintBlocked, footprintGrid, publishFootprints } f
 import { createFootTraffic, prepareWalkers } from "../simulation/foot-traffic.js";
 import { marketFolk } from "../simulation/christmas-folk.js";
 import { addGarland, addHut, addCarousel, addSpruce, addTreeLights, batch, lightPools } from "../presentation/christmas-models.js";
+import { surveyBounds } from "../survey-bounds.js";
 
 const plan = JSON.parse(readFileSync("christmas-plan.json"));
 const key = "9327-4742";
@@ -119,6 +120,14 @@ test("light on the ground is brightest under its source and ends in darkness", (
     if (Math.hypot(x, z) > 16.1) assert.equal(light[i], 0);
     if (Math.hypot(x, z) < 2) assert(light[i] > 0.9);
   }
+});
+
+test("neighbours on the lit ground follow each other in the list", () => {
+  // Two streets, their lamps named in turns.
+  const pools = Array.from({ length: 40 }, (_, i) => [i % 2 * 900, i * 12, 9, 0.4]);
+  const { position, index } = lightPools(pools, () => 0), boxes = surveyBounds(position, 3, index);
+  const wide = Array.from({ length: boxes.length / 6 }, (_, i) => Math.max(boxes[6 * i + 3] - boxes[6 * i], boxes[6 * i + 5] - boxes[6 * i + 2]));
+  assert(wide.filter((w) => w > 80).length <= 4, String(wide.map(Math.round)));
 });
 
 test("light on the ground in large cells keeps its strength with far fewer triangles", () => {

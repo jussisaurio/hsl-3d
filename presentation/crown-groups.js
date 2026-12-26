@@ -76,6 +76,44 @@ export function crownLevels(list) {
   return all;
 }
 
+// The same lists with neighbours in groups of `each`, and a box for each group. Every
+// list begins with a new group, so the last tree of one may stand there several times.
+// `groups` says of each whether it has bushes, trees or both (1, 2, 3).
+export function crownPlots({ position, build, tint }, levels, each, bush) {
+  const total = levels.reduce((sum, { count }) => sum + Math.ceil(count / each), 0), size = 3 * each * total;
+  const out = { position: new Float32Array(size), build: new Float32Array(size), tint: new Float32Array(size) };
+  const starts = [], boxes = new Float32Array(6 * total), groups = new Uint8Array(total);
+  let group = 0;
+  for (const { start, count } of levels) {
+    starts.push({ start: group * each, count });
+    const order = new Float64Array(count);
+    for (let k = 0; k < count; k++) {
+      const a = 3 * (start + k);
+      order[k] = ((Math.floor(tint[a + 2]) === bush ? 2 ** 24 : 0) + (spread((position[a] >> 2) + 2048) | (spread((position[a + 2] >> 2) + 2048) << 1))) * 2 ** 20 + k;
+    }
+    order.sort();
+    for (let first = 0; first < count; first += each, group++) {
+      const o = 6 * group;
+      boxes.fill(Infinity, o, o + 3);
+      boxes.fill(-Infinity, o + 3, o + 6);
+      for (let k = 0; k < each; k++) {
+        const a = 3 * (start + order[Math.min(first + k, count - 1)] % 2 ** 20), to = 3 * (group * each + k);
+        // A ball around it, and three metres for the half pixel that a point is wider.
+        const room = 1.5 * Math.max(Math.hypot(build[a], build[a + 1]), Math.abs(build[a + 2])) + 3;
+        groups[group] |= Math.floor(tint[a + 2]) === bush ? 1 : 2;
+        for (let c = 0; c < 3; c++) {
+          out.position[to + c] = position[a + c];
+          out.build[to + c] = build[a + c];
+          out.tint[to + c] = tint[a + c];
+          boxes[o + c] = Math.min(boxes[o + c], position[a + c] - room);
+          boxes[o + 3 + c] = Math.max(boxes[o + 3 + c], position[a + c] + room);
+        }
+      }
+    }
+  }
+  return { ...out, levels: starts, boxes, groups };
+}
+
 // Which list to draw where a crown of the usual size is that many pixels in radius.
 export const crownLevel = (pixels) => pixels < .7 ? 3 : pixels < 1.2 ? 2 : pixels < 2 ? 1 : 0;
 export const usualCrown = 3.5;

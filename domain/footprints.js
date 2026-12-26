@@ -1,5 +1,6 @@
 import { walkingProfile } from "./street.js";
 import { tileKey, tileSize } from "./grid.js";
+import { inFull, limited, timeLeft } from "./work-slice.js";
 
 // Solid things that stand on the ground: street furniture, parked cars and
 // bicycle racks. One frame format, the one shelters already use, and one set
@@ -18,7 +19,8 @@ export function publishFootprints(name, near) {
   if (near) owners.set(name, near);
   else owners.delete(name);
   finders = [...owners.values()];
-  around.clear();
+  // Until each cell is asked for again, the crowd minds what it knows.
+  for (const known of around.values()) known.until = -Infinity;
 }
 export const hasFootprints = () => finders.length > 0;
 
@@ -60,19 +62,30 @@ export function addFootprints(frames) {
 // No piece matters further away than the margin. Each tile has a ring of blocks around
 // it, for whoever walks beside the seam and has to mind what stands beyond.
 const block = 32, blocks = Math.ceil(tileSize / block) + 2, margin = 6, across = block / cell;
+// In a slice of time a tile is sorted over several pictures.
+let unsorted = false;
 export function footprintTiles({ pieces, frame, state = () => pieces }) {
-  const tiles = new Map();
+  const tiles = new Map(), begun = new Map();
   let lastCol, lastRow, lastKey, last;
   const blockAt = (v) => Math.floor(v / block) + 1;
   function sort(key, now) {
-    const lists = new Map();
-    for (const piece of pieces(key))
+    let work = begun.get(key);
+    if (work?.state !== now) {
+      if (!timeLeft()) return void (unsorted = true);
+      begun.set(key, (work = { state: now, rest: pieces(key), next: 0, lists: new Map() }));
+    }
+    const { rest, lists } = work;
+    while (work.next < rest.length) {
+      if (work.next % 200 === 0 && !timeLeft()) return void (unsorted = true);
+      const piece = rest[work.next++];
       for (let j = blockAt(piece.z - margin); j <= blockAt(piece.z + margin); j++)
         for (let i = blockAt(piece.x - margin); i <= blockAt(piece.x + margin); i++) {
           const list = lists.get(i + blocks * j);
           if (list) list.push(piece);
           else lists.set(i + blocks * j, [piece]);
         }
+    }
+    begun.delete(key);
     const tile = { lists, near: [], state: now };
     tiles.set(key, tile);
     return tile;
@@ -81,8 +94,10 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
   function current(key, tile) {
     const now = state(key);
     if (tile && tile.state === now) return tile;
-    if (now !== undefined) return sort(key, now);
+    // What stood there before counts until the new pieces are sorted.
+    if (now !== undefined) return sort(key, now) ?? tile;
     tiles.delete(key);
+    begun.delete(key);
   }
   function index(tile, id, col, row) {
     const list = tile.lists.get(id), cells = [];
@@ -125,6 +140,7 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
     },
     forget(key) {
       tiles.delete(key);
+      begun.delete(key);
       if (key === lastKey) last = undefined;
     },
   };
@@ -133,20 +149,48 @@ export function footprintTiles({ pieces, frame, state = () => pieces }) {
 // The crowd asks twice per person and step, so it shares what all owners have in a cell
 // for about a second. Whoever needs to know at once takes anyFootprint().
 const around = new Map(), lasts = 40;
-let steps = 0;
+let steps = 0, unknown = 0;
+// Asks for the pieces around people who are not shown yet, and says whether there was time
+// for all of them. Only then may an answer be missing.
+let rehearsing = false;
+export function rehearsePieces(work, people) {
+  unknown = 0;
+  rehearsing = true;
+  try {
+    work();
+    for (const p of people) if (steers(p)) piecesNear(p.px, p.pz);
+  } finally { rehearsing = false; }
+  return !unknown;
+}
 function piecesNear(x, z) {
   const key = Math.floor(x / cell) + 65536 * Math.floor(z / cell);
   let known = around.get(key);
   if (known && known.until > steps) return known.frames;
-  if (!known) around.set(key, (known = { until: 0, frames: undefined }));
+  // Whoever is shown must know what stands in a new place, or they would walk through it.
+  if (!known && !rehearsing && limited()) return inFull(() => piecesNear(x, z));
+  if (!timeLeft()) {
+    // What was found before a new owner came is not enough for a rehearsal.
+    if (!(known?.until > -Infinity)) unknown++;
+    return known?.frames;
+  }
+  const fresh = !known;
+  if (fresh) around.set(key, (known = { until: 0, frames: undefined }));
   // Cells that are found together do not all come due together.
   known.until = steps + lasts + (around.size % 16);
-  known.frames = undefined;
+  unsorted = false;
+  let all;
   for (const near of finders) {
     const frames = near(x, z);
-    if (frames?.length) known.frames = known.frames ? known.frames.concat(frames) : frames;
+    if (frames?.length) all = all ? all.concat(frames) : frames;
   }
-  return known.frames;
+  known.frames = all;
+  if (unsorted) {
+    // Ask again in the next picture.
+    if (fresh) around.delete(key);
+    else known.until = -Infinity;
+    unknown++;
+  }
+  return all;
 }
 
 export function anyFootprint(x, z, test) {
@@ -201,7 +245,7 @@ function skirt(p, { x, z, c, s, boxes }) {
 export function clearFootprints(actors) {
   if (!finders.length) return;
   steps++;
-  if (around.size > 4000) around.clear();
+  if (around.size > 4000 && steps % 100 === 0) for (const [key, { until }] of around) if (until < steps) around.delete(key);
   for (const p of actors) {
     if (!steers(p)) continue;
     const frames = piecesNear(p.px, p.pz);

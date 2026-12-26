@@ -1,3 +1,4 @@
+import { clipSurvey, surveyBounds } from "./survey-view.js";
 import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -136,6 +137,10 @@ export async function metroWay(renderer, camera, scene) {
   const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
   // The ramps under the steps were only for the light, they end the index.
   group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true)));
+  const [passages] = group.children, { attributes, index } = passages.geometry;
+  clipSurvey(passages, surveyBounds(attributes.position.array, 3, index.array), undefined, true);
+  // One looks down the stairs and on below a house, which presentation/behind-houses.js does not know.
+  passages.userData.goesBelow = true;
   const steps = new T.Mesh(stepGeometry(treads), wayMaterial(uniforms, { TREADS: true }));
   // From the platform one sees the way only through its doors, so nothing of it is
   // drawn unless those are in the picture.
