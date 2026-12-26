@@ -8,9 +8,11 @@ import { assetFetch } from "./asset-url.js";
 import { daylight } from "./lighting.js";
 import { waveTime } from "./look.js";
 import { lightMap, namePicture, partGeometry, signPlates, slats, stationGroup, stepGeometry, wayMaterial, wayUniforms, wayUpMeshes } from "./metro-way.js";
+import { finish } from "./metro-way-meshes.js";
 import { frontDoor } from "./station-front.js";
 import { below } from "./presentation/underground.js";
-import { hakaniemiFolk, inSight } from "./simulation/hakaniemi-folk.js";
+import * as hakaniemi from "./simulation/hakaniemi-folk.js";
+import * as kamppi from "./simulation/kamppi-folk.js";
 import { touchScreen } from "./device.js";
 import { uploadSlot } from "./uploads.js";
 
@@ -24,10 +26,11 @@ export async function stationWay({ link, station }) {
   const plan = stationPlan(station, tracks), group = stationGroup(site), eyeAt = new T.Vector3(), eyeTurned = new T.Vector3();
   const picture = namePicture(station, stationHalls[station].swedish), belts = [];
   // The steps of some flights are laid turned half round. The shader knows two flights.
+  const coat = Object.fromEntries(Object.entries(waysUp[station].deep?.paint ?? {}).map(([part, colour]) => [finish[part], colour]));
   const paint = (list, eye) => {
     const two = [0, 1].map((i) => list[i] ?? list[0]), own = two.map((f) => new T.Vector4(f?.flat ?? 0, f?.run ?? 1, f?.depth ?? 1, 0));
     list.forEach((f, i) => belts.push([own[i], f]));
-    return wayUniforms(baked, light, eye, own, two.map((f) => new T.Vector4(f?.from ?? 0, f?.to ?? 1, f?.high ?? 1, f?.low ?? 0)));
+    return wayUniforms(baked, light, eye, own, two.map((f) => new T.Vector4(f?.from ?? 0, f?.to ?? 1, f?.high ?? 1, f?.low ?? 0)), coat);
   };
   const uniforms = paint(flights[0], eyeAt), walls = new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), steps = [];
   for (const turned of [false, true]) {
@@ -52,8 +55,10 @@ export async function stationWay({ link, station }) {
   // For the sound: the street is muted, and the escalators hum where they are.
   const hum = flights.flatMap((list, i) => list.map((f) => { const k = i ? -1 : 1; return spot(k * (f.from + f.to) / 2, (f.high + f.low) / 2, k * (f.lanes[1] ?? f.lanes[0]).w); }));
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.2, escalators: hum };
-  const folk = station === "Hakaniemi" && hakaniemiFolk(plan, touchScreen ? 16 : 24), nobody = [];
-  const people = (eye, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(eye) || near) ? folk(time, level).filter((p) => inSight(plan, eye, p)) : nobody);
+  const company = station === "Hakaniemi" ? { folk: hakaniemi.hakaniemiFolk, ...hakaniemi } : station === "Kamppi" ? { folk: kamppi.kamppiFolk, ...kamppi } : undefined;
+  const folk = company?.folk(plan, touchScreen ? 16 : 24), nobody = [];
+  // The crowd asks without the height of the eye, so the way remembers it.
+  const sight = { x: 0, y: 0, z: 0 }, people = (_, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(sight) || near) ? folk(time, level).filter((p) => company.inSight(plan, sight, p)) : nobody);
   const leave = addRoom({ ...room(plan), people });
   // The steps are placed by the shader, so three cannot know where they are.
   const all = walls.geometry.boundingSphere, some = seen ? new T.Sphere(new T.Vector3(...seen.at), seen.radius) : all;
@@ -73,6 +78,7 @@ export async function stationWay({ link, station }) {
     // `hall` says whether that of the platform is there.
     update(eye, hall) {
       eyeAt.copy(eye).applyMatrix4(back);
+      sight.x = eye.x; sight.y = eye.y; sight.z = eye.z;
       eyeTurned.set(-eyeAt.x, eyeAt.y, -eyeAt.z);
       // The way ends at its door, but on the platform it stays what one came by.
       const at = find(plan, eye.x, eye.z, eye.y);

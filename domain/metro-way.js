@@ -49,6 +49,11 @@ export const deck = { west: hall.east, east: -11.4, north: stair.south, south: h
 // The opening in the deck that the short escalators go down through.
 export const cut = { west: hall.east, east: -17.2, north: 32.9, south: 38.3 };
 export const columns = { radius: 0.55, places: [-52, -42.75, -33.5].flatMap((u) => [28.4, 44.3].map((w) => [u, w])) };
+// The passages to the north and to the south lie open to the hall over a low wall with a
+// pane on it: [from, to] along u, how far the brown front hangs down and how high it stands.
+export const gallery = { west: hall.west, east: hall.east, apron: 0.75, kerb: 0.12, band: 0.5 };
+// A shop on this level, mapped as level -2 under the northern passage: its window.
+export const lowShop = { west: -56.9, east: -47.9, height: 2.5 };
 export const rose = { u: -43.5, w: 36.3, radius: 5.2 };
 export const shaft = { north: 31.4, south: 39.7, middle: 35.55, spring: 2.25, rise: 1.45, door: 3.3 };
 // The house round the foot of the long escalators stands on the platform.
@@ -57,7 +62,7 @@ export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foo
 // Openings of the ring of passages round the compass level, see domain/station-tunnel.js:
 // from the deck to the north, to the west and to the south, from the passage into the
 // eastern arm, and in the hall's western wall.
-export const ringDoors = { north: [hall.east, -16.6], west: [deck.north, 21.6], south: [deck.west, deck.east], arm: [9.3, 13.3], hall: [[23.7, 25.9], [44.3, 46.5]] };
+export const ringDoors = { north: [hall.east, -16.6], west: [deck.north, 22.9], south: [deck.west, deck.east], arm: [9.3, 13.3], hall: [[23.7, 25.9], [44.3, 46.5]] };
 
 // Escalators run west and down. Between the combs the steps are level for a while,
 // then fall by thirty degrees. `way` is 1 down, -1 up and 0 for a fixed stair.

@@ -1,5 +1,6 @@
 // One of the quick checks: npm run test:contracts
 import "../tools/in-turn.js";
+import { bodies } from "./bodies.js";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";
 import { walkers } from "../street-population.js";
@@ -151,7 +152,6 @@ import { person } from "../pedestrian-model.js";
 const scene = new T.Scene(),
   eye = new T.Vector3(110, 6, 400);
 installCrowd(scene)(person(true), person());
-const far = scene.getObjectByName("far");
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");
 const tile = { x: 0, y: 0, key: stationTile };
@@ -163,7 +163,7 @@ let minimum = Infinity,
   collision;
 for (let frame = 0; frame < 10000; frame++) {
   updateCrowd(141, 405, 30, frame / 60, eye, 1);
-  assert.equal(near.count + far.count + scene.getObjectByName("afar").count, shadows.count);
+  assert.equal(bodies(scene), shadows.count);
   assert.equal(
     reflections.K.occupants.value + reflections.L.occupants.value,
     // The first people come over several pictures. Until then nobody rides.

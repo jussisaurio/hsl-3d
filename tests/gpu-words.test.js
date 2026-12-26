@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../gpu/wgsl.js";
-import { keyOf, packRecipes, packWords, readWords } from "../gpu/word-table.js";
+import { keyOf, packRecipes, packWords, readWords, splitWords } from "../gpu/word-table.js";
 import { createWords, slowPhone } from "../gpu/words.js";
 
 const head = "#version 300 es\nprecision highp float;\n";
@@ -124,4 +124,41 @@ test("a phone that lost its card gets the pipelines for one sample, for a day", 
   assert.equal(phone(), false);
   assert.equal(phone(60000), true);
   assert.equal(phone(90000000), false);
+});
+
+test("what only dusk needs is fetched when the first program of dusk is asked for", async () => {
+  const dusk = fragment.replace("void main(){", "void litMain_dusk_k(){a=vec4(n);}void main(){litMain_dusk_k();"), [day] = entry(fragment), [late] = entry(dusk);
+  const pipelines = packRecipes([day, late].map((key) => ({ key, ints: [], kinds: "f", recipe: {}, group: key === late ? 1 : 0 })));
+  const [first, second] = JSON.parse(JSON.stringify(splitWords({ mark: "m", ...packWords(new Map([entry(fragment), entry(other), entry(dusk)])), pipelines })));
+  assert.deepEqual([first.mark, first.late, Object.keys(second.table)], ["m", [late], [late]]);
+  assert.ok(!first.parts.some((part) => part.includes("dusk")));
+  let fetched = 0;
+  const words = createWords({ table: first, rest: async () => { fetched++; return second; }, spawn: forbidden });
+  let followed;
+  const later = words.lateRecipes().then((list) => { followed = list.map(({ key }) => key); });
+  assert.deepEqual((await words.recipes()).map(({ key }) => key), [day]);
+  assert.deepEqual(await words.for(vertex, fragment), entry(fragment)[1]);
+  assert.deepEqual(await words.for(vertex, other), entry(other)[1]);
+  assert.deepEqual([fetched, followed, words.missing.size], [0, undefined, 0]);
+  // Two at once are one fetch.
+  const [a, b] = await Promise.all([words.for(vertex, dusk), words.at(late)]);
+  await later;
+  assert.deepEqual(a, entry(dusk)[1]);
+  assert.equal(a, b);
+  assert.deepEqual([fetched, followed, words.missing.size], [1, [late], 0]);
+  assert.deepEqual(await words.for(vertex, fragment), entry(fragment)[1]);
+  const phone = createWords({ table: first, rest: async () => second, spawn: forbidden, few: true });
+  await phone.at(late);
+  assert.deepEqual(await phone.lateRecipes(), []);
+});
+
+test("without the file of dusk the worker translates", async () => {
+  const quiet = console.warn, worker = helper(), dusk = fragment.replace("void main(){", "void litMain_dusk_k(){a=vec4(n);}void main(){litMain_dusk_k();");
+  console.warn = () => {};
+  try {
+    const [first] = splitWords(packWords(new Map([entry(fragment), entry(dusk)])));
+    const words = createWords({ table: first, rest: () => Promise.reject(Error("offline")), spawn: () => worker });
+    assert.deepEqual(await words.for(vertex, dusk), entry(dusk)[1]);
+    assert.equal(worker.jobs.length, 1);
+  } finally { console.warn = quiet; }
 });

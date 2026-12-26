@@ -307,6 +307,25 @@ Counted at phone size (390 x 844 at 3) by day, camera still, first 60 s and 6 s 
 | Whole buffers sent for a few ships | `ais-ships.js` | With each change of a ship (read) | Open, small |
 | Market, harbour, obelisk and Christmas come for everybody, wherever the view opens | `main.js` `startMap` | One time each. The harbour is the largest | Open. `horizon` has reduced the harbour |
 
+**The sun map by cells, 26 December.** A tile that comes or goes, a roof and a landmark give `invalidateSun` their box, and only the cells of the map under it are drawn. The map looks along the rays, so a shadow of any length lies in the same cells as its house. Benches, stops and the full forms of landmarks wait until the scale has rested for 100 ms.
+
+Each tile with casters that stood was taken out and brought back, quiet Mac, `done` is until the card is through. Mean of a tile that arrives, with those that touch no cell and now cost nothing:
+
+| View | Sun | Tiles that touch the map | Draws | Triangles | Page, ms | Done, ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Street, 160 m | high | 2 of 12 | 54 to 9 | 234,000 to 37,000 | 0.30 to 0.06 | 0.70 to 0.13 |
+| Street, 160 m | 17 degrees | 3 of 12 | 55 to 12 | 303,000 to 63,000 | 0.30 to 0.07 | 0.90 to 0.20 |
+| 800 m up, 2,048 m | high | 7 of 12 | 72 to 31 | 488,000 to 120,000 | 0.30 to 0.13 | 0.97 to 0.39 |
+| 800 m up, 2,048 m | 17 degrees | 9 of 12 | 73 to 41 | 595,000 to 196,000 | 0.34 to 0.22 | 0.94 to 0.52 |
+| Phone size, 448 m | high | 2 of 8 | 59 to 15 | 360,000 to 83,000 | 0.35 to 0.10 | 1.05 to 0.25 |
+| Phone size, 448 m | 17 degrees | 4 of 8 | 69 to 32 | 396,000 to 145,000 | 0.42 to 0.18 | 1.15 to 0.49 |
+
+- One pinch from the opening view to the station square, two runs each: 18 and 20 maps before, 9 and 7 after. In the seconds until the first pinch nothing is gained: 23 and 22 before, 23 and 22 after.
+- Near the street the tile under the eye still costs a whole map, 0.7 to 1.2 ms. Differences of 0.1 to 0.2 ms are noise here.
+- Texels against a whole map from the same place: at most 639 of 4.2 million differ, at most 10 of them by more than 50 of 65,535. From 800 m, high sun, the picture differs from the whole map in 1,265 pixels, two loads of the same in 1,233, and without the tile in 162,703. In low sun 537,286, 536,745 and 807,322.
+- One comparison of eleven, during a flight over the city, had 2,206 texels off by more. Not seen again. A guess: the street furniture goes out of sight from high up without saying so, as before.
+- Not measured on an iPhone.
+
 **Draws at rest:** 34.8 a picture on 76ef507a, 4.7 on 803ebf54. The second includes the work of the others that was merged by then. The card held 298 and 240 MB after the first minute, with the same remark.
 
 **Nothing to repair:** `rooms.js`, `wall-props.js`, `meadow.js` and `masts.js` pack only what is near and send only that part. Weather, side trips, radio, finder, postcards, history and the travel map start nothing before somebody asks. `setInterval` runs only in the departure board, the event panel and the radio, while they are open.
@@ -458,6 +477,7 @@ Read file by file at 76ef507a. **Nothing here explains a slow phone.** From abov
 | Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
 | 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
 | **People out of view worked out in every picture** | `simulation/foot-traffic.js`, `mayCoast`; `simulation/walk-cycle.js`, `coast` | Phone size, processor slowed five times, flight down to the street with new tiles, five runs in the queue each: `sampleCrowd` 3.1 to 3.5 ms in the median, 10.4 to 13.6 in the dearest picture, 5 to 11 of about 675 over 8 ms | f90daa5f: every eighth picture out of view, every fourth beyond 150 m, the rest walk straight on. 2.4 to 2.5 in the median, 8.8 to 12.5 in the dearest, 1 to 4 of about 715 over 8 ms. **The aim of 4 ms in the dearest picture is not reached**: what is left there is sorting the outlines of a new tile (2 to 7 ms) and making its people (2 to 5) |
+| **Far people coloured with the whole program**, cloth, faces, own shade and up to 14 comparisons in the sun map, most of it off behind a branch | `crowd-paint.js`, `crowd.js` | People drawn alone in a recorded main pass, M4 Pro, quiet queue, best of 10 rounds, crowd before the station. Batch of the far ones by day 0.092 ms at 353x628, 0.119 at 1802x1140 | 6c6f275d: beyond 55 m a program of their own, with one comparison. 0.051 and 0.072. The whole pass 0.511 to 0.493 and 1.284 to 1.275, at night 0.342 to 0.335. The program of its own does it: with only the single comparison the whole pass stayed the same. Whoever is nearer costs what they did. Not measured on an iPhone |
 | Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture, all of `draw` 0.03 to 0.13 ms at rest with the processor slowed 4 times. About 100 cars at rest, under 500 with the pan, some 200 bytes each (read) | Left. It could only be saved while the camera stands still, and needs batches of their own |
 | From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
 | New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |
@@ -559,17 +579,34 @@ Counted at each `createTexture` with the place that made it, and whether a draw 
 | Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired, bd14599a |
 | Region at half size where a pixel covers more ground than a point of it | 4 MB counted at 385 x 685: one sheet from 5.3 to 1.3. Nothing at 495 x 879. A second sheet is near the limit at 353 x 628 (worked out, not counted) | Repaired, bd14599a and 8ce78a5f |
 | Hall light: two to six of 22 layers at a time | up to 12 MB, 17 where the hall is only seen from the street | Open, see area A |
-| Painted ground of far tiles at 384 | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
+| Painted ground of far tiles at 384, by day | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
 | Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
 | Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
 
 At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not. The picture is the same: four views at 390 x 560 as a phone by a low sun, at most 0.02 % of the pixels differ at all, by up to 15 of 255 (`tools/compare.js`). Not compared at night.
 
+**Pictures in blocks, made on the card** (`gpu/blocks.js`, `presentation/smaller-pictures.js`, 9b413574). The night picture of the ground and the sheets of the region are sent as before, get their smaller levels, and are then turned into ASTC 4 x 4 (BC1 where a card has no ASTC), 24 rows of blocks in each picture of the screen and never while a hand or a flight moves the map. A quarter of the bytes, an eighth with BC1. Phone, 385 x 685:
+
+| | Textures before | After | Buffers |
+| --- | --- | --- | --- |
+| Night, above | 139.0 MB | 107.9 MB | 46 |
+| Night, street | 198.0 MB | 170.8 MB | 81 |
+| Day, above | 136.5 MB | 120.5 MB | 46 |
+| Day, street | 191.8 MB | 173.6 MB | 89, then 95 |
+
+One run each. By day the run after was on 80f79215, which has other work merged and held other tiles: the pictures in blocks explain about 16 MB of the 16 above, but only about 10 of the 18 in the street.
+
+Old beside new as on a phone, 390 x 844 at density 3, share of the pixels that clearly differ: night 0.02 to 0.22 %, snow at night 0.01 to 0.22 %, a low sun by day 0.01 to 0.02 %. **The sea at night differs more: open coast 0.00 %, harbour 2.37 %, 900 m above the shore 2.72 %, by up to 173 of 255.** Its gold has the same pattern, but is 4 to 8 % darker in the worst field and ends a little nearer to the shore: `sea-shader.js` compares the smallest levels with narrow thresholds. The 0.22 is a pool beside the station from above: its gold patch, which `sea-shader.js` means to leave out of pools, is nearly gone, because the colour there lies on the threshold. A step takes 0.2 to 1 ms on an M4 Pro, waiting included; **not measured on a phone**, nor on a slowed processor. BC1 was only checked by its error, never looked at in the city.
+
+What failed: ETC2, an eighth. Half a block has one hue, and from above lit streets got teeth where orange meets blue (7 % of the pixels), though the mean error was only 2 to 9 of 255. **The mean error hides this, look at the city.** The day picture as ASTC: its alpha holds the shadows of the houses, colour and shadow then share one line of steps, and kerbs frayed by a low sun. It stays rgba8, 27 MB in the street, and could go if colour and shadow were two textures. The class map (`paving.js`) cannot become one channel: its three are blended, and between class 1 and 3 the card would read 2.
+
+Still rgba8 and opaque, so next in line: photographs (`street-photo.js`, about 14 MB in the street), leaves, signs.
+
 **150 MB is out of reach with this alone.** All rows together are about 60 MB of 324 in the street. The largest rest is geometry.
 
 ### What is not there the first time
 
-`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+`node tools/first-turns-check.js` goes through 35 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
 
 | Turn | Shown | State |
 | --- | --- | --- |
@@ -579,7 +616,7 @@ At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of tha
 | Walk, station hall, way to the metro | Whole. One landmark up to 0.5 s late | |
 | **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms (processor slowed four times) | Repaired, 6d95dda5 and c849a037: none in ten turns with rides. Between two rides the old picture stays for one picture more, a ferry is boarded once its near body can be drawn, at the latest after 5 s as before |
 | Trams, buses and trains coming near | Their near body missing, 0.6 to 1 s after a tap on a ride | Repaired, 6d95dda5: the light body for afar stands in. 2 ms or less in the same turns. On the way down to the street something with the same attributes is still left out for 0.7 to 1.5 s: open, not looked into |
-| **Ride a metro that is under ground, from the street** | The eye flew through the rock: 0.8 s of pictures that are 70 to 97 % black, the tunnel as a tube in it, then the open roof of the train | Changed, be50abb6: the eye arrives close to the seat. Tested by numbers only, not yet seen in a browser |
+| **Ride a metro that is under ground, from the street** | The eye flew through the rock: 0.8 s of pictures that are 70 to 97 % black, the tunnel as a tube in it, then the open roof of the train | Changed, be50abb6: the eye arrives close to the seat. Seen on 27004e61 by day and at night, one run each: at most 14 % dark points. By day the first 83 ms in the car are too dark, open |
 | Tunnel walls on a ride that starts in the rock | 37 ms late, black behind the windows | Open, hardly to be seen |
 
 **The black on boarding a metro** was one picture too: `camera-blend.js` lets the old camera go on for one picture, to learn the speed of the new one, while the new train is already the seat. By day from the map it was black, from another metro the bare shell. The black itself was seen in one run and not again. Its cause may as well have been the way through the rock, see the table: not proved for either.
