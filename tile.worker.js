@@ -39,6 +39,7 @@ import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
 import { packGround } from "./domain/ground-runs.js";
+import { sortBlocks } from "./domain/footprints.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
@@ -447,11 +448,15 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
       (collars[i] ?? 0) + 64 * packEdge(edgeNear(cover, grove[5 * i], grove[5 * i + 1])));
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, lit);
+    // Whom the crowd has to walk round, in the order in which it asks.
+    const groveBlocks = sortBlocks(grove, 5);
     transfer.push(
       grove.buffer,
       streetMask.buffer,
       irradiance.buffer,
       lightCells.buffer,
+      groveBlocks.from.buffer,
+      groveBlocks.which.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
@@ -494,6 +499,7 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
         station, extras,
         poles,
         grove,
+        groveBlocks,
         irradiance,
         lightCells,
         marketLight,
