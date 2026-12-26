@@ -1,13 +1,14 @@
 // Does presentation/behind-houses.js leave out anything that can be seen?
 //   node tools/hidden-check.js [--at 245,420 --at 460,740] [--eyes 40] [--sky day] [--shot folder]
 //   node tools/hidden-check.js --hall      eyes in the great hall of the station, looking out
-//   node tools/hidden-check.js --way walk|ride|flight [--seconds 60]
+//   node tools/hidden-check.js --way walk|ride|flight|drag [--seconds 60]
 // Puts the eye on streets, squares, tracks and in the air around each place,
 // off the middle of the answer as in motion, looks to all four sides and draws
 // the same instant with everything and without what is said to be hidden. Any
 // pixel that differs is a mistake. Says as well how much was left out.
 // A way moves the camera of the app itself, a walker's pace on Kaivokatu, beside a
-// recorded tram, or up over the roofs and down again, and compares every tenth picture.
+// recorded tram, up over the roofs and down again, or turned and dragged to and fro as
+// fast as a hand does it, and compares every tenth picture.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -114,6 +115,7 @@ function ways(way) {
   const start = LAB.now, seconds = () => (LAB.now - start) / 1000;
   let last;
   if (way === "walk") LAB.aim = () => ({ x: 300 - 1.4 * seconds(), z: 424 + .06 * seconds(), distance: 5, elevation: .12, yaw: 1.53 + .5 * Math.sin(seconds() / 4) });
+  else if (way === "drag") LAB.aim = () => { const s = seconds(); return { x: 245 + 18 * Math.sin(1.1 * s), z: 420 + 9 * Math.sin(.63 * s), distance: 22 + 6 * Math.sin(.4 * s), elevation: .225, yaw: 1.53 + 3 * Math.sin(.7 * s) }; };
   else if (way === "flight") LAB.aim = () => { const s = seconds(); return { x: 245 + 9 * s, z: 420 + 11 * s, distance: 30 + 130 * Math.sin(Math.min(1, s / 40) * Math.PI) ** 2, elevation: .16 + .1 * Math.sin(s / 5), yaw: 1.53 + s / 9 }; };
   else {
     const near = (v) => Math.hypot(v.x - 0, v.z - 400), trams = LAB.vehicles().filter((v) => v.mode === "tram" || v.type === "tram"), { id } = (trams.length ? trams : LAB.vehicles()).sort((a, b) => near(a) - near(b))[0];

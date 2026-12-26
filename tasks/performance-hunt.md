@@ -657,3 +657,27 @@ Still rgba8 and opaque, so next in line: photographs (`street-photo.js`, about 1
 - `getImageData` in `ground-cover.js` looks expensive (0.7 s in a drag), but its canvas already draws on the processor. The time is the drawing itself.
 - **Faster loops for the ground cover.** Same bytes on all 56 tiles, but 143 instead of 147 ms a tile. A third of it is the drawing on the canvas.
 - **Faster rays for the light of the monuments** (`monument-kit.js`, `bake`), 1.7 s of one worker in the first 30 s. With the bounds checks gone the result was the same byte for byte, and no faster: 630,945 corners take 2.3 to 2.6 s in Node either way. It is spread over rays (1.3 s), voxels (0.35 s) and the modelling. Shipping the light instead would mean three bytes a corner. That was the wrong sum: the light copies as a whole, light included, are 711 KB, and the work is gone. See area C, "Landmarks modelled in the browser".
+
+## What houses hide, known too late, 26 December, paused
+
+Branch r8/late-houses. **Not to be merged yet**: nobody has checked on this state that nothing visible is missing.
+
+A worker finds out what houses hide from the eye (`presentation/behind-houses.js`). Until it answers, everything is drawn, about 90,000 triangles more in the street.
+
+- **How often it is late**, share of all pictures of a scene with its pauses, street by day at phone size, built page, Chrome for Testing, real clock, machine shared with others:
+
+  | Scene | Unslowed, old | Page and worker 5 times slower, old, two runs | The same, new, one run |
+  | --- | --- | --- | --- |
+  | Drag, eight times | 6 % | 40, 40 % | 15 % |
+  | Turn with two fingers | 0 % | 38, 34 % | 22 % |
+  | Pinch | 0 % | 16, 18 % | 2 % |
+  | Arrow key held for 3 s | 0 % | 62, 61 % | 40 % |
+  | Walk, stuck at a bus after 8 m | 0 % | 0 % | 0 % |
+
+  The slowing exaggerates: it takes the whole way of an answer times five, though the slowed page is already in it. An answer came after 100 to 130 ms that way, unslowed after 10 to 12.
+- **Done**: `?report` says how many pictures near the street came too early for the answer (`hidingPictures`). The forecast goes around the point that is looked at instead of straight on, and sixteen answers are kept instead of two. What moved since an answer is never hidden by it, `tests/hiding.test.js` fails without that rule. `tools/hidden-check.js --way drag` is new and has not run yet.
+- **Next**: `hidden-check.js` with `--way drag`, `walk`, `ride` and `flight`, and without a way at 245,420 and 460,740. One gap there stops this branch. Then old (7cf46bd9) against new with only the worker's own 10 ms times five. Then perhaps two requests on their way at once: a model on the recorded paths says 26 to 6 % for the arrow key, but 11 to 19 % for two fingers when an answer takes 120 ms. Then the whole suite, `tools/hand-in.js` and the phone budget.
+- **Failed**: one wider answer for the time until the exact one is there. For 4.9 m around instead of 2 it hides 8 to 48 % of random boxes instead of 57 to 92 %, for 7.8 m 2 to 31 %.
+- **Failed**: the guess that answers are thrown away when tiles go. That happened in none of the scenes.
+
+The street had not grown by 43,000 triangles between e89bf68e and 04651727, as first said: the check counted late answers. Repaired in r8/steady-count (0adebab4, handed in). With that check 209,677 and 211,412 by day, means of three visits. One visit in a few still draws up to 8 % more, probably a tile more that stands, not proven.
