@@ -239,6 +239,39 @@ test("a full form is not held where only the light copy is drawn, unless the eye
   await answer();
 }));
 
+test("a flight has the full forms of its goal fetched from the start, until it is over", () => onStage(async ({ gather, fetched, answer }) => {
+  const { tile, survey: { x, z } } = monuments.find(({ id }) => id === "uspenski"), asked = () => fetched.includes("/monuments/uspenski.bin");
+  gather(on(tile));
+  for (let n = 0; n < 3; n++) await answer();
+  gather.approach({ x, y: 900, z }, 0);
+  gather.heads({ x: x + 60, y: 20, z }, 0);
+  gather.approach({ x, y: 900, z }, 6000);
+  assert(!asked(), "the goal has lapsed");
+  gather.heads({ x: x + 60, y: 20, z }, 6000);
+  gather.approach({ x, y: 900, z }, 6016);
+  assert(asked(), "it is fetched while the eye is still far away");
+  gather(on());
+  await answer();
+}));
+
+test("what is nearest comes first, also a full form before the light copies of far blocks", () => onStage(async ({ gather, fetched, answer }) => {
+  const { tile, survey: { x, z } } = monuments.find(({ id }) => id === "uspenski"), all = [...new Set(monuments.map((one) => one.tile))];
+  gather(on(tile));
+  for (let n = 0; n < 3; n++) await answer();
+  gather.approach({ x, y: 900, z }, 0);
+  const before = fetched.length;
+  // One is under way already when the flight begins, the rest is put in order.
+  gather(on(...all));
+  gather.heads({ x: x + 60, y: 20, z }, 16);
+  gather.approach({ x, y: 900, z }, 16);
+  await answer();
+  await answer();
+  const asked = fetched.slice(before), place = asked.indexOf("/monuments/uspenski.bin");
+  assert(place >= 0 && place <= 2, asked.join(" "));
+  gather(on());
+  await answer();
+}));
+
 test("a block without its surveyed houses has its landmarks, but not what dresses those houses", () => onStage(async ({ gather, names, answer }) => {
   gather(new Map([[stationTile, 0]]));
   await answer();
