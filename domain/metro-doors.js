@@ -3,7 +3,8 @@ import { way, wayAt } from "./metro-line.js";
 // The doors of a metro at its stops. When it stands and when it leaves follows from
 // the reports, see metro-plan.js. What the doors do in between is our estimate: after
 // a second they open, the warning sounds, they close, and a moment later it leaves.
-export const course = { waits: 1, opens: 2, warns: 2.4, closes: 2.2, rests: 1.2 };
+// The leaves take 1.5 s either way, as long as they slide in presentation/metro-sound.js.
+export const course = { waits: 1, opens: 1.5, warns: 2.4, closes: 1.5, rests: 1.2 };
 const ending = course.warns + course.closes + course.rests;
 // Live nobody knows that a train leaves before it has left. It then closes after the
 // time that most of the recorded trains stood, except at the end of the line.

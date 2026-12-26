@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { synthesize } from "../ambience-synth.js";
+import { moveDoors } from "../domain/metro-doors.js";
+import { layTracks, tracks } from "../domain/metro-line.js";
 import { metroCues, sampleRate, soundGroups } from "../domain/sound-layers.js";
 import { stopSpeech } from "../domain/stop-speech.js";
 import { metroSound } from "../presentation/metro-sound.js";
@@ -150,6 +153,28 @@ test("doors warn, slide and shut in that order, and stay quiet otherwise", () =>
   assert.deepEqual(doors().map((d) => d.name), ["warn", "slide", "thud"]);
   const [warn, slide, thud] = doors();
   assert(slide.at - warn.at > 1.4 && thud.at - slide.at > 1.3);
+});
+
+test("one hears the leaves of a stop when one sees them", () => {
+  const { played, ctx, run } = stage(), v = {}, state = {}, seen = [];
+  const bytes = readFileSync("./public/metro.bin");
+  layTracks(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  const [track] = tracks, { s } = track.stations.find(({ name }) => name === "Siilitie");
+  // A stop of 20 s that begins after 5.
+  run(32, (t) => {
+    const stands = t >= 5 && t < 25;
+    Object.assign(v, { clock: 50 + t, pace: stands ? 0 : 3, stood: stands ? t - 5 : undefined, goes: stands ? 25 - t : undefined });
+    moveDoors(v, state, track, s);
+    seen.push({ at: ctx.currentTime, open: v.doorsOpen, closing: v.doorsClosing });
+    return { ...ride, speed: v.pace, hall: 1, doors: +!!v.doorsReleased, closing: v.doorsClosing };
+  });
+  const cue = (name) => played.filter((one) => one.name === name).map(({ at }) => at), first = (is) => seen.find(is).at;
+  const starts = first(({ open }) => open > 0), wide = first(({ open }) => open === 1), warned = first(({ closing }) => closing);
+  const moves = first(({ at, open }) => at > warned && open < 1), shut = first(({ at, open }) => at > warned && !open);
+  for (const [name, times] of [["slide", [starts, moves]], ["thud", [wide, shut]], ["warn", [warned]]]) {
+    assert.equal(cue(name).length, times.length, name);
+    times.forEach((time, i) => assert(Math.abs(cue(name)[i] - time) < 0.25, `${name} ${cue(name)[i]} for ${time}`));
+  }
 });
 
 test("gaps in the facts never reach the sound card", () => {
