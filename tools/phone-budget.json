@@ -1,4 +1,10 @@
 {
+  "why": {
+    "above, day, moving: calls": "182 instead of 179 since 26 December: the same commit counts 176 in one run and 181 in another (beae861d: 179, 181, 176), and most runs of the day gave 176 to 181. No merge raised it, the lowest was 176 at noon and in the evening.",
+    "above, night, moving: calls": "185 instead of 181 since 26 December: the runs of that day gave 177 to 184, with no merge that raised it.",
+    "above, night, moving: passes": "8 instead of 7.76 since 26 December: r8/sea-night paints the paths of the lamps in a pass of its own in 12 to 17 % of the pictures, 0.02 to 0.05 ms when it runs. Since then 7.65 to 7.79.",
+    "night, whole visit: pipelines": "164 instead of 161 since 26 December: 156 with a fresh table of shaders, up to 161 while a branch has changed shaders and the table still lists the old ones, which are then built as well. The two of r8/station-west were such: two texts in place of one that the table still had."
+  },
   "aim": {
     "above, day, moving": {
       "triangles": 260000,
@@ -22,7 +28,7 @@
       "pictures": 254,
       "draws": 117,
       "triangles": 251969,
-      "calls": 179,
+      "calls": 182,
       "passes": 9.87,
       "uploads": 16.11,
       "KB": 120,
@@ -46,8 +52,8 @@
       "pictures": 254,
       "draws": 120,
       "triangles": 274860,
-      "calls": 181,
-      "passes": 7.76,
+      "calls": 185,
+      "passes": 8,
       "uploads": 19.26,
       "KB": 122,
       "made": 0.05
@@ -63,7 +69,7 @@
       "made": 0.05
     },
     "above, night, whole visit": {
-      "pipelines": 161,
+      "pipelines": 164,
       "MB": 208
     },
     "street, day, moving": {
@@ -91,7 +97,7 @@
       "made": 0.05
     },
     "street, night, whole visit": {
-      "pipelines": 161,
+      "pipelines": 164,
       "MB": 295
     }
   }

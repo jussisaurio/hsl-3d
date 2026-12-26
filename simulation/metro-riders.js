@@ -90,7 +90,7 @@ export function createRiders(count = 5) {
         const turn = p.dir === undefined ? 0 : Math.atan2(Math.sin(dir - p.dir), Math.cos(dir - p.dir)) * Math.exp(-dt * 7);
         p.dir = dir - turn; p.dx = Math.sin(p.dir); p.dz = Math.cos(p.dir);
         p.px = p.ax = spot.x; p.pz = p.az = spot.z; p.y = spot.y; p.ground = 0;
-        p.walk = p.vx = p.vz = p.dt = 0; p.rested = 1; p.prop = p.idles; p.shown = true;
+        p.walk = p.vx = p.vz = p.dt = 0; p.rested = 1; p.prop = p.idles; p.shown = p.still = true;
         p.gaze = 0.4 * Math.sin(time * 0.17 + p.shift);
         p.time = time; p.wanted = p.attendance < level;
       }
