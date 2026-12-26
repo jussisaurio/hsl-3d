@@ -84,3 +84,4 @@ Third step, snow and the last materials:
 - Snow on Senate square in the December sun went from 240, 234, 224 to 244, 228, 204. The shade beside it stays at 197, 218, 237, and snow in the March sun at 235, 235, 227.
 - Platforms, tracks, people, the palace, roof gear and chimneys (not people, as this file said) take `skyTone` and `sunTone`. `rooms.js` too, but no picture shows it.
 - What failed: two of the views chosen for the materials showed a yard and the back of a taxi, and people were too small to judge. They were photographed again from 10 m.
+- The first hand-in failed: 188 to 217 pipelines in a visit on a phone, limits 157 to 161. The table of shaders did not know the changed texts. With a new table it is 150 to 155.
