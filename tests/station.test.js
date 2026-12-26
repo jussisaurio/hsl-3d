@@ -319,8 +319,15 @@ for(const p of entrancePortals.toReversed()){
   for(const [role,g] of Object.entries(entryGeometry(p))){
     const section = extras.entries[p.code][role];
     assert(section.radius>0);
-    for(const [key,attr] of Object.entries(g.attributes))
-      assert.deepEqual(section.attributes[key].array,key==="normal"?packNormals(attr.array):attr.array);
+    // The open stairs of exits O, Q and R come after the entrance K itself.
+    const stairs = p.code==="K"&&role==="solid", corners = g.attributes.position.count;
+    assert.equal(section.attributes.paint.array.length/4>corners,stairs);
+    for(const [key,attr] of Object.entries(g.attributes)){
+      const want=key==="normal"?packNormals(attr.array):attr.array;
+      const got=section.attributes[key].array.subarray(0,want.length);
+      assert(want.every((v,i)=>v===got[i]),`${p.code} ${role} ${key}`);
+      assert(stairs||section.attributes[key].array.length===want.length);
+    }
   }
 }
 const actual = extras.ends.attributes.position.array;
