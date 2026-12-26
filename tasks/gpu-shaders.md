@@ -1,8 +1,8 @@
 # WGSL made at build time
-status: active
+status: ready
 priority: critical
 area: performance
-branch: r8/gpu-wgsl
+branch: r8/phone-lists
 
 `gpu/context.js` hands over the final GLSL of every program (`gpu/interface.js`). Translating it takes about 5 ms a program, and that must not happen in the visitor's browser. Part of `tasks/webgpu-renderer.md`.
 
@@ -88,3 +88,35 @@ Notes:
 - Seen on the way, before and after alike: two flat places beside Kiasma have ragged patches of light at blue hour. Not looked into.
 - The table with packed corners, shaders 727d6c68: 362 programs, 441 pipelines, 356 KB with gzip, no fault, the release page lacked nothing. Made with one lane in 993 s. `phone-beside` counted as failed although its record is whole: since 01dce285 a phone prepares nothing beside the picture, and the tour still expected that. Now it expects nothing there.
 - The opening script was 235 bytes heavier with this and 108 over the limit. `portrait.js` needed one line of `domain/face-shape.js`, which brought the shape of the whole head along. That line has its own file now (`domain/face-relief.js`): 470,108 to 468,650 bytes.
+
+## A phone on its way to the street
+
+A report from an iPhone in low power mode (build d0912327) had a gap of 782 ms on the way from the overview down to the street, with 3 pipelines and one shader text made in the same ten seconds. `tools/phone-way-check.js` goes this way on a release build, with the browser taken for Safari and for a visitor, by the light of three hours. It fails for a shader that is not in the table and for a pipeline that nobody built ahead.
+
+- Build d0912327 by day: 144 pipelines, none late, no text missing. So the owner's missing text is not found. His 148 pipelines built ahead fit the list of the day.
+- The same build at 07:57 on 26 December: 65 pipelines of 59 programs were late, 43 of them built after the title. All were in the table. They are the programs of twilight, group 1, and a phone built only group 0 ahead. Everybody with a phone and the light of the hour got this at dawn and at dusk.
+- Repaired: `opensAtDusk` in `gpu/words.js` works out the height of the sun before the app runs, and a phone then builds the list of twilight (`use` 4) in place of that of the day. A test compares it with `inTwilight` every six minutes of a day in each month.
+- Then two of twilight and seven of the night were still late. `tools/make-words.js` now takes this way into the table as well. The list of twilight also has what a desktop draws in its first minute at dusk, as that of the day already had.
+- Counted at 07:57 after this: 142 pipelines in the visit in place of 209, and none late in three visits. Under the title 142 in place of 166. The seconds of the title were not comparable, the machine was busy with other work (6 to 13 s before, 7 to 10 s after). Not measured on a phone.
+- Chromium without the imitation of Safari has the same 59 programs late on the old build. The cause was the phone's shorter list, not Safari.
+- Then twice in a visit by day a commuter train passed so close that its seats were drawn. The tour only knew them from on board. Trains and the metro with seats now belong to the first minute. This could be what the owner's phone built at 25 s. Not proven.
+- Which vehicles pass is chance, so another pipeline was late in about one visit of five. The check gives every visit the same chance now, and the table is made from the same visits. It proves this one way, not every one.
+- A visit of a phone asks for 132 pipelines by day and at night, and for 113 to 117 at dusk. The limit in `tools/phone-budget.json` could go down to 140. It was left as it is, to be lowered later.
+- What failed: a build was ended by its time limit and the check visited an old `dist-pages`. It reported a missing shader that had long been in the table. The folder has to go before a build.
+- Not covered: snow that begins during a visit, and a visit that opens by day and stays until dusk.
+
+- One program still came late in one morning of three: the front of the bookshop, whose rooms and glass are two pipelines. No stop of the tour looked at it, so chance decided whether the table had them. The first minute of the tour goes there now, and to the harbour, which was late at night twice in three visits. The tour also left each place after 2.5 s, before the glass of the shop was built. It waits now.
+- Of 163 pipelines that a phone built ahead by day, only computers ever drew 34, and 32 of 145 at dusk. Phones have lists of their own now (`use` 4 and 8), from the visits of phones alone.
+
+- Last round on r8/christmas 34e592e0: nothing late in eight of nine visits. In one morning a small shader for a picture, 1365dob-byaipc, was late by one draw. So the check can still fail now and then on its first attempt.
+- `r8/phone-way` must not be merged: it took in `r8/station-west` in the 39 seconds that this was in r8/christmas. `r8/phone-lists` has the same work without it.
+
+Open: the owner's missing text and 3 pipelines by day, once a report names them. Similar programs that could be merged are counted, not listed: 48 families, 140 programs, at most 363 to 271.
+
+### State on 26 December, evening: `r8/phone-lists` is not merged
+
+- Last base: r8/christmas 34e592e0. `tools/hand-in.js` has not run its checks there. It stopped because r8/christmas had moved on and has a table of its own again.
+- To do: merge r8/christmas and take its `gpu/words-table.json`. Then make the table with the tools of this branch. If the shaders are those of the table, `tools/make-words.js` ends without making the lists for phones, and dusk stays late. So the records of the tour have to be packed again: the stops of the first minute and `tools/phone-way-check.js --records`, then `tools/program-tour.js --no-visit --ship`.
+- Then `tools/phone-way-check.js` and `tools/hand-in.js`.
+- Known gap: the board in the hall of the station (`great-hall-board.js`) has one shader for every light. It is on the list of the day and not on that of dusk. Programs without a variant for dusk should be on both.
+- Whoever merges makes the table once after the merge. Handing in a table of its own means another round each time r8/christmas moves.
