@@ -75,7 +75,9 @@ export async function landCover(folder, key, side, scale) {
     c.imageSmoothingQuality = "high";
     c.drawImage(await loadImage(join(folder, "landcover", key, name + ".png")), 0, 0, tileSize, tileSize);
     const { data } = c.getImageData(0, 0, side, side);
-    out[name] = Uint8Array.from({ length: side * side }, (_, i) => data[i * 4 + 3]);
+    // The first row and column lie half outside the picture and come out empty.
+    const inside = (i) => Math.max(1, Math.floor(i / side)) * side + Math.max(1, i % side);
+    out[name] = Uint8Array.from({ length: side * side }, (_, i) => data[inside(i) * 4 + 3]);
   }
   return out;
 }
