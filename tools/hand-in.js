@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { checks, prepare } from "./release-steps.js";
-import { runSteps } from "./run-steps.js";
+import { execute, runSteps } from "./run-steps.js";
 import { inventory, quickChecks } from "./test-plan.js";
 
 // Which release checks can fail because of which files. Each check of
@@ -143,7 +143,8 @@ async function main() {
     return;
   }
   // Tests and checks one step at a time: others work on this machine too.
-  const run = async (lane, retry = false) => (await runSteps([lane], { limit: 1, retry })).results, results = [];
+  // On a busy machine all quick checks together need more than the four minutes of a release step.
+  const run = async (lane, retry = false) => (await runSteps([lane], { limit: 1, retry, run: (command, env) => execute(command, env, 600000), log: (line) => line.startsWith("\nFAILED") || console.log(line.slice(0, 120)) })).results, results = [];
   const quick = ["npm run --silent architecture", ...["tools/clean-check.js"].filter((file) => existsSync(file)).map((file) => "node " + file),
     ...scripts.length ? ["node tools/script-lint.js " + scripts.join(" ")] : []];
   results.push(...await run(quick));
@@ -160,7 +161,7 @@ async function main() {
   // Whoever goes on working in the folder meanwhile has tested something else.
   if (git("rev-parse", "HEAD")[0] !== commit || git("status", "--porcelain").length) results.push({ command: "the folder stayed as it was during the run", ok: false, attempts: 1 });
   const { ready, text } = report({ commit, branch, base, files, behind: clash ? behind : 0, uncommitted, results, opening, table, sees: values.sees, weak: values.weak });
-  for (const { ok, file, command } of results) if (!ok && file) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").filter((line) => /^not ok|rror|ENDED|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
+  for (const { ok, file, command } of results) if (!ok && file) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").slice(1).filter((line) => /^not ok|rror|ENDED|Timed out|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, commit + ".txt"), text + "\n");
   console.log("\n" + text);
