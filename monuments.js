@@ -11,9 +11,12 @@ import { outlines } from "./monument-outlines.js";
 // tile once it is on the map, and drop them when it goes. They come ready made from
 // tools/bake-monuments.js; a worker unpacks one file at a time and retires when none is left.
 // Of 21 MB in all models 3 MB are the light copies. Only those come with a tile. A
-// full form comes when the eye is near, a little before it is drawn, and goes
-// when the eye has been away for a while. Until then neither page nor card holds it.
-const ahead = fullRange + 280, behind = ahead + 300, patience = 15000;
+// full form comes a little before it is drawn, or when the eye is on its way there, and
+// goes when the eye has been away for a while. Until then neither page nor card holds it.
+const ahead = 1.2 * fullRange, behind = 1.3 * fullRange, patience = 15000;
+// Where the eye gets in this time at its present pace counts as well. A faster eye
+// was set down somewhere else, metres in a millisecond.
+const foresight = 2500, fastest = 4;
 // A file that did not arrive is asked for again after this. The outline or the light copy stands in.
 const pause = 10000, longest = 30000;
 async function fetchForm(id) {
@@ -23,9 +26,14 @@ async function fetchForm(id) {
 }
 export function gatherMonuments(scene, material, opened) {
   // Batches and full forms that are asked for or stand, by their file.
-  const up = new Map(), full = new Map(), queue = [], eye = { x: Infinity, y: 0, z: 0 };
+  const up = new Map(), full = new Map(), queue = [], eye = { x: Infinity, y: 0, z: 0, at: -Infinity }, way = { x: 0, y: 0, z: 0 };
   let finishes, worker, working = false, keys = new Map(), ready = false;
-  const range = ({ survey: { x, z } }) => Math.hypot(eye.x - x, eye.y, eye.z - z);
+  // The nearest that the eye comes to a landmark on the stretch before it.
+  const range = ({ survey }) => {
+    const x = eye.x - survey.x, z = eye.z - survey.z, long = way.x ** 2 + way.y ** 2 + way.z ** 2;
+    const t = long ? Math.min(1, Math.max(0, -(x * way.x + eye.y * way.y + z * way.z) / long)) : 0;
+    return Math.hypot(x + t * way.x, eye.y + t * way.y, z + t * way.z);
+  };
   const here = ({ key, sites }) => keys.has(key) && (keys.get(key) > 0 || !dresses(sites[0]));
   const wanted = (job) => here(job) && !(job.near && range(job.near) > behind);
   const forget = (job) => (job.near ? full : up).delete(job.id);
@@ -62,6 +70,8 @@ export function gatherMonuments(scene, material, opened) {
     // The job stays queued until it stands, or a tile arriving meanwhile
     // would find the queue idle and post it twice.
     for (; queue.length; queue.shift()) {
+      // Light copies first, then what the eye comes nearest to.
+      queue.sort((a, b) => a.near && b.near ? range(a.near) - range(b.near) : !!a.near - !!b.near);
       const [job] = queue;
       if (!wanted(job)) { forget(job); continue; }
       try { await place(job); } catch (error) {
@@ -101,7 +111,10 @@ export function gatherMonuments(scene, material, opened) {
     work();
   }
   update.approach = ({ x, y, z }, now = performance.now()) => {
-    Object.assign(eye, { x, y, z });
+    const took = now - eye.at, far = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+    const share = took > 0 && took < 250 && far < fastest * took ? foresight / took : 0;
+    Object.assign(way, share ? { x: share * (x - eye.x), y: share * (y - eye.y), z: share * (z - eye.z) } : { x: 0, y: 0, z: 0 });
+    Object.assign(eye, { x, y, z, at: now });
     if (!ready) return;
     for (const jobs of [up, full]) for (const job of jobs.values()) if (now > job.again) {
       job.again = undefined;
