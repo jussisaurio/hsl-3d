@@ -39,13 +39,17 @@ let paint, painting, repaintAt = 0;
 export function paintCrowd() {
   return painting ??= import("./crowd-paint.js").then(({ crowdPaint }) => {
     paint = crowdPaint(uniforms, chill);
-    for (const batch of batches ?? []) batch.material = batch === shadows ? paint.ground : paint.figure;
+    for (const batch of batches ?? []) batch.material = paint[materialOf[batch.name]];
   }).catch(() => {
     painting = undefined;
     repaintAt = performance.now() + 20000;
   });
 }
-let closeWalker, middleWalker, walker, afarWalker, shadows, crowdScene, batches;
+// Which material each batch wears. Beyond `plainRange` people are of one colour each, for
+// which a small program is enough.
+const materialOf = { near: "figure", middle: "figure", far: "figure", plain: "plain", afar: "plain", shadow: "ground" };
+const dressed = (role) => paint?.[materialOf[role]] ?? unpainted;
+let closeWalker, middleWalker, walker, plainWalker, afarWalker, shadows, crowdScene, batches;
 let requestedMiddle = false;
 
 // Only the index buffer changes. Keep the high-detail mesh until the
@@ -58,7 +62,7 @@ export function installMiddle(indices) {
   g.setIndex(new T.BufferAttribute(indices, 1));
   // The points may have gone to the card already, see card-only.js.
   g.boundingSphere = closeWalker.geometry.boundingSphere;
-  middleWalker = new CrowdBatch(g, paint?.figure ?? unpainted, "middle");
+  middleWalker = new CrowdBatch(g, dressed("middle"), "middle");
   batches.push(middleWalker);
   crowdScene.add(middleWalker);
   below.people(middleWalker);
@@ -89,22 +93,26 @@ function shadowAndBreath() {
   g.deleteAttribute("uv");
   return g;
 }
+function sameCorners(far, index) {
+  const g = new T.BufferGeometry();
+  for (const name of ["position", "normal", "joint"]) if (far.attributes[name]) g.setAttribute(name, far.attributes[name]);
+  g.boundingSphere = far.boundingSphere;
+  g.setIndex(index);
+  return g;
+}
 function createCrowd(near, far) {
-  closeWalker = new CrowdBatch(near, paint?.figure ?? unpainted, "near");
-  walker = new CrowdBatch(far, paint?.figure ?? unpainted, "far");
+  closeWalker = new CrowdBatch(near, dressed("near"), "near");
+  walker = new CrowdBatch(far, dressed("far"), "far");
+  plainWalker = new CrowdBatch(sameCorners(far, far.index), dressed("plain"), "plain");
   // The same corners, few of them, for people of some pixels.
-  const few = new T.BufferGeometry();
-  for (const [name, corners] of Object.entries(far.attributes)) few.setAttribute(name, corners);
-  few.boundingSphere = far.boundingSphere;
-  few.setIndex(new T.BufferAttribute(Uint16Array.from(coarseWalker), 1));
-  afarWalker = new CrowdBatch(few, paint?.figure ?? unpainted, "afar");
+  afarWalker = new CrowdBatch(sameCorners(far, new T.BufferAttribute(Uint16Array.from(coarseWalker), 1)), dressed("afar"), "afar");
   shadows = new CrowdBatch(
     shadowAndBreath(),
-    paint?.ground ?? unpainted,
+    dressed("shadow"),
     "shadow",
   );
   shadows.renderOrder = drawOrder.crowdShade;
-  batches = [walker, closeWalker, shadows, afarWalker];
+  batches = [walker, closeWalker, shadows, plainWalker, afarWalker];
   crowdScene.add(...batches);
   below.people(...batches);
 }
@@ -122,18 +130,20 @@ export function installCrowd(scene) {
 export const crowdDressed = () => !!(walker && paint);
 const selectCrowd = createCrowdDrawList();
 const reflectedOnly = [];
-let frontNear=0,frontMiddle=0,frontFar=0,frontAfar=0;
+let frontNear=0,frontMiddle=0,frontFar=0,frontPlain=0,frontAfar=0;
 export function forwardCrowd(){
   if (!walker) return;
   closeWalker.count=frontNear;
   walker.count=frontFar;
+  plainWalker.count=frontPlain;
   afarWalker.count=frontAfar;
   if (middleWalker) {
     middleWalker.count = frontMiddle;
     middleWalker.visible = frontMiddle > 0;
   }
-  shadows.count=frontNear+frontMiddle+frontFar+frontAfar;
+  shadows.count=frontNear+frontMiddle+frontFar+frontPlain+frontAfar;
   walker.visible = frontFar > 0;
+  plainWalker.visible = frontPlain > 0;
   afarWalker.visible = frontAfar > 0;
   closeWalker.visible = frontNear > 0;
   shadows.visible = shadows.count > 0;
@@ -150,10 +160,13 @@ function withRiders(actors, riders) {
   for (const p of riders) everybody.push(p);
   return everybody;
 }
+// Metres from the eye to the feet. The shader dresses what is nearer than 52 m, and a head
+// can be a little nearer than the feet.
+const undressed = 55;
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
-  frontNear=frontMiddle=frontFar=frontAfar=0;
+  frontNear=frontMiddle=frontFar=frontPlain=frontAfar=0;
   reflectedOnly.length=0;
   dressPeople(date);
   if (radius) syncSteps(time);
@@ -187,6 +200,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     near = 0,
     middle = 0,
     far = 0,
+    plain = 0,
     afar = 0;
   const hidden = hiddenFrom(eye);
   const wardrobeRange = walkerWardrobeRange(fineRange), coarseRange = walkerCoarseRange(fineRange);
@@ -248,9 +262,9 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     record.fine = close && near < fineMost && withinDetail(distance, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
     // The figures differ by a seventh of a pixel there, so everybody changes alone.
-    record.coarse = !close && !withinDetail(distance / p.size, coarseRange, record.coarse === false, 7);
-    const batch = mid ? middleWalker : close ? closeWalker : record.coarse ? afarWalker : walker,
-      i = mid ? middle++ : close ? near++ : record.coarse ? afar++ : far++;
+    record.coarse = !close && distance >= undressed && !withinDetail(distance / p.size, coarseRange, record.coarse === false, 7);
+    const batch = mid ? middleWalker : close ? closeWalker : record.coarse ? afarWalker : distance < undressed ? walker : plainWalker,
+      i = mid ? middle++ : close ? near++ : record.coarse ? afar++ : distance < undressed ? far++ : plain++;
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame, eye, lensNear.value);
@@ -260,11 +274,13 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       frontNear = near;
       frontMiddle = middle;
       frontFar = far;
+      frontPlain = plain;
       frontAfar = afar;
     }
     n++;
   }
   walker.count = far;
+  plainWalker.count = plain;
   afarWalker.count = afar;
   closeWalker.count = near;
   if (middleWalker) middleWalker.count = middle;
@@ -277,6 +293,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     trimMirror(closeWalker, mirrorView);
     if (middleWalker) trimMirror(middleWalker, mirrorView);
     trimMirror(walker, mirrorView);
+    trimMirror(plainWalker, mirrorView);
     trimMirror(afarWalker, mirrorView);
     trimMirror(shadows, mirrorView);
   }
