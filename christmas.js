@@ -143,7 +143,7 @@ const solid = new T.ShaderMaterial({
     vec3 c;
     if(daylight){
       if(sun>0.)sun*=exposureAt(p,N,1.);
-      c=base*(vec3(.60,.66,.74)*(.80+.20*N.y)+vec3(.70,.58,.45)*sun+.42*glow*glow*vec3(1.,.72,.42));
+      c=base*(skyTone*(.80+.20*N.y)+sunTone*sun+.42*glow*glow*vec3(1.,.72,.42));
       c+=gloss*sun*pow(max(0.,dot(N,normalize(view+sunVector))),38.);
     }else{
       // The lamp hangs under the ridge, so the shelves are brighter on top.

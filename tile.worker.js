@@ -36,10 +36,12 @@ import {
   lampCells,
 } from "./tree-register.js";
 import { footways } from "./footways.js";
+import { packFootways } from "./domain/footway.js";
 import { apartIn } from "./lane-levels.js";
 import { packStrolls } from "./simulation/stroll.js";
 import { paintCover } from "./ground-cover.js";
 import { packGround } from "./domain/ground-runs.js";
+import { sortBlocks } from "./domain/footprints.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
@@ -345,7 +347,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
     });
     // A third of the work on a tile. It needs the map alone, so it is done
     // while the sheets still travel.
-    const plots = local ? plotsOf(key) : undefined;
+    const plots = plotsOf(key);
     const covering = Promise.all([map, plots]).then(([{ layers, props }, survey]) => paintCover(layers, props?.soil, survey));
     covering.catch(() => {});
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
@@ -356,7 +358,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       packed ? null : streetTrees(key, lacks),
       packed ? null : loadCrossings().then((all) => all ?? (lacks("crossings"), {})),
       local ? groundImage(key) : null,
-      local ? loadDecks().then(() => { if (!deckData) lacks("bridges"); }) : null,
+      loadDecks().then(() => { if (!deckData) lacks("bridges"); }),
     ]);
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
@@ -426,7 +428,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       rails,
       railway,
     } = roads(layers.transportation, lamps, key, tracks, plan);
-    const walks = footways(layers.transportation, key, geometry.heights), strolls = packStrolls(walks, apartIn(key));
+    const walks = packFootways(footways(layers.transportation, key, geometry.heights)), strolls = packStrolls(walks, apartIn(key));
     const wires = approachWires(
       key,
       railway,
@@ -464,11 +466,15 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       (collars[i] ?? 0) + 64 * packEdge(edgeNear(cover, grove[5 * i], grove[5 * i + 1])));
     const irradiance = crownLight(grove);
     const lightCells = lampCells(grove, lit);
+    // Whom the crowd has to walk round, in the order in which it asks.
+    const groveBlocks = sortBlocks(grove, 5);
     transfer.push(
       grove.buffer,
       streetMask.buffer,
       irradiance.buffer,
       lightCells.buffer,
+      groveBlocks.from.buffer,
+      groveBlocks.which.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
     const wet = new Uint8Array(wetSide * wetSide / 8);
@@ -508,6 +514,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       station, extras,
       poles,
       grove,
+      groveBlocks,
       irradiance,
       lightCells,
       marketLight,

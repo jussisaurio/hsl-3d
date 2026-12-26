@@ -1,4 +1,5 @@
 import { pictureOnly } from "./presentation/card-only.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { portals, belt } from "./domain/station-entrances.js";
@@ -89,6 +90,7 @@ function signs() {
     g.fillText(name, x - 28, y + 27, 98);
   }
   sheet = pictureOnly(new T.CanvasTexture(canvas));
+  makeSmaller(sheet);
   sheet.anisotropy = 4;
   return sheet;
 }
@@ -147,7 +149,7 @@ export function mountEntries(entry, ground, meshes, unpack) {
       float sun=max(dot(n,sunVector),0.)*exposureAt(P,n,1.);
       float under=smoothstep(.03,1.3,-local.z)*(1.-smoothstep(2.75,3.,local.y));
       float lamps=(.87+.13*cos((local.z+.65)*5.37))*under;
-      vec3 light=daylight?vec3(.69,.78,.86)+sun*vec3(.66,.53,.4):vec3(.27,.34,.49);
+      vec3 light=daylight?skyTone+sun*sunTone:vec3(.27,.34,.49);
       light+=vec3(1.,.79,.52)*lamps*(daylight?.21:.73);
       float depth=mix(.33,1.,smoothstep(-3.9,.35,local.y));
       float tunnel=smoothstep(8.,11.,-local.z);

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { followRails, layHeights } from "./bake-rails.js";
 import { project } from "./domain/grid.js";
 import { packTracks, sampleStep, way } from "./domain/metro-line.js";
+import { stations as openStations } from "./domain/surface-stations.js";
 import { heightAt, loadTerrain } from "./terrain.js";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -178,8 +179,9 @@ const rails = lines.map(polyline);
 const depths = {
   "Finnoo": { under: 34.5, known: "rise of the escalators" },
   "Urheilupuisto": { under: 27, known: "depth, without a source there" },
-  "Koivusaari": { under: 33.5, known: "rise of the escalators" },
-  "Ruoholahti": { under: 26, known: "depth" },
+  "Koivusaari": { level: -32.5, known: "rise of the escalators" },
+  "Lauttasaari": { level: -25, known: "from the mapped length of its escalators" },
+  "Ruoholahti": { level: -21.9, known: "26 m under the street" },
   "Kamppi": { level: -15, known: "under the sea" },
   "Rautatientori": { level: -22, known: "under the sea" },
   "Hakaniemi": { level: -21, known: "under the sea, without a source there" },
@@ -202,14 +204,15 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 // through the covered stations.
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
 // At the ends of the line the station house lies under the rails, its roof this far over our ground.
-const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.6 };
+const roofs = { "Vuosaari": 1.6 };
 // Measured at some stations in the open air, see tools/bake-station-ground.py: rails in metres
 // over the sea at a place on the map, from the bed of the scan or from the platform.
 const overBed = 0.18;
 const surveys = Object.values(read("./domain/station-ground.json").stations).map(({ origin: [x0, z0], along: [ux, uz], platform, bed }) => ({ x, z, on }) => {
   const a = (x - x0) * ux + (z - z0) * uz, w = (z - z0) * ux - (x - x0) * uz, i = bed.findIndex(([at]) => at > a);
-  if (Math.abs(w) > 12 || i < 1) return;
-  if (on) return platform - edge;
+  if (Math.abs(w) > 30) return;
+  if (on && a > -20 && a < 190) return platform - edge;
+  if (i < 1) return;
   const [[p, h], [q, k]] = [bed[i - 1], bed[i]];
   return h + (k - h) * (a - p) / (q - p) + overBed;
 });
@@ -246,6 +249,7 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
 }));
 
 const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);
+const built = new Set(openStations.map(({ name }) => name)), aroundStation = 180;
 const laid = [];
 const tracks = rails.map((rail, k) => {
   const n = Math.floor(rail.length / sampleStep) + 1, spots = Array.from({ length: n }, (_, i) => along(rail, i * sampleStep));
@@ -261,6 +265,8 @@ const tracks = rails.map((rail, k) => {
     i = end;
   }
   for (const house of houses) if (house.track === k) spots.forEach(([u, w], i) => { if (Math.hypot(u - house.x, w - house.z) < house.r) kind[i] = way.cover; });
+  // Where the station itself is built one sees its own roof, not the walls of a tunnel.
+  for (const stop of stops[k]) if (built.has(stop.name)) for (let i = 0; i < n; i++) if (kind[i] === way.cover && Math.abs(i * sampleStep - stop.s) < aroundStation) kind[i] = way.ground;
   // The portal is a box of 64 m where no hill covers it. It would stand on the street
   // under which the rails go down at Itäkeskus, so it begins that much earlier.
   const flat = [];

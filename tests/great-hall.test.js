@@ -200,3 +200,53 @@ test("the pieces that are drawn hold every triangle of the hall once, in its ord
     }
   }
 });
+
+test("only the light that counts is opened, and nothing twice", async () => {
+  const { layersFor, layersOf, sunLight } = await import("../domain/hall-light.js");
+  const at = (turn, height) => { const t = turn * Math.PI / 180, h = height * Math.PI / 180; return sunLight({ x: Math.sin(t) * Math.cos(h), y: Math.sin(h), z: Math.cos(t) * Math.cos(h) }); };
+  assert.deepEqual(layersFor(at(0, -20)), [0, 1], "at night the sky and the lamps");
+  const noon = at(5, 6.4);
+  assert.deepEqual(layersFor(noon), [0, 1, 10, 11, 14, 15]);
+  assert(Math.abs(noon.shares.reduce((a, b) => a + b) - 1) < 1e-9);
+  for (let turn = -90; turn <= 90; turn += 7) for (let height = -5; height < 60; height += 6) assert(layersFor(at(turn, height)).every((n) => n < 22));
+  const opened = [], here = layersOf(22, 10, async (layer) => { if (layer === 7) throw Error("broken"); opened.push(layer); });
+  assert.equal(here.all([0, 1]), false);
+  await here.bring([0, 1, 10]);
+  assert.equal(here.all([10, 1]), true);
+  assert.deepEqual(opened, [0, 1, 10]);
+  const { warn } = console; let told = 0; console.warn = () => told++;
+  for (let picture = 0; picture < 5; picture++) { assert.equal(here.all([7]), false); await new Promise(setImmediate); }
+  console.warn = warn;
+  assert.equal(told, 1, "a broken layer is told once");
+  await here.bring([3]);
+  assert.equal(here.all([3]), true, "and the others still come");
+});
+
+test("the light has few places, and what is shown keeps its own until the next is there", async () => {
+  const { layersFor, layersOf, lightRoom, sunLight } = await import("../domain/hall-light.js");
+  const holds = [], opened = [];
+  const here = layersOf(22, lightRoom, async (layer, place) => { await null; assert(place < lightRoom); holds[place] = layer; opened.push(layer); });
+  await here.bring([0, 1]);
+  assert.deepEqual([here.placeOf(0), here.placeOf(1)], [0, 1], "sky and lamps stand where the shader reads them");
+  const noon = { layers: [10, 11, 14, 15], shares: [.4, .3, .3, 0] };
+  assert.deepEqual(here.sun(noon).shares, [0, 0, 0, 0], "a light that is not there is not taken for the sky");
+  await here.bring(layersFor(noon));
+  assert.deepEqual(here.sun(noon), { places: [2, 3, 4, 0], shares: noon.shares });
+  let shown = [0, 1];
+  here.all(shown);
+  // The dial of the sky jumps anywhere, also on before the light has come.
+  for (let n = 0; n < 200; n++) {
+    const turn = (n * 37 % 180 - 90) * Math.PI / 180, height = (n * 23 % 60) * Math.PI / 180;
+    const list = layersFor(sunLight({ x: Math.sin(turn) * Math.cos(height), y: Math.sin(height), z: Math.cos(turn) * Math.cos(height) }));
+    for (let picture = 0; !here.all(list); picture++) {
+      for (const layer of shown) assert.equal(holds[here.placeOf(layer)], layer, "still shown");
+      if (n % 3 === 0) break;
+      assert(picture < 50);
+      await new Promise(setImmediate);
+    }
+    if (n % 3 === 0) continue;
+    shown = list;
+    for (const layer of shown) assert.equal(holds[here.placeOf(layer)], layer);
+  }
+  assert(opened.length > 40);
+});

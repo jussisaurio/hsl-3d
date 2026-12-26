@@ -445,6 +445,33 @@ The longest task is shorter in all three runs. The number and the sum overlap be
 - The flat map on phones is loaded only when somebody zooms out to 3,900 m, where it is shown. It was loaded from 1,800 m. The 2D button does not need it: it tilts the city. The first time out there the city stands until the map is ready. In Chromium at phone size, 5 times slower and with a local server, it came 1,538 to 1,935 ms after the first pinch instead of 1,362 to 1,460 (three runs each). The file has 1.06 MB, so on a real network it takes longer. Not measured on a phone.
 - **Brought nothing:** `hides` in `domain/behind-houses.js` without logarithm and hypot. Same answers, 44 instead of 45 ms for 400,000 boxes. Taken back.
 
+### The owner's visit, replayed (area D, third round)
+
+Loading, the settling after the title, a pinch over Kluuvi down to the street, two drags. Phone size, Chromium, processor slowed five times, live data off. Nothing of it was measured on an iPhone.
+
+**What went in.** Counts of work. None of the three makes the replay visibly smoother.
+
+| Cause | Repair | Number |
+| --- | --- | --- |
+| Smaller levels were made for layers of a picture that hold nothing yet | Only for those that were written | The picture with all stop labels: 451 to 311 passes, still 61 to 74 ms |
+| All 22 layers of the station hall's light were sent | The four to six that count for the present sun | The hall looks the same, at most 10 of 255 apart |
+| A tile that came or went had all 16 plots of the light from above drawn again | Only those it touches | 2 to 4 of 16 |
+
+**What failed.** Pictures above 33 ms in the two drags, each line one quiet set by turns, one number a run:
+
+| Tried | Before | After | Why |
+| --- | --- | --- | --- |
+| Everything together, with a zoom that lasts until the fingers are up and no station hall during it | 1 0 1 0 | 3 5 3 4 | What waits for the end of the pinch comes in the drag |
+| The hall allowed during the zoom again | 0 1 1 | 10 2 2 | Stop labels |
+| The same, and pictures allowed after 0.7 s | 0 1 1 | 7 5 8 | Stop labels |
+| Stop labels all at once again, as before | 1 0 0 | 1 2 1 | The long zoom |
+| The long zoom out too | 1 0 0 | 1 0 0 | |
+
+- **Stop labels in shares** were not through before the first gesture. 100 to 340 passes then came in one picture of the pinch or the drags instead of six seconds earlier.
+- **Pictures of tiles in strips of 256 rows** made the title half a second later (7.0 7.2 7.0 to 7.5 7.7 7.7 s). Whether they help Safari is not known.
+- **Lanes worked out in the worker:** the picture of 80 to 90 ms in the first second stayed. Not named.
+- The last set shows no gain in the pinch (25 32 27 to 30 23 28) or the settling (3 3 7 to 5 4 11). All of this is on r8/sweep-e.
+
 ## What the card holds
 
 By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
@@ -478,6 +505,7 @@ Read file by file at 76ef507a. **Nothing here explains a slow phone.** From abov
 | 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
 | **People out of view worked out in every picture** | `simulation/foot-traffic.js`, `mayCoast`; `simulation/walk-cycle.js`, `coast` | Phone size, processor slowed five times, flight down to the street with new tiles, five runs in the queue each: `sampleCrowd` 3.1 to 3.5 ms in the median, 10.4 to 13.6 in the dearest picture, 5 to 11 of about 675 over 8 ms | f90daa5f: every eighth picture out of view, every fourth beyond 150 m, the rest walk straight on. 2.4 to 2.5 in the median, 8.8 to 12.5 in the dearest, 1 to 4 of about 715 over 8 ms. **The aim of 4 ms in the dearest picture is not reached**: what is left there is sorting the outlines of a new tile (2 to 7 ms) and making its people (2 to 5) |
 | **Far people coloured with the whole program**, cloth, faces, own shade and up to 14 comparisons in the sun map, most of it off behind a branch | `crowd-paint.js`, `crowd.js` | People drawn alone in a recorded main pass, M4 Pro, quiet queue, best of 10 rounds, crowd before the station. Batch of the far ones by day 0.092 ms at 353x628, 0.119 at 1802x1140 | 6c6f275d: beyond 55 m a program of their own, with one comparison. 0.051 and 0.072. The whole pass 0.511 to 0.493 and 1.284 to 1.275, at night 0.342 to 0.335. The program of its own does it: with only the single comparison the whole pass stayed the same. Whoever is nearer costs what they did. Not measured on an iPhone |
+| **The trees of a new tile sorted by the page, and its people made in steps that were sometimes too long** | `domain/footprints.js`, `trunks.js`, `tile.worker.js`, `simulation/foot-traffic.js` | Flight down to the street, phone size, processor slowed five times, six runs each by turns in the queue, medians: 6 of about 630 pictures with `sampleCrowd` over 8 ms, the dearest 11.3 ms, the first people after 252 ms | 0f185ea1, trees sorted in the worker: 3.5 pictures over 8 ms, the dearest 10.9, the first people after 122 ms. ad67d60b, lanes sorted in the worker and the market cut up: the longest step in Node 0.22 to 0.06 ms, but in the browser nothing more to see (3.5 pictures, 10.2 ms, 97 ms, ranges overlap). **Left:** 3 to 5 ms in the first question about a tile, probably the street furniture, which is unpacked and sorted there |
 | Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture, all of `draw` 0.03 to 0.13 ms at rest with the processor slowed 4 times. About 100 cars at rest, under 500 with the pan, some 200 bytes each (read) | Left. It could only be saved while the camera stands still, and needs batches of their own |
 | From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
 | New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |
@@ -535,7 +563,7 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 
 | What | Where | Costs | State |
 | --- | --- | --- | --- |
-| **Landmarks went to the card whole** although above 420 m only the light copies are drawn | `monuments.js`, `monument-parts.js` | 19.4 MB for all models, 4.2 of them light copies (counted in Node) | Repaired, c0f1fc94. The full form is built when the eye is within 700 m and goes 15 s after it is beyond 1,000 m. After a jump the light copy shows until the worker is done |
+| **Landmarks went to the card whole** although above 420 m only the light copies are drawn | `monuments.js`, `monument-parts.js` | 19.4 MB for all models, 4.2 of them light copies (counted in Node) | Repaired, c0f1fc94. The full form is built when the eye is within 504 m, or will be in 2.5 s at its present pace, and goes 15 s after it is beyond 546 m (first 700 and 1,000 m, which held 11 MB on the station square that nobody saw). After a jump the light copy shows until the worker is done |
 | **Landmarks modelled in the browser** on every visit, the same for everybody | `monuments.js`, `tools/bake-monuments.js`, `presentation/landmark-files.js` | First visit at phone size, 9 Mbit, page 5 times slower, workers not, two visits each: all light copies stood 3.6 and 3.5 s after the title lifted, now 1.3 and 1.3. | Repaired on r8/landmarks. Shipped ready made: 711 KB of light copies in six files, 1.54 MB of full forms in 18, each fetched when the eye is within 700 m. Before, the worker's code was 76 KB. The full forms do not come much sooner on such a line |
 | **Street strips on the card from the start**, though they show from 520 m only | `world.js`, `detail`; `presentation/street-surface.js` | 9.2 MB of corners and 1.8 of index | Repaired, e28f74e2 and 31c8acce: sent from 650 m, one tile in a picture. The city lines have corners of their own, 1 MB |
 | **Bollards and ladders shared meshes with walls that show from far** | `shore-batch.js` | 17.3 MB of the waterfront on the card, 10.5 after | Repaired, 5663a9e9 |

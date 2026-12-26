@@ -30,6 +30,9 @@ export const sky = {
   sunSide: vector([0.8, 0.6]),
   sunLight: vector(palette.sun),
   skyLight: vector(palette.ambient),
+  // Sun and sky as light, see domain/daylight.js.
+  sunPower: vector(palette.sunPower),
+  skyPower: vector(palette.skyPower),
   skyAway: vector(palette.away),
   skyGlow: vector(palette.glow),
   skyZenith: vector(palette.zenith),
@@ -96,6 +99,8 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
   sky.sunSide.value.set([ray[0] / level, ray[2] / level]);
   sky.sunLight.value.set(colors.sun);
   sky.skyLight.value.set(colors.ambient);
+  sky.sunPower.value.set(colors.sunPower);
+  sky.skyPower.value.set(colors.skyPower);
   sky.skyAway.value.set(colors.away);
   sky.skyGlow.value.set(colors.glow);
   sky.skyZenith.value.set(colors.zenith);
@@ -117,7 +122,7 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
 export function dayRig() {
   const colors = skyPalette(90), gloom = sky.weatherAir.value[0];
   if (gloom) overcast?.(colors, gloom);
-  return { ray: new Float32Array(daySun), sun: new Float32Array(colors.sun), air: new Float32Array(colors.ambient) };
+  return { ray: new Float32Array(daySun), sun: new Float32Array(colors.sunPower), air: new Float32Array(colors.skyPower) };
 }
 
 // The two fixed rigs. Links, replays and the toggle keep using them.
