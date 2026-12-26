@@ -85,6 +85,7 @@ export function carFleet(group, models, compact) {
     }
     group.add(mesh);
   }
+  const leans = compact ? 250 : 700;
   const position = new T.Vector3(), bounds = new T.Sphere(position, 6);
   const longitudinal = roadCar.supportLength / 2, lateral = roadCar.supportWidth / 2;
   const matrix = new Float32Array(16), style = new Float32Array(4), motion = new Float32Array(4);
@@ -153,7 +154,8 @@ export function carFleet(group, models, compact) {
         const body = near ? rolling(car, design.rear, Math.min(1, (140 - away) / 30), pose) : car;
         const rise = settle(body, body.x, body.z);
         if (unseen()) continue;
-        carMatrix(matrix, 0, position, body, rise, bank(body, body.x, body.z));
+        // Farther away the fall across the road moves the roof of a car by half a pixel at most.
+        carMatrix(matrix, 0, position, body, rise, away > leans ? 0 : bank(body, body.x, body.z));
         const distance = position.distanceTo(eye);
         const fresh = now - was.seen > 0.5;
         was.seen = now;

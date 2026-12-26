@@ -1,6 +1,7 @@
 import { cover, coverScale, coverSide, tones } from "./domain/paving-layers.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { soil as soils, soilSide, unpackSoil } from "./domain/soil.js";
+import { plot } from "./domain/plots.js";
 import { tileSize } from "./domain/grid.js";
 
 // The outer pixels lie on the edges of the tile, so two tiles share them and a
@@ -101,7 +102,28 @@ function shownKind(cells) {
 // pavements run up to the walls, and a yard closed in by houses gets one of the
 // usual surfaces, larger ones with a lawn in the middle if no photograph tells.
 const sliver = 3.2;
-function fillGaps(plan, shown) {
+// A survey of the plots (domain/plots.js) knows each pixel and needs no guess.
+// Hard ground along a pavement is the rest of that pavement, up to a sliver.
+// What is left behind it is a yard only if it is as large as one.
+const smallYard = 200;
+function yardsBehind(hard) {
+  const yard = new Uint8Array(n * n), stack = [];
+  for (let i = 0; i < yard.length; i++) {
+    if (yard[i] || !hard(i)) continue;
+    const part = [i];
+    yard[i] = 1;
+    stack.push(i);
+    while (stack.length) {
+      const k = stack.pop(), x = k % n;
+      for (const j of [x ? k - 1 : k, x < n - 1 ? k + 1 : k, k - n, k + n])
+        if (j >= 0 && j < yard.length && !yard[j] && hard(j)) { yard[j] = 1; stack.push(j); part.push(j); }
+    }
+    if (part.length < smallYard * metre ** 2) for (const k of part) yard[k] = 2;
+  }
+  return yard;
+}
+const surveyed = { [plot.green]: cover.grass, [plot.hard]: cover.yard, [plot.gravel]: cover.gravel, [plot.rock]: cover.rock };
+function fillGaps(plan, shown, plots) {
   const kinds = new Uint8Array(n * n), seen = new Uint8Array(n * n);
   const toWall = distances(plan, built), toStreet = distances(plan, street);
   // A photographed strip of hard ground a few metres wide beside a pavement is a
@@ -115,11 +137,16 @@ function fillGaps(plan, shown) {
   const toLawn = distances(lawn, 1);
   const green = (i) => lawn[i] || toCore(i) > sliver + 0.8 && toLawn(i) < 2 * sliver;
   const stack = new Int32Array(n * n), region = new Int32Array(n * n);
+  const yard = plots && yardsBehind((i) => free(i) && plots[i] === plot.hard && toStreet(i) >= sliver);
   for (let i = 0; i < kinds.length; i++)
     if (plan[i] & (mapped | street)) {
       seen[i] = 1;
       // Under the soft outer edge of a pavement.
       if (!(plan[i] & mapped)) kinds[i] = cover.slabs;
+    }
+    else if (plots) {
+      seen[i] = 1;
+      if (free(i)) kinds[i] = plots[i] === plot.hard && yard[i] !== 1 && toStreet(i) < 2 * sliver ? cover.slabs : surveyed[plots[i]];
     }
     else if (free(i) && green(i) || shown(i) === soils.lawn) seen[i] = 1, kinds[i] = cover.grass;
     else if (toWall(i) + toStreet(i) < 14) seen[i] = 1, kinds[i] = cover.slabs;
@@ -309,8 +336,9 @@ function sweep(kinds, lanes) {
 // widths of pavements and paths are typical ones, not surveyed. Returns the
 // classes for the ground shader, a picture of them for distant views and a
 // lookup for the kerbs: is this point of the tile raised above the street?
-// `soil` holds what the photographs show on the ground (domain/soil.js).
-export function paintCover(layers, soil) {
+// `soil` holds what the photographs show on the ground (domain/soil.js), `plots`
+// what a survey shows there, where a tile has one (domain/plots.js).
+export function paintCover(layers, soil, plots) {
   const c = sheet(), outline = sheet();
   outline.globalCompositeOperation = "lighter";
   function each(name, draw) {
@@ -495,7 +523,7 @@ export function paintCover(layers, soil) {
   // Once for the plan of all that is mapped, then over the filled gaps.
   paint();
   planning = false;
-  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer), kinds = fillGaps(plan, soil ? shownKind(unpackSoil(soil)) : homes());
+  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer), kinds = fillGaps(plan, soil ? shownKind(unpackSoil(soil)) : homes(), plots);
   const image = new ImageData(n, n), fills = new Uint32Array(image.data.buffer);
   for (let i = 0; i < fills.length; i++) {
     const k = kinds[i];

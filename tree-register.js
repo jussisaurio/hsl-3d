@@ -1,6 +1,7 @@
 import { roofCell } from "./domain/roof-grid.js";
 import { tileSize } from "./domain/grid.js";
 import { shrub } from "./domain/foliage-atlas.js";
+import { plotGround, plotTiles } from "./domain/plots.js";
 import { openYards, yardTree } from "./domain/yards.js";
 import files from "./asset-index.js";
 import { tileFetch } from "./early-tile.js";
@@ -37,6 +38,18 @@ export async function yardOf(key, register, lacks) {
   } catch (e) {
     console.warn("Yards unavailable", key, e);
     lacks?.("yards");
+  }
+}
+// The surveyed ground of a tile (domain/plots.js). Without it the tile is drawn as
+// the others are.
+export async function plotsOf(key) {
+  if (!plotTiles.has(key)) return;
+  try {
+    const r = await fetch("/plots/" + key + ".bin", { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw Error("Missing plots");
+    return plotGround(await r.arrayBuffer());
+  } catch (e) {
+    console.warn("Plots unavailable", key, e);
   }
 }
 // Locations and size classes come from Puuatlas. Crown spread and height

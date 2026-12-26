@@ -1,6 +1,7 @@
 import { hash } from "./wall-frames.js";
 import { uses } from "./building-kind.js";
 import { roofKit } from "./roof-kit.js";
+import { coloursOf } from "./survey-paint.js";
 import { edges, kinds, roofCells, roofNear, roofRow, roofTexels } from "./roof-kinds.js";
 
 // Split the upward faces of a surveyed sheet into roof planes. Each plane
@@ -184,7 +185,6 @@ const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 // brightest skylights. The survey photographs lean green beside the city's
 // orthophotos of the same roofs, which the last factors take out.
 function survey({ members, area }, { vertices: v, indices }, image) {
-  if (!image) return;
   const samples = [], each = Math.max(1, Math.min(24, Math.round((area * 0.6) / members.length)));
   for (const i of members) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
@@ -280,8 +280,9 @@ export function dressRoofs(planes, mesh, image, houseAt) {
   }
   const parent = planes.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
-  for (const plane of planes) {
-    plane.mean = survey(plane, mesh, image);
+  const colours = coloursOf(image, "roofs", planes.map(({ members }) => members[0]), (i) => survey(planes[i], mesh, image));
+  for (const [i, plane] of planes.entries()) {
+    plane.mean = colours[i];
     plane.tone = plane.mean && toneOf(plane.mean);
   }
   // Two sides of one ridge share a covering, whichever of them is in
