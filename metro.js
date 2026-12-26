@@ -14,7 +14,7 @@ import { name as central } from "./domain/metro-hall.js";
 import { createRiders } from "./simulation/metro-riders.js";
 import { addRoom } from "./domain/indoors.js";
 import { touchScreen } from "./device.js";
-import { doors as hakaniemi } from "./domain/hakaniemi-way.js";
+import { waysUp } from "./domain/ways-up.js";
 import { stationHalls } from "./domain/station-halls.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
@@ -86,7 +86,7 @@ export async function metroLine({ scene, paint, link }) {
     // the one across the corridor when he has left that.
     const now = performance.now(), used = (hall) => {
       const { name } = hall, { lane } = stationHalls[name] ?? {};
-      if (wanted.includes(name) || name === "Hakaniemi" && hakaniemi.wanted) return true;
+      if (wanted.includes(name) || waysUp[name]?.state.wanted) return true;
       if (!own && !below.afoot || hall.away(eye) > 480) return false;
       const crossing = lane === undefined ? undefined : [...crossings.values()].find(({ keys }) => keys.includes(name));
       return own || !crossing || crossing.wanted || hall.holds(eye);
@@ -96,18 +96,19 @@ export async function metroLine({ scene, paint, link }) {
       else if (hall.idle() && now - (hall.used ??= now) > 5000) hall.release();
     }
   }
-  // The way up at Hakaniemi, for whoever walks up to its door in the street or comes by train.
-  let wayUp, digging = false;
-  function tendWay(eye) {
-    const hall = halls.some(({ name }) => name === "Hakaniemi"), near = hall || asked.has("Hakaniemi") || hakaniemi.wanted;
-    if (near && !wayUp && !digging) {
-      digging = true;
-      import("./station-way.js").then(({ stationWay }) => stationWay({ link })).then((way) => { wayUp = way; digging = false; }, (error) => { console.warn("Way up unavailable", error); setTimeout(() => { digging = false; }, 20000); });
+  // The way up at a station, for whoever walks up to its door in the street or comes by train.
+  const digging = new Set();
+  function tendWay(station, { state }, eye) {
+    const hall = halls.some(({ name }) => name === station), near = hall || asked.has(station) || state.wanted;
+    if (near && !state.way && !digging.has(station)) {
+      digging.add(station);
+      import("./station-way.js").then(({ stationWay }) => stationWay({ link, station })).then(() => digging.delete(station), (error) => { console.warn("Way up unavailable", error); setTimeout(() => digging.delete(station), 20000); });
     }
-    if (!wayUp) return;
-    wayUp.update(eye, hall);
-    if (wayUp.inside && !hall) askHall("Hakaniemi");
-    if (!near && !wayUp.inside) { wayUp.release(); wayUp = undefined; }
+    const { way } = state;
+    if (!way) return;
+    way.update(eye, hall);
+    if (way.inside && !hall) askHall(station);
+    if (!near && !way.inside) way.release();
   }
   // Who stands in the visitor's own train. They are no part of any hall.
   const riders = createRiders(touchScreen ? 3 : 5);
@@ -167,7 +168,7 @@ export async function metroLine({ scene, paint, link }) {
     coupleMetros(spots, seat);
     const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
     tendHalls(own, eye);
-    tendWay(eye);
+    for (const [station, way] of Object.entries(waysUp)) tendWay(station, way, eye);
     riders.follow(seat?.mode === "metro" ? seat : undefined, trainAt, own && own.track.stations.find((stop) => Math.abs(stop.s - own.s) < 45)?.name);
     let hall;
     // Two stations may lie so close that both are near.

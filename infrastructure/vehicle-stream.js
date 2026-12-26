@@ -78,5 +78,5 @@ function append(live, store,
   }
   v.points.push(point);
   if (live && v.points.length > 45) v.points.shift();
-  return true;
+  return v;
 }

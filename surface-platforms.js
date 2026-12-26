@@ -349,7 +349,9 @@ export function paint(at, options = {}) {
   });
 }
 
-const near = 260;
+// People and furniture come within `near` metres of the middle. From the street below the
+// edge hides most of them, so there they come later.
+const near = 260, nearBelow = 100;
 // A station comes for whoever is within `soon` metres and goes beyond `gone`. From there
 // its roof is a line of a few pixels.
 const soon = 2600, gone = 3400;
@@ -358,6 +360,7 @@ const nobody = [];
 // how to take it away.
 async function raise(station, { scene, link }) {
   const at = survey(station, tracks), [cx, cz] = at.world((station.from + station.to) / 2, 0), { rooms, row } = at.plan;
+  const floor = at.level((station.from + station.to) / 2), reach = (eye) => eye.y < floor ? nearBelow : near;
   const names = nameSheet(station), outside = paint(at, { names });
   const inner = paint(at, { inside: true, material: { depthFunc: T.AlwaysDepth } }), within = paint(at, { inside: true });
   const all = [], add = async (geometry, material, name) => {
@@ -383,7 +386,7 @@ async function raise(station, { scene, link }) {
   if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }]);
   let folk;
   const crowd = (eye, time, level) => {
-    if (Math.hypot(eye.x - cx, eye.z - cz) > near) return nobody;
+    if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
     folk ??= platformFolk(at, Math.round(cx));
     return folk(eye, time, level);
   };
@@ -393,10 +396,10 @@ async function raise(station, { scene, link }) {
   return {
     // True for an eye in one of its rooms.
     show(eye) {
-      const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - 14) < near;
+      const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - floor) < reach(eye);
       for (const mesh of parts) mesh.visible = close;
       const [a, w] = at.local(eye.x, eye.z);
-      const own = close ? rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top) : -1;
+      const own = rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top);
       doors.visible = own < 0;
       fixed.visible = own >= 0;
       halls.forEach((mesh, i) => {

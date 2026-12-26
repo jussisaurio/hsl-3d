@@ -3,9 +3,9 @@
 # ///
 """Heights of the rails at the metro stations in the open air east of Herttoniemi.
 
-uv run bake-station-ground.py survey <station> <cache directory>
-    downloads the city's laser scan of 2021 there and writes the bed of the tracks into station-ground.json
-uv run bake-station-ground.py ground
+uv run tools/bake-station-ground.py survey <station> <cache directory>
+    downloads the city's laser scan of 2021 there and writes the bed of the tracks into domain/station-ground.json
+uv run tools/bake-station-ground.py ground
     fits the terrain grid to the bed of the tracks, into terrain-cuts.json and public/terrain.bin
 
 Afterwards: node bake-metro.js. Sheets of the scan have about 120 MB each and are deleted once read.
@@ -17,10 +17,12 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
 import scene_grid as geo
 
-ROOT = Path(__file__).parent
-FILE = ROOT / "station-ground.json"
+FILE = ROOT / "domain" / "station-ground.json"
 CUTS = ROOT / "terrain-cuts.json"
 SCAN = "https://ptp.hel.fi/DataHandlers/Lidar_kaikki/Default.ashx?q="
 ABOUT = ("Bed of the metro tracks at stations in the open air: metres along the platform from its western end, and metres over the sea (N2000). "
@@ -170,7 +172,7 @@ def ground():
                 grid[q] = v
         print(name, int((abs(height - before) > 1).sum()), "points, from", (height - before).min() / 10, "to", (height - before).max() / 10, "m; over the bed at most", round(float((share @ height - goal).max()) / 10 - 0.2, 2), "m, under it", round(float((goal - share @ height).max()) / 10 + 0.2, 2))
     known["points"] = [[c, r, v] for (c, r), v in sorted(cuts.items())]
-    known["about"] = known["about"].split(" At the metro")[0] + " At the metro stations of station-ground.json also points beside the rails, see bake-station-ground.py."
+    known["about"] = known["about"].split(" At the metro")[0] + " At the metro stations of domain/station-ground.json also points beside the rails, see tools/bake-station-ground.py."
     CUTS.write_text(json.dumps(known, separators=(",", ":")) + "\n")
     write_terrain(lower(read_terrain(), known["points"]))
 

@@ -202,10 +202,10 @@ const bed = 0.5, overStreet = 4, overSea = 6;
 const houses = [{ track: 0, x: 11196, z: -3642, r: 32 }, { track: 3, x: 7970, z: -6851, r: 6 }];
 // At the ends of the line the station house lies under the rails, its roof this far over our ground.
 const roofs = { "Mellunmäki": 1.4, "Vuosaari": 1.6 };
-// Measured at some stations in the open air, see bake-station-ground.py: rails in metres
+// Measured at some stations in the open air, see tools/bake-station-ground.py: rails in metres
 // over the sea at a place on the map, from the bed of the scan or from the platform.
 const overBed = 0.18;
-const surveys = Object.values(read("./station-ground.json").stations).map(({ origin: [x0, z0], along: [ux, uz], platform, bed }) => ({ x, z, on }) => {
+const surveys = Object.values(read("./domain/station-ground.json").stations).map(({ origin: [x0, z0], along: [ux, uz], platform, bed }) => ({ x, z, on }) => {
   const a = (x - x0) * ux + (z - z0) * uz, w = (z - z0) * ux - (x - x0) * uz, i = bed.findIndex(([at]) => at > a);
   if (Math.abs(w) > 30 || i < 1) return;
   if (on) return platform - edge;

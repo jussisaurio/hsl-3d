@@ -32,6 +32,9 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
   assert.equal(mesh.material.vertexShader, fittings.vertexShader);
   assert.equal(mesh.material.uniforms.daylight, fittings.uniforms.daylight);
   const { data } = mesh.material.uniforms.kit.value.image, { slot } = mesh.geometry.attributes;
+  assert.ok(slot.array.length === total && slot.array.every((v, i) => v === i), "the list stands still");
+  // What a camera is given to draw, as numbers of pieces.
+  const ranges = (list) => { const got = new Set(); for (let k = 0; k < list.length; k += 2) for (let i = 0; i < list[k + 1]; i++) { assert(!got.has(list[k] + i)); got.add(list[k] + i); } return got; };
   const matrix = new T.Matrix4(), at = new T.Vector3(), size = new T.Vector3(), turn = new T.Quaternion();
   const read = (i) => {
     const o = i * 16, d = data;
@@ -76,25 +79,19 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     trimRoofs(entry, camera);
-    if (height === 0 && yaw !== 0.1) turned.push(mesh.geometry.instanceCount);
-    const drawn = mesh.geometry.instanceCount, listed = new Set(slot.array.subarray(0, drawn));
-    assert.equal(listed.size, drawn);
-    // A shop window looks back at what is behind the camera.
-    mesh.onBeforeRender(null, null, { isGlazingCamera: true });
-    const mirrored = new Set(slot.array.subarray(0, mesh.geometry.instanceCount));
-    assert.equal(mirrored.size, mesh.geometry.instanceCount);
-    mesh.onBeforeRender(null, null, camera);
-    assert.equal(mesh.geometry.instanceCount, drawn);
-    let seen = 0;
+    let list;
+    mesh.onBeforeRender({ getContext: () => ({ getExtension: () => ({ next: (l) => { list = l && [...l]; } }) }) }, null, camera);
+    const listed = ranges(list), drawn = listed.size;
+    if (height === 0 && yaw !== 0.1) turned.push(drawn);
+    let seen = 0, open = 0;
     for (let i = 0; i < total; i++) {
       const part = read(i);
       if (at.distanceTo(camera.position) >= reachOf(size.x, size.y, size.z, part)) continue;
-      seen++;
-      assert(mirrored.has(i), [key, height, yaw, i, "mirror"].join());
-      if (frustum.containsPoint(at)) assert(listed.has(i), [key, height, yaw, i].join());
+      open++;
+      if (frustum.containsPoint(at)) { seen++; assert(listed.has(i), [key, height, yaw, i].join()); }
     }
-    assert.equal(mesh.visible, mirrored.size > 0);
-    assert(mirrored.size < seen * 2.2 + 400, [key, height, drawn, seen].join());
+    assert(mesh.visible || !open);
+    assert(drawn < seen * 1.8 + 500, [key, height, drawn, seen].join());
     if (height === 2500) assert.equal(drawn, 0);
   }
   assert(turned.some((n) => n < total * 0.6), [key, "looks away", total, ...turned].join());

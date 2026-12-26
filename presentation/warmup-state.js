@@ -6,6 +6,11 @@ const listeners = new Set();
 const held = new WeakSet();
 let open, pending = 0, finished = -Infinity;
 const opened = new Promise((resolve) => { open = resolve; });
+// Roofs, cars, landmarks and others wait for the same moment. They begin one a picture. A
+// page that is hidden draws none, so a timer goes on without it.
+const picture = () => globalThis.requestAnimationFrame && !globalThis.document?.hidden
+  ? new Promise((resolve) => { requestAnimationFrame(resolve); setTimeout(resolve, 100); }) : undefined;
+let turn = opened;
 export const warmup = {
   // Keeps something new out of the picture until its pipeline is there.
   hold(material) { held.add(material); },
@@ -25,7 +30,7 @@ export const warmup = {
   async follow(work) {
     pending++;
     try {
-      await opened;
+      await (turn = turn.then(picture));
       return await work();
     } finally {
       pending--;

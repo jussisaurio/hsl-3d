@@ -1,4 +1,5 @@
 import { showCityLines } from "./presentation/city-lines.js";
+import { groundPixel, wantsClasses } from "./domain/ground-pixel.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { programReady } from "./presentation/program-ready.js";
 import { kauppatori } from "./domain/kauppatori.js";
@@ -30,7 +31,7 @@ import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms, shops } from "./street-irradiance.js";
 import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
-import { clipSurvey } from "./survey-view.js";
+import { boxCopies, clipCopies, clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { bindLater, sendAhead, stopBinding } from "./presentation/tile-binding.js";
@@ -42,6 +43,7 @@ import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
+import { byPlace } from "./presentation/crown-groups.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
@@ -606,12 +608,16 @@ function prepareBuildings(entry, data, map) {
       vents.length,
     );
     const obj = new T.Object3D();
-    vents.forEach(([a, y, b], i) => {
+    // Neighbours follow each other, eight are drawn or left out together.
+    byPlace(vents.length, (i) => vents[i][0], (i) => vents[i][2]).forEach((i, k) => {
+      const [a, y, b] = vents[i];
       obj.position.set(a, y + 0.75, b);
       obj.scale.set(i % 3 ? 1.18 : 2.55, 1.8, i % 2 ? 1.4 : 2.2);
       obj.updateMatrix();
-      details.setMatrixAt(i, obj.matrix);
+      details.setMatrixAt(k, obj.matrix);
     });
+    clipCopies(details, 8)(boxCopies(details, 8));
+    details.name = "Roof vents";
     details.position.copy(mesh.position);
     group.add(details);
     entry.roofs = details;
@@ -1186,9 +1192,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   overviewSince = undefined;
   const moving = deferDetail();
   requestPaving(dist);
-  backdrop(camera.position);
-  const { less } = globalThis.hslStart ?? {}, radius = streetRadius(quality, less);
   const compact = compactDevice();
+  backdrop(camera.position, compact ? pointSize(camera, renderer) : 0);
+  const { less } = globalThis.hslStart ?? {}, radius = streetRadius(quality, less);
   const retirement = retirementRange(quality, compact, less);
   let leaving = 2;
   const frustum = new T.Frustum().setFromProjectionMatrix(
@@ -1259,7 +1265,10 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
       s.props.update?.(camera);
     } else s.props?.hide?.();
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
-    s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
+    // Their pictures take 2.3 MB a tile, and at night up to 12.6. Most of what lies around a
+    // street is seen too flat for them.
+    const { y: eyeHeight } = camera.position, pixel = pointSize(camera, renderer);
+    s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150) && wantsClasses(groundPixel(eyeRange, eyeHeight, pixel), s.surveyed);
     showCover(s, s.surveyed);
     // From above only the city lines are drawn. The strips, about 9 MB in all, go to the
     // card a little before they are seen, those of one tile in a picture.
@@ -1268,7 +1277,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) showCityLines(s.lines, camera.position.y);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
-    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? eyeRange * pointSize(camera, renderer) : 0);
+    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? groundPixel(eyeRange, eyeHeight, pixel, 4) : 0);
   }
   landmarksFrom(camera.position);
   followRooms();
