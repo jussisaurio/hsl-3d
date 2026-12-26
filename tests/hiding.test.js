@@ -13,7 +13,7 @@ globalThis.Worker = class {
   set onmessage(call) { answer = call; }
 };
 globalThis.fetch = async () => new Response(readFileSync("public/solids.bin"));
-const { alsoHidden, hiddenFrom, hidingNow, lookAhead, startHiding, withoutHidden } = await import("../presentation/behind-houses.js");
+const { alsoHidden, hiddenFrom, hidingNow, hidingPictures, lookAhead, startHiding, withoutHidden } = await import("../presentation/behind-houses.js");
 
 const scenery = new Group(), box = (x, z, y = 5, size = 4) => {
   const mesh = new Mesh(new BoxGeometry(size, size, size), new MeshBasicMaterial());
@@ -37,6 +37,7 @@ test("what stands behind houses is left out, and only while that is certain", as
   await startHiding();
   place(267, 12, 421);
   assert.deepEqual(seen(), everything, "before the first answer");
+  assert.deepEqual(hidingPictures, { hidden: 0, late: 1, unready: 0 });
   await look();
   assert(hidingNow(camera.position).ready);
   assert.deepEqual(seen(), everything, "each goes to the card once");

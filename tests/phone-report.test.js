@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, pace, places, programName, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
+import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, houseLine, pace, places, programName, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
 
 test("The pace tells the title, the longest gaps and the usual picture apart", () => {
   const own = pace();
@@ -168,4 +168,9 @@ test("A gap names what was built for the card in it or shortly before", () => {
   assert.match(book.lines("after", 5, 48, (from, to) => builtIn(from, to, news, built))[0], /782 ms: .*\n    29 s not in the table: 4f2a99c1/);
   assert.deepEqual(book.lines("after", 5, 800), []);
   assert.equal(builtIn(0, 1000, Array.from({ length: 9 }, (_, i) => [i, "x"])).at(-1), "and 3 more");
+});
+
+test("The report tells how often nobody knew yet what houses hide", () => {
+  assert.match(houseLine({ hidden: 150, late: 50, unready: 3 }), /: 50 of 203 pictures .*\(24\.6 %\), 3 while/);
+  assert.match(houseLine({ hidden: 0, late: 0, unready: 0 }), /: 0 of 0 .*\(0 %\)/);
 });

@@ -56,6 +56,11 @@ export async function startHiding() {
   };
   worker.onerror = () => { worker = undefined; tables = []; };
 }
+// How the pictures from below `highest` were drawn, for ?report: without what houses
+// hide, with everything because no answer holds for this place, or with everything
+// because something still waits for its program.
+export const hidingPictures = { hidden: 0, late: 0, unready: 0 };
+if (globalThis.hslStart) globalThis.hslStart.houses = hidingPictures;
 // For comparing pictures with and without.
 export const hideBehindHouses = (on) => { wanted = on; };
 export const hidingThings = () => things;
@@ -212,7 +217,9 @@ export function withoutHidden(renderer, camera, draw) {
   whole = !renderer.absent?.();
   const eye = corner.setFromMatrixPosition(camera.matrixWorld), seen = worker && throughHatch(eye), table = !seen && worker && wanted && whole && tables.find((t) => fits(t, eye));
   // Houses are solid down to the ground. From a tunnel one looks below them.
-  if (!seen && (!table || eye.y < heightAt(eye.x, eye.z))) return draw();
+  const deep = eye.y < heightAt(eye.x, eye.z);
+  if (!seen && worker && !deep && eye.y <= highest) hidingPictures[table ? "hidden" : whole ? "late" : "unready"]++;
+  if (!seen && (!table || deep)) return draw();
   for (const mesh of seen ? things.keys() : table.meshes) {
     const thing = things.get(mesh);
     if (seen && (mesh.children.length || !outside(seen.planes, thing.box) || hatch.below((thing.box[0] + thing.box[3]) / 2, (thing.box[2] + thing.box[5]) / 2, thing.box[1]))) continue;
