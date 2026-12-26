@@ -11,6 +11,13 @@ export function outsideView(planes, x, z, raise, radius) {
   return false;
 }
 
+// What of the crowd can be seen in a picture, for simulation/foot-traffic.js: from the eye
+// and in the glass that mirrors the street. Without the planes of both nobody can say.
+export function crowdSight(eye, { planes }, mirror) {
+  if (mirror && !mirror.planes) return;
+  return { eye, sees: (x, z, raise) => !outsideView(planes, x, z, raise, 4) || !!mirror && !outsideView(mirror.planes, x, z, raise, 4) };
+}
+
 // A tile centre can be almost 860 m from a camera touching its corner.
 export function tileDistance(eye, tile, size) {
   const x = eye.x - tile.x * size,

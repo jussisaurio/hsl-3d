@@ -67,6 +67,12 @@ export function pedestrian(p) {
     // with floating-point zeros so switching to motion does not force
     // the engine to migrate every existing pedestrian object at once.
     dt: -0,
+    // Whoever is not worked out in a picture coasts: seconds since they were, steps of
+    // the gait a second, and their turn among the others.
+    coasts: false,
+    waited: -0,
+    tempo: -0,
+    turn: -1,
     dx: p.dx ?? -0,
     dz: p.dz ?? -0,
     vx: -0,

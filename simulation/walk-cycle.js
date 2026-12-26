@@ -151,6 +151,20 @@ function follow(p, d) {
   p.az = w0 * (a.z + a.dz * l - a.dx * u) + w1 * (b.z - (a.dx * u + b.dx * v) / 2) + w2 * (b.z + b.dz * r - b.dx * v);
   p.yaw = a.yaw + turned(a.yaw, b.yaw) * smooth(k);
 }
+// Nobody sees whether they give way or turn a corner this picture or the next few. They go
+// on as they went, along with the point of the lane they belong to, so that the next step
+// worked out in full begins from there.
+export function coast(p, time) {
+  const dt = time - p.time;
+  p.dt = dt;
+  p.time = time;
+  p.waited += dt;
+  p.coasts = true;
+  const x = p.vx * dt, z = p.vz * dt;
+  p.px += x; p.ax += x; p.lastAx += x;
+  p.pz += z; p.az += z; p.lastAz += z;
+  p.phase = (p.phase + p.tempo * dt) % 1;
+}
 export function locate(p, time) {
   const dt = time - p.time;
   p.dt = dt > 0 && dt < 0.2 ? dt : 0;
@@ -214,6 +228,7 @@ export function locate(p, time) {
     p.pz = p.az;
     p.phase = ((p.start + time * p.speed) / strideOf(p)) % 1;
   }
+  p.coasts = false;
   p.avoidX = p.avoidZ = 0;
 }
 
@@ -320,7 +335,16 @@ function joinHands(p) {
 
 export function steer(people, visitor) {
   let used = 0, pairs = 0;
+  // Those who coast only stand in the way of the others.
   for (const p of people) {
+    if (!p.coasts) continue;
+    const key = cell(Math.floor(p.ax / 4), Math.floor(p.az / 4));
+    p.next = cells[key];
+    if (!p.next) touched[used++] = key;
+    cells[key] = p;
+  }
+  for (const p of people) {
+    if (p.coasts) continue;
     const x = Math.floor(p.ax / 4), z = Math.floor(p.az / 4);
     const key = cell(x,z);
     for (let j = -1; j <= 1; j++)
@@ -344,7 +368,7 @@ export function steer(people, visitor) {
   if (visitor) {
     visitor.avoidX = visitor.avoidZ = 0;
     for (const p of people) {
-      if (p.seated || p.riding || p.route || Math.abs(p.raise) > 0.7) continue;
+      if (p.coasts || p.seated || p.riding || p.route || Math.abs(p.raise) > 0.7) continue;
       const seen = regard(p, visitor);
       if (seen && !p.locked) {
         pair(p, visitor, p.ax - visitor.px, p.az - visitor.pz);
@@ -358,7 +382,8 @@ export function steer(people, visitor) {
     }
   }
   for (const p of people) {
-    const w = p.dt ? 1 - Math.exp(-p.dt * 6.4) : 1;
+    if (p.coasts) continue;
+    const w = p.dt ? 1 - Math.exp(-(p.dt + p.waited) * 6.4) : 1;
     const offset2 = p.avoidX * p.avoidX + p.avoidZ * p.avoidZ;
     const cap = offset2 > 0.75 * 0.75 ? 0.75 / Math.sqrt(offset2) : 1;
     p.lastX = p.px;
@@ -377,6 +402,7 @@ export function steer(people, visitor) {
   right.fill(null, 0, pairs);
   for (const p of people) {
     p.next = null;
+    if (p.coasts) continue;
     if (p.shelters) clearShelter(p);
     if (p.dt && !p.locked) {
       const x = p.px - p.lastX,
@@ -390,8 +416,10 @@ export function steer(people, visitor) {
         -0.56,
         Math.min(0.56, Math.atan2(Math.sin(angle), Math.cos(angle))),
       );
-      p.lean += (correction * p.walk - p.lean) * (1 - Math.exp(-p.dt * 7));
+      p.lean += (correction * p.walk - p.lean) * (1 - Math.exp(-(p.dt + p.waited) * 7));
+      p.tempo = Math.sqrt(p.vx * p.vx + p.vz * p.vz) / (strideOf(p) * Math.max(0.3, p.walk)) + 0.9 * p.shuffle;
     } else p.lean = 0;
+    p.waited = 0;
   }
-  for (const p of people) if (p.mate) joinHands(p);
+  for (const p of people) if (p.mate && !p.coasts) joinHands(p);
 }
