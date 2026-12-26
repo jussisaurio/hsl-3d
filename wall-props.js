@@ -80,7 +80,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
     void main(){
       vec3 eye=cameraPosition-pos,n=normalize(N)*(gl_FrontFacing?1.:-1.);
       float sun=daylight?exposureAt(pos,n,1.)*max(0.,dot(n,sunVector)):0.;
-      vec3 light=daylight?vec3(.62,.70,.80)+sun*vec3(.68,.57,.42):vec3(.20,.26,.40);
+      vec3 light=daylight?skyTone+sun*sunTone:vec3(.20,.26,.40);
       float u=local.x+local.z,aa=max(.002,fwidth(u)),alpha=1.;
       bool iron=kind.y<1.5,glass=kind.y>2.5;
       vec3 color=vec3(.70,.685,.64);

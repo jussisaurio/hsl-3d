@@ -35,16 +35,24 @@ test("only the layers of an array that were written get new smaller levels", () 
   const gl = { device, encoder: () => ({}), later() {}, counts: { bytes: 0 }, small: { copy: ({ to }) => copies.push(to.baseArrayLayer) } };
   const textures = makeTextures(gl), made = () => { textures.mipmap(t); return [...new Set(copies.splice(0))]; }, t = textures.create();
   textures.allocate(t, 0x8c1a, 0x8058, 8, 8, 5, 4);
+  assert.deepEqual(made(), [], "new storage is empty on every level");
+  textures.touch(t, 0, 5);
   assert.deepEqual(made(), [0, 1, 2, 3, 4]);
   assert.deepEqual(made(), []);
   textures.touch(t, 1);
   textures.touch(t, 3, 2);
   assert.deepEqual(made(), [1, 3, 4]);
-  // A target may have been drawn into anywhere, and new storage has nothing yet.
+  // A target may have been drawn into anywhere.
   t.drawn = true; t.changed = null;
   made();
   assert.deepEqual(made(), [0, 1, 2, 3, 4]);
   t.drawn = false;
   textures.allocate(t, 0x8c1a, 0x8058, 8, 8, 2, 4);
+  textures.touch(t, 1);
+  assert.deepEqual(made(), [1]);
+  // Made again with more levels, everything written before needs them.
+  textures.allocate(t, 0x8c1a, 0x8058, 8, 8, 2, 1);
+  textures.touch(t, 1);
+  gl.encoder = () => ({ copyTextureToTexture() {} });
   assert.deepEqual(made(), [0, 1]);
 });

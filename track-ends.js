@@ -32,7 +32,7 @@ ${hallLighting}
       float indoor=westHallCover(uv);
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.)*(1.-indoor);
       float pool=westHallLight(uv);
-      vec3 light=daylight?vec3(.69,.78,.86)+sun*vec3(.66,.53,.4):vec3(.35,.47,.72);
+      vec3 light=daylight?skyTone+sun*sunTone:vec3(.35,.47,.72);
       light=mix(light,vec3(.29,.33,.41)+vec3(.54,.44,.319)*pool,indoor*.86);
       float spec=pow(max(0.,dot(n,normalize(sunVector+view))),34.)*sun;
       vec2 sampleAt=vec2(uv.x+.56*uv.y,uv.y*.76+p.y);

@@ -717,7 +717,7 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
    float sunny=s.sun*box.sun;
    sunHit*=sunny;sunUsed*=sunny;
    sunny*=box.flank==0.?max(0.,w.sun.z):abs(box.flank)<1.5?max(0.,box.flank*w.sun.x):0.;
-   light=vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny*exposure;
+   light=skyTone*ambient*shade+sunTone*sunny*exposure;
    c=albedo*light;
  }else{
    // Haze and clouds over a lit city send some of its light back.
@@ -806,7 +806,7 @@ vec3 farFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
      sunHit*=sunny;sunUsed*=sunny;
      sunny*=w.sun.z*exposure;
    }
-   light=vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny;
+   light=skyTone*ambient*shade+sunTone*sunny;
    c=albedo*light;
  }else{
    // Haze and clouds over a lit city send some of its light back.
@@ -950,7 +950,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  vec3 trim=trimPaint(w);
  vec2 gx=vec2(w.px.x,0.),gy=vec2(0.,w.px.y);
  float height=p.y+w.lift;
- vec3 indirect=vec3(.62,.70,.82),c0=vec3(0.);
+ vec3 indirect=skyTone,c0=vec3(0.);
  vec3 warmth=lampSpill(height,world);
  float inside=clamp(o.clear/foot+.5,0.,1.);
  if(inside<1.||flank!=0.){
@@ -1041,9 +1041,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    }
    float facing=max(0.,dot(m,w.sun));
    if(daylight){
-     // Sunny paving throws warm light up the lower storeys.
-     vec3 bounce=vec3(.150,.122,.085)*exp(-height*.11)*(1.-.45*m.y);
-     c0=albedo*(indirect*(.92+.16*m.y)*ambient*occlusion+bounce+vec3(.68,.57,.41)*facing*exposure*shade);
+     c0=albedo*(indirect*(.92+.16*m.y)*ambient*occlusion+sunTone*facing*exposure*shade);
    }else{
      c0=(albedo+.03)*vec3(.205,.205,.255)*(.86+.3*m.y)*ambient*occlusion;
      c0+=albedo*warmth*(.72+.28*m.z)*(.6+.4*s.sky);
@@ -1132,7 +1130,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        vec2 back=abs(local+w.slope*deep);
        sunny=clamp(min(h.x-back.x,h.y-back.y)/max(.02,foot)+.5,0.,1.)*exposure*shade*w.sun.z;
      }
-     vec3 joinery=paintwork*(daylight?indirect*.80*ambient+vec3(.68,.57,.41)*sunny:vec3(.16,.19,.27)+warmth*.5);
+     vec3 joinery=paintwork*(daylight?indirect*.80*ambient+sunTone*sunny:vec3(.16,.19,.27)+warmth*.5);
      vec3 glass;
      float close=1.-smoothstep(.035,.055,foot);
      if(frame<1.){
