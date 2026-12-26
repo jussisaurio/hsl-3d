@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
-import { behindHall, edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
+import { behindHall, edge, herttoniemi, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
 import { addDecks, decks, deckHeight } from "../deck-height.js";
 import { heightAt, loadTerrain } from "../terrain.js";
 import { bridgePart } from "../domain/monuments.js";
 import { addRoom, cutFloor } from "../domain/indoors.js";
+import { shortWays } from "../domain/short-ways.js";
 import { platformFolk } from "../simulation/platform-folk.js";
 
 const oldFetch = globalThis.fetch;
@@ -193,4 +194,46 @@ test("the platform is left out only for an eye that has the hall before it", () 
       assert(!behindHall(at, eye(a, side, y)), `${station.name} at ${a}, ${side}`);
   }
   assert.equal(halls, 5);
+});
+
+test("an escalator takes a walker along the way that its steps go", () => {
+  let belts = 0;
+  for (const at of surveys) {
+    const { carry, floor } = walkway(at);
+    assert.equal(!!carry, !!at.plan.belt, at.station.name);
+    for (const { along: [p, q], w: [l, r], low, high, belt } of at.plan.flights) if (belt) {
+      belts++;
+      const a = (p + q) / 2, [x, z] = at.world(a, (l + r) / 2), eye = (low + high) / 2 + 1.65, [dx, dz] = carry(x, z, eye);
+      const [a1] = at.local(x + dx, z + dz), before = floor(x, z, eye), after = floor(x + dx, z + dz, eye);
+      assert.ok(Math.abs(a1 - a) > 0.3 && Math.abs(a1 - a) < 0.7);
+      assert.equal(Math.sign(after - before), -belt, `${at.station.name}: 1 leads down`);
+      assert.equal(carry(...at.world(a, l - 0.2), eye), undefined);
+    }
+  }
+  assert.equal(belts, 13);
+});
+
+test("the panes of a hall leave its doors free and stay inside of its walls", () => {
+  for (const { station, plan } of surveys) for (const { box, floor, top, glazed = [], holes } of station.look ? plan.rooms : []) for (const { at: side, p, q, low, high, bars = [] } of glazed) {
+    const [from, to] = side[0] === "a" ? box.slice(2) : box;
+    assert.ok(p >= from && q <= to && low >= floor - 0.01 && high <= top, `${station.name}: ${side} ${p} ${q}`);
+    assert.ok(bars.every((h) => h > low && h < high));
+    for (const door of holes) if (door.out && door.at === side && door.p < q && door.q > p) assert.ok(p <= door.p && q >= door.q, `${station.name}: a pane ends in a door`);
+  }
+});
+
+test("the front of Herttoniemi stands before its house and leaves the doors free", () => {
+  const way = shortWays.Herttoniemi, { ux, uz, world, plan: { rooms: [{ box: [a0, a1, w0, w1], holes, glazed }] } } = herttoniemi(way);
+  const local = ([x, z]) => [(x - way.site.x) * ux + (z - way.site.z) * uz, (z - way.site.z) * ux - (x - way.site.x) * uz];
+  // The corners of the house on the map.
+  for (const [a, w, u, v] of [[a0, w0, -2.6, -10], [a1, w0, 41.1, -9.7], [a1, w1, 40.8, 8.8], [a0, w1, -2.8, 8.4]]) {
+    const [p, q] = local(world(a, w));
+    assert.ok(Math.abs(p - u) < 0.5 && Math.sign(v) * (q - v) > 0 && Math.abs(q - v) < 0.3, `${p} ${q} before ${u} ${v}`);
+  }
+  assert.deepEqual(holes.map(({ at }) => at).sort(), ["w0", "w1"]);
+  for (const { at, p, q } of holes) {
+    const door = way.doors.find((one) => (one.at(0, 0)[1] > 0) === (at === "w1")), [u] = door.at(0, 0);
+    assert.ok(p <= u - door.half && q >= u + door.half);
+    assert.ok(glazed.some((wall) => wall.at === at && wall.p < p && wall.q > q && !wall.kind), "clear panes beside the door");
+  }
 });
