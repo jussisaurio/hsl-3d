@@ -16,7 +16,7 @@ import { catenaryData } from "./catenary.worker.js";
 import { signalTiles } from "./signal-sites.js";
 import { stationTracks } from "./station.js";
 import { roofCell } from "./domain/roof-grid.js";
-import { stationTile, localTile, tileKey, tileSize as size } from "./domain/grid.js";
+import { stationTile, localTile, tileSize as size } from "./domain/grid.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { forEachFootway } from "./domain/footway.js";
 import { entryDistance, forecourtRoutes } from "./domain/station-entrances.js";

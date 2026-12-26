@@ -219,7 +219,7 @@ From the square by the escalators K or L into the passage under the square, down
 
 **Our drawing**, looked at in free photographs of the compass level (2019, CC BY 4.0) and the platform (July 2025, CC0), from which no picture is used: all other heights, widths, tiles, columns, balustrades, vault, lamps, the drawing of the rose, the people.
 
-**Left out on purpose:** shops, adverts, ticket machines, readers, the screens, the ceramic pictures and every other passage, which ends at a plain wall. The stair from the great hall down to the passage stays shut.
+**Left out on purpose:** shops, adverts, ticket machines, readers, the screens, the ceramic pictures and every other passage, which ends at a plain wall. The stair from the great hall down to the passage was shut then, see "The floor under the station".
 
 **What failed or was wrong on the way**
 
@@ -355,7 +355,7 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **Estimated:** a flat ceiling 3.65 m over the platform, plain houses round the stairs where the map cuts them out of the platform, light concrete, panels on the walls, lamps, benches, signs. Itäkeskus lies 3 m under the street, the metres are ours. Pillars are not mapped, so there are none, although a ceiling of 27 m without any is hardly true.
 - **Left out:** at Itäkeskus the southern platform is a metre and a half deeper for 13 m, and a small mapped room beside its stairs. The siding ends in the dark.
 - **Edges:** at Itäkeskus they fit the map. At Herttoniemi the mapped edges lie up to 1.7 m beside ours, which follow the rails. One mapped edge there runs right over the rail, so I believe the rails.
-- **Not there:** the way up. At Itäkeskus one cannot get from one platform to the other. Trains to the east open their doors on the right there, as the map has it.
+- **The way up** and from one platform of Itäkeskus to the other: see "The ways up at Herttoniemi and Itäkeskus". Trains to the east open their doors on the right there, as the map has it.
 - **What failed:** the trains at Herttoniemi stood with their front 3.6 m in the tunnel. The recorded reports place them that far forward, and the rule kept only 34 m to the end of the platform, less than half a train. It keeps 40 m now, and they stand 6 m further back. Nothing else on the line moved.
 - **What failed:** on the platform to the west of Itäkeskus the train to the east was offered too, across two tracks. Its report lay some metres off its rails. Which platform a train stands at is asked of our rails now (`beside()` in `domain/boarding.js`).
 - **Cost:** light maps of 9 and 15 KB. Itäkeskus with two trains, from the seat and in 8 directions: at phone size at most 81,186 triangles and 20 draws, on a computer 128,848 and 22. Herttoniemi with one: 39,813 and 17, on a computer 70,154 and 19. In the opening script 115 bytes. No milliseconds taken, no real phone.
@@ -388,6 +388,30 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **So the station was not what janks in that street.** The load was small and is out of the way now. What is hidden goes to the card only when it is first drawn, so the megabytes come on the way down. Those were not measured, nor was an iPhone.
 - **People at Hakaniemi** (`simulation/hakaniemi-folk.js`): 16 on a phone, 24 on a computer. They come in at the door, ride down, wait on the platform and go up again, an estimate like everybody else. They share their steps with those of Rautatientori (`simulation/rounds.js`), who move exactly as before. At phone size at most 82,261 triangles and 21 draws.
 - **What failed:** a name that was never declared in `vehicles.js` stopped the page near Hakaniemi. No test saw it, only the app did.
+
+**The ways up at Herttoniemi and Itäkeskus**
+
+- **What one can do:** walk in from the street, down to the trains and up again. Herttoniemi has the entrances A, B and C, Itäkeskus A, B and C. At Itäkeskus one gets from one platform to the other through the hall over both.
+- **Mapped (OpenStreetMap):** the houses in the street, the doors in their fronts, where stairs, escalators and lifts are, which way each escalator runs. Doors and houses fit together in our picture without moving anything.
+- **Estimated:** all heights, how far the rooms reach within the houses, materials, lamps, low walls round the stairs. The fronts in the street are those that the app invents for every streamed house.
+- **What does not fit:** our platforms lie 3.75 m and 3.2 m under the street. Escalators there need 6.5 m and 5.5 m in plan, and 5 to 13 m are mapped. So the real floors at Itäkeskus lie further apart. Ours begin at the mapped foot and end sooner, and the floor above reaches further. The ceiling over the platforms of Itäkeskus came down from 3.65 to 3.1 m, or it would stand up through the floor of the street.
+- **Not there:** entrance D of Itäkeskus into the shopping centre with its three escalators, and the lifts, whose doors stay shut. Nobody walks about in the upper rooms.
+- **Cost:** light maps of 8 and 11 KB. Nothing of it in the opening script but two circles on the map. At phone size, on foot through all of it: Herttoniemi at most 44,054 triangles and 18 draws, Itäkeskus 83,065 and 24. No milliseconds taken, no phone.
+- **What failed:** my tool said that no houses stand there, because outside the bundled centre they are streamed. With the published tiles (OpenFreeMap, OpenStreetMap contributors, ODbL) they stood where the map has the doors. And I had moved an escalator aside at Herttoniemi until only 15 cm were left to reach it. The test that walks every way found that.
+
+**The floor under the station**
+
+The owner asked for it: from the great hall down the stairs, through the tunnel to the metro, and up again by the real exits.
+
+- **Sources.** Mapped (OpenStreetMap, 25 December 2026, ODbL): the course of every passage, stairs and escalators, the exits with their letters, the shops in the tunnel as points with a name. Published: the operator's plan of the station has gone from its address (404 on 26 December). The city's open data has outlines of underground zoning plans there and no rooms. The operator says the shops close at the end of February 2027 and the entrance on Kaivokatu at about that time (sttinfo.fi 72542852). Until then all of this is open.
+- **1. Great hall to metro, exit J.** Stairs and an escalator in the well, down to the passage. Estimated: their width, the heights, that the escalator runs up. 19 steps are mapped and ours are 22, since our passage lies 3.82 m under the hall. A slope of 30 degrees ends 4 m before the mapped foot.
+- **2. The ring round the compass level** with K-Market, Hesburger, My Salad Bar, Espresso House and CandyTown, two short escalators at the western end, and exit A in its house on Kaivokatu. Estimated: widths, heights, how wide a front is, which way the short escalators run. The stairs and the escalator of exit A lie less than a metre apart on the map and are moved apart by one, and its eastern door by 0.7 m, or it would stand out of the house.
+- **3. The eastern arm** from the passage under the hall to the southern one, with Shop Tetuan, Helsingin Pantti, Lush, Intian Bazaari, King Kebab and The Store. The map has no steps on it, and our passage lies 1.65 m higher than the ring, so the floor slopes by 5 in a hundred. That slope follows from our heights and is no claim about the real floor. The three shops to the west are mapped some 10 m from the passage: their fronts stand on it all the same.
+- **People,** 42 in all, an estimate: between hall and passage, in and out by exit A with a wait at a shop, and round by the eastern arm.
+- **Not there yet:** exits B, C, O, Q and R, Alko, Lan Venus Kynsistudio, the passages to Citycenter, Forum and Sokos, Cybershop, all lifts.
+- **Seen in the app** at phone size, in Chromium on a Mac, on foot without getting stuck: from the square through the great hall, down the stairs, by the eastern arm to the compass level and up the escalator into the hall again, by day. By exit A down, round the ring, over both short escalators and out to Kaivokatu, at night. Where only the underground is drawn: at most 64,721 triangles and 25 draws. No milliseconds of a phone, no iPhone.
+- **Dearer than the rest:** at the foot of the stairs of the great hall the hall and the city are still drawn: 273,984 triangles towards the passage and 456,524 looking up the stairs, in the hall itself 275,136, before its door 398,839. That ends 0.8 m into the passage, there it is 64,721. The city could stop as soon as the opening overhead is out of the picture, but people, labels and shadows would then switch with every turn of the head. Counted from what goes to the card, one place each. `renderer.info` of Three is no use for the city any more: it said 1,784,362 before the door.
+- **What the tests found before anybody saw it:** one could stand on the end of the low wall beside an escalator (at Herttoniemi and Itäkeskus too), and in the handrail where it reaches out into the compass level. A gap of 10 cm at the end of a sill. The city stopped being drawn while a strip of the hall was still to be seen up the stairs.
 
 ## To check by ear
 

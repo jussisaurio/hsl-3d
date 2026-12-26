@@ -236,6 +236,7 @@ test("a change of view carries position, direction, lens and speed over", () => 
     camera.fov = seat ? 74 : 45;
     camera.lookAt(camera.position.x + 10, seat ? 3 : 5, seat ? 10 : 0);
     moving = blend.apply(i === 20, dt, seat);
+    assert.equal(blend.waiting, i === 20, "the old camera goes on for one picture only");
     camera.getWorldDirection(gaze);
     if (i > 1) {
       const now = camera.position.clone().sub(last).divideScalar(dt);
@@ -249,6 +250,22 @@ test("a change of view carries position, direction, lens and speed over", () => 
   assert(!moving);
   near(camera.position.y, 3);
   near(camera.fov, 74);
+});
+
+test("a change of view between street and tunnel never shows the rock in between", () => {
+  const seat = new Vector3(60, -20, 0), street = new Vector3(0, 30, 40);
+  for (const [from, to] of [[street, seat], [seat, street], [seat, new Vector3(260, -20, 0)]]) {
+    const camera = new PerspectiveCamera(45, 1.5), blend = createCameraBlend(camera, () => 0, () => 0);
+    let moving;
+    for (let i = 0; i < 200; i++) {
+      camera.position.copy(i >= 20 ? to : from);
+      camera.quaternion.identity();
+      moving = blend.apply(i === 20, frame / 1000, to.y < 0);
+      if (i > 20) assert(camera.position.distanceTo(to) < 10, `in the rock at ${i}, ${camera.position.toArray()}`);
+    }
+    assert(!moving);
+    near(camera.position.distanceTo(to), 0);
+  }
 });
 
 test("a vehicle camera swings past a wall instead of snapping, and never stands inside it", () => {

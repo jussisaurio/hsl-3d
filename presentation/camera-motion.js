@@ -7,7 +7,7 @@ export function cameraMotion(options) {
   const { camera, canvas, input, session } = options;
   // Reduced motion keeps what a hand or a key moves, and cuts the rest.
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const blend = createCameraBlend(camera, options.roof);
+  const blend = createCameraBlend(camera, options.roof, options.land);
   const motion = createCameraMotion({
     ...options, still, now: () => performance.now(),
     held: () => options.gestures.held, tracked: () => options.mapFocus.tracking,
@@ -28,5 +28,6 @@ export function cameraMotion(options) {
   return Object.defineProperties({ carry, film }, {
     ...Object.getOwnPropertyDescriptors(motion),
     moving: { get: () => motion.moving || blend.active },
+    waiting: { get: () => blend.waiting },
   });
 }

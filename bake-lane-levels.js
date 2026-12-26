@@ -4,7 +4,6 @@
 // Again after a change of the tiles, decks.json, the terrain or the drawn floors:
 //   node bake-lane-levels.js
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { extrude } from "./buildings.js";
 import { addDecks, deckHeight } from "./deck-height.js";
 import { deckMeshes } from "./deck-meshes.js";

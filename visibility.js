@@ -25,18 +25,6 @@ export function tileDistance(eye, tile, size) {
   return Math.hypot(Math.max(-x, x - size, 0), Math.max(-z, z - size, 0));
 }
 
-// Retire outgoing resources only when their slots are needed. The caller
-// binds replacements and restores all displaced base geometry in one turn.
-export function retireSurplus(resident, wanted, remove) {
-  let extra = resident.size - wanted.size;
-  if (extra <= 0) return;
-  for (const key of resident.keys()) {
-    if (wanted.has(key)) continue;
-    remove(key);
-    if (--extra === 0) break;
-  }
-}
-
 // A low, oblique camera can be a whole block away from its orbit centre.
 // Move the street simulation towards the eye at grazing angles.
 export function streetFocus(out, x, z, range, eye) {

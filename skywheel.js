@@ -7,7 +7,7 @@ const white = [0xf4f6f6], steel = [0xd3dadd], blue = [0x2c6da3], glass = [0x4d56
 const hub = 21.6, radius = 18, foot = 1.6;
 
 export function skyWheelModel(kit) {
-  const { at, detail, box, lathe, rod, add } = kit;
+  const { at, detail, box, rod, add } = kit;
   const spoke = (a, r, z) => [Math.sin(a) * r, hub + Math.cos(a) * r, z];
   for (const z of [-1.15, 1.15]) {
     for (const r of [radius, radius - 1.5]) add(new T.TorusGeometry(r, 0.13, 6, 90), 0, hub, z, white);
