@@ -85,17 +85,18 @@ test("A trial changes the pass that draws the city, after it was counted", () =>
 });
 
 test("The city is drawn twice by turns, and the report says how much longer that takes", () => {
-  const sent = [];
-  let clock = false, sum = 0;
-  const context = { clock: (on) => clock = on, cardTimes: () => sent.splice(0) }, own = cityTwice(context);
-  for (let now = 0; now < 40000; now += 20) {
+  let sent = [], clock = false, now = 0, extra = 0;
+  const context = { clock: (on) => clock = on, cardTimes: () => sent.splice(0) }, own = cityTwice(context, () => now);
+  for (; now < 40000; now += 20) {
+    // The map rests for a while.
+    const pass = { again: 1, draws: Array(now > 5000 && now < 9000 ? 7 : 120).fill({}) };
     own.picture(now, true);
-    const pass = { again: 1 };
-    context.trial?.(pass);
-    if (clock) { sum += pass.again - 1; sent.push({ passes: { "city, 353x628": { own: 10 * pass.again, times: pass.again }, "clouds, 1728x384": { own: 1, times: 1 } } }); }
+    context.trial(pass);
+    extra += pass.again - 1;
+    if (pass.draws.length < 40) assert.equal(pass.again, 1);
+    if (clock) sent.push({ sent: now + 1, passes: { "city, 353x628": { own: pass.draws.length < 40 ? 1 : 10 * pass.again, times: pass.again }, "clouds, 1728x384": { own: 1, times: 1 } } });
   }
   assert.equal(clock, false);
-  assert.equal(context.trial, undefined);
-  assert.ok(sum >= 16 && sum % 8 === 0, "whole rounds only");
+  assert.ok(extra >= 16 && extra % 8 === 0, "whole rounds: " + extra);
   assert.match(own.line(), /once takes the card 10\.0 ms, twice in one picture 20\.0, 2\.00 times as long .* asked for 50 a second/);
 });
