@@ -472,6 +472,24 @@ Loading, the settling after the title, a pinch over Kluuvi down to the street, t
 - **Lanes worked out in the worker:** the picture of 80 to 90 ms in the first second stayed. Not named.
 - The last set shows no gain in the pinch (25 32 27 to 30 23 28) or the settling (3 3 7 to 5 4 11). All of this is on r8/sweep-e.
 
+### What a picture of a drag costs the page, 26 December
+
+Base fbddb036, Chromium at phone size, page 5 times slower, quiet Mac, not an iPhone. Sixteen drags at the street, begun 2.5 s after the pinch, three runs: 16.7 ms a picture, the pace of the screen, none over 33 ms without the profiler. A drag 0.3 s after the pinch has 18.0 to 18.2 ms on average, with 13 to 20 of 94 pictures over 20 ms.
+
+The page is busy for 13.9, 13.2 and 13.6 ms a picture, with the profiler on:
+
+| Part | ms | Who has it |
+| --- | ---: | --- |
+| Drawing the city, Three and our layer | 5.5 | Kept draws: r8/retained |
+| People | 1.5 | r8/people-index |
+| Cars and cyclists | 1.2 | Cars: r8/retained |
+| Browser | 1.2 | |
+| Where the vehicles are | 1.0 | Nobody |
+
+No function has more than 0.41 ms of its own.
+
+**Dropped: matrices of things that stand still** (r8/standing, 9b860fa6). Three works out 483 a picture, 470 of them for things that never moved in the drag (one run), most of them small moored boats and Christmas bulbs that are hidden in June. All matrices of the main pass take 0.48 ms together, so locking the still ones cannot bring the 0.5 ms that were asked for. Built and tested, not measured, not merged.
+
 ## What the card holds
 
 By day at 2880 x 1800, after 15 s: 626 MB, after a drag 697 MB. The largest parts:
