@@ -4,6 +4,7 @@
 // turns slowly, so that nothing kept is shown again, --still leaves it alone.
 // Passes overlap on Apple cards. A pass is therefore counted from the end of the one
 // before it, and the sum is the time the card was busy.
+// Any other place: --view=x,z,distance,elevation,yaw (several times), with --sky night and --phone.
 // Views come from tools/switch-views.js, opening and opening-night are where a visit
 // begins. --grade is the sharpness, a phone draws with .75 to 1.2. Measure on a quiet machine.
 import { writeFileSync } from "node:fs";
@@ -17,7 +18,8 @@ import { switchViews } from "./switch-views.js";
 
 const { values: say, positionals: [name = "."] } = parseArgs({ allowPositionals: true, options: {
   views: { type: "string", default: "street-day,street-night,phone-street-day,phone-street-night" }, frames: { type: "string", default: "90" },
-  still: { type: "boolean" }, size: { type: "string" }, grade: { type: "string" }, write: { type: "string" }, builds: { type: "string", default: join(tmpdir(), "hsl-builds") }, "build-only": { type: "boolean" } } });
+  still: { type: "boolean" }, size: { type: "string" }, grade: { type: "string" }, write: { type: "string" }, builds: { type: "string", default: join(tmpdir(), "hsl-builds") }, "build-only": { type: "boolean" },
+  view: { type: "string", multiple: true }, sky: { type: "string", default: "day" }, phone: { type: "boolean" } } });
 
 // Runs in the page before the app.
 function listen() {
@@ -96,8 +98,9 @@ if (process.argv[1] === import.meta.filename) {
   const site = await serve(version, built);
   // The timer counts in steps of 0.1 ms unless the browser is told that nobody minds.
   const browser = await chromium.launch({ args: ["--ignore-gpu-blocklist", "--enable-webgpu-developer-features", alone] });
-  for (const which of say.views.split(",")) {
-    const opening = /^opening/.test(which), { view, sky, weather, query, phone, size, density } = opening ? { sky: which.endsWith("night") ? "night" : "day", phone: true, size: "402x714", density: "3" } : switchViews[which] ?? {};
+  const places = Object.fromEntries((say.view ?? []).map((view) => [view, { view, sky: say.sky, ...say.phone && { phone: true, size: "402x714", density: "3" } }]));
+  for (const which of say.view ? Object.keys(places) : say.views.split(",")) {
+    const opening = /^opening/.test(which), { view, sky, weather, query, phone, size, density } = opening ? { sky: which.endsWith("night") ? "night" : "day", phone: true, size: "402x714", density: "3" } : places[which] ?? switchViews[which] ?? {};
     if (!view && !opening) throw Error("Only views with a fixed place: " + Object.keys(switchViews).filter((name) => switchViews[name].view).join(", "));
     const [x, z, distance, elevation, yaw] = (view ?? "").split(",").map(Number);
     const p = await openPage(browser, site.url, { query: [`sky=${skies[sky]}`, weather, query].filter(Boolean).join("&"), view: view && { x, z, distance, elevation, yaw }, phone, size: (say.size ?? size)?.split("x").map(Number), density: Number(density ?? 2), before: listen });

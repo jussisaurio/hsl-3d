@@ -1,5 +1,6 @@
 import { stands } from "./indoors.js";
 import { flight, rails } from "./metro-way.js";
+import { leaf } from "./short-ways.js";
 
 // Ways between the street and a deep platform by long escalators, laid from the plan of a
 // station (kamppi-way.js) in the metres of its hall: u along the platform, w to the right
@@ -119,7 +120,7 @@ export function find(way, plan, x, z, eye) {
     if (y > floor && stands(y, eye)) { floor = y; best = area; }
   }
   if (!best) return;
-  const out = way.doors.some((door) => { const [deep, side] = door.from(u, w); return deep <= 0 && deep > -5 && Math.abs(side) < 2; });
+  const out = way.doors.some((door) => { const [deep, side] = door.from(u, w); return deep <= -leaf && deep > -5 && Math.abs(side) < 2; });
   return { u, w, floor, ceiling: best.ceiling, carry: best.carry, inside: !out };
 }
 export function wayRoom(way, plan) {
