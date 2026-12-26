@@ -35,7 +35,8 @@ const platformRoof = { survey: { x: 2050.5, z: -1478, yaw: 0 }, clearing: [[36, 
 export const clearings = [...monuments, stationWalls, platformRoof];
 // These only dress a surveyed building; the rest have an outline of their own.
 const dressing = ["market-hall", "palace", "city-hall"];
-export const outlined = monuments.filter((m) => !dressing.includes(m.id));
+export const dresses = ({ id }) => dressing.includes(id);
+export const outlined = monuments.filter((m) => !dresses(m));
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
 const within = ({ survey: { x, z, yaw }, parts }, px, pz) => {
   if (!parts) return false;

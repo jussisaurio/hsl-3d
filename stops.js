@@ -22,6 +22,7 @@ import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
 import { surfaceAt, loadCentre } from "./terrain.js";
 import * as T from "three";
+import { boxCopies, clipCopies } from "./survey-view.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -38,6 +39,10 @@ export function benchVisible(row) {
 }
 let paintRevision=-1;
 const labels = new Array(maximum);
+// The next stops while their labels are painted, a few in each picture. Until all are
+// done the old ones stand, and nothing of the sheet is sent.
+let coming;
+const paintShare = 1.5;
 let previousX = Infinity,
   previousZ = Infinity,
   group,
@@ -225,6 +230,7 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
   if (!transparent) mesh.layers.enable(1);
   skipInMirrors(mesh);
   mesh.frustumCulled = false;
+  mesh.userData.fit = clipCopies(mesh, together);
   group.add(mesh);
   return mesh;
 }
@@ -284,8 +290,10 @@ export const cancelStopLabels = prepared.cancel;
 
 export function refreshStopBoard(ref) {
   const slot = labels.findIndex(row => row?.shelter?.display && stopReference(row) === ref);
-  if(slot<0)return;
+  // This one is about to leave, and its place in the sheet has been painted over.
+  if(slot<0||coming?.fresh.has(slot))return;
   label(slot,labels[slot]);
+  atlas.addLayerUpdate(slot);
   atlas.needsUpdate=true;
 }
 function label(i,row) {
@@ -295,12 +303,13 @@ function label(i,row) {
   else atlas.image.data.set(paintLabel(ctx,row), i * stopCard.bytes);
   const departures=departureSigns.read(row)?.lines;
   if(departures)paintDepartures(words.subarray(start,start + stopCard.pixels),departures);
-  atlas.addLayerUpdate(i);
 }
 
 // Far stops drop their brackets and trims. The refresh distance keeps this
 // well outside the range where one would be missed.
 const fineRange = 165;
+// Pieces of a stop follow each other in the lists. Only those in the view are drawn.
+const together = 8;
 function furniture(row, slot, near) {
   const { angle, shelter } = row;
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -380,6 +389,12 @@ export function updateStops(x, z, dist, warm=false) {
   // crossing intermediate scales and repaint once the user settles.
   const shift = paintRevision === streetRegister.revision ? Math.hypot(previousX - x, previousZ - z) : Infinity;
   if (!warm && zooming() && shift < 245) return;
+  if (coming && shift < stopRefreshDistance) {
+    paintComing(warm ? Infinity : paintShare);
+    if (coming) return;
+    furnish(x, z, dist);
+    return;
+  }
   if (shift < stopRefreshDistance) {
     updateGuides(nearby, x, z, dist, labels);
     return;
@@ -389,20 +404,28 @@ export function updateStops(x, z, dist, warm=false) {
   paintRevision = streetRegister.revision;
   // The GPU label sheet limits furniture, never boarding or walking routes.
   // @ride nearest
-  nearby = streetRegister.nearest(x, z).slice(0, maximum);
+  const next = streetRegister.nearest(x, z).slice(0, maximum), stay = new Set(next), known = new Set(labels), fresh = new Map();
   // Keep the old cell for every stop still in range. Only paint newcomers.
-  // @ride labels
-  const next = new Set(nearby);
-  const fresh = nearby.filter(row => !labels.includes(row));
-  let changed = false;
-  for (let i=0; i<maximum; i++) {
-    if (next.has(labels[i])) continue;
-    labels[i] = fresh.pop();
-    if (labels[i]) {
-      label(i, labels[i]);
-      changed = true;
-    }
+  const newcomers = next.filter(row => !known.has(row));
+  for (let i=0; i<maximum; i++) if (!stay.has(labels[i])) fresh.set(i, newcomers.pop());
+  coming = { next, fresh, waiting: [...fresh.keys()].filter((i) => fresh.get(i)) };
+  // Nobody watches a rehearsal.
+  paintComing(warm ? Infinity : paintShare);
+  if (!coming) furnish(x, z, dist);
+}
+// @ride labels
+function paintComing(share) {
+  const { next, fresh, waiting } = coming, start = performance.now();
+  while (waiting.length) {
+    const i = waiting.pop();
+    label(i, fresh.get(i));
+    if (waiting.length && performance.now() - start > share) return;
   }
+  for (const [i, row] of fresh) { labels[i] = row; if (row) { atlas.addLayerUpdate(i); atlas.needsUpdate = true; } }
+  nearby = next;
+  coming = undefined;
+}
+function furnish(x, z, dist) {
   // @ride guides
   updateGuides(nearby, x, z, dist, labels);
   const mirrors = [];
@@ -433,10 +456,10 @@ export function updateStops(x, z, dist, warm=false) {
   preparePoster(dist);
   invalidateSun(true);
   // @ride atlas
-  if (changed) atlas.needsUpdate = true;
   for (const mesh of group.children) {
     mesh.visible = mesh.count > 0;
     if (!mesh.count) continue;
+    mesh.userData.fit(boxCopies(mesh, together));
     uploadInstances(mesh.instanceMatrix, mesh.count);
     uploadInstances(mesh.instanceColor, mesh.count);
     uploadInstances(mesh.geometry.attributes.kind, mesh.count);

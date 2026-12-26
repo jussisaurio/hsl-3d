@@ -4,6 +4,7 @@ import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { skipInWater } from "./mirror-cull.js";
+import { hiddenFrom } from "./presentation/behind-houses.js";
 import { compactDevice } from "./device.js";
 import { farthest, kitRanges, kitRow, kitTexels, parts, reachGLSL, reachOf } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -187,6 +188,8 @@ export function mountRoofs(entry) {
   const { min, max } = bounds, across = (max.x - min.x) / cells, down = (max.z - min.z) / cells;
   const cell = (v, size) => Math.max(0, Math.min(cells - 1, Math.floor(v / size)));
   const starts = new Uint32Array(kitRanges.length * cells * cells + 1), bins = new Uint16Array(total);
+  // What each cell holds: west, low, north, east, high, south.
+  const rooms = Array.from({ length: cells * cells }, () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
   let i = 0, solid = 0;
   for (const kit of kits) for (let o = 0; o < kit.length; o += stride, i++) {
     const w = Math.hypot(kit[o], kit[o + 1], kit[o + 2]), h = Math.hypot(kit[o + 4], kit[o + 5], kit[o + 6]);
@@ -195,6 +198,9 @@ export function mountRoofs(entry) {
     while (k && reach > kitRanges[k]) k--;
     bins[i] = (k * cells + cell(kit[o + 14] - min.z, down)) * cells + cell(kit[o + 12] - min.x, across);
     starts[bins[i] + 1]++;
+    const room = rooms[bins[i] % (cells * cells)], [px, py, pz] = kit.subarray(o + 12, o + 15), half = Math.hypot(w, h, d) / 2;
+    [px - half, py - half, pz - half].forEach((v, e) => { room[e] = Math.min(room[e], v); });
+    [px + half, py + 2 * half, pz + half].forEach((v, e) => { room[e + 3] = Math.max(room[e + 3], v); });
     if (Math.min(w, h, d) >= 0.5) solid++;
   }
   for (let b = 1; b < starts.length; b++) starts[b] += starts[b - 1];
@@ -236,7 +242,7 @@ export function mountRoofs(entry) {
   casters.name = "roofs shadow";
   // They leave no colour, so in a mirror they would cut holes.
   skipInWater(casters);
-  entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, seen: 0, listed: 0, across, down };
+  entry.fittings = { mesh, casters, bounds, starts, slots, rooms, table: undefined, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, seen: 0, listed: 0, across, down };
   entry.group.add(mesh, casters);
   invalidateSun(false, bounds);
 }
@@ -251,14 +257,18 @@ export function trimRoofs(entry, camera) {
   const p = camera.projectionMatrix.elements;
   const wide = Math.atan(1.15 * Math.hypot((1 + Math.abs(p[8])) / p[0], (1 + Math.abs(p[9])) / p[5]));
   camera.getWorldDirection(ahead);
-  if ((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < slack * slack &&
+  const covered = hiddenFrom(camera.position);
+  if (covered?.table === kit.table && (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < slack * slack &&
     ahead.dot(kit.ahead) > Math.cos(sway) && Math.abs(wide - kit.wide) < 0.02) return;
+  kit.table = covered?.table;
   eye.copy(camera.position);
   kit.ahead.copy(ahead);
   kit.wide = wide;
   const { keen } = shader.uniforms, above = Math.max(0, y - max.y - 6), list = slots.array;
   const beside = (v, from, size) => Math.max(0, from - 1 - v, v - from - size - 1);
   const tall = (max.y + 7 - min.y) / 2, radius = Math.hypot(across / 2 + 1, tall, down / 2 + 1) + slack, dy = min.y + tall - y;
+  // Behind houses is as good as out of the view, for a pane may show it.
+  const unseen = kit.rooms.map(([a, b, c, d, e, f]) => !!covered && a < d && covered((a + d) / 2, (c + f) / 2, b, e, (d - a) / 2, (f - c) / 2));
   let count = 0;
   for (const behind of [false, true]) {
     if (behind) kit.seen = count;
@@ -269,7 +279,7 @@ export function trimRoofs(entry, camera) {
         const range = Math.hypot(beside(x, west, across), above, dz) - slack;
         if (range > keen.value * farthest) continue;
         const cx = west + across / 2 - x, cz = north + down / 2 - z, away = Math.hypot(cx, dy, cz);
-        const hidden = away > radius && Math.acos((cx * ahead.x + dy * ahead.y + cz * ahead.z) / away) >
+        const hidden = unseen[row * cells + column] || away > radius && Math.acos((cx * ahead.x + dy * ahead.y + cz * ahead.z) / away) >
           wide + sway + 0.03 + Math.asin(radius / away);
         if (hidden !== behind) continue;
         for (let k = 0; k < kitRanges.length; k++) {

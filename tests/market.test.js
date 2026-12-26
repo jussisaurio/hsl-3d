@@ -77,10 +77,15 @@ for (const { x, z } of stalls) {
 for (const [x, z, u, v] of marketLanes)
   for (let j = 0; j <= 800; j++) assert(!footprintBlocked(x + ((u - x) * j) / 800, z + ((v - z) * j) / 800));
 assert.equal(lod.levels.length, 3);
-for (const { object } of lod.levels.slice(0, 2)) {
-  assert.equal(object.count, 94);
+const [stands, roofs] = lod.levels.map(({ object }) => object);
+assert.equal(stands.children.length, 2);
+for (const objects of [stands.children, [roofs]]) {
+  assert.equal(objects.reduce((sum, { count }) => sum + count, 0), 94);
   const m = new T.Matrix4();
-  for (const [i, s] of stalls.entries()) {
+  const next = new Map(objects.map((object) => [object, 0]));
+  for (const s of stalls) {
+    const object = objects.length > 1 ? objects[Number(s.canopy.goods === "textiles")] : roofs, i = next.get(object);
+    next.set(object, i + 1);
     assert.equal(object.geometry.attributes.textiles.getX(i), Number(s.canopy.goods === "textiles"));
     object.getMatrixAt(i, m);
     m.premultiply(object.matrixWorld);
@@ -91,9 +96,25 @@ for (const { object } of lod.levels.slice(0, 2)) {
   }
 }
 assert.ok(
-  lod.levels[1].object.geometry.index.count <
-    lod.levels[0].object.geometry.index.count * 0.2,
+  stands.children.every(({ geometry }) => roofs.geometry.index.count < geometry.index.count * 0.2),
 );
+// What the shader would collapse for a seller is not in the shape, and all else is.
+for (const { geometry: { attributes: { detail, position }, index } } of stands.children) {
+  const kinds = new Set(Array.from(index.array, (i) => detail.getZ(i))), textiles = !kinds.has(6);
+  for (const i of index.array) {
+    const kind = detail.getZ(i);
+    if (!textiles) assert(kind < 16);
+    else assert(!(kind >= 5 && kind <= 11));
+  }
+  assert.equal(kinds.has(19), textiles);
+  // The canvas is flat from its peak to its edge: ten strips a side cover it once.
+  let area = 0;
+  for (let i = 0; i < index.count; i += 3) if (detail.getZ(index.getX(i)) === 0) {
+    const [a, b, c] = [0, 1, 2].map((k) => index.getX(i + k));
+    area += Math.abs((position.getX(b) - position.getX(a)) * (position.getZ(c) - position.getZ(a)) - (position.getX(c) - position.getX(a)) * (position.getZ(b) - position.getZ(a))) / 2;
+  }
+  assert(Math.abs(area - 3.012 ** 2) < 0.001, String(area));
+}
 scene.traverse((o) => {
   if (o.geometry) {
     for (const a of Object.values(o.geometry.attributes))
@@ -177,7 +198,7 @@ const tile = { x: 0, y: 0, key: kauppatori.tile };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);
 showMoment(Date.parse("2026-06-24T09:00Z"));
-const [far, near, shadows] = crowdScene.children;
+const [far, near, shadows, afar] = crowdScene.children;
 const vendors = new Set(
   stalls.map((s) => [Math.fround(s.x), Math.fround(s.z)].join(",")),
 );
@@ -185,7 +206,7 @@ let sellers = 0,
   shoppers = 0;
 for (let frame = 0; frame < 900; frame++) {
   updateCrowd(825, 750, 95, frame / 60, eye, 1);
-  assert.equal(near.count + far.count, shadows.count);
+  assert.equal(near.count + far.count + afar.count, shadows.count);
   for (let i = 0; i < shadows.count; i++) {
     const { origin } = shadows.geometry.attributes;
     const x = origin.getX(i), z = origin.getZ(i);

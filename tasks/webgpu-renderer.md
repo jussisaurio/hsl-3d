@@ -80,7 +80,7 @@ Still there, and why:
 | `frame-monitor.js`, `gpu-stages.js`, `gesture-load.js`, `regional-timer.js` and the profiles that use them | Timer queries of WebGL, so the GPU column stays empty for the city | Write anew on `timestamp-query`, or delete |
 | `perf-lab.js`, `ride-render-lab.js` | Read pixels at once, which WebGPU cannot | Use `context.read()` as `color-check.js` does |
 | `grove-transition.js` | Draws with a WebGL renderer of its own | Move to the context |
-| `modestGPU` in `device.js` | Knows weak cards by names such as "Intel UHD". WebGPU often tells only vendor and architecture, so such a laptop may now pass for a strong one. Read in the code, not tried | Find out what these laptops answer |
+| `modestGPU` in `device.js` | Repaired in 9293ee52: asks WebGPU for vendor and architecture (`modestFamily`) and takes the full name from a short WebGL context only where that says too little, as with AMD. No such laptop was at hand | Try it on a laptop with an Intel UHD |
 
 Cold visits, `tools/long-frames.js --cold --scenes=open,twilight` (opening, then the sky dial through four lights), 1512x945 at double density. Late is a picture after more than 34 ms:
 

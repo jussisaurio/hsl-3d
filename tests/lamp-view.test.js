@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Frustum, Matrix4, MeshBasicMaterial, PerspectiveCamera } from "three";
-import { classic, lampBatch, lampView, lanes } from "../presentation/lamp-view.js";
+import { classic, lampBatch, lampView, polesShow, lanes } from "../presentation/lamp-view.js";
 import { lampSheet, lampSteps } from "../presentation/street-kit-models.js";
 
 const lens = (x, y, z, at) => {
@@ -71,4 +71,10 @@ test("each step of a lamp is plainer, as high and reaches as far as the finest",
     assert(ranges[2 * step + family][1] < 0.5 * ranges[2 * step - 2 + family][1]);
     plain.forEach((v, k) => assert(Math.abs(v - fine[k]) < 0.17, `family ${family}, step ${step}: ${plain} and ${fine}`));
   }
+});
+
+test("a phone leaves the poles out where they are a seventh of a pixel wide", () => {
+  assert.equal(polesShow(500, 757, true), true);
+  assert.equal(polesShow(720, 757, true), false);
+  assert.equal(polesShow(5000, 757, false), true);
 });

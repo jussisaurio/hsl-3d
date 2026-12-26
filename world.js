@@ -10,6 +10,7 @@ import { marketGround, marketDeclarations, marketPaving } from "./presentation/m
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
+import { landmarksComing, landmarksFrom, landmarksOf } from "./landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { earlyWorker } from "./infrastructure/early-worker.js";
@@ -32,7 +33,7 @@ import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
-import { bindLater, stopBinding } from "./presentation/tile-binding.js";
+import { bindLater, sendAhead, stopBinding } from "./presentation/tile-binding.js";
 export { bindTile } from "./presentation/tile-binding.js";
 import { terrainGeometry } from "./terrain-blocks.js";
 import { cardOnly, pictureOnly } from "./presentation/card-only.js";
@@ -71,16 +72,15 @@ import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, linkReady } from "./optics.js";
+import { displayMaterial, sceneSize, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
-import { landmarksComing } from "./landmarks.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
+import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, chooseWalls, cityDetail, wallTexture } from "./municipal.js";
 import { belowDecks, heightAt, surfaceAt, topAt, terrainReady, useDecks } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
@@ -110,7 +110,12 @@ ${lampGLSL}
 // Lamps and shop windows on paving, over what the map tile already holds.
 vec3 lampSpill(vec3 c){
  ${cut("spill") ? "return c;" : ""}
- return daylight?c:c+(.7*c+.075)*localLamp(cameraPosition-eyeVector,vec3(0.,1.,0.),normalize(eyeVector),0.);
+ if(daylight)return c;
+ vec3 p=cameraPosition-eyeVector;
+ // The night colour of the paving is dark already. What comes back from the
+ // houses falls on the stone itself.
+ vec4 back=bounced(p,vec3(0.,1.,0.));
+ return lightUp(c+(.7*c+.075)*lampAt(p,vec3(0.,1.,0.),normalize(eyeVector),0.),min(.55,.05+3.1*dot(c,vec3(.3,.59,.11)))*back.a*back.rgb);
 }
 #ifdef STATION
 ${palacePaving}
@@ -961,6 +966,13 @@ async function stageTile(entry, data, renderer, camera) {
     for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
       await new Promise(requestAnimationFrame);
     if (!stillWanted()) return;
+    // Its trees take as long as all the rest, so they get a picture of their own.
+    if (data.grove.length && !entry.updateGrove) {
+      entry.group ??= new T.Group();
+      plant(entry, data);
+      await new Promise(requestAnimationFrame);
+      if (!stillWanted()) return;
+    }
     assembleTile(entry, data, tex);
     await linkTile(entry, renderer, camera);
     if (!stillWanted()) return;
@@ -968,7 +980,9 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     entry.lacking = data.lacking?.length ? data.lacking : undefined;
+    takeOver(active.get(entry.key), entry, renderer, camera);
     publish(entry, data);
+    landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
     // between being put together and being one of the active ones.
@@ -995,6 +1009,16 @@ function drop(entry, range = 0) {
   // Tiles leave far outside both light maps.
   if (range < 1600) invalidateSun();
   evict(entry);
+  landmarksOf(entry.key, false);
+}
+// A block in the place of one that stood looks like it from the first picture on.
+// Else its streets and wires would be missing until detail() runs again.
+function takeOver(old, entry, renderer, camera) {
+  if (!old) return;
+  if (old.stripsSent && entry.street) entry.stripsSent = sendAhead(renderer, camera, [entry.street, ...entry.trims]);
+  if (entry.stripsSent) for (const mesh of [entry.street, ...entry.trims]) mesh.visible = old.street.visible;
+  if (entry.lines) showCityLines(entry.lines, camera.position.y);
+  if (entry.wires && old.wires) entry.wires.visible = old.wires.visible;
 }
 const backdrop = regionalBackdrop({
   layer: terrainLayer, imagery: openingStream.imagery, invalidate: invalidateAerial,
@@ -1190,6 +1214,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compact || tiles.ready());
+  let sending = false;
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
     if (range > retirement && !(ahead && Math.hypot((s.x + 0.5) * size - ahead.x, (s.y + 0.5) * size - ahead.z) < ahead.radius + 300)) {
@@ -1200,6 +1225,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     s.updateGrove?.(camera);
     s.updateLawn(camera);
     fittings?.trimRoofs(s, camera);
+    chooseWalls(s, camera.position, .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5]);
     // Continue streaming base tiles through intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
@@ -1227,12 +1253,16 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
     s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
     showCover(s, s.surveyed);
-    if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
+    // From above only the city lines are drawn. The strips, about 9 MB in all, go to the
+    // card a little before they are seen, those of one tile in a picture.
+    if (s.street && !s.stripsSent && !sending && eyeRange < 650) s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
+    if (s.street) s.street.visible = !!s.stripsSent && withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) showCityLines(s.lines, camera.position.y);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? eyeRange * pointSize(camera, renderer) : 0);
   }
+  landmarksFrom(camera.position);
   followRooms();
   tiles.pump();
 }

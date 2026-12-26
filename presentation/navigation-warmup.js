@@ -16,6 +16,8 @@ export function navigationWarmup({
   renderer,
   template,
   cabins,
+  offered = () => undefined,
+  expect,
   field,
   stops,
   signals,
@@ -27,7 +29,9 @@ export function navigationWarmup({
     generation = 0,
     scanning = false,
     scanned = false,
-    stopsReady = false;
+    stopsReady = false,
+    awaited,
+    since;
 
   function cancel() {
     generation++;
@@ -36,6 +40,7 @@ export function navigationWarmup({
     jobs.clear();
     materials.clear();
     scanning = false;
+    awaited = undefined;
   }
 
   function schedule() {
@@ -170,7 +175,7 @@ export function navigationWarmup({
       if (!compact) field(deadline);
       if (!scanned && !scanning) offer(scan);
       signals.warm(x, z, prime);
-      offer(cabins);
+      if (!compact) offer(cabins);
       if (!stopsReady) {
         const mesh = stops(renderer, x, z, distance);
         if (mesh) {
@@ -183,11 +188,28 @@ export function navigationWarmup({
     if (!atlas.prepared) atlas.warm(saveData());
   }
 
+  // One tap from the button "Ride this tram" one sits inside, so a phone gets that one
+  // inside once the map has rested with the offer for a second. It only starts a worker,
+  // so it needs no idle time, which not every browser tells.
+  function awaitRide(now) {
+    const mode = offered();
+    if (mode !== awaited) {
+      awaited = mode;
+      since = now;
+    } else if (mode && now - since >= 1000) expect(mode);
+  }
+
   function sample(now) {
     if (!allowed()) return cancel();
+    if (compact) awaitRide(now);
     if (now > 1500 && (!stopsReady || !atlas.prepared || !scanned))
       offer(overview);
   }
 
-  return { cancel, sample, crowd, start: () => offer(cabins) };
+  return {
+    cancel, sample, crowd,
+    // A phone sends for the one it offers, see awaitRide, and for others when somebody
+    // comes near or picks one: together they are 8 MB on the card.
+    start: () => { if (!compact) offer(cabins); },
+  };
 }

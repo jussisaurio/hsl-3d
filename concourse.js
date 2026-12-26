@@ -437,6 +437,9 @@ export function concourse(entry, tracks, sections, extras) {
     });
     const mesh = new T.Mesh(geometry, mat);
     mesh.userData.shut = role === "shut";
+    // The glass roof lies over all that is transparent below it, such as the shadows of the
+    // trains. With the same order whichever had been loaded first would be drawn first.
+    if (translucent) mesh.renderOrder = 0.1;
     if (section.floor) layFloor("platforms", section.floor);
     entry.concourse.push(mesh);
     let before = updateClock;

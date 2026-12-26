@@ -256,13 +256,16 @@ assert.deepEqual(snapshot(near), branches);
   const { position, build, tint } = dots.geometry.attributes, at = new T.Matrix4(), dry = [];
   for (let i = 0; i < n; i++) if (far.instanceMatrix.array[i * 16 + 13] > -50) dry.push(i);
   assert(dots.isPoints && dry.length > 100);
-  assert.deepEqual([position.count, build.count, tint.count], [dry.length, dry.length, dry.length]);
-  for (const [k, i] of dry.entries()) {
+  assert.deepEqual([dots.geometry.drawRange.count, build.count, tint.count], [dry.length, position.count, position.count]);
+  // They are sorted by place, in groups that are drawn or left out together.
+  const row = (...values) => values.join(), drawn = [];
+  for (let k = 0; k < dry.length; k++) drawn.push(row(...position.array.slice(k * 3, k * 3 + 3), ...build.array.slice(k * 3, k * 3 + 3)));
+  const planted = dry.map((i) => {
     far.getMatrixAt(i, at);
     const m = at.elements;
-    assert.deepEqual([...position.array.slice(k * 3, k * 3 + 3)], m.slice(12, 15));
-    assert.deepEqual([...build.array.slice(k * 3, k * 3 + 3)], [m[0], m[8], m[5]]);
-  }
+    return row(...m.slice(12, 15), m[0], m[8], m[5]);
+  });
+  assert.deepEqual(drawn.sort(), planted.sort());
   camera.userData.riding = false;
   let both = 0;
   for (let height = 20; height < 4900; height += 50) {
@@ -285,3 +288,16 @@ for (const { material, renderOrder } of [far, partial, lod.children.find(({ name
   assert(!material.transparent && material.blending === T.NormalBlending);
   assert(renderOrder < 0.5, "before the ground, which is at 0.5");
 }
+
+// High above the trees neither their branches nor the shade at their roots show.
+camera.userData.riding = false;
+camera.position.set(608, 330, 608);
+camera.lookAt(608, 0, 607);
+camera.updateMatrixWorld();
+update(camera);
+lod.update(camera);
+assert(!planted.visible && (far.visible || partial.visible));
+const nearest = trees.nearestCrown({ count: 2, instanceMatrix: { array: new Float32Array(32).fill(0).with(12, 100).with(28, 300) } }, new T.Vector3(10, 0, 0));
+assert.equal(nearest(new T.Vector3(0, 0, 0)), 110);
+assert.equal(nearest(new T.Vector3(0, 0, 30)), 80);
+assert.equal(nearest(new T.Vector3(110, 50, 0)), 50);

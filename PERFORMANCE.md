@@ -36,6 +36,7 @@ Each line leads to its sections, new and old. The numbers are those of the day t
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
 | What does a first visitor on a slow link wait for? | `node tools/first-visit.js <build> <other build>` with folders from `node build-pages.js` |
 | Is the city the same whenever its late parts arrive? | `node tools/late-check.js`, with `--only=roofs --view=rooftop` for one part and one place |
+| How many triangles, draws and bytes is a picture on a phone, and is that more than it may be? | `node tools/phone-budget-check.js`, with `--lower` after a repair |
 | May it be released? | `npm run perf:gate` |
 
 `tools/compare.js` takes two versions, each a folder with a checkout or anything git knows, and never uses a development server. It makes a production build of both with a handle for the tool, which exists only in these temporary builds. A build takes about 20 MB, because the city data comes from `public/` or straight from git. The head of the file lists the flags.

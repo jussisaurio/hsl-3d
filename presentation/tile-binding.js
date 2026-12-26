@@ -41,6 +41,25 @@ export function bindTile(renderer,camera,betweenFrames = false) {
     if (performance.now() - start > room) break;
   }
 }
+// Hidden meshes that are about to be shown, sent to the card in one go. Tells whether it
+// could. Their programs are linked, or the first picture with them would wait.
+export function sendAhead(renderer, camera, meshes) {
+  if (renderer.getRenderTarget()) return false;
+  const target = cityCompileTarget(renderer) ?? new WebGLRenderTarget(1, 1);
+  if (renderer.sceneSamples) target.samples = renderer.sceneSamples;
+  renderer.setRenderTarget(target);
+  try {
+    for (const mesh of meshes) {
+      const { visible } = mesh;
+      mesh.visible = true;
+      try { stageDraw(renderer, camera, mesh, target); } finally { mesh.visible = visible; }
+    }
+  } finally {
+    renderer.setRenderTarget(null);
+    target.dispose();
+  }
+  return true;
+}
 export function stopBinding(entry) {
   if (pendingTile === entry) pendingTile = undefined;
   try {

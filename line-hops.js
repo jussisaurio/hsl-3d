@@ -138,12 +138,17 @@ export function lineHops(button, names, board, canReplay, touch = false) {
         filter ||
         x !== homeView.x ||
         z !== homeView.z ||
-        !canReplay?.()
+        !canReplay
       )
         return hide();
       offer = null;
       quietSince ??= time;
       if (time - quietSince < 5) {
+        button.hidden = true;
+        return;
+      }
+      // Asking unpacks the recording, so not before it is quiet.
+      if (!canReplay()) {
         button.hidden = true;
         return;
       }
@@ -183,6 +188,9 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     boarded,
     get suggested() {
       return offer?.service?.id;
+    },
+    get suggestedMode() {
+      return offer?.service?.mode;
     },
   };
 }

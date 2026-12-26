@@ -10,6 +10,8 @@ import * as T from "three";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
 import { daylight } from "./lighting.js";
+import { alsoHidden } from "./presentation/behind-houses.js";
+import { clipSurvey, surveyBounds } from "./survey-view.js";
 
 export function signalGeometry({ vertices, index }) {
   const geo = new T.BufferGeometry(),
@@ -126,6 +128,7 @@ export function signals(scene) {
     if (mesh) {
       try {
         scene.remove(mesh);
+        alsoHidden.delete(mesh);
       } finally {
         mesh.geometry.dispose();
       }
@@ -133,7 +136,10 @@ export function signals(scene) {
   }
   function ensure(batch) {
     if (!batch.mesh) {
-      const mesh = new T.Mesh(signalGeometry(batch.packet), material);
+      const { vertices, index } = batch.packet, mesh = new T.Mesh(signalGeometry(batch.packet), material);
+      // One mast after the other, so the pieces of the list are junctions.
+      clipSurvey(mesh, surveyBounds(vertices, signalStride, index), undefined, true);
+      alsoHidden.add(mesh);
       mesh.layers.enable(1);
       skipInMirrors(mesh);
       mesh.visible = false;

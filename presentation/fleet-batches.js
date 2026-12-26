@@ -94,6 +94,11 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     try {
       configure(mesh, mode, near, packet);
       mesh.userData.distant = !near;
+      // The picture of a chosen vehicle draws the same shape in full.
+      if (geometry.userData.ends) {
+        mesh.onBeforeRender = () => geometry.setDrawRange(0, geometry.userData.shown ?? Infinity);
+        mesh.onAfterRender = () => geometry.setDrawRange(0, Infinity);
+      }
       scene.add(mesh);
       active.set(id, mesh);
       shells.delete(id);

@@ -77,25 +77,26 @@ export function nearestRailPoint({ anchors, lanes }, offsets, x, z, out) {
 }
 const railEnds = ["frontJoint", null, "rearJoint", "tail"];
 
-// The mean over the length of a bogie and its neighbours, on springs.
-export function bed(v, name, ground, x, z, s, c) {
+// The mean over the length of a bogie and its neighbours, on springs. `far` away a kink
+// of the ground is less than a pixel, so one look is enough.
+export function bed(v, name, ground, x, z, s, c, far) {
   let mean = ground(x, z);
-  if (v.clock !== undefined) {
+  if (v.clock !== undefined && !far) {
     const a = 6 + 0.2 * (v.pace ?? 0);
     mean = (mean + ground(x + a * s, z + a * c) + ground(x - a * s, z - a * c) + ground(x + 2 * a * s, z + 2 * a * c) / 2 + ground(x - 2 * a * s, z - 2 * a * c) / 2) / 4;
   }
   return suspend(v, name, mean, 2.5, 0.15);
 }
-export const railLevel = (v, ground, s, c) => bed(v, "middle", ground, v.x, v.z, s, c);
+export const railLevel = (v, ground, s, c, far) => bed(v, "middle", ground, v.x, v.z, s, c, far);
 
 // Write the terrain rise at the same sample points as lateral bending.
 // A view can extrapolate past the nose along the front car's tangent.
-export function railGrades(profile, v, ground, level, s, c, out) {
+export function railGrades(profile, v, ground, level, s, c, out, far) {
   const { stations } = profile;
   for (let i = 0; i < stations.length; i++) {
     const z = stations[i],
       x = v.railOffsets?.[i] ?? 0;
-    out[i] = bed(v, names[i], ground, v.x + z * s + x * c, v.z + z * c - x * s, s, c) - level;
+    out[i] = bed(v, names[i], ground, v.x + z * s + x * c, v.z + z * c - x * s, s, c, far) - level;
   }
   return out;
 }

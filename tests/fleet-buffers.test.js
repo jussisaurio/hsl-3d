@@ -10,6 +10,7 @@ import { carLevels } from "../car-model.js";
 import { assemblePerson, person } from "../pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
+import { broadFirst } from "../broad-list.js";
 import { closeModel } from "../cabin-model.js";
 import { model } from "../vehicle-model.js";
 import { layoutCarriage } from "../carriage-atlas.js";
@@ -125,7 +126,22 @@ globalThis.self = {
         }
       }
     }
-    for (const [role,geometry] of Object.entries(expected)) verify(geometry, unpackVehicle(parts[role]));
+    for (const [role,geometry] of Object.entries(expected)) {
+      // Shells come with their wide surfaces first. The same triangles, in the
+      // order that sorting the unpacked ones gives.
+      const { ends } = parts[role];
+      assert.equal(!!ends, kind === "shell" && role === "body");
+      if (ends) {
+        const order = Uint32Array.from({ length: geometry.attributes.position.count }, (_, i) => i);
+        assert.deepEqual(broadFirst(geometry.attributes.position.array, order), ends);
+        assert.equal(ends.at(-1), order.length);
+        for (const attribute of Object.values(geometry.attributes)) {
+          const { array, itemSize } = attribute, from = array.slice();
+          order.forEach((v, i) => array.set(from.subarray(v * itemSize, (v + 1) * itemSize), i * itemSize));
+        }
+      }
+      verify(geometry, unpackVehicle(parts[role]));
+    }
   },
 };
 async function loadWorker(role) {

@@ -260,3 +260,19 @@ test("a stream asks for its own parts and ends with them", (t) => {
   people.send("shell", "pedestrians");
   assert.deepEqual([shells.stops, people.stops], [0, 1]);
 });
+
+test("one inside can come alone, and the rest of its group beside it", (t) => {
+  const f = fixture(t), prepare = cabinStream(f);
+  prepare("street", "tram");
+  prepare("street", "tram");
+  assert.deepEqual(f.workers.map((w) => w.requests), [[{ kind: "cabin", modes: ["tram"] }]]);
+  // Somebody boards a bus while the tram is under way.
+  prepare("street", "bus");
+  prepare("street");
+  assert.deepEqual(f.workers[1].requests, [{ kind: "cabin", modes: ["bus"] }]);
+  assert.equal(f.workers.length, 2);
+  f.workers[1].send("cabin", "bus");
+  f.workers[0].send("cabin", "tram");
+  assert.deepEqual(f.received, ["bus", "tram"]);
+  assert.deepEqual(f.workers.map((w) => w.stops), [1, 1]);
+});

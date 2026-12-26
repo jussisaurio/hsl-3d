@@ -1,10 +1,14 @@
 import { DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, Sphere } from "three";
+import { touchScreen } from "../device.js";
 import { skipInMirrors } from "../mirror-cull.js";
 import { withinDetail } from "../domain/fleet-detail.js";
 
 // Place, direction and height scale of a street lamp.
 export const lanes = 6;
 export const classic = 0.77;
+// A pole of 12 cm is a seventh of a pixel wide on a phone from 600 m up. By night the
+// light of the lamp is a point of its own and stays.
+export const polesShow = (above, focal, touch = touchScreen) => !touch || .118 * focal > .15 * above;
 export function lampBatch(material, capacity) {
   const geometry = new InstancedBufferGeometry();
   const transforms = new InstancedInterleavedBuffer(new Float32Array(capacity * lanes), lanes).setUsage(DynamicDrawUsage);
