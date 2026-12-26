@@ -284,6 +284,21 @@ for (const scenario of ["compact", "compact-ready", "early", "late", "ready", "f
   assert.equal(disposed, 1);
 }
 delete globalThis.requestIdleCallback;
+// Safari has no idle callback, and draws the far walls with the small program all the same.
+{
+  const view = new PerspectiveCamera(), material = new ShaderMaterial({ uniforms: { roofLimit: { value: 40 } } }), original = material.customProgramCacheKey(), timer = globalThis.setTimeout, later = [];
+  view.position.y = 710;
+  view.updateMatrixWorld();
+  globalThis.setTimeout = (run) => later.push(run);
+  const renderer = { sceneSamples: 4, capabilities: { maxSamples: 4 }, getRenderTarget: () => null, setRenderTarget() {}, compileAsync: async () => {} };
+  prepareAtlas({ quality: .7, city: [{ geometry: Object.assign(new BufferGeometry(), { boundingBox: new Box3(new Vector3(), new Vector3(1200, 40, 1200)) }), material }] }, renderer, view, true);
+  globalThis.setTimeout = timer;
+  assert.equal(later.length, 1);
+  later[0]();
+  await new Promise((done) => setTimeout(done));
+  material.onBeforeRender(renderer, null, view);
+  assert.notEqual(material.customProgramCacheKey(), original);
+}
 // The shade multiplies a finished picture, haze included. It may only take
 // from what shows through, by the same formula as every colour, and has to
 // end softly before the pass stops looking.
