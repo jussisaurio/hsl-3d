@@ -21,58 +21,58 @@
     "above, day, moving": {
       "pictures": 254,
       "draws": 117,
-      "triangles": 253250,
+      "triangles": 251969,
       "calls": 179,
-      "passes": 9.97,
-      "uploads": 16.2,
-      "KB": 121,
+      "passes": 9.87,
+      "uploads": 16.11,
+      "KB": 120,
       "made": 0.05
     },
     "above, day, at rest": {
       "pictures": 127,
       "draws": 13.78,
-      "triangles": 12898,
+      "triangles": 12759,
       "calls": 15.9,
       "passes": 9.54,
       "uploads": 15.9,
-      "KB": 47.84,
+      "KB": 46.73,
       "made": 0.05
     },
     "above, day, whole visit": {
       "pipelines": 157,
-      "MB": 247
+      "MB": 218
     },
     "above, night, moving": {
       "pictures": 254,
       "draws": 120,
-      "triangles": 275157,
+      "triangles": 274860,
       "calls": 181,
       "passes": 7.76,
-      "uploads": 19.28,
+      "uploads": 19.26,
       "KB": 122,
       "made": 0.05
     },
     "above, night, at rest": {
       "pictures": 127,
       "draws": 16.96,
-      "triangles": 28401,
+      "triangles": 28297,
       "calls": 19.08,
       "passes": 7.42,
       "uploads": 19.08,
-      "KB": 47.61,
+      "KB": 46.67,
       "made": 0.05
     },
     "above, night, whole visit": {
       "pipelines": 161,
-      "MB": 257
+      "MB": 208
     },
     "street, day, moving": {
       "pictures": 254,
-      "draws": 137,
-      "triangles": 269871,
+      "draws": 134,
+      "triangles": 231391,
       "calls": 459,
       "passes": 9.54,
-      "uploads": 51.28,
+      "uploads": 46.99,
       "KB": 107.62,
       "made": 0.05
     },
@@ -82,17 +82,17 @@
     },
     "street, night, moving": {
       "pictures": 254,
-      "draws": 145,
-      "triangles": 271474,
-      "calls": 466,
+      "draws": 139,
+      "triangles": 225526,
+      "calls": 462,
       "passes": 9.54,
-      "uploads": 50.27,
-      "KB": 107.77,
+      "uploads": 46.98,
+      "KB": 105.83,
       "made": 0.05
     },
     "street, night, whole visit": {
       "pipelines": 161,
-      "MB": 327
+      "MB": 295
     }
   }
 }
