@@ -57,8 +57,9 @@ export function layersOf(count, room, open) {
   };
   return {
     bring,
-    // One that does not count has none, and any will do.
-    placeOf: (layer) => places.get(layer) ?? 0,
+    placeOf: (layer) => places.get(layer),
+    // Where the four of the sun stand. One that is not there counts nothing.
+    sun: ({ layers, shares }) => ({ places: layers.map((layer) => places.get(layer) ?? 0), shares: shares.map((share, i) => places.has(layers[i]) ? share : 0) }),
     all(list) {
       if (list.every((layer) => places.has(layer))) { shown = wanted = list; return true; }
       bring(list).catch((error) => { line = Promise.resolve(); console.warn("Light of the station hall unavailable", error); });

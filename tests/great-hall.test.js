@@ -228,6 +228,10 @@ test("the light has few places, and what is shown keeps its own until the next i
   const here = layersOf(22, lightRoom, async (layer, place) => { await null; assert(place < lightRoom); holds[place] = layer; opened.push(layer); });
   await here.bring([0, 1]);
   assert.deepEqual([here.placeOf(0), here.placeOf(1)], [0, 1], "sky and lamps stand where the shader reads them");
+  const noon = { layers: [10, 11, 14, 15], shares: [.4, .3, .3, 0] };
+  assert.deepEqual(here.sun(noon).shares, [0, 0, 0, 0], "a light that is not there is not taken for the sky");
+  await here.bring(layersFor(noon));
+  assert.deepEqual(here.sun(noon), { places: [2, 3, 4, 0], shares: noon.shares });
   let shown = [0, 1];
   here.all(shown);
   // The dial of the sky jumps anywhere, also on before the light has come.

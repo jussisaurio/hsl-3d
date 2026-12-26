@@ -130,11 +130,13 @@ export async function greatHall(renderer, camera, scene) {
       if (now === drawn) return;
       const light = sunLight(towards.set(x, y, z).transformDirection(back));
       // The light from before stays until the new one is there.
-      if (!baked.here.all(layersFor(light)) && drawn) return;
-      drawn = now;
+      const there = baked.here.all(layersFor(light));
+      if (!there && drawn) return;
+      drawn = there ? now : "";
+      const { places, shares } = baked.here.sun(light);
       uniforms.sunAt.value.copy(towards);
-      uniforms.sunLayers.value.set(...light.layers.map(baked.here.placeOf));
-      uniforms.sunShares.value.set(...light.shares);
+      uniforms.sunLayers.value.set(...places);
+      uniforms.sunShares.value.set(...shares);
     },
     release() {
       openHall();
