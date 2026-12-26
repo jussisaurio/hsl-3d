@@ -1,6 +1,7 @@
 import { angleCount, ball, heel, stanceShare } from "../domain/pedestrian-rig.js";
 import { shoe } from "./tread.js";
-import { bodies, updateCrowd } from "../tools/crowd-fixture.js";
+import { bodies } from "./bodies.js";
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import { entryAt } from "../domain/station-entrances.js";
 import assert from "node:assert/strict";

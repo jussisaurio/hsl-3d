@@ -1,4 +1,5 @@
-import { bodies, updateCrowd } from "../tools/crowd-fixture.js";
+import { bodies } from "./bodies.js";
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { showMoment } from "../shown-moment.js";
 import { walkers } from "../street-population.js";
 import assert from "node:assert/strict";
@@ -198,7 +199,7 @@ const tile = { x: 0, y: 0, key: kauppatori.tile };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);
 showMoment(Date.parse("2026-06-24T09:00Z"));
-const near = crowdScene.getObjectByName("near"), shadows = crowdScene.getObjectByName("shadow");
+const shadows = crowdScene.getObjectByName("shadow");
 const vendors = new Set(
   stalls.map((s) => [Math.fround(s.x), Math.fround(s.z)].join(",")),
 );
