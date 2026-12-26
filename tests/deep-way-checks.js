@@ -19,6 +19,7 @@ import { localTile, tileSize } from "../domain/grid.js";
 import { houseTriangles, ready } from "../bake-solids.js";
 import { tracer, tree } from "../light-rays.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
+import { faced } from "./faced.js";
 
 // What must hold for every station with ways of domain/deep-ways.js. `routes` are lines in
 // the metres of its hall that somebody walks, from the floors `starts` to the floors `ends`.
@@ -78,17 +79,6 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
     }
   }));
   const { solid, lamps, treads } = deepWayMeshes(way), trace = tracer(solid, tree(solid));
-  // Two rooms may share a wall in one plane. Then the front of one lies on the back of the other.
-  function faced(spot, d) {
-    const { position: p, normal: n, index } = solid;
-    for (let i = 0; i < index.length; i += 3) {
-      const [a, b, c] = [0, 1, 2].map((k) => 3 * index[i + k]), front = [0, 1, 2].map((k) => n[a + k] / 127), away = (q) => front.reduce((sum, v, k) => sum + v * (spot[k] - p[q + k]), 0);
-      if (front.reduce((sum, v, k) => sum + v * d[k], 0) > -1e-3 || Math.abs(away(a)) > 0.01) continue;
-      const side = (q, r) => { const e = [0, 1, 2].map((k) => p[r + k] - p[q + k]), f = [0, 1, 2].map((k) => spot[k] - p[q + k]); return front[0] * (e[1] * f[2] - e[2] * f[1]) + front[1] * (e[2] * f[0] - e[0] * f[2]) + front[2] * (e[0] * f[1] - e[1] * f[0]); };
-      if (Math.min(side(a, b), side(b, c), side(c, a)) > -1e-3) return true;
-    }
-    return false;
-  }
   test("the drawn floor lies under every place, and nobody sees out", () => {
     const holes = [];
     let asked = 0;
@@ -110,7 +100,7 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
           // The steps move and are drawn apart. They hide what lies below them.
           // From the platform a ray may pass out through the hall, whose rock is not part of this.
           const out = low && Math.abs(spot[1] - y) > 6;
-          assert(!hit.back || out || spot[1] < slope(spot[0]) + 0.05 || faced(spot, d), `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${spot.map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`);
+          assert(!hit.back || out || spot[1] < slope(spot[0]) + 0.05 || faced(solid, spot, d), `the back of ${solid.ids[solid.index[3 * hit.tri]]} at ${spot.map((v) => v.toFixed(2))} from ${[u, w, y].map((v) => v.toFixed(2))}`);
           continue;
         }
         // Out through the open ends to the platform and through the doors to the street.

@@ -49,6 +49,9 @@ for (const station of Object.keys(crossings)) {
         const t = i * Math.PI / 24 + 0.01, rise = [0, 0.5, -0.4][i % 3], flat = Math.hypot(1, rise), hit = trace(a, y, b, Math.cos(t) / flat, rise / flat, Math.sin(t) / flat);
         const end = Math.cos(t) > 0 ? long - 0.2 : 0.2, over = b + (end - a) * Math.tan(t);
         if (hit.tri < 0 && Math.abs(over) < ends[0].half + 0.12) continue;
+        // Up the long escalators, where that way is built.
+        const { side, stairs } = plan, up = a + (side * wide - b) / Math.tan(t);
+        if (hit.tri < 0 && stairs.open && Math.sin(t) * side > 0 && Math.abs(up - stairs.a) < stairs.half + 0.01) continue;
         assert(hit.tri >= 0 && !hit.back && Math.abs(b) < wide, `a hole at ${a}, ${b} towards ${i}`);
       }
     }
