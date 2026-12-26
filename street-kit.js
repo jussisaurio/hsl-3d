@@ -18,6 +18,8 @@ import { raisedAt, standingAt } from "./terrain.js";
 import { floorsLaid } from "./floor-grid.js";
 import { daylight, season } from "./lighting.js";
 import { snowCover } from "./snow.js";
+import { surveyBounds } from "./survey-bounds.js";
+import { openRanges } from "./survey-view.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -308,10 +310,21 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
   // Solid from the moment it can be seen.
   publishPavement(pieces, standingAt);
   scene.add(mesh);
+  // It stands on all sides of the eye. Each camera draws the clusters that it sees.
+  const open = openRanges(mesh);
+  mesh.clusters = { boxes: new Float32Array(0), refits: 0 };
+  mesh.onBeforeRender = (renderer, _, camera) => {
+    open.begin(camera);
+    open.add(0, corners);
+    open.first();
+  };
+  mesh.onAfterRender = (renderer) => {
+    geometry.setDrawRange(0, corners);
+    open.rest(renderer);
+  };
 
   let vertices = 0, corners = 0;
   function add({ points, corners: triangles, count }, x, y, z, yaw, tag) {
-    if (vertices + count > capacity || corners + triangles.length > index.array.length) return;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const p = position.array, n = facing.array, q = pigment.array, t = uv.array;
     for (let i = 0, k = 0; i < count; i++, k += 12) {
@@ -389,6 +402,9 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
     plate.show(ids, names);
     vertices = corners = 0;
     center.set(x, near[0]?.piece.y ?? 0, z);
+    // What fits is laid down by the way it lies from here, so that a view needs few ranges.
+    const fit = [];
+    let room = capacity, left = index.array.length;
     for (const { piece, d, x, z } of near) {
       const { kind, variant, y, yaw } = piece;
       let tag = variant;
@@ -396,8 +412,14 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
       else if (kind === kit.column) tag = 64 + variant;
       const fine = d < spans[kind][0] * reach;
       const look = lookOf(kind, variant, growth, kind === kit.bench && fine && underTree(piece, x, z));
-      add(models.get(modelKey(kind, look, fine)), x, y, z, yaw, tag);
+      const model = models.get(modelKey(kind, look, fine));
+      if (model.count > room || model.corners.length > left) continue;
+      room -= model.count;
+      left -= model.corners.length;
+      fit.push([Math.floor(Math.atan2(z - center.z, x - center.x) * 8 / Math.PI), model, x, y, z, yaw, tag]);
     }
+    fit.sort((a, b) => a[0] - b[0]);
+    for (const [, ...one] of fit) add(...one);
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
       attribute.clearUpdateRanges();
@@ -406,6 +428,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
       attribute.needsUpdate = true;
     }
     geometry.setDrawRange(0, corners);
+    mesh.clusters = { boxes: surveyBounds(position.array, 3, index.array.subarray(0, corners)), refits: mesh.clusters.refits + 1 };
   }
   return {
     mesh,

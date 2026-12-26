@@ -13,6 +13,8 @@ import { sceneSize } from "./optics.js";
 import { joinParts, nextLevel, record } from "./shore-batch.js";
 import { layFloor, packFloor } from "./floor-grid.js";
 import { cardOnly } from "./presentation/card-only.js";
+import { surveyBounds } from "./survey-bounds.js";
+import { openRanges } from "./survey-view.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
@@ -186,8 +188,8 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   mesh.name = "waterfront";
   // Low rock along the water throws no shadow worth its triangles.
   if (!light) mesh.layers.enable(1);
-  const level = new Uint8Array(parts), starts = new Int32Array(parts), counts = new Int32Array(parts);
-  let runs = 0;
+  const level = new Uint8Array(parts), open = openRanges(mesh);
+  mesh.clusters = { boxes: surveyBounds(xyz, 3, index), refits: 0 };
   // Nothing goes to the card before one of its parts can be seen.
   mesh.visible = false;
   const choose = (camera) => {
@@ -205,7 +207,7 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   mesh.onBeforeRender = (renderer, _, camera) => {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     // The sun and the mirror take what the eye of the viewer has chosen.
-    runs = 0;
+    open.begin(camera);
     // The sun also takes what is too thin to be seen: its map stays when the eye comes nearer.
     const focal = camera.isOrthographicCamera ? Infinity : .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5], e = camera.matrixWorld.elements;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
@@ -216,20 +218,14 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
       // A part is up to a kilometre long but flat, so count the height of the eye in full.
       const away = Math.hypot(Math.max(0, Math.hypot(e[12] - ranges[k], e[14] - ranges[k + 2]) - ball.radius), e[13] - ranges[k + 1]);
       const count = shownFrom(ranges, away, focal, k + 10 + level[i] * (widths.length + 1));
-      if (!count) continue;
-      if (runs && starts[runs - 1] + counts[runs - 1] === from) counts[runs - 1] += count;
-      else { starts[runs] = from; counts[runs++] = count; }
+      // It lies along a whole shore, and only its clusters in the view are drawn.
+      open.add(from, count);
     }
-    g.setDrawRange(runs ? starts[0] : 0, runs ? counts[0] : 0);
+    open.first();
   };
   mesh.onAfterRender = (renderer) => {
     g.setDrawRange(0, Infinity);
-    if (runs < 2 || renderer.missed) return;
-    const gl = renderer.getContext();
-    let total = 0;
-    for (let i = 1; i < runs; i++) { starts[i] *= bytes; total += counts[i]; }
-    renderer.extensions.get("WEBGL_multi_draw").multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, gl.UNSIGNED_SHORT, starts, 1, runs - 1);
-    renderer.info.update(total, gl.TRIANGLES, 1);
+    open.rest(renderer);
   };
   // It never moves. Work out where it stands once.
   mesh.updateMatrixWorld(true);
