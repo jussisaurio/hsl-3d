@@ -1,7 +1,7 @@
 // One of the quick checks: npm run test:contracts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nearTests, reasons, releaseChecks, report } from "../tools/hand-in.js";
+import { collision, nearTests, reasons, releaseChecks, report } from "../tools/hand-in.js";
 import { checks } from "../tools/release-steps.js";
 
 const has = (file, check) => releaseChecks([file]).some((step) => step.includes(check));
@@ -37,4 +37,16 @@ test("is ready only when everything passed on a committed state that holds the b
     assert.match(text, /^NOT READY/);
   }
   assert.match(report({ ...good, results: [{ command: "x", ok: true, attempts: 2 }] }).text, /Flaky here: x/);
+});
+
+test("a base that moved on stops a hand-in only when it touches the same files or conflicts", () => {
+  const ask = (theirs, conflict) => (word) => {
+    if (word === "merge-base") return ["fork"];
+    if (word === "diff") return theirs;
+    if (conflict) throw Error("conflict");
+    return [];
+  };
+  assert.equal(collision("base", ["a.js"], ask(["b.js"], false)), undefined);
+  assert.match(collision("base", ["a.js"], ask(["a.js"], false)), /same files: a\.js/);
+  assert.match(collision("base", ["a.js"], ask(["b.js"], true)), /conflicts/);
 });

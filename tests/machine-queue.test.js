@@ -92,3 +92,23 @@ test("does not start a script that waits for ever", { skip }, async () => {
   }
   assert(!existsSync(join(root, "started")));
 });
+
+test("times do not count when somebody works past the queue", { skip }, async () => {
+  rmSync(join(root, "quiet.done"), { force: true });
+  const busy = "const end = Date.now() + 25000; while (Date.now() < end);";
+  // Its parent ends at once, so that no wrapper stands above it when these tests run in the queue.
+  const stranger = +spawnSync("sh", ["-c", `"$0" -e "$1" >/dev/null 2>&1 & echo $!`, process.execPath, busy], { encoding: "utf8" }).stdout;
+  const { code, said } = await run("quiet.sh", [root, "sleep 14"]);
+  try { process.kill(stranger); } catch {}
+  assert.equal(code, 76, said);
+  assert.match(said, /DISTURBED, do not use these times.*node/);
+});
+
+test("no more than so many jobs at a time", { skip }, async () => {
+  const first = start("work.sh", ["sleep", "3"], { MOST: "1" });
+  while (!readdirSync(join(root, "busy")).length) await pause(50);
+  const { code, seconds } = await run("swarm/bin/slot.sh", ["render", "6", "true"], { MOST: "1" });
+  assert.equal(code, 0);
+  assert(seconds > 1.5, "started beside the other after " + seconds);
+  assert.equal((await first.done).code, 0);
+});

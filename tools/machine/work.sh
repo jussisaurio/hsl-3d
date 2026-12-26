@@ -17,7 +17,7 @@ esac
 mine=${S:?}/busy/$$
 held() { [ -z "$RELEASE" ] && { wanted || { alive "$(cat $S/quiet.soon 2>/dev/null)" && echo "$*" | grep -qE "$long"; }; }; }
 while :; do # lint: ok
-  while held "$@"; do sleep 2; done # lint: ok
+  while held "$@" || crowded; do sleep 2; done # lint: ok
   echo "$*" > $mine
   held "$@" || break
   rm -f "${mine:?}"

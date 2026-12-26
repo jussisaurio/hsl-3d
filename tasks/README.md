@@ -36,11 +36,11 @@ cd ../r8-mine && git read-tree HEAD && git update-index -q --refresh; git checko
 ln -s <main checkout>/node_modules node_modules
 ```
 
-**Build and test** through `work.sh <command>`, pictures through `slot.sh render 6 <command>`, timings through `quiet.sh <folder> "<command>"`. Each run has a limit and is ended when it is over (`LIMIT=<seconds>` for more). A timing on a machine that is not quiet fails with exit code 75: queue again. Scripts that would wait for ever or go past the queue do not start, and the message says which line. The scripts are kept in `tools/machine/`.
+**Build and test** through `work.sh <command>`, pictures through `slot.sh render 6 <command>`, timings through `quiet.sh <folder> "<command>"`. Each run has a limit and is ended when it is over (`LIMIT=<seconds>` for more). A timing on a machine that is not quiet fails with exit code 75, and one that somebody disturbed with 76: queue again. So start nothing heavy without these scripts, not even one test. Scripts that would wait for ever or go past the queue do not start, and the message says which line. The scripts are kept in `tools/machine/`.
 
 While you work, run single tests: `node --test tests/<name>.test.js`. Counts (triangles, draws, bytes) need no quiet machine: `node tools/phone-budget-check.js`. Compare two commits by turns in one run, and name both, the view, the size and the machine.
 
-**Hand in** with one command, `work.sh node tools/hand-in.js --sees "..." --weak "..."`. It says whether the base is merged, runs the tests and release checks that your files can break, and prints the text for the forum (`--kind done`). Whoever merges asks `node tools/hand-in.js --show <commit>`.
+**Hand in** with one command, `node tools/hand-in.js --sees "..." --weak "..."`. It checks at once whether the base has to be merged, then queues by itself, runs the tests and release checks that your files can break, and prints the text for the forum (`--kind done`). Whoever merges asks `node tools/hand-in.js --show <commit>`.
 
 **The numbers of the day** come from `node --experimental-sqlite tools/crew-day.js`, and which release checks fail for nothing from `node tools/release-log.js`.
 

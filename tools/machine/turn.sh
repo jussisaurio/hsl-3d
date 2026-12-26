@@ -19,6 +19,9 @@ wanted() { [ -e $S/quiet.want ] || return 1; alive "$(cat $lane/pid 2>/dev/null)
   rm -f "${S:?}/quiet.want" "${S:?}/quiet.pass"; return 1; }
 busy() { local f p; for f in "${S:?}"/busy/*; do [ -e "$f" ] || continue; p=$(basename "$f")
   if alive $p; then echo $f; else rm -f "${S:?}/busy/${p:?}"; fi; done; }
+# Eight jobs at a time, builds, tests and pictures together. On 26 December at 08:23 so many
+# started at once after a quiet turn that the load was 86 and what needs 24 s ran into its limit.
+crowded() { [ -z "$RELEASE" ] && [ $(busy | wc -l) -ge ${MOST:-8} ]; }
 # Seconds a command may run. LIMIT=<seconds> gives another limit, half an hour at most.
 limit() { local n; case "$*" in *hand-in.js*|*make-words*|*program-tour*) n=1200;; *test:offline*|*shards*|*bake*) n=900;; *) n=300;; esac
   n=${LIMIT:-$n}; [ "$n" -le 1800 ] || n=1800; echo $n; }

@@ -5,7 +5,7 @@
 //   node tools/hand-in.js --show <commit>  for whoever merges: the result for that commit
 //   --base <commit>                        compare with this, r8/christmas or main otherwise
 // Exit code 0 means ready to merge.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -96,6 +96,15 @@ export function report({ commit, branch, base, files, behind, uncommitted, resul
   return { ready: !wrong.length, text: text.join("\n") };
 }
 
+// A base that has moved on matters when it touches the same files or does not merge.
+// Otherwise nobody would ever be ready while others hand in as well.
+export function collision(base, files, ask = git) {
+  const [fork] = ask("merge-base", base, "HEAD"), theirs = new Set(ask("diff", "--name-only", fork, base));
+  const both = files.filter((file) => theirs.has(file));
+  if (both.length) return "changes the same files: " + both.slice(0, 5).join(", ");
+  try { ask("merge-tree", "--write-tree", "HEAD", base); } catch { return "does not merge without conflicts"; }
+}
+
 async function main() {
   const { values } = parseArgs({ options: { base: { type: "string" }, list: { type: "boolean" }, show: { type: "string" }, sees: { type: "string" }, weak: { type: "string" } } });
   const common = git("rev-parse", "--path-format=absolute", "--git-common-dir")[0], folder = join(dirname(common), ".crew/hand-ins");
@@ -120,9 +129,17 @@ async function main() {
   for (const step of steps) console.log("  " + step);
   if (values.list) return;
   // The cheap and certain first, so that one hears of them at once.
-  if (behind || uncommitted) {
-    console.log(`\nSTOP. ${uncommitted ? uncommitted + " files are not committed. " : ""}${behind ? base + " has moved on by " + behind + " commits: git merge " + base : ""}`);
+  const clash = behind && collision(base, files);
+  if (clash || uncommitted) {
+    console.log(`\nSTOP. ${uncommitted ? uncommitted + " files are not committed. " : ""}${clash ? `${base} has moved on and ${clash}. git merge ${base}` : ""}`);
     process.exitCode = 1;
+    return;
+  }
+  // The rest needs the machine. .crew/queue names the script that hands out turns.
+  const queue = join(dirname(common), ".crew/queue");
+  if (!process.env.HSL_QUEUED && existsSync(queue)) {
+    console.log("\nNow in the queue for builds and tests.");
+    process.exitCode = spawnSync(readFileSync(queue, "utf8").trim(), ["node", "tools/hand-in.js", ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, HSL_QUEUED: "1" } }).status ?? 1;
     return;
   }
   // Tests and checks one step at a time: others work on this machine too.
@@ -142,7 +159,7 @@ async function main() {
   }
   // Whoever goes on working in the folder meanwhile has tested something else.
   if (git("rev-parse", "HEAD")[0] !== commit || git("status", "--porcelain").length) results.push({ command: "the folder stayed as it was during the run", ok: false, attempts: 1 });
-  const { ready, text } = report({ commit, branch, base, files, behind, uncommitted, results, opening, table, sees: values.sees, weak: values.weak });
+  const { ready, text } = report({ commit, branch, base, files, behind: clash ? behind : 0, uncommitted, results, opening, table, sees: values.sees, weak: values.weak });
   for (const { ok, file, command } of results) if (!ok && file) console.log(`\n${command}\n${readFileSync(file, "utf8").split("\n").filter((line) => /^not ok|rror|ENDED|FAIL|:\d+ /.test(line)).slice(0, 12).join("\n")}\n  all of it: ${file}`);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, commit + ".txt"), text + "\n");

@@ -4,7 +4,8 @@
 # turn it is. CREW_NAME=<you> gives your name. Up to four runs follow each other
 # without a break (quiet.pass), then others get a minute, or three while pictures wait.
 # At most two commands of five minutes. DEPLOY=1 is for releases.
-# Exit code 75: the machine did not get quiet, nothing was measured. Queue again.
+# Exit code 75: the machine did not get quiet, nothing was measured. 76: somebody worked past
+# the queue meanwhile, the times do not count. Queue again in both cases.
 S=${CREW_ROOT:-$(cd "$(dirname "$0")" && pwd)}; unset RELEASE QUIET_RUN; . "${S:?}/turn.sh"; cd "$1" || exit 1
 export CREW_NAME=${CREW_NAME:-$(basename "$1")}; me=$CREW_NAME; shift
 [ $# -le 2 ] || [ -n "$DEPLOY" ] || { echo "At most two commands in one turn, you gave $#. Queue the rest again."; exit 64; }
@@ -30,7 +31,7 @@ while :; do # lint: ok
   else p=$(cat $L/pid 2>/dev/null); [ -n "$p" ] && ! alive $p && { free_lock; rm -f "${S:?}/quiet.want" "${S:?}/quiet.soon"; }; fi
   sleep 3
 done
-finish() { rm -f "${ticket:?}" "${known:?}" "${S:?}/quiet.soon"; k=$(( $(cat $S/quiet.streak 2>/dev/null || echo 0) + 1 )); echo $k > $S/quiet.streak
+finish() { rm -f "${S:?}/strangers.$$" "${ticket:?}" "${known:?}" "${S:?}/quiet.soon"; k=$(( $(cat $S/quiet.streak 2>/dev/null || echo 0) + 1 )); echo $k > $S/quiet.streak
   next=$(living | head -1); [ $k -lt 4 ] && [ -n "$next" ] && [ -e $S/quiet.new/${next##*.} ] && touch $S/quiet.pass
   touch $S/quiet.done; [ -e $S/quiet.pass ] || rm -f "${S:?}/quiet.want"; w=$(others); tell "The machine is free.${w:+ Next: $w}"; free_lock; }
 trap finish EXIT; trap 'exit 143' TERM INT HUP
@@ -63,5 +64,21 @@ if [ -z "$calm" ] && [ -z "$DEPLOY" ]; then
 fi
 w=$(others); tell "Quiet, please: $me is measuring.${w:+ Waiting: $w}"
 echo "quiet after $(( $(date +%s)-t )) s, processor ${rest:-?} % idle"; bad=0
+# Somebody who starts a test or a script without work.sh spoils the times without knowing it.
+# Looks every five seconds for programs that work and stand under none of the three scripts.
+strangers() { ps -axo pid=,ppid=,%cpu=,command= | awk -v top=$$ '
+  { up[$1]=$2; cpu[$1]=$3; c=$0; sub(/^ *[0-9]+ +[0-9]+ +[0-9.]+ +/,"",c); cmd[$1]=c }
+  END { for (p in up) if (cpu[p] >= 50 && cmd[p] ~ /node|python|ms-playwright|vite|esbuild/) {
+    q=p; for (n=0; q>1 && n<60; n++) { if (q==top || cmd[q] ~ /(work|slot)\.sh /) break; q=up[q] }
+    if (q<=1) print substr(cmd[p],1,110) } }' | head -3; }
+seen=$S/strangers.$$; : > $seen
+watch() { while alive $$ && [ -e $seen ]; do strangers >> $seen; sleep 5; done; } # lint: ok
+[ -n "$NO_SILENCE$DEPLOY" ] || watch &
 for c in "$@"; do t=$(date +%s); echo "=== $c"; limited quiet $([ -n "$DEPLOY" ] && echo 1800 || echo 300) bash -c "$c" || bad=1; trap 'exit 143' TERM INT HUP; echo "=== $(( $(date +%s)-t )) s"; done
+if [ $(wc -l < $seen) -ge 2 ]; then
+  what=$(sort $seen | uniq -c | sort -rn | head -3 | sed 's/^ *//' | paste -sd';' -)
+  echo "DISTURBED, do not use these times. Outside the queue ran: $what. Queue again."; tell "DISTURBED: the times of $me do not count. Outside the queue ran: $what"
+  note quiet $(( t-began )) 0 76 "DISTURBED: $what"; bad=76
+fi
+rm -f "${seen:?}"
 exit $bad

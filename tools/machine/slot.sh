@@ -11,7 +11,7 @@ most=$(limit "$*"); [ "$pool" = render ] && most=${LIMIT:-150}
 held() { [ -z "$RELEASE" ] && { wanted || { alive "$(cat $S/quiet.soon 2>/dev/null)" && echo "$*" | grep -qE "$long"; }; }; }
 leave() { rm -rf "${base:?}/${pool:?}-${i:?}"; rm -f "${mine:?}"; }
 while :; do
-  if held "$@"; then sleep 2; continue; fi
+  if held "$@" || { [ -z "$hold" ] && crowded; }; then sleep 2; continue; fi
   for i in $(seq $size); do d=$base/$pool-$i
     if mkdir $d 2>/dev/null; then
       echo $$ > $d/pid; trap leave EXIT
