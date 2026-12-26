@@ -354,6 +354,9 @@ function groundMaterial(key, market, tex, sun) {
  float cleared=lane*smoothstep(170.,460.,dist);
  #endif
  vec3 plain=groundTone(drawn.rgb,p,foot);
+ #if defined(STATION)&&!defined(AERIAL_ATLAS)
+ plain*=senateTone(p,foot);
+ #endif
  float park=smoothstep(.027,.083,plain.g-plain.r);
  plain*=1.+.07*broad;
  // Ballast is dark where trains stand and pale where it was renewed.

@@ -1,10 +1,12 @@
 import { cover } from "../domain/paving-layers.js";
 import { layerGLSL, metresGLSL } from "../paving.js";
+import { senateGLSL } from "./senate-paving.js";
 
 // Close surface of the terrain between the modelled streets. groundTone has
 // looked up what lies there and its colour. One material fetch supplies
 // everything smaller than a metre.
 export const groundDeclarations = `
+${senateGLSL}
 struct Ground { vec3 colour; vec3 stone; vec2 slope; float pores; float gloss; };
 Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float sunny,float near){
  vec3 k=classes.rgb;
@@ -25,10 +27,14 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
  bool lawn=kind==${cover.grass};
  float reach=reachOf(dx,dy);
  vec2 laid=kind==${cover.slabs}?bond(q/.6)*.6:q;
+ mat2 lie=mat2(1.);
+ #ifdef STATION
+ if(kind==${cover.fan}&&senateLaid(p,laid,lie)){layer=${layerGLSL("rows")};unit=.18;qx=dx*lie;qy=dy*lie;}
+ #endif
  vec3 m=detail(lawn?${layerGLSL("turf")}:layer,metres,lawn?.13:unit,laid,qx,qy,reach);
  Ground g;
  g.stone=lawn?vec3(0.):m;
- g.slope=m.yz*depth;
+ g.slope=lie*m.yz*depth;
  g.pores=.1*soil+.9*field;
  g.gloss=kind==${cover.yard}?1.:.3;
  float rake=daylight?sunny*dot(g.slope,sunVector.xz):-.3*g.slope.y;

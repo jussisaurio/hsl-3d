@@ -1,6 +1,7 @@
 // Lamps for the ground that no carriageway lights: squares, pedestrian streets
 // and platforms. The squares are mapped, the lamps on them are illustrative, like
-// those along the streets. Large squares get a few tall masts, as in Helsinki,
+// those along the streets. Only the Senate square has its lamps where they are in the
+// orthophoto. Large squares get a few tall masts, as in Helsinki,
 // squares of the old centre branched lanterns, narrow ground single lanterns.
 // Every one stands clear of tracks, lanes, crossings, trees, stops, monuments,
 // stalls and furniture. Run it again when one of these changes, then bake.js.
@@ -25,6 +26,7 @@ import { kauppatori } from "./domain/kauppatori.js";
 import { aisles, hut, solidFrames, statue } from "./domain/christmas-square.js";
 import { footprints, openKit } from "./domain/street-kit.js";
 import { mast, mastKinds } from "./domain/squares.js";
+import { lamps as senate } from "./domain/senate-square.js";
 import { bounded, buckets } from "./bake-street-kit.js";
 import { sampleTile } from "./surface.js";
 
@@ -161,6 +163,7 @@ export function squareMasts(key, placed = []) {
     for (let d = 0; d <= 5; d += 1)
       for (let n = d ? 12 : 1, i = 0; i < n; i++) {
         const u = x + d * Math.cos(2 * Math.PI * i / n), v = z + d * Math.sin(2 * Math.PI * i / n);
+        if (senate.covers(u + ox, v + oz)) continue;
         if (rings && (!within(rings, u, v) || toEdge(rings, u, v) < edge)) continue;
         if (street.near(u, v, fromStreet[kind]) || placed.some(([a, b]) => Math.hypot(a - u - ox, b - v - oz) < 0.72 * gaps[kind]) || !free(u, v)) continue;
         return [u, v];
@@ -171,6 +174,10 @@ export function squareMasts(key, placed = []) {
     rows.push([x, z, yaw, kind]);
     placed.push([x + ox, z + oz]);
   };
+  if (key === stationTile) {
+    for (const spot of senate.edges) put(spot, 0.05, mast.tall);
+    for (const spot of senate.pillars) put(spot, 0.05 + Math.PI / 4, mast.branched);
+  }
   const areas = open.map((rings) => ({ rings, area: areaOf(rings) })).filter(({ area }) => area > least).sort((a, b) => b.area - a.area);
   for (const { rings, area } of areas) {
     const [a, b, u, v] = rings[0].box, mid = [(a + u) / 2, (b + v) / 2], axis = axisOf(rings);
