@@ -328,6 +328,9 @@ function build(gl, surface, { adapter, device }, alpha) {
     if (!p.draws.length && !all.some((c) => c.clear !== null || c.resolve)) return;
     counts.passes++;
     gl.passed?.(p);
+    // Four samples are over once their colour was joined. Three never says so for the depth, and
+    // a card with tiles would write all of it out. Only the pass that reads it needs it.
+    if (p.closed && p.samples > 1 && p.depth && !p.depth.resolve) p.depth.discard = true;
     const load = (c) => c.clear !== null || c.image.object.live === false ? "clear" : "load";
     const e = command().beginRenderPass({
       ...clock.times(p),
