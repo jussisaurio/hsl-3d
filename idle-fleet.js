@@ -38,7 +38,8 @@ export function idleFleet() {
     invalidate() {
       previous = undefined;
     },
-    begin(streams, time, x, z, distance, moving = false, batch = 0) {
+    begin(streams, time, x, z, distance, moving = false, batch = 0, told = false) {
+      // `told`: the caller looks itself after whoever has reported in a new batch.
       // Reuse a moving view only while its entire horizon remains inside
       // the original disk. Reserve 180 m for transit motion and alignment.
       const margin = radius - horizon(distance) - 180;
@@ -46,14 +47,16 @@ export function idleFleet() {
         distance &&
         streams === previous &&
         streams.size === size &&
-        batch === revision &&
+        (told || batch === revision) &&
         time >= sampled &&
         time - sampled < (moving ? 0.2 : 0.5) &&
         (moving
           ? margin >= 0 && (x - cx) ** 2 + (z - cz) ** 2 <= margin ** 2
           : x === cx && z === cz && distance === range)
-      )
+      ) {
+        revision = batch;
         return local;
+      }
       previous = distance ? streams : null;
       revision = batch;
       size = streams.size;

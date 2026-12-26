@@ -1,4 +1,3 @@
-import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 
 import { ferryLayout } from "./domain/ferry.js";

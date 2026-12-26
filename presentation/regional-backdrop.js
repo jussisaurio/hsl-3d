@@ -1,6 +1,7 @@
 import { partsOnly, pictureOnly } from "./card-only.js";
 import { Mesh, Texture, Sphere, Vector3 } from "three";
 import { tileSize } from "../domain/grid.js";
+import { groundPixel } from "../domain/ground-pixel.js";
 import { regionPixels, regionSheets, regionSpan } from "../domain/region-grid.js";
 import { terrainMesh } from "../terrain-mesh.js";
 import { clipRelief } from "../relief-view.js";
@@ -30,7 +31,12 @@ const ahead = 600, behind = 3000;
 // Far patches lie flat behind haze. Half the resolution looks the same there
 // and takes a quarter of the memory.
 const half = regionPixels / 2;
-function pixelsFor(range, height, held) {
+// So it does where a pixel covers more ground than one of its points, as from a street.
+// `pixel` is the size of one a metre away, or 0 not to ask.
+const coarse = regionSpan / half;
+function pixelsFor(range, height, held, pixel) {
+  const ground = pixel && groundPixel(range, height, pixel);
+  if (ground > coarse * (held === half ? .7 : .9)) return half;
   const sharp = Math.max(3500, height);
   return range < sharp ? regionPixels : range > sharp + 2000 ? half : held ?? half;
 }
@@ -210,8 +216,8 @@ export function regionalBackdrop({
         loading = false;
       }
     }
-    function refresh(range, height) {
-      wanted = pixelsFor(range, height, held ?? wanted);
+    function refresh(range, height, pixel) {
+      wanted = pixelsFor(range, height, held ?? wanted, pixel);
       if (flat && !partial()) {
         const { geo, trim } = relief(sheet, preview);
         const old = ground.geometry;
@@ -243,7 +249,7 @@ export function regionalBackdrop({
   }
   let started, open = false, nextAt = -Infinity;
   // `x`, `height` and `z` are those of the camera.
-  return function update({ x, y: height, z }) {
+  return function update({ x, y: height, z }, pixel = 0) {
     const time = now(), haze = hazeEnd(height);
     started ??= time;
     open ||= settled() || time - started > patience;
@@ -256,18 +262,18 @@ export function regionalBackdrop({
         continue;
       }
       if (sheet.retryAt > time) continue;
-      if (sheet.patch || range < near) raise(sheet, range, height);
+      if (sheet.patch || range < near) raise(sheet, range, height, pixel);
       else if (range < haze + ahead && !(range >= next?.range)) next = { sheet, range };
     }
     if (next && open && time >= nextAt) {
       nextAt = time + pace;
-      raise(next.sheet, next.range, height);
+      raise(next.sheet, next.range, height, pixel);
     }
   };
-  function raise(sheet, range, height) {
+  function raise(sheet, range, height, pixel) {
     try {
       sheet.patch ??= create(sheet);
-      sheet.patch.refresh(range, height);
+      sheet.patch.refresh(range, height, pixel);
     } catch (error) {
       // A failed attachment or relief upgrade must not prevent the
       // rest of the city from loading. Keep any existing flat mesh.

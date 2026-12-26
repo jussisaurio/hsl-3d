@@ -6,7 +6,7 @@ import { patrols } from "./gulls.js";
 import { daylight } from "./lighting.js";
 import { announcements } from "./presentation/announcements.js";
 import { soundLayers } from "./presentation/sound-layers.js";
-import { echoBuffer, glide, lowpass, place, shots, voicePool } from "./presentation/sound-voices.js";
+import { echoBuffer, glide, lowpass, shots, voicePool } from "./presentation/sound-voices.js";
 import { roadUniforms } from "./road-light.js";
 import { sites } from "./signal-sites.js";
 import { phase } from "./simulation/signal-cycle.js";

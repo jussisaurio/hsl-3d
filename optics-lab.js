@@ -9,16 +9,11 @@ const light = process.argv.includes("--survey-light-cost");
 const survey = light || process.argv.includes("--survey-cost");
 const trees = process.argv.includes("--tree-cost");
 const world = survey || trees || process.argv.includes("--world-cost");
-const branch = process.argv.includes("--branch-pair");
-const localGroves = process.argv.includes("--near-grove-pair");
-const grove = localGroves || branch || process.argv.includes("--grove-pair");
 const raster = process.argv.includes("--raster-cost");
 const variants = depth ? ["full", "sheet prepass"] : light ? ["full", "no shadow lookup", "no atmosphere", "no generated surfaces"] : survey
   ? ["full", "photo only", "solid", "no municipal"]
   : raster
   ? ["full", "one pixel", "single sample", "copy", "copy without depth resolve"]
-  : grove
-  ? ["whole", "culled"]
   : trees
     ? ["full", "no fine crowns", "no boughs", "no ground shade"]
     : world
@@ -74,17 +69,6 @@ export function opticsLab(src, id) {
         uniforms: mat.uniforms, side: mat.side, vertexShader,
         fragmentShader: "uniform sampler2D photo; varying vec2 st; void main(){gl_FragColor="+expr+";}"
       }))];`);
-  }
-  if (branch && id.endsWith("/vegetation.js")) {
-    assert(src.includes("primary === camera"));
-    return src.replace("primary === camera", "primary === camera && !!window.optic");
-  }
-  if (grove && id.endsWith("/vegetation.js")) {
-    assert(src.includes("camera === primary"));
-    return src.replace(
-      "camera === primary",
-      localGroves ? "camera === primary && (!planted.visible || window.optic)" : "camera === primary && window.optic",
-    );
   }
   if (world && id.endsWith("/survey-view.js")) {
     assert(src.includes("const groups = groupBounds(boxes);"));
@@ -191,7 +175,7 @@ $&
 ` + start,
     );
   }
-  if (depth || grove || scene || world || !id.endsWith("/optics.js")) return;
+  if (depth || scene || world || !id.endsWith("/optics.js")) return;
   if (raster) {
     const call = "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);";
     assert(src.includes(call) && src.includes("else renderer.render(scene, view);"));

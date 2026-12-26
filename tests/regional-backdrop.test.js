@@ -50,9 +50,9 @@ function fixture(options = {}) {
     leave() {
       update({ x: 1e6, y: 1, z: 1e6 });
     },
-    look(camera, at) {
+    look(camera, at, pixel) {
       time = at;
-      update(camera);
+      update(camera, pixel);
       return layer.children;
     },
   };
@@ -273,4 +273,18 @@ test("far patches wait for the streets, come one by one, small, and grow when ne
   map.look({ x: goal.dx * tileSize + 4000, y: 60, z: goal.dz * tileSize + 4000 }, 10000);
   await settle();
   assert.deepEqual(sizes.filter(([p]) => p.includes(goal.key)).map(([, n]) => n), [512, undefined]);
+});
+
+test("from a street a patch two kilometres away is small, from above it is whole", async () => {
+  const sizes = [], pixel = 2 * Math.tan(Math.PI / 8) / 628;
+  const map = fixture({ settled: () => true, decode: async (path, _, pixels) => { sizes.push([path, pixels]); return image(); } });
+  const eye = { x: 245, y: 25, z: 420 };
+  const [next] = sheets.filter((s) => edgeRange(s, eye.x, eye.z) > 1900 && edgeRange(s, eye.x, eye.z) < 3000);
+  const asked = () => sizes.filter(([p]) => p.includes(next.key)).map(([, n]) => n);
+  map.look(eye, 0, pixel);
+  await settle();
+  assert.deepEqual(asked(), [512]);
+  map.look({ ...eye, y: 1370 }, 100, pixel);
+  await settle();
+  assert.deepEqual(asked(), [512, undefined]);
 });

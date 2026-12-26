@@ -19,7 +19,7 @@ export const kitTexels = 4, kitRow = 1024;
 // folds it away there, so far pieces can be left out unseen. Bars closer
 // together than a pixel would only flicker, and vents go before stacks.
 const rungReach = 130, thin = 0.6, sizes = [380, 500];
-export const kitRanges = [1100, 990, 900, 820, 740, 620, 520, 430, 340, 250, 170, 0], farthest = 1500;
+export const farthest = 1500;
 export function reachOf(w, h, d, part) {
   if (part === parts.rungs) return rungReach;
   const longest = Math.max(w, h, d), middle = w + h + d - longest - Math.min(w, h, d);

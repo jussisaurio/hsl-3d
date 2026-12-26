@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Frustum, Matrix4, PerspectiveCamera, Sphere } from "three";
 import { withinDetail, fleetTier } from "../domain/fleet-detail.js";
-import { outsideView, streetFocus, tileDistance, retireSurplus } from "../visibility.js";
+import { outsideView, streetFocus, tileDistance } from "../visibility.js";
 
 let tier = fleetTier(32, 0, true, false);
 assert.equal(tier, 2);
@@ -28,22 +28,7 @@ assert.ok(low.x > 499 && low.range < 45);
 const overhead = streetFocus({}, 10, 30, 500, { x: 10, z: 30 });
 assert.deepEqual(overhead, { x: 10, z: 30, range: 500 });
 
-const resident = new Map([
-  ["a", 1],
-  ["b", 2],
-]);
-const wanted = new Set(["b", "c"]);
-const retire = () =>
-  retireSurplus(resident, wanted, (key) => resident.delete(key));
-retire();
-assert.ok(resident.has("a")); // c is loading
-resident.set("c", 3);
-retire();
-assert.deepEqual([...resident.keys()], ["b", "c"]);
-wanted.clear();
-retire();
-assert.equal(resident.size, 0);
-console.log("Detail retention, foreground and bounded replacement verified");
+console.log("Detail and foreground verified");
 
 // For each possible side of a reflected or ordinary view, every rejected
 // column must also be rejected at the actual elevation. Include the

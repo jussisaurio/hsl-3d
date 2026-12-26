@@ -41,11 +41,20 @@ const stand = (p, x, z) => {
 // bus is there or pulling in. One at a time, and not for every departure.
 const reach = 46;
 function hurry(actors, platform, time, last) {
+  // All of the city can be in the list, the stops are those around the crowd.
+  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
+  for (const { x, z } of platform.stops ?? []) {
+    west = Math.min(west, x - reach); east = Math.max(east, x + reach);
+    north = Math.min(north, z - reach); south = Math.max(south, z + reach);
+  }
   for (const v of platform.vehicles ?? []) {
+    if (!(v.x >= west && v.x <= east && v.z >= north && v.z <= south)) continue;
     if (!isCoach(v.mode) || !(v.speed >= 0 && v.speed < 9)) continue;
     const angle = (v.angle * Math.PI) / 180;
     for (const row of platform.stops ?? []) {
-      const dx = row.x - v.x, dz = row.z - v.z, d = Math.hypot(dx, dz);
+      const dx = row.x - v.x, dz = row.z - v.z;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+      const d = Math.hypot(dx, dz);
       if (d > reach || row.mode !== v.mode || !row.services?.includes(String(v.line))) continue;
       const stopped = v.speed < 0.6 && d < 16;
       if (!stopped && dx * Math.sin(angle) - dz * Math.cos(angle) < 0.8 * d) continue;
