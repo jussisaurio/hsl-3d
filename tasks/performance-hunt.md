@@ -172,7 +172,30 @@ Each picture was recorded in the page and drawn again in pieces of 32 triangles 
 - **Nothing pops**: four ways in Kaivokatu, Rautatientori and Senaatintori, 7 to 69 m long, turning up to 3 degrees a picture, 78 moments each by day, at night and in low sun, 402902e4. Each moment was drawn with the selection, with everything (no ranges, no hiding, no frustum) and with the selection again, each time with a new sun map. 222,292 against 846,108 triangles by day, 241,044 against 930,284 at night. At most 9 pixels of 434,000 clearly different between selection and everything, 11 between two pictures with the selection. With one piece in 40 taken out on purpose the same test showed up to 626. Only every fifth or sixth picture of a way was compared.
 - *A mistake on the way*: `Mesh.count` is 1 in Three, so of the wires only the first eight were looked at. The query found it, no test had. *The first moving test was void*: three of the four ways stood still, now it stops when no triangle is drawn.
 - **Not checked**: Safari and an iPhone, time on the card, reflections in shop windows by themselves.
-- **Left outside of the view**: trees (20,000, most of them probably faded out by the shader), roof fittings (16,500), waterfront (8,000), street strips (5,400), cathedral (5,800), street kit (4,800).
+- **Left outside of the view** after this: trees, roof fittings, waterfront, ground, street kit. See the next part.
+
+### Trees, roofs and the water front, 26 December
+
+Same way of counting, main pass, 494 x 878, June, Chrome for Testing. "Yards" are nine yards and six views from above in Lauttasaari.
+
+| Triangles a picture | Before (8602bf50) | Trees and roofs (7f3f017f) |
+| --- | --- | --- |
+| Street, 20 and 18 views | 233,835 | 155,273 |
+| Yards | 199,929 | 101,323 |
+| Yards, with at least one sample | 15,918 | 14,911 |
+| Yards, trees with branches | 71,415 (8,405 seen) | 22,179 |
+| Yards, cards and shade of trees | 31,418 | 5,416 |
+
+- **Built**: roof fittings, roof vents and all levels of the trees draw from standing lists through `clipCopies`. The water front, the ground and the things of the street are cut by clusters of 32 triangles (`openRanges` and `clipSurvey` in `survey-view.js`).
+- **What a thin branch costs**: little, once trees are cut to the view. Limbs of the medium trees are at most about 2,600 of 94,000 triangles in a yard, all wood of the finest trees at most about 6,300.
+- **Branches behind leaves stay in summer**: leaving them out needs a second draw for each tile, for less than a tenth of the picture. Bare trees keep all of theirs in any case.
+- **Tried and dropped: cards from 150 m on phones** instead of 240 m. 5,500 triangles less in a yard, but bare trees become pale blots without trunks and leafy ones become round.
+- **Nothing pops, for trees and roofs (7f3f017f)**: 156 moments in the street by day and in low sun differ in at most 2 pixels from a picture of everything, two equal drawings in at most 11. 78 moments in yards by day and at night: at most 3, equal ones at most 3. With one box in 40 left out on purpose the same test finds up to 10,975 pixels.
+- *Void*: the films from above and in the park. They came from the picture kept for views from above (`aerial-cache.js`), so all drawings were the same one. The counter-check showed it, with 0 pixels.
+- **All of it together** (cc95e8fe, r8/christmas a939b340 or later merged in): the street 143,938 to 137,905 triangles over the same 25 views by the water front and the street kit, main pass. Street kit alone 5,197 to 410, in yards 4,841 to 459: it is one mesh around the eye and was drawn whole; now it is laid down by direction and cut by clusters.
+- **Budget**, built page, all passes: street by day 221,987 triangles, 127 draws, 435 calls; at night 217,437, 132, 436.
+- **Tried and dropped: the ground in finer pieces.** Not one triangle less, 5,200 in the street and 9,001 in the yards both ways, most of it behind houses.
+- **"Above, night, at rest"**, about 1,230 triangles more than at a2ecaea0: the Christmas bulbs of the streets and of the centre are one list from above since 5251b395 (11,270 to 12,510 a picture, one draw less). The nearer of the two places now decides how many bulbs both show. Left as it is.
 
 ### Five places at night, 26 December
 

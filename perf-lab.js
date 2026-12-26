@@ -25,9 +25,6 @@ const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
 const contactPair = process.argv.includes("--contact-pair");
 const walkerPair = contactPair || process.argv.includes("--walker-pair");
-const branchPair = process.argv.includes("--branch-pair");
-const localGroves = process.argv.includes("--near-grove-pair");
-const grovePair = localGroves || branchPair || process.argv.includes("--grove-pair");
 const streetAtlas = process.argv.includes("--street-atlas");
 const sunSteps = process.argv.includes("--sun-steps");
 const sunPair = sunSteps || process.argv.includes("--sun-pair");
@@ -40,7 +37,7 @@ const reverseAtlas = atlasPair && process.argv.includes("--reverse");
 const tilePair = process.argv.includes("--tile-pair");
 const borderPair = process.argv.includes("--border-pair");
 const finePair = process.argv.includes("--fine-pair");
-const surfacePair = finePair || borderPair || tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
+const surfacePair = finePair || borderPair || tilePair || atlasPair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -150,7 +147,7 @@ const plugin = {
           }`);
     if (crownPair && id.endsWith("/vegetation.js"))
       return src.replace("if (far) continue;", 'if (far && window.cut!=="singleDraws") continue;')
-        .replace("if (!view.intersectsBox(bounds))", 'if (window.cut!=="singleDraws" && !view.intersectsBox(bounds))');
+        .replace("if (!view.intersectsBox(bounds) ||", 'if (window.cut!=="singleDraws" && !view.intersectsBox(bounds) ||');
     if (trainPair && id.endsWith("/carriage-view.js"))
       return src.replace("used = 0;", `used = 0; if (window.cut==="singleDraws" && ${coachPair ? "g.attributes.motion" : "g.attributes.offsets"}) return;`)
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3*mesh.count; renderer.info.update(total");
@@ -175,25 +172,7 @@ const plugin = {
         middleWalker.onBeforeRender = () =>
           g.setIndex(window.cut === "singleDraws" ? closeWalker.geometry.index : reduced);
         batches.push(middleWalker);`);
-    if (branchPair && id.endsWith("/vegetation.js"))
-      return src.replace("primary === camera", 'primary === camera && window.cut!=="singleDraws"');
-    if (grovePair && id.endsWith("/vegetation.js")) {
-      if (!src.includes("camera === primary")) throw Error("Missing grove hook");
-      // Exercise the real ride switch. Force both paths only on non-ride controls.
-      if (localGroves) {
-        if (!src.includes("camera.userData.riding")) throw Error("Missing ride hook");
-        return src.replace("camera.userData.riding",
-          '((camera.userData.riding || !location.search.includes("ride=")) && window.cut!=="singleDraws")');
-      }
-      return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
-    }
-    if (localGroves && id.endsWith("/grove-view.js"))
-      return src.replace("partial.instanceColor = independent(source.instanceColor);", `
-        $&
-        window.detachedBytes = (window.detachedBytes ?? 0)
-          + partial.instanceColor.array.byteLength + partial.instanceMatrix.array.byteLength;
-      `);
-    if (!finePair && surfacePair && !borderPair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (!finePair && surfacePair && !borderPair && !tilePair && !atlasPair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -381,7 +360,7 @@ try {
     } : {}),
     market: streetAtlas ? "harbor=night&view=market" : "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
-    ...(grovePair || tilePair || borderPair ? {
+    ...(tilePair || borderPair ? {
       rail: "ride=train&view=window&light=night",
       night: "ride=tram&view=seat&light=night",
     } : {}),
@@ -518,11 +497,6 @@ try {
       }, [tilePair,sunPair,contactPair]);
       if (tilePair && (!await page.evaluate(() => window.checkedTiles > 0) || result.saved !== 0))
         throw Error("Missing tile refresh or changed geometry");
-      if (localGroves) {
-        result.detachedBytes = await page.evaluate(() => window.detachedBytes ?? 0);
-        if (query.includes("ride=") && (!result.detachedBytes || result.saved <= 0))
-          throw Error("Ride did not exercise near-tile filtering");
-      }
       console.log(view, "surface", result);
       if (atlasPair) {
         const uses = await page.evaluate(() => window.uses);

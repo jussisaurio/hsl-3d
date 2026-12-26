@@ -18,7 +18,7 @@ test("What runs before the app imports nothing of the app", () => {
   // nothing, and nobody else may, or every visitor would load them.
   const timers = "gpu/call-times.js", inner = /\bimport\b.*["(]/;
   // The parts of the report may import each other, and nothing else.
-  const parts = [timers, "gpu/pass-name.js", "gpu/city-counts.js", "presentation/phone-report.js", "presentation/parts-tour.js"];
+  const parts = [timers, "gpu/pass-name.js", "gpu/city-counts.js", "presentation/phone-report.js", "presentation/city-twice.js", "presentation/parts-tour.js"];
   for (const path of parts) {
     const text = read(path).replace(/^import .* from "([^"]+)";$/gm, (line, from) => parts.includes(new URL(from, new URL(path, root)).pathname.slice(root.pathname.length)) ? "" : line);
     assert.doesNotMatch(text.replace('import("./parts-tour.js")', ""), inner, path);
