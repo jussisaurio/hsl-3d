@@ -1,6 +1,6 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
-import { airUniforms, finishGLSL, shaftUniforms, veilUniforms } from "./finish.js";
+import { airUniforms, lampAir, finishGLSL, shaftUniforms, veilUniforms } from "./finish.js";
 import { sceneryVersion } from "./aerial-cache.js";
 import { calm, ownMotion, coverage } from "./lit-shader.js";
 import { waveTime } from "./sky-uniforms.js";
@@ -221,6 +221,9 @@ void main(){
 const present = `
 varying vec2 st;
 uniform sampler2D past,glow,wide;
+uniform highp sampler2D depths;
+uniform vec2 linearize,rayScale;
+uniform vec3 rayOrigin;
 uniform bool still;
 ${between}
 ${finishGLSL}
@@ -254,7 +257,12 @@ void main(){
     }
     c=mix(c,now,solid);
   }
-  gl_FragColor=vec4(grade(c,texture2D(glow,st+shift/size),vec4(texture2D(wide,st).rgb,0.),vec3(0.)),1.);
+  float away=1.;
+  if(airSpan.w>0.){
+    highp float d=texelFetch(depths,clamp(ivec2(st*size+shift),ivec2(0),ivec2(size)-1),0).r;
+    away=length(rayOrigin+vec3(rayScale*(st*2.-1.),0.))/max(linearize.x*(2.*d-1.)+linearize.y,1e-5);
+  }
+  gl_FragColor=vec4(grade(c,texture2D(glow,st+shift/size),vec4(texture2D(wide,st).rgb,0.),lampsInAir(st,away)),1.);
 }`;
 
 // Halton points of base two and three, evenly spread however many are used.
@@ -331,6 +339,7 @@ export function temporalCity() {
     dayShare: sky.dayMix,
     ...shaftUniforms,
     ...airUniforms,
+    ...lampAir,
     ...veilUniforms,
     ...Object.fromEntries(["frame", "depths", "glow", "wide", "past"].map((name) => [name, { value: null }])),
     ...Object.fromEntries(Object.entries({ low, high, lit, reach }).map(([name, value]) => [name, { value }])),

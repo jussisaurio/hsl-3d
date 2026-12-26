@@ -66,7 +66,7 @@ export function relight(x, z, points, count, pools = [], from = count, to = coun
   const left = Math.floor(x / step) * step - size,
     top = Math.floor(z / step) * step - size;
   lampUniforms.lampCorner.value.set(left, top);
-  Object.assign(lampHeads, { points, count });
+  Object.assign(lampHeads, { points, count, from, to, turn: lampHeads.turn + 1 });
   sums.fill(0);
   for (let i = 0; i < count * 3; i += 3) {
     if (i === 3 * from) i = 3 * to;
