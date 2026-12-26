@@ -31,7 +31,7 @@ Notes:
 | **A text put together for every draw** | `presentation/whole-picture.js`, `kindKey` | 0.13 ms dragging, 0.05 ms more for `knows` when walking | 170 to 9 µs for 220 draws in Node | Measured. Repaired |
 | **Every vehicle of the city planned in every picture** on a ride, with a vehicle selected, while searching and from 2 km up, because the distance of the eye arrived as 0 | `application/street-frame.js`, `infrastructure/far-motion.js` | 0.45 ms riding, 0.17 walking | 546 to 124 planned on a ride, 546 to 88 from above, about 0.2 ms (Node, the recording) | Repaired |
 | **First tile of a phone prepared for the canvas** instead of the target with four samples that the city is drawn into. From then on the canvas also had a depth buffer that every last pass cleared and stored | `presentation/tile-binding.js`, was `world.js` | Phone size, first 30 s: 17 pipelines of that kind, 4 drawn with. 1.07 last passes a picture with depth, 2 MB each at 480 x 1039 | 17 to 1 pipelines, last pass without depth in every picture | Repaired, counted |
-| **Three looks at every attribute of every object** although nearly none changes | Three, `WebGLGeometries.update` | 0.27 ms dragging, 0.34 riding, 0.14 at rest | Most of it | Measured. Needs a change in Three or fewer objects, open |
+| **Three looks at every attribute of every object** although nearly none changes | Three, `WebGLGeometries.update` | 0.27 ms dragging, 0.34 riding, 0.14 at rest | Most of it | Tried, no gain, see "What failed" |
 | **Height of the ground under each car**, four looks a car in every picture | `car-fleet.js`, `settle` and `bank` | 0.17 ms dragging | See "What failed" | Measured, open |
 | **Materials marked as moving twice in every picture**, with a new object each | `temporal.js`, `markMoving` | about 0.03 ms walking, and garbage | Garbage | Measured, open |
 | **The last pass draws into an image that is then copied** to the canvas upside down | `gpu/context.js`, `finish` | 0.09 ms of the card, 20 MB (sharp, street) | Both | Measured. Open, belongs to the context |
@@ -45,7 +45,7 @@ Counted at phone size, 402 x 714 at density 3 with touch, in Chromium on the bus
 | What | Where | How often, what it costs | State |
 | --- | --- | --- | --- |
 | **The flat map was built on phones although nobody had asked for it**: a second WebGL context, its own canvas and MapLibre with its tiles. The warm-up saw the distance of the opening, 2300 m, and took it for a visitor zooming out | `application/regional-map.js`, `warm` and `update` | Before the first touch, at the home view: canvas of 669 x 1137, 1,268 draws. This way needs `requestIdleCallback`, which Safari does not have. There one short zoom past 1800 m was enough, and the map was then built at the next rest anywhere above 1000 m | Repaired: a phone loads it from 1800 m on and builds it from 2700 m on, or at rest between 1800 and 2000 m. Zoomed out in five pinches from home to the flat map, before and after: context before the first touch, now at the third pinch; draws at 1000 to 2700 m 1,007, now 0; longest gap 17 ms in every pinch both times on this Mac. New risk: it is built during the pinch, and how long that takes on an iPhone is not measured |
-| **Three asks for every attribute of every object** in the picture whether it has changed | Three, `WebGLGeometries.update` | 0.83 of the 3.26 ms the page needs for a picture while it is dragged and pinched, the largest single function. It is the entry of the list above, at phone size a quarter of the page's time | Open. Needs a change in Three: compare the version on the attribute itself, or skip shapes marked as final |
+| **Three asks for every attribute of every object** in the picture whether it has changed | Three, `WebGLGeometries.update` | 0.66 of 9.2 ms, slowed four times, map dragged, four runs on a quiet Mac: 7 %. The 0.83 of 3.26 ms that stood here came from a busy Mac | Closed. A field in place of the WeakMap gained nothing, see "What failed" |
 | **Cars are written to the card whole in every picture**, each with a matrix of 16 numbers and 11 more | `car-fleet.js` (area B) | While dragging about 32 KB a picture, 103 of the 246 MB of corners and instances in 77 s. A place, a turn and a lean would be 7 numbers instead of 16 | Open, small: writing takes under 0.1 ms a picture |
 | **Values for the shaders** are put together anew for each draw | `gpu/context.js` (webgpu) | About 41 KB a picture while dragging, 56 KB in a run with the film | Open. The report on the phone does not count them |
 | **The film visits the station**: all 22 layers of light for its hall, 17 MB on the card, though at most six are used at a time and only two at night | `great-hall.js` (area D) | Once, when the eye comes within 320 m and low | Open. Bringing the layers around the present sun would save about 12 MB |
@@ -323,6 +323,21 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 **Read only in part:** presentation/street-surface.js (its shader), building-register.js (without the first part), facade-engine.js (without the last 2 KB), shore-meshes.js (without the crane), catenary.worker.js (first 100 lines), balconies.js (the start). **Not read:** history/check.mjs, the styles, the data files and the models of the single landmarks.
 
 ## What failed
+
+**Less page time while the map is dragged, by changing Three and the car step.** Phone size, processor slowed four times, pointer really dragging, 12 s a run, before and after by turns on a quiet Mac, not an iPhone:
+
+| | Before, four runs | After, four runs |
+| --- | --- | --- |
+| Page time a picture | 9.71, 9.27, 8.13, 9.53 ms | 7.58, 10.65, 9.25, 10.08 ms |
+| Asking for attributes, mean | 0.66 | 0.66 |
+| Car step, mean | 0.98 | 0.95 |
+
+- *A field on the attribute, material and picture instead of three WeakMaps in Three*, put in by the build: no gain. What costs is reading some 360 objects that lie apart in memory, not the table.
+- *Skipping whole shapes whose arrays were let go*: not built. 56 of 107 shapes in sight, 192 of 363 attributes, so at best half of the 0.66 ms. A shape that changes after all would then stay old on the card.
+- *Far cars take several steps at once*: 692 instead of 1,742 cars looked at a picture, and still no gain in the page.
+- One run on a loaded Mac had shown the opposite each time (car step 2.9 to 0.5 ms, attributes 0.3 to 3.6 ms). Such profiles say nothing here about single functions.
+- All of Three's own code is about 3.2 of the 9.2 ms. To save a third of the page time, all of it would have to go. Fewer draws is what is left: 128 a picture, about 60 % of the page time with everything around them.
+- On a phone the worker for the cars is only fetched once the map has rested. Whoever drags from the start has the whole car step on the page (`period` in `application/street-traffic.js`). Not changed.
 
 - **Rows of kerbs sent from the worker as plain numbers.** 0.95 MB for the largest tile. They are packed to 10 bytes a row now, and only made when snow is near.
 - **Less in the workers.** A tile worker has 9 to 10 MB of objects, mostly its own code, and under 1 MB of arrays. Nothing cheap there.
