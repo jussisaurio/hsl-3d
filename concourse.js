@@ -91,7 +91,7 @@ ${hallLighting}
  void main(){
  vec3 eye=cameraPosition-P;
  float sun=max(dot(N,sunVector),0.)*exposureAt(P,N,1.);
- vec3 c=tint.rgb*(daylight?vec3(.69,.78,.86)+sun*vec3(.66,.53,.4):vec3(.35,.47,.72));
+ vec3 c=tint.rgb*(daylight?skyTone+sun*sunTone:vec3(.35,.47,.72));
  vec3 view=normalize(eye);
  float detail=1.-smoothstep(42.,175.,length(eye));
  float u=dot(P.xz,vec2(.99854,-.05397));
