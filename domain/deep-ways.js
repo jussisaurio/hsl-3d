@@ -12,8 +12,10 @@ import { leaf } from "./short-ways.js";
 //            from the floor `high` at u = from to the platform. `front` is the open end of
 //            their house there. With `turned` they rise towards smaller u, and are laid
 //            half round. All numbers are those of the hall. `dark` ones have black walls under
-//            a pale ceiling in waves, and over a `barrel` a tiled half tube stands in the room.
-//            With `low` they end on the floor of a room there, whose wall stands at `front`
+//            a pale ceiling in waves, and over a `barrel` a tiled half tube stands in the room
+//            in front. One that is `flush` begins in a room of the way itself, the others behind
+//            the frame that the hall draws round its opening. With `low` they end on the floor of
+//            a room there, whose wall stands at `front`
 //   stairs   { from, to, high, low, lanes, turned, roof, lid }: short escalators that stand free
 //            in a room with its floor at `low` and its ceiling at `lid`. A well leads them
 //            through that up to another room, whose ceiling is `roof` over its floor `high`.
@@ -46,9 +48,11 @@ export function behind({ at, out }, k, v) {
   return p[1 - k] + d[1 - k] * (v - p[k]) / d[k];
 }
 
-// The way along a side of a room, and whether that runs along neither u nor w.
-export const alongSide = (points, i) => { const p = points[i], q = points[(i + 1) % 4]; return unit(q[0] - p[0], q[1] - p[1]); };
-export const aslant = (points, i) => alongSide(points, i).every((v) => Math.abs(v) > 0.02);
+// A side that runs along neither axis: its first corner and its direction.
+export function slanted(points, side) {
+  const p = points[side], q = points[(side + 1) % 4], x = q[0] - p[0], y = q[1] - p[1];
+  return Math.abs(side % 2 ? x : y) < 1e-6 ? undefined : [p, unit(x, y)];
+}
 
 // How far the covers of escalators reach past their ends, and to both sides.
 const over = rails - 0.445, cover = 0.69;
@@ -83,18 +87,18 @@ export function layWay({ platform, shafts = [], ends = [], stairs = [], doors, r
 function areasOf({ platform, shafts, stairs, doors, rooms }, ends) {
   const areas = [], add = (holds, floor, ceiling, carry) => areas.push({ holds, floor: typeof floor === "number" ? () => floor : floor, ceiling, carry });
   const inside = (a, b, n, s) => (u, w) => u >= a && u <= b && w >= n && w <= s;
-  // Rooms: four corners, floor and height. `open` are [side, from, to, top], side 0 the
-  // north one, in u for the sides 0 and 2 and in w for the others. On a side that runs
-  // aslant they are metres along it.
+  // Rooms: four corners, floor and height, and `skew` is the side from which a slanted one is lit. `open` are [side, from, to, top], side 0 the
+  // north one, in u for the sides 0 and 2 and in w for the others.
   for (const { points, floor, high, open, columns = [], shut } of rooms) {
     if (shut) continue;
     const sides = points.map((p, i) => { const q = points[(i + 1) % 4], [a, b] = unit(q[0] - p[0], q[1] - p[1]); return (u, w) => a * (w - p[1]) - b * (u - p[0]); });
     add((u, w) => sides.every((deep) => deep(u, w) > room) && columns.every(([a, b, r = post]) => Math.hypot(u - a, w - b) > r + 0.3) &&
       stairs.every(({ flight: f, block: [a, b, n, s] }) => f.low !== floor || u < a - 0.3 || u > b + 0.3 || w < n - 0.3 || w > s + 0.3), floor, floor + high);
     for (const [side, a, b, top = high] of open) {
-      if (aslant(points, side)) { const p = points[side], [c, s] = alongSide(points, side), t = (u, w) => (u - p[0]) * c + (w - p[1]) * s; add((u, w) => t(u, w) > a + room && t(u, w) < b - room && Math.abs((w - p[1]) * c - (u - p[0]) * s) < 0.5, floor, floor + top); continue; }
-      const at = points[side][side % 2 ? 0 : 1];
-      add(side % 2 ? inside(at - 0.5, at + 0.5, a + room, b - room) : inside(a + room, b - room, at - 0.5, at + 0.5), floor, floor + top);
+      const at = points[side][side % 2 ? 0 : 1], slant = slanted(points, side);
+      // Through a slanted side: so far from it, and so far along it.
+      if (slant) { const [p, d] = slant, [from, to] = [a, b].map((v) => (v - p[side % 2]) / d[side % 2]).sort((x, y) => x - y); add((u, w) => { const [x, z] = [u - p[0], w - p[1]], t = x * d[0] + z * d[1]; return Math.abs(d[0] * z - d[1] * x) < 0.5 && t > from + room && t < to - room; }, floor, floor + top); }
+      else add(side % 2 ? inside(at - 0.5, at + 0.5, a + room, b - room) : inside(a + room, b - room, at - 0.5, at + 0.5), floor, floor + top);
     }
   }
   const beside = 0.8, onLanes = (k, f) => {

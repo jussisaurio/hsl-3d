@@ -7,6 +7,8 @@ import { puotila } from "./puotila-way.js";
 import { entries, entryWays } from "./metro-stations.js";
 import { ruoholahti } from "./ruoholahti-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
+import * as sornainen from "./sornainen-way.js";
+import * as yliopisto from "./yliopisto-way.js";
 
 // The ways from the street down to the platforms, by the name of the station. `state` says
 // whether somebody in the street means to go in (`wanted`, see station-front.js), and holds
@@ -34,6 +36,17 @@ const long = (name, way, file = name.toLowerCase()) => ({
   onPlatform: () => false,
   near: (u) => Math.abs(u) < 150,
 });
+// One that ends in the corridor between two halls, so it has a plan of its own, and exits that
+// stand at an angle to it. The last of these has the doors to the street.
+const between = (name, file, swedish, way, plan, exits, onward) => {
+  const [exit, { spot }] = exits.at(-1);
+  return {
+    ...long(name, way), file, swedish, plan, exits, halls: [name + " east", name + " west"], shut: [onward],
+    doors: exit.doors.map((door) => ({ ...door, at: (t, deep) => spot(...door.at(t, deep)) })),
+    slats: [{ u: 2.62, w: 0, half: 2.95, height: 2.6, y: way.platform }],
+    atFoot: () => false,
+  };
+};
 export const waysUp = {
   Hakaniemi: {
     name: "Hakaniemi", file: "hakaniemi", street: levels.street, platform: levels.platform, site, state,
@@ -54,5 +67,7 @@ export const waysUp = {
   Koivusaari: long("Koivusaari", koivusaari),
   Puotila: long("Puotila", puotila),
   ...Object.fromEntries(Object.entries(entryWays).map(([name, way]) => [name, long(name, way, entries[name].file)])),
+  "Sörnäinen": between("Sörnäinen", "sornainen", "Sörnäs", sornainen.sornainen, sornainen.plan, [[sornainen.exitC, sornainen.frame]], sornainen.onward),
+  "Helsingin yliopisto": between("Helsingin yliopisto", "yliopisto", "Helsingfors universitet", yliopisto.yliopisto, yliopisto.plan, yliopisto.parts, yliopisto.onward),
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
 };

@@ -13,10 +13,10 @@ const shown = 260, beside = 15, ahead = 40;
 // From outside a pane over the door reaches up to here, with the name of the station on it.
 const above = 3.4;
 // The doors as they stand in the front of the house, from the outside and from the inside:
-// two leaves of glass in a frame. Nobody sees through them, and one walks in.
+// two leaves of glass in a frame. `slope` turns them into a front that stands at an angle. Nobody sees through them, and one walks in.
 export function frontDoor(doors, inside) {
   const [{ half, height: inner }] = doors, height = inside ? inner : above, corners = [[-half, 0], [half, 0], [half, height], [-half, height]], geometry = new T.BufferGeometry();
-  const placed = ({ at, thick, y }) => corners.flatMap(([s, h]) => { const [u, w] = at(s, inside ? thick - 0.02 : -leaf); return [u, y + h, w]; });
+  const placed = ({ at, thick, y, slope = 0 }) => corners.flatMap(([s, h]) => { const [u, w] = at(s, inside ? thick - 0.02 : slope * s - leaf); return [u, y + h, w]; });
   geometry.setAttribute("position", new T.Float32BufferAttribute(doors.flatMap(placed), 3));
   geometry.setAttribute("uv", new T.Float32BufferAttribute(doors.flatMap(() => corners.flat()), 2));
   geometry.setIndex(doors.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)));
@@ -48,16 +48,16 @@ export function means(eye, was, door) {
 }
 // Over each door the name of the station, as the map has it. It is read from outside.
 export function nameBoards({ name, swedish, doors }) {
-  const wide = 2.36, boards = doors.filter(({ quiet }) => !quiet).map(({ at, y }) => {
-    const [a, b] = [-wide / 2, wide / 2].map((t) => at(t, -0.15)), [m, n] = at(0, -1), turned = (b[0] - a[0]) * (n - a[1]) - (b[1] - a[1]) * (m - a[0]) > 0, [p, q] = turned ? [a, b] : [b, a];
+  const wide = 2.36, boards = doors.filter(({ quiet }) => !quiet).map(({ at, y, slope = 0 }) => {
+    const [a, b] = [-wide / 2, wide / 2].map((t) => at(t, slope * t - 0.15)), [m, n] = at(0, -1), turned = (b[0] - a[0]) * (n - a[1]) - (b[1] - a[1]) * (m - a[0]) > 0, [p, q] = turned ? [a, b] : [b, a];
     return { at: [p[0], y + 2.95, p[1]], way: [(q[0] - p[0]) / wide, (q[1] - p[1]) / wide], size: [wide, 0.3], row: 0 };
   });
   return signPlates(boards, namePicture(name, swedish), 1);
 }
-async function build({ scene, link }, { name, doors, site }) {
+async function build({ scene, link }, { name, swedish, doors, site }) {
   const group = stationGroup(site);
   const panes = frontDoor(doors, false), places = doors.map(({ at, y }) => { const [u, w] = at(0, 0); return new T.Vector3(u, y, w).applyMatrix4(group.matrixWorld); });
-  group.add(panes, nameBoards({ name, swedish: stationHalls[name].swedish, doors }));
+  group.add(panes, nameBoards({ name, swedish: swedish ?? stationHalls[name].swedish, doors }));
   group.name = "Entrance of " + name;
   await uploadSlot();
   const staging = new T.Group();

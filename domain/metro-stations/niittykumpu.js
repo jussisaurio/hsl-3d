@@ -26,7 +26,7 @@ export const niittykumpu = {
     paint: { steel: [0.72, 0.71, 0.69], tread: [0.34, 0.34, 0.33], wall: [0.44, 0.44, 0.45], vault: [0.13, 0.13, 0.13], floor: [0.50, 0.49, 0.46], ceiling: [0.74, 0.74, 0.73], column: [0.80, 0.80, 0.79] },
     shafts: [long, short], doors: { B },
     rooms: [
-      { points: [[-20.1, behind(inner, 0, -20.1)], [-17.1, behind(inner, 0, -17.1)], [9, -30], [4.6, -30]], floor: street, high: wide, doors: { 0: "B" }, open: [[2, 4.6, 9, wide]] },
+      { skew: 0, points: [[-20.1, behind(inner, 0, -20.1)], [-17.1, behind(inner, 0, -17.1)], [9, -30], [4.6, -30]], floor: street, high: wide, doors: { 0: "B" }, open: [[2, 4.6, 9, wide]] },
       { points: box(long.from, 24, -30, -12.7), floor: street, high: 4.2, open: [[0, 4.6, 9, wide], [3, long.north, long.south, 3.4]], columns: [[14, -24.5], [14, -17.5], [20, -24.5], [20, -17.5]], leaves: [21.6] },
       { points: box(west, long.front, long.north, -4.3), floor: lobby, high: wide, open: [[1, long.north, long.south, 2.9], [2, west, short.from, wide]] },
       { points: box(west, short.from, -4.3, 4.3), floor: lobby, high: wide, open: [[0, west, short.from, wide], [1, short.north, short.south, 3.4]] },

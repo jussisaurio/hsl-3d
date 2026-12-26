@@ -1,5 +1,5 @@
 # One walks from Merituulentie down to the metro at Niittykumpu
-status: active
+status: review
 priority: medium
 area: station
 branch: r8/stations
@@ -7,6 +7,11 @@ branch: r8/stations
 The trains stop at Niittykumpu, but there is no station. Sources and estimates: `domain/metro-stations/niittykumpu.js`.
 
 Done when: one walks in at entrance B, down to the platform, onto a train and up again, at most 100,000 triangles and 100 draws at phone size below ground.
+
+## Checked
+
+- On foot from the street down to the platform and up again, wide screen and phone size, by day, and down at night. Nobody got stuck. The train from Matinkylä sets one down here.
+- Below ground at most 38,087 triangles and 17 draws at phone size, 93,947 and 21 on the wide screen. No time per picture was measured, and nobody saw it on an iPhone.
 
 ## What failed
 
