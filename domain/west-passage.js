@@ -35,8 +35,8 @@ const start = [passages.far[0], (passages.far[2] + passages.far[3]) / 2];
 const bend = [-132.1, 35.2], fork = [-143.6, 44.2], stairsS = [-150.9, 54], turnR = [-159.9, 58], crossF = [-171.1, 89.8], forumDoor = [-180.9, 120.8], sokosEnd = [-154.8, -16.3], sokosBend = [-149.8, 38.5];
 // Along the front of Sokos, and along the little house over exit F.
 const dS = unit([-6.2, 4.1]), dF = unit([-4.15, -6.2]), frontF = [-188.2, 72.25];
-export const frameS = frameAt(along(turnR, dS, dot(minus(stairsS, turnR), dS)), dS);
-export const frameF = frameAt(along(frontF, dF, dot(minus([-181, 83.1], frontF), dF)), dF);
+const frameS = frameAt(along(turnR, dS, dot(minus(stairsS, turnR), dS)), dS);
+const frameF = frameAt(along(frontF, dF, dot(minus([-181, 83.1], frontF), dF)), dF);
 const wide = { trunk: 2, side: 1.6, sokos: 1.7, toF: 1.35 };
 // Floor and ceiling at the bends.
 const heights = { start: [levels.deck, ringCeiling], bend: [1.2, 4.2], fork: [1.8, 4.6], hall: [2.1, 4.8], cross: [2.2, 4.9], forum: [2.6, 5.3], sokos: [1.2, 3.9] };
@@ -44,7 +44,8 @@ const heights = { start: [levels.deck, ringCeiling], bend: [1.2, 4.2], fork: [1.
 // A cell is a flat or sloping piece of floor with corners in the order of the sun, as [u, w].
 // Cells that share a side are open to each other, every other side is a wall. A gate is a
 // hole in a wall: { a, b, high }, from corner to corner of the hole.
-export const cells = [], gates = [];
+export const cells = [];
+const gates = [];
 const flat = (points, [floor, ceiling]) => cells.push({ points, floor: () => floor, ceiling: () => ceiling });
 // A strip between two sides [left, right], as one looks along d. It slopes from `s0` to `s1` metres after p.
 function strip(from, to, p, d, half, low, high, s0, s1) {
@@ -153,7 +154,7 @@ export function find(x, z, eye) {
   return { floor: cell.floor(u, w), ceiling: cell.ceiling(u, w) };
 }
 const ends = [0, 1].flatMap((i) => [2, 3].map((j) => toWorld(bounds[i], bounds[j]))), span = (i) => [Math.min(...ends.map((p) => p[i])), Math.max(...ends.map((p) => p[i]))];
-export const westRoom = {
+const westRoom = {
   box: [...span(0), ...span(1)], deep: true,
   floor: (x, z, eye) => find(x, z, eye)?.floor ?? -Infinity,
   ceiling(x, z, eye) { const at = find(x, z, eye); return at ? Math.min(at.ceiling - 0.2, at.floor + 2.3) : -Infinity; },

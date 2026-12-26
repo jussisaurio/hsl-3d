@@ -9,7 +9,7 @@ import { frontDoor, nameBoards } from "../station-front.js";
 import { uploadSlot } from "../uploads.js";
 import { pictureOnly } from "./card-only.js";
 import { stationPaint } from "./station-paint.js";
-import { exitBoard } from "./station-tunnel.js";
+import { exitBoard, giveBack } from "./station-tunnel.js";
 
 // The passage from Rautatientori to Sokos and Forum with exits S and F (domain/west-passage.js),
 // a part of the way down to the metro. It comes when somebody is near it, above or below.
@@ -60,11 +60,6 @@ export async function westPassage(link) {
       for (const mesh of street) mesh.visible = !inside;
       for (const { material } of ways.flatMap((way) => way.doors)) material.uniforms.day.value = +daylight.value;
     },
-    release() {
-      for (const leave of rooms) leave();
-      for (const map of [baked, ...maps, picture, ...ways.map(({ names }) => names.material.uniforms.picture.value)]) map.dispose();
-      for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
-      group.removeFromParent();
-    },
+    release: () => giveBack(group, rooms, [baked, ...maps, picture, ...ways.map(({ names }) => names.material.uniforms.picture.value)]),
   };
 }

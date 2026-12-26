@@ -9,6 +9,7 @@ import { ring } from "../domain/station-tunnel.js";
 import { tracer, tree } from "../light-rays.js";
 import { openStairGeometry, origin } from "../presentation/open-stair-geometry.js";
 import { tunnelMeshes } from "../presentation/station-tunnel-meshes.js";
+import { westMeshes } from "../presentation/west-passage-meshes.js";
 import { routes } from "./station-routes.js";
 
 const eye = 1.7, by = (code) => openStairs.find((stair) => stair.code === code);
@@ -57,6 +58,9 @@ test("one walks down from the pavement into the passages and up again", () => in
 const { solid } = tunnelMeshes(), shell = openStairGeometry((x, z) => near(x, z).high).attributes.position.array, triangles = [];
 for (let i = 0; i < solid.index.length; i++) triangles.push(...solid.position.subarray(3 * solid.index[i], 3 * solid.index[i] + 3));
 const below = triangles.length / 9;
+// The passage goes on to the west from beside exit O.
+const { solid: west } = westMeshes();
+for (const i of west.index) triangles.push(...west.position.subarray(3 * i, 3 * i + 3));
 for (let i = 0; i < shell.length; i += 3) { const [u, w] = toLocal(shell[i] + origin.x, shell[i + 2] + origin.z); triangles.push(u, shell[i + 1] + origin.y, w); }
 const world = { position: new Float32Array(triangles), index: Uint32Array.from({ length: triangles.length / 3 }, (_, i) => i) }, trace = tracer(world, tree(world));
 

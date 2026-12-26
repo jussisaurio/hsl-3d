@@ -43,6 +43,13 @@ function pictures() {
   map.anisotropy = 4;
   return [map, rows];
 }
+// Closes the rooms of a part of the station and gives its meshes and pictures back.
+export function giveBack(group, rooms, maps) {
+  for (const leave of rooms) leave();
+  for (const map of maps) map.dispose();
+  for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
+  group.removeFromParent();
+}
 export async function stationTunnel(link) {
   const [own, baked, parts, maps] = await Promise.all([
     shape("ring"), lightMap("/hall-rautatientori-ring-light.webp"),
@@ -100,11 +107,6 @@ export async function stationTunnel(link) {
       for (const { material } of [feet, ...ways.flatMap((way) => way.doors)]) material.uniforms.day.value = +daylight.value;
       for (const [belt, lasts] of moving) belt.w = seconds / lasts % 1;
     },
-    release() {
-      for (const leave of rooms) leave();
-      for (const map of [baked, ...maps, picture, ...ways.map(({ names }) => names.material.uniforms.picture.value)]) map.dispose();
-      for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); }
-      group.removeFromParent();
-    },
+    release: () => giveBack(group, rooms, [baked, ...maps, picture, ...ways.map(({ names }) => names.material.uniforms.picture.value)]),
   };
 }
