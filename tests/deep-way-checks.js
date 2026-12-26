@@ -9,7 +9,8 @@ import { platformRoom } from "../domain/metro-hall.js";
 import { levels } from "../domain/metro-way.js";
 import { hallMeshes } from "../metro-hall-meshes.js";
 import { reveal } from "../metro-way-meshes.js";
-import { layTracks } from "../domain/metro-line.js";
+import { layTracks, trackPoint, tracks } from "../domain/metro-line.js";
+import { bore } from "../domain/metro.js";
 import { nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
 import { deepWayMeshes } from "../presentation/deep-way-meshes.js";
@@ -147,6 +148,17 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
     const all = [];
     for (let i = 0; i < solid.inner; i += 3) { const three = [...solid.index.subarray(i, i + 3)]; all.push({ id: solid.ids[three[0]], p: three.map((k) => [...solid.position.subarray(3 * k, 3 * k + 3)]) }); }
     assert.deepEqual(sharedSurfaces(all).filter(({ alike }) => alike).map(({ ids, at }) => `${ids} at ${at.map((v) => v.toFixed(2))}`), []);
+  });
+  test("no shaft cuts into the tunnel of a track", () => {
+    for (const track of tracks) for (let s = 0; s < track.length; s++) {
+      const [x, z] = trackPoint(track, s, [0, 0]), [u, w] = plan.toLocal(x, z);
+      for (const { k, flight: f, front } of way.shafts) {
+        // Further up it runs over the crown of the bore.
+        if (k * u < k * front || k * u > f.from || f.height(k * u) > way.platform + bore.crown + 1) continue;
+        const [n, r] = f.walls, away = Math.max(n - k * w, k * w - r);
+        assert(away > bore.wall + 0.15, `${away.toFixed(2)} from the track at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+      }
+    }
   });
   // The two are drawn from both sides, so it does not matter which way a surface looks.
   test("the hall and the way do not lie on each other where they meet", () => {

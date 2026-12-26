@@ -23,6 +23,6 @@ export const folk = (plan, count) => rounds({ count, seed: 2018, legs: round, fi
 
 // Whether somebody there can be in sight: on the same floor, or up and down the shaft.
 export function inSight(plan, eye, p) {
-  const inShaft = (x, z) => Math.abs(plan.toLocal(x, z)[1] - 3) < 4.2;
+  const inShaft = (x, z) => Math.abs(plan.toLocal(x, z)[1] - 2.2) < 4.2;
   return Math.abs(eye.y - 1.7 - p.y) < 3 || inShaft(eye.x, eye.z) && inShaft(p.px, p.pz);
 }

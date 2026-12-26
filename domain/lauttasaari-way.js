@@ -13,14 +13,14 @@ import { behind, box, headroom, layWay, unit } from "./deep-ways.js";
 // thirty degrees the mapped lengths of the escalators put it there from both ends: 55 m for
 // the 30 m below door B, and 25 and 27 m, one after the other, for the 28 m below door A.
 // Also which escalator runs down, how wide everything is, materials and lamps. The shaft
-// lies 0.8 m north of the mapped line, or its wall would stand in the opening of the tunnel.
+// lies 1.6 m north of the mapped line, or its wall would stand in the tunnel of the trains.
 //
 // Not built: the lifts, the floors of the shopping centre, the works of art in the shaft and
 // under the ceiling of the hall, and the western end. Its upper escalator runs askew to the
 // platform, which the steps of domain/deep-ways.js cannot do. There it is shut.
 const down = 1, up = -1, street = 5.35;
 export const levels = { street, platform: -25 };
-const shaft = { from: 115.8, to: 61.2, high: street, front: 60.7, north: -1.1, south: 7.1, lanes: [{ w: 0.7, way: down }, { w: 3, way: up }, { w: 5.3, way: up }] };
+const shaft = { from: 115.8, to: 61.2, high: street, front: 60.7, north: -1.9, south: 6.3, lanes: [{ w: -0.1, way: down }, { w: 2.2, way: up }, { w: 4.5, way: up }] };
 const doors = { B: { at: [114.79, -12.1], out: unit(-7.91, -1.75), street, ground: 5.31 } }, east = 121.5, parting = -8.6, north = -15;
 export const lauttasaari = layWay({
   site: { x: -3350.04672, z: 1659.60629, yaw: 0.3601424 },

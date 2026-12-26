@@ -79,7 +79,7 @@ export const stationHalls = {
   Lauttasaari: {
     file: "lauttasaari", swedish: "Drumsö", level: -25, within: 1.9, ends: { west: -60.7, east: 60.7 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3 },
     lined: { of: "vault", pitch: 4.2, low: 4.3, each: 2.7, glow: 1.3 }, paint: { rock: [0.05, 0.05, 0.06], wall: [0.08, 0.08, 0.085], vault: [0.46, 0.47, 0.50], floor: [0.52, 0.51, 0.48] },
-    wayUp: "lauttasaari", openings: [{ at: "east", w: 3, half: 4.1, height: 2.9, way: true }, { at: "west", w: -3, half: 3, height: 2.9 }],
+    wayUp: "lauttasaari", openings: [{ at: "east", w: 2.2, half: 4.1, height: 2.9, way: true }, { at: "west", w: -3, half: 3, height: 2.9 }],
     benches: [-48, -32, -16, 0, 16, 32].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [14, 20],
   },
   // Ways 489577759 and 559493965. The house on the platform is ours, see koivusaari-way.js.
