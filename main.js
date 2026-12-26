@@ -123,7 +123,7 @@ import {
   RotateCw,
   Map as MapIcon,
 } from "lucide";
-import { primeStreetField, streetLights, updateStreet } from "./streets.js";
+import { lampsOnWater, primeStreetField, streetLights, updateStreet } from "./streets.js";
 import { landmarks, landmarksAt } from "./landmarks.js";
 import { route } from "./path.js";
 import {
@@ -1499,7 +1499,7 @@ function frame(now, elapsed, targetRate, rate) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // Before people and lamps ask what is hidden: a house that goes hides nothing from this picture on.
-    lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now);
+    lookAhead(camera.position, terrainLayer, sceneryVersion(), housesStand(), now, { x, z });
     // @ride glazing
     // No pane is seen from below the street, and none is drawn there.
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
@@ -1510,7 +1510,7 @@ function frame(now, elapsed, targetRate, rate) {
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
-    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? clockRate.spacing(targetRate) / 1000 : 0);
+    cars = platform.resolve(crowd, session.walking ? camera.position : null);
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
@@ -1539,7 +1539,10 @@ function frame(now, elapsed, targetRate, rate) {
   if (city && !below.afoot && !sunDrawnSince(now)) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
   // The flat map covers the sky and the sea. Under it the wind goes on.
   updateClouds(now, camera.position, !regional && !below.deep);
-  if (!regional) paintSeaSky(now);
+  if (!regional) {
+    paintSeaSky(now);
+    lampsOnWater(renderer, camera, now);
+  }
   // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";

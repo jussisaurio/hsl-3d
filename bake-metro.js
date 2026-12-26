@@ -186,9 +186,10 @@ const depths = {
   "Rautatientori": { level: -22, known: "under the sea" },
   "Hakaniemi": { level: -21, known: "under the sea, without a source there" },
   "Sörnäinen": { level: -3, known: "under the sea" },
-  // On the map one and two floors under the street, the metres are our estimate.
+  // On the map one floor under the street, the metres are our estimate. At Puotila from the
+  // mapped length of its escalator, see domain/puotila-way.js.
   "Itäkeskus": { level: 2 },
-  "Puotila": { level: -4 },
+  "Puotila": { level: 1.9 },
 };
 export const usual = 25;
 // Rails lie this far under the edge of a platform.

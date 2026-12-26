@@ -7,6 +7,8 @@ import { indexVehicle } from "./fleet-buffers.js";
 import { packNormals } from "./packed-normals.js";
 import { portals } from "./domain/station-entrances.js";
 import { entryGeometry } from "./entry-geometry.js";
+import { openStairGeometry } from "./presentation/open-stair-geometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";
@@ -259,13 +261,16 @@ function assemble(parts) {
 }
 
 export function stationExtras(tracks, grid, transfer) {
-  const ends = trackEndGeometry(tracks, (x, z) => localHeight(grid, x, z));
+  const ground = (x, z) => localHeight(grid, x, z), ends = trackEndGeometry(tracks, ground);
   return {
     signs,
     ends: pack(ends, transfer),
     entries: Object.fromEntries(portals.map(p => {
       const { solid, glass, behind } = entryGeometry(p);
-      return [p.code, { solid: pack(solid, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
+      // The stairs without a roof ride along with K.
+      const place = { ...p, y: ground(p.x, p.z) + 0.01 }, slabs = p.code === "K" && openStairGeometry(ground, place, true), all = slabs ? mergeGeometries([slabs, solid, openStairGeometry(ground, place)]) : solid;
+      const own = slabs && { from: slabs.attributes.position.count, to: slabs.attributes.position.count + solid.attributes.position.count };
+      return [p.code, { own, solid: pack(all, transfer), glass: pack(glass, transfer), behind: pack(behind, transfer) }];
     })),
   };
 }

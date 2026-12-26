@@ -5,7 +5,7 @@ import { veil } from "../survey-view.js";
 import { packMasts, squareMasts } from "../bake-squares.js";
 import { tileProps, readTopic } from "../tile-props.js";
 import { stationTile, tileKey, localTile, tileSize } from "../domain/grid.js";
-import { eachPool, mast, mastKinds, mastLanes, poolAt } from "../domain/squares.js";
+import { mast, mastKinds, mastLanes, poolAt } from "../domain/squares.js";
 import { kauppatori } from "../domain/kauppatori.js";
 import { huts, spruce, statue } from "../domain/christmas-square.js";
 import { lampUniforms } from "../street-irradiance.js";
@@ -50,17 +50,26 @@ test("lamps keep their distance from each other", () => {
 test("the field near the eye has the pools of the ground maps", () => {
   const { image } = lampUniforms.lampField.value, corner = lampUniforms.lampCorner.value;
   for (const kind of mastKinds.keys()) {
-    const pools = [], shapes = [];
-    eachPool(100, 100, 0.4, kind, (u, v, height, ...shape) => { pools.push(u, height, v, ...shape); shapes.push([u, v, ...shape]); });
+    const { light, radius, spread, power } = mastKinds[kind], pools = [100, light, 100, radius, spread, power];
     // The head itself is in the points for the mirrors, not for the field.
     relight(100, 100, [100, mastKinds[kind].head, 100], 1, pools, 0, 1);
     for (const [x, z] of [[101, 101], [107, 95], [93, 113], [119, 101]]) {
       const i = 4 * (Math.floor((z - corner.y) / 2) * image.width + Math.floor((x - corner.x) / 2));
-      const painted = shapes.reduce((sum, [u, v, ...shape]) => sum + poolAt(Math.hypot(u - x, v - z), ...shape), 0);
+      const painted = poolAt(Math.hypot(100 - x, 100 - z), radius, spread, power);
       assert(Math.abs(image.data[i + 3] / 128 - painted) < 0.01, `kind ${kind} at ${x}, ${z}: ${image.data[i + 3] / 128} and ${painted}`);
     }
   }
   relight(100, 100, [], 0);
+});
+
+test("the pools of a square run together", () => {
+  const apart = [34, 21, 27];
+  for (const [kind, { radius, spread, power }] of mastKinds.entries()) {
+    const ground = (x, z) => { let sum = 0; for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) sum += poolAt(Math.hypot(x - i * apart[kind], z - j * apart[kind]), radius, spread, power); return sum; };
+    const seen = (light) => 1 - Math.exp(-2.5 * light); // as square-glow.js paints it
+    const middle = seen(ground(apart[kind] / 2, apart[kind] / 2)) / seen(ground(0, 0));
+    assert(middle > 0.25 && middle < 0.35, `kind ${kind}: ${middle}`);
+  }
 });
 
 test("a lamp stays below 700 vertices and stands on the ground", () => {

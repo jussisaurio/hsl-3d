@@ -3,6 +3,7 @@ import * as deep from "./deep-ways.js";
 import { kamppi } from "./kamppi-way.js";
 import { koivusaari } from "./koivusaari-way.js";
 import { lauttasaari } from "./lauttasaari-way.js";
+import { puotila } from "./puotila-way.js";
 import { ruoholahti } from "./ruoholahti-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
 
@@ -11,7 +12,7 @@ import { find, height, shortWays, wayRoom } from "./short-ways.js";
 // what is built (`way`, see station-way.js).
 const { doors: state, entrance, flights, house, levels, site } = hakaniemi;
 const short = ({ name, file, street, platform, places, wells, ...way }) => ({
-  name, file, street, platform, site: way.site, doors: way.doors, state: way.state,
+  name, file, street, platform, site: way.site, doors: way.doors, state: way.state, paint: way.paint,
   slats: places.map((one) => ({ ...one, height: 2.4, y: platform })),
   // Those laid as they are, and those turned half round.
   flights: [1, -1].map((k) => wells.filter(({ own }) => own.k === k && own.flight).map(({ own }) => own.flight)),
@@ -23,12 +24,12 @@ const short = ({ name, file, street, platform, places, wells, ...way }) => ({
   near: (u) => Math.abs(u) < 220,
 });
 const long = (name, way) => ({
-  name, file: name.toLowerCase(), platform: way.platform, site: way.site, state: way.state, doors: way.doors, flights: way.flights, deep: way,
-  slats: way.shafts.map(({ k, front, middle, north, south }) => ({ u: front + 0.1 * k, w: middle, half: (south - north) / 2, height: deep.mouth, y: way.platform })),
+  name, file: name.toLowerCase(), platform: way.platform, site: way.site, state: way.state, doors: way.doors, flights: way.flights, paint: way.paint, deep: way,
+  slats: way.mouths.map(({ k, front, middle, half }) => ({ u: front + 0.1 * k, w: middle, half, height: deep.mouth, y: way.platform })),
   find: (plan, x, z, eye) => deep.find(way, plan, x, z, eye),
   room: (plan) => deep.wayRoom(way, plan),
-  // In the open ends of the shafts, from where trains show.
-  atFoot: (u, y) => y < way.platform + 6 && way.shafts.some(({ front }) => Math.abs(u - front) < 32),
+  // At the openings to the platform, from where trains show.
+  atFoot: (u, y) => y < way.platform + 6 && way.mouths.some(({ front }) => Math.abs(u - front) < 32),
   onPlatform: () => false,
   near: (u) => Math.abs(u) < 150,
 });
@@ -50,5 +51,6 @@ export const waysUp = {
   Ruoholahti: long("Ruoholahti", ruoholahti),
   Lauttasaari: long("Lauttasaari", lauttasaari),
   Koivusaari: long("Koivusaari", koivusaari),
+  Puotila: long("Puotila", puotila),
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
 };

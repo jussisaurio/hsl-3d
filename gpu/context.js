@@ -28,7 +28,7 @@ const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$
 const oneLane = globalThis.HSL_ONE_LANE ?? (/AppleWebKit/.test(globalThis.navigator?.userAgent) && !/Chrom/.test(navigator.userAgent));
 const lanes = globalThis.HSL_AHEAD ?? (oneLane ? 2 : 0); // workers that build ahead, see ahead.js
 const atOnce = globalThis.HSL_AT_ONCE ?? (oneLane ? 1 : 3); // pipelines that are built at the same time
-const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query", "texture-compression-astc", "texture-compression-bc"], chunk = 1 << 22;
+const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query", "texture-compression-astc", "texture-compression-bc"], chunk = 1 << 18;
 
 export async function openContext(canvas, { alpha = false } = {}) {
   const card = await openCard({ wish }), surface = canvas.getContext("webgpu");
@@ -270,12 +270,32 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.createRenderbuffer = () => ({ gpu: null, live: false, used: -1 });
   gl.bindRenderbuffer = (_, r) => { renderbuffer = r; };
   gl.deleteRenderbuffer = (r) => { if (r?.gpu) { gl.later(r.gpu); r.gpu = null; } };
+  // Four samples that are joined at the end of their pass never need memory on a card that
+  // draws in tiles. They begin like that where the browser knows of it.
+  const brief = GPUTextureUsage.TRANSIENT_ATTACHMENT;
+  function furnish(r, passing) {
+    const { format, samples, w, h } = r.image, { RENDER_ATTACHMENT, TEXTURE_BINDING, COPY_SRC, COPY_DST } = GPUTextureUsage;
+    r.passing = !!passing;
+    r.gpu = device.createTexture({ size: [w, h], format, sampleCount: samples, usage: RENDER_ATTACHMENT | (passing || TEXTURE_BINDING | (samples > 1 ? 0 : COPY_SRC | COPY_DST)) });
+    Object.assign(r.image, { texture: r.gpu, view: r.gpu.createView() });
+  }
+  // What has to outlast its pass, or is read, gets memory after all and keeps it. A pass is
+  // sent as a whole when it ends, so nothing has been drawn into it yet.
+  function settled(image) {
+    const r = image.object, { gpu } = r;
+    if (!r.passing) return image;
+    if (gpu) gl.later(gpu);
+    furnish(r, false);
+    // Deleted before its last pass was sent, as with every change of the picture's size.
+    if (!gpu) { gl.later(r.gpu); r.gpu = null; }
+    return image;
+  }
   gl.renderbufferStorageMultisample = (_, samples, internal, w, h) => {
     const r = renderbuffer, { format } = formatOf(internal);
     if (r.gpu) gl.later(r.gpu);
     r.samples = samples > 1 ? 4 : 1; r.live = false;
-    r.gpu = device.createTexture({ size: [w, h], format, sampleCount: r.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | (r.samples > 1 ? 0 : GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST) });
-    r.image = { object: r, texture: r.gpu, view: r.gpu.createView(), format, samples: r.samples, w, h, level: 0, layer: 0 };
+    r.image = { object: r, format, samples: r.samples, w, h, level: 0, layer: 0 };
+    furnish(r, r.samples > 1 && brief);
   };
   gl.renderbufferStorage = (target, internal, w, h) => gl.renderbufferStorageMultisample(target, 0, internal, w, h);
   gl.createFramebuffer = () => ({ parts: new Map(), version: 0, draws: [0x8ce0], reading: 0x8ce0 });
@@ -337,6 +357,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     // Four samples are over once their colour was joined. Three never says so for the depth, and
     // a card with tiles would write all of it out. Only the pass that reads it needs it.
     if (p.closed && p.samples > 1 && p.depth && !p.depth.resolve) p.depth.discard = true;
+    for (const c of all) if (c === p.depth ? !c.discard || c.resolve : !c.discard && !c.resolve) settled(c.image);
     const load = (c) => c.clear !== null || c.image.object.live === false ? "clear" : "load";
     // ?report draws the city twice to see whether the card then takes twice as long.
     for (let times = p.again ?? 1; times > 0; times--) {
@@ -403,7 +424,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       const mine = pass && (depth ? [pass.depth] : pass.colours).find((c) => c && same(c.image, from));
       if (!state.draw) drawn = true;
       if (mine && !mine.resolve && all && from.samples > 1 && (depth || from.format === to.format)) { mine.resolve = to; pass.closed = true; to.object.used = gl.epoch; return; }
-      end(); schedule();
+      end(); schedule(); settled(from);
       from.object.used = to.object.used = gl.epoch;
       if (depth) { if (all && from.samples === 1 && from.format === to.format) command().copyTextureToTexture({ texture: from.texture }, { texture: to.texture }, [w, h]); else small.depth({ from: from.view, to: to.view, format: to.format, samples: from.samples }); return; }
       if (from.samples > 1) {
@@ -715,9 +736,12 @@ function build(gl, surface, { adapter, device }, alpha) {
     return bound?.gpu && (bound.depth || !type.endsWith("Shadow")) ? bound : blank(type);
   }
   function groupOf(p, v, list) {
-    const key = p.c.id + "|" + list.join();
-    let g = v.groups.get(key);
-    if (g) return g;
+    // Nearly every draw asks, so no text is put together: a number finds the few that may
+    // be the same, and their lists decide.
+    let key = p.c.id;
+    for (let i = 0; i < list.length; i++) key = Math.imul(key ^ (list[i].id ?? list[i]), 0x9e3779b1);
+    const alike = v.groups.get(key);
+    if (alike) for (const g of alike) if (g.chunk === p.c && list.every((x, i) => x === g.list[i])) return g;
     const { slots, size } = v.words, entries = [{ binding: 0, resource: { buffer: p.c.gpu, size } }];
     let kinds = "";
     slots.forEach((s, i) => {
@@ -728,7 +752,8 @@ function build(gl, surface, { adapter, device }, alpha) {
     const l = layoutFor(v.kit, kinds);
     if (v.groups.size > 400) v.groups.clear();
     counts.groups++;
-    v.groups.set(key, g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l });
+    const g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l, chunk: p.c, list: [...list] };
+    if (alike) alike.push(g); else v.groups.set(key, [g]);
     return g;
   }
   let chosen = null;
@@ -768,7 +793,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     // Uniforms.
     if (points && (p.f[v.port] !== vw || p.f[v.port + 1] !== vh)) { p.f[v.port] = vw; p.f[v.port + 1] = vh; p.dirty = true; }
     if (p.dirty || p.stamp !== gl.epoch || p.length < size) { const { c, at } = room(size); c.bytes.set(p.raw.subarray(0, size), at); p.c = c; p.at = at; p.length = size; p.dirty = false; p.stamp = gl.epoch; }
-    if (fresh || v.chunk !== p.c) { v.group = groupOf(p, v, list.map((x) => x.id ?? x)); v.chunk = p.c; }
+    if (fresh || v.chunk !== p.c) { v.group = groupOf(p, v, list); v.chunk = p.c; }
     const { group } = v, wide = type && (bytesOf(type) === 4 ? "uint32" : "uint16");
     // The pipeline, or nothing until it is there.
     const key = (((stateNow() * 8 + mode) * 4096 + plan.key) * 256 + target.target) * 16 + group.l.id;
