@@ -89,14 +89,14 @@ test("a place without traffic says so at once, and cars are found on the way to 
   await settle();
   sample.populate(population(seen.at(-1).map((area) => area.cars)));
   platform.clock += 1 / 60;
-  assert(sample({ x: 170, z: 430, range: 20 }, platform, [], 0, { level: 1, taxis: 1 }).length > 20);
+  assert(sample({ x: 170, z: 430, range: 20 }, platform, [], { level: 1, taxis: 1 }).length > 20);
 });
 
 test("cars that stay drive on when areas come and go", () => {
   const lanes = [0, 40, 80].map((z) => makeCars([[2, [0, z * 10, 6000, z * 10]]]));
   const sample = streetTraffic(population(lanes.slice(0, 2)));
   const hour = { level: 0.5, taxis: 0.5 }, street = { x: 300, z: 40, range: 100 };
-  const step = (i) => sample(street, { clock: 10 + i / 60, vehicles: [] }, [], 0, hour);
+  const step = (i) => sample(street, { clock: 10 + i / 60, vehicles: [] }, [], hour);
   for (let i = 0; i < 120; i++) step(i);
   const before = new Map(lanes[1].map((c) => [c, { t: c.t, alpha: c.alpha, speed: c.speed }]));
   sample.populate(population(lanes.slice(1)));

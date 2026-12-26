@@ -1,6 +1,6 @@
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 
-import { aerialRange, trafficRange } from "./street-frame.js";
+import { trafficRange } from "./street-frame.js";
 export function trafficRadius(range) {
   return Math.min(930, Math.max(600, 350 + range * 0.73));
 }
@@ -63,7 +63,7 @@ export function streetTraffic(cars, loadPrediction) {
     predictor?.close?.();
     predictor = undefined;
   }
-  function sample({ x, z, range }, { clock, vehicles }, people, period, hour) {
+  function sample({ x, z, range }, { clock, vehicles }, people, hour) {
     const dt = clock - previous;
     previous = clock;
     if (predictor?.failed) {
@@ -74,29 +74,17 @@ export function streetTraffic(cars, loadPrediction) {
       predictor?.predict();
       return range >= trafficRange ? undefined : noCars;
     }
-    const aerial = range > aerialRange && !people?.length;
-    if (
-      aerial &&
-      period &&
-      !predictor &&
-      !loading &&
-      clock > 6 &&
-      clock >= retryAt &&
-      loadPrediction
-    )
-      requestPrediction();
+    if (!predictor && !loading && clock > 6 && clock >= retryAt && loadPrediction) requestPrediction();
     const radius = trafficRadius(range);
-    // Reuse a warm predictor during steady aerial travel. A pedestrian
-    // entering the simulation always invalidates the outstanding forecast.
-    const tick = aerial ? period || (dt > 0.014 && dt < 0.019 ? 1 / 60 : 0) : 0;
     frame.x = x;
     frame.z = z;
     frame.radius = radius;
     frame.dt = dt;
     frame.now = clock;
-    frame.period = tick;
     frame.vehicles = vehicles;
     frame.people = people;
+    // Whoever walks here must not be run over by an answer that is a moment old.
+    frame.alone = !!people?.some((p) => p.player);
     if (hour) {
       frame.cut = !((x - atX) ** 2 + (z - atZ) ** 2 < placeJump ** 2) || !(Math.abs(hour.level - level) < levelJump && Math.abs(hour.taxis - taxis) < levelJump);
       frame.level = level = hour.level;
