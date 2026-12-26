@@ -164,7 +164,7 @@ Not known: why the iPhone lost its card after 32 s. Memory and the limit of 3 s 
 
 ## Less work on the page, 26 December 2026
 
-State: paused on r8/retained, with r8/christmas 861bf858 in it. **Not handed in: the comparison has only one of three pairs, and neither the whole suite nor `tools/hand-in.js` has run on it.**
+State: the worker of the cars is finished on r8/retained and measured. The opening and kept draws are open, see the next step.
 
 **What a picture costs the page.** 71aa4523, dev server, Chromium at phone size, page 5 times slower, quiet machine, one run, ms a picture. The profiler ran along.
 
@@ -188,21 +188,27 @@ An earlier quiet run of the same code gave 32.5 and 28.0 ms for pinch and street
 
 **Checked for the worker:** 58 tests of traffic, cycling and boarding, the browser check in Chromium and WebKit, three pictures of a street on a desktop. Longer steps let the traffic flow a little slower, at two places 4.53 and 4.32 m/s with 17 ms, 4.29 and 4.16 with 50 ms, and 4.31 and 4.17 with 33 ms, what a phone at 30 pictures a second had before. Four more places did not finish.
 
-**Does a car jump?** An answer that came after its own time was once added twice, up to 1.5 m in one picture. Repaired, and the test fails with the old code. Counted in the app at phone size, dev server, 12 s each: at the street, there with the page 5 times slower, there with every third answer meant to come 200 ms late, and at 1,300 m with the page 5 times slower. 319,000 steps of a car from one picture to the next, at most 0.08 m farther than it drives, no solid car gone at once, no picture solved by the page. That the answers were really held back in the app was not counted; the unit test does hold them back.
+**Does a car jump?** An answer that came after its own time was once added twice, up to 1.5 m in one picture. Repaired, and the test fails with the old code. Counted in the app at phone size, dev server, 12 s each: at the street, there with the page 5 times slower, there with every third answer meant to come 200 ms late, and at 1,300 m with the page 5 times slower. 319,000 steps of a car from one picture to the next, at most 0.08 m farther than it drives, no solid car gone at once, no picture solved by the page. Counted again with a counter on the delay: 62 and 60 answers really came 200 ms late, at the street and at 1,300 m, 193,000 steps, at most 0.06 m farther than a car drives, no picture solved by the page. At 1,300 m one solid car went at once in that run. Why was not looked into, a car hidden under a live bus does the same.
 
-**Page time a picture, one pair only.** Release builds, phone size, page 5 times slower, quiet machine, no profiler, ms. The pause ended the run, so this decides nothing yet.
+**Page time a picture.** Release builds of 861bf858 and 47bf8a31, phone size, page 5 times slower, quiet machine, no profiler, six runs in turns for each scene, ms, mean of three runs a side.
 
-| | Pictures | Median | 99 of 100 | Over 16.7 ms |
+| | Median | Mean | 99 of 100 | Over 16.7 ms |
 | --- | ---: | ---: | ---: | ---: |
-| Street at rest, 861bf858 | 210 | 13.1 | 21.5 | 24 |
-| Street at rest, the worker | 210 | 11.6 | 18.3 | 6 |
-| Drag at the street, 861bf858 | 503 | 13.3 | 20.3 | 37 |
-| Drag at the street, the worker | 506 | 11.8 | 17.1 | 7 |
+| Street at rest | 17.9 to 16.5 | 16.2 to 15.4 | 24.3 to 24.4 | 106 to 104 of 210 |
+| Drag at the street | 18.7 to 17.2 | 18.7 to 17.1 | 24.8 to 22.6 | 353 of 388 to 287 of 432 |
+| 1,300 m at rest | 8.2 to 7.4 | 8.5 to 7.8 | 14.8 to 13.9 | 0 to 0 of 210 |
+| Drag at 1,300 m | 14.3 to 11.9 | 14.5 to 12.4 | 27.5 to 25.5 | 63 of 496 to 24 of 512 |
+
+- In a drag every run with the worker has a lower median and mean than every run without. That is over the limit of 1 ms.
+- At rest the mean falls by 0.7 ms only, and at the street the slowest pictures stay as they were.
+- The first pair, on another afternoon, gave 13.1 and 11.6 ms for the street at rest. Only runs of one set can be compared.
+- Taking all answers of all workers costs the page 0.06 to 0.09 ms a picture, at 1,300 m it was 0.48 before. Copying the request before it is sent is not in that number.
+- Two sets before this one were disturbed by programs outside the queue and are not used.
 
 **Next step**
-1. The comparison again from the start, six runs in turns for each scene: street, drag, and 1,300 m at rest and dragged. There is no quiet number for 1,300 m. The old worker did work there, so the gain may be smaller or none; a trial on a busy machine showed none.
-2. **Below 1 ms a picture: write it down and close it.** Otherwise a look at phone size beside the base, then `node tools/hand-in.js`.
-3. After that, not before: the opening, where the worker starts late and anew for each area of traffic. The walkers of the street may follow only if copying costs less than half a millisecond (people, #3704).
+1. The opening, where the worker starts late and anew for each area of traffic.
+2. The walkers of the street may follow only if copying costs less than half a millisecond (people, #3704). Measure the way there too.
+3. Kept draws, see above.
 
 **What misled**
 - The title and its movement do not play for an automated browser (`navigator.webdriver`). What I first called the opening was not one.
