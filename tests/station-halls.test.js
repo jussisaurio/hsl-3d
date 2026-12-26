@@ -25,6 +25,7 @@ for (const key of Object.keys(stationHalls)) {
   const plan = stationPlan(key), { name, lane } = plan, { ends, level } = plan, room = platformRoom(plan), y = level + eye, { solid, lightHeight, lamps } = hallMeshes(plan);
   test(`${key}: the platform is the mapped one, beside our rails`, () => {
     let near = 0;
+    const gaps = [Infinity, Infinity];
     for (const { points } of mapped[name]) for (const point of points) {
       // Of two halls each has its own line, mapped along the middle of the platform.
       if (lane !== undefined) {
@@ -37,8 +38,11 @@ for (const key of Object.keys(stationHalls)) {
       assert(u > ends.west - 0.6 && u < ends.east + 0.6, `${u} along`);
       // The outlines of the stations under the street go round their stairs too.
       if (plan.low) assert(plan.decks.some((deck) => { const [n, s] = deck(u); return w > n - 1.7 && w < s + 1.7; }), `${w} off the platform`);
+      // The map draws it narrower than its tracks allow, and round the house on it.
+      else if (plan.within) { assert(w > sides[0] && w < sides[1], `${w} off the platform`); sides.forEach((side, i) => { gaps[i] = Math.min(gaps[i], Math.abs(w - side)); }); }
       else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < (plan.off ?? 0.35), `edge ${w} beside ${sides}`);
     }
+    if (plan.within) assert(gaps.every((gap) => gap < plan.within), `${gaps}`);
     if (lane !== undefined) assert(near > 1);
     for (const { track, from, to } of plan.spans) {
       const stop = track.stations.find((station) => station.name === name);

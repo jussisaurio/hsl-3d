@@ -180,7 +180,7 @@ const depths = {
   "Finnoo": { under: 34.5, known: "rise of the escalators" },
   "Urheilupuisto": { under: 27, known: "depth, without a source there" },
   "Koivusaari": { under: 33.5, known: "rise of the escalators" },
-  "Ruoholahti": { under: 26, known: "depth" },
+  "Ruoholahti": { level: -21.9, known: "26 m under the street" },
   "Kamppi": { level: -15, known: "under the sea" },
   "Rautatientori": { level: -22, known: "under the sea" },
   "Hakaniemi": { level: -21, known: "under the sea, without a source there" },
