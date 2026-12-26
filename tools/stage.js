@@ -338,6 +338,22 @@ function prepare({ view, vehicle }) {
 // the public feeds of ships and traffic are not there for tests.
 export const alone = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
 
+// What a page still waits for. The browser does not always tell the end of a request
+// of a worker, so after 15 s one no longer counts. Says once which it was.
+export function requestsOf(page) {
+  const open = new Map(), found = { changed: Date.now() };
+  page.on("request", (request) => { open.set(request, found.changed = Date.now()); });
+  for (const event of ["requestfinished", "requestfailed"]) page.on(event, (request) => { open.delete(request); found.changed = Date.now(); });
+  found.open = () => {
+    for (const [request, since] of open) if (Date.now() - since > 15000) {
+      open.delete(request);
+      console.log("No end was told of " + request.url());
+    }
+    return open.size;
+  };
+  return found;
+}
+
 export async function openPage(browser, url, { query = "", network, view, vehicle, size = [1440, 900], density = 1, phone = false, before, given } = {}) {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: density, isMobile: phone, hasTouch: phone });
   const page = await context.newPage(), faults = new Set();
