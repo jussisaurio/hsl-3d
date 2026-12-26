@@ -1,4 +1,5 @@
 // One of the quick checks: npm run test:contracts
+import "../tools/in-turn.js";
 import { headFinish } from "../domain/head-parts.js";
 import {
   carriageFinish,

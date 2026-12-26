@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { readdir, mkdir, writeFile, stat } from "node:fs/promises";
 const root = "public/city/",

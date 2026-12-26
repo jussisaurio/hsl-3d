@@ -1,4 +1,5 @@
 // One of the quick checks: npm run test:contracts
+import "../tools/in-turn.js";
 import { bodies } from "./bodies.js";
 import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";

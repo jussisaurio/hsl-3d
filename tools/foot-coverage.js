@@ -1,3 +1,4 @@
+import "./in-turn.js";
 import { approaches } from "./foot-probes.js";
 import { crossing, stairs, arrivalMetres } from "../domain/footpath.js";
 import { decodeStops } from "../street-stop-codec.js";
