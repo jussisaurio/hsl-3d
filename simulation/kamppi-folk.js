@@ -72,7 +72,7 @@ function busRound(i, look) {
 }
 export const round = (i, look) => (i % 2 ? busRound(i >> 1, look) : i % 4 ? westernRound(i >> 2, look) : easternRound(i >> 2, look));
 // Half of them are at the buses, too far from the platform to be seen from there.
-export const kamppiFolk = (plan, count) => rounds({ count: 2 * count, seed: 1983, legs: round, find: () => undefined, height: () => platform, toWorld: plan.toWorld });
+export const folk = (plan, count) => rounds({ count: 2 * count, seed: 1983, legs: round, find: () => undefined, height: () => platform, toWorld: plan.toWorld });
 
 // Whether somebody there can be in sight: not from the one end to the other but on the
 // platform, and between that and the rooms above only down the shaft.

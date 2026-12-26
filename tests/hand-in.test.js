@@ -1,7 +1,7 @@
 // One of the quick checks: npm run test:contracts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { collision, nearTests, reasons, releaseChecks, report } from "../tools/hand-in.js";
+import { budgetLines, collision, nearTests, reasons, releaseChecks, report } from "../tools/hand-in.js";
 import { checks } from "../tools/release-steps.js";
 
 const has = (file, check) => releaseChecks([file]).some((step) => step.includes(check));
@@ -49,4 +49,21 @@ test("a base that moved on stops a hand-in only when it touches the same files o
   assert.equal(collision("base", ["a.js"], ask(["b.js"], false)), undefined);
   assert.match(collision("base", ["a.js"], ask(["a.js"], false)), /same files: a\.js/);
   assert.match(collision("base", ["a.js"], ask(["b.js"], true)), /conflicts/);
+});
+
+test("the post says how many triangles a street has beside its limit", () => {
+  const said = (street) => `$ node tools/phone-budget-check.js
+above, day, moving
+  triangles   240,000  limit 251,969, aim 260,000
+street, day, moving
+  draws           130  limit 150
+  triangles ${street.padStart(9)}  limit 231,391, aim 250,000
+street, night, moving
+  triangles   212,000  limit none
+`;
+  assert.deepEqual(budgetLines(said("210,006")), ["Triangles on a phone: street, day, moving 210,006 of 231,391; street, night, moving 212,000 of none"]);
+  assert.match(budgetLines(said("999,999") + "--- second attempt ---\n" + said("210,006"))[0], /moving 210,006 of/, "the second attempt counts");
+  assert.deepEqual(budgetLines(said("150,000") + "Limits more than 12 % above what is drawn, --lower takes them down:\n  street, day, moving: triangles 150,000, limit 231,391\n").at(-1),
+    "Limits with too much room: street, day, moving: triangles 150,000, limit 231,391");
+  assert.deepEqual(budgetLines("Timed out after 180 s"), []);
 });

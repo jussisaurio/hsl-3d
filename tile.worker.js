@@ -346,7 +346,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
     });
     // A third of the work on a tile. It needs the map alone, so it is done
     // while the sheets still travel.
-    const plots = local ? plotsOf(key) : undefined;
+    const plots = plotsOf(key);
     const covering = Promise.all([map, plots]).then(([{ layers, props }, survey]) => paintCover(layers, props?.soil, survey));
     covering.catch(() => {});
     const houses = map.then(({ houseAt }) => (x, z) => houseAt(x - column * size, z - row * size)).catch(() => undefined);
@@ -357,7 +357,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       packed ? null : streetTrees(key, lacks),
       packed ? null : loadCrossings().then((all) => all ?? (lacks("crossings"), {})),
       local ? groundImage(key) : null,
-      local ? loadDecks().then(() => { if (!deckData) lacks("bridges"); }) : null,
+      loadDecks().then(() => { if (!deckData) lacks("bridges"); }),
     ]);
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;

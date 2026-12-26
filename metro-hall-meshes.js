@@ -79,7 +79,7 @@ function vaultShell(plan, { over, sheetOf, layTrack, lower, doors }) {
   const cuts = house ? [...new Set([ends.west, ...houses.flatMap(({ west, east }) => [west, ...(bridge ? [bridge.west, bridge.east] : []), east]), ends.east])] : [ends.west, ...doors.flatMap(({ u, half }) => [u - half, u + half]), ends.east];
   const alongHouses = houses.flatMap(({ west, east }) => [west, east]), lengths = cuts.slice(1).map((b, i) => (houses.some((one) => cuts[i] >= one.west && b <= one.east) ? steps(cuts[i], b, 1.6) : close(cuts[i], b, 1.6, alongHouses)));
   for (const [i, us] of lengths.entries()) {
-    const wall = (k) => (u) => plan.walls(u)[k], line = (w) => () => w, atHouse = houses.some((one) => us[0] >= one.west && us.at(-1) <= one.east), below = atHouse && bridge && us[0] >= bridge.west && us.at(-1) <= bridge.east;
+    const wall = (k) => (u) => plan.walls(u)[k], line = (w) => () => w, atHouse = houses.some((one) => us[0] >= one.west - 1e-6 && us.at(-1) <= one.east + 1e-6), below = atHouse && bridge && us[0] >= bridge.west && us.at(-1) <= bridge.east;
     for (const [from, to, size] of !house ? [[wall(0), wall(1), 1.3]] : atHouse ? [[wall(0), line(below ? bridge.north : hn), 1.3], [line(hs), wall(1), 1.3]] : [[wall(0), line(hn), 1.3], [line(hn), line(hs), 1.45], [line(hs), wall(1), 1.3]]) {
       const n = Math.max(1, Math.round((to(us[0]) - from(us[0])) / size)), beside = plan.cave && (from(0) === hs || to(0) === hn);
       if (beside) {

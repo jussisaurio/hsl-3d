@@ -43,6 +43,10 @@ A segment is marked when a mapped street or path passes below it. There the dire
 - The upper street is not mapped as a bridge: Radioportti, Mannerheimintie at Tilkka and the part of Paciuksenkatu on land.
 - At some small canal bridges the terrain grid is higher than the measured deck, so the street climbs a little behind them.
 
+## Over the open metro stations
+
+`node tools/station-decks.js` adds the streets over the cuttings of Kontula and Myllypuro, which lie in streamed tiles. Axis and width come from the map, heights from the 2021 scan. The girder depth is estimated. Run it after `bake-decks.py`, which keeps its entries.
+
 ## Rebuild
 
 `uv run bake-decks.py survey <cache directory>` downloads the scans and writes `deck-survey.json`. `uv run bake-decks.py ground` lowers the terrain below the decks. `uv run bake-decks.py` alone writes `public/decks.json`. Run `npm run bake`, `node bake-traffic.js`, `node bake-parking.js` and `node bake-cycling.js` afterwards. Check with `node --test tests/bridges.test.js`.

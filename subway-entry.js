@@ -1,4 +1,5 @@
 import { pictureOnly } from "./presentation/card-only.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { portals, belt } from "./domain/station-entrances.js";
@@ -92,6 +93,7 @@ function signs() {
     g.fillText(name, x - 28, y + 27, 98);
   }
   sheet = pictureOnly(new T.CanvasTexture(canvas));
+  makeSmaller(sheet);
   sheet.anisotropy = 4;
   return sheet;
 }

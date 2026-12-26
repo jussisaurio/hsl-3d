@@ -1,4 +1,5 @@
 import { pictureOnly } from "./presentation/card-only.js";
+import { makeSmaller } from "./presentation/smaller-pictures.js";
 import { headParts, headFinish } from "./domain/head-parts.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
@@ -28,10 +29,11 @@ export function loadPortraits() {
   loadShape();
   const compact =
     compactDevice();
-  for (const [url, sampler, ready] of [
+  for (const [url, sampler, ready, whole] of [
     ["/commuters.webp", portraits.faceSheet, portraits.faceReady],
     ["/outerwear.webp", portraits.fabricSheet, portraits.fabricReady],
-    ["/folds.webp", portraits.foldSheet, portraits.foldsReady],
+    // Directions lose too much in blocks of two colours.
+    ["/folds.webp", portraits.foldSheet, portraits.foldsReady, true],
   ]) {
     fetch(url)
       .then((response) => {
@@ -46,6 +48,7 @@ export function loadPortraits() {
       )
       .then(async (bitmap) => {
         const texture = pictureOnly(new T.Texture(bitmap));
+        if (!whole) makeSmaller(texture);
         texture.flipY = false;
         texture.anisotropy = 4;
         await uploadSlot();

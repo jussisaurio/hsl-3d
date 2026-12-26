@@ -27,12 +27,12 @@ const middle = (name, side = 0) => {
 };
 
 test("every bridge has a profile that a tram could climb", () => {
-  assert.deepEqual(list.map((d) => d.name), [...facts.bridges, ...facts.land].map((f) => f.name));
+  assert.deepEqual(list.filter((d) => !d.station).map((d) => d.name), [...facts.bridges, ...facts.land].map((f) => f.name));
   for (const deck of list) {
     const { nodes, first, last } = deckLine(deck);
     for (let i = first + 1; i <= last; i++) {
       const a = nodes[i - 1], b = nodes[i];
-      assert(b.lo < b.hi && (deck.land || b.lo < 0 && b.hi > 0) && b.h > 1.5 && b.h < (deck.land ? 35 : 24), deck.name);
+      assert(b.lo < b.hi && (deck.land || b.lo < 0 && b.hi > 0) && b.h > 1.5 && b.h < (deck.station ? 40 : deck.land ? 35 : 24), deck.name);
       assert(Math.abs(b.h - a.h) / (b.t - a.t) < (deck.land === "rail" ? 0.025 : 0.09), `${deck.name} at ${b.t.toFixed()} m`);
     }
   }
@@ -170,7 +170,7 @@ test("bridge meshes are finite, bounded and stand clear of the strips", () => {
     assert(index.length % 3 === 0 && Math.max(...index) < finish.length);
     triangles += index.length / 3;
   }
-  assert(triangles < 100000, `${triangles} triangles`);
+  assert(triangles < 102000, `${triangles} triangles`);
   const top = parts.reduce((top, { xyz }) => xyz.reduce((t, v, i) => i % 3 === 1 ? Math.max(t, v) : t, top), 0);
   assert.equal(Math.round(top), named("Kruunuvuorensilta").pylon.top);
 });
@@ -187,7 +187,7 @@ test("traffic fits below the decks on land", () => {
   const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
   const at = (x, z) => heights[(z / step - bounds.north * subdivisions) * columns + x / step - bounds.west * subdivisions] / 10;
   let points = 0;
-  for (const deck of list.filter((d) => d.land)) {
+  for (const deck of list.filter((d) => d.land && !d.station)) {
     const { nodes, first, last } = deckLine(deck);
     for (const [x, z, floor, room] of survey[deck.name].below) {
       const n = nodes.slice(first, last + 1).reduce((a, b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a);
