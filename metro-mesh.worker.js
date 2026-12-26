@@ -6,6 +6,7 @@ import { shortWays } from "./domain/short-ways.js";
 import { stationPlan } from "./domain/station-halls.js";
 import { hallParts } from "./great-hall-meshes.js";
 import { hakaniemiMeshes } from "./hakaniemi-way-meshes.js";
+import { kamppiMeshes } from "./kamppi-way-meshes.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { wayMeshes } from "./metro-way-meshes.js";
 import { shortWayMeshes } from "./short-way-meshes.js";
@@ -18,7 +19,7 @@ self.onmessage = ({ data: asked }) => {
     return self.postMessage(parts, arrays.map(({ buffer }) => buffer));
   }
   if (asked?.rails) layTracks(asked.rails);
-  const { solid, clear, treads, signs, shutters } = !asked ? wayMeshes() : asked.wayUp ? (shortWays[asked.wayUp] ? shortWayMeshes(asked.wayUp) : hakaniemiMeshes()) : asked.crossing ? crossingMeshes(crossingPlan(asked.crossing)) : hallMeshes(asked.station === name ? survey() : stationPlan(asked.station));
+  const { solid, clear, treads, signs, shutters } = !asked ? wayMeshes() : asked.wayUp ? (shortWays[asked.wayUp] ? shortWayMeshes(asked.wayUp) : asked.wayUp === "Kamppi" ? kamppiMeshes() : hakaniemiMeshes()) : asked.crossing ? crossingMeshes(crossingPlan(asked.crossing)) : hallMeshes(asked.station === name ? survey() : stationPlan(asked.station));
   const buffers = [solid, clear].flatMap((part) => part ? [part.position, part.normal, part.lit, part.ids, part.index].map(({ buffer }) => buffer) : []);
   self.postMessage({ solid, clear, signs, shutters, treads: treads?.map(({ chart: { x, y, w, h }, ...tread }) => ({ ...tread, chart: { x, y, w, h } })) }, buffers);
 };

@@ -4,7 +4,7 @@
 //   node bake-metro-way.js            writes public/metro-way-light.webp
 //   node bake-metro-way.js hall       writes public/metro-hall-light.webp
 //   node bake-metro-way.js hakaniemi  writes public/hall-hakaniemi-light.webp, and so on
-//   node bake-metro-way.js hakaniemi-way  the way up from there, or herttoniemi-way, itakeskus-way
+//   node bake-metro-way.js hakaniemi-way  the way up from there, or kamppi-way, herttoniemi-way, itakeskus-way
 //   node bake-metro-way.js crossing-yliopisto  from platform to platform there, or crossing-sornainen
 //   node bake-metro-way.js --rays=36  a quick look
 import { createHash } from "node:crypto";
@@ -23,6 +23,7 @@ import { stationHalls, stationPlan } from "./domain/station-halls.js";
 import { crossingMeshes } from "./crossing-meshes.js";
 import { crossingPlan, crossings } from "./domain/crossings.js";
 import { hakaniemiMeshes } from "./hakaniemi-way-meshes.js";
+import { kamppiMeshes } from "./kamppi-way-meshes.js";
 import { hallMeshes } from "./metro-hall-meshes.js";
 import { finish, wayMeshes } from "./metro-way-meshes.js";
 import { shortWayMeshes } from "./short-way-meshes.js";
@@ -30,7 +31,7 @@ import { shortWayMeshes } from "./short-way-meshes.js";
 const say = (name, or) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? or);
 const albedo = { [finish.floor]: 0.55, [finish.wall]: 0.6, [finish.ceiling]: 0.16, [finish.beam]: 0.12, [finish.lamp]: 0.7, [finish.steel]: 0.4, [finish.rubber]: 0.04, [finish.stone]: 0.4, [finish.column]: 0.62, [finish.brown]: 0.18, [finish.ribbed]: 0.12, [finish.vault]: 0.6, [finish.dark]: 0.08, [finish.edge]: 0.4, [finish.tread]: 0.12, [finish.rock]: 0.42, [finish.guard]: 0.3 };
 const station = Object.keys(stationHalls).find((one) => process.argv.includes(stationHalls[one].file));
-const wayUp = ["Hakaniemi", ...Object.keys(shortWays)].find((one) => process.argv.includes(stationHalls[one].file + "-way"));
+const wayUp = ["Hakaniemi", "Kamppi", ...Object.keys(shortWays)].find((one) => process.argv.includes(stationHalls[one].file + "-way"));
 const crossing = Object.keys(crossings).find((one) => process.argv.includes("crossing-" + crossings[one].file));
 const name = crossing ? "crossing-" + crossings[crossing].file : wayUp ? `hall-${stationHalls[wayUp].file}-way` : station ? "hall-" + stationHalls[station].file : process.argv.includes("hall") ? "metro-hall" : "metro-way";
 // The halls have colours of their own, see metro-hall.js.
@@ -39,7 +40,7 @@ if (station) for (const [part, [r, g, b]] of Object.entries(stationHalls[station
 let plan;
 function shape() {
   if (name === "metro-way") return wayMeshes();
-  if (wayUp) return shortWays[wayUp] ? shortWayMeshes(wayUp) : hakaniemiMeshes();
+  if (wayUp) return shortWays[wayUp] ? shortWayMeshes(wayUp) : wayUp === "Kamppi" ? kamppiMeshes() : hakaniemiMeshes();
   layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
   if (crossing) return crossingMeshes(crossingPlan(crossing));
   plan = station ? stationPlan(station) : survey();

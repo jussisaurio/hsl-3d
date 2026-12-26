@@ -51,6 +51,17 @@ export const stationHalls = {
     openings: [{ at: "house west", w: 0.05, half: 1.5, height: 2.6, way: true }, { at: "house east", w: 0.05, half: 1.3, height: 2.6, way: true }, { at: "west", w: -0.17, half: 1.6, height: 2.6 }, { at: "east", w: 0.28, half: 0.5, height: 2.15, lift: true }, { at: "east", w: -1.62, half: 0.5, height: 2.15, lift: true }],
     folk: [14, 20], paint: { wall: [0.17, 0.33, 0.52] },
   },
+  // Ways 28931419 and 300319780 are the two edges, 130 m long. The feet of the escalators at
+  // both ends are explained in kamppi-way.js. Our edges follow the rails and lie up to 1.6 m
+  // outside the mapped ones (`off`). That the hall between them is one room is our estimate.
+  Kamppi: {
+    file: "kamppi", swedish: "Kampen", level: -15, off: 1.65, ends: { west: -64.8, east: 65.1 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3 },
+    grid: { height: 4.35, lines: [-15.1, -9.2, -3.4, 1.2, 5.8, 10.4, 15], pitch: 5 },
+    houses: [{ west: -64.8, east: -49.4, north: -13.4, south: -5 }, { west: 31.6, east: 49, north: -13.4, south: -5 }],
+    wayUp: "kamppi",
+    openings: [{ at: "house east", w: -9.2, half: 4.1, height: 2.9, way: true }, { at: "house west", of: 1, w: -9.2, half: 4.1, height: 2.9, way: true }],
+    benches: [-36, -20, 4, 20].flatMap((u) => [-4, 9].map((w) => ({ u, w, long: 2.4, deep: 0.55 }))), folk: [20, 32],
+  },
   // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
   // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.
   Herttoniemi: {

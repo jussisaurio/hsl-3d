@@ -1,4 +1,5 @@
 import * as hakaniemi from "./hakaniemi-way.js";
+import * as kamppi from "./kamppi-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
 
 // The ways from the street down to the platforms, by the name of the station. `state` says
@@ -30,6 +31,15 @@ export const waysUp = {
     onPlatform: (u, y, w) => y < levels.platform + 6 && !(u > house.west && u < house.east && w > house.north && w < house.south),
     seen: { at: [(house.west + house.east) / 2, levels.platform + 3.5, 0], radius: 11.5 },
     near: (u, w) => Math.hypot(u - 24, w) < 130,
+  },
+  Kamppi: {
+    name: "Kamppi", file: "kamppi", street: kamppi.levels.west, platform: kamppi.levels.platform, site: kamppi.site, state: { way: undefined, wanted: false },
+    doors: kamppi.doors, flights: kamppi.flights, find: kamppi.find, room: kamppi.wayRoom,
+    slats: [["east", 0.1], ["west", -0.1]].map(([end, off]) => ({ u: kamppi.front[end] + off, w: kamppi.shaft.middle, half: kamppi.front.half, height: kamppi.front.height, y: kamppi.levels.platform })),
+    // In the open ends of the shafts, from where trains show.
+    atFoot: (u, y) => y < kamppi.levels.platform + 6 && Math.abs(u) < 62,
+    onPlatform: () => false,
+    near: (u) => Math.abs(u) < 150,
   },
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
 };

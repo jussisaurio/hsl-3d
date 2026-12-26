@@ -37,7 +37,7 @@ for (const key of Object.keys(stationHalls)) {
       assert(u > ends.west - 0.6 && u < ends.east + 0.6, `${u} along`);
       // The outlines of the stations under the street go round their stairs too.
       if (plan.low) assert(plan.decks.some((deck) => { const [n, s] = deck(u); return w > n - 1.7 && w < s + 1.7; }), `${w} off the platform`);
-      else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < 0.35, `edge ${w} beside ${sides}`);
+      else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < (plan.off ?? 0.35), `edge ${w} beside ${sides}`);
     }
     if (lane !== undefined) assert(near > 1);
     for (const { track, from, to } of plan.spans) {

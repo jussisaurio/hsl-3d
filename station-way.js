@@ -10,7 +10,8 @@ import { waveTime } from "./look.js";
 import { lightMap, namePicture, partGeometry, signPlates, slats, stationGroup, stepGeometry, wayMaterial, wayUniforms, wayUpMeshes } from "./metro-way.js";
 import { frontDoor } from "./station-front.js";
 import { below } from "./presentation/underground.js";
-import { hakaniemiFolk, inSight } from "./simulation/hakaniemi-folk.js";
+import * as hakaniemi from "./simulation/hakaniemi-folk.js";
+import * as kamppi from "./simulation/kamppi-folk.js";
 import { touchScreen } from "./device.js";
 import { uploadSlot } from "./uploads.js";
 
@@ -52,8 +53,9 @@ export async function stationWay({ link, station }) {
   // For the sound: the street is muted, and the escalators hum where they are.
   const hum = flights.flatMap((list, i) => list.map((f) => { const k = i ? -1 : 1; return spot(k * (f.from + f.to) / 2, (f.high + f.low) / 2, k * (f.lanes[1] ?? f.lanes[0]).w); }));
   const place = { inside: false, speed: 0, tunnel: 1, hall: 1, crowd: 0.2, escalators: hum };
-  const folk = station === "Hakaniemi" && hakaniemiFolk(plan, touchScreen ? 16 : 24), nobody = [];
-  const people = (eye, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(eye) || near) ? folk(time, level).filter((p) => inSight(plan, eye, p)) : nobody);
+  const company = station === "Hakaniemi" ? { folk: hakaniemi.hakaniemiFolk, ...hakaniemi } : station === "Kamppi" ? { folk: kamppi.kamppiFolk, ...kamppi } : undefined;
+  const folk = company?.folk(plan, touchScreen ? 16 : 24), nobody = [];
+  const people = (eye, time, level) => (folk && below.afoot && (inside || state.way?.atFoot(eye) || near) ? folk(time, level).filter((p) => company.inSight(plan, eye, p)) : nobody);
   const leave = addRoom({ ...room(plan), people });
   // The steps are placed by the shader, so three cannot know where they are.
   const all = walls.geometry.boundingSphere, some = seen ? new T.Sphere(new T.Vector3(...seen.at), seen.radius) : all;
