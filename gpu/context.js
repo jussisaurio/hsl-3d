@@ -138,11 +138,12 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.createBuffer = () => ({ gpu: null, size: 0, version: 0, used: -1 });
   gl.bindBuffer = (target, b) => { if (target === 0x8893) state.vao.index = b; else bound[target] = b; };
   gl.bindBufferBase = gl.bindBufferRange = (target, _, b) => { bound[target] = b; };
-  gl.deleteBuffer = (b) => { if (b?.gpu) { gl.later(b.gpu); b.gpu = null; b.version++; } };
-  gl.isBuffer = (b) => !!b?.gpu;
+  gl.deleteBuffer = (b) => { if (b?.gpu || b?.kept) { if (b.gpu) gl.later(b.gpu); vertices.forget(b); b.gpu = null; b.version++; } };
+  gl.isBuffer = (b) => !!(b?.gpu || b?.kept);
   gl.bufferData = (target, data, usage, from = 0, length = 0) => {
     const b = bufferAt(target), unit = data.BYTES_PER_ELEMENT ?? 1, size = typeof data === "number" ? data : length ? length * unit : data.byteLength - from * unit;
     if (target === 0x88eb) { b.size = size; return; }
+    vertices.forget(b);
     if (!b.gpu || b.size !== size || b.used === gl.epoch) { if (b.gpu) gl.later(b.gpu); b.gpu = newBuffer(size); b.size = size; b.used = -1; }
     b.version++;
     if (typeof data !== "number" && size) put(b.gpu, 0, bytes(data, from * unit, size));
@@ -156,7 +157,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     if (before) { if (begin < before) return gl.fault("A write that starts inside a word"); begin -= before; at -= before; size += before; }
     if (after && at + size < b.size) { if (begin + size + after > data.byteLength) return gl.fault("A write that ends inside a word"); size += after; }
     if (b.used === gl.epoch) submit(); // earlier draws still show the old numbers
-    b.version++;
+    vertices.whole(b).version++;
     put(b.gpu, at, bytes(data, begin, size));
   };
   gl.getBufferSubData = (target, at, to) => {
@@ -171,7 +172,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   const value = (i, x, y, z, w) => { const v = state.vao.slots[i]?.value ?? [0, 0, 0, 1]; if (v[0] !== x || v[1] !== y || v[2] !== z || v[3] !== w) slot(i).value = [x, y, z, w]; };
   gl.createVertexArray = newVao;
   gl.bindVertexArray = (v) => { state.vao = v ?? plainVao; };
-  gl.deleteVertexArray = (v) => { if (v) { for (const p of v.plans.values()) for (const j of p.joined) gl.later(j.gpu); v.plans.clear(); } };
+  gl.deleteVertexArray = (v) => { if (v) { for (const p of v.plans.values()) p.joined.forEach(vertices.drop); v.plans.clear(); } };
   gl.enableVertexAttribArray = (i) => { if (!state.vao.slots[i]?.on) slot(i).on = true; };
   gl.disableVertexAttribArray = (i) => { if (state.vao.slots[i]?.on) slot(i).on = false; };
   gl.vertexAttribDivisor = (i, n) => { if ((state.vao.slots[i]?.divisor ?? 0) !== n) slot(i).divisor = n; };
@@ -687,7 +688,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     if (plan?.version === vao.version && plan.points === points && plan.joined.every((j) => j.list.every((a, i) => a.buffer.size === j.sizes[i]))) return plan;
     const v = variant(p, vertices.countedIn(vao.slots, p.words), points);
     if (!v) return null;
-    if (plan) for (const j of plan.joined) gl.later(j.gpu);
+    if (plan) plan.joined.forEach(vertices.drop);
     plan = Object.assign(vertices.layoutOf(vao.slots, v.words, points), { version: vao.version, points, v });
     for (const j of plan.joined) j.sizes = j.list.map((a) => a.buffer.size);
     plan.last = plan.layout.map(widen).map((g) => Math.max(...g.attributes.map((a) => a.offset + bytesIn(a.format))));
@@ -783,7 +784,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     let copies = instances, corners = Infinity;
     for (let i = 0; i < bind.length; i++) {
       const { source, offset } = bind[i], { arrayStride, stepMode } = plan.layout[i];
-      if (!source.gpu) return;
+      if (!source.gpu && !vertices.whole(source).gpu) return;
       source.used = gl.epoch;
       buffers.push(source.gpu, offset);
       if (!arrayStride) continue;
@@ -808,7 +809,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     let index = null, most = corners;
     if (type) {
       const b = vao.index, unit = bytesOf(type);
-      if (!b?.gpu) return;
+      if (!vertices.whole(b)?.gpu) return;
       b.used = gl.epoch; index = b.gpu; most = Math.floor(index.size / unit);
       for (let i = 0; i < ranges.length; i += 2) ranges[i] /= unit;
     }
