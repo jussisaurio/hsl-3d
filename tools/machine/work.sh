@@ -10,7 +10,7 @@ sound "$*"
 case "$1" in *slot.sh) exec "$@";; esac
 # Full test runs take turns: alone one needs two minutes, three at once need ten each.
 # shards.sh comes back through here. Whoever has the turn already must not wait for it.
-case "$*" in *test:offline*|*shards.sh*)
+case "$*" in *test:offline*|*run-tests.js*|*shards.sh*)
   below $S/swarm/slots/tests-1/pid || below $S/swarm/slots/tests-2/pid || exec $S/swarm/bin/slot.sh tests 2 "$@"
   exec "$@";;
 esac

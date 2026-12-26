@@ -1,4 +1,5 @@
 // One of the quick checks: npm run test:contracts
+import "../tools/in-turn.js";
 import { landmarkUniforms } from "../landmarks.js";
 import { monumentMaterial, raise } from "../monument-draw.js";
 import { monumentTile } from "../monument-meshes.js";

@@ -2,6 +2,7 @@
 // it, growing out of the Central Station. Lengths are thousandths of the
 // screen height from the centre of the screen, times are hundredths of a
 // second. Run after changing firstShots or the routes.
+import "./tools/in-turn.js";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { project } from "./domain/grid.js";
 import { homeView } from "./domain/home-view.js";

@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { buildingFootprints } from "./building-footprints.js";
 import { localTile } from "./domain/grid.js";
 import { polled, registerLookup, vote, winner } from "./register-lookup.js";

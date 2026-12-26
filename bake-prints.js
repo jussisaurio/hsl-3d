@@ -1,5 +1,6 @@
 // Original shop graphics. The horizontal sheets fit Kasarmitori's measured
 // 43:36 lightboxes. Four pixels of safe area separate adjacent mip chains.
+import "./tools/in-turn.js";
 import { createCanvas } from "@napi-rs/canvas";
 import { writeFile } from "node:fs/promises";
 const sheet = createCanvas(1536, 640),

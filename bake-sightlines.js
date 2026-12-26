@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { gzipSync } from "node:zlib";
 import { readFile, writeFile } from "node:fs/promises";
 import { levels, size, signature } from "./sightlines.js";

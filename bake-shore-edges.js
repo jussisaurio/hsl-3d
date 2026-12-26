@@ -2,6 +2,7 @@
 // water, its edge is built. The bank of loose stones that bake-shore.py laid
 // there becomes a plain wall. Run it after bake-shore.py. A second run
 // changes nothing.
+import "./tools/in-turn.js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";

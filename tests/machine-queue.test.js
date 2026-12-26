@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const skip = process.platform !== "darwin" || spawnSync("timeout", ["--version"]).status !== 0;
-const settings = { ...process.env, CREW_NAME: "tester", GRACE: "0", IDLE: "0", DRAIN: "3", LIMIT: "20" };
+const settings = { ...process.env, CREW_NAME: "tester", GRACE: "0", IDLE: "0", DRAIN: "3", LIMIT: "60", STRANGER: "1000" };
 for (const name of ["RELEASE", "QUIET_RUN", "CREW_ROOT"]) delete settings[name];
 let root;
 const start = (tool, args, env = {}) => {
@@ -98,7 +98,7 @@ test("times do not count when somebody works past the queue", { skip }, async ()
   const busy = "const end = Date.now() + 25000; while (Date.now() < end);";
   // Its parent ends at once, so that no wrapper stands above it when these tests run in the queue.
   const stranger = +spawnSync("sh", ["-c", `"$0" -e "$1" >/dev/null 2>&1 & echo $!`, process.execPath, busy], { encoding: "utf8" }).stdout;
-  const { code, said } = await run("quiet.sh", [root, "sleep 14"]);
+  const { code, said } = await run("quiet.sh", [root, "sleep 12"], { STRANGER: "1", LOOK: "1" });
   try { process.kill(stranger); } catch {}
   assert.equal(code, 76, said);
   assert.match(said, /DISTURBED, do not use these times.*node/);

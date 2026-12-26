@@ -2,7 +2,8 @@
 # quiet.sh <dir> <command> [command]: measure on a quiet machine. First come, first served.
 # Renders (slot.sh), builds and tests (work.sh) wait meanwhile. The forum shows whose
 # turn it is. CREW_NAME=<you> gives your name. Up to four runs follow each other
-# without a break (quiet.pass), then others get a minute, or three while pictures wait.
+# without a break (quiet.pass), for ten minutes at most, then others get a minute, or three
+# while pictures wait.
 # At most two commands of five minutes. DEPLOY=1 is for releases.
 # Exit code 75: the machine did not get quiet, nothing was measured. 76: somebody worked past
 # the queue meanwhile, the times do not count. Queue again in both cases.
@@ -26,13 +27,13 @@ while :; do # lint: ok
     age=$(( $(date +%s) - $(stat -f %m $S/quiet.done 2>/dev/null || echo 0) ))
     gap=60; [ -n "$(ps -axo command | grep "slot.sh render" | grep -v "grep\|held\.")" ] && gap=180; [ -n "$DEPLOY" ] && gap=0
     [ -f $S/quiet.pass ] && break
-    [ $age -gt $gap ] && [ ! -f $S/quiet.want ] && { echo 0 > $S/quiet.streak; break; }
+    [ $age -gt $gap ] && [ ! -f $S/quiet.want ] && { echo 0 > $S/quiet.streak; date +%s > $S/quiet.since; break; }
     free_lock
   else p=$(cat $L/pid 2>/dev/null); [ -n "$p" ] && ! alive $p && { free_lock; rm -f "${S:?}/quiet.want" "${S:?}/quiet.soon"; }; fi
   sleep 3
 done
 finish() { rm -f "${S:?}/strangers.$$" "${ticket:?}" "${known:?}" "${S:?}/quiet.soon"; k=$(( $(cat $S/quiet.streak 2>/dev/null || echo 0) + 1 )); echo $k > $S/quiet.streak
-  next=$(living | head -1); [ $k -lt 4 ] && [ -n "$next" ] && [ -e $S/quiet.new/${next##*.} ] && touch $S/quiet.pass
+  next=$(living | head -1); [ $k -lt 4 ] && [ $(( $(date +%s) - $(cat $S/quiet.since 2>/dev/null || echo 0) )) -lt 600 ] && [ -n "$next" ] && [ -e $S/quiet.new/${next##*.} ] && touch $S/quiet.pass
   touch $S/quiet.done; [ -e $S/quiet.pass ] || rm -f "${S:?}/quiet.want"; w=$(others); tell "The machine is free.${w:+ Next: $w}"; free_lock; }
 trap finish EXIT; trap 'exit 143' TERM INT HUP
 rm -f "${S:?}/quiet.pass"
@@ -66,13 +67,13 @@ w=$(others); tell "Quiet, please: $me is measuring.${w:+ Waiting: $w}"
 echo "quiet after $(( $(date +%s)-t )) s, processor ${rest:-?} % idle"; bad=0
 # Somebody who starts a test or a script without work.sh spoils the times without knowing it.
 # Looks every five seconds for programs that work and stand under none of the three scripts.
-strangers() { ps -axo pid=,ppid=,%cpu=,command= | awk -v top=$$ '
+strangers() { ps -axo pid=,ppid=,%cpu=,command= | awk -v top=$$ -v most=${STRANGER:-50} '
   { up[$1]=$2; cpu[$1]=$3; c=$0; sub(/^ *[0-9]+ +[0-9]+ +[0-9.]+ +/,"",c); cmd[$1]=c }
-  END { for (p in up) if (cpu[p] >= 50 && cmd[p] ~ /node|python|ms-playwright|vite|esbuild/) {
+  END { for (p in up) if (cpu[p] >= most && cmd[p] ~ /node|python|ms-playwright|vite|esbuild/) {
     q=p; for (n=0; q>1 && n<60; n++) { if (q==top || cmd[q] ~ /(work|slot)\.sh /) break; q=up[q] }
     if (q<=1) print substr(cmd[p],1,110) } }' | head -3; }
 seen=$S/strangers.$$; : > $seen
-watch() { while alive $$ && [ -e $seen ]; do strangers >> $seen; sleep 5; done; } # lint: ok
+watch() { while alive $$ && [ -e $seen ]; do strangers >> $seen; sleep ${LOOK:-5}; done; } # lint: ok
 [ -n "$NO_SILENCE$DEPLOY" ] || watch &
 for c in "$@"; do t=$(date +%s); echo "=== $c"; limited quiet $([ -n "$DEPLOY" ] && echo 1800 || echo 300) bash -c "$c" || bad=1; trap 'exit 143' TERM INT HUP; echo "=== $(( $(date +%s)-t )) s"; done
 if [ $(wc -l < $seen) -ge 2 ]; then
