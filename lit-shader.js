@@ -361,6 +361,11 @@ export function asVariant(next, draw) {
 }
 export const litMaterials = known;
 
+// The sky around a low sun shines in the sun's own colour, and what hides the sun hides
+// it too. By Perez 1990 that is a fifth of a clear sky, half as much again as the sun gives
+// level ground at 6 degrees. Drifts turn their sides to it, so snow has more, by eye.
+export const sunGlow = "(1.+.009/max(.0064,sunRay.y*sunRay.y))";
+
 // Any module with lit shaders installs the hook, including in test pages
 // that bring their own renderer.
 ShaderMaterial.prototype.onBeforeCompile = litCompile;
