@@ -240,9 +240,13 @@ ${[0, 1, 2, 3].map((t) => `
  if(streaks>0.){
    float level=max(1.,length(eye.xz));
    vec2 look=vec2(-eye.x,eye.z)/level;
+   // They are broken by the swell of open water. The pools beside Kiasma got ragged gold
+   // patches from it. The coarse map only knows wide water, here or a little nearer.
+   vec3 wide=textureLod(base,st,5.).rgb,open=textureLod(base,st-look*.06,5.).rgb;
+   streaks*=smoothstep(.09,.14,max(wide.b-wide.r,open.b-open.r));
    // The glow, or one coarse texel, tells the open sea from water off a lit street.
-   bool shore=chart.g>.13;
-   if(!shore){vec3 hint=textureLod(base,st+look*.045,5.).rgb;shore=hint.r-hint.b>-.176;}
+   bool shore=streaks>0.&&chart.g>.13;
+   if(!shore&&streaks>0.){vec3 hint=textureLod(base,st+look*.045,5.).rgb;shore=hint.r-hint.b>-.176;}
    if(shore){
      // A low view meets more facets tilted towards a far lamp.
      float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
