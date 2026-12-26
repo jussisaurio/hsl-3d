@@ -184,7 +184,13 @@ export async function metroWay(renderer, camera, scene) {
     }));
     hall.catch((error) => { console.warn("Platform hall unavailable", error); setTimeout(() => { hall = undefined; }, 20000); });
   }
-  function leaveIt() { below.walk(false); below.sheltered = false; below.place = undefined; }
+  // Somebody may stand in the hall of another station, which says so itself.
+  function leaveIt() {
+    if (below.place !== place) return;
+    below.walk(false);
+    below.sheltered = false;
+    below.place = undefined;
+  }
   return {
     group,
     open() {

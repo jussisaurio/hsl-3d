@@ -45,16 +45,29 @@ function rail({ name, toLocal }, track) {
 }
 // Needs the tracks to be laid. The spans tell the ride where the rock gives way.
 export const survey = (all = tracks) => hallPlan(central, all);
+// A hall has the tracks of both ways, or with `lane` only one: 0 for the trains to the
+// east, whose rails lie on the south side, 1 for those to the west. Then the platform
+// is `wide` metres deep and ends at a wall. With a `siding`, whose rails run at that w,
+// the platform lies between it and the track to the west, and the trains to the east
+// have one of their own on the south side, `wide` metres deep and with a wall behind it.
 export function hallPlan(hall, all = tracks) {
-  const { ends, vault, edge, beyond } = hall, south = rail(hall, all[0]), north = rail(hall, all[1]);
-  const spans = all.slice(0, 4).map((track) => {
+  const { ends, vault, edge, beyond, lane, wide, siding } = hall, south = lane !== 1 && rail(hall, all[0]), north = lane !== 0 && rail(hall, all[1]);
+  const spans = all.slice(0, 4).map((track, i) => ({ track, lane: i % 2 })).filter((one) => lane === undefined || one.lane === lane).map(({ track, lane }) => {
     const at = rail(hall, track), [a, b] = [at(ends.west, 2), at(ends.east, 2)];
-    return { track, from: Math.min(a, b), to: Math.max(a, b) };
+    return { track, lane, from: Math.min(a, b), to: Math.max(a, b) };
   });
-  const walls = (u) => [north(u) - beyond, south(u) + beyond];
+  const walls = (u) => [north ? north(u) - beyond : south(u) - edge - wide, siding !== undefined ? south(u) + edge + wide : south ? south(u) + beyond : north(u) + edge + wide];
+  const edges = (u) => [north ? north(u) + edge : walls(u)[0], siding !== undefined ? siding - edge : south ? south(u) - edge : walls(u)[1]];
+  const second = (u) => [south(u) + edge, walls(u)[1]];
   return {
     ...hall, north, south, spans, walls,
-    edges: (u) => [north(u) + edge, south(u) - edge],
+    edges,
+    // All platforms from north to south, each with its two sides over u.
+    decks: siding === undefined ? [edges] : [edges, second],
+    houses: hall.houses ?? (hall.house ? [hall.house] : []),
+    // Where one gets into the trains to the west and to the east: the edge, and which
+    // way the platform lies from it.
+    boards: [{ edge: (u) => edges(u)[0], inward: 1 }, siding === undefined ? { edge: (u) => edges(u)[1], inward: -1 } : { edge: (u) => second(u)[0], inward: 1 }],
     over(u, w) {
       const [a, b] = walls(u), t = (2 * w - a - b) / (b - a);
       return platform + vault.spring + vault.rise * Math.sqrt(Math.max(0, 1 - t * t));
@@ -69,13 +82,12 @@ export const mouthTop = (o) => mouth.spring + (mouth.crown - mouth.spring) * Mat
 // Where a walker's middle may be: not over the edge, not in the house or on a bench.
 const clear = 0.36, leaves = 0.95, safe = 0.45;
 export function platformRoom(plan) {
-  const { ends, level, house, benches, toLocal, toWorld } = plan;
+  const { ends, level, house, houses, benches, toLocal, toWorld } = plan;
   function free(u, w) {
     if (u < ends.west + clear || u > ends.east - clear) return false;
-    const [n, s] = plan.edges(u);
-    if (w < n + safe || w > s - safe) return false;
+    if (!plan.decks.some((deck) => { const [n, s] = deck(u); return w >= n + safe && w <= s - safe; })) return false;
     const front = plan.way && w > house.panes[0] - clear && w < house.panes[1] + clear ? leaves : clear;
-    if (house && u > house.west - front && u < house.east + clear && w > house.north - clear && w < house.south + clear) return false;
+    if (houses.some((one) => u > one.west - front && u < one.east + clear && w > one.north - clear && w < one.south + clear)) return false;
     return !benches.some((b) => Math.abs(u - b.u) < b.long / 2 + clear && Math.abs(w - b.w) < b.deep / 2 + clear);
   }
   const at = (x, z, eye) => stands(level, eye) && free(...toLocal(x, z));

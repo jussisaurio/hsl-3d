@@ -1,5 +1,5 @@
 import { hallPlan } from "./metro-hall.js";
-import { trackPoint, tracks } from "./metro-line.js";
+import { railHeight, trackPoint, tracks } from "./metro-line.js";
 
 // The platform halls of the metro besides Rautatientori, all of one kit
 // (metro-hall-meshes.js). Local metres: u along the platform towards the east of the
@@ -8,10 +8,36 @@ import { trackPoint, tracks } from "./metro-line.js";
 // Known (OpenStreetMap): where the platform lies, its length and edges, and where stairs,
 // escalators and lifts leave it. Published: how deep Hakaniemi lies, 21 m under the sea.
 // From photographs and descriptions (tasks/underground.md): Hakaniemi is one hall
-// without pillars, and its walls are blue. Our estimate: the shade of `colour`, every
+// without pillars, and its walls are blue. Our estimate: the shades of `paint`, every
 // height above the platform, the vault, the other materials, the lamps and the benches.
 // Doors that lead on stand shut.
+//
+// At Helsingin yliopisto and Sörnäinen the two tracks lie 43 to 50 m apart, each with a
+// platform on its inner side: two halls, which one enters by riding in. Both are mapped
+// as one line along the middle of the platform, so its depth is our estimate too. The
+// platform of Sörnäinen lies 3 m under the sea (published), that of Helsingin yliopisto
+// where metro.bin has it. In words and photographs: yellow walls at Sörnäinen, blue rock
+// at Helsingin yliopisto.
+//
+// Herttoniemi and Itäkeskus lie right under the street, one floor down on the map. Known
+// there: the platforms, their tracks, the outlines of the stairs and escalators that rise
+// from them, the lifts and a glass door. Our estimate: the ceiling (flat, 3.65 m over the
+// platform), the houses round the stairs, all materials and lamps. Whether there are
+// pillars is not mapped, and none are drawn. At Itäkeskus the southern platform is a
+// metre and a half deeper for 13 m, which is left out, and the siding has no way on. Herttoniemi's edges follow our rails, from
+// which the mapped ones lie up to 1.7 m off.
+const low = { low: true, edge: 1.65, beyond: 2.95, vault: { spring: 3.65, rise: 0 }, paint: { wall: [0.74, 0.72, 0.67], stone: [0.66, 0.65, 0.62] }, benches: [], deep: 0.25, rows: [0.2, 0.8] };
+const tube = { edge: 1.65, wide: 6.2, beyond: 2.95, vault: { spring: 3.2, rise: 2.4 }, folk: [10, 14] };
+const university = { ...tube, name: "Helsingin yliopisto", swedish: "Helsingfors universitet", paint: { rock: [0.36, 0.47, 0.60] } };
+const sornainen = { ...tube, name: "Sörnäinen", swedish: "Sörnäs", paint: { wall: [0.74, 0.56, 0.14] } };
 export const stationHalls = {
+  // Footway 465145488 leaves both platforms at their western end, H0021 and H0020.
+  "Helsingin yliopisto east": { ...university, lane: 0, file: "yliopisto-east", ends: { west: -87.4, east: 87.4 }, openings: [{ at: "inner", u: -84.6, half: 1.6, height: 2.4 }], seats: [-52, -20, 20, 52] },
+  "Helsingin yliopisto west": { ...university, lane: 1, file: "yliopisto-west", ends: { west: -86.3, east: 86.3 }, openings: [{ at: "inner", u: -83.5, half: 1.6, height: 2.4 }], seats: [-52, -20, 20, 52] },
+  // The foot of escalator 35744430 and of both lifts lies between the eastern ends of
+  // H0025 and H0024. How one gets there from the platforms is not mapped.
+  "Sörnäinen east": { ...sornainen, lane: 0, file: "sornainen-east", ends: { west: -60, east: 60 }, openings: [{ at: "inner", u: 57, half: 1.6, height: 2.4 }], seats: [-38, -8, 24] },
+  "Sörnäinen west": { ...sornainen, lane: 1, file: "sornainen-west", ends: { west: -59.8, east: 59.8 }, openings: [{ at: "inner", u: 56.8, half: 1.6, height: 2.4 }], seats: [-38, -8, 24] },
   // Ways 18377424 and 560325308 are the edges. Escalators 18377770 and 1580250912 with
   // the stairs 1580250905 rise from the middle, 18377407 from the southern end, and two
   // lifts (nodes 3044136850 and 14384364966) stand behind the northern one.
@@ -20,12 +46,38 @@ export const stationHalls = {
     grid: { height: 4.35, lines: [-3.55, 0.05, 3.65], pitch: 5 }, benches: [-52, -30, 48, 62].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })),
     house: { west: 15.2, east: 32.4, north: -1.75, south: 1.85 },
     openings: [{ at: "house west", w: 0.05, half: 1.5, height: 2.6 }, { at: "house east", w: 0.05, half: 1.2, height: 2.6 }, { at: "west", w: -0.17, half: 1.6, height: 2.6 }, { at: "east", w: 0.28, half: 0.5, height: 2.15, lift: true }, { at: "east", w: -1.62, half: 0.5, height: 2.15, lift: true }],
-    folk: [14, 20], colour: [0.17, 0.33, 0.52],
+    folk: [14, 20], paint: { wall: [0.17, 0.33, 0.52] },
+  },
+  // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
+  // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.
+  Herttoniemi: {
+    ...low, file: "herttoniemi", swedish: "Hertonäs", level: 8.05, ends: { west: -92.8, east: 40.2 },
+    houses: [{ west: 4.2, east: 27.9, north: -2.2, south: 2 }, { west: -92.7, east: -77.7, north: -2.8, south: 0.8 }],
+    openings: [{ at: "house west", w: -0.45, half: 1.5, height: 2.4 }, { at: "house east", w: -0.4, half: 1.2, height: 2.4 }, { at: "house east", of: 1, w: -1, half: 1.6, height: 2.4 }],
+    benches: [-62, -45, -28, -11].map((u) => ({ u, w: -0.4, long: 2.4, deep: 0.55 })), folk: [14, 20],
+  },
+  // Way 1260578295 with 52203586 lies between the track to the west and a siding,
+  // 52203591 beside the track to the east. Stairs and escalators: on the first
+  // 316314223, 316314218 with 316314222, and 52203611 with 52203612; on the second
+  // 316314224, 52203599 with 52203602, and 52203589 with 52203615 and 52203616.
+  "Itäkeskus": {
+    ...low, file: "itakeskus", swedish: "Östra centrum", level: 2, ends: { west: -68.7, east: 68.7 }, siding: 3.75, wide: 6.2,
+    houses: [
+      { west: -68.6, east: -52.9, north: -4.2, south: 0.4 }, { west: -50.1, east: -38.3, north: -4, south: -0.4 }, { west: -29.8, east: -18, north: -4, south: -0.5 }, { west: 46.9, east: 68.6, north: -4.3, south: -0.1 },
+      { west: -51.1, east: -37.8, north: 12.8, south: 16.2 }, { west: -30.6, east: -18, north: 12.5, south: 16.2 }, { west: 50.2, east: 68.6, north: 12.2, south: 16.2 },
+    ],
+    openings: [
+      { at: "house west", of: 1, w: -1.15, half: 0.6, height: 2.4 }, { at: "house east", of: 1, w: -2.8, half: 0.5, height: 2.15, lift: true }, { at: "house east", of: 2, w: -2.25, half: 1.5, height: 2.4 }, { at: "house west", of: 3, w: -2.6, half: 1.5, height: 2.4 },
+      { at: "house west", of: 4, w: 13.5, half: 0.6, height: 2.4 }, { at: "house east", of: 4, w: 14.7, half: 0.5, height: 2.15, lift: true }, { at: "house east", of: 5, w: 14.3, half: 1.4, height: 2.4 }, { at: "house west", of: 6, w: 14, half: 1.5, height: 2.4 },
+      { at: "east", w: 0.5, half: 0.45, height: 2.15, lift: true }, { at: "east", w: 11.6, half: 0.45, height: 2.15, lift: true }, { at: "inner", u: 21.5, half: 1.5, height: 2.4 },
+    ],
+    benches: [[-8, -2.2], [8, -2.2], [34, -2.2], [-8, 15.2], [6, 15.2], [33, 15.2]].map(([u, w]) => ({ u, w, long: 2.4, deep: 0.55 })), folk: [14, 20],
   },
 };
 // The plan of a station, laid on our rails there. Needs the tracks.
-export function stationPlan(name, all = tracks) {
-  const hall = stationHalls[name], [a, b] = all.map((track) => {
+export function stationPlan(key, all = tracks) {
+  if (stationHalls[key].lane !== undefined) return tubePlan(key, all);
+  const name = key, hall = stationHalls[key], [a, b] = all.map((track) => {
     const { s } = track.stations.find((stop) => stop.name === name);
     return [trackPoint(track, s, [0, 0]), trackPoint(track, s + 1, [0, 0])];
   }), l = Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]), c = (a[1][0] - a[0][0]) / l, s = (a[1][1] - a[0][1]) / l;
@@ -33,5 +85,22 @@ export function stationPlan(name, all = tracks) {
   const across = -(b[0][0] - a[0][0]) * s + (b[0][1] - a[0][1]) * c, x0 = a[0][0] - s * across / 2, z0 = a[0][1] + c * across / 2;
   const toWorld = (u, w) => [x0 + c * u - s * w, z0 + s * u + c * w];
   const toLocal = (x, z) => [c * (x - x0) + s * (z - z0), -s * (x - x0) + c * (z - z0)];
-  return hallPlan({ ...hall, name, toWorld, toLocal, site: { x: x0, z: z0, yaw: -Math.atan2(s, c) }, grid: { ...hall.grid, from: hall.ends.west + 2 } }, all);
+  return hallPlan({ ...hall, key, name, toWorld, toLocal, site: { x: x0, z: z0, yaw: -Math.atan2(s, c) }, grid: { ...hall.grid, from: hall.ends.west + 2 } }, all);
+}
+// A hall with one track: u is 0 where the trains stop, w is 0 in the middle of the
+// platform there, and the frame runs along the chord of the rails.
+function tubePlan(key, all) {
+  const hall = stationHalls[key], { lane, ends, edge, wide, seats } = hall, track = all[lane], { s: stop } = track.stations.find(({ name }) => name === hall.name);
+  const way = lane ? -1 : 1, [p, q, o] = [ends.west + 6, ends.east - 6, 0].map((u) => trackPoint(track, stop + way * u, [0, 0]));
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]), c = (q[0] - p[0]) / l, s = (q[1] - p[1]) / l, off = way * (edge + wide / 2);
+  const x0 = o[0] + s * off, z0 = o[1] - c * off;
+  const toWorld = (u, w) => [x0 + c * u - s * w, z0 + s * u + c * w];
+  const toLocal = (x, z) => [c * (x - x0) + s * (z - z0), -s * (x - x0) + c * (z - z0)];
+  const plan = hallPlan({
+    ...hall, key, toWorld, toLocal, site: { x: x0, z: z0, yaw: -Math.atan2(s, c) }, level: railHeight(track, stop) + 1.05, benches: [],
+    grid: { height: 4, lines: [-1.5 * way, 1.7 * way].sort((a, b) => a - b), from: ends.west + 2, pitch: 5 },
+  }, all);
+  // The benches stand along the wall, which follows the rails.
+  plan.benches = seats.map((u) => ({ u, w: plan.walls(u)[lane] + way * 0.5, long: 2.4, deep: 0.55 }));
+  return plan;
 }

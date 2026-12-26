@@ -5,6 +5,7 @@ import { toLocal } from "../domain/great-hall.js";
 import { ends, platformRoom, survey } from "../domain/metro-hall.js";
 import { layTracks, trackPoint } from "../domain/metro-line.js";
 import { house, levels } from "../domain/metro-way.js";
+import { createRiders } from "../simulation/metro-riders.js";
 import { createTravellers } from "../simulation/metro-travellers.js";
 
 layTracks(new Uint8Array(readFileSync("public/metro.bin")).buffer);
@@ -56,15 +57,30 @@ test("the same people get off and on, and nobody appears, vanishes or leaps", ()
   assert(off > 20 && on > 20 && doorways > 100, `${off} off, ${on} on`);
   console.log(`${off} got off and ${on} on in 25 minutes`);
 });
-test("somebody gets off the train that the visitor sits in, though its hall came late and others run far away", () => {
-  const folk = createTravellers(plan), was = new Map();
-  let off = 0;
-  // From 120 m before the stop.
-  for (let time = 60 + 24.5; time < 60 + 70; time += 1 / 15) for (const p of folk(time, 1, traffic(time).filter(({ v }) => v.id === "0-0").map((one) => ({ ...one, own: true })).concat(plan.spans.map(({ track, from }, i) => ({ track, s: from - 9000 + 15 * time, v: { id: `far ${i}`, pace: 15, doorsOpen: 0 } }))))) {
-    if (was.get(p) === "aboard" && p.doing === "walk") off++;
-    was.set(p, p.doing);
+test("whoever stands in the visitor's own train is always there, gets off at a hall and comes from there", () => {
+  const riders = createRiders(5), folk = createTravellers(plan, 40, riders), was = new Map();
+  let off = 0, on = 0, place;
+  // From far out before the stop until far behind it, with others that run far away.
+  for (let time = 60; time < 60 + 140; time += 1 / 15) {
+    const trains = traffic(time).filter(({ v }) => v.id === "0-0").map((one) => ({ ...one, own: true }));
+    if (!trains.length) continue;
+    place = trains[0];
+    riders.follow(place.v, () => place, undefined, false);
+    const own = [...riders.people({ x: 0, z: 0 }, time, 1)];
+    const all = new Set([...own, ...folk(time, 1, trains.concat(plan.spans.map(({ track, from }, i) => ({ track, s: from - 9000 + 15 * time, v: { id: `far ${i}`, pace: 15, doorsOpen: 0 } }))))]);
+    for (const [p, before] of was) if (before.aboard && !all.has(p)) assert.fail("somebody vanished from the train");
+    for (const p of all) {
+      const before = was.get(p), aboard = p.doing === "aboard" && (own.includes(p) || p.train?.own);
+      assert(p.aboard !== false, "not drawn");
+      if (before?.aboard && p.doing === "walk") off++;
+      if (before && !before.aboard && aboard) on++;
+      if (!before && was.size && p.doing === "aboard" && p.train?.own) assert.fail("somebody appeared in the train");
+      if (before) assert(Math.hypot(p.px - before.x, p.pz - before.z) < 2.6, "leaps");
+      was.set(p, { aboard, x: p.px, z: p.pz });
+    }
+    for (const p of was.keys()) if (!all.has(p)) was.delete(p);
   }
-  assert(off > 0);
+  assert(off > 0 && on > 0 && riders.list.length > 2, `${off} off, ${on} on, ${riders.list.length} ride on`);
 });
 test("while the doors stay shut nobody gets on or off", () => {
   const folk = createTravellers(plan);
