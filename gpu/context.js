@@ -65,7 +65,9 @@ function build(gl, surface, { adapter, device }, alpha) {
     unready: Error("This program has no words yet"),
     built: [], // for the report, each pipeline: when it was begun, how many ms, whether a picture missed it
     fault(text) { if (faults.length < 200) faults.push(text); if (faults.length < 20) console.error("WebGPU: " + text); },
-    later: (o) => { garbage.push(o); },
+    // Goes at the end of this task, also when nothing is drawn: under the flat map, in a
+    // hidden tab. It used to stay on the card until the next picture.
+    later: (o) => { garbage.push(o); schedule(); },
     whole: () => waiting ? new Promise((done) => whole.push(done)) : Promise.resolve(),
     lost: device.lost.then((why) => { lost = true; return why; }),
   });
@@ -100,7 +102,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     end();
     for (let i = 0; i <= ring; i++) if (chunks[i]?.at) { counts.bytes += chunks[i].at; device.queue.writeBuffer(chunks[i].gpu, 0, chunks[i].bytes, 0, chunks[i].at); chunks[i].at = 0; }
     ring = 0;
-    if (encoder) { clock.collect(encoder); device.queue.submit([encoder.finish()]); clock.sent(); encoder = null; counts.submits++; }
+    if (encoder) { device.queue.submit([encoder.finish()]); clock.sent(); encoder = null; counts.submits++; }
     gl.epoch++;
     for (const o of garbage) o.destroy();
     garbage = [];
@@ -643,7 +645,7 @@ function build(gl, surface, { adapter, device }, alpha) {
           building--; made.finish();
           // Safari holds 0.9 MB for each parsed text, and next to nothing for the pipeline itself.
           if (!queue.some((other) => other.kit === kit)) kit.v = kit.f = null;
-          gl.built.push([Math.round(start), Math.round(took), seen > 0]);
+          gl.built.push([Math.round(start), Math.round(took), seen > 0, kit.key]);
           if (gl.calm && (oneLane || !seen)) { resting = true; setTimeout(() => { resting = false; buildNext(); }, seen ? Math.max(34, took) : Math.max(oneLane ? 100 : 50, took * (oneLane ? 2 : 1))); }
           buildNext();
         });
