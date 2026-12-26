@@ -53,6 +53,8 @@ const plans = {
   },
 };
 export const height = 2.9, parapet = { high: 1, thick: 0.1 }, door = { half: 1.2, height: 2.4 }, newel = 0.355;
+// So far before the front the outer leaves of a door are drawn. Whoever is past them is inside.
+export const leaf = 0.12;
 const slab = 0.1, landing = 1.2, room = 0.36;
 
 export const shortWays = Object.fromEntries(Object.entries(plans).map(([name, plan]) => [name, lay(name, plan)]));
@@ -76,8 +78,8 @@ export function lay(name, { street, platform, steps, tread, wells, doors, ...res
   });
   return {
     name, ...rest, street, platform, wells: all, under: street - slab, state: { way: undefined, wanted: false },
-    doors: doors.map(({ at, out, thick }) => ({
-      ...door, thick, y: street, front: [-out[1], out[0]],
+    doors: doors.map(({ at, out, thick, half = door.half }) => ({
+      ...door, half, thick, y: street, front: [-out[1], out[0]],
       at: (t, deep) => [at[0] - out[1] * t - out[0] * deep, at[1] + out[0] * t - out[1] * deep],
       // How far somebody is behind the front, and along it from the middle of the door.
       from: (u, w) => [(at[0] - u) * out[0] + (at[1] - w) * out[1], (at[0] - u) * out[1] + (w - at[1]) * out[0]],
@@ -148,7 +150,7 @@ export function find(way, plan, x, z, eye) {
   }
   if (!best) return;
   const { ceiling } = best;
-  return { u, w, floor, ceiling: typeof ceiling === "number" ? ceiling : ceiling(u), carry: best.carry, inside: floor < way.street - 0.1 || !way.doors.some((one) => { const [deep, side] = one.from(u, w); return deep <= 0 && deep > -5 && Math.abs(side) < 2; }) };
+  return { u, w, floor, ceiling: typeof ceiling === "number" ? ceiling : ceiling(u), carry: best.carry, inside: floor < way.street - 0.1 || !way.doors.some((one) => { const [deep, side] = one.from(u, w); return deep <= -leaf && deep > -5 && Math.abs(side) < 2; }) };
 }
 export function wayRoom(way, plan) {
   const [ax, az] = plan.toWorld(1, 0), [ox, oz] = plan.toWorld(0, 0), { rooms, wells } = way, us = [...rooms.flatMap(([a, b]) => [a, b]), ...wells.map(({ foot }) => foot)], ws = rooms.flatMap(([, , n, s]) => [n, s]);
