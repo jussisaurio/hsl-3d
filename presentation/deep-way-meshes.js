@@ -1,7 +1,7 @@
 import { headroom, mouth, post as usual } from "../domain/deep-ways.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { rails } from "../domain/metro-way.js";
-import { finish, stairKit } from "../metro-way-meshes.js";
+import { finish, reveal, stairKit } from "../metro-way-meshes.js";
 
 // The ways from the street to a deep platform as triangles, with the lamps that light them,
 // from a plan of domain/deep-ways.js. The houses on the platform are only their inside here,
@@ -112,7 +112,7 @@ export function deepWayMeshes({ platform, rooms, doors, shafts, stairs, signs: n
     for (const u of [0.25, 0.75].map((t) => a + (b - a) * t)) tube(u - 1.2, u + 1.2, (n + s) / 2 - 0.07, (n + s) / 2 + 0.07, top - 0.02, 2);
   }
   for (const { k, flight: f, front, middle, spring, rise, dark: black, barrel, arched } of shafts) {
-    const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front, [north, south] = f.walls;
+    const side = k > 0 ? { ...solid, kit } : { ...back, kit: backKit }, foot = k * front + reveal, [north, south] = f.walls;
     if (black) { darkShaft(f, foot, side, k > 0 ? lamps : turnedLamps); continue; }
     // Enamelled walls and a plain vault, as in the other stations.
     if (arched) { rockShaft(f, foot, { north, south, middle: k * middle, spring, rise }, side, k > 0 ? lamps : turnedLamps); continue; }

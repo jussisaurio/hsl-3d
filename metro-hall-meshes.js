@@ -2,7 +2,7 @@ import { mouth, mouthTop } from "./domain/metro-hall.js";
 import { bore } from "./domain/metro.js";
 import { levels } from "./domain/metro-way.js";
 import { light, pack, planes, sheet } from "./indoor-sheets.js";
-import { finish } from "./metro-way-meshes.js";
+import { finish, reveal } from "./metro-way-meshes.js";
 import { lowShell } from "./low-hall-meshes.js";
 import { caveFittings } from "./presentation/cave-hall-meshes.js";
 import { linedFittings } from "./presentation/lined-hall-meshes.js";
@@ -153,7 +153,7 @@ export function hallMeshes(plan) {
   for (const { at, w, half, height, lift, way, of = 0 } of openings) {
     if (at === "inner") continue;
     const side = at.endsWith("west") ? 1 : -1, home = at.startsWith("house"), u = home ? houses[of][side > 0 ? "west" : "east"] : side > 0 ? ends.west : ends.east, out = home ? -side : side;
-    const face = out > 0 ? east : west, back = u - out * 0.16, top = platform + height, [a, b] = [Math.min(u, back), Math.max(u, back)];
+    const face = out > 0 ? east : west, back = u - out * reveal, top = platform + height, [a, b] = [Math.min(u, back), Math.max(u, back)];
     if (lift) { face(w - half, w - 0.01, platform, top, back, steel); face(w + 0.01, w + half, platform, top, back, steel); face(w - 0.01, w + 0.01, platform, top, back, dark); }
     else {
       // One looks through where the way on is built.

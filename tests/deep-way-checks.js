@@ -6,6 +6,9 @@ import { slideEye } from "../domain/camera.js";
 import { addRoom, carried, deepFloor } from "../domain/indoors.js";
 import { find as findOn, wayRoom as roomOn } from "../domain/deep-ways.js";
 import { platformRoom } from "../domain/metro-hall.js";
+import { levels } from "../domain/metro-way.js";
+import { hallMeshes } from "../metro-hall-meshes.js";
+import { reveal } from "../metro-way-meshes.js";
 import { layTracks } from "../domain/metro-line.js";
 import { nearEntrance } from "../domain/metro-stretch.js";
 import { stationPlan } from "../domain/station-halls.js";
@@ -109,7 +112,7 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
           continue;
         }
         // Out through the open ends to the platform and through the doors to the street.
-        if (y < way.platform + 9 && way.shafts.some(({ front, middle }) => { const t = (front - u) / Math.cos(a); return t > 0 && Math.abs(w + t * Math.sin(a) - middle) < 4.15; })) continue;
+        if (y < way.platform + 9 && way.shafts.some(({ k, front, middle }) => { const t = (front + k * reveal - u) / Math.cos(a); return t > 0 && Math.abs(w + t * Math.sin(a) - middle) < 4.15; })) continue;
         if (doors.some((door) => { const [deep, side] = door.from(u, w), [d1, s1] = door.from(u + Math.cos(a), w + Math.sin(a)), out = deep / (deep - d1); return y > 0 && out > 0 && Math.abs(side + (s1 - side) * out) < door.half + 0.05; })) continue;
         holes.push([u, w, y, a, rise].map((v) => v.toFixed(2)).join(" "));
       }
@@ -144,6 +147,12 @@ export function checkWay({ name, way, routes, starts, ends, folk, steps, levelle
     const all = [];
     for (let i = 0; i < solid.inner; i += 3) { const three = [...solid.index.subarray(i, i + 3)]; all.push({ id: solid.ids[three[0]], p: three.map((k) => [...solid.position.subarray(3 * k, 3 * k + 3)]) }); }
     assert.deepEqual(sharedSurfaces(all).filter(({ alike }) => alike).map(({ ids, at }) => `${ids} at ${at.map((v) => v.toFixed(2))}`), []);
+  });
+  // The two are drawn from both sides, so it does not matter which way a surface looks.
+  test("the hall and the way do not lie on each other where they meet", () => {
+    const parts = [["hall", hallMeshes(plan).solid, way.platform - levels.platform], ["way", solid, 0]];
+    const all = parts.flatMap(([from, { index, inner, position: p }, up]) => Array.from({ length: inner / 3 }, (_, i) => ({ id: from, p: [0, 1, 2].map((k) => { const v = 3 * index[3 * i + k]; return [p[v], p[v + 1] + up, p[v + 2]]; }) })));
+    assert.deepEqual(sharedSurfaces(all).filter(({ ids: [a, b] }) => a !== b).map(({ area, at }) => `${area.toFixed(2)} at ${at.map((v) => v.toFixed(2))}`), []);
   });
   test("people walk on the floor, ride on the steps and appear only behind the doors", () => {
     const crowd = folk(plan, 16), before = new Map(), room = wayRoom(plan), hall = platformRoom(plan);

@@ -45,3 +45,8 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 
 - The inclined lifts, the glass front of the building, its stairs and its upper floor with the second door.
 - The equipment boxes on the platform, gates, ticket machines and screens.
+
+## What failed
+
+- The vault of the shaft ended 1 cm behind the wall of the ticket hall. A test found the slit.
+- **The hall and the way lay on each other** in the frame of the opening on the platform, 16 cm deep, and flickered. No test saw it, because each model was only checked by itself. It was the same at Kamppi and Ruoholahti. Every way now begins behind that frame, and `tests/deep-way-checks.js` lays both on each other.

@@ -41,3 +41,8 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 - **The western end with entrance A.** There two flights follow each other, and the upper one runs askew to the platform. The kit lays flights only along it. The opening on the platform is shut with slats.
 - The cloud of 700 lamps under the ceiling and the pictures in the shaft, which are works of art. Plain lamps hang in rows instead.
 - The lifts, the equipment boxes on the platform, gates, ticket machines, screens, and the floors of the shopping centre.
+
+## What failed
+
+- The frame of the opening on the platform flickered, see `tasks/koivusaari.md`.
+- The platform was too dark at first, its lamps are stronger now.

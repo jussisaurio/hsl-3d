@@ -8,6 +8,8 @@ export const finish = { floor: 0, wall: 1, ceiling: 2, beam: 3, lamp: 4, steel: 
 const { guard: guardFinish, floor, wall, ceiling, beam, lamp, steel, rubber, stone, glass, column, brown, ribbed, vault, dark, edge, tread } = finish;
 const texel = { [lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [rubber]: 0.6, [ribbed]: 0.35, [brown]: 0.3 };
 
+// So deep is the frame that a hall draws round an opening in its wall. A way begins behind it.
+export const reveal = 0.16;
 // Walls, lamps and rails, escalators with all that belongs to them, for any flight() of domain/metro-way.js, and
 // the shaft of long ones. `f.walls` are the walls beside a flight, else it stands free.
 // `glow` is the finish between the handrails.
