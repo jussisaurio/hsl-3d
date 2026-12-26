@@ -76,7 +76,7 @@ export function cabinStream({
 }) {
   const groups = new Map();
   // All of a group, or only one mode of it.
-  return function prepare(group, only) {
+  function prepare(group, only) {
     const modes = cabinGroups[group];
     if (!modes) return;
     let state = groups.get(group);
@@ -131,5 +131,8 @@ export function cabinStream({
     } catch {
       stop();
     }
-  };
+  }
+  // One that was delivered has been let go: the next call sends for it once more.
+  prepare.again = (group, mode) => { groups.get(group)?.due.set(mode, 0); };
+  return prepare;
 }

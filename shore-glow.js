@@ -13,7 +13,8 @@ const cells = 96, step = tileSize / cells, reach = 460;
 const { west, east, north, south } = bundledBounds;
 const width = (east - west) * cells, height = (south - north) * cells;
 // The darkest and the brightest green of water at night. sea-shader.js reads it.
-export const dark = 30, lit = 100;
+export const dark = 30;
+const lit = 100;
 
 function survey() {
   const wet = new Uint8Array(width * height), walls = new Uint8Array(width * height), lamps = new Float32Array(width * height);

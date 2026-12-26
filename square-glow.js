@@ -1,7 +1,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { bundledKeys } from "./domain/map-source.js";
 import { localTile, tileSize } from "./domain/grid.js";
-import { eachPool, mastLanes, poolAt } from "./domain/squares.js";
+import { mastKinds, mastLanes, poolAt } from "./domain/squares.js";
 import { readTopic } from "./tile-props.js";
 
 // Only for the bakes. The pools under the lamps of squares (bake-squares.js) on
@@ -28,8 +28,9 @@ function poolsNear(key) {
     if (Math.abs(c - column) > 1 || Math.abs(r - row) > 1) continue;
     for (let i = 0; i < list.length; i += mastLanes) {
       const x = list[i] / 10 + (c - column) * tileSize, z = list[i + 1] / 10 + (r - row) * tileSize;
-      if (Math.min(x, z) < -30 || Math.max(x, z) > tileSize + 30) continue;
-      eachPool(x, z, list[i + 2] / 100, list[i + 3], (u, v, height, ...shape) => pools.push([u, v, x, z, ...shape]));
+      const { radius, spread, power } = mastKinds[list[i + 3]];
+      if (Math.min(x, z) < -radius || Math.max(x, z) > tileSize + radius) continue;
+      pools.push([x, z, radius, spread, power]);
     }
   }
   return pools;
@@ -49,12 +50,12 @@ export function paintSquares(c, key, houses, water) {
     return map;
   };
   const walls = covered(houses, n), wet = covered(water, c.canvas.width >> 1), light = new Float32Array(n * n);
-  for (const [u, v, x, z, radius, spread, power] of pools) {
-    const j0 = Math.max(0, Math.floor((v - radius) / step)), j1 = Math.min(n - 1, Math.ceil((v + radius) / step));
-    const i0 = Math.max(0, Math.floor((u - radius) / step)), i1 = Math.min(n - 1, Math.ceil((u + radius) / step));
+  for (const [x, z, radius, spread, power] of pools) {
+    const j0 = Math.max(0, Math.floor((z - radius) / step)), j1 = Math.min(n - 1, Math.ceil((z + radius) / step));
+    const i0 = Math.max(0, Math.floor((x - radius) / step)), i1 = Math.min(n - 1, Math.ceil((x + radius) / step));
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
-        const a = (i + 0.5) * step, b = (j + 0.5) * step, w = poolAt(Math.hypot(a - u, b - v), radius, spread, power);
+        const a = (i + 0.5) * step, b = (j + 0.5) * step, w = poolAt(Math.hypot(a - x, b - z), radius, spread, power);
         if (w <= 0) continue;
         // From the mast itself, where its lamps hang.
         const steps = Math.ceil(Math.hypot(a - x, b - z) / step);
