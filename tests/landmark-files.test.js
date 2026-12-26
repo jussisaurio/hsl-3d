@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { bakeMonuments, packForm } from "../bake-monuments.js";
+import { bakeMonuments, packForm } from "../tools/bake-monuments.js";
 import { monuments, monumentsIn } from "../domain/monuments.js";
-import { formPath, readForm } from "../monument-files.js";
+import { formPath, readForm } from "../presentation/landmark-files.js";
 import { monumentForms } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
 
@@ -14,7 +14,7 @@ test("the committed landmarks match the models and the terrain", () => {
   const baked = new Set();
   for (const [path, bytes] of bakeMonuments()) {
     baked.add(path);
-    assert(files.has(path) && gunzipSync(files.get(path)).equals(bytes), path + ": run node bake-monuments.js again");
+    assert(files.has(path) && gunzipSync(files.get(path)).equals(bytes), path + ": run node tools/bake-monuments.js again");
   }
   assert.deepEqual([...files.keys()].sort(), [...baked].sort());
   for (const { id } of monuments) assert(baked.has(formPath(id)), id);

@@ -1,4 +1,4 @@
-import { readForm } from "./monument-files.js";
+import { readForm } from "./presentation/landmark-files.js";
 
 self.onmessage = async ({ data: { bytes, finishes } }) => {
   try {

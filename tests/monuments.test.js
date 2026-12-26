@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { Scene } from "three";
 import { monuments, monumentsIn, modelled, outlined, plainWall, replaced } from "../domain/monuments.js";
 import { monumentForms, monumentTile } from "../monument-meshes.js";
-import { readForm } from "../monument-files.js";
+import { readForm } from "../presentation/landmark-files.js";
 import { farRange } from "../monument-draw.js";
 import { stationTile } from "../domain/grid.js";
 import { stationSites } from "../domain/landmarks.js";

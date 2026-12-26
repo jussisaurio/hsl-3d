@@ -1,17 +1,17 @@
-// node bake-monuments.js writes public/monuments/
+// node tools/bake-monuments.js writes public/monuments/
 // The modelled landmarks, ready for the graphics card: the light copies of each batch,
 // and the full form of each on its own, with the light of the sky and the floodlights
 // in every corner. Run it again when a model, its place, its lamps or the terrain
-// change; tests/monument-files.test.js compares.
+// change; tests/landmark-files.test.js compares.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { bounds, localTile } from "./domain/grid.js";
-import { monuments } from "./domain/monuments.js";
-import { batches, formPath } from "./monument-files.js";
-import { monumentForms } from "./monument-meshes.js";
-import { sampleTile, step, subdivisions } from "./surface.js";
-import { columns, unpack } from "./terrain-grid.js";
+import { bounds, localTile } from "../domain/grid.js";
+import { monuments } from "../domain/monuments.js";
+import { batches, formPath } from "../presentation/landmark-files.js";
+import { monumentForms } from "../monument-meshes.js";
+import { sampleTile, step, subdivisions } from "../surface.js";
+import { columns, unpack } from "../terrain-grid.js";
 
 // Steps in a metre. Parts lie a few millimetres on each other.
 const grain = 1000;

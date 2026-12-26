@@ -1,4 +1,4 @@
-import { batches, formPath } from "./monument-files.js";
+import { batches, formPath } from "./presentation/landmark-files.js";
 import { dresses } from "./domain/monuments.js";
 import { stationSites } from "./domain/landmarks.js";
 import { fullRange, raise, raze, razeFull } from "./monument-draw.js";
@@ -9,7 +9,7 @@ import { outlines } from "./monument-outlines.js";
 
 // Outlines stand first and stay. From `opened` on, fetch the monuments of each
 // tile once it is on the map, and drop them when it goes. They come ready made from
-// bake-monuments.js; a worker unpacks one file at a time and retires when none is left.
+// tools/bake-monuments.js; a worker unpacks one file at a time and retires when none is left.
 // Of 21 MB in all models 3 MB are the light copies. Only those come with a tile. A
 // full form comes when the eye is near, a little before it is drawn, and goes
 // when the eye has been away for a while. Until then neither page nor card holds it.

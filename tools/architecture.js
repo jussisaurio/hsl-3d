@@ -102,7 +102,7 @@ for (const [root, forbidden] of [
     if (closures.get(root)?.has(file))
       violations.push(root + " eagerly imports " + file);
 }
-// Landmarks are modelled by bake-monuments.js and shipped ready made.
+// Landmarks are modelled by tools/bake-monuments.js and shipped ready made.
 if (graph.has("monument-kit.js")) violations.push("monument-kit.js reaches the browser");
 for (const root of ["feed.js", "path.js", api, ...workers]) {
   const deps = reachable(root, ["static", "lazy"]);

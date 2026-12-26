@@ -1,7 +1,7 @@
 import * as T from "three";
 import { farCopies, farIndex, farSteps } from "./monument-parts.js";
 
-// Building blocks for the modelled monuments. Everything runs in bake-monuments.js:
+// Building blocks for the modelled monuments. Everything runs in tools/bake-monuments.js:
 // parts are written straight into shared vertex lists, then occlusion and
 // floodlighting are traced through a voxel copy of the finished building.
 const up = new T.Vector3(0, 1, 0);

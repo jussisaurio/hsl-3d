@@ -1,8 +1,8 @@
-import { dresses, monumentsIn } from "./domain/monuments.js";
-import { stationSites } from "./domain/landmarks.js";
-import { surfacePalette } from "./surface-palette.js";
+import { dresses, monumentsIn } from "../domain/monuments.js";
+import { stationSites } from "../domain/landmarks.js";
+import { surfacePalette } from "../surface-palette.js";
 
-// The landmarks as bake-monuments.js ships them: the light copies of a batch in one
+// The landmarks as tools/bake-monuments.js ships them: the light copies of a batch in one
 // file, the full form of each in another. Nothing is modelled in the browser.
 
 // The cathedral takes as much memory as half the other monuments of its tile,
