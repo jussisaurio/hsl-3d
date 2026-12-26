@@ -9,6 +9,7 @@
 //   node bake-metro-way.js hakaniemi-way  the way up from there, or kamppi-way, herttoniemi-way, itakeskus-way
 //   node bake-metro-way.js crossing-yliopisto  from platform to platform there, or crossing-sornainen
 //   node bake-metro-way.js --rays=36  a quick look
+import "./tools/in-turn.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";

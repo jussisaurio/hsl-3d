@@ -1,6 +1,7 @@
 // node bake-roofs.js writes one letter for each mapped building into
 // props/roofs.json: the covering its roof shows in the 2025 orthophotos.
 // Needs dwebp. Run it again when the footprints change.
+import "./tools/in-turn.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync as read, readdirSync as ls } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";

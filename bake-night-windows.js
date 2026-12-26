@@ -1,3 +1,4 @@
+import "./tools/in-turn.js";
 import { stationTile } from "./domain/grid.js";
 import {
   readFileSync as read,

@@ -2,6 +2,7 @@
 // tubs and picnic tables that OpenStreetMap has on the bundled tiles.
 // © OpenStreetMap contributors, ODbL 1.0. bake-street-kit.js stands them up.
 // An answer saved earlier saves the question to the server.
+import "./tools/in-turn.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { bundledKeys } from "./domain/map-source.js";
 import { keyAt, localTile, tileSize, xOf, zOf } from "./domain/grid.js";

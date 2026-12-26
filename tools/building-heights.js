@@ -2,6 +2,7 @@
 // Where the heights of the bundled houses come from. Those that neither the
 // city model nor the register nor the map knows are drawn 5 m high, as the map
 // tiles have it. --list names them, the largest first.
+import "./in-turn.js";
 import { readFileSync as read } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { buildingFootprints } from "../building-footprints.js";
