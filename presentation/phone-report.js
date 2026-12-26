@@ -411,6 +411,13 @@ function watchWebGL() {
   return seen;
 }
 
+// [work by the stamps, from handing over to done] of the same pictures.
+export function sameLine(pairs) {
+  if (!pairs.length) return [];
+  const wrong = pairs.filter(([work, wait]) => work > wait + 1).length;
+  return [`the same ${pairs.length} pictures: passes ${round(median(pairs.map(([work]) => work)))} ms, handed over to done ${round(median(pairs.map(([, wait]) => wait)))} ms${wrong ? `, in ${wrong} the passes claim more than that` : ""}`];
+}
+
 // The card's own time for one picture a second. Safe only where a first try goes
 // through: a pass with a wrong wish would take the whole picture with it.
 function cardClock(tell) {
@@ -431,7 +438,16 @@ function cardClock(tell) {
     const colours = [...colorAttachments].map(drawnInto), depth = drawnInto(depthStencilAttachment), first = colours.find(Boolean) ?? depth;
     return first ? `${passName({ colours, depth })}, ${first.w}x${first.h}${first.samples > 1 ? " x" + first.samples : ""}` : "?";
   };
-  let device, set, sum, read, count = -1, busy = true, last = 0;
+  let device, set, sum, read, count = -1, busy = true, last = 0, wait;
+  // From handing over to done, of the very picture that is timed. No pass of it can have
+  // begun before, so stamps that claim more than this are wrong.
+  const { submit } = globalThis.GPUQueue?.prototype ?? {};
+  if (submit) GPUQueue.prototype.submit = function (list) {
+    submit.call(this, list);
+    if (count <= 0) return;
+    const mine = wait ??= { from: performance.now() };
+    this.onSubmittedWorkDone().then(() => { mine.ms = performance.now() - mine.from; }, () => {});
+  };
   if (beginRenderPass) GPUCommandEncoder.prototype.beginRenderPass = function (wish) {
     if (count < 0 || count >= most || wish.timestampWrites) return beginRenderPass.call(this, wish);
     const at = 2 * count++;
@@ -473,10 +489,11 @@ function cardClock(tell) {
       if (count > 0) {
         const passes = count;
         busy = true;
-        const own = names;
-        collect(passes).then((times) => { tell(working(times), own, times); busy = false; }, () => {});
+        const own = names, waited = wait;
+        collect(passes).then((times) => { tell(working(times), own, times, waited?.ms); busy = false; }, () => {});
       }
       count = -1;
+      wait = undefined;
       if (busy || now - last < 4000) return;
       last = now;
       count = 0;
@@ -503,15 +520,17 @@ export function showReport(build = "?") {
   panel.append(copy, fold, text);
   document.body.append(line, panel);
   let unfolded = false, renderer, context, card, drawn = 0, tiles = 0, last, beats = 0;
-  const own = pace(), draws = [], waits = [], works = [], empty = [], first = firstSeconds(), book = gapBook(), sharp = sharpness();
+  const own = pace(), draws = [], waits = [], works = [], pairs = [], empty = [], first = firstSeconds(), book = gapBook(), sharp = sharpness();
   const held = holdings(), zoom = places(), costs = new Map(), fate = {}, news = [];
   listen(first, book, held, fate, news);
   const { ask, until, hold } = follow(book), webgl = watchWebGL();
   const parts = /[?&]report=parts\b/.test(location.search) && import("./parts-tour.js");
   let twice, test, result, status, calm = 0, seen = [0, 0], fullest = [0, 0];
   const city = [];
-  const clock = cardClock((ms, names, times) => {
+  const clock = cardClock((ms, names, times, wait) => {
     works.push([ms, names.length]);
+    if (wait !== undefined) pairs.push([ms, wait]);
+    if (pairs.length > 40) pairs.shift();
     const own = shares(names, times);
     for (const name in own) costs.set(name, [...(costs.get(name) ?? []), own[name]].slice(-90));
     if (works.length > 40) works.shift();
@@ -662,6 +681,7 @@ export function showReport(build = "?") {
       offered ? `the browser offers ${round(1000 / offered, 0)} pictures a second (one every ${round(offered)} ms, under the title)` : "no picture under the title yet",
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
       `the page draws ${round(median(draws))} ms${waits.length ? `, the card is done ${round(median(waits))} ms later` : ""}, ${works.length ? `works ${round(median(works.map(([ms]) => ms)))} ms itself in ${median(works.map(([, passes]) => passes))} passes` : "its own time is not known"}`,
+      ...sameLine(pairs),
       ...(city.length ? [`${cityLine(median(city.map(([draws]) => draws)), median(city.map(([, triangles]) => triangles)))}, the largest so far ${fullest.map((n) => Math.round(n).toLocaleString("en-US")).join(" and ")}`] : []),
       ...(twice ? [twice.line()] : []),
       `screen ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, drawn ${width} x ${height}, samples ${renderer?.sceneSamples ?? "?"}`,
