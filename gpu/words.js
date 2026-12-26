@@ -3,11 +3,16 @@ import { keyOf, readRecipes, readWords } from "./word-table.js";
 
 // The WGSL of a program, see interface.js. From the table made at build time, and what
 // is not in it from a worker. `missing` has the GLSL of those. A page without a table so
-// lists all of its programs, which is how tools/program-tour.js finds them.
-export function createWords({ table, spawn, onMissing = () => {}, plain = false, few = false } = {}) {
+// lists all of its programs, which is how tools/program-tour.js finds them. `rest` fetches
+// what only dusk needs, once somebody asks for a program of dusk. By day nobody does.
+export function createWords({ table, rest, spawn, onMissing = () => {}, plain = false, few = false } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
   let listed, recipes = [], worker;
   const reading = Promise.resolve(table).then((data) => { if (data) { listed = readWords(data); recipes = readRecipes(data); } }).catch((error) => console.warn("No table of shaders", error));
+  let there, more;
+  const second = new Promise((done) => { there = done; });
+  const late = (key) => !made.has(key) && !listed?.get(key) && !!listed?.late.has(key);
+  const fetchRest = () => more ??= Promise.resolve(rest?.()).then((data) => { if (data) { listed.add(data); there(); } }).catch((error) => console.warn("No shaders of dusk", error));
   // What was handed out once stays, also when the table arrives later.
   const known = (key) => made.get(key) ?? listed?.get(key);
   function miss(key, points, vertex, fragment) {
@@ -15,6 +20,7 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false,
     missing.set(key, { key, points, vertex, fragment });
     onMissing(missing.get(key));
   }
+  // Without dusk-once.js: the same picture, dearer, for the few that cannot wait.
   function here(key, vertex, fragment, points) {
     if (!made.has(key)) made.set(key, translate(vertex, fragment, { points }));
     return made.get(key);
@@ -58,31 +64,36 @@ export function createWords({ table, spawn, onMissing = () => {}, plain = false,
     missing,
     // What context.prepare() takes: every pipeline that the tour has seen drawn in a visit
     // like this one. A slow phone draws with one sample and needs others.
-    recipes: () => reading.then(() => recipes.filter(({ use, group }) => use & (plain ? 2 : 1) && !(few && group))),
+    recipes: () => reading.then(() => recipes.filter(({ key, use, group }) => use & (plain ? 2 : 1) && !(few && group) && !late(key))),
+    // Those of dusk, when somebody has asked for the first of them. A phone builds none ahead.
+    lateRecipes: () => second.then(() => few ? [] : recipes.filter(({ key, use }) => use & (plain ? 2 : 1) && listed.late.has(key))),
     // For whoever cannot wait.
     now(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
       let words = known(key);
       if (!words) {
-        miss(key, points, vertex, fragment);
+        if (late(key)) fetchRest(); else miss(key, points, vertex, fragment);
         words = here(key, vertex, fragment, points);
       }
       return whole(words, ints);
     },
     // What is there already, or nothing.
     peek(vertex, fragment, { ints, points = false } = {}) {
-      const words = known(keyOf(vertex, fragment, points));
+      const key = keyOf(vertex, fragment, points), words = known(key);
+      if (!words && late(key)) fetchRest();
       return words && whole(words, ints);
     },
     // By its key alone, from the table: for whoever has no GLSL yet.
     async at(key, ints) {
       await reading;
+      if (late(key)) await fetchRest();
       const words = known(key);
       return words && whole(words, ints);
     },
     async for(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);
       if (!known(key)) await reading;
+      if (late(key)) await fetchRest();
       let words = known(key);
       if (!words) {
         miss(key, points, vertex, fragment);
@@ -105,10 +116,10 @@ export function slowPhone(page = globalThis) {
 // The release page fetches the table of its own build early, see build-pages.js. Without
 // one, as in development, every program goes through the worker.
 const city = createWords({
-  table: globalThis.__hslWords, plain: slowPhone(), few: onPhone(),
+  table: globalThis.__hslWords, rest: globalThis.__hslDusk, plain: slowPhone(), few: onPhone(),
   // For the tools: which programs the tour did not find.
   onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),
   spawn: () => new Worker(new URL("./words.worker.js", import.meta.url), { type: "module", name: "words" }),
 });
-export const wordsNow = city.now, wordsThere = city.peek, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes;
+export const wordsNow = city.now, wordsThere = city.peek, wordsFor = city.for, wordsAt = city.at, missingWords = city.missing, shippedRecipes = city.recipes, lateRecipes = city.lateRecipes;
 globalThis.HSL_WORDS = missingWords;

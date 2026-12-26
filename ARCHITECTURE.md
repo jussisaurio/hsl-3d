@@ -83,6 +83,7 @@ Each of them has cost somebody hours.
 **Shaders**
 - **They are strings in JavaScript**, written in GLSL and translated to WGSL by `gpu/wgsl.js`. An editor shows no mistakes in them. `node tools/program-tour.js --compile` does.
 - **Exactly one `void main()` in each.** `lit-shader.js` renames and wraps it, runs it once for day and once for night at dusk, and refuses a shader with two.
+- **At dusk both runs become one.** `gpu/dusk-once.js` works on what `gpu/wgsl.js` has read, before it is written as WGSL: what day and night work out alike is there once, and only what the light changes has a second value, called `nameN`. A line that asks `daylight` early makes everything after it double, so ask late. Their WGSL is a file of its own, which a page fetches when it first needs one of them. What the page itself has to translate in a hurry (`here()` in `gpu/words.js`) runs twice and looks the same. `tests/dusk-once.test.js` runs both on numbers.
 - **At dusk it is day and night at once.** In a shader `daylight` is right. In JavaScript ask `lampsLit()` whether lamps burn: `daylight.value` still says day for an hour or more after they are on.
 
 **Places and times**

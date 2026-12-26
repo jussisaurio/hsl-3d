@@ -7,7 +7,7 @@ import { makeSmall } from "./small.js";
 import { makeClock } from "./clock.js";
 import { lasting } from "./ranges.js";
 import { openCard, NoWebGPU } from "./card.js";
-import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes } from "./words.js";
+import { wordsNow, wordsThere, wordsFor, wordsAt, shippedRecipes, lateRecipes } from "./words.js";
 import { keyOf } from "./word-table.js";
 
 export { NoWebGPU };
@@ -36,7 +36,7 @@ export async function openContext(canvas, { alpha = false } = {}) {
   const gl = Object.assign(Object.create(constants), { canvas });
   Object.defineProperties(gl, { drawingBufferWidth: { get: () => canvas.width }, drawingBufferHeight: { get: () => canvas.height } });
   // Every pipeline that a tour of the city needed is asked for now, beside all else.
-  const start = (card) => { build(gl, surface, card, alpha); prepareFirst(gl, shippedRecipes()); };
+  const start = (card) => { build(gl, surface, card, alpha); prepareFirst(gl, shippedRecipes(), lateRecipes()); };
   gl.adopt = (device) => start({ adapter: card.adapter, device });
   start(card);
   globalThis.HSL_GL = gl; // for the tools
@@ -44,10 +44,12 @@ export async function openContext(canvas, { alpha = false } = {}) {
 }
 
 // All are asked for at once. The title waits for `opening`: what the first minute draws.
-export function prepareFirst(gl, list) {
+// Those of dusk follow whenever somebody needs the first of them.
+export function prepareFirst(gl, list, late) {
   const some = (wanted) => list.then((recipes) => gl.prepare(recipes.filter(({ group }) => !group === wanted))).catch((error) => gl.fault("Preparing: " + error.message));
   gl.opening = some(true);
   gl.prepared = Promise.all([gl.opening, some(false)]);
+  late?.then((recipes) => gl.prepare(recipes)).catch((error) => gl.fault("Preparing dusk: " + error.message));
 }
 
 // Gives gl all its methods, for one device. Again with the next one when it was lost.
