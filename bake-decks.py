@@ -641,6 +641,8 @@ def build():
     align(decks)
     target = ROOT / "public/decks.json"
     mouths(decks)
+    # Those over the open metro stations come from tools/station-decks.js.
+    decks += [d for d in json.loads(target.read_text()) if "station" in d]
     target.write_text(json.dumps(decks, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(target, target.stat().st_size, "bytes", len(gzip.compress(target.read_bytes())), "gzip")
 

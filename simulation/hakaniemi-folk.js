@@ -30,7 +30,7 @@ export function round(i, look) {
 }
 // The floor of the two upper rooms, with the stair between them.
 export const height = ([u, w]) => (w < outer.north - 0.5 && u > long.from - 2 ? hall : atDoor(u, w)[0] < 1.2 ? street : stairHeight(outer, u));
-export const hakaniemiFolk = (plan, count) => rounds({ count, seed: 1977, legs: round, find: stairAt, height, toWorld: plan.toWorld });
+export const folk = (plan, count) => rounds({ count, seed: 1977, legs: round, find: stairAt, height, toWorld: plan.toWorld });
 
 // Whether somebody there can be in sight: between the platform and the floors over it
 // one sees only within the house round the escalators.
