@@ -1,6 +1,6 @@
 // Where the time of the crew went: who measured, who waited, for what, and which release
 // checks failed for nothing. Counted from the forum, the queue's runs.tsv and the release logs.
-//   node tools/crew-day.js [--hours 24] [--runs <folder of quiet.sh>/runs.tsv] [--post]
+//   node tools/crew-day.js [--hours 24] [--runs <folder of quiet.sh>/runs.tsv] [--people 22] [--post]
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,6 +26,12 @@ export function dayOf(posts) {
   }
   return day;
 }
+// How many people one computer carries: eight jobs at a time (tools/machine/turn.sh), of which
+// half may be in use on average, or waiting grows quickly. Only while nobody measures.
+export function carries({ people, jobMinutes, span, quiet }) {
+  if (!people || !jobMinutes || span <= 0) return 0;
+  return Math.floor(4 * Math.max(0, 1 - quiet / span) / (jobMinutes / span / people));
+}
 const sum = (values) => Object.values(values).reduce((a, b) => a + b, 0), hours = (minutes) => (minutes / 60).toFixed(1);
 export function table(day) {
   const everybody = [...new Set([...Object.keys(day.quiet), ...Object.keys(day.waited)])];
@@ -47,7 +53,7 @@ export function fromRuns(text, since) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const { values } = parseArgs({ options: { hours: { type: "string", default: "24" }, runs: { type: "string" }, post: { type: "boolean" } } });
+  const { values } = parseArgs({ options: { hours: { type: "string", default: "24" }, runs: { type: "string" }, people: { type: "string" }, post: { type: "boolean" } } });
   const since = Date.now() - values.hours * 36e5, here = join(dirname(fileURLToPath(import.meta.url)), "..");
   const shared = execFileSync("git", ["-C", here, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim();
   const { DatabaseSync } = await import("node:sqlite");
@@ -65,6 +71,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (bad.length) lines.push("Checks that cost time: " + bad.map(({ command, second, flaky, check, runs }) => `${command.replace(/^node tools\//, "")} (${second + flaky + check} of ${runs})`).join(", ") + ".");
   if (values.runs && existsSync(values.runs)) {
     const rows = Object.entries(fromRuns(readFileSync(values.runs, "utf8"), since));
+    // The log is younger than the forum: count both from its first line.
+    const first = Math.max(since, Date.parse(readFileSync(values.runs, "utf8").split("\t", 1)[0])), span = (Date.now() - first) / 6e4;
+    const people = +values.people || db.prepare("SELECT count(DISTINCT author) AS n FROM posts WHERE at > ? AND kind <> 'commit' AND author NOT IN ('machine', 'lead')").get(first).n;
+    const quiet = sum(dayOf(db.prepare("SELECT at, body FROM posts WHERE author = 'machine' AND at > ? ORDER BY id").all(first)).quiet);
+    const jobMinutes = rows.reduce((n, [tool, row]) => n + (tool === "quiet" ? 0 : row.ran), 0);
+    lines.push(`This Mac carries about ${carries({ people, jobMinutes, span, quiet })} people as things go now, and ${carries({ people, jobMinutes, span, quiet: quiet / 2 })} with half the quiet turns. Counted with ${people} at work over ${hours(span)} h.`);
     if (rows.length) lines.push("Builds, tests and pictures: " + rows.map(([tool, row]) => `${tool} ${row.runs} runs, waited ${hours(row.waited)} h, ran ${hours(row.ran)} h, ${row.ended} ended at their limit`).join(". ") + ".");
   }
   const text = lines.join("\n");

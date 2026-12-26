@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judge } from "../tools/release-log.js";
-import { dayOf, table } from "../tools/crew-day.js";
+import { carries, dayOf, table } from "../tools/crew-day.js";
 import { lint } from "../tools/script-lint.js";
 
 test("tells a flaky check from one that was wrong and from a fault of the app", () => {
@@ -43,4 +43,11 @@ test("finds in a script what has stopped somebody before", () => {
   assert.deepEqual(found("grep -r x --include=*.js ."), ["glob"]);
   assert.deepEqual(found("grep -r x --include='*.js' . # RELEASE=1 is not for us"), []);
   assert.deepEqual(found("npx vite --port 5300"), ["port"]);
+});
+
+test("a computer that measures half the time carries half the people", () => {
+  const day = { people: 20, jobMinutes: 120, span: 60, quiet: 0 };
+  assert.equal(carries(day), 40);
+  assert.equal(carries({ ...day, quiet: 30 }), 20);
+  assert.equal(carries({ ...day, jobMinutes: 0 }), 0);
 });

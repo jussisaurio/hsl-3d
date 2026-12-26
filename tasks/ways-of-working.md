@@ -1,5 +1,5 @@
 # Lose less time to waiting, failed releases and repeated mistakes
-status: active
+status: review
 priority: high
 area: tools
 branch: r8/ways
@@ -44,6 +44,8 @@ How the crew lost time up to 07:45 on 26 December, with numbers, and the smalles
 | A job that hangs, a holder that died | limits in `tools/machine/turn.sh` | `tests/machine-queue.test.js` |
 | A timing without quiet | `quiet.sh` ends with 75 and measures nothing | the same |
 | Everybody waits for one long job | `quiet.sh` lets short jobs go on until it is through | trial on a copy, see 1. |
+| Work started past the queue | `tools/in-turn.js` queues it, `quiet.sh` ends with 76 for the rest | `tests/in-turn.test.js`, `tests/machine-queue.test.js` |
+| Too many jobs at once (load 86 at 08:24) | eight at a time, `turn.sh` | the same |
 | `RELEASE=1` outside `quiet.sh` | ignored, with a message | the same test |
 | Scripts that wait for ever, bare patterns, port 5300 | `tools/script-lint.js`, asked by all three wrappers | `tests/release-log.test.js` |
 | A hand-in without its checks or without the base | `tools/hand-in.js`, `--show <commit>` for the lead | `tests/hand-in.test.js` |
@@ -53,8 +55,12 @@ How the crew lost time up to 07:45 on 26 December, with numbers, and the smalles
 
 `release-log.js` judges by what was changed before the check passed again: the check itself, or only the app. A commit that changed both counts as the check, so it is a strong hint and not a proof. Over all 83 release runs: 18 failures ended with a change to the check, 8 runs passed on the second attempt, 4 failures ended with a change to the app alone. Eight checks have never failed, one of them ran only twice.
 
-**How many agents one Mac carries.** Estimate: about 12. Hours with 7 to 12 people on the forum had 99 minutes of queueing an hour together, hours with 13 to 18 had 176. With 22 at work, 25 builds, tests and pictures waited on average in the 20 minutes from 07:36 to 07:56 (76 of 79 samples fell into a quiet turn or the wait for one), and in 45 of those 76 less than 5 of 14 cores worked. The queue is the limit, not the processor. `runs.tsv` will give a better number after a day.
+**How many agents one Mac carries.** About 14 as things went from 08:05 to 08:55 with 22 at work, about 20 with half the quiet turns. Computed by `tools/crew-day.js --people 22` from what the jobs ran and how long nobody measured, with half of the eight places in use on average. That half is my choice, and 50 minutes are little to go by.
 
-**Not decided:** release checks before the quiet turn (`HSL_CHECKED`), one release every two hours. Both are the lead's.
+**What shortens the waiting most.** Calculated from the quiet turns of the last 24 hours, for a job that comes at any time: it waits 158 s on average today. Without the lead's turns (releases, tables of shaders, suites, none of them a timing) 33 s. With a break after ten minutes of measuring in a row, which quiet.sh now takes, 98 s. With both 30 s. So the release belongs into work.sh like every other build.
+
+**Past the queue.** On the morning of 26 December seven of about 22 wrote that they had started tests or scripts directly, although the rule stood in their briefs. Since then `tools/in-turn.js` sends all browser tools, 33 bake scripts, the page build, the architecture check and the eleven slowest tests through `work.sh` by themselves. What it cannot send, such as a script of one's own in Node, `quiet.sh` sees during a measurement, names it, and the times do not count (exit code 76).
+
+**Not decided:** release checks before the quiet turn (`HSL_CHECKED`), one release every two hours, releases through work.sh. All three are the lead's.
 
 Done when: a day's posts of `machine` show less than one hour in which somebody queued and nobody measured, and fewer than one in five release runs fails because of a check.
