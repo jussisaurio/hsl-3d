@@ -356,7 +356,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       packed ? null : streetTrees(key, lacks),
       packed ? null : loadCrossings().then((all) => all ?? (lacks("crossings"), {})),
       local ? groundImage(key) : null,
-      local ? loadDecks().then(() => { if (!deckData) lacks("bridges"); }) : null,
+      loadDecks().then(() => { if (!deckData) lacks("bridges"); }),
     ]);
     const deckAt = (x, z, ground, ...along) => deckHeight(x + column * size, z + row * size, ground, ...along);
     const raised = (x, z) => deckAt(x, z, 0, undefined, undefined, 3) > 0;
