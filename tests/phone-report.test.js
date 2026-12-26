@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, houseLine, pace, places, programName, shares, sharpness, textureBytes, working } from "../presentation/phone-report.js";
+import { browserLine, builtIn, cardLines, faultLines, firstSeconds, gapBook, holdings, houseLine, pace, places, programName, shares, sharpness, textureBytes, working, sameLine } from "../presentation/phone-report.js";
 
 test("The pace tells the title, the longest gaps and the usual picture apart", () => {
   const own = pace();
@@ -173,4 +173,10 @@ test("A gap names what was built for the card in it or shortly before", () => {
 test("The report tells how often nobody knew yet what houses hide", () => {
   assert.match(houseLine({ hidden: 150, late: 50, unready: 3 }), /: 50 of 203 pictures .*\(24\.6 %\), 3 while/);
   assert.match(houseLine({ hidden: 0, late: 0, unready: 0 }), /: 0 of 0 .*\(0 %\)/);
+});
+
+test("Stamps that claim more than the picture took are counted", () => {
+  assert.deepEqual(sameLine([]), []);
+  assert.deepEqual(sameLine([[9, 4], [8, 12], [10, 5]]), ["the same 3 pictures: passes 9 ms, handed over to done 5 ms, in 2 the passes claim more than that"]);
+  assert.deepEqual(sameLine([[3, 4]]), ["the same 1 pictures: passes 3 ms, handed over to done 4 ms"]);
 });

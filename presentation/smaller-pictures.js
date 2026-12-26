@@ -6,7 +6,8 @@ export function createSmallerPictures(renderer, { blocks, busy = () => false, ne
   let now, going = false;
   const onCard = (texture) => {
     const t = renderer.properties.get(texture).__webglTexture;
-    return t?.gpu && t.levels > 1 && t.format === "rgba8unorm" ? t : null;
+    // The card takes blocks only for sides that they fill.
+    return t?.gpu && t.levels > 1 && t.format === "rgba8unorm" && !(t.w % 4 || t.h % 4) ? t : null;
   };
   function step() {
     going = false;
