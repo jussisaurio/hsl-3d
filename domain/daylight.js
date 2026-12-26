@@ -60,7 +60,7 @@ export function exposed(h, cloud = 0) {
   return { sun: light.sun.map((v, i) => v * gain[i]), sky: light.sky.map((v, i) => v * gain[i]) };
 }
 const known = exposed(noon);
-export const noonSun = known.sun, noonSky = known.sky;
+const noonSun = known.sun, noonSky = known.sky;
 // The powers are light, for streetLight() in look.js. The others are factors on display
 // colours, whose square is light: `sun` on glints and patches of sun, `ambient` on what
 // paints its own light, such as water, mirrored skies and cabins. That sees sky and sun
