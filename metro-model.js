@@ -1,7 +1,9 @@
 import * as T from "three";
 import { carriage } from "./carriage.js";
+import { finishStride } from "./domain/coach-doors.js";
 import { coachFinish, vehicleFinish } from "./domain/vehicle-finishes.js";
 import { metro as layout } from "./domain/metro.js";
+import { leafTag } from "./domain/metro-leaves.js";
 import { sm5 } from "./sm5.js";
 import { assemble } from "./vehicle-model.js";
 
@@ -39,7 +41,7 @@ const fabric = { side: orange, trim: "#d8dcde", door: orange, head: "#c8500f", s
 export function buildMetro(near, open = false) {
   const body = [], panes = [], cubes = new Map();
   const part = (g, x, y, z, c, finish = 0) =>
-    (open && finish === vehicleFinish.glazing ? panes : body).push({ g, x, y, z, c, finish, sx: 1, sy: 1, sz: 1 });
+    (open && finish % finishStride === vehicleFinish.glazing ? panes : body).push({ g, x, y, z, c, finish, sx: 1, sy: 1, sz: 1 });
   const box = (x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) => {
     const key = [a, b, d, rx, rz].join();
     let g = cubes.get(key);
@@ -52,8 +54,8 @@ export function buildMetro(near, open = false) {
     part(g, x, y, z, c, finish);
   };
   sm5({
-    box, part, near, layout,
-    furnish: open ? (parts) => carriage({ ...parts, layout, fabric }) : undefined,
+    box, part, near, layout, tag: leafTag,
+    furnish: open ? (parts) => carriage({ ...parts, layout, fabric, tag: leafTag }) : undefined,
     livery: { white: orange, paint: orange, trim: "#8f969c", sill: "#d8dcde", nose: nose(part, box, layout.length / 2) },
   });
   return { body: assemble(body, "metro"), glass: open ? assemble(panes, "metro") : undefined };

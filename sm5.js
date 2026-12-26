@@ -59,7 +59,7 @@ export function cabGeometry(near = true) {
 }
 
 // The metro passes its own colours and nose. It has no pantograph.
-export function sm5({ box, part, near, furnish, layout = train, livery = {} }) {
+export function sm5({ box, part, near, furnish, layout = train, livery = {}, tag = () => 0 }) {
   const { white = "#ebedf4", paint = "#8147af", trim = paint, sill = white, nose } = livery;
   const carbon = "#202533",
     wind = "#193047",
@@ -146,7 +146,8 @@ export function sm5({ box, part, near, furnish, layout = train, livery = {} }) {
           const { z: door, width, leaves, outerPanel, outerGlass } = opening;
           box(s * 1.593, 1.92, door, 0.038, 2.59, width, carbon);
           for (const leaf of leaves) {
-            box(s * 1.615, 1.916, leaf.z, 0.02, 2.51, outerPanel, paint);
+            const slides = tag(s, leaf.side);
+            box(s * 1.615, 1.916, leaf.z, 0.02, 2.51, outerPanel, paint, 0, slides);
             box(
               s * 1.629,
               2.267,
@@ -156,7 +157,7 @@ export function sm5({ box, part, near, furnish, layout = train, livery = {} }) {
               outerGlass,
               wind,
               0,
-              5,
+              5 + slides,
             );
           }
           doorTrim(box, s, opening);
