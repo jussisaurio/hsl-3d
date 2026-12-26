@@ -45,6 +45,10 @@ Cars drawn: 2,023 instead of 1,907 of 2,842 finds, 116 more. None of the new one
 
 What did not work: I had expected up to 200. The first version changed only the ground behind the pavement and brought 81, because the painted pavement still covered the parking beside the street. The rest of the cars on registered parking are kept out by our carriageway (too wide or beside its place) or by a parked car of our own, which is for steps 2 and 3.
 
+Checked: none of the new cars stands on a lamp or a tree. The files of the 19 tiles grow by about 17 KB together, packed. At phone size, 42 m above the car park at Lauttasaari with the most new cars (13), the page draws 222,550 triangles instead of 212,420 (+4.8 %, one run each, traffic included), in the same 47 draws. In the second view, 330 m above the ground, 31,733 instead of 31,829.
+
+Known flaw: a slanted edge of a parking area is wavy, because the ground map has pixels of 1.2 m. It shows where a strip of pavement lies between parking and street, as at x 362, z -2450. One car that was there before stands on a lamp, for step 3.
+
 ## Step 2: widths and shifts, both directions
 
 One measured width and one shift for each stretch between junctions, only where the register answers clearly. Step 3 then bakes the cars at the kerbs again.
