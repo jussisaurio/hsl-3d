@@ -124,3 +124,24 @@ test("fewer at a time while a measurement waits for a long job", { skip }, async
   assert.equal((await first.done).code, 0);
   rmSync(join(root, "quiet.soon"));
 });
+
+test("a build may take longer than other work, and LIMIT has an upper end", { skip }, () => {
+  const limit = (command, env = {}) => { const { LIMIT, ...rest } = settings; return +spawnSync("bash", ["-c", `S="$0"; . "$0/turn.sh"; limit "$1"`, root, command], { encoding: "utf8", env: { ...rest, ...env } }).stdout; };
+  assert.equal(limit("npm run build:pages"), 900);
+  assert.equal(limit("node --test tests/a.test.js"), 300);
+  assert.equal(limit("node tools/make-words.js --lanes 4"), 1200);
+  assert.equal(limit("node a.js", { LIMIT: "9999" }), 1800);
+});
+
+test("a measurement lets a job with a long limit finish, whatever its name", { skip }, async () => {
+  rmSync(join(root, "quiet.done"), { force: true });
+  const other = start("work.sh", ["sleep", "7"], { LIMIT: "400" });
+  while (!readdirSync(join(root, "busy")).length) await pause(50);
+  const measuring = start("quiet.sh", [root, "true"]);
+  while (!existsSync(join(root, "quiet.soon"))) await pause(50);
+  const short = await run("work.sh", ["true"]);
+  assert(!existsSync(join(root, "quiet.want")), "a short job has to run before the turn begins");
+  assert.equal(short.code, 0);
+  assert.equal((await other.done).code, 0);
+  assert.equal((await measuring.done).code, 0, "it waited longer than DRAIN allows for short jobs");
+});

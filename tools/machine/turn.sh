@@ -3,8 +3,6 @@
 # end, tool, name, seconds waited, seconds run, exit code, load, command.
 : "${S:?}"; began=$(date +%s); lane=$S/quiet.lock
 export HSL_TURN=1 # tools/in-turn.js asks for it
-# What takes minutes. A measurement lets it finish while short jobs go on.
-long='hand-in.js|make-words|program-tour|test:offline|run-tests.js|shards|bake'
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 who() { [ -n "$CREW_NAME" ] && echo "$CREW_NAME" || basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; }
 # Is this process below the one named in the file?
@@ -26,9 +24,14 @@ busy() { local f p; for f in "${S:?}"/busy/*; do [ -e "$f" ] || continue; p=$(ba
 # seventeen ran beside a table of shaders, and nobody could measure for a quarter of an hour.
 crowded() { local most=${MOST:-8}; alive "$(cat $S/quiet.soon 2>/dev/null)" && [ $most -gt 3 ] && most=${FEW:-3}
   [ -z "$RELEASE" ] && [ $(busy | wc -l) -ge $most ]; }
-# Seconds a command may run. LIMIT=<seconds> gives another limit, half an hour at most.
-limit() { local n; case "$*" in *hand-in.js*|*make-words*|*program-tour*) n=1200;; *test:offline*|*run-tests.js*|*shards*|*bake*) n=900;; *) n=300;; esac
+# Seconds a command may run. Several times what it needs alone, because a busy machine is
+# many times slower: on 26 December 35 of 229 runs ended at their limit, most of them honest work.
+# LIMIT=<seconds> gives another limit, half an hour at most.
+limit() { local n; case "$*" in *hand-in.js*|*make-words*|*program-tour*) n=1200;; *test:offline*|*run-tests.js*|*shards*|*bake*|*build-pages*|*build:pages*|*'vite build'*|*'npm run build'*) n=900;; *) n=300;; esac
   n=${LIMIT:-$n}; [ "$n" -le 1800 ] || n=1800; echo $n; }
+# What may take more than five minutes. A measurement lets it finish while short jobs go on.
+# The marks in busy/ begin with the limit, so nobody keeps a list of names.
+slow() { [ "$(limit "$*")" -gt 300 ]; }
 note() { # tool, seconds waited, seconds run, exit code, command
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%FT%T)" "$1" "$(who)" "$2" "$3" "$4" "$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')" "$(echo "$5" | tr '\t\n' '  ' | cut -c1-200)" >> $S/runs.tsv; }
 # limited <tool> <seconds> <command...>: runs it, ends it and its children at the limit

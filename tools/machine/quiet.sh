@@ -40,7 +40,7 @@ rm -f "${S:?}/quiet.pass"
 # Others go on until a long job is through, and no second long one starts meanwhile.
 if [ ! -e $S/quiet.want ]; then
   echo $$ > $S/quiet.soon; t=$(date +%s)
-  while [ -n "$(busy | xargs grep -lE "$long" /dev/null 2>/dev/null)" ] && [ $(( $(date +%s)-t )) -lt 1200 ]; do sleep 2; done
+  while [ -n "$(busy | xargs awk '$1+0 > 300' /dev/null 2>/dev/null)" ] && [ $(( $(date +%s)-t )) -lt 1830 ]; do sleep 2; done
 fi
 rm -f "${S:?}/quiet.done"; for i in 1 2 3 4; do rm -f "${S:?}/held.$i"; done
 touch $S/quiet.want; rm -f "${S:?}/quiet.soon"; export RELEASE=1 QUIET_RUN=1 # lint: ok
@@ -58,7 +58,7 @@ if [ -n "$calm" ] && [ -z "$NO_SILENCE$DEPLOY" ]; then
   calm=; for k in 1 2 3 4 5 6; do rest=$(idle); [ "$rest" -ge ${IDLE:-60} ] && calm=1 && break; sleep 3; done
 fi
 if [ -z "$calm" ] && [ -z "$DEPLOY" ]; then
-  still=$(busy | xargs cat /dev/null 2>/dev/null | cut -c1-90 | paste -sd';' -)
+  still=$(busy | xargs cat /dev/null 2>/dev/null | cut -d' ' -f2- | cut -c1-90 | paste -sd';' -)
   [ -n "$still" ] || still="programs outside the queue: $(ps -axro %cpu,command | sed -n '2,4p' | cut -c1-90 | paste -sd';' -)"
   echo "NOT QUIET, nothing was measured. In the way: $still. Queue again."; tell "NOT QUIET: $me measured nothing. In the way: $still"
   note quiet $(( $(date +%s)-began )) 0 75 "NOT QUIET: $still"; exit 75
