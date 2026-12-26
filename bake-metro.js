@@ -126,12 +126,16 @@ function lay({ name, to: goal, shape, surface }) {
   // Round the stations the map knows the rails better than the shape does.
   const known = [], fine = [];
   for (let s = 0; s <= raw.length; s += 2) {
-    const p = along(raw, s);
-    let best = { d: 5 };
+    // Of the mapped rails those that run the same way: at Hakaniemi the shape lies
+    // up to 9 m beside them, and the other direction is not much further.
+    const p = along(raw, s), next = along(raw, s + 2);
+    let best = { d: 10 };
     if (p[0] < last && !surface.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 60))
       for (const [line, box] of ways) if (p[0] > box[0] && p[0] < box[1] && p[1] > box[2] && p[1] < box[3]) {
         const q = nearest(line, ...p);
-        if (q.d < best.d) best = { ...q, line };
+        if (q.d >= best.d) continue;
+        const [a, b] = [along(line, q.s - 1), along(line, q.s + 1)], same = (b[0] - a[0]) * (next[0] - p[0]) + (b[1] - a[1]) * (next[1] - p[1]);
+        if (back ? same < 0 : same > 0) best = { ...q, line };
       }
     known.push(best.line ? along(best.line, best.s) : p);
   }

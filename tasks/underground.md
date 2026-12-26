@@ -293,7 +293,6 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 - In the real hall there are also lamps on rails, loudspeakers, screens, adverts and signs of exits, all left out.
 - The sound was not listened to. Its facts were read: the train that comes is named from 72 m before the stop, with its speed.
 - The hall was not timed on a quiet machine or on a phone.
-- The doors of the trains do not open (`doorsOpen` and `doorsClosing`, agreed with `metro-ride.md`, come from there).
 - The stop of a route is found within 45 m of the train. At Finnoo, Espoonlahti, Helsingin yliopisto, Kivenlahti, Kaitaa, Sörnäinen, Siilitie and some others our stop lies 50 to 157 m from the published point, so nobody can get on or off there once they have a platform. The stations of `domain/metro-line.js` should answer for the metro in `servedStop()`.
 
 ## Stage 3, second step: the look, the travellers, phones
@@ -324,6 +323,20 @@ Through the glass doors onto the platform, a train comes in, one gets on by the 
 
 - Looked at in the app, by day and at night: the hall on foot with 50-123 standing, from its seat (0 km/h while it stands, 45 on the way out), and Vuosaari with 50-301 at the platform. Mellunmäki was not looked at.
 - **Vuosaari, open** (known in `metro-ride.md`): the recorded pictures were without houses, since those come from the net. With them a flat roof covers the eastbound rails along the platform and a red house stands across them, so a train goes in there through a wall.
+
+## Stage 4: the halls to the east
+
+Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkeskus.
+
+**Hakaniemi**
+
+- **Mapped (OpenStreetMap):** one platform of 148 x 10 m between two tracks 13.3 m apart (ways 18377424 and 560325308), escalators and stairs that rise from its middle, escalators at its southern end, two lifts behind its northern one. **Published:** 21 m under the sea, without a source there. **From photographs and descriptions:** one hall without pillars, blue walls.
+- **Estimated:** the shade of blue, the vault (5.9 m over the platform) and its sprayed rock, 1.3 m of space beside the trains, the plain house round the stairs in the middle, the steel with the lamps, floor, benches, the look and size of the name signs, how high the doors are. The Swedish name Hagnäs is mapped.
+- **Not there:** the way up. Slats hang before the stairs, and the lifts stay shut. In the real station the southern escalators are being rebuilt (OpenStreetMap way 18377407, checked on 23 October 2026).
+- **What failed:** our eastbound rails lay 8.4 m beside the mapped ones, up to 9.3 m between here and Helsingin yliopisto, westbound too. `bake-metro.js` took mapped rails only within 5 m of the published shape. It takes them within 10 m now if they run the same way. Then every mapped edge lies within 0.35 m of ours, which follows the rails.
+- **What failed: nobody got off.** Whoever should get off had taken a seat in any train that came nearer, also one 16 km away. Only trains within 600 m count now. In the app, counted: 4 off and 7 on at Hakaniemi from the seat, 2 off and 7 on at Rautatientori on foot while the train stood.
+- **Still wrong:** of those 4 three were not drawn. In the visitor's own train people come only where he does not look, and the recording begins 220 m before the stop.
+- **Cost:** light map 13 KB. Measured in a browser on a computer, from the seat and in 8 directions on the platform with one train, by day: at phone size at most 60,393 triangles and 19 draws in two runs, at computer size 90,968 and 21. With two trains it was not counted. No milliseconds taken, and no real phone. The hall and its pictures are released once the train is 480 m away, seen in the app.
 
 ## To check by ear
 
