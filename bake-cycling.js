@@ -1,6 +1,7 @@
 // Lay out where simulated cyclists ride and where shared scooters stand.
 // The tracks and quiet streets are the mapped ones. Who rides there and which
 // scooters were left behind are illustrative.
+import "./tools/in-turn.js";
 import { trafficRoutes } from "./tools/traffic-files.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";

@@ -1,4 +1,5 @@
 // Source-level inventory. The release gate measures actual output chunks.
+import "./in-turn.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseAst } from "vite";
