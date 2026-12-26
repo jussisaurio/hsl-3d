@@ -1,5 +1,5 @@
 # Daylight as in a photograph
-status: active
+status: review
 priority: high
 area: image
 branch: r8/daylight
@@ -43,29 +43,39 @@ Street, rooftop and aerial: no slower than 0.02 ms.
 ## Second round (branch r8/daylight)
 
 What is built:
-- `domain/daylight.js` works out sun and sky in lux from the height of the sun and the cloud, and one exposure. Sources: IES Lighting Handbook (illuminance), Kasten and Young 1989 (air mass), Leckner and Angstrom (what the air lets through, worked out over the whole spectrum for the colours of a screen), Lee and Hernandez-Andres 2003 (dusk), CIE overcast sky after Moon and Spencer 1942. How far the camera opens (`white`, `dim`, `follows`, `balance`, `film`, the weights of its meter) is chosen by eye.
-- One curve by day in `shown()`. `relight()`, the six corrections in `streetLight()`, the contrast and colour boost by day in `finish.js`, the tint of snow and the warm light that every wall added for itself are gone.
+- `domain/daylight.js` works out sun and sky in lux from the height of the sun and the cloud, and one exposure. Sources: IES Lighting Handbook (illuminance), Kasten and Young 1989 (air mass), Leckner and Angstrom (what the air lets through, over the whole spectrum: 3,000 K at 5 degrees, 3,750 K at 10), Lee and Hernandez-Andres 2003 (dusk), CIE overcast sky after Moon and Spencer 1942. How far the camera opens, its balance of white and the curve are chosen by eye.
+- One curve by day in `shown()`, which never passes 1. `relight()`, the six corrections in `streetLight()`, the contrast and colour boost by day in `finish.js`, the tint of snow and the warm light that every wall added for itself are gone.
+- `streetLight()` gets sun and sky as light (`sunPower`, `skyPower`). What paints its own light (water, mirrored skies, cabins) keeps `skyLight` and `sunLight`, near the values it was painted for.
 - About 25 open-air materials had their own colours for shade and sun. They share `skyTone` and `sunTone` now.
-- About a third less haze below 600 m, and a narrower glow around a low sun. A closed cloud deck is as bright overhead as its light says.
+- About a third less haze below 600 m, and a narrower, golden glow around a low sun. A closed cloud deck is as bright overhead as its light says.
+- With a low sun the camera opens by up to .8 of a stop and takes out part of the blue, because whole streets lie in the shade.
 
-Middle of three colours, 0 to 255, efc774fc against 65d13eca:
+Red, green and blue on the screen, efc774fc against f001a138:
 
 | | before | now |
 | --- | --- | --- |
-| Paving in Kallio, June, sun and shade | 139 and 100 | 164 and 72 |
-| Carriageway there, sun and shade | 96 and 39 | 126 and 59 |
-| Snow on Senate square in March, sun and shade (7720cd96) | 223 and 153 | 247 and 112 |
-| The same on 25 December, sun 6 degrees high (7720cd96) | 224 and 222 | 223 and 215 |
-| Asphalt in the December shade | 102 | 85 |
-| Sky overhead in rain, against the brightest wall measured | 184, 164 | 202, 158 |
+| Paving in Kallio, June, sun | 149, 139, 120 | 182, 182, 172 |
+| The same in the shade | 91, 100, 109 | 63, 70, 80 |
+| Snow on Senate square in March, sun | 233, 223, 214 | 241, 241, 233 |
+| The same in the shade | 137, 153, 178 | 103, 120, 149 |
+| Wall in the December sun | 215, 156, 110 | 231, 170, 100 |
+| Asphalt in the December shade | 87, 102, 125 | 92, 106, 117 |
+| White taxi in the evening shade | 198, 198, 201 | 170, 177, 173 |
+| Sky overhead in rain | 180, 184, 190 | 198, 201, 206 |
+
+Operations in the shader text, middle program of each kind, before the last merge: walls 9,686 to 9,610, ground 4,027 to 3,969, others in the light of the street 1,701 to 1,567.
 
 What failed:
 - The first exposure was a stop too dark, the second still too dark in winter and evening shade.
-- A sun colour from three single wavelengths gave lemon yellow walls. The whole spectrum is warmer, at 6 degrees more gold than orange.
-- Less haze into a low sun turned the far city olive. The glow is narrower and stronger now.
-- Contrast from Hotel Torni did not grow in numbers with the thinner haze: spread of brightness in the far city 31.5 before, 31.4 now in June, 24.0 and 24.3 in December. The first list measured in another way, so its 26 and 12 are not comparable.
+- A sun colour from three single wavelengths gave lemon yellow walls. A fit to the whole spectrum without the colour of the sun itself was still too green.
+- A curve that rose to 1.75 cut off the red of a low sun on the screen: orange walls turned lemon.
+- Water multiplied by the light of the sky alone turned teal. Mirrored skies and cabins would have been twice as strong under a low sun, which none of the ten views showed.
+- Balancing out the blue after sunset took the blue hour away. Now that begins with the sun above the horizon.
+- Contrast from Hotel Torni did not grow in numbers with the thinner haze (65d13eca): 31.5 before, 31.4 then in June. The first list measured in another way, so its 26 and 12 are not comparable.
 
 Open:
-- Asphalt in the December shade (85) stays lighter than in June (59 to 72 in Kallio). The light values say so, accepted.
-- Level snow under a sun 6 degrees high differs by colour more than by brightness, for the same reason.
-- Second step: `surface-platforms.js`, `metro-tracks.js`, `crowd-paint.js`, `rooms.js`, `gulls.js`, `palace.js` and people far away in `world.js` still have their own tones.
+- Snow in the December sun is pale yellow with a trace of green, it should be peach against the blue shade.
+- The exposure goes by the height of the sun, not by what the picture holds.
+- Dusk is lighter and less blue than it was (61, 73, 97 to 84, 93, 107 on the road), the far city over the evening harbour a little yellower.
+- Asphalt in the December shade stays lighter than in June. The light values say so, accepted.
+- `surface-platforms.js`, `metro-tracks.js`, `crowd-paint.js`, `rooms.js`, `gulls.js`, `palace.js` and people far away in `world.js` still have their own tones.
