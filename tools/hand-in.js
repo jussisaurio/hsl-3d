@@ -30,6 +30,7 @@ export const reasons = {
   "replay-pages-check.js": /replay|recor|ride|feed|asset-|^build-pages/,
   "grove-transition.js": /(?<!s)tree|vegetation|grove|crown|canopy|branch|trunk|leaf/,
   "tile-grid-check.js": /tile|municipal|survey|facade|textures|packed|early|bitmap/,
+  "tile-store-check.js": /tile|municipal|survey|packet|asset-index/,
   "terrain-stream-check.js": /terrain|ground|surface|region|survey|tile|municipal|plots|opening|loading|title|index\.html|main\.js|world\.js/,
   "overview-ride-check.js": /overview|ride|camera|navigation|region|metro|vehicles/,
   "color-check.js": /colou?r|paint|shader|^gpu\/|palette|station|signal|landmark|monument|harbor|concourse|optics|light/,
