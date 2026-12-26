@@ -107,6 +107,11 @@ test("a moved sun keeps the height map, new houses redraw it", () => {
   assert.equal(steps(0, 0), houses + winter + fieldLevels, "all of them once the height map was let go");
 });
 
+test("an area without numbers draws every plot and does not hang", () => {
+  invalidateCity({ min: { x: NaN, z: NaN }, max: { x: NaN, z: NaN } });
+  assert.equal(steps(0, 0), houses + winter + fieldLevels);
+});
+
 test("a height map left half drawn is drawn anew", () => {
   invalidateCity();
   clock += 1000;

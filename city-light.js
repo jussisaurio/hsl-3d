@@ -345,7 +345,7 @@ function advance(renderer, scene, x, z, range, busy, patience) {
     if ((dirty && settled) || moved) {
       if (moved) { centerX = fieldCentre(x, centerX, snap); centerZ = fieldCentre(z, centerZ, snap); size = across; stale = everyPlot; }
       dirty = false;
-      drawing = stale;
+      drawing = stale || everyPlot; // an area without numbers touches no plot
       stale = 0;
       asked = undefined;
       stage = 1;
