@@ -29,7 +29,7 @@ export function createTileStore({
   wait = (ms) => new Promise((_, no) => setTimeout(() => no(Error("The store is slow")), ms)),
 }) {
   const waiting = new Map();
-  let held = 0, folder, dead = !storage?.getDirectory, writing = false, jobs = 0, cleared = false;
+  let held = 0, folder, dead = !storage?.getDirectory, writing = false, cleared = false;
 
   const open = () => (folder ??= storage.getDirectory()
     .then((root) => root.getDirectoryHandle(home, { create: true }))
@@ -50,7 +50,6 @@ export function createTileStore({
   }
   // The packet with its buffers, or nothing.
   async function read(name) {
-    jobs++;
     if (dead) return;
     try {
       return await Promise.race([load(name), wait(patience)]);
@@ -110,14 +109,13 @@ export function createTileStore({
       if (!whole) await folders.own.removeEntry(name).catch(() => {});
     }
   }
-  // Called when the page has nothing to do. The next block that is asked for stops it.
+  // One block, each time the page has nothing to do. So a pinch waits for one at most.
   async function keep() {
     if (writing || dead) return;
     writing = true;
-    const since = jobs;
+    const [[name, bytes] = []] = waiting;
     try {
-      for (const [name, bytes] of waiting) {
-        if (jobs !== since) break;
+      if (name) {
         await write(name, bytes);
         waiting.delete(name);
         held -= bytes.length;

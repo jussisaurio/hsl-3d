@@ -6,8 +6,9 @@ import { createTileSlot } from "./tile-slot.js";
 // a busy machine, so ask again soon, and leave a server in trouble alone after that.
 const retryDelays = [2000, 8000, 30000];
 const foreground = 1800;
-// So long nothing has moved or been missing before the workers write what they built.
-const rest = 3000;
+// So long nothing has moved or been missing before a worker writes down a block, and so
+// long until the next one.
+const rest = 3000, breath = 500;
 
 export function createTileScheduler({
   active,
@@ -60,8 +61,8 @@ export function createTileScheduler({
     supply();
     if (settling() || opening.pending || slots.some((slot) => slot.entry)) resting = undefined;
     else if (now() - (resting ??= now()) > rest) {
-      resting = Infinity;
-      for (const slot of slots) slot.keep();
+      resting = now() - rest + breath;
+      slots.some((slot) => slot.keep());
     }
   }
   function supply() {

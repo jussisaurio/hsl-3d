@@ -20,6 +20,11 @@ try {
   const page = await browser.newPage();
   await page.goto(server.resolvedUrls.local[0] + "credits.html");
   const heights = [...sampleTile(0, 0, (x, z) => 3 + x / 100 + z / 90)];
+  // What a release before this one left behind, half a block included.
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory(), all = await root.getDirectoryHandle("hsl3d-tiles", { create: true });
+    await (await all.getDirectoryHandle("tile.worker-before.js", { create: true })).getFileHandle("9327-4742.phone.snow.1", { create: true });
+  });
   const rows = await page.evaluate(async ({ script, keys, heights }) => {
     // Every sum over all that the page gets, apart from the running number and what tells
     // the two ways apart.
@@ -66,16 +71,54 @@ try {
       first.terminate();
       second.terminate();
     }
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("hsl3d-tiles"), files = [];
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle("hsl3d-tiles"), files = [], folders = [];
+    for await (const folder of root.values()) folders.push(folder.name);
     for await (const folder of root.values()) for await (const file of folder.values()) files.push([file.name, (await file.getFile()).size]);
-    return { out, files };
+    return { out, files, folders };
   }, { script, keys, heights });
   for (const row of rows.out) console.log(JSON.stringify(row));
   for (const [name, size] of rows.files) console.log(name, (size / 1e6).toFixed(1), "MB");
+  if (rows.folders.length !== 1 || rows.folders[0] !== script) throw Error("An older release is still there: " + rows.folders);
   if (rows.out.some(({ kept, different, decksOnce }) => !kept || different.length || !decksOnce)) throw Error("A kept block is not the built one");
+  if (!words.includes("--webkit")) await refused(heights);
 } finally {
   await browser.close();
   await rm(profile, { recursive: true, force: true });
   server.httpServer.close();
 }
 process.exit(0);
+
+// A device without room, and a browser that gives no folder. The block is built each time.
+async function refused(heights) {
+  for (const how of ["full", "refused"]) {
+    const page = await browser.newPage();
+    await page.goto(server.resolvedUrls.local[0] + "credits.html");
+    if (how === "full") {
+      await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry("hsl3d-tiles", { recursive: true }).catch(() => {}));
+      const cdp = await browser.newCDPSession(page);
+      await cdp.send("Storage.overrideQuotaForOrigin", { origin: new URL(page.url()).origin, quotaSize: 3e6 });
+    }
+    const got = await page.evaluate(async ({ script, how, length }) => {
+      const address = new URL("assets/" + script, location.href).href;
+      const source = how === "full" ? address : URL.createObjectURL(new Blob([
+        `navigator.storage.getDirectory = async () => { throw new DOMException("no", "SecurityError"); }; const early = []; self.onmessage = (event) => early.push(event); await import(${JSON.stringify(address)}); early.forEach((event) => self.onmessage(event));`,
+      ], { type: "text/javascript" }));
+      const worker = new Worker(source, { type: "module" }), rows = [];
+      for (let i = 0; i < 2; i++) {
+        const grid = new Float32Array(length).fill(3);
+        rows.push(await new Promise((resolve, reject) => {
+          worker.onerror = (event) => reject(Error(event.message));
+          worker.onmessage = ({ data }) => resolve({ kept: !!data.kept, error: data.error, ground: !!data.bitmap, waits: data.unwritten });
+          worker.postMessage({ grid, key: "9328-4745", local: true, compact: true, generation: 1, url: "/tiles/9328-4745.pbf" }, [grid.buffer]);
+        }));
+        worker.postMessage({ keep: true });
+        await new Promise((done) => setTimeout(done, 700));
+      }
+      worker.terminate();
+      return rows;
+    }, { script, how, length: heights.length });
+    console.log(how, JSON.stringify(got));
+    if (got.some(({ kept, error, ground }) => kept || error || !ground)) throw Error("A device that is " + how + " got no block");
+    await page.close();
+  }
+}

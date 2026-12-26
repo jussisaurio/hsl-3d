@@ -322,7 +322,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       if (!deckData) lacks("bridges");
       if (again && lacking.length) throw Error("Still without " + lacking);
       if (opening) self.postMessage({ key, generation, openingDownloaded: true });
-      self.postMessage({ ...kept.packet, key, generation, lacking, grid, kept: true, decks: deckMail }, [...kept.transfer, grid.buffer]);
+      self.postMessage({ ...kept.packet, key, generation, lacking, grid, kept: true, unwritten: store.waiting, decks: deckMail }, [...kept.transfer, grid.buffer]);
       deckMail = undefined;
       return;
     }
@@ -533,7 +533,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       landmarks,
     };
     if (name && !lacking.length) store.offer(name, packet);
-    self.postMessage({ ...packet, key, generation, lacking, grid, decks: deckMail }, transfer);
+    self.postMessage({ ...packet, key, generation, lacking, grid, decks: deckMail, unwritten: store?.waiting }, transfer);
     deckMail = undefined;
   } catch (error) {
     self.postMessage({ key, generation, grid, error: String(error) }, [grid.buffer]);

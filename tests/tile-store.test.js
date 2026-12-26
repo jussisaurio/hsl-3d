@@ -110,14 +110,12 @@ test("the waiting room is limited, but takes one block of any size", () => {
   store.offer("two", packet());
   assert.equal(store.waiting, 1);
 });
-test("a new block stops the writing, which goes on in the next quiet moment", async () => {
+test("each quiet moment writes one block", async () => {
   const storage = disk(), store = createTileStore({ release: "a", storage });
   store.offer("one", packet());
   store.offer("two", packet());
-  const writing = store.keep();
-  await store.read("three");
-  await writing;
-  assert.equal(store.waiting, 1);
+  await Promise.all([store.keep(), store.keep()]);
+  assert.deepEqual([store.waiting, storage.files("a")], [1, ["one"]]);
   await store.keep();
   assert.deepEqual(storage.files("a"), ["one", "two"]);
 });
