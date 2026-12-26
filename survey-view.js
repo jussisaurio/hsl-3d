@@ -90,15 +90,51 @@ function backward(boxes, groups, i, start) {
   return i;
 }
 
-// For meshes that choose their ranges themselves: whether this camera needs a cluster of
-// `mesh.clusters`. Holds until the next mesh is asked about.
-export function openClusters(mesh, camera) {
-  const { boxes } = mesh.clusters;
-  prepareView(camera, mesh.matrixWorld);
-  activePlanes = 6;
-  for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
-  coverOf(mesh, boxes);
-  return (i) => open(boxes, 6 * i);
+// For indexed meshes that choose their ranges themselves: of each range that is added only
+// the clusters of `mesh.clusters` that the camera needs, with short gaps, as above.
+export function openRanges(mesh) {
+  const g = mesh.geometry;
+  let starts = new Int32Array(64), counts = new Int32Array(64), used = 0, boxes;
+  return {
+    begin(camera) {
+      ({ boxes } = mesh.clusters);
+      prepareView(camera, mesh.matrixWorld);
+      activePlanes = 6;
+      for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
+      coverOf(mesh, boxes);
+      used = 0;
+    },
+    add(from, count) {
+      for (let at = from, last = from + count; at < last;) {
+        const c = Math.floor(at / vertices), end = Math.min(last, (c + 1) * vertices);
+        if (open(boxes, 6 * c)) {
+          const gap = used ? at - starts[used - 1] - counts[used - 1] : -1;
+          // Between two ranges lies what was not chosen.
+          if (gap === 0 || gap > 0 && gap <= 3 * vertices && starts[used - 1] >= from) counts[used - 1] = end - starts[used - 1];
+          else {
+            if (used === starts.length) {
+              const [a, b] = [starts, counts];
+              (starts = new Int32Array(2 * used)).set(a);
+              (counts = new Int32Array(2 * used)).set(b);
+            }
+            starts[used] = at;
+            counts[used++] = end - at;
+          }
+        }
+        at = end;
+      }
+    },
+    // Three draws the first one, and the others follow in one call.
+    first() { g.setDrawRange(used ? starts[0] : 0, used ? counts[0] : 0); },
+    rest(renderer) {
+      if (used < 2 || renderer.missed) return;
+      const gl = renderer.getContext(), bytes = g.index.array.BYTES_PER_ELEMENT;
+      let total = 0;
+      for (let i = 1; i < used; i++) { starts[i] *= bytes; total += counts[i]; }
+      renderer.extensions.get("WEBGL_multi_draw").multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, bytes === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, starts, 1, used - 1);
+      renderer.info.update(total, gl.TRIANGLES, 1);
+    },
+  };
 }
 // For meshes that choose their pieces themselves, as many as `mesh.clusters` has.
 export const veiled = (mesh, i) => !!veil.table && mesh.veilAt >= 0 && veil.table[mesh.veilAt + i] === 1;
@@ -303,7 +339,7 @@ export function clipCopies(mesh, each, before, reach = Infinity, shared = false,
     const start = this.isPoints ? g.drawRange.start : 0;
     const count = start + (this.isPoints ? Math.min(g.drawRange.count, g.attributes.position.count - start) : this.isInstancedMesh ? this.count : g.instanceCount);
     // Without a box for each of them all are drawn.
-    if (!copies || !g.attributes.position || (starts ? starts[boxes.length / 6] : boxes.length / 6 * each) < count) return;
+    if (!copies || !(g.index ?? g.attributes.position) || (starts ? starts[boxes.length / 6] : boxes.length / 6 * each) < count) return;
     prepareView(camera, this.matrixWorld);
     activePlanes = 6;
     for (let j = 0; j < 6; j++) planes[j] = view.planes[j];

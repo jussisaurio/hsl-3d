@@ -512,7 +512,7 @@ function groundMesh(entry, data, tex) {
   entry.sun.anisotropy = 4;
   tex.anisotropy = 4;
   const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
-  clipSurvey(ground, data.terrain.boxes);
+  clipSurvey(ground, data.terrain.boxes, undefined, true);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving and water. Road decals still follow at 1.
