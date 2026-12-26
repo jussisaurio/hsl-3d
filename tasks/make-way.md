@@ -1,5 +1,5 @@
 # People step aside for the visitor and for each other
-status: active
+status: review
 priority: high
 area: people
 branch: r8/make-way
@@ -29,3 +29,7 @@ The same walk with it: nobody nearer than 0.55 m, at 5 m/s too, and two in one p
 - On stairs and escalators one can still walk through somebody, because they keep their place.
 - Beyond 6.6 m two people can still go through each other.
 - Passengers in trams and on the ferry are not part of it.
+- Not looked at in the app: the meetings are counted in Node, a film of them was not finished when this was handed in.
+- In 5 of 95,082 pictures somebody stood off the floor of the room. Not looked into.
+
+Dropped on 26 December 2026, when the work was wrapped up: four people each in the corridors at Helsingin yliopisto and Sörnäinen. They would need the side of each corridor open to its escalators, and a round like those of `simulation/tunnel-folk.js`.
