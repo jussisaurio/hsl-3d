@@ -361,7 +361,7 @@ export function paint(at, options = {}) {
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
       // Less of the sky reaches what lies under the roof.
       float covered=step(q.x,reach.y)*step(max(-3.,reach.w),q.x)*step(h,overhead+.05)*step(-1.4,h);
-      vec3 open=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)*(1.-.24*covered)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
+      vec3 open=daylight?skyTone*(.82+.18*n.y)*(1.-.24*covered)+sun*sunTone:vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
       vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.22*covered:lampMix);
       if(inside<.5&&!daylight)lit+=doorLamps(q,p.y,n)*lampMix;
       if(inside>.5)open=vec3(daylight?.12:.0);
