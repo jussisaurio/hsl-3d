@@ -5,6 +5,7 @@
 // other eyes and never look at it.
 import { Box3, Frustum, Matrix4, Vector3 } from "three";
 import { hides, reach } from "../domain/behind-houses.js";
+import { outside, through } from "../domain/hatch.js";
 import { assetFetch } from "../asset-url.js";
 import { localTile, tileSize } from "../domain/grid.js";
 import { bundledKeys } from "../domain/map-source.js";
@@ -17,6 +18,16 @@ const above = 0.6, highest = 60, part = new Box3(), corner = new Vector3();
 const things = new Map(), waiting = new Set(), removed = [];
 // What stands still outside of the scenery, such as strings of lights.
 export const alsoHidden = new Set();
+// A room below a floor with a hole in it: `edge(eye)` gives the corners of the hole while the
+// eye is under that floor, `below(x, z, low)` says what stands down there with the eye.
+export const hatch = { edge: null, below: null };
+let lookedFrom = null;
+function throughHatch(eye) {
+  const corners = wanted && whole && hatch.edge?.(eye);
+  if (!corners) return lookedFrom = null;
+  if (lookedFrom?.x !== eye.x || lookedFrom.y !== eye.y || lookedFrom.z !== eye.z) lookedFrom = { x: eye.x, y: eye.y, z: eye.z, planes: through([eye.x, eye.y, eye.z], corners) };
+  return lookedFrom.planes && lookedFrom;
+}
 // Not drawn yet since they came.
 const unsent = new Set(), view = new Frustum(), clip = new Matrix4();
 let worker, solidKeys, epoch = 0, room = 0, wasted = 0, turn = 0, busy = false, scanned = -1, scannedAt = -Infinity;
@@ -69,7 +80,7 @@ function register(mesh) {
     part.min.toArray(boxes, i * 6 + 6);
     part.max.toArray(boxes, i * 6 + 9);
   }
-  const thing = { first: room, size: n + 1, geometry: mesh.geometry, count: mesh.count, version: mesh.instanceMatrix?.version, refits: clusters?.refits, pose: new Matrix4().copy(matrixWorld), seen: scannedAt };
+  const thing = { first: room, size: n + 1, geometry: mesh.geometry, count: mesh.count, version: mesh.instanceMatrix?.version, refits: clusters?.refits, box: boxes.slice(0, 6), pose: new Matrix4().copy(matrixWorld), seen: scannedAt };
   room += n + 1;
   things.set(mesh, thing);
   unsent.add(mesh);
@@ -172,6 +183,17 @@ const fits = ({ x, top, z }, eye) => Math.hypot(eye.x - x, eye.z - z) <= reach &
 // is hidden without an answer that holds here. Only for lists that nothing but the main picture draws.
 const post = new Float64Array(6);
 export function hiddenFrom(eye) {
+  const seen = worker && throughHatch(eye);
+  if (seen) {
+    const hidden = (x, z, low, high, radius, deep = radius) => {
+      if (hatch.below(x, z, low)) return false;
+      post[0] = x - radius; post[1] = low; post[2] = z - deep;
+      post[3] = x + radius; post[4] = high; post[5] = z + deep;
+      return outside(seen.planes, post);
+    };
+    hidden.table = seen;
+    return hidden;
+  }
   const table = worker && wanted && whole && tables.find((t) => fits(t, eye));
   if (!table || eye.y < heightAt(eye.x, eye.z)) return;
   const hidden = (x, z, low, high, radius, deep = radius) => {
@@ -188,21 +210,23 @@ export function hiddenFrom(eye) {
 // seen is drawn as well, once, or it would stop the picture on the next corner.
 export function withoutHidden(renderer, camera, draw) {
   whole = !renderer.absent?.();
-  const eye = corner.setFromMatrixPosition(camera.matrixWorld), table = worker && wanted && whole && tables.find((t) => fits(t, eye));
+  const eye = corner.setFromMatrixPosition(camera.matrixWorld), seen = worker && throughHatch(eye), table = !seen && worker && wanted && whole && tables.find((t) => fits(t, eye));
   // Houses are solid down to the ground. From a tunnel one looks below them.
-  if (!table || eye.y < heightAt(eye.x, eye.z)) return draw();
-  for (const mesh of table.meshes) {
+  if (!seen && (!table || eye.y < heightAt(eye.x, eye.z))) return draw();
+  for (const mesh of seen ? things.keys() : table.meshes) {
     const thing = things.get(mesh);
+    if (seen && (mesh.children.length || !outside(seen.planes, thing.box) || hatch.below((thing.box[0] + thing.box[3]) / 2, (thing.box[2] + thing.box[5]) / 2, thing.box[1]))) continue;
     if (!mesh.visible || !thing || unsent.has(mesh) || !same(thing, mesh) || renderer.knows?.(mesh) === false) continue;
     mesh.visible = false;
     removed.push(mesh);
   }
   if (unsent.size) sendOff(camera);
-  veil.table = table.hidden;
+  veil.table = seen ? null : table.hidden;
+  veil.planes = seen ? seen.planes : null;
   veil.camera = camera;
   veil.hides = hiddenFrom(eye);
   try { return draw(); } finally {
-    veil.table = veil.hides = null;
+    veil.table = veil.planes = veil.hides = null;
     while (removed.length) removed.pop().visible = true;
     for (const mesh of sending) if (unsent.delete(mesh)) mesh.veilAt = things.get(mesh).first + 1;
     sending.length = 0;

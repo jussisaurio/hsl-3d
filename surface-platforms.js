@@ -3,13 +3,13 @@ import { terrainLayer } from "./aerial-cache.js";
 import { tracks } from "./domain/metro-line.js";
 import { addRoom } from "./domain/indoors.js";
 import { addPlatform } from "./domain/platforms.js";
-import { stations, survey, walkway } from "./domain/surface-stations.js";
+import { middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
 import { castersOf } from "./presentation/mesh-bounds.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
-import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
 import { uploadSlot } from "./uploads.js";
@@ -72,7 +72,10 @@ function walls(b, [a0, a1, w0, w1], holes, foot, top, k) {
 
 const under = ({ station: { roof }, level }) => level((roof.from + roof.to) / 2) - 1.05 + roof.over;
 // Columns stand in the middle, or behind the platforms.
-const columns = ({ station: { roof, from } }) => Array.from({ length: Math.floor((roof.to - 6) / 12) + 1 }, (_, i) => Math.max(roof.from, from) + 3 + i * 12);
+const columns = ({ station: { roof, from, to } }) => {
+  const first = Math.max(roof.from, from) + 3, last = Math.min(roof.to, to + 3) - 3;
+  return Array.from({ length: Math.floor((last - first) / 12) + 1 }, (_, i) => first + i * 12);
+};
 export function shell(at) {
   const { station: { from, to, roof }, plan, level, halves, middle, island } = at, b = builder(at), start = plan.slab ?? from;
   // The slab in pieces of 4 m, each half measured from its own edge.
@@ -112,13 +115,19 @@ export function shell(at) {
   for (const a of [roof.from, roof.to]) b.across(a, roof.left, roof.right, y, y + roof.thick, kind.metal);
   for (const a of columns(at)) for (const w of island ? [middle(a)] : halves.map(({ back, sign }) => back(a) - sign * 0.3)) b.box(a - 0.17, a + 0.17, w - 0.17, w + 0.17, level(a), y, kind.metal);
   // The rooms from outside. Their walls go down into the hill.
-  for (const { box, shell: outer = [...box, undefined], floor, top, holes } of plan.rooms) {
+  for (const { box, shell: outer = [...box, undefined], floor, top, holes, foot } of plan.rooms) {
     const [a0, a1, w0, w1, head = top] = outer;
-    const low = Math.min(floor, ...[[a0, w0], [a0, w1], [a1, w0], [a1, w1]].map((p) => heightAt(...at.world(...p)))) - 0.5;
-    walls(b, [a0, a1, w0, w1], holes, low, head, kind.wall);
+    const low = foot ?? Math.min(floor, ...[[a0, w0], [a0, w1], [a1, w0], [a1, w1]].map((p) => heightAt(...at.world(...p)))) - 0.5;
+    walls(b, [a0, a1, w0, w1], holes.map((hole) => ({ ...hole, high: hole.outer ?? hole.high })), low, head, kind.wall);
     b.flat(a0, a1, w0, w1, head, kind.metal);
+    if (foot !== undefined) b.flat(a0, a1, w0, w1, foot, kind.concrete);
   }
   for (const solid of plan.solids ?? []) b.box(...solid, kind.wall, kind.metal);
+  // A roof that falls from one end to the other, with its two side walls.
+  for (const [a0, a1, w0, w1, h0, h1, foot] of plan.slopes ?? []) {
+    b.quad([a0, w0, h0], [a0, w1, h0], [a1, w0, h1], [a1, w1, h1], kind.metal);
+    for (const w of [w0, w1]) b.quad([a0, w, foot], [a1, w, foot], [a0, w, h0], [a1, w, h1], kind.wall, [a0, foot, a1, foot, a0, h0, a1, h1]);
+  }
   return b.geometry();
 }
 
@@ -177,6 +186,13 @@ export function furniture(at) {
     }
     b.box(a - 1.23, a + 1.23, m - 0.055, m + 0.055, h - 0.03, h + 0.63, kind.dark);
     for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? h + 0.63 : level(a), high ? y : h - 0.03, kind.metal);
+  }
+  // The name over the doors on the street.
+  const [{ floor: street }] = at.plan.rooms;
+  for (const { box, shell: [a0, a1] = box, holes } of at.plan.rooms) for (const { at: end, p, q, low, high, out } of holes) {
+    if (!out || low !== street || end[0] !== "a") continue;
+    const s = end === "a0" ? -1 : 1, a = (s < 0 ? a0 : a1) + s * 0.05, w = (p + q) / 2, h = high + 0.25;
+    b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
   }
   return b.geometry();
 }
@@ -247,7 +263,8 @@ export function paint(at, options = {}) {
       ...shared,
       frame: { value: new T.Vector4(origin[0], origin[1], ux, uz) },
       floorLine: { value: new T.Vector2(at.level(0), (at.level(to) - at.level(0)) / to) },
-      reach: { value: new T.Vector3(0, roof.to, to) },
+      reach: { value: new T.Vector4(0, roof.to, to, roof.from) },
+      overhead: { value: roof.over - 1.15 },
       row: { value: lampSide(at) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
@@ -257,15 +274,15 @@ export function paint(at, options = {}) {
     flat varying float k;varying vec3 p,N;varying vec2 at;
     void main(){p=position;N=normal;k=kind;at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader: `
-    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec3 reach;uniform vec2 floorLine;uniform sampler2D names;
+    uniform bool daylight;uniform float inside;uniform float row;uniform vec4 frame;uniform vec4 reach;uniform float overhead;uniform vec2 floorLine;uniform sampler2D names;
     flat varying float k;varying vec3 p,N;varying vec2 at;
     ${atmosphereGLSL}
     ${sunlightGLSL}
     float grain(vec2 c){return fract(sin(dot(c,vec2(41.3,289.1)))*4375.5);}
     // Light of the nearest lamps in both rows, on a face that looks along n.
     vec3 lamps(vec2 q,float h,vec3 n){
-      float roofed=step(q.x,reach.y),pitch=roofed>.5?${lampStep}.:${lampStep * 2}.;
-      float high=roofed>.5?3.2:3.7,sum=0.;
+      float roofed=step(q.x,reach.y)*step(reach.w,q.x),pitch=roofed>.5?${lampStep}.:${lampStep * 2}.;
+      float high=roofed>.5?overhead:3.7,sum=0.;
       for(int i=-1;i<2;i++)for(int j=-1;j<2;j+=2){
         float a=(floor(q.x/pitch)+.5+float(i))*pitch-(roofed>.5?0.:${lampStep / 2}.);
         if(a<reach.x||a>reach.z)continue;
@@ -312,7 +329,7 @@ export function paint(at, options = {}) {
       else if(kk==${kind.glass}.||kk==${kind.door}.)c=vec3(.20,.24,.26);
       float sun=max(0.,dot(n,sunVector))*(inside>.5?0.:exposureAt(p,n,1.));
       // Less of the sky reaches what lies under the roof.
-      float covered=step(q.x,reach.y)*step(-3.,q.x)*step(h,3.25)*step(-1.4,h);
+      float covered=step(q.x,reach.y)*step(max(-3.,reach.w),q.x)*step(h,overhead+.05)*step(-1.4,h);
       vec3 open=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)*(1.-.24*covered)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y)*(1.-.45*covered);
       vec3 lit=inside>.5?vec3(.80,.77,.70)*(.80+.2*n.y):lamps(q,h,n)*(daylight?.22*covered:lampMix);
       if(inside>.5)open=vec3(daylight?.12:.0);
@@ -333,49 +350,102 @@ export function paint(at, options = {}) {
   });
 }
 
-const near = 260;
-const nobody = [];
-// Adds the stations to the scene, one part between two frames. The function that
-// comes back is asked for every picture what can be seen from there.
-export async function surfacePlatforms({ scene, link }) {
-  const built = [];
-  for (const station of stations) {
-    const at = survey(station, tracks), [cx, cz] = at.world((station.from + station.to) / 2, 0), { rooms } = at.plan;
-    const outside = paint(at, { names: nameSheet(station) });
-    const inner = paint(at, { inside: true, material: { depthFunc: T.AlwaysDepth } });
-    const all = [], add = async (geometry, material, name) => {
-      await uploadSlot();
-      const mesh = new T.Mesh(geometry(), material);
-      mesh.name = `${station.name} ${name}`;
-      mesh.matrixAutoUpdate = false;
-      all.push(mesh);
-      return mesh;
-    };
-    const body = await add(() => shell(at), outside, "platform");
-    body.layers.enable(1);
-    const parts = [await add(() => furniture(at), outside, "furniture")];
-    const doors = await add(() => panes(at), outside, "doors"), halls = [];
-    for (const [i, room] of rooms.entries()) halls.push(await add(() => roomGeometry(at, room), inner, `room ${i}`));
-    const fixed = await add(() => fittings(at), paint(at, { inside: true }), "fittings");
-    fixed.renderOrder = -1;
-    const staging = new T.Group();
-    staging.add(...all);
-    await Promise.resolve(link(staging)).catch(() => {});
-    for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
-    scene.add(...all);
-    if (station.clearing) stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], castersOf(body));
-    let folk;
-    const crowd = (eye, time, level) => {
-      if (Math.hypot(eye.x - cx, eye.z - cz) > near) return nobody;
-      folk ??= platformFolk(at, Math.round(cx));
-      return folk(eye, time, level);
-    };
-    const { platform, ...room } = walkway(at);
-    addRoom({ ...room, people: crowd });
-    addPlatform({ name: station.name, floor: platform });
-    built.push({ at, rooms, cx, cz, doors, parts, halls, fixed });
-  }
+// People and furniture come within `near` metres of the middle. From the street below the
+// edge hides most of them, so there they come later.
+const near = 260, nearBelow = 100;
+// A station comes for whoever is within `soon` metres and goes beyond `gone`. From there
+// its roof is a line of a few pixels.
+const soon = 2600, gone = 3400;
+const nobody = [], cleared = new Set();
+// Builds one station, one part between two frames, and gives back how to show and
+// how to take it away.
+async function raise(station, { scene, link }) {
+  const at = survey(station, tracks), [cx, cz] = at.world((station.from + station.to) / 2, 0), { rooms, row } = at.plan;
+  const floor = at.level((station.from + station.to) / 2), reach = (eye) => eye.y < floor ? nearBelow : near;
+  const names = nameSheet(station), outside = paint(at, { names });
+  const inner = paint(at, { inside: true, material: { depthFunc: T.AlwaysDepth } }), within = paint(at, { inside: true });
+  const all = [], add = async (geometry, material, name) => {
+    await uploadSlot();
+    const mesh = new T.Mesh(geometry(), material);
+    mesh.name = `${station.name} ${name}`;
+    mesh.matrixAutoUpdate = false;
+    all.push(mesh);
+    return mesh;
+  };
+  const body = await add(() => shell(at), outside, "platform");
+  body.layers.enable(1);
+  const parts = [await add(() => furniture(at), outside, "furniture")];
+  const doors = await add(() => panes(at), outside, "doors"), halls = [];
+  for (const [i, room] of rooms.entries()) halls.push(await add(() => roomGeometry(at, room), inner, `room ${i}`));
+  const fixed = await add(() => fittings(at), within, "fittings");
+  fixed.renderOrder = -1;
+  const staging = new T.Group();
+  staging.add(...all);
+  await Promise.resolve(link(staging)).catch(() => {});
+  for (const mesh of [...parts, ...halls, fixed]) mesh.visible = false;
+  scene.add(...all);
+  const area = castersOf(body);
+  // The houses in its way go once, for good. A station that comes back only throws its shadow.
+  if (station.clearing && !cleared.has(station)) {
+    cleared.add(station);
+    stand([{ survey: { x: station.origin[0], z: station.origin[1], yaw: Math.atan2(-at.uz, at.ux) }, clearing: station.clearing }], area);
+  } else invalidateSun(false, area);
+  let folk;
+  const crowd = (eye, time, level) => {
+    if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
+    folk ??= platformFolk(at, Math.round(cx));
+    return folk(eye, time, level);
+  };
+  const { platform, ...room } = walkway(at);
+  const leave = [addRoom({ ...room, people: crowd }), addPlatform({ name: station.name, floor: platform })];
   invalidateCity();
+  return {
+    // True for an eye in one of its rooms.
+    show(eye) {
+      const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - floor) < reach(eye);
+      for (const mesh of parts) mesh.visible = close;
+      const [a, w] = at.local(eye.x, eye.z);
+      const own = rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top);
+      doors.visible = own < 0;
+      fixed.visible = own >= 0;
+      halls.forEach((mesh, i) => {
+        // The hall is the first room, the others open into it. What lies behind
+        // is drawn before what lies in front. Higher up only the own room is seen,
+        // and another one would show through the tracks.
+        // Rooms in a row lie behind each other in their order.
+        mesh.visible = own >= 0 && (i === own || row || eye.y < rooms[0].top + 3);
+        mesh.renderOrder = i === own ? -2 : row ? -2 - 0.2 * Math.abs(i - own) : i ? -2.8 : -2.4;
+      });
+      return own >= 0;
+    },
+    release() {
+      for (const undo of leave) undo();
+      scene.remove(...all);
+      for (const { geometry } of all) geometry.dispose();
+      for (const one of [names, outside, inner, within]) one.dispose();
+      invalidateCity(area);
+    },
+  };
+}
+
+// The function that comes back is asked for every picture what can be seen from there.
+export async function surfacePlatforms(stage) {
+  const sites = stations.map((station) => ({ station, ...middleOf(station) }));
+  let raising;
+  function tend(eye) {
+    for (const site of sites) {
+      const far = Math.hypot(eye.x - site.x, eye.z - site.z);
+      if (site.built && far > gone) {
+        site.built.release();
+        site.built = undefined;
+      } else if (!site.built && far < soon && !raising && performance.now() > (site.again ?? 0)) {
+        raising = raise(site.station, stage).then((built) => { site.built = built; }, (error) => {
+          console.warn(`${site.station.name} unavailable`, error);
+          site.again = performance.now() + 20000;
+        }).then(() => { raising = undefined; });
+      }
+    }
+  }
   // The land reaches up to 3 m into the halls. Drawn before them it is covered
   // by them, and still seen through their doors. Else it comes after the walls.
   let within = false;
@@ -388,23 +458,9 @@ export async function surfacePlatforms({ scene, link }) {
     }
   }
   return (eye) => {
+    tend(eye);
     let inside = false;
-    for (const { at, rooms, cx, cz, doors, parts, halls, fixed } of built) {
-      const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - 14) < near;
-      for (const mesh of parts) mesh.visible = close;
-      const [a, w] = at.local(eye.x, eye.z);
-      const own = close ? rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top) : -1;
-      inside ||= own >= 0;
-      doors.visible = own < 0;
-      fixed.visible = own >= 0;
-      halls.forEach((mesh, i) => {
-        // The hall is the first room, the others open into it. What lies behind
-        // is drawn before what lies in front. Higher up only the own room is seen,
-        // and another one would show through the tracks.
-        mesh.visible = own >= 0 && (i === own || eye.y < rooms[0].top + 3);
-        mesh.renderOrder = i === own ? -2 : i ? -2.8 : -2.4;
-      });
-    }
+    for (const { built } of sites) if (built?.show(eye)) inside = true;
     layLand(inside);
   };
 }
