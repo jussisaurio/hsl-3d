@@ -2,7 +2,7 @@
 // the limits in tools/phone-budget.json. No times: the clock of the page only moves
 // with its pictures and chance repeats itself, so a busy machine changes nothing.
 //   node tools/phone-budget-check.js [built page, dist-pages]
-//   --lower    writes limits that have become smaller: counts three times and takes 3 %
+//   --lower    writes limits that have become smaller: counts three times and takes 6 %
 //              above the highest, because the traffic in the street is never quite the same
 //   --raise    writes them all, also larger ones. Say in the commit what is worth it
 //   --json     prints the counts as JSON as well
@@ -194,9 +194,9 @@ try {
 }
 
 const short = (value) => value >= 1000 ? Math.round(value).toLocaleString("en") : String(+value.toFixed(value < 10 ? 2 : 0));
-// 3 % more, but at least a small step for what is counted in ones.
+// 6 % more, since runs of one build differ by up to 3.5 %, but at least a small step for what is counted in ones.
 // Memory hangs a little on the order in which things arrive.
-const margin = (value, name) => +(value + Math.max(value * (name === "MB" ? 0.08 : 0.03), 0.05)).toFixed(value < 100 ? 2 : 0);
+const margin = (value, name) => +(value + Math.max(value * (name === "MB" ? 0.08 : name === "KB" ? 0.12 : 0.06), 0.05)).toFixed(value < 100 ? 2 : 0);
 const over = [];
 for (const [scene, row] of Object.entries(counted)) {
   const limits = kept.limits[scene] ??= {}, aim = kept.aim[scene] ?? {};

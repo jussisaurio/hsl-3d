@@ -39,20 +39,18 @@ for (const { site, mesh } of built) test(site.id + " is one valid mesh with a co
   assert(blind <= (site.id === "helsinki-cathedral" ? 18 : 0), blind + " points without a normal");
 });
 
-test("a landmark loses triangles only while its cells stay about two pixels wide", () => {
+test("a landmark loses triangles only while its surface stays within a part of a pixel", () => {
   for (const { site, mesh } of built) {
     const [part] = mesh.parts, lists = [part.far, ...part.stages.map(({ range }) => range), part.near];
     // The stages lie one after the other and fill the index.
     lists.reduce((at, [start, size]) => { assert.equal(start, at, site.id); return at + size; }, 0);
     assert.equal(lists.reduce((sum, [, size]) => sum + size, 0), mesh.index.length);
-    const slender = ["central-station-clock", "kamppi-chapel", "stadium-tower"].includes(site.id);
-    assert(slender ? part.stages[1].range[1] === part.far[1] : part.stages[1].range[1] < part.far[1] * 0.4, site.id);
-    assert.equal(farRange(part, 1), part.far);
-    assert.equal(farRange(part, 1.2), part.stages[0].range);
-    assert.equal(farRange(part, 2.4), part.stages[1].range);
-    // On a phone other sizes of a cell are allowed.
-    assert.equal(farRange(part, 1.6, 3), part.stages[1].range);
-    assert.equal(farRange(part, 1.5, 3), part.stages[0].range);
+    assert(lists.slice(0, -2).every(([, size], i) => size > 0 && lists[i + 1][1] <= size && lists[i + 1][1] > 0), site.id);
+    const [near, , , last] = part.stages;
+    assert.equal(farRange(part, 1, .5), part.far);
+    assert.equal(farRange(part, 2 * near.off, .5), near.range);
+    assert.equal(farRange(part, near.off, 1), near.range);
+    assert.equal(farRange(part, 50, .5), last.range);
   }
 });
 

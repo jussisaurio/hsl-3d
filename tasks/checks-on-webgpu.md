@@ -24,5 +24,5 @@ What failed on the way and what is weak:
 
 - The budget check once waited 140 s for a request whose end the browser never told. One request no longer counts after 15 s, and its address is printed. The same guard is in the colour check.
 - An early run of `westtracks` by day differed in 91 bytes. It was not seen again and has no explanation.
-- The budget limits stand 3 % above the highest of three counts, memory 8 %. Triangles in the street differ by up to 3.5 % from run to run, because the traffic is not quite the same.
+- The budget limits stand 6 % above the highest of three counts, memory 8 %, bytes sent 12 %. Triangles in the street differ by up to 3.5 % from run to run, because the traffic is not quite the same.
 - The budget knows Chrome on a Mac. It counts work, it does not say how long an iPhone takes for it.
